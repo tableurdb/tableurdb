@@ -6,23 +6,17 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): until
 1.0, a minor version may change what an operator must do, and says so
 first.
 
-## Unreleased
-
-### Fixed
-
-- **A wrong password given to delete one's account puts the keyboard back in
-  its field** on a busy machine too. It could stay on the button beside it, as
-  an action chosen from the command palette could lose the menu it opened.
-
-## 0.37.0 - 2026-12-26
+## 0.37.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.36.0.** One migration, quick.
 A program that calls the REST API or MCP is refused where it used to be
 answered beside its question: a condition with no value (`invalid_filter`), an
 eleventh field in a sort, a `next` sent with another table or another sort
 (`invalid_query`), a link from the other table outside what its field offers
-(`row_outside_selection`), and, under `typecast`, a value past its field's rule
-by the rule's own code. Each is told below.
+(`row_outside_selection`), a filter on a field its caller may not read
+(`unknown_column`), and, under `typecast`, a value past its field's rule by the
+rule's own code. An empty file is refused by a code of its own
+(`attachment_empty`, 400). Each is told below.
 
 ### Added
 
@@ -33,6 +27,13 @@ by the rule's own code. Each is told below.
   encoded, as one part of it, never in the host. A value that is empty in the
   path, or that would call another address (`..`), stops the run, which names
   the field (`address_value`). Such a key was sent as it is written.
+- **REST API and MCP: counts, sums, means and extremes by group** (ADR 0243).
+  `GET /api/v1/tables/{tableId}/summary`, and the tool `summarize_records`,
+  answer how many and how much, by state, by month, by client or in all, over
+  every row that matches: a program read them all, a thousand a page, and
+  added them up itself. One or two fields make the groups (`due:month`), up to
+  ten figures are told of each (`count_all,sum:amount`), and either orders
+  them. The rows and the fields are those the caller reads.
 
 ### Changed
 
@@ -95,6 +96,13 @@ by the rule's own code. Each is told below.
   that gave it. Sent back with another, it is refused (`invalid_query`): it
   went on at a count, in an order where that count meant nothing. A program
   in the middle of a list when the instance is updated starts it again.
+- **MCP:** a tool's `filter` is taken as an object too, not only as a text
+  that holds it, as models often write it.
+- **An empty file is refused for what it is** (`attachment_empty`, 400), in a
+  cell, a form and the REST API. It was said to be too large (413).
+- **The address an account leaves is told**, when someone changes it in
+  Administration, that it is no longer the account's own. Nobody was, and every
+  later mail went to the new one.
 
 ### Fixed
 
@@ -278,6 +286,38 @@ by the rule's own code. Each is told below.
   link, it had changed the values. It writes all of a batch, or nothing.
 - A refusal about a person, a file, a link or a value changed since names its
   record in a batch (`record`), as the others do.
+- **A filter sent to the REST API or MCP on a field the caller may not read**
+  is refused (`unknown_column`), as a sort and a list of fields were. The field
+  was read as empty: "is empty" answered every record.
+- **In a list, End goes to the last row** when it is far below: the keyboard
+  was lost, and the next key did nothing. A link among a row's fields is tall
+  enough to be pointed at.
+- **A form shown to someone who may not answer it** scrolls from the keyboard.
+- **Putting a table's views in order** leaves alone the personal view of
+  someone else, which a program could move by its identifier.
+- **A group's header says its value as the cells do**, on the grid, on a phone
+  and in print: a person by their name, a duration in its format, a day written
+  out, a box by its field and yes or no. It showed what the database holds: an
+  identifier, seconds, `2027-01-31`, `false`.
+- **A wrong password given to delete one's account puts the keyboard back in
+  its field** on a busy machine too. It could stay on the button beside it, as
+  an action chosen from the command palette could lose the menu it opened.
+- **A calendar's private feed shows what the calendar shows**: a row that began
+  more than six months ago and still runs, each row by the field its view chose
+  for the title, in that field's own format, and one without a title by its
+  number. It left the first out, always took the table's main field, and gave
+  the last an identifier. Past 3,000 events, those to come are kept first.
+- **A heavy page that comes down a slow line no longer refuses the rest of the
+  application.** While more than 10 MB of answers waited to leave over one
+  HTTP/2 connection, every other request on it was cut, and the page said that
+  the server could not be reached; behind a proxy that forwards over HTTP/2, so
+  did everyone else's.
+- **A file's name loses the marks that turn round how it is read**, as every
+  other name does: a file reads as what it is, on the screen and once saved.
+- **Escape in the preview of a cell's file closes the preview alone** and gives
+  the keyboard back to the file: it closed the list under it too, and the
+  keyboard was lost, as when a file was taken off. The button that takes one
+  off, a level of a sort or an automation's value says which.
 
 ## 0.36.0 - 2026-12-26
 
