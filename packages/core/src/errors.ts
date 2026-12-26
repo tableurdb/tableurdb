@@ -223,6 +223,10 @@ export const ERRORS = {
   airtable_base_not_found: [BAD, "Airtable base not found"],
   airtable_failed: [BAD, "Airtable did not answer"],
   link_outside_selection: [BAD, "Linked row outside the field's selection"],
+  row_outside_selection: [
+    BAD,
+    "Row outside the selection of the linked table's field",
+  ],
   invalid_restore: [BAD, "Invalid restore"],
   invalid_view: [BAD, "Invalid view"],
   invalid_unit: [BAD, "Invalid unit"],

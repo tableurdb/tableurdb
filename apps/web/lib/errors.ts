@@ -172,6 +172,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   airtable_base_not_found: msg`Airtable cannot find this base, or the token has no access to it`,
   airtable_failed: msg`Airtable did not answer: try again later`,
   link_outside_selection: msg`This row is not among those this field offers: pick one from the list`,
+  row_outside_selection: msg`The linked table’s own field takes only some rows, and this row is not one of them`,
   invalid_restore: msg`Cannot restore: restore the table or fields it depends on first`,
   invalid_view: msg`Invalid view`,
   invalid_unit: msg`Invalid unit`,

@@ -87,7 +87,7 @@ import {
   updateExternalRows,
   type ExternalWriteContext,
 } from "../sources/writes.js";
-import { assertLinksInSelection } from "../data/link-selection.js";
+import { assertLinksInSelection, OtherSides } from "../data/link-selection.js";
 
 export type RowServiceDeps = AnnounceDeps & {
   db: Database;
@@ -469,7 +469,7 @@ async function writeLinks(
   reason: string | null,
   meta: WriteMeta,
   deferRule = false,
-  held?: { tx: AuditTx; map: LinkMap; lists: LinkLists },
+  held?: { tx: AuditTx; map: LinkMap; lists: LinkLists; sides: OtherSides },
 ): Promise<string[]> {
   const touched: string[] = [];
   for (const link of links) {
@@ -491,6 +491,7 @@ async function writeLinks(
         source: meta.source,
         depth: meta.depth ?? 0,
         deferRule,
+        sides: held?.sides ?? new OtherSides(),
       },
       held,
     );
@@ -518,6 +519,7 @@ async function writeLinksOf(
   const given = rows.map(({ row }) => row);
   await lockShownOn(tx, map, linksNamed(scope, given, checked));
   const lists = new LinkLists();
+  const sides = new OtherSides();
   const touched: string[] = [];
   for (const [place, { id, row, born }] of rows.entries()) {
     const { links } = row;
@@ -527,11 +529,22 @@ async function writeLinksOf(
         tx,
         map,
         lists,
+        sides,
       }),
     );
     touched.push(...written);
   }
   await lists.write(tx);
+  const outside = await sides.refused(
+    tx,
+    scope.engine,
+    rulesOwner(scope.actorId),
+  );
+  if (outside !== undefined) {
+    const refusal = new AppError("row_outside_selection");
+    refusal.record = rows.findIndex(({ id }) => id.toLowerCase() === outside);
+    throw refusal;
+  }
   return touched;
 }
 
