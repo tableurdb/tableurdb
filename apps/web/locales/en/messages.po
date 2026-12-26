@@ -14526,6 +14526,10 @@ msgstr "Row counts are the database's estimates: a table gets one once it has be
 msgid "Row details"
 msgstr "Row details"
 
+#: components/table/table-workspace.tsx
+msgid "Row duplicated: this is its copy"
+msgstr "Row duplicated: this is its copy"
+
 #: components/history/setting-words.ts
 #: components/table/view-toolbar.tsx
 #: components/table/view-tools.tsx

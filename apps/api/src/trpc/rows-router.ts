@@ -94,6 +94,7 @@ import {
 import { revertRow } from "../services/revert-row.js";
 import {
   acceptRowProposal,
+  declineRowProposal,
   proposalAnsweredNotice,
   proposalFieldsShown,
   proposalMadeNotices,
@@ -104,7 +105,6 @@ import {
 } from "../services/row-proposals.js";
 import {
   countOpenProposals,
-  decideRowProposal,
   type StoredProposal,
   storedProposal,
 } from "../data/row-proposals.js";
@@ -196,7 +196,11 @@ async function proposalAccess(
   ctx: Context,
   proposalId: string,
   permission: "rows.comment" | "rows.write",
-): Promise<{ access: TableAccess; proposal: StoredProposal }> {
+): Promise<{
+  access: TableAccess;
+  proposal: StoredProposal;
+  engine: EngineCatalog;
+}> {
   const actor = await authorize(ctx);
   const proposal = await storedProposal(ctx.db, proposalId);
   const access = await tableAccess(
@@ -208,7 +212,7 @@ async function proposalAccess(
   );
   const { engine } = await engineFor(ctx, access);
   await assertRowsInScope(ctx.db, engine, [proposal.rowId], permission);
-  return { access, proposal };
+  return { access, proposal, engine };
 }
 
 /** Once a comment's change is written: the pages open on its table. */
@@ -1187,15 +1191,12 @@ export const rowsRouter = t.router({
     .input(declineRowProposalInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const { access, proposal } = await proposalAccess(
+        const { access, proposal, engine } = await proposalAccess(
           ctx,
           input.proposalId,
           "rows.write",
         );
-        // Theirs to accept, so theirs to decline.
-        await decideRowProposal(ctx.db, {
-          proposalId: proposal.id,
-          decision: "declined",
+        await declineRowProposal(ctx.db, engine, proposal, {
           decidedBy: access.user.id,
           answer: input.answer,
         });

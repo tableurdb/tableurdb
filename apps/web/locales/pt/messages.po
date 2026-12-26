@@ -14526,6 +14526,10 @@ msgstr "Os números de linhas são estimativas da base de dados: uma tabela só 
 msgid "Row details"
 msgstr "Detalhes da linha"
 
+#: components/table/table-workspace.tsx
+msgid "Row duplicated: this is its copy"
+msgstr "Linha duplicada: esta é a cópia"
+
 #: components/history/setting-words.ts
 #: components/table/view-toolbar.tsx
 #: components/table/view-tools.tsx
