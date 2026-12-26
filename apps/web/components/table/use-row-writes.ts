@@ -728,23 +728,31 @@ export function useRowWrites(input: {
     ],
   );
 
-  /** Copies rows, and gives those that were, from the first. */
-  const duplicateRows = useCallback(
-    async (rowIds: string[]): Promise<string[]> => {
+  /** Copies rows: those that were, from the first, and their copies. */
+  const copyRows = useCallback(
+    async (rowIds: string[]): Promise<{ of: string[]; made: string[] }> => {
       // The copies go under the last row copied, where rows keep an order
       // of their own; at the end otherwise.
       const last = lastInOrder(rowIds, rows.loadedRows());
       const held = rowsNow();
       const copied = rowIds.filter((id) => held.has(id));
       const list = rowCopies(copied, held, columns);
-      if (list.length === 0) return [];
-      const ids = await insertRows(
+      if (list.length === 0) return { of: [], made: [] };
+      const made = await insertRows(
         list,
         byHand && last ? { after: last } : undefined,
       );
-      return copied.slice(0, ids.length);
+      return { of: copied.slice(0, made.length), made };
     },
     [rowsNow, rows, columns, insertRows, byHand],
+  );
+  const duplicateRows = useCallback(
+    async (rowIds: string[]) => (await copyRows(rowIds)).of,
+    [copyRows],
+  );
+  const duplicateRow = useCallback(
+    async (rowId: string) => (await copyRows([rowId])).made[0],
+    [copyRows],
   );
 
   const addRow = useCallback(
@@ -806,6 +814,7 @@ export function useRowWrites(input: {
     pasteCells,
     setLinks,
     deleteRows,
+    duplicateRow,
     duplicateRows,
     addRow,
     moveRows,

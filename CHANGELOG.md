@@ -52,6 +52,12 @@ first.
 - A view grouped by a checkbox showed the boxes never checked and those
   unchecked as two groups, and so did a chart and a pivot table. They are
   one, as a filter finds them.
+- **A row duplicated from its panel opens on its copy**, and says so. The
+  panel stayed on the row copied: on a phone, which it covers, nothing told
+  that a copy had been made.
+- A change proposed to a row is declined by who could accept it: someone who
+  is not shown one of its fields, or may only read it, closed it for everyone
+  through the API. The page never offered it to them.
 - **A row's panel no longer draws its pencil over the end of a value**, on a
   link in particular, and an editor hides the value it replaces: a web address
   of two lines stood out under it.

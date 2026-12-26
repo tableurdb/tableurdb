@@ -14332,6 +14332,10 @@ msgstr "Los recuentos de filas son estimaciones de la base de datos: una tabla t
 msgid "Row details"
 msgstr "Ficha de la fila"
 
+#: components/table/table-workspace.tsx
+msgid "Row duplicated: this is its copy"
+msgstr "Fila duplicada: esta es su copia"
+
 #: components/table/view-toolbar.tsx
 #: components/table/view-tools.tsx
 msgid "Row height"

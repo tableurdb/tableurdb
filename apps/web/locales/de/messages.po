@@ -14332,6 +14332,10 @@ msgstr "Die Zeilenzahlen sind Schätzungen der Datenbank: Eine Tabelle erhält e
 msgid "Row details"
 msgstr "Zeilendetails"
 
+#: components/table/table-workspace.tsx
+msgid "Row duplicated: this is its copy"
+msgstr "Zeile dupliziert: Dies ist ihre Kopie"
+
 #: components/table/view-toolbar.tsx
 #: components/table/view-tools.tsx
 msgid "Row height"
