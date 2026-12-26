@@ -17,7 +17,8 @@ const LEFT_MS = ceilingOf("timeout.refused_request_ms");
 
 type Refusal = { status: number; error: string; message: string };
 
-function refusalOf(code: string | undefined): Refusal {
+/** What a request is refused with; nothing when no request was at fault. */
+function refusalOf(code = ""): Refusal | undefined {
   switch (code) {
     case "HPE_HEADER_OVERFLOW":
       return {
@@ -32,7 +33,10 @@ function refusalOf(code: string | undefined): Refusal {
         message: "Client Timeout",
       };
     default:
-      return { status: 400, error: "Bad Request", message: "Client Error" };
+      // The parser's own codes, for what it reads as no request.
+      return code.startsWith("HPE_")
+        ? { status: 400, error: "Bad Request", message: "Client Error" }
+        : undefined;
   }
 }
 
@@ -54,13 +58,21 @@ export function refuseRequest(
   socket: Socket,
   leftMs = LEFT_MS,
 ): void {
-  // Answered already: what still comes is left.
-  if (socket.destroyed || socket.writableEnded) return;
-  if (error.code === "ECONNRESET" || !socket.writable) {
+  if (socket.destroyed) return;
+  const refusal = refusalOf(error.code);
+  // The connection itself is at fault: lost, or its client starts its TLS
+  // session over and over. It is cut there and then.
+  if (!refusal) {
     socket.destroy();
     return;
   }
-  socket.end(answerTo(refusalOf(error.code)));
+  // Answered already: what still comes is left.
+  if (socket.writableEnded) return;
+  if (!socket.writable) {
+    socket.destroy();
+    return;
+  }
+  socket.end(answerTo(refusal));
   const late = setTimeout(() => socket.destroy(), leftMs);
   socket.once("close", () => {
     clearTimeout(late);

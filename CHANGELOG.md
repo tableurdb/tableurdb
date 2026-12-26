@@ -8,12 +8,6 @@ first.
 
 ## Unreleased
 
-### Fixed
-
-- **A chart or a pivot table over a field whose key is `k0`, `k1` or `s0`**
-  answers its figures. A field labelled "K1" is given such a key, and every
-  chart that measured it or grouped by it showed an internal error.
-
 ## 0.37.0 - 2026-12-26
 
 **Nothing to do by hand before upgrading from 0.36.0.** One migration, quick.
@@ -98,6 +92,9 @@ by the rule's own code. Each is told below.
 
 ### Fixed
 
+- **A chart or a pivot table over a field whose key is `k0`, `k1` or `s0`**
+  answers its figures. A field labelled "K1" is given such a key, and every
+  chart that measured it or grouped by it showed an internal error.
 - **A link field limited to some rows is held from the other table too.** On
   TableurDB's own tables, a link added from the field that shows it on the
   linked table took any row, though the picker, the API and an import
