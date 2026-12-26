@@ -332,7 +332,7 @@ export function GroupAdminPage({ groupId }: { groupId: string }) {
                   >
                     {row.baseName}
                   </Link>
-                  <span className="flex items-center gap-1">
+                  <span className="flex flex-wrap items-center gap-1">
                     <Select
                       aria-label={t`Role on ${{ base: row.baseName }}`}
                       className="w-36"
@@ -365,7 +365,7 @@ export function GroupAdminPage({ groupId }: { groupId: string }) {
                         onChanged={refresh}
                       />
                     ) : (
-                      <span className="w-32" aria-hidden />
+                      <span className="w-32 max-md:hidden" aria-hidden />
                     )}
                     <Button
                       size="sm"

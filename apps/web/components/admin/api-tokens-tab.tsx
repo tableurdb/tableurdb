@@ -95,7 +95,7 @@ export function ApiTokensTab() {
         <p className="text-muted-foreground">
           {t`Its requests are described, in OpenAPI 3.1, at:`}{" "}
           <a
-            className={textLink()}
+            className={textLink("break-all")}
             href={document}
             target="_blank"
             rel="noreferrer"

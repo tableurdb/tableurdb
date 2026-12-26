@@ -660,20 +660,31 @@ test.describe("a kanban, a gallery, and a calendar", () => {
     await expect(day(27).getByRole("button")).toHaveCount(0);
     await page.setViewportSize({ width: 1280, height: 600 });
 
-    // On a phone the calendar's bar goes on to a second line: the field
-    // it places rows by and its feed stay within reach. They ran past the
-    // screen's edge, cut, with nothing to scroll them back.
+    // On a phone the calendar's bar holds the month and its feed on one
+    // line, over the days. The fields it places rows by wait with the
+    // view's settings: they took two lines more from every month looked at.
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole("combobox", { name: "Date" })).toBeInViewport({
-      ratio: 1,
-    });
+    const feed = page.getByRole("button", { name: "Subscribe" });
+    await expect(feed).toBeInViewport({ ratio: 1 });
+    const middle = async (of: Locator) => {
+      const box = await of.boundingBox();
+      return box ? Math.round(box.y + box.height / 2) : null;
+    };
+    expect(await middle(feed)).toBe(
+      await middle(page.getByRole("button", { name: "Next month" })),
+    );
+    const placedBy = page.getByRole("combobox", { name: "Date" });
+    await expect(placedBy).toHaveCount(0);
+    const settings = page.getByRole("button", { name: "View settings" });
+    await settings.click();
+    await expect(placedBy).toBeInViewport({ ratio: 1 });
     await expect(
       page.getByRole("combobox", { name: "End", exact: true }),
     ).toBeInViewport({ ratio: 1 });
-    await expect(
-      page.getByRole("button", { name: "Subscribe" }),
-    ).toBeInViewport({ ratio: 1 });
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await settings.click();
+    await expect(placedBy).toHaveCount(0);
     // A day there is too narrow to name its rows: each read "Row…". It
     // counts them, and the day chosen lists them under the month, whole,
     // each opening its row; tapping another day lists its own.
@@ -1822,7 +1833,10 @@ test.describe("a timeline", () => {
 
     // On a phone the names leave the axis most of the page: they took
     // more than half of it. A day's bar beside them is still a target.
+    // Its scale waits there with the view's settings.
     await page.setViewportSize({ width: 390, height: 844 });
+    await expect(scale).toBeHidden();
+    await page.getByRole("button", { name: "View settings" }).click();
     await scale.selectOption("week");
     const head = page.getByRole("button", { name: "Tasting", exact: true });
     await expect(head.first()).toBeInViewport();

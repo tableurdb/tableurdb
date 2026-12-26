@@ -15,6 +15,7 @@ import {
   CardFieldsPicker,
   cardColumns,
   ColumnPicker,
+  ViewChoices,
   useRowTitle,
   useTitleFormat,
   VIEW_BODY,
@@ -195,51 +196,58 @@ export function GalleryView(props: ViewProps) {
     : undefined;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-4 border-b border-border px-4 py-1.5">
-        <ColumnPicker
-          label={t`Card title`}
-          value={titleName}
-          columns={titleChoices}
-          allowNone
-          // Unset, a card is named by the row's primary field.
-          noneLabel={t`Primary field`}
-          onChange={(value) => props.onPatch({ titleColumn: value })}
-        />
-        {attachments.length > 0 ? (
+      <div className="flex flex-wrap items-center gap-4 border-b border-border px-4 py-1.5 empty:hidden">
+        <ViewChoices>
           <ColumnPicker
-            label={t`Cover`}
-            value={cover}
-            columns={attachments}
+            label={t`Card title`}
+            value={titleName}
+            columns={titleChoices}
             allowNone
-            onChange={(value) => props.onPatch({ coverColumn: value })}
+            // Unset, a card is named by the row's primary field.
+            noneLabel={t`Primary field`}
+            onChange={(value) => props.onPatch({ titleColumn: value })}
           />
-        ) : null}
-        {cover ? (
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            {t`Fit`}
-            <Select
-              className="h-7 w-28 text-xs"
-              value={props.config.coverFit === "contain" ? "contain" : "cover"}
-              onChange={(event) =>
-                props.onPatch({
-                  coverFit:
-                    event.target.value === "contain" ? "contain" : "cover",
-                })
-              }
-            >
-              <option value="cover">
-                {t({ message: "Fill", context: "how a picture fits its card" })}
-              </option>
-              <option value="contain">{t`Contain`}</option>
-            </Select>
-          </label>
-        ) : null}
-        <CardFieldsPicker
-          columns={props.columns}
-          exclude={exclude}
-          value={cardFields}
-          onChange={(next) => props.onPatch({ cardFields: next })}
-        />
+          {attachments.length > 0 ? (
+            <ColumnPicker
+              label={t`Cover`}
+              value={cover}
+              columns={attachments}
+              allowNone
+              onChange={(value) => props.onPatch({ coverColumn: value })}
+            />
+          ) : null}
+          {cover ? (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              {t`Fit`}
+              <Select
+                className="h-7 w-28 text-xs"
+                value={
+                  props.config.coverFit === "contain" ? "contain" : "cover"
+                }
+                onChange={(event) =>
+                  props.onPatch({
+                    coverFit:
+                      event.target.value === "contain" ? "contain" : "cover",
+                  })
+                }
+              >
+                <option value="cover">
+                  {t({
+                    message: "Fill",
+                    context: "how a picture fits its card",
+                  })}
+                </option>
+                <option value="contain">{t`Contain`}</option>
+              </Select>
+            </label>
+          ) : null}
+          <CardFieldsPicker
+            columns={props.columns}
+            exclude={exclude}
+            value={cardFields}
+            onChange={(next) => props.onPatch({ cardFields: next })}
+          />
+        </ViewChoices>
       </div>
       <div ref={scrollRef} className={cn(VIEW_BODY, "overflow-y-auto p-4")}>
         <div

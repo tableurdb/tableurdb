@@ -31,6 +31,7 @@ import {
 import { thisMonth, type DayField } from "./view-days";
 import {
   ColumnPicker,
+  ViewChoices,
   useRowTitle,
   useTitleFormat,
   ViewSetupPrompt,
@@ -139,7 +140,7 @@ export function TimelineView(
         >
           <ChevronLeft className="h-4 w-4" aria-hidden />
         </Button>
-        <span className="min-w-40 text-center text-sm font-medium capitalize">
+        <span className="min-w-40 text-center text-sm font-medium first-letter:uppercase max-md:min-w-32">
           {periodLabel}
         </span>
         <Button
@@ -157,44 +158,46 @@ export function TimelineView(
         >
           {t`Today`}
         </Button>
-        <ColumnPicker
-          label={t`Start`}
-          value={startColumn.name}
-          columns={dated}
-          onChange={(value) => props.onPatch({ startColumn: value })}
-        />
-        <ColumnPicker
-          label={t`End`}
-          value={endColumn?.name}
-          columns={dated}
-          allowNone
-          onChange={(value) => props.onPatch({ endColumn: value })}
-        />
-        {links.length > 0 ? (
+        <ViewChoices>
           <ColumnPicker
-            label={t`Comes after`}
-            value={dependency}
-            columns={links}
-            allowNone
-            onChange={(value) => props.onPatch({ dependencyColumn: value })}
+            label={t`Start`}
+            value={startColumn.name}
+            columns={dated}
+            onChange={(value) => props.onPatch({ startColumn: value })}
           />
-        ) : null}
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          {t`Scale`}
-          <Select
-            className="h-7 w-28 text-xs"
-            value={scale}
-            onChange={(event) =>
-              props.onPatch({
-                timelineScale: timelineScale(event.target.value),
-              })
-            }
-          >
-            <option value="day">{t`Month`}</option>
-            <option value="week">{t`Quarter`}</option>
-            <option value="month">{t`Year`}</option>
-          </Select>
-        </label>
+          <ColumnPicker
+            label={t`End`}
+            value={endColumn?.name}
+            columns={dated}
+            allowNone
+            onChange={(value) => props.onPatch({ endColumn: value })}
+          />
+          {links.length > 0 ? (
+            <ColumnPicker
+              label={t`Comes after`}
+              value={dependency}
+              columns={links}
+              allowNone
+              onChange={(value) => props.onPatch({ dependencyColumn: value })}
+            />
+          ) : null}
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            {t`Scale`}
+            <Select
+              className="h-7 w-28 text-xs"
+              value={scale}
+              onChange={(event) =>
+                props.onPatch({
+                  timelineScale: timelineScale(event.target.value),
+                })
+              }
+            >
+              <option value="day">{t`Month`}</option>
+              <option value="week">{t`Quarter`}</option>
+              <option value="month">{t`Year`}</option>
+            </Select>
+          </label>
+        </ViewChoices>
       </div>
       {props.loading ? (
         <Loading className="flex-1 overflow-hidden p-3">

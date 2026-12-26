@@ -70,15 +70,15 @@ export function EmergencySection() {
         {rows.map((row) => (
           <li
             key={row.id}
-            className="flex flex-wrap items-center justify-between gap-3 py-2 first:pt-0"
+            className="flex items-center justify-between gap-3 py-2 first:pt-0 max-sm:flex-col max-sm:items-start"
           >
-            <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+            <p className="min-w-0 text-xs text-muted-foreground sm:flex-1">
               {row.hint}
             </p>
             <Button
               size="sm"
               variant="outline"
-              className="text-danger"
+              className="shrink-0 text-danger"
               disabled={row.disabled}
               onClick={() => setAsked(row.id)}
             >

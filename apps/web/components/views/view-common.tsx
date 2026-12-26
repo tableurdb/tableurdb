@@ -149,6 +149,23 @@ export function useTitleFormat(titleColumn?: string) {
     chosen ? formatClass(table.formatOf?.(row, chosen.name)) : "";
 }
 
+/**
+ * What a view of its own kind asks: the field it stacks by, its dates, its
+ * scale. On a phone these took four lines above the rows, so they wait with
+ * the view's settings, behind the bar's button. A choice the view cannot do
+ * without (`needed`) is asked for whatever is folded.
+ */
+export function ViewChoices({
+  needed,
+  children,
+}: {
+  needed?: boolean;
+  children: ReactNode;
+}) {
+  const { choicesFolded } = useTable();
+  return choicesFolded && !needed ? null : children;
+}
+
 export function ColumnPicker({
   label,
   value,

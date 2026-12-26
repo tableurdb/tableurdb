@@ -49,6 +49,11 @@ export type TableContextValue = {
    */
   openRecord: (rowId: string, on?: "proposals" | "propose") => void;
   rowsById: ReadonlyMap<string, RowItem>;
+  /**
+   * On a phone, a view's own choices wait with its settings, behind the bar's
+   * button: `ViewChoices` draws nothing until it is pressed.
+   */
+  choicesFolded: boolean;
   /** Whether a write is in flight, for the active cell hint. */
   saveStatus: "idle" | "saving" | "saved" | "error";
   /**
