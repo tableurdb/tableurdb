@@ -3,18 +3,22 @@ import { rulesOwner } from "../data/acting-context.js";
 import {
   type Binding,
   type Permission,
+  aboutField,
   andFilters,
   AppError,
   eachRecord,
   type CellValue,
   cellValueSchema,
   readCellValue,
+  refusalDetail,
   effectiveTableRole,
   type EngineCatalog,
+  type EngineColumn,
   type Grant,
   invalidInputFromZod,
   isRelationType,
   isWritableType,
+  MAX_VIEW_SORTS,
   normalizeViewConfig,
   roleGrants,
   grantName,
@@ -311,18 +315,35 @@ function parseSort(
   fromKey: Map<string, string>,
 ): RowSort[] | undefined {
   if (!raw) return undefined;
-  return raw
+  const parts = raw
     .split(",")
     .map((part) => part.trim())
-    .filter(Boolean)
-    .slice(0, 5)
-    .map((part) => {
-      const direction: "asc" | "desc" = part.startsWith("-") ? "desc" : "asc";
-      const key = part.replace(/^[-+]/, "");
-      const column = fromKey.get(key);
-      if (!column) throw new AppError("unknown_column", key);
-      return { column, direction };
-    });
+    .filter(Boolean);
+  // Never cut: rows in another order than the one asked would not say so.
+  if (parts.length > MAX_VIEW_SORTS)
+    throw new AppError("invalid_query", "sort");
+  return parts.map((part) => {
+    const direction: "asc" | "desc" = part.startsWith("-") ? "desc" : "asc";
+    const key = part.replace(/^[-+]/, "");
+    const column = fromKey.get(key);
+    if (!column) throw new AppError("unknown_column", key);
+    return { column, direction };
+  });
+}
+
+/** Loose input as the value its field keeps, or the refusal of its rule. */
+function readTypecast(
+  column: EngineColumn,
+  key: string,
+  raw: unknown,
+  resolveUser: (text: string) => string | undefined,
+): CellValue {
+  const reading = readCellValue(column, raw, { resolveUser });
+  if (!("refused" in reading)) return reading.value;
+  const { refused } = reading;
+  throw refused.code === "ambiguous_point"
+    ? new AppError("invalid_cell", key)
+    : new AppError(refused.code, refusalDetail(refused) ?? key);
 }
 
 async function prepareWrites(
@@ -367,23 +388,12 @@ async function prepareWrites(
       }
       if (!isWritableType(column.fieldType))
         throw new AppError("formula_column_is_computed", key);
-      if (body.typecast) {
-        const reading = readCellValue(column, raw, { resolveUser });
-        if ("refused" in reading) {
-          // A date that reads two ways says which format to send.
-          throw new AppError(
-            reading.refused.code === "ambiguous_date"
-              ? "ambiguous_date"
-              : "invalid_cell",
-            key,
-          );
-        }
-        values[column.name] = reading.value;
-      } else {
+      values[column.name] = aboutField(column.name, () => {
+        if (body.typecast) return readTypecast(column, key, raw, resolveUser);
         const parsed = cellValueSchema.safeParse(raw);
         if (!parsed.success) throw new AppError("invalid_cell", key);
-        values[column.name] = parsed.data;
-      }
+        return parsed.data;
+      });
     }
     if (!record.expected) return { id: record.id, values, links };
     const expected: Record<string, CellValue> = {};

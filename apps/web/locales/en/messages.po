@@ -6979,14 +6979,12 @@ msgstr "Enable"
 msgid "Enable {name}'s account again?"
 msgstr "Enable {name}'s account again?"
 
+#: components/shell/base-maker.tsx
 #: components/shell/home-page.tsx
 msgid "Enable a second factor"
 msgstr "Enable a second factor"
 
-#: components/shell/new-base-page.tsx
-msgid "Enable a second factor in your settings before creating a base."
-msgstr "Enable a second factor in your settings before creating a base."
-
+#: components/shell/base-maker.tsx
 #: components/shell/home-page.tsx
 msgid "Enable a second factor to create and manage bases."
 msgstr "Enable a second factor to create and manage bases."
@@ -10076,7 +10074,6 @@ msgstr "Load by source"
 #: components/dashboards/widget-form.tsx
 #: components/shell/notification-bell.tsx
 #: components/shell/palette-rows.tsx
-#: components/shell/workspace-page.tsx
 #: components/views/calendar-feed.tsx
 msgid "Loading"
 msgstr "Loading"
@@ -17075,6 +17072,10 @@ msgstr "The day of the week, from 0 (Sunday) to 6 (Saturday)."
 msgid "The day: 03/04/2026 is 3 April"
 msgstr "The day: 03/04/2026 is 3 April"
 
+#: components/admin/limits-tab.tsx
+msgid "The end of a request refused"
+msgstr "The end of a request refused"
+
 #: lib/errors.ts
 msgid "The entry point must be an address in https://"
 msgstr "The entry point must be an address in https://"
@@ -17761,6 +17762,10 @@ msgstr "The rows already added from it stay as they are."
 #: components/grid/rows-error.tsx
 msgid "The rows could not be read: {reason}"
 msgstr "The rows could not be read: {reason}"
+
+#: lib/errors.ts
+msgid "The rows of a client's table keep the option they hold: add an option under the new name, change the rows, then remove the former one"
+msgstr "The rows of a client's table keep the option they hold: add an option under the new name, change the rows, then remove the former one"
 
 #: components/fields/link-selection.tsx
 msgid "The rows of a shared view"
@@ -18819,7 +18824,7 @@ msgstr "This page holds too much to read at once. Show fewer rows or fields."
 msgid "This page is for instance administrators."
 msgstr "This page is for instance administrators."
 
-#: components/shell/new-base-page.tsx
+#: components/shell/base-maker.tsx
 #: components/table/table-page.tsx
 #: components/table/table-pages.tsx
 msgid "This page is not open to you."
@@ -19137,6 +19142,14 @@ msgstr "This workbook has too many sheets"
 #: lib/errors.ts
 msgid "This workbook has too many sheets: {detail} at most"
 msgstr "This workbook has too many sheets: {detail} at most"
+
+#: components/shell/not-shared.tsx
+msgid "This workspace does not exist, or you are not in it."
+msgstr "This workspace does not exist, or you are not in it."
+
+#: components/shell/not-shared.tsx
+msgid "This workspace is not available."
+msgstr "This workspace is not available."
 
 #: components/table/filter-builder.tsx
 msgid "this year"
@@ -20820,7 +20833,7 @@ msgstr "Your account linked to an identity provider"
 msgid "Your account locked"
 msgstr "Your account locked"
 
-#: components/shell/new-base-page.tsx
+#: components/shell/base-maker.tsx
 msgid "Your account may not create bases. An administrator can change that."
 msgstr "Your account may not create bases. An administrator can change that."
 

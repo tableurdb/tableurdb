@@ -7,7 +7,7 @@ import { open, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import multipart from "@fastify/multipart";
+import multipart, { type MultipartFile } from "@fastify/multipart";
 import {
   AppError,
   ATTACHMENT_HEAD_BYTES,
@@ -39,7 +39,11 @@ import { fileFieldsIndexed } from "./data/file-indexes.js";
 import { filesShown } from "./data/rows.js";
 import { publicErrorBody, logFault } from "./http.js";
 import { readGateSettings } from "./settings.js";
-import { cutIdleUpload, type UploadSlots } from "./upload-slots.js";
+import {
+  cutIdleUpload,
+  uploadRefusal,
+  type UploadSlots,
+} from "./upload-slots.js";
 import { acceptsFormFile, openShare } from "./data/open-share.js";
 import { stagedDeadline } from "./data/staged-attachments.js";
 import { openTable } from "./access/open-table.js";
@@ -554,7 +558,8 @@ const shareAccess = z.string().max(200).optional();
 /**
  * Reads one file to local disk under the limit in force, as it arrives,
  * then stores it for `owner` and answers with `answer(meta)`. Every slot
- * taken, a file past the limit, or a store that fails: answered here.
+ * taken, a form malformed or cut on the way, a file past the limit, or a
+ * store that fails: answered here.
  */
 async function receiveAttachment(
   deps: HttpDeps,
@@ -576,17 +581,20 @@ async function receiveAttachment(
   const received = cutIdleUpload(request.raw, reply.raw);
   const folder = await localFolder("upload");
   try {
-    const file = await request.file({ limits: { fileSize: maxBytes } });
-    if (!file) return await deny(reply, 400);
     const path = join(folder.path, "upload");
+    let file: MultipartFile | undefined;
     try {
+      file = await request.file({ limits: { fileSize: maxBytes } });
+      if (!file) return await deny(reply, 400);
       await pipeline(
         file.file,
         createWriteStream(path, { flags: "wx", mode: 0o600 }),
       );
     } catch (error) {
-      request.log.warn({ err: error }, "attachment upload failed");
-      return await deny(reply, 413);
+      const status = uploadRefusal(error);
+      if (status === 500) logFault(request, error, "attachment upload failed");
+      else request.log.warn({ err: error }, "attachment upload refused");
+      return await deny(reply, status);
     }
     received();
     const { size } = await stat(path);

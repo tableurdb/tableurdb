@@ -186,8 +186,44 @@ describe("compileFormula", () => {
     ]);
     // Booleans are BIT values, conditions where T-SQL wants them.
     expect(compileOn(SQLSERVER, "{Qty} > 2").typed.sql).toBe(
-      '(case when (r."qty" > cast(2 as decimal(1,0))) then cast(1 as bit) when not ((r."qty" > cast(2 as decimal(1,0)))) then cast(0 as bit) end)',
+      '(case when (cast(r."qty" as decimal(10,0)) > cast(2 as decimal(1,0))) then cast(1 as bit) when not ((cast(r."qty" as decimal(10,0)) > cast(2 as decimal(1,0)))) then cast(0 as bit) end)',
     );
+  });
+
+  it("computes a client's whole numbers as decimals, which INT would overflow", () => {
+    const sql = (source: string) => compileOn(SQLSERVER, source).typed.sql;
+    const qty = 'cast(r."qty" as decimal(10,0))';
+    expect(sql("{Qty} * {Qty}")).toBe(`(${qty} * ${qty})`);
+    expect(sql("ABS({Qty})")).toBe(`abs(${qty})`);
+    // Two lengths are INT too, whatever they are read from.
+    expect(sql('LEN("ab") * LEN("cd")')).toMatch(
+      /then \(cast\(\(len\(.+?\) as decimal\(19,0\)\) \* \(len\(/,
+    );
+    // Its own decimals are left as they are.
+    expect(sql("{Amount} * 2")).not.toContain('cast(r."amount"');
+  });
+
+  it("blanks a float no decimal of SQL Server holds, and keeps the row", () => {
+    expect(compileOn(SQLSERVER, "POWER({Amount}, 9)").typed.sql).toContain(
+      "case when abs(f.v) < 9.9e19 then",
+    );
+  });
+
+  it("blanks a repeated text its engine would cut", () => {
+    const sql = (d: SqlDialect) => compileOn(d, 'REPT("x", {Qty})').typed.sql;
+    expect(sql(ORACLE)).toContain("lengthb(");
+    for (const d of [MYSQL, SQLSERVER]) {
+      expect(sql(d)).not.toContain("lengthb(");
+    }
+  });
+
+  it("counts a list's texts as the numbers they are", () => {
+    for (const d of [MYSQL, MARIADB, ORACLE, SQLSERVER]) {
+      const { sql } = compileOn(d, 'SUM(TEXT_SPLIT("1,x", ","))').typed;
+      expect(sql, d.name).toContain(
+        d.name === "sqlserver" ? "openjson" : "json_table",
+      );
+    }
   });
 
   it("keeps PostgreSQL's numbers within what it holds, and no further", () => {

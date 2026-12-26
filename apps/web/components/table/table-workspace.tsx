@@ -1,4 +1,9 @@
-import { cellFormatter, type FieldType, stackField } from "@tableurdb/core";
+import {
+  cellFormatter,
+  type FieldType,
+  leavesEmpty,
+  stackField,
+} from "@tableurdb/core";
 import { Button, Loading, Skeleton, SkeletonRows } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -343,7 +348,7 @@ function OpenTable({
   // A client's table checks a new row as a whole, and a table with a
   // required field refuses an empty one: the row is filled first.
   const fillFirst =
-    external !== null || allColumns.some((column) => column.required);
+    external !== null || allColumns.some((column) => leavesEmpty(column, {}));
   const newRow = useNewRow({
     fillFirst,
     addRow,

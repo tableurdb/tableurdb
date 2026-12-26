@@ -136,6 +136,49 @@ describe("a table read page after page", () => {
     );
   });
 
+  it("sorts by as many fields as a view does, and refuses more", async () => {
+    const names = Array.from({ length: 11 }, (_, index) => `k${String(index)}`);
+    const { id: tableId } = await insertTable(db, owner, {
+      baseId,
+      name: "Eleven fields",
+      columns: names.map((name) => ({
+        name,
+        label: name,
+        fieldType: "number" as const,
+      })),
+    });
+    const { physicalName } = await db
+      .selectFrom("dataTables")
+      .select("physicalName")
+      .where("id", "=", tableId)
+      .executeTakeFirstOrThrow();
+    await withAudit(db, { userId: owner, tableId, source: "web" }, (tx) =>
+      sql
+        .raw(
+          `insert into "${physicalName}" ("k0", "k9") values (1, 3), (1, 1), (1, 2)`,
+        )
+        .execute(tx),
+    );
+    const listed = (sort: string) =>
+      listRecords(deps, actor, tableId, { sort }).then(
+        ({ records }) => records.map((record) => Number(record.fields.k9)),
+        (error: unknown) => error,
+      );
+    expect(await listed(names.slice(0, 10).join(","))).toEqual([1, 2, 3]);
+    expect(await listed(names.slice(0, 9).join(",") + ",-k9")).toEqual([
+      3, 2, 1,
+    ]);
+    expect(await listed(names.join(","))).toMatchObject({
+      code: "invalid_query",
+      detail: "sort",
+    });
+    // A key no field has is refused wherever it stands.
+    expect(await listed("k0,k1,k2,k3,k4,k5,nobody")).toMatchObject({
+      code: "unknown_column",
+      detail: "nobody",
+    });
+  });
+
   it("says how far it is, and stops at the last record", async () => {
     const { tableId } = await numbered("Counted", 20);
     const said = (await pages(tableId, { limit: "10" })).map(

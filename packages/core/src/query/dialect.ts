@@ -289,6 +289,11 @@ export interface SqlDialect {
   /** An exact number as its text, scale and all: `14.50`. */
   exactText(sql: string): string;
   /**
+   * A floating-point figure as the text of the number it shows, where
+   * `exactText` would keep a few of its digits.
+   */
+  floatFigure?(sql: string): string;
+  /**
    * The median of a column of `source` (a FROM item and its WHERE): the
    * middle value, or the mean of the two middle ones, exact.
    */
@@ -386,6 +391,8 @@ export interface SqlDialect {
   textFilled(sql: string): string;
   /** A text repeated `count` times. */
   repeat(sql: string, count: string): string;
+  /** Whether a text repeated `count` times is past what a text holds, where it would be cut. */
+  repeatTooLong?(sql: string, count: string): string;
   /** Every `search` in `text` replaced, matching case and accents exactly. */
   replaceText(text: string, search: string, replacement: string): string;
   /** A number cut to `digits` decimal places (negative cuts left of the point). */
@@ -522,8 +529,11 @@ export interface SqlDialect {
     fn: "sum" | "count" | "counta" | "min" | "max",
     kind: ScalarKind,
   ): string;
-  /** A text value distinct by code point, for DISTINCT and its order. */
-  exactTextKey(sql: string): string;
+  /**
+   * A text value distinct by code point, for DISTINCT and its order;
+   * `physical` is the client's column it is read from, if any.
+   */
+  exactTextKey(sql: string, physical?: PhysicalColumn): string;
   /** Throws when the engine cannot reproduce `what` exactly. */
   unavailable(what: string): never;
 }
@@ -885,7 +895,9 @@ export const POSTGRES: SqlDialect = {
         return `coalesce(${sql} @> ${list} and ${sql} <@ ${list}, false)`;
     }
   },
-  listSortText: (sql) => `lower(array_to_string(${sql}::text[], ','))`,
+  // An emptied list sorts with the cell never filled.
+  listSortText: (sql) =>
+    `nullif(lower(array_to_string(${sql}::text[], ',')), '')`,
   listJoin: (list, alias, text, separator) =>
     `(select string_agg(${text}, ${separator} order by ${alias}.i) from unnest(${list}) with ordinality ${alias}(v, i))`,
   listInstant: (sql) => sql,
