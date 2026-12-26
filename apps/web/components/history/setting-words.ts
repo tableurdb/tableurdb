@@ -1,0 +1,329 @@
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
+import type {
+  AutomationAction,
+  AutomationTrigger,
+  ViewConfig,
+} from "@tableurdb/core";
+import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
+import { useCatalog } from "../../lib/session";
+import type { CatalogBase } from "../../lib/types";
+import { useLabels } from "../table/automation-labels";
+import { OPERATOR_LABELS } from "../table/filter-builder";
+
+/** What settings name, as the person reading sees it: fields by name, the rest by id. */
+type SettingNames = {
+  fields: ReadonlyMap<string, string>;
+  ids: ReadonlyMap<string, string>;
+};
+
+type KeysOf<T> = T extends unknown ? keyof T : never;
+type Key = Exclude<
+  KeysOf<AutomationTrigger> | KeysOf<AutomationAction> | keyof ViewConfig,
+  // What only a version that no longer reads holds.
+  "unreadable"
+>;
+
+/** A setting's key, in words. A key of an automation or a view this lacks does not compile. */
+const KEYS: Record<Key, MessageDescriptor> &
+  Record<string, MessageDescriptor | undefined> = {
+  // An automation.
+  type: msg`Type`,
+  columns: msg`Columns`,
+  column: msg`Field`,
+  viewId: msg`View`,
+  filter: msg({
+    message: "Filter",
+    context: "a setting of a webhook, an automation",
+  }),
+  every: msg`Frequency`,
+  weekday: msg`Day`,
+  at: msg`Time`,
+  timeZone: msg`Time zone`,
+  transition: msg`Step`,
+  values: msg`Values`,
+  tableId: msg`Table`,
+  to: msg`Recipients`,
+  subject: msg`Subject`,
+  body: msg`Message`,
+  url: msg`URL`,
+  headers: msg`HTTP header`,
+  title: msg`Title`,
+  message: msg`Message`,
+  users: msg`People to notify`,
+  code: msg`Script`,
+  when: msg`If the row matches`,
+  then: msg`Then`,
+  otherwise: msg`Otherwise`,
+  limit: msg`At most`,
+  actions: msg`Actions`,
+  fields: msg`Fields`,
+  key: msg`Find each row by`,
+  addOptions: msg`Add missing select options`,
+  gone: msg`Rows gone from the file`,
+  removed: msg`Deleted field`,
+  sheet: msg`Sheet`,
+  header: msg`Column of the file`,
+  locale: msg`Language`,
+  decimalMark: msg`Decimal mark`,
+  dayOrder: msg`Order of a date`,
+  stripTextGuard: msg`Text guards removed`,
+  // A condition, an order.
+  conjunction: msg`Conditions joined by`,
+  conditions: msg`Conditions`,
+  op: msg`Operator`,
+  value: msg`Value`,
+  direction: msg`Order`,
+  // A view.
+  filtersDisabled: msg`Disable filters`,
+  sort: msg`Sort`,
+  groupBy: msg`Group by`,
+  search: msg`Search`,
+  fieldOrder: msg`Order of the fields`,
+  hiddenFields: msg`Hidden fields`,
+  columnWidths: msg`Column widths`,
+  frozenColumns: msg`Frozen columns`,
+  rowHeight: msg`Row height`,
+  aggregations: msg`Totals`,
+  color: msg`Colour`,
+  format: msg`Format rules`,
+  stackColumn: msg`Columns by`,
+  hideEmptyStacks: msg`Hide empty columns`,
+  collapsedStacks: msg`Folded columns`,
+  coverColumn: msg`Cover`,
+  coverFit: msg`Fit`,
+  titleColumn: msg`Card title`,
+  cardFields: msg`Fields of the card`,
+  startColumn: msg`Start`,
+  endColumn: msg`End`,
+  colorColumn: msg`Colour`,
+  timelineScale: msg`Scale`,
+  description: msg`Description`,
+  placeColumn: msg`Place`,
+  latitudeColumn: msg`Latitude`,
+  longitudeColumn: msg`Longitude`,
+  parentColumn: msg`Rows under`,
+  dependencyColumn: msg`Comes after`,
+  form: msg`Form`,
+  // Its parts.
+  mode: msg`Mode`,
+  rules: msg`Rules`,
+  style: msg`Style`,
+  fill: msg`Paint`,
+  bold: msg`Bold`,
+  italic: msg`Italic`,
+  size: msg`Size`,
+  stop: msg`Stop after this rule`,
+  label: msg`Label`,
+  required: msg`Required`,
+  hidden: msg({ message: "Hidden", context: "a field of a form" }),
+  showIf: msg`Shown if`,
+  submitLabel: msg`Submit button label`,
+  successMessage: msg`Message after submit`,
+  redirectUrl: msg`Redirect after submit`,
+  allowAnother: msg`Offer to submit another response`,
+  openFrom: msg`Its link takes answers from`,
+  openUntil: msg`Its link takes answers until`,
+  // A widget.
+  fn: msg`Measure`,
+  orderBy: msg`Rows ordered by`,
+  seriesBy: msg`Series by`,
+  chartType: msg`Chart`,
+  bins: msg`Bins`,
+  period: msg`Period`,
+  order: msg`Order`,
+  sideBySide: msg`Side by side`,
+  rowsBy: msg`Lines by`,
+  rowsPeriod: msg`Dates of the lines grouped by`,
+  columnsBy: msg`Columns by`,
+  columnsPeriod: msg`Dates of the columns grouped by`,
+  // A field.
+  options: msg`Options`,
+  name: msg`Name`,
+  number: msg`Number format`,
+  date: msg`Date format`,
+  decimals: msg`Decimals`,
+  defaultValue: msg`Default value`,
+  min: msg`Smallest`,
+  max: msg`Largest`,
+  appearance: msg`Appearance`,
+  preventNewOptions: msg`No new options`,
+  multiple: msg`Several people`,
+  notify: msg`Notify them`,
+  expr: msg`Formula`,
+  relation: msg`Link`,
+  target: msg`Field`,
+  selectFrom: msg`Rows offered`,
+  button: msg`Button`,
+  action: msg`Action`,
+};
+
+/** Keys whose value is one of a few words, and those words. */
+const PERIODS: Record<string, MessageDescriptor> = {
+  day: msg`Day`,
+  week: msg`Week`,
+  month: msg`Month`,
+  quarter: msg`Quarter`,
+  year: msg`Year`,
+};
+const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
+  op: OPERATOR_LABELS,
+  fn: { ...AGGREGATE_LABELS, last: msg`Last value` },
+  aggregations: AGGREGATE_LABELS,
+  conjunction: { and: msg`and`, or: msg`or` },
+  direction: { asc: msg`A → Z`, desc: msg`Z → A` },
+  every: {
+    hour: msg`Every hour`,
+    day: msg`Every day`,
+    week: msg`Every week`,
+  },
+  period: PERIODS,
+  rowsPeriod: PERIODS,
+  columnsPeriod: PERIODS,
+  timelineScale: PERIODS,
+  weekday: {
+    0: msg`Sunday`,
+    1: msg`Monday`,
+    2: msg`Tuesday`,
+    3: msg`Wednesday`,
+    4: msg`Thursday`,
+    5: msg`Friday`,
+    6: msg`Saturday`,
+  },
+  rowHeight: {
+    short: msg`Short`,
+    medium: msg`Medium`,
+    tall: msg`Tall`,
+    extra: msg`Extra tall`,
+  },
+  chartType: {
+    bar: msg`Bars`,
+    bar_horizontal: msg`Horizontal bars`,
+    line: msg`Line`,
+    area: msg`Area`,
+    pie: msg`Shares of the total`,
+    histogram: msg`Histogram`,
+  },
+  order: {
+    field: msg`As the field orders them`,
+    value: msg`Largest value first`,
+  },
+  events: {
+    insert: msg`Creation`,
+    update: msg({ message: "Change", context: "webhook event" }),
+    delete: msg({ message: "Deletion", context: "webhook event" }),
+    status: msg`Status change`,
+    import: msg`Import`,
+  },
+};
+
+/** Keys that hold what a person wrote: shown as written. */
+const WRITTEN = new Set([
+  "values",
+  "value",
+  "name",
+  "label",
+  "title",
+  "description",
+  "subject",
+  "body",
+  "message",
+  "headers",
+  "code",
+  "search",
+  "submitLabel",
+  "successMessage",
+  "collapsedStacks",
+  "expr",
+  "options",
+]);
+
+const isPlace = (part: string) => /^\d+$/.test(part);
+
+/** Records whose keys are fields. */
+const BY_FIELD = new Set(["values", "columnWidths", "aggregations"]);
+
+/**
+ * An earlier version's settings in words: where a value is, and what it
+ * is. What this does not know, a later version's key or a field that is
+ * gone, stays as the trail kept it. `say` gives a word in the reader's
+ * language, `kind` a trigger's or an action's.
+ */
+export function settingWords(
+  names: SettingNames,
+  say: (word: MessageDescriptor) => string,
+  kind: (type: string) => string,
+) {
+  const word = (part: string, at: number, path: readonly string[]) => {
+    if (isPlace(part)) return part;
+    if (BY_FIELD.has(path[at - 1] ?? "")) return names.fields.get(part) ?? part;
+    const known = Object.hasOwn(KEYS, part) ? KEYS[part] : undefined;
+    return known ? say(known) : part;
+  };
+  return {
+    place: (path: readonly string[]) => path.map(word).join(" › "),
+    value: (path: readonly string[], text: string): string => {
+      // The key a value stands under: a list's own, or a record's of fields.
+      const named = path.filter((part) => !isPlace(part));
+      const key = named.at(-1) ?? "";
+      const above = named.at(-2) ?? "";
+      if (WRITTEN.has(key) || WRITTEN.has(above)) return text;
+      if (key === "type") return kind(text);
+      const of = BY_FIELD.has(above) ? above : key;
+      const choices = Object.hasOwn(CHOICES, of) ? CHOICES[of] : undefined;
+      const chosen =
+        choices && Object.hasOwn(choices, text) ? choices[text] : undefined;
+      if (chosen) return say(chosen);
+      if (text === "true") return say(msg`Yes`);
+      if (text === "false") return say(msg`No`);
+      return names.ids.get(text) ?? names.fields.get(text) ?? text;
+    },
+  };
+}
+
+/**
+ * The names a person may see, for the settings of a table: its own fields'
+ * labels, then those that one other table of its base alone holds, and
+ * tables and fields by their id.
+ */
+export function settingNames(
+  bases: readonly Pick<CatalogBase, "tables">[],
+  tableId: string | undefined,
+): SettingNames {
+  const tables =
+    bases.find((base) => base.tables.some((table) => table.id === tableId))
+      ?.tables ?? [];
+  const ids = new Map<string, string>();
+  const fields = new Map<string, string>();
+  const twice = new Set<string>();
+  for (const table of tables) {
+    ids.set(table.id, table.name);
+    for (const column of table.columns) {
+      ids.set(column.id, column.label);
+      if (fields.has(column.name)) twice.add(column.name);
+      fields.set(column.name, column.label);
+    }
+  }
+  for (const name of twice) fields.delete(name);
+  const own = tables.find((table) => table.id === tableId);
+  for (const column of own?.columns ?? []) {
+    fields.set(column.name, column.label);
+  }
+  return { fields, ids };
+}
+
+/** The words of a table's settings, as the person reading may see them. */
+export function useSettingWords(tableId: string | undefined) {
+  const { i18n } = useLingui();
+  const labels = useLabels();
+  const catalog = useCatalog();
+  return settingWords(
+    settingNames(catalog.data ?? [], tableId),
+    (word) => i18n._(word),
+    (type) => {
+      const step = labels.step(type);
+      return step === type ? labels.started(type) : step;
+    },
+  );
+}

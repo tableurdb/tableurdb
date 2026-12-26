@@ -526,6 +526,7 @@ export function FieldEditor({
                 <Earlier
                   kind="column"
                   id={editing.id}
+                  tableId={table.id}
                   seen={() => ({
                     label: editing.label,
                     description: editing.description,

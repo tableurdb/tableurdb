@@ -384,6 +384,7 @@ export function ViewTabs(props: {
             <Earlier
               kind="view"
               id={renaming.id}
+              tableId={props.tableId}
               seen={() => ({ name: renaming.name, config: renaming.config })}
             />
           )}
@@ -395,6 +396,7 @@ export function ViewTabs(props: {
             <Earlier
               kind="view"
               id={earlier.id}
+              tableId={props.tableId}
               seen={() => ({ name: earlier.name, config: earlier.config })}
             />
           </DialogContent>
