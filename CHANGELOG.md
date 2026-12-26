@@ -10,11 +10,9 @@ first.
 
 ### Fixed
 
-- **A calendar's private feed shows what the calendar shows**: a row that began
-  more than six months ago and still runs, each row by the field its view chose
-  for the title, in that field's own format, and one without a title by its
-  number. It left the first out, always took the table's main field, and gave
-  the last an identifier. Past 3,000 events, those to come are kept first.
+- **A wrong password given to delete one's account puts the keyboard back in
+  its field** on a busy machine too. It could stay on the button beside it, as
+  an action chosen from the command palette could lose the menu it opened.
 
 ## 0.37.0 - 2026-12-26
 
