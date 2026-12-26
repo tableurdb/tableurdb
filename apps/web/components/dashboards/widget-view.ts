@@ -234,21 +234,6 @@ export function settingLabel(
     ?.columns.find((column) => column.name === name)?.label;
 }
 
-/** Measures that add up: their series can stand one on another. */
-const ADDITIVE = new Set([
-  "count_all",
-  "count_empty",
-  "count_filled",
-  "sum",
-  "checked",
-  "unchecked",
-]);
-
-/** Whether the series of a measure add up to something: a sum, a count. */
-export function measureAddsUp(fn: string): boolean {
-  return ADDITIVE.has(fn);
-}
-
 /**
  * How many categories a chart is asked to draw, from what was typed:
  * a whole number from 1 to `most`. Nothing typed, or no number, asks

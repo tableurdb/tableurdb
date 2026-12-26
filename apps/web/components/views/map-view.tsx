@@ -34,6 +34,7 @@ import {
 } from "./map-tiles";
 import {
   ColumnPicker,
+  ViewChoices,
   useRowTitle,
   useTitleFormat,
   ViewSetupPrompt,
@@ -242,58 +243,60 @@ export function MapView(props: ViewProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-4 border-b border-border px-4 py-1.5">
-        {places.length > 0 ? (
-          <ColumnPicker
-            label={t`Place`}
-            value={place}
-            columns={places}
-            // Without a place field, the map reads two numbers.
-            allowNone={numbers.length >= 2}
-            noneLabel={t`A latitude and a longitude`}
-            onChange={(value) =>
-              props.onPatch(
-                value
-                  ? {
-                      placeColumn: value,
-                      latitudeColumn: null,
-                      longitudeColumn: null,
-                    }
-                  : {
-                      placeColumn: null,
-                      // Chosen, so that the first place field is not
-                      // taken again: the ones found by name, or the
-                      // first two numbers.
-                      latitudeColumn:
-                        numbers.find((column) => /lat/i.test(column.name))
-                          ?.name ??
-                        numbers[0]?.name ??
-                        null,
-                      longitudeColumn:
-                        numbers.find((column) => /lon|lng/i.test(column.name))
-                          ?.name ??
-                        numbers[1]?.name ??
-                        null,
-                    },
-              )
-            }
-          />
-        ) : null}
-        {place ? null : (
-          <>
+        <ViewChoices needed={notice === "choose-fields"}>
+          {places.length > 0 ? (
             <ColumnPicker
-              label={t`Latitude`}
-              value={lat}
-              columns={numbers}
-              onChange={(value) => props.onPatch({ latitudeColumn: value })}
+              label={t`Place`}
+              value={place}
+              columns={places}
+              // Without a place field, the map reads two numbers.
+              allowNone={numbers.length >= 2}
+              noneLabel={t`A latitude and a longitude`}
+              onChange={(value) =>
+                props.onPatch(
+                  value
+                    ? {
+                        placeColumn: value,
+                        latitudeColumn: null,
+                        longitudeColumn: null,
+                      }
+                    : {
+                        placeColumn: null,
+                        // Chosen, so that the first place field is not
+                        // taken again: the ones found by name, or the
+                        // first two numbers.
+                        latitudeColumn:
+                          numbers.find((column) => /lat/i.test(column.name))
+                            ?.name ??
+                          numbers[0]?.name ??
+                          null,
+                        longitudeColumn:
+                          numbers.find((column) => /lon|lng/i.test(column.name))
+                            ?.name ??
+                          numbers[1]?.name ??
+                          null,
+                      },
+                )
+              }
             />
-            <ColumnPicker
-              label={t`Longitude`}
-              value={lon}
-              columns={numbers}
-              onChange={(value) => props.onPatch({ longitudeColumn: value })}
-            />
-          </>
-        )}
+          ) : null}
+          {place ? null : (
+            <>
+              <ColumnPicker
+                label={t`Latitude`}
+                value={lat}
+                columns={numbers}
+                onChange={(value) => props.onPatch({ latitudeColumn: value })}
+              />
+              <ColumnPicker
+                label={t`Longitude`}
+                value={lon}
+                columns={numbers}
+                onChange={(value) => props.onPatch({ longitudeColumn: value })}
+              />
+            </>
+          )}
+        </ViewChoices>
         <span className="text-xs text-muted-foreground">
           {notice === "choose-fields"
             ? t`Choose the fields that hold the latitude and the longitude.`

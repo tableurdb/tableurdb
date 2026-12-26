@@ -1160,6 +1160,8 @@ test.describe("the grid", () => {
     const notes = cells(page, "notes");
     const amounts = cells(page, "amount");
     await expect(names).toHaveText(["One", "Two", "Three", "Four"]);
+    // The rows and the fields are read apart: the last field may come after.
+    await expect(cells(page, "done")).toHaveCount(4);
     const selected = grid.locator('[role="gridcell"][aria-selected="true"]');
     const saved = () =>
       page.waitForResponse(

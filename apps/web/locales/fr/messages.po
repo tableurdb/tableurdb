@@ -383,6 +383,11 @@ msgstr "{0, plural, one {# date peut se lire de deux façons, comme 03/04/2026. 
 msgid "{0, plural, one {# declared source sits on a host outside the allow list: its connections are refused until the operator adds that host.} other {# declared sources sit on hosts outside the allow list: their connections are refused until the operator adds those hosts.}}"
 msgstr "{0, plural, one {# source déclarée est sur un hôte hors de la liste autorisée : ses connexions sont refusées tant que l’opérateur n’ajoute pas cet hôte.} other {# sources déclarées sont sur des hôtes hors de la liste autorisée : leurs connexions sont refusées tant que l’opérateur n’ajoute pas ces hôtes.}}"
 
+#. placeholder {0}: props.data.omitted.categories
+#: components/dashboards/chart-view.tsx
+msgid "{0, plural, one {# earlier date is not shown.} other {# earlier dates are not shown.}}"
+msgstr "{0, plural, one {# date plus ancienne n’est pas affichée.} other {# dates plus anciennes ne sont pas affichées.}}"
+
 #. placeholder {0}: hook.failures
 #: components/admin/webhooks-tab.tsx
 msgid "{0, plural, one {# failed run in 24 hours} other {# failed runs in 24 hours}}"
@@ -838,6 +843,10 @@ msgstr "{actor} vous a mentionné dans {table}"
 #: components/shell/notification-items.ts
 msgid "{actor} proposed a change to a row in {table}"
 msgstr "{actor} a proposé une modification d’une ligne dans {table}"
+
+#: components/shell/notification-items.ts
+msgid "{actor} replied in a thread you take part in, in {table}"
+msgstr "{actor} a répondu dans un fil auquel vous participez, dans {table}"
 
 #: components/shell/notification-items.ts
 msgid "{actor} replied to your comment in {table}"
@@ -11720,6 +11729,10 @@ msgstr "Non configuré"
 msgid "Not encrypted"
 msgstr "Non chiffré"
 
+#: components/dashboards/pivot-view.tsx
+msgid "Not every line and column is read: there may be more."
+msgstr "Toutes les lignes et colonnes ne sont pas lues : il peut y en avoir d’autres."
+
 #: lib/errors.ts
 msgid "Not found"
 msgstr "Introuvable"
@@ -12176,10 +12189,6 @@ msgstr "Seules les {count} premières tables sont listées : cherchez par sché
 msgid "Only the first 1,000 rows are shown."
 msgstr "Seules les 1 000 premières lignes sont affichées."
 
-#: components/dashboards/pivot-view.tsx
-msgid "Only the first lines and columns are read: there may be more."
-msgstr "Seules les premières lignes et colonnes sont lues : il peut y en avoir d’autres."
-
 #: components/fields/field-link-settings.tsx
 msgid "Only the linked rows that match"
 msgstr "Seulement les lignes liées qui correspondent"
@@ -12455,6 +12464,10 @@ msgstr "Origine"
 msgid "Others"
 msgstr "Autres"
 
+#: components/dashboards/chart-view.tsx
+msgid "Others ({others})"
+msgstr "Autres ({others})"
+
 #: components/settings/profile-form.tsx
 msgid "Others see this name in comments, history, and signatures."
 msgstr "Les autres voient ce nom dans les commentaires, l’historique et les signatures."
@@ -12712,6 +12725,10 @@ msgstr "Personnes à notifier"
 #: components/admin/limits-tab.tsx
 msgid "People told of a proposed change"
 msgstr "Personnes informées d’une modification proposée"
+
+#: components/admin/limits-tab.tsx
+msgid "People told of a reply in a thread"
+msgstr "Personnes informées d’une réponse dans un fil"
 
 #: components/admin/admin-shell.tsx
 msgid "People, security, connections, sources, trails, and the instance itself."
@@ -13842,11 +13859,15 @@ msgstr "Port de la réplique : un nombre entier de 1 à 65535"
 
 #: components/record/record-panel.tsx
 msgid "Reply"
-msgstr "Réponse"
+msgstr "Répondre"
+
+#: components/record/record-panel.tsx
+msgid "Reply to {name}"
+msgstr "Répondre à {name}"
 
 #: components/settings/person-event-labels.ts
-msgid "Reply to your comment"
-msgstr "Réponse à votre commentaire"
+msgid "Reply to your comment, or in a thread you take part in"
+msgstr "Réponse à votre commentaire, ou dans un fil auquel vous participez"
 
 #: components/admin/backups-section.tsx
 msgid "reported"
@@ -17422,6 +17443,10 @@ msgstr "La dernière ligne est celle où ce champ est le plus grand et, à égal
 msgid "The last send failed, {failed}. It is tried again every minute."
 msgstr "Le dernier envoi a échoué le {failed}. Il est retenté chaque minute."
 
+#: components/dashboards/widget-form.tsx
+msgid "The latest dates. Empty: up to {most}."
+msgstr "Les dates les plus récentes. Vide : jusqu’à {most}."
+
 #: components/fields/field-settings.tsx
 msgid "The latest is before the earliest."
 msgstr "La plus récente est avant la plus ancienne."
@@ -19967,6 +19992,10 @@ msgstr "Valeur obligatoire"
 #: components/dashboards/chart-view.tsx
 msgid "Values"
 msgstr "Valeurs"
+
+#: components/table/automations-page.tsx
+msgid "Values of each row, for the texts below:"
+msgstr "Valeurs de chaque ligne, pour les textes ci-dessous :"
 
 #: components/admin/limits-tab.tsx
 msgid "Values of one attribute an account holds"

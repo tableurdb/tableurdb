@@ -151,6 +151,7 @@ export const FAMILY_OF = {
   "row.proposals_open": "content",
   "proposals.listed": "reads",
   "proposal.people_told": "content",
+  "comments.people_told": "content",
   "extensions.installed": "content",
   "extension.file_bytes": "content",
   "extension.rows": "reads",

@@ -6,6 +6,7 @@
  * form saves what its lists show.
  */
 import {
+  aggregateAddsUp,
   canGroupBy,
   DEFAULT_HISTOGRAM_BINS,
   type InstalledExtension,
@@ -21,7 +22,6 @@ import {
   fieldShown,
   groupChoices,
   measurableFields,
-  measureAddsUp,
   measureShown,
   orderingFields,
 } from "./widget-view";
@@ -238,7 +238,7 @@ export function shownChoices(
     seriesDated: givesDates(series),
     ordered,
     /** Series that add up stand one on another, or side by side. */
-    stackable: ordered && Boolean(series) && measureAddsUp(measure),
+    stackable: ordered && Boolean(series) && aggregateAddsUp(measure),
     embedded: embeddedViewId(views ?? [], choice.viewId),
     /** The view a figure is filtered by, as its list shows it. */
     filterView: filterViewId(views, choice.viewId),

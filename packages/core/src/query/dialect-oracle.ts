@@ -24,6 +24,7 @@ import type {
   HashAlgorithm,
 } from "./dialect";
 import { holdsOf } from "./field-sql";
+import { groupedByKeys } from "./group-rows";
 import { jsonPathText } from "./json-path";
 import { withoutGroups } from "../plain-text";
 
@@ -594,19 +595,8 @@ export const ORACLE: SqlDialect = {
     const order = starts ? ` order by g2."start", g2."depth"` : "";
     return `select json_object(${row.join(", ")} returning clob) as "tableurdb_row" from (select ${names.join(", ")}, ${depth} as "depth", count(*) as "count"${placed} from (${source}) g group by grouping sets (${sets.join(", ")})) g2${order} fetch first ${String(Math.trunc(limit))} rows only`;
   },
-  groupAggregates: ({ keys, source, value, kind, limit, bind: _bind }) => {
-    const names = Array.from(
-      { length: keys },
-      (_, index) => `"k${String(index)}"`,
-    );
-    const row = [
-      ...names.map(
-        (name, index) => `'k${String(index)}' value g2.${name} format json`,
-      ),
-      `'a0' value ${json(`g2."a0"`, kind)}`,
-    ];
-    return `select json_object(${row.join(", ")} returning clob) as "tableurdb_row" from (select ${names.join(", ")}, ${value} as "a0" from (${source}) q group by ${names.join(", ")}) g2 order by ${names.map((name) => `g2.${name}`).join(", ")} fetch first ${String(Math.trunc(limit))} rows only`;
-  },
+  groupedRows: groupedByKeys,
+  groupKeyValue: (sql) => `${sql} format json`,
   histogramBucket: (value, lo, width, bins) =>
     `least(${String(bins - 1)}, greatest(0, floor(((${value}) - ${lo}) / ${width})))`,
   // MEDIAN is exact on NUMBER, and an aggregate: Oracle takes no scalar

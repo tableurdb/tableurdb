@@ -10,6 +10,11 @@ first.
 
 ### Changed
 
+- **A job cut by a restart goes on by itself** (ADR 0242): an export, a copy,
+  a restore, a restore point, or an import that can be taken up goes back on
+  the queue once the instance is back, where it was said to have failed and its
+  author had to start it again. Three runs in all, so that a job which ends its
+  own process stops ending it. A field's conversion still waits for its author.
 - **REST API and MCP:** a refused value says its field. `field` is its name,
   beside `detail`, which is the rule for a value past one (`0 – 130`): with
   two fields under the same bounds, nothing said which. Under `typecast`, a
@@ -25,6 +30,12 @@ first.
 - **REST API:** a list's `sort` takes ten fields, as a view does, and more
   are refused (`invalid_query`). It took five and left the rest out without
   a word, a field that does not exist included.
+- **On a phone, a view's own choices wait with its settings.** The field a
+  kanban stacks by, a calendar's dates, a timeline's scale, a map's latitude
+  took up to four lines above the rows. They unfold with the bar's settings
+  button, as the fields, the sort and the colours do.
+- **On a phone, the search of a view takes the whole line** while you type in
+  it: it showed three letters.
 
 ### Fixed
 
@@ -33,12 +44,28 @@ first.
   than the field takes, in a cell nobody could then change. The number is
   written out as it is checked (`1.50e3` is `1500`), and one too long, or that
   the database does not hold, is refused as any value that does not fit.
+- **An automation without a row no longer takes texts that read one.** On a
+  schedule, or when its address is called, `{{title}}`, `{{record_id}}` and
+  `{{record_url}}` were offered under the actions and left a hole in what was
+  sent. Saving one is now refused with the name nothing gives, and so is
+  `{{record_url}}` once the row is deleted. A loop lists the values of the rows
+  it goes through. Automations saved before run as they did.
+- An automation's time was cut on a phone set to a 12-hour clock: "09:00 A".
 - A required field with a default refused a new row that said nothing of it,
   and the grid asked for it. The row takes the default; one that says the
   field is empty is still refused.
 - A view grouped by a checkbox showed the boxes never checked and those
   unchecked as two groups, and so did a chart and a pivot table. They are
   one, as a filter finds them.
+- **A row's panel no longer draws its pencil over the end of a value**, on a
+  link in particular, and an editor hides the value it replaces: a web address
+  of two lines stood out under it.
+- **A calendar holds in the narrowest phone.** Its days are named by their
+  first letter there, where Portuguese ran each into the next and pushed the
+  page sideways, and a month's name keeps its small words small ("Dezembro de
+  2026").
+- **"In an emergency" is read on a phone**: each button covered the text that
+  says what it does.
 - A field of several people sorted a cell that was emptied first, and one
   never filled last. Both are last.
 - **A webhook that sends values leaves out the fields its maker may not see.**
@@ -59,6 +86,20 @@ first.
   table is never altered. Renaming an option of such a field is refused with
   what to do instead (`external_option_kept`): the rows keep the option they
   hold.
+- **A chart of more groups than a read holds gave wrong figures without a
+  word**: months in series by a thousand customers lacked customers in some
+  months, and later months altogether; the "largest value first" of three
+  thousand customers was the largest of the first two thousand by name; what
+  was not drawn was counted among those read. The database that holds the
+  rows now weighs every group before any is left out, adds up the series
+  past the seventh, and counts the rest.
+- Shares of the total were shares of the forty categories drawn, the first
+  of the alphabet. They are the largest, each of the whole, and what is not
+  drawn is one share, "Others".
+- A chart of dates drew the oldest forty, and a pivot table's columns the
+  oldest fifty: they keep the latest, in the order of time.
+- A chart by a number field put "1.5" before "1.25" and "-1.5" before
+  "-20": numbers follow their value.
 - **A base's activity names a field deleted for good** only to those no rule
   kept a field from, and who are not limited to some shared views, as a row's
   history does.
@@ -96,6 +137,10 @@ first.
   could not be sorted by the values a lookup brings. Links and those values
   make no group and no distinct count there, and are no longer offered for
   one.
+- **Everyone who speaks in a thread of comments is told of a reply.** Only who
+  began it was: whoever had answered never heard what was said back to them.
+  Who deleted all they had said there is out of it. "Reply" leads to the box
+  under the comments, and says whom it answers.
 - **A linked row searched from the keyboard is linked, not created again.**
   While the search was under way the picker listed "Create" alone, and kept
   it under Enter once the rows arrived: typing "bo" then Enter made a row

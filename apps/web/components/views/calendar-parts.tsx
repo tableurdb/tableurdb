@@ -17,7 +17,8 @@ import {
 } from "react";
 import { intlLocale } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
-import { isoDay, thisMonth, type DayPart } from "./view-days";
+import { useNarrowScreen } from "../../lib/narrow-screen";
+import { isoDay, thisMonth, weekdayNames, type DayPart } from "./view-days";
 
 /**
  * What a month's page is drawn with: the same for the calendar of a table,
@@ -50,7 +51,7 @@ export function MonthSteps({
       >
         <ChevronLeft className="h-4 w-4" aria-hidden />
       </Button>
-      <span className="w-40 text-center text-sm font-medium capitalize">
+      <span className="w-40 text-center text-sm font-medium whitespace-nowrap first-letter:uppercase max-md:w-auto max-md:min-w-32">
         {new Intl.DateTimeFormat(intlLocale(locale), {
           month: "long",
           year: "numeric",
@@ -76,16 +77,16 @@ export function MonthSteps({
 /** The days of a week over the month's page, Monday first. */
 export function Weekdays() {
   const { locale } = useLocale();
-  const weekdays = Array.from({ length: 7 }, (_, index) =>
-    new Intl.DateTimeFormat(intlLocale(locale), {
-      weekday: "short",
-    }).format(new Date(2024, 0, 1 + index)),
-  );
+  const weekdays = weekdayNames(intlLocale(locale), useNarrowScreen());
   return (
     <div className="grid grid-cols-7 border-b border-l border-b-strong-border border-l-rule bg-head text-xs text-muted-foreground">
-      {weekdays.map((day) => (
-        <div key={day} className="border-r border-rule px-2 py-1 capitalize">
-          {day}
+      {weekdays.map(({ whole, shown }) => (
+        <div
+          key={whole}
+          className="border-r border-rule px-2 py-1 capitalize max-md:text-center"
+        >
+          <span aria-hidden>{shown}</span>
+          <span className="sr-only">{whole}</span>
         </div>
       ))}
     </div>

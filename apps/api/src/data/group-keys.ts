@@ -2,6 +2,7 @@ import {
   cellText,
   type EngineCatalog,
   fieldsHolding,
+  isDecimalString,
   keysIn,
   selectOptionNames,
 } from "@tableurdb/core";
@@ -81,6 +82,23 @@ export function readAs(
       .join(", ");
 }
 
+/** The number a key is, an exact one written as text among them. */
+export function keyNumber(key: unknown): number | null {
+  return typeof key === "number" || isDecimalString(key) ? Number(key) : null;
+}
+
+/**
+ * Two keys as a reader sorts them: numbers by their value, texts by the
+ * alphabet, digits inside a text by theirs.
+ */
+function naturally(left: string, right: string): number {
+  const a = keyNumber(left);
+  const b = keyNumber(right);
+  return a !== null && b !== null && a !== b
+    ? a - b
+    : left.localeCompare(right, undefined, { numeric: true });
+}
+
 /**
  * Keys in the field's own order: a select's options, else naturally. The
  * rows that hold nothing come last.
@@ -97,7 +115,7 @@ export function keyOrder(
     }
     return (
       rank(left) - rank(right) ||
-      read(left).localeCompare(read(right), undefined, { numeric: true }) ||
+      naturally(read(left), read(right)) ||
       left.localeCompare(right)
     );
   };

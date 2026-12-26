@@ -11,6 +11,7 @@ import {
   filterGap,
   hasScript,
   ROW_ACTIONS,
+  triggerKeys,
   triggerRow,
   stepsOf,
   type AutomationAction,
@@ -109,6 +110,11 @@ const EMPTY_FILTER: FilterGroup = { conjunction: "and", conditions: [] };
 
 /** The parts still missing, by `problemKey`, once a save was refused here. */
 const Problems = createContext<ReadonlySet<string>>(new Set());
+
+/** Names a text may hold, written as it holds them. */
+function Keys(props: { names: readonly string[] }) {
+  return <code>{props.names.map((name) => `{{${name}}}`).join(" ")}</code>;
+}
 
 /**
  * What a control of part `part` at `at` carries: its id, and, while the
@@ -629,6 +635,15 @@ function ActionEditor(props: {
             />
           </FilterPart>
           <span className="text-xs text-muted-foreground">{t`For each one:`}</span>
+          <p className="text-xs text-muted-foreground">
+            {t`Values of each row, for the texts below:`}{" "}
+            <Keys
+              names={[
+                ...TEMPLATE_KEYS,
+                ...(target?.columns ?? []).map((column) => column.name),
+              ]}
+            />
+          </p>
           <StepsEditor
             at={`${at}.each`}
             steps={action.actions}
@@ -1586,7 +1601,7 @@ function TriggerEditor(props: {
             <Input
               aria-label={t`Time`}
               type="time"
-              className="h-8 w-28 text-xs"
+              className="h-8 w-36 text-xs"
               value={trigger.at}
               onChange={(event) =>
                 props.onChange({ ...trigger, at: event.target.value })
@@ -1999,18 +2014,18 @@ function AutomationEditor(props: {
         ) : null}
         <p className="text-xs text-muted-foreground">
           {t`Values you can use in texts:`}{" "}
-          <code>
-            {[
-              ...TEMPLATE_KEYS,
-              ...table.columns.map((column) => column.name),
+          <Keys
+            names={[
+              ...triggerKeys(trigger.type),
+              ...(triggerRow(trigger.type) === "none"
+                ? []
+                : table.columns.map((column) => column.name)),
               ...(trigger.type === "webhook"
                 ? ["body", `body_<${t`field`}>`]
                 : []),
               ...(hasScript(actions) ? [`script_<${t`key`}>`] : []),
-            ]
-              .map((key) => `{{${key}}}`)
-              .join(" ")}
-          </code>
+            ]}
+          />
           .{" "}
           {t`The automation acts with your access; every write is recorded in the audit trail.`}
         </p>

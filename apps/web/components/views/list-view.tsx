@@ -28,6 +28,7 @@ import {
   CardFieldsPicker,
   cardColumns,
   ColumnPicker,
+  ViewChoices,
   useRowTitle,
   useTitleFormat,
   VIEW_BODY,
@@ -174,39 +175,43 @@ export function ListView(props: ViewProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-4 border-b border-border px-4 py-1.5">
-        {parents.length > 0 ? (
+        <ViewChoices>
+          {parents.length > 0 ? (
+            <ColumnPicker
+              label={t`Rows under`}
+              value={parent}
+              columns={parents}
+              allowNone
+              onChange={(value) => props.onPatch({ parentColumn: value ?? "" })}
+            />
+          ) : null}
           <ColumnPicker
-            label={t`Rows under`}
-            value={parent}
-            columns={parents}
+            label={t`Row title`}
+            value={titleName}
+            columns={titleChoices}
             allowNone
-            onChange={(value) => props.onPatch({ parentColumn: value ?? "" })}
+            noneLabel={t`Primary field`}
+            onChange={(value) => props.onPatch({ titleColumn: value })}
           />
-        ) : null}
-        <ColumnPicker
-          label={t`Row title`}
-          value={titleName}
-          columns={titleChoices}
-          allowNone
-          noneLabel={t`Primary field`}
-          onChange={(value) => props.onPatch({ titleColumn: value })}
-        />
-        <CardFieldsPicker
-          columns={props.columns}
-          exclude={exclude}
-          value={cardFields}
-          onChange={(next) => props.onPatch({ cardFields: next })}
-        />
+          <CardFieldsPicker
+            columns={props.columns}
+            exclude={exclude}
+            value={cardFields}
+            onChange={(next) => props.onPatch({ cardFields: next })}
+          />
+        </ViewChoices>
         <span className="text-xs text-muted-foreground">
           {props.total > LIST_CEILING
             ? t`The first ${{ shown: formatNumber(LIST_CEILING, locale) }} of ${{ total: formatNumber(props.total, locale) }} rows`
             : plural(props.total, { one: `# row`, other: `# rows` })}
         </span>
-        {parents.length === 0 ? (
-          <span className="text-xs text-muted-foreground">
-            {t`To nest rows under one another, add a link to a row of this table.`}
-          </span>
-        ) : null}
+        <ViewChoices>
+          {parents.length === 0 ? (
+            <span className="text-xs text-muted-foreground">
+              {t`To nest rows under one another, add a link to a row of this table.`}
+            </span>
+          ) : null}
+        </ViewChoices>
       </div>
       <div ref={scrollRef} className={cn(VIEW_BODY, "overflow-y-auto")}>
         <div

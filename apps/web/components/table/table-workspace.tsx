@@ -233,6 +233,7 @@ function OpenTable({
   const isGrid = viewType === "grid";
   // A phone has no room for a grid's columns: its rows are cards.
   const narrow = useNarrowScreen();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const allColumns = table?.columns ?? NO_COLUMNS;
   const ordered = orderColumns(allColumns, config.fieldOrder);
   const visible = visibleColumns(ordered, config.hiddenFields);
@@ -514,6 +515,7 @@ function OpenTable({
       writes.setLinks(row, column, targetIds),
     openRecord,
     rowsById,
+    choicesFolded: narrow && !settingsOpen,
     saveStatus: writes.saveStatus,
     states,
     formatOf: cellFormatter(config.format, tintContext),
@@ -583,6 +585,8 @@ function OpenTable({
           people={people}
           search={search}
           onSearch={setSearch}
+          settingsOpen={settingsOpen}
+          onSettingsOpen={setSettingsOpen}
           onPatch={(patch) => void patchView(patch)}
           canUndo={writes.canUndo}
           canRedo={writes.canRedo}

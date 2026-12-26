@@ -72,6 +72,7 @@ import {
 import { AppError, type ErrorCode } from "../errors";
 import { numberToDecimal } from "../decimal";
 import { keyAfter } from "./external-write";
+import { groupKeyNames, rankedGroups } from "./group-rows";
 import type { SourceLimit } from "./limits";
 import { ceilingOf } from "../limits";
 
@@ -1701,39 +1702,37 @@ export function buildGroupCounts(
   );
 }
 
-/**
- * One aggregate per group of up to two fields, computed where the rows
- * live (a chart's bars, or its series): `k0`, `k1`, and `a0` per group.
- * The median, which reads each group's rows again, is not one of them.
- * `spans` gives, for the group at the same place, the span its dates are
- * grouped by: a month's rows together, named by the month's first day.
- */
-export function buildGroupAggregates(
+/** The groups a chart or a pivot table is made of, and their figure. */
+type GroupedRead = {
+  groups: readonly string[];
+  item: AggregateItem;
+  /**
+   * For the group at the same place, the span its dates are grouped by: a
+   * month's rows together, named by the month's first day.
+   */
+  spans?: ReadonlyArray<DateSpan | undefined>;
+};
+
+/** What `buildGroupAggregates` and `buildChartGroups` both read. */
+function groupedRead(
   catalog: EngineCatalog,
   spec: Omit<ReadSpec, "limit" | "groupBy">,
-  input: {
-    groups: readonly string[];
-    item: AggregateItem;
-    limit?: number;
-    spans?: ReadonlyArray<DateSpan | undefined>;
-  },
-): ParameterizedSql {
+  input: GroupedRead,
+) {
   if (input.groups.length === 0 || input.groups.length > 2) {
     throw new AppError("invalid_group");
   }
   if (input.item.fn === "median") throw new AppError("invalid_aggregate");
   const prepared = prepare(catalog, { ...spec, limit: 1 });
   const d = prepared.d;
-  const keys = input.groups.map(
-    (name, index) =>
-      `${groupKeySql(prepared, lookupRef(prepared, name, "group"), input.spans?.[index])} as "k${String(index)}"`,
+  const groups = input.groups.map((name) => lookupRef(prepared, name, "group"));
+  const keys = groups.map(
+    (group, index) =>
+      `${groupKeySql(prepared, group, input.spans?.[index])} as "k${String(index)}"`,
   );
   const ref = prepared.columns.get(input.item.column);
   if (!ref) throw new AppError("unknown_column", input.item.column);
   const emptiness = emptinessFirst(d, ref, input.item.fn);
-  const value = emptiness
-    ? aggregateSql(d, ref, input.item.fn, "", '("tableurdb_empty" = 1)')
-    : aggregateSql(d, ref, input.item.fn, "");
   // A sum, mean, or extreme of exact numbers is exact too (ADR 0023).
   const exact = EXACT_AGGREGATES.has(input.item.fn) && isExactNumber(ref);
   const kind: JsonKind = exact
@@ -1742,16 +1741,168 @@ export function buildGroupAggregates(
         (ref.kind === "date" || ref.kind === "datetime")
       ? ref.kind
       : "number";
+  const read = [
+    ...keys,
+    `${refSql(ref.name)} as ${quoteIdent(ref.name)}`,
+    ...(ref.unread ? [ref.unread] : []),
+    ...(emptiness ? [`${emptiness} as "tableurdb_empty"`] : []),
+  ];
+  return {
+    prepared,
+    d,
+    first: groups[0] as ProjectedColumn,
+    figure: emptiness
+      ? aggregateSql(d, ref, input.item.fn, "", '("tableurdb_empty" = 1)')
+      : aggregateSql(d, ref, input.item.fn, ""),
+    kind,
+    /** The figure as it is written: a number, exact ones as text. */
+    written: (sql: string) =>
+      d.json(
+        exact ? exactAggregateText(d, ref, sql, input.item.fn) : sql,
+        kind,
+      ),
+    source: (...more: string[]) =>
+      `select ${[...read, ...more].join(", ")} from ${prepared.derived}${prepared.where}`,
+  };
+}
+
+/** Whether a field's groups are dates: past a limit, the latest are kept. */
+function groupsByDate(ref: ProjectedColumn): boolean {
+  return ref.kind === "date" || ref.kind === "datetime";
+}
+
+/** `k0…` of `alias`, as a result gives them. */
+function groupKeyEntries(
+  d: SqlDialect,
+  keys: number,
+  alias: string,
+): Array<readonly [string, string]> {
+  return groupKeyNames(keys).map((key, index) => [
+    `k${String(index)}`,
+    d.groupKeyValue(`${alias}.${key}`),
+  ]);
+}
+
+/**
+ * One aggregate per group of up to two fields, computed where the rows
+ * live (a pivot table's cells and totals): `k0`, `k1`, and `a0` per group.
+ * The median, which reads each group's rows again, is not one of them.
+ * They come in the order of their keys, the latest dates first: past the
+ * limit, a table by month lacks its oldest months.
+ */
+export function buildGroupAggregates(
+  catalog: EngineCatalog,
+  spec: Omit<ReadSpec, "limit" | "groupBy">,
+  input: GroupedRead & { limit?: number },
+): ParameterizedSql {
+  const { prepared, d, first, figure, written, source } = groupedRead(
+    catalog,
+    spec,
+    input,
+  );
+  const keys = input.groups.length;
+  const grouped = d.groupedRows({
+    keys,
+    source: source(),
+    figures: `${figure} as "a0"`,
+  });
+  const order = groupKeyNames(keys).map((key, index) => {
+    const by = d.groupKeyOrder(`g2.${key}`);
+    return index === 0 && groupsByDate(first)
+      ? `(case when ${by} is null then 0 else 1 end), ${by} desc`
+      : by;
+  });
+  const limit = Math.min(input.limit ?? MAX_GROUPS, MAX_GROUPS);
   return finish(
     prepared,
-    d.groupAggregates({
-      keys: input.groups.length,
-      source: `select ${keys.join(", ")}, ${refSql(ref.name)} as ${quoteIdent(ref.name)}${ref.unread ? `, ${ref.unread}` : ""}${emptiness ? `, ${emptiness} as "tableurdb_empty"` : ""} from ${prepared.derived}${prepared.where}`,
-      value: exact ? exactAggregateText(d, ref, value, input.item.fn) : value,
-      kind,
-      limit: Math.min(input.limit ?? MAX_GROUPS, MAX_GROUPS),
-      bind: (bound) => prepared.params.bind(bound),
+    `select ${d.row([
+      ...groupKeyEntries(d, keys, "g2"),
+      ["a0", written(`g2."a0"`)],
+    ])} from (${grouped}) g2 order by ${order.join(", ")}${d.limitOffset(limit, 0, (value) => prepared.params.bind(value))}`,
+  );
+}
+
+/** A figure whose groups add up to the whole's. */
+const ADDS_UP: ReadonlySet<string> = new Set<AggregateFn>([
+  "count_all",
+  "count_empty",
+  "count_filled",
+  "sum",
+  "checked",
+  "unchecked",
+]);
+
+/** Whether a figure of several groups is the sum of theirs. */
+export function aggregateAddsUp(fn: string): boolean {
+  return ADDS_UP.has(fn);
+}
+
+/** The series a chart draws, at most: past them, the smallest are one. */
+export const MAX_CHART_SERIES = ceilingOf("chart.series");
+
+/**
+ * The groups a chart draws, chosen where the rows live among all of them
+ * (`rankedGroups`): by their value, greatest first, or in the field's own
+ * order, of which a chart of dates keeps the latest. A row per group:
+ *
+ * - `k0` and `k1`, its keys, and `a0`, its figure;
+ * - `p0`, its category's place, and `p1`, its series': past
+ *   `MAX_CHART_SERIES`, all the others together;
+ * - `n0` and `n1`, how many categories and series there are, and `t0`,
+ *   the figure of them all when it adds up.
+ *
+ * In the field's own order more categories are read than `limit`: a
+ * reader sorts names as they read them (people's, digits by their value),
+ * which no engine does.
+ */
+export function buildChartGroups(
+  catalog: EngineCatalog,
+  spec: Omit<ReadSpec, "limit" | "groupBy">,
+  input: GroupedRead & { byValue: boolean; limit: number },
+): ParameterizedSql {
+  const { prepared, d, first, figure, kind, written, source } = groupedRead(
+    catalog,
+    spec,
+    input,
+  );
+  const keys = input.groups.length;
+  const order = input.byValue
+    ? "value"
+    : groupsByDate(first)
+      ? "latest"
+      : "own";
+  // A date weighs nothing: its groups are told apart by their rows.
+  const weight = kind === "number" || kind === "text" ? figure : "count(*)";
+  const ranked = rankedGroups(d, {
+    grouped: d.groupedRows({
+      keys,
+      source: source(`${orderSql(prepared, first)} as "s0"`),
+      figures: `${figure} as "r0", ${weight} as "v0", min("s0") as "b0"`,
     }),
+    two: keys === 2,
+    addsUp: aggregateAddsUp(input.item.fn),
+    order,
+    categories:
+      order === "own"
+        ? Math.floor(MAX_GROUPS / (keys === 2 ? MAX_CHART_SERIES + 1 : 1))
+        : Math.min(input.limit, MAX_GROUPS),
+    series: MAX_CHART_SERIES,
+  });
+  const number = (name: string): readonly [string, string] => [
+    name,
+    d.json(`g5."${name}"`, "number"),
+  ];
+  return finish(
+    prepared,
+    `select ${d.row([
+      ...groupKeyEntries(d, keys, "g5"),
+      ["a0", written(`g5."a0"`)],
+      number("p0"),
+      number("p1"),
+      number("n0"),
+      number("n1"),
+      number("t0"),
+    ])} from (${ranked}) g5 order by g5."p0", g5."p1"`,
   );
 }
 
@@ -1803,8 +1954,7 @@ export function buildHistogram(
           bound((input.hi - input.lo) / input.bins),
           input.bins,
         );
-  // The key has the shape of any other group's, so each engine's
-  // `groupAggregates` reads it.
+  // The key has the shape of any other group's: each engine reads it so.
   const bucket = d.groupKey(place, "number");
   // Bins share the values read: one no read can hold has no place in them.
   const read = `${refSql(ref.name)} is not null`;
@@ -1814,14 +1964,14 @@ export function buildHistogram(
       : ` where ${read}`;
   return finish(
     prepared,
-    d.groupAggregates({
+    `select ${d.row([
+      ...groupKeyEntries(d, 1, "g2"),
+      ["a0", d.json(`g2."a0"`, "number")],
+    ])} from (${d.groupedRows({
       keys: 1,
       source: `select ${bucket} as "k0" from ${prepared.derived}${where}`,
-      value: "count(*)",
-      kind: "number",
-      limit: input.bins,
-      bind: (bound) => prepared.params.bind(bound),
-    }),
+      figures: `count(*) as "a0"`,
+    })}) g2`,
   );
 }
 

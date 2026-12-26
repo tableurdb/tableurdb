@@ -16,6 +16,7 @@ import {
   partOn,
   rowsByDay,
   undrawnOnDay,
+  weekdayNames,
 } from "./view-days";
 import { MAX_GROUPS, shownDaysSchema } from "@tableurdb/core";
 
@@ -414,5 +415,27 @@ describe("partOn", () => {
       partOn({ from: "2026-11-05", to: "2026-11-05" }, "2026-11-05"),
     ).toBeUndefined();
     expect(partOn(null, "2026-11-05")).toBeUndefined();
+  });
+});
+
+describe("weekdayNames", () => {
+  it("names a phone's columns by one letter, read out whole", () => {
+    // Portuguese writes its short names whole: too wide for a phone's day.
+    expect(weekdayNames("pt-PT", false)[0]?.shown).toBe("segunda");
+    const phone = weekdayNames("pt-PT", true);
+    expect(phone.map(({ shown }) => shown).join("")).toBe("STQQSSD");
+    expect(phone[0]?.whole).toBe("segunda-feira");
+  });
+
+  it("keeps the short names where there is room, Monday first", () => {
+    expect(weekdayNames("en-GB", false).map(({ shown }) => shown)).toEqual([
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Sun",
+    ]);
   });
 });

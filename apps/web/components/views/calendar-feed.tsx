@@ -67,7 +67,7 @@ export function CalendarFeedButton({ viewId }: { viewId: string }) {
     <>
       <Button size="xs" variant="outline" onClick={() => setOpen(true)}>
         <CalendarPlus className="h-3.5 w-3.5" aria-hidden />
-        {t`Subscribe`}
+        <span className="max-md:sr-only">{t`Subscribe`}</span>
       </Button>
       <Dialog
         open={open}

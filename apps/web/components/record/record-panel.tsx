@@ -176,6 +176,9 @@ function FieldRow({
   const hiddenHere = rowHidden(row, column.name);
   // A checkbox is ticked by a click on it, and opens no editor.
   const ticks = editingOf(column.fieldType).by === "checkbox";
+  // An editor in the value's own place: the value shows no more under it, or
+  // its other lines stood out below.
+  const covered = editing && !opensPanel(column.fieldType);
   const toggle = () =>
     void table.updateCells([
       { rowId: row.id, values: { [column.name]: !value } },
@@ -214,8 +217,10 @@ function FieldRow({
             ? "text-title leading-tight font-semibold break-words"
             : "text-sm",
           editable && "cursor-text hover:border-border",
+          // The pencil stands beside the value, not over its end.
+          editable && !editing && !ticks && "pr-9",
           !editing && formatClass(table.formatOf?.(row, column.name)),
-          editing && !opensPanel(column.fieldType) && "h-9",
+          covered && "h-9",
           takesLines(column.fieldType) && editing && "h-40",
         )}
         onClick={() => {
@@ -258,7 +263,7 @@ function FieldRow({
             </Tooltip>
           )
         ) : null}
-        {hiddenHere ? (
+        {covered ? null : hiddenHere ? (
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
             <EyeOff className="h-3.5 w-3.5" aria-hidden />
             {t`Hidden on this row`}
@@ -303,12 +308,10 @@ function FieldRow({
             }}
           />
         ) : null}
-        {column.description ? (
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {column.description}
-          </p>
-        ) : null}
       </div>
+      {column.description ? (
+        <p className="text-xs text-muted-foreground">{column.description}</p>
+      ) : null}
     </div>
   );
 }
@@ -332,6 +335,7 @@ function Comments({
   );
   const { body, replyTo } = draft;
   const setReplyTo = (id: string | null) => onDraft({ body, replyTo: id });
+  const boxId = useId();
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(
     null,
   );
@@ -356,6 +360,7 @@ function Comments({
   const { run } = useAct(refresh);
   const list = comments.data?.comments ?? [];
   const roots = list.filter((comment) => !comment.parentId);
+  const answered = roots.find((comment) => comment.id === replyTo);
   // A resolved thread stays where it was, said so and written in the
   // quieter ink: what was settled is still read, and anyone may open it
   // again. Never by fading the whole of it: faded text is hard to read.
@@ -435,7 +440,11 @@ function Comments({
               <button
                 type="button"
                 className="hover:text-foreground"
-                onClick={() => setReplyTo(comment.id)}
+                onClick={() => {
+                  setReplyTo(comment.id);
+                  // The box is under every comment, out of sight past some.
+                  document.getElementById(boxId)?.focus();
+                }}
               >
                 {t`Reply`}
               </button>
@@ -546,7 +555,9 @@ function Comments({
           {replyTo ? (
             <p className="flex items-center gap-1 text-xs text-muted-foreground">
               <CornerDownRight className="h-3.5 w-3.5" aria-hidden />
-              {t`Reply`}
+              {answered
+                ? t`Reply to ${{ name: answered.displayName }}`
+                : t`Reply`}
               <button
                 type="button"
                 aria-label={t`Cancel`}
@@ -557,6 +568,7 @@ function Comments({
             </p>
           ) : null}
           <MentionTextarea
+            id={boxId}
             aria-label={t`Comment`}
             className="min-h-16"
             placeholder={t`Write a comment… (@ to mention)`}
@@ -1216,7 +1228,7 @@ export function RecordPanel({
         <div className="mt-2 pb-6">
           <div
             ref={tabStrip}
-            className="mb-3 flex gap-4 border-b border-rule"
+            className="mb-3 flex gap-x-4 border-b border-rule max-md:gap-x-2.5"
             role="tablist"
             aria-label={t`Row side notes`}
           >

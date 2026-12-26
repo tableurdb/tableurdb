@@ -12,7 +12,7 @@ import {
   buildAggregates,
   buildGroupAggregates,
   type ChartPeriod,
-  isDecimalString,
+  describeColumns,
   type EngineCatalog,
   MAX_GROUPS,
   MAX_PIVOT_COLUMNS,
@@ -21,6 +21,7 @@ import {
 import type { Database } from "@tableurdb/db";
 import {
   type GroupedColumn,
+  keyNumber,
   keyText,
   optionRank,
   readAs,
@@ -112,10 +113,8 @@ function natural(left: Key, right: Key, read: (key: string) => string): number {
   if (typeof a === "boolean" && typeof b === "boolean") {
     return Number(a) - Number(b);
   }
-  const numberOf = (value: unknown) =>
-    typeof value === "number" || isDecimalString(value) ? Number(value) : null;
-  const x = numberOf(a);
-  const y = numberOf(b);
+  const x = keyNumber(a);
+  const y = keyNumber(b);
   if (x !== null && y !== null && x !== y) return x - y;
   return read(left.label ?? "").localeCompare(read(right.label ?? ""), "en", {
     numeric: true,
@@ -191,11 +190,15 @@ const DEFAULT_LIMITS = {
  * order of lines then columns, or of columns then lines (`byColumn`), at
  * most `limits.cells` of them: when they fill the read, the last line (or
  * column) read may lack some, and only those before it are shown, whole.
- * The columns are the first `limits.columns` of their order.
+ * The columns are the first `limits.columns` of their order, the latest
+ * ones when they are dates.
  */
 export function pivotTable(
   columns: readonly GroupedColumn[],
-  config: Pick<PivotConfig, "rowsBy" | "columnsBy">,
+  config: Pick<PivotConfig, "rowsBy" | "columnsBy"> & {
+    /** Whether the columns are dates. */
+    latestColumns?: boolean;
+  },
   read: PivotRead,
   limits: { cells: number; groups: number; columns: number } = DEFAULT_LIMITS,
 ): PivotTable {
@@ -220,9 +223,12 @@ export function pivotTable(
     ? cut(columnOf(last?.column))
     : Number.POSITIVE_INFINITY;
   const shown = lines.filter((line) => line.place < lineCut);
-  const kept = across
-    .filter((key) => key.place < columnCut)
-    .slice(0, limits.columns);
+  // The engine gives the latest dates first: those a table keeps, in the
+  // order of time. Any other field's columns are the first of theirs.
+  const whole = across.filter((key) => key.place < columnCut);
+  const kept = config.latestColumns
+    ? whole.slice(-limits.columns)
+    : whole.slice(0, limits.columns);
   const cellOf = new Map<string, unknown>();
   for (const cell of read.cells) {
     const line = lineOf(cell.row);
@@ -332,5 +338,15 @@ export async function readPivot(
       }),
     ),
   );
-  return pivotTable(columns, config, read);
+  const across = describeColumns(engine).find(
+    (column) => column.name === config.columnsBy,
+  );
+  return pivotTable(
+    columns,
+    {
+      ...config,
+      latestColumns: across?.kind === "date" || across?.kind === "datetime",
+    },
+    read,
+  );
 }
