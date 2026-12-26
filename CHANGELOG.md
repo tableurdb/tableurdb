@@ -13,6 +13,9 @@ first.
 - **A chart or a pivot table over a field whose key is `k0`, `k1` or `s0`**
   answers its figures. A field labelled "K1" is given such a key, and every
   chart that measured it or grouped by it showed an internal error.
+- **A filter sent to the REST API or MCP on a field the caller may not read**
+  is refused (`unknown_column`), as a sort and a list of fields were. The field
+  was read as empty: "is empty" answered every record.
 
 ## 0.37.0 - 2026-12-26
 

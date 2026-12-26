@@ -242,6 +242,16 @@ describe("a base's tables, as the public API describes them", () => {
     expect(
       (fields.Cities as Array<{ name: string }>).map((field) => field.name),
     ).toEqual(["name"]);
+    // Nor is one read as empty in a filter: it would keep every record.
+    for (const key of ["country", "country_name"])
+      await expect(
+        listRecords(deps, who, tables.Cities ?? "", {
+          filter: JSON.stringify({
+            conjunction: "and",
+            conditions: [{ column: key, op: "is_empty" }],
+          }),
+        }),
+      ).rejects.toMatchObject({ code: "unknown_column", detail: key });
   });
 
   it("names nothing to whoever it does not reach, and keeps a person's view to them", async () => {
