@@ -1081,7 +1081,10 @@ test.describe("a file of more rows than one batch", () => {
         .getByRole("button", { name: "Download the rejected row" })
         .click();
       const file = await download;
-      expect(file.suggestedFilename()).toBe("stock - rejected rows.csv");
+      // WebKit's driver writes a name's spaces as underscores.
+      expect(file.suggestedFilename().replaceAll("_", " ")).toBe(
+        "stock - rejected rows.csv",
+      );
       return readFile(await file.path(), "utf8");
     };
     const csv = await downloaded(main);

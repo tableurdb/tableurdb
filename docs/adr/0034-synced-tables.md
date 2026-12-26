@@ -62,6 +62,10 @@ on SQL Server.
 - What people see is as old as the last refresh. Reads cost the client's
   database one full read per interval.
 - A field added since the last refresh reads empty until the next one.
+- A field TableurDB keeps in its own database (ADR
+  [0046](0046-control-plane-enrichment.md)) is not copied: it is read there,
+  beside the copy as beside a live table, with the same limits. (Amended: it
+  was copied as the client's rows hold it, which is empty.)
 
 ## Rejected
 

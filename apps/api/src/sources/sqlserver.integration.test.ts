@@ -5,7 +5,7 @@
  */
 import { giveInstanceRole } from "../auth/instance-roles.test-helpers.js";
 import { randomBytes } from "node:crypto";
-import { AppError, type FilterGroup } from "@tableurdb/core";
+import { AppError, type CellValue, type FilterGroup } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import {
   GenericContainer,
@@ -21,7 +21,12 @@ import { aggregateRows, readPage } from "../data/rows.js";
 import { addColumn, insertBase } from "../data/schema-ops.js";
 import { loadBindings } from "../auth/access.js";
 import { narrowOn } from "../data/rules.test-helpers.js";
-import { loadRowScope, updateRows } from "../services/rows.js";
+import {
+  createRows,
+  deleteRows,
+  loadRowScope,
+  updateRows,
+} from "../services/rows.js";
 import { createTestDatabase } from "../test-database.js";
 import { exposeTables, setTableWrites } from "./expose.js";
 import { attachHome } from "./host-table.js";
@@ -872,6 +877,126 @@ describe("SQL Server sources", () => {
       await local.close();
     }
   });
+
+  it("refuses a write a trigger set aside, whatever its sessions count", async () => {
+    const query = async (text: string) => {
+      const done = await server?.exec([
+        "/opt/mssql-tools18/bin/sqlcmd",
+        ...["-S", "localhost", "-U", "sa", "-P", SA_PASSWORD, "-C", "-b"],
+        ...["-d", "erp", "-h", "-1", "-W", "-Q", text],
+      ]);
+      expect(done?.exitCode, done?.output).toBe(0);
+      return done?.output.trim().split(/\r?\n/) ?? [];
+    };
+    for (const text of [
+      "create table kept (id int primary key, label nvarchar(40), qty int)",
+      "insert into kept values (1, N'Kept', 1), (2, N'Free', 2), (3, N'Gone', 3)",
+      "create trigger kept_update on kept instead of update as update k set label = i.label, qty = i.qty from kept k join inserted i on i.id = k.id where k.id <> 1",
+      "create trigger kept_insert on kept instead of insert as insert into kept select * from inserted where label <> N'Ignored'",
+      "create trigger kept_delete on kept instead of delete as delete k from kept k join deleted d on d.id = k.id where k.id <> 1",
+      "grant select, insert, update, delete on kept to reader",
+      // One that runs after the write sets none aside: this column keeps
+      // the minute alone.
+      "create table noted (id int primary key, at smalldatetime)",
+      "insert into noted values (1, '2026-01-10T08:30:00')",
+      "create trigger noted_update on noted after update as return",
+      "grant select, update on noted to reader",
+      // A server whose sessions count no row unless they ask to.
+      "exec sp_configure 'user options', 512; reconfigure",
+    ]) {
+      await query(text);
+    }
+    const services = {
+      db,
+      bus: { publish: () => Promise.resolve() } as never,
+      log: () => undefined,
+    };
+    const web = { source: "web" } as const;
+    const code = (work: Promise<unknown>) =>
+      work.then(
+        () => "written",
+        (error: unknown) =>
+          error instanceof AppError ? error.code : String(error),
+      );
+    /** The writes of a table, each field named as its column is. */
+    const writing = async (name: string, all: boolean) => {
+      const { tableId, baseId } = await exposedTo(name, "editor");
+      const writes = { tableId, update: true, insert: all, delete: all };
+      await setTableWrites({ db, key, settings }, admin, writes);
+      const table = await db
+        .selectFrom("dataTables")
+        .selectAll()
+        .where("id", "=", tableId)
+        .executeTakeFirstOrThrow();
+      const owner = { role: "owner", scope: "base", scopeId: baseId } as const;
+      const scope = await loadRowScope(
+        db,
+        { userId: admin, bindings: [owner] },
+        table,
+      );
+      const named = (values: Record<string, CellValue>) =>
+        Object.fromEntries(
+          scope.engine.table.columns.flatMap((column) => {
+            const physical = column.physical?.name ?? "";
+            return Object.hasOwn(values, physical)
+              ? [[column.name, values[physical] ?? null]]
+              : [];
+          }),
+        );
+      return {
+        sourceId: table.sourceId ?? "",
+        update: (rowId: string, values: Record<string, CellValue>) =>
+          code(
+            updateRows(
+              services,
+              scope,
+              [{ rowId, values: named(values) }],
+              web,
+            ),
+          ),
+        add: (values: Record<string, CellValue>) =>
+          code(createRows(services, scope, [{ values: named(values) }], web)),
+        remove: (rowId: string) =>
+          code(deleteRows(services, scope, [rowId], web)),
+      };
+    };
+    try {
+      const kept = await writing("kept", true);
+      const set = (id: string, label: string) => kept.update(id, { label });
+      expect(await set("1", "Changed")).toBe("source_write_ignored");
+      expect(await set("1", "Kept")).toBe("written");
+      expect(await set("2", "Changed")).toBe("written");
+      const ignored = { id: "4", label: "Ignored" };
+      expect(await kept.add(ignored)).toBe("source_write_ignored");
+      expect(await kept.add({ id: "5", label: "Added" })).toBe("written");
+      expect(await kept.remove("1")).toBe("source_write_ignored");
+      expect(await kept.remove("3")).toBe("written");
+      expect(
+        await query(
+          "set nocount on; select id, label, qty from kept order by id",
+        ),
+      ).toEqual(["1 Kept 1", "2 Changed 2", "5 Added NULL"]);
+
+      const noted = await writing("noted", false);
+      expect(await noted.update("1", { at: "2026-01-10T08:30:20Z" })).toBe(
+        "written",
+      );
+
+      // A write waits ten seconds for a row held, a read as long as it may.
+      const session = {
+        text: `select (select @@lock_timeout as "wait", @@options & 512 as "silent" for json path, without_array_wrapper) as "tableurdb_row"`,
+        values: [],
+      };
+      expect(await pools?.write(kept.sourceId, (run) => run(session))).toEqual([
+        { wait: 10_000, silent: 0 },
+      ]);
+      expect(await pools?.read(kept.sourceId, (run) => run(session))).toEqual([
+        { wait: -1, silent: 0 },
+      ]);
+    } finally {
+      await query("exec sp_configure 'user options', 0; reconfigure");
+    }
+  }, 120_000);
 
   it("holds a base's tables in a schema it owns, then drops what it made", async () => {
     const sqlcmd = async (query: string) =>

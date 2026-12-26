@@ -9,7 +9,12 @@ import { removeTable } from "../data/tables.js";
 import { addComment, countComments } from "../data/comments.js";
 import { randomBytes } from "node:crypto";
 import { isIP } from "node:net";
-import { AppError, buildReadRows, homePhysicalName } from "@tableurdb/core";
+import {
+  AppError,
+  buildReadRows,
+  homePhysicalName,
+  type ReadSpec,
+} from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import {
@@ -1355,6 +1360,78 @@ describe("PostgreSQL sources", () => {
     expect(await copied()).toEqual({ total: 2703, changes: 0 });
     await onClient("insert into movement_lines values ('bolt', 1)");
     expect(await copied()).toEqual({ total: 2704, changes: 1 });
+  });
+
+  it("keeps showing, on a table read from its copy, the fields TableurDB keeps beside it", async () => {
+    const live = await exposed(
+      "crates",
+      "create table crates (id int primary key, weight int not null)",
+      "insert into crates select g, g % 10 from generate_series(1, 20) g",
+    );
+    const tableId = live.table.id;
+    const { name: mark } = await addColumn(db, admin, tableId, {
+      label: "Mark",
+      fieldType: "text",
+    });
+    const table = await db
+      .selectFrom("dataTables")
+      .selectAll()
+      .where("id", "=", tableId)
+      .executeTakeFirstOrThrow();
+    const scope = await loadRowScope(
+      db,
+      {
+        userId: admin,
+        bindings: [{ role: "owner", scope: "base", scopeId: table.baseId }],
+      },
+      table,
+    );
+    const deps = { db, bus: recordingBus().bus, log: () => undefined };
+    await updateRows(
+      deps,
+      scope,
+      ["7", "12"].map((rowId) => ({ rowId, values: { [mark]: "urgent" } })),
+      { source: "web" },
+    );
+    const marked = async (spec: Partial<ReadSpec>) => {
+      const { engine } = await loadEngine(db, tableId, () => true);
+      const { rows, total } = await readPage(
+        db,
+        engine,
+        { limit: 20, timeZone: "UTC", ...spec },
+        { total: true },
+      );
+      return {
+        synced: engine.table.external?.synced === true,
+        rows: rows.filter((row) => row[mark]).map((row) => [row.id, row[mark]]),
+        total,
+      };
+    };
+    const filter = {
+      conjunction: "and" as const,
+      conditions: [{ column: mark, op: "is" as const, value: "urgent" }],
+    };
+    const rows = [
+      ["7", "urgent"],
+      ["12", "urgent"],
+    ];
+    expect(await marked({})).toEqual({ synced: false, rows, total: 20 });
+    expect(await marked({ filter })).toEqual({ synced: false, rows, total: 2 });
+
+    await setTableSync(db, admin, { tableId, intervalMinutes: 15 });
+    for (let pass = 0; pass < 2; pass += 1) {
+      await runSync(deps, tableId);
+      expect(await marked({})).toEqual({ synced: true, rows, total: 20 });
+      expect(await marked({ filter })).toEqual({
+        synced: true,
+        rows,
+        total: 2,
+      });
+    }
+    // As beside a live table, no sort reads it: refused, not empty.
+    await expect(
+      marked({ sort: [{ column: mark, direction: "asc" }] }),
+    ).rejects.toMatchObject({ code: "control_plane_sort" });
   });
 
   it("names a row of a view without a key by its content keyed by its source's secret", async () => {

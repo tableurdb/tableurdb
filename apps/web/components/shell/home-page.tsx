@@ -6,7 +6,7 @@ import { type ReactNode } from "react";
 import { formatAgo, formatDate } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useDrawnTogether } from "../../lib/drawn-together";
-import { useCatalog, useSession } from "../../lib/session";
+import { factorBeforeBases, useCatalog, useSession } from "../../lib/session";
 import { workspaceGroups } from "../../lib/workspace-groups";
 import { useWorkspaces } from "../../lib/workspaces";
 import { resolveShortcuts } from "../../lib/shortcut-list";
@@ -253,11 +253,8 @@ export function HomePage() {
       (read) => read.isLoading,
     ),
   );
-  const needsMfaForBases = Boolean(
-    session.data?.canCreateBases &&
-    !session.data.mfaEnrolled &&
-    session.data.mfaForBases,
-  );
+  const needsMfaForBases =
+    session.data?.canCreateBases === true && factorBeforeBases(session.data);
   if (!catalog.data || !drawn) {
     if (catalog.isError) {
       return <LoadFailed error={catalog.error} />;

@@ -6,6 +6,7 @@ import {
   invalidInputFromZod,
   isErrorCode,
   namedRefusal,
+  aboutField,
   eachRecord,
   publicError,
   SIGN_ON_REFUSALS,
@@ -177,6 +178,40 @@ describe("public errors, at their edges", () => {
       }),
     ).toThrow(inner);
     expect(publicError(inner).record).toBe(4);
+  });
+
+  it("says which field's rule refuses a value, the innermost first", () => {
+    const refusing = (code: "value_out_of_range" | "row_locked") => () => {
+      throw new AppError(code, "0 – 130");
+    };
+    const said = (run: () => void) => {
+      try {
+        run();
+      } catch (error) {
+        return publicError(error);
+      }
+      return undefined;
+    };
+    expect(
+      said(() => aboutField("age", refusing("value_out_of_range"))),
+    ).toMatchObject({
+      code: "value_out_of_range",
+      detail: "0 – 130",
+      field: "age",
+    });
+    expect(
+      said(() =>
+        aboutField("outer", () => aboutField("age", refusing("row_locked"))),
+      )?.field,
+    ).toBe("age");
+    expect(aboutField("age", () => 12)).toBe(12);
+    // A failure that is no refusal stays what it is.
+    const other = new Error("lost");
+    expect(() =>
+      aboutField("age", () => {
+        throw other;
+      }),
+    ).toThrow(other);
   });
 
   it("sends no detail key for an error without one", () => {

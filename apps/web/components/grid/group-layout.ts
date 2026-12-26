@@ -31,6 +31,8 @@ export type GroupLevel = {
   colorOf?: (label: string) => string | undefined;
   /** An exact number: its key is canonical, whatever scale a cell keeps. */
   exactNumber?: boolean;
+  /** A checkbox: one never checked is in the group of those unchecked. */
+  checkbox?: boolean;
 };
 
 const SEPARATOR = "\u0000";
@@ -53,6 +55,7 @@ export function groupLevels(
     return {
       column: group.column,
       ...(column?.kind === "number" ? { exactNumber: true } : {}),
+      ...(column?.kind === "boolean" ? { checkbox: true } : {}),
       ...(colored
         ? {
             colorOf: (label: string) =>
@@ -214,7 +217,8 @@ export function layoutFromRows(
   );
   const keysOf = (row: RowItem) =>
     levels.map((level) => {
-      const value = row[level.column as keyof RowItem];
+      const held = row[level.column as keyof RowItem];
+      const value = level.checkbox ? (held ?? false) : held;
       // A group value as its header shows it: empty for no value, a
       // list's values by their names.
       return cellText(

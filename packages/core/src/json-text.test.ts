@@ -37,6 +37,40 @@ describe("the document a JSON field keeps", () => {
     expect(parseJsonDocument('{"é":"日本"}')).toBe('{"é": "日本"}');
   });
 
+  it("writes an exponent out, as the database does", () => {
+    for (const [typed, kept] of [
+      ["1e2", "100"],
+      ["1E+2", "100"],
+      ["1.5e-7", "0.00000015"],
+      ["2.50e3", "2500"],
+      ["12.340e1", "123.40"],
+      ["123e-3", "0.123"],
+      ["-1.5e-3", "-0.0015"],
+      ["0.00e1", "0.0"],
+      ["-0", "0"],
+      ["-0.0", "0.0"],
+      ["-0.10", "-0.10"],
+    ]) {
+      expect([typed, parseJsonDocument(`[${typed}]`)]).toEqual([
+        typed,
+        `[${kept}]`,
+      ]);
+    }
+  });
+
+  it("takes no number the database does not hold, nor one too long written out", () => {
+    const digits = (count: number) => "0".repeat(count);
+    expect(parseJsonDocument("[1e-16383]")).toBe(`[0.${digits(16_382)}1]`);
+    expect(parseJsonDocument("[1e-16384]")).toBeUndefined();
+    // Two brackets, the 1 and its zeros.
+    const most = JSON_MAX_CHARS - 3;
+    expect(parseJsonDocument(`[1e${String(most)}]`)).toBe(`[1${digits(most)}]`);
+    expect(parseJsonDocument(`[1e${String(most + 1)}]`)).toBeUndefined();
+    for (const text of ["1e131072", "0e999999999", "1e99999999999"]) {
+      expect([text, parseJsonDocument(`[${text}]`)]).toEqual([text, undefined]);
+    }
+  });
+
   it("is no bare value, and nothing that is not JSON", () => {
     for (const text of [
       "",

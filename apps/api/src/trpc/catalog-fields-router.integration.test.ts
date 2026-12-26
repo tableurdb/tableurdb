@@ -236,6 +236,125 @@ describe("a lookup or a rollup made", () => {
     });
   });
 
+  it("computes over a list on what the list holds", async () => {
+    const table = async (name: string, columns: unknown[]) =>
+      (
+        await owner.call().catalog.createTable({
+          baseId,
+          name,
+          columns: [
+            { name: "title", label: "Title", fieldType: "text" },
+            ...columns,
+          ] as never,
+        })
+      ).id;
+    const visits = await table("Visits", [
+      { name: "at", label: "At", fieldType: "datetime" },
+      { name: "day", label: "Day", fieldType: "date" },
+      { name: "paid", label: "Paid", fieldType: "boolean" },
+      {
+        name: "tags",
+        label: "Tags",
+        fieldType: "multi_select",
+        config: { options: ["north", "east", "south"] },
+      },
+    ]);
+    const places = await table("Places", []);
+    const regions = await table("Regions", []);
+    const filled = async (
+      tableId: string,
+      rows: Array<Record<string, unknown>>,
+    ) =>
+      (await owner.call().rows.insertMany({ tableId, rows: rows as never }))
+        .ids;
+    const linked = async (
+      from: string,
+      to: string,
+      rowId: string,
+      ids: string[],
+    ) => {
+      await owner.call().catalog.addRelation({
+        tableId: from,
+        name: "of",
+        label: "Of",
+        kind: "many_to_many",
+        targetTableId: to,
+      });
+      await owner
+        .call()
+        .rows.setLinks({ tableId: from, rowId, column: "of", targetIds: ids });
+    };
+    const made = await filled(visits, [
+      {
+        title: "Second",
+        at: "2026-05-02T16:30:00Z",
+        day: "2026-05-02",
+        paid: true,
+        tags: ["south", "east"],
+      },
+      {
+        title: "First",
+        at: "2026-05-02T08:15:00Z",
+        day: "2026-04-30",
+        paid: false,
+        tags: ["north"],
+      },
+      { title: "Empty" },
+    ]);
+    const [place = "", none = ""] = await filled(places, [
+      { title: "A" },
+      { title: "B" },
+    ]);
+    const [region = ""] = await filled(regions, [{ title: "R" }]);
+    await linked(places, visits, place, made);
+    await linked(regions, places, region, [place, none]);
+    const rollup = (tableId: string, target: string, fn: string) =>
+      owner.call().catalog.addRollup({
+        tableId,
+        name: `${target}_${fn}`,
+        relation: "of",
+        target,
+        fn: fn as never,
+      });
+    // The options of a multiple select, then lists a lookup brings.
+    await rollup(places, "tags", "min");
+    await rollup(places, "tags", "max");
+    for (const [target, fns] of [
+      ["title", ["min", "max"]],
+      ["at", ["min", "latest", "earliest"]],
+      ["day", ["max", "earliest"]],
+      ["paid", ["min", "max"]],
+    ] as const) {
+      await owner.call().catalog.addLookup({
+        tableId: places,
+        name: `l_${target}`,
+        relation: "of",
+        target,
+      });
+      for (const fn of fns) await rollup(regions, `l_${target}`, fn);
+    }
+    const read = async (tableId: string) =>
+      (await owner.call().rows.read({ tableId, limit: 10 })).rows;
+    const [first, second] = await read(places);
+    expect(first).toMatchObject({ tags_min: "east", tags_max: "south" });
+    expect(second).toMatchObject({ tags_min: null, tags_max: null });
+    const [row] = await read(regions);
+    expect(row).toMatchObject({
+      l_title_min: "Empty",
+      l_title_max: "Second",
+      l_day_max: "2026-05-02",
+      l_day_earliest: "2026-04-30",
+      l_paid_min: false,
+      l_paid_max: true,
+    });
+    const instants = [row?.l_at_min, row?.l_at_earliest, row?.l_at_latest];
+    expect(instants.map((at) => new Date(String(at)).toISOString())).toEqual([
+      "2026-05-02T08:15:00.000Z",
+      "2026-05-02T08:15:00.000Z",
+      "2026-05-02T16:30:00.000Z",
+    ]);
+  });
+
   it("links no table to one of another base, even for who owns both", async () => {
     const elsewhere = (
       await owner.call().catalog.createBase({ name: "Elsewhere" })

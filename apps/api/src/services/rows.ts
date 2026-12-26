@@ -10,6 +10,7 @@ import { rulesOwner } from "../data/acting-context.js";
 import {
   AppError,
   canonicalScientific,
+  aboutField,
   assertCellValue,
   assertRequiredValues,
   eachRecord,
@@ -578,12 +579,14 @@ function assertValues(scope: RowScope, rows: readonly RowInput[]): void {
     for (const [name, value] of Object.entries(row.values)) {
       const column = columns.get(name);
       if (!column || column.relation) continue;
-      assertCellValue(
-        column.physical
-          ? { ...column, instantDigits: instantDigitsOf(column.physical) }
-          : column,
-        value,
-      );
+      aboutField(name, () => {
+        assertCellValue(
+          column.physical
+            ? { ...column, instantDigits: instantDigitsOf(column.physical) }
+            : column,
+          value,
+        );
+      });
     }
   });
 }
@@ -1345,7 +1348,9 @@ function keysOf(
     if (value === undefined || value === null || value === "") {
       throw new AppError("value_required", column.label);
     }
-    assertCellValue(column, value);
+    aboutField(key, () => {
+      assertCellValue(column, value);
+    });
     if (typeof value !== "string" && typeof value !== "number") {
       throw new AppError("invalid_cell", key);
     }
