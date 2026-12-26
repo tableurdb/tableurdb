@@ -481,7 +481,7 @@ function OpenTable({
         });
         return;
       case "primary":
-        fields.makePrimary(column);
+        void fields.makePrimary(column);
         return;
       case "duplicate":
         fields.duplicate(column);

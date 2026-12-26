@@ -21,9 +21,11 @@ import {
 } from "./engine.js";
 import { liveBase, liveColumn, liveFolder, liveTable } from "./live.js";
 import {
+  assertRowsNamed,
   dependents,
   conversionRunning,
   loadBaseRows,
+  nextPrimary,
   ownColumns,
   PRIMARY_TYPES,
   purgeColumn,
@@ -136,6 +138,11 @@ export async function trashColumn(
       blocking.map((item) => item.label).join(", "),
     );
   }
+  // What is shown of a client's table is a choice among its columns, and
+  // may hold none that can.
+  if (table.storage !== "external" || isHomeTable(table)) {
+    assertRowsNamed(own, column);
+  }
   await withAudit(
     db,
     { userId, tableId: table.id, source: "web" },
@@ -155,9 +162,7 @@ export async function trashColumn(
           .execute();
       }
       if (column.isPrimary) {
-        const next = own.find(
-          (item) => item.id !== column.id && PRIMARY_TYPES.has(item.fieldType),
-        );
+        const next = nextPrimary(own, column);
         if (next) {
           await tx
             .updateTable("dataColumns")
@@ -333,16 +338,15 @@ export async function restoreColumn(
       .executeTakeFirst();
     if (!target) throw new AppError("invalid_restore");
   }
+  const own = ownColumns(catalog, table.id);
   const label = restoredName(
     column.label,
-    ownColumns(catalog, table.id).map((item) => item.label),
+    own.map((item) => item.label),
   );
   if (column.fieldType === "lookup" || column.fieldType === "rollup") {
     // A lookup without its link compiles to empty, so check what it reads.
     const config = columnConfig(column);
-    const linkColumn = ownColumns(catalog, table.id).find(
-      (item) => item.name === config.relation,
-    );
+    const linkColumn = own.find((item) => item.name === config.relation);
     const linkRelation = linkColumn
       ? catalog.relations.find((item) => item.fromColumnId === linkColumn.id)
       : undefined;
@@ -389,7 +393,16 @@ export async function restoreColumn(
     (tx) =>
       tx
         .updateTable("dataColumns")
-        .set({ deletedAt: null, deletedBy: null, label })
+        .set({
+          deletedAt: null,
+          deletedBy: null,
+          label,
+          // A table left with none has its rows named again.
+          isPrimary:
+            !own.some((item) => item.isPrimary) &&
+            PRIMARY_TYPES.has(column.fieldType) &&
+            !column.externalControlPlane,
+        })
         .where("id", "=", column.id)
         .where("deletedAt", "is not", null)
         .where("purgeStartedAt", "is", null)

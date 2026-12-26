@@ -8,6 +8,7 @@ import {
   duplicateTableInputSchema,
   assertCircuitDefinition,
   getTableCircuitInputSchema,
+  isPrimaryType,
   isWritableType,
   listCircuitTemplatesInputSchema,
   saveCircuitInputSchema,
@@ -80,6 +81,11 @@ export const catalogTableProcedures = {
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const { user } = await guardBase(ctx, input.baseId, "schema.manage");
+        // A copy or an import keeps the fields it was given; a table made
+        // here is told what it lacks.
+        if (!input.columns.some((column) => isPrimaryType(column.fieldType))) {
+          throw new AppError("primary_field_needed");
+        }
         const created = await insertTable(ctx.db, user.id, {
           ...input,
           viewName: (await requestNames(ctx)).grid,

@@ -142,7 +142,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   conversion_too_large: msg`This table is too large to convert at once: try again`,
   table_converting: msg`This table is read-only while one of its fields is converted`,
   field_changed: msg`This field has just changed type: nothing was written, read it again`,
-  primary_field_needed: msg`This field names the rows: create or choose another that can before converting it`,
+  primary_field_needed: msg`A table needs a field that can name its rows: create or choose another one first`,
   invalid_default: msg`Invalid default value`,
   invalid_option: msg`Invalid option`,
   invalid_order: msg`Invalid order`,

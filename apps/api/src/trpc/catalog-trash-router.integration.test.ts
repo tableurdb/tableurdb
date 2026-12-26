@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { homeSchemaName } from "@tableurdb/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { withAudit } from "../data/audit-context.js";
 import { DiskStore } from "../files/index.js";
 import { jobRunners } from "../job-runners.js";
 import { claimJob, runJob } from "../jobs.js";
@@ -299,7 +300,7 @@ describe("the trash", () => {
     const fieldsOf = async (tableId: string) =>
       world.db
         .selectFrom("dataColumns")
-        .select(["name", "isPrimary", "deletedAt", "config"])
+        .select(["id", "name", "isPrimary", "deletedAt", "config"])
         .where("tableId", "=", tableId)
         .execute();
     const live = async (tableId: string, name: string) =>
@@ -440,6 +441,66 @@ describe("the trash", () => {
       expect(
         (await fieldsOf(id)).find((field) => field.name === "note")?.isPrimary,
       ).toBe(false);
+    });
+
+    it("keeps the last field that can name the rows", async () => {
+      const catalog = () => world.owner.call().catalog;
+      const { id } = await catalog().createTable({
+        baseId: world.baseId,
+        name: `Named ${suffix}`,
+        columns: [
+          { name: "ref", label: "Ref", fieldType: "text" },
+          { name: "data", label: "Data", fieldType: "json" },
+        ],
+      });
+      expect(
+        await errorCode(catalog().deleteColumn({ tableId: id, name: "ref" })),
+      ).toBe("primary_field_needed");
+      const ref = (await fieldsOf(id)).find((field) => field.name === "ref");
+      expect(ref?.deletedAt).toBeNull();
+      expect(ref?.isPrimary).toBe(true);
+      // One that names nothing goes, and the last then follows another.
+      await catalog().deleteColumn({ tableId: id, name: "data" });
+      await catalog().addColumn({
+        tableId: id,
+        name: "day",
+        label: "Day",
+        fieldType: "date",
+      });
+      await catalog().deleteColumn({ tableId: id, name: "ref" });
+      expect(
+        (await fieldsOf(id)).find((field) => field.name === "day")?.isPrimary,
+      ).toBe(true);
+    });
+
+    it("names the rows again by a field that comes back to a table with none", async () => {
+      const { id } = await table();
+      const catalog = () => world.owner.call().catalog;
+      const ids = new Map(
+        (await fieldsOf(id)).map((field) => [field.name, field.id]),
+      );
+      const back = async (name: string) => {
+        await catalog().restore({ kind: "column", id: ids.get(name) ?? "" });
+        return (await fieldsOf(id))
+          .filter((field) => field.isPrimary && field.deletedAt === null)
+          .map((field) => field.name);
+      };
+      await catalog().deleteColumn({ tableId: id, name: "title" });
+      // As a table was left before the last such field was kept.
+      await withAudit(
+        world.db,
+        { userId: world.ownerId, tableId: id, source: "web" },
+        (tx) =>
+          tx
+            .updateTable("dataColumns")
+            .set({ isPrimary: false })
+            .where("tableId", "=", id)
+            .execute(),
+      );
+      expect(await back("title")).toEqual(["title"]);
+      // A field that comes back takes nobody's place.
+      await catalog().deleteColumn({ tableId: id, name: "extra" });
+      expect(await back("extra")).toEqual(["title"]);
     });
   });
 

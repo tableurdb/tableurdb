@@ -331,6 +331,21 @@ export function isPrimaryType(fieldType: FieldType): boolean {
   return definitionOf(fieldType)?.primaryEligible === true;
 }
 
+/**
+ * The field that names a table's rows once the one called `leaving` no
+ * longer does: the first of the others, in the table's order, that can.
+ */
+export function nextMainField<T extends { name: string; fieldType: string }>(
+  fields: readonly T[],
+  leaving: string,
+): T | undefined {
+  return fields.find(
+    (field) =>
+      field.name !== leaving &&
+      definitionOf(field.fieldType)?.primaryEligible === true,
+  );
+}
+
 export function isWritableType(
   fieldType: FieldType,
 ): fieldType is WritableType {

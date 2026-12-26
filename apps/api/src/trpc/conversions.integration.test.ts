@@ -940,6 +940,10 @@ describe("a field converted", () => {
       expect(await errorCode(convert(tableId, "only", "boolean"))).toBe(
         "primary_field_needed",
       );
+      // Said before anything is counted, not once the person has agreed.
+      expect(await errorCode(preview(tableId, "only", "boolean"))).toBe(
+        "primary_field_needed",
+      );
       expect(await stored(physical, "only")).toEqual(["abc"]);
       const primary = await db
         .selectFrom("dataColumns")
@@ -948,6 +952,21 @@ describe("a field converted", () => {
         .where("isPrimary", "=", true)
         .execute();
       expect(primary.map((item) => item.name)).toEqual(["only"]);
+    });
+
+    it("counts no list nothing was chosen in", async () => {
+      const { id } = await tableWith(
+        [
+          field("tags", "multi_select", {
+            options: options("red", "12"),
+          }),
+        ],
+        [{ tags: ["12"] }, { tags: [] }, { tags: ["red"] }, {}],
+      );
+      expect(await preview(id, "tags", "number")).toMatchObject({
+        total: 2,
+        lost: 1,
+      });
     });
 
     it("lets a primary field change type when another can name the rows", async () => {

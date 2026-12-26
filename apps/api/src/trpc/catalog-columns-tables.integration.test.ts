@@ -92,6 +92,28 @@ describe("the structure of a base", () => {
     await world.close();
   });
 
+  describe("a table made", () => {
+    const made = (fieldType: "json" | "date") =>
+      world.owner.call().catalog.createTable({
+        baseId: world.baseId,
+        name: `Made ${fieldType}`,
+        columns: [
+          { name: "flag", label: "Flag", fieldType: "boolean" },
+          { name: "held", label: "Held", fieldType },
+        ],
+      });
+
+    it("holds a field that can name its rows", async () => {
+      expect(await errorCode(made("json"))).toBe("primary_field_needed");
+      const { id } = await made("date");
+      expect(
+        (await fields(id))
+          .filter((field) => field.isPrimary)
+          .map((field) => field.name),
+      ).toEqual(["held"]);
+    });
+  });
+
   describe("a field copied", () => {
     it("lands beside its original, under a free name, with every row's value", async () => {
       const tableId = await table();

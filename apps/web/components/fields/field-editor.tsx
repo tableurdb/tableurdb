@@ -25,10 +25,15 @@ import {
 import { ph, plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
+import { Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTrackJob } from "../../lib/jobs";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
-import type { CatalogTable, Collaborator } from "../../lib/types";
+import type {
+  CatalogColumn,
+  CatalogTable,
+  Collaborator,
+} from "../../lib/types";
 import { Earlier } from "../history/earlier";
 import { CODE_FIELD_TYPES } from "./field-appearance";
 import {
@@ -42,6 +47,7 @@ import {
   type FieldEditorTarget,
   fieldRequest,
   listToFill,
+  nextMain,
   optionsNamed,
   SIDE_TYPES,
   typesOffered,
@@ -99,12 +105,15 @@ export function FieldEditor({
   target,
   table,
   tables,
+  onDelete,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   target: FieldEditorTarget;
   table: CatalogTable;
   tables: readonly CatalogTable[];
+  /** Asks to delete the field: a phone draws no header with its menu. */
+  onDelete: (column: CatalogColumn) => void;
 }) {
   const { t } = useLingui();
   const refusal = useRefusal();
@@ -148,6 +157,11 @@ export function FieldEditor({
   >(null);
   // A conversion preview holds for the type it was computed for only.
   const preview = conversion?.fieldType === fieldType ? conversion : null;
+  // A primary field of a type that cannot name the rows leaves that to another.
+  const handsOnTo =
+    editing && !isPrimaryType(fieldType as FieldType)
+      ? nextMain(table, editing)
+      : undefined;
   const [busy, setBusy] = useState(false);
   const scope = formulaScope(table, tables, editing?.name);
   // The server would refuse it: a formula that does not parse or type is not sent.
@@ -214,7 +228,7 @@ export function FieldEditor({
       config,
       timeZone,
     });
-    if (!conversionAsksFirst(result)) return false;
+    if (!conversionAsksFirst(result) && !handsOnTo) return false;
     setConversion({ ...result, fieldType });
     return true;
   }
@@ -566,6 +580,9 @@ export function FieldEditor({
                   )}
                 </p>
               ) : null}
+              {handsOnTo ? (
+                <p>{t`“${ph({ name: handsOnTo.label })}” becomes the primary field.`}</p>
+              ) : null}
               {preview.sampled ? (
                 <p>{t`Counted on the first ${ph({ total: preview.total })} values: the table holds more.`}</p>
               ) : null}
@@ -615,9 +632,21 @@ export function FieldEditor({
             </Button>
           </DialogFooter>
           {editing ? (
-            <p className="text-xs text-muted-foreground">
-              {t`API key: ${ph({ name: editing.name })}`}
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="min-w-0 truncate text-xs text-muted-foreground">
+                {t`API key: ${ph({ name: editing.name })}`}
+              </p>
+              <Button
+                size="xs"
+                variant="ghost"
+                className="shrink-0 text-danger"
+                disabled={busy}
+                onClick={() => onDelete(editing)}
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                {t`Delete field`}
+              </Button>
+            </div>
           ) : null}
         </div>
       </DialogContent>

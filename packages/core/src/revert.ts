@@ -221,12 +221,15 @@ export function earlierChanges(input: {
     const before = auditValue(oldPayload, field);
     const after = auditValue(nextPayload, field);
     if (sameDocument(before, after)) continue;
+    const document = documentParts(before, after);
+    // Settings left empty, as a new field's: there is nothing to read.
+    if (document?.parts.length === 0) continue;
     const coupled = input.kind === "widget" && field === "kind";
     changes.push({
       field,
       before: previewValue(before),
       after: previewValue(after),
-      ...documentParts(before, after),
+      ...document,
       canRevert:
         !input.closed &&
         !coupled &&
