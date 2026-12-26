@@ -1090,6 +1090,20 @@ test.describe("a list", () => {
       tree.locator("[role=treeitem][aria-expanded]", { hasText: "Apple" }),
     ).toHaveCount(1);
 
+    // End goes to a row that is not drawn yet, and Home comes back.
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: Array.from({ length: 200 }, (_, index) => ({
+        name: `Row ${String(index + 1)}`,
+      })),
+    });
+    await page.reload();
+    await line("Fruit").focus();
+    await page.keyboard.press("End");
+    await expect(line("Row 200")).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(line("Fruit")).toBeFocused();
+
     expect(blocked).toEqual([]);
   });
 });
