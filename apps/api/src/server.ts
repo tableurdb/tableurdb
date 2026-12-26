@@ -91,6 +91,7 @@ import { refreshTls, TLS_CHECK_MS, type TlsState } from "./tls/authority.js";
 import { serializeError } from "./logged-error.js";
 import { createListener, serveCertificate } from "./tls/listener.js";
 import type { PlainProxy } from "./tls/plain-proxy.js";
+import { refuseRequest } from "./tls/refused-request.js";
 import { RENEW_MS, seatFor, SocketSeats } from "./socket-seats.js";
 import { readGateSettings } from "./settings.js";
 import { registerWebApp } from "./web-app.js";
@@ -189,6 +190,9 @@ export async function createApp(deps: {
     // characters a page of five widgets was answered 414. The web client
     // keeps a whole URL under 6,000 characters.
     routerOptions: { maxParamLength: 6_000 },
+    clientErrorHandler: (error, socket) => {
+      refuseRequest(error, socket);
+    },
     frameworkErrors: (error, _request, reply) => {
       refuseBeforeHooks(error, reply, tls?.mode === "operator");
     },

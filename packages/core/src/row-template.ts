@@ -8,7 +8,7 @@ import {
   type CellColumn,
   type CellValue,
 } from "./cell-values";
-import { AppError } from "./errors";
+import { aboutField, AppError } from "./errors";
 import { canKeepValue, type KeptValues, keptValuesSchema } from "./kept-values";
 import { ceilingOf } from "./limits";
 import { labelSchema } from "./names";
@@ -79,7 +79,9 @@ export function assertTemplateValues(
     if (column.fieldType === "attachment") {
       throw new AppError("invalid_attachment", name);
     }
-    assertCellValue(column, value);
+    aboutField(name, () => {
+      assertCellValue(column, value);
+    });
     return true;
   });
   return Object.fromEntries(kept);

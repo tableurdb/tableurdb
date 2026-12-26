@@ -71,6 +71,11 @@ export function servePlainProxy(
     else if (!server.emit("upgrade", request, socket, head)) socket.destroy();
   });
 
+  // One that cannot be read is refused by the listener's own rule.
+  plain.on("clientError", (error, socket) => {
+    if (!server.emit("clientError", error, socket)) socket.destroy();
+  });
+
   // Its clock for a request's headers and its count of the connections at
   // rest start and stop with the listener.
   server.on("listening", () => plain.emit("listening"));

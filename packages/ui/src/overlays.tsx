@@ -4,6 +4,7 @@
  * close, menus are keyboard-navigable with type-ahead, and every overlay
  * is announced by its role and label.
  */
+import { keepKeyboard } from "./kept-keyboard";
 import { asksForMenu } from "./menu-key";
 import { needsTabStop } from "./scroll-stop";
 import { useUiText } from "./text";
@@ -20,6 +21,7 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactElement,
@@ -52,6 +54,16 @@ const surface =
 
 const menuItem =
   "flex cursor-default select-none items-center gap-2 rounded px-2 py-1.5 text-sm outline-none data-[disabled]:opacity-50 data-[focused]:bg-marked";
+
+/** A dialog that keeps the keyboard when what it was on goes away. */
+function KeptDialog(props: ComponentProps<typeof AriaDialog>) {
+  const dialog = useRef<HTMLElement>(null);
+  useEffect(
+    () => (dialog.current ? keepKeyboard(dialog.current) : undefined),
+    [],
+  );
+  return <AriaDialog {...props} ref={dialog} />;
+}
 
 type Align = "start" | "center" | "end";
 
@@ -250,7 +262,7 @@ export function DialogContent({
             className,
           )}
         >
-          <AriaDialog
+          <KeptDialog
             className="flex min-h-0 flex-1 flex-col outline-none"
             aria-describedby={description ? descriptionId : undefined}
           >
@@ -289,7 +301,7 @@ export function DialogContent({
             >
               <WorkOfDialog value={work}>{children}</WorkOfDialog>
             </DialogBody>
-          </AriaDialog>
+          </KeptDialog>
         </Modal>
       </ModalOverlay>
       <DiscardQuestion
@@ -370,12 +382,12 @@ export function Sheet({
       className="fixed inset-0 z-dialog"
     >
       <Modal className="h-full w-full">
-        <AriaDialog
+        <KeptDialog
           aria-label={label}
           className="flex h-full flex-col outline-none"
         >
           {children}
-        </AriaDialog>
+        </KeptDialog>
       </Modal>
     </ModalOverlay>
   );
@@ -441,9 +453,9 @@ export function PopoverContent({
         className,
       )}
     >
-      <AriaDialog className="outline-none" aria-label={label}>
+      <KeptDialog className="outline-none" aria-label={label}>
         {children}
-      </AriaDialog>
+      </KeptDialog>
     </AriaPopover>
   );
 }

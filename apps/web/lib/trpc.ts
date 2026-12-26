@@ -15,6 +15,7 @@ import {
 import type { AppRouter } from "@tableurdb/api/router";
 import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 import { attendance } from "./attendance";
+import { worthAsking } from "./errors";
 import {
   bodyBytes,
   reserveKeepalive,
@@ -192,7 +193,11 @@ export const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
 /** The page's one cache of what it read. */
 export const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 10_000, refetchOnWindowFocus: false, retry: 1 },
+    queries: {
+      staleTime: 10_000,
+      refetchOnWindowFocus: false,
+      retry: (failures, cause) => failures < 1 && worthAsking(cause),
+    },
   },
 });
 

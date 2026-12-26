@@ -53,6 +53,7 @@ export const t = initTRPC
             code: reason.code,
             detail: reason.detail,
             record: reason.record,
+            field: reason.field,
           },
         },
       };

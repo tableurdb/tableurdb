@@ -1,9 +1,10 @@
 import { NAME_CHARS } from "@tableurdb/core";
-import { Button, listHeading, Loading } from "@tableurdb/ui";
+import { Button, listHeading } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
+import { refusedAs } from "../../lib/errors";
 import { useCatalog, useSession } from "../../lib/session";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { plural } from "@lingui/core/macro";
@@ -12,7 +13,8 @@ import { BaseLine } from "./base-line";
 import { ConfirmDialog, PromptDialog } from "./dialogs";
 import { useScreenActions } from "./screen-actions";
 import { LoadFailed } from "./load-failed";
-import { NotebookPage, RuledSection } from "./notebook-page";
+import { NotebookPage, NotebookWait, RuledSection } from "./notebook-page";
+import { NotShared } from "./not-shared";
 import { useInvalidateCatalog } from "./sidebar";
 import { WorkspaceMembers } from "./workspace-members";
 import { WorkspaceTeams } from "./workspace-teams";
@@ -70,12 +72,11 @@ export function WorkspacePage({ workspaceId }: { workspaceId: string }) {
   );
 
   if (!workspace) {
-    return query.isError ? (
-      <LoadFailed error={query.error} />
+    if (!query.isError) return <NotebookWait />;
+    return refusedAs(query.error, "unknown_workspace") ? (
+      <NotShared workspace />
     ) : (
-      <Loading className="p-8">
-        <span className="sr-only">{t`Loading`}</span>
-      </Loading>
+      <LoadFailed error={query.error} />
     );
   }
 

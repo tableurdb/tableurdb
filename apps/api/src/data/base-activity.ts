@@ -17,6 +17,7 @@ import {
   type EngineAccess,
   roleGrants,
   ownValue,
+  viewAllowance,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { type RawBuilder, sql } from "kysely";
@@ -69,6 +70,35 @@ function namedInEdits(
   );
 }
 
+/**
+ * Whether a field was deleted for good from a table where the reader's rules
+ * keep some field from them, or that they read through some views alone: what
+ * a rule said of it went with it, and it is not named to them, as in a row's
+ * past (`hiddenInPast`). One in the trash is held to its rules still.
+ */
+async function goneUnderRules(
+  db: Database,
+  reader: Reader,
+  baseId: string,
+  tableIds: readonly string[],
+  access: EngineAccess | undefined,
+): Promise<(tableId: string, name: string) => boolean> {
+  const ruled = tableIds.filter(
+    (id) =>
+      access?.narrowsFields?.(id) === true ||
+      viewAllowance(reader.bindings, id, baseId) !== null,
+  );
+  if (ruled.length === 0) return () => false;
+  const fields = await db
+    .selectFrom("dataColumns")
+    .select(["tableId", "name"])
+    .where("tableId", "in", ruled)
+    .execute();
+  const known = new Map(ruled.map((id) => [id, new Set<string>()]));
+  for (const { tableId, name } of fields) known.get(tableId)?.add(name);
+  return (tableId, name) => known.get(tableId)?.has(name) === false;
+}
+
 /** A trail event as the page reads it, its instant to the microsecond. */
 type TrailEvent = {
   id: string;
@@ -107,6 +137,7 @@ function describe(
   event: TrailEvent,
   catalog: CatalogRows,
   access: EngineAccess | undefined,
+  gone: (tableId: string, name: string) => boolean,
 ): Described | null {
   const table = catalog.tables.find((item) => item.id === event.tableId);
   if (!table) return null;
@@ -156,7 +187,7 @@ function describe(
   if (!item) return null;
   if ("field_type" in item) {
     const name = text(item.name);
-    if (!name || hidden(name)) return null;
+    if (!name || hidden(name) || gone(table.id, name)) return null;
     const label = text(after?.label) ?? text(before?.label) ?? name;
     if (!before || (before.deleted_at && after && !after.deleted_at)) {
       return { ...base, kind: "field_added", field: label };
@@ -450,7 +481,8 @@ export async function baseActivity(
       ownValue(seen, tableId)?.push(name);
     }
   }
-  const tell = (event: TrailEvent) => describe(event, catalog, access);
+  const gone = await goneUnderRules(db, reader, input.baseId, tables, access);
+  const tell = (event: TrailEvent) => describe(event, catalog, access, gone);
 
   const { before, limit } = input;
   const [from, fromId] = before?.split("_") ?? [];

@@ -5,7 +5,8 @@ import { ceilingOf } from "./limits";
  * PostgreSQL's jsonb and MySQL's JSON print a document. The engines that
  * keep a document as text are given that spelling. Nothing here reads a
  * number or a string of the document into a JavaScript value and writes
- * it back: a number of forty digits and `1.50` leave as they came.
+ * it back: a number of forty digits and `1.50` leave as they came, and one
+ * with an exponent is written out digit by digit, as `jsonb` prints it.
  */
 
 /** The longest document a JSON field takes, in its kept spelling. */
@@ -67,11 +68,46 @@ function unstorable(text: string): boolean {
   return text.includes("\u0000") || /\p{Cs}/u.test(text);
 }
 
+const NUMBER = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d{1,9}))?$/;
+
+/** The digits after the point a number of `jsonb` may have: the type's own scale. */
+const JSONB_SCALE = 16_383;
+
+/**
+ * A number of a document as `jsonb` keeps it: with its digits, and an
+ * exponent written out (`1.50e3` is `1500`, `1e-2` is `0.01`). `undefined`
+ * for one too long written out, which ten typed characters can ask, and for
+ * one the database's type does not hold.
+ */
+function writtenOut(part: string): string | undefined {
+  const [, sign = "", whole = "", fraction = "", power = "0"] =
+    NUMBER.exec(part) ?? [];
+  if (whole === "") return undefined;
+  const digits = `${whole}${fraction}`;
+  const point = whole.length + Number(power);
+  if (Math.abs(point) > JSON_MAX_CHARS) return undefined;
+  const padded = digits
+    .padStart(digits.length + Math.max(0, 1 - point), "0")
+    .padEnd(point, "0");
+  const at = Math.max(1, point);
+  const decimals = padded.slice(at);
+  if (decimals.length > JSONB_SCALE) return undefined;
+  const integer = padded.slice(0, at).replace(/^0+(?=\d)/, "");
+  const minus = /[1-9]/.test(digits) ? sign : "";
+  return `${minus}${integer}${decimals && `.${decimals}`}`;
+}
+
+/** True for a part that is neither a string, a bracket nor a word. */
+function isNumber(part: string): boolean {
+  return /^[-\d]/.test(part);
+}
+
 /**
  * A typed text as the document a JSON field keeps, in its one spelling.
  * `undefined` when it is not JSON, is a bare value (`12`, `"a"`, `null`),
- * nests too deep, is too long, or names a key twice in one object: the
- * database would keep the last, and the first would be lost unsaid.
+ * nests too deep, is too long, holds a number the database does not, or
+ * names a key twice in one object: the database would keep the last, and
+ * the first would be lost unsaid.
  */
 export function parseJsonDocument(text: string): string | undefined {
   const trimmed = text.trim();
@@ -98,7 +134,9 @@ export function parseJsonDocument(text: string): string | undefined {
   // a comma, inside an object.
   const open: Array<Set<string> | null> = [];
   let key = false;
-  for (const part of parts(trimmed)) {
+  for (const typed of parts(trimmed)) {
+    const part = isNumber(typed) ? writtenOut(typed) : typed;
+    if (part === undefined) return undefined;
     if (part === "{" || part === "[") {
       depth += 1;
       if (depth > JSON_MAX_DEPTH) return undefined;

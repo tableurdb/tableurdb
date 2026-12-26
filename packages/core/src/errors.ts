@@ -634,6 +634,7 @@ export const ERRORS = {
   source_write_denied: [403, "Source account may not write here"],
   source_write_refused: [BAD, "Source refused the write"],
   external_table_schema: [BAD, "External table schema is the client's"],
+  external_option_kept: [BAD, "External rows keep the option's name"],
   source_watch_column: [
     BAD,
     "Column cannot tell changes: choose a date and time, or a rowversion",
@@ -713,6 +714,8 @@ export class AppError extends Error {
   readonly detail: string | undefined;
   /** The record of a batch it refuses, by its place from 0 (`eachRecord`). */
   record: number | undefined;
+  /** The field whose rule refuses a value, by its name (`aboutField`). */
+  field: string | undefined;
 
   /** `new AppError(code)`, `(code, detail)`, `(code, { cause })`, or all three. */
   constructor(
@@ -837,13 +840,28 @@ export function eachRecord<Item, Result>(
 }
 
 /**
- * What a client receives about a failure: its code, detail, message, and the
- * record of a batch it is about.
+ * Runs a check of one field's value, and has its refusal say which field:
+ * the detail of a field's rule is the rule (its bounds, its length), which
+ * several fields of a write may have alike.
+ */
+export function aboutField<Result>(name: string, check: () => Result): Result {
+  try {
+    return check();
+  } catch (error) {
+    if (error instanceof AppError) error.field ??= name;
+    throw error;
+  }
+}
+
+/**
+ * What a client receives about a failure: its code, detail, message, the
+ * record of a batch and the field it is about.
  */
 export type PublicError = {
   code: ErrorCode;
   detail?: string;
   record?: number;
+  field?: string;
   message: string;
 };
 
@@ -853,6 +871,7 @@ export function publicError(error: unknown): PublicError {
       code: error.code,
       ...(error.detail === undefined ? {} : { detail: error.detail }),
       ...(error.record === undefined ? {} : { record: error.record }),
+      ...(error.field === undefined ? {} : { field: error.field }),
       message: error.message,
     };
   }
