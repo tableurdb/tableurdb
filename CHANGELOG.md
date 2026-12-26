@@ -25,8 +25,9 @@ first.
 - **A write that changes nothing is told to nobody.** A row saved with the
   values it already held called its table's webhooks (`changed` was empty) and
   ran its automations on "A row is updated", on a client's table too: two
-  programs that write to each other never stopped answering. The trail still
-  keeps it.
+  programs that write to each other never stopped answering. The trail takes no
+  line of it either: a program that sends the same rows every minute grew it by
+  a copy of each. One migration, quick.
 - **REST API:** a list's `sort` takes ten fields, as a view does, and more
   are refused (`invalid_query`). It took five and left the rest out without
   a word, a field that does not exist included.

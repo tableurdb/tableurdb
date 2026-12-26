@@ -123,6 +123,19 @@ describe("audit triggers", () => {
           }),
         ),
     );
+    // The same value again changes nothing: no line, and no later date.
+    const stamped = () =>
+      query(`select tableurdb_updated_at from "${table}" where id = $1::uuid`, [
+        rowId,
+      ]);
+    const edited = await stamped();
+    await withAudit(database, { userId, tableId: userId }, (tx) =>
+      runRows(
+        tx,
+        buildUpdate({ table, columns, id: rowId, values: { title: "edited" } }),
+      ),
+    );
+    expect(await stamped()).toEqual(edited);
     await withAudit(
       database,
       { userId, tableId: userId, action: "submit" },
@@ -140,6 +153,20 @@ describe("audit triggers", () => {
         runRows(
           tx,
           buildUpdate({ table, columns, id: rowId, values: { title: "late" } }),
+        ),
+      ),
+    ).rejects.toThrow("Row locked");
+    // Nor is a locked row written with what it holds.
+    await expect(
+      withAudit(database, { userId, tableId: userId }, (tx) =>
+        runRows(
+          tx,
+          buildUpdate({
+            table,
+            columns,
+            id: rowId,
+            values: { title: "edited" },
+          }),
         ),
       ),
     ).rejects.toThrow("Row locked");
