@@ -5,6 +5,7 @@ export { isMask, MAX_MASK_LENGTH, maskPattern } from "./text-mask";
 
 export {
   AppError,
+  aboutField,
   eachRecord,
   ERROR_CODES,
   ERRORS,
@@ -366,6 +367,7 @@ export {
   fillSecrets,
   hasScript,
   ROW_ACTIONS,
+  triggerKeys,
   triggerRow,
   importsFile,
   trashesGoneRows,
@@ -626,6 +628,7 @@ export {
   reorderViewsInputSchema,
   resolveChangeReason,
   assertRequiredValues,
+  leavesEmpty,
   isBlankCell,
   resolveCommentInputSchema,
   restoreRowsInputSchema,
@@ -890,6 +893,7 @@ export {
   buildSideTable,
   buildSideUpsert,
   buildInsertedId,
+  buildTriggerCheck,
   keyValues,
   sameCell,
   type ExternalValue,

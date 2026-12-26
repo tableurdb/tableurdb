@@ -66,3 +66,37 @@ export function linkedRowDraft(
   if (value === undefined || value === null) return undefined;
   return { tableId: target.id, values: { [primary.name]: value } };
 }
+
+export type LinkItem = { id: string; label: string };
+
+/**
+ * What a link picker lists for what is typed: the linked rows that match,
+ * then the others the last search found. Until the search answers for what
+ * is typed, `found` is what it gave for the words before: only its rows that
+ * match are listed, and no row is said to be new. A list that offered to
+ * create one meanwhile had it under Enter, and the row being looked for was
+ * made a second time.
+ */
+export function linkChoices(input: {
+  picked: readonly LinkItem[];
+  found: readonly LinkItem[];
+  typed: string;
+  /** The search has answered for what is typed. */
+  answered: boolean;
+}): { rows: LinkItem[]; isNew: boolean } {
+  const typed = input.typed.trim().toLowerCase();
+  const matches = ({ label }: LinkItem) => label.toLowerCase().includes(typed);
+  const linked = new Set(input.picked.map(({ id }) => id));
+  return {
+    rows: [
+      ...input.picked.filter(matches),
+      ...input.found.filter(
+        (item) => !linked.has(item.id) && (input.answered || matches(item)),
+      ),
+    ],
+    isNew:
+      input.answered &&
+      typed !== "" &&
+      !input.found.some(({ label }) => label.trim().toLowerCase() === typed),
+  };
+}

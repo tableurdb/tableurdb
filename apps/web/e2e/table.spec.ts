@@ -31,6 +31,31 @@ async function fieldMenu(page: Page, field: string, entry: string) {
   await page.getByRole("menuitem", { name: entry, exact: true }).click();
 }
 
+/**
+ * Takes the only level of a sort or of the groups away, with the mouse or
+ * from the keyboard, and leaves the tool by Escape. The keyboard goes from
+ * the button that went away to what adds a level, `add`, and the key goes
+ * there, as a person's does. Sent to the popover itself it needs a focus
+ * given by script, taken for a screen reader's: half a second after it
+ * opened, a popover then leaves the keyboard to the page for a frame, and
+ * the key with it.
+ */
+async function takeLevelAway(
+  page: Page,
+  add: string,
+  by: "mouse" | "keyboard" = "mouse",
+): Promise<void> {
+  const remove = page.getByRole("button", { name: "Remove", exact: true });
+  if (by === "mouse") await remove.click();
+  else {
+    await remove.focus();
+    await page.keyboard.press("Enter");
+  }
+  await expect(page.getByRole("button", { name: add })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+}
+
 /** A table with an amount, and three rows not in the alphabet's order. */
 async function threeRows(page: Page): Promise<void> {
   const tableId = tableIdOf(page);
@@ -177,8 +202,7 @@ test.describe("a field's menu", () => {
     await fieldMenu(page, "Name", "Sort A → Z");
     await expect(names).toHaveText(["Alpha", "Bravo", "Charlie"]);
     await sorted.click();
-    await page.getByRole("button", { name: "Remove", exact: true }).click();
-    await page.getByRole("dialog").press("Escape");
+    await takeLevelAway(page, "Add a sort", "keyboard");
     await expect(names).toHaveText(["Bravo", "Alpha", "Charlie"]);
 
     // Grouped from the menu: a header a value, with its count; all folded
@@ -200,8 +224,7 @@ test.describe("a field's menu", () => {
     await expect(names).toHaveCount(3);
     expect(await accessibilityViolations(page)).toEqual([]);
     await page.getByRole("button", { name: "Grouped by 1 field" }).click();
-    await page.getByRole("button", { name: "Remove", exact: true }).click();
-    await page.getByRole("dialog").press("Escape");
+    await takeLevelAway(page, "Add a level");
     await expect(group("To do")).toHaveCount(0);
 
     // Hidden from the menu, and shown again from the toolbar.
@@ -388,9 +411,7 @@ test.describe("a field's menu", () => {
       1,
     );
     await expect(levels.locator("option", { hasText: "Files" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Remove", exact: true }).click();
-    await page.getByRole("dialog").press("Escape");
-    await expect(page.getByRole("dialog")).toBeHidden();
+    await takeLevelAway(page, "Add a level");
 
     // A tool left open as the bar folds closes with its button: it stays
     // closed once the settings unfold, until someone opens it.
@@ -1139,6 +1160,8 @@ test.describe("the grid", () => {
     const notes = cells(page, "notes");
     const amounts = cells(page, "amount");
     await expect(names).toHaveText(["One", "Two", "Three", "Four"]);
+    // The rows and the fields are read apart: the last field may come after.
+    await expect(cells(page, "done")).toHaveCount(4);
     const selected = grid.locator('[role="gridcell"][aria-selected="true"]');
     const saved = () =>
       page.waitForResponse(

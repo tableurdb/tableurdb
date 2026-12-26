@@ -29,10 +29,11 @@ import { assertMayChangeLimit, canEditView } from "../data/views.js";
 import { publishCatalog } from "../realtime/channels.js";
 import {
   authorize,
+  baseAccess,
   grantedToPerson,
   guardBase,
-  guardTable,
   handle,
+  tableAccess,
 } from "./guard.js";
 import { asking } from "./init.js";
 import { queueDeps } from "./jobs-router.js";
@@ -90,9 +91,12 @@ export const catalogTrashProcedures = {
     .input(restoreInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
+        // Who asks comes first, and whoever holds no role where the thing
+        // is hears what an id that names nothing is answered.
+        const actor = await authorize(ctx);
         switch (input.kind) {
           case "base": {
-            const { user, bindings } = await authorize(ctx);
+            const { user, bindings } = actor;
             demand(roleFor(bindings, "base", input.id), "base.manage");
             await restoreBase(ctx.db, user.id, input.id);
             await publishCatalog(ctx.bus, input.id, logPublish(ctx));
@@ -100,10 +104,13 @@ export const catalogTrashProcedures = {
           }
           case "table": {
             const table = await loadTrashedTable(ctx.db, input.id);
-            const { user } = await guardBase(
+            const { user } = await baseAccess(
               ctx,
+              actor,
               table.baseId,
               "schema.manage",
+              "base",
+              "no_row",
             );
             await restoreTable(ctx.db, user.id, table.id);
             await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
@@ -111,10 +118,12 @@ export const catalogTrashProcedures = {
           }
           case "column": {
             const owner = await trashedColumnTable(ctx.db, input.id);
-            const { user } = await guardTable(
+            const { user } = await tableAccess(
               ctx,
+              actor,
               owner.tableId,
               "schema.manage",
+              "no_row",
             );
             await restoreColumn(ctx.db, user.id, input.id);
             await publishCatalog(ctx.bus, owner.baseId, logPublish(ctx));
@@ -122,10 +131,12 @@ export const catalogTrashProcedures = {
           }
           case "view": {
             const view = await loadTrashedView(ctx.db, input.id);
-            const { user, role, bindings, table } = await guardTable(
+            const { user, role, bindings, table } = await tableAccess(
               ctx,
+              actor,
               view.tableId,
               "rows.read",
+              "no_row",
             );
             if (!canEditView(view, user.id, role, { bindings, table })) {
               throw new AppError("access_denied");

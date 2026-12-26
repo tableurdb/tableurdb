@@ -191,6 +191,47 @@ describe("an export under a search", () => {
     expect(lines).toEqual(["Title", "Cy", "Ann"]);
   });
 
+  it("holds a grouped view's rows in the order of its groups, then its sort", async () => {
+    const visits = (
+      await insertTable(db, owner, {
+        baseId,
+        name: "Visits 2025/2026",
+        columns: [
+          { name: "title", label: "Title", fieldType: "text" },
+          { name: "team", label: "Team", fieldType: "text" },
+        ],
+      })
+    ).id;
+    await write(visits, [
+      { title: "Ann", team: "North" },
+      { title: "Bo", team: "South" },
+      { title: "Cy", team: "North" },
+      { title: "Di", team: "South" },
+    ]);
+    const { engine } = await loadEngine(db, visits, () => true);
+    const { id: viewId } = await createView(db, engine, owner, {
+      tableId: visits,
+      name: "By team",
+      viewType: "grid",
+      ownerId: null,
+      config: {
+        groupBy: [{ column: "team", direction: "desc" }],
+        sort: [{ column: "title", direction: "desc" }],
+        hiddenFields: ["team"],
+      },
+    });
+    const path = join(folder, `${randomBytes(4).toString("hex")}.csv`);
+    await exportTable(
+      { db },
+      { userId: owner, bindings: await loadBindings(db, owner) },
+      await table(visits),
+      { format: "csv", viewId },
+      { path, maxRows: 100 },
+    );
+    const lines = (await readFile(path, "utf8")).replace(/^\uFEFF/, "").trim();
+    expect(lines.split(/\r?\n/)).toEqual(["Title", "Di", "Bo", "Cy", "Ann"]);
+  });
+
   it("writes a workbook's cells as the grid shows them, a rollup's durations too", async () => {
     const teams = (
       await insertTable(db, owner, {

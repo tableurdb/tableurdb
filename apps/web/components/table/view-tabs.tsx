@@ -210,7 +210,7 @@ export function ViewTabs(props: {
             {active ? (
               <DropdownMenu>
                 <DropdownMenuTrigger
-                  className="rounded p-0.5 hover:bg-muted"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-muted"
                   aria-label={t`View actions`}
                 >
                   <ChevronDown className="h-3.5 w-3.5" />

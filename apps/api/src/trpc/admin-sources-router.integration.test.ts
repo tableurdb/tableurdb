@@ -302,9 +302,19 @@ describe("a client database, as Administration declares it", () => {
 
   it("signs in as a source would and says the server's version, keeping nothing", async () => {
     const before = await callIn(admin).admin.sources.list();
+    const trial = connection({ name: "Trial" });
+    expect(await callIn(admin).admin.sources.test(trial)).toEqual({
+      serverVersion: expect.stringMatching(/^18\./),
+    });
+    // Without TLS, for whoever may save it so; with it, for both.
+    expect(await code(callIn(manager).admin.sources.test(trial))).toBe(
+      "access_denied",
+    );
     expect(
-      await callIn(manager).admin.sources.test(connection({ name: "Trial" })),
-    ).toEqual({ serverVersion: expect.stringMatching(/^18\./) });
+      await code(
+        callIn(manager).admin.sources.test({ ...trial, allowPlaintext: false }),
+      ),
+    ).toBe("source_tls_unavailable");
     expect(await callIn(admin).admin.sources.list()).toEqual(before);
   });
 
@@ -376,6 +386,9 @@ describe("a client database, as Administration declares it", () => {
     // The password kept goes only where it was given for.
     expect(await tried({ port: 1 })).toBe("source_password_required");
     expect(await tried({}, unproved)).toBe("step_up_required");
+    // One saved without TLS is tried so by whoever manages sources.
+    await manager.call().admin.stepUp({ password: PASSWORD });
+    expect(await tried({ allowPlaintext: true }, manager)).toBe("ok");
     expect(await callIn(admin).admin.sources.list()).toEqual(before);
   });
 

@@ -29,6 +29,7 @@ import {
   buildSideEnsure,
   buildSideLock,
   buildSideUpsert,
+  buildTriggerCheck,
   buildWatchMarks,
   type CellValue,
   type EngineCatalog,
@@ -76,6 +77,7 @@ import {
 } from "./pools.js";
 import { watchForWrites } from "./watch.js";
 import { assertWritable, forgetStatuses } from "./statuses.js";
+import { changedColumns } from "../queue/row-events.js";
 import { readSettings } from "../settings.js";
 
 export type ExternalWriteContext = {
@@ -481,6 +483,11 @@ async function recordApplied(
       await queueSummaryEvent(tx, context.summary);
     }
     for (const item of context.summary ? [] : applied) {
+      // A write that left every field as it was is no event, as on a table
+      // TableurDB keeps (`transactionEvents`).
+      if (item.intent.action === "update" && item.columns?.length === 0) {
+        continue;
+      }
       const event: RowEvent = {
         tableId: context.table.id,
         event: item.intent.action,
@@ -519,6 +526,24 @@ async function changeRow(
   const done = await change(statement);
   if (done.affected === 0) throw new AppError("source_write_ignored");
   return done;
+}
+
+/**
+ * Refuses a write a trigger set aside while its engine counted it as done
+ * (`buildTriggerCheck`). `kept` says whether a row reads as it was before.
+ */
+async function assertNotSetAside(
+  run: Run,
+  table: EngineTable,
+  action: "insert" | "update" | "delete",
+  kept: () => boolean | Promise<boolean>,
+): Promise<void> {
+  const check = buildTriggerCheck(table, action);
+  if (!check || !(await kept())) return;
+  const [triggers] = await run(check);
+  if (Number(triggers?.found ?? 0) > 0) {
+    throw new AppError("source_write_ignored");
+  }
 }
 
 /**
@@ -723,6 +748,15 @@ export async function updateExternalRows(
     own: own.length > 0 ? buildExternalUpdate(table, update.rowId, own) : null,
     side: side.length > 0 ? buildSideUpsert(table, update.rowId, side) : null,
   }));
+  /** Whether a row holds a value in a field, a link by its key. */
+  const sameIn = (
+    name: string,
+    row: Record<string, unknown> | undefined,
+    value: unknown,
+  ): boolean =>
+    columns.get(name)?.relation
+      ? sameCell(linkKey(ownValue(row, name)), linkKey(value))
+      : sameFieldValue(fieldTypeOf(context, name), ownValue(row, name), value);
   const intents: Intent[] = [];
   let marks: ReadonlyMap<string, string> = new Map();
   // Compares what the person saw, records the intents, then fences
@@ -746,15 +780,7 @@ export async function updateExternalRows(
       }
       for (const [name, value] of Object.entries(update.expected ?? {})) {
         if (!Object.hasOwn(update.values, name)) continue;
-        const link = columns.get(name)?.relation;
-        const same = link
-          ? sameCell(linkKey(ownValue(row, name)), linkKey(value))
-          : sameFieldValue(
-              fieldTypeOf(context, name),
-              ownValue(row, name),
-              value,
-            );
-        if (!same) {
+        if (!sameIn(name, row, value)) {
           throw new AppError("source_conflict", labelOf(context, name));
         }
       }
@@ -839,6 +865,19 @@ export async function updateExternalRows(
           await assertRowsStayInRule(run, context.engine, ids, fields);
           if (!sideOnly) marks = await readMarks(run, table, watched, ids);
           const read = await readRows(context, run, ids, fields);
+          // A row that reads as it did, though it was asked otherwise.
+          await assertNotSetAside(run, table, "update", () =>
+            patches.some(({ update: { rowId, values }, own }) => {
+              const [before, after] = [current.get(rowId), read.get(rowId)];
+              const names = own.map((item) => item.column.name);
+              return (
+                names.some((name) => !sameIn(name, before, values[name])) &&
+                names.every((name) =>
+                  sameIn(name, after, ownValue(before, name) ?? null),
+                )
+              );
+            }),
+          );
           assertTextKept(
             context,
             statements.map(({ update }) => update),
@@ -869,17 +908,18 @@ export async function updateExternalRows(
     context,
     intents.map((intent) => {
       const rowId = intent.rowId ?? "";
+      const row = pick(
+        {
+          ...stored.get(rowId),
+          ...enrichmentRow(keptAfter.get(rowId), table.columns, keptNames),
+        },
+        Object.keys(intent.newValue ?? {}),
+      );
       return {
         intent,
         rowId,
-        row: pick(
-          {
-            ...stored.get(rowId),
-            ...enrichmentRow(keptAfter.get(rowId), table.columns, keptNames),
-          },
-          Object.keys(intent.newValue ?? {}),
-        ),
-        columns: Object.keys(intent.newValue ?? {}),
+        row,
+        columns: changedColumns(intent.oldValue, row),
         mark: marks.get(rowId),
       };
     }),
@@ -988,6 +1028,9 @@ export async function insertExternalRows(
       await assertRowsStayInRule(run, context.engine, ids, fields);
       const marks = await readMarks(run, table, watched, ids);
       const read = await readRows(context, run, ids, fields);
+      await assertNotSetAside(run, table, "insert", () =>
+        ids.some((id) => !read.has(id)),
+      );
       assertTextKept(
         context,
         statements.map(({ values }, index) => ({
@@ -1087,6 +1130,12 @@ export async function deleteExternalRows(
       intents.push(...planned);
       await assertWritable(db, context.table.id, ids, { delete: true });
       for (const statement of statements) await changeRow(change, statement);
+      await assertNotSetAside(
+        run,
+        table,
+        "delete",
+        async () => (await readRows(context, run, ids, [])).size > 0,
+      );
       // The side values of a deleted row go with it, if it had any.
       if (table.external?.side) {
         for (const id of ids) await change(buildSideDelete(table, id));

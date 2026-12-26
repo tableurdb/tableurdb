@@ -516,11 +516,18 @@ export type WebhookPayload = {
   } | null;
 };
 
-/** The row as sent: system columns out, fields keyed by column name. */
-export function payloadRow(row: RowRecord): WebhookPayload["row"] {
+/**
+ * The row as sent: system columns out, fields keyed by column name. A field
+ * `hidden` from the webhook's maker is left out: read as empty, it would
+ * tell the receiver to empty its own.
+ */
+export function payloadRow(
+  row: RowRecord,
+  hidden: (name: string) => boolean = () => false,
+): WebhookPayload["row"] {
   const fields = Object.fromEntries(
     Object.entries(row).filter(
-      ([key]) => key !== "id" && !key.startsWith("tableurdb_"),
+      ([key]) => key !== "id" && !key.startsWith("tableurdb_") && !hidden(key),
     ),
   );
   return {
@@ -636,14 +643,14 @@ async function payloadFor(
       );
       const found = page.rows[0];
       if (!found) return null;
-      if (hook.includeValues) row = payloadRow(found);
       // A change of nothing they see is not told, nor the name of a field
       // kept from them.
+      const hidden = await hiddenInPast(deps.db, engine, event.rowId);
       if (changed?.length) {
-        const hidden = await hiddenInPast(deps.db, engine, event.rowId);
         changed = changed.filter((name) => !hidden(name));
         if (changed.length === 0) return null;
       }
+      if (hook.includeValues) row = payloadRow(found, hidden);
     }
   }
   return {
@@ -722,7 +729,7 @@ async function recordFailure(deps: HookDeps, hook: WebhookRow): Promise<void> {
     .executeTakeFirst();
   if (!updated || updated.failureCount < WEBHOOK_FAILURE_LIMIT) return;
   // The worker disables it under the maker's name, or the tombstone.
-  await withAudit(
+  const switchedOff = await withAudit(
     deps.db,
     {
       userId: hook.createdBy ?? ERASED_USER_ID,
@@ -735,10 +742,12 @@ async function recordFailure(deps: HookDeps, hook: WebhookRow): Promise<void> {
         .set({ active: false, disabledReason: "Too many failed deliveries" })
         .where("id", "=", hook.id)
         .where("active", "=", true)
+        .returning("id")
         .execute(),
   );
-  // The bell, and a mail to creators who chose that.
-  if (hook.createdBy) {
+  // The bell, and a mail to creators who chose that: once, whatever else
+  // was on its way and gives up after.
+  if (hook.createdBy && switchedOff.length > 0) {
     await deps.notify?.([
       {
         userId: hook.createdBy,

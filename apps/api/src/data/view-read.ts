@@ -8,6 +8,7 @@ import {
   AppError,
   type EngineCatalog,
   type EngineColumn,
+  type RowSort,
   inViewOrder,
   normalizeViewConfig,
   type PageSettings,
@@ -42,7 +43,9 @@ export function viewColumns(
  * personal view is its owner's alone. A search asked wins over the
  * view's own, and settings a page holds (`settings`) over those stored.
  * `columns` holds the fields the view shows that the reader may see; a
- * read that keeps none is refused with `export_no_columns`.
+ * read that keeps none is refused with `export_no_columns`. `groupBy`
+ * holds its groups, whose order comes before the sort's: none by a field
+ * the reader may not see, which would tell its values.
  */
 export async function viewReading(
   db: Database,
@@ -58,6 +61,7 @@ export async function viewReading(
   spec: Omit<ReadSpec, "limit">;
   config: ViewConfig | null;
   columns: EngineColumn[];
+  groupBy: RowSort[];
 }> {
   let stored: ViewConfig | null = null;
   if (query.viewId) {
@@ -91,5 +95,13 @@ export async function viewReading(
           (column) => !engine.access?.hidden(engine.table.id, column.name),
         );
   if (columns.length === 0) throw new AppError("export_no_columns");
-  return { spec, config, columns };
+  const readable = new Set(
+    engine.table.columns
+      .map((column) => column.name)
+      .filter((name) => !engine.access?.hidden(engine.table.id, name)),
+  );
+  const groupBy = (config?.groupBy ?? []).filter((group) =>
+    readable.has(group.column),
+  );
+  return { spec, config, columns, groupBy };
 }

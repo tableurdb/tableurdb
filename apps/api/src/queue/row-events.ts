@@ -90,6 +90,15 @@ export function eventOf(entry: AuditEntry, depth: number): RowEvent {
 }
 
 /**
+ * Whether an entry is told outside. A write that left every field as it was
+ * is kept in the trail, and moves no date: told, it would keep two programs
+ * that write to each other answering without end.
+ */
+function changedSomething(event: RowEvent): boolean {
+  return event.event !== "update" || event.columns?.length !== 0;
+}
+
+/**
  * The row events of one committed transaction, in the order they happened:
  * the entries that have its number and the moment it began, which is when
  * each says it occurred. The number alone also names the entries of a
@@ -119,5 +128,6 @@ export async function transactionEvents(
   // A delete keeps its many-to-many links in an internal entry: not an event.
   return [...rows]
     .filter((row) => !isLinkMarker(row.old_value))
-    .map((row) => eventOf(row, depth));
+    .map((row) => eventOf(row, depth))
+    .filter(changedSomething);
 }

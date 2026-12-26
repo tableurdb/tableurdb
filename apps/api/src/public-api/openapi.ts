@@ -159,6 +159,11 @@ export const API_ERROR = {
       description:
         "The record of `records` the error is about, by its place from 0, where it is about one",
     },
+    field: {
+      type: "string",
+      description:
+        "The name of the field whose value is refused, where one is; `detail` then says the rule it breaks",
+    },
   },
 };
 

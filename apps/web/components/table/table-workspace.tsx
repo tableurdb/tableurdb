@@ -1,4 +1,9 @@
-import { cellFormatter, type FieldType, stackField } from "@tableurdb/core";
+import {
+  cellFormatter,
+  type FieldType,
+  leavesEmpty,
+  stackField,
+} from "@tableurdb/core";
 import { Button, Loading, Skeleton, SkeletonRows } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -228,6 +233,7 @@ function OpenTable({
   const isGrid = viewType === "grid";
   // A phone has no room for a grid's columns: its rows are cards.
   const narrow = useNarrowScreen();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const allColumns = table?.columns ?? NO_COLUMNS;
   const ordered = orderColumns(allColumns, config.fieldOrder);
   const visible = visibleColumns(ordered, config.hiddenFields);
@@ -343,7 +349,7 @@ function OpenTable({
   // A client's table checks a new row as a whole, and a table with a
   // required field refuses an empty one: the row is filled first.
   const fillFirst =
-    external !== null || allColumns.some((column) => column.required);
+    external !== null || allColumns.some((column) => leavesEmpty(column, {}));
   const newRow = useNewRow({
     fillFirst,
     addRow,
@@ -509,6 +515,7 @@ function OpenTable({
       writes.setLinks(row, column, targetIds),
     openRecord,
     rowsById,
+    choicesFolded: narrow && !settingsOpen,
     saveStatus: writes.saveStatus,
     states,
     formatOf: cellFormatter(config.format, tintContext),
@@ -578,6 +585,8 @@ function OpenTable({
           people={people}
           search={search}
           onSearch={setSearch}
+          settingsOpen={settingsOpen}
+          onSettingsOpen={setSettingsOpen}
           onPatch={(patch) => void patchView(patch)}
           canUndo={writes.canUndo}
           canRedo={writes.canRedo}
@@ -700,7 +709,9 @@ function OpenTable({
             {t`Which fields this view shows or its form asks can no longer be read: its public link stays closed until they are saved again.`}
           </div>
         ) : null}
-        {isGrid && openedWithRows && !tourDone ? (
+        {/* A row's panel is a dialog on a phone, and the tour one beside it:
+            open together, each closed the other to every key and finger. */}
+        {isGrid && openedWithRows && !tourDone && !openRow && !record.lacks ? (
           <ProductTour onFinished={onTourFinished} />
         ) : null}
         {isGrid && rows.total > 0 && (tourDone || !openedWithRows) ? (

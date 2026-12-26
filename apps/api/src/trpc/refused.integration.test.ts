@@ -506,6 +506,49 @@ describe("every way in refuses whom its declared permission is missing", () => {
     expect(compared).toBeGreaterThan(30);
   }, 300_000);
 
+  it("says who asks first of what a base's trash holds", async () => {
+    const { catalog } = owner.call();
+    const { baseId } = world;
+    const columns = [
+      { name: "name", label: "Name", fieldType: "text" as const },
+      { name: "note", label: "Note", fieldType: "text" as const },
+    ];
+    const kept = await catalog.createTable({ baseId, name: "Kept", columns });
+    const gone = await catalog.createTable({ baseId, name: "Gone", columns });
+    const view = await catalog.createView({
+      tableId: kept.id,
+      name: "Seen",
+      viewType: "grid",
+      config: {},
+    });
+    await catalog.deleteColumn({ tableId: kept.id, name: "note" });
+    await catalog.deleteView({ viewId: view.id });
+    await catalog.deleteTable({ tableId: gone.id });
+    const { items } = await catalog.trash({ baseId });
+    const stranger = without.get("rows.read");
+    if (!stranger) throw new Error("no stranger");
+    for (const kind of ["column", "view", "table"] as const) {
+      const id = items.find((item) => item.kind === kind)?.id ?? "";
+      expect(id).not.toBe("");
+      const answers = async (page: TestBrowser) =>
+        Promise.all(
+          [id, randomUUID()].map((asked) =>
+            code(page.call().catalog.restore({ kind, id: asked })),
+          ),
+        );
+      expect(await answers(stranger), kind).toEqual(["no_row", "no_row"]);
+      expect(await answers(browser()), kind).toEqual([
+        "UNAUTHORIZED",
+        "UNAUTHORIZED",
+      ]);
+      await catalog.restore({ kind, id });
+    }
+    expect((await catalog.trash({ baseId })).items).toEqual([]);
+    for (const { id } of [kept, gone]) {
+      await catalog.deleteTable({ tableId: id });
+    }
+  });
+
   it("answers its owner, of a base in the trash, as for ids that name nothing", async () => {
     // A base in the trash keeps its tables, and all they hold, as they
     // were: only the base says they are gone. Whoever held a role there

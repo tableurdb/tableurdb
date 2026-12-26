@@ -73,6 +73,7 @@ function errorBody(body: PublicError) {
     code: body.code,
     ...(body.detail === undefined ? {} : { detail: body.detail }),
     ...(body.record === undefined ? {} : { record: body.record }),
+    ...(body.field === undefined ? {} : { field: body.field }),
   };
 }
 

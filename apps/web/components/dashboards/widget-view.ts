@@ -127,7 +127,12 @@ export function groupChoices(
  * a number, a date.
  */
 export function measurableFields<
-  Field extends { kind: FilterKind; fieldType: string; noCompare?: boolean },
+  Field extends {
+    kind: FilterKind;
+    fieldType: string;
+    noCompare?: boolean;
+    noGroup?: boolean;
+  },
 >(fields: readonly Field[], fn: string): readonly Field[] {
   if (fn === "count_all") return [];
   if (fn === "last") {

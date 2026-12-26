@@ -226,6 +226,11 @@ const GROUP_FORMULAS = [
 const NESTED: Array<[string, string, string | undefined]> = [
   ["LL_n", "L_n", undefined],
   ["RR_dup", "L_dup", "array_unique"],
+  // Over a list, on what it holds: a day, an instant, a text, a checkbox.
+  ["RR_first_d", "L_d", "min"],
+  ["RR_last_s", "L_s", "max"],
+  ["RR_latest_ts", "L_ts", "latest"],
+  ["RR_any_b", "L_b", "max"],
 ];
 
 /** Filters on lookups, by the ids of the groups they keep. */
@@ -418,6 +423,12 @@ const FORMULAS: string[] = [
   // Lists: text cut at a delimiter, sorted by code point, sliced, joined.
   'ARRAY_JOIN(TEXT_SPLIT({s}, "l"), "+")',
   'COUNTALL(TEXT_SPLIT({s}, " ")) & "|" & COUNTALL(TEXT_SPLIT({t}, ","))',
+  // A list's texts count as the numbers they are, one by one.
+  'COUNT(TEXT_SPLIT("1,2.5,x,", ","), {i})',
+  'SUM(TEXT_SPLIT("1,2.5,x,", ","))',
+  'SUM(TEXT_SPLIT({s}, " "))',
+  'AVERAGE(TEXT_SPLIT("1,2.5,x", ","))',
+  'MIN(TEXT_SPLIT("7,2.5,x", ",")) & "|" & MAX(TEXT_SPLIT("7,2.5,x", ","))',
   'ARRAY_JOIN(TEXT_SPLIT({s}, ""), "+")',
   'ARRAY_JOIN(TEXT_SPLIT("a\\\\b\\"c\\"d", "\\""), "+")',
   'ARRAY_JOIN(ARRAY_SORT(TEXT_SPLIT("b,a,C,é,A,,b", ",")), "") & "|" & ARRAY_JOIN(ARRAY_SORT(TEXT_SPLIT("b,a,C,é,A", ","), "desc"), "")',
@@ -663,6 +674,9 @@ const PINNED: Record<string, unknown[]> = {
     ["8.25|7.25|1|2", "1000001.1|1000000.1|1|1", "1||0|0"],
   LL_n: [["7.25", null], ["7.25", null], ["1000000.1"]],
   RR_dup: [["x"], ["x"], ["x"]],
+  RR_first_d: ["2026-02-28", "2026-02-28", "2024-02-29"],
+  RR_last_s: ["Hello World", "Hello World", "Élan vital"],
+  RR_any_b: [true, true, false],
   footer: [3, 2, 500003.675, 0, 500003.675, 1000007.35],
   "filter n between": ["1", "3"],
   "filter n up to": ["1"],
@@ -1144,8 +1158,8 @@ const NATIVE_LABEL: Record<Engine, string> = {
 const ORACLE_ODD_TABLES = [
   "create or replace type native_point as object (x number)",
   "grant execute on native_point to reader",
-  "create table native_odd (id number(10) primary key, T_LONG long, T_BFILE bfile, T_XML xmltype, T_ROWID rowid, T_UROWID urowid, T_VECTOR vector(3), T_POINT native_point)",
-  "insert into native_odd values (1, 'plain', bfilename('NOWHERE', 'a.txt'), xmltype('<a>plain</a>'), chartorowid('AAAAAAAAAAAAAAAAAA'), chartorowid('AAAAAAAAAAAAAAAAAA'), to_vector('[1,2,3]'), native_point(1))",
+  "create table native_odd (id number(10) primary key, T_LONG long, T_BFILE bfile, T_XML xmltype, T_ROWID rowid, T_UROWID urowid, T_VECTOR vector(3), T_POINT native_point, T_JSON json)",
+  "insert into native_odd values (1, 'plain', bfilename('NOWHERE', 'a.txt'), xmltype('<a>plain</a>'), chartorowid('AAAAAAAAAAAAAAAAAA'), chartorowid('AAAAAAAAAAAAAAAAAA'), to_vector('[1,2,3]'), native_point(1), '{\"a\":1,\"b\":[null,\"plain\"]}')",
   "insert into native_odd (id) values (2)",
   "grant select on native_odd to reader",
   "create table native_raw (id number(10) primary key, T_LONG_RAW long raw)",
@@ -2199,7 +2213,10 @@ describe("conformance of formulas across engines", () => {
         expect(limited.get(engine)?.get(formula), formula).toEqual(
           engine === "mysql" && formula.includes("JSON_EXTRACT(")
             ? [jsonLimit]
-            : [],
+            : // A list's texts say nothing of the digits they hold.
+              engine === "sqlserver" && formula.startsWith("AVERAGE(TEXT_SPLIT")
+              ? [{ code: "precision", engine }]
+              : [],
         );
       }
       for (const formula of APPROXIMATE) {
@@ -2365,6 +2382,49 @@ describe("conformance of formulas across engines", () => {
         ),
         await read([added]),
       );
+
+      // Written with what it holds, it tells nothing outside; with one field
+      // changed among others, it tells of that one.
+      const told = async () =>
+        (
+          await sql<{ columns: string[] }>`
+            select payload -> 'event' -> 'columns' as "columns"
+              from graphile_worker._private_jobs
+             where payload -> 'event' ->> 'tableId' = ${ledgerId}
+               and payload -> 'event' ->> 'rowId' = ${added}
+               and payload -> 'event' ->> 'event' = 'update'
+             order by id
+          `.execute(db)
+        ).rows.map((row) => row.columns);
+      const before = (await told()).length;
+      const held = {
+        [field("label")]: "L2",
+        [field("amount")]: "7.50",
+        [field("qty")]: "4",
+        [field("paid")]: true,
+        [field("due")]: "2026-03-01",
+        [field("at")]: "2026-03-01T12:30:00.000Z",
+        [field("note")]: "ok",
+      };
+      const same = [{ column: field("team"), targetIds: ["2"] }];
+      for (const qty of ["4", "6", "4"]) {
+        await updateRows(
+          services,
+          scope,
+          [
+            {
+              rowId: added,
+              values: { ...held, [field("qty")]: qty },
+              links: same,
+            },
+          ],
+          meta,
+        );
+      }
+      expect((await told()).slice(before), engine).toEqual([
+        [field("qty")],
+        [field("qty")],
+      ]);
 
       // An Oracle DATE holds a time of day that a field of days neither
       // shows nor changes: writing the day keeps it. The row ends on the
@@ -2615,6 +2675,11 @@ describe("conformance of formulas across engines", () => {
     const confirmed = ["applied", "confirmed"];
     expect(reference?.[15]).toEqual([
       ["ledger", "insert", confirmed],
+      ["ledger", "update", confirmed],
+      // What it holds, then its number changed and changed back: a write
+      // that changes nothing is in the trail all the same.
+      ["ledger", "update", confirmed],
+      ["ledger", "update", confirmed],
       ["ledger", "update", confirmed],
       // The day written twice.
       ["ledger", "update", confirmed],
@@ -5751,7 +5816,8 @@ describe("conformance of formulas across engines", () => {
     const traces = new Map<Engine, unknown[]>();
     for (const [engine, { sourceId, schema }] of declared) {
       const trace: unknown[] = [];
-      const syncDeps = { db, bus: recordingBus().bus, log: () => undefined };
+      const { bus, published } = recordingBus();
+      const syncDeps = { db, bus, log: () => undefined };
       const base = await insertBase(db, actorId, {
         name: `Incremental ${engine}`,
       });
@@ -5822,8 +5888,15 @@ describe("conformance of formulas across engines", () => {
         engine,
         `insert into watched (id, label) values (41, ${text("r")})`,
       );
-      // An incremental pass reads the rows past the mark, live.
+      // An incremental pass reads the rows past the mark, live, and tells
+      // the ones it adds from the ones it changes.
+      published.length = 0;
       trace.push(await runSync(syncDeps, tableId), await copy());
+      trace.push(
+        published
+          .map(({ message }) => message as { op?: string; rowIds?: string[] })
+          .flatMap(({ op, rowIds }) => (op && rowIds ? [[op, rowIds]] : [])),
+      );
       const state = async () =>
         db
           .selectFrom("externalSyncs")
@@ -5893,6 +5966,10 @@ describe("conformance of formulas across engines", () => {
       [
         ["40", "q"],
         ["41", "r"],
+      ],
+      [
+        ["insert", ["41"]],
+        ["update", ["40"]],
       ],
       { changes: 2, refreshCount: 1, errorCode: null },
       900,
@@ -6064,14 +6141,15 @@ describe("conformance of formulas across engines", () => {
       ]);
     }
     const reference = traces.get("postgres");
-    // The reference, written out: n sums by checkbox, then by checkbox and t.
+    // The reference, written out: n sums by checkbox, then by checkbox and
+    // t. The box of one row holds nothing: it is one of those unchecked.
     expect(reference?.[0]).toEqual({
-      categories: ["false", "true", null],
-      series: [{ name: "", values: [null, 7.25, 1000000.1] }],
+      categories: ["false", "true"],
+      series: [{ name: "", values: [1000000.1, 7.25] }],
       omitted: { categories: 0, series: 0 },
     });
     expect(reference?.[1]).toMatchObject({
-      categories: ["false", "true", null],
+      categories: ["false", "true"],
     });
     // m holds -2.5, 0 and 3: four bins of 1.375, the greatest in the last,
     // and a bin no row fell in. The row without a value is in none.
@@ -6393,7 +6471,7 @@ describe("conformance of formulas across engines", () => {
     // The dates are 2026-02-28 and 2024-02-29, and one row has none: its
     // column is last, whichever end the engine sorts nothing to.
     expect(reference?.[0]?.columns).toEqual(["2024-01-01", "2026-01-01", null]);
-    expect(reference?.[0]?.rows.at(-1)).toBeNull();
+    expect(reference?.[0]?.rows).toEqual(["false", "true"]);
     expect(reference?.[3]?.rows).toEqual(["2024-02-01", "2026-02-01", null]);
     for (const table of reference ?? []) {
       expect(table.omitted).toEqual({ rows: 0, columns: 0, more: false });
@@ -7987,6 +8065,80 @@ describe("conformance of formulas across engines", () => {
     return refused;
   };
 
+  it("reads, sorts, groups, filters and counts links and what they bring", async () => {
+    const counts = new Map<Engine, unknown[]>();
+    for (const [engine, { sourceId, schema }] of declared) {
+      const base = await insertBase(db, actorId, { name: `Links ${engine}` });
+      const {
+        tableIds: [teamsId = "", casesId = ""],
+      } = await exposeTables({ db, key, settings }, actorId, {
+        sourceId,
+        baseId: base.id,
+        tables: [
+          { schema, name: "teams" },
+          { schema, name: "cases" },
+        ],
+      });
+      const figures: unknown[] = [];
+      for (const [tableId, target] of [
+        [casesId, "name"],
+        [teamsId, "s"],
+      ] as const) {
+        const { engine: plain } = await loadEngine(db, tableId, () => true);
+        const link = plain.table.columns.find((column) => column.relation);
+        const linked = plain.tables.get(link?.relation?.targetTableId ?? "");
+        const brought = linked?.columns.find(
+          (column) => column.physical?.name.toLowerCase() === target,
+        );
+        if (!link || !brought) throw new Error(`${engine}: a link expected`);
+        await insertComputed(
+          db,
+          actorId,
+          {
+            tableId,
+            label: "Brought",
+            relation: link.name,
+            target: brought.name,
+          },
+          () => true,
+        );
+        const { engine: catalog } = await loadEngine(db, tableId, () => true);
+        await playEveryField(engine, catalog);
+        const counted = (["count_empty", "count_filled"] as const).map(
+          (fn) => ({ column: link.name, fn }),
+        );
+        // A chart's bars, one per row's key.
+        const id = catalog.table.columns.find(
+          (column) => column.physical?.name.toLowerCase() === "id",
+        );
+        const bars = await readTransaction(db, catalog, (run) =>
+          run(
+            buildGroupAggregates(
+              catalog,
+              { timeZone: "UTC" },
+              {
+                groups: [id?.name ?? ""],
+                item: { column: link.name, fn: "count_filled" },
+              },
+            ),
+          ),
+        );
+        figures.push(
+          (await aggregateRows(db, catalog, { timeZone: "UTC" }, counted)).map(
+            Number,
+          ),
+          bars.map((bar) => Number(bar.a0)),
+        );
+      }
+      counts.set(engine, figures);
+    }
+    const reference = counts.get("postgres");
+    expect(reference).toHaveLength(4);
+    for (const [engine, figures] of counts) {
+      expect(figures, engine).toEqual(reference);
+    }
+  }, 300_000);
+
   it("reads, sorts, groups, filters and sums every native type", async () => {
     const deps = { db, key, settings };
     for (const [engine, { sourceId, schema }] of declared) {
@@ -8315,6 +8467,9 @@ describe("conformance of formulas across engines", () => {
     expect(filled[columnOf(odd, "T_ROWID")]).toMatch(/^[\w.+/]+$/);
     expect(filled[columnOf(odd, "T_UROWID")]).toMatch(/^[\w.+/]+$/);
     expect(String(filled[columnOf(odd, "T_VECTOR")])).toMatch(/^\[1/);
+    // A document is its text, not a value inside the row's own.
+    expect(filled[columnOf(odd, "T_JSON")]).toBe('{"a":1,"b":[null,"plain"]}');
+    expect(blank[columnOf(odd, "T_JSON")] ?? null).toBeNull();
     await playEveryField("oracle", odd);
 
     const { engine: raw } = await loadEngine(db, rawId, () => true);

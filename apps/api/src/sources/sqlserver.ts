@@ -63,6 +63,24 @@ export function sqlServerExecute(
 }
 
 /**
+ * Sets the session's options, as a batch of its own: one set through
+ * `sqlServerExecute` ends with the statement that set it.
+ */
+export function sqlServerOptions(
+  connection: Connection,
+  text: string,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    connection.execSqlBatch(
+      new Request(text, (error) => {
+        if (error) reject(error);
+        else resolve();
+      }),
+    );
+  });
+}
+
+/**
  * How every connection to a SQL Server source signs in: TLS with the
  * certificate verified (the pasted one when there is one), the program
  * name TableurDB, UTC dates, and the source's time limit. A sysadmin, or

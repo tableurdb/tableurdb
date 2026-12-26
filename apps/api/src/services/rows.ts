@@ -10,6 +10,7 @@ import { rulesOwner } from "../data/acting-context.js";
 import {
   AppError,
   canonicalScientific,
+  aboutField,
   assertCellValue,
   assertRequiredValues,
   eachRecord,
@@ -42,7 +43,7 @@ import { announceRows, type AnnounceDeps } from "../data/announce.js";
 import type { CatalogRows, TableRow } from "../data/engine.js";
 import { liveBase, liveTable } from "../data/live.js";
 import { withAudit, type AuditTx } from "../data/audit-context.js";
-import { refusedUnique, valueTaken } from "../data/pg-error.js";
+import { refusedUnique, valueTaken, violatedUnique } from "../data/pg-error.js";
 import { setLinks } from "../data/relations.js";
 import {
   LinkLists,
@@ -578,12 +579,14 @@ function assertValues(scope: RowScope, rows: readonly RowInput[]): void {
     for (const [name, value] of Object.entries(row.values)) {
       const column = columns.get(name);
       if (!column || column.relation) continue;
-      assertCellValue(
-        column.physical
-          ? { ...column, instantDigits: instantDigitsOf(column.physical) }
-          : column,
-        value,
-      );
+      aboutField(name, () => {
+        assertCellValue(
+          column.physical
+            ? { ...column, instantDigits: instantDigitsOf(column.physical) }
+            : column,
+          value,
+        );
+      });
     }
   });
 }
@@ -1345,7 +1348,9 @@ function keysOf(
     if (value === undefined || value === null || value === "") {
       throw new AppError("value_required", column.label);
     }
-    assertCellValue(column, value);
+    aboutField(key, () => {
+      assertCellValue(column, value);
+    });
     if (typeof value !== "string" && typeof value !== "number") {
       throw new AppError("invalid_cell", key);
     }
@@ -1658,7 +1663,13 @@ export async function restoreRows(
       writeContext(scope, reason, meta),
       rowIds,
       deletedBy,
-    );
+    ).catch((error: unknown) => {
+      // Someone else brought one of them back first: the trash holds it no
+      // more.
+      throw violatedUnique(error) === `${scope.table.physicalName}_pkey`
+        ? new AppError("unknown_row", { cause: error })
+        : valueTaken(scope.engine.table, error);
+    });
   await announceRows(deps, scope.table.id, "insert", ids, touchedTables);
   return { ids, linksNotRestored, valuesCleared };
 }

@@ -105,6 +105,9 @@ export function ViewToolbar(props: {
   shape: "grid" | "rows" | "form";
   filterOpen: boolean;
   onFilterOpen: (open: boolean) => void;
+  /** Whether the settings folded behind their button are shown. */
+  settingsOpen: boolean;
+  onSettingsOpen: (open: boolean) => void;
   /**
    * Set when the reader's settings are theirs alone: they may not change
    * the view, which may be locked.
@@ -115,7 +118,7 @@ export function ViewToolbar(props: {
   saveStatus?: "idle" | "saving" | "saved" | "error";
 }) {
   const { t } = useLingui();
-  const { config, columns, onPatch } = props;
+  const { config, columns, onPatch, settingsOpen } = props;
   const [draft, setDraft] = useFilterDraft(config.filter);
   const [searchText, setSearchText] = useState(props.search);
   // Clear search, on an empty view, empties the query the page holds: the
@@ -129,7 +132,6 @@ export function ViewToolbar(props: {
   const [formatOpen, setFormatOpen] = useState(false);
   const formatOn = (config.format?.length ?? 0) > 0;
   const folded = useFoldedTools();
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsId = useId();
   // The tool open, when the command palette opened it; otherwise each
   // opens from its own button.
@@ -148,7 +150,7 @@ export function ViewToolbar(props: {
   const openTool = (which: Tool) => {
     // Under a wide screen the tools fold behind one button: unfold them
     // first.
-    if (folded) setSettingsOpen(true);
+    if (folded) props.onSettingsOpen(true);
     setTool(which);
   };
   const searchId = useId();
@@ -422,7 +424,7 @@ export function ViewToolbar(props: {
     <div className="border-b border-border bg-card">
       {/* The tools on the right take what the line has left, and a line of
           their own only where they no longer fit in it: none lies outside. */}
-      <div className="flex min-h-9 flex-wrap items-center gap-0.5 px-2 py-0.5">
+      <div className="relative flex min-h-9 flex-wrap items-center gap-0.5 px-2 py-0.5">
         {props.onNewRow ? (
           <>
             {/* Same verb as the grid's last row; this one opens the new row. */}
@@ -454,7 +456,7 @@ export function ViewToolbar(props: {
                 aria-label={t`View settings`}
                 aria-expanded={settingsOpen}
                 aria-controls={settingsId}
-                onClick={() => setSettingsOpen((open) => !open)}
+                onClick={() => props.onSettingsOpen(!settingsOpen)}
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
                 <ChevronDown
@@ -525,7 +527,9 @@ export function ViewToolbar(props: {
             <Redo2 className="h-3.5 w-3.5" aria-hidden />
           </ToolButton>
           {drawsRows ? (
-            <div className="relative min-w-16 flex-1 md:min-w-32 md:max-w-44">
+            // On a phone the box holds three letters between the buttons:
+            // it takes their line while someone types in it.
+            <div className="relative min-w-16 flex-1 max-md:focus-within:absolute max-md:focus-within:inset-x-2 max-md:focus-within:z-lifted md:max-w-44 md:min-w-32">
               <Search
                 className="pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 opacity-50"
                 aria-hidden

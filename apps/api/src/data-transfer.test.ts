@@ -105,6 +105,12 @@ describe("sheetName", () => {
     expect(sheetName("Budget [2026]: T1/T2")).toBe("Budget  2026   T1 T2");
     expect(sheetName("x".repeat(40))).toHaveLength(31);
     expect(sheetName("***")).toBe("Export");
+    expect(sheetName("'Quoted'")).toBe("Quoted");
+    expect(sheetName(`${"y".repeat(30)}'s`)).toBe("y".repeat(30));
+    expect(sheetName("''")).toBe("Export");
+    expect(sheetName("L'été")).toBe("L'été");
+    expect(sheetName("History")).toBe("History 1");
+    expect(sheetName("History of sales")).toBe("History of sales");
   });
 });
 

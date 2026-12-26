@@ -33,7 +33,7 @@ export function GridTips(props: { canEdit: boolean }) {
         <p id={title} className="text-sm">
           {t`Tap a card to open the row.`}
         </p>
-        <Button size="sm" variant="outline" onClick={hide}>
+        <Button size="sm" variant="outline" className="shrink-0" onClick={hide}>
           {t`Hide the tips`}
         </Button>
       </section>

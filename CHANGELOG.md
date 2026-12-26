@@ -13,8 +13,79 @@ first.
 - **How many shares a chart draws** is chosen, as for any other chart: the
   largest, the rest being one more, "Others".
 
+### Changed
+
+- **REST API and MCP:** a refused value says its field. `field` is its name,
+  beside `detail`, which is the rule for a value past one (`0 – 130`): with
+  two fields under the same bounds, nothing said which. Under `typecast`, a
+  value past its field's rule or read two ways answers the rule's own code
+  (`value_out_of_range`, `value_too_long`, `value_mismatch`,
+  `ambiguous_number`), as it does without: it was `invalid_cell` for all.
+  A program that looks for `invalid_cell` there takes these in.
+- **A write that changes nothing is told to nobody.** A row saved with the
+  values it already held called its table's webhooks (`changed` was empty) and
+  ran its automations on "A row is updated", on a client's table too: two
+  programs that write to each other never stopped answering. The trail still
+  keeps it.
+- **REST API:** a list's `sort` takes ten fields, as a view does, and more
+  are refused (`invalid_query`). It took five and left the rest out without
+  a word, a field that does not exist included.
+- **On a phone, a view's own choices wait with its settings.** The field a
+  kanban stacks by, a calendar's dates, a timeline's scale, a map's latitude
+  took up to four lines above the rows. They unfold with the bar's settings
+  button, as the fields, the sort and the colours do.
+- **On a phone, the search of a view takes the whole line** while you type in
+  it: it showed three letters.
+
 ### Fixed
 
+- A JSON field given a number with an exponent wrote it out in the database
+  only: `1e131072` answered an internal error, and `1e20000` was kept, longer
+  than the field takes, in a cell nobody could then change. The number is
+  written out as it is checked (`1.50e3` is `1500`), and one too long, or that
+  the database does not hold, is refused as any value that does not fit.
+- **An automation without a row no longer takes texts that read one.** On a
+  schedule, or when its address is called, `{{title}}`, `{{record_id}}` and
+  `{{record_url}}` were offered under the actions and left a hole in what was
+  sent. Saving one is now refused with the name nothing gives, and so is
+  `{{record_url}}` once the row is deleted. A loop lists the values of the rows
+  it goes through. Automations saved before run as they did.
+- An automation's time was cut on a phone set to a 12-hour clock: "09:00 A".
+- A required field with a default refused a new row that said nothing of it,
+  and the grid asked for it. The row takes the default; one that says the
+  field is empty is still refused.
+- A view grouped by a checkbox showed the boxes never checked and those
+  unchecked as two groups, and so did a chart and a pivot table. They are
+  one, as a filter finds them.
+- **A row's panel no longer draws its pencil over the end of a value**, on a
+  link in particular, and an editor hides the value it replaces: a web address
+  of two lines stood out under it.
+- **A calendar holds in the narrowest phone.** Its days are named by their
+  first letter there, where Portuguese ran each into the next and pushed the
+  page sideways, and a month's name keeps its small words small ("Dezembro de
+  2026").
+- **"In an emergency" is read on a phone**: each button covered the text that
+  says what it does.
+- A field of several people sorted a cell that was emptied first, and one
+  never filled last. Both are last.
+- **A webhook that sends values leaves out the fields its maker may not see.**
+  They came as `null`, which a program that copies the row takes for a value
+  to empty. A field that is empty still comes as `null`.
+- A webhook turned off after ten failures says so once in the bell and by
+  mail, and no longer once more for each call that was still on its way.
+- An accented value in a webhook's or an automation's own header reaches the
+  other end as it was typed.
+- Administration's list of webhooks names one that was given no name by the
+  host it calls, there and in the question that switches it off; its list of
+  deliveries that failed calls their events as the base does.
+- On a phone, a webhook's name and address have a line of their own: two
+  letters of them were left beside its buttons.
+- **A field of a client's table could not be changed**: its label, its
+  description, its options or "require a reason" ended in an error once the
+  table took writes. They are TableurDB's own and change there; the client's
+  table is never altered. Renaming an option of such a field is refused with
+  what to do instead (`external_option_kept`): the rows keep the option they
+  hold.
 - **A chart of more groups than a read holds gave wrong figures without a
   word**: months in series by a thousand customers lacked customers in some
   months, and later months altogether; the "largest value first" of three
@@ -36,6 +107,81 @@ first.
 - The value written at the end of a chart's line was cut by the edge.
 - "Earlier", beside "Move earlier" in a widget's menu and in a view's, is
   now "Earlier versions", which is what it opens.
+- **A base's activity names a field deleted for good** only to those no rule
+  kept a field from, and who are not limited to some shared views, as a row's
+  history does.
+- On SQL Server, a write that a client's `INSTEAD OF` trigger set aside was
+  told as saved: it is refused (`source_write_ignored`), whatever options the
+  account's sessions have. A write waits for a row another session holds for
+  as long as on the other engines, then says so.
+- A row kept in the trash because another took its unique value is refused with
+  the field's name (`value_duplicate`), as any other write; it was told by an
+  index's. One brought back by two people at once is `unknown_row` for the
+  second.
+- Restoring a table, a field or a view asks who calls first: an account with no
+  role there is answered as for an id that names nothing.
+- On SQL Server, a formula that multiplies or adds two whole numbers past two
+  thousand million failed the whole page: it is computed as a decimal. The
+  figures "Empty", "Filled" and "Unique" of a link, or of the values a lookup
+  brings, failed: they are counted. A sum of whole numbers is written without
+  ten zeros after its point.
+- **A new base, or a new workspace, asked by an account that still lacks the
+  second factor the policy wants:** the page says so as it opens, with the way
+  to turn one on. It showed the form, and refused once it was filled in.
+- **What the server refuses is said at once.** A page asked a second time for
+  what it had just been refused, and showed nothing for that second. The page
+  of a workspace someone is not in says so and leads back home; it offered to
+  try again.
+- "Unique" counts two texts that differ by their case or an accent apart on
+  MySQL, MariaDB and SQL Server, as groups already did.
+- **The smallest and the largest of a list.** A rollup's `Minimum` and
+  `Maximum` over a multiple select, or over a lookup that brings texts, days,
+  instants or checkboxes, were always empty on TableurDB's own tables, and
+  the `Earliest` and `Latest` of a lookup's instants gave the day without the
+  hour. They are now what a client's MySQL or MariaDB already gave.
+- On Oracle, a `JSON` column is read as its text; a table with an `XMLTYPE`
+  column could not be filtered by what a long text does not contain; rows
+  could not be sorted by the values a lookup brings. Links and those values
+  make no group and no distinct count there, and are no longer offered for
+  one.
+- **A linked row searched from the keyboard is linked, not created again.**
+  While the search was under way the picker listed "Create" alone, and kept
+  it under Enter once the rows arrived: typing "bo" then Enter made a row
+  "bo" beside Bob. The rows already listed that match stay meanwhile, and a
+  new row is offered only once the search has found none of that name.
+- On Oracle, an account that may not sign in, `SYS`, and a right taken back
+  are named as what they are, not as a source out of reach or a failed read.
+- **On a phone, a first visit by a row's link answers.** The row's panel and
+  the product tour opened together, each closing the other to every key and
+  finger, "Skip" included, and a reload changed nothing. The tour now waits
+  until the row is closed.
+- `REPT` past what Oracle holds in a text is blank and says so: it was cut.
+- **A request with an address too long for the server is told so** (431). The
+  connection could be cut before that answer arrived, the more often the
+  longer the address.
+- `SUM`, `AVERAGE`, `COUNT`, `MIN` and `MAX` of a list of texts read each one
+  as the number it is on MySQL, MariaDB, SQL Server and Oracle, as on
+  PostgreSQL: they gave 0 or nothing.
+- **In Firefox and Safari, the keyboard was lost with the button it was on:**
+  the last level of a sort or of the groups taken off from the keyboard left
+  the tool open, and Escape did nothing. In every dialog and popover, the
+  keyboard now goes to what stands where the button was.
+- A copy refreshed by its change column tells the rows it adds as added:
+  webhooks, automations and open grids were told each was changed.
+- **A grouped view's file holds its rows in the order of its groups**, then of
+  its sort, as the screen and a print do: it had left the groups aside.
+- **A file takes the whole of its table's name.** "Sales 2025/2026" gave
+  `2026.csv`; it gives `Sales 2025-2026.csv`. The same for the export of an
+  account's data.
+- **A workbook opens without a repair** when its table is called "History" or
+  has an apostrophe at an end: spreadsheet programs refuse a sheet named so.
+- **A file sent with a name past 200 characters keeps its extension.**
+- Trying a source without TLS asks for the same right as saving it so.
+- **Fields added to a client's table, once it is read from a copy**: where the
+  source names no schema for them, TableurDB keeps their values in its own
+  database, and all of them read empty as soon as the table was synced. They
+  show, and a view's filter finds them, as beside a live table. No value was
+  lost. As there, a view neither sorts nor groups by one.
 
 ## 0.36.0 - 2026-12-26
 

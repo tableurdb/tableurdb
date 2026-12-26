@@ -128,7 +128,7 @@ export function AccountBases({
                       <RoleEndText endsAt={base.endsAt} />
                     </span>
                   ) : canChange ? (
-                    <span className="flex items-center gap-1">
+                    <span className="flex flex-wrap items-center gap-1">
                       <Select
                         aria-label={t`Role on ${{ base: base.name }}`}
                         className="w-36"
@@ -155,7 +155,7 @@ export function AccountBases({
                           onChanged={refresh}
                         />
                       ) : (
-                        <span className="w-32" aria-hidden />
+                        <span className="w-32 max-md:hidden" aria-hidden />
                       )}
                       <Button
                         size="sm"
