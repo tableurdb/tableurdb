@@ -374,7 +374,9 @@ test("an owner invites an address, its account accepts, and reads what its permi
   // A view's earlier versions speak of every field: not offered to them.
   await guest.getByRole("button", { name: "View actions" }).click();
   await expect(guest.getByRole("menuitem", { name: "Rename" })).toBeVisible();
-  await expect(guest.getByRole("menuitem", { name: "Earlier" })).toHaveCount(0);
+  await expect(
+    guest.getByRole("menuitem", { name: "Earlier versions" }),
+  ).toHaveCount(0);
   await guest.keyboard.press("Escape");
   // That order goes when they leave the table: the bar says so, and keeps
   // it in a copy of the view, which is theirs.

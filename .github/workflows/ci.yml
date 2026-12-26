@@ -175,11 +175,11 @@ jobs:
             turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-engines-
             turbo-${{ runner.os }}-
 
-      # SQL Server's registry has answered 404, and the suite then fails
-      # before a test runs. Pulled here, and again, so one refusal is not
-      # the job's. The same image the suites and the lab start.
-      - name: Pull SQL Server
-        run: scripts/ci-pull.sh mcr.microsoft.com/mssql/server:2022-latest
+      # A registry that does not answer fails the suite before a test runs.
+      # Pulled here, and again, so one refusal is not the job's. The same
+      # images the suites and the lab start.
+      - name: Pull the engines
+        run: scripts/ci-pull-engines.sh
 
       - name: Client engine tests
         env:

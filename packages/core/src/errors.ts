@@ -134,6 +134,7 @@ export const ERRORS = {
   unknown_template: [BAD, "Unknown template"],
   table_already_exists: [409, "Table already exists"],
   folder_already_exists: [409, "Folder already exists"],
+  dashboard_already_exists: [409, "Dashboard already exists"],
   row_template_already_exists: [409, "Row template already exists"],
   too_many_row_templates: [BAD, "Too many row templates"],
   too_many_proposals: [BAD, "Too many proposals wait on this row"],

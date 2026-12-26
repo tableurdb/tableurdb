@@ -789,7 +789,7 @@ function WidgetCard(props: {
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setEarlier(true)}>
                   <History className="h-4 w-4" aria-hidden />
-                  {t`Earlier`}
+                  {t`Earlier versions`}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={props.first}
@@ -899,10 +899,11 @@ function WidgetCard(props: {
       </article>
       {earlier ? (
         <Dialog open onOpenChange={setEarlier}>
-          <DialogContent title={t`Earlier`}>
+          <DialogContent title={t`Earlier versions`}>
             <Earlier
               kind="widget"
               id={props.widget.id}
+              tableId={configString(props.widget.config, "tableId")}
               seen={() => ({
                 title: props.widget.title,
                 kind: props.widget.kind,

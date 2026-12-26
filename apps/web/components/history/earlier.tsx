@@ -10,6 +10,7 @@ import { useLocale } from "../../lib/i18n";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { formatInstant } from "../../lib/format";
 import { changeShown } from "./change-shown";
+import { useSettingWords } from "./setting-words";
 import { sayAndReport } from "../../lib/act";
 
 type Change = Pick<
@@ -52,12 +53,17 @@ function EarlierList(props: {
   events: readonly EarlierEvent[];
   /** What the whole-event button says. A row says it puts the row back. */
   allLabel?: string;
+  tableId?: string | undefined;
   onRevert: (eventId: string, field?: string) => Promise<void>;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
   const [busy, setBusy] = useState<string | null>(null);
   const label = useFieldLabel();
+  const words = useSettingWords(props.tableId);
+  // A creation has nothing before, and a removal nothing after.
+  const said = (path: readonly string[], text: string) =>
+    text === "" ? "" : words.value(path, text);
   if (props.events.length === 0) {
     return (
       <p className="text-xs text-muted-foreground">{t`Nothing earlier yet.`}</p>
@@ -108,9 +114,21 @@ function EarlierList(props: {
                           {change.parts.map((part) => (
                             <li key={part.path.join(".")}>
                               <span className="text-muted-foreground">
-                                {part.path.join(" › ")}
+                                {words.place(part.path)}
                               </span>{" "}
-                              <Shown verb={event.verb} change={part} />
+                              <Shown
+                                verb={event.verb}
+                                change={{
+                                  before: said(
+                                    [change.field, ...part.path],
+                                    part.before,
+                                  ),
+                                  after: said(
+                                    [change.field, ...part.path],
+                                    part.after,
+                                  ),
+                                }}
+                              />
                             </li>
                           ))}
                           {change.partsLeft ? (
@@ -124,7 +142,13 @@ function EarlierList(props: {
                           ) : null}
                         </ul>
                       ) : (
-                        <Shown verb={event.verb} change={change} />
+                        <Shown
+                          verb={event.verb}
+                          change={{
+                            before: said([change.field], change.before),
+                            after: said([change.field], change.after),
+                          }}
+                        />
                       )}
                       {change.canRevert ? (
                         <Button
@@ -227,6 +251,8 @@ export function Earlier(props: {
   kind: Kind;
   id: string;
   seen: () => Record<string, unknown>;
+  /** The table whose fields its settings name. */
+  tableId?: string | undefined;
   onReverted?: () => Promise<void> | void;
 }) {
   const { t } = useLingui();
@@ -272,7 +298,11 @@ export function Earlier(props: {
   return (
     <div className="flex flex-col gap-1">
       <p className="text-xs font-medium text-muted-foreground">{t`Earlier`}</p>
-      <EarlierList events={earlier.data?.events ?? []} onRevert={onRevert} />
+      <EarlierList
+        events={earlier.data?.events ?? []}
+        tableId={props.tableId}
+        onRevert={onRevert}
+      />
     </div>
   );
 }

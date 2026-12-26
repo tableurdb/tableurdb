@@ -89,6 +89,11 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # As in the engines' job of CI: a registry may not answer.
+      - name: Pull the engines
+        if: matrix.suite == 'engines'
+        run: scripts/ci-pull-engines.sh
+
       - name: Five passes, each with the files in another order
         env:
           SUITE: ${{ matrix.suite }}

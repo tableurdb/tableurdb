@@ -1792,6 +1792,7 @@ msgstr "9 mois"
 msgid "90 days"
 msgstr "90 jours"
 
+#: components/history/setting-words.ts
 #: components/public/public-view.tsx
 #: components/table/view-tools.tsx
 msgid "A → Z"
@@ -1997,6 +1998,10 @@ msgstr "Un fichier CSV ou texte importé"
 #: components/shell/new-base-page.tsx
 msgid "A CSV or text file makes a table, not a base: create an empty base, then import the file into it."
 msgstr "Un fichier CSV ou texte donne une table, pas une base : créez une base vide, puis importez-y le fichier."
+
+#: lib/errors.ts
+msgid "A dashboard already has this name"
+msgstr "Un tableau de bord porte déjà ce nom"
 
 #: components/admin/notify-common.tsx
 msgid "A database migration failed"
@@ -3032,6 +3037,7 @@ msgstr "Agir en tant que cette personne ne vous donne aucun rôle à vous : arr
 
 #: components/admin/trails.tsx
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Action"
 msgstr "Action"
@@ -3043,6 +3049,7 @@ msgstr "actions"
 #: components/admin/admin-list.tsx
 #: components/grid/grid-view.tsx
 #: components/history/earlier.tsx
+#: components/history/setting-words.ts
 #: components/shell/command-palette.tsx
 msgid "Actions"
 msgstr "Actions"
@@ -3333,6 +3340,7 @@ msgstr "Ajouter depuis un fichier"
 msgid "Add integration"
 msgstr "Ajouter une intégration"
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 #: components/table/import-page.tsx
 msgid "Add missing select options"
@@ -3886,6 +3894,7 @@ msgstr "Le rôle d’un propriétaire ne prend pas fin : une base garde un prop
 msgid "An XLSX file holds about a million rows at most: export this view as CSV, or filter it first"
 msgstr "Un fichier XLSX contient un million de lignes environ au plus : exportez cette vue en CSV, ou filtrez-la d’abord"
 
+#: components/history/setting-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/view-print.tsx
 #: components/table/view-tools.tsx
@@ -4020,6 +4029,10 @@ msgstr "Jetons d’API révoqués"
 msgid "API tokens revoked for {name}"
 msgstr "Jetons d’API révoqués pour {name}"
 
+#: components/history/setting-words.ts
+msgid "Appearance"
+msgstr "Apparence"
+
 #: components/admin/accesses-tab.tsx
 msgid "Application"
 msgstr "Application"
@@ -4060,6 +4073,7 @@ msgid "Are the rows already in a CSV, Excel, or JSON file?"
 msgstr "Les lignes sont déjà dans un fichier CSV, Excel ou JSON ?"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Area"
 msgstr "Aire"
 
@@ -4080,6 +4094,7 @@ msgid "As on the base"
 msgstr "Comme sur la base"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "As the field orders them"
 msgstr "Dans l’ordre du champ"
 
@@ -4148,6 +4163,10 @@ msgstr "à la minute"
 #: components/table/automations-page.tsx
 msgid "at most"
 msgstr "au plus"
+
+#: components/history/setting-words.ts
+msgid "At most"
+msgstr "Au plus"
 
 #: lib/errors.ts
 msgid "At most five notices an hour: try again later"
@@ -4373,6 +4392,10 @@ msgstr "Code-barres"
 msgid "Barcode of {value}"
 msgstr "Code-barres de {value}"
 
+#: components/history/setting-words.ts
+msgid "Bars"
+msgstr "Barres"
+
 #: components/admin/limits-tab.tsx
 msgid "Bars of a histogram"
 msgstr "Barres d’un histogramme"
@@ -4538,6 +4561,7 @@ msgid "Between two reports of the same failure to the error store"
 msgstr "Entre deux envois de la même panne au magasin d’erreurs"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Bins"
 msgstr "Classes"
 
@@ -4565,6 +4589,7 @@ msgstr "Corps (un id par ligne)"
 msgid "Body (key: a field of unique values)"
 msgstr "Corps (key : un champ à valeurs uniques)"
 
+#: components/history/setting-words.ts
 #: components/table/format-rules-editor.tsx
 msgid "Bold"
 msgstr "Gras"
@@ -4602,6 +4627,7 @@ msgid "built {date}"
 msgstr "construite le {date}"
 
 #: components/fields/field-meta.tsx
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Button"
 msgstr "Bouton"
@@ -4764,6 +4790,7 @@ msgstr "Impossible d’utiliser votre clé d’accès ? Utilisez un code de sec
 msgid "Card fields"
 msgstr "Champs de carte"
 
+#: components/history/setting-words.ts
 #: components/views/gallery-view.tsx
 #: components/views/kanban-view.tsx
 msgid "Card title"
@@ -4824,6 +4851,7 @@ msgstr "Certificat vérifié auprès de"
 msgid "Change"
 msgstr "Changer"
 
+#: components/history/setting-words.ts
 #: components/settings/webhook-event-label.ts
 msgctxt "webhook event"
 msgid "Change"
@@ -4977,6 +5005,7 @@ msgid "Characters of a script"
 msgstr "Caractères d’un script"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Chart"
 msgstr "Graphique"
 
@@ -5359,6 +5388,7 @@ msgstr "Adresse du collecteur"
 
 #: components/fields/field-meta.tsx
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 #: components/table/view-tools.tsx
 msgid "Colour"
 msgstr "Couleur"
@@ -5400,15 +5430,25 @@ msgstr "Colonne {column}"
 msgid "Column {column} (suggested)"
 msgstr "Colonne {column} (suggérée)"
 
+#: components/history/setting-words.ts
+msgid "Column of the file"
+msgstr "Colonne du fichier"
+
 #: components/table/automations-page.tsx
 msgid "Column of the file for {field}"
 msgstr "Colonne du fichier pour {field}"
 
+#: components/history/setting-words.ts
+msgid "Column widths"
+msgstr "Largeurs des colonnes"
+
 #: components/admin/sources-tab.tsx
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Columns"
 msgstr "Colonnes"
 
+#: components/history/setting-words.ts
 #: components/views/kanban-view.tsx
 msgid "Columns by"
 msgstr "Colonnes selon"
@@ -5421,6 +5461,7 @@ msgstr "Colonnes par (optionnel)"
 msgid "Columns of a pivot table"
 msgstr "Colonnes d’un tableau croisé"
 
+#: components/history/setting-words.ts
 #: components/views/timeline-view.tsx
 msgid "Comes after"
 msgstr "Vient après"
@@ -5490,6 +5531,14 @@ msgstr "Calculé à partir d’autres champs"
 #: components/fields/field-link-settings.tsx
 msgid "Concatenate"
 msgstr "Concaténer"
+
+#: components/history/setting-words.ts
+msgid "Conditions"
+msgstr "Conditions"
+
+#: components/history/setting-words.ts
+msgid "Conditions joined by"
+msgstr "Conditions reliées par"
 
 #: components/admin/limits-tab.tsx
 msgid "Conditions of a filter"
@@ -5818,6 +5867,7 @@ msgstr "Compté pour"
 msgid "Counted on the first {total} values: the table holds more."
 msgstr "Compté sur les {total} premières valeurs : la table en contient davantage."
 
+#: components/history/setting-words.ts
 #: components/views/gallery-view.tsx
 msgid "Cover"
 msgstr "Couverture"
@@ -5943,6 +5993,7 @@ msgid "created time, modified time, or number carried over as values"
 msgstr "date de création, de modification ou numéro repris en valeurs"
 
 #: components/admin/change-labels.ts
+#: components/history/setting-words.ts
 #: components/settings/webhook-event-label.ts
 msgid "Creation"
 msgstr "Création"
@@ -6062,6 +6113,7 @@ msgid "Date and time"
 msgstr "Date et heure"
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Date format"
 msgstr "Format de date"
 
@@ -6083,15 +6135,18 @@ msgid "Dates of an event that repeats"
 msgstr "Dates d’un événement répété"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Dates of the columns grouped by"
 msgstr "Dates des colonnes regroupées par"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Dates of the lines grouped by"
 msgstr "Dates des lignes regroupées par"
 
 #: components/admin/backups-section.tsx
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Day"
 msgstr "Jour"
@@ -6141,7 +6196,12 @@ msgstr "Jours d’usage que montre l’état de santé"
 msgid "Decimal"
 msgstr "Décimal"
 
+#: components/history/setting-words.ts
+msgid "Decimal mark"
+msgstr "Séparateur décimal"
+
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Decimals"
 msgstr "Décimales"
 
@@ -6170,6 +6230,10 @@ msgstr "Langue par défaut"
 #: components/admin/auth-labels.ts
 msgid "Default notifications"
 msgstr "Notifications par défaut"
+
+#: components/history/setting-words.ts
+msgid "Default value"
+msgstr "Valeur par défaut"
 
 #: components/admin/sources-tab.tsx
 msgid "delete"
@@ -6383,6 +6447,7 @@ msgstr "Bases supprimées"
 msgid "Deleted bases, tables, fields, and views wait there with their data, and so do rows deleted from a source's tables, until they are purged for good."
 msgstr "Les bases, tables, champs et vues supprimés y attendent avec leurs données, comme les lignes supprimées des tables d’une source, jusqu’à leur purge définitive."
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 #: components/table/filter-builder.tsx
 msgid "Deleted field"
@@ -6426,6 +6491,7 @@ msgstr "Suppression définitive…"
 msgid "Deleting rows is not allowed on this table: an administrator can enable it in its source"
 msgstr "La suppression de lignes n’est pas autorisée sur cette table : un administrateur peut l’activer dans sa source"
 
+#: components/history/setting-words.ts
 #: components/settings/webhook-event-label.ts
 msgctxt "webhook event"
 msgid "Deletion"
@@ -6485,6 +6551,7 @@ msgstr "Décrire l’espace"
 #: components/admin/groups-tab.tsx
 #: components/fields/field-editor.tsx
 #: components/history/earlier.tsx
+#: components/history/setting-words.ts
 #: components/settings/base-settings.tsx
 #: components/shell/workspace-page.tsx
 msgid "Description"
@@ -6529,6 +6596,7 @@ msgstr "Désactiver le compte de {name} ?"
 msgid "Disable accounts nobody uses"
 msgstr "Désactiver les comptes inutilisés"
 
+#: components/history/setting-words.ts
 #: components/table/view-tools.tsx
 msgid "Disable filters"
 msgstr "Désactiver les filtres"
@@ -6760,16 +6828,19 @@ msgstr "Chaque connexion par votre fournisseur d’identité remplace la valeur 
 msgid "Each total is computed over its rows, not added up from the cells."
 msgstr "Chaque total est calculé sur les lignes elles-mêmes, et non en additionnant les cellules."
 
-#: components/dashboards/dashboard-board.tsx
 #: components/history/earlier.tsx
 #: components/settings/webhooks-panel.tsx
-#: components/table/view-tabs.tsx
 msgid "Earlier"
 msgstr "Plus tôt"
 
 #: components/record/record-panel.tsx
 msgid "Earlier changes are kept, but not shown here."
 msgstr "Des modifications antérieures sont conservées, mais ne sont pas affichées ici."
+
+#: components/dashboards/dashboard-board.tsx
+#: components/table/view-tabs.tsx
+msgid "Earlier versions"
+msgstr "Versions précédentes"
 
 #: components/fields/field-settings.tsx
 #: lib/aggregate-labels.ts
@@ -7022,6 +7093,7 @@ msgstr "chiffrée"
 msgid "Encrypted connection (HTTPS)"
 msgstr "Connexion chiffrée (HTTPS)"
 
+#: components/history/setting-words.ts
 #: components/views/calendar-view.tsx
 #: components/views/timeline-view.tsx
 msgid "End"
@@ -7255,6 +7327,7 @@ msgid "Every column is empty."
 msgstr "Toutes les colonnes sont vides."
 
 #: components/admin/backups-section.tsx
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 #: components/table/follow-address.tsx
 msgid "Every day"
@@ -7265,6 +7338,7 @@ msgid "Every field"
 msgstr "Tous les champs"
 
 #: components/admin/notify-common.tsx
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 #: components/table/follow-address.tsx
 msgid "Every hour"
@@ -7348,6 +7422,7 @@ msgid "Every token of the instance"
 msgstr "Tous les jetons de l’instance"
 
 #: components/admin/backups-section.tsx
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 #: components/table/follow-address.tsx
 msgid "Every week"
@@ -7548,6 +7623,7 @@ msgstr "Extensions"
 msgid "Extensions installed"
 msgstr "Extensions installées"
 
+#: components/history/setting-words.ts
 #: components/table/view-tools.tsx
 msgid "Extra tall"
 msgstr "Très haute"
@@ -7628,6 +7704,7 @@ msgstr "champ"
 
 #: components/admin/sources-tab.tsx
 #: components/admin/trails.tsx
+#: components/history/setting-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/view-tools.tsx
 msgid "Field"
@@ -7684,6 +7761,7 @@ msgid "field_name"
 msgstr "nom_du_champ"
 
 #: components/admin/trails.tsx
+#: components/history/setting-words.ts
 #: components/settings/table-rules-panel.tsx
 #: components/shell/new-table-dialog.tsx
 #: components/table/import-page.tsx
@@ -7714,6 +7792,10 @@ msgstr "Champs d’une table"
 #: components/table/format-rules-editor.tsx
 msgid "Fields of rule {number}"
 msgstr "Champs de la règle {number}"
+
+#: components/history/setting-words.ts
+msgid "Fields of the card"
+msgstr "Champs de la carte"
 
 #: components/admin/source-page.tsx
 msgid "Fields people add to this source's tables are kept there, one side table per exposed table (a database on MySQL and MariaDB, the account's own schema on Oracle). Left empty, TableurDB keeps them in its own database: they filter a view, but cannot sort or group it. The client's tables are never changed."
@@ -7859,6 +7941,7 @@ msgid "Filter"
 msgstr "Filtrer"
 
 #: components/history/earlier.tsx
+#: components/history/setting-words.ts
 msgctxt "a setting of a webhook, an automation"
 msgid "Filter"
 msgstr "Filtre"
@@ -7920,6 +8003,7 @@ msgstr "Rechercher et remplacer"
 msgid "Find and replace…"
 msgstr "Rechercher et remplacer…"
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 #: components/table/follow-address.tsx
 msgid "Find each row by"
@@ -7949,6 +8033,7 @@ msgstr "Première vérification en cours"
 msgid "First copy in progress: the table is read live until then"
 msgstr "Première copie en cours : la table est lue en direct d’ici là"
 
+#: components/history/setting-words.ts
 #: components/views/gallery-view.tsx
 msgid "Fit"
 msgstr "Ajustement"
@@ -7956,6 +8041,10 @@ msgstr "Ajustement"
 #: components/fields/field-settings.tsx
 msgid "Flag"
 msgstr "Drapeau"
+
+#: components/history/setting-words.ts
+msgid "Folded columns"
+msgstr "Colonnes repliées"
 
 #: components/admin/trails.tsx
 msgid "Folder"
@@ -8049,6 +8138,7 @@ msgstr "Pour vous"
 msgid "Forgot your password?"
 msgstr "Mot de passe oublié ?"
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 #: components/table/view-kinds.ts
 msgid "Form"
@@ -8070,6 +8160,7 @@ msgstr "Titre du formulaire"
 msgid "Format"
 msgstr "Format"
 
+#: components/history/setting-words.ts
 #: components/table/format-rules-editor.tsx
 #: components/table/view-tools.tsx
 msgid "Format rules"
@@ -8081,6 +8172,7 @@ msgstr "Règles de format d’une vue"
 
 #: components/fields/field-formula-settings.tsx
 #: components/fields/field-meta.tsx
+#: components/history/setting-words.ts
 msgid "Formula"
 msgstr "Formule"
 
@@ -8124,11 +8216,13 @@ msgstr "Quatrième trimestre"
 msgid "Freeze up to here"
 msgstr "Figer jusqu’ici"
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 #: components/table/follow-address.tsx
 msgid "Frequency"
 msgstr "Fréquence"
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Friday"
 msgstr "Vendredi"
@@ -8182,6 +8276,10 @@ msgstr "À prendre chez le fournisseur"
 #: components/admin/settings-tab.tsx
 msgid "From the proxy"
 msgstr "Depuis le proxy"
+
+#: components/history/setting-words.ts
+msgid "Frozen columns"
+msgstr "Colonnes figées"
 
 #: components/admin/sources-tab.tsx
 msgid "Full copy"
@@ -8510,6 +8608,7 @@ msgid "group {name}"
 msgstr "groupe {name}"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Group by"
 msgstr "Grouper par"
 
@@ -8643,6 +8742,15 @@ msgstr "Voici l’adresse de ce webhook. Copiez-la maintenant : elle ne sera pl
 msgid "Hidden"
 msgstr "Masqué"
 
+#: components/history/setting-words.ts
+msgctxt "a field of a form"
+msgid "Hidden"
+msgstr "Masqué"
+
+#: components/history/setting-words.ts
+msgid "Hidden fields"
+msgstr "Champs masqués"
+
 #: components/shell/new-base-page.tsx
 msgid "hidden in the workbook"
 msgstr "masquée dans le classeur"
@@ -8668,6 +8776,7 @@ msgstr "Masquer {0, plural, one {le champ caché} other {les # champs cachés}}"
 msgid "Hide all"
 msgstr "Tout masquer"
 
+#: components/history/setting-words.ts
 #: components/views/kanban-view.tsx
 msgid "Hide empty columns"
 msgstr "Masquer les colonnes vides"
@@ -8685,6 +8794,7 @@ msgid "Hiring"
 msgstr "Recrutement"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Histogram"
 msgstr "Histogramme"
 
@@ -8706,6 +8816,7 @@ msgid "Homeserver"
 msgstr "Serveur d’accueil"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Horizontal bars"
 msgstr "Barres horizontales"
 
@@ -8762,6 +8873,7 @@ msgstr "Combien de valeurs en tout, vides comprises."
 msgid "How to check a call"
 msgstr "Comment vérifier un appel"
 
+#: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
 #: components/table/automations-page.tsx
 msgid "HTTP header"
@@ -8811,6 +8923,7 @@ msgstr "Si un compte utilise cette adresse, un lien pour choisir un nouveau mot 
 msgid "If the instance uses its own certificate authority, tell the client about it: download it, then start the client with NODE_EXTRA_CA_CERTS pointing at that file."
 msgstr "Si l’instance utilise sa propre autorité de certification, faites-la connaître au client : téléchargez-la, puis lancez-le avec NODE_EXTRA_CA_CERTS pointant vers ce fichier."
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "If the row matches"
 msgstr "Si la ligne remplit"
@@ -8825,6 +8938,7 @@ msgstr "Si… alors… sinon…"
 
 #: components/admin/permission-labels.ts
 #: components/admin/support-tab.tsx
+#: components/history/setting-words.ts
 #: components/settings/webhook-event-label.ts
 #: components/shell/new-base-page.tsx
 msgid "Import"
@@ -9428,6 +9542,7 @@ msgstr "Elle s’arrêterait à l’étape en échec."
 msgid "It's copied"
 msgstr "C’est copié"
 
+#: components/history/setting-words.ts
 #: components/table/format-rules-editor.tsx
 msgid "Italic"
 msgstr "Italique"
@@ -9468,10 +9583,12 @@ msgstr "le nom du dossier doit être fait de lettres minuscules, de chiffres et 
 msgid "Its link stops working at once. You can invite them again."
 msgstr "Son lien cesse aussitôt de fonctionner. Vous pourrez inviter cette personne à nouveau."
 
+#: components/history/setting-words.ts
 #: components/views/form-view.tsx
 msgid "Its link takes answers from"
 msgstr "Son lien prend des réponses à partir du"
 
+#: components/history/setting-words.ts
 #: components/views/form-view.tsx
 msgid "Its link takes answers until"
 msgstr "Son lien prend des réponses jusqu’au"
@@ -9694,6 +9811,7 @@ msgid "Kind"
 msgstr "Type"
 
 #: components/history/earlier.tsx
+#: components/history/setting-words.ts
 #: components/settings/api-docs.tsx
 msgid "Label"
 msgstr "Libellé"
@@ -9704,6 +9822,7 @@ msgstr "Libellé de {field}"
 
 #: components/admin/identity-tab.tsx
 #: components/admin/settings-tab.tsx
+#: components/history/setting-words.ts
 #: components/shell/user-menu.tsx
 msgid "Language"
 msgstr "Langue"
@@ -9711,6 +9830,10 @@ msgstr "Langue"
 #: components/table/format-rules-editor.tsx
 msgid "Large"
 msgstr "Grande"
+
+#: components/history/setting-words.ts
+msgid "Largest"
+msgstr "Plus grande valeur"
 
 #: components/admin/settings-tab.tsx
 msgid "Largest attachment"
@@ -9725,6 +9848,7 @@ msgid "Largest value"
 msgstr "Plus grande valeur"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Largest value first"
 msgstr "La plus grande valeur d’abord"
 
@@ -9808,6 +9932,7 @@ msgid "Last used {date}"
 msgstr "Dernière utilisation le {date}"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Last value"
 msgstr "Dernière valeur"
 
@@ -9828,6 +9953,7 @@ msgstr "Plus récente"
 msgid "Latest date"
 msgstr "Plus récente date"
 
+#: components/history/setting-words.ts
 #: components/views/map-view.tsx
 msgid "Latitude"
 msgstr "Latitude"
@@ -9919,6 +10045,7 @@ msgid "Limits and usage"
 msgstr "Limites et usage"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Line"
 msgstr "Courbe"
 
@@ -9935,6 +10062,7 @@ msgid "Lines a script logs"
 msgstr "Lignes qu’un script journalise"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Lines by"
 msgstr "Lignes par"
 
@@ -9956,6 +10084,7 @@ msgstr "Lignes affichées"
 
 #: components/admin/account-actions.tsx
 #: components/admin/trails.tsx
+#: components/history/setting-words.ts
 msgid "Link"
 msgstr "Lien"
 
@@ -10210,6 +10339,7 @@ msgstr "Durée maximale"
 msgid "Longest allowed ({life})"
 msgstr "Durée maximale ({life})"
 
+#: components/history/setting-words.ts
 #: components/views/map-view.tsx
 msgid "Longitude"
 msgstr "Longitude"
@@ -10408,6 +10538,7 @@ msgid "Meaning"
 msgstr "Signification"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Measure"
 msgstr "Mesure"
 
@@ -10418,6 +10549,10 @@ msgstr "Champ mesuré"
 #: lib/aggregate-labels.ts
 msgid "Median"
 msgstr "Médiane"
+
+#: components/history/setting-words.ts
+msgid "Medium"
+msgstr "Moyenne"
 
 #: components/table/view-tools.tsx
 msgctxt "a row's height"
@@ -10455,6 +10590,7 @@ msgstr "Mention dans un commentaire"
 
 #: components/admin/logs-tab.tsx
 #: components/admin/support-tab.tsx
+#: components/history/setting-words.ts
 #: components/table/automation-trial.tsx
 #: components/table/automations-page.tsx
 msgid "Message"
@@ -10464,6 +10600,7 @@ msgstr "Message"
 msgid "Message accounts"
 msgstr "Écrire aux comptes"
 
+#: components/history/setting-words.ts
 #: components/views/form-view.tsx
 msgid "Message after submit"
 msgstr "Message après envoi"
@@ -10534,11 +10671,17 @@ msgstr "Parenthèse fermante manquante"
 msgid "mode"
 msgstr "mode"
 
+#: components/history/setting-words.ts
+msgid "Mode"
+msgstr "Mode"
+
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Monday"
 msgstr "Lundi"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 #: components/views/timeline-view.tsx
 msgid "Month"
 msgstr "Mois"
@@ -10764,6 +10907,7 @@ msgstr "il y a N jours"
 #: components/admin/webhooks-tab.tsx
 #: components/dashboards/dashboard-board.tsx
 #: components/history/earlier.tsx
+#: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
 #: components/shell/new-table-dialog.tsx
 #: components/shell/new-workspace-page.tsx
@@ -11074,6 +11218,7 @@ msgstr "l’année prochaine"
 #: components/admin/security-tab.tsx
 #: components/dashboards/key-label.ts
 #: components/fields/cell-value.tsx
+#: components/history/setting-words.ts
 #: components/views/field-input.tsx
 msgid "No"
 msgstr "Non"
@@ -11399,6 +11544,10 @@ msgstr "Aucun membre pour l’instant. Ajoutez-en un ci-dessous."
 #: components/settings/notification-preferences.tsx
 msgid "No mention, reply, assignment, or similar notice from these bases or tables. Account security notices still arrive."
 msgstr "Aucune mention, réponse, affectation ou avis semblable depuis ces bases ou tables. Les avis de sécurité du compte arrivent toujours."
+
+#: components/history/setting-words.ts
+msgid "No new options"
+msgstr "Pas de nouvelle option"
 
 #: components/shell/notification-bell.tsx
 msgid "No notifications"
@@ -11934,6 +12083,10 @@ msgstr "Notifier des collaborateurs"
 msgid "Notify people when they are assigned"
 msgstr "Prévenir les personnes lorsqu’elles sont assignées"
 
+#: components/history/setting-words.ts
+msgid "Notify them"
+msgstr "Les notifier"
+
 #: components/admin/limits-tab.tsx
 msgid "Now: at most {most} for one account; {past} at the limit."
 msgstr "Maintenant : au plus {most} pour un compte ; {past} à la limite."
@@ -11954,6 +12107,10 @@ msgstr "Nombre"
 #: components/dashboards/widget-form.tsx
 msgid "Number field"
 msgstr "Champ numérique"
+
+#: components/history/setting-words.ts
+msgid "Number format"
+msgstr "Format des nombres"
 
 #: components/table/automations-page.tsx
 msgid "Number of rows at most"
@@ -11985,6 +12142,7 @@ msgstr "Désactivé"
 msgid "Off, a channel can only call a public HTTPS address. On, it may also call a private address, still over HTTPS. Loopback and cloud metadata stay blocked."
 msgstr "Désactivé, un canal ne peut appeler qu’une adresse HTTPS publique. Activé, il peut aussi appeler une adresse privée, toujours en HTTPS. La boucle locale et les métadonnées de nuage restent bloquées."
 
+#: components/history/setting-words.ts
 #: components/views/form-view.tsx
 msgid "Offer to submit another response"
 msgstr "Proposer d’envoyer une autre réponse"
@@ -12371,6 +12529,7 @@ msgstr "Ouvre un lien ou lance une action pour la ligne"
 msgid "Operation"
 msgstr "Opération"
 
+#: components/history/setting-words.ts
 #: components/table/filter-builder.tsx
 msgid "Operator"
 msgstr "Opérateur"
@@ -12400,6 +12559,7 @@ msgid "Optional: what the provider's own page of applications opens to sign some
 msgstr "Facultatif : ce que la page d’applications du fournisseur ouvre pour connecter quelqu’un ici."
 
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 msgid "Options"
 msgstr "Options"
 
@@ -12411,6 +12571,7 @@ msgstr "Options qu’une conversion ajoute à un champ"
 msgid "Options an import adds to a field"
 msgstr "Options qu’un import ajoute à un champ"
 
+#: components/history/setting-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/view-print.tsx
 #: components/table/view-tools.tsx
@@ -12442,10 +12603,19 @@ msgid "Orange"
 msgstr "Orange"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 #: components/public/public-view.tsx
 #: components/table/view-tools.tsx
 msgid "Order"
 msgstr "Ordre"
+
+#: components/history/setting-words.ts
+msgid "Order of a date"
+msgstr "Ordre d’une date"
+
+#: components/history/setting-words.ts
+msgid "Order of the fields"
+msgstr "Ordre des champs"
 
 #: components/admin/attributes.ts
 msgid "Organization"
@@ -12479,6 +12649,10 @@ msgstr "D’autres attendent après celles-ci : elles s’affichent une fois ce
 #: components/table/automation-runs.tsx
 msgid "otherwise"
 msgstr "sinon"
+
+#: components/history/setting-words.ts
+msgid "Otherwise"
+msgstr "Sinon"
 
 #: components/table/automations-page.tsx
 msgid "Otherwise:"
@@ -12531,6 +12705,7 @@ msgstr "pages"
 msgid "Pages one connection follows"
 msgstr "Pages suivies par une connexion"
 
+#: components/history/setting-words.ts
 #: components/table/format-rules-editor.tsx
 msgid "Paint"
 msgstr "Appliquer à"
@@ -12718,6 +12893,7 @@ msgstr "Personnes qu’un commentaire mentionne"
 msgid "People to mention"
 msgstr "Personnes à mentionner"
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "People to notify"
 msgstr "Personnes à notifier"
@@ -12746,6 +12922,7 @@ msgstr "Droits par table"
 msgid "Percent"
 msgstr "Pourcentage"
 
+#: components/history/setting-words.ts
 #: components/table/filter-builder.tsx
 msgid "Period"
 msgstr "Période"
@@ -12837,6 +13014,7 @@ msgid "Pivot table"
 msgstr "Tableau croisé"
 
 #: components/fields/field-meta.tsx
+#: components/history/setting-words.ts
 #: components/views/map-view.tsx
 msgid "Place"
 msgstr "Lieu"
@@ -13170,6 +13348,7 @@ msgid "Quantity"
 msgstr "Quantité"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 #: components/views/timeline-view.tsx
 msgid "Quarter"
 msgstr "Trimestre"
@@ -13354,6 +13533,7 @@ msgstr "Écritures récentes"
 
 #: components/admin/notify-common.tsx
 #: components/admin/support-tab.tsx
+#: components/history/setting-words.ts
 #: components/table/automation-trial.tsx
 #: components/table/automations-page.tsx
 msgid "Recipients"
@@ -13391,6 +13571,7 @@ msgstr "Enregistrements qu’un appel de l’API écrit"
 msgid "Red"
 msgstr "Rouge"
 
+#: components/history/setting-words.ts
 #: components/views/form-view.tsx
 msgid "Redirect after submit"
 msgstr "Redirection après envoi"
@@ -13919,6 +14100,7 @@ msgid "Require a value in every row"
 msgstr "Rendre obligatoire dans chaque ligne"
 
 #: components/history/earlier.tsx
+#: components/history/setting-words.ts
 #: components/views/form-files.tsx
 #: components/views/form-view.tsx
 msgid "Required"
@@ -14348,6 +14530,7 @@ msgstr "Fiche de la ligne"
 msgid "Row duplicated: this is its copy"
 msgstr "Ligne dupliquée : voici sa copie"
 
+#: components/history/setting-words.ts
 #: components/table/view-toolbar.tsx
 #: components/table/view-tools.tsx
 msgid "Row height"
@@ -14500,6 +14683,7 @@ msgstr "Lignes exportées en une fois"
 msgid "Rows found in a search"
 msgstr "Lignes trouvées par une recherche"
 
+#: components/history/setting-words.ts
 #: components/table/follow-address.tsx
 msgid "Rows gone from the file"
 msgstr "Lignes disparues du fichier"
@@ -14537,6 +14721,7 @@ msgid "Rows of this client table would be shown sealed with no seal: a state tha
 msgstr "Des lignes de cette table de client seraient montrées scellées sans sceau : un état qui en contient ne peut pas se mettre à sceller, aucune ne peut y être déplacée, et le premier état ne peut pas sceller. Faites-les passer par une étape qui les scelle"
 
 #: components/fields/link-selection.tsx
+#: components/history/setting-words.ts
 msgid "Rows offered"
 msgstr "Lignes proposées"
 
@@ -14549,6 +14734,7 @@ msgid "Rows one change writes"
 msgstr "Lignes qu’un changement écrit"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Rows ordered by"
 msgstr "Lignes ordonnées par"
 
@@ -14572,6 +14758,7 @@ msgstr "Lignes que ce membre voit"
 msgid "Rows to fill below"
 msgstr "Lignes à remplir en dessous"
 
+#: components/history/setting-words.ts
 #: components/views/list-view.tsx
 msgid "Rows under"
 msgstr "Lignes sous"
@@ -14585,6 +14772,7 @@ msgstr "Lignes, environ"
 msgid "Rows, their history and comments, and views of one's own. Every role reads."
 msgstr "Les lignes, leur historique et leurs commentaires, et ses propres vues. Tout rôle lit."
 
+#: components/history/setting-words.ts
 #: components/table/view-actions.tsx
 msgid "Rules"
 msgstr "Règles"
@@ -14639,6 +14827,7 @@ msgstr "Identique au primaire si vide"
 msgid "SAML"
 msgstr "SAML"
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Saturday"
 msgstr "Samedi"
@@ -14761,6 +14950,7 @@ msgstr "Dites pourquoi vous agissez en son nom : la personne en est informée."
 msgid "Say why you take these bases"
 msgstr "Dites pourquoi vous reprenez ces bases"
 
+#: components/history/setting-words.ts
 #: components/views/timeline-view.tsx
 msgid "Scale"
 msgstr "Échelle"
@@ -14801,6 +14991,7 @@ msgstr "Provisionnement SCIM 2.0"
 msgid "SCIM address"
 msgstr "Adresse SCIM"
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Script"
 msgstr "Script"
@@ -14844,6 +15035,7 @@ msgid "Sealed row changed outside"
 msgstr "Ligne scellée modifiée ailleurs"
 
 #: components/admin/sources-tab.tsx
+#: components/history/setting-words.ts
 #: components/public/link-rows.tsx
 #: components/shell/sidebar.tsx
 #: components/table/view-toolbar.tsx
@@ -15222,6 +15414,10 @@ msgstr "Séries (optionnel)"
 msgid "Series are drawn"
 msgstr "Les séries sont dessinées"
 
+#: components/history/setting-words.ts
+msgid "Series by"
+msgstr "Séries par"
+
 #: components/admin/limits-tab.tsx
 msgid "Series of a chart"
 msgstr "Séries d’un graphique"
@@ -15362,6 +15558,10 @@ msgstr "Plusieurs bases s’appellent {base} : écrivez plutôt l’identifiant
 msgid "Several options from a list"
 msgstr "Plusieurs options d’une liste"
 
+#: components/history/setting-words.ts
+msgid "Several people"
+msgstr "Plusieurs personnes"
+
 #: lib/errors.ts
 msgid "Several rows hold this value: none was changed"
 msgstr "Plusieurs lignes portent cette valeur : aucune n’a été modifiée"
@@ -15387,6 +15587,7 @@ msgid "Shared views"
 msgstr "Vues partagées"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Shares of the total"
 msgstr "Parts du total"
 
@@ -15394,6 +15595,7 @@ msgstr "Parts du total"
 msgid "Sharing"
 msgstr "Partage"
 
+#: components/history/setting-words.ts
 #: components/table/import-page.tsx
 msgid "Sheet"
 msgstr "Feuille"
@@ -15407,6 +15609,7 @@ msgctxt "keyboard key"
 msgid "Shift"
 msgstr "Maj"
 
+#: components/history/setting-words.ts
 #: components/table/view-tools.tsx
 msgid "Short"
 msgstr "Compacte"
@@ -15486,6 +15689,10 @@ msgstr "Afficher cette aide (ou la touche « ? », hors d’une cellule)"
 msgid "Shown at the top of the app to everyone signed in"
 msgstr "Affichée en haut de l’application pour toute personne connectée"
 
+#: components/history/setting-words.ts
+msgid "Shown if"
+msgstr "Affiché si"
+
 #: components/views/view-common.tsx
 msgid "Shown on cards"
 msgstr "Affichés sur les cartes"
@@ -15495,6 +15702,7 @@ msgid "Shown on the sign-in pages, at the top of the app, in the browser's tab, 
 msgstr "Affiché sur les pages de connexion, en haut de l’application, dans l’onglet du navigateur et dans les emails. Vide : {PRODUCT_NAME}."
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Side by side"
 msgstr "Côte à côte"
 
@@ -15820,6 +16028,7 @@ msgstr "Sites où un lien peut s’afficher"
 msgid "Sites that may embed it (optional)"
 msgstr "Sites qui peuvent l’intégrer (facultatif)"
 
+#: components/history/setting-words.ts
 #: components/table/format-rules-editor.tsx
 msgid "Size"
 msgstr "Taille"
@@ -15864,6 +16073,10 @@ msgstr "Lente : une seconde ou plus. Les chiffres viennent de chaque processus 
 #: components/table/format-rules-editor.tsx
 msgid "Small"
 msgstr "Petite"
+
+#: components/history/setting-words.ts
+msgid "Smallest"
+msgstr "Plus petite valeur"
 
 #: components/fields/field-settings.tsx
 msgid "Smallest value"
@@ -15931,6 +16144,7 @@ msgstr "Une personne qui reste devient propriétaire des bases dont {name} est s
 msgid "Something answers at this address, but not as an OpenID Connect issuer. Copy the issuer from the provider's own page, without /.well-known/openid-configuration at its end."
 msgstr "Quelque chose répond à cette adresse, mais pas comme un émetteur OpenID Connect. Copiez l’émetteur depuis la page du fournisseur, sans /.well-known/openid-configuration à la fin."
 
+#: components/history/setting-words.ts
 #: components/public/public-view.tsx
 #: components/table/view-toolbar.tsx
 msgid "Sort"
@@ -16063,6 +16277,7 @@ msgstr "Écart type (échantillon)"
 msgid "Star"
 msgstr "Étoile"
 
+#: components/history/setting-words.ts
 #: components/views/timeline-view.tsx
 msgid "Start"
 msgstr "Début"
@@ -16143,6 +16358,7 @@ msgstr "États"
 msgid "Status"
 msgstr "Statut"
 
+#: components/history/setting-words.ts
 #: components/settings/webhook-event-label.ts
 msgid "Status change"
 msgstr "Changement de statut"
@@ -16161,6 +16377,7 @@ msgstr "Circuit d’état"
 msgid "Stay in the table"
 msgstr "Restent dans la table"
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Step"
 msgstr "Étape"
@@ -16214,6 +16431,7 @@ msgstr "Arrêtez d’agir en tant que cette personne avant de lancer ceci : l�
 msgid "Stop acting as this person before using Administration"
 msgstr "Arrêtez d’agir en tant que cette personne avant d’utiliser l’administration"
 
+#: components/history/setting-words.ts
 #: components/table/format-rules-editor.tsx
 msgid "Stop after this rule"
 msgstr "Arrêter après cette règle"
@@ -16265,10 +16483,12 @@ msgid "Structure"
 msgstr "Structure"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Style"
 msgstr "Style"
 
 #: components/admin/support-tab.tsx
+#: components/history/setting-words.ts
 #: components/table/automation-trial.tsx
 #: components/table/automations-page.tsx
 msgid "Subject"
@@ -16293,6 +16513,7 @@ msgstr "Soumettre"
 msgid "Submit another response"
 msgstr "Envoyer une autre réponse"
 
+#: components/history/setting-words.ts
 #: components/views/form-view.tsx
 msgid "Submit button label"
 msgstr "Libellé du bouton d’envoi"
@@ -16355,6 +16576,7 @@ msgstr "Résumé"
 msgid "Summary of {field}"
 msgstr "Résumé de {field}"
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Sunday"
 msgstr "Dimanche"
@@ -16450,6 +16672,7 @@ msgstr "table"
 #: components/admin/trails.tsx
 #: components/admin/webhooks-tab.tsx
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 #: components/settings/api-docs.tsx
 #: components/shell/trash-dialog.tsx
 #: components/table/automation-trial.tsx
@@ -16638,6 +16861,7 @@ msgstr "Retiré depuis le début de la revue"
 msgid "Taken back · {when}"
 msgstr "Retirée · {when}"
 
+#: components/history/setting-words.ts
 #: components/table/view-tools.tsx
 msgid "Tall"
 msgstr "Haute"
@@ -16747,6 +16971,10 @@ msgstr "Texte que calcule une formule"
 #: components/admin/limits-tab.tsx
 msgid "Text a formula repeats"
 msgstr "Texte qu’une formule répète"
+
+#: components/history/setting-words.ts
+msgid "Text guards removed"
+msgstr "Protections de texte retirées"
 
 #: lib/errors.ts
 msgid "Text too long for the client's database column"
@@ -17426,6 +17654,10 @@ msgstr "La plus grande valeur est sous la plus petite."
 #: components/fields/formula-docs.ts
 msgid "The largest value, number or date."
 msgstr "La plus grande valeur, nombre ou date."
+
+#: components/dashboards/widget-form.tsx
+msgid "The largest, and the others as one share. Empty: up to {most}."
+msgstr "Les plus grandes, et les autres en une seule part. Vide : jusqu’à {most}."
 
 #: components/admin/alerts-section.tsx
 msgid "The last backup failed, on {when}."
@@ -18158,6 +18390,10 @@ msgstr "Thème"
 #: components/table/automation-runs.tsx
 msgid "then"
 msgstr "alors"
+
+#: components/history/setting-words.ts
+msgid "Then"
+msgstr "Alors"
 
 #: components/table/automations-page.tsx
 msgid "Then ({index})"
@@ -19208,6 +19444,7 @@ msgstr "Par le fournisseur d’identité seulement"
 msgid "Thumb"
 msgstr "Pouce"
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Thursday"
 msgstr "Jeudi"
@@ -19226,6 +19463,7 @@ msgstr "Tickets avec gravité, responsable et formulaire de signalement."
 
 #: components/admin/backups-section.tsx
 #: components/admin/logs-tab.tsx
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Time"
 msgstr "Heure"
@@ -19243,6 +19481,7 @@ msgid "Time over"
 msgstr "Temps écoulé"
 
 #: components/admin/source-page.tsx
+#: components/history/setting-words.ts
 msgid "Time zone"
 msgstr "Fuseau horaire"
 
@@ -19260,6 +19499,7 @@ msgstr "Délais dépassés"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/earlier.tsx
+#: components/history/setting-words.ts
 #: components/table/automation-trial.tsx
 #: components/table/automations-page.tsx
 msgid "Title"
@@ -19478,6 +19718,10 @@ msgstr "Total"
 msgid "Total estimated by the client's database: click to count exactly"
 msgstr "Total estimé par la base du client : cliquez pour compter exactement"
 
+#: components/history/setting-words.ts
+msgid "Totals"
+msgstr "Totaux"
+
 #: components/admin/notify-common.tsx
 msgid "Traces"
 msgstr "Traces"
@@ -19613,6 +19857,7 @@ msgstr "Essayez un autre nom, ou un mot d’une ligne que vous pouvez lire."
 msgid "Try it"
 msgstr "Essayer"
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Tuesday"
 msgstr "Mardi"
@@ -19664,6 +19909,7 @@ msgstr "Désactivé après {count} échecs consécutifs."
 
 #: components/dashboards/widget-form.tsx
 #: components/fields/field-editor.tsx
+#: components/history/setting-words.ts
 #: components/settings/api-docs.tsx
 #: components/table/import-page.tsx
 msgid "Type"
@@ -19921,6 +20167,7 @@ msgstr "Mettre à jour quand « {name} » correspond"
 
 #: components/fields/field-meta.tsx
 #: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "URL"
 msgstr "URL"
@@ -19983,6 +20230,7 @@ msgid "Validators"
 msgstr "Valideurs"
 
 #: components/admin/limits-tab.tsx
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 #: components/table/filter-builder.tsx
 #: components/table/import-report.tsx
@@ -19994,6 +20242,7 @@ msgid "Value required"
 msgstr "Valeur obligatoire"
 
 #: components/dashboards/chart-view.tsx
+#: components/history/setting-words.ts
 msgid "Values"
 msgstr "Valeurs"
 
@@ -20038,6 +20287,7 @@ msgstr "vue"
 #: components/admin/trails.tsx
 #: components/dashboards/widget-form.tsx
 #: components/fields/link-selection.tsx
+#: components/history/setting-words.ts
 msgid "View"
 msgstr "Vue"
 
@@ -20196,11 +20446,13 @@ msgstr "Webhooks"
 msgid "Webhooks and automations"
 msgstr "Webhooks et automatisations"
 
+#: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Wednesday"
 msgstr "Mercredi"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 msgid "Week"
 msgstr "Semaine"
 
@@ -20742,6 +20994,7 @@ msgid "Wrong second factor"
 msgstr "Second facteur incorrect"
 
 #: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 #: components/views/timeline-view.tsx
 msgid "Year"
 msgstr "Année"
@@ -20754,6 +21007,7 @@ msgstr "Jaune"
 #: components/admin/integrations-tab.tsx
 #: components/dashboards/key-label.ts
 #: components/fields/cell-value.tsx
+#: components/history/setting-words.ts
 #: components/settings/api-docs.tsx
 #: components/views/field-input.tsx
 msgid "Yes"
@@ -21022,6 +21276,7 @@ msgstr "Votre signature vous engage : votre connexion en est la preuve, si elle
 msgid "Your SQL tables, read and written like a page of a notebook."
 msgstr "Vos tables SQL, lues et écrites comme une page de cahier."
 
+#: components/history/setting-words.ts
 #: components/public/public-view.tsx
 #: components/table/view-tools.tsx
 msgid "Z → A"

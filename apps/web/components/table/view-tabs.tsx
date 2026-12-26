@@ -229,7 +229,7 @@ export function ViewTabs(props: {
                       onSelect={() => setEarlier(view)}
                     >
                       <History className="h-4 w-4" aria-hidden />
-                      {t`Earlier`}
+                      {t`Earlier versions`}
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem
@@ -384,6 +384,7 @@ export function ViewTabs(props: {
             <Earlier
               kind="view"
               id={renaming.id}
+              tableId={props.tableId}
               seen={() => ({ name: renaming.name, config: renaming.config })}
             />
           )}
@@ -391,10 +392,11 @@ export function ViewTabs(props: {
       ) : null}
       {earlier ? (
         <Dialog open onOpenChange={(open) => !open && setEarlier(null)}>
-          <DialogContent title={t`Earlier`}>
+          <DialogContent title={t`Earlier versions`}>
             <Earlier
               kind="view"
               id={earlier.id}
+              tableId={props.tableId}
               seen={() => ({ name: earlier.name, config: earlier.config })}
             />
           </DialogContent>

@@ -8,6 +8,11 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **How many shares a chart draws** is chosen, as for any other chart: the
+  largest, the rest being one more, "Others".
+
 ### Changed
 
 - **A job cut by a restart goes on by itself** (ADR 0242): an export, a copy,
@@ -40,6 +45,10 @@ first.
   button, as the fields, the sort and the colours do.
 - **On a phone, the search of a view takes the whole line** while you type in
   it: it showed three letters.
+- **What an automation, a view, a widget, a field or a webhook was before is
+  told in words** under "Earlier versions": "On a schedule", "Every day", a
+  table and a field by their names, where it gave the settings' own keys and
+  identifiers.
 - **REST API and MCP:** a list's `filter` with a condition that has no value
   is refused (`invalid_filter`, naming the field). It was left out, and the
   list answered every record. `{"op": "is_empty"}` asks for the empty ones.
@@ -117,6 +126,13 @@ first.
   oldest fifty: they keep the latest, in the order of time.
 - A chart by a number field put "1.5" before "1.25" and "-1.5" before
   "-20": numbers follow their value.
+- A dashboard given a name another one of its base has was refused with
+  "Duplicate values prevent uniqueness": the refusal says a dashboard
+  already has this name (`dashboard_already_exists`, 409, where the API
+  answered `duplicate_values`, 400).
+- The value written at the end of a chart's line was cut by the edge.
+- "Earlier", beside "Move earlier" in a widget's menu and in a view's, is
+  now "Earlier versions", which is what it opens.
 - **A base's activity names a field deleted for good** only to those no rule
   kept a field from, and who are not limited to some shared views, as a row's
   history does.

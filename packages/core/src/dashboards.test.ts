@@ -139,8 +139,12 @@ describe("dashboard schemas", () => {
     expect(chart({ period: "month" })).toBe(true);
     expect(chart({ chartType: "pie", period: "quarter" })).toBe(true);
     expect(chart({ period: "decade" })).toBe(false);
-    // Shares are each of the whole, largest first: nothing to choose.
-    expect(chart({ chartType: "pie", limit: 5 })).toBe(false);
+    // Shares are each of the whole, largest first: how many is chosen, the
+    // rest being one more, unless the figure does not add up.
+    expect(chart({ chartType: "pie", limit: 5 })).toBe(true);
+    expect(
+      chart({ chartType: "pie", limit: 5, fn: "avg", column: "amount" }),
+    ).toBe(false);
     expect(chart({ chartType: "pie", order: "value" })).toBe(false);
     expect(chart({ chartType: "pie", sideBySide: true })).toBe(false);
     expect(
@@ -351,7 +355,10 @@ describe("what each widget may be set to", () => {
 
   it("refuses what a chart of shares or bins draws on its own", () => {
     for (const chartType of ["pie", "histogram"]) {
-      const own = chartType === "pie" ? { groupBy: "status" } : { column: "n" };
+      const own =
+        chartType === "pie"
+          ? { groupBy: "status", column: "n", fn: "avg" }
+          : { column: "n" };
       expect(
         chart({
           chartType,

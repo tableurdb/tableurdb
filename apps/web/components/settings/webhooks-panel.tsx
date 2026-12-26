@@ -751,6 +751,7 @@ export function WebhooksPanel(props: {
               <Earlier
                 kind="webhook"
                 id={hook.id}
+                tableId={props.tableId}
                 seen={() => ({
                   name: hook.name,
                   active: hook.active,

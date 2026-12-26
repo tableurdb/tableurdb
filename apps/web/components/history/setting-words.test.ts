@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import type { CatalogBase } from "../../lib/types";
+import { settingNames, settingWords } from "./setting-words";
+
+const TASKS = "11111111-1111-4111-8111-111111111111";
+const CLIENTS = "22222222-2222-4222-8222-222222222222";
+const LINK = "33333333-3333-4333-8333-333333333333";
+
+/** A table as the catalog gives it, of its fields' names and labels. */
+const table = (
+  id: string,
+  name: string,
+  columns: Array<[name: string, label: string, id?: string]>,
+) => ({
+  id,
+  name,
+  columns: columns.map(([field, label, columnId = `${id}-${field}`]) => ({
+    id: columnId,
+    name: field,
+    label,
+  })),
+});
+const base = {
+  tables: [
+    table(TASKS, "Tasks", [
+      ["due_date", "Échéance"],
+      ["title", "Titre"],
+    ]),
+    table(CLIENTS, "Clients", [
+      ["title", "Civilité"],
+      ["town", "Ville"],
+      ["due_date", "Paiement"],
+      ["client", "Client", LINK],
+    ]),
+  ],
+} as unknown as Pick<CatalogBase, "tables">;
+
+const words = (tableId: string | undefined) =>
+  settingWords(
+    settingNames([base], tableId),
+    (word) => word.message ?? "",
+    (type) => `<${type}>`,
+  );
+
+describe("settingNames", () => {
+  it("gives a table's own labels, and another's when one alone holds them", () => {
+    const { fields, ids } = settingNames([base], TASKS);
+    expect(fields.get("title")).toBe("Titre");
+    expect(fields.get("town")).toBe("Ville");
+    expect(ids.get(CLIENTS)).toBe("Clients");
+    expect(ids.get(LINK)).toBe("Client");
+  });
+
+  it("names nothing of a table the person does not see", () => {
+    const { fields, ids } = settingNames([base], "another");
+    expect([...fields, ...ids]).toEqual([]);
+  });
+});
+
+describe("settingWords", () => {
+  it("says where a setting is, its fields by their labels", () => {
+    const { place } = words(TASKS);
+    expect(place(["1", "values", "due_date"])).toBe("1 › Values › Échéance");
+    expect(place(["aggregations", "town"])).toBe("Totals › Ville");
+    expect(place(["timeZone"])).toBe("Time zone");
+  });
+
+  it("says a value in words: a kind, a choice, a yes, a name", () => {
+    const { value } = words(TASKS);
+    expect(value(["trigger", "type"], "schedule")).toBe("<schedule>");
+    expect(value(["trigger", "every"], "day")).toBe("Every day");
+    expect(value(["trigger", "weekday"], "1")).toBe("Monday");
+    expect(value(["enabled"], "true")).toBe("Yes");
+    expect(value(["config", "hideEmptyStacks"], "false")).toBe("No");
+    expect(value(["config", "aggregations", "town"], "sum")).toBe("Sum");
+    expect(value(["actions", "1", "tableId"], CLIENTS)).toBe("Clients");
+    expect(value(["config", "sort", "1", "column"], "due_date")).toBe(
+      "Échéance",
+    );
+    expect(value(["watchColumns", "2"], "title")).toBe("Titre");
+    expect(value(["events", "1"], "update")).toBe("Change");
+  });
+
+  it("leaves what a person wrote as they wrote it", () => {
+    const { value } = words(TASKS);
+    expect(value(["actions", "1", "message"], "true")).toBe("true");
+    expect(value(["actions", "1", "values", "due_date"], "title")).toBe(
+      "title",
+    );
+    expect(value(["name"], "title")).toBe("title");
+  });
+
+  it("leaves what it does not know as the trail kept it", () => {
+    const { place, value } = words(undefined);
+    expect(place(["constructor", "later_key"])).toBe("constructor › later_key");
+    expect(value(["config", "constructor"], "toString")).toBe("toString");
+    expect(value(["actions", "1", "tableId"], CLIENTS)).toBe(CLIENTS);
+    expect(place(["1", "values", "gone"])).toBe("1 › Values › gone");
+  });
+});
