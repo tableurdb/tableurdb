@@ -7,6 +7,7 @@ import {
   reserveKeepalive,
 } from "./keepalive-budget";
 import { refusedAs, unreached } from "./errors";
+import { RefusedBeforeCall, Unreached } from "./reach";
 import {
   awaitedFetch,
   createClient,
@@ -14,6 +15,7 @@ import {
   isLinkCall,
   isLongRead,
   outlivingFetch,
+  queryClient,
 } from "./trpc";
 import { hasUnsentChanges } from "./unsent-changes";
 
@@ -312,5 +314,30 @@ describe("a call the server refuses before its procedure runs", () => {
       // Not a connection lost: the page would say to check it.
       expect(unreached(failure)).toBe(false);
     }
+  });
+});
+
+describe("a read that fails", () => {
+  /** How many times the page asks for a read that always fails this way. */
+  async function asked(cause: Error): Promise<number> {
+    const read = vi.fn(() => Promise.reject(cause));
+    await queryClient
+      .query({
+        queryKey: ["fails", cause.message],
+        queryFn: read,
+        retry: queryClient.getDefaultOptions().queries?.retry,
+        retryDelay: 0,
+      })
+      .catch(() => undefined);
+    queryClient.clear();
+    return read.mock.calls.length;
+  }
+
+  it("is asked once more when nothing answered", async () => {
+    expect(await asked(new Unreached())).toBe(2);
+  });
+
+  it("is said at once when the server refused it", async () => {
+    expect(await asked(new RefusedBeforeCall("unknown_workspace"))).toBe(1);
   });
 });

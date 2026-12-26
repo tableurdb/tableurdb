@@ -265,6 +265,7 @@ function useLimitNames(): Record<LimitId, string> {
     "timeout.download_ms": t`A file read from a link, to import it`,
     "timeout.client_status_fence_ms": t`A client's row held while its status changes`,
     "timeout.first_bytes_ms": t`A connection's first bytes`,
+    "timeout.refused_request_ms": t`The end of a request refused`,
     "timeout.idle_connection_ms": t`An HTTP/2 connection that carries nothing`,
     "timeout.request_received_ms": t`A request received whole`,
     "retention.staged_import_seconds": t`A file sent to import, not yet imported`,

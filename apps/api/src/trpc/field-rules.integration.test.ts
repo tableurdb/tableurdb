@@ -22,9 +22,14 @@ async function refusal(promise: Promise<unknown>) {
     await promise;
     return "ok";
   } catch (error) {
-    const cause = (error as { cause?: { code?: string; detail?: string } })
-      .cause;
-    return { code: cause?.code, detail: cause?.detail };
+    const cause = (
+      error as { cause?: { code?: string; detail?: string; field?: string } }
+    ).cause;
+    return {
+      code: cause?.code,
+      detail: cause?.detail,
+      ...(cause?.field === undefined ? {} : { field: cause.field }),
+    };
   }
 }
 
@@ -153,6 +158,7 @@ describe("a field's rules on its values", () => {
     expect(await refusal(insert({ age: "130.5" }))).toEqual({
       code: "value_out_of_range",
       detail: "0 – 130",
+      field: "age",
     });
     expect(await refusal(insert({ age: -1 }))).toMatchObject({
       code: "value_out_of_range",
@@ -160,10 +166,12 @@ describe("a field's rules on its values", () => {
     expect(await refusal(insert({ code: "FR-12" }))).toEqual({
       code: "value_mismatch",
       detail: "AA-####",
+      field: "code",
     });
     expect(await refusal(insert({ initials: "ABCD" }))).toEqual({
       code: "value_too_long",
       detail: "3",
+      field: "initials",
     });
     const { rows } = await as().rows.read({ tableId, limit: 10 });
     const rowId = rows[0]?.id as string;
@@ -205,6 +213,43 @@ describe("a field's rules on its values", () => {
     }
     expect(await add("number", { min: "0", defaultValue: -2 })).toMatchObject({
       code: "invalid_default",
+    });
+  });
+
+  it("gives a required field its default on a row that says nothing of it", async () => {
+    const baseId = (await insertBase(db, ownerId, { name: "Beds" })).id;
+    const { id } = await insertTable(db, ownerId, {
+      baseId,
+      name: "Beds",
+      columns: [
+        { name: "name", label: "Name", fieldType: "text" },
+        {
+          name: "floor",
+          label: "Floor",
+          fieldType: "number",
+          required: true,
+          config: { defaultValue: 2 },
+        },
+        {
+          name: "wing",
+          label: "Wing",
+          fieldType: "text",
+          required: true,
+        },
+      ],
+    });
+    const add = (values: Record<string, string | number | null>) =>
+      as().rows.insertMany({ tableId: id, rows: [values] });
+    expect(await refusal(add({ name: "A", wing: "N" }))).toBe("ok");
+    const { rows } = await as().rows.read({ tableId: id, limit: 10 });
+    expect(rows).toMatchObject([{ name: "A", floor: "2", wing: "N" }]);
+    // Said to be empty, or without a default, it is refused.
+    expect(
+      await refusal(add({ name: "B", wing: "N", floor: null })),
+    ).toMatchObject({ code: "value_required", detail: "Floor" });
+    expect(await refusal(add({ name: "C" }))).toMatchObject({
+      code: "value_required",
+      detail: "Wing",
     });
   });
 
@@ -288,6 +333,7 @@ describe("a field's rules on its values", () => {
     ).toEqual({
       code: "value_out_of_range",
       detail: "2000-01-01 – 2026-12-31",
+      field: born,
     });
     expect(
       await refusal(
@@ -312,6 +358,7 @@ describe("a field's rules on its values", () => {
     ).toEqual({
       code: "value_out_of_range",
       detail: "≥ 2026-01-01T00:00:00Z",
+      field: seen,
     });
     expect(
       await refusal(

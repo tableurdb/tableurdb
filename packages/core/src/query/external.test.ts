@@ -754,6 +754,51 @@ describe("reading a client's table", () => {
       expect(exact).toContain(`sum(q."amount")`);
     });
 
+    it("writes a sum SQL Server widened without the zeros it added", () => {
+      const sum = (type: string) =>
+        buildAggregates(numberColumn("sqlserver", type), {}, [
+          { column: "amount", fn: "sum" },
+        ]).text;
+      expect(sum("int")).toContain("rtrim(");
+      // A decimal's own scale is the client's, and is kept.
+      expect(sum("decimal(12,2)")).not.toContain("rtrim(");
+    });
+
+    it("writes SQL Server's deviation as a number, or not at all", () => {
+      const spread = buildAggregates(
+        numberColumn("sqlserver", "decimal(12,2)"),
+        {},
+        [{ column: "amount", fn: "std_dev" }],
+      ).text;
+      // No exponent: a float's own text has one from a million on.
+      expect(spread).toMatch(/when abs\(f\.v\) < 9\.9e19 then .+rtrim\(/);
+      expect(spread).toContain("when abs(f.v) < 1e28 then");
+    });
+
+    it("counts texts apart as groups do, and bytes as they are", () => {
+      const unique = (
+        dialect: "mysql" | "sqlserver" | "oracle",
+        type: string,
+      ) => {
+        const catalog = numberColumn(dialect, type);
+        for (const column of catalog.table.columns) {
+          if (column.name === "amount") column.fieldType = "text";
+        }
+        return buildAggregates(catalog, {}, [
+          { column: "amount", fn: "count_unique" },
+        ]).text;
+      };
+      expect(unique("sqlserver", "nvarchar(20)")).toMatch(
+        /count\(distinct case when .+ then q\."amount" collate \w+BIN2? end\)/i,
+      );
+      expect(unique("mysql", "varchar(20)")).toMatch(
+        /count\(distinct case when .+ collate utf8mb4_bin end\)/,
+      );
+      expect(unique("sqlserver", "varbinary(20)")).toContain(
+        `then q."amount" end)`,
+      );
+    });
+
     it("leaves a figure empty when a value no decimal holds is in it", () => {
       for (const [dialect, type] of [
         ["sqlserver", "float"],

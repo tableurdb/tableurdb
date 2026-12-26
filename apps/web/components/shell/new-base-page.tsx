@@ -37,11 +37,12 @@ import { known } from "../../lib/known-text";
 import { reach } from "../../lib/reach";
 import { useSnapshotGaps } from "../../lib/snapshot-report";
 import { useDrawnTogether } from "../../lib/drawn-together";
-import { useSession } from "../../lib/session";
+import { factorBeforeBases, useSession } from "../../lib/session";
 import { useWorkspaces } from "../../lib/workspaces";
+import { BaseMaker } from "./base-maker";
 import { LoadFailed } from "./load-failed";
 import { useLeaveGuard } from "./leave-guard";
-import { EmptyState, NotebookPage, NotebookWait } from "./notebook-page";
+import { NotebookPage, NotebookWait } from "./notebook-page";
 import { stepShown } from "./steps-model";
 
 type Staged = {
@@ -90,8 +91,7 @@ const ACCEPT: Partial<Record<Source, string>> = {
  * base), then its name and what it keeps. A snapshot (`.tableurdb.json`,
  * its schema alone or an older file, or `.tableurdb.zip` with its rows and
  * files) becomes a base, and so does a workbook (`.xlsx`), each sheet kept
- * a table. A user without a second factor is sent to the settings first,
- * as the API would refuse.
+ * a table.
  */
 export function NewBasePage(props: {
   step?: NewBaseStep;
@@ -105,7 +105,7 @@ export function NewBasePage(props: {
   // the page: the templates came after "Empty base" and pushed the rest of
   // the form down.
   const api = useTRPC();
-  const asks = user?.canCreateBases === true;
+  const asks = user?.canCreateBases === true && !factorBeforeBases(user);
   const { locale } = useLocale();
   const templates = useQuery({
     ...templatesQuery(api, locale),
@@ -121,19 +121,13 @@ export function NewBasePage(props: {
   return (
     <div className="flex-1 overflow-y-auto">
       <NotebookPage title={t`New base`}>
-        {user.canCreateBases ? (
+        <BaseMaker>
           <NewBaseForm
             step={props.step}
             from={props.from ?? "start"}
-            mfaEnrolled={user.mfaEnrolled || !user.mfaForBases}
             workspaceId={props.workspaceId}
           />
-        ) : (
-          <EmptyState
-            title={t`This page is not open to you.`}
-            description={t`Your account may not create bases. An administrator can change that.`}
-          />
-        )}
+        </BaseMaker>
       </NotebookPage>
     </div>
   );
@@ -195,7 +189,6 @@ function templatesQuery(api: ReturnType<typeof useTRPC>, locale: Locale) {
 function NewBaseForm(props: {
   step: NewBaseStep | undefined;
   from: Source;
-  mfaEnrolled: boolean;
   workspaceId?: string;
 }) {
   const { t } = useLingui();
@@ -274,15 +267,6 @@ function NewBaseForm(props: {
     );
   }
 
-  function requireMfa(): boolean {
-    if (props.mfaEnrolled) return true;
-    toast.error(
-      t`Enable a second factor in your settings before creating a base.`,
-    );
-    void navigate({ to: "/settings" });
-    return false;
-  }
-
   /**
    * A workbook's sheets, sent as a file or read from a link, for the
    * person to choose: the shown ones kept.
@@ -291,7 +275,6 @@ function NewBaseForm(props: {
     path: "/api/import/workbook" | "/api/import/workbook/link",
     init: RequestInit,
   ) {
-    if (!requireMfa()) return;
     refusal.clear();
     setBusy(true);
     try {
@@ -353,7 +336,6 @@ function NewBaseForm(props: {
   }
 
   async function upload(file: File) {
-    if (!requireMfa()) return;
     refusal.clear();
     setBusy(true);
     try {
@@ -414,7 +396,6 @@ function NewBaseForm(props: {
       },
     ]);
     if (!ready) return;
-    if (!requireMfa()) return;
     refusal.clear();
     setBusy(true);
     try {

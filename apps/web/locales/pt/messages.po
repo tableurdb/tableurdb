@@ -6979,14 +6979,12 @@ msgstr "Reativar"
 msgid "Enable {name}'s account again?"
 msgstr "Reativar a conta de {name}?"
 
+#: components/shell/base-maker.tsx
 #: components/shell/home-page.tsx
 msgid "Enable a second factor"
 msgstr "Ativar um segundo fator"
 
-#: components/shell/new-base-page.tsx
-msgid "Enable a second factor in your settings before creating a base."
-msgstr "Ative um segundo fator nas suas definições antes de criar uma base."
-
+#: components/shell/base-maker.tsx
 #: components/shell/home-page.tsx
 msgid "Enable a second factor to create and manage bases."
 msgstr "Ative um segundo fator para criar e gerir bases."
@@ -10076,7 +10074,6 @@ msgstr "Carga por fonte"
 #: components/dashboards/widget-form.tsx
 #: components/shell/notification-bell.tsx
 #: components/shell/palette-rows.tsx
-#: components/shell/workspace-page.tsx
 #: components/views/calendar-feed.tsx
 msgid "Loading"
 msgstr "A carregar"
@@ -17075,6 +17072,10 @@ msgstr "O dia da semana, de 0 (domingo) a 6 (sábado)."
 msgid "The day: 03/04/2026 is 3 April"
 msgstr "O dia: 03/04/2026 é 3 de abril"
 
+#: components/admin/limits-tab.tsx
+msgid "The end of a request refused"
+msgstr "Fim de um pedido recusado"
+
 #: lib/errors.ts
 msgid "The entry point must be an address in https://"
 msgstr "O ponto de entrada tem de ser um endereço em https://"
@@ -17761,6 +17762,10 @@ msgstr "As linhas já adicionadas a partir dele ficam como estão."
 #: components/grid/rows-error.tsx
 msgid "The rows could not be read: {reason}"
 msgstr "Não foi possível ler as linhas: {reason}"
+
+#: lib/errors.ts
+msgid "The rows of a client's table keep the option they hold: add an option under the new name, change the rows, then remove the former one"
+msgstr "As linhas da tabela de um cliente mantêm a opção que têm: adicione uma opção com o novo nome, altere as linhas e depois remova a antiga"
 
 #: components/fields/link-selection.tsx
 msgid "The rows of a shared view"
@@ -18819,7 +18824,7 @@ msgstr "Esta página contém demasiado para ser lida de uma vez. Mostre menos li
 msgid "This page is for instance administrators."
 msgstr "Esta página destina-se aos administradores da instância."
 
-#: components/shell/new-base-page.tsx
+#: components/shell/base-maker.tsx
 #: components/table/table-page.tsx
 #: components/table/table-pages.tsx
 msgid "This page is not open to you."
@@ -19137,6 +19142,14 @@ msgstr "Este livro tem demasiadas folhas"
 #: lib/errors.ts
 msgid "This workbook has too many sheets: {detail} at most"
 msgstr "Este livro tem demasiadas folhas: {detail} no máximo"
+
+#: components/shell/not-shared.tsx
+msgid "This workspace does not exist, or you are not in it."
+msgstr "Este espaço não existe ou não faz parte dele."
+
+#: components/shell/not-shared.tsx
+msgid "This workspace is not available."
+msgstr "Este espaço não está disponível."
 
 #: components/table/filter-builder.tsx
 msgid "this year"
@@ -20820,7 +20833,7 @@ msgstr "A sua conta associada a um fornecedor de identidade"
 msgid "Your account locked"
 msgstr "A sua conta bloqueada"
 
-#: components/shell/new-base-page.tsx
+#: components/shell/base-maker.tsx
 msgid "Your account may not create bases. An administrator can change that."
 msgstr "A sua conta não pode criar bases. Um administrador pode mudar isso."
 

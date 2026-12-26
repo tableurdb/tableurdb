@@ -218,6 +218,7 @@ function oracle(error: unknown): Mapped | undefined {
       return { code: "source_value_invalid" };
     case 1031:
     case 1720:
+    case 41900:
       return { code: "source_write_denied" };
     case 54:
     case 60:

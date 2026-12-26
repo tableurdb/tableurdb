@@ -10,6 +10,16 @@ first.
 
 ### Changed
 
+- **REST API and MCP:** a refused value says its field. `field` is its name,
+  beside `detail`, which is the rule for a value past one (`0 – 130`): with
+  two fields under the same bounds, nothing said which. Under `typecast`, a
+  value past its field's rule or read two ways answers the rule's own code
+  (`value_out_of_range`, `value_too_long`, `value_mismatch`,
+  `ambiguous_number`), as it does without: it was `invalid_cell` for all.
+  A program that looks for `invalid_cell` there takes these in.
+- **REST API:** a list's `sort` takes ten fields, as a view does, and more
+  are refused (`invalid_query`). It took five and left the rest out without
+  a word, a field that does not exist included.
 - **On a phone, a view's own choices wait with its settings.** The field a
   kanban stacks by, a calendar's dates, a timeline's scale, a map's latitude
   took up to four lines above the rows. They unfold with the bar's settings
@@ -19,6 +29,17 @@ first.
 
 ### Fixed
 
+- A JSON field given a number with an exponent wrote it out in the database
+  only: `1e131072` answered an internal error, and `1e20000` was kept, longer
+  than the field takes, in a cell nobody could then change. The number is
+  written out as it is checked (`1.50e3` is `1500`), and one too long, or that
+  the database does not hold, is refused as any value that does not fit.
+- A required field with a default refused a new row that said nothing of it,
+  and the grid asked for it. The row takes the default; one that says the
+  field is empty is still refused.
+- A view grouped by a checkbox showed the boxes never checked and those
+  unchecked as two groups, and so did a chart and a pivot table. They are
+  one, as a filter finds them.
 - **A row's panel no longer draws its pencil over the end of a value**, on a
   link in particular, and an editor hides the value it replaces: a web address
   of two lines stood out under it.
@@ -28,6 +49,61 @@ first.
   2026").
 - **"In an emergency" is read on a phone**: each button covered the text that
   says what it does.
+- A field of several people sorted a cell that was emptied first, and one
+  never filled last. Both are last.
+- **A field of a client's table could not be changed**: its label, its
+  description, its options or "require a reason" ended in an error once the
+  table took writes. They are TableurDB's own and change there; the client's
+  table is never altered. Renaming an option of such a field is refused with
+  what to do instead (`external_option_kept`): the rows keep the option they
+  hold.
+- **A base's activity names a field deleted for good** only to those no rule
+  kept a field from, and who are not limited to some shared views, as a row's
+  history does.
+- On SQL Server, a write that a client's `INSTEAD OF` trigger set aside was
+  told as saved: it is refused (`source_write_ignored`), whatever options the
+  account's sessions have. A write waits for a row another session holds for
+  as long as on the other engines, then says so.
+- On SQL Server, a formula that multiplies or adds two whole numbers past two
+  thousand million failed the whole page: it is computed as a decimal. The
+  figures "Empty", "Filled" and "Unique" of a link, or of the values a lookup
+  brings, failed: they are counted. A sum of whole numbers is written without
+  ten zeros after its point.
+- **A new base, or a new workspace, asked by an account that still lacks the
+  second factor the policy wants:** the page says so as it opens, with the way
+  to turn one on. It showed the form, and refused once it was filled in.
+- **What the server refuses is said at once.** A page asked a second time for
+  what it had just been refused, and showed nothing for that second. The page
+  of a workspace someone is not in says so and leads back home; it offered to
+  try again.
+- "Unique" counts two texts that differ by their case or an accent apart on
+  MySQL, MariaDB and SQL Server, as groups already did.
+- On Oracle, a `JSON` column is read as its text; a table with an `XMLTYPE`
+  column could not be filtered by what a long text does not contain; rows
+  could not be sorted by the values a lookup brings. Links and those values
+  make no group and no distinct count there, and are no longer offered for
+  one.
+- **A linked row searched from the keyboard is linked, not created again.**
+  While the search was under way the picker listed "Create" alone, and kept
+  it under Enter once the rows arrived: typing "bo" then Enter made a row
+  "bo" beside Bob. The rows already listed that match stay meanwhile, and a
+  new row is offered only once the search has found none of that name.
+- On Oracle, an account that may not sign in, `SYS`, and a right taken back
+  are named as what they are, not as a source out of reach or a failed read.
+- `REPT` past what Oracle holds in a text is blank and says so: it was cut.
+- **A request with an address too long for the server is told so** (431). The
+  connection could be cut before that answer arrived, the more often the
+  longer the address.
+- `SUM`, `AVERAGE`, `COUNT`, `MIN` and `MAX` of a list of texts read each one
+  as the number it is on MySQL, MariaDB, SQL Server and Oracle, as on
+  PostgreSQL: they gave 0 or nothing.
+- **In Firefox and Safari, the keyboard was lost with the button it was on:**
+  the last level of a sort or of the groups taken off from the keyboard left
+  the tool open, and Escape did nothing. In every dialog and popover, the
+  keyboard now goes to what stands where the button was.
+- A copy refreshed by its change column tells the rows it adds as added:
+  webhooks, automations and open grids were told each was changed.
+- Trying a source without TLS asks for the same right as saving it so.
 
 ## 0.36.0 - 2026-12-26
 
@@ -383,6 +459,10 @@ told below.
 - Sending and reading a file with a token was written nowhere: the base's
   OpenAPI document, its API page and the guide tell both calls and what they
   answer.
+- A file sent in a form that is malformed, or cut on its way, answered
+  "Internal error" (500), or "File too large" when the file had begun: 400
+  now, 415 for a body that is no form at all, for a file of a row, of a
+  public form, to import or to restore a base from.
 - The count of proposed changes on a row's tab took in those whose every
   field is hidden from its reader, and could say one above an empty list.
 - A view of a client's database without a key, once it had no field left,

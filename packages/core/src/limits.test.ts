@@ -225,6 +225,7 @@ describe("the catalogue of limits", () => {
       "timeout.download_ms": 120_000,
       "timeout.client_status_fence_ms": 300_000,
       "timeout.first_bytes_ms": 10_000,
+      "timeout.refused_request_ms": 2000,
       "timeout.idle_connection_ms": 120_000,
       "timeout.request_received_ms": 300_000,
       "retention.staged_import_seconds": 1800,

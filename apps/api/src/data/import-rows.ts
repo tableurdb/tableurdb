@@ -5,7 +5,7 @@ import {
   type EngineCatalog,
   type EngineColumn,
   EVENT_COLUMNS,
-  isBlankCell,
+  leavesEmpty,
   MAX_READ_LIMIT,
   ownValue,
   readCellValue,
@@ -300,7 +300,7 @@ function refuseBlanks(
     const blank = required.find(
       (column) =>
         (!("rowId" in item) || Object.hasOwn(item.values, column.name)) &&
-        isBlankCell(ownValue(item.values, column.name)),
+        leavesEmpty(column, item.values),
     );
     return (
       blank && {
