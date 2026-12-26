@@ -1489,7 +1489,8 @@ docker compose exec -T app tableurdb trail verify < trail.jsonl
 as it came, its message alone, or the JSON object a collector writes with the
 message in one of its fields. Other lines are passed over.
 
-Exit 0 = intact; 1 = tampered/missing/duplicate contents. The report names
+Exit 0 = intact; 1 = tampered/missing/duplicate contents, or a file that
+holds no batch: nothing was checked. The report names
 the batches this instance sent that the file does not hold, before its
 first or after its last: what they carried was not checked, and a file of
 one month is that month's check. A batch keeps the key that signed it,

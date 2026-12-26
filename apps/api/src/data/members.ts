@@ -384,7 +384,7 @@ export async function grantMember(
   db: Database,
   actorId: string,
   input: { baseId: string; email: string; role: Given },
-): Promise<void> {
+): Promise<{ userId: string; previous: Given | null }> {
   const email = input.email.toLowerCase();
   const user = await db
     .selectFrom("users")
@@ -394,11 +394,12 @@ export async function grantMember(
   if (!user) {
     throw new AppError("unknown_account");
   }
-  await setMemberRole(db, actorId, {
+  const { previous } = await setMemberRole(db, actorId, {
     baseId: input.baseId,
     userId: user.id,
     role: input.role,
   });
+  return { userId: user.id, previous };
 }
 
 export async function revokeMember(

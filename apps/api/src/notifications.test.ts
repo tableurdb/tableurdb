@@ -3,6 +3,7 @@ import {
   addedPeople,
   assignmentNotifies,
   commentNotifications,
+  givenAtOnce,
   noticeLink,
 } from "./notifications.js";
 
@@ -103,5 +104,45 @@ describe("where a notice's mail leads", () => {
     expect(noticeLink(origin, table, { kind: "proposal" })).toBe(
       `${origin}/b/b1/t/t1`,
     );
+  });
+});
+
+describe("the rows one gesture gave someone", () => {
+  const given = (userId: string, rowId: string, column = "Owner") => ({
+    userId,
+    kind: "assigned" as const,
+    actorId: EVE,
+    tableId: base.tableId,
+    rowId,
+    field: column.toLowerCase(),
+    data: { column },
+  });
+
+  it("are told once, counted, and lead to no row", () => {
+    expect(
+      givenAtOnce([given(ADA, "1"), given(BOB, "1"), given(ADA, "2")]),
+    ).toEqual([
+      {
+        userId: ADA,
+        kind: "assigned",
+        actorId: EVE,
+        tableId: base.tableId,
+        data: { column: "Owner", count: "2" },
+      },
+      given(BOB, "1"),
+    ]);
+  });
+
+  it("name no field when they were given in several", () => {
+    const [told] = givenAtOnce([given(ADA, "1"), given(ADA, "2", "Reviewer")]);
+    expect(told?.data).toEqual({ count: "2" });
+  });
+
+  it("leave every other notice as it is", () => {
+    const mentions = ["1", "2"].map((rowId) => ({
+      ...given(ADA, rowId),
+      kind: "mention" as const,
+    }));
+    expect(givenAtOnce(mentions)).toEqual(mentions);
   });
 });

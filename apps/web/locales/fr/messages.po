@@ -7,10 +7,6 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: fr\n"
 
-#: components/admin/logs-tab.tsx
-msgid " The oldest still kept is {time}."
-msgstr " La plus ancienne encore gardée est {time}."
-
 #: components/fields/formula-docs.ts
 msgid "-1, 0, or 1, by its sign."
 msgstr "-1, 0 ou 1, selon le signe."
@@ -830,12 +826,24 @@ msgid "{actor} accepted the change you proposed in {table}"
 msgstr "{actor} a accepté la modification que vous avez proposée dans {table}"
 
 #: components/shell/notification-items.ts
+msgid "{actor} assigned you {rows} in {table}"
+msgstr "{actor} vous a assigné {rows} dans {table}"
+
+#: components/shell/notification-items.ts
+msgid "{actor} assigned you {rows} in {table} ({field})"
+msgstr "{actor} vous a assigné {rows} dans {table} ({field})"
+
+#: components/shell/notification-items.ts
 msgid "{actor} assigned you a row in {table} ({field})"
 msgstr "{actor} vous a assigné une ligne de {table} ({field})"
 
 #: components/shell/notification-items.ts
 msgid "{actor} declined the change you proposed in {table}"
 msgstr "{actor} a refusé la modification que vous avez proposée dans {table}"
+
+#: components/shell/notification-items.ts
+msgid "{actor} gave you a role on {where} ({role})"
+msgstr "{actor} vous a donné un rôle sur {where} ({role})"
 
 #: components/shell/notification-items.ts
 msgid "{actor} made {name} an owner of {base}"
@@ -982,6 +990,7 @@ msgid "{count, plural, one {# role} other {# roles}}"
 msgstr "{count, plural, one {# rôle} other {# rôles}}"
 
 #: components/shell/base-activity.tsx
+#: components/shell/notification-items.ts
 msgid "{count, plural, one {# row} other {# rows}}"
 msgstr "{count, plural, one {# ligne} other {# lignes}}"
 
@@ -14368,8 +14377,8 @@ msgid "Role for {name}"
 msgstr "Rôle de {name}"
 
 #: components/settings/person-event-labels.ts
-msgid "Role given on a base you own"
-msgstr "Rôle donné sur une base dont vous êtes propriétaire"
+msgid "Role given to you, or on a base you own"
+msgstr "Rôle qui vous est donné, ou donné sur une base dont vous êtes propriétaire"
 
 #: components/shell/workspace-members.tsx
 msgid "Role of {name}"
@@ -17828,6 +17837,10 @@ msgstr "Le nombre de caractères."
 #: components/fields/formula-docs.ts
 msgid "The number without its sign."
 msgstr "Le nombre sans son signe."
+
+#: components/admin/logs-tab.tsx
+msgid "the oldest still kept is of {time}"
+msgstr "la plus ancienne encore gardée est du {time}"
 
 #: components/admin/relaxations-tab.tsx
 msgid "The operator, in the environment"

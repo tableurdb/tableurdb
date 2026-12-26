@@ -1,6 +1,8 @@
 import {
   type Binding,
   effectiveTableRole,
+  type EngineCatalog,
+  MAX_READ_LIMIT,
   roleGrants,
   type RowEvent,
   ceilingOf,
@@ -10,6 +12,7 @@ import {
 import type { Database } from "@tableurdb/db";
 import { sql as sqlTag } from "kysely";
 import type { KeyRing } from "./auth/key-ring.js";
+import { chunks } from "./chunks.js";
 import {
   deliverPersonNotices,
   type BellKind,
@@ -20,7 +23,7 @@ import { liveBase, liveColumn, liveTable } from "./data/live.js";
 import { readerEngine } from "./data/acl.js";
 import { attributionsOf } from "./data/attributions.js";
 import { rowAddress } from "./data/row-address.js";
-import { hiddenInPast, rowsInScope } from "./data/rows.js";
+import { hiddenInPast, rowsInScope, rowTitles } from "./data/rows.js";
 import { exactInstant, lastCursor, type TrailCursor } from "./trail-cursor.js";
 import { loadBindings } from "./auth/access.js";
 import type { SmtpConfig } from "./mail.js";
@@ -102,29 +105,85 @@ async function readBy(
     table,
     items.map((item) => item.userId),
   );
-  const told: NotificationInput[] = [];
-  for (const item of items) {
-    const bindings = readers.get(item.userId);
-    if (!bindings) continue;
-    if (
-      item.rowId &&
-      OF_A_ROW.has(item.kind) &&
-      tableRules(bindings, table.id, table.baseId)
-    ) {
-      const reader = { userId: item.userId, bindings };
-      const { engine } = await readerEngine(db, table.id, reader);
-      const read = await rowsInScope(db, engine, [item.rowId], "rows.read");
-      if (read.length === 0) continue;
+  const told = new Set(items.filter((item) => readers.has(item.userId)));
+  for (const [userId, bindings] of readers) {
+    if (!tableRules(bindings, table.id, table.baseId)) continue;
+    const ofRows = items.flatMap((item) =>
+      item.userId === userId && item.rowId && OF_A_ROW.has(item.kind)
+        ? [{ item, rowId: item.rowId }]
+        : [],
+    );
+    if (ofRows.length === 0) continue;
+    const { engine } = await readerEngine(db, table.id, { userId, bindings });
+    const read = await rowsRead(
+      db,
+      engine,
+      ofRows.map((of) => of.rowId),
+    );
+    for (const { item, rowId } of ofRows) {
       if (
-        item.field !== undefined &&
-        (await hiddenInPast(db, engine, item.rowId))(item.field)
+        !read.has(rowId) ||
+        (item.field !== undefined &&
+          (await hiddenInPast(db, engine, rowId))(item.field))
       ) {
-        continue;
+        told.delete(item);
       }
     }
-    told.push(item);
   }
-  return told;
+  return items.filter((item) => told.has(item));
+}
+
+/** Of these rows, those the engine's reader reads by their rules. */
+export async function rowsRead(
+  db: Database,
+  engine: EngineCatalog,
+  rowIds: readonly string[],
+): Promise<Set<string>> {
+  const read = new Set<string>();
+  for (const some of chunks([...new Set(rowIds)], MAX_READ_LIMIT)) {
+    for (const id of await rowsInScope(db, engine, some, "rows.read")) {
+      read.add(id);
+    }
+  }
+  return read;
+}
+
+/**
+ * The rows one gesture gave someone, told once: a list pasted over a field
+ * of people, or an application's batch, sent a notice and a mail for every
+ * row. One row is named, and opened by its notice; several are
+ * counted, and their notice opens the table.
+ */
+export function givenAtOnce(
+  items: readonly NotificationInput[],
+): NotificationInput[] {
+  const keyOf = (item: NotificationInput) =>
+    `${item.userId}:${item.tableId ?? ""}:${item.actorId ?? ""}`;
+  const given = new Map<string, NotificationInput[]>();
+  for (const item of items) {
+    if (item.kind !== "assigned") continue;
+    const together = given.get(keyOf(item));
+    if (together) together.push(item);
+    else given.set(keyOf(item), [item]);
+  }
+  return items.flatMap((item) => {
+    const together = item.kind === "assigned" ? given.get(keyOf(item)) : null;
+    if (!together || together.length === 1) return [item];
+    if (item !== together[0]) return [];
+    const { field: _field, rowId: _rowId, ...rest } = item;
+    const { column, ...data } = item.data ?? {};
+    const same = together.every((other) => other.data?.column === column);
+    return [
+      {
+        ...rest,
+        data: {
+          ...data,
+          ...(same && column !== undefined ? { column } : {}),
+          count: String(together.length),
+        },
+      },
+    ];
+  });
 }
 
 /**
@@ -187,12 +246,14 @@ export async function notify(
   // Once for one thing done, whatever told it: chosen after those kept
   // from them, which would take the place of one they may read.
   const seen = new Set<string>();
-  const allowed = read.filter((item) => {
-    const key = `${item.userId}:${item.kind}:${item.rowId ?? ""}:${item.commentId ?? ""}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  const allowed = givenAtOnce(
+    read.filter((item) => {
+      const key = `${item.userId}:${item.kind}:${item.rowId ?? ""}:${item.commentId ?? ""}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }),
+  );
   if (allowed.length === 0) return 0;
 
   const deliverDeps: DeliverDeps = deps;
@@ -289,6 +350,7 @@ export async function listNotifications(
   db: Database,
   userId: string,
   options: { limit: number; unreadOnly: boolean; cursor?: TrailCursor },
+  log: NotifyDeps["log"],
 ) {
   const kept = await keptNotifications(db, userId);
   let query = db
@@ -334,12 +396,14 @@ export async function listNotifications(
     .limit(options.limit + 1)
     .execute();
   const page = rows.slice(0, options.limit);
+  const titles = await titlesOf(db, userId, page, log);
   return {
     notifications: page.map((row) => ({
       id: row.id,
       kind: row.kind,
       tableId: row.tableId,
       rowId: row.rowId,
+      rowTitle: titles.get(`${row.tableId}:${row.rowId}`) ?? null,
       commentId: row.commentId,
       data: row.data,
       createdAt: row.createdAt.toISOString(),
@@ -351,6 +415,46 @@ export async function listNotifications(
     unread: kept.unread,
     next: rows.length > page.length ? lastCursor(page) : null,
   };
+}
+
+/**
+ * What the rows these notices are about are called, by `<table>:<row>`, for
+ * those their reader reads now by their rules. A client's table names none:
+ * the bell is on every page, and waits for nobody else's database.
+ */
+async function titlesOf(
+  db: Database,
+  userId: string,
+  notices: ReadonlyArray<{ tableId: string | null; rowId: string | null }>,
+  log: NotifyDeps["log"],
+): Promise<Map<string, string>> {
+  const byTable = new Map<string, Set<string>>();
+  for (const { tableId, rowId } of notices) {
+    if (!tableId || !rowId) continue;
+    const rows = byTable.get(tableId) ?? new Set<string>();
+    byTable.set(tableId, rows.add(rowId));
+  }
+  const titles = new Map<string, string>();
+  if (byTable.size === 0) return titles;
+  const bindings = await loadBindings(db, userId);
+  await Promise.all(
+    [...byTable].map(async ([tableId, rowIds]) => {
+      try {
+        const { engine } = await readerEngine(db, tableId, {
+          userId,
+          bindings,
+        });
+        if (engine.table.external) return;
+        for (const [rowId, title] of await rowTitles(db, engine, [...rowIds])) {
+          // An empty name is given as the row's identifier: nothing to say.
+          if (title !== rowId) titles.set(`${tableId}:${rowId}`, title);
+        }
+      } catch (error) {
+        log(error, "rows of notices not named");
+      }
+    }),
+  );
+  return titles;
 }
 
 /** Marks some, or with no ids all, of the user's notifications as read. */
@@ -412,61 +516,124 @@ export function assignmentNotifies(config: unknown): boolean {
   return (config as { notify?: unknown }).notify !== false;
 }
 
+/** What an entry of the trail says of a row's fields of people. */
+type PeopleEntry = {
+  userId: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+};
+
 /**
- * Notifies people newly put in a user field. The event's audit entry
- * tells what the field held before and after the change.
+ * What the trail says of these writes, by the entry an event comes from or,
+ * for one that names none, by its row: its latest. The fields of people
+ * alone are read, whatever else the rows hold.
+ */
+async function peopleEntries(
+  db: Database,
+  tableId: string,
+  events: readonly RowEvent[],
+  fields: readonly string[],
+): Promise<Map<string, PeopleEntry>> {
+  const held = (side: "oldValue" | "newValue") =>
+    sqlTag<Record<string, unknown> | null>`(
+      select jsonb_object_agg(kept.key, kept.value)
+      from jsonb_each(
+        case jsonb_typeof(${sqlTag.ref(side)}) when 'object' then ${sqlTag.ref(side)} end
+      ) kept
+      where kept.key in (${sqlTag.join([...fields])}))`;
+  const entries = db
+    .selectFrom("auditEvents")
+    .select([
+      "id",
+      "recordId",
+      "userId",
+      held("oldValue").as("before"),
+      held("newValue").as("after"),
+    ])
+    .where("tableId", "=", tableId)
+    .where("action", "in", ["insert", "update"]);
+  const found = new Map<string, PeopleEntry>();
+  const named = events.flatMap((event) =>
+    event.auditId ? [event.auditId] : [],
+  );
+  for (const some of chunks(named, MAX_READ_LIMIT)) {
+    for (const entry of await entries.where("id", "in", some).execute()) {
+      found.set(entry.id, entry);
+    }
+  }
+  const rows = events.flatMap((event) =>
+    event.rowId && !event.auditId ? [event.rowId] : [],
+  );
+  for (const some of chunks([...new Set(rows)], MAX_READ_LIMIT)) {
+    const latest = await entries
+      .distinctOn("recordId")
+      .where("recordId", "in", some)
+      .orderBy("recordId")
+      .orderBy("occurredAt", "desc")
+      .execute();
+    for (const entry of latest) {
+      if (entry.recordId !== null) found.set(entry.recordId, entry);
+    }
+  }
+  return found;
+}
+
+/**
+ * Notifies people newly put in a user field by one write, whatever number
+ * of a table's rows it changed. An event's audit entry tells what the field
+ * held before and after the change.
  */
 export async function handleAssignments(
   deps: NotifyDeps,
-  event: RowEvent,
+  events: readonly RowEvent[],
 ): Promise<void> {
-  if (!event.rowId || (event.event !== "insert" && event.event !== "update"))
-    return;
-  const userColumns = await deps.db
-    .selectFrom("dataColumns")
-    .select(["name", "label", "fieldType", "config"])
-    .where("tableId", "=", event.tableId)
-    .where("fieldType", "=", "user")
-    .where(liveColumn())
-    .execute();
-  const watched = userColumns.filter((column) => {
-    if (!assignmentNotifies(column.config)) return false;
-    return (
-      event.event === "insert" ||
-      !event.columns ||
-      event.columns.includes(column.name)
+  const tableId = events[0]?.tableId;
+  if (tableId === undefined) return;
+  const people = (
+    await deps.db
+      .selectFrom("dataColumns")
+      .select(["name", "label", "config"])
+      .where("tableId", "=", tableId)
+      .where("fieldType", "=", "user")
+      .where(liveColumn())
+      .execute()
+  ).filter((column) => assignmentNotifies(column.config));
+  const written = events.flatMap((event) => {
+    if (!event.rowId || event.tableId !== tableId) return [];
+    if (event.event !== "insert" && event.event !== "update") return [];
+    const columns = people.filter(
+      (column) =>
+        event.event === "insert" ||
+        !event.columns ||
+        event.columns.includes(column.name),
+    );
+    return columns.length > 0 ? [{ event, rowId: event.rowId, columns }] : [];
+  });
+  if (written.length === 0) return;
+  const entries = await peopleEntries(
+    deps.db,
+    tableId,
+    written.map(({ event }) => event),
+    people.map((column) => column.name),
+  );
+  const items = written.flatMap(({ event, rowId, columns }) => {
+    const entry = entries.get(event.auditId ?? rowId);
+    if (!entry) return [];
+    return columns.flatMap((column) =>
+      addedPeople(
+        ownValue(entry.before ?? {}, column.name),
+        ownValue(entry.after ?? {}, column.name),
+      ).map((userId): NotificationInput => ({
+        userId,
+        kind: "assigned",
+        actorId: event.actorId ?? entry.userId,
+        tableId,
+        rowId,
+        field: column.name,
+        data: { column: column.label },
+      })),
     );
   });
-  if (watched.length === 0) return;
-  let entry = deps.db
-    .selectFrom("auditEvents")
-    .select(["userId", "oldValue", "newValue"])
-    .where("tableId", "=", event.tableId)
-    .where("recordId", "=", event.rowId)
-    .where("action", "in", ["insert", "update"]);
-  // The entry the event comes from; the latest one for older events.
-  if (event.auditId) entry = entry.where("id", "=", event.auditId);
-  const last = await entry
-    .orderBy("occurredAt", "desc")
-    .limit(1)
-    .executeTakeFirst();
-  if (!last) return;
-  const before = (last.oldValue ?? {}) as Record<string, unknown>;
-  const after = (last.newValue ?? {}) as Record<string, unknown>;
-  const items: NotificationInput[] = watched.flatMap((column) =>
-    addedPeople(
-      ownValue(before, column.name),
-      ownValue(after, column.name),
-    ).map((userId) => ({
-      userId,
-      kind: "assigned" as const,
-      actorId: event.actorId ?? last.userId,
-      tableId: event.tableId,
-      rowId: event.rowId,
-      field: column.name,
-      data: { column: column.label },
-    })),
-  );
   await notify(deps, items);
 }
 

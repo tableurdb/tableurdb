@@ -216,6 +216,9 @@ export const rowEventsPayloadSchema = z.union([
     depth: z.int().min(0).max(10).default(0),
   }),
   z.object({ event: rowEventSchema }),
+  // The rows one write changed on a client's table, which has no
+  // transaction of the instance's to read them from.
+  z.object({ events: z.array(rowEventSchema).min(1) }),
 ]);
 
 /**
@@ -250,6 +253,15 @@ export async function queueTransactionEvents(
 export const backupEndedPayloadSchema = z.object({ runId: z.uuid() });
 
 export const eventPayloadSchema = z.object({ event: rowEventSchema });
+
+/**
+ * What one write did to the rows of one table, for whoever is told once of
+ * all of it. A job queued by a version before this holds one event.
+ */
+export const eventsPayloadSchema = z.union([
+  z.object({ events: z.array(rowEventSchema).min(1) }),
+  eventPayloadSchema.transform(({ event }) => ({ events: [event] })),
+]);
 
 /**
  * One event that stands for many writes, such as an import. Each batch

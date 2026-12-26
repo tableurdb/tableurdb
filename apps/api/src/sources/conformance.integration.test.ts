@@ -2388,12 +2388,13 @@ describe("conformance of formulas across engines", () => {
       const told = async () =>
         (
           await sql<{ columns: string[] }>`
-            select payload -> 'event' -> 'columns' as "columns"
-              from graphile_worker._private_jobs
-             where payload -> 'event' ->> 'tableId' = ${ledgerId}
-               and payload -> 'event' ->> 'rowId' = ${added}
-               and payload -> 'event' ->> 'event' = 'update'
-             order by id
+            select event -> 'columns' as "columns"
+              from graphile_worker._private_jobs jobs,
+                   json_array_elements(jobs.payload -> 'events') event
+             where event ->> 'tableId' = ${ledgerId}
+               and event ->> 'rowId' = ${added}
+               and event ->> 'event' = 'update'
+             order by jobs.id
           `.execute(db)
         ).rows.map((row) => row.columns);
       const before = (await told()).length;

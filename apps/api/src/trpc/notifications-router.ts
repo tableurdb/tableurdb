@@ -21,6 +21,7 @@ import {
 } from "../notify/person-preferences.js";
 import { readUnsubscribeToken } from "../notify/unsubscribe.js";
 import { trailCursorSchema } from "../trail-cursor.js";
+import { logFault } from "../http.js";
 import { authorize, handle, requireEnrolledUser } from "./guard.js";
 import { asking, t } from "./init.js";
 
@@ -64,7 +65,9 @@ export const notificationsRouter = t.router({
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
         const user = await requireEnrolledUser(ctx);
-        return listNotifications(ctx.db, user.id, input);
+        return listNotifications(ctx.db, user.id, input, (error, message) =>
+          logFault(ctx.req, error, message),
+        );
       }),
     ),
   markRead: asking({ exception: "ownAccount" })

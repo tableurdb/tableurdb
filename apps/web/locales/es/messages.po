@@ -7,10 +7,6 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: es\n"
 
-#: components/admin/logs-tab.tsx
-msgid " The oldest still kept is {time}."
-msgstr " La más antigua que se conserva es de {time}."
-
 #: components/fields/formula-docs.ts
 msgid "-1, 0, or 1, by its sign."
 msgstr "-1, 0 o 1, según su signo."
@@ -830,12 +826,24 @@ msgid "{actor} accepted the change you proposed in {table}"
 msgstr "{actor} ha aceptado el cambio que usted propuso en {table}"
 
 #: components/shell/notification-items.ts
+msgid "{actor} assigned you {rows} in {table}"
+msgstr "{actor} le ha asignado {rows} en {table}"
+
+#: components/shell/notification-items.ts
+msgid "{actor} assigned you {rows} in {table} ({field})"
+msgstr "{actor} le ha asignado {rows} en {table} ({field})"
+
+#: components/shell/notification-items.ts
 msgid "{actor} assigned you a row in {table} ({field})"
 msgstr "{actor} le ha asignado una fila en {table} ({field})"
 
 #: components/shell/notification-items.ts
 msgid "{actor} declined the change you proposed in {table}"
 msgstr "{actor} ha rechazado el cambio que usted propuso en {table}"
+
+#: components/shell/notification-items.ts
+msgid "{actor} gave you a role on {where} ({role})"
+msgstr "{actor} le ha dado un rol en {where} ({role})"
 
 #: components/shell/notification-items.ts
 msgid "{actor} made {name} an owner of {base}"
@@ -982,6 +990,7 @@ msgid "{count, plural, one {# role} other {# roles}}"
 msgstr "{count, plural, one {# rol} other {# roles}}"
 
 #: components/shell/base-activity.tsx
+#: components/shell/notification-items.ts
 msgid "{count, plural, one {# row} other {# rows}}"
 msgstr "{count, plural, one {# fila} other {# filas}}"
 
@@ -14368,8 +14377,8 @@ msgid "Role for {name}"
 msgstr "Rol de {name}"
 
 #: components/settings/person-event-labels.ts
-msgid "Role given on a base you own"
-msgstr "Rol dado en una base de su propiedad"
+msgid "Role given to you, or on a base you own"
+msgstr "Rol que se le da, o dado en una base de su propiedad"
 
 #: components/shell/workspace-members.tsx
 msgid "Role of {name}"
@@ -17828,6 +17837,10 @@ msgstr "El número de caracteres."
 #: components/fields/formula-docs.ts
 msgid "The number without its sign."
 msgstr "El número sin su signo."
+
+#: components/admin/logs-tab.tsx
+msgid "the oldest still kept is of {time}"
+msgstr "la más antigua que se conserva es de {time}"
 
 #: components/admin/relaxations-tab.tsx
 msgid "The operator, in the environment"

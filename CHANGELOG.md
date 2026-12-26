@@ -20,6 +20,24 @@ first.
   the queue once the instance is back, where it was said to have failed and its
   author had to start it again. Three runs in all, so that a job which ends its
   own process stops ending it. A field's conversion still waits for its author.
+- **A field is deleted from its own window too**, beside its API key: a phone
+  draws no header, and had no way to.
+- **A table keeps a field that can name its rows.** The last text, number,
+  date… of a table could be deleted, and a table be made of checkboxes alone:
+  links to it then showed the rows' identifiers. Both are refused
+  (`primary_field_needed`), as the conversion of that field was. Deleting or
+  converting the primary field now says which one takes its place, and "Undo"
+  gives it back.
+- **Several rows given to someone in one gesture are told once.** A list
+  pasted over a field of people sent a notice and a mail for each row. One
+  row is named and opened as before; several are counted, and their notice
+  opens the table.
+- **A person is told of the role they are given** on a base or on one of its
+  tables, by whoever gives it, under the kind of notice "Role given to you, or
+  on a base you own".
+- **A mail and a digest say who did it**: "Ada mentioned you in "Cases"",
+  as the bell did. The bell and the home page name the row under each notice
+  of one, for a reader who still reads it, on the tables TableurDB keeps.
 - **REST API and MCP:** a refused value says its field. `field` is its name,
   beside `detail`, which is the rule for a value past one (`0 – 130`): with
   two fields under the same bounds, nothing said which. Under `typecast`, a
@@ -56,14 +74,6 @@ first.
   that gave it. Sent back with another, it is refused (`invalid_query`): it
   went on at a count, in an order where that count meant nothing. A program
   in the middle of a list when the instance is updated starts it again.
-- **A field is deleted from its own window too**, beside its API key: a phone
-  draws no header, and had no way to.
-- **A table keeps a field that can name its rows.** The last text, number,
-  date… of a table could be deleted, and a table be made of checkboxes alone:
-  links to it then showed the rows' identifiers. Both are refused
-  (`primary_field_needed`), as the conversion of that field was. Deleting or
-  converting the primary field now says which one takes its place, and "Undo"
-  gives it back.
 
 ### Fixed
 
@@ -79,8 +89,10 @@ first.
   `{{record_url}}` once the row is deleted. A loop lists the values of the rows
   it goes through. Automations saved before run as they did.
 - An automation's time was cut on a phone set to a 12-hour clock: "09:00 A".
-- Converting a field of several choices counted the rows where nothing is chosen
-  among the values it would clear.
+- **`tableurdb trail verify` fails on a file that holds no batch**: it answered
+  that nothing was rewritten, and `0`, having checked nothing. A job that
+  verifies the wrong file every night now says so. An event of a batch that is
+  missing is no longer said never to have been sent.
 - A required field with a default refused a new row that said nothing of it,
   and the grid asked for it. The row takes the default; one that says the
   field is empty is still refused.
@@ -94,6 +106,13 @@ first.
   first letter there, where Portuguese ran each into the next and pushed the
   page sideways, and a month's name keeps its small words small ("Dezembro de
   2026").
+- **A base muted is quiet whole**: roles given on it and owners named still
+  came. An administrator opening it is still told by mail, as always.
+- Converting a field of several choices counted the rows where nothing is chosen
+  among the values it would clear.
+- **A digest leaves out a row that a rule now keeps from its reader**, as it
+  did a table no longer theirs.
+- The notice of an account locked, and its mail, open that account's page.
 - **"In an emergency" is read on a phone**: each button covered the text that
   says what it does.
 - A field of several people sorted a cell that was emptied first, and one

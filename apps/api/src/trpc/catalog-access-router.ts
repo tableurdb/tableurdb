@@ -13,6 +13,7 @@ import {
   clearTableAclInputSchema,
   effectiveTableRole,
   getTableAclInputSchema,
+  type Given,
   type Grant,
   setTableAclInputSchema,
   fieldsHolding,
@@ -59,14 +60,17 @@ import { listGroupRoles, listGroups, setGroupRole } from "../scim/groups.js";
 import { readPage, safeTimeZone, visibleFields } from "../data/rows.js";
 import { liveColumnNames } from "../data/live.js";
 import { setRoleEnd } from "../data/role-ends.js";
+import { tellOfTheirRole } from "../data/role-notices.js";
 import {
   assertMayTouch,
   givenBy,
+  givenKey,
   groupGiven,
   invitationGiven,
   madeRoleChoices,
   ownGiven,
 } from "../data/made-roles.js";
+import { roleNoticeDeps } from "./admin-procedure.js";
 import { authorize, guardBase, guardTable, handle } from "./guard.js";
 import type { Context } from "./context.js";
 import { asking } from "./init.js";
@@ -87,6 +91,22 @@ async function assertMayTouchMember(
   if (account) {
     assertMayTouch(giver, await ownGiven(ctx.db, account.id, "base", baseId));
   }
+}
+
+/** Gives a member their role, and tells them of it when it is another one. */
+async function grantAndTell(
+  ctx: Context,
+  actorId: string,
+  input: { baseId: string; email: string; role: Given },
+): Promise<void> {
+  const { userId, previous } = await grantMember(ctx.db, actorId, input);
+  if (givenKey(previous) === givenKey(input.role)) return;
+  await tellOfTheirRole(await roleNoticeDeps(ctx), {
+    userId,
+    actorId,
+    baseId: input.baseId,
+    role: input.role,
+  });
 }
 
 /**
@@ -181,7 +201,7 @@ export const catalogAccessProcedures = {
           throw new AppError("not_a_member");
         }
         await assertMayTouchMember(ctx, role, input.baseId, input.email);
-        await grantMember(ctx.db, user.id, {
+        await grantAndTell(ctx, user.id, {
           ...input,
           role: await givenBy(ctx.db, role, input.role),
         });
@@ -367,13 +387,27 @@ export const catalogAccessProcedures = {
         await guardBase(ctx, table.baseId, "members.manage");
         const subject = aclSubjectOf(input);
         await assertMayTouchOnTable(ctx, role, table.id, subject);
-        await setTableRole(
-          ctx.db,
-          user.id,
-          table,
-          subject,
-          input.role ? await givenBy(ctx.db, role, input.role) : null,
-        );
+        const given = input.role
+          ? await givenBy(ctx.db, role, input.role)
+          : null;
+        const before =
+          "userId" in subject
+            ? await ownGiven(ctx.db, subject.userId, "table", table.id)
+            : null;
+        await setTableRole(ctx.db, user.id, table, subject, given);
+        if (
+          "userId" in subject &&
+          given &&
+          givenKey(given) !== givenKey(before)
+        ) {
+          await tellOfTheirRole(await roleNoticeDeps(ctx), {
+            userId: subject.userId,
+            actorId: user.id,
+            baseId: table.baseId,
+            tableId: table.id,
+            role: given,
+          });
+        }
         return { ok: true as const };
       }),
     ),
@@ -398,7 +432,7 @@ export const catalogAccessProcedures = {
         // members shows them to whoever manages it.
         if (await isMember(ctx.db, input.baseId, input.email)) {
           await assertMayTouchMember(ctx, role, input.baseId, input.email);
-          await grantMember(ctx.db, user.id, { ...input, role: given });
+          await grantAndTell(ctx, user.id, { ...input, role: given });
           return { status: "granted" as const, token: null, mailed: false };
         }
         // Anyone else is invited, with an account or without: the answer

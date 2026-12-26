@@ -7,10 +7,6 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
-#: components/admin/logs-tab.tsx
-msgid " The oldest still kept is {time}."
-msgstr " The oldest still kept is {time}."
-
 #: components/fields/formula-docs.ts
 msgid "-1, 0, or 1, by its sign."
 msgstr "-1, 0, or 1, by its sign."
@@ -830,12 +826,24 @@ msgid "{actor} accepted the change you proposed in {table}"
 msgstr "{actor} accepted the change you proposed in {table}"
 
 #: components/shell/notification-items.ts
+msgid "{actor} assigned you {rows} in {table}"
+msgstr "{actor} assigned you {rows} in {table}"
+
+#: components/shell/notification-items.ts
+msgid "{actor} assigned you {rows} in {table} ({field})"
+msgstr "{actor} assigned you {rows} in {table} ({field})"
+
+#: components/shell/notification-items.ts
 msgid "{actor} assigned you a row in {table} ({field})"
 msgstr "{actor} assigned you a row in {table} ({field})"
 
 #: components/shell/notification-items.ts
 msgid "{actor} declined the change you proposed in {table}"
 msgstr "{actor} declined the change you proposed in {table}"
+
+#: components/shell/notification-items.ts
+msgid "{actor} gave you a role on {where} ({role})"
+msgstr "{actor} gave you a role on {where} ({role})"
 
 #: components/shell/notification-items.ts
 msgid "{actor} made {name} an owner of {base}"
@@ -982,6 +990,7 @@ msgid "{count, plural, one {# role} other {# roles}}"
 msgstr "{count, plural, one {# role} other {# roles}}"
 
 #: components/shell/base-activity.tsx
+#: components/shell/notification-items.ts
 msgid "{count, plural, one {# row} other {# rows}}"
 msgstr "{count, plural, one {# row} other {# rows}}"
 
@@ -14368,8 +14377,8 @@ msgid "Role for {name}"
 msgstr "Role for {name}"
 
 #: components/settings/person-event-labels.ts
-msgid "Role given on a base you own"
-msgstr "Role given on a base you own"
+msgid "Role given to you, or on a base you own"
+msgstr "Role given to you, or on a base you own"
 
 #: components/shell/workspace-members.tsx
 msgid "Role of {name}"
@@ -17828,6 +17837,10 @@ msgstr "The number of characters."
 #: components/fields/formula-docs.ts
 msgid "The number without its sign."
 msgstr "The number without its sign."
+
+#: components/admin/logs-tab.tsx
+msgid "the oldest still kept is of {time}"
+msgstr "the oldest still kept is of {time}"
 
 #: components/admin/relaxations-tab.tsx
 msgid "The operator, in the environment"

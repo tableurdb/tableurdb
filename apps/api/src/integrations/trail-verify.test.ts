@@ -550,6 +550,25 @@ describe("describeTrailReport", () => {
     ).not.toContain("not in the file");
   });
 
+  it("says that a file with no batch checked nothing, not that all is well", () => {
+    const text = describeTrailReport({
+      ...whole,
+      batches: 0,
+      events: 0,
+      matched: 0,
+      first: null,
+      last: null,
+      unreadable: 3,
+      findings: [{ kind: "no_batch" }],
+    });
+    expect(text.split("\n")).toEqual([
+      "0 batches, 0 events: 0 as sent, 0 purged, 0 of an erased account",
+      "3 lines of the file were not batches",
+      "batches 1 to 2 are not in the file: what they carried was not checked",
+      "no batch in the file: nothing was checked",
+    ]);
+  });
+
   it("says a file that goes past the last batch the database sent", () => {
     expect(
       describeTrailReport({ ...whole, first: 1, last: 5, sent: 3 }),

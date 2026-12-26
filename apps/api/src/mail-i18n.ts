@@ -102,18 +102,19 @@ type OwnMailKind = "role_ending" | "access_review";
 /** The notices whose subject is written here: every other one. */
 export type SubjectKind = Exclude<NotificationKind, OwnMailKind>;
 
+/** Those one line says; rows assigned are counted (`rowsAssigned`). */
+type OneLineKind = Exclude<SubjectKind, "assigned">;
+
 /** What a subject names beside its table or base. */
 type SubjectNames = { instance: string; automation: string };
 
 const NOTIFICATION_SUBJECTS: Record<
   MailLocale,
-  Record<SubjectKind, (tableName: string, names: SubjectNames) => string>
+  Record<OneLineKind, (tableName: string, names: SubjectNames) => string>
 > = {
   en: {
     mention: (table) => `You were mentioned in ${tableQuoted("en", table)}`,
     reply: (table) => `New reply in ${tableQuoted("en", table)}`,
-    assigned: (table) =>
-      `A row was assigned to you in ${tableQuoted("en", table)}`,
     automation: (table, { automation }) =>
       `Automation ${tableQuoted("en", automation)} in ${tableQuoted("en", table)}`,
     automation_failed: (table, { automation }) =>
@@ -135,8 +136,6 @@ const NOTIFICATION_SUBJECTS: Record<
   de: {
     mention: (table) => `Sie wurden in ${tableQuoted("de", table)} erwähnt`,
     reply: (table) => `Neue Antwort in ${tableQuoted("de", table)}`,
-    assigned: (table) =>
-      `Ihnen wurde eine Zeile in ${tableQuoted("de", table)} zugewiesen`,
     automation: (table, { automation }) =>
       `Automatisierung ${tableQuoted("de", automation)} in ${tableQuoted("de", table)}`,
     automation_failed: (table, { automation }) =>
@@ -161,8 +160,6 @@ const NOTIFICATION_SUBJECTS: Record<
   es: {
     mention: (table) => `Le han mencionado en ${tableQuoted("es", table)}`,
     reply: (table) => `Nueva respuesta en ${tableQuoted("es", table)}`,
-    assigned: (table) =>
-      `Se le ha asignado una fila en ${tableQuoted("es", table)}`,
     automation: (table, { automation }) =>
       `Automatización ${tableQuoted("es", automation)} en ${tableQuoted("es", table)}`,
     automation_failed: (table, { automation }) =>
@@ -184,8 +181,6 @@ const NOTIFICATION_SUBJECTS: Record<
   pt: {
     mention: (table) => `Foi mencionado em ${tableQuoted("pt", table)}`,
     reply: (table) => `Nova resposta em ${tableQuoted("pt", table)}`,
-    assigned: (table) =>
-      `Foi-lhe atribuída uma linha em ${tableQuoted("pt", table)}`,
     automation: (table, { automation }) =>
       `Automatização ${tableQuoted("pt", automation)} em ${tableQuoted("pt", table)}`,
     automation_failed: (table, { automation }) =>
@@ -209,8 +204,6 @@ const NOTIFICATION_SUBJECTS: Record<
     mention: (table) =>
       `Vous avez été mentionné dans ${tableQuoted("fr", table)}`,
     reply: (table) => `Nouvelle réponse dans ${tableQuoted("fr", table)}`,
-    assigned: (table) =>
-      `Une ligne vous a été assignée dans ${tableQuoted("fr", table)}`,
     automation: (table, { automation }) =>
       `Automatisation ${tableQuoted("fr", automation)} dans ${tableQuoted("fr", table)}`,
     automation_failed: (table, { automation }) =>
@@ -243,6 +236,10 @@ const NOTIFICATION_FOOTER: Record<MailLocale, string> = {
 
 /** Whether a notice of this name has its subject written here. */
 export function hasSubject(kind: string): kind is SubjectKind {
+  return kind === "assigned" || hasOneLine(kind);
+}
+
+function hasOneLine(kind: string): kind is OneLineKind {
   return Object.hasOwn(NOTIFICATION_SUBJECTS.en, kind);
 }
 
@@ -288,13 +285,117 @@ const PROPOSAL_ANSWERED: Record<
   },
 };
 
+/** What someone did that is told by their name: `who` did it, to the reader. */
+const DONE_BY: Record<
+  "mention" | "reply" | "joined" | "proposal" | "accepted" | "declined",
+  (locale: MailLocale, who: string, table: string) => string
+> = {
+  mention: (locale, who, table) =>
+    phrase(locale, {
+      en: `${who} mentioned you in ${table}`,
+      fr: `${who} vous a mentionné dans ${table}`,
+      de: `${who} hat Sie in ${table} erwähnt`,
+      es: `${who} le ha mencionado en ${table}`,
+      pt: `${who} mencionou o seu nome em ${table}`,
+    }),
+  reply: (locale, who, table) =>
+    phrase(locale, {
+      en: `${who} replied to your comment in ${table}`,
+      fr: `${who} a répondu à votre commentaire dans ${table}`,
+      de: `${who} hat auf Ihren Kommentar in ${table} geantwortet`,
+      es: `${who} ha respondido a su comentario en ${table}`,
+      pt: `${who} respondeu ao seu comentário em ${table}`,
+    }),
+  joined: (locale, who, table) =>
+    phrase(locale, {
+      en: `${who} replied in a thread you take part in, in ${table}`,
+      fr: `${who} a répondu dans un fil auquel vous participez, dans ${table}`,
+      de: `${who} hat in einem Thread geantwortet, an dem Sie teilnehmen, in ${table}`,
+      es: `${who} ha respondido en un hilo en el que participa, en ${table}`,
+      pt: `${who} respondeu numa conversa em que participa, em ${table}`,
+    }),
+  proposal: (locale, who, table) =>
+    phrase(locale, {
+      en: `${who} proposed a change to a row in ${table}`,
+      fr: `${who} a proposé une modification d’une ligne dans ${table}`,
+      de: `${who} hat eine Änderung an einer Zeile in ${table} vorgeschlagen`,
+      es: `${who} ha propuesto un cambio en una fila de ${table}`,
+      pt: `${who} propôs uma alteração a uma linha em ${table}`,
+    }),
+  accepted: (locale, who, table) =>
+    phrase(locale, {
+      en: `${who} accepted the change you proposed in ${table}`,
+      fr: `${who} a accepté la modification que vous avez proposée dans ${table}`,
+      de: `${who} hat die Änderung angenommen, die Sie in ${table} vorgeschlagen haben`,
+      es: `${who} ha aceptado el cambio que usted propuso en ${table}`,
+      pt: `${who} aceitou a alteração que propôs em ${table}`,
+    }),
+  declined: (locale, who, table) =>
+    phrase(locale, {
+      en: `${who} declined the change you proposed in ${table}`,
+      fr: `${who} a refusé la modification que vous avez proposée dans ${table}`,
+      de: `${who} hat die Änderung abgelehnt, die Sie in ${table} vorgeschlagen haben`,
+      es: `${who} ha rechazado el cambio que usted propuso en ${table}`,
+      pt: `${who} recusou a alteração que propôs em ${table}`,
+    }),
+};
+
+/** The rows given to someone: one, or as many as one gesture gave them. */
+function rowsAssigned(
+  locale: MailLocale,
+  { actor, count }: NoticeData,
+  table: string,
+): string {
+  const rows = Number(count ?? 1);
+  const many = numberIn(locale, rows);
+  if (actor !== undefined) {
+    return rows === 1
+      ? phrase(locale, {
+          en: `${actor} assigned you a row in ${table}`,
+          fr: `${actor} vous a assigné une ligne dans ${table}`,
+          de: `${actor} hat Ihnen eine Zeile in ${table} zugewiesen`,
+          es: `${actor} le ha asignado una fila en ${table}`,
+          pt: `${actor} atribuiu-lhe uma linha em ${table}`,
+        })
+      : phrase(locale, {
+          en: `${actor} assigned you ${many} rows in ${table}`,
+          fr: `${actor} vous a assigné ${many} lignes dans ${table}`,
+          de: `${actor} hat Ihnen ${many} Zeilen in ${table} zugewiesen`,
+          es: `${actor} le ha asignado ${many} filas en ${table}`,
+          pt: `${actor} atribuiu-lhe ${many} linhas em ${table}`,
+        });
+  }
+  return rows === 1
+    ? phrase(locale, {
+        en: `A row was assigned to you in ${table}`,
+        fr: `Une ligne vous a été assignée dans ${table}`,
+        de: `Ihnen wurde eine Zeile in ${table} zugewiesen`,
+        es: `Se le ha asignado una fila en ${table}`,
+        pt: `Foi-lhe atribuída uma linha em ${table}`,
+      })
+    : phrase(locale, {
+        en: `${many} rows were assigned to you in ${table}`,
+        fr: `${many} lignes vous ont été assignées dans ${table}`,
+        de: `Ihnen wurden ${many} Zeilen in ${table} zugewiesen`,
+        es: `Se le han asignado ${many} filas en ${table}`,
+        pt: `Foram-lhe atribuídas ${many} linhas em ${table}`,
+      });
+}
+
 /**
  * What a notice says in a mail, from what it holds (`notifications.data`):
- * its `table` or its `base`; of an automation, its `name` and the `message`
- * it sends; of a proposal, its `state`: accepted or declined for its
- * proposer, anything else for one just made.
+ * its `table` or its `base`; who did it, their `actor`, when it is someone
+ * who still has an account; of a reply, the `thread` when its reader did not
+ * begin it; of rows assigned, their `count` past one; of an
+ * automation, its `name` and the `message` it sends; of a proposal, its
+ * `state`: accepted or declined for its proposer, anything else for one just
+ * made.
  */
 export type NoticeData = Readonly<Record<string, string | undefined>>;
+
+function isDoneBy(done: string): done is keyof typeof DONE_BY {
+  return Object.hasOwn(DONE_BY, done);
+}
 
 /** A notice's subject; of one that writes its own mail, the table's name. */
 export function notificationSubject(
@@ -302,13 +403,25 @@ export function notificationSubject(
   kind: NotificationKind,
   data: NoticeData,
 ): string {
-  const { state } = data;
+  const { actor, state } = data;
+  const { locale } = voice;
   const tableName = data.table ?? data.base ?? "—";
-  if (kind === "proposal" && (state === "accepted" || state === "declined")) {
-    return PROPOSAL_ANSWERED[voice.locale][state](tableName);
+  if (kind === "assigned") {
+    return rowsAssigned(locale, data, tableQuoted(locale, tableName));
   }
-  return hasSubject(kind)
-    ? NOTIFICATION_SUBJECTS[voice.locale][kind](tableName, {
+  const answered =
+    kind === "proposal" && (state === "accepted" || state === "declined")
+      ? state
+      : null;
+  // A reply in a thread the reader takes part in and did not begin.
+  const joined = kind === "reply" && data.thread === "joined";
+  const done = answered ?? (joined ? "joined" : kind);
+  if (actor !== undefined && isDoneBy(done)) {
+    return DONE_BY[done](locale, actor, tableQuoted(locale, tableName));
+  }
+  if (answered) return PROPOSAL_ANSWERED[locale][answered](tableName);
+  return hasOneLine(kind)
+    ? NOTIFICATION_SUBJECTS[locale][kind](tableName, {
         instance: voice.name,
         automation: data.name ?? "—",
       })
@@ -658,6 +771,47 @@ export function roleGivenMail(
     subject: `${voice.name}${subjectSeparator(voice.locale)}${said}`,
     text: [`${said}.`, ...(more ? [more] : []), notice.link].join("\n\n"),
   };
+}
+
+/** What someone is told of the role they were given (`tellOfTheirRole`). */
+export function yourRoleMail(
+  voice: MailVoice,
+  notice: {
+    actor: string;
+    base: string;
+    /** The one table of the base it is on, when it is on one alone. */
+    table: string | undefined;
+    role: string;
+    link: string;
+  },
+): { subject: string; text: string } {
+  const { actor, table } = notice;
+  const { locale } = voice;
+  const base = tableQuoted(locale, notice.base);
+  const where = table ? tableOfBase(locale, table, base) : base;
+  const role = roleName(locale, notice.role);
+  const said = phrase(locale, {
+    en: `${actor} gave you a role on ${where} (${role})`,
+    fr: `${actor} vous a donné un rôle sur ${where} (${role})`,
+    de: `${actor} hat Ihnen eine Rolle in ${where} gegeben (${role})`,
+    es: `${actor} le ha dado un rol en ${where} (${role})`,
+    pt: `${actor} atribuiu-lhe um papel em ${where} (${role})`,
+  });
+  return {
+    subject: `${voice.name}${subjectSeparator(locale)}${said}`,
+    text: `${said}.\n\n${notice.link}`,
+  };
+}
+
+function tableOfBase(locale: MailLocale, table: string, base: string): string {
+  const quoted = tableQuoted(locale, table);
+  return phrase(locale, {
+    en: `${quoted}, in ${base}`,
+    fr: `${quoted}, dans ${base}`,
+    de: `${quoted} (${base})`,
+    es: `${quoted}, en ${base}`,
+    pt: `${quoted}, em ${base}`,
+  });
 }
 
 /** After who did it: what they did, in the words of its kind. */

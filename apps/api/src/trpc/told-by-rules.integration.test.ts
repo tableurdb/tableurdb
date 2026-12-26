@@ -230,13 +230,15 @@ describe("someone whose rule keeps rows and fields from them", () => {
         tableId,
         updates: [{ rowId: north, values }],
       });
-      await handleAssignments(notifyDeps(), {
-        tableId,
-        event: "update",
-        rowId: north,
-        actorId: ids.owner,
-        columns: Object.keys(values),
-      });
+      await handleAssignments(notifyDeps(), [
+        {
+          tableId,
+          event: "update",
+          rowId: north,
+          actorId: ids.owner,
+          columns: Object.keys(values),
+        },
+      ]);
     };
     await assign({ suspect: [ids.nina] });
     expect(await bell()).toEqual([]);
@@ -250,6 +252,95 @@ describe("someone whose rule keeps rows and fields from them", () => {
         data: expect.objectContaining({ column: "In the care of" }) as unknown,
       },
     ]);
+  });
+
+  it("is told once of the rows one write put them on, and of those they read alone", async () => {
+    const name = `Many ${randomBytes(3).toString("hex")}`;
+    await owner().rows.insertMany({
+      tableId,
+      rows: [
+        { name, ward: "north" },
+        { name, ward: "north" },
+        { name, ward: "south" },
+      ],
+    });
+    const { rows } = await owner().rows.read({ tableId, limit: 50 });
+    const made = rows.filter((row) => row.name === name).map((row) => row.id);
+    const give = async (care: string[]) => {
+      await owner().rows.updateMany({
+        tableId,
+        updates: made.map((rowId) => ({ rowId, values: { care } })),
+      });
+      await handleAssignments(
+        notifyDeps(),
+        made.map((rowId) => ({
+          tableId,
+          event: "update",
+          rowId,
+          actorId: ids.owner,
+          columns: ["care"],
+        })),
+      );
+    };
+    const about = (count: string) => [
+      {
+        kind: "assigned",
+        rowId: null,
+        data: expect.objectContaining({
+          column: "In the care of",
+          count,
+        }) as unknown,
+      },
+    ];
+    await rule({});
+    await give([ids.nina]);
+    expect(await bell()).toEqual(about("3"));
+    await give([]);
+    await db.deleteFrom("notifications").execute();
+    await rule({ northOnly: true });
+    await give([ids.nina]);
+    expect(await bell()).toEqual(about("2"));
+    await owner().rows.deleteMany({ tableId, rowIds: made });
+  });
+
+  it("finds in the bell the names of the rows they read, and no other", async () => {
+    const tell = () =>
+      notify(notifyDeps(), [
+        {
+          userId: ids.nina,
+          kind: "mention",
+          actorId: ids.owner,
+          tableId,
+          rowId: north,
+        },
+        {
+          userId: ids.nina,
+          kind: "automation",
+          actorId: ids.owner,
+          tableId,
+          rowId: south,
+        },
+      ]);
+    const named = async () => {
+      const nina = page.call({ authorization: `Bearer ${ninaToken}` });
+      const { notifications } = await nina.notifications.list({});
+      return new Map(notifications.map((item) => [item.rowId, item.rowTitle]));
+    };
+    await rule({});
+    await tell();
+    expect(await named()).toEqual(
+      new Map([
+        [north, "Alba"],
+        [south, "Boris"],
+      ]),
+    );
+    await rule({ northOnly: true });
+    expect(await named()).toEqual(
+      new Map([
+        [north, "Alba"],
+        [south, null],
+      ]),
+    );
   });
 
   it("is told of no row their rule keeps from them, but of what someone chose to tell them", async () => {

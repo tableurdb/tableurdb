@@ -47,6 +47,7 @@ import {
   resolveLocale,
   securityMailBody,
   securityMailSubject,
+  yourRoleMail,
 } from "./mail-i18n.js";
 
 const TABLE = "Sales";
@@ -88,6 +89,70 @@ describe("notificationSubject", () => {
     expect(hasSubject("acting_as_bases")).toBe(true);
     expect(hasSubject("inactive_soon")).toBe(false);
     expect(hasSubject("constructor")).toBe(false);
+  });
+});
+
+describe("a notice of what someone did", () => {
+  const by = { ...ON_TABLE, actor: "Ada" };
+
+  it("names them, in the reader's language, as the bell does", () => {
+    expect(notificationSubject(EN, "mention", by)).toBe(
+      `Ada mentioned you in "${TABLE}"`,
+    );
+    expect(notificationSubject(FR, "reply", by)).toBe(
+      `Ada a répondu à votre commentaire dans «\u00a0${TABLE}\u00a0»`,
+    );
+    // Not the author of what is answered: someone who speaks in its thread.
+    expect(notificationSubject(EN, "reply", { ...by, thread: "joined" })).toBe(
+      `Ada replied in a thread you take part in, in "${TABLE}"`,
+    );
+    expect(notificationSubject(EN, "assigned", by)).toBe(
+      `Ada assigned you a row in "${TABLE}"`,
+    );
+    expect(notificationSubject(EN, "proposal", by)).toBe(
+      `Ada proposed a change to a row in "${TABLE}"`,
+    );
+    expect(
+      notificationSubject(EN, "proposal", { ...by, state: "declined" }),
+    ).toBe(`Ada declined the change you proposed in "${TABLE}"`);
+  });
+
+  it("says it without them when their account is gone, and names nobody for what no one did", () => {
+    expect(
+      notificationSubject(EN, "mention", { ...ON_TABLE, actor: undefined }),
+    ).toBe(`You were mentioned in "${TABLE}"`);
+    expect(notificationSubject(EN, "webhook_disabled", by)).not.toContain(
+      "Ada",
+    );
+  });
+
+  it("counts the rows one gesture gave", () => {
+    const many = { ...by, count: "1200" };
+    expect(notificationSubject(EN, "assigned", many)).toBe(
+      `Ada assigned you 1,200 rows in "${TABLE}"`,
+    );
+    expect(
+      notificationSubject(FR, "assigned", { ...ON_TABLE, count: "3" }),
+    ).toBe(`3 lignes vous ont été assignées dans «\u00a0${TABLE}\u00a0»`);
+  });
+});
+
+describe("the mail of a role given to its reader", () => {
+  it("says who gave which role, on the base or on one table of it", () => {
+    const notice = {
+      actor: "Ada",
+      base: "Ops",
+      table: undefined,
+      role: "editor",
+      link: "https://grid.example.org/b/1",
+    };
+    expect(yourRoleMail(EN, notice)).toEqual({
+      subject: 'TableurDB: Ada gave you a role on "Ops" (editor)',
+      text: 'Ada gave you a role on "Ops" (editor).\n\nhttps://grid.example.org/b/1',
+    });
+    expect(yourRoleMail(EN, { ...notice, table: "Stock" }).subject).toBe(
+      'TableurDB: Ada gave you a role on "Stock", in "Ops" (editor)',
+    );
   });
 });
 

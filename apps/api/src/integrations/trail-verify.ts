@@ -26,6 +26,8 @@ import {
 } from "./trail-shipping.js";
 
 type FindingKind =
+  /** No batch in the file at all: an empty one, or another's. */
+  | "no_batch"
   /** A batch whose digest is not what its fields give. */
   | "batch_altered"
   /** A number between two the file holds, and absent from it. */
@@ -41,7 +43,7 @@ type FindingKind =
   | "event_deleted"
   /** Another author than the one sent, and not the placeholder of an erasure. */
   | "author_changed"
-  /** In the database between two events sent, and never sent. */
+  /** In the database between two events the file holds, and not in it. */
   | "event_not_sent";
 
 export type Finding = { kind: FindingKind; batch?: number; id?: string };
@@ -628,6 +630,9 @@ export async function verifyTrail(
   await checkEvents(db, ring, purgedBefore, pending, report, ofEvents);
   chain.finish(ofChain);
   report.batches = chain.size;
+  // A file that holds nothing to check is no check: a job that verifies the
+  // wrong one every night would answer that all is well.
+  if (chain.size === 0) ofChain.add({ kind: "no_batch" });
   const ends = chain.ends();
   report.first = ends?.first ?? null;
   report.last = ends?.last ?? null;
@@ -729,6 +734,7 @@ async function earlyNotSent(
 }
 
 const SAID: Record<FindingKind, string> = {
+  no_batch: "no batch in the file: nothing was checked",
   batch_altered: "batch changed since it was sent",
   batch_missing: "batch missing from the file",
   chain_broken: "batch that does not follow the one before",
@@ -737,7 +743,7 @@ const SAID: Record<FindingKind, string> = {
   event_altered: "event changed since it was sent",
   event_deleted: "event deleted, and younger than a purge takes",
   author_changed: "event given another author",
-  event_not_sent: "event never sent",
+  event_not_sent: "event that no batch of the file holds",
 };
 
 /**
