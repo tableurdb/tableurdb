@@ -7,6 +7,7 @@ import {
 } from "./journey";
 import {
   accessibilityViolations,
+  refuseUntilPressed,
   signUpWithTable,
   watchPolicy,
 } from "./setup.ts";
@@ -1390,7 +1391,9 @@ test.describe("a dashboard", () => {
     // and is read again when asked.
     const isFigure = (url: URL) =>
       url.pathname.includes("dashboards.widgetData");
-    await page.route(isFigure, (route) => route.abort());
+    const pressAndRead = await refuseUntilPressed(page, isFigure, (route) =>
+      route.abort(),
+    );
     await page.reload();
     // Out of arranging, a widget is found by its heading.
     const billed = page.getByRole("article").filter({
@@ -1401,8 +1404,7 @@ test.describe("a dashboard", () => {
     await expect(billed.locator("svg.lucide-hash")).toBeVisible();
     await expect(billed.getByText("€1,334.70")).toHaveCount(0);
     expect(await accessibilityViolations(page)).toEqual([]);
-    await again.click();
-    await page.unroute(isFigure);
+    await pressAndRead(again);
     await expect(billed.getByText("€1,334.70")).toBeVisible();
     await expect(again).toHaveCount(0);
     await page.reload();

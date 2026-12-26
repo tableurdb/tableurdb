@@ -37,18 +37,56 @@ function proceduresOf(url: URL): string[] {
   ).split(",");
 }
 
+/** How long a read asked while a button is pressed waits for the press. */
+const PRESS_WAIT_MS = 2_000;
+
+/**
+ * Refuses the calls whose address `cut` takes, as `refuse` answers them,
+ * until a button is pressed: what is returned presses it and lets them
+ * through from then on, the read that press asks for included.
+ *
+ * The page also reads again by itself, when its link to the server comes
+ * back. Let through before the press, that read takes the button away; after
+ * it, the press may be refused. What is asked meanwhile waits for the press,
+ * and is refused if none comes: the button is then there again.
+ */
+export async function refuseUntilPressed(
+  page: Page,
+  cut: (url: URL) => boolean,
+  refuse: (route: Route) => Promise<void>,
+): Promise<(button: Locator) => Promise<void>> {
+  let refusing = true;
+  let press: Promise<void> | null = null;
+  await page.route(cut, async (route) => {
+    if (press) {
+      await Promise.race([
+        press,
+        new Promise((resolve) => setTimeout(resolve, PRESS_WAIT_MS)),
+      ]);
+    }
+    await (refusing ? refuse(route) : route.fallback());
+  });
+  return async (button) => {
+    let pressed = () => {};
+    press = new Promise((resolve) => {
+      pressed = resolve;
+    });
+    await button.click();
+    refusing = false;
+    pressed();
+  };
+}
+
 /**
  * Fails the reads whose procedure `cut` matches, as the server answers
  * when its database is away, and lets every other call through, those
- * sent in the same batch included. Returns what lets them through again:
- * call it once "Try again" is pressed. The page also reads again by itself,
- * when its link to the server comes back, and the button would be gone; a
- * read refused is tried a second time, a second later.
+ * sent in the same batch included. Returns what presses "Try again" and
+ * lets them through (`refuseUntilPressed`).
  */
-export async function failReads(
+export function failReads(
   page: Page,
   cut: RegExp,
-): Promise<() => Promise<void>> {
+): Promise<(button: Locator) => Promise<void>> {
   const failure = (path: string) => ({
     error: {
       message: "Internal server error",
@@ -56,12 +94,12 @@ export async function failReads(
       data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500, path },
     },
   });
-  const handle = async (route: Route) => {
+  const refuse = async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
     const calls = proceduresOf(url);
-    if (request.method() !== "GET" || !calls.some((call) => cut.test(call))) {
-      await route.continue();
+    if (request.method() !== "GET") {
+      await route.fallback();
       return;
     }
     if (url.searchParams.get("batch") !== "1") {
@@ -79,8 +117,13 @@ export async function failReads(
       }),
     });
   };
-  await page.route("**/trpc/**", handle);
-  return () => page.unroute("**/trpc/**", handle);
+  return refuseUntilPressed(
+    page,
+    (url) =>
+      url.pathname.includes("/trpc/") &&
+      proceduresOf(url).some((call) => cut.test(call)),
+    refuse,
+  );
 }
 
 /**
