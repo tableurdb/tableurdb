@@ -48,6 +48,7 @@ function toolError(error: unknown): {
           code: body.code,
           ...(body.detail === undefined ? {} : { detail: body.detail }),
           ...(body.record === undefined ? {} : { record: body.record }),
+          ...(body.field === undefined ? {} : { field: body.field }),
         }),
       },
     ],

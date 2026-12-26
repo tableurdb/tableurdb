@@ -54,6 +54,16 @@ export function useMayRead(): boolean {
   return mayRead(useSession().data);
 }
 
+/**
+ * Whether the policy asks this account for a second factor before it makes
+ * a base, or a workspace (ADR 0043): said before it is asked for a name.
+ */
+export function factorBeforeBases(
+  user: { mfaEnrolled: boolean; mfaForBases?: boolean } | null | undefined,
+): boolean {
+  return user?.mfaForBases === true && !user.mfaEnrolled;
+}
+
 /** The bases and tables shared with who asks, as every page lists them. */
 function catalogRead(api: Pick<typeof reads, "catalog">) {
   return { ...api.catalog.list.queryOptions(), staleTime: 30_000 };

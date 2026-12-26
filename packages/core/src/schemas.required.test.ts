@@ -75,6 +75,38 @@ describe("assertRequiredValues", () => {
     ).not.toThrow();
   });
 
+  it("leaves a new row that says nothing of a field to its default", () => {
+    const rated = [
+      {
+        name: "level",
+        label: "Level",
+        required: true,
+        config: { defaultValue: 0 },
+      },
+    ];
+    expect(() =>
+      assertRequiredValues(rated, [{ title: "Car" }], "insert"),
+    ).not.toThrow();
+    // Said to be empty, it is, whatever the default.
+    for (const mode of ["insert", "update"] as const) {
+      expect(
+        refusal(() => assertRequiredValues(rated, [{ level: null }], mode))
+          ?.detail,
+      ).toBe("Level");
+    }
+    const blank = [
+      {
+        name: "code",
+        label: "Code",
+        required: true,
+        config: { defaultValue: " " },
+      },
+    ];
+    expect(
+      refusal(() => assertRequiredValues(blank, [{}], "insert"))?.detail,
+    ).toBe("Code");
+  });
+
   it("asks nothing of a table without required fields", () => {
     expect(() =>
       assertRequiredValues(

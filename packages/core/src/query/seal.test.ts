@@ -194,6 +194,32 @@ describe("seal formats", () => {
     expect(sealed.amount).toEqual({ tableurdb_error: "5" });
   });
 
+  it("seals Oracle's JSON as the document, now that a row holds its text", () => {
+    const documents = {
+      ...table,
+      external: { dialect: "oracle" },
+      columns: [
+        column("doc", "long_text", {
+          physical: { name: "DOC", type: "json" },
+        } as Partial<EngineColumn>),
+      ],
+    } as unknown as EngineTable;
+    const sealed = { doc: { b: 1, a: [true, null] } };
+    const text = '{"b":1,"a":[true,null]}';
+    expect(sealRow(documents, { doc: text })).toEqual(sealed);
+    expect(sealDrift(sealed, sealRow(documents, { doc: text }))).toEqual([]);
+    expect(sealDrift(sealed, sealRow(documents, { doc: "{}" }))).toEqual([
+      "doc",
+    ]);
+    expect(sealRow(documents, { doc: null })).toEqual({ doc: null });
+    // Another engine's was sealed as its text, and stays so.
+    const elsewhere = {
+      ...documents,
+      external: { dialect: "postgres" },
+    } as unknown as EngineTable;
+    expect(sealRow(elsewhere, { doc: text })).toEqual({ doc: text });
+  });
+
   it("does not read errors into a first-format seal", () => {
     const sealed = sealRow(
       sealedTable,

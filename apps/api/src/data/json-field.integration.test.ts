@@ -155,6 +155,15 @@ describe("a JSON field", () => {
     expect((await named("Exact"))?.meta).toBe(
       '{"e": 1.50, "n": 1234567890123456789012345678901234567890}',
     );
+    // An exponent is written out, before the document is sent as after.
+    const powers = await write({
+      name: "Powers",
+      meta: '{"n":[1.50e3,1e-2,-0,0.0e1,1e-16383]}',
+    });
+    expect(powers.statusCode, powers.body).toBe(200);
+    expect((await named("Powers"))?.meta).toBe(
+      `{"n": [1500, 0.01, 0, 0, 0.${"0".repeat(16_382)}1]}`,
+    );
     const stored = await db
       .selectFrom("information_schema.columns" as never)
       .select("data_type" as never)
@@ -231,6 +240,7 @@ describe("a JSON field", () => {
       "List",
       "Lyon",
       "Paris",
+      "Powers",
       "Typed",
     ]);
     // Sorted as text, it is still read.
@@ -294,6 +304,10 @@ describe("a JSON field", () => {
       // Deeper than a write takes: it does not fit the field.
       `${"[".repeat(150)}${"]".repeat(150)}`,
       "",
+      "[1e3]",
+      // A number the database does not hold, then one too long written out.
+      "[1e131072]",
+      "[1e20000]",
     ];
     for (const [index, typed] of texts.entries()) {
       const made = await write({
@@ -321,6 +335,9 @@ describe("a JSON field", () => {
       null,
       null,
       null,
+      null,
+      null,
+      "[1000]",
       null,
       null,
     ]);

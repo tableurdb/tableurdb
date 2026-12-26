@@ -21,7 +21,11 @@ import {
   Tooltip,
 } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Paperclip, Plus, X } from "lucide-react";
 import {
   useEffect,
@@ -74,7 +78,7 @@ import {
 import { RatingControl } from "./rating-control";
 import { editableText, editingOf, type Typing } from "./field-editing";
 import { AttachmentPreview } from "./attachment-preview";
-import { linkedRowDraft } from "./link-actions";
+import { linkChoices, linkedRowDraft } from "./link-actions";
 import {
   NOTE_GAP,
   notePlacement,
@@ -986,7 +990,7 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
   const [creating, setCreating] = useState(false);
   const [debounced, setDebounced] = useState("");
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced(query), 200);
+    const timer = setTimeout(() => setDebounced(query.trim()), 200);
     return () => clearTimeout(timer);
   }, [query]);
   const current = row[column.name as keyof RowItem];
@@ -1002,14 +1006,19 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
   const single =
     column.fieldType === "relation_one_to_many" &&
     column.relation?.direction !== "inverse";
-  const candidates = useQuery(
-    api.rows.linkCandidates.queryOptions({
+  const candidates = useQuery({
+    ...api.rows.linkCandidates.queryOptions({
       tableId: table.id,
       column: column.name,
       search: debounced || undefined,
       limit: 30,
     }),
-  );
+    placeholderData: keepPreviousData,
+  });
+  const answered =
+    candidates.isSuccess &&
+    !candidates.isPlaceholderData &&
+    debounced === query.trim();
   async function toggle(item: { id: string; label: string }) {
     const has = picked.some((link) => link.id === item.id);
     if (single) onDone("down");
@@ -1028,11 +1037,13 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
   }
   // What was typed and matched no row becomes a row of the other table.
   const draft = linkedRowDraft(column, tables, query, readingIn(locale));
-  const typed = query.trim().toLowerCase();
   const found = candidates.data?.rows ?? [];
-  const typedExists = found.some(
-    (item) => item.label.trim().toLowerCase() === typed,
-  );
+  const { rows, isNew } = linkChoices({
+    picked,
+    found,
+    typed: query,
+    answered,
+  });
   async function createLinked() {
     if (!draft || creating) return;
     setCreating(true);
@@ -1049,22 +1060,15 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
       setCreating(false);
     }
   }
-  // Linked rows first, those that match what is typed, then the others.
-  const linked = picked.filter(
-    (link) => typed === "" || link.label.toLowerCase().includes(typed),
-  );
-  const others = found.filter(
-    (item) => !picked.some((link) => link.id === item.id),
-  );
   const labels = new Map(
     [...picked, ...found].map((item) => [item.id, item.label]),
   );
-  const options: PickerOption[] = [...linked, ...others].map((item) => ({
+  const options: PickerOption[] = rows.map((item) => ({
     id: item.id,
     textValue: item.label || "—",
     children: <span className="truncate">{item.label || "—"}</span>,
   }));
-  if (draft && !typedExists) {
+  if (draft && isNew) {
     options.push({
       id: CREATE,
       textValue: t`Create “${{ text: query.trim() }}”`,
@@ -1097,14 +1101,14 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
           void toggle({ id, label: labels.get(id) ?? "" });
         }}
         empty={
-          candidates.isLoading ? (
+          candidates.isError ? (
+            errorText(candidates.error)
+          ) : answered ? (
+            t`No matching row`
+          ) : (
             <Loading>
               <SkeletonText lines={2} />
             </Loading>
-          ) : candidates.isError ? (
-            errorText(candidates.error)
-          ) : (
-            t`No matching row`
           )
         }
       />
