@@ -192,6 +192,23 @@ describe("a value compared as its field keeps it", () => {
     expect(sameAsSeen("json", "[1e1000000000]", "[1e1000000001]")).toBe(false);
   });
 
+  it("compares links by the rows they lead to, in any order", () => {
+    const read = [
+      { id: "b2", label: "Two" },
+      { id: "a1", label: "One" },
+    ];
+    for (const type of ["relation_one_to_many", "relation_many_to_many"]) {
+      expect(sameAsSeen(type, read, ["a1", "B2"])).toBe(true);
+      expect(sameAsSeen(type, read, [...read].reverse())).toBe(true);
+      expect(sameAsSeen(type, read, ["a1"])).toBe(false);
+      expect(sameAsSeen(type, read, ["a1", "c3"])).toBe(false);
+      expect(sameAsSeen(type, [], null)).toBe(true);
+      expect(sameAsSeen(type, read, [])).toBe(false);
+    }
+    // A key held alone, as a row's own column gives it.
+    expect(sameAsSeen("relation_one_to_many", "a1", ["a1"])).toBe(true);
+  });
+
   it("compares a client's value without taking empty for false", () => {
     expect(sameFieldValue("boolean", false, null)).toBe(false);
     expect(sameFieldValue("text", "", null)).toBe(false);

@@ -178,22 +178,44 @@ describe("a job retried by its author", () => {
     expect(done?.status).toBe("done");
   });
 
-  it("queues a new entry when the first run's worker died with its own", async () => {
-    const job = await startExport();
-    // The worker stopped without a word: the lease lapses, and the
-    // queue's entry for that run stays where it was.
-    await claimJob(db, job.id);
+  /** The worker stops without a word: the lease lapses. */
+  async function dies(id: string) {
+    await claimJob(db, id);
     await db
       .updateTable("jobs")
       .set({ leaseUntil: new Date(Date.now() - 1_000) })
+      .where("id", "=", id)
+      .execute();
+  }
+
+  it("goes on with a new entry when the first run's worker died with its own", async () => {
+    const job = await startExport();
+    await dies(job.id);
+    // The queue's entry for that run stays where it was.
+    expect(await recoverJobs(deps)).toBe(1);
+    expect(await queued(job.id)).toBe(2);
+    const row = await db
+      .selectFrom("jobs")
+      .selectAll()
+      .where("id", "=", job.id)
+      .executeTakeFirstOrThrow();
+    expect(row).toMatchObject({ status: "queued", attempts: 1, error: null });
+    // It is on its way already: its author has nothing to ask.
+    await expect(retryJob(deps, author, job.id)).rejects.toMatchObject({
+      code: "job_not_retryable",
+    });
+  });
+
+  it("does not go on once its author asked to stop it", async () => {
+    const job = await startExport();
+    await dies(job.id);
+    await db
+      .updateTable("jobs")
+      .set({ cancelRequested: true })
       .where("id", "=", job.id)
       .execute();
     expect(await recoverJobs(deps)).toBe(1);
     expect(await queued(job.id)).toBe(1);
-
-    const again = await retryJob(deps, author, job.id);
-    expect(again.status).toBe("queued");
-    expect(await queued(job.id)).toBe(2);
   });
 
   it("keeps what a job did before it failed", async () => {

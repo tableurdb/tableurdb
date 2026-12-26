@@ -329,6 +329,39 @@ describe("a table read page after page", () => {
     }
   });
 
+  it("refuses a page's text in another order, and in another table", async () => {
+    const { tableId } = await numbered("In one order", 9);
+    const other = await numbered("Another", 9);
+    const next = async (sort?: string) => {
+      const page = await listRecords(deps, actor, tableId, {
+        limit: "4",
+        ...(sort === undefined ? {} : { sort }),
+      });
+      if (page.next === null) throw new Error("no next page");
+      return page.next;
+    };
+    const plain = await next();
+    const sorted = await next("n");
+    const read = (table: string, query: Record<string, string>) =>
+      listRecords(deps, actor, table, query).then(
+        (page) => numbers([page]),
+        (error: unknown) => (error as { detail?: string }).detail,
+      );
+    expect(await read(tableId, { after: plain })).toEqual([5, 6, 7, 8, 9]);
+    expect(await read(tableId, { after: sorted, sort: "n" })).toEqual([
+      5, 6, 7, 8, 9,
+    ]);
+    for (const [table, query] of [
+      [tableId, { after: sorted }],
+      [tableId, { after: sorted, sort: "-n" }],
+      [tableId, { after: plain, sort: "n" }],
+      [other.tableId, { after: plain }],
+      [other.tableId, { after: sorted, sort: "n" }],
+    ] as const) {
+      expect(await read(table, query), JSON.stringify(query)).toBe("after");
+    }
+  });
+
   it("refuses a count changed in a page's own text", async () => {
     const { tableId } = await numbered("Sealed", 6);
     const first = await listRecords(deps, actor, tableId, { limit: "2" });
@@ -338,6 +371,7 @@ describe("a table read page after page", () => {
     const mac = next.slice(next.lastIndexOf(".") + 1);
     const forged = `${writeNextPage({
       given: 999_999_999_999,
+      order: place.order,
       ...(place.after === undefined ? {} : { after: place.after }),
     })}.${mac}`;
     await expect(

@@ -286,7 +286,8 @@ record, whose number and file never change.
 | [0223](0223-a-call-carries-a-secret.md)                      | A call of an automation may carry a secret of its own       | Accepted (amends 0101)                           |
 | [0113](0113-a-socket-hears-what-its-account-may-read-now.md) | WebSocket permissions re-checked while connected            | Accepted                                         |
 | [0115](0115-a-burst-of-runs-waits-its-turn.md)               | Queueing of automation bursts                               | Accepted (amends 0008); amended by 0132          |
-| [0168](0168-a-jobs-run-holds-what-it-makes.md)               | Fencing of background job runs                              | Accepted (amends 0149)                           |
+| [0168](0168-a-jobs-run-holds-what-it-makes.md)               | Fencing of background job runs                              | Accepted (amends 0149); amended by 0242          |
+| [0242](0242-an-interrupted-job-goes-on.md)                   | An interrupted job goes on by itself                        | Accepted (amends 0168)                           |
 | [0170](0170-a-stopped-process-lets-go-of-its-jobs.md)        | Job recovery after a process crash                          | Accepted (amends 0008)                           |
 | [0193](0193-a-first-subscription-asks-what-it-missed.md)     | Missed changes detected on first subscription               | Accepted (amends 0049)                           |
 | [0220](0220-a-mail-nobody-waits-for-is-queued.md)            | Mail nobody waits for sent by the queue, and tried again    | Accepted (amends 0123, 0125)                     |

@@ -7,6 +7,7 @@ import {
   mailedMessage,
   openAccountSettings,
   openBaseSettings,
+  refuseUntilPressed,
   savedHere,
   signUp,
   signUpWithTable,
@@ -682,7 +683,7 @@ test("an owner shares a whole base read-only, and anyone with the link reads it"
   // The server failing is not the link being gone: the page says that it
   // could not be loaded, and reads again once asked.
   const isOpen = (url: URL) => url.pathname.includes("share.openBase");
-  await reader.route(isOpen, (route) =>
+  const pressAndRead = await refuseUntilPressed(reader, isOpen, (route) =>
     route.fulfill({ status: 500, body: "" }),
   );
   await reader.reload();
@@ -690,8 +691,7 @@ test("an owner shares a whole base read-only, and anyone with the link reads it"
   await expect(
     reader.getByText("This link does not exist, has expired, or was revoked."),
   ).toHaveCount(0);
-  await reader.unroute(isOpen);
-  await reader.getByRole("button", { name: "Try again" }).click();
+  await pressAndRead(reader.getByRole("button", { name: "Try again" }));
   await expect(reader.getByRole("heading", { name: "Lab" })).toBeVisible();
 
   // The link is listed with the moment it was made, written as every

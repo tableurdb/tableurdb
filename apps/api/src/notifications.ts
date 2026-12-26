@@ -472,7 +472,7 @@ export async function handleAssignments(
 
 /**
  * Notifications for a new or edited comment: people newly mentioned, and
- * the author of the comment it answers.
+ * everyone who speaks in the thread it answers, told whether they began it.
  */
 export function commentNotifications(input: {
   tableId: string;
@@ -481,28 +481,26 @@ export function commentNotifications(input: {
   authorId: string;
   mentioned: readonly string[];
   alreadyMentioned?: readonly string[];
-  parentAuthorId?: string | null;
+  thread?: ReadonlyArray<{ userId: string; began: boolean }>;
 }): NotificationInput[] {
-  const fresh = input.mentioned.filter(
-    (id) => !input.alreadyMentioned?.includes(id),
-  );
-  const items: NotificationInput[] = fresh.map((userId) => ({
-    userId,
-    kind: "mention",
+  const about = {
     actorId: input.authorId,
     tableId: input.tableId,
     rowId: input.rowId,
     commentId: input.commentId,
-  }));
-  if (input.parentAuthorId && !fresh.includes(input.parentAuthorId)) {
-    items.push({
-      userId: input.parentAuthorId,
-      kind: "reply",
-      actorId: input.authorId,
-      tableId: input.tableId,
-      rowId: input.rowId,
-      commentId: input.commentId,
-    });
-  }
-  return items;
+  };
+  const fresh = input.mentioned.filter(
+    (id) => !input.alreadyMentioned?.includes(id),
+  );
+  return [
+    ...fresh.map((userId) => ({ ...about, userId, kind: "mention" as const })),
+    ...(input.thread ?? [])
+      .filter((person) => !fresh.includes(person.userId))
+      .map(({ userId, began }) => ({
+        ...about,
+        userId,
+        kind: "reply" as const,
+        ...(began ? {} : { data: { thread: "joined" } }),
+      })),
+  ];
 }

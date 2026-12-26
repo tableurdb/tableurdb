@@ -1434,6 +1434,77 @@ describe("PostgreSQL sources", () => {
     ).rejects.toMatchObject({ code: "control_plane_sort" });
   });
 
+  it("reads a client's table whole from its copy, in an order, under a filter on a field kept beside it", async () => {
+    const engine = await exposed(
+      "pallets",
+      "create table pallets (id int primary key, weight int not null)",
+      "insert into pallets select g, g % 10 from generate_series(1, 2200) g",
+    );
+    const tableId = engine.table.id;
+    const { name: mark } = await addColumn(db, admin, tableId, {
+      label: "Mark",
+      fieldType: "text",
+    });
+    const table = await db
+      .selectFrom("dataTables")
+      .selectAll()
+      .where("id", "=", tableId)
+      .executeTakeFirstOrThrow();
+    const scope = await loadRowScope(
+      db,
+      {
+        userId: admin,
+        bindings: [{ role: "owner", scope: "base", scopeId: table.baseId }],
+      },
+      table,
+    );
+    const services = { db, bus: recordingBus().bus, log: () => undefined };
+    await updateRows(
+      services,
+      scope,
+      ["7", "12", "2199"].map((rowId) => ({
+        rowId,
+        values: { [mark]: "urgent" },
+      })),
+      { source: "web" },
+    );
+    await setTableSync(db, admin, { tableId, intervalMinutes: 15 });
+    await runSync(services, tableId);
+    const copy = (await loadEngine(db, tableId, () => true)).engine;
+    expect(copy.table.external?.synced).toBe(true);
+    const read = async (value?: string) => {
+      const rows: Record<string, unknown>[] = [];
+      await readAll(
+        db,
+        copy,
+        ["weight", mark],
+        (page) => void rows.push(...page),
+        {
+          sort: [{ column: "weight", direction: "desc" }],
+          ...(value === undefined
+            ? {}
+            : {
+                filter: {
+                  conjunction: "and" as const,
+                  conditions: [{ column: mark, op: "is" as const, value }],
+                },
+              }),
+        },
+      );
+      return rows;
+    };
+    const whole = await read();
+    expect(whole).toHaveLength(2200);
+    const weights = whole.map((row) => Number(row.weight));
+    expect(weights).toEqual([...weights].sort((one, two) => two - one));
+    expect((await read("urgent")).map((row) => [row.id, row[mark]])).toEqual([
+      ["2199", "urgent"],
+      ["7", "urgent"],
+      ["12", "urgent"],
+    ]);
+    expect(await read("nothing like it")).toEqual([]);
+  });
+
   it("names a row of a view without a key by its content keyed by its source's secret", async () => {
     const engine = await exposed(
       "readings",

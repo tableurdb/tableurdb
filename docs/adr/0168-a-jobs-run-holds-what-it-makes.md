@@ -1,6 +1,6 @@
 # 0168 — A job's run holds what it makes
 
-- Status: Accepted
+- Status: Accepted; amended by 0242
 - Date: 2026-12-01
 - Amends: 0149 (how an import notes where it stands)
 - Relates to: 0008 (the queue), 0065, 0076, 0077, 0078 (what copies,

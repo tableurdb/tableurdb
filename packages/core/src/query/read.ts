@@ -1657,6 +1657,43 @@ export function buildCountRows(
 }
 
 /**
+ * The ids of every row a read keeps, in its order: what a table read whole in
+ * the order of its groups and sorts goes by, a page of ids at a time, from a
+ * cursor (`rowCursor`). Its rows are sorted once; pages counted by an offset
+ * sort them again for each.
+ */
+export function buildRowOrder(
+  catalog: EngineCatalog,
+  spec: Omit<ReadSpec, "limit" | "offset" | "after" | "place">,
+): ParameterizedSql {
+  const prepared = prepare(catalog, { ...spec, limit: 1 });
+  return finish(
+    prepared,
+    `select q."id" from ${prepared.derived}${prepared.where}${orderClause(prepared, spec)}`,
+  );
+}
+
+/** The statements of a cursor over TableurDB's rows, in one transaction. */
+export function rowCursor(name: string): {
+  open: (rows: ParameterizedSql) => ParameterizedSql;
+  next: ParameterizedSql;
+  close: ParameterizedSql;
+} {
+  const cursor = quoteIdent(name);
+  return {
+    open: (rows) => ({
+      text: `declare ${cursor} no scroll cursor for ${rows.text}`,
+      values: rows.values,
+    }),
+    next: {
+      text: `fetch forward ${String(MAX_READ_LIMIT)} from ${cursor}`,
+      values: [],
+    },
+    close: { text: `close ${cursor}`, values: [] },
+  };
+}
+
+/**
  * Row counts for every level of the grouping, as one grouping-sets query.
  * Each output row carries `k0…kN` (JSON keys), `depth`, and `count`. With
  * `starts`, also where the group's rows begin in the read's order

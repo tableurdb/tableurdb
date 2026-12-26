@@ -12,6 +12,7 @@ import {
   effectiveTableRole,
   JOB_HEARTBEAT_MS,
   JOB_LEASE_MS,
+  JOB_RUNS,
   jobInputSchemas,
   type JobKind,
   type AdminListSort,
@@ -258,9 +259,10 @@ export async function enqueueSystemJob(
 
 /**
  * Runs a product job in graphile-worker, at most once: its runner writes
- * rows and files, and a person decides whether to start it again. Each
- * retry takes a key of its own: the queue keeps the entry of a run whose
- * worker died, and would take a second one under that key for the first.
+ * rows and files, and what may begin again is said by its kind
+ * (`STARTED_AGAIN`), not by the queue. Each run takes a key of its own: the
+ * queue keeps the entry of a run whose worker died, and would take a second
+ * one under that key for the first.
  */
 function queueProductJob(executor: SqlExecutor, jobId: string, run = 0) {
   return addJob(
@@ -459,6 +461,69 @@ export function jobError(error: unknown): PublicError {
 
 const INTERRUPTED = publicError(new AppError("interrupted"));
 
+/** What a job loses of its last run when it goes back on the queue. */
+const QUEUED_AGAIN = {
+  status: "queued",
+  error: null,
+  errorCode: null,
+  errorDetail: null,
+  result: null,
+  startedAt: null,
+  finishedAt: null,
+  leaseUntil: null,
+  cancelRequested: false,
+  progressDone: 0,
+  progressTotal: null,
+} as const;
+
+/**
+ * Whether a job its process left goes on by itself (ADR 0242): one its
+ * author could start again with the same end, a few times. A conversion
+ * waits for them: they agreed to what it would lose of the values there
+ * were then.
+ */
+export function goesOnByItself(
+  job: Pick<JobRow, "kind" | "attempts" | "cancelRequested" | "checkpoint">,
+): boolean {
+  return (
+    job.kind !== "convert_column" &&
+    !job.cancelRequested &&
+    job.attempts < JOB_RUNS &&
+    beginsAgain(job)
+  );
+}
+
+/**
+ * Puts a job whose run was interrupted back on the queue, where it may go
+ * on by itself; undefined where it may not, or where another run has it.
+ * What the run had begun to make goes as the next one starts.
+ */
+async function goOn(
+  db: Database,
+  run: Run,
+  from: "stopping" | "lapsed",
+): Promise<JobRow | undefined> {
+  return db.transaction().execute(async (tx) => {
+    let held = tx
+      .selectFrom("jobs")
+      .selectAll()
+      .where("id", "=", run.id)
+      .where("status", "=", "running")
+      .where("attempts", "=", run.attempts);
+    if (from === "lapsed") held = held.where("leaseUntil", "<", new Date());
+    const job = await held.forUpdate().executeTakeFirst();
+    if (!job || !goesOnByItself(job)) return undefined;
+    const queued = await tx
+      .updateTable("jobs")
+      .set(QUEUED_AGAIN)
+      .where("id", "=", job.id)
+      .returningAll()
+      .executeTakeFirst();
+    if (queued) await queueProductJob(tx, job.id, job.attempts);
+    return queued;
+  });
+}
+
 /**
  * Runs one claimed job to its end. The lease is renewed on a timer and
  * with every progress write, which also reads the cancel flag. A run that
@@ -535,7 +600,8 @@ export async function runJob(
     const cause = stopped ? stopped.failure : error;
     await tryDiscardMade(deps, job);
     if (cause instanceof JobCancelled) {
-      finished = await finishJob(deps.db, job, {
+      if (!isCancelled()) finished = await goOn(deps.db, job, "stopping");
+      finished ??= await finishJob(deps.db, job, {
         status: isCancelled() ? "cancelled" : "failed",
         error: isCancelled() ? null : INTERRUPTED,
         result: stopped?.result ?? null,
@@ -573,12 +639,26 @@ export async function runJob(
 const LEFTOVERS_AT_ONCE = 20;
 
 /**
- * Fails running jobs whose worker stopped renewing their lease, and takes
- * away what they were making, with what earlier ones left: something may
- * have kept it then. A token one carried (Airtable) goes with it, as when
- * it ends by itself.
+ * Takes up the running jobs whose worker stopped renewing their lease: those
+ * that go on by themselves are put back on the queue, the others fail, and
+ * what they were making goes away, with what earlier ones left: something
+ * may have kept it then. A token one carried (Airtable) goes with it, as
+ * when it ends by itself.
  */
 export async function recoverJobs(deps: RunDeps): Promise<number> {
+  const stopped = await deps.db
+    .selectFrom("jobs")
+    .select(["id", "attempts"])
+    .where("status", "=", "running")
+    .where("leaseUntil", "<", new Date())
+    .execute();
+  let goingOn = 0;
+  for (const run of stopped) {
+    const queued = await goOn(deps.db, run, "lapsed");
+    if (!queued) continue;
+    goingOn += 1;
+    await publishJob(deps.bus, queued, deps.log);
+  }
   const lapsed = await deps.db
     .updateTable("jobs")
     .set({
@@ -617,7 +697,7 @@ export async function recoverJobs(deps: RunDeps): Promise<number> {
       errorCode: job.errorCode,
     });
   }
-  return lapsed.length;
+  return goingOn + lapsed.length;
 }
 
 /** Deletes expired export files, then jobs finished over a week ago. */
@@ -901,7 +981,12 @@ export function jobMakesBase(job: Pick<JobRow, "kind">): boolean {
 export function jobCanRetry(
   job: Pick<JobRow, "kind" | "status"> & Partial<Pick<JobRow, "checkpoint">>,
 ): boolean {
-  if (job.status !== "failed") return false;
+  return job.status === "failed" && beginsAgain(job);
+}
+
+function beginsAgain(
+  job: Pick<JobRow, "kind"> & Partial<Pick<JobRow, "checkpoint">>,
+): boolean {
   const again = STARTED_AGAIN[job.kind];
   return again === "where_it_says"
     ? job.checkpoint?.resumable === true
@@ -927,19 +1012,7 @@ export async function retryJob(
     await holdJobCapacity(tx, userId, allowed);
     const row = await tx
       .updateTable("jobs")
-      .set({
-        status: "queued",
-        error: null,
-        errorCode: null,
-        errorDetail: null,
-        result: null,
-        startedAt: null,
-        finishedAt: null,
-        leaseUntil: null,
-        cancelRequested: false,
-        progressDone: 0,
-        progressTotal: null,
-      })
+      .set(QUEUED_AGAIN)
       .where("id", "=", job.id)
       .where("status", "=", "failed")
       .returningAll()

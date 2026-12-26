@@ -8,6 +8,7 @@ import {
   namedRefusal,
   aboutField,
   eachRecord,
+  ofRecord,
   publicError,
   SIGN_ON_REFUSALS,
   signOnRefusal,
@@ -178,6 +179,18 @@ describe("public errors, at their edges", () => {
       }),
     ).toThrow(inner);
     expect(publicError(inner).record).toBe(4);
+  });
+
+  it("says which record a check that waits refuses", async () => {
+    const refused = (place: number, record?: number) =>
+      ofRecord(place, () => {
+        const error = new AppError("unknown_row");
+        error.record = record;
+        return Promise.reject(error);
+      }).catch((error: unknown) => publicError(error).record);
+    expect(await refused(3)).toBe(3);
+    expect(await refused(3, 0)).toBe(0);
+    expect(await ofRecord(3, () => Promise.resolve("ok"))).toBe("ok");
   });
 
   it("says which field's rule refuses a value, the innermost first", () => {
