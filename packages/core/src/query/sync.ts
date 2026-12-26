@@ -163,8 +163,9 @@ export function buildCopyInsert(
 }
 
 /**
- * Upserts changed rows into the current copy (incremental refresh). Every
- * non-key column is replaced; `tableurdb_id` is the conflict target.
+ * Upserts changed rows into the current copy (incremental refresh), and
+ * answers with the ids it did not hold before. Every non-key column is
+ * replaced; `tableurdb_id` is the conflict target.
  */
 export function buildCopyUpsert(
   tableId: string,
@@ -184,8 +185,10 @@ export function buildCopyUpsert(
         `${quoteExternalIdent(column.name)} = excluded.${quoteExternalIdent(column.name)}`,
     )
     .join(", ");
+  // Both parts read the copy as it was before the statement.
+  const copy = qualified(copyTable(tableId));
   return {
-    text: `insert into ${qualified(copyTable(tableId))} (${names}) select ${names} from jsonb_to_recordset($1::jsonb) as r(${record}) on conflict ("tableurdb_id") do update set ${updates}`,
+    text: `with given as (select ${names} from jsonb_to_recordset($1::jsonb) as r(${record})), written as (insert into ${copy} (${names}) select ${names} from given on conflict ("tableurdb_id") do update set ${updates}) select g."tableurdb_id" as "id" from given g where not exists (select 1 from ${copy} c where c."tableurdb_id" = g."tableurdb_id")`,
     values: [JSON.stringify(rows)],
   };
 }

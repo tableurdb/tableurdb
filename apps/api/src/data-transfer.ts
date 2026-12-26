@@ -38,6 +38,7 @@ import {
 import { granted, holds } from "./access/declaration.js";
 import type { Database } from "@tableurdb/db";
 import ExcelJS from "exceljs";
+import type { MultipartFile } from "@fastify/multipart";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Bus } from "./realtime/bus.js";
 import { z } from "zod";
@@ -47,7 +48,11 @@ import {
   denyBusy,
   enrichAttachments,
 } from "./attachments.js";
-import { cutIdleUpload, type UploadSlots } from "./upload-slots.js";
+import {
+  cutIdleUpload,
+  uploadRefusal,
+  type UploadSlots,
+} from "./upload-slots.js";
 import { requestActor } from "./auth/access.js";
 import { SESSION_COOKIE } from "./auth/session.js";
 import { MAX_COPY_ROWS, readAll } from "./data/data-ops.js";
@@ -151,17 +156,26 @@ function keptFromNewBases(actor: Actor): boolean {
   return Boolean(actor.scope?.readOnly || actor.scope?.baseIds);
 }
 
-/**
- * The status a body that could not be read as an upload is refused with:
- * 415 when it is no upload at all (not `multipart/form-data`), 413 when
- * it stopped at a size limit or was cut on the way.
- */
-export function uploadRefusal(error: unknown): 413 | 415 {
-  const code =
-    typeof error === "object" && error !== null && "code" in error
-      ? String(error.code)
-      : "";
-  return code === "FST_INVALID_MULTIPART_CONTENT_TYPE" ? 415 : 413;
+/** An upload that could not be read: noted in the log, and refused. */
+function refuseUpload(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  error: unknown,
+  what: "import" | "workbook" | "snapshot",
+) {
+  const status = uploadRefusal(error);
+  if (status === 500) logFault(request, error, `${what} upload failed`);
+  else request.log.warn({ err: error }, `${what} upload refused`);
+  if (what !== "snapshot") return deny(reply, status);
+  return deny(
+    reply,
+    status,
+    status === 413
+      ? "too_large_snapshot"
+      : status === 400
+        ? "invalid_snapshot"
+        : undefined,
+  );
 }
 
 function deny(reply: FastifyReply, status: number, code?: ErrorCode) {
@@ -867,8 +881,7 @@ export function registerDataTransferRoutes(
           size = (await stat(path)).size;
           if (file.file.truncated) return await deny(reply, 413);
         } catch (error) {
-          request.log.warn({ err: error }, "import upload refused");
-          return await deny(reply, uploadRefusal(error));
+          return await refuseUpload(request, reply, error, "import");
         } finally {
           received();
           release();
@@ -1015,8 +1028,7 @@ export function registerDataTransferRoutes(
           size = (await stat(path)).size;
           if (file.file.truncated) return await deny(reply, 413);
         } catch (error) {
-          request.log.warn({ err: error }, "workbook upload refused");
-          return await deny(reply, uploadRefusal(error));
+          return await refuseUpload(request, reply, error, "workbook");
         } finally {
           received();
           release();
@@ -1250,30 +1262,23 @@ export function registerDataTransferRoutes(
       const received = cutIdleUpload(request.raw, reply.raw);
       const folder = await localFolder("snapshot");
       try {
-        const upload = await request
-          .file({
+        const path = join(folder.path, "upload");
+        let upload: MultipartFile | undefined;
+        try {
+          upload = await request.file({
             limits: {
               fileSize: MAX_SNAPSHOT_ARCHIVE_BYTES,
               files: 1,
               fields: 2,
             },
-          })
-          .catch((error: unknown) => {
-            request.log.warn({ err: error }, "snapshot upload refused");
-            return uploadRefusal(error);
           });
-        if (upload === 413) return await deny(reply, 413, "too_large_snapshot");
-        if (upload === 415) return await deny(reply, 415);
-        if (!upload) return await deny(reply, 400, "invalid_snapshot");
-        const path = join(folder.path, "upload");
-        try {
+          if (!upload) return await deny(reply, 400, "invalid_snapshot");
           await pipeline(
             upload.file,
             createWriteStream(path, { flags: "wx", mode: 0o600 }),
           );
         } catch (error) {
-          request.log.warn({ err: error }, "snapshot upload failed");
-          return await deny(reply, 413, "too_large_snapshot");
+          return await refuseUpload(request, reply, error, "snapshot");
         }
         received();
         const { size } = await stat(path);
