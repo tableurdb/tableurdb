@@ -8,15 +8,11 @@ first.
 
 ## Unreleased
 
-### Changed
-
-- **An empty file is refused for what it is** (`attachment_empty`, 400), in a
-  cell, a form and the REST API. It was said to be too large (413).
-
 ### Fixed
 
-- **A file's name loses the marks that turn round how it is read**, as every
-  other name does: a file reads as what it is, on the screen and once saved.
+- **A wrong password given to delete one's account puts the keyboard back in
+  its field** on a busy machine too. It could stay on the button beside it, as
+  an action chosen from the command palette could lose the menu it opened.
 
 ## 0.37.0 - 2026-12-26
 
