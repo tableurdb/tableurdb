@@ -306,6 +306,50 @@ function totalOf(diff: Diff | null): number {
     : 0;
 }
 
+/** Tells the open grids what a refresh changed: each row, or all at once. */
+async function announceDiff(
+  deps: SyncDeps,
+  tableId: string,
+  diff: Diff,
+): Promise<void> {
+  if (totalOf(diff) > EVENT_LIMIT) {
+    await publishRows(deps.bus, tableId, "refresh", [], (error) =>
+      deps.log(error, "realtime publish failed"),
+    );
+    return;
+  }
+  for (const op of ["insert", "update", "delete"] as const) {
+    const rowIds = diff.changes
+      .filter((change) => change.op === op)
+      .map((change) => change.id);
+    if (rowIds.length > 0) {
+      await announceRows(
+        { db: deps.db, bus: deps.bus, log: deps.log },
+        tableId,
+        op,
+        rowIds,
+      );
+    }
+  }
+}
+
+/** Compares the sealed rows a refresh found changed, or back again. */
+async function checkChangedSeals(
+  deps: SyncDeps,
+  tableId: string,
+  diff: Diff,
+): Promise<void> {
+  if (!deps.seals || diff.changes.length === 0) return;
+  try {
+    await checkSeals(deps.seals, {
+      tableId,
+      rowIds: diff.changes.map((change) => change.id),
+    });
+  } catch (error) {
+    deps.log(error, "seal check failed");
+  }
+}
+
 /** Drops the next copy a refresh left behind. */
 async function dropNext(db: Database, tableId: string): Promise<void> {
   const [next] = buildCopyDrop(tableId);
@@ -498,12 +542,7 @@ async function loadIncremental(
   deps: SyncDeps,
   tableId: string,
   sync: { changeColumn: string | null; watermark: string | null },
-): Promise<{
-  changes: number;
-  ids: string[];
-  watermark: string;
-  events: RowEvent[];
-} | null> {
+): Promise<{ diff: Diff; watermark: string } | null> {
   const mark = parseMark(sync.watermark);
   if (!sync.changeColumn || !mark) {
     throw new AppError("internal_error", "incremental without a mark");
@@ -515,7 +554,7 @@ async function loadIncremental(
   const fields = sealedFields(engine.table).map((item) => item.name);
   const keyed = (engine.table.external?.key.length ?? 0) > 0;
   const keySize = engine.table.external?.key.length ?? 0;
-  const changed: string[] = [];
+  const changed: Change[] = [];
   const copied = new Set<string>();
   const copy = async (given: readonly string[]) => {
     const ids = given.filter((id) => !copied.has(id));
@@ -532,8 +571,9 @@ async function loadIncremental(
           }),
         ),
       );
+      const added = new Set<string>();
       if (rows.length > 0) {
-        await runStatement(
+        const unknown = await runStatement(
           deps.db,
           buildCopyUpsert(
             tableId,
@@ -548,8 +588,11 @@ async function loadIncremental(
             }),
           ),
         );
+        for (const row of unknown) added.add(String(row.id));
       }
-      changed.push(...chunk);
+      for (const id of chunk) {
+        changed.push({ op: added.has(id) ? "insert" : "update", id });
+      }
       if (changed.length > SYNC_ROW_LIMIT) {
         throw new AppError("source_sync_too_large");
       }
@@ -597,37 +640,16 @@ async function loadIncremental(
   await copy(fresh(future));
   // The window behind the next mark holds the last rows read.
   const kept = Object.entries(seen);
-  const when = new Date().toISOString();
-  const events: RowEvent[] =
-    changed.length === 0
-      ? []
-      : changed.length <= EVENT_LIMIT
-        ? changed.map((rowId) => ({
-            tableId,
-            event: "update" as const,
-            rowId,
-            source: "external",
-            at: when,
-          }))
-        : [
-            {
-              tableId,
-              event: "update" as const,
-              count: changed.length,
-              source: "external",
-              at: when,
-            },
-          ];
+  const counts = new Map<Change["op"], number>();
+  for (const { op } of changed) counts.set(op, (counts.get(op) ?? 0) + 1);
   return {
-    changes: changed.length,
-    ids: changed,
+    diff: { changes: changed, counts },
     watermark: JSON.stringify({
       value: at.value,
       key: at.key,
       seen: Object.fromEntries(kept.slice(-WINDOW_LIMIT)),
       future,
     } satisfies SyncMark),
-    events,
   };
 }
 
@@ -817,7 +839,7 @@ async function refresh(
           .set({
             syncedAt: new Date(),
             durationMs: Date.now() - started,
-            changes: incr.changes,
+            changes: totalOf(incr.diff),
             watermark: incr.watermark,
             refreshCount: sync.refreshCount + 1,
             errorCode: null,
@@ -829,31 +851,14 @@ async function refresh(
           .executeTakeFirst();
         // Read live again, or its settings changed meanwhile: the next turn.
         if (result.numUpdatedRows === 0n) return false;
-        for (const event of incr.events) {
+        for (const event of eventsOf(tableId, incr.diff)) {
           await addJob(tx, TASKS.rowEvents, { event });
         }
         return true;
       });
-      if (!moved || incr.ids.length === 0) return interval;
-      const log = (error: unknown) =>
-        deps.log(error, "realtime publish failed");
-      if (incr.ids.length > EVENT_LIMIT) {
-        await publishRows(deps.bus, tableId, "refresh", [], log);
-      } else {
-        await announceRows(
-          { db: deps.db, bus: deps.bus, log: deps.log },
-          tableId,
-          "update",
-          incr.ids,
-        );
-      }
-      if (deps.seals) {
-        try {
-          await checkSeals(deps.seals, { tableId, rowIds: incr.ids });
-        } catch (error) {
-          deps.log(error, "seal check failed");
-        }
-      }
+      if (!moved) return interval;
+      await announceDiff(deps, tableId, incr.diff);
+      await checkChangedSeals(deps, tableId, incr.diff);
       return interval;
     }
   }
@@ -867,7 +872,6 @@ async function refresh(
       deps.log(error, "external sync mark failed");
     }
   }
-  const first = !sync.columns;
   let loaded: { columns: CopyColumn[]; rows: number };
   let diff: Diff | null = null;
   try {
@@ -887,8 +891,6 @@ async function refresh(
       .execute();
     return Math.min(interval, RETRY_SECONDS);
   }
-  const changes = diff?.changes ?? [];
-  const count = totalOf(diff);
   const swapped = await deps.db.transaction().execute(async (tx) => {
     const moved = await tx
       .updateTable("externalSyncs")
@@ -897,7 +899,7 @@ async function refresh(
         syncedAt: new Date(),
         rowCount: String(loaded.rows),
         durationMs: Date.now() - started,
-        changes: count,
+        changes: totalOf(diff),
         errorCode: null,
         errorAt: null,
         version: sync.version + 1,
@@ -925,37 +927,14 @@ async function refresh(
     await dropNext(deps.db, tableId);
     return interval;
   }
-  const log = (error: unknown) => deps.log(error, "realtime publish failed");
-  if (first || count > EVENT_LIMIT) {
-    // A first copy changes where the table is read: grids read it again.
-    if (first) await publishCatalog(deps.bus, sync.baseId, log);
-    await publishRows(deps.bus, tableId, "refresh", [], log);
+  if (diff) {
+    await announceDiff(deps, tableId, diff);
+    await checkChangedSeals(deps, tableId, diff);
   } else {
-    for (const op of ["insert", "update", "delete"] as const) {
-      const rowIds = changes
-        .filter((change) => change.op === op)
-        .map((change) => change.id);
-      if (rowIds.length > 0) {
-        await announceRows(
-          { db: deps.db, bus: deps.bus, log: deps.log },
-          tableId,
-          op,
-          rowIds,
-        );
-      }
-    }
-  }
-  if (deps.seals && changes.length > 0) {
-    try {
-      await checkSeals(deps.seals, {
-        tableId,
-        rowIds: changes
-          .filter((change) => change.op !== "insert")
-          .map((change) => change.id),
-      });
-    } catch (error) {
-      deps.log(error, "seal check failed");
-    }
+    // A first copy changes where the table is read: grids read it again.
+    const log = (error: unknown) => deps.log(error, "realtime publish failed");
+    await publishCatalog(deps.bus, sync.baseId, log);
+    await publishRows(deps.bus, tableId, "refresh", [], log);
   }
   return interval;
 }

@@ -10,9 +10,40 @@ first.
 
 ### Fixed
 
+- **A field of a client's table could not be changed**: its label, its
+  description, its options or "require a reason" ended in an error once the
+  table took writes. They are TableurDB's own and change there; the client's
+  table is never altered. Renaming an option of such a field is refused with
+  what to do instead (`external_option_kept`): the rows keep the option they
+  hold.
+- On SQL Server, a write that a client's `INSTEAD OF` trigger set aside was
+  told as saved: it is refused (`source_write_ignored`), whatever options the
+  account's sessions have. A write waits for a row another session holds for
+  as long as on the other engines, then says so.
+- On SQL Server, a formula that multiplies or adds two whole numbers past two
+  thousand million failed the whole page: it is computed as a decimal. The
+  figures "Empty", "Filled" and "Unique" of a link, or of the values a lookup
+  brings, failed: they are counted. A sum of whole numbers is written without
+  ten zeros after its point.
+- "Unique" counts two texts that differ by their case or an accent apart on
+  MySQL, MariaDB and SQL Server, as groups already did.
+- On Oracle, a `JSON` column is read as its text; a table with an `XMLTYPE`
+  column could not be filtered by what a long text does not contain; rows
+  could not be sorted by the values a lookup brings. Links and those values
+  make no group and no distinct count there, and are no longer offered for
+  one.
+- On Oracle, an account that may not sign in, `SYS`, and a right taken back
+  are named as what they are, not as a source out of reach or a failed read.
+- `REPT` past what Oracle holds in a text is blank and says so: it was cut.
 - **A request with an address too long for the server is told so** (431). The
   connection could be cut before that answer arrived, the more often the
   longer the address.
+- `SUM`, `AVERAGE`, `COUNT`, `MIN` and `MAX` of a list of texts read each one
+  as the number it is on MySQL, MariaDB, SQL Server and Oracle, as on
+  PostgreSQL: they gave 0 or nothing.
+- A copy refreshed by its change column tells the rows it adds as added:
+  webhooks, automations and open grids were told each was changed.
+- Trying a source without TLS asks for the same right as saving it so.
 
 ## 0.36.0 - 2026-12-26
 
