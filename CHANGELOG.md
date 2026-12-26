@@ -10,11 +10,9 @@ first.
 
 ### Fixed
 
-- **A heavy page that comes down a slow line no longer refuses the rest of the
-  application.** While more than 10 MB of answers waited to leave over one
-  HTTP/2 connection, every other request on it was cut, and the page said that
-  the server could not be reached; behind a proxy that forwards over HTTP/2, so
-  did everyone else's.
+- **A wrong password given to delete one's account puts the keyboard back in
+  its field** on a busy machine too. It could stay on the button beside it, as
+  an action chosen from the command palette could lose the menu it opened.
 
 ## 0.37.0 - 2026-12-26
 
