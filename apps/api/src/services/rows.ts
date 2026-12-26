@@ -491,6 +491,7 @@ async function writeLinks(
         source: meta.source,
         depth: meta.depth ?? 0,
         deferRule,
+        sides: held?.sides ?? new OtherSides(),
       },
       held,
     );

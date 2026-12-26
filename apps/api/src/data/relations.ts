@@ -339,8 +339,14 @@ export async function setLinks(
     depth?: number;
     /** A new row's links: its rule is asked once they are all written. */
     deferRule?: boolean;
+    /**
+     * Notes the rows that gain a link, to hold them to the selection of the
+     * linked table's field. A copy says none: it keeps the links as they
+     * were, some made before the selection.
+     */
+    sides?: OtherSides;
   },
-  held?: { tx: AuditTx; map: LinkMap; lists: LinkLists; sides: OtherSides },
+  held?: { tx: AuditTx; map: LinkMap; lists: LinkLists },
 ): Promise<{ touchedTables: string[] }> {
   const relation = input.column.relation;
   if (!relation) {
@@ -354,8 +360,8 @@ export async function setLinks(
   const listed = input.targetIds ?? [];
   const map = held?.map ?? (await linkMapOf(db, input.tableId));
   const lists = held?.lists ?? new LinkLists();
-  const sides = held?.sides ?? new OtherSides();
-  const gained = () => sides.gained(engine, input.column, input.rowId);
+  const { sides } = input;
+  const gained = () => sides?.gained(engine, input.column, input.rowId);
   const who: LinkWriter = {
     userId: input.userId,
     tableId: input.tableId,
@@ -608,7 +614,7 @@ export async function setLinks(
       if (!held) {
         await lists.write(tx);
         const me = rulesOwner(input.userId);
-        if ((await sides.refused(tx, engine, me)) !== undefined) {
+        if ((await sides?.refused(tx, engine, me)) !== undefined) {
           throw new AppError("row_outside_selection");
         }
       }
