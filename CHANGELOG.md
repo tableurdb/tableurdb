@@ -61,6 +61,11 @@ first.
   could not be sorted by the values a lookup brings. Links and those values
   make no group and no distinct count there, and are no longer offered for
   one.
+- **A linked row searched from the keyboard is linked, not created again.**
+  While the search was under way the picker listed "Create" alone, and kept
+  it under Enter once the rows arrived: typing "bo" then Enter made a row
+  "bo" beside Bob. The rows already listed that match stay meanwhile, and a
+  new row is offered only once the search has found none of that name.
 - On Oracle, an account that may not sign in, `SYS`, and a right taken back
   are named as what they are, not as a source out of reach or a failed read.
 - `REPT` past what Oracle holds in a text is blank and says so: it was cut.
