@@ -2283,6 +2283,46 @@ describe("buildGroupAggregates", () => {
   });
 });
 
+describe("a field called as a group's key is", () => {
+  it("is measured and grouped by, the keys keeping their names", () => {
+    const base = catalogFor();
+    const table = {
+      ...base.table,
+      columns: base.table.columns.map((column) =>
+        column.name === "total" ? { ...column, name: "k0" } : column,
+      ),
+    };
+    const catalog = {
+      ...base,
+      table,
+      tables: new Map([...base.tables, [table.id, table]]),
+    };
+    for (const text of [
+      buildGroupAggregates(
+        catalog,
+        {},
+        { groups: ["status"], item: { column: "k0", fn: "sum" } },
+      ).text,
+      buildChartGroups(
+        catalog,
+        {},
+        {
+          groups: ["status"],
+          item: { column: "k0", fn: "sum" },
+          byValue: true,
+          limit: 5,
+        },
+      ).text,
+    ]) {
+      const [source = ""] =
+        /select to_jsonb\(q\."status"\).*? from \(select r\./.exec(text) ?? [];
+      expect(source.match(/ as "k0"/g)).toHaveLength(1);
+      expect(source).toContain(`q."k0" as "tableurdb_measured"`);
+      expect(text).toContain(`sum(q."tableurdb_measured")`);
+    }
+  });
+});
+
 describe("buildChartGroups", () => {
   const built = (
     groups: string[],
@@ -2345,7 +2385,9 @@ describe("buildChartGroups", () => {
 
   it("weighs no date: a group's rows are counted instead", () => {
     const text = built(["status"], { item: { column: "due", fn: "latest" } });
-    expect(text).toContain(`max(q."due") as "r0", count(*) as "v0"`);
+    expect(text).toContain(
+      `max(q."tableurdb_measured") as "r0", count(*) as "v0"`,
+    );
   });
 
   it("refuses a median, no group, and a field that is not", () => {

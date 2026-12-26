@@ -1767,9 +1767,12 @@ function groupedRead(
     (group, index) =>
       `${groupKeySql(prepared, group, input.spans?.[index])} as "k${String(index)}"`,
   );
-  const ref = prepared.columns.get(input.item.column);
-  if (!ref) throw new AppError("unknown_column", input.item.column);
-  const emptiness = emptinessFirst(d, ref, input.item.fn);
+  const measured = prepared.columns.get(input.item.column);
+  if (!measured) throw new AppError("unknown_column", input.item.column);
+  const emptiness = emptinessFirst(d, measured, input.item.fn);
+  // Beside the groups' keys the field measured takes a name no field has:
+  // under its own, one called `k0` would be read as a key.
+  const ref = { ...measured, name: "tableurdb_measured" };
   // A sum, mean, or extreme of exact numbers is exact too (ADR 0023).
   const exact = EXACT_AGGREGATES.has(input.item.fn) && isExactNumber(ref);
   const kind: JsonKind = exact
@@ -1780,7 +1783,7 @@ function groupedRead(
       : "number";
   const read = [
     ...keys,
-    `${refSql(ref.name)} as ${quoteIdent(ref.name)}`,
+    `${refSql(measured.name)} as ${quoteIdent(ref.name)}`,
     ...(ref.unread ? [ref.unread] : []),
     ...(emptiness ? [`${emptiness} as "tableurdb_empty"`] : []),
   ];
