@@ -21,6 +21,11 @@ import { useAdminPage, useAdminPageSize } from "./admin-page-size";
 
 type Hook = RouterOutputs["admin"]["access"]["hooks"]["webhooks"][number];
 
+/** What a list calls one: a webhook with no name of its own, by its host. */
+function named(hook: Hook): string {
+  return hook.name || hook.host || "—";
+}
+
 /**
  * The outgoing webhooks and automations of the whole instance (ROADMAP
  * #23), which act as their authors: who owns each, whether it is on, how
@@ -115,7 +120,7 @@ export function WebhooksTab() {
                     {list.map((hook) => (
                       <tr key={hook.id} className="border-t border-border">
                         <td className={adminCell("font-medium")}>
-                          {hook.name}
+                          {named(hook)}
                         </td>
                         <td className={cell}>
                           {hook.table}
@@ -178,7 +183,7 @@ export function WebhooksTab() {
         <ConfirmDialog
           open
           onOpenChange={(open) => !open && setStopping(null)}
-          title={t`Switch off ${{ name: stopping.name }}?`}
+          title={t`Switch off ${{ name: named(stopping) }}?`}
           description={t`It stops running now and keeps its settings: someone who manages its base can switch it on again.`}
           confirmLabel={t`Switch off`}
           onConfirm={async () => {

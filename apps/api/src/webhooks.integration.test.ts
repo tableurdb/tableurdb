@@ -5,6 +5,7 @@
 import { randomBytes } from "node:crypto";
 import type { Agent } from "node:https";
 import type { IncomingMessage } from "node:http";
+import { WEBHOOK_FAILURE_LIMIT } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { keyRing } from "./auth/key-ring.js";
@@ -270,5 +271,25 @@ describe("a table's webhook, as its receiver gets it", () => {
       "d1",
     ]);
     for (const call of calls) expectSigned(call, hook.secret);
+  });
+
+  it("tells its maker once that it was switched off, whatever gives up after", async () => {
+    const told: string[] = [];
+    const { gaveUp } = webhookDestination({
+      ...deps(),
+      notify: (notices) => {
+        told.push(...notices.map((notice) => notice.kind));
+        return Promise.resolve();
+      },
+    });
+    const delivery = { webhookId: hook.id } as unknown as Parameters<
+      NonNullable<typeof gaveUp>
+    >[0];
+    for (let i = 1; i < WEBHOOK_FAILURE_LIMIT; i += 1) {
+      await gaveUp?.(delivery, "HTTP 503");
+    }
+    expect(told).toEqual([]);
+    for (let i = 0; i < 3; i += 1) await gaveUp?.(delivery, "HTTP 503");
+    expect(told).toEqual(["webhook_disabled"]);
   });
 });

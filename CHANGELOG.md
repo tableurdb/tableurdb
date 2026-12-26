@@ -17,6 +17,11 @@ first.
   (`value_out_of_range`, `value_too_long`, `value_mismatch`,
   `ambiguous_number`), as it does without: it was `invalid_cell` for all.
   A program that looks for `invalid_cell` there takes these in.
+- **A write that changes nothing is told to nobody.** A row saved with the
+  values it already held called its table's webhooks (`changed` was empty) and
+  ran its automations on "A row is updated", on a client's table too: two
+  programs that write to each other never stopped answering. The trail still
+  keeps it.
 - **REST API:** a list's `sort` takes ten fields, as a view does, and more
   are refused (`invalid_query`). It took five and left the rest out without
   a word, a field that does not exist included.
@@ -36,6 +41,18 @@ first.
   one, as a filter finds them.
 - A field of several people sorted a cell that was emptied first, and one
   never filled last. Both are last.
+- **A webhook that sends values leaves out the fields its maker may not see.**
+  They came as `null`, which a program that copies the row takes for a value
+  to empty. A field that is empty still comes as `null`.
+- A webhook turned off after ten failures says so once in the bell and by
+  mail, and no longer once more for each call that was still on its way.
+- An accented value in a webhook's or an automation's own header reaches the
+  other end as it was typed.
+- Administration's list of webhooks names one that was given no name by the
+  host it calls, there and in the question that switches it off; its list of
+  deliveries that failed calls their events as the base does.
+- On a phone, a webhook's name and address have a line of their own: two
+  letters of them were left beside its buttons.
 - **A field of a client's table could not be changed**: its label, its
   description, its options or "require a reason" ended in an error once the
   table took writes. They are TableurDB's own and change there; the client's

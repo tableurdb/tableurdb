@@ -1525,6 +1525,21 @@ test("a table's webhook is tested, delivers a new row, and is deleted once confi
   await expect(
     page.getByRole("region", { name: "Signing secret" }),
   ).toHaveCount(0);
+  // On a phone its name has a line of its own, above its buttons.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const named = hook.getByText("Orders to the desk", { exact: true });
+  const tried = hook.getByRole("button", { name: "Send a test" });
+  await expect
+    .poll(async () => {
+      const [name, button] = [
+        await named.boundingBox(),
+        await tried.boundingBox(),
+      ];
+      return name && button ? button.y >= name.y + name.height : null;
+    })
+    .toBe(true);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
   expect(await accessibilityViolations(page)).toEqual([]);
 
   // Its test arrives.

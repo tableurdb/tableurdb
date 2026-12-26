@@ -216,6 +216,19 @@ describe("requestOutbound security", () => {
     ]);
   });
 
+  it("sends an accented header the same, with a body or without", async () => {
+    const seen: unknown[] = [];
+    const { port, ca } = await localHttps((request, response) => {
+      seen.push(request.headers["x-team"]);
+      request.resume();
+      response.writeHead(204).end();
+    });
+    const headers = { "x-team": "Équipe été" };
+    await callTo(port, ca, "/hook", { method: "GET", headers });
+    await callTo(port, ca, "/hook", { method: "POST", headers, body: "é" });
+    expect(seen).toEqual(["Équipe été", "Équipe été"]);
+  });
+
   it("refuses a same-origin redirect whose path resolves to a blocked host", async () => {
     // Location is absolute to metadata; same-origin check fails first.
     const { port, ca } = await localHttps((_request, response) => {

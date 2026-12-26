@@ -2382,6 +2382,49 @@ describe("conformance of formulas across engines", () => {
         await read([added]),
       );
 
+      // Written with what it holds, it tells nothing outside; with one field
+      // changed among others, it tells of that one.
+      const told = async () =>
+        (
+          await sql<{ columns: string[] }>`
+            select payload -> 'event' -> 'columns' as "columns"
+              from graphile_worker._private_jobs
+             where payload -> 'event' ->> 'tableId' = ${ledgerId}
+               and payload -> 'event' ->> 'rowId' = ${added}
+               and payload -> 'event' ->> 'event' = 'update'
+             order by id
+          `.execute(db)
+        ).rows.map((row) => row.columns);
+      const before = (await told()).length;
+      const held = {
+        [field("label")]: "L2",
+        [field("amount")]: "7.50",
+        [field("qty")]: "4",
+        [field("paid")]: true,
+        [field("due")]: "2026-03-01",
+        [field("at")]: "2026-03-01T12:30:00.000Z",
+        [field("note")]: "ok",
+      };
+      const same = [{ column: field("team"), targetIds: ["2"] }];
+      for (const qty of ["4", "6", "4"]) {
+        await updateRows(
+          services,
+          scope,
+          [
+            {
+              rowId: added,
+              values: { ...held, [field("qty")]: qty },
+              links: same,
+            },
+          ],
+          meta,
+        );
+      }
+      expect((await told()).slice(before), engine).toEqual([
+        [field("qty")],
+        [field("qty")],
+      ]);
+
       // An Oracle DATE holds a time of day that a field of days neither
       // shows nor changes: writing the day keeps it. The row ends on the
       // day it had, on every engine.
@@ -2631,6 +2674,11 @@ describe("conformance of formulas across engines", () => {
     const confirmed = ["applied", "confirmed"];
     expect(reference?.[15]).toEqual([
       ["ledger", "insert", confirmed],
+      ["ledger", "update", confirmed],
+      // What it holds, then its number changed and changed back: a write
+      // that changes nothing is in the trail all the same.
+      ["ledger", "update", confirmed],
+      ["ledger", "update", confirmed],
       ["ledger", "update", confirmed],
       // The day written twice.
       ["ledger", "update", confirmed],

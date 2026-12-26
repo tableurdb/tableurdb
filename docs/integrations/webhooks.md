@@ -5,6 +5,10 @@ base adds one under the base's settings, Webhooks, which a table's **Rules**
 menu opens too: an HTTPS address, the events it hears, and, if only some rows
 matter, a filter. Its secret is shown once, when it is made.
 
+The filter chooses among creations, updates and steps. A deletion is told
+whatever it says, since the row is no longer there to be held to it, and so is
+an import. A write that leaves every field as it was sends nothing.
+
 It is changed where it is listed, and keeps its secret and its log. **New
 secret**, in its form, makes another, shown once as well: the last one signs
 nothing more, at once, so give the new one to whoever checks the calls. A call
@@ -47,15 +51,16 @@ A POST, its body in JSON:
 | `occurredAt` | When the change was made, in UTC                                                                              |
 | `table`      | The table's id and name                                                                                       |
 | `rowId`      | The record's id, or a client table's key; null for an import                                                  |
-| `changed`    | The fields that changed, by name; null when not told                                                          |
+| `changed`    | The fields that changed, by name; `tableurdb_status` for a step; null when not told                           |
 | `source`     | What made the change: `web`, `api`, `import`, `automation:<id>`…                                              |
 | `row`        | The record as it is when the event is prepared, if the webhook sends values; null otherwise, and for a delete |
 | `count`      | For an import: how many records it brought                                                                    |
 | `step`       | For a step: the states it went `from` and `to`, and its `transition`, null when no step leads there           |
 
 `fields` holds the values the API gives under the same names
-(`/api/v1/bases/<base>/openapi.json` describes each). A later version may add
-keys: pass over those you do not know.
+(`/api/v1/bases/<base>/openapi.json` describes each). An empty field is `null`;
+one its maker may not see is not there. A later version may add keys: pass over
+those you do not know.
 
 ## Check who calls
 
