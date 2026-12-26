@@ -8,6 +8,15 @@ first.
 
 ## Unreleased
 
+### Fixed
+
+- **In a list, End goes to the last row** when it is far below: the keyboard
+  was lost, and the next key did nothing. A link among a row's fields is tall
+  enough to be pointed at.
+- **A form shown to someone who may not answer it** scrolls from the keyboard.
+- **Putting a table's views in order** leaves alone the personal view of
+  someone else, which a program could move by its identifier.
+
 ## 0.37.0 - 2026-12-26
 
 **Nothing to do by hand before upgrading from 0.36.0.** One migration, quick.

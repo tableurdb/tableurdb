@@ -562,6 +562,10 @@ export async function reorderViews(
     .selectFrom("views")
     .select("id")
     .where("tableId", "=", tableId)
+    // Someone's own view is theirs to place, and unknown to anyone else.
+    .where((eb) =>
+      eb.or([eb("ownerId", "is", null), eb("ownerId", "=", userId)]),
+    )
     .where(liveView())
     .execute();
   const ids = new Set(rows.map((row) => row.id));

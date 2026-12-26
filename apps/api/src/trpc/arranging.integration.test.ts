@@ -92,7 +92,22 @@ describe("orders and places the API takes", () => {
         }),
       ),
     ).toBe("access_denied");
-    expect(await viewNames()).toEqual([...before].reverse());
+    // A person places their own views among them, and nobody else's.
+    const own = await viewer.call().catalog.createView({
+      tableId,
+      name: "Mine",
+      viewType: "grid",
+      personal: true,
+    });
+    expect(
+      await errorCode(
+        owner.call().catalog.reorderViews({
+          tableId,
+          order: [own.id, second.id, first?.id ?? ""],
+        }),
+      ),
+    ).toBe("invalid_order");
+    expect(await viewNames()).toEqual([...before].reverse().concat("Mine"));
   });
 
   it("puts a base's dashboards in the order given, and takes no foreign one", async () => {

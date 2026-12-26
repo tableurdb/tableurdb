@@ -114,10 +114,13 @@ export function ListView(props: ViewProps) {
   const focusNext = useRef(false);
   useEffect(() => {
     if (!focusNext.current) return;
+    const line = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-line="${String(at)}"]`,
+    );
+    // A line far from here is drawn once the scroll has reached it.
+    if (!line) return;
     focusNext.current = false;
-    scrollRef.current
-      ?.querySelector<HTMLElement>(`[data-line="${String(at)}"]`)
-      ?.focus();
+    line.focus();
   });
   const go = (index: number) => {
     const next = Math.max(0, Math.min(lines.length - 1, index));
@@ -335,7 +338,8 @@ function LineFields({
   const shown = drawnFields(row, columns);
   if (shown.length === 0) return null;
   return (
-    <span className="flex min-w-0 flex-wrap gap-x-4 gap-y-0.5 text-xs">
+    // A link stands on a line that opens its row: tall enough to be pointed at.
+    <span className="flex min-w-0 flex-wrap gap-x-4 gap-y-0.5 text-xs [&_a]:-my-1 [&_a]:py-1">
       {shown.map(({ column, value, error }) => (
         <span key={column.name} className="flex min-w-0 items-center gap-1.5">
           <span className="shrink-0 text-muted-foreground">{column.label}</span>

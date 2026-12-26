@@ -165,7 +165,14 @@ export function FormView(props: ViewProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
       {leave.guard}
-      <div className="min-h-0 flex-1 overflow-y-auto bg-muted/40 p-6 max-md:p-3">
+      {/* A form its reader may not answer holds nothing to focus: it takes the
+          keyboard itself, to be scrolled. */}
+      <div
+        className="min-h-0 flex-1 overflow-y-auto bg-muted/40 p-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:p-3"
+        {...(props.canEdit
+          ? {}
+          : { role: "region", "aria-label": t`Form`, tabIndex: 0 })}
+      >
         {canDesign && narrow ? (
           <div className="mx-auto mb-3 flex max-w-xl justify-end">
             <Button
