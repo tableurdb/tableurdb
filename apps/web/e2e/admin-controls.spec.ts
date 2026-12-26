@@ -84,8 +84,8 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
     await expect(page.getByText("Nothing needs your attention.")).toHaveCount(
       0,
     );
-    await letThrough();
     await page.getByRole("button", { name: "Try again" }).first().click();
+    await letThrough();
     await expect(
       page.getByText("Accounts active in the last 30 days"),
     ).toBeVisible();

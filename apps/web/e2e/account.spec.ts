@@ -377,8 +377,8 @@ test("a person chooses where each notice goes, and mutes a base", async ({
   await expect(page.getByText("Muted places", { exact: true })).toHaveCount(0);
   await expect(nothingMuted).toHaveCount(0);
   expect(await accessibilityViolations(page)).toEqual([]);
-  await letThrough();
   await unread.first().getByRole("button", { name: "Try again" }).click();
+  await letThrough();
   await expect(
     page.getByLabel("Mention in a comment — Daily digest"),
   ).toBeChecked();
@@ -395,12 +395,12 @@ test("a person chooses where each notice goes, and mutes a base", async ({
   await page.getByRole("button", { name: /^Notifications/ }).click();
   await expect(unread).toHaveCount(1);
   await expect(page.getByText("No notifications")).toHaveCount(0);
-  await bellThrough();
   const reread = page.waitForResponse(
     (response) =>
       response.url().includes("notifications.list") && response.ok(),
   );
   await unread.getByRole("button", { name: "Try again" }).click();
+  await bellThrough();
   await reread;
   await expect(unread).toHaveCount(0);
   await page.keyboard.press("Escape");

@@ -690,8 +690,8 @@ test("an owner shares a whole base read-only, and anyone with the link reads it"
   await expect(
     reader.getByText("This link does not exist, has expired, or was revoked."),
   ).toHaveCount(0);
-  await reader.unroute(isOpen);
   await reader.getByRole("button", { name: "Try again" }).click();
+  await reader.unroute(isOpen);
   await expect(reader.getByRole("heading", { name: "Lab" })).toBeVisible();
 
   // The link is listed with the moment it was made, written as every

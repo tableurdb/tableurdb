@@ -1401,8 +1401,8 @@ test.describe("a dashboard", () => {
     await expect(billed.locator("svg.lucide-hash")).toBeVisible();
     await expect(billed.getByText("€1,334.70")).toHaveCount(0);
     expect(await accessibilityViolations(page)).toEqual([]);
-    await page.unroute(isFigure);
     await again.click();
+    await page.unroute(isFigure);
     await expect(billed.getByText("€1,334.70")).toBeVisible();
     await expect(again).toHaveCount(0);
     await page.reload();

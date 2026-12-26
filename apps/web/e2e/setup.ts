@@ -40,7 +40,10 @@ function proceduresOf(url: URL): string[] {
 /**
  * Fails the reads whose procedure `cut` matches, as the server answers
  * when its database is away, and lets every other call through, those
- * sent in the same batch included. Returns what lets them through again.
+ * sent in the same batch included. Returns what lets them through again:
+ * call it once "Try again" is pressed. The page also reads again by itself,
+ * when its link to the server comes back, and the button would be gone; a
+ * read refused is tried a second time, a second later.
  */
 export async function failReads(
   page: Page,

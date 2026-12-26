@@ -2687,8 +2687,8 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
       .getByRole("alert")
       .filter({ hasText: "The rows could not be read" });
     await expect(notice).toBeVisible();
-    await page.unroute(later);
     await notice.getByRole("button", { name: "Try again" }).click();
+    await page.unroute(later);
     // The place is kept: the last row shows where the grid was scrolled.
     await expect(page.getByText("Row 600", { exact: true })).toBeVisible();
     await expect(notice).toHaveCount(0);
@@ -2708,8 +2708,8 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     await expect(page.getByRole("grid").getByRole("textbox")).toHaveValue(
       "Row 600 and more",
     );
-    await page.unroute(every);
     await outdated.getByRole("button", { name: "Try again" }).click();
+    await page.unroute(every);
     await expect(page.getByText("Row 601", { exact: true })).toBeVisible();
     await expect(page.getByText("Row 600 and more")).toBeVisible();
     await expect(outdated).toHaveCount(0);
