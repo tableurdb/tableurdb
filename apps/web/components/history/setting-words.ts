@@ -21,9 +21,12 @@ type SettingNames = {
 type KeysOf<T> = T extends unknown ? keyof T : never;
 type Key = Exclude<
   KeysOf<AutomationTrigger> | KeysOf<AutomationAction> | keyof ViewConfig,
-  // What only a version that no longer reads holds.
-  "unreadable"
+  // What only a version that no longer reads holds, and the key below.
+  "unreadable" | "then"
 >;
+
+/** Apart from the others: an object with a `then` is taken for a promise. */
+const THEN = msg`Then`;
 
 /** A setting's key, in words. A key of an automation or a view this lacks does not compile. */
 const KEYS: Record<Key, MessageDescriptor> &
@@ -54,7 +57,6 @@ const KEYS: Record<Key, MessageDescriptor> &
   users: msg`People to notify`,
   code: msg`Script`,
   when: msg`If the row matches`,
-  then: msg`Then`,
   otherwise: msg`Otherwise`,
   limit: msg`At most`,
   actions: msg`Actions`,
@@ -258,11 +260,13 @@ export function settingWords(
   const word = (part: string, at: number, path: readonly string[]) => {
     if (isPlace(part)) return part;
     if (BY_FIELD.has(path[at - 1] ?? "")) return names.fields.get(part) ?? part;
+    if (part === "then") return say(THEN);
     const known = Object.hasOwn(KEYS, part) ? KEYS[part] : undefined;
     return known ? say(known) : part;
   };
   return {
-    place: (path: readonly string[]) => path.map(word).join(" › "),
+    place: (path: readonly string[]) =>
+      path.map((part, at) => word(part, at, path)).join(" › "),
     value: (path: readonly string[], text: string): string => {
       // The key a value stands under: a list's own, or a record's of fields.
       const named = path.filter((part) => !isPlace(part));
