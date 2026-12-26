@@ -443,7 +443,11 @@ export function LevelsControl(props: {
               <Button
                 size="icon"
                 variant="ghost"
-                aria-label={t`Remove`}
+                aria-label={t`Remove ${{
+                  name:
+                    fields.find((column) => column.name === level.column)
+                      ?.label ?? level.column,
+                }}`}
                 onClick={() =>
                   props.onLevels(levels.filter((_, at) => at !== index))
                 }

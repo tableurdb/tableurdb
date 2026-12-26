@@ -12,6 +12,7 @@ import {
   cn,
   DatePicker,
   type DateValue,
+  keepKeyboard,
   ListPicker,
   Loading,
   OptionBadge,
@@ -688,7 +689,7 @@ function ListPanel({
   children: ReactNode;
   onClose: (move?: Move) => void;
   footer?: ReactNode;
-  /** While a dialog opened from the panel is up, clicks there keep it. */
+  /** While a dialog opened from the panel is up, its clicks and its keys are its own. */
   paused?: boolean;
   tabCloses?: boolean;
 }) {
@@ -703,6 +704,7 @@ function ListPanel({
       panel.querySelector<HTMLElement>("input:not([type=file]), button");
     first?.focus({ preventScroll: true });
   }, []);
+  useEffect(() => (ref.current ? keepKeyboard(ref.current) : undefined), []);
   const [placement, setPlacement] = useState<Placement>({
     x: "start",
     y: "below",
@@ -744,6 +746,7 @@ function ListPanel({
       // Clicks in the panel stay in it: the grid keeps its editor open.
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDownCapture={(event) => {
+        if (paused) return;
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
@@ -1242,9 +1245,11 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
             <span className="text-xs text-muted-foreground">
               {file.size > 0 ? formatBytes(file.size) : ""}
             </span>
-            <button
-              type="button"
-              aria-label={t`Remove`}
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7"
+              aria-label={t`Remove ${{ name: file.filename }}`}
               onClick={() =>
                 void updateCells([
                   {
@@ -1259,7 +1264,7 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
               }
             >
               <X className="h-3.5 w-3.5" aria-hidden />
-            </button>
+            </Button>
           </li>
         ))}
       </ul>

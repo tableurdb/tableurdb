@@ -45,7 +45,9 @@ async function takeLevelAway(
   add: string,
   by: "mouse" | "keyboard" = "mouse",
 ): Promise<void> {
-  const remove = page.getByRole("button", { name: "Remove", exact: true });
+  const remove = page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Remove \S/ });
   if (by === "mouse") await remove.click();
   else {
     await remove.focus();

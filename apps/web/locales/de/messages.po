@@ -13741,14 +13741,12 @@ msgstr "Seite neu laden"
 #: components/admin/notify-common.tsx
 #: components/admin/notify-probe.tsx
 #: components/admin/settings-tab.tsx
-#: components/fields/cell-editor.tsx
 #: components/reviews/review-lines.tsx
 #: components/settings/base-settings.tsx
 #: components/settings/group-roles.tsx
 #: components/settings/notification-preferences.tsx
 #: components/shell/workspace-members.tsx
 #: components/table/automations-page.tsx
-#: components/table/view-tools.tsx
 msgid "Remove"
 msgstr "Entfernen"
 
@@ -13759,8 +13757,11 @@ msgstr "{base} entfernen"
 
 #: components/admin/base-admin-members.tsx
 #: components/admin/group-page.tsx
+#: components/fields/cell-editor.tsx
 #: components/settings/base-settings.tsx
 #: components/shell/workspace-members.tsx
+#: components/table/automations-page.tsx
+#: components/table/view-tools.tsx
 #: components/views/form-files.tsx
 msgid "Remove {name}"
 msgstr "{name} entfernen"

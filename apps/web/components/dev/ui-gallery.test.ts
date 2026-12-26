@@ -17,6 +17,7 @@ const NOT_DRAWN = new Set([
   "entityHeading",
   "getLocalTimeZone",
   "isTextDropItem",
+  "keepKeyboard",
   "listHeading",
   "notice",
   "now",
