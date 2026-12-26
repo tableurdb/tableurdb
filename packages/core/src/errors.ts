@@ -546,6 +546,7 @@ export const ERRORS = {
   secret_for_another_host: [BAD, "Secret kept for another host"],
   /** A row's value a call cannot carry in a header, named (ADR 0223). */
   header_value: [BAD, "Invalid header value"],
+  address_value: [BAD, "Invalid value in an address"],
   /** A secret moved to another host is given again. */
   secret_value_required: [BAD, "Secret value required"],
   /** What a script may call: a public HTTPS address, a bounded number of times. */

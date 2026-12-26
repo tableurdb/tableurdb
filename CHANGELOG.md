@@ -12,6 +12,11 @@ first.
 
 - **How many shares a chart draws** is chosen, as for any other chart: the
   largest, the rest being one more, "Others".
+- **The address an automation calls takes the row's values**, in its path and
+  its query: `https://example.org/orders/{{record_id}}`. Each goes there
+  encoded, as one part of it, never in the host. A value that is empty in the
+  path, or that would call another address (`..`), stops the run, which names
+  the field (`address_value`). Such a key was sent as it is written.
 
 ### Changed
 

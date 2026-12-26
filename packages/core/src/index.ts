@@ -373,6 +373,7 @@ export {
   importsFile,
   trashesGoneRows,
   nextScheduleRun,
+  renderAddress,
   renderBodyTemplate,
   renderTemplate,
   scriptTemplateValues,

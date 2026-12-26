@@ -2769,6 +2769,10 @@ msgid "A value"
 msgstr "Un valor"
 
 #: lib/errors.ts
+msgid "A value cannot go in the address of a call: it is empty, or it would call another address"
+msgstr "Un valor no puede ir en la dirección de una llamada: está vacío o llamaría a otra dirección"
+
+#: lib/errors.ts
 msgid "A value is required"
 msgstr "Se requiere un valor"
 
@@ -5003,6 +5007,10 @@ msgstr "caracteres"
 #: components/admin/limits-tab.tsx
 msgid "Characters of a script"
 msgstr "Caracteres de un script"
+
+#: components/admin/limits-tab.tsx
+msgid "Characters of an address an automation calls"
+msgstr "Caracteres de una dirección que llama una automatización"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
@@ -18274,6 +18282,10 @@ msgstr "Las dos contraseñas nuevas son diferentes."
 msgid "The two passwords differ."
 msgstr "Las dos contraseñas son diferentes."
 
+#: lib/errors.ts
+msgid "The value of {detail} cannot go in the address of a call: it is empty, or it would call another address."
+msgstr "El valor de {detail} no puede ir en la dirección de una llamada: está vacío o llamaría a otra dirección."
+
 #: components/fields/formula-docs.ts
 msgid "The value when it is text, otherwise empty text."
 msgstr "El valor si es texto; si no, un texto vacío."
@@ -20523,6 +20535,10 @@ msgstr "¿Qué va primero en las fechas de este archivo?"
 #: components/admin/notification-defaults-section.tsx
 msgid "What each account inherits until they change their own preferences. Security notices keep immediate email."
 msgstr "Lo que hereda cada cuenta hasta que cambie sus propias preferencias. Los avisos de seguridad siguen llegando de inmediato por correo."
+
+#: components/table/automations-page.tsx
+msgid "What follows the host may hold values too:"
+msgstr "Lo que sigue al host también puede llevar valores:"
 
 #: components/admin/limits-tab.tsx
 msgid "What is deleted, in the trash"

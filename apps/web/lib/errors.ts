@@ -350,6 +350,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   unknown_secret: msg`This automation keeps no secret of that name`,
   secret_for_another_host: msg`A secret is sent only to the host it is kept for`,
   header_value: msg`A header of a call cannot carry this value: line breaks and some characters are not allowed there`,
+  address_value: msg`A value cannot go in the address of a call: it is empty, or it would call another address`,
   secret_value_required: msg`Type the value of a new secret, and of one sent to another host`,
   invalid_script_request: msg`A script calls public https:// addresses only, with headers of its own`,
   trial_does_not_write: msg`A trial does not write`,
@@ -457,6 +458,7 @@ const WITH_DETAIL = msg`${{ message: "" }}: ${{ detail: "" }}`;
 const SAID_WITH: Partial<Record<ErrorCode, MessageDescriptor>> = {
   formula_too_large: msg`Formula too long once the fields it reads are written out in it, most of all ${{ detail: "" }}`,
   unknown_text_key: msg`A text puts in ${{ detail: "" }}, which nothing gives. Use the names listed under the actions.`,
+  address_value: msg`The value of ${{ detail: "" }} cannot go in the address of a call: it is empty, or it would call another address.`,
   import_column_gone: msg`The file no longer has a column named “${{ detail: "" }}”. Name it as the file does now, in the automation.`,
   import_lines_unsure: msg`This import stopped as the database wrote lines ${{ detail: "" }} of the file: they may be in the table or not. Look for them there, then import the lines that are missing.`,
   import_quote_open: msg`Line ${{ detail: "" }}: a quotation mark is opened and never closed`,

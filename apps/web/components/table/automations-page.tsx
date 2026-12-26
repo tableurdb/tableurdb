@@ -740,6 +740,10 @@ function ActionEditor(props: {
             }
           />
           <PartMissing at={at} part="url" />
+          <p className="text-xs text-muted-foreground">
+            {t`What follows the host may hold values too:`}{" "}
+            <code>{"https://example.org/orders/{{record_id}}"}</code>
+          </p>
           <Textarea
             aria-label={t`Request body`}
             placeholder={t`Empty: the row as JSON`}
@@ -1131,7 +1135,7 @@ function ScriptEditor(props: {
               ],
               ["input.values", t`The values texts can use, by key.`],
               [
-                "await records.list(table, { filter, sort, limit })",
+                "(await records.list(table, { filter, sort, limit })).records",
                 t`The rows of a table of this base, named as it is here: 100 at a time, 1,000 at most.`,
               ],
               [

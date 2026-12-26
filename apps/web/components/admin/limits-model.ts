@@ -144,6 +144,7 @@ export const FAMILY_OF = {
   "automation.script_error_chars": "automations",
   "automation.email_recipients": "automations",
   "automation.notified_people": "automations",
+  "automation.address_chars": "automations",
   "automation.trial_steps": "automations",
   "automation.trial_text_chars": "automations",
   "automation.event_depth": "automations",
