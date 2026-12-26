@@ -155,6 +155,33 @@ describe("one port, HTTPS only", () => {
     session.close();
   });
 
+  it("answers the other requests of a connection that holds a heavy answer", async () => {
+    const heavy = createListener(chain, (request, response) => {
+      response.end(
+        request.url === "/heavy" ? Buffer.alloc(24 * 1024 * 1024) : "small",
+      );
+    });
+    heavy.listen(0, "127.0.0.1");
+    await once(heavy, "listening");
+    const session = await connected((heavy.address() as AddressInfo).port);
+    try {
+      // Asked for and not read, as on a line that brings it slowly.
+      const held = session.request({ ":path": "/heavy" });
+      await once(held, "response");
+      for (let asked = 0; asked < 3; asked += 1) {
+        const stream = session.request({ ":path": "/small" });
+        let body = "";
+        stream.setEncoding("utf8");
+        stream.on("data", (chunk: string) => (body += chunk));
+        await once(stream, "end");
+        expect(body).toBe("small");
+      }
+    } finally {
+      session.destroy();
+      heavy.close();
+    }
+  });
+
   describe("a request not received whole in time", () => {
     const RECEIVED_MS = 150;
     // Answers what it received, well after the time a request is given.
