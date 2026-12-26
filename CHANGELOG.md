@@ -8,26 +8,11 @@ first.
 
 ## Unreleased
 
-### Added
-
-- **REST API and MCP: counts, sums, means and extremes by group** (ADR 0243).
-  `GET /api/v1/tables/{tableId}/summary`, and the tool `summarize_records`,
-  answer how many and how much, by state, by month, by client or in all, over
-  every row that matches: a program read them all, a thousand a page, and
-  added them up itself. One or two fields make the groups (`due:month`), up to
-  ten figures are told of each (`count_all,sum:amount`), and either orders
-  them. The rows and the fields are those the caller reads.
-
-### Changed
-
-- **MCP:** a tool's `filter` is taken as an object too, not only as a text
-  that holds it, as models often write it.
-
 ### Fixed
 
-- **A chart or a pivot table over a field whose key is `k0`, `k1` or `s0`**
-  answers its figures. A field labelled "K1" is given such a key, and every
-  chart that measured it or grouped by it showed an internal error.
+- **A wrong password given to delete one's account puts the keyboard back in
+  its field** on a busy machine too. It could stay on the button beside it, as
+  an action chosen from the command palette could lose the menu it opened.
 
 ## 0.37.0 - 2026-12-26
 
@@ -113,6 +98,9 @@ by the rule's own code. Each is told below.
 
 ### Fixed
 
+- **A chart or a pivot table over a field whose key is `k0`, `k1` or `s0`**
+  answers its figures. A field labelled "K1" is given such a key, and every
+  chart that measured it or grouped by it showed an internal error.
 - **A link field limited to some rows is held from the other table too.** On
   TableurDB's own tables, a link added from the field that shows it on the
   linked table took any row, though the picker, the API and an import
