@@ -8,6 +8,13 @@ first.
 
 ## Unreleased
 
+### Fixed
+
+- **A group's header says its value as the cells do**, on the grid, on a phone
+  and in print: a person by their name, a duration in its format, a day written
+  out, a box by its field and yes or no. It showed what the database holds: an
+  identifier, seconds, `2027-01-31`, `false`.
+
 ## 0.37.0 - 2026-12-26
 
 **Nothing to do by hand before upgrading from 0.36.0.** One migration, quick.

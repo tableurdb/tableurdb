@@ -48,6 +48,8 @@ type Line = { top: number; height: number; width: number };
  */
 export function GridGroupRow(props: {
   item: Extract<GridItem, { type: "group" }>;
+  /** What the header says of its value (`useGroupWords`). */
+  title: string;
   line: Line;
   /** How many columns the line spans: the fields and the row header. */
   span: number;
@@ -86,10 +88,10 @@ export function GridGroupRow(props: {
             <span
               className={`opt-${item.color} contrast-edge rounded-full px-2 text-xs`}
             >
-              {item.label || t`No value`}
+              {props.title}
             </span>
           ) : (
-            <span>{item.label || t`No value`}</span>
+            <span>{props.title}</span>
           )}
           <span className="text-xs font-normal text-muted-foreground">
             {item.count}

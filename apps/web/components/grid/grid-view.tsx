@@ -60,6 +60,7 @@ import {
   rowFrom,
   viewItems,
 } from "./group-layout";
+import { useGroupWords } from "./group-words";
 import { ADD_FIELD_WIDTH, gutterWidth } from "./margin-column";
 import { RowsError } from "./rows-error";
 import { cellId, GridSelection, useEditedRowId, type Cell } from "./selection";
@@ -154,6 +155,7 @@ export function GridView(props: GridProps) {
   const canAdd = props.canAdd ?? props.canEdit;
   const canDelete = props.canDelete ?? props.canEdit;
   const table = useTable();
+  const groupWords = useGroupWords(props.columns);
   const api = useTRPC();
   const { rows, columns, frozen } = props;
   const scroller = useRef<HTMLDivElement>(null);
@@ -824,6 +826,7 @@ export function GridView(props: GridProps) {
                       <GridGroupRow
                         key={`g-${item.key}`}
                         item={item}
+                        title={groupWords.title(item)}
                         line={line}
                         span={columns.length + 1}
                         folded={collapsed.has(item.key)}

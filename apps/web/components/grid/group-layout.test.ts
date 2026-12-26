@@ -161,20 +161,80 @@ describe("a grouped grid laid out from the rows read so far", () => {
       { id: "3", tags: ["x", "y"], amount: null },
       { id: "4", tags: [], amount: "2" },
     ] as unknown as RowItem[];
-    const group = (key: string, label: string, count: number, depth: number) =>
-      ({ type: "group", key, label, count, depth }) as const;
+    const group = (
+      column: string,
+      value: unknown,
+      header: { key: string; label: string; count: number; depth: number },
+    ) => ({ type: "group", column, value, ...header }) as const;
+    const both = [{ label: "A" }, { label: "B" }];
     expect(layoutFromRows(rows, byTagsAndAmount, new Set(), [])).toEqual([
-      { ...group("A, B", "A, B", 2, 0), color: "blue" },
-      group("A, B\u00001.5", "1.5", 2, 1),
+      {
+        ...group("tags", both, {
+          key: "A, B",
+          label: "A, B",
+          count: 2,
+          depth: 0,
+        }),
+        color: "blue",
+      },
+      group("amount", "1.5", {
+        key: "A, B\u00001.5",
+        label: "1.5",
+        count: 2,
+        depth: 1,
+      }),
       { type: "row", index: 0 },
       { type: "row", index: 1 },
-      group("x, y", "x, y", 1, 0),
-      group("x, y\u0000", "", 1, 1),
+      group("tags", ["x", "y"], {
+        key: "x, y",
+        label: "x, y",
+        count: 1,
+        depth: 0,
+      }),
+      group("amount", null, {
+        key: "x, y\u0000",
+        label: "",
+        count: 1,
+        depth: 1,
+      }),
       { type: "row", index: 2 },
-      group("", "", 1, 0),
-      group("\u00002", "2", 1, 1),
+      group("tags", [], { key: "", label: "", count: 1, depth: 0 }),
+      group("amount", "2", {
+        key: "\u00002",
+        label: "2",
+        count: 1,
+        depth: 1,
+      }),
       { type: "row", index: 3 },
     ]);
+  });
+
+  it("groups instants by their day, as the read counts them", () => {
+    const rows = [
+      { id: "1", sent: "2027-01-31T10:00:00+00:00" },
+      { id: "2", sent: "2027-01-31T11:30:00+00:00" },
+      { id: "3", sent: null },
+    ] as unknown as RowItem[];
+    const items = layoutFromRows(
+      rows,
+      [{ column: "sent", instant: true }],
+      new Set(),
+      [{ keys: ["2027-01-31"], depth: 1, count: 40 }],
+    );
+    expect(headers(items)).toEqual([
+      [0, "2027-01-31", 40],
+      [0, "", 1],
+    ]);
+  });
+
+  it("hands each header the value its rows hold, as the read gave it", () => {
+    const [first] = layoutFromStarts(
+      [{ keys: [["u1", "u2"]], depth: 1, count: 1, start: 0 }],
+      [{ column: "who" }],
+      new Set(),
+      10,
+    );
+    expect(first).toMatchObject({ column: "who", value: ["u1", "u2"] });
   });
 });
 
