@@ -80,6 +80,10 @@ first.
   new row is offered only once the search has found none of that name.
 - On Oracle, an account that may not sign in, `SYS`, and a right taken back
   are named as what they are, not as a source out of reach or a failed read.
+- **On a phone, a first visit by a row's link answers.** The row's panel and
+  the product tour opened together, each closing the other to every key and
+  finger, "Skip" included, and a reload changed nothing. The tour now waits
+  until the row is closed.
 - `REPT` past what Oracle holds in a text is blank and says so: it was cut.
 - **A request with an address too long for the server is told so** (431). The
   connection could be cut before that answer arrived, the more often the
