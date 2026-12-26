@@ -362,7 +362,7 @@ test("a person chooses where each notice goes, and mutes a base", async ({
 
   // A read that failed is no empty list: each part of the page says it
   // could not be loaded, and one "Try again" reads them all again.
-  const letThrough = await failReads(
+  const pressAndRead = await failReads(
     page,
     /^(notifications\.preferences|auth\.tokens)$/,
   );
@@ -377,8 +377,7 @@ test("a person chooses where each notice goes, and mutes a base", async ({
   await expect(page.getByText("Muted places", { exact: true })).toHaveCount(0);
   await expect(nothingMuted).toHaveCount(0);
   expect(await accessibilityViolations(page)).toEqual([]);
-  await letThrough();
-  await unread.first().getByRole("button", { name: "Try again" }).click();
+  await pressAndRead(unread.first().getByRole("button", { name: "Try again" }));
   await expect(
     page.getByLabel("Mention in a comment — Daily digest"),
   ).toBeChecked();
@@ -387,7 +386,7 @@ test("a person chooses where each notice goes, and mutes a base", async ({
 
   // So does the bell: a list that could not be read is not "No
   // notifications".
-  const bellThrough = await failReads(page, /^notifications\.list$/);
+  const pressAndReadBell = await failReads(page, /^notifications\.list$/);
   await page.reload();
   await expect(
     page.getByLabel("Mention in a comment — Daily digest"),
@@ -395,12 +394,11 @@ test("a person chooses where each notice goes, and mutes a base", async ({
   await page.getByRole("button", { name: /^Notifications/ }).click();
   await expect(unread).toHaveCount(1);
   await expect(page.getByText("No notifications")).toHaveCount(0);
-  await bellThrough();
   const reread = page.waitForResponse(
     (response) =>
       response.url().includes("notifications.list") && response.ok(),
   );
-  await unread.getByRole("button", { name: "Try again" }).click();
+  await pressAndReadBell(unread.getByRole("button", { name: "Try again" }));
   await reread;
   await expect(unread).toHaveCount(0);
   await page.keyboard.press("Escape");
