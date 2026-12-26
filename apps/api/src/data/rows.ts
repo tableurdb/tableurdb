@@ -1361,9 +1361,7 @@ export async function readSummary(
   engine: EngineCatalog,
   spec: Omit<ReadSpec, "limit">,
   input: Parameters<typeof buildSummary>[2],
-  options: { short: boolean; budget?: ReadBudget | undefined } = {
-    short: false,
-  },
+  options?: { short: boolean; budget?: ReadBudget | undefined },
 ): Promise<{ rows: Record<string, unknown>[]; total: number }> {
   const scoped = await summedSpec(db, engine, spec);
   if (scoped === null) return { rows: [], total: 0 };
@@ -1372,8 +1370,8 @@ export async function readSummary(
       const rows = await pageRows(
         buildSummary(guarded, scoped, input),
         run,
-        options.short ? undefined : stream,
-        options.budget,
+        options?.short ? undefined : stream,
+        options?.budget,
       );
       const [first] =
         rows.length > 0 || input.offset === 0
