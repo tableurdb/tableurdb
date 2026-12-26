@@ -727,6 +727,11 @@ describe("unknownTextKeys", () => {
     subject: "{{table}}",
     body,
   });
+  const tell = (message: string): AutomationStep => ({
+    type: "notify",
+    users: [OWN],
+    message,
+  });
   const own = tables({ live: ["email", "title"] }, { live: ["note"] });
 
   it("finds nothing where each name is given", () => {
@@ -743,7 +748,20 @@ describe("unknownTextKeys", () => {
       unknownTextKeys(
         parts({ type: "webhook" }, [
           { type: "run_script", code: "return { total: 1 };" },
-          mail("{{body}} {{body_order}} {{script_total}}"),
+          tell("{{body}} {{body_order}} {{script_total}} {{table}} {{now}}"),
+          {
+            type: "for_each",
+            tableId: LOG,
+            limit: 5,
+            actions: [tell("{{note}} {{record_url}}")],
+          },
+        ]),
+        own,
+      ),
+    ).toEqual([]);
+    expect(
+      unknownTextKeys(
+        parts({ type: "row_created" }, [
           {
             type: "for_each",
             tableId: LOG,
@@ -754,6 +772,39 @@ describe("unknownTextKeys", () => {
         own,
       ),
     ).toEqual([]);
+  });
+
+  it("names a row's values where the trigger has no row to read them from", () => {
+    const texts = [tell("{{title}} {{record_id}} {{record_url}} {{table}}")];
+    const schedule = {
+      type: "schedule",
+      every: "day",
+      at: "09:00",
+      timeZone: "UTC",
+    } as const;
+    for (const trigger of [schedule, { type: "webhook" } as const]) {
+      expect(unknownTextKeys(parts(trigger, texts), own)).toEqual([
+        "title",
+        "record_id",
+        "record_url",
+      ]);
+      const loop = {
+        type: "for_each",
+        tableId: LOG,
+        limit: 5,
+        actions: [tell("{{title}} {{note}}")],
+      } as const;
+      expect(
+        unknownTextKeys(
+          parts(trigger, [{ ...loop, actions: [...loop.actions] }]),
+          own,
+        ),
+      ).toEqual(["title"]);
+    }
+    // Deleted, a row keeps its id and its values, and has no address.
+    expect(unknownTextKeys(parts({ type: "row_deleted" }, texts), own)).toEqual(
+      ["record_url"],
+    );
   });
 
   it("names what nothing gives, a field's label included", () => {

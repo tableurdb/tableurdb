@@ -790,13 +790,28 @@ export function restoreCallHeaders(
   return true;
 }
 
-/** Keys every template may use besides column names. */
+/** Keys a template may use besides the names of its row's fields. */
 export const TEMPLATE_KEYS = [
   "record_id",
   "record_url",
   "table",
   "now",
 ] as const;
+
+/**
+ * Those a trigger gives: a row that is gone has no address any more, and one
+ * without a row gives neither.
+ */
+export function triggerKeys(
+  type: AutomationTrigger["type"],
+): readonly (typeof TEMPLATE_KEYS)[number][] {
+  const row = triggerRow(type);
+  return TEMPLATE_KEYS.filter(
+    (key) =>
+      row === "row" ||
+      (key !== "record_url" && (key !== "record_id" || row === "gone")),
+  );
+}
 
 /** Minutes east of UTC for `timeZone` at `date`. */
 function offsetMinutes(timeZone: string, date: Date): number {

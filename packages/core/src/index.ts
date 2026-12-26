@@ -367,6 +367,7 @@ export {
   fillSecrets,
   hasScript,
   ROW_ACTIONS,
+  triggerKeys,
   triggerRow,
   importsFile,
   trashesGoneRows,
