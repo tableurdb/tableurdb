@@ -54,6 +54,13 @@ first.
   figures "Empty", "Filled" and "Unique" of a link, or of the values a lookup
   brings, failed: they are counted. A sum of whole numbers is written without
   ten zeros after its point.
+- **A new base, or a new workspace, asked by an account that still lacks the
+  second factor the policy wants:** the page says so as it opens, with the way
+  to turn one on. It showed the form, and refused once it was filled in.
+- **What the server refuses is said at once.** A page asked a second time for
+  what it had just been refused, and showed nothing for that second. The page
+  of a workspace someone is not in says so and leads back home; it offered to
+  try again.
 - "Unique" counts two texts that differ by their case or an accent apart on
   MySQL, MariaDB and SQL Server, as groups already did.
 - On Oracle, a `JSON` column is read as its text; a table with an `XMLTYPE`

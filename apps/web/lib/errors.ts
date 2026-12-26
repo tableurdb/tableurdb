@@ -552,6 +552,16 @@ export function passes(cause: unknown): boolean {
 }
 
 /**
+ * Whether a read that failed is worth asking again by itself: not what the
+ * server refused, which it refuses again a second later, while the page
+ * still says it waits.
+ */
+export function worthAsking(cause: unknown): boolean {
+  const reason = givenReason(cause);
+  return reason === undefined || passes(cause) || ERRORS[reason.code][0] >= 500;
+}
+
+/**
  * Whether the server answered with one of these codes. A read that failed
  * another way (the server down, the network gone, too many requests) did
  * not say so: a page must not tell a person that what they asked for does

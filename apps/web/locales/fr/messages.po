@@ -6979,14 +6979,12 @@ msgstr "Réactiver"
 msgid "Enable {name}'s account again?"
 msgstr "Réactiver le compte de {name} ?"
 
+#: components/shell/base-maker.tsx
 #: components/shell/home-page.tsx
 msgid "Enable a second factor"
 msgstr "Activer un second facteur"
 
-#: components/shell/new-base-page.tsx
-msgid "Enable a second factor in your settings before creating a base."
-msgstr "Activez un second facteur dans vos réglages avant de créer une base."
-
+#: components/shell/base-maker.tsx
 #: components/shell/home-page.tsx
 msgid "Enable a second factor to create and manage bases."
 msgstr "Activez un second facteur pour pouvoir créer et administrer des bases."
@@ -10076,7 +10074,6 @@ msgstr "Charge par source"
 #: components/dashboards/widget-form.tsx
 #: components/shell/notification-bell.tsx
 #: components/shell/palette-rows.tsx
-#: components/shell/workspace-page.tsx
 #: components/views/calendar-feed.tsx
 msgid "Loading"
 msgstr "Chargement"
@@ -18823,7 +18820,7 @@ msgstr "Cette page contient trop de données pour être lue d’un seul coup. Af
 msgid "This page is for instance administrators."
 msgstr "Cette page est réservée aux administrateurs de l’instance."
 
-#: components/shell/new-base-page.tsx
+#: components/shell/base-maker.tsx
 #: components/table/table-page.tsx
 #: components/table/table-pages.tsx
 msgid "This page is not open to you."
@@ -19141,6 +19138,14 @@ msgstr "Ce classeur a trop de feuilles"
 #: lib/errors.ts
 msgid "This workbook has too many sheets: {detail} at most"
 msgstr "Ce classeur a trop de feuilles : {detail} au plus"
+
+#: components/shell/not-shared.tsx
+msgid "This workspace does not exist, or you are not in it."
+msgstr "Cet espace n’existe pas, ou vous n’en faites pas partie."
+
+#: components/shell/not-shared.tsx
+msgid "This workspace is not available."
+msgstr "Cet espace n’est pas disponible."
 
 #: components/table/filter-builder.tsx
 msgid "this year"
@@ -20824,7 +20829,7 @@ msgstr "Votre compte lié à un fournisseur d’identité"
 msgid "Your account locked"
 msgstr "Votre compte verrouillé"
 
-#: components/shell/new-base-page.tsx
+#: components/shell/base-maker.tsx
 msgid "Your account may not create bases. An administrator can change that."
 msgstr "Votre compte ne peut pas créer de base. Un administrateur peut changer cela."
 

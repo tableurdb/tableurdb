@@ -6979,14 +6979,12 @@ msgstr "Activar"
 msgid "Enable {name}'s account again?"
 msgstr "¿Volver a activar la cuenta de {name}?"
 
+#: components/shell/base-maker.tsx
 #: components/shell/home-page.tsx
 msgid "Enable a second factor"
 msgstr "Activar un segundo factor"
 
-#: components/shell/new-base-page.tsx
-msgid "Enable a second factor in your settings before creating a base."
-msgstr "Active un segundo factor en sus ajustes antes de crear una base."
-
+#: components/shell/base-maker.tsx
 #: components/shell/home-page.tsx
 msgid "Enable a second factor to create and manage bases."
 msgstr "Active un segundo factor para crear y gestionar bases."
@@ -10076,7 +10074,6 @@ msgstr "Carga por fuente"
 #: components/dashboards/widget-form.tsx
 #: components/shell/notification-bell.tsx
 #: components/shell/palette-rows.tsx
-#: components/shell/workspace-page.tsx
 #: components/views/calendar-feed.tsx
 msgid "Loading"
 msgstr "Cargando"
@@ -18823,7 +18820,7 @@ msgstr "Esta página contiene demasiado para leerlo de una vez. Muestre menos fi
 msgid "This page is for instance administrators."
 msgstr "Esta página es para los administradores de la instancia."
 
-#: components/shell/new-base-page.tsx
+#: components/shell/base-maker.tsx
 #: components/table/table-page.tsx
 #: components/table/table-pages.tsx
 msgid "This page is not open to you."
@@ -19141,6 +19138,14 @@ msgstr "Este libro tiene demasiadas hojas"
 #: lib/errors.ts
 msgid "This workbook has too many sheets: {detail} at most"
 msgstr "Este libro tiene demasiadas hojas: {detail} como máximo"
+
+#: components/shell/not-shared.tsx
+msgid "This workspace does not exist, or you are not in it."
+msgstr "Este espacio no existe o usted no forma parte de él."
+
+#: components/shell/not-shared.tsx
+msgid "This workspace is not available."
+msgstr "Este espacio no está disponible."
 
 #: components/table/filter-builder.tsx
 msgid "this year"
@@ -20824,7 +20829,7 @@ msgstr "Su cuenta vinculada a un proveedor de identidad"
 msgid "Your account locked"
 msgstr "Su cuenta bloqueada"
 
-#: components/shell/new-base-page.tsx
+#: components/shell/base-maker.tsx
 msgid "Your account may not create bases. An administrator can change that."
 msgstr "Su cuenta no puede crear bases. Un administrador puede cambiarlo."
 

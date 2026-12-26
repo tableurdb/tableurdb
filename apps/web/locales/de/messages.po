@@ -6979,14 +6979,12 @@ msgstr "Aktivieren"
 msgid "Enable {name}'s account again?"
 msgstr "Konto von {name} wieder aktivieren?"
 
+#: components/shell/base-maker.tsx
 #: components/shell/home-page.tsx
 msgid "Enable a second factor"
 msgstr "Zweiten Faktor aktivieren"
 
-#: components/shell/new-base-page.tsx
-msgid "Enable a second factor in your settings before creating a base."
-msgstr "Aktivieren Sie in Ihren Einstellungen einen zweiten Faktor, bevor Sie eine Basis erstellen."
-
+#: components/shell/base-maker.tsx
 #: components/shell/home-page.tsx
 msgid "Enable a second factor to create and manage bases."
 msgstr "Aktivieren Sie einen zweiten Faktor, um Basen zu erstellen und zu verwalten."
@@ -10076,7 +10074,6 @@ msgstr "Last nach Quelle"
 #: components/dashboards/widget-form.tsx
 #: components/shell/notification-bell.tsx
 #: components/shell/palette-rows.tsx
-#: components/shell/workspace-page.tsx
 #: components/views/calendar-feed.tsx
 msgid "Loading"
 msgstr "Wird geladen"
@@ -18823,7 +18820,7 @@ msgstr "Diese Seite enthält zu viel, um sie auf einmal zu lesen. Zeigen Sie wen
 msgid "This page is for instance administrators."
 msgstr "Diese Seite ist Administratoren der Instanz vorbehalten."
 
-#: components/shell/new-base-page.tsx
+#: components/shell/base-maker.tsx
 #: components/table/table-page.tsx
 #: components/table/table-pages.tsx
 msgid "This page is not open to you."
@@ -19141,6 +19138,14 @@ msgstr "Diese Arbeitsmappe hat zu viele Blätter"
 #: lib/errors.ts
 msgid "This workbook has too many sheets: {detail} at most"
 msgstr "Diese Arbeitsmappe hat zu viele Blätter: höchstens {detail}"
+
+#: components/shell/not-shared.tsx
+msgid "This workspace does not exist, or you are not in it."
+msgstr "Dieser Arbeitsbereich existiert nicht, oder Sie gehören nicht dazu."
+
+#: components/shell/not-shared.tsx
+msgid "This workspace is not available."
+msgstr "Dieser Arbeitsbereich ist nicht verfügbar."
 
 #: components/table/filter-builder.tsx
 msgid "this year"
@@ -20824,7 +20829,7 @@ msgstr "Ihr Konto wurde mit einem Identitätsanbieter verknüpft"
 msgid "Your account locked"
 msgstr "Ihr Konto wurde gesperrt"
 
-#: components/shell/new-base-page.tsx
+#: components/shell/base-maker.tsx
 msgid "Your account may not create bases. An administrator can change that."
 msgstr "Ihr Konto darf keine Basen erstellen. Ein Administrator kann das ändern."
 
