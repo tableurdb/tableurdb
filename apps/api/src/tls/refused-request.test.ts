@@ -6,7 +6,7 @@ import {
   type Socket,
 } from "node:net";
 import { setTimeout as pause } from "node:timers/promises";
-import { connect } from "node:tls";
+import { CLIENT_RENEG_LIMIT, connect } from "node:tls";
 import { afterEach, describe, expect, it } from "vitest";
 import { issueAuthority, issueServer } from "./certificate.js";
 import { createListener } from "./listener.js";
@@ -137,3 +137,30 @@ describe.each(Object.entries(connections))(
     });
   },
 );
+
+it("cuts at once a connection that starts its TLS session over and over", async () => {
+  const client = connect({
+    host: "127.0.0.1",
+    port: await listening(),
+    ca: authority.cert,
+    servername: "localhost",
+    // The last version that lets a client ask for it.
+    maxVersion: "TLSv1.2",
+  });
+  open.push(() => client.destroy());
+  await once(client, "secureConnect");
+  client.resume();
+  let times = 0;
+  const again = () => {
+    client.renegotiate({}, (error) => {
+      if (error || client.destroyed) return;
+      times += 1;
+      // Past any limit: a connection held to none ends here.
+      if (times < 4 * CLIENT_RENEG_LIMIT) again();
+      else client.destroy();
+    });
+  };
+  again();
+  await once(client, "close");
+  expect(times).toBe(CLIENT_RENEG_LIMIT);
+});
