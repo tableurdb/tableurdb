@@ -36,6 +36,22 @@ describe("Oracle sign-in errors", () => {
     expect(
       oracleSourceError(
         failure(
+          "ORA-01045: Login denied. User GRID does not have CREATE SESSION privilege.",
+          1045,
+        ),
+      ).code,
+    ).toBe("source_auth_failed");
+    expect(
+      oracleSourceError(
+        failure(
+          "ORA-28009: connection as SYS should be as SYSDBA or SYSOPER",
+          28009,
+        ),
+      ).code,
+    ).toBe("source_admin_account");
+    expect(
+      oracleSourceError(
+        failure(
           "NJS-506: connection to host 127.0.0.1 port 2484 encountered TLS handshake failure.",
         ),
       ).code,

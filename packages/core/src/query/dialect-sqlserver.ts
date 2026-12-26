@@ -87,6 +87,9 @@ function typeName(type: string): string {
   return cutAt(type.toLowerCase(), "(").trim();
 }
 
+/** The types read as the bytes they hold. */
+const BYTES: ReadonlySet<string> = new Set(["binary", "varbinary", "image"]);
+
 /**
  * The style that writes a value whole, for the types whose plain text
  * loses part of it: a datetime's seconds, money's third and fourth
@@ -141,6 +144,11 @@ function numberText(sql: string): string {
   const text = `cast(${sql} as varchar(64))`;
   // Trailing zeros go, then a trailing point, the same way.
   return `(case when charindex('.', ${text}) = 0 then ${text} else replace(rtrim(replace(${trimZeros(text)}, '.', ' ')), ' ', '.') end)`;
+}
+
+/** A float under 1e20 as the exact number its fifteen digits write. */
+function fromFloat(ref: string): string {
+  return `(case when ${ref} = 0 then 0 else round(cast(${ref} as decimal(38,18)), 14 - floor(log10(abs(${ref})))) end)`;
 }
 
 function json(sql: string, kind: JsonKind): string {
@@ -710,6 +718,8 @@ export const SQLSERVER: SqlDialect = {
   ln: (sql) => `log(${sql})`,
   // Read back into decimal(38,18), which holds 20 digits before the point.
   expCeiling: 46,
+  floatFigure: (sql) =>
+    `(select case when abs(f.v) < 9.9e19 then ${numberText(fromFloat("f.v"))} when abs(f.v) < 1e28 then ${numberText("cast(f.v as decimal(38,10))")} end from (values (${sql})) f(v))`,
   textLength: (sql) => `(len(${sql} + N'.') - 1)`,
   textFilled: (sql) => `(datalength(${sql}) > 0)`,
   repeat: (sql, count) => `replicate(cast(${sql} as nvarchar(max)), ${count})`,
@@ -719,8 +729,10 @@ export const SQLSERVER: SqlDialect = {
   log: (base, sql) => `log(${sql}, ${base})`,
   // POWER keeps a decimal base's type, and its rounding: in floating point.
   power: (base, exponent) => `power(cast(${base} as float), ${exponent})`,
+  // Past what decimal(38,18) holds, blank: a variance of large amounts
+  // would fail the read of every row beside it.
   fromFloat: (sql) =>
-    `(select case when f.v = 0 then 0 else round(cast(f.v as decimal(38,18)), 14 - floor(log10(abs(f.v)))) end from (values (cast(${sql} as float))) f(v))`,
+    `(select case when abs(f.v) < 9.9e19 then ${fromFloat("f.v")} end from (values (cast(${sql} as float))) f(v))`,
   // The compiler rounds up SQL Server's decimals itself, by their types.
   roundUp: () => unavailable("ROUNDUP"),
   listAgg: ({ element, kind, from, where, order }) =>
@@ -820,6 +832,10 @@ export const SQLSERVER: SqlDialect = {
     const written = `'${jsonPathText(path).replace(/'/g, "''")}'`;
     return `coalesce(json_value(${json}, ${at}), json_query(${json}, ${at}), (select j.v from openjson(${json}) with (v nvarchar(max) ${written}) j))`;
   },
-  exactTextKey: (sql) => `${sql} collate ${BIN}`,
+  // Bytes take no collation: each is told apart as it is.
+  exactTextKey: (sql, physical) =>
+    physical && BYTES.has(typeName(physical.type))
+      ? sql
+      : `${sql} collate ${BIN}`,
   unavailable,
 };

@@ -413,6 +413,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   source_write_denied: msg`The source's account may not make this change: its administrator can grant it`,
   source_write_refused: msg`The client's database refused the change`,
   external_table_schema: msg`TableurDB does not change a client's table: this field cannot be added or changed there`,
+  external_option_kept: msg`The rows of a client's table keep the option they hold: add an option under the new name, change the rows, then remove the former one`,
   source_watch_column: msg`This column does not tell when a row changes: choose a date and time set on every change, or a rowversion`,
   source_watch_unavailable: msg`Change Tracking is off on this table, or the account lacks VIEW CHANGE TRACKING`,
   source_number_overflow: msg`This figure is too large for the client's database to compute`,
