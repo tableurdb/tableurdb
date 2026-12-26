@@ -9,6 +9,9 @@
 import { settingsToRead } from "./views.js";
 import { randomBytes } from "node:crypto";
 import { accessEnd, hashSecret, liveAccess } from "../auth/delegated.js";
+import { resolveLocale } from "../mail-i18n.js";
+import { messageValues } from "../message-values.js";
+import { displayNames } from "../notify/deliver-person.js";
 import { readGateSettings } from "../settings.js";
 import {
   AppError,
@@ -18,8 +21,14 @@ import {
   type CalendarMoment,
   describeColumns,
   effectiveTableRole,
+  endField,
+  fieldsHolding,
+  isLocale,
+  keysIn,
   normalizeViewConfig,
   ceilingOf,
+  rowsAcross,
+  startField,
   takingOut,
   ownValue,
 } from "@tableurdb/core";
@@ -31,11 +40,14 @@ import { readerEngine } from "./acl.js";
 import { withAudit } from "./audit-context.js";
 import { liveBase } from "./live.js";
 import { rowAddress } from "./row-address.js";
-import { readPage } from "./rows.js";
+import { readPage, type RowRecord } from "./rows.js";
 import { type ViewScope, viewScope } from "./stored-filter.js";
 
 const TOKEN = /^tdbcal_[A-Za-z0-9_-]{43}$/;
-/** Events from six months ago to two years ahead, 3,000 at most. */
+/**
+ * Events from six months ago to two years ahead, 3,000 at most: those of
+ * today and after first, then as many of those before as are left to read.
+ */
 const PAST_DAYS = ceilingOf("feed.past_days");
 const FUTURE_DAYS = ceilingOf("feed.future_days");
 const PAGE = 1_000;
@@ -171,6 +183,14 @@ function momentOf(value: unknown, kind: string): CalendarMoment | undefined {
   return kind === "date" ? { date: value.slice(0, 10) } : { instant: value };
 }
 
+/** What stands for a row that has no name: its number, as on the screen. */
+function numberOf(row: RowRecord): string {
+  const number = row.tableurdb_seq;
+  return typeof number === "string" || typeof number === "number"
+    ? `#${String(number)}`
+    : row.id;
+}
+
 /**
  * The feed's document, or null when the token names no feed it may still
  * read: the response is then the same whatever the reason.
@@ -186,7 +206,13 @@ export async function calendarFeedDocument(
   const feed = await db
     .selectFrom("delegatedAccesses as a")
     .innerJoin("users as u", "u.id", "a.authorId")
-    .select(["a.id", "a.viewId", "a.authorId as userId", "a.lastUsedAt"])
+    .select([
+      "a.id",
+      "a.viewId",
+      "a.authorId as userId",
+      "a.lastUsedAt",
+      "u.locale",
+    ])
     .where("a.kind", "=", "feed")
     .where("a.secretHash", "=", hashSecret(token))
     .where(liveAccess)
@@ -210,20 +236,24 @@ export async function calendarFeedDocument(
     engine,
     normalizeViewConfig(view.config, "calendar"),
   );
-  const kinds = new Map(
-    describeColumns(engine).map((column) => [column.name, column.kind]),
-  );
-  const dated = (name: unknown) =>
-    typeof name === "string" &&
-    (kinds.get(name) === "date" || kinds.get(name) === "datetime")
-      ? name
-      : undefined;
-  const start =
-    dated(config.startColumn) ??
-    [...kinds].find(([, kind]) => kind === "date" || kind === "datetime")?.[0];
+  // The fields its person reads, as the calendar's own page has them.
+  const columns = describeColumns(engine)
+    .filter((column) => !engine.access?.hidden(engine.table.id, column.name))
+    .map((column) => ({
+      ...column,
+      controlPlane: engine.table.columns.some(
+        ({ name, physical }) =>
+          name === column.name && physical?.controlPlane === true,
+      ),
+    }));
+  const start = startField(config, columns);
   if (!start) return null;
-  const end = dated(config.endColumn);
-  const primary = engine.table.primaryColumn;
+  const end = endField(config, columns);
+  // Named as the calendar names its rows: by the field its view chose,
+  // else the one that names the table's.
+  const title = [config.titleColumn, engine.table.primaryColumn].find((name) =>
+    columns.some((column) => column.name === name),
+  );
   const day = (offset: number) =>
     new Date(now.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
   // A filter that does not read as written keeps every event out: the
@@ -237,47 +267,68 @@ export async function calendarFeedDocument(
     }
     throw error;
   }
-  const filter = andFilters(kept.filter, {
-    conjunction: "and",
-    conditions: [
-      {
-        column: start,
-        op: "is_between",
-        value: [day(-PAST_DAYS), day(FUTURE_DAYS)],
-      },
-    ],
-  });
-  const fields = [start, ...(end ? [end] : []), ...(primary ? [primary] : [])];
-  const host = new URL(publicUrl).hostname;
-  const events: CalendarEvent[] = [];
-  for (let page = 0; page < PAGES; page += 1) {
-    const read = await readPage(
-      db,
-      engine,
-      {
-        limit: PAGE,
-        offset: page * PAGE,
-        sort: [{ column: start, direction: "asc" }],
-        fields: [...new Set(fields)],
-        timeZone: "UTC",
-        ...kept,
-        ...(filter ? { filter } : {}),
-      },
-      { total: false, budget },
+  const fields = [
+    ...new Set([
+      start.name,
+      ...(end ? [end.name] : []),
+      ...(title ? [title] : []),
+    ]),
+  ];
+  const rows = new Map<string, RowRecord>();
+  let pages = PAGES;
+  for (const { from, to, direction } of [
+    { from: day(0), to: day(FUTURE_DAYS), direction: "asc" as const },
+    { from: day(-PAST_DAYS), to: day(-1), direction: "desc" as const },
+  ]) {
+    const filter = andFilters(
+      kept.filter,
+      rowsAcross(start.name, end?.name, { from, to }),
     );
-    for (const row of read.rows) {
-      const from = momentOf(ownValue(row, start), kinds.get(start) ?? "date");
-      if (!from) continue;
-      const to = end
-        ? momentOf(ownValue(row, end), kinds.get(end) ?? "date")
-        : undefined;
-      const title = primary ? ownValue(row, primary) : undefined;
-      events.push({
+    for (let offset = 0; pages > 0; offset += PAGE) {
+      pages -= 1;
+      const read = await readPage(
+        db,
+        engine,
+        {
+          limit: PAGE,
+          offset,
+          sort: [{ column: start.name, direction }],
+          fields,
+          timeZone: "UTC",
+          ...kept,
+          ...(filter ? { filter } : {}),
+        },
+        { total: false, budget },
+      );
+      for (const row of read.rows) rows.set(row.id, row);
+      if (read.rows.length < PAGE) break;
+    }
+  }
+  const people = await displayNames(
+    db,
+    title && fieldsHolding(engine, "people").has(title)
+      ? [...rows.values()].flatMap((row) => keysIn(ownValue(row, title)))
+      : [],
+  );
+  const style = {
+    locale: resolveLocale(
+      feed.locale && isLocale(feed.locale) ? feed.locale : null,
+      (await readGateSettings(db)).defaultLocale,
+    ),
+    timeZone: null,
+  };
+  const host = new URL(publicUrl).hostname;
+  const events = [...rows.values()].flatMap((row): CalendarEvent[] => {
+    const from = momentOf(ownValue(row, start.name), start.kind);
+    if (!from) return [];
+    const to = end && momentOf(ownValue(row, end.name), end.kind);
+    const named = title
+      ? messageValues(engine, { [title]: ownValue(row, title) }, people, style)
+      : {};
+    return [
+      {
         uid: `${row.id}.${view.tableId}@${host}`,
-        summary:
-          typeof title === "string" || typeof title === "number"
-            ? String(title)
-            : row.id,
+        summary: (title && ownValue(named, title)) || numberOf(row),
         start: from,
         ...(to ? { end: to } : {}),
         url: rowAddress(
@@ -285,10 +336,9 @@ export async function calendarFeedDocument(
           { id: view.tableId, baseId: view.baseId },
           row.id,
         ),
-      });
-    }
-    if (read.rows.length < PAGE) break;
-  }
+      },
+    ];
+  });
   return buildICalendar({
     name: `${view.name} — ${view.tableName}`,
     events,

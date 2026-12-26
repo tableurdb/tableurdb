@@ -353,5 +353,109 @@ describe("the links and feeds of a base", () => {
         .call()
         .catalog.revokeCalendarFeed({ viewId: calendarId });
     });
+
+    describe("of a table with starts, ends and other names", () => {
+      const NOW = new Date("2026-06-15T12:00:00.000Z");
+      let planId = "";
+
+      const day = (offset: number) =>
+        new Date(NOW.getTime() + offset * 86_400_000)
+          .toISOString()
+          .slice(0, 10);
+
+      /** The feed of a calendar with these settings: each event's name. */
+      async function named(config: Record<string, unknown>): Promise<string[]> {
+        const view = await world.owner.call().catalog.createView({
+          tableId: planId,
+          name: "Plan",
+          viewType: "calendar",
+          config: { startColumn: "starts", ...config },
+        });
+        const { url } = await world.owner
+          .call()
+          .catalog.renewCalendarFeed({ viewId: view.id });
+        const token = /\/ical\/(tdbcal_[A-Za-z0-9_-]+)/.exec(url)?.[1] ?? "";
+        const document = await calendarFeedDocument(
+          world.db,
+          token,
+          "https://grid.example.org",
+          NOW,
+        );
+        return [...(document ?? "").matchAll(/^SUMMARY:(.*)\r$/gm)].map(
+          (line) => line[1] ?? "",
+        );
+      }
+
+      beforeAll(async () => {
+        const owner = world.owner.call();
+        planId = (
+          await owner.catalog.createTable({
+            baseId: world.baseId,
+            name: "Plans",
+            columns: [
+              { name: "title", label: "Title", fieldType: "text" },
+              { name: "starts", label: "Starts", fieldType: "date" },
+              { name: "ends", label: "Ends", fieldType: "date" },
+              { name: "spent", label: "Spent", fieldType: "duration" },
+              { name: "who", label: "Who", fieldType: "user" },
+            ],
+          })
+        ).id;
+        await owner.rows.insertMany({
+          tableId: planId,
+          rows: [
+            { title: "Gone", starts: day(-300), ends: day(-200) },
+            { title: "Running", starts: day(-300), ends: day(30) },
+            { title: "Before", starts: day(-10), spent: 5400 },
+            { title: "Today", starts: day(0), who: [world.viewerId] },
+            { starts: day(3) },
+            { title: "Later", starts: day(9) },
+            { title: "Too far", starts: day(900) },
+            { title: "No day" },
+          ],
+        });
+      });
+
+      it("keeps a row that still runs, however long ago it began, when the view says where rows end", async () => {
+        expect(await named({ endColumn: "ends" })).toEqual([
+          "Running",
+          "Today",
+          "#5",
+          "Later",
+          "Before",
+        ]);
+        expect(await named({})).toEqual(["Today", "#5", "Later", "Before"]);
+      });
+
+      it("names each row as the calendar does: by the view's field in its own words, else by its number", async () => {
+        expect(await named({ titleColumn: "spent" })).toEqual([
+          "#4",
+          "#5",
+          "#6",
+          "1:30",
+        ]);
+        expect(await named({ titleColumn: "who" })).toEqual([
+          "Vera Viewer",
+          "#5",
+          "#6",
+          "#3",
+        ]);
+      });
+
+      it("reads those to come before those past, up to what a feed holds", async () => {
+        const past = Array.from({ length: 500 }, (_, index) => ({
+          title: `Past ${String(index)}`,
+          starts: day(-20),
+        }));
+        for (let batch = 0; batch < 7; batch++) {
+          await world.owner
+            .call()
+            .rows.insertMany({ tableId: planId, rows: past });
+        }
+        const names = await named({});
+        expect(names.slice(0, 4)).toEqual(["Today", "#5", "Later", "Before"]);
+        expect(names).toHaveLength(2_003);
+      });
+    });
   });
 });
