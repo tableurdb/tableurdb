@@ -8,6 +8,14 @@ first.
 
 ## Unreleased
 
+### Fixed
+
+- **A heavy page that comes down a slow line no longer refuses the rest of the
+  application.** While more than 10 MB of answers waited to leave over one
+  HTTP/2 connection, every other request on it was cut, and the page said that
+  the server could not be reached; behind a proxy that forwards over HTTP/2, so
+  did everyone else's.
+
 ## 0.37.0 - 2026-12-26
 
 **Nothing to do by hand before upgrading from 0.36.0.** One migration, quick.

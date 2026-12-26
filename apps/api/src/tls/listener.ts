@@ -20,6 +20,7 @@ import {
 import { createServer, type IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
 import type { SecureVersion, Server } from "node:tls";
+import { getHeapStatistics } from "node:v8";
 import {
   servePlainProxy,
   type PlainConnections,
@@ -78,6 +79,16 @@ const REQUESTS_AT_ONCE = ceilingOf("connections.requests_at_once");
 const IDLE_CONNECTION_MS = ceilingOf("timeout.idle_connection_ms");
 /** A request not received whole after this long is cut. */
 const REQUEST_RECEIVED_MS = ceilingOf("timeout.request_received_ms");
+
+/**
+ * What one connection may hold of answers waiting to leave, in megabytes:
+ * as much as the process has. Past its own count, 10 MB unless told, Node
+ * refuses every new request of the connection: a page whose heavy answer
+ * comes down a slow line lost all its others, and so did everyone a proxy
+ * serves over the same connection. What answers hold is counted already,
+ * for the whole process, and refused in words (`ReadBudget`).
+ */
+const HELD_MEGABYTES = Math.ceil(getHeapStatistics().heap_size_limit / 1e6);
 
 /** A request as the listener hands it over: HTTP/2's, or HTTP/1.1's. */
 type Received = Http2ServerRequest | IncomingMessage;
@@ -154,7 +165,8 @@ export function stopReceptionClock(request: object): void {
  *
  * A connection holds at most `REQUESTS_AT_ONCE` requests at once (the
  * rest wait, as the protocol has it), and one that carries nothing for
- * `IDLE_CONNECTION_MS` is closed once its requests have ended. A request
+ * `IDLE_CONNECTION_MS` is closed once its requests have ended. An answer
+ * that waits to leave refuses no other (`HELD_MEGABYTES`). A request
  * is received whole within `REQUEST_RECEIVED_MS` over either protocol,
  * unless its handler stops that clock (`stopReceptionClock`).
  *
@@ -173,6 +185,7 @@ export function createListener(
       ...serverTls(certificate),
       allowHTTP1: true,
       settings: { maxConcurrentStreams: REQUESTS_AT_ONCE },
+      maxSessionMemory: HELD_MEGABYTES,
     },
     handler,
   );
