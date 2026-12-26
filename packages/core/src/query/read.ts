@@ -1039,12 +1039,16 @@ function withOwn(
     : items;
 }
 
+/** What a cell holds as a list, its links or the values they bring. */
+const LISTS: ReadonlySet<FilterKind> = new Set(["links", "array"]);
+
 /**
- * Files make no group. Nor do links on Oracle: a cell holds them as a CLOB,
- * which that engine neither compares nor groups.
+ * Files make no group. Nor do links on Oracle, nor the values they bring:
+ * a cell holds them as a CLOB, which that engine neither compares nor
+ * groups.
  */
 function groupable(ref: ProjectedColumn, d: SqlDialect): boolean {
-  return ref.kind !== "files" && !(ref.kind === "links" && d.name === "oracle");
+  return ref.kind !== "files" && !(LISTS.has(ref.kind) && d.name === "oracle");
 }
 
 function lookupRef(
@@ -1321,8 +1325,22 @@ function exactAggregateText(
   d: Prepared["d"],
   ref: ProjectedColumn,
   value: string,
+  fn: AggregateItem["fn"],
 ): string {
-  return readsCanonically(d, ref) ? d.computedText(value) : d.exactText(value);
+  // A deviation is no number of the column's: it comes from a square root.
+  if (fn === "std_dev" && d.floatFigure) return d.floatFigure(value);
+  // Nor is the scale its engine sums it with.
+  const widened =
+    (fn === "sum" || fn === "avg") && summedSql(d, ref, value) !== value;
+  return widened || readsCanonically(d, ref)
+    ? d.computedText(value)
+    : d.exactText(value);
+}
+
+/** What a column's sum and mean add up: on SQL Server, a wider decimal. */
+function summedSql(d: SqlDialect, ref: ProjectedColumn, x: string): string {
+  const physical = ref.column.physical;
+  return physical && !isComputed(ref) ? (d.summed?.(x, physical) ?? x) : x;
 }
 
 /**
@@ -1708,7 +1726,10 @@ export function buildGroupAggregates(
   );
   const ref = prepared.columns.get(input.item.column);
   if (!ref) throw new AppError("unknown_column", input.item.column);
-  const value = aggregateSql(d, ref, input.item.fn, "");
+  const emptiness = emptinessFirst(d, ref, input.item.fn);
+  const value = emptiness
+    ? aggregateSql(d, ref, input.item.fn, "", '("tableurdb_empty" = 1)')
+    : aggregateSql(d, ref, input.item.fn, "");
   // A sum, mean, or extreme of exact numbers is exact too (ADR 0023).
   const exact = EXACT_AGGREGATES.has(input.item.fn) && isExactNumber(ref);
   const kind: JsonKind = exact
@@ -1721,8 +1742,8 @@ export function buildGroupAggregates(
     prepared,
     d.groupAggregates({
       keys: input.groups.length,
-      source: `select ${keys.join(", ")}, ${refSql(ref.name)} as ${quoteIdent(ref.name)}${ref.unread ? `, ${ref.unread}` : ""} from ${prepared.derived}${prepared.where}`,
-      value: exact ? exactAggregateText(d, ref, value) : value,
+      source: `select ${keys.join(", ")}, ${refSql(ref.name)} as ${quoteIdent(ref.name)}${ref.unread ? `, ${ref.unread}` : ""}${emptiness ? `, ${emptiness} as "tableurdb_empty"` : ""} from ${prepared.derived}${prepared.where}`,
+      value: exact ? exactAggregateText(d, ref, value, input.item.fn) : value,
       kind,
       limit: Math.min(input.limit ?? MAX_GROUPS, MAX_GROUPS),
       bind: (bound) => prepared.params.bind(bound),
@@ -1871,13 +1892,19 @@ const COUNTS_DISTINCT: ReadonlySet<AggregateFn> = new Set([
   "percent_unique",
 ]);
 
-/** The figures a field offers, as its engine holds it. */
+/**
+ * The figures a field offers, as its engine holds it. Lists that make no
+ * group (Oracle's) are told apart by no figure either.
+ */
 export function aggregatesOfField(field: {
   kind: FilterKind;
   noCompare?: boolean;
+  noGroup?: boolean;
 }): readonly AggregateFn[] {
   const all = aggregateFunctionsFor(field.kind);
-  return field.noCompare ? all.filter((fn) => !COUNTS_DISTINCT.has(fn)) : all;
+  return field.noCompare || (LISTS.has(field.kind) && field.noGroup)
+    ? all.filter((fn) => !COUNTS_DISTINCT.has(fn))
+    : all;
 }
 
 export const aggregateItemSchema = z.object({
@@ -1897,6 +1924,23 @@ const COUNTS_ROWS: ReadonlySet<AggregateFn> = new Set([
 ]);
 
 /**
+ * T-SQL aggregates no expression that holds a subquery (error 130), and a
+ * list is counted by one: whether it is empty is then read as a column of
+ * the rows, before they are aggregated.
+ */
+function emptinessFirst(
+  d: SqlDialect,
+  ref: ProjectedColumn,
+  fn: AggregateFn,
+): string | null {
+  if (d.name !== "sqlserver" || fn === "count_all") return null;
+  const empty = emptySql(ref, d);
+  return empty.includes("(select ")
+    ? `(case when ${empty} then 1 else 0 end)`
+    : null;
+}
+
+/**
  * A figure over the rows. One that needs a value a read cannot hold is
  * left empty, as one too large for the database is: leaving that value
  * out would show a wrong total with nothing to say so.
@@ -1906,8 +1950,9 @@ function aggregateSql(
   ref: ProjectedColumn,
   fn: AggregateFn,
   source: string,
+  empty = emptySql(ref, d),
 ): string {
-  const figure = figureSql(d, ref, fn, source);
+  const figure = figureSql(d, ref, fn, source, empty);
   return ref.unread && !COUNTS_ROWS.has(fn)
     ? `(case when count(${ref.unread}) = 0 then ${figure} end)`
     : figure;
@@ -1919,27 +1964,29 @@ function figureSql(
   fn: AggregateFn,
   /** The rows aggregated, for what needs them again (the median). */
   source: string,
+  empty: string,
 ): string {
   if (!aggregateFunctionsFor(ref.kind).includes(fn)) {
     throw new AppError("invalid_aggregate");
   }
-  if (ref.noCompare && COUNTS_DISTINCT.has(fn)) {
+  if (
+    COUNTS_DISTINCT.has(fn) &&
+    (ref.noCompare || (LISTS.has(ref.kind) && !groupable(ref, d)))
+  ) {
     throw new AppError("not_comparable", ref.column.label);
   }
   const x = refSql(ref.name);
-  const physical = ref.column.physical;
-  const summed =
-    physical && !isComputed(ref) ? (d.summed?.(x, physical) ?? x) : x;
-  const empty = emptySql(ref, d);
+  const summed = summedSql(d, ref, x);
   const unchecked = d.cond(`coalesce(${x}, ${d.boolLiteral(false)})`);
   const percent = (count: string): string =>
     `round(100.0 * (${count}) / nullif(count(*), 0), 2)`;
   // A distinct count over the filled values: PostgreSQL filters the
-  // aggregate, others leave the empty ones out with a case.
+  // aggregate, others leave the empty ones out with a case, and tell two
+  // texts apart as a group does, whatever the column's collation folds.
   const distinctFilled =
     d.name === "postgres"
       ? `count(distinct ${x}) filter (where not ${empty})`
-      : `count(distinct case when not ${empty} then ${x} end)`;
+      : `count(distinct case when not ${empty} then ${ref.kind === "text" ? d.exactTextKey(x, ref.column.physical) : x} end)`;
   switch (fn) {
     case "count_all":
       return "count(*)";
@@ -1998,6 +2045,20 @@ export function buildAggregates(
   // Each aggregate is computed in a derived table, and only its result is
   // made JSON: T-SQL evaluates `count(*)` inside FOR JSON's subquery once
   // per outer row, over that subquery's single row (always 1).
+  const applied = new Map<string, string>();
+  const emptyOf = (
+    ref: ProjectedColumn,
+    fn: AggregateFn,
+  ): string | undefined => {
+    const first = emptinessFirst(d, ref, fn);
+    if (!first) return undefined;
+    const alias = `e_${ref.name}`;
+    applied.set(
+      ref.name,
+      ` cross apply (select ${first} as v) ${quoteIdent(alias)}`,
+    );
+    return `(${quoteIdent(alias)}.v = 1)`;
+  };
   const values = items.map(
     (item, index): { name: string; sql: string; kind: JsonKind } => {
       const ref = prepared.columns.get(item.column);
@@ -2009,11 +2070,16 @@ export function buildAggregates(
         ref,
         item.fn,
         `${prepared.derived}${prepared.where}`,
+        emptyOf(ref, item.fn),
       );
       const name = `a${String(index)}`;
       // A sum, mean, or extreme of exact numbers is exact too (ADR 0023).
       if (EXACT_AGGREGATES.has(item.fn) && isExactNumber(ref)) {
-        return { name, sql: exactAggregateText(d, ref, value), kind: "text" };
+        return {
+          name,
+          sql: exactAggregateText(d, ref, value, item.fn),
+          kind: "text",
+        };
       }
       const kind: JsonKind =
         (item.fn === "earliest" || item.fn === "latest") &&
@@ -2032,7 +2098,7 @@ export function buildAggregates(
   ]);
   return finish(
     prepared,
-    `select ${d.row(entries)} from (select ${inner} from ${prepared.derived}${prepared.where}) a`,
+    `select ${d.row(entries)} from (select ${inner} from ${prepared.derived}${[...applied.values()].join("")}${prepared.where}) a`,
   );
 }
 

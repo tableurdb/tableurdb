@@ -45,6 +45,9 @@ curl --fail --silent --show-error --cacert "$VERIFY_CA" \
   "$VERIFY_URL/api/v1/bases/$VERIFY_BASE_ID/openapi.json" >"$out/public.json"
 curl --fail --silent --show-error --cacert "$VERIFY_CA" \
   "$VERIFY_URL/api/v1/admin/openapi.json" >"$out/admin.json"
+# The files have an address of their own, outside /api/v1: each operation is
+# sent where a client would send it.
+node "$here/whole-paths.mjs" "$out/public.json" "$VERIFY_URL"
 chmod 644 "$out/public.json" "$out/admin.json" "$out/authority.crt"
 
 fuzz() { # name, the API's address, its token, seconds
@@ -66,7 +69,7 @@ fuzz() { # name, the API's address, its token, seconds
 
 # Two thirds of the time for the public API, the rest for Administration's,
 # whose settings would put the instance in maintenance: it goes last.
-fuzz public "$VERIFY_URL/api/v1" "$VERIFY_API_TOKEN" "$((seconds * 2 / 3))"
+fuzz public "$VERIFY_URL" "$VERIFY_API_TOKEN" "$((seconds * 2 / 3))"
 # Both APIs count against one limit a minute: the next starts on a new one.
 sleep 61
 fuzz admin "$VERIFY_URL/api/v1/admin" "$VERIFY_ADMIN_TOKEN" "$((seconds / 3))"

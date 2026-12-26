@@ -360,6 +360,9 @@ function firstRead(
     return `(case when abs(${ref}) < 1e28 then cast(${ref} as number(38,10)) end)`;
   }
   if (isUnread(physical)) return "cast(null as varchar2(1))";
+  // Its text, joined to '' as a key's is: as it is, or as the function
+  // gives it, a row's JSON would hold the document itself.
+  if (type === "json") return `('' || json_serialize(${ref} returning clob))`;
   // Read-only types shown as text (`mapOracleType`), read as text.
   if (type === "boolean") {
     return `(case when ${ref} then 1 when not ${ref} then 0 end)`;
@@ -447,9 +450,10 @@ export const ORACLE: SqlDialect = {
   secondsBetween: (end, start) =>
     `(extract(day from (${end} - ${start})) * 86400 + extract(hour from (${end} - ${start})) * 3600 + extract(minute from (${end} - ${start})) * 60 + extract(second from (${end} - ${start})))`,
   // Case folded, as PostgreSQL's ILIKE; a blank matches nothing, and its
-  // negation keeps it.
+  // negation keeps it. No CASE: over a large text, Oracle refuses one in a
+  // condition beside an XML column (ORA-22849).
   like: (sql, pattern) =>
-    `((case when lower(${sql}) like lower(${pattern}) escape '\\' then 1 else 0 end) = 1)`,
+    `(${sql} is not null and lower(${sql}) like lower(${pattern}) escape '\\')`,
   textList: (list, bind) =>
     list.length === 0 ? "null" : list.map((item) => bind(item)).join(", "),
   inTexts: (sql, list) => `${sql} in (${list})`,
@@ -481,7 +485,7 @@ export const ORACLE: SqlDialect = {
     `(dbms_lob.compare(to_clob(${a}), to_clob(${b})) ${symbol} 0)`,
   // What is not read has nothing to sort, group, or compare either.
   holdsLargeObject: (physical) =>
-    isUnread(physical) || /^n?clob$/.test(typeName(physical.type)),
+    isUnread(physical) || /^(n?clob|json)$/.test(typeName(physical.type)),
   // A CASE takes its results in one character set (ORA-12704), and the
   // national one holds every character of the database's.
   holdsNational: (physical) =>
@@ -720,6 +724,8 @@ export const ORACLE: SqlDialect = {
   expCeiling: 80,
   textLength: (sql) => `length(${sql})`,
   textFilled: (sql) => `(${sql} is not null)`,
+  repeatTooLong: (sql, count) =>
+    `(coalesce(lengthb(${sql}), 0) * ${count} > ${TEXT_BYTES})`,
   repeat: (sql, count) =>
     `substr(replace(rpad('x', to_number(${count}) + 1, 'x'), 'x', ${sql}), 1, length(${sql}) * to_number(${count}))`,
   replaceText: (text, search, replacement) =>
@@ -766,7 +772,8 @@ export const ORACLE: SqlDialect = {
         return `(${all} and not exists (select 1 from json_table(${sql}, '$[*]' columns (v varchar2(4000) path '$')) e where e.v is null or ${binary("e.v")} not in (${values})))`;
     }
   },
-  listSortText: (sql) => `lower(${sql})`,
+  // A list is a CLOB, which no order takes: its first characters are.
+  listSortText: (sql) => `lower(dbms_lob.substr(${sql}, 1000, 1))`,
   // Each item after the separator, then the first separator cut: an empty
   // text, which Oracle cannot hold, still takes its place.
   listJoin: (list, alias, text, separator) =>
