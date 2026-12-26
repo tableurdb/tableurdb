@@ -18,6 +18,7 @@ import {
   listQuerySchema,
   MAX_RECORDS,
   recordQuerySchema,
+  summaryQuerySchema,
 } from "./types.js";
 
 /**
@@ -46,10 +47,23 @@ function queryParameters(schema: z.ZodType): Record<string, unknown> {
 }
 
 /** A query's parameters, each by its name among the components. */
-function namedParameters(schema: z.ZodObject): unknown[] {
+function namedParameters(
+  schema: z.ZodObject,
+  nameOf: (name: string) => string = (name) => name,
+): unknown[] {
   return Object.keys(schema.shape).map((name) => ({
-    $ref: `#/components/parameters/${name}`,
+    $ref: `#/components/parameters/${nameOf(name)}`,
   }));
+}
+
+/**
+ * A summary's parameter among the components: the list's own where they say
+ * the same, one of its name where its words differ.
+ */
+function summaryParameter(name: string): string {
+  return name === "filter" || name === "search"
+    ? name
+    : `summary${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 }
 
 type Schema = Record<string, unknown>;
@@ -278,6 +292,26 @@ const SCHEMAS: Record<string, Schema> = {
       description: "Whether a write that names it is refused",
     },
     config: { type: "object", description: "Its settings, by its type" },
+  }),
+  Summary: answer({
+    groups: list(
+      answer({
+        by: {
+          type: "object",
+          description:
+            "The values the group's records share, each under its field as `groupBy` names it, as a record gives it; an instant's is its day. Null for the records that hold nothing",
+        },
+        measures: {
+          type: "object",
+          description:
+            "The figures, each under the text `measures` asked it by. A count is a number, a figure of exact numbers a decimal text; null when there is nothing to compute it from",
+        },
+      }),
+    ),
+    total: {
+      type: "integer",
+      description: "How many groups there are, every page together",
+    },
   }),
   FieldKey: {
     type: "string",
@@ -748,6 +782,17 @@ function tablePaths(
           }
         : {}),
     },
+    [`/tables/${table.id}/summary`]: {
+      get: {
+        operationId: `summarize${name}Records`,
+        summary: `Count, sum or average ${table.name} records, by group`,
+        description:
+          "Computed over every record that matches, where the records live: what a program needs when it would read them all to add them up.",
+        tags,
+        parameters: namedParameters(summaryQuerySchema, summaryParameter),
+        responses: answers("The groups and their figures", "Summary"),
+      },
+    },
     ...(keyFields(table).length > 0
       ? {
           [`${records}/by-key`]: {
@@ -1047,6 +1092,11 @@ export function buildOpenApi(
       securitySchemes: { bearer: { type: "http", scheme: "bearer" } },
       parameters: {
         ...queryParameters(listQuerySchema),
+        ...Object.fromEntries(
+          Object.entries(queryParameters(summaryQuerySchema)).map(
+            ([name, parameter]) => [summaryParameter(name), parameter],
+          ),
+        ),
         reason: REASON,
       } as Record<string, unknown>,
       responses: RESPONSES,

@@ -175,6 +175,32 @@ rest POST /tables/{table}/records/by-key answers 404
 rest POST /tables/{table}/records/by-key answers 409
 rest POST /tables/{table}/records/by-key answers 429
 rest POST /tables/{table}/records/by-key answers 431
+rest GET /tables/{table}/summary query groupBy?: string
+rest GET /tables/{table}/summary query measures?: string
+rest GET /tables/{table}/summary query sort?: string
+rest GET /tables/{table}/summary query limit?: integer
+rest GET /tables/{table}/summary query offset?: integer
+rest GET /tables/{table}/summary query view?: string uuid
+rest GET /tables/{table}/summary query filter?: string
+rest GET /tables/{table}/summary query search?: string
+rest GET /tables/{table}/summary query fieldKey?: string
+rest GET /tables/{table}/summary query fieldKey? = name
+rest GET /tables/{table}/summary query fieldKey? = label
+rest GET /tables/{table}/summary query timeZone?: string
+rest GET /tables/{table}/summary answers 200
+rest GET /tables/{table}/summary gives: object
+rest GET /tables/{table}/summary gives.groups: array
+rest GET /tables/{table}/summary gives.groups[]: object
+rest GET /tables/{table}/summary gives.groups[].by: object
+rest GET /tables/{table}/summary gives.groups[].measures: object
+rest GET /tables/{table}/summary gives.total: integer
+rest GET /tables/{table}/summary answers 400
+rest GET /tables/{table}/summary answers 401
+rest GET /tables/{table}/summary answers 403
+rest GET /tables/{table}/summary answers 404
+rest GET /tables/{table}/summary answers 409
+rest GET /tables/{table}/summary answers 429
+rest GET /tables/{table}/summary answers 431
 rest GET /tables/{table}/changes query since?: string
 rest GET /tables/{table}/changes query limit?: integer
 rest GET /tables/{table}/changes query fieldKey?: string
@@ -624,7 +650,7 @@ tool list_records.offset?: integer
 tool list_records.exactTotal?: boolean
 tool list_records.view?: string uuid
 tool list_records.sort?: string
-tool list_records.filter?: string
+tool list_records.filter?: string|object
 tool list_records.search?: string
 tool list_records.fields?: string
 tool list_records.fieldKey?: string
@@ -637,6 +663,20 @@ tool get_record.recordId: string
 tool get_record.fieldKey?: string
 tool get_record.fieldKey? = name
 tool get_record.fieldKey? = label
+tool summarize_records: object
+tool summarize_records.tableId: string uuid
+tool summarize_records.groupBy?: string
+tool summarize_records.measures?: string
+tool summarize_records.sort?: string
+tool summarize_records.limit?: integer
+tool summarize_records.offset?: integer
+tool summarize_records.view?: string uuid
+tool summarize_records.filter?: string|object
+tool summarize_records.search?: string
+tool summarize_records.fieldKey?: string
+tool summarize_records.fieldKey? = name
+tool summarize_records.fieldKey? = label
+tool summarize_records.timeZone?: string
 tool list_changes: object
 tool list_changes.tableId: string uuid
 tool list_changes.since?: string

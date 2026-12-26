@@ -9,6 +9,7 @@ export const MCP_TOOLS = [
   "get_openapi",
   "list_records",
   "get_record",
+  "summarize_records",
   "list_changes",
   "create_records",
   "update_records",

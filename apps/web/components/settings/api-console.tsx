@@ -26,6 +26,10 @@ export function apiRequest(
   switch (method) {
     case "list":
       return { verb: "GET", path: query ? `${records}?${query}` : records };
+    case "summary": {
+      const summary = `/api/v1/tables/${tableId}/summary`;
+      return { verb: "GET", path: query ? `${summary}?${query}` : summary };
+    }
     case "changes": {
       const changes = `/api/v1/tables/${tableId}/changes`;
       const since = input.since.trim();
@@ -61,10 +65,15 @@ export function ApiConsole(props: {
   offers: ApiOffers;
   /** What a text field's example says, in the reader's language. */
   text: string;
+  /** A summary of the table to start from. */
+  summary: string;
 }) {
   const { t } = useLingui();
   const [method, setMethod] = useState<ApiMethod>("list");
-  const [query, setQuery] = useState("limit=10");
+  const [queries, setQueries] = useState({
+    list: "limit=10",
+    summary: props.summary,
+  });
   const [recordId, setRecordId] = useState("");
   const [since, setSince] = useState("");
   // Each write starts from a body of its own, and keeps what is typed there.
@@ -86,14 +95,16 @@ export function ApiConsole(props: {
   };
   const written =
     method in bodyLabel ? (method as keyof typeof bodyLabel) : null;
+  const asked = method === "summary" ? "summary" : "list";
   const request = apiRequest(props.tableId, method, {
-    query,
+    query: queries[asked],
     recordId,
     since,
     body: written ? bodies[written] : "",
   });
   const methodLabel: Record<ApiMethod, string> = {
     list: t`List rows (GET)`,
+    summary: t`Count and add up rows by group (GET)`,
     get: t`Read a row (GET)`,
     changes: t`What changed since a place (GET)`,
     create: t`Create rows (POST)`,
@@ -155,15 +166,19 @@ export function ApiConsole(props: {
             ))}
           </Select>
         </div>
-        {method === "list" ? (
+        {method === asked ? (
           <div className="flex min-w-64 flex-1 flex-col gap-1">
             <Label htmlFor="api-query">{t`Parameters`}</Label>
             <Input
               id="api-query"
               className="font-mono text-xs"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="limit=10&sort=-name&search=acme"
+              value={queries[asked]}
+              onChange={(event) =>
+                setQueries((kept) => ({ ...kept, [asked]: event.target.value }))
+              }
+              placeholder={
+                asked === "list" ? "limit=10&sort=-name&search=acme" : undefined
+              }
             />
           </div>
         ) : null}

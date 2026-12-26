@@ -39,9 +39,11 @@ import { enrichAttachments } from "../attachments.js";
 import { readerEngine, readerEngines } from "../data/acl.js";
 import type { CatalogRows, TableRow } from "../data/engine.js";
 import {
+  aggregateRows,
   listCollaborators,
   readByIds,
   readPage,
+  readSummary,
   visibleFields,
   safeTimeZone,
   type RowRecord,
@@ -63,6 +65,7 @@ import {
   type RowServiceDeps,
 } from "../services/rows.js";
 import { readFilter } from "./filter.js";
+import { plainFigure, readSummaryQuery } from "./summary.js";
 import {
   type Counted,
   openNextPage,
@@ -89,6 +92,7 @@ import {
   listQuerySchema,
   readQuery,
   MAX_RECORDS,
+  summaryQuerySchema,
   type PublicApiDeps,
 } from "./types.js";
 import { openTable } from "../access/open-table.js";
@@ -190,6 +194,7 @@ export const OPERATION_ASKS = {
   openApiDocument: { filters: ["rows.read"] },
   listRecords: { asks: ["rows.read"], also: ["data.export"] },
   getRecord: { asks: ["rows.read"], also: ["data.export"] },
+  summarizeRecords: { asks: ["rows.read"], also: ["data.export"] },
   listChanges: { asks: ["rows.read"], also: ["data.export"] },
   createRecords: { asks: ["rows.read", "rows.write"] },
   updateRecords: { asks: ["rows.read", "rows.write"] },
@@ -711,6 +716,50 @@ function digest(parts: readonly unknown[]): string {
     .slice(0, 16);
 }
 
+/**
+ * The records a query chooses, for a list or a summary of them: those its
+ * view keeps, its filter and its words among them. The view's own order
+ * comes beside, for a list that names none.
+ */
+async function recordsChosen(
+  deps: PublicApiDeps,
+  actor: Actor,
+  engine: EngineCatalog,
+  table: TableRow,
+  query: {
+    view?: string | undefined;
+    filter?: string | undefined;
+    search?: string | undefined;
+    timeZone?: string | undefined;
+  },
+) {
+  const me = rulesOwner(actor.user.id);
+  let kept: ViewScope = {};
+  let viewSort: RowSort[] | undefined;
+  if (query.view) {
+    const view = await readableView(
+      deps.db,
+      table.id,
+      query.view,
+      actor.user.id,
+    );
+    const config = settingsToRead(
+      engine,
+      normalizeViewConfig(view.config, view.viewType),
+    );
+    kept = viewScope(engine, { id: view.id, config }, me);
+    viewSort = config.sort;
+  }
+  return {
+    ...kept,
+    filter: andFilters(kept.filter, readFilter(engine, query.filter, me)),
+    search: query.search,
+    timeZone: safeTimeZone(query.timeZone),
+    me,
+    viewSort,
+  };
+}
+
 export async function listRecords(
   deps: PublicApiDeps,
   actor: Actor,
@@ -721,22 +770,13 @@ export async function listRecords(
   const table = await tableFor(deps, actor, tableId, "rows.read");
   const { engine } = await engineFor(deps, actor, table);
   const { fromKey } = keyMap(engine, query.fieldKey);
-  const me = rulesOwner(actor.user.id);
-  let viewConfig = normalizeViewConfig({});
-  let kept: ViewScope = {};
-  if (query.view) {
-    const view = await readableView(
-      deps.db,
-      table.id,
-      query.view,
-      actor.user.id,
-    );
-    viewConfig = settingsToRead(
-      engine,
-      normalizeViewConfig(view.config, view.viewType),
-    );
-    kept = viewScope(engine, { id: view.id, config: viewConfig }, me);
-  }
+  const { viewSort, ...chosen } = await recordsChosen(
+    deps,
+    actor,
+    engine,
+    table,
+    query,
+  );
   const fields = query.fields
     ?.split(",")
     .map((key) => key.trim())
@@ -746,8 +786,7 @@ export async function listRecords(
       if (!name) throw new AppError("unknown_column", key);
       return name;
     });
-  const asked = readFilter(engine, query.filter, rulesOwner(actor.user.id));
-  const sort = parseSort(query.sort, fromKey) ?? viewConfig.sort;
+  const sort = parseSort(query.sort, fromKey) ?? viewSort;
   const { limit } = query;
   // A place is good in the order that gave it: read in another, or in
   // another table, it would pass records over without a word.
@@ -773,18 +812,14 @@ export async function listRecords(
     deps.db,
     engine,
     {
-      ...kept,
-      filter: andFilters(kept.filter, asked),
+      ...chosen,
       sort,
-      search: query.search,
       fields,
       ...(from.after === undefined
         ? { offset: from.given }
         : { after: from.after }),
       place: inTableOrder && !external,
       limit,
-      timeZone: safeTimeZone(query.timeZone),
-      me: rulesOwner(actor.user.id),
     },
     {
       total: counts,
@@ -879,6 +914,84 @@ export async function getRecord(
   await attachExternalStatuses(deps.db, engine, [row]);
   await enrichAttachments(deps.db, ownFiles(engine), [row]);
   return presentRecord(row, engine, fieldKey);
+}
+
+/**
+ * Figures over a table's records, by group (ADR 0243): what a program or an
+ * assistant asks in place of reading every record to add them up. They are
+ * computed where the records live, over those the caller reads.
+ */
+export async function summarizeRecords(
+  deps: PublicApiDeps,
+  actor: Actor,
+  tableId: string,
+  queryInput: unknown,
+): Promise<{
+  groups: Array<{
+    by: Record<string, unknown>;
+    measures: Record<string, unknown>;
+  }>;
+  total: number;
+}> {
+  const query = readQuery(summaryQuerySchema, queryInput);
+  const table = await tableFor(deps, actor, tableId, "rows.read");
+  const { engine } = await engineFor(deps, actor, table);
+  const { fromKey } = keyMap(engine, query.fieldKey);
+  const { groups, measures, order, short } = readSummaryQuery(
+    engine,
+    fromKey,
+    query,
+  );
+  const { viewSort: _viewSort, ...chosen } = await recordsChosen(
+    deps,
+    actor,
+    engine,
+    table,
+    query,
+  );
+  const told = (values: readonly unknown[]) =>
+    Object.fromEntries(
+      measures.map(({ key }, index) => [key, plainFigure(values[index])]),
+    );
+  const items = measures.map(({ item }) => item);
+  if (groups.length === 0) {
+    // One group, of every record: the page that holds it is the first.
+    const whole =
+      query.offset > 0
+        ? []
+        : [
+            {
+              by: {},
+              measures: told(
+                await aggregateRows(deps.db, engine, chosen, items),
+              ),
+            },
+          ];
+    return { groups: whole, total: 1 };
+  }
+  const page = await readSummary(
+    deps.db,
+    engine,
+    chosen,
+    {
+      groups: groups.map(({ column }) => column),
+      spans: groups.map(({ span }) => span),
+      items,
+      order,
+      limit: query.limit,
+      offset: query.offset,
+    },
+    { short, budget: actor.readBudget },
+  );
+  return {
+    groups: page.rows.map((row) => ({
+      by: Object.fromEntries(
+        groups.map(({ key }, index) => [key, row[`k${String(index)}`] ?? null]),
+      ),
+      measures: told(items.map((_, index) => row[`a${String(index)}`])),
+    })),
+    total: page.total,
+  };
 }
 
 /**

@@ -31,6 +31,7 @@ import {
   type PublicApiDeps,
   recordIds,
   saveRecords,
+  summarizeRecords,
   readQuery,
   recordQuerySchema,
   transitionRecord,
@@ -177,6 +178,16 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
       run(request, reply, deps, async (actor) => {
         const { tableId } = read(tableParams, request.params);
         return listRecords(shared, actor, tableId, request.query);
+      }),
+  );
+
+  app.get(
+    "/api/v1/tables/:tableId/summary",
+    declaredRoute(OPERATION_ASKS.summarizeRecords),
+    (request, reply) =>
+      run(request, reply, deps, async (actor) => {
+        const { tableId } = read(tableParams, request.params);
+        return summarizeRecords(shared, actor, tableId, request.query);
       }),
   );
 

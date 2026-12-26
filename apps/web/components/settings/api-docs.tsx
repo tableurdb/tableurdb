@@ -13,7 +13,7 @@ import { CodeSample } from "../shell/code-sample";
 import { useColumnSort } from "../sort-header";
 import { NotebookPage, PageTabs, RuledSection } from "../shell/notebook-page";
 import { ApiConsole } from "./api-console";
-import { apiBody, apiExample, apiOffers } from "./api-offers";
+import { apiBody, apiExample, apiOffers, apiSummaryQuery } from "./api-offers";
 import { useChangesRefusal } from "./use-changes-refusal";
 
 type Tab = "guide" | "try" | "mcp";
@@ -144,6 +144,7 @@ export function ApiDocs({ baseId }: { baseId: string }) {
               changesRefusal ? { ...offers, tellsChanges: false } : offers
             }
             text={text}
+            summary={apiSummaryQuery(table.columns)}
           />
         ) : null}
         {tab === "guide" && table && offers ? (
@@ -206,6 +207,14 @@ export function ApiDocs({ baseId }: { baseId: string }) {
               />
               <CodeSample
                 text={`curl -G -H "Authorization: Bearer $TABLEURDB_TOKEN" "${origin}/api/v1/tables/${table.id}/records" \\\n  --data-urlencode 'filter={"conjunction":"and","conditions":[{"column":"${table.columns[0]?.name ?? "id"}","op":"is_not_empty"}]}'`}
+              />
+            </RuledSection>
+            <RuledSection
+              title={t`Count and add up rows`}
+              description={t`The figures of every row that matches, computed by the database: no need to read them all. groupBy takes one or two fields, a date's with day, week, month, quarter or year after a colon; measures, up to ten figures: count_all, or sum, avg, min, max… of a field; sort, one of either. view, filter and search choose the rows, as they do to read them.`}
+            >
+              <CodeSample
+                text={`${call} \\\n  "${origin}/api/v1/tables/${table.id}/summary?${apiSummaryQuery(table.columns)}"`}
               />
             </RuledSection>
             {offers.tellsChanges ? (

@@ -159,6 +159,7 @@ describe("the MCP server", () => {
       get_openapi: reads,
       list_records: reads,
       get_record: reads,
+      summarize_records: reads,
       list_changes: reads,
       create_records: {
         readOnlyHint: false,
@@ -373,6 +374,56 @@ describe("the MCP server", () => {
     });
   });
 
+  it("takes a filter as a text or as it is, for a list and for figures", async () => {
+    const call = (name: string, args: Record<string, unknown>) =>
+      rpc(writer, "tools/call", { name, arguments: { tableId, ...args } });
+    const made = await call("create_records", {
+      records: ["Ada", "Ada", "Bob"].map((name) => ({ fields: { name } })),
+    });
+    const ids = (
+      made.body.result?.structuredContent?.records as Array<{ id: string }>
+    ).map(({ id }) => id);
+    const filter = {
+      conjunction: "and",
+      conditions: [{ column: "name", op: "is_any_of", value: ["Ada", "Bob"] }],
+    };
+    for (const written of [filter, JSON.stringify(filter)]) {
+      const listed = await call("list_records", { filter: written });
+      expect(listed.body.result?.structuredContent).toMatchObject({ total: 3 });
+      const told = await call("summarize_records", {
+        groupBy: "name",
+        sort: "-count_all",
+        filter: written,
+      });
+      expect(told.body.result?.structuredContent).toEqual({
+        groups: [
+          { by: { name: "Ada" }, measures: { count_all: 2 } },
+          { by: { name: "Bob" }, measures: { count_all: 1 } },
+        ],
+        total: 2,
+      });
+    }
+    const said = (reply: RpcReply) =>
+      reply.body.result?.content?.[0]?.text ?? "";
+    expect(
+      said(await call("list_records", { filter: { conditions: [] } })),
+    ).toContain("invalid_filter");
+    // Held to the length of a text, however deep it goes.
+    const nested = `${"[".repeat(20_000)}${"]".repeat(20_000)}`;
+    const answer = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+        authorization: `Bearer ${writer}`,
+      },
+      body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_records","arguments":{"tableId":"${tableId}","filter":{"conditions":${nested}}}}}`,
+    });
+    expect(await answer.text()).toContain("Invalid query: filter");
+    await call("delete_records", { recordIds: ids });
+  });
+
   it("tells a client where to begin, and how a filter is written", async () => {
     const hello = await rpc(reader, "initialize", {
       protocolVersion: "2025-06-18",
@@ -391,7 +442,7 @@ describe("the MCP server", () => {
         };
       }>
     ).find((tool) => tool.name === "list_records")?.inputSchema?.properties;
-    expect(schema?.filter?.description).toBe(filterNote());
+    expect(schema?.filter?.description).toContain(filterNote());
     expect(schema?.limit).toMatchObject({ type: "integer", maximum: 1000 });
     expect(schema?.sort?.description).toContain("descending");
   });

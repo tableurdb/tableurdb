@@ -238,6 +238,14 @@ form (`multipart/form-data`) that holds one `file`, answers its `key`; a write
 puts `["<key>"]` in a field of files. `GET /api/attachments/<key>` reads the
 file back, with the same token.
 
+A program that needs totals does not read every row to add them up:
+`GET /api/v1/tables/{tableId}/summary?groupBy=due:month&measures=count_all,sum:amount&sort=-sum:amount`
+answers the figures of each group, computed over every row that matches. One
+or two fields make the groups, a date's by day, week, month, quarter or year;
+without `groupBy`, the whole table is one. `view`, `filter` and `search`
+choose the rows as they do for a list. A sum, a mean or an extreme of exact
+numbers comes as a text, which keeps every digit.
+
 A program that keeps a copy of a table asks what changed since it last
 asked: `GET /api/v1/tables/{tableId}/changes`. Called once without `since`, it
 answers `next`, the place of now. The program then reads the table whole, and

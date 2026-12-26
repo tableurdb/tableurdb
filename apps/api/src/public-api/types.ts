@@ -1,10 +1,12 @@
 import {
+  aggregateFunctionsFor,
   AppError,
   ceilingOf,
   filterNote,
   invalidInputFromZod,
+  MAX_SUMMARY_FIGURES,
 } from "@tableurdb/core";
-import type { Binding } from "@tableurdb/core";
+import type { Binding, FilterKind } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import type { KeyRing } from "../auth/key-ring.js";
 import type { Bus } from "../realtime/bus.js";
@@ -99,6 +101,69 @@ export const listQuerySchema = z.object({
       "IANA time zone a filter's dates are read in; UTC when absent or unknown",
     ),
 });
+
+/**
+ * What a summary of a table takes in its query (ADR 0243): the records are
+ * chosen as a list's are, and told by group in place of one by one.
+ */
+export const summaryQuerySchema = z.object({
+  groupBy: z
+    .string()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe(
+      "Comma list of one or two fields: the records that share their values are one group. A date's groups are its days, or `due:week`, `due:month`, `due:quarter`, `due:year`, each named by its first day. Absent, one group holds every record",
+    ),
+  measures: z
+    .string()
+    .min(1)
+    .max(1_000)
+    .default("count_all")
+    .describe(
+      `Comma list of the figures told of each group, ${String(MAX_SUMMARY_FIGURES)} at most: \`count_all\` counts its records, any other names the field it reads, such as \`count_all,sum:amount,avg:amount\`. A field of kind number takes ${figuresOf("number")}; date and datetime, ${figuresOf("date")}; boolean, ${figuresOf("boolean")}; any other kind, ${figuresOf("text")}. \`median\` is told without \`groupBy\` alone`,
+    ),
+  sort: z
+    .string()
+    .min(1)
+    .max(1_000)
+    .optional()
+    .describe(
+      "Comma list of what orders the groups, each a field of `groupBy` or a figure of `measures` as written there, `-` before one for descending, such as `-sum:amount`. Absent, the groups come in their fields' own order. What holds nothing comes last",
+    ),
+  limit: wholeNumber({ min: 1, max: 1000, fallback: 100 }).describe(
+    "Groups a page",
+  ),
+  offset: wholeNumber({ min: 0, max: 10_000_000, fallback: 0 }).describe(
+    "Groups to skip: those of the pages before",
+  ),
+  view: z
+    .uuid()
+    .optional()
+    .describe("A view of the table: only the records its filter keeps"),
+  filter: listQuerySchema.shape.filter,
+  search: listQuerySchema.shape.search,
+  fieldKey: z
+    .enum(["name", "label"])
+    .default("name")
+    .describe(
+      "Whether `groupBy`, `measures`, `sort` and the answer key a field by its name or by its label; a filter takes names",
+    ),
+  timeZone: z
+    .string()
+    .max(64)
+    .optional()
+    .describe(
+      "IANA time zone the days of an instant are counted in, a filter's dates included; UTC when absent or unknown",
+    ),
+});
+
+/** The figures a field of this kind takes, but the count of records. */
+function figuresOf(kind: FilterKind): string {
+  return aggregateFunctionsFor(kind)
+    .filter((fn) => fn !== "count_all")
+    .join(", ");
+}
 
 /** What a read of a table's changes takes in its query (ADR 0232). */
 export const changesQuerySchema = z.object({
