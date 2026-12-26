@@ -16,6 +16,7 @@ import {
   fieldRequest,
   formulaConfigOf,
   listToFill,
+  nextMain,
   misnamedOptions,
   moveOption,
   optionsNamed,
@@ -604,6 +605,23 @@ describe("a field that becomes a list", () => {
       ),
     ).toBeNull();
     expect(listToFill(fresh(), text, "number", null)).toBeNull();
+  });
+});
+
+describe("the field that names the rows next", () => {
+  const ref = column({ name: "ref", fieldType: "text", isPrimary: true });
+  const data = column({ name: "data", fieldType: "json" });
+  const apart = column({ name: "own", fieldType: "text", controlPlane: true });
+  const day = column({ name: "day", fieldType: "date" });
+
+  it("is the next that can, never one a client's query is without", () => {
+    const held = tableOf({ columns: [ref, data, apart, day] });
+    expect(nextMain(held, ref)?.name).toBe("day");
+    expect(nextMain(tableOf({ columns: [ref, data] }), ref)).toBeUndefined();
+  });
+
+  it("is not asked of a field that names nothing", () => {
+    expect(nextMain(tableOf({ columns: [ref, day] }), day)).toBeUndefined();
   });
 });
 

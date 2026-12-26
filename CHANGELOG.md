@@ -56,6 +56,14 @@ first.
   that gave it. Sent back with another, it is refused (`invalid_query`): it
   went on at a count, in an order where that count meant nothing. A program
   in the middle of a list when the instance is updated starts it again.
+- **A field is deleted from its own window too**, beside its API key: a phone
+  draws no header, and had no way to.
+- **A table keeps a field that can name its rows.** The last text, number,
+  date… of a table could be deleted, and a table be made of checkboxes alone:
+  links to it then showed the rows' identifiers. Both are refused
+  (`primary_field_needed`), as the conversion of that field was. Deleting or
+  converting the primary field now says which one takes its place, and "Undo"
+  gives it back.
 
 ### Fixed
 
@@ -71,6 +79,8 @@ first.
   `{{record_url}}` once the row is deleted. A loop lists the values of the rows
   it goes through. Automations saved before run as they did.
 - An automation's time was cut on a phone set to a 12-hour clock: "09:00 A".
+- Converting a field of several choices counted the rows where nothing is chosen
+  among the values it would clear.
 - A required field with a default refused a new row that said nothing of it,
   and the grid asked for it. The row takes the default; one that says the
   field is empty is still refused.

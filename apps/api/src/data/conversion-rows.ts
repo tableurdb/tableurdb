@@ -180,6 +180,8 @@ export async function tallyConversion(
   total: number;
   lost: number;
   rewritten: number;
+  /** Stopped at the limit: the table may hold more. */
+  sampled: boolean;
   samples: Array<{ before: unknown; after: unknown }>;
 }> {
   const zone = field.timeZone;
@@ -198,18 +200,22 @@ export async function tallyConversion(
   const emptied: ConvertedRow[] = [];
   const different: ConvertedRow[] = [];
   const same: ConvertedRow[] = [];
+  let read = 0;
   let total = 0;
   let lost = 0;
   let rewritten = 0;
   let after: string | null = null;
-  while (total < limit) {
+  while (read < limit) {
     const rows: ConvertedRow[] = await readConverted(
       db,
       field,
       after,
-      Math.min(CONVERSION_BATCH, limit - total),
+      Math.min(CONVERSION_BATCH, limit - read),
     );
+    read += rows.length;
     for (const row of rows) {
+      // A list nothing was chosen in holds nothing to lose.
+      if (Array.isArray(row.stored) && row.stored.length === 0) continue;
       total += 1;
       if (row.value === undefined) {
         lost += 1;
@@ -228,6 +234,7 @@ export async function tallyConversion(
     total,
     lost,
     rewritten,
+    sampled: read >= limit,
     samples: [...emptied, ...different, ...same].slice(0, 5).map(shown),
   };
 }

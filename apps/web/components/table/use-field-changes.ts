@@ -28,12 +28,11 @@ export function useFieldChanges(input: {
     queryClient.invalidateQueries({ queryKey: api.catalog.list.queryKey() });
   const failed = (cause: unknown) => sayAndReport(cause, errorText);
 
-  const makePrimary = (column: CatalogColumn) => {
-    void trpc.catalog.setPrimaryColumn
+  const makePrimary = (column: CatalogColumn) =>
+    trpc.catalog.setPrimaryColumn
       .mutate({ tableId, name: column.name })
       .then(readCatalog)
       .catch(failed);
-  };
   const duplicate = (column: CatalogColumn) => {
     void trpc.catalog.duplicateColumn
       .mutate({ tableId, name: column.name })
@@ -52,11 +51,13 @@ export function useFieldChanges(input: {
       .catch(failed);
   };
   const remove = async (column: CatalogColumn) => {
+    // Another field takes a primary one's place in between.
+    const undone = column.isPrimary ? () => makePrimary(column) : undefined;
     try {
       await trpc.catalog.deleteColumn.mutate({ tableId, name: column.name });
       await readCatalog();
       refreshRows();
-      trashed(t`Field moved to the trash`, "column", column.id);
+      trashed(t`Field moved to the trash`, "column", column.id, undone);
     } catch (cause) {
       failed(cause);
     }
