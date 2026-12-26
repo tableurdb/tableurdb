@@ -8,6 +8,12 @@ first.
 
 ## Unreleased
 
+### Fixed
+
+- **A wrong password given to delete one's account puts the keyboard back in
+  its field** on a busy machine too. It could stay on the button beside it, as
+  an action chosen from the command palette could lose the menu it opened.
+
 ## 0.37.0 - 2026-12-26
 
 **Nothing to do by hand before upgrading from 0.36.0.** One migration, quick.

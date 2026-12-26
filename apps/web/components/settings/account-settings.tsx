@@ -25,6 +25,7 @@ import { ProfileForm } from "./profile-form";
 import { SecondFactorSetup } from "./second-factor";
 import { useLingui } from "@lingui/react/macro";
 import { useAct } from "../../lib/act";
+import { onceDialogCloses } from "../../lib/dialog-focus";
 import { refusedAs } from "../../lib/errors";
 import { type Need, useNeeds } from "../../lib/form-needs";
 import { useWhen } from "../../lib/i18n";
@@ -431,11 +432,9 @@ export function AccountSettings() {
                   if (!refusedAs(cause, "invalid_credentials")) throw cause;
                   // Corrected on the page: the dialog closes, and what is
                   // wrong is said there once it has given the keyboard back.
-                  requestAnimationFrame(() =>
-                    requestAnimationFrame(() => {
-                      eraseNeeds.met([wrongProof]);
-                    }),
-                  );
+                  onceDialogCloses(() => {
+                    eraseNeeds.met([wrongProof]);
+                  });
                 },
               )
           }

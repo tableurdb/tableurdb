@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { onceDialogCloses } from "../../lib/dialog-focus";
 import { useCatalog } from "../../lib/session";
 import { useTheme } from "../../lib/theme";
 import { tableAddress } from "../../lib/table-address";
@@ -90,7 +91,7 @@ export function CommandPalette() {
    */
   const act = (run: () => void) => {
     setOpen(false);
-    requestAnimationFrame(() => requestAnimationFrame(run));
+    onceDialogCloses(run);
   };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
