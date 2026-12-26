@@ -10,12 +10,9 @@ first.
 
 ### Fixed
 
-- **In a list, End goes to the last row** when it is far below: the keyboard
-  was lost, and the next key did nothing. A link among a row's fields is tall
-  enough to be pointed at.
-- **A form shown to someone who may not answer it** scrolls from the keyboard.
-- **Putting a table's views in order** leaves alone the personal view of
-  someone else, which a program could move by its identifier.
+- **A wrong password given to delete one's account puts the keyboard back in
+  its field** on a busy machine too. It could stay on the button beside it, as
+  an action chosen from the command palette could lose the menu it opened.
 
 ## 0.37.0 - 2026-12-26
 
