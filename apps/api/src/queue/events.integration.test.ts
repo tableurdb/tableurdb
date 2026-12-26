@@ -221,6 +221,12 @@ describe("row events in graphile-worker", () => {
       ["insert", null],
       ["update", ["title"]],
     ]);
+    // Nor does the trail take a line whose two sides are the same.
+    const kept = await sql<{ title: string }>`
+      select new_value ->> 'title' as title from audit_events
+       where action = 'update' and record_id = ${id}::uuid
+    `.execute(database);
+    expect(kept.rows).toEqual([{ title: "Other" }]);
   });
 
   it("sends one import event with the count of what committed", async () => {

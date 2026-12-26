@@ -839,6 +839,19 @@ export function eachRecord<Item, Result>(
   });
 }
 
+/** `eachRecord` for one record, whose check waits for the database. */
+export async function ofRecord<Result>(
+  place: number,
+  check: () => Promise<Result>,
+): Promise<Result> {
+  try {
+    return await check();
+  } catch (error) {
+    if (error instanceof AppError) error.record ??= place;
+    throw error;
+  }
+}
+
 /**
  * Runs a check of one field's value, and has its refusal say which field:
  * the detail of a field's rule is the rule (its bounds, its length), which

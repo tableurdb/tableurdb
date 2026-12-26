@@ -43,9 +43,9 @@ describe("the place a table's changes are read from", () => {
     expect(await opening("")).toBe("invalid_query");
     // Another instance's key, and another use of this one's.
     expect(await opening(text, keyRing(randomBytes(32)))).toBe("invalid_query");
-    expect(await opening(sealNextPage(keys, { given: 3 }))).toBe(
-      "invalid_query",
-    );
+    expect(
+      await opening(sealNextPage(keys, { given: 3, order: "0".repeat(16) })),
+    ).toBe("invalid_query");
   });
 });
 

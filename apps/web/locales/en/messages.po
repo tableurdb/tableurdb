@@ -845,6 +845,10 @@ msgid "{actor} proposed a change to a row in {table}"
 msgstr "{actor} proposed a change to a row in {table}"
 
 #: components/shell/notification-items.ts
+msgid "{actor} replied in a thread you take part in, in {table}"
+msgstr "{actor} replied in a thread you take part in, in {table}"
+
+#: components/shell/notification-items.ts
 msgid "{actor} replied to your comment in {table}"
 msgstr "{actor} replied to your comment in {table}"
 
@@ -12722,6 +12726,10 @@ msgstr "People to notify"
 msgid "People told of a proposed change"
 msgstr "People told of a proposed change"
 
+#: components/admin/limits-tab.tsx
+msgid "People told of a reply in a thread"
+msgstr "People told of a reply in a thread"
+
 #: components/admin/admin-shell.tsx
 msgid "People, security, connections, sources, trails, and the instance itself."
 msgstr "People, security, connections, sources, trails, and the instance itself."
@@ -13853,9 +13861,13 @@ msgstr "Replica port: a whole number from 1 to 65535"
 msgid "Reply"
 msgstr "Reply"
 
+#: components/record/record-panel.tsx
+msgid "Reply to {name}"
+msgstr "Reply to {name}"
+
 #: components/settings/person-event-labels.ts
-msgid "Reply to your comment"
-msgstr "Reply to your comment"
+msgid "Reply to your comment, or in a thread you take part in"
+msgstr "Reply to your comment, or in a thread you take part in"
 
 #: components/admin/backups-section.tsx
 msgid "reported"

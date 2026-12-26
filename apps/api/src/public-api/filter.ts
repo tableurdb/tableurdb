@@ -4,6 +4,7 @@ import {
   describeColumns,
   type EngineCatalog,
   filterFault,
+  filterGap,
   type FilterGroup,
   filterInputSchema,
   filterKindNote,
@@ -46,6 +47,17 @@ export function readFilter(
       "invalid_filter",
       `${column.name}: ${filterKindNote(column.kind)}`,
       { cause: error },
+    );
+  }
+  // A program's filter is whole when it is sent: a condition left out, as a
+  // view being edited has it, would answer more records than were asked.
+  const gap = filter.conditions.length > 0 ? filterGap(filter) : null;
+  if (gap) {
+    throw new AppError(
+      "invalid_filter",
+      gap.kind === "blank"
+        ? `${gap.column}: a value to compare with, or is_empty`
+        : "a group without a condition",
     );
   }
   return filter;

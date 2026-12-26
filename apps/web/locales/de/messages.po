@@ -845,6 +845,10 @@ msgid "{actor} proposed a change to a row in {table}"
 msgstr "{actor} hat eine Änderung an einer Zeile in {table} vorgeschlagen"
 
 #: components/shell/notification-items.ts
+msgid "{actor} replied in a thread you take part in, in {table}"
+msgstr "{actor} hat in einem Thread geantwortet, an dem Sie teilnehmen, in {table}"
+
+#: components/shell/notification-items.ts
 msgid "{actor} replied to your comment in {table}"
 msgstr "{actor} hat auf Ihren Kommentar in {table} geantwortet"
 
@@ -12722,6 +12726,10 @@ msgstr "Zu benachrichtigende Personen"
 msgid "People told of a proposed change"
 msgstr "Personen, die über eine vorgeschlagene Änderung benachrichtigt werden"
 
+#: components/admin/limits-tab.tsx
+msgid "People told of a reply in a thread"
+msgstr "Personen, die über eine Antwort in einem Thread benachrichtigt werden"
+
 #: components/admin/admin-shell.tsx
 msgid "People, security, connections, sources, trails, and the instance itself."
 msgstr "Personen, Sicherheit, Verbindungen, Quellen, Protokolle und die Instanz selbst."
@@ -13853,9 +13861,13 @@ msgstr "Port des Replikats: eine ganze Zahl von 1 bis 65535"
 msgid "Reply"
 msgstr "Antworten"
 
+#: components/record/record-panel.tsx
+msgid "Reply to {name}"
+msgstr "{name} antworten"
+
 #: components/settings/person-event-labels.ts
-msgid "Reply to your comment"
-msgstr "Antwort auf Ihren Kommentar"
+msgid "Reply to your comment, or in a thread you take part in"
+msgstr "Antwort auf Ihren Kommentar oder in einem Thread, an dem Sie teilnehmen"
 
 #: components/admin/backups-section.tsx
 msgid "reported"

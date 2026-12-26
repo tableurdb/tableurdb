@@ -70,6 +70,7 @@ import { liveView, trashedColumnNames } from "./live.js";
 import { addRelation, setLinks } from "./relations.js";
 import { readAlike, readMoving } from "./live-reads.js";
 import {
+  idsInOrder,
   inOneSnapshot,
   readPage,
   writeColumns,
@@ -310,8 +311,8 @@ type ReadAllSpec = Omit<ReadSpec, "limit" | "offset" | "fields" | "after">;
  * does; those of a view without a key as `readAlike` does. Without sorts,
  * each page starts after the last row of the one before, by its key or its
  * place, and is found by the index: an offset walks every row before it,
- * and a table's last pages took longest. Rows grouped come in their groups'
- * order, as a grouped grid shows them. A table past `max` rows
+ * and a table's last pages took longest. Rows grouped or sorted come in that
+ * order, as a grid shows them, put in it once (`readInOrder`). A table past `max` rows
  * (`MAX_COPY_ROWS`) is refused with `over`, never cut there: a file or a
  * copy short of its last rows would read as whole. What a request holds
  * of the rows it keeps is counted against its `budget`, when it has one.
@@ -329,6 +330,45 @@ export async function readAll(
   return inOneSnapshot(db, engine, (within) =>
     readPages(within, engine, fields, onPage, base, { max, over, budget }),
   );
+}
+
+/**
+ * A table of TableurDB's database read whole in the order of its groups and
+ * sorts: its ids in that order, then the rows of each page of them. A page
+ * found by its offset sorted the table again, whole, for each thousand rows.
+ */
+async function readInOrder(
+  db: Database,
+  engine: EngineCatalog,
+  fields: string[],
+  onPage: (rows: RowRecord[]) => void | Promise<void>,
+  base: ReadAllSpec,
+  {
+    max,
+    over,
+    budget,
+  }: { max: number; over: ErrorCode; budget: ReadBudget | undefined },
+): Promise<void> {
+  const reader = {
+    fields,
+    ...(base.me === undefined ? {} : { me: base.me }),
+    ...(base.timeZone === undefined ? {} : { timeZone: base.timeZone }),
+  };
+  let given = 0;
+  for await (const ids of idsInOrder(db, engine, { ...base, fields })) {
+    given += ids.length;
+    if (given > max) throw new AppError(over);
+    const { rows } = await readPage(
+      db,
+      engine,
+      { ...reader, rowIds: ids, limit: ids.length },
+      { total: false, groups: "none", ...(budget ? { budget } : {}) },
+    );
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    await onPage(ids.flatMap((id) => byId.get(id) ?? []));
+  }
+  // A read of nothing says so, as one in its key's order does.
+  if (given === 0) await onPage([]);
 }
 
 async function readPages(
@@ -380,6 +420,9 @@ async function readPages(
     }
   }
   const byKey = !external?.synced && inKeyOrder;
+  if (!byKey && (!external || external.synced)) {
+    return readInOrder(db, engine, fields, onPage, base, { max, over, budget });
+  }
   let after: string | undefined;
   for (let offset = 0; offset < max; offset += PAGE) {
     const limit = Math.min(PAGE, max - offset);

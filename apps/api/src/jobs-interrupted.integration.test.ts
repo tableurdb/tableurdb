@@ -1,13 +1,14 @@
 /**
  * A job whose process died (ADR 0168), against a real database: what it
  * was making goes away, whichever kind it is, and is made once when the
- * job is tried again. A process thought dead that wakes up has lost its
- * job: it ends nothing, renews nothing, and adds no row.
+ * job goes on by itself (ADR 0242). A process thought dead that wakes up has
+ * lost its job: it ends nothing, renews nothing, and adds no row.
  */
 import { randomBytes } from "node:crypto";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { JOB_RUNS } from "@tableurdb/core";
 import type { Database, JobRow } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -98,6 +99,15 @@ describe("a job whose process died", () => {
     const claimed = await claimJob(db, id);
     if (!claimed) throw new Error("not claimed");
     return claimed;
+  }
+
+  /** The next run is the last one the job has by itself. */
+  async function onItsLastRun(id: string): Promise<void> {
+    await db
+      .updateTable("jobs")
+      .set({ attempts: JOB_RUNS - 1 })
+      .where("id", "=", id)
+      .execute();
   }
 
   /** The instance thinks the process that held the job is gone. */
@@ -208,7 +218,7 @@ describe("a job whose process died", () => {
       }),
     },
   ])("$kind", ({ kind, made, input }) => {
-    it("leaves nothing half made, and is made once when tried again", async () => {
+    it("goes on by itself, and is made once", async () => {
       const before = await stores();
       // A table's copy is one table; a base's has all of its own.
       const expected =
@@ -244,14 +254,11 @@ describe("a job whose process died", () => {
 
       await lapse(job.id);
       expect(await recoverJobs(deps())).toBe(1);
-      expect(await there()).toBe(false);
-      expect(await stores()).toBe(before);
       expect(await jobOf(job.id)).toMatchObject({
-        status: "failed",
-        errorCode: "interrupted",
+        status: "queued",
+        errorCode: null,
+        progressDone: 0,
       });
-
-      await retryJob(deps(), owner, job.id);
       const again = await runJob(
         deps(),
         await claim(job.id),
@@ -295,7 +302,6 @@ describe("a job whose process died", () => {
     await first.stopped;
     await lapse(job.id);
     await recoverJobs(deps());
-    await retryJob(deps(), owner, job.id);
     const second = frozen(runners.duplicate_base, there);
     const secondRun = runJob(
       deps(),
@@ -320,6 +326,45 @@ describe("a job whose process died", () => {
     expect(await made()).toEqual(kept);
   }, 60_000);
 
+  it("waits for its author after a few runs, with nothing half made", async () => {
+    const name = "Copied at last";
+    const job = await enqueueJob(deps(), {
+      kind: "duplicate_table",
+      userId: owner,
+      tableId,
+      input: { tableId, name, withData: true },
+    });
+    const tables = async () => (await called(name)).tables;
+    // Each run dies in its middle, as one that ends its own process would.
+    for (let run = 1; run <= JOB_RUNS; run += 1) {
+      const dies = frozen(
+        runners.duplicate_table,
+        async () => (await tables()) > 0,
+      );
+      void runJob(deps(), await claim(job.id), dies.runner, signal);
+      await dies.stopped;
+      expect(await tables()).toBe(1);
+      await lapse(job.id);
+      expect(await recoverJobs(deps())).toBe(1);
+      expect(await jobOf(job.id)).toMatchObject(
+        run < JOB_RUNS
+          ? { status: "queued", attempts: run }
+          : { status: "failed", errorCode: "interrupted", attempts: run },
+      );
+    }
+    expect(await tables()).toBe(0);
+
+    await retryJob(deps(), owner, job.id);
+    const last = await runJob(
+      deps(),
+      await claim(job.id),
+      runners.duplicate_table,
+      signal,
+    );
+    expect(last?.status).toBe("done");
+    expect(await tables()).toBe(1);
+  }, 60_000);
+
   it("takes away at the next recovery what it could not at once", async () => {
     const job = await enqueueJob(deps(), {
       kind: "duplicate_table",
@@ -327,6 +372,7 @@ describe("a job whose process died", () => {
       tableId,
       input: { tableId, name: "Held table", withData: true },
     });
+    await onItsLastRun(job.id);
     const stuck = frozen(
       runners.duplicate_table,
       async () => (await called("Held table")).tables > 0,
@@ -400,7 +446,6 @@ describe("a job whose process died", () => {
     await first.stopped;
     await lapse(job.id);
     expect(await recoverJobs(deps())).toBe(1);
-    await retryJob(deps(), owner, job.id);
     const second = await claim(job.id);
 
     // Both hold the job's id; only the second holds the job.
@@ -442,7 +487,6 @@ describe("a job whose process died", () => {
     await vi.waitFor(() => expect(report).toBeDefined());
     await lapse(job.id);
     await recoverJobs(deps());
-    await retryJob(deps(), owner, job.id);
     const second = await claim(job.id);
     const leaseUntil = new Date(Date.now() + 5_000);
     await db

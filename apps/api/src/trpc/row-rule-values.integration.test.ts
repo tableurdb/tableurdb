@@ -174,7 +174,7 @@ describe("a row rule whose condition holds no value its field takes", () => {
     expect(await regionsRead()).toEqual(["north", "north"]);
   });
 
-  it("refuses from the public API a value the field cannot hold, and leaves out a blank one", async () => {
+  it("refuses from the public API a value the field cannot hold, and one that names none", async () => {
     const deps: PublicApiDeps = {
       db,
       bus: { publish: () => Promise.resolve() } as never,
@@ -203,15 +203,16 @@ describe("a row rule whose condition holds no value its field takes", () => {
       { column: "paid", op: "is", value: "true" },
       { column: "day", op: "is", value: "not a date" },
       { column: "amount", op: "is_between", value: ["1", "ten"] },
+      // Left out as in a view being edited, it would answer every record.
+      { column: "region", op: "is", value: "" },
     ]) {
       expect(await errorCode(list(bad))).toBe("invalid_filter");
     }
     expect(
       (await list({ column: "amount", op: "gt", value: "25" })).records,
     ).toHaveLength(2);
-    // A condition not filled in yet still leaves out nothing.
     expect(
-      (await list({ column: "region", op: "is", value: "" })).records,
-    ).toHaveLength(4);
+      (await list({ column: "region", op: "is_empty" })).records,
+    ).toHaveLength(0);
   });
 });
