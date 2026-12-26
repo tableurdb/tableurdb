@@ -204,7 +204,7 @@ export function LogsTab({
             ? t`${page.lines.length} of ${page.total} lines`
             : plural(page.total, { one: "# line", other: "# lines" })}
           {page.oldest
-            ? t` The oldest still kept is ${{ time: when(page.oldest) }}.`
+            ? ` · ${t`the oldest still kept is of ${{ time: when(page.oldest) }}`}`
             : null}
         </p>
       ) : null}

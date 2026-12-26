@@ -100,6 +100,10 @@ first.
   oldest fifty: they keep the latest, in the order of time.
 - A chart by a number field put "1.5" before "1.25" and "-1.5" before
   "-20": numbers follow their value.
+- **`tableurdb trail verify` fails on a file that holds no batch**: it answered
+  that nothing was rewritten, and `0`, having checked nothing. A job that
+  verifies the wrong file every night now says so. An event of a batch that is
+  missing is no longer said never to have been sent.
 - **A base's activity names a field deleted for good** only to those no rule
   kept a field from, and who are not limited to some shared views, as a row's
   history does.

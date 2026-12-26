@@ -196,6 +196,17 @@ describe("the change trail's copy at the collectors", () => {
     expect(report.matched + report.erased).toBe(sentIds().length);
   });
 
+  it("finds fault with a file that holds no batch", async () => {
+    for (const [text, unreadable] of [
+      ["", 0],
+      ["2026-12-26 collector started\n{}\n", 2],
+    ] as const) {
+      const report = await verifyTrail(db, ring, text);
+      expect(report.findings).toEqual([{ kind: "no_batch" }]);
+      expect(report).toMatchObject({ batches: 0, unreadable });
+    }
+  });
+
   it("says which of the batches sent a file holds, and checks those", async () => {
     expect(sent.length).toBeGreaterThanOrEqual(3);
     const report = await verifyTrail(db, ring, file(sent.slice(1, -1)));
