@@ -1,9 +1,10 @@
-import { AppError } from "@tableurdb/core";
+import { AppError, JOB_RUNS } from "@tableurdb/core";
 import { DatabaseUnreachable } from "@tableurdb/db";
 import { describe, expect, it, vi } from "vitest";
 import { recordingBus } from "./realtime/recording-bus.test-helpers.js";
 import {
   JobCancelled,
+  goesOnByItself,
   jobCanRetry,
   jobError,
   jobMakesBase,
@@ -66,6 +67,32 @@ describe("job helpers", () => {
         { fileReadable: true },
       ).download,
     ).toBe(false);
+  });
+
+  it("lets a job go on by itself where its author could start it again, a few times", () => {
+    const cut = {
+      kind: "export" as const,
+      attempts: 1,
+      cancelRequested: false,
+      checkpoint: null,
+    };
+    expect(goesOnByItself(cut)).toBe(true);
+    expect(goesOnByItself({ ...cut, attempts: JOB_RUNS - 1 })).toBe(true);
+    expect(goesOnByItself({ ...cut, attempts: JOB_RUNS })).toBe(false);
+    expect(goesOnByItself({ ...cut, cancelRequested: true })).toBe(false);
+    // What may have written rows it cannot tell, and a conversion, whose
+    // author agreed to what it would lose, wait for them.
+    expect(goesOnByItself({ ...cut, kind: "import" })).toBe(false);
+    expect(
+      goesOnByItself({
+        ...cut,
+        kind: "import",
+        checkpoint: { resumable: true },
+      }),
+    ).toBe(true);
+    for (const kind of ["convert_column", "import_airtable"] as const) {
+      expect(goesOnByItself({ ...cut, kind })).toBe(false);
+    }
   });
 
   it("offers a retry for a failed export or copy, and an import that says it can", () => {

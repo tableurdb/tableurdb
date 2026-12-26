@@ -53,6 +53,11 @@ export type JobStatus = (typeof JOB_STATUSES)[number];
 /** A running job holds its lease this long without a heartbeat. */
 export const JOB_LEASE_MS = 2 * 60_000;
 export const JOB_HEARTBEAT_MS = 30_000;
+/**
+ * How many runs a job may have before one that is interrupted waits for its
+ * author: a job that ends its own process stops ending it.
+ */
+export const JOB_RUNS = 3;
 /** Progress is written and published at most this often. */
 export const JOB_PROGRESS_INTERVAL_MS = 1_000;
 export function isActiveJob(status: JobStatus): boolean {

@@ -11,6 +11,7 @@ import {
   LOCALES,
   localizeTemplate,
   madeNames,
+  JOB_RUNS,
 } from "@tableurdb/core";
 import type { Database, JobRow } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -86,7 +87,7 @@ describe("jobs, trash, and authors", () => {
     await close?.();
   });
 
-  async function runningJob(): Promise<JobRow> {
+  async function runningJob(attempts = 1): Promise<JobRow> {
     const job = await db
       .insertInto("jobs")
       .values({
@@ -94,7 +95,7 @@ describe("jobs, trash, and authors", () => {
         userId: owner,
         input: {},
         status: "running",
-        attempts: 1,
+        attempts,
         startedAt: new Date(),
         leaseUntil: new Date(Date.now() + 60_000),
       })
@@ -132,8 +133,8 @@ describe("jobs, trash, and authors", () => {
       expect(published.at(-1)?.message).toMatchObject({ status: "done" });
     });
 
-    it("keeps what a job kept when the instance stops it", async () => {
-      const job = await runningJob();
+    it("keeps what a job kept when the instance stops it for good", async () => {
+      const job = await runningJob(JOB_RUNS);
       const stopping = new AbortController();
       stopping.abort();
       const finished = await runJob(
@@ -209,20 +210,29 @@ describe("jobs, trash, and authors", () => {
       expect(log).toHaveBeenCalledOnce();
     });
 
-    it("marks a job interrupted when the worker stops", async () => {
+    it("puts a job back on the queue when the worker stops, a few times", async () => {
       const stopping = new AbortController();
       stopping.abort();
-      const { bus } = recordingBus();
-      const finished = await runJob(
-        { db, bus, files: noFiles, log: vi.fn() },
-        await runningJob(),
-        async ({ progress }) => {
-          await progress(1, 5);
-          return {};
-        },
-        stopping.signal,
-      );
-      expect(finished).toMatchObject({
+      const { bus, published } = recordingBus();
+      const stopped = async (attempts: number) =>
+        runJob(
+          { db, bus, files: noFiles, log: vi.fn() },
+          await runningJob(attempts),
+          async ({ progress }) => {
+            await progress(1, 5);
+            return {};
+          },
+          stopping.signal,
+        );
+      expect(await stopped(1)).toMatchObject({
+        status: "queued",
+        attempts: 1,
+        error: null,
+        progressDone: 0,
+        leaseUntil: null,
+      });
+      expect(published.at(-1)?.message).toMatchObject({ status: "queued" });
+      expect(await stopped(JOB_RUNS)).toMatchObject({
         status: "failed",
         error: "Interrupted",
       });

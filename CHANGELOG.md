@@ -10,6 +10,11 @@ first.
 
 ### Changed
 
+- **A job cut by a restart goes on by itself** (ADR 0242): an export, a copy,
+  a restore, a restore point, or an import that can be taken up goes back on
+  the queue once the instance is back, where it was said to have failed and its
+  author had to start it again. Three runs in all, so that a job which ends its
+  own process stops ending it. A field's conversion still waits for its author.
 - **REST API and MCP:** a refused value says its field. `field` is its name,
   beside `detail`, which is the rule for a value past one (`0 – 130`): with
   two fields under the same bounds, nothing said which. Under `typecast`, a
