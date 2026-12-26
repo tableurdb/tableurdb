@@ -465,6 +465,10 @@ describe("buildOpenApi", () => {
         },
       },
     });
+    // A file is answered with the type it has, whichever it is.
+    expect(
+      paths([deals])["/api/attachments/{key}"]?.get?.responses,
+    ).toMatchObject({ "200": { content: { "*/*": {} } } });
     // Read only, a field's files are read; without one, nothing is told.
     expect(of([{ ...deals, columns: [seen] }])).toEqual([
       "/api/attachments/{key}",

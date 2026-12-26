@@ -47,6 +47,24 @@ export function uploadSlots(
   };
 }
 
+/**
+ * The status an upload that could not be read is refused with: 415 when it
+ * is no upload at all (not `multipart/form-data`), 413 when it stopped at a
+ * limit, 400 when its form is malformed or cut on the way, and 500 when
+ * this machine's own disk would not hold it, which is no fault of the file.
+ */
+export function uploadRefusal(error: unknown): 400 | 413 | 415 | 500 {
+  if (typeof error !== "object" || error === null) return 400;
+  if ("code" in error && error.code === "FST_INVALID_MULTIPART_CONTENT_TYPE") {
+    return 415;
+  }
+  if ("statusCode" in error && error.statusCode === 413) return 413;
+  return "syscall" in error && DISK_CALLS.has(error.syscall) ? 500 : 400;
+}
+
+/** What writing a file to this machine's disk asks of the system. */
+const DISK_CALLS = new Set<unknown>(["open", "write", "writev", "close"]);
+
 /** How long an upload may send nothing before it is cut. */
 const UPLOAD_IDLE_MS = 15_000;
 

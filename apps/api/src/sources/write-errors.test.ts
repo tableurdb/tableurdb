@@ -122,6 +122,9 @@ describe("writeError", () => {
     expect(ora(2291, "ORA-02291: integrity constraint")?.code).toBe(
       "source_value_reference",
     );
+    expect(
+      ora(41900, 'ORA-41900: missing UPDATE privilege on "ERP"."LEDGER"')?.code,
+    ).toBe("source_write_denied");
     expect(ora(1438, "ORA-01438: value larger than precision")?.code).toBe(
       "source_value_invalid",
     );

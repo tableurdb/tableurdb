@@ -417,6 +417,12 @@ const FORMULAS: string[] = [
   // Lists: text cut at a delimiter, sorted by code point, sliced, joined.
   'ARRAY_JOIN(TEXT_SPLIT({s}, "l"), "+")',
   'COUNTALL(TEXT_SPLIT({s}, " ")) & "|" & COUNTALL(TEXT_SPLIT({t}, ","))',
+  // A list's texts count as the numbers they are, one by one.
+  'COUNT(TEXT_SPLIT("1,2.5,x,", ","), {i})',
+  'SUM(TEXT_SPLIT("1,2.5,x,", ","))',
+  'SUM(TEXT_SPLIT({s}, " "))',
+  'AVERAGE(TEXT_SPLIT("1,2.5,x", ","))',
+  'MIN(TEXT_SPLIT("7,2.5,x", ",")) & "|" & MAX(TEXT_SPLIT("7,2.5,x", ","))',
   'ARRAY_JOIN(TEXT_SPLIT({s}, ""), "+")',
   'ARRAY_JOIN(TEXT_SPLIT("a\\\\b\\"c\\"d", "\\""), "+")',
   'ARRAY_JOIN(ARRAY_SORT(TEXT_SPLIT("b,a,C,é,A,,b", ",")), "") & "|" & ARRAY_JOIN(ARRAY_SORT(TEXT_SPLIT("b,a,C,é,A", ","), "desc"), "")',
@@ -1143,8 +1149,8 @@ const NATIVE_LABEL: Record<Engine, string> = {
 const ORACLE_ODD_TABLES = [
   "create or replace type native_point as object (x number)",
   "grant execute on native_point to reader",
-  "create table native_odd (id number(10) primary key, T_LONG long, T_BFILE bfile, T_XML xmltype, T_ROWID rowid, T_UROWID urowid, T_VECTOR vector(3), T_POINT native_point)",
-  "insert into native_odd values (1, 'plain', bfilename('NOWHERE', 'a.txt'), xmltype('<a>plain</a>'), chartorowid('AAAAAAAAAAAAAAAAAA'), chartorowid('AAAAAAAAAAAAAAAAAA'), to_vector('[1,2,3]'), native_point(1))",
+  "create table native_odd (id number(10) primary key, T_LONG long, T_BFILE bfile, T_XML xmltype, T_ROWID rowid, T_UROWID urowid, T_VECTOR vector(3), T_POINT native_point, T_JSON json)",
+  "insert into native_odd values (1, 'plain', bfilename('NOWHERE', 'a.txt'), xmltype('<a>plain</a>'), chartorowid('AAAAAAAAAAAAAAAAAA'), chartorowid('AAAAAAAAAAAAAAAAAA'), to_vector('[1,2,3]'), native_point(1), '{\"a\":1,\"b\":[null,\"plain\"]}')",
   "insert into native_odd (id) values (2)",
   "grant select on native_odd to reader",
   "create table native_raw (id number(10) primary key, T_LONG_RAW long raw)",
@@ -2198,7 +2204,10 @@ describe("conformance of formulas across engines", () => {
         expect(limited.get(engine)?.get(formula), formula).toEqual(
           engine === "mysql" && formula.includes("JSON_EXTRACT(")
             ? [jsonLimit]
-            : [],
+            : // A list's texts say nothing of the digits they hold.
+              engine === "sqlserver" && formula.startsWith("AVERAGE(TEXT_SPLIT")
+              ? [{ code: "precision", engine }]
+              : [],
         );
       }
       for (const formula of APPROXIMATE) {
@@ -5750,7 +5759,8 @@ describe("conformance of formulas across engines", () => {
     const traces = new Map<Engine, unknown[]>();
     for (const [engine, { sourceId, schema }] of declared) {
       const trace: unknown[] = [];
-      const syncDeps = { db, bus: recordingBus().bus, log: () => undefined };
+      const { bus, published } = recordingBus();
+      const syncDeps = { db, bus, log: () => undefined };
       const base = await insertBase(db, actorId, {
         name: `Incremental ${engine}`,
       });
@@ -5821,8 +5831,15 @@ describe("conformance of formulas across engines", () => {
         engine,
         `insert into watched (id, label) values (41, ${text("r")})`,
       );
-      // An incremental pass reads the rows past the mark, live.
+      // An incremental pass reads the rows past the mark, live, and tells
+      // the ones it adds from the ones it changes.
+      published.length = 0;
       trace.push(await runSync(syncDeps, tableId), await copy());
+      trace.push(
+        published
+          .map(({ message }) => message as { op?: string; rowIds?: string[] })
+          .flatMap(({ op, rowIds }) => (op && rowIds ? [[op, rowIds]] : [])),
+      );
       const state = async () =>
         db
           .selectFrom("externalSyncs")
@@ -5892,6 +5909,10 @@ describe("conformance of formulas across engines", () => {
       [
         ["40", "q"],
         ["41", "r"],
+      ],
+      [
+        ["insert", ["41"]],
+        ["update", ["40"]],
       ],
       { changes: 2, refreshCount: 1, errorCode: null },
       900,
@@ -7769,6 +7790,80 @@ describe("conformance of formulas across engines", () => {
     return refused;
   };
 
+  it("reads, sorts, groups, filters and counts links and what they bring", async () => {
+    const counts = new Map<Engine, unknown[]>();
+    for (const [engine, { sourceId, schema }] of declared) {
+      const base = await insertBase(db, actorId, { name: `Links ${engine}` });
+      const {
+        tableIds: [teamsId = "", casesId = ""],
+      } = await exposeTables({ db, key, settings }, actorId, {
+        sourceId,
+        baseId: base.id,
+        tables: [
+          { schema, name: "teams" },
+          { schema, name: "cases" },
+        ],
+      });
+      const figures: unknown[] = [];
+      for (const [tableId, target] of [
+        [casesId, "name"],
+        [teamsId, "s"],
+      ] as const) {
+        const { engine: plain } = await loadEngine(db, tableId, () => true);
+        const link = plain.table.columns.find((column) => column.relation);
+        const linked = plain.tables.get(link?.relation?.targetTableId ?? "");
+        const brought = linked?.columns.find(
+          (column) => column.physical?.name.toLowerCase() === target,
+        );
+        if (!link || !brought) throw new Error(`${engine}: a link expected`);
+        await insertComputed(
+          db,
+          actorId,
+          {
+            tableId,
+            label: "Brought",
+            relation: link.name,
+            target: brought.name,
+          },
+          () => true,
+        );
+        const { engine: catalog } = await loadEngine(db, tableId, () => true);
+        await playEveryField(engine, catalog);
+        const counted = (["count_empty", "count_filled"] as const).map(
+          (fn) => ({ column: link.name, fn }),
+        );
+        // A chart's bars, one per row's key.
+        const id = catalog.table.columns.find(
+          (column) => column.physical?.name.toLowerCase() === "id",
+        );
+        const bars = await readTransaction(db, catalog, (run) =>
+          run(
+            buildGroupAggregates(
+              catalog,
+              { timeZone: "UTC" },
+              {
+                groups: [id?.name ?? ""],
+                item: { column: link.name, fn: "count_filled" },
+              },
+            ),
+          ),
+        );
+        figures.push(
+          (await aggregateRows(db, catalog, { timeZone: "UTC" }, counted)).map(
+            Number,
+          ),
+          bars.map((bar) => Number(bar.a0)),
+        );
+      }
+      counts.set(engine, figures);
+    }
+    const reference = counts.get("postgres");
+    expect(reference).toHaveLength(4);
+    for (const [engine, figures] of counts) {
+      expect(figures, engine).toEqual(reference);
+    }
+  }, 300_000);
+
   it("reads, sorts, groups, filters and sums every native type", async () => {
     const deps = { db, key, settings };
     for (const [engine, { sourceId, schema }] of declared) {
@@ -8097,6 +8192,9 @@ describe("conformance of formulas across engines", () => {
     expect(filled[columnOf(odd, "T_ROWID")]).toMatch(/^[\w.+/]+$/);
     expect(filled[columnOf(odd, "T_UROWID")]).toMatch(/^[\w.+/]+$/);
     expect(String(filled[columnOf(odd, "T_VECTOR")])).toMatch(/^\[1/);
+    // A document is its text, not a value inside the row's own.
+    expect(filled[columnOf(odd, "T_JSON")]).toBe('{"a":1,"b":[null,"plain"]}');
+    expect(blank[columnOf(odd, "T_JSON")] ?? null).toBeNull();
     await playEveryField("oracle", odd);
 
     const { engine: raw } = await loadEngine(db, rawId, () => true);
