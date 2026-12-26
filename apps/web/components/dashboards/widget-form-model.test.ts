@@ -456,6 +456,8 @@ describe("the settings a widget is saved with", () => {
       groupBy: "stage",
       chartType: "pie",
       fn: "count_all",
+      // How many shares, the rest being one more.
+      limit: 3,
     });
     // A last value is a figure's alone: a chart turned from one counts.
     expect(saved({ kind: "chart", fn: "last", groupBy: "stage" })).toEqual({

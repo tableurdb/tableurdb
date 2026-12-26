@@ -57,6 +57,7 @@ import {
   keyText,
 } from "./group-keys.js";
 import { type PivotTable, readPivot } from "./pivot.js";
+import { isUniqueViolation } from "./schema-ops.js";
 import { placesMoved } from "./whole-order.js";
 export async function listDashboards(db: Database, baseId: string) {
   return db
@@ -154,6 +155,17 @@ export async function loadDashboard(
   return row;
 }
 
+/** A write of a dashboard's name, which another of its base may have. */
+async function named<T>(write: Promise<T>): Promise<T> {
+  try {
+    return await write;
+  } catch (error) {
+    if (isUniqueViolation(error))
+      throw new AppError("dashboard_already_exists", { cause: error });
+    throw error;
+  }
+}
+
 export async function createDashboard(
   db: Database,
   userId: string,
@@ -169,17 +181,19 @@ export async function createDashboard(
     existing.length === 0
       ? 0
       : Math.max(...existing.map((row) => row.position)) + 1;
-  const created = await withAudit(db, { userId, source }, (tx) =>
-    tx
-      .insertInto("dashboards")
-      .values({
-        baseId: input.baseId,
-        name: input.name,
-        description: input.description,
-        position,
-      })
-      .returningAll()
-      .executeTakeFirst(),
+  const created = await named(
+    withAudit(db, { userId, source }, (tx) =>
+      tx
+        .insertInto("dashboards")
+        .values({
+          baseId: input.baseId,
+          name: input.name,
+          description: input.description,
+          position,
+        })
+        .returningAll()
+        .executeTakeFirst(),
+    ),
   );
   if (!created) throw new Error("Internal error");
   return created;
@@ -195,19 +209,21 @@ export async function updateDashboard(
   },
   source = "web",
 ) {
-  const updated = await withAudit(db, { userId, source }, (tx) =>
-    tx
-      .updateTable("dashboards")
-      .set({
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.description !== undefined
-          ? { description: input.description }
-          : {}),
-        updatedAt: new Date(),
-      })
-      .where("id", "=", input.dashboardId)
-      .returningAll()
-      .executeTakeFirst(),
+  const updated = await named(
+    withAudit(db, { userId, source }, (tx) =>
+      tx
+        .updateTable("dashboards")
+        .set({
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.description !== undefined
+            ? { description: input.description }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where("id", "=", input.dashboardId)
+        .returningAll()
+        .executeTakeFirst(),
+    ),
   );
   if (!updated) throw new AppError("unknown_dashboard");
   return updated;

@@ -547,44 +547,46 @@ function ChartFields(props: {
             </div>
           ) : null}
           {shown.ordered ? (
-            <>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="chart-order">{t`Order`}</Label>
-                <Select
-                  id="chart-order"
-                  value={choice.byValue ? "value" : "field"}
-                  onChange={(event) =>
-                    choose({ byValue: event.target.value === "value" })
-                  }
-                >
-                  <option value="field">{t`As the field orders them`}</option>
-                  <option value="value">{t`Largest value first`}</option>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="chart-shown">{t`Categories shown`}</Label>
-                <Input
-                  id="chart-shown"
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={MAX_CHART_CATEGORIES}
-                  step={1}
-                  placeholder={most}
-                  aria-describedby="chart-shown-hint"
-                  value={choice.shown}
-                  onChange={(event) => choose({ shown: event.target.value })}
-                />
-                <p
-                  id="chart-shown-hint"
-                  className="text-xs text-muted-foreground"
-                >
-                  {shown.dated && !choice.byValue
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="chart-order">{t`Order`}</Label>
+              <Select
+                id="chart-order"
+                value={choice.byValue ? "value" : "field"}
+                onChange={(event) =>
+                  choose({ byValue: event.target.value === "value" })
+                }
+              >
+                <option value="field">{t`As the field orders them`}</option>
+                <option value="value">{t`Largest value first`}</option>
+              </Select>
+            </div>
+          ) : null}
+          {shown.counted ? (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="chart-shown">{t`Categories shown`}</Label>
+              <Input
+                id="chart-shown"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_CHART_CATEGORIES}
+                step={1}
+                placeholder={most}
+                aria-describedby="chart-shown-hint"
+                value={choice.shown}
+                onChange={(event) => choose({ shown: event.target.value })}
+              />
+              <p
+                id="chart-shown-hint"
+                className="text-xs text-muted-foreground"
+              >
+                {!shown.ordered
+                  ? t`The largest, and the others as one share. Empty: up to ${most}.`
+                  : shown.dated && !choice.byValue
                     ? t`The latest dates. Empty: up to ${most}.`
                     : t`The first of that order. Empty: up to ${most}.`}
-                </p>
-              </div>
-            </>
+              </p>
+            </div>
           ) : null}
         </>
       )}

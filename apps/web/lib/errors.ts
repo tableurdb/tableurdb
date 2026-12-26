@@ -102,6 +102,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   unknown_view: msg`View not found`,
   unknown_column: msg`Unknown field`,
   unknown_dashboard: msg`Dashboard not found`,
+  dashboard_already_exists: msg`A dashboard already has this name`,
   unknown_group: msg`Group not found`,
   unknown_workspace: msg`Workspace not found`,
   workspace_has_bases: msg`Move the bases of this workspace first, or delete them permanently: those in the trash count too`,

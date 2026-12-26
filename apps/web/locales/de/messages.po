@@ -2011,6 +2011,10 @@ msgstr "Importierte CSV- oder Textdatei"
 msgid "A CSV or text file makes a table, not a base: create an empty base, then import the file into it."
 msgstr "Eine CSV- oder Textdatei ergibt eine Tabelle, keine Basis: Erstellen Sie eine leere Basis und importieren Sie die Datei dort."
 
+#: lib/errors.ts
+msgid "A dashboard already has this name"
+msgstr "Ein Dashboard hat bereits diesen Namen"
+
 #: components/admin/notify-common.tsx
 msgid "A database migration failed"
 msgstr "Eine Datenbankmigration ist fehlgeschlagen"
@@ -6773,16 +6777,19 @@ msgstr "Jede Anmeldung über Ihren Identitätsanbieter ersetzt den Wert des Kont
 msgid "Each total is computed over its rows, not added up from the cells."
 msgstr "Jeder Gesamtwert wird über seine Zeilen berechnet, nicht aus den Zellen summiert."
 
-#: components/dashboards/dashboard-board.tsx
 #: components/history/earlier.tsx
 #: components/settings/webhooks-panel.tsx
-#: components/table/view-tabs.tsx
 msgid "Earlier"
 msgstr "Frühere Versionen"
 
 #: components/record/record-panel.tsx
 msgid "Earlier changes are kept, but not shown here."
 msgstr "Frühere Änderungen werden aufbewahrt, aber hier nicht angezeigt."
+
+#: components/dashboards/dashboard-board.tsx
+#: components/table/view-tabs.tsx
+msgid "Earlier versions"
+msgstr "Frühere Versionen"
 
 #: components/fields/field-settings.tsx
 #: lib/aggregate-labels.ts
@@ -17435,6 +17442,10 @@ msgstr "Der größte Wert liegt unter dem kleinsten."
 #: components/fields/formula-docs.ts
 msgid "The largest value, number or date."
 msgstr "Der größte Wert, Zahl oder Datum."
+
+#: components/dashboards/widget-form.tsx
+msgid "The largest, and the others as one share. Empty: up to {most}."
+msgstr "Die größten, und die übrigen als ein Anteil. Leer: bis zu {most}."
 
 #: components/admin/alerts-section.tsx
 msgid "The last backup failed, on {when}."
