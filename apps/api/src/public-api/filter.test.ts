@@ -79,14 +79,29 @@ describe("a filter the API refuses", () => {
     expect(read(group({ column: "salary", op: "is_empty" }))).toBeDefined();
   });
 
-  it("does not name the kind of a field a rule hides", () => {
-    try {
-      readFilter(engine(true), raw, undefined);
-      throw new Error("accepted");
-    } catch (error) {
-      expect(error).toBeInstanceOf(AppError);
-      expect((error as AppError).code).toBe("invalid_filter");
-      expect((error as AppError).detail ?? "").not.toContain("kind number");
+  it("answers a field a rule hides as one that is not there", () => {
+    const hidden = { column: "salary", op: "is_empty" };
+    const absent = { column: "wage", op: "is_empty" };
+    const refusal = (...conditions: unknown[]) => {
+      try {
+        readFilter(
+          engine(true),
+          JSON.stringify({ conjunction: "or", conditions }),
+          undefined,
+        );
+      } catch (error) {
+        if (error instanceof AppError) return [error.code, error.detail];
+        throw error;
+      }
+      return "accepted";
+    };
+    expect(refusal(absent)).toEqual(["unknown_column", "wage"]);
+    for (const condition of [
+      hidden,
+      { ...hidden, op: "is", value: "nope" },
+      { conjunction: "and", conditions: [hidden] },
+    ]) {
+      expect(refusal(condition)).toEqual(["unknown_column", "salary"]);
     }
   });
 });
