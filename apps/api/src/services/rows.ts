@@ -43,7 +43,7 @@ import { announceRows, type AnnounceDeps } from "../data/announce.js";
 import type { CatalogRows, TableRow } from "../data/engine.js";
 import { liveBase, liveTable } from "../data/live.js";
 import { withAudit, type AuditTx } from "../data/audit-context.js";
-import { refusedUnique, valueTaken } from "../data/pg-error.js";
+import { refusedUnique, valueTaken, violatedUnique } from "../data/pg-error.js";
 import { setLinks } from "../data/relations.js";
 import {
   LinkLists,
@@ -1663,7 +1663,13 @@ export async function restoreRows(
       writeContext(scope, reason, meta),
       rowIds,
       deletedBy,
-    );
+    ).catch((error: unknown) => {
+      // Someone else brought one of them back first: the trash holds it no
+      // more.
+      throw violatedUnique(error) === `${scope.table.physicalName}_pkey`
+        ? new AppError("unknown_row", { cause: error })
+        : valueTaken(scope.engine.table, error);
+    });
   await announceRows(deps, scope.table.id, "insert", ids, touchedTables);
   return { ids, linksNotRestored, valuesCleared };
 }

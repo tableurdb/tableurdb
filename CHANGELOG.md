@@ -49,6 +49,12 @@ first.
   told as saved: it is refused (`source_write_ignored`), whatever options the
   account's sessions have. A write waits for a row another session holds for
   as long as on the other engines, then says so.
+- A row kept in the trash because another took its unique value is refused with
+  the field's name (`value_duplicate`), as any other write; it was told by an
+  index's. One brought back by two people at once is `unknown_row` for the
+  second.
+- Restoring a table, a field or a view asks who calls first: an account with no
+  role there is answered as for an id that names nothing.
 - On SQL Server, a formula that multiplies or adds two whole numbers past two
   thousand million failed the whole page: it is computed as a decimal. The
   figures "Empty", "Filled" and "Unique" of a link, or of the values a lookup
