@@ -1001,6 +1001,32 @@ describe("automations run by the queue", () => {
     ).toEqual([named, `[Order](https://shop.example.org/?a=1&b=2) ${named}`]);
   });
 
+  it("calls an address with the row's values in it, and says which cannot go there", async () => {
+    const hook = "https://hooks.example.org/by-name";
+    const saved = await automation("Address", { type: "row_created" }, [
+      { type: "call_webhook", url: `${hook}/{{name}}?for={{status}}` },
+    ]);
+    // The automations of the tests before call too, at their own addresses.
+    const called = () =>
+      posted.map((post) => post.url).filter((url) => url.startsWith(hook));
+    const add = async (name: string) =>
+      createRows(
+        { db, bus, log: () => undefined },
+        await scope(tasksId),
+        [{ values: { name, status: "a&b=c" } }],
+        meta,
+      );
+    await add("A/12 é");
+    await work();
+    expect(called()).toEqual([`${hook}/A%2F12%20%C3%A9?for=a%26b%3Dc`]);
+    await add("..");
+    await work();
+    expect(called()).toHaveLength(1);
+    const [, run] = await stepsOf(saved.id);
+    expect(run).toMatchObject({ status: "failed" });
+    expect(run?.error).toContain("name");
+  });
+
   it("sends a call's secret to its host, and keeps it out of the list and the trail", async () => {
     const hook = "https://hooks.example.org/keyed";
     const ring = keyRing(key);

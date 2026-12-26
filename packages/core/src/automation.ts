@@ -10,6 +10,7 @@ import { columnNameSchema } from "./names";
 import { AppError } from "./errors";
 import { ceilingOf } from "./limits";
 import { LOCALES } from "./locales";
+import { ownValue } from "./own-value";
 
 export { MAX_CALL_HEADERS };
 
@@ -204,6 +205,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("call_webhook"),
+      /** Its path and its query may hold keys (`renderAddress`). */
       url: postAddressSchema,
       /** Sent as is after templating; a JSON summary of the row when absent. */
       body: templateSchema.optional(),
@@ -460,6 +462,54 @@ export function templateKeys(source: string): string[] {
       ),
     ),
   ];
+}
+
+/** What servers take of an address. */
+const MAX_FILLED_ADDRESS = ceilingOf("automation.address_chars");
+const HALF = /\p{Surrogate}/gu;
+
+/**
+ * A call's address with a row's values in its path and its query, each
+ * percent-encoded: what a row holds adds no separator, no parameter and no
+ * host. A value that leaves a part of the path empty, or that names the
+ * folder above (`..`), would call another address: it is refused, by its key.
+ */
+export function renderAddress(
+  source: string,
+  values: Readonly<Record<string, string>>,
+): { address: string } | { refused: string } {
+  const keys = templateKeys(source);
+  const [first] = keys;
+  if (first === undefined) return { address: source };
+  const plain = Object.fromEntries(keys.map((key) => [key, "x"]));
+  const written = new URL(source);
+  const parts = new URL(renderTemplate(source, plain)).pathname.split("/");
+  /** The address these values make, when it is the one that was written. */
+  const kept = (these: Readonly<Record<string, string>>) => {
+    const encoded = Object.fromEntries(
+      keys.map((key) => {
+        // Half a character, which a text cut short may end on, has no code.
+        const value = (ownValue(these, key) ?? "").replace(HALF, "\uFFFD");
+        return [key, encodeURIComponent(value)];
+      }),
+    );
+    const address = renderTemplate(source, encoded);
+    const url = new URL(address);
+    const path = url.pathname.split("/");
+    return address.length <= MAX_FILLED_ADDRESS &&
+      url.origin === written.origin &&
+      path.length === parts.length &&
+      parts.every((part, at) => part === "" || path[at] !== "")
+      ? address
+      : undefined;
+  };
+  const address = kept(values);
+  if (address !== undefined) return { address };
+  const wrong = keys.find(
+    (key) =>
+      kept({ ...plain, [key]: ownValue(values, key) ?? "" }) === undefined,
+  );
+  return { refused: wrong ?? first };
 }
 
 /** A key of a template, read where the scan stands. */

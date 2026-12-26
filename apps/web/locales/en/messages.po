@@ -2769,6 +2769,10 @@ msgid "A value"
 msgstr "A value"
 
 #: lib/errors.ts
+msgid "A value cannot go in the address of a call: it is empty, or it would call another address"
+msgstr "A value cannot go in the address of a call: it is empty, or it would call another address"
+
+#: lib/errors.ts
 msgid "A value is required"
 msgstr "A value is required"
 
@@ -5003,6 +5007,10 @@ msgstr "characters"
 #: components/admin/limits-tab.tsx
 msgid "Characters of a script"
 msgstr "Characters of a script"
+
+#: components/admin/limits-tab.tsx
+msgid "Characters of an address an automation calls"
+msgstr "Characters of an address an automation calls"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
@@ -18274,6 +18282,10 @@ msgstr "The two new passwords differ."
 msgid "The two passwords differ."
 msgstr "The two passwords differ."
 
+#: lib/errors.ts
+msgid "The value of {detail} cannot go in the address of a call: it is empty, or it would call another address."
+msgstr "The value of {detail} cannot go in the address of a call: it is empty, or it would call another address."
+
 #: components/fields/formula-docs.ts
 msgid "The value when it is text, otherwise empty text."
 msgstr "The value when it is text, otherwise empty text."
@@ -20523,6 +20535,10 @@ msgstr "What comes first in this file's dates?"
 #: components/admin/notification-defaults-section.tsx
 msgid "What each account inherits until they change their own preferences. Security notices keep immediate email."
 msgstr "What each account inherits until they change their own preferences. Security notices keep immediate email."
+
+#: components/table/automations-page.tsx
+msgid "What follows the host may hold values too:"
+msgstr "What follows the host may hold values too:"
 
 #: components/admin/limits-tab.tsx
 msgid "What is deleted, in the trash"
