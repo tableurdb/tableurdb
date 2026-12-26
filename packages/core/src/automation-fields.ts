@@ -14,6 +14,8 @@ import {
   stepsOf,
   tablesNamed,
   TEMPLATE_KEYS,
+  triggerKeys,
+  triggerRow,
   type AutomationAction,
   type AutomationStep,
   type AutomationTrigger,
@@ -359,10 +361,16 @@ export function unknownTextKeys(
 ): string[] {
   // A file's import gives none: its address is read as it is written.
   const all = stepsOf(parts.actions);
-  const given: ReadonlySet<string> = new Set(TEMPLATE_KEYS);
+  const { type } = parts.trigger;
+  // Without a row, the table's fields have no value to give.
+  const own = triggerRow(type) === "none" ? [] : [parts.tableId];
   const scripted = all.some((step) => step.type === "run_script");
   const unknown = new Set<string>();
-  const read = (list: readonly AutomationStep[], tables: readonly string[]) => {
+  const read = (
+    list: readonly AutomationStep[],
+    tables: readonly string[],
+    keys: readonly string[],
+  ) => {
     const known = tables.map((id) => fields(id));
     // A table it does not know is left to the run, which refuses it.
     if (known.includes(undefined)) return;
@@ -373,22 +381,23 @@ export function unknownTextKeys(
         for (const [, inside = ""] of text.matchAll(written)) {
           const key = inside.trim();
           const gives =
-            given.has(key) ||
+            keys.includes(key) ||
             known.some((table) => table?.live.has(key)) ||
-            (parts.trigger.type === "webhook" && /^body(_\w+)?$/.test(key)) ||
+            (type === "webhook" && /^body(_\w+)?$/.test(key)) ||
             (scripted && /^script_\w+$/.test(key));
           if (!gives) unknown.add(key);
         }
       }
     }
   };
-  const own = parts.tableId;
+  const keys = triggerKeys(type);
   for (const action of parts.actions) {
     if (action.type === "branch") {
-      read([...action.then, ...(action.otherwise ?? [])], [own]);
+      read([...action.then, ...(action.otherwise ?? [])], own, keys);
     } else if (action.type === "for_each") {
-      read(action.actions, [action.tableId, own]);
-    } else if (action.type !== "import_file") read([action], [own]);
+      // The loop's row is there whatever started the run.
+      read(action.actions, [action.tableId, ...own], TEMPLATE_KEYS);
+    } else if (action.type !== "import_file") read([action], own, keys);
   }
   return [...unknown];
 }

@@ -19968,6 +19968,10 @@ msgstr "Valeur obligatoire"
 msgid "Values"
 msgstr "Valeurs"
 
+#: components/table/automations-page.tsx
+msgid "Values of each row, for the texts below:"
+msgstr "Valeurs de chaque ligne, pour les textes ci-dessous :"
+
 #: components/admin/limits-tab.tsx
 msgid "Values of one attribute an account holds"
 msgstr "Valeurs d’un attribut qu’un compte détient"
