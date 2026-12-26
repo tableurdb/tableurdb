@@ -10,89 +10,123 @@ const columns = [
   { name: "owner", fieldType: "text", config: {} },
 ] as unknown as Parameters<typeof chartSeries>[0];
 
-/** Ten owners over two stages, owner n weighing n. */
-const rows = Array.from({ length: 10 }, (_, index) => [
-  { key: "Won", series: `o${String(index + 1)}`, value: String(index + 1) },
-  { key: "Lead", series: `o${String(index + 1)}`, value: index + 1 },
-]).flat();
+type Group = { key: unknown; value: unknown; series?: string };
+
+/**
+ * The rows the engine gives for these groups, a list per category, in the
+ * order it chose: series named "o1"… stand at that place.
+ */
+function chosen(
+  categories: Group[][],
+  counts: { categories?: number; series?: number; total?: number } = {},
+) {
+  return categories.flatMap((groups, place) =>
+    groups.map((group) => ({
+      k0: group.key,
+      k1: group.series,
+      a0: group.value,
+      p0: String(place + 1),
+      p1: group.series ? Number(group.series.slice(1)) : 1,
+      n0: counts.categories ?? categories.length,
+      n1: counts.series ?? 1,
+      t0: counts.total ?? null,
+    })),
+  );
+}
+
+const own = { byValue: false, limit: 40 };
 
 describe("chart series", () => {
   it("orders categories as the select's options, then naturally", () => {
-    const result = chartSeries(columns, { groupBy: "stage", fn: "count_all" }, [
-      { key: "Lost", series: undefined, value: 1 },
-      { key: null, series: undefined, value: 2 },
-      { key: "Lead", series: undefined, value: "3" },
-    ]);
+    const result = chartSeries(
+      columns,
+      { groupBy: "stage", fn: "count_all", ...own },
+      chosen([
+        [{ key: "Lost", value: 1 }],
+        [{ key: null, value: 2 }],
+        [{ key: "Lead", value: "3" }],
+      ]),
+    );
     expect(result.categories).toEqual(["Lead", "Lost", null]);
     expect(result.series).toEqual([{ name: "", values: [3, 1, 2] }]);
   });
 
-  it("orders categories by their value, greatest first, and keeps the first ones", () => {
-    const sold = [
-      { key: "Lead", series: undefined, value: "5" },
-      { key: "Won", series: undefined, value: "40" },
-      { key: "Lost", series: undefined, value: "12.5" },
-      { key: "Open", series: undefined, value: null },
-    ];
-    const byValue = chartSeries(
-      columns,
-      { groupBy: "stage", fn: "sum", order: "value" },
-      sold,
-    );
-    // The one without a value is last, whatever its name.
-    expect(byValue.categories).toEqual(["Won", "Lost", "Lead", "Open"]);
-    expect(byValue.series).toEqual([{ name: "", values: [40, 12.5, 5, null] }]);
-    const firstTwo = chartSeries(
-      columns,
-      { groupBy: "stage", fn: "sum", order: "value", limit: 2 },
-      sold,
-    );
-    expect(firstTwo.categories).toEqual(["Won", "Lost"]);
-    expect(firstTwo.omitted.categories).toBe(2);
-    // Without an order, the first of the field's own.
-    const own = chartSeries(
-      columns,
-      { groupBy: "stage", fn: "sum", limit: 2 },
-      sold,
-    );
-    expect(own.categories).toEqual(["Lead", "Won"]);
-  });
-
-  it("weighs a category by its series together, or by the greatest when the measure does not add up", () => {
-    const pairs = [
-      { key: "Lead", series: "a", value: 6 },
-      { key: "Lead", series: "b", value: 6 },
-      { key: "Won", series: "a", value: 10 },
-      { key: "Won", series: "b", value: 1 },
-    ];
-    const summed = chartSeries(
-      columns,
-      { groupBy: "stage", seriesBy: "owner", fn: "sum", order: "value" },
-      pairs,
-    );
-    expect(summed.categories).toEqual(["Lead", "Won"]);
-    const meant = chartSeries(
-      columns,
-      { groupBy: "stage", seriesBy: "owner", fn: "avg", order: "value" },
-      pairs,
-    );
-    expect(meant.categories).toEqual(["Won", "Lead"]);
-  });
-
-  it("never draws more categories than a chart holds, whatever is asked", () => {
-    const many = Array.from({ length: 60 }, (_, index) => ({
-      key: `k${String(index)}`,
-      series: undefined,
-      value: index,
-    }));
+  it("keeps the engine's order by value, and says how many it left", () => {
     const result = chartSeries(
       columns,
-      { groupBy: "owner", fn: "sum", order: "value", limit: 500 },
-      many,
+      { groupBy: "stage", fn: "sum", byValue: true, limit: 3 },
+      chosen(
+        [
+          [{ key: "Won", value: "40" }],
+          [{ key: "Lost", value: "12.5" }],
+          [{ key: "Open", value: null }],
+        ],
+        { categories: 3000, total: 90 },
+      ),
+    );
+    expect(result.categories).toEqual(["Won", "Lost", "Open"]);
+    expect(result.series).toEqual([{ name: "", values: [40, 12.5, null] }]);
+    expect(result.omitted).toEqual({ categories: 2997, series: 0 });
+    expect(result.total).toBe(90);
+  });
+
+  it("draws the first of the field's own order among those read", () => {
+    const many = Array.from({ length: 60 }, (_, index) => [
+      { key: `k${String(60 - index)}`, value: index },
+    ]);
+    const result = chartSeries(
+      columns,
+      { groupBy: "owner", fn: "sum", byValue: false, limit: 500 },
+      chosen(many, { categories: 100 }),
     );
     expect(result.categories).toHaveLength(40);
-    expect(result.categories[0]).toBe("k59");
-    expect(result.omitted.categories).toBe(20);
+    expect(result.categories[0]).toBe("k1");
+    expect(result.omitted).toEqual({ categories: 60, series: 0 });
+  });
+
+  it("puts numbers in the order of their value, not of their digits", () => {
+    const keys = ["1.5", "10", "-2.5", "1.25", null, "-19.75"];
+    const result = chartSeries(
+      columns,
+      { groupBy: "price", fn: "count_all", ...own },
+      chosen(keys.map((key) => [{ key, value: 1 }])),
+    );
+    expect(result.categories).toEqual([
+      "-19.75",
+      "-2.5",
+      "1.25",
+      "1.5",
+      "10",
+      null,
+    ]);
+  });
+
+  it("puts the latest dates in the order of time, and says the rest is earlier", () => {
+    const days = chosen(
+      [
+        [{ key: null, value: 1 }],
+        [{ key: "2026-12-26", value: 3 }],
+        [{ key: "2026-12-25", value: 2 }],
+      ],
+      { categories: 700 },
+    );
+    const config = {
+      groupBy: "day",
+      fn: "sum",
+      dated: true,
+      limit: 3,
+    } as const;
+    const drawn = chartSeries(columns, { ...config, byValue: false }, days);
+    expect(drawn.categories).toEqual(["2026-12-25", "2026-12-26", null]);
+    expect(drawn.omitted).toEqual({
+      categories: 697,
+      series: 0,
+      earlier: true,
+    });
+    // By value, those left out are any.
+    expect(
+      chartSeries(columns, { ...config, byValue: true }, days).omitted,
+    ).toEqual({ categories: 697, series: 0 });
   });
 
   it("orders people by their names, and by nobody's id", () => {
@@ -104,56 +138,91 @@ describe("chart series", () => {
     const held = [
       { name: "who", fieldType: "user", config: {}, people },
     ] as unknown as Parameters<typeof chartSeries>[0];
-    const result = chartSeries(held, { groupBy: "who", fn: "count_all" }, [
-      { key: ["id-1"], series: undefined, value: 1 },
-      { key: null, series: undefined, value: 2 },
-      { key: ["id-3", "id-1"], series: undefined, value: 3 },
-      { key: ["id-2"], series: undefined, value: 4 },
-    ]);
+    const result = chartSeries(
+      held,
+      { groupBy: "who", fn: "count_all", ...own },
+      chosen([
+        [{ key: ["id-1"], value: 1 }],
+        [{ key: null, value: 2 }],
+        [{ key: ["id-3", "id-1"], value: 3 }],
+        [{ key: ["id-2"], value: 4 }],
+      ]),
+    );
     expect(result.categories).toEqual(["id-2", "id-3, id-1", "id-1", null]);
     expect(result.series).toEqual([{ name: "", values: [4, 3, 1, 2] }]);
   });
 
+  /** Two stages of the eight series an engine gives, and the others' sum. */
+  const folded = (count: number, others: unknown) =>
+    chosen(
+      ["Won", "Lead"].map((key) => [
+        ...Array.from({ length: 8 }, (_, index) => ({
+          key,
+          series: `o${String(index + 1)}`,
+          value: String(10 - index),
+        })),
+        ...(others === undefined ? [] : [{ key, series: "o9", value: others }]),
+      ]),
+      { series: count },
+    );
+  const bySeries = { groupBy: "stage", seriesBy: "owner", ...own };
+
   it("folds the smallest series into one when the measure adds up", () => {
     const result = chartSeries(
       columns,
-      { groupBy: "stage", seriesBy: "owner", fn: "sum" },
-      rows,
+      { ...bySeries, fn: "sum" },
+      folded(1000, "3"),
     );
-    // Kept by weight, shown in natural order.
     expect(result.series.map((item) => item.name)).toEqual([
-      "o4",
-      "o5",
-      "o6",
-      "o7",
-      "o8",
-      "o9",
-      "o10",
+      ...["o1", "o2", "o3", "o4", "o5", "o6", "o7"],
       null,
     ]);
     // Told apart from the rows that hold nothing: their reader's page
     // names both, in its language.
     expect(result.series.at(-1)?.others).toBe(true);
-    // o1, o2, and o3 add up to 6 in each stage.
+    // The eighth, 3, with what the engine added up of all the next ones.
     expect(result.series.at(-1)?.values).toEqual([6, 6]);
     expect(result.omitted).toEqual({ categories: 0, series: 0 });
+  });
+
+  it("draws eight series as they are when there are no more", () => {
+    const result = chartSeries(
+      columns,
+      { ...bySeries, fn: "sum" },
+      folded(8, undefined),
+    );
+    expect(result.series).toHaveLength(8);
+    expect(result.series.every((item) => item.others === undefined)).toBe(true);
   });
 
   it("leaves series out, and says so, when the measure does not add up", () => {
     const result = chartSeries(
       columns,
-      { groupBy: "stage", seriesBy: "owner", fn: "avg" },
-      rows,
+      { ...bySeries, fn: "avg" },
+      folded(10, undefined),
     );
     expect(result.series).toHaveLength(7);
     expect(result.omitted.series).toBe(3);
+    expect(result.total).toBeNull();
   });
 
   it("draws nothing for a group whose values are all empty", () => {
-    const result = chartSeries(columns, { groupBy: "stage", fn: "sum" }, [
-      { key: "Won", series: undefined, value: null },
-    ]);
+    const result = chartSeries(
+      columns,
+      { groupBy: "stage", fn: "sum", ...own },
+      chosen([[{ key: "Won", value: null }]]),
+    );
     expect(result.series).toEqual([{ name: "", values: [null] }]);
+  });
+
+  it("counts two keys that read alike as the one they are drawn as", () => {
+    const result = chartSeries(
+      columns,
+      { groupBy: "owner", fn: "count_all", ...own },
+      chosen([[{ key: ["a, b"], value: 1 }], [{ key: ["a", "b"], value: 2 }]]),
+    );
+    expect(result.series).toEqual([{ name: "", values: [3] }]);
+    expect(result.omitted.categories).toBe(0);
   });
 });
 
@@ -171,6 +240,7 @@ describe("a histogram's bins", () => {
       categories: ["0", "1", "2", "3"],
       series: [{ name: "", values: [5, 0, 0, 2] }],
       omitted: { categories: 0, series: 0 },
+      total: null,
     });
   });
 
@@ -179,6 +249,7 @@ describe("a histogram's bins", () => {
       categories: [],
       series: [{ name: "", values: [] }],
       omitted: { categories: 0, series: 0 },
+      total: null,
     });
     expect(
       histogramSeries(

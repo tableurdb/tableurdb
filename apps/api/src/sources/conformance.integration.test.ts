@@ -18,6 +18,7 @@ import {
   type CircuitDefinition,
   definitionOf,
   buildAggregates,
+  buildChartGroups,
   buildGroupAggregates,
   buildHistogram,
   buildReadRows,
@@ -1004,7 +1005,7 @@ const ORACLE_TABLES = [
 
 /** Names the suite's SQL uses, quoted for the tables above. */
 const ORACLE_NAMES =
-  /\b(teams|cases|ledger|pairs|watched|approvals|staff|id|name|weight|label|amount|qty|paid|due|at|team|note|changed|dept|salary)\b/g;
+  /\b(teams|cases|ledger|pairs|watched|approvals|staff|sales|town|seller|sold|id|name|weight|label|amount|qty|paid|due|at|team|note|changed|dept|salary)\b/g;
 
 /**
  * The suite's SQL as Oracle takes it: names quoted, dates and instants
@@ -6050,22 +6051,31 @@ describe("conformance of formulas across engines", () => {
       ) => {
         const rows = await readTransaction(db, catalog, (run) =>
           run(
-            buildGroupAggregates(
+            buildChartGroups(
               catalog,
               { timeZone },
-              { groups, item: { column, fn }, spans: [span] },
+              {
+                groups,
+                item: { column, fn },
+                spans: [span],
+                byValue: false,
+                limit: 40,
+              },
             ),
           ),
         );
-        return chartSeries(
+        const { total: _total, ...drawn } = chartSeries(
           catalog.table.columns,
-          { groupBy: groups[0] ?? "", seriesBy: groups[1], fn },
-          rows.map((row) => ({
-            key: row.k0,
-            series: groups.length > 1 ? row.k1 : undefined,
-            value: row.a0,
-          })),
+          {
+            groupBy: groups[0] ?? "",
+            seriesBy: groups[1],
+            fn,
+            byValue: false,
+            limit: 40,
+          },
+          rows,
         );
+        return drawn;
       };
       // A histogram, as the server reads one: the least and the greatest
       // value, then the rows counted in the bins between them.
@@ -6149,6 +6159,7 @@ describe("conformance of formulas across engines", () => {
       categories: ["0", "1", "2", "3"],
       series: [{ name: "", values: [1, 1, 0, 1] }],
       omitted: { categories: 0, series: 0 },
+      total: null,
     });
     expect(reference?.[6]).toMatchObject({
       lo: -4,
@@ -6181,6 +6192,213 @@ describe("conformance of formulas across engines", () => {
       expect(asRead(engine, traces.get(engine)), engine).toEqual(
         asRead(engine, reference),
       );
+    }
+  }, 300_000);
+
+  it("chooses a chart's groups among all of them, where the rows live", async () => {
+    // 13 towns, one of them unnamed; 11 sellers; 30 months of sales, and
+    // some whose day or amount nobody wrote.
+    const sales = Array.from({ length: 330 }, (_, at) => {
+      const month = at % 30;
+      return {
+        id: at + 1,
+        town: at % 13 === 12 ? null : `Town ${String(at % 13)}`,
+        seller: `Seller ${String((at * 7) % 11)}`,
+        amount: at % 17 === 0 ? null : ((at * at) % 1009) / 4 - 20,
+        sold:
+          at % 29 === 0
+            ? null
+            : `${String(2024 + Math.floor(month / 12))}-${String((month % 12) + 1).padStart(2, "0")}-${String((at % 28) + 1).padStart(2, "0")}`,
+      };
+    });
+    type Sale = (typeof sales)[number];
+    const text = (value: string | number | null) =>
+      typeof value === "string" ? `'${value}'` : String(value);
+    for (const [engine, { sourceId, schema }] of declared) {
+      const name = "sales";
+      const create = `create table ${name} (id int primary key, town varchar(20), seller varchar(20), amount decimal(10,2), sold date)`;
+      await outside(engine, create);
+      await outside(
+        engine,
+        `insert into ${name} values ${sales
+          .map(
+            (row) =>
+              `(${[row.id, row.town, row.seller, row.amount, row.sold].map(text).join(", ")})`,
+          )
+          .join(", ")}`,
+      );
+      await outside(
+        engine,
+        engine === "postgres"
+          ? `grant select on ${name} to conformance_reader`
+          : engine === "sqlserver" || engine === "oracle"
+            ? `grant select on ${name} to reader`
+            : `grant select on erp.${name} to 'reader'@'%'`,
+      );
+      const base = await insertBase(db, actorId, { name: `Sales ${engine}` });
+      const {
+        tableIds: [tableId = ""],
+      } = await exposeTables({ db, key, settings }, actorId, {
+        sourceId,
+        baseId: base.id,
+        tables: [{ schema, name }],
+      });
+      const { catalog, field } = await casesCatalog(tableId);
+      const chart = async (
+        groups: Array<"town" | "seller" | "amount" | "sold">,
+        fn: "sum" | "avg" | "count_all",
+        drawn: { byValue: boolean; limit: number },
+      ) => {
+        const [groupBy = "", seriesBy] = groups.map(field);
+        const rows = await readTransaction(db, catalog, (run) =>
+          run(
+            buildChartGroups(
+              catalog,
+              { timeZone: "UTC" },
+              {
+                groups: groups.map(field),
+                item: { column: field("amount"), fn },
+                spans: [groups[0] === "sold" ? "month" : undefined],
+                ...drawn,
+              },
+            ),
+          ),
+        );
+        return chartSeries(
+          catalog.table.columns,
+          { groupBy, seriesBy, fn, dated: groups[0] === "sold", ...drawn },
+          rows,
+        );
+      };
+      /** The same, worked out here from the rows. */
+      const figure = (kept: Sale[]) => {
+        const amounts = kept.flatMap((row) => row.amount ?? []);
+        return amounts.length === 0
+          ? null
+          : amounts.reduce((sum, amount) => sum + amount, 0);
+      };
+      const grouped = (keyOf: (row: Sale) => string | null) =>
+        [...new Set(sales.map(keyOf))].map((key) => {
+          const rows = sales.filter((row) => keyOf(row) === key);
+          return { key, rows, sum: figure(rows) ?? 0 };
+        });
+      const towns = grouped((row) => row.town).sort((a, b) => b.sum - a.sum);
+      const total = figure(sales);
+
+      const three = { byValue: true, limit: 3 };
+      const greatest = await chart(["town"], "sum", three);
+      expect(greatest, engine).toEqual({
+        categories: towns.slice(0, 3).map((town) => town.key),
+        series: [{ name: "", values: towns.slice(0, 3).map((t) => t.sum) }],
+        omitted: { categories: 10, series: 0 },
+        total,
+      });
+
+      // In series: the same towns, whose bars hold every seller.
+      const sellers = await chart(["town", "seller"], "sum", three);
+      expect(sellers.categories, engine).toEqual(greatest.categories);
+      expect(sellers.omitted, engine).toEqual({ categories: 10, series: 0 });
+      expect(sellers.total, engine).toBe(total);
+      expect(sellers.series, engine).toHaveLength(8);
+      expect(sellers.series.at(-1)?.others, engine).toBe(true);
+      const ranked = grouped((row) => row.seller)
+        .map((seller) => ({
+          key: seller.key,
+          weight: towns.reduce(
+            (sum, town) =>
+              sum +
+              Math.abs(
+                figure(town.rows.filter((row) => row.seller === seller.key)) ??
+                  0,
+              ),
+            0,
+          ),
+        }))
+        .sort((a, b) => b.weight - a.weight)
+        .map((seller) => seller.key);
+      const drawnSellers = sellers.series.slice(0, 7).map((item) => item.name);
+      expect(new Set(drawnSellers), engine).toEqual(
+        new Set(ranked.slice(0, 7)),
+      );
+      towns.slice(0, 3).forEach((town, at) => {
+        for (const item of sellers.series) {
+          expect(item.values[at], engine).toBe(
+            figure(
+              town.rows.filter((row) =>
+                item.others
+                  ? !drawnSellers.includes(row.seller)
+                  : row.seller === item.name,
+              ),
+            ),
+          );
+        }
+      });
+
+      // A mean does not add up: the sellers past the seventh are counted.
+      const means = await chart(["town", "seller"], "avg", three);
+      expect(means.series, engine).toHaveLength(7);
+      expect(means.omitted, engine).toEqual({ categories: 10, series: 4 });
+      expect(means.total, engine).toBeNull();
+
+      // Of dates, the latest, in the order of time; what has none beside.
+      const months = await chart(["sold"], "count_all", {
+        byValue: false,
+        limit: 5,
+      });
+      expect(months.categories, engine).toEqual([
+        "2026-03-01",
+        "2026-04-01",
+        "2026-05-01",
+        "2026-06-01",
+        null,
+      ]);
+      expect(months.series[0]?.values, engine).toEqual(
+        months.categories.map(
+          (month) =>
+            sales.filter((row) =>
+              month === null
+                ? row.sold === null
+                : row.sold?.startsWith(month.slice(0, 7)),
+            ).length,
+        ),
+      );
+      expect(months.omitted, engine).toEqual({
+        categories: 26,
+        series: 0,
+        earlier: true,
+      });
+
+      // Exact numbers in the order of numbers, not of their digits.
+      const amounts = await chart(["amount"], "count_all", {
+        byValue: false,
+        limit: 4,
+      });
+      expect(amounts.categories.map(Number), engine).toEqual(
+        [...new Set(sales.flatMap((row) => row.amount ?? []))]
+          .sort((a, b) => a - b)
+          .slice(0, 4),
+      );
+
+      // A pivot table past its groups keeps the latest months too.
+      const latest = await readTransaction(db, catalog, (run) =>
+        run(
+          buildGroupAggregates(
+            catalog,
+            { timeZone: "UTC" },
+            {
+              groups: [field("sold")],
+              item: { column: field("amount"), fn: "count_all" },
+              spans: ["month"],
+              limit: 3,
+            },
+          ),
+        ),
+      );
+      expect(
+        latest.map((row) => row.k0),
+        engine,
+      ).toEqual([null, "2026-06-01", "2026-05-01"]);
+      await outside(engine, `drop table ${name}`);
     }
   }, 300_000);
 

@@ -5,6 +5,7 @@
  * most 24 px with a rounded data end, 2 px lines, a 2 px surface gap
  * between stacked segments); every value is also in a table view.
  */
+import { aggregateAddsUp } from "@tableurdb/core";
 import { TableScroll } from "@tableurdb/ui";
 import { BarChart, LineChart } from "echarts/charts";
 import {
@@ -21,7 +22,6 @@ import { watched } from "../../lib/narrow-screen";
 import { sortRows } from "../../lib/sort-rows";
 import { SortHeader, useColumnSort } from "../sort-header";
 import { axisFormat, durationAxis } from "./axis-format";
-import { measureAddsUp } from "./widget-view";
 import type { DateSpan } from "./span-label";
 import { ChartLegend } from "./chart-legend";
 import { SERIES_COLOURS } from "./series-colours";
@@ -67,7 +67,14 @@ type ChartData = {
     others?: true;
     values: Array<number | null>;
   }>;
-  omitted: { categories: number; series: number };
+  omitted: {
+    categories: number;
+    series: number;
+    /** Those categories are the dates before the ones drawn. */
+    earlier?: true;
+  };
+  /** The figure of every category, drawn or not, when it adds up. */
+  total: number | null;
   /** A histogram's least and greatest value: its bins lie between them. */
   bounds?: { lo: number; hi: number } | null;
   /** Series side by side, where they would stand one on another. */
@@ -148,15 +155,22 @@ function escape(text: string): string {
     .replaceAll('"', "&quot;");
 }
 
-/** Each category's share of the total, largest first: the "pie" chart. */
-function shares(data: NamedChart): NamedChart {
+/**
+ * Each category's share of the total, largest first: the "pie" chart. The
+ * categories past the ones a chart draws are one share, the last, called
+ * `others`: without them the ones drawn would add up to a hundred.
+ */
+export function shares(data: NamedChart, others: string): NamedChart {
   const totals = data.categories.map((_, index) =>
     data.series.reduce((sum, item) => sum + (item.values[index] ?? 0), 0),
   );
-  const all = totals.reduce((sum, value) => sum + value, 0);
+  const drawn = totals.reduce((sum, value) => sum + value, 0);
+  const left = data.total !== null && data.omitted.categories > 0;
+  const all = left ? (data.total ?? 0) : drawn;
   const order = data.categories
     .map((name, index) => ({ name, value: totals[index] ?? 0 }))
-    .sort((left, right) => right.value - left.value);
+    .sort((one, next) => next.value - one.value);
+  if (left) order.push({ name: others, value: all - drawn });
   return {
     ...data,
     categories: order.map((item) => item.name),
@@ -233,7 +247,9 @@ function DrawnChart(props: ChartProps) {
           : keyLabel(item.name, props.data.keyTypes.series),
       })),
     };
-    return pie ? shares(named) : named;
+    if (!pie) return named;
+    const others = String(props.data.omitted.categories);
+    return shares(named, t`Others (${others})`);
   }, [pie, props.data, keyLabel, i18n.locale, t]);
   const percent = pie || PERCENT.has(props.data.fn);
   // A sum or a mean of a field is written as the field is, euros as
@@ -300,7 +316,7 @@ function DrawnChart(props: ChartProps) {
         durations: duration !== undefined,
         // Series that add up stand one on another, unless they are set
         // side by side: money in and money out are compared, not summed.
-        stacked: measureAddsUp(data.fn) && !pie && !data.sideBySide,
+        stacked: aggregateAddsUp(data.fn) && !pie && !data.sideBySide,
         title: props.title,
         width,
         hidden,
@@ -326,6 +342,8 @@ function DrawnChart(props: ChartProps) {
     (row) => row.id,
   );
   const single = data.series.length === 1;
+  // Among shares of the total, what is not drawn is a share of its own.
+  const shared = pie && props.data.total !== null;
   return (
     <div className="flex h-full min-h-0 flex-col gap-1">
       {single || asTable ? null : (
@@ -401,12 +419,17 @@ function DrawnChart(props: ChartProps) {
         >
           {asTable ? t`Show the chart` : t`Show the table of values`}
         </button>
-        {props.data.omitted.categories > 0 ? (
+        {props.data.omitted.categories > 0 && !shared ? (
           <span>
-            {plural(props.data.omitted.categories, {
-              one: "# more category is not shown.",
-              other: "# more categories are not shown.",
-            })}
+            {props.data.omitted.earlier
+              ? plural(props.data.omitted.categories, {
+                  one: "# earlier date is not shown.",
+                  other: "# earlier dates are not shown.",
+                })
+              : plural(props.data.omitted.categories, {
+                  one: "# more category is not shown.",
+                  other: "# more categories are not shown.",
+                })}
           </span>
         ) : null}
         {props.data.omitted.series > 0 ? (

@@ -199,6 +199,25 @@ describe("a pivot table", () => {
     expect(table.omitted).toEqual({ rows: 0, columns: 1, more: true });
   });
 
+  it("shows the latest dates across its top, in the order of time", () => {
+    // As the engine gives them: what holds no date, then the latest first.
+    const months = [null, "2026-12-01", "2026-11-01", "2026-10-01"];
+    const table = pivotTable(
+      columns,
+      { rowsBy: "region", columnsBy: "month", latestColumns: true },
+      read({
+        rowTotals: [{ key: "North", value: 4 }],
+        columnTotals: months.map((key) => ({ key, value: 1 })),
+        cells: months.map((column) => ({ row: "North", column, value: 1 })),
+        byColumn: true,
+      }),
+      { cells: 2000, groups: 2000, columns: 3 },
+    );
+    expect(table.columns).toEqual(["2026-11-01", "2026-12-01", null]);
+    expect(table.cells).toEqual([[1, 1, 1]]);
+    expect(table.omitted).toEqual({ rows: 0, columns: 1, more: false });
+  });
+
   it("reads the cells column by column past the columns it shows, and shows every line", () => {
     // Columns by a near-unique title: the read is spent column after
     // column, and the lines are all there, whole for the columns read.

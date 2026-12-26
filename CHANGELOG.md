@@ -81,6 +81,20 @@ first.
   table is never altered. Renaming an option of such a field is refused with
   what to do instead (`external_option_kept`): the rows keep the option they
   hold.
+- **A chart of more groups than a read holds gave wrong figures without a
+  word**: months in series by a thousand customers lacked customers in some
+  months, and later months altogether; the "largest value first" of three
+  thousand customers was the largest of the first two thousand by name; what
+  was not drawn was counted among those read. The database that holds the
+  rows now weighs every group before any is left out, adds up the series
+  past the seventh, and counts the rest.
+- Shares of the total were shares of the forty categories drawn, the first
+  of the alphabet. They are the largest, each of the whole, and what is not
+  drawn is one share, "Others".
+- A chart of dates drew the oldest forty, and a pivot table's columns the
+  oldest fifty: they keep the latest, in the order of time.
+- A chart by a number field put "1.5" before "1.25" and "-1.5" before
+  "-20": numbers follow their value.
 - **A base's activity names a field deleted for good** only to those no rule
   kept a field from, and who are not limited to some shared views, as a row's
   history does.

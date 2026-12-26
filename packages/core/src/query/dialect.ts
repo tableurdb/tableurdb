@@ -27,6 +27,7 @@ import type { ScalarKind } from "./expressions";
 import { ORACLE } from "./dialect-oracle";
 import { holdsOf } from "./field-sql";
 import { SQLSERVER } from "./dialect-sqlserver";
+import { groupedByKeys, groupKeyNames } from "./group-rows";
 import { exactMedian } from "./median";
 import { withoutGroups } from "../plain-text";
 import {
@@ -262,17 +263,12 @@ export interface SqlDialect {
     bind: Bind;
   }): string;
   /**
-   * One aggregate per group over `source`, a select of keys `k0…` and the
-   * columns `value` reads (as `q`): `k0…` and `a0`, ordered by the keys.
+   * One row per group over `source`, a select of keys `k0…` and of what
+   * `figures` reads (as `q`): the keys, then the figures.
    */
-  groupAggregates(input: {
-    keys: number;
-    source: string;
-    value: string;
-    kind: JsonKind;
-    limit: number;
-    bind: Bind;
-  }): string;
+  groupedRows(input: { keys: number; source: string; figures: string }): string;
+  /** A group's key as `row` takes it: its value in JSON. */
+  groupKeyValue(sql: string): string;
   /**
    * The place of a number in equal bins, from 0 to `bins - 1`: how many
    * times `width` fits between `lo`, the least value, and it. A number
@@ -784,13 +780,8 @@ export const POSTGRES: SqlDialect = {
     const order = starts ? ` order by "start", "depth"` : "";
     return `select ${names.join(", ")}, (${depth})::int as "depth", count(*)::int as "count"${placed} from (${source}) g group by grouping sets (${sets.join(", ")})${order} limit ${bind(limit)}`;
   },
-  groupAggregates: ({ keys, source, value, limit, bind }) => {
-    const names = Array.from(
-      { length: keys },
-      (_, index) => `"k${String(index)}"`,
-    );
-    return `select ${names.join(", ")}, to_jsonb(${value}) as "a0" from (${source}) q group by ${names.join(", ")} order by ${names.join(", ")} limit ${bind(limit)}`;
-  },
+  groupedRows: groupedByKeys,
+  groupKeyValue: (sql) => sql,
   histogramBucket: (value, lo, width, bins) =>
     `least(${String(bins - 1)}, greatest(0, floor(((${value}) - ${lo}) / ${width})::int))`,
   exactText: (sql) => `(${sql})::text`,
@@ -1663,22 +1654,11 @@ function mysqlDialect(name: "mysql" | "mariadb"): SqlDialect {
       const order = starts ? ` order by "start", "depth"` : "";
       return `select json_object(${row.join(", ")}) as "tableurdb_row" from (select ${grouped.keys.join(", ")}, ${depth} as "depth", count(*) as "count"${placed} from (${grouped.source}) g group by ${grouped.by.join(", ")} with rollup) r where "k0" is not null${order} limit ${String(Math.trunc(limit))}`;
     },
-    groupAggregates: ({ keys, source, value, kind, limit }) => {
-      const names = Array.from(
-        { length: keys },
-        (_, index) => `"k${String(index)}"`,
-      );
-      const row = [
-        ...names.map(
-          (key, index) => `'k${String(index)}', json_extract(${key}, '$[0]')`,
-        ),
-        `'a0', ${mysqlJson(`r."a0"`, kind)}`,
-      ];
-      const grouped = mysqlGrouping(name, names, source);
-      // Ordered by the keys' bytes: by the keys themselves, the groups past
-      // the limit would be any (a chart's, a pivot table's lines).
-      return `select json_object(${row.join(", ")}) as "tableurdb_row" from (select ${grouped.keys.join(", ")}, ${value} as "a0" from (${grouped.source}) q group by ${grouped.by.join(", ")}) r order by ${names.map(mysqlKeyOrder).join(", ")} limit ${String(Math.trunc(limit))}`;
+    groupedRows: ({ keys, source, figures }) => {
+      const grouped = mysqlGrouping(name, groupKeyNames(keys), source);
+      return `select ${grouped.keys.join(", ")}, ${figures} from (${grouped.source}) q group by ${grouped.by.join(", ")}`;
     },
+    groupKeyValue: (sql) => `json_extract(${sql}, '$[0]')`,
     histogramBucket: (value, lo, width, bins) =>
       `least(${String(bins - 1)}, greatest(0, floor(((${value}) - ${lo}) / ${width})))`,
     exactText: (sql) => `cast(${sql} as char)`,

@@ -18,6 +18,7 @@ import type { PhysicalColumn } from "./engine";
 import type { ScalarKind } from "./expressions";
 import type { Bind, JsonKind, SqlDialect, TimeUnit } from "./dialect";
 import { holdsOf } from "./field-sql";
+import { groupedByKeys } from "./group-rows";
 import { jsonPathText } from "./json-path";
 import { exactMedian } from "./median";
 import { WINDOWS_ZONES } from "./windows-zones";
@@ -586,17 +587,8 @@ export const SQLSERVER: SqlDialect = {
   },
   // The aggregate is computed in a derived table and made JSON outside:
   // FOR JSON's subquery would count its own single row.
-  groupAggregates: ({ keys, source, value, kind, limit }) => {
-    const names = Array.from(
-      { length: keys },
-      (_, index) => `"k${String(index)}"`,
-    );
-    const row = [
-      ...names.map((name) => `g2.${name} as ${name}`),
-      `${json(`g2."a0"`, kind)} as "a0"`,
-    ].join(", ");
-    return `select top (${String(Math.trunc(limit))}) (select ${row} for json path, without_array_wrapper, include_null_values) as "tableurdb_row" from (select ${names.join(", ")}, ${value} as "a0" from (${source}) q group by ${names.join(", ")}) g2 order by ${names.map((name) => `g2.${name}`).join(", ")}`;
-  },
+  groupedRows: groupedByKeys,
+  groupKeyValue: (sql) => sql,
   // LEAST and GREATEST came with SQL Server 2022: the bounds are a CASE.
   histogramBucket: (value, lo, width, bins) => {
     // A width too small for a DECIMAL's eighteen decimals reads as zero:

@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   buildAggregates,
   buildCountRows,
+  aggregateAddsUp,
+  buildChartGroups,
   buildGroupAggregates,
+  MAX_CHART_SERIES,
   buildGroupCounts,
   buildHistogram,
   buildReadRows,
@@ -1668,13 +1671,12 @@ describe("count, groups, aggregates", () => {
     expect(counted).toContain(
       `("g0" is not null) + ("g1" is not null) as "depth"`,
     );
-    const summed = MARIADB.groupAggregates({
+    const summed = MARIADB.groupedRows({
       ...input,
-      value: "count(*)",
-      kind: "number",
+      figures: `count(*) as "a0"`,
     });
     expect(summed).toMatch(digest);
-    expect(summed).toContain(`group by "g0", "g1") r`);
+    expect(summed).toMatch(/group by "g0", "g1"$/);
     // MySQL compares the keys whole.
     const whole = MYSQL.groupCounts({ ...input, starts: true });
     expect(whole).toContain(`group by "k0", "k1" with rollup`);
@@ -2231,7 +2233,7 @@ describe("buildGroupAggregates", () => {
           item: { column: "total", fn: "sum" },
           ...(limit === undefined ? {} : { limit }),
         },
-      ).values.at(-1);
+      ).values.at(-2);
     expect(limitOf(10)).toBe(10);
     expect(limitOf(MAX_GROUPS)).toBe(MAX_GROUPS);
     expect(limitOf(MAX_GROUPS + 1)).toBe(MAX_GROUPS);
@@ -2244,24 +2246,22 @@ describe("buildGroupAggregates", () => {
     expect(keyOf("status", "month")).toBe(keyOf("status"));
   });
 
-  it("orders the groups by their keys on every engine, MySQL's by their bytes", () => {
-    const input = {
-      keys: 2,
-      source: "select 1",
-      value: "count(*)",
-      kind: "number" as const,
-      limit: 2000,
-      bind: () => "?",
-    };
-    // MySQL sorts no JSON array: ordered by the keys themselves, the
-    // groups past the limit would be any.
-    for (const dialect of [MYSQL, MARIADB]) {
-      expect(dialect.groupAggregates(input), dialect.name).toMatch(
-        /order by cast\(concat\(left\(cast\("k0" as char\), 240\), sha2\("k0", 256\)\) as binary\), cast\(concat\(left\(cast\("k1" as char\), 240\), sha2\("k1", 256\)\) as binary\) limit 2000$/,
-      );
-    }
-    expect(POSTGRES.groupAggregates(input)).toContain(
-      `order by "k0", "k1" limit`,
+  it("orders the groups by their keys, and dates from the latest", () => {
+    const orderOf = (...groups: string[]) =>
+      / order by .*$/.exec(
+        buildGroupAggregates(
+          catalogFor(),
+          {},
+          { groups, item: { column: "total", fn: "sum" } },
+        ).text,
+      )?.[0];
+    expect(orderOf("status", "due")).toBe(
+      ` order by g2."k0", g2."k1" limit $1 offset $2`,
+    );
+    // Past the limit, a table by day lacks its oldest days: what holds no
+    // date is one group, read before them.
+    expect(orderOf("due", "status")).toBe(
+      ` order by (case when g2."k0" is null then 0 else 1 end), g2."k0" desc, g2."k1" limit $1 offset $2`,
     );
   });
 
@@ -2278,6 +2278,93 @@ describe("buildGroupAggregates", () => {
       "datefromparts(year(d), (datepart(quarter, d) - 1) * 3 + 1, 1)",
     );
     expect(ORACLE.startOf("d", "quarter")).toBe("trunc(d, 'Q')");
+  });
+});
+
+describe("buildChartGroups", () => {
+  const built = (
+    groups: string[],
+    more: Partial<Parameters<typeof buildChartGroups>[2]> = {},
+  ) =>
+    buildChartGroups(
+      catalogFor(),
+      { timeZone: "UTC" },
+      {
+        groups,
+        item: { column: "total", fn: "sum" },
+        byValue: true,
+        limit: 5,
+        ...more,
+      },
+    ).text;
+
+  it("weighs every group before it leaves one out", () => {
+    const text = built(["status"]);
+    // No limit on the groups: only the categories' place cuts them.
+    expect(text).not.toMatch(/ limit /);
+    expect(text).toContain(`where "p0" <= 5`);
+    expect(text).toContain(
+      `dense_rank() over (order by (case when "w0" is null then 1 else 0 end), "w0" desc,`,
+    );
+    // What is not drawn is counted, and is part of the total.
+    expect(text).toContain(`max("p0") over () as "n0"`);
+    expect(text).toContain(`sum("r0") over () as "t0"`);
+  });
+
+  it("adds up the series past the ones a chart draws, where they add up", () => {
+    const summed = built(["status", "due"]);
+    expect(summed).toContain(`sum("v0") over (partition by "o0") as "w0"`);
+    expect(summed).toContain(
+      `sum("r0") over (partition by "p0", (case when "p1" <= ${String(MAX_CHART_SERIES)} then "p1" else ${String(MAX_CHART_SERIES + 1)} end)) as "a0"`,
+    );
+    expect(summed).toContain(`where "p0" <= 5 and "f0" = 1`);
+    const meant = built(["status", "due"], {
+      item: { column: "total", fn: "avg" },
+    });
+    // A mean of means is none: the greatest weighs the category, and the
+    // series past the eighth are counted alone.
+    expect(meant).toContain(`max("v0") over (partition by "o0") as "w0"`);
+    expect(meant).toContain(`null as "t0"`);
+    expect(meant).toContain(`where "p0" <= 5 and "p1" <= 8`);
+  });
+
+  it("reads the latest dates, and more names than it is asked for", () => {
+    const dates = built(["due"], { byValue: false });
+    expect(dates).toContain(`"c0" desc, "o0") as "p0"`);
+    expect(dates).toContain(`where "p0" <= 5`);
+    // Names are put in order as their reader reads them, among those read.
+    expect(built(["status"], { byValue: false })).toContain(
+      `where "p0" <= ${String(MAX_GROUPS)}`,
+    );
+    expect(built(["status", "due"], { byValue: false })).toContain(
+      `where "p0" <= ${String(Math.floor(MAX_GROUPS / 9))} and`,
+    );
+  });
+
+  it("weighs no date: a group's rows are counted instead", () => {
+    const text = built(["status"], { item: { column: "due", fn: "latest" } });
+    expect(text).toContain(`max(q."due") as "r0", count(*) as "v0"`);
+  });
+
+  it("refuses a median, no group, and a field that is not", () => {
+    expect(() =>
+      built(["status"], { item: { column: "total", fn: "median" } }),
+    ).toThrow(expect.objectContaining({ code: "invalid_aggregate" }));
+    expect(() => built([])).toThrow(
+      expect.objectContaining({ code: "invalid_group" }),
+    );
+    expect(() => built(["nothing"])).toThrow(
+      expect.objectContaining({ code: "unknown_column" }),
+    );
+  });
+});
+
+describe("aggregateAddsUp", () => {
+  it("says a count and a sum add up, a mean and an extreme do not", () => {
+    expect(aggregateAddsUp("sum")).toBe(true);
+    expect(aggregateAddsUp("count_all")).toBe(true);
+    expect(aggregateAddsUp("avg")).toBe(false);
+    expect(aggregateAddsUp("max")).toBe(false);
   });
 });
 

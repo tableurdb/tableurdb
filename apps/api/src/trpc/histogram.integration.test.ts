@@ -92,6 +92,8 @@ describe("a histogram on a dashboard", () => {
       // a value is in none.
       series: [{ name: "", values: [3, 2, 2, 3] }],
       omitted: { categories: 0, series: 0 },
+      // Nor a whole that shares are taken of.
+      total: null,
     });
     // Twelve bins when it does not say how many, and forty at most.
     const twelve = await chart({ chartType: "histogram", column: "amount" });

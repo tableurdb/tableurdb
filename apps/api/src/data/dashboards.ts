@@ -6,9 +6,9 @@ import {
   effectiveTableRole,
   roleGrants,
   buildAggregates,
-  buildGroupAggregates,
+  aggregateAddsUp,
+  buildChartGroups,
   buildHistogram,
-  type ChartOrder,
   type ChartPeriod,
   type ChartType,
   type CreateDashboardInput,
@@ -18,6 +18,7 @@ import {
   describeColumns,
   type EngineCatalog,
   MAX_CHART_CATEGORIES,
+  MAX_CHART_SERIES,
   type MetricFn,
   normalizeViewConfig,
   type ReadSpec,
@@ -27,7 +28,6 @@ import {
   isComputedType,
   isFieldType,
   widgetConfigForReader,
-  ceilingOf,
   ownValue,
 } from "@tableurdb/core";
 import type { Database, DashboardRow, WidgetRow } from "@tableurdb/db";
@@ -822,6 +822,11 @@ export async function widgetData(
       : []),
   ];
   const columns = await grouped(...groups);
+  // Shares are drawn largest first, whatever the field's own order.
+  const drawn = {
+    byValue: config.order === "value" || config.chartType === "pie",
+    limit: config.limit ?? MAX_CHART_CATEGORIES,
+  };
   // Computed by the engine the rows live in (ADR 0005): one aggregate per
   // group, not the rows themselves.
   const rows =
@@ -831,10 +836,11 @@ export async function widgetData(
           readTransaction(deps.db, guarded, (run) => {
             const { limit: _limit, ...within } = scoped;
             return run(
-              buildGroupAggregates(guarded, within, {
+              buildChartGroups(guarded, within, {
                 groups,
                 item: { column: config.column ?? groupBy, fn: config.fn },
                 spans: [span],
+                ...drawn,
               }),
             );
           }),
@@ -854,16 +860,12 @@ export async function widgetData(
       columns,
       {
         groupBy,
-        seriesBy: config.seriesBy,
+        seriesBy: groups[1],
         fn: config.fn,
-        order: config.order,
-        limit: config.limit,
+        dated: ["date", "datetime"].includes(given.get(groupBy) ?? ""),
+        ...drawn,
       },
-      rows.map((row) => ({
-        key: row.k0,
-        series: groups.length > 1 ? row.k1 : undefined,
-        value: row.a0,
-      })),
+      rows,
     ),
   };
 }
@@ -876,7 +878,7 @@ export async function widgetData(
 export function histogramSeries(
   rows: ReadonlyArray<{ bin: unknown; rows: unknown }>,
   bins: number,
-): ReturnType<typeof chartSeries> {
+): ChartSeries {
   const counted = new Map<number, number>();
   for (const row of rows) {
     const bin = decimalToNumber(row.bin);
@@ -889,40 +891,12 @@ export function histogramSeries(
     categories: places.map(String),
     series: [{ name: "", values: places.map((bin) => counted.get(bin) ?? 0) }],
     omitted: { categories: 0, series: 0 },
+    total: null,
   };
 }
 
-/** Series drawn, at most: more fold into "Others". */
-const MAX_SERIES = ceilingOf("chart.series");
-/** Aggregates that add up: series past the limit fold into one. */
-const ADDITIVE = new Set<AggregateFn>([
-  "count_all",
-  "count_empty",
-  "count_filled",
-  "sum",
-  "checked",
-  "unchecked",
-]);
-
-/**
- * The chart's categories and series from one aggregate per group: values
- * as numbers (only drawing turns an exact decimal into one), a missing
- * pair as null. Past eight series, the smallest fold into one when
- * the aggregate adds up, and are left out otherwise.
- */
-export function chartSeries(
-  columns: readonly GroupedColumn[],
-  config: {
-    groupBy: string;
-    seriesBy?: string | undefined;
-    fn: AggregateFn;
-    /** By value, greatest first; the field's own order unless said. */
-    order?: ChartOrder | undefined;
-    /** The categories drawn, the first of that order. */
-    limit?: number | undefined;
-  },
-  rows: ReadonlyArray<{ key: unknown; series: unknown; value: unknown }>,
-): {
+/** A chart as it is drawn: its categories, and a value of each per series. */
+export type ChartSeries = {
   /** Each group's key, `null` for the rows that hold nothing. */
   categories: Array<string | null>;
   series: Array<{
@@ -931,88 +905,104 @@ export function chartSeries(
     others?: true;
     values: Array<number | null>;
   }>;
-  omitted: { categories: number; series: number };
-} {
+  /** What is not drawn; `earlier` when it is the dates before those shown. */
+  omitted: { categories: number; series: number; earlier?: true };
+  /** The figure of every category, drawn or not, when it adds up. */
+  total: number | null;
+};
+
+/**
+ * The chart's categories and series from the groups `buildChartGroups`
+ * chose: values as numbers (only drawing turns an exact decimal into one),
+ * a missing pair as null. Past eight series, the smallest are one when the
+ * aggregate adds up, and are left out otherwise.
+ */
+export function chartSeries(
+  columns: readonly GroupedColumn[],
+  config: {
+    groupBy: string;
+    seriesBy?: string | undefined;
+    fn: AggregateFn;
+    /** Whether the categories are dates: the latest are drawn. */
+    dated?: boolean;
+    /** By value, greatest first; the field's own order otherwise. */
+    byValue: boolean;
+    /** The categories drawn, the first of that order. */
+    limit: number;
+  },
+  rows: ReadonlyArray<Record<string, unknown>>,
+): ChartSeries {
+  const whole = (value: unknown) => decimalToNumber(value) ?? 0;
+  const found = { categories: whole(rows[0]?.n0), series: whole(rows[0]?.n1) };
+  // One place is kept for the others, once there are any.
+  const fold = found.series > MAX_CHART_SERIES;
+  const addsUp = aggregateAddsUp(config.fn);
   // A group whose values are all empty has no value: it draws nothing,
   // rather than a bar at zero.
-  const byKey = new Map<string | null, Map<string | null, number | null>>();
-  const seriesTotal = new Map<string | null, number>();
+  const add = (before: number | null, value: number | null) =>
+    value === null ? before : (before ?? 0) + value;
+  type Category = {
+    /** The places the engine gave it: two keys may read alike. */
+    places: Set<number>;
+    values: Map<string | null, number | null>;
+    others: number | null;
+  };
+  const byKey = new Map<string | null, Category>();
+  const names = new Set<string | null>();
   for (const row of rows) {
-    const key = keyText(row.key);
-    const name = row.series === undefined ? "" : keyText(row.series);
-    const value = decimalToNumber(row.value) ?? null;
-    const cell = byKey.get(key) ?? new Map<string | null, number | null>();
-    const before = cell.get(name) ?? null;
-    cell.set(name, value === null ? before : (before ?? 0) + value);
-    byKey.set(key, cell);
-    seriesTotal.set(name, (seriesTotal.get(name) ?? 0) + Math.abs(value ?? 0));
+    const key = keyText(row.k0);
+    const category: Category = byKey.get(key) ?? {
+      places: new Set(),
+      values: new Map(),
+      others: null,
+    };
+    byKey.set(key, category);
+    category.places.add(whole(row.p0));
+    const value = decimalToNumber(row.a0) ?? null;
+    if (fold && whole(row.p1) >= MAX_CHART_SERIES) {
+      category.others = add(category.others, value);
+      continue;
+    }
+    const name = config.seriesBy === undefined ? "" : keyText(row.k1);
+    names.add(name);
+    category.values.set(name, add(category.values.get(name) ?? null, value));
   }
   const ownOrder = keyOrder(columns, config.groupBy);
-  // A category's value across its series: their total when the measure
-  // adds up, the greatest of them otherwise. One without a value is last.
-  const worth = new Map<string | null, number>();
-  for (const [key, cell] of byKey) {
-    const values = [...cell.values()].filter(
-      (value): value is number => value !== null,
-    );
-    if (values.length === 0) continue;
-    worth.set(
-      key,
-      ADDITIVE.has(config.fn)
-        ? values.reduce((sum, value) => sum + value, 0)
-        : Math.max(...values),
-    );
-  }
-  const byValue = (left: string | null, right: string | null) => {
-    const a = worth.get(left);
-    const b = worth.get(right);
-    if (a === undefined || b === undefined) {
-      return a === b ? ownOrder(left, right) : a === undefined ? 1 : -1;
-    }
-    return b - a || ownOrder(left, right);
-  };
-  const allCategories = [...byKey.keys()].sort(
-    config.order === "value" ? byValue : ownOrder,
-  );
-  const categories = allCategories.slice(
+  const first = (category: Category | undefined) =>
+    Math.min(...(category?.places ?? []));
+  const categories = [...byKey.keys()]
+    .sort(
+      config.byValue
+        ? (left, right) => first(byKey.get(left)) - first(byKey.get(right))
+        : ownOrder,
+    )
+    .slice(0, Math.min(config.limit, MAX_CHART_CATEGORIES));
+  const drawn = categories.reduce(
+    (sum, key) => sum + (byKey.get(key)?.places.size ?? 0),
     0,
-    Math.min(config.limit ?? MAX_CHART_CATEGORIES, MAX_CHART_CATEGORIES),
   );
-  const ranked = [...seriesTotal.keys()].sort(
-    (left, right) =>
-      (seriesTotal.get(right) ?? 0) - (seriesTotal.get(left) ?? 0),
-  );
-  const fold = ranked.length > MAX_SERIES;
-  const kept = new Set(ranked.slice(0, fold ? MAX_SERIES - 1 : MAX_SERIES));
-  const names = [...kept].sort(keyOrder(columns, config.seriesBy));
-  const series: ReturnType<typeof chartSeries>["series"] = names.map(
-    (name) => ({
+  const left = found.categories - drawn;
+  const series: ChartSeries["series"] = [...names]
+    .sort(keyOrder(columns, config.seriesBy))
+    .map((name) => ({
       name,
-      values: categories.map((key) => byKey.get(key)?.get(name) ?? null),
-    }),
-  );
-  const rest = ranked.filter((name) => !kept.has(name));
-  if (fold && ADDITIVE.has(config.fn)) {
+      values: categories.map((key) => byKey.get(key)?.values.get(name) ?? null),
+    }));
+  if (fold && addsUp) {
     series.push({
       name: null,
       others: true,
-      values: categories.map((key) => {
-        const cell = byKey.get(key);
-        const values = rest
-          .map((name) => cell?.get(name) ?? null)
-          .filter((value): value is number => value !== null);
-        return values.length > 0
-          ? values.reduce((sum, value) => sum + value, 0)
-          : null;
-      }),
+      values: categories.map((key) => byKey.get(key)?.others ?? null),
     });
   }
   return {
     categories,
     series,
     omitted: {
-      categories: allCategories.length - categories.length,
-      series: fold && !ADDITIVE.has(config.fn) ? rest.length : 0,
+      categories: left,
+      series: fold && !addsUp ? found.series - names.size : 0,
+      ...(config.dated && !config.byValue && left > 0 ? { earlier: true } : {}),
     },
+    total: addsUp ? (decimalToNumber(rows[0]?.t0) ?? null) : null,
   };
 }

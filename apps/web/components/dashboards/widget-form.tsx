@@ -579,7 +579,9 @@ function ChartFields(props: {
                   id="chart-shown-hint"
                   className="text-xs text-muted-foreground"
                 >
-                  {t`The first of that order. Empty: up to ${most}.`}
+                  {shown.dated && !choice.byValue
+                    ? t`The latest dates. Empty: up to ${most}.`
+                    : t`The first of that order. Empty: up to ${most}.`}
                 </p>
               </div>
             </>

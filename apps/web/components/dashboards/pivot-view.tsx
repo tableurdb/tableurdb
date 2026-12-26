@@ -175,7 +175,7 @@ export function PivotView(props: {
           </span>
         ) : null}
         {data.omitted.more ? (
-          <span>{t`Only the first lines and columns are read: there may be more.`}</span>
+          <span>{t`Not every line and column is read: there may be more.`}</span>
         ) : null}
         {data.omitted.columns > 0 ? (
           <span>

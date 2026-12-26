@@ -9,7 +9,6 @@ import {
   groupChoices,
   lastValueText,
   measurableFields,
-  measureAddsUp,
   measuredColumn,
   measureShown,
   orderingFields,
@@ -246,15 +245,6 @@ describe("measuredColumn", () => {
     expect(
       measuredColumn(undefined, { tableId: "invoices", column: "amount" }),
     ).toBeUndefined();
-  });
-});
-
-describe("measureAddsUp", () => {
-  it("says a count and a sum add up, a mean and an extreme do not", () => {
-    expect(measureAddsUp("sum")).toBe(true);
-    expect(measureAddsUp("count_all")).toBe(true);
-    expect(measureAddsUp("avg")).toBe(false);
-    expect(measureAddsUp("max")).toBe(false);
   });
 });
 
