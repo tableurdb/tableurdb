@@ -346,6 +346,34 @@ function readTypecast(
     : new AppError(refused.code, refusalDetail(refused) ?? key);
 }
 
+/** The rows a link field is sent: their ids, or the links a read gave. */
+function sentLinks(key: string, raw: unknown): string[] {
+  const links: unknown[] = Array.isArray(raw) ? raw : raw === null ? [] : [raw];
+  const parsed = z
+    .array(rowIdSchema)
+    .max(500)
+    .safeParse(
+      links.map((link) =>
+        link && typeof link === "object" && "id" in link ? link.id : link,
+      ),
+    );
+  if (!parsed.success) throw new AppError("invalid_relation", key);
+  return parsed.data;
+}
+
+/** A value as it is sent: a file by its key, or as a read gave it. */
+function sentValue(column: EngineColumn, key: string, raw: unknown): CellValue {
+  const parsed = cellValueSchema.safeParse(
+    column.fieldType === "attachment" && Array.isArray(raw)
+      ? raw.map((file: unknown) =>
+          file && typeof file === "object" && "key" in file ? file.key : file,
+        )
+      : raw,
+  );
+  if (!parsed.success) throw new AppError("invalid_cell", key);
+  return parsed.data;
+}
+
 async function prepareWrites(
   deps: PublicApiDeps,
   engine: EngineCatalog,
@@ -369,40 +397,25 @@ async function prepareWrites(
       const column = engine.table.columns.find((item) => item.name === name);
       if (!column) throw new AppError("unknown_column", key);
       if (isRelationType(column.fieldType)) {
-        const ids: unknown[] = Array.isArray(raw)
-          ? raw
-          : raw === null
-            ? []
-            : [raw];
-        const parsed = z
-          .array(rowIdSchema)
-          .max(500)
-          .safeParse(
-            ids.map((item) =>
-              item && typeof item === "object" && "id" in item ? item.id : item,
-            ),
-          );
-        if (!parsed.success) throw new AppError("invalid_relation", key);
-        links.push({ column: column.name, ids: parsed.data });
+        links.push({ column: column.name, ids: sentLinks(key, raw) });
         continue;
       }
       if (!isWritableType(column.fieldType))
         throw new AppError("formula_column_is_computed", key);
       values[column.name] = aboutField(column.name, () => {
         if (body.typecast) return readTypecast(column, key, raw, resolveUser);
-        const parsed = cellValueSchema.safeParse(raw);
-        if (!parsed.success) throw new AppError("invalid_cell", key);
-        return parsed.data;
+        return sentValue(column, key, raw);
       });
     }
     if (!record.expected) return { id: record.id, values, links };
     const expected: Record<string, CellValue> = {};
     for (const [key, raw] of Object.entries(record.expected)) {
       const name = fromKey.get(key);
-      if (!name) throw new AppError("unknown_column", key);
-      const parsed = cellValueSchema.safeParse(raw);
-      if (!parsed.success) throw new AppError("invalid_cell", key);
-      expected[name] = parsed.data;
+      const column = engine.table.columns.find((item) => item.name === name);
+      if (!column) throw new AppError("unknown_column", key);
+      expected[column.name] = isRelationType(column.fieldType)
+        ? sentLinks(key, raw)
+        : sentValue(column, key, raw);
     }
     return { id: record.id, values, links, expected };
   });
@@ -680,17 +693,20 @@ export function countedFor(
     exactTotal?: boolean | undefined;
   },
 ): string {
+  return digest([
+    tableId,
+    query.view ?? null,
+    query.filter ?? null,
+    query.search ?? null,
+    query.timeZone ?? null,
+    query.exactTotal === true,
+  ]);
+}
+
+/** What a page's text says of the request it answered, in a few characters. */
+function digest(parts: readonly unknown[]): string {
   return createHash("sha256")
-    .update(
-      JSON.stringify([
-        tableId,
-        query.view ?? null,
-        query.filter ?? null,
-        query.search ?? null,
-        query.timeZone ?? null,
-        query.exactTotal === true,
-      ]),
-    )
+    .update(JSON.stringify(parts))
     .digest("hex")
     .slice(0, 16);
 }
@@ -733,16 +749,16 @@ export async function listRecords(
   const asked = readFilter(engine, query.filter, rulesOwner(actor.user.id));
   const sort = parseSort(query.sort, fromKey) ?? viewConfig.sort;
   const { limit } = query;
-  const from = startOf(query, deps.keys);
+  // A place is good in the order that gave it: read in another, or in
+  // another table, it would pass records over without a word.
+  const order = digest([table.id, sort ?? []]);
+  const from = startOf(query, deps.keys, order);
   // In the table's own order a page starts after the last record given. A
   // sort's order, a client's copy and its view without a key go by a count.
   const external = engine.table.external;
   const inTableOrder =
     (sort?.length ?? 0) === 0 &&
     (!external || (!external.synced && external.key.length > 0));
-  if (from.after !== undefined && !inTableOrder) {
-    throw new AppError("invalid_query", "after");
-  }
   // A program that reads a table whole asks for page after page: counting
   // every record that remains at each made the read square in the table's
   // size. In the table's own order the first page counts, and a page after
@@ -817,6 +833,7 @@ export async function listRecords(
     next: more
       ? sealNextPage(deps.keys, {
           given,
+          order,
           ...(inTableOrder
             ? {
                 after: external ? last.id : rowAfter(last),
@@ -832,10 +849,13 @@ export async function listRecords(
 function startOf(
   query: { after?: string; offset: number },
   keys: PublicApiDeps["keys"],
+  order: string,
 ): NextPage {
-  if (query.after === undefined) return { given: query.offset };
+  if (query.after === undefined) return { given: query.offset, order };
   if (query.offset > 0) throw new AppError("invalid_query", "offset");
-  return openNextPage(keys, query.after);
+  const from = openNextPage(keys, query.after);
+  if (from.order !== order) throw new AppError("invalid_query", "after");
+  return from;
 }
 
 export async function getRecord(

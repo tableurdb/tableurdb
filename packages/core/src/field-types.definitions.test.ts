@@ -161,6 +161,10 @@ describe("FIELD_DEFINITIONS", () => {
     expect(byWay("instant")).toEqual(["date", "datetime"]);
     expect(byWay("checkbox")).toEqual(["boolean"]);
     expect(byWay("files")).toEqual(["attachment"]);
+    expect(byWay("links")).toEqual([
+      "relation_many_to_many",
+      "relation_one_to_many",
+    ]);
     // A type nobody defined, or none, is compared as the value it is.
     expect(comparedAs("nonsense")).toBe("value");
     expect(comparedAs(undefined)).toBe("value");
@@ -188,8 +192,8 @@ describe("what each field type is", () => {
     ["duration", false, true, "value", "numeric"],
     ["user", false, true, "value", "uuid[]"],
     ["attachment", false, true, "files", "text[]"],
-    ["relation_one_to_many", false, false, "value", "uuid"],
-    ["relation_many_to_many", false, false, "value", null],
+    ["relation_one_to_many", false, false, "links", "uuid"],
+    ["relation_many_to_many", false, false, "links", null],
     ["formula", true, false, "value", null],
     ["lookup", false, false, "value", null],
     ["rollup", false, false, "value", null],

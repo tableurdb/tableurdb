@@ -1376,15 +1376,15 @@ async function assertUserValues(
   rows: ReadonlyArray<Readonly<Record<string, CellValue>>>,
 ): Promise<void> {
   const userColumns = columns.filter((column) => column.fieldType === "user");
-  // Each account once, with the first field that names it.
-  const named = new Map<string, string>();
-  for (const values of rows) {
+  // Each account once, with the first record and field that name it.
+  const named = new Map<string, { record: number; field: string }>();
+  for (const [record, values] of rows.entries()) {
     for (const { name } of userColumns) {
       const value = ownValue(values, name);
       if (!Array.isArray(value)) continue;
       for (const id of value) {
         const folded = id.toLowerCase();
-        if (!named.has(folded)) named.set(folded, name);
+        if (!named.has(folded)) named.set(folded, { record, field: name });
       }
     }
   }
@@ -1392,9 +1392,10 @@ async function assertUserValues(
     return;
   }
   const members = await baseCollaboratorIds(db, baseId);
-  for (const [id, name] of named) {
+  for (const [id, { record, field }] of named) {
     if (!members.has(id)) {
-      throw new AppError("invalid_cell", name);
+      const refused = new AppError("invalid_cell", field);
+      throw Object.assign(refused, { record, field });
     }
   }
 }
@@ -1678,23 +1679,32 @@ export async function insertRows(
 async function lockOpenRows(
   tx: AuditTx,
   context: { tableId: string; physicalName: string },
-  updates: ReadonlyArray<{ rowId: string; values: object }>,
+  updates: ReadonlyArray<{
+    rowId: string;
+    values: object;
+    linked?: readonly string[];
+  }>,
 ): Promise<void> {
   const written = (update: { values: object }) =>
     Object.keys(update.values).length > 0;
+  const touched = updates.filter(
+    (update) => written(update) || (update.linked?.length ?? 0) > 0,
+  );
   const statuses = await lockRows(
     tx,
     context.physicalName,
-    updates.filter(written).map((update) => update.rowId),
+    touched.map((update) => update.rowId),
   );
   const closed = await closedStates(tx, context.tableId, { fields: [] });
+  const locked = new Set(touched);
   eachRecord(updates, (update) => {
-    if (!written(update)) return;
+    if (!locked.has(update)) return;
     const status = statuses.get(update.rowId.toLowerCase());
     if (status === undefined) {
       throw new AppError("no_row");
     }
-    assertOpen(status, closed);
+    // A link alone is asked of its own field, as it is written.
+    if (written(update)) assertOpen(status, closed);
   });
 }
 
@@ -1716,6 +1726,8 @@ export async function updateRows(
      * back: the locked row must match, or nothing is written (ADR 0089).
      */
     storedNow?: Readonly<Record<string, unknown>>;
+    /** The link fields `context.also` writes: compared as the values are. */
+    linked?: readonly string[];
   }>,
 ): Promise<string[]> {
   const columns = writeColumns(engine);
@@ -1909,19 +1921,24 @@ async function assertAsSeen(
     rowId: string;
     values: Readonly<Record<string, CellValue>>;
     expected?: Readonly<Record<string, CellValue>> | undefined;
+    linked?: readonly string[];
   }>,
 ): Promise<void> {
-  const compared = updates.flatMap((update) => {
-    const seen = update.expected;
-    if (!seen) return [];
-    const names = Object.keys(update.values).filter((name) =>
-      Object.hasOwn(seen, name),
-    );
-    return names.length > 0 ? [{ rowId: update.rowId, seen, names }] : [];
+  const compared = updates.map((update) => {
+    const seen = update.expected ?? {};
+    const names = [
+      ...Object.keys(update.values),
+      ...(update.linked ?? []),
+    ].filter((name) => Object.hasOwn(seen, name));
+    return { rowId: update.rowId, seen, names };
   });
-  if (compared.length === 0) return;
   const fields = [...new Set(compared.flatMap((item) => item.names))];
-  const rowIds = [...new Set(compared.map((item) => item.rowId))];
+  if (fields.length === 0) return;
+  const rowIds = [
+    ...new Set(
+      compared.flatMap((item) => (item.names.length > 0 ? [item.rowId] : [])),
+    ),
+  ];
   const current = new Map<string, RowRecord>();
   for (let index = 0; index < rowIds.length; index += MAX_READ_LIMIT) {
     const chunk = rowIds.slice(index, index + MAX_READ_LIMIT);
@@ -1936,7 +1953,8 @@ async function assertAsSeen(
     )) as RowRecord[];
     for (const row of rows) current.set(row.id.toLowerCase(), row);
   }
-  for (const item of compared) {
+  eachRecord(compared, (item) => {
+    if (item.names.length === 0) return;
     const row = current.get(item.rowId.toLowerCase());
     if (!row) throw new AppError("no_row");
     for (const name of item.names) {
@@ -1952,7 +1970,7 @@ async function assertAsSeen(
         continue;
       throw new AppError("row_conflict", column.label);
     }
-  }
+  });
 }
 
 /**

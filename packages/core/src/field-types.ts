@@ -100,11 +100,11 @@ export type ValueKind =
  * How two values of a field are told apart, when a write is compared with
  * what its writer saw (ADR 0103): a text to the character, a document
  * whatever the order of its keys, an instant to the tenth of a microsecond,
- * a checkbox ticked or not, files by their keys, anything else as the value
- * it is.
+ * a checkbox ticked or not, files by their keys, links by the rows they lead
+ * to whatever their order, anything else as the value it is.
  */
 export type ComparedAs =
-  "text" | "document" | "instant" | "checkbox" | "files" | "value";
+  "text" | "document" | "instant" | "checkbox" | "files" | "links" | "value";
 
 type PhysicalRole =
   | { role: "writable"; sqlType: string }
@@ -219,7 +219,7 @@ export const FIELD_DEFINITIONS = {
     primaryEligible: false,
     requiredAllowed: false,
     uniqueAllowed: false,
-    comparedAs: "value",
+    comparedAs: "links",
   },
   relation_many_to_many: {
     physical: { role: "relation_virtual" },
@@ -227,7 +227,7 @@ export const FIELD_DEFINITIONS = {
     primaryEligible: false,
     requiredAllowed: false,
     uniqueAllowed: false,
-    comparedAs: "value",
+    comparedAs: "links",
   },
   formula: {
     physical: { role: "computed" },

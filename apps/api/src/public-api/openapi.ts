@@ -5,6 +5,7 @@ import {
   boundsText,
   type ColumnConfig,
   ERROR_CODES,
+  isRelationType,
   maskPattern,
   takesApiWrites,
   REASON_CHARS,
@@ -497,6 +498,24 @@ function writtenField(column: Column, table: DescribedTable): Schema {
   };
 }
 
+/**
+ * What was last read in a field, sent back beside a change: as the read gave
+ * it, or as a write sends it, for a file and a link, which are written by
+ * their keys and ids alone. No rule of the field holds what it kept before.
+ */
+function seenField(column: Column, table: DescribedTable): Schema {
+  const field = apiField(column, table.external === true);
+  const read = apiReadSchema(field);
+  const sent = apiWriteSchema(field);
+  const keyed =
+    column.fieldType === "attachment" || isRelationType(column.fieldType);
+  return orNull(
+    keyed
+      ? { type: "array", items: { anyOf: [read.items, sent.items] } }
+      : read,
+  );
+}
+
 /** One table's schemas, each named from the table's own name. */
 function tableSchemas(
   table: DescribedTable,
@@ -521,15 +540,16 @@ function tableSchemas(
   const keys = keyFields(table);
   // As `createBodySchema` and `updateBodySchema` read them: a key either
   // does not name is refused, and a new record's id is the instance's.
+  const written = table.columns.filter((column) =>
+    takesWrites(column, table.writes ?? EVERY_WRITE),
+  );
   const input = {
     [`${name}Input`]: {
       type: "object",
       title: table.name,
       description: `What a write gives a record of ${table.name}. A field left out is left as it is, and null empties one`,
       properties: Object.fromEntries(
-        table.columns
-          .filter((column) => takesWrites(column, table.writes ?? EVERY_WRITE))
-          .map((column) => [column.name, writtenField(column, table)]),
+        written.map((column) => [column.name, writtenField(column, table)]),
       ),
     },
   };
@@ -542,8 +562,11 @@ function tableSchemas(
       id: naming.id,
       fields: ref(`${name}Input`),
       expected: {
-        ...ref(`${name}Input`),
-        description: `What you last read in the fields you change: the update is refused (409, ${naming.changed}) if they changed since. Left out, the update is not compared`,
+        type: "object",
+        description: `What you last read in the fields you change, as the read gave it: the update is refused (409, ${naming.changed}) if they changed since. Left out, the update is not compared`,
+        properties: Object.fromEntries(
+          written.map((column) => [column.name, seenField(column, table)]),
+        ),
       },
     }),
     [`${name}Update`]: batch(`${name}Change`),

@@ -7,6 +7,7 @@ export {
   AppError,
   aboutField,
   eachRecord,
+  ofRecord,
   ERROR_CODES,
   ERRORS,
   invalidInputFromZod,

@@ -53,7 +53,7 @@ export function filterNote(): string {
   }
   return [
     'A filter as JSON text, such as {"conjunction":"and","conditions":[{"column":"due","op":"is_before","value":"2026-12-31"}]}.',
-    `In it, ${GROUP}, and ${CONDITION}, where column is ${COLUMN}; is_empty and is_not_empty take no value.`,
+    `In it, ${GROUP}, and ${CONDITION}, where column is ${COLUMN}; is_empty and is_not_empty take no value, and every other operator needs one.`,
     "What op and value may be depends on the field's kind.",
     ...[...said].map(([line, kinds]) => `${kinds.join(" and ")}: ${line}.`),
   ].join(" ");

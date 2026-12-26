@@ -4,7 +4,8 @@
  * What a writer saw comes in two forms: as a read gave it, or as their own
  * last write sent it, which a page shows until it reads the row again. The
  * two differ where a field reads more than it is written with: a file reads
- * as its key, name and size, and is written as its key alone. Both sides are
+ * as its key, name and size, and is written as its key alone, and a link as
+ * the id and the label of the row it leads to. Both sides are
  * therefore brought to what the field keeps before they are compared, so
  * that a person changing a cell twice in a row is not refused for the form
  * of their own write.
@@ -62,6 +63,7 @@ export function sameFieldValue(
     }
     case "checkbox":
     case "files":
+    case "links":
     case "value":
       return sameCell(left, right);
   }
@@ -77,6 +79,10 @@ function kept(fieldType: string, value: unknown): unknown {
   const as = comparedAs(fieldType);
   if (as === "checkbox") return value === true ? true : null;
   if (as === "document") return value;
+  if (as === "links") {
+    const ids = linkedIds(value);
+    return ids.length === 0 ? null : ids;
+  }
   if (Array.isArray(value)) {
     if (value.length === 0) return null;
     return value.map((item: unknown) =>
@@ -86,6 +92,19 @@ function kept(fieldType: string, value: unknown): unknown {
   if (value instanceof Date) return value.toISOString();
   if (typeof value === "object") return ordered(value);
   return value;
+}
+
+/** The rows a link cell leads to, in one order: none is before another. */
+function linkedIds(value: unknown): string[] {
+  const links: unknown[] = Array.isArray(value) ? value : [value];
+  const ids = links.map((link) =>
+    String(
+      link !== null && typeof link === "object" && "id" in link
+        ? link.id
+        : link,
+    ).toLowerCase(),
+  );
+  return [...new Set(ids)].sort(compareCodeUnits);
 }
 
 /** A file is its key: its name and size are read with it, not written. */

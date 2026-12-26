@@ -117,7 +117,7 @@ rest PATCH /tables/{table}/records takes.records[].fields.f_files?[]: string
 rest PATCH /tables/{table}/records takes.records[].expected?: object
 rest PATCH /tables/{table}/records takes.records[].expected?.f_title?: string|null
 rest PATCH /tables/{table}/records takes.records[].expected?.f_files?: array|null
-rest PATCH /tables/{table}/records takes.records[].expected?.f_files?[]: string
+rest PATCH /tables/{table}/records takes.records[].expected?.f_files?[]: any|string
 rest PATCH /tables/{table}/records takes.typecast?: boolean
 rest PATCH /tables/{table}/records takes.fieldKey?: string
 rest PATCH /tables/{table}/records takes.fieldKey? = name
