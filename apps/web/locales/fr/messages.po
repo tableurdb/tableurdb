@@ -8168,6 +8168,7 @@ msgstr "Mot de passe oublié ?"
 #: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 #: components/table/view-kinds.ts
+#: components/views/form-view.tsx
 msgid "Form"
 msgstr "Formulaire"
 
