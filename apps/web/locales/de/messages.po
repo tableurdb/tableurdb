@@ -17471,6 +17471,10 @@ msgstr "Mit dem Link lässt sich innerhalb eines Tages einmal ein Passwort festl
 msgid "The link stops working. The base's owners can invite this person again."
 msgstr "Der Link funktioniert nicht mehr. Die Eigentümer der Basis können diese Person erneut einladen."
 
+#: lib/errors.ts
+msgid "The linked table’s own field takes only some rows, and this row is not one of them"
+msgstr "Das Feld der verknüpften Tabelle nimmt nur bestimmte Zeilen an, und diese Zeile gehört nicht dazu"
+
 #: components/fields/formula-docs.ts
 msgid "The list sorted, blanks last."
 msgstr "Die sortierte Liste, leere Werte am Ende."

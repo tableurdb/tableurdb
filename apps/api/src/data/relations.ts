@@ -43,7 +43,8 @@ import {
 } from "./rows.js";
 import { isForeignKeyViolation } from "./pg-error.js";
 import { isUniqueViolation } from "./schema-ops.js";
-import { selectionFilter } from "./link-selection.js";
+import { rulesOwner } from "./acting-context.js";
+import { OtherSides, selectionFilter } from "./link-selection.js";
 
 function junctionName(): string {
   return `j_${randomBytes(16).toString("hex")}`;
@@ -339,7 +340,7 @@ export async function setLinks(
     /** A new row's links: its rule is asked once they are all written. */
     deferRule?: boolean;
   },
-  held?: { tx: AuditTx; map: LinkMap; lists: LinkLists },
+  held?: { tx: AuditTx; map: LinkMap; lists: LinkLists; sides: OtherSides },
 ): Promise<{ touchedTables: string[] }> {
   const relation = input.column.relation;
   if (!relation) {
@@ -353,6 +354,8 @@ export async function setLinks(
   const listed = input.targetIds ?? [];
   const map = held?.map ?? (await linkMapOf(db, input.tableId));
   const lists = held?.lists ?? new LinkLists();
+  const sides = held?.sides ?? new OtherSides();
+  const gained = () => sides.gained(engine, input.column, input.rowId);
   const who: LinkWriter = {
     userId: input.userId,
     tableId: input.tableId,
@@ -438,6 +441,7 @@ export async function setLinks(
             if (updated.length !== 1) {
               throw new AppError("no_row");
             }
+            if (single[0] !== undefined && single[0] !== held) gained();
             return;
           }
           await sqlTag`select set_config('tableurdb.table_id', ${target.id}, true)`.execute(
@@ -475,6 +479,7 @@ export async function setLinks(
           const have = new Set(current.map((row) => String(row.id)));
           const joining = targetIds.filter((id) => !have.has(id));
           if (joining.length > 0) {
+            gained();
             // A row that moves here leaves the row it pointed to.
             const moving = await runRows(
               tx,
@@ -586,6 +591,7 @@ export async function setLinks(
           );
         }
         if (added.length > 0) {
+          gained();
           const own = added.map(() => input.rowId);
           await runRows(
             tx,
@@ -599,7 +605,13 @@ export async function setLinks(
         await recordOwnList(lists, who, input, oldIds, targetIds);
       };
       await write();
-      if (!held) await lists.write(tx);
+      if (!held) {
+        await lists.write(tx);
+        const me = rulesOwner(input.userId);
+        if ((await sides.refused(tx, engine, me)) !== undefined) {
+          throw new AppError("row_outside_selection");
+        }
+      }
       if (!input.deferRule) {
         await assertOwnRowsStayInRule(tx, engine, [input.rowId]);
       }

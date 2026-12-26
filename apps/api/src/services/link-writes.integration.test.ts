@@ -966,3 +966,270 @@ describe("an inverse one-to-many written from the one side", () => {
     }
   });
 });
+
+describe("a field's selection, written from the other table", () => {
+  let db: Database;
+  let close: (() => Promise<void>) | undefined;
+  let owner = "";
+  let shelves = "";
+  let books = "";
+  let shelf: { open: string; closed: string; later: string };
+  let book: { one: string; two: string };
+
+  const deps = () => ({ db, bus, log: () => undefined });
+  const scopeOf = async (id: string) => {
+    const table = await findLiveTable(db, id);
+    if (!table) throw new Error("no table");
+    return loadRowScope(
+      db,
+      { userId: owner, bindings: await loadBindings(db, owner) },
+      table,
+    );
+  };
+  /** What a write answers: `ok`, or its refusal and the record it names. */
+  const answer = (work: Promise<unknown>) =>
+    work.then(
+      () => "ok",
+      (error: unknown) => {
+        const { code, record } = error as { code?: string; record?: number };
+        return record === undefined ? (code ?? String(error)) : [code, record];
+      },
+    );
+  const add = async (
+    table: string,
+    rows: ReadonlyArray<{
+      title: string;
+      state: string;
+      links?: { column: string; targetIds: string[] }[];
+    }>,
+  ) =>
+    createRows(
+      deps(),
+      await scopeOf(table),
+      rows.map(({ links, ...values }) => ({
+        values,
+        ...(links ? { links } : {}),
+      })),
+      META,
+    );
+  const link = async (
+    table: string,
+    rowId: string,
+    change:
+      | { column: string; targetIds: string[] }
+      | { column: string; add: string[]; remove: string[] },
+  ) => answer(replaceLinks(deps(), await scopeOf(table), rowId, change, META));
+  /** The titles a row's link field shows, and the row's own state. */
+  const shown = async (table: string, rowId: string, column: string) => {
+    const [row] = await readByIds(
+      db,
+      (await scopeOf(table)).engine,
+      [rowId],
+      "UTC",
+      [column, "state"],
+    );
+    const labels = (row?.[column] ?? []) as Array<{ label: string }>;
+    return [row?.state, ...labels.map((item) => item.label).sort()];
+  };
+  const limit = async (table: string, name: string, state: string) => {
+    const found = await findLiveTable(db, table);
+    if (!found) throw new Error("no table");
+    await updateColumn(db, owner, found, {
+      name,
+      config: {
+        selectFrom: {
+          filter: {
+            conjunction: "and",
+            conditions: [{ column: "state", op: "is", value: state }],
+          },
+        },
+      },
+    });
+  };
+
+  beforeAll(async () => {
+    const created = await createTestDatabase("other_sides");
+    db = created.db;
+    close = created.close;
+    owner = (
+      await db
+        .insertInto("users")
+        .values({
+          email: `owner3-${suffix}@example.org`,
+          displayName: "owner3",
+        })
+        .returning("id")
+        .executeTakeFirstOrThrow()
+    ).id;
+    const baseId = (await insertBase(db, owner, { name: "Two sides" })).id;
+    const table = async (name: string) =>
+      (
+        await insertTable(db, owner, {
+          baseId,
+          name,
+          columns: [
+            { name: "title", label: "Title", fieldType: "text" },
+            { name: "state", label: "State", fieldType: "text" },
+          ],
+        })
+      ).id;
+    shelves = await table("Shelves");
+    books = await table("Books");
+    // A book is on many shelves, has one home among them, and a next one
+    // where it goes whatever its state.
+    for (const [name, kind, inverseName] of [
+      ["on", "many_to_many", "holds"],
+      ["home", "one_to_many", "houses"],
+      ["next", "one_to_many", "awaits"],
+    ] as const) {
+      await addRelation(db, owner, {
+        tableId: books,
+        name,
+        kind,
+        targetTableId: shelves,
+        twoWay: true,
+        inverseName,
+      });
+    }
+    await addRelation(db, owner, {
+      tableId: books,
+      name: "sequel",
+      kind: "one_to_many",
+      targetTableId: books,
+    });
+    const [open = "", closed = "", later = ""] = await add(shelves, [
+      { title: "Open", state: "open" },
+      { title: "Closed", state: "closed" },
+      { title: "Later", state: "closed" },
+    ]);
+    shelf = { open, closed, later };
+    const [one = "", two = ""] = await add(books, [
+      { title: "One", state: "new" },
+      { title: "Two", state: "worn" },
+    ]);
+    book = { one, two };
+    await limit(books, "on", "open");
+    await limit(books, "home", "open");
+    await limit(books, "sequel", "new");
+  }, 120_000);
+
+  afterAll(async () => {
+    await close?.();
+  });
+
+  it.each(["holds", "houses"])(
+    "takes a row the field offers and refuses another, through %s",
+    async (column) => {
+      for (const change of [
+        { column, targetIds: [book.one] },
+        { column, add: [book.one], remove: [] },
+      ]) {
+        expect(await link(shelves, shelf.closed, change)).toBe(
+          "row_outside_selection",
+        );
+      }
+      expect(await shown(shelves, shelf.closed, column)).toEqual(["closed"]);
+      expect(
+        await link(shelves, shelf.open, { column, targetIds: [book.one] }),
+      ).toBe("ok");
+      expect(await shown(shelves, shelf.open, column)).toEqual(["open", "One"]);
+    },
+  );
+
+  it("keeps the links there before, once the row has left the selection", async () => {
+    const [was = ""] = await add(shelves, [
+      {
+        title: "Was open",
+        state: "open",
+        links: [{ column: "holds", targetIds: [book.one, book.two] }],
+      },
+    ]);
+    await updateRows(
+      deps(),
+      await scopeOf(shelves),
+      [{ rowId: was, values: { state: "closed" } }],
+      META,
+    );
+    // Written again as it is, then with one taken out: nothing is added.
+    for (const targetIds of [[book.two, book.one], [book.two]]) {
+      expect(await link(shelves, was, { column: "holds", targetIds })).toBe(
+        "ok",
+      );
+    }
+    expect(
+      await link(shelves, was, {
+        column: "holds",
+        add: [book.one],
+        remove: [],
+      }),
+    ).toBe("row_outside_selection");
+    expect(await shown(shelves, was, "holds")).toEqual(["closed", "Two"]);
+  });
+
+  it("asks the row as the write leaves it, its values and its links together", async () => {
+    const both = async (state: string) =>
+      answer(
+        updateRows(
+          deps(),
+          await scopeOf(shelves),
+          [
+            {
+              rowId: shelf.later,
+              values: { state },
+              links: [{ column: "holds", targetIds: [book.two] }],
+            },
+          ],
+          META,
+        ),
+      );
+    expect(await both("shut")).toEqual(["row_outside_selection", 0]);
+    expect(await shown(shelves, shelf.later, "holds")).toEqual(["closed"]);
+    expect(await both("open")).toBe("ok");
+    expect(await shown(shelves, shelf.later, "holds")).toEqual(["open", "Two"]);
+  });
+
+  it("creates none of a batch when one row is outside, and names it", async () => {
+    const made = (state: string) => ({
+      title: "Made",
+      state,
+      links: [{ column: "holds", targetIds: [book.one] }],
+    });
+    expect(await shown(books, book.one, "on")).toEqual(["new", "Open"]);
+    expect(await answer(add(shelves, [made("open"), made("closed")]))).toEqual([
+      "row_outside_selection",
+      1,
+    ]);
+    expect(await shown(books, book.one, "on")).toEqual(["new", "Open"]);
+    expect(await answer(add(shelves, [made("open")]))).toBe("ok");
+    expect(await shown(books, book.one, "on")).toEqual(["new", "Made", "Open"]);
+  });
+
+  it("asks nothing of a row for another field between the same tables, nor for its own", async () => {
+    expect(
+      await link(shelves, shelf.closed, {
+        column: "awaits",
+        targetIds: [book.one],
+      }),
+    ).toBe("ok");
+    // A field of a table linked to itself chooses the row it names, and says
+    // nothing of the row it is on.
+    const sequel = (id: string) => ({ column: "sequel", targetIds: [id] });
+    expect(await link(books, book.two, sequel(book.one))).toBe("ok");
+    expect(await link(books, book.one, sequel(book.two))).toBe(
+      "link_outside_selection",
+    );
+  });
+
+  it("holds the inverse field's own selection when the link is written from its table", async () => {
+    await limit(shelves, "houses", "fresh");
+    const home = { column: "home", targetIds: [shelf.open] };
+    expect(await link(books, book.two, home)).toBe("row_outside_selection");
+    expect(await shown(books, book.two, "home")).toEqual(["worn"]);
+    // The book it has already stays, written again as it is.
+    expect(await shown(books, book.one, "home")).toEqual(["new", "Open"]);
+    expect(await link(books, book.one, home)).toBe("ok");
+    const [fresh = ""] = await add(books, [{ title: "New", state: "fresh" }]);
+    expect(await link(books, fresh, home)).toBe("ok");
+    expect(await shown(books, fresh, "home")).toEqual(["fresh", "Open"]);
+  });
+});

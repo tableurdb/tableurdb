@@ -50,6 +50,12 @@ first.
 
 ### Fixed
 
+- **A link field limited to some rows is held from the other table too.** On
+  TableurDB's own tables, a link added from the field that shows it on the
+  linked table took any row, though the picker, the API and an import
+  refused it from the limited field. It is now refused
+  (`row_outside_selection`) unless the row, as the write leaves it, is among
+  those the field offers. The links already there stay.
 - A JSON field given a number with an exponent wrote it out in the database
   only: `1e131072` answered an internal error, and `1e20000` was kept, longer
   than the field takes, in a cell nobody could then change. The number is
