@@ -49,6 +49,8 @@ import {
   ownValue,
   rowChecks,
   rowHidden,
+  buildRowOrder,
+  rowCursor,
 } from "@tableurdb/core";
 import { type RawBuilder, sql } from "kysely";
 import { reachersOf } from "./attributions.js";
@@ -96,6 +98,9 @@ import { exactInstant, HISTORY_PAGE } from "../trail-cursor.js";
 import { claimStagedAttachments } from "./staged-attachments.js";
 
 const READ_TIMEOUT = "15s";
+
+/** The same for a whole table put in order: once, for all of its pages. */
+const ORDER_TIMEOUT = "60s";
 
 export type RowRecord = Record<string, unknown> & { id: string };
 
@@ -169,6 +174,7 @@ export async function readTransaction<T>(
     /** On TableurDB's own database, where a read can stop part way. */
     stream?: StatementStream,
   ) => Promise<T>,
+  timeout: string = READ_TIMEOUT,
 ): Promise<T> {
   const external = engine.table.external;
   // A synced table's copy is in TableurDB's database (ADR 0034).
@@ -177,7 +183,7 @@ export async function readTransaction<T>(
       primary: engine.primary === true,
     });
   }
-  return readWithin(db, READ_TIMEOUT, body).catch((error: unknown) => {
+  return readWithin(db, timeout, body).catch((error: unknown) => {
     // Stopped by its time limit: said as such, with a code a client can
     // act on, and not as a fault of the server.
     throw isStatementTimeout(error)
@@ -386,6 +392,48 @@ export function inOneSnapshot<T>(
     .setIsolationLevel("repeatable read")
     .setAccessMode("read only")
     .execute(body);
+}
+
+/** Tells apart the cursors of whole reads made in one transaction. */
+let wholeReads = 0;
+
+/**
+ * The ids of every row a read keeps, in its order, a page at a time: the rows
+ * are put in order once, by the server, and stay so for each page asked.
+ * Inside a transaction (`inOneSnapshot`), of a table kept in TableurDB's own
+ * database.
+ */
+export async function* idsInOrder(
+  db: Database,
+  engine: EngineCatalog,
+  spec: Parameters<typeof buildRowOrder>[1],
+): AsyncGenerator<string[]> {
+  // A copy's filter on a field TableurDB keeps beside it names rows, as a
+  // page's does.
+  const kept = engine.table.external
+    ? await applyControlPlaneReadSpec(
+        db,
+        engine,
+        { ...spec, limit: 1 },
+        shownAmong(db, engine),
+      )
+    : spec;
+  if (kept === null) return;
+  wholeReads += 1;
+  const cursor = rowCursor(`tableurdb_whole_read_${String(wholeReads)}`);
+  const ask = (statement: ParameterizedSql) =>
+    readTransaction(db, engine, (run) => run(statement), ORDER_TIMEOUT);
+  await ask(cursor.open(buildRowOrder(engine, kept)));
+  try {
+    for (;;) {
+      const page = await ask(cursor.next);
+      if (page.length > 0) yield page.map((row) => String(row.id));
+      if (page.length < MAX_READ_LIMIT) return;
+    }
+  } finally {
+    // After a failure the transaction ends, and its cursor with it.
+    await ask(cursor.close).catch(() => undefined);
+  }
 }
 
 /** True when a read keeps every row of its table: no filter, search, or rule. */

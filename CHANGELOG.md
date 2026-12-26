@@ -31,6 +31,9 @@ first.
 - **REST API:** a list's `sort` takes ten fields, as a view does, and more
   are refused (`invalid_query`). It took five and left the rest out without
   a word, a field that does not exist included.
+- **A sorted or grouped view is written to a file, printed or read whole many
+  times faster**: its rows are put in order once, where they were for each
+  thousand of them.
 - **On a phone, a view's own choices wait with its settings.** The field a
   kanban stacks by, a calendar's dates, a timeline's scale, a map's latitude
   took up to four lines above the rows. They unfold with the bar's settings
