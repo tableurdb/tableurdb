@@ -226,6 +226,11 @@ const GROUP_FORMULAS = [
 const NESTED: Array<[string, string, string | undefined]> = [
   ["LL_n", "L_n", undefined],
   ["RR_dup", "L_dup", "array_unique"],
+  // Over a list, on what it holds: a day, an instant, a text, a checkbox.
+  ["RR_first_d", "L_d", "min"],
+  ["RR_last_s", "L_s", "max"],
+  ["RR_latest_ts", "L_ts", "latest"],
+  ["RR_any_b", "L_b", "max"],
 ];
 
 /** Filters on lookups, by the ids of the groups they keep. */
@@ -669,6 +674,9 @@ const PINNED: Record<string, unknown[]> = {
     ["8.25|7.25|1|2", "1000001.1|1000000.1|1|1", "1||0|0"],
   LL_n: [["7.25", null], ["7.25", null], ["1000000.1"]],
   RR_dup: [["x"], ["x"], ["x"]],
+  RR_first_d: ["2026-02-28", "2026-02-28", "2024-02-29"],
+  RR_last_s: ["Hello World", "Hello World", "Élan vital"],
+  RR_any_b: [true, true, false],
   footer: [3, 2, 500003.675, 0, 500003.675, 1000007.35],
   "filter n between": ["1", "3"],
   "filter n up to": ["1"],

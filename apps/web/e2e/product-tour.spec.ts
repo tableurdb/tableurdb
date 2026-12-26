@@ -104,3 +104,35 @@ test("Escape ends the product tour for this browser", async ({ page }) => {
   await page.getByRole("grid").waitFor();
   await expect(tour).toHaveCount(0);
 });
+
+// Each closed the other to every key and finger: a first visit by a row's
+// link, as a mail gives, was a page that answered nothing.
+test("on a phone, a first visit by a row's link opens the row, the tour after it", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Linked Tour", { productTour: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [address = "", tableId = ""] =
+    /^.*\/t\/([0-9a-f-]{36})[^?]*/.exec(page.url()) ?? [];
+  const inserted = await page.request.post("/trpc/rows.insert", {
+    data: { tableId, values: { name: "First sample" } },
+  });
+  expect(inserted.ok(), await inserted.text()).toBe(true);
+  const { id } = (
+    (await inserted.json()) as { result: { data: { id: string } } }
+  ).result.data;
+  await page.goto(`${address}?row=${id}`);
+
+  const tour = page.getByRole("dialog", { name: "Product tour" });
+  const comment = page.getByPlaceholder(/^Write a comment/);
+  await comment.click();
+  await expect(comment).toBeFocused();
+  await expect(tour).toHaveCount(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(comment).toHaveCount(0);
+  await expect(tour).toBeVisible();
+  await tour.getByRole("button", { name: "Skip" }).click();
+  await expect(tour).toHaveCount(0);
+});

@@ -254,13 +254,22 @@ function toEngineTable(
       // and links have none.
       ...(external && copied && column.externalType !== null
         ? {
-            // The copy stores each field in TableurDB's own type, in UTC.
-            physical: {
-              name: column.physicalName,
-              type: copied.get(column.physicalName) ?? column.externalType,
-              zone: "UTC",
-              ...(copied.has(column.physicalName) ? {} : { missing: true }),
-            },
+            // The copy stores each field in TableurDB's own type, in UTC. One
+            // TableurDB keeps in its own database (ADR 0046) is read there,
+            // as beside a live table: the client's rows never held it.
+            physical: column.externalControlPlane
+              ? {
+                  name: column.physicalName,
+                  type: column.externalType,
+                  zone: "UTC",
+                  controlPlane: true,
+                }
+              : {
+                  name: column.physicalName,
+                  type: copied.get(column.physicalName) ?? column.externalType,
+                  zone: "UTC",
+                  ...(copied.has(column.physicalName) ? {} : { missing: true }),
+                },
           }
         : external && column.externalType !== null
           ? {

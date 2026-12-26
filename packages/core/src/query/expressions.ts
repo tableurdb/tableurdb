@@ -1447,7 +1447,9 @@ export function heldIn(
   return keys && { keys, table: shown.table.id };
 }
 
+/** What a rollup gives. Over lists, it is computed on what they hold. */
 function rollupKind(fn: RollupFn, target: Typed): Typed["kind"] {
+  const held = target.kind === "array" ? target.elem : target.kind;
   switch (fn) {
     case "count":
     case "counta":
@@ -1470,12 +1472,10 @@ function rollupKind(fn: RollupFn, target: Typed): Typed["kind"] {
       return "array";
     case "earliest":
     case "latest":
-      return target.kind === "datetime" ? "datetime" : "date";
+      return held === "datetime" ? "datetime" : "date";
     case "min":
     case "max":
-      return target.kind === "array" || target.kind === "null"
-        ? "number"
-        : target.kind;
+      return held === "null" ? "number" : held;
   }
 }
 

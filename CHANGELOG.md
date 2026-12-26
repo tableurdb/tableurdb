@@ -77,6 +77,11 @@ first.
   try again.
 - "Unique" counts two texts that differ by their case or an accent apart on
   MySQL, MariaDB and SQL Server, as groups already did.
+- **The smallest and the largest of a list.** A rollup's `Minimum` and
+  `Maximum` over a multiple select, or over a lookup that brings texts, days,
+  instants or checkboxes, were always empty on TableurDB's own tables, and
+  the `Earliest` and `Latest` of a lookup's instants gave the day without the
+  hour. They are now what a client's MySQL or MariaDB already gave.
 - On Oracle, a `JSON` column is read as its text; a table with an `XMLTYPE`
   column could not be filtered by what a long text does not contain; rows
   could not be sorted by the values a lookup brings. Links and those values
@@ -89,6 +94,10 @@ first.
   new row is offered only once the search has found none of that name.
 - On Oracle, an account that may not sign in, `SYS`, and a right taken back
   are named as what they are, not as a source out of reach or a failed read.
+- **On a phone, a first visit by a row's link answers.** The row's panel and
+  the product tour opened together, each closing the other to every key and
+  finger, "Skip" included, and a reload changed nothing. The tour now waits
+  until the row is closed.
 - `REPT` past what Oracle holds in a text is blank and says so: it was cut.
 - **A request with an address too long for the server is told so** (431). The
   connection could be cut before that answer arrived, the more often the
@@ -103,6 +112,11 @@ first.
 - A copy refreshed by its change column tells the rows it adds as added:
   webhooks, automations and open grids were told each was changed.
 - Trying a source without TLS asks for the same right as saving it so.
+- **Fields added to a client's table, once it is read from a copy**: where the
+  source names no schema for them, TableurDB keeps their values in its own
+  database, and all of them read empty as soon as the table was synced. They
+  show, and a view's filter finds them, as beside a live table. No value was
+  lost. As there, a view neither sorts nor groups by one.
 
 ## 0.36.0 - 2026-12-26
 

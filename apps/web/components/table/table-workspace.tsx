@@ -705,7 +705,9 @@ function OpenTable({
             {t`Which fields this view shows or its form asks can no longer be read: its public link stays closed until they are saved again.`}
           </div>
         ) : null}
-        {isGrid && openedWithRows && !tourDone ? (
+        {/* A row's panel is a dialog on a phone, and the tour one beside it:
+            open together, each closed the other to every key and finger. */}
+        {isGrid && openedWithRows && !tourDone && !openRow && !record.lacks ? (
           <ProductTour onFinished={onTourFinished} />
         ) : null}
         {isGrid && rows.total > 0 && (tourDone || !openedWithRows) ? (
