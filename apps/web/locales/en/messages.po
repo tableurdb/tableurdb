@@ -17759,6 +17759,10 @@ msgstr "The rows already added from it stay as they are."
 msgid "The rows could not be read: {reason}"
 msgstr "The rows could not be read: {reason}"
 
+#: lib/errors.ts
+msgid "The rows of a client's table keep the option they hold: add an option under the new name, change the rows, then remove the former one"
+msgstr "The rows of a client's table keep the option they hold: add an option under the new name, change the rows, then remove the former one"
+
 #: components/fields/link-selection.tsx
 msgid "The rows of a shared view"
 msgstr "The rows of a shared view"

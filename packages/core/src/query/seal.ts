@@ -88,6 +88,29 @@ export function shownSealValue(value: unknown): unknown {
   return new TextDecoder().decode(bytes).replaceAll("\u0000", "\uFFFD");
 }
 
+/**
+ * Oracle's JSON as a seal keeps it: the document itself, which is what its
+ * reading gave before it gave the document's text.
+ */
+function sealedDocument(
+  table: EngineTable,
+  column: EngineColumn,
+  value: unknown,
+): unknown {
+  if (
+    typeof value !== "string" ||
+    table.external?.dialect !== "oracle" ||
+    column.physical?.type.trim().toLowerCase() !== "json"
+  ) {
+    return value;
+  }
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+}
+
 /** The sealed values of a row as the read engine returned it, by field name. */
 export function sealRow(
   table: EngineTable,
@@ -98,7 +121,7 @@ export function sealRow(
   for (const column of sealedFields(table)) {
     // A day read out of a value that holds a time seals that time too.
     const time = format >= 3 ? rowTime(row, column.name) : null;
-    const read = ownValue(row, column.name);
+    const read = sealedDocument(table, column, ownValue(row, column.name));
     const value = sealValue(
       column,
       time !== null && typeof read === "string" ? `${read} ${time}` : read,

@@ -919,12 +919,13 @@ function filePaths(
                   ...json(ref("SentFile")),
                 },
                 "400": refused(
-                  "No file, or a type the instance does not take (`attachment_type_refused`)",
+                  "No file, a form malformed or cut on the way, or a type the instance does not take (`attachment_type_refused`)",
                 ),
                 "403": response("Forbidden"),
                 "413": refused(
                   "An empty file, or one larger than the instance takes",
                 ),
+                "415": refused("A body that is no `multipart/form-data`"),
                 "503": refused(
                   "Too many files are being sent: try again after the seconds `Retry-After` says",
                 ),
@@ -956,8 +957,9 @@ function filePaths(
                 "200": {
                   description:
                     "The file's bytes, its type and its name in the headers",
+                  // A picture, a text or a PDF is given its own type.
                   content: {
-                    "application/octet-stream": {
+                    "*/*": {
                       schema: { type: "string", format: "binary" },
                     },
                   },

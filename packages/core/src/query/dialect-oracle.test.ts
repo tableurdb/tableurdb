@@ -29,6 +29,12 @@ describe("ORACLE dialect", () => {
       `r."c"`,
     );
     expect(ORACLE.storedError?.(`r."c"`, of("varchar2(20)"))).toBeUndefined();
+    // A document as its text, which is then a large one.
+    expect(ORACLE.readColumn(`r."c"`, "long_text", of("json"))).toBe(
+      `('' || json_serialize(r."c" returning clob))`,
+    );
+    expect(ORACLE.holdsLargeObject?.(of("json"))).toBe(true);
+    expect(ORACLE.holdsLargeObject?.(of("varchar2(20)"))).toBe(false);
   });
 
   it("keeps every character of a float past a decimal", () => {
