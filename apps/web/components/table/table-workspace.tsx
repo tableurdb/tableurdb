@@ -9,6 +9,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { productTourDone } from "../../lib/product-tour";
@@ -342,7 +343,7 @@ function OpenTable({
     filter: config.filter,
     reason,
   });
-  const { addRow, deleteRows, duplicateRows, moveRows } = writes;
+  const { addRow, deleteRows, duplicateRow, duplicateRows, moveRows } = writes;
   useUndoKeys(writes.undo, writes.redo);
 
   // A row being added.
@@ -396,6 +397,14 @@ function OpenTable({
   const templates = useRowTemplates(tableId, canAdd && external === null);
   const writesTemplates =
     canAdd && grants(role, "views.manage") && templates.data?.editable === true;
+  // The panel goes to the copy, which is what a row is copied for: on a
+  // phone it covers the rows, and nothing told that one had been made.
+  const duplicateOpenRow = async (rowId: string) => {
+    const copy = await duplicateRow(rowId);
+    if (copy && record.replace(rowId, copy)) {
+      toast.success(t`Row duplicated: this is its copy`);
+    }
+  };
   const saveAsTemplate = (row: RowItem) =>
     setDialog({
       kind: "template",
@@ -817,7 +826,7 @@ function OpenTable({
               commentDraft={record.commentDraft}
               onCommentDraft={record.onCommentDraft}
               onDuplicate={
-                canAdd ? () => void duplicateRows([openRow.id]) : undefined
+                canAdd ? () => void duplicateOpenRow(openRow.id) : undefined
               }
               onSaveTemplate={
                 writesTemplates ? () => saveAsTemplate(openRow) : undefined

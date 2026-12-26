@@ -817,11 +817,17 @@ test.describe("a table's rows", () => {
     await page.keyboard.press("Enter");
     await expect(sum).toContainText("60");
 
-    // Copied from its panel, a row lands under the one it copies, and the
-    // summary counts it.
+    // Copied from its panel, a row lands under the one it copies, the panel
+    // goes to the copy and says so, and the summary counts it.
+    const copied = new URL(page.url()).searchParams.get("row") ?? "";
     await panel.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Duplicate row" }).click();
     await expect(names).toHaveText(["Bravo", "Alpha", "Alpha", "Charlie"]);
+    await expect(
+      page.getByText("Row duplicated: this is its copy"),
+    ).toBeVisible();
+    await expect(page).not.toHaveURL(new RegExp(`row=${copied}`));
+    await expect(page).toHaveURL(/row=[0-9a-f-]{36}/);
     await expect(sum).toContainText("70");
 
     // Deleted from its panel: the panel closes, and the notice brings the

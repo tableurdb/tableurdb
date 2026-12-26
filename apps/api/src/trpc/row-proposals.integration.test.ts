@@ -301,6 +301,12 @@ describe("a change proposed to a row", () => {
       "access_denied",
     );
     expect(await errorCode(accept("editor", hidden, {}))).toBe("access_denied");
+    // Nor decline it: it would be answered for good by who never read it.
+    for (const proposalId of [id, hidden]) {
+      expect(
+        await errorCode(as("editor").rows.declineProposal({ proposalId })),
+      ).toBe("access_denied");
+    }
     expect(await held()).toMatchObject({ effort: "1", cost: "100" });
     expect((await list("owner")).map((proposal) => proposal.decision)).toEqual([
       null,
@@ -340,6 +346,31 @@ describe("a change proposed to a row", () => {
       (await as("owner").rows.proposalCounts({ tableId, rowIds: [rowId] }))
         .counts,
     ).toEqual({});
+  });
+
+  it("is not declined by who may only read one of its fields", async () => {
+    const readTitle = (access: "read" | "write") =>
+      setTableAcl(db, people.owner, {
+        tableId,
+        userId: people.editor,
+        rowFilter: null,
+        columns: fieldsWith("write").map((field) =>
+          field.column === "title" ? { column: "title", access } : field,
+        ),
+        viewIds: null,
+      });
+    const decline = (proposalId: string) =>
+      errorCode(as("editor").rows.declineProposal({ proposalId }));
+    const { id } = await propose("commenter", { title: "Pump 2", effort: 3 });
+    const { id: theirs } = await propose("commenter", { effort: 4 });
+    await readTitle("read");
+    try {
+      expect(await decline(id)).toBe("access_denied");
+      expect(await decline(theirs)).toBe("ok");
+    } finally {
+      await readTitle("write");
+    }
+    expect(await decline(id)).toBe("ok");
   });
 
   it("waits with so many others on a row, and no more", async () => {

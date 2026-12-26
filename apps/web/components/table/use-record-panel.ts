@@ -61,6 +61,15 @@ export function useRecordPanel(input: {
   };
   const open = (rowId: string) => show(rowId);
   const close = () => show(null);
+  /**
+   * Shows `rowId` in the place of `from`, and says whether it did: not over
+   * another row, or a panel, the person closed while it was being made.
+   */
+  const replace = (from: string, rowId: string): boolean => {
+    if (shown.current !== from) return false;
+    show(rowId);
+    return true;
+  };
   const { keep } = rows;
   useEffect(() => {
     keep(recordId);
@@ -94,6 +103,7 @@ export function useRecordPanel(input: {
     row,
     open,
     close,
+    replace,
     previous: beside(-1),
     next: beside(1),
     commentDraft: comments[recordId ?? ""] ?? NO_COMMENT,

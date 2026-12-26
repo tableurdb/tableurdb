@@ -26,6 +26,8 @@ import {
   waitingProposals,
 } from "../data/row-proposals.js";
 import {
+  assertFieldsInScope,
+  assertFieldsWritable,
   fieldsHiddenOnRow,
   readByIds,
   rowTitles,
@@ -173,9 +175,31 @@ export async function proposeRowChange(
 }
 
 /**
- * Writes a proposal's values in its row, as whoever accepts. They accept
+ * The values of a proposal that waits, for whoever answers it. They answer
  * what they read: a field of it hidden from them, or gone, and it is not
- * theirs to apply. The row is written only if its fields still hold what
+ * theirs to accept nor to decline.
+ */
+async function valuesToAnswer(
+  db: Database,
+  engine: EngineCatalog,
+  proposal: StoredProposal,
+): Promise<ProposalValues> {
+  if (proposal.decision !== null) throw new AppError("proposal_decided");
+  const shown = new Set(
+    (await fieldsShownOnRow(db, engine, proposal.rowId)).map(
+      (column) => column.name,
+    ),
+  );
+  const values = proposalValuesSchema.parse(proposal.values);
+  const names = Object.keys(values);
+  if (names.length === 0 || names.some((name) => !shown.has(name))) {
+    throw new AppError("access_denied");
+  }
+  return values;
+}
+
+/**
+ * Writes a proposal's values in its row, as whoever accepts. The row is written only if its fields still hold what
  * they saw, and the proposal is marked with the write: in its transaction
  * for a table of TableurDB's own, just after it for a client's.
  */
@@ -189,17 +213,8 @@ export async function acceptRowProposal(
     answer: string | undefined;
   },
 ): Promise<void> {
-  if (proposal.decision !== null) throw new AppError("proposal_decided");
-  const shown = new Set(
-    (await fieldsShownOnRow(deps.db, scope.engine, proposal.rowId)).map(
-      (column) => column.name,
-    ),
-  );
-  const values = proposalValuesSchema.parse(proposal.values);
+  const values = await valuesToAnswer(deps.db, scope.engine, proposal);
   const names = Object.keys(values);
-  if (names.length === 0 || names.some((name) => !shown.has(name))) {
-    throw new AppError("access_denied");
-  }
   const unseen = names.find((name) => !Object.hasOwn(input.seen, name));
   if (unseen !== undefined) throw new AppError("row_conflict", unseen);
   const decide = (db: Parameters<typeof decideRowProposal>[0]) =>
@@ -229,6 +244,27 @@ export async function acceptRowProposal(
     },
   );
   if (external) await decide(deps.db);
+}
+
+/**
+ * Declined by whoever could accept it: they read every field of it, and may
+ * write each on this row. A state that holds the row does not keep them from
+ * it, or the proposal would wait with nobody to answer.
+ */
+export async function declineRowProposal(
+  db: Database,
+  engine: EngineCatalog,
+  proposal: StoredProposal,
+  input: { decidedBy: string; answer: string | undefined },
+): Promise<void> {
+  const names = Object.keys(await valuesToAnswer(db, engine, proposal));
+  assertFieldsWritable(engine, names);
+  await assertFieldsInScope(db, engine, [proposal.rowId], names);
+  await decideRowProposal(db, {
+    proposalId: proposal.id,
+    decision: "declined",
+    ...input,
+  });
 }
 
 /** Taken back by whoever made it, while nobody has answered. */
