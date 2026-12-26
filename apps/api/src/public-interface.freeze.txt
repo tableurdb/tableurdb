@@ -278,6 +278,7 @@ rest POST /api/attachments answers 400
 rest POST /api/attachments answers 401
 rest POST /api/attachments answers 403
 rest POST /api/attachments answers 413
+rest POST /api/attachments answers 415
 rest POST /api/attachments answers 429
 rest POST /api/attachments answers 431
 rest POST /api/attachments answers 503
@@ -1083,6 +1084,7 @@ refusal source_value_invalid 400
 refusal source_write_denied 403
 refusal source_write_refused 400
 refusal external_table_schema 400
+refusal external_option_kept 400
 refusal source_watch_column 400
 refusal source_watch_unavailable 400
 refusal source_side_missing 400

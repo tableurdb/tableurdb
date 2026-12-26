@@ -892,6 +892,7 @@ export {
   buildSideTable,
   buildSideUpsert,
   buildInsertedId,
+  buildTriggerCheck,
   keyValues,
   sameCell,
   type ExternalValue,
