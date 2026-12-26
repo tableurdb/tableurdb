@@ -31,6 +31,9 @@ describe("a refused file", () => {
         "“plan.bin” was not kept. That file type is not allowed on this instance.",
       );
     }
+    expect(said("form", new FileRefused("refused", "attachment_empty"))).toBe(
+      "“plan.bin” was not kept. This file is empty.",
+    );
     expect(said("cell", new FileRefused("too_large"))).toBe(
       "“plan.bin” is too large",
     );

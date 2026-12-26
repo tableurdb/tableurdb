@@ -18,6 +18,15 @@ describe("attachment names", () => {
     );
   });
 
+  it("takes out of a name the marks that turn round how it is read", () => {
+    expect(cleanFilename("Annual\u202Efdp.txt")).toBe("Annualfdp.txt");
+    expect(cleanFilename("\u2066Minutes\u2069.pdf")).toBe("Minutes.pdf");
+    // What joins the parts of a sign, or marks a word, stays.
+    expect(cleanFilename("\u{1F468}\u200D\u{1F33E}.png")).toBe(
+      "\u{1F468}\u200D\u{1F33E}.png",
+    );
+  });
+
   it("keeps the extension of a name too long, and no half of a character", () => {
     const long = cleanFilename(`${"a".repeat(300)}.pdf`);
     expect(long).toHaveLength(200);

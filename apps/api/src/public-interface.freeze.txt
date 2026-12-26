@@ -945,6 +945,7 @@ refusal invalid_link 400
 refusal invalid_link_count 400
 refusal invalid_attachment 400
 refusal attachment_type_refused 400
+refusal attachment_empty 400
 refusal base_storage_full 413
 refusal account_storage_full 413
 refusal snapshot_storage_full 413
