@@ -17762,6 +17762,10 @@ msgstr "Las filas ya añadidas a partir de ella quedan como están."
 msgid "The rows could not be read: {reason}"
 msgstr "No se han podido leer las filas: {reason}"
 
+#: lib/errors.ts
+msgid "The rows of a client's table keep the option they hold: add an option under the new name, change the rows, then remove the former one"
+msgstr "Las filas de la tabla de un cliente conservan la opción que tienen: añade una opción con el nombre nuevo, cambia las filas y luego quita la anterior"
+
 #: components/fields/link-selection.tsx
 msgid "The rows of a shared view"
 msgstr "Las filas de una vista compartida"

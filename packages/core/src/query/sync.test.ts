@@ -158,8 +158,11 @@ describe("copies of synced tables", () => {
     expect(buildCopyInsert(TABLE_ID, columns, []).text).toContain(
       'on conflict ("tableurdb_id") do nothing',
     );
-    expect(buildCopyUpsert(TABLE_ID, columns, []).text).toContain(
-      'on conflict ("tableurdb_id") do update set',
+    const upsert = buildCopyUpsert(TABLE_ID, columns, []).text;
+    expect(upsert).toContain('on conflict ("tableurdb_id") do update set');
+    // It answers with the rows the copy did not hold.
+    expect(upsert).toMatch(
+      /select g\."tableurdb_id" as "id" from given g where not exists \(select 1 from "tableurdb_sync"\."\w+" c where c\."tableurdb_id" = g\."tableurdb_id"\)$/,
     );
     expect(buildCopySwap(TABLE_ID, columns).map((s) => s.text)).toEqual([
       `drop table if exists "tableurdb_sync"."${current}"`,

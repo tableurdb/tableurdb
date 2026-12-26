@@ -17762,6 +17762,10 @@ msgstr "Die daraus bereits hinzugefügten Zeilen bleiben unverändert."
 msgid "The rows could not be read: {reason}"
 msgstr "Die Zeilen konnten nicht gelesen werden: {reason}"
 
+#: lib/errors.ts
+msgid "The rows of a client's table keep the option they hold: add an option under the new name, change the rows, then remove the former one"
+msgstr "Die Zeilen der Tabelle eines Kunden behalten ihre Option: Fügen Sie eine Option unter dem neuen Namen hinzu, ändern Sie die Zeilen und entfernen Sie dann die alte"
+
 #: components/fields/link-selection.tsx
 msgid "The rows of a shared view"
 msgstr "Die Zeilen einer geteilten Ansicht"

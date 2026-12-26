@@ -24,6 +24,7 @@ import {
   openSqlServer,
   sqlServerConnection,
   sqlServerExecute,
+  sqlServerOptions,
   firstSqlServerError,
   sqlServerSourceError,
 } from "./sqlserver.js";
@@ -663,11 +664,11 @@ function sqlServerBackend(
         );
         return { rows: answer.rows.map(unpacked), affected: answer.affected };
       };
-      let broken = false;
+      const session = { broken: false };
       try {
         // Each statement counts the rows it changed, whatever the server's
         // default: a write that changed none is refused (`changeRow`).
-        await sqlServerExecute(
+        await sqlServerOptions(
           connection,
           `set nocount off; set lock_timeout ${String(Math.min(row.queryTimeoutMs, LOCK_WAIT_MS))}`,
         );
@@ -678,7 +679,7 @@ function sqlServerBackend(
           () => transaction(connection, "commit"),
           () =>
             transaction(connection, "rollback").catch((error: unknown) => {
-              broken = true;
+              session.broken = true;
               throw error;
             }),
           mapped,
@@ -686,7 +687,15 @@ function sqlServerBackend(
       } catch (error) {
         throw mapped(error);
       } finally {
-        release(connection, broken);
+        // A read on this connection waits as long as its own time limit.
+        if (!session.broken) {
+          await sqlServerOptions(connection, "set lock_timeout -1").catch(
+            () => {
+              session.broken = true;
+            },
+          );
+        }
+        release(connection, session.broken);
       }
     },
     end: () => queue.end(),
@@ -697,8 +706,9 @@ function sqlServerBackend(
 function oracleReadError(raised: unknown, log: Log): AppError {
   if (raised instanceof AppError) return raised;
   const number = oracleErrorNumber(raised);
-  // 942: no such table or view; 904: no such column.
-  if (number === 942) {
+  // 942: no such table or view; 1031, 41900: no right to read it; 904: no
+  // such column.
+  if (number === 942 || number === 1031 || number === 41900) {
     return new AppError("source_table_missing", { cause: raised });
   }
   if (number === 904) {
