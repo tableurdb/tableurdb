@@ -10,10 +10,9 @@ first.
 
 ### Fixed
 
-- **A group's header says its value as the cells do**, on the grid, on a phone
-  and in print: a person by their name, a duration in its format, a day written
-  out, a box by its field and yes or no. It showed what the database holds: an
-  identifier, seconds, `2027-01-31`, `false`.
+- **A wrong password given to delete one's account puts the keyboard back in
+  its field** on a busy machine too. It could stay on the button beside it, as
+  an action chosen from the command palette could lose the menu it opened.
 
 ## 0.37.0 - 2026-12-26
 
