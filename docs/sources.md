@@ -206,6 +206,7 @@ point, literals as written (`CURSOR_SHARING = EXACT`).
 | `NUMBER`                                                    | keeps no scale: `7.50` shows `7.5`; `NUMBER(p)` refuses decimals                                                |
 | `NUMBER(1)`, `BOOLEAN`                                      | a checkbox when constrained to 0 and 1                                                                          |
 | `DATE`                                                      | a day; writing the day keeps the time it held. Use `TIMESTAMP` to show a time                                   |
+| Links, and the values a lookup brings through them          | sorted, filtered and counted; they make no group and no distinct count                                          |
 | Formulas with a regular expression                          | refused: no lookahead, and `$` matches before a last line break                                                 |
 | `RAW`, `BLOB`, intervals, `ROWID`, `XMLTYPE`, spatial types | a read-only text; `JSON`, a read-only long text                                                                 |
 
@@ -369,7 +370,7 @@ Keep the retention longer than TableurDB may be stopped.
 
 TableurDB's own writes are not told twice: each reads the column back before
 it commits, and under Change Tracking its statements carry the context
-`0x616e79677269646462` (`tableurdb`). A change made after one of them is
+`0x7461626c6575726462` (`tableurdb`). A change made after one of them is
 told. A row dated ahead of the engine's clock is told once, and the page
 warns when it is more than a day ahead.
 

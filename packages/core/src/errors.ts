@@ -634,6 +634,7 @@ export const ERRORS = {
   source_write_denied: [403, "Source account may not write here"],
   source_write_refused: [BAD, "Source refused the write"],
   external_table_schema: [BAD, "External table schema is the client's"],
+  external_option_kept: [BAD, "External rows keep the option's name"],
   source_watch_column: [
     BAD,
     "Column cannot tell changes: choose a date and time, or a rowversion",

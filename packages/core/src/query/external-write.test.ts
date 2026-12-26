@@ -9,6 +9,7 @@ import {
   buildExternalLock,
   buildExternalUpdate,
   buildInsertedId,
+  buildTriggerCheck,
   keyParam,
   keyValues,
   sameCell,
@@ -567,6 +568,22 @@ describe("external statements", () => {
       buildExternalDelete(table("postgres", ["id"], [id, label], true), "1")
         .text,
     ).toBe(`delete from "app"."lines" where "id" = $1`);
+  });
+});
+
+describe("a write set aside", () => {
+  it("asks SQL Server for the triggers that write in its place, and no other", () => {
+    const check = (dialect: DialectName) =>
+      buildTriggerCheck(table(dialect, ["id"], [id]), "update");
+    expect(check("sqlserver")).toEqual({
+      text: expect.stringContaining(
+        "t.is_instead_of_trigger = 1 and t.is_disabled = 0",
+      ),
+      values: ['"app"."lines"', "UPDATE"],
+    });
+    for (const dialect of ["postgres", "mysql", "mariadb", "oracle"] as const) {
+      expect(check(dialect), dialect).toBeNull();
+    }
   });
 });
 
