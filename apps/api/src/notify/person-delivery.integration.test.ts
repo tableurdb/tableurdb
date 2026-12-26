@@ -17,10 +17,12 @@ import { createTestDatabase } from "../test-database.js";
 import { browserFactory, signUpProved } from "../trpc/caller.test-helpers.js";
 import { deliverPersonNotices, type DeliverDeps } from "./deliver-person.js";
 import { queuedMail } from "./person-mail.test-helpers.js";
-import { grantMember, revokeMember } from "../data/members.js";
+import { setTableAcl } from "../data/acl.js";
+import { grantMember, revokeMember, splitBaseRole } from "../data/members.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
 import { removeTable } from "../data/tables.js";
 import { notify } from "../notifications.js";
+import { writeSettings } from "../settings.js";
 import { sendDigests } from "./digest.js";
 import { channelsFor, savePreference } from "./person-preferences.js";
 import { unsubscribeToken } from "./unsubscribe.js";
@@ -204,6 +206,62 @@ describe("a person's notices", () => {
       1,
     );
     expect(mailText(await smtp.next(address))).toContain("Salaires");
+  });
+
+  it("leaves out of a digest a row a rule keeps from its reader by then, and says who did the rest", async () => {
+    const wanda = browser();
+    const ownerId = await signUpProved(wanda, db, {
+      email: `wards-${suffix}@example.org`,
+      displayName: "Wanda Wards",
+      password: PASSWORD,
+    });
+    const baseId = (await insertBase(db, ownerId, { name: "Wards" })).id;
+    const tableId = (
+      await insertTable(db, ownerId, {
+        baseId,
+        name: "Patients",
+        columns: [{ name: "ward", label: "Ward", fieldType: "text" }],
+      })
+    ).id;
+    await grantMember(db, ownerId, { baseId, email: address, role: "viewer" });
+    await writeSettings(db, ownerId, { mfaScope: "admins" });
+    await wanda.call().rows.insertMany({
+      tableId,
+      rows: [{ ward: "north" }, { ward: "south" }],
+    });
+    const { rows } = await wanda.call().rows.read({ tableId, limit: 10 });
+    const inWard = (ward: string) =>
+      rows.find((row) => row.ward === ward)?.id ?? "";
+    const [north, south] = [inWard("north"), inWard("south")];
+    await savePreference(db, userId, "mention", ["in_app", "email_daily"]);
+    await notify(
+      deps,
+      [north, south].map((rowId) => ({
+        userId,
+        kind: "mention" as const,
+        actorId: ownerId,
+        tableId,
+        rowId,
+      })),
+    );
+    await splitBaseRole(db, ownerId, { baseId, userId });
+    await setTableAcl(db, ownerId, {
+      tableId,
+      userId,
+      rowFilter: {
+        conjunction: "and",
+        conditions: [{ column: "ward", op: "is", value: "north" }],
+      },
+      columns: [{ column: "ward", access: "read" }],
+    });
+    expect(await sendDigests({ db, env, log: () => undefined }, "daily")).toBe(
+      1,
+    );
+    const text = mailText(await smtp.next(address));
+    expect(text).toContain("What waited for you (1):");
+    expect(text).toContain('Wanda Wards mentioned you in "Patients"');
+    expect(text).toContain(north);
+    expect(text).not.toContain(south);
   });
 
   it("carries an automation's message by mail and in the digest, to whoever still reads the table", async () => {
@@ -410,5 +468,35 @@ describe("a person's notices", () => {
     });
     await reader.call().notifications.addMute({ baseId: theirs });
     expect(await kept()).toContainEqual({ baseId: theirs, tableId: null });
+    // Muted, the base is quiet whole, its roles as its rows; what its
+    // people are always told of it still reaches them, by mail alone.
+    const bell = async () =>
+      (
+        await db
+          .selectFrom("notifications")
+          .select("kind")
+          .where("userId", "=", userId)
+          .where("kind", "in", ["role_given", "admin_access"])
+          .execute()
+      ).map((notice) => notice.kind);
+    const tell = (event: "role_given" | "admin_access", baseId: string) =>
+      deliverPersonNotices(deps, [
+        {
+          userId,
+          event,
+          bellKind: event,
+          baseId,
+          data: { base: "Theirs", baseId },
+          mail: () => ({ subject: `Told of ${event}`, text: "…" }),
+        },
+      ]);
+    expect(await tell("role_given", theirs)).toBe(0);
+    expect(await tell("admin_access", theirs)).toBe(1);
+    expect(mailText(await smtp.next(address))).toContain(
+      "Told of admin_access",
+    );
+    expect(await bell()).toEqual([]);
+    expect(await tell("role_given", randomUUID())).toBe(1);
+    expect(await bell()).toEqual(["role_given"]);
   });
 });

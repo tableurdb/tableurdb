@@ -20,6 +20,16 @@ first.
   the queue once the instance is back, where it was said to have failed and its
   author had to start it again. Three runs in all, so that a job which ends its
   own process stops ending it. A field's conversion still waits for its author.
+- **Several rows given to someone in one gesture are told once.** A list
+  pasted over a field of people sent a notice and a mail for each row. One
+  row is named and opened as before; several are counted, and their notice
+  opens the table.
+- **A person is told of the role they are given** on a base or on one of its
+  tables, by whoever gives it, under the kind of notice "Role given to you, or
+  on a base you own".
+- **A mail and a digest say who did it**: "Ada mentioned you in "Cases"",
+  as the bell did. The bell and the home page name the row under each notice
+  of one, for a reader who still reads it, on the tables TableurDB keeps.
 - **REST API and MCP:** a refused value says its field. `field` is its name,
   beside `detail`, which is the rule for a value past one (`0 – 130`): with
   two fields under the same bounds, nothing said which. Under `typecast`, a
@@ -88,6 +98,11 @@ first.
   first letter there, where Portuguese ran each into the next and pushed the
   page sideways, and a month's name keeps its small words small ("Dezembro de
   2026").
+- **A base muted is quiet whole**: roles given on it and owners named still
+  came. An administrator opening it is still told by mail, as always.
+- **A digest leaves out a row that a rule now keeps from its reader**, as it
+  did a table no longer theirs.
+- The notice of an account locked, and its mail, open that account's page.
 - **"In an emergency" is read on a phone**: each button covered the text that
   says what it does.
 - A field of several people sorted a cell that was emptied first, and one

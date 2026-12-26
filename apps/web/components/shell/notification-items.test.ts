@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { noticeRow } from "./notification-items";
+import { noticeAbout, noticeRow } from "./notification-items";
+
+describe("the row a notice is about", () => {
+  it("is named, unless its words already do, or nobody may name it", () => {
+    expect(noticeAbout({ kind: "assigned", rowTitle: "Case 12" })).toBe(
+      "Case 12",
+    );
+    expect(noticeAbout({ kind: "row_changed", rowTitle: "Case 12" })).toBe(
+      null,
+    );
+    expect(noticeAbout({ kind: "assigned", rowTitle: null })).toBe(null);
+  });
+});
 
 describe("the row a notice opens", () => {
   it("is opened on its proposals, for a notice of one made or answered", () => {

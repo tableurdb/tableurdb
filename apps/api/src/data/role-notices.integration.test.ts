@@ -12,12 +12,14 @@ import { fakeSmtp, mailText } from "../mail.test-helpers.js";
 import { sendDigests } from "../notify/digest.js";
 import { queuedMail } from "../notify/person-mail.test-helpers.js";
 import { savePreference } from "../notify/person-preferences.js";
+import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
 import {
   browserFactory,
   enrollTotp,
   signUpProved,
 } from "../trpc/caller.test-helpers.js";
+import { grantMember } from "./members.js";
 import { insertBase, insertTable } from "./schema-ops.js";
 import { setTableRole } from "./sharing.js";
 
@@ -44,6 +46,7 @@ describe("what a base's owners are told of the roles an administrator gives", ()
   };
   const browser = browserFactory({ db: () => db, env, hub });
   const admin = browser();
+  const owner = browser();
   const at = (name: string) => `${name}-${suffix}@example.org`;
   const person = async (name: string) =>
     (
@@ -92,12 +95,13 @@ describe("what a base's owners are told of the roles an administrator gives", ()
         .where("email", "=", at("admin"))
         .executeTakeFirstOrThrow()
     ).id;
-    ownerId = await signUpProved(browser(), db, {
+    ownerId = await signUpProved(owner, db, {
       email: at("owner"),
       displayName: "Olive Owner",
       password: PASSWORD,
     });
     baseId = (await insertBase(db, ownerId, { name: "Ventes" })).id;
+    await writeSettings(db, adminId, { mfaScope: "admins" });
   }, 120_000);
 
   afterAll(async () => {
@@ -124,9 +128,16 @@ describe("what a base's owners are told of the roles an administrator gives", ()
     expect((await told()).map((notice) => notice.data?.role)).toEqual([
       "editor",
     ]);
-    // Neither the person who received it nor the administrator is told.
-    expect(await told(guest)).toEqual([]);
+    // Nor is the administrator, who did it.
     expect(await told(adminId)).toEqual([]);
+    // The person who received it is told of theirs, once for each role.
+    expect(await told(guest)).toEqual(
+      ["viewer", "editor"].map((role) => ({
+        kind: "role_given",
+        actorId: adminId,
+        data: { mine: "true", baseId, base: "Ventes", role },
+      })),
+    );
   });
 
   it("keeps the notice an owner named always had", async () => {
@@ -141,14 +152,15 @@ describe("what a base's owners are told of the roles an administrator gives", ()
         data: { baseId, base: "Ventes", name: "Hana" },
       },
     ]);
-    // The new owner is an owner now: the next notices reach them too.
+    // The new owner is told of theirs, then, an owner now, of the next.
     await admin.call().admin.setBaseRole({
       userId: await person("Ines"),
       baseId,
       role: "commenter",
     });
-    expect((await told(heir)).map((notice) => notice.data?.name)).toEqual([
-      "Ines",
+    expect((await told(heir)).map((notice) => notice.data)).toEqual([
+      { mine: "true", baseId, base: "Ventes", role: "owner" },
+      { baseId, base: "Ventes", name: "Ines", role: "commenter" },
     ]);
     await told();
   });
@@ -311,6 +323,35 @@ describe("what a base's owners are told of the roles an administrator gives", ()
     expect(mailText(await smtp.next(at("owner")))).toContain(
       ` — TableurDB: ${said}\r\n  ${link}\r\n`,
     );
+  });
+
+  it("tells a member of a role an owner gives them on the base or on a table, and of none taken away", async () => {
+    const member = await person("Theo");
+    const { id: tableId } = await insertTable(db, ownerId, {
+      baseId,
+      name: "Stock",
+      columns: [{ name: "name", label: "Name", fieldType: "text" }],
+    });
+    const { catalog } = owner.call();
+    // A member already: someone new is invited, and their mail says so.
+    await grantMember(db, ownerId, {
+      baseId,
+      email: at("theo"),
+      role: "viewer",
+    });
+    const give = (role: "viewer" | "editor") =>
+      catalog.grant({ baseId, email: at("theo"), role });
+    await give("viewer");
+    expect(await told(member)).toEqual([]);
+    await give("editor");
+    await catalog.setTableRole({ tableId, userId: member, role: "owner" });
+    await catalog.setTableRole({ tableId, userId: member, role: "owner" });
+    await catalog.setTableRole({ tableId, userId: member, role: null });
+    expect((await told(member)).map((notice) => notice.data)).toEqual([
+      { mine: "true", baseId, base: "Ventes", role: "editor" },
+      { mine: "true", baseId, base: "Ventes", role: "owner", table: "Stock" },
+    ]);
+    expect(await told()).toEqual([]);
   });
 
   it("says nothing of what an owner does on their own base", async () => {

@@ -17,6 +17,18 @@ describe("a digest's lines", () => {
     expect(line).not.toContain("mention ");
   });
 
+  it("name who did it, while they have an account", () => {
+    const line = (actor?: string) =>
+      digestLine(EN, {
+        event: "mention",
+        payload: { table: "Sales", actorId: "someone" },
+        createdAt: AT,
+        actor,
+      });
+    expect(line("Ada")).toContain('— Ada mentioned you in "Sales"');
+    expect(line()).toContain('— You were mentioned in "Sales"');
+  });
+
   it("say an answered proposal as an answer, not as a proposal to answer", () => {
     const line = (state?: string) =>
       digestLine(EN, {

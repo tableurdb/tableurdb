@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
 import { encryptSecret } from "../auth/crypto.js";
 import { withAudit } from "../data/audit-context.js";
+import { grantMember } from "../data/members.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
 import { readEnv } from "../env.js";
 import {
@@ -301,6 +302,57 @@ describe("row events in graphile-worker", () => {
     expect(left[0]?.payload).toMatchObject({
       event: { tableId, event: "insert" },
     });
+  });
+
+  it("tells a person once of the rows one write gave them", async () => {
+    const mate = await database
+      .insertInto("users")
+      .values({ email: `mate-${suffix}@example.com`, displayName: "Mate" })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    const baseId = (await insertBase(database, owner, { name: "Shared" })).id;
+    const { id } = await insertTable(database, owner, {
+      baseId,
+      name: "Cases",
+      columns: [
+        { name: "title", label: "Title", fieldType: "text" },
+        {
+          name: "who",
+          label: "Owner",
+          fieldType: "user",
+          config: { multiple: true },
+        },
+      ],
+    });
+    await grantMember(database, owner, {
+      baseId,
+      email: `mate-${suffix}@example.com`,
+      role: "viewer",
+    });
+    const table = await scope(id);
+    const cases = (count: number) =>
+      createRows(
+        { db: database, bus, log: () => undefined },
+        table,
+        Array.from({ length: count }, (_, index) => ({
+          values: { title: `Case ${String(index)}`, who: [mate.id] },
+        })),
+        { source: "web" },
+      );
+    await cases(3);
+    const [one] = await cases(1);
+    await work();
+    expect(
+      await database
+        .selectFrom("notifications")
+        .select(["rowId", "data"])
+        .where("userId", "=", mate.id)
+        .orderBy("createdAt")
+        .execute(),
+    ).toEqual([
+      { rowId: null, data: { table: "Cases", column: "Owner", count: "3" } },
+      { rowId: one, data: { table: "Cases", column: "Owner" } },
+    ]);
   });
 
   describe("on a cluster that counts its transactions again", () => {

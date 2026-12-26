@@ -821,12 +821,24 @@ msgid "{actor} accepted the change you proposed in {table}"
 msgstr "{actor} aceitou a alteração que propôs em {table}"
 
 #: components/shell/notification-items.ts
+msgid "{actor} assigned you {rows} in {table}"
+msgstr "{actor} atribuiu-lhe {rows} em {table}"
+
+#: components/shell/notification-items.ts
+msgid "{actor} assigned you {rows} in {table} ({field})"
+msgstr "{actor} atribuiu-lhe {rows} em {table} ({field})"
+
+#: components/shell/notification-items.ts
 msgid "{actor} assigned you a row in {table} ({field})"
 msgstr "{actor} atribuiu-lhe uma linha em {table} ({field})"
 
 #: components/shell/notification-items.ts
 msgid "{actor} declined the change you proposed in {table}"
 msgstr "{actor} recusou a alteração que propôs em {table}"
+
+#: components/shell/notification-items.ts
+msgid "{actor} gave you a role on {where} ({role})"
+msgstr "{actor} atribuiu-lhe um papel em {where} ({role})"
 
 #: components/shell/notification-items.ts
 msgid "{actor} made {name} an owner of {base}"
@@ -973,6 +985,7 @@ msgid "{count, plural, one {# role} other {# roles}}"
 msgstr "{count, plural, one {# papel} other {# papéis}}"
 
 #: components/shell/base-activity.tsx
+#: components/shell/notification-items.ts
 msgid "{count, plural, one {# row} other {# rows}}"
 msgstr "{count, plural, one {# linha} other {# linhas}}"
 
@@ -14354,8 +14367,8 @@ msgid "Role for {name}"
 msgstr "Papel de {name}"
 
 #: components/settings/person-event-labels.ts
-msgid "Role given on a base you own"
-msgstr "Papel atribuído numa base que lhe pertence"
+msgid "Role given to you, or on a base you own"
+msgstr "Papel que lhe é atribuído, ou atribuído numa base que lhe pertence"
 
 #: components/shell/workspace-members.tsx
 msgid "Role of {name}"

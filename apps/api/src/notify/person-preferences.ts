@@ -103,40 +103,46 @@ export async function channelsForMany(
   return result;
 }
 
-/** Mutes that match any of the given people and tables, as a set of keys. */
+/**
+ * What these people muted of the tables and the bases these notices are
+ * about: `<person>:t:<table>` for a table, `<person>:b:<base>` for a base
+ * and all that is in it.
+ */
 export async function mutedKeys(
   db: Database,
   userIds: readonly string[],
-  tables: ReadonlyArray<{ id: string; baseId: string }>,
+  about: ReadonlyArray<{
+    tableId?: string | null;
+    baseId?: string | null;
+  }>,
 ): Promise<Set<string>> {
-  const muted = new Set<string>();
-  if (userIds.length === 0 || tables.length === 0) return muted;
-  const tableIds = tables.map((table) => table.id);
-  const baseIds = [...new Set(tables.map((table) => table.baseId))];
+  const named = (ids: ReadonlyArray<string | null | undefined>) =>
+    [...new Set(ids)].filter((id) => typeof id === "string");
+  const tableIds = named(about.map((notice) => notice.tableId));
+  const baseIds = named(about.map((notice) => notice.baseId));
+  if (userIds.length === 0 || (tableIds.length === 0 && baseIds.length === 0)) {
+    return new Set();
+  }
   const rows = await db
     .selectFrom("notificationMutes")
     .select(["userId", "baseId", "tableId"])
     .where("userId", "in", [...userIds])
     .where((eb) =>
       eb.or([
-        eb("tableId", "in", tableIds),
-        eb.and([eb("baseId", "in", baseIds), eb("tableId", "is", null)]),
+        ...(tableIds.length > 0 ? [eb("tableId", "in", tableIds)] : []),
+        ...(baseIds.length > 0
+          ? [eb.and([eb("baseId", "in", baseIds), eb("tableId", "is", null)])]
+          : []),
       ]),
     )
     .execute();
-  const baseOf = new Map(tables.map((table) => [table.id, table.baseId]));
-  for (const row of rows) {
-    if (row.tableId) {
-      muted.add(`${row.userId}:t:${row.tableId}`);
-      continue;
-    }
-    if (!row.baseId) continue;
-    for (const [tableId, baseId] of baseOf) {
-      if (baseId === row.baseId) muted.add(`${row.userId}:t:${tableId}`);
-    }
-    muted.add(`${row.userId}:b:${row.baseId}`);
-  }
-  return muted;
+  return new Set(
+    rows.map((row) =>
+      row.tableId
+        ? `${row.userId}:t:${row.tableId}`
+        : `${row.userId}:b:${row.baseId}`,
+    ),
+  );
 }
 
 /** Saves one person's channels for one event, keeping required ones. */

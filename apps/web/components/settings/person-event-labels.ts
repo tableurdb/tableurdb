@@ -20,7 +20,7 @@ export function usePersonEventLabels(): {
       webhook_disabled: t`Webhook you created was disabled`,
       row_changed: t`Sealed row changed outside`,
       proposal: t`Change proposed to a row, or your proposal answered`,
-      role_given: t`Role given on a base you own`,
+      role_given: t`Role given to you, or on a base you own`,
       owner_named: t`Someone made an owner`,
       role_ending: t`A role that ends within a week`,
       access_review: t`Roles to review for an access review`,

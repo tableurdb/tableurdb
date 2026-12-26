@@ -21,6 +21,7 @@ import { trpc, useTRPC } from "../../lib/trpc";
 import { useLingui } from "@lingui/react/macro";
 import {
   NOTIFICATION_ICONS,
+  noticeAbout,
   useDescribeNotification,
   useOpenNotification,
   type NotificationItem,
@@ -158,6 +159,7 @@ export function NotificationBell() {
         <ul className="max-h-96 overflow-y-auto">
           {items.map((item) => {
             const Icon = NOTIFICATION_ICONS[item.kind];
+            const about = noticeAbout(item);
             return (
               <li key={item.id}>
                 <button
@@ -175,6 +177,11 @@ export function NotificationBell() {
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block">{describe(item)}</span>
+                    {about ? (
+                      <span className="block truncate font-medium">
+                        {about}
+                      </span>
+                    ) : null}
                     <span className="text-xs text-muted-foreground">
                       {when.instant(item.createdAt)}
                     </span>

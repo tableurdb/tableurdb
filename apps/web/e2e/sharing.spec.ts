@@ -1836,6 +1836,8 @@ test("a commenter proposes a change to a row, and its owner accepts it", async (
     .getByRole("button", {
       name: new RegExp(`^Guest ${stamp} proposed a change to a row in Samples`),
     })
+    // It names the row: another change proposed would say the same words.
+    .filter({ hasText: "Chair" })
     .click();
   const panel = page.getByLabel("Row details");
   await expect(

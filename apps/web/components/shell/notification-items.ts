@@ -103,8 +103,17 @@ export function useDescribeNotification() {
         return item.data?.thread === "joined"
           ? t`${actor} replied in a thread you take part in, in ${table}`
           : t`${actor} replied to your comment in ${table}`;
-      case "assigned":
-        return t`${actor} assigned you a row in ${table} (${{ field: item.data?.column ?? "—" }})`;
+      case "assigned": {
+        const field = item.data?.column;
+        const count = Number(item.data?.count ?? "1");
+        if (count === 1) {
+          return t`${actor} assigned you a row in ${table} (${{ field: field ?? "—" }})`;
+        }
+        const rows = plural(count, { one: "# row", other: "# rows" });
+        return field
+          ? t`${actor} assigned you ${rows} in ${table} (${{ field }})`
+          : t`${actor} assigned you ${rows} in ${table}`;
+      }
       case "automation_failed":
         if (item.data?.code === "failed") {
           const name = item.data.name ?? t`Automation`;
@@ -173,6 +182,12 @@ export function useDescribeNotification() {
         const role = roleLabel(item.data?.role);
         const attributes = item.data?.attributes;
         const removed = item.data?.removed;
+        if (item.data?.mine === "true") {
+          // Whoever may give a role gave this person theirs, on the base or
+          // on one of its tables.
+          const where = item.data.table ? `${base} › ${item.data.table}` : base;
+          return t`${actor} gave you a role on ${where} (${role})`;
+        }
         if (removed) {
           return t`${actor}, an administrator, removed the attribute ${removed}, which a rule of ${base} reads: that condition keeps no row now`;
         }
@@ -246,6 +261,18 @@ export function useDescribeNotification() {
 }
 
 /**
+ * The row a notice is about, by its name: several notices of a table said
+ * the same words, and only opened told them apart. Nothing for one whose
+ * words already name the row.
+ */
+export function noticeAbout(item: {
+  kind: string;
+  rowTitle: string | null;
+}): string | null {
+  return item.kind === "row_changed" ? null : item.rowTitle;
+}
+
+/**
  * The row a notice opens, as the table's address names it. A proposal is
  * read and answered on its row's tab: opened on the row alone, the panel
  * showed its comments, and the change asked for was under every field.
@@ -275,6 +302,13 @@ export function useOpenNotification() {
           queryKey: api.notifications.list.pathKey(),
         }),
       );
+    }
+    if (item.kind === "account_locked" && item.data?.userId) {
+      void navigate({
+        to: "/admin/people/accounts/$userId",
+        params: { userId: item.data.userId },
+      });
+      return;
     }
     if (item.kind === "account_locked") {
       void navigate({
@@ -314,6 +348,20 @@ export function useOpenNotification() {
       } else if (item.data?.baseId) {
         void navigate({
           to: mine ? "/b/$baseId" : "/b/$baseId/settings",
+          params: { baseId: item.data.baseId },
+        });
+      }
+      return;
+    }
+    if (item.kind === "role_given" && item.data?.mine === "true") {
+      if (item.data.baseId && item.tableId) {
+        void navigate({
+          to: "/b/$baseId/t/$tableId/{-$viewId}",
+          params: tableAddress(item.data.baseId, item.tableId),
+        });
+      } else if (item.data.baseId) {
+        void navigate({
+          to: "/b/$baseId",
           params: { baseId: item.data.baseId },
         });
       }

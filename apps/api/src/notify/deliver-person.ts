@@ -12,6 +12,7 @@ import {
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import type { KeyRing } from "../auth/key-ring.js";
+import { ERASED_USER_ID } from "../data/erasure.js";
 import {
   type MailVoice,
   notificationMailBody,
@@ -92,18 +93,8 @@ export async function deliverPersonNotices(
     byEvent.set(notice.event, list);
   }
   const accepted: Array<PersonNotice & { channels: PersonChannel[] }> = [];
-  const tables = [
-    ...new Map(
-      notices
-        .filter((notice) => notice.tableId && notice.baseId)
-        .map((notice) => [
-          notice.tableId as string,
-          { id: notice.tableId as string, baseId: notice.baseId as string },
-        ]),
-    ).values(),
-  ];
   const userIds = [...new Set(notices.map((notice) => notice.userId))];
-  const muted = await mutedKeys(deps.db, userIds, tables);
+  const muted = await mutedKeys(deps.db, userIds, notices);
 
   for (const [event, group] of byEvent) {
     const definition = personEvent(event);
@@ -113,16 +104,17 @@ export async function deliverPersonNotices(
       event,
     );
     for (const notice of group) {
-      if (definition.scoped && notice.tableId) {
-        const key = `${notice.userId}:t:${notice.tableId}`;
-        const baseKey = notice.baseId
-          ? `${notice.userId}:b:${notice.baseId}`
-          : null;
-        if (muted.has(key) || (baseKey && muted.has(baseKey))) continue;
-      }
-      const chosen = channels.get(notice.userId) ?? [];
+      const quiet =
+        definition.scoped &&
+        (muted.has(`${notice.userId}:t:${notice.tableId}`) ||
+          muted.has(`${notice.userId}:b:${notice.baseId}`));
+      // A mute keeps quiet what may be: what a person is always told of
+      // their base still reaches them, by mail.
+      const chosen = quiet
+        ? definition.required
+        : (channels.get(notice.userId) ?? []);
       if (chosen.length === 0) continue;
-      accepted.push({ ...notice, channels: chosen });
+      accepted.push({ ...notice, channels: [...chosen] });
     }
   }
   if (accepted.length === 0) return 0;
@@ -173,18 +165,17 @@ export async function deliverPersonNotices(
 
   const digest = accepted.flatMap((notice) => {
     // A notice with a mail of its own (a security one) keeps its subject:
-    // the digest has no other words for it. Who did it may be named there:
-    // their account, for the day it is erased (`unnameNotices`). And its
-    // table, whose own column is emptied when it is deleted for good.
+    // the digest has no other words for it. Who did it, by their account:
+    // named when the digest is written, unless they are erased by then, and
+    // for the subjects that name them (`unnameNotices`). And its table,
+    // whose own column is emptied when it is deleted for good.
     const payload = {
       ...notice.data,
       ...(notice.link ? { link: notice.link } : {}),
       ...(notice.tableId ? { tableId: notice.tableId } : {}),
+      ...(notice.actorId ? { actorId: notice.actorId } : {}),
       ...(notice.mail && voiceOf
-        ? {
-            subject: notice.mail(voiceOf(notice.userId)).subject,
-            ...(notice.actorId ? { actorId: notice.actorId } : {}),
-          }
+        ? { subject: notice.mail(voiceOf(notice.userId)).subject }
         : {}),
     };
     const rows: Array<{
@@ -231,6 +222,10 @@ export async function deliverPersonNotices(
 
   // Written now, in each reader's language; sent by the queue, which tries
   // again a relay that does not take them (`person-mail.ts`).
+  const names = await displayNames(
+    deps.db,
+    immediate.map((notice) => notice.actorId),
+  );
   const mails: PersonMail[] = [];
   for (const notice of immediate) {
     if (!voiceOf) continue;
@@ -256,7 +251,10 @@ export async function deliverPersonNotices(
       continue;
     }
     if (!notice.link) continue;
-    const data = notice.data ?? {};
+    const data = {
+      ...notice.data,
+      actor: names.get(notice.actorId ?? ""),
+    };
     const kind = (notice.bellKind ?? notice.event) as Parameters<
       typeof notificationMailSubject
     >[1];
@@ -268,6 +266,25 @@ export async function deliverPersonNotices(
   }
   await queuePersonMail(deps.db, mails);
   return accepted.length;
+}
+
+/** What these accounts are called: nothing for one erased, or none. */
+export async function displayNames(
+  db: Database,
+  userIds: ReadonlyArray<string | null | undefined>,
+): Promise<Map<string, string>> {
+  const asked = [
+    ...new Set(
+      userIds.flatMap((id) => (id && id !== ERASED_USER_ID ? [id] : [])),
+    ),
+  ];
+  if (asked.length === 0) return new Map();
+  const accounts = await db
+    .selectFrom("users")
+    .select(["id", "displayName"])
+    .where("id", "in", asked)
+    .execute();
+  return new Map(accounts.map((account) => [account.id, account.displayName]));
 }
 
 async function enabledOnly(
