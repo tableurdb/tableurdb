@@ -45,6 +45,7 @@ import { z } from "zod";
 import {
   cleanFilename,
   contentDisposition,
+  filenameOf,
   denyBusy,
   enrichAttachments,
 } from "./attachments.js";
@@ -347,14 +348,18 @@ function excelValue(
   return typeof value === "string" ? excelString(value) : value;
 }
 
-/** Worksheet names allow 31 characters and none of `[]:*?/\`. */
+/**
+ * Worksheet names allow 31 characters, none of `[]:*?/\`, no apostrophe at
+ * either end, and not "History", which spreadsheet programs keep: a file
+ * that names a sheet so is opened as a damaged one.
+ */
 export function sheetName(name: string): string {
-  return (
-    name
-      .replace(/[[\]:*?/\\]/g, " ")
-      .trim()
-      .slice(0, 31) || "Export"
-  );
+  let allowed = name.replace(/[[\]:*?/\\]/g, " ").trim();
+  while (allowed.startsWith("'")) allowed = allowed.slice(1).trimStart();
+  allowed = allowed.slice(0, 31).trimEnd();
+  while (allowed.endsWith("'")) allowed = allowed.slice(0, -1).trimEnd();
+  if (/^history$/i.test(allowed)) return `${allowed} 1`;
+  return allowed || "Export";
 }
 
 /** What writes an export to its file, one page of rows after another. */
@@ -565,7 +570,7 @@ export async function exportTable(
     userId: actor.userId,
     bindings: takingOut(actor.bindings),
   });
-  const { spec, columns } = await viewReading(
+  const { spec, columns, groupBy } = await viewReading(
     deps.db,
     engine,
     actor.userId,
@@ -626,7 +631,7 @@ export async function exportTable(
         rows += page.length;
         await options.onProgress?.(rows, total);
       },
-      spec,
+      { ...spec, groupBy },
       ceiling.max,
       ceiling.over,
     );
@@ -1165,7 +1170,7 @@ export function registerDataTransferRoutes(
         .header(
           "Content-Disposition",
           contentDisposition(
-            `${cleanFilename(table.name)}.${query.data.format}`,
+            `${filenameOf(table.name)}.${query.data.format}`,
             false,
           ),
         )

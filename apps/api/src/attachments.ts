@@ -105,19 +105,40 @@ function newKey(): string {
   return key;
 }
 
+/** The most characters a file's name keeps, its extension included. */
+const FILENAME_LENGTH = 200;
+
+/** Cuts a name too long before its extension, never inside a character. */
+function shortened(name: string): string {
+  if (name.length <= FILENAME_LENGTH) return name;
+  const extension = /\.[^.\s]{1,16}$/.exec(name)?.[0] ?? "";
+  const kept = name.slice(0, FILENAME_LENGTH - extension.length);
+  return `${kept.replace(/[\uD800-\uDBFF]$/, "").trim()}${extension}`;
+}
+
 /** Keeps a printable, bounded file name; path separators and control characters go. */
 export function cleanFilename(raw: string | undefined): string {
   const base = (raw ?? "").split(/[\\/]/).pop() ?? "";
-  const cleaned = base
-    .replace(/[\p{Cc}"<>|*?:]/gu, "")
-    .trim()
-    .slice(0, 200);
-  return cleaned || "fichier";
+  const cleaned = base.replace(/[\p{Cc}"<>|*?:]/gu, "").trim();
+  return shortened(cleaned) || "file";
+}
+
+/**
+ * The name of a file made of what someone named (a table, a person): the
+ * whole of it, where `cleanFilename` keeps what follows a path's folders.
+ */
+export function filenameOf(name: string): string {
+  return cleanFilename(name.replace(/[\\/:|]+/g, "-"));
 }
 
 export function contentDisposition(filename: string, inline: boolean): string {
   const ascii = filename.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
-  return `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
+  // What the header's own grammar keeps for itself is encoded too (RFC 8187).
+  const encoded = encodeURIComponent(filename).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
 /** What an attachment is stored from: bytes, or a local file and its size. */

@@ -61,7 +61,7 @@ export async function readViewPrint(
   /** What the request may hold of the rows it reads (ADR 0110). */
   budget?: ReadBudget,
 ): Promise<ViewPrint> {
-  const { spec, config, columns } = await viewReading(
+  const { spec, config, columns, groupBy } = await viewReading(
     db,
     engine,
     userId,
@@ -90,8 +90,6 @@ export async function readViewPrint(
     },
     hidden,
   );
-  // A group by a field the reader may not see would print its values.
-  const groupBy = (config?.groupBy ?? []).filter((group) => seen(group.column));
   const totals = Object.entries(config?.aggregations ?? {})
     .filter(([column]) => names.includes(column))
     .map(([column, fn]) => ({ column, fn }));
