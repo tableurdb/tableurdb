@@ -18871,6 +18871,10 @@ msgstr "This file has too many columns"
 msgid "This file has too many columns: {detail} at most"
 msgstr "This file has too many columns: {detail} at most"
 
+#: lib/errors.ts
+msgid "This file is empty."
+msgstr "This file is empty."
+
 #: components/table/import-page.tsx
 msgid "This file is not in UTF-8: it is read as Windows-1252. Check its accents in the examples above."
 msgstr "This file is not in UTF-8: it is read as Windows-1252. Check its accents in the examples above."

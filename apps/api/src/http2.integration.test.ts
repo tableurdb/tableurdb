@@ -292,6 +292,20 @@ describe("the instance's port over HTTP/2", () => {
     expect(back.body.toString()).toBe("Sent over HTTP/2");
   });
 
+  it("refuses a file that holds nothing, and says so", async () => {
+    const boundary = "----tableurdb-http2";
+    const refused = await ask(`/api/attachments?tableId=${tableId}`, {
+      headers: {
+        cookie,
+        origin: page(),
+        "content-type": `multipart/form-data; boundary=${boundary}`,
+      },
+      body: `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="empty.txt"\r\nContent-Type: text/plain\r\n\r\n\r\n--${boundary}--\r\n`,
+    });
+    expect(refused.status).toBe(400);
+    expect(json(refused)).toMatchObject({ code: "attachment_empty" });
+  });
+
   it("takes a file that needs longer to arrive than a request is given, over either protocol", async () => {
     const boundary = "----tableurdb-http2";
     const path = `/api/attachments?tableId=${tableId}`;

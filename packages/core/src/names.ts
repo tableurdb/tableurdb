@@ -11,9 +11,10 @@ export const columnNameSchema = z.string().regex(COLUMN_NAME).max(63);
 /**
  * What no name holds: control characters, line and paragraph breaks, and
  * the marks that turn the direction of a text around, with which a name
- * could be read as another.
+ * could be read as another. The inside of a class of a pattern (`u`).
  */
-const NOT_IN_A_NAME = "\\p{Cc}\\p{Zl}\\p{Zp}\\u202A-\\u202E\\u2066-\\u2069";
+export const NOT_IN_A_NAME =
+  "\\p{Cc}\\p{Zl}\\p{Zp}\\u202A-\\u202E\\u2066-\\u2069";
 
 /**
  * Names of bases, tables, views, folders, dashboards, widgets, groups,

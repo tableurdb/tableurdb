@@ -512,6 +512,7 @@ export {
   isReservedColumnName,
   labelSchema,
   NAME_CHARS,
+  NOT_IN_A_NAME,
   PASSWORD_CHARS,
   FIELD_LABEL_CHARS,
 } from "./names";

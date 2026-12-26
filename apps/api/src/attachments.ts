@@ -22,6 +22,7 @@ import {
   isImageAttachmentMime,
   isInlineAttachmentMime,
   keysIn,
+  NOT_IN_A_NAME,
   resolveAttachmentMaxBytes,
   ownValue,
 } from "@tableurdb/core";
@@ -105,6 +106,8 @@ function newKey(): string {
   return key;
 }
 
+const NOT_IN_A_FILENAME = new RegExp(`[${NOT_IN_A_NAME}"<>|*?:]`, "gu");
+
 /** The most characters a file's name keeps, its extension included. */
 const FILENAME_LENGTH = 200;
 
@@ -116,10 +119,13 @@ function shortened(name: string): string {
   return `${kept.replace(/[\uD800-\uDBFF]$/, "").trim()}${extension}`;
 }
 
-/** Keeps a printable, bounded file name; path separators and control characters go. */
+/**
+ * Keeps a printable, bounded file name: path separators go, and what no
+ * name holds (`NOT_IN_A_NAME`), so that a file reads as what it is.
+ */
 export function cleanFilename(raw: string | undefined): string {
   const base = (raw ?? "").split(/[\\/]/).pop() ?? "";
-  const cleaned = base.replace(/[\p{Cc}"<>|*?:]/gu, "").trim();
+  const cleaned = base.replace(NOT_IN_A_FILENAME, "").trim();
   return shortened(cleaned) || "file";
 }
 
@@ -619,7 +625,8 @@ async function receiveAttachment(
     }
     received();
     const { size } = await stat(path);
-    if (file.file.truncated || size === 0) return await deny(reply, 413);
+    if (file.file.truncated) return await deny(reply, 413);
+    if (size === 0) return await deny(reply, 400, "attachment_empty");
     let meta: AttachmentMeta;
     try {
       meta = await storeAttachment(deps.db, deps.files, {

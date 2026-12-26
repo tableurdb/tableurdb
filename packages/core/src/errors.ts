@@ -345,6 +345,7 @@ export const ERRORS = {
   invalid_attachment: [BAD, "Invalid attachment"],
   /** An administrator refused this file's extension or sniffed type. */
   attachment_type_refused: [BAD, "That file type is not allowed"],
+  attachment_empty: [BAD, "That file is empty"],
   /** A file past its base's or its sender's quota (ADR 0136): `detail` says which. */
   base_storage_full: [
     413,
