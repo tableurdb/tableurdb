@@ -895,7 +895,9 @@ export const POSTGRES: SqlDialect = {
         return `coalesce(${sql} @> ${list} and ${sql} <@ ${list}, false)`;
     }
   },
-  listSortText: (sql) => `lower(array_to_string(${sql}::text[], ','))`,
+  // An emptied list sorts with the cell never filled.
+  listSortText: (sql) =>
+    `nullif(lower(array_to_string(${sql}::text[], ',')), '')`,
   listJoin: (list, alias, text, separator) =>
     `(select string_agg(${text}, ${separator} order by ${alias}.i) from unnest(${list}) with ordinality ${alias}(v, i))`,
   listInstant: (sql) => sql,

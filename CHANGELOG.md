@@ -8,8 +8,34 @@ first.
 
 ## Unreleased
 
+### Changed
+
+- **REST API and MCP:** a refused value says its field. `field` is its name,
+  beside `detail`, which is the rule for a value past one (`0 – 130`): with
+  two fields under the same bounds, nothing said which. Under `typecast`, a
+  value past its field's rule or read two ways answers the rule's own code
+  (`value_out_of_range`, `value_too_long`, `value_mismatch`,
+  `ambiguous_number`), as it does without: it was `invalid_cell` for all.
+  A program that looks for `invalid_cell` there takes these in.
+- **REST API:** a list's `sort` takes ten fields, as a view does, and more
+  are refused (`invalid_query`). It took five and left the rest out without
+  a word, a field that does not exist included.
+
 ### Fixed
 
+- A JSON field given a number with an exponent wrote it out in the database
+  only: `1e131072` answered an internal error, and `1e20000` was kept, longer
+  than the field takes, in a cell nobody could then change. The number is
+  written out as it is checked (`1.50e3` is `1500`), and one too long, or that
+  the database does not hold, is refused as any value that does not fit.
+- A required field with a default refused a new row that said nothing of it,
+  and the grid asked for it. The row takes the default; one that says the
+  field is empty is still refused.
+- A view grouped by a checkbox showed the boxes never checked and those
+  unchecked as two groups, and so did a chart and a pivot table. They are
+  one, as a filter finds them.
+- A field of several people sorted a cell that was emptied first, and one
+  never filled last. Both are last.
 - **A field of a client's table could not be changed**: its label, its
   description, its options or "require a reason" ended in an error once the
   table took writes. They are TableurDB's own and change there; the client's

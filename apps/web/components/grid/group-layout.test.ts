@@ -128,6 +128,25 @@ describe("a grouped grid laid out from the rows read so far", () => {
     expect(rowIndexes(items)).toEqual([1]);
   });
 
+  it("puts a box never checked with those unchecked", () => {
+    const rows = [
+      { id: "1", paid: null },
+      { id: "2", paid: false },
+      { id: "3", paid: null },
+      { id: "4", paid: true },
+    ] as unknown as RowItem[];
+    const items = layoutFromRows(
+      rows,
+      [{ column: "paid", checkbox: true }],
+      new Set(),
+      [{ keys: [false], depth: 1, count: 30 }],
+    );
+    expect(headers(items)).toEqual([
+      [0, "false", 30],
+      [0, "true", 1],
+    ]);
+  });
+
   it("groups a list's values by their names, an exact number by its value, and colours a header", () => {
     const byTagsAndAmount = [
       {

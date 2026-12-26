@@ -1,4 +1,4 @@
-import { ownValue } from "@tableurdb/core";
+import { leavesEmpty, ownValue } from "@tableurdb/core";
 import { sendFile, tableFileUrl } from "../../lib/send-file";
 import {
   Button,
@@ -129,7 +129,8 @@ export function NewRowDialog(props: {
   const asked = newRowFields(props.columns, props.external).map((column) => ({
     column,
     label: column.label,
-    required: column.required,
+    // Left out, one that has a default takes it.
+    required: leavesEmpty(column, {}),
   }));
   const answers = useAnswers({
     given: {},

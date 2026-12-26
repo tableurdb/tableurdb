@@ -692,6 +692,7 @@ refusal.error: string
 refusal.code: string
 refusal.detail?: string
 refusal.record?: integer
+refusal.field?: string
 refusal invalid_credentials 401
 refusal invalid_code 401
 refusal webauthn_rejected 401

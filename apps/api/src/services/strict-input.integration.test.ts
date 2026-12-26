@@ -285,6 +285,12 @@ describe("a value is read exactly, or refused", () => {
       `{"typecast":true,"records":[{"fields":{"name":"comma","qty":"1,234"}}]}`,
     );
     expect(twoWays.statusCode, twoWays.body).toBe(400);
+    expect(twoWays.json()).toMatchObject({
+      code: "ambiguous_number",
+      detail: "qty",
+      field: "qty",
+      record: 0,
+    });
     const long = await post(
       JSON.stringify({
         typecast: true,
@@ -292,6 +298,25 @@ describe("a value is read exactly, or refused", () => {
       }),
     );
     expect(long.statusCode, long.body).toBe(400);
+    expect(long.json()).toMatchObject({
+      code: "value_too_long",
+      detail: "4000",
+      field: "name",
+    });
+    // The same refusal, typecast or not, by the field's own rule.
+    for (const typecast of [true, false]) {
+      const past = await post(
+        JSON.stringify({
+          typecast,
+          records: [
+            { fields: { name: "first" } },
+            { fields: { name: "past", body: "b".repeat(100_001) } },
+          ],
+        }),
+      );
+      expect(past.statusCode, past.body).toBe(400);
+      expect(past.json()).toMatchObject({ field: "body", record: 1 });
+    }
     const fits = await post(
       JSON.stringify({
         typecast: true,

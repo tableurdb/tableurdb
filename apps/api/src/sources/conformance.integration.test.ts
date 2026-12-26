@@ -6075,14 +6075,15 @@ describe("conformance of formulas across engines", () => {
       ]);
     }
     const reference = traces.get("postgres");
-    // The reference, written out: n sums by checkbox, then by checkbox and t.
+    // The reference, written out: n sums by checkbox, then by checkbox and
+    // t. The box of one row holds nothing: it is one of those unchecked.
     expect(reference?.[0]).toEqual({
-      categories: ["false", "true", null],
-      series: [{ name: "", values: [null, 7.25, 1000000.1] }],
+      categories: ["false", "true"],
+      series: [{ name: "", values: [1000000.1, 7.25] }],
       omitted: { categories: 0, series: 0 },
     });
     expect(reference?.[1]).toMatchObject({
-      categories: ["false", "true", null],
+      categories: ["false", "true"],
     });
     // m holds -2.5, 0 and 3: four bins of 1.375, the greatest in the last,
     // and a bin no row fell in. The row without a value is in none.
@@ -6196,7 +6197,7 @@ describe("conformance of formulas across engines", () => {
     // The dates are 2026-02-28 and 2024-02-29, and one row has none: its
     // column is last, whichever end the engine sorts nothing to.
     expect(reference?.[0]?.columns).toEqual(["2024-01-01", "2026-01-01", null]);
-    expect(reference?.[0]?.rows.at(-1)).toBeNull();
+    expect(reference?.[0]?.rows).toEqual(["false", "true"]);
     expect(reference?.[3]?.rows).toEqual(["2024-02-01", "2026-02-01", null]);
     for (const table of reference ?? []) {
       expect(table.omitted).toEqual({ rows: 0, columns: 0, more: false });

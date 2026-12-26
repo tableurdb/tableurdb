@@ -1154,6 +1154,10 @@ function groupKeySql(
   // large values would round to one label (ADR 0023). A count or a
   // duration stays a JSON number.
   if (isExactNumber(ref)) return d.groupKey(d.numberText(x), "text");
+  // A box never checked is unchecked, as the filter finds it.
+  if (ref.kind === "boolean") {
+    return d.groupKey(`coalesce(${x}, ${d.boolLiteral(false)})`, "boolean");
+  }
   // What holds nothing has one key: an empty text and an empty list group
   // with the cell never filled, as the "is empty" filter finds them.
   // A choice among options is one of them or nothing.
