@@ -28,6 +28,13 @@ first.
   than the field takes, in a cell nobody could then change. The number is
   written out as it is checked (`1.50e3` is `1500`), and one too long, or that
   the database does not hold, is refused as any value that does not fit.
+- **An automation without a row no longer takes texts that read one.** On a
+  schedule, or when its address is called, `{{title}}`, `{{record_id}}` and
+  `{{record_url}}` were offered under the actions and left a hole in what was
+  sent. Saving one is now refused with the name nothing gives, and so is
+  `{{record_url}}` once the row is deleted. A loop lists the values of the rows
+  it goes through. Automations saved before run as they did.
+- An automation's time was cut on a phone set to a 12-hour clock: "09:00 A".
 - A required field with a default refused a new row that said nothing of it,
   and the grid asked for it. The row takes the default; one that says the
   field is empty is still refused.
@@ -89,13 +96,6 @@ first.
 - A copy refreshed by its change column tells the rows it adds as added:
   webhooks, automations and open grids were told each was changed.
 - Trying a source without TLS asks for the same right as saving it so.
-- **An automation without a row no longer takes texts that read one.** On a
-  schedule, or when its address is called, `{{title}}`, `{{record_id}}` and
-  `{{record_url}}` were offered under the actions and left a hole in what was
-  sent. Saving one is now refused with the name nothing gives, and so is
-  `{{record_url}}` once the row is deleted. A loop lists the values of the rows
-  it goes through. Automations saved before run as they did.
-- An automation's time was cut on a phone set to a 12-hour clock: "09:00 A".
 
 ## 0.36.0 - 2026-12-26
 
