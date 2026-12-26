@@ -41,6 +41,7 @@ import {
   AdminTableHead,
 } from "./admin-list";
 import { useAdminPage, useAdminPageSize } from "./admin-page-size";
+import { useEventLabel } from "../settings/webhook-event-label";
 
 type RecipientMode = "all_active" | "ids";
 
@@ -58,6 +59,7 @@ export function SupportTab() {
   const { t } = useLingui();
   const date = useWhen().instant;
   const errorText = useErrorText();
+  const eventLabel = useEventLabel();
   const jobError = useJobErrorText();
   const api = useTRPC();
   const queryClient = useQueryClient();
@@ -506,7 +508,13 @@ export function SupportTab() {
                           : null}
                       </span>
                     </td>
-                    <td className={adminCell("font-mono")}>{delivery.event}</td>
+                    <td className={adminCell()}>
+                      {delivery.origin === "webhook" ? (
+                        eventLabel(delivery.event)
+                      ) : (
+                        <span className="font-mono">{delivery.event}</span>
+                      )}
+                    </td>
                     <td className={adminCell("tabular-nums")}>
                       {delivery.attempts}
                     </td>

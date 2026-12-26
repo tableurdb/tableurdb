@@ -5,10 +5,10 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import { keyRing } from "../auth/key-ring.js";
-import { AppError, setLinksInputSchema } from "@tableurdb/core";
+import { AppError, buildOrderLock, setLinksInputSchema } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadBindings } from "../auth/access.js";
 import { runRows, withAudit } from "../data/audit-context.js";
 import { addRelation } from "../data/relations.js";
@@ -1214,5 +1214,52 @@ describe("a row's links through the trash", () => {
         setLinksInputSchema.safeParse({ ...base, add: [same, same] }).success,
       ).toBe(false);
     });
+  });
+
+  it("says which field keeps a row in the trash, or that it left it", async () => {
+    const made = await insertTable(db, owner, {
+      baseId,
+      name: "Badges",
+      columns: [
+        { name: "code", label: "Code", fieldType: "text", unique: true },
+      ],
+    });
+    const scope = await scopeOf(made.id);
+    const [first = "", second = ""] = await createRows(
+      deps(),
+      scope,
+      [{ values: { code: "A1" } }, { values: { code: "B2" } }],
+      meta,
+    );
+    await deleteRows(deps(), scope, [first, second], meta);
+    await createRows(deps(), scope, [{ values: { code: "A1" } }], meta);
+    const restore = (...ids: string[]) =>
+      restoreRows(deps(), scope, ids, meta).then(
+        () => "restored",
+        (error: unknown) =>
+          error instanceof AppError ? [error.code, error.detail] : error,
+      );
+    // Neither comes back, and the field is named as any other write names it.
+    expect(await restore(second, first)).toEqual(["value_duplicate", "Code"]);
+    // Two people at once: both have read it in the trash when they wait.
+    let both: Array<ReturnType<typeof restore>> = [];
+    await db.transaction().execute(async (tx) => {
+      await runRows(tx, buildOrderLock(scope.table.physicalName));
+      both = [restore(second), restore(second)];
+      await vi.waitFor(
+        async () => {
+          const { rows } = await sql<{ n: number }>`
+            select count(*)::int as n from pg_stat_activity
+             where datname = current_database() and wait_event_type = 'Lock'
+          `.execute(db);
+          expect(rows[0]?.n).toBe(2);
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+    });
+    expect((await Promise.all(both)).sort()).toEqual([
+      "restored",
+      ["unknown_row", undefined],
+    ]);
   });
 });

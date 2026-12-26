@@ -100,7 +100,7 @@ export function OpenStack({
         </span>
         <button
           type="button"
-          className="ml-auto rounded p-0.5 text-muted-foreground hover:bg-card hover:text-foreground"
+          className="ml-auto inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-card hover:text-foreground"
           aria-expanded
           aria-label={t`Collapse column ${{ name: name }}`}
           onClick={onToggle}

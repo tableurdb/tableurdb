@@ -17,12 +17,23 @@ first.
   (`value_out_of_range`, `value_too_long`, `value_mismatch`,
   `ambiguous_number`), as it does without: it was `invalid_cell` for all.
   A program that looks for `invalid_cell` there takes these in.
-- **A sorted or grouped view is written to a file, printed or read whole many
-  times faster**: its rows are put in order once, where they were for each
-  thousand of them.
+- **A write that changes nothing is told to nobody.** A row saved with the
+  values it already held called its table's webhooks (`changed` was empty) and
+  ran its automations on "A row is updated", on a client's table too: two
+  programs that write to each other never stopped answering. The trail still
+  keeps it.
 - **REST API:** a list's `sort` takes ten fields, as a view does, and more
   are refused (`invalid_query`). It took five and left the rest out without
   a word, a field that does not exist included.
+- **A sorted or grouped view is written to a file, printed or read whole many
+  times faster**: its rows are put in order once, where they were for each
+  thousand of them.
+- **On a phone, a view's own choices wait with its settings.** The field a
+  kanban stacks by, a calendar's dates, a timeline's scale, a map's latitude
+  took up to four lines above the rows. They unfold with the bar's settings
+  button, as the fields, the sort and the colours do.
+- **On a phone, the search of a view takes the whole line** while you type in
+  it: it showed three letters.
 
 ### Fixed
 
@@ -37,8 +48,29 @@ first.
 - A view grouped by a checkbox showed the boxes never checked and those
   unchecked as two groups, and so did a chart and a pivot table. They are
   one, as a filter finds them.
+- **A row's panel no longer draws its pencil over the end of a value**, on a
+  link in particular, and an editor hides the value it replaces: a web address
+  of two lines stood out under it.
+- **A calendar holds in the narrowest phone.** Its days are named by their
+  first letter there, where Portuguese ran each into the next and pushed the
+  page sideways, and a month's name keeps its small words small ("Dezembro de
+  2026").
+- **"In an emergency" is read on a phone**: each button covered the text that
+  says what it does.
 - A field of several people sorted a cell that was emptied first, and one
   never filled last. Both are last.
+- **A webhook that sends values leaves out the fields its maker may not see.**
+  They came as `null`, which a program that copies the row takes for a value
+  to empty. A field that is empty still comes as `null`.
+- A webhook turned off after ten failures says so once in the bell and by
+  mail, and no longer once more for each call that was still on its way.
+- An accented value in a webhook's or an automation's own header reaches the
+  other end as it was typed.
+- Administration's list of webhooks names one that was given no name by the
+  host it calls, there and in the question that switches it off; its list of
+  deliveries that failed calls their events as the base does.
+- On a phone, a webhook's name and address have a line of their own: two
+  letters of them were left beside its buttons.
 - **A field of a client's table could not be changed**: its label, its
   description, its options or "require a reason" ended in an error once the
   table took writes. They are TableurDB's own and change there; the client's
@@ -52,6 +84,12 @@ first.
   told as saved: it is refused (`source_write_ignored`), whatever options the
   account's sessions have. A write waits for a row another session holds for
   as long as on the other engines, then says so.
+- A row kept in the trash because another took its unique value is refused with
+  the field's name (`value_duplicate`), as any other write; it was told by an
+  index's. One brought back by two people at once is `unknown_row` for the
+  second.
+- Restoring a table, a field or a view asks who calls first: an account with no
+  role there is answered as for an id that names nothing.
 - On SQL Server, a formula that multiplies or adds two whole numbers past two
   thousand million failed the whole page: it is computed as a decimal. The
   figures "Empty", "Filled" and "Unique" of a link, or of the values a lookup

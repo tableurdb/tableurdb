@@ -14,6 +14,7 @@ import {
   findLiveTable,
   insertNativeBatch,
   loadRowScope,
+  updateRows,
 } from "../services/rows.js";
 import { loadBindings } from "../auth/access.js";
 import { TASKS } from "./jobs.js";
@@ -185,6 +186,41 @@ describe("row events in graphile-worker", () => {
         (job) => job.task_identifier !== TASKS.deliveryAttempt,
       ),
     ).toEqual([]);
+  });
+
+  it("tells of an update by the fields it changed, and nothing of one that changed none", async () => {
+    await pool.query("delete from graphile_worker._private_jobs");
+    await database.deleteFrom("deliveries").execute();
+    const table = await scope();
+    const deps = { db: database, bus, log: () => undefined };
+    const [id = ""] = await createRows(
+      deps,
+      table,
+      [{ values: { title: "Same" } }],
+      { source: "web" },
+    );
+    const write = (title: string) =>
+      updateRows(deps, table, [{ rowId: id, values: { title } }], {
+        source: "web",
+      });
+    await write("Same");
+    await write("Other");
+    await work();
+    const told = await database
+      .selectFrom("deliveries")
+      .select(["event", "payload"])
+      .where("rowId", "=", id)
+      .orderBy("createdAt", "asc")
+      .execute();
+    expect(
+      told.map((delivery) => [
+        delivery.event,
+        (delivery.payload as { changed: string[] | null }).changed,
+      ]),
+    ).toEqual([
+      ["insert", null],
+      ["update", ["title"]],
+    ]);
   });
 
   it("sends one import event with the count of what committed", async () => {

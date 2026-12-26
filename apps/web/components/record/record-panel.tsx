@@ -176,6 +176,9 @@ function FieldRow({
   const hiddenHere = rowHidden(row, column.name);
   // A checkbox is ticked by a click on it, and opens no editor.
   const ticks = editingOf(column.fieldType).by === "checkbox";
+  // An editor in the value's own place: the value shows no more under it, or
+  // its other lines stood out below.
+  const covered = editing && !opensPanel(column.fieldType);
   const toggle = () =>
     void table.updateCells([
       { rowId: row.id, values: { [column.name]: !value } },
@@ -214,8 +217,10 @@ function FieldRow({
             ? "text-title leading-tight font-semibold break-words"
             : "text-sm",
           editable && "cursor-text hover:border-border",
+          // The pencil stands beside the value, not over its end.
+          editable && !editing && !ticks && "pr-9",
           !editing && formatClass(table.formatOf?.(row, column.name)),
-          editing && !opensPanel(column.fieldType) && "h-9",
+          covered && "h-9",
           takesLines(column.fieldType) && editing && "h-40",
         )}
         onClick={() => {
@@ -258,7 +263,7 @@ function FieldRow({
             </Tooltip>
           )
         ) : null}
-        {hiddenHere ? (
+        {covered ? null : hiddenHere ? (
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
             <EyeOff className="h-3.5 w-3.5" aria-hidden />
             {t`Hidden on this row`}
@@ -303,12 +308,10 @@ function FieldRow({
             }}
           />
         ) : null}
-        {column.description ? (
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {column.description}
-          </p>
-        ) : null}
       </div>
+      {column.description ? (
+        <p className="text-xs text-muted-foreground">{column.description}</p>
+      ) : null}
     </div>
   );
 }
@@ -1216,7 +1219,7 @@ export function RecordPanel({
         <div className="mt-2 pb-6">
           <div
             ref={tabStrip}
-            className="mb-3 flex gap-4 border-b border-rule"
+            className="mb-3 flex gap-x-4 border-b border-rule max-md:gap-x-2.5"
             role="tablist"
             aria-label={t`Row side notes`}
           >

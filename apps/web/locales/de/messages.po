@@ -4815,7 +4815,7 @@ msgstr "Zertifikat geprüft gegen"
 msgid "Change"
 msgstr "Ändern"
 
-#: components/settings/webhooks-panel.tsx
+#: components/settings/webhook-event-label.ts
 msgctxt "webhook event"
 msgid "Change"
 msgstr "Änderung"
@@ -5934,7 +5934,7 @@ msgid "created time, modified time, or number carried over as values"
 msgstr "Erstellungszeit, Änderungszeit oder Nummer als Werte übernommen"
 
 #: components/admin/change-labels.ts
-#: components/settings/webhooks-panel.tsx
+#: components/settings/webhook-event-label.ts
 msgid "Creation"
 msgstr "Erstellung"
 
@@ -6417,7 +6417,7 @@ msgstr "Wird endgültig gelöscht…"
 msgid "Deleting rows is not allowed on this table: an administrator can enable it in its source"
 msgstr "Das Löschen von Zeilen ist in dieser Tabelle nicht erlaubt: Ein Administrator kann es in ihrer Quelle aktivieren"
 
-#: components/settings/webhooks-panel.tsx
+#: components/settings/webhook-event-label.ts
 msgctxt "webhook event"
 msgid "Deletion"
 msgstr "Löschung"
@@ -8816,7 +8816,7 @@ msgstr "Wenn… dann… sonst…"
 
 #: components/admin/permission-labels.ts
 #: components/admin/support-tab.tsx
-#: components/settings/webhooks-panel.tsx
+#: components/settings/webhook-event-label.ts
 #: components/shell/new-base-page.tsx
 msgid "Import"
 msgstr "Import"
@@ -16118,7 +16118,7 @@ msgstr "Status"
 msgid "Status"
 msgstr "Status"
 
-#: components/settings/webhooks-panel.tsx
+#: components/settings/webhook-event-label.ts
 msgid "Status change"
 msgstr "Statuswechsel"
 
@@ -16667,7 +16667,7 @@ msgid "Template saved"
 msgstr "Vorlage gespeichert"
 
 #: components/admin/notify-common.tsx
-#: components/settings/webhooks-panel.tsx
+#: components/settings/webhook-event-label.ts
 msgid "Test"
 msgstr "Test"
 

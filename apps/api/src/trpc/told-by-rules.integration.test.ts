@@ -90,7 +90,11 @@ describe("someone whose rule keeps rows and fields from them", () => {
     );
     return (await db.selectFrom("deliveries").select("payload").execute()).map(
       (delivery) =>
-        delivery.payload as { changed: string[] | null; rowId: string },
+        delivery.payload as {
+          changed: string[] | null;
+          rowId: string;
+          row: { fields: Record<string, unknown> } | null;
+        },
     );
   };
 
@@ -170,6 +174,7 @@ describe("someone whose rule keeps rows and fields from them", () => {
       kind: "smtp",
       target: "desk@example.org",
       events: ["insert", "update", "delete"],
+      includeValues: true,
     });
   }, 120_000);
 
@@ -192,6 +197,21 @@ describe("someone whose rule keeps rows and fields from them", () => {
     expect(shown?.changed).toEqual(["name", "note"]);
     const [other] = await sent({ rowId: south, columns: ["name", "note"] });
     expect(other?.changed).toEqual(["name"]);
+  });
+
+  it("is sent the values of the fields they see alone: one kept from them is not there, one that is empty is", async () => {
+    const fields = async (rowId: string) =>
+      (await sent({ rowId, columns: ["name"] }))[0]?.row?.fields;
+    await rule({ note: "hide", suspect: "hide" });
+    expect(await fields(north)).toEqual({
+      name: "Alba",
+      ward: "north",
+      care: null,
+    });
+    // Shown on some rows only: there on those, and not on the others.
+    await rule({ note: "north" });
+    expect(Object.keys((await fields(north)) ?? {})).toContain("note");
+    expect(Object.keys((await fields(south)) ?? {})).not.toContain("note");
   });
 
   it("is sent no row deleted while their rule keeps some from them", async () => {

@@ -38,6 +38,7 @@ import { useNeeds } from "../../lib/form-needs";
 import { useWhen } from "../../lib/i18n";
 import { WEBHOOKS_GUIDE_URL } from "../../lib/source-address";
 import { deliveryOutcome } from "./webhook-deliveries";
+import { useEventLabel } from "./webhook-event-label";
 import {
   draftHeaderRefusal,
   draftHeaders,
@@ -48,24 +49,6 @@ import {
   type WebhookDraft,
   webhookTyped,
 } from "./webhook-form-model";
-
-function useEventLabel() {
-  const { t } = useLingui();
-  return (event: string) =>
-    event === "insert"
-      ? t`Creation`
-      : event === "update"
-        ? t({ message: "Change", context: "webhook event" })
-        : event === "delete"
-          ? t({ message: "Deletion", context: "webhook event" })
-          : event === "status"
-            ? t`Status change`
-            : event === "import"
-              ? t`Import`
-              : event === "test"
-                ? t`Test`
-                : event;
-}
 
 function DeliveriesDialog(props: {
   webhookId: string;
@@ -600,15 +583,17 @@ export function WebhooksPanel(props: {
       <ul className="divide-y divide-border text-sm">
         {(hooks.data?.webhooks ?? []).map((hook) => (
           <li key={hook.id} className="flex flex-col gap-1 py-2">
-            <div className="flex items-center gap-2">
-              <span className="rounded bg-muted px-1.5 text-xs">
-                {hook.kind === "smtp" ? t`Email` : "HTTPS"}
-              </span>
-              <span className="min-w-0 flex-1 truncate">
-                {hook.name ? (
-                  <strong className="mr-1">{hook.name}</strong>
-                ) : null}
-                <span className="text-muted-foreground">{hook.target}</span>
+            <div className="flex items-center gap-2 max-md:flex-wrap">
+              <span className="flex min-w-0 flex-1 items-center gap-2 max-md:basis-full">
+                <span className="rounded bg-muted px-1.5 text-xs">
+                  {hook.kind === "smtp" ? t`Email` : "HTTPS"}
+                </span>
+                <span className="min-w-0 truncate">
+                  {hook.name ? (
+                    <strong className="mr-1">{hook.name}</strong>
+                  ) : null}
+                  <span className="text-muted-foreground">{hook.target}</span>
+                </span>
               </span>
               {hooks.data?.earlier ? (
                 <Button

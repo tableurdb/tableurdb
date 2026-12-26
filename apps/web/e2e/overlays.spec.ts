@@ -543,6 +543,47 @@ test.describe("a narrow screen", () => {
       ),
     ).toBeGreaterThan(1.5);
 
+    // Its panel: the pencil a finger has no hover for stands beside the
+    // name, not over its last letters, and the editor that takes the name's
+    // place leaves none of its lines out below.
+    await named.click();
+    const heading = row.getByRole("heading", { name: long });
+    const pencil = row.getByRole("button", { name: /^Edit name$/i });
+    const words = await heading.evaluate((title) => {
+      const range = document.createRange();
+      const text = document
+        .createTreeWalker(title, NodeFilter.SHOW_TEXT)
+        .nextNode();
+      if (text) range.selectNodeContents(text);
+      return Math.max(...[...range.getClientRects()].map((line) => line.right));
+    });
+    expect(words).toBeGreaterThan(200);
+    expect((await pencil.boundingBox())?.x).toBeGreaterThanOrEqual(words);
+    await pencil.click();
+    await expect(row.getByRole("textbox").first()).toHaveValue(long);
+    await expect(row.getByText(long, { exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(heading).toBeVisible();
+    await row.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(row).toHaveCount(0);
+
+    // The bar's search takes its whole line while someone types in it: it
+    // showed the first three letters.
+    const search = page.getByLabel("Search this view");
+    const widthOf = async () => (await search.boundingBox())?.width ?? 0;
+    expect(await widthOf()).toBeLessThan(120);
+    await search.click();
+    await expect.poll(widthOf).toBeGreaterThan(300);
+    // Three rows and the card that adds one, then the row found and it.
+    await expect(items).toHaveCount(4);
+    await search.fill("long enough to need");
+    await expect(items).toHaveCount(2);
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await search.fill("");
+    await expect(items).toHaveCount(4);
+    await search.blur();
+    await expect.poll(widthOf).toBeLessThan(120);
+
     // A new row asked for first, and a form's fields, cover the screen.
     const baseId = /\/b\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
     const made = await page.request.post("/trpc/catalog.createTable", {

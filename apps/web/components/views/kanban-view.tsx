@@ -25,6 +25,7 @@ import {
   useTitleFormat,
   cardColumns,
   ColumnPicker,
+  ViewChoices,
   useRowTitle,
   ViewSetupPrompt,
   VIEW_BODY,
@@ -435,39 +436,41 @@ export function KanbanView(props: ViewProps) {
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-4 border-b border-border px-4 py-1.5">
-        <ColumnPicker
-          label={t`Columns by`}
-          value={stack.name}
-          columns={stackable}
-          onChange={(value) => props.onPatch({ stackColumn: value })}
-        />
-        <ColumnPicker
-          label={t`Card title`}
-          value={titleName}
-          columns={titleChoices}
-          allowNone
-          // Unset, a card is named by the row's primary field.
-          noneLabel={t`Primary field`}
-          onChange={(value) => props.onPatch({ titleColumn: value })}
-        />
-        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Checkbox
-            checked={hideEmpty}
-            onChange={(event) =>
-              props.onPatch({
-                hideEmptyStacks: event.target.checked ? true : null,
-              })
-            }
+      <div className="flex flex-wrap items-center gap-4 border-b border-border px-4 py-1.5 empty:hidden">
+        <ViewChoices>
+          <ColumnPicker
+            label={t`Columns by`}
+            value={stack.name}
+            columns={stackable}
+            onChange={(value) => props.onPatch({ stackColumn: value })}
           />
-          {t`Hide empty columns`}
-        </label>
-        <CardFieldsPicker
-          columns={props.columns}
-          exclude={exclude}
-          value={cardFields}
-          onChange={(next) => props.onPatch({ cardFields: next })}
-        />
+          <ColumnPicker
+            label={t`Card title`}
+            value={titleName}
+            columns={titleChoices}
+            allowNone
+            // Unset, a card is named by the row's primary field.
+            noneLabel={t`Primary field`}
+            onChange={(value) => props.onPatch({ titleColumn: value })}
+          />
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Checkbox
+              checked={hideEmpty}
+              onChange={(event) =>
+                props.onPatch({
+                  hideEmptyStacks: event.target.checked ? true : null,
+                })
+              }
+            />
+            {t`Hide empty columns`}
+          </label>
+          <CardFieldsPicker
+            columns={props.columns}
+            exclude={exclude}
+            value={cardFields}
+            onChange={(next) => props.onPatch({ cardFields: next })}
+          />
+        </ViewChoices>
         {visible.length > 1 ? (
           // Every stack folded to its name and count, or opened again:
           // what a grid's groups offer, for a board of many stacks.

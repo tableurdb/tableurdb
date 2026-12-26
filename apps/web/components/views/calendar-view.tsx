@@ -15,6 +15,7 @@ import { cellLets } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import {
   ColumnPicker,
+  ViewChoices,
   useRowTitle,
   useTitleFormat,
   ViewSetupPrompt,
@@ -435,22 +436,24 @@ export function CalendarView(
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-1.5">
         <MonthSteps month={month} onMonth={setMonth} />
-        <ColumnPicker
-          label={t`Date`}
-          value={start.name}
-          columns={dated}
-          onChange={(value) => props.onPatch({ startColumn: value })}
-        />
-        {dated.length > 1 ? (
-          // With a date to end on, a row is on each of its days.
+        <ViewChoices>
           <ColumnPicker
-            label={t`End`}
-            value={end?.name}
-            columns={dated.filter((column) => column.name !== start.name)}
-            allowNone
-            onChange={(value) => props.onPatch({ endColumn: value })}
+            label={t`Date`}
+            value={start.name}
+            columns={dated}
+            onChange={(value) => props.onPatch({ startColumn: value })}
           />
-        ) : null}
+          {dated.length > 1 ? (
+            // With a date to end on, a row is on each of its days.
+            <ColumnPicker
+              label={t`End`}
+              value={end?.name}
+              columns={dated.filter((column) => column.name !== start.name)}
+              allowNone
+              onChange={(value) => props.onPatch({ endColumn: value })}
+            />
+          ) : null}
+        </ViewChoices>
         {props.total > props.rows.length ? (
           // The page read does not hold every row of these weeks: a day
           // says how many more it has, and opens them.

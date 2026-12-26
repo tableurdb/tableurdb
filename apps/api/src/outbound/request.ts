@@ -263,7 +263,9 @@ function requestOnce(
     outgoing.on("close", () => clearTimeout(timer));
     outgoing.on("timeout", () => outgoing.destroy(new Error("Timeout")));
     outgoing.on("error", reject);
-    outgoing.end(body === undefined ? undefined : body);
+    // As bytes: Node writes the headers of a call whose body is text in that
+    // text's UTF-8, and an accented value would reach the other end garbled.
+    outgoing.end(body === undefined ? undefined : Buffer.from(body));
   });
 }
 
