@@ -2,7 +2,11 @@ import { ceilingOf } from "./limits";
 import { z } from "zod";
 import { extensionIdSchema, extensionOptionsSchema } from "./extensions";
 import { columnNameSchema, labelSchema } from "./names";
-import { AGGREGATE_FNS, MAX_HISTOGRAM_BINS } from "./query/read";
+import {
+  aggregateAddsUp,
+  AGGREGATE_FNS,
+  MAX_HISTOGRAM_BINS,
+} from "./query/read";
 import {
   descriptionSchema,
   timeZoneInputSchema,
@@ -183,12 +187,16 @@ const chartConfigSchema = z
   .superRefine((config, context) => {
     const refuse = (path: string, message: string) =>
       context.addIssue({ code: "custom", message, path: [path] });
-    // Shares are drawn largest first, each of the whole: cutting some
-    // out would make the rest add up to a hundred. Bins are in their order.
+    // Shares are drawn largest first, each of the whole: those left out are
+    // one more share, which only a figure that adds up has. Bins are in
+    // their order.
     if (config.chartType === "pie" || config.chartType === "histogram") {
       if (config.order !== undefined)
         refuse("order", "This chart has its own order");
-      if (config.limit !== undefined)
+      if (
+        config.limit !== undefined &&
+        (config.chartType === "histogram" || !aggregateAddsUp(config.fn))
+      )
         refuse("limit", "This chart draws every category");
       if (config.sideBySide !== undefined)
         refuse("sideBySide", "This chart has no series to set apart");

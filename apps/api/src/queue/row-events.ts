@@ -90,9 +90,8 @@ export function eventOf(entry: AuditEntry, depth: number): RowEvent {
 }
 
 /**
- * Whether an entry is told outside. A write that left every field as it was
- * is kept in the trail, and moves no date: told, it would keep two programs
- * that write to each other answering without end.
+ * Whether an entry is told outside: a row moved among the others is in the
+ * trail, and none of its fields changed.
  */
 function changedSomething(event: RowEvent): boolean {
   return event.event !== "update" || event.columns?.length !== 0;

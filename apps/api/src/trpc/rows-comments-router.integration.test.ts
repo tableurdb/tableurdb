@@ -220,6 +220,35 @@ describe("comments counted and changed", () => {
     expect(await mentionsOf(made.id)).toBe(1);
   });
 
+  it("tells everyone who speaks in a thread of a reply, but who left it", async () => {
+    const say = async (who: typeof author, body: string, parentId?: string) =>
+      (
+        await who
+          .call()
+          .rows.addComment({ tableId, rowId: first, body, parentId })
+      ).id;
+    const told = async (who: typeof author, commentId: string) =>
+      (await who.call().notifications.list({ limit: 50 })).notifications
+        .filter((item) => item.commentId === commentId)
+        .map((item) => [item.kind, item.data?.thread]);
+    const began = await say(author, "Is the label right?");
+    const answer = await say(colleague, "It is not", began);
+    expect(await told(author, answer)).toEqual([["reply", undefined]]);
+    // Whoever began it answers: the colleague heard nothing of it.
+    const back = await say(author, "What should it say?", began);
+    expect(await told(colleague, back)).toEqual([["reply", "joined"]]);
+    expect(await told(author, back)).toEqual([]);
+    const third = await say(owner, "The lot's number", began);
+    expect(await told(author, third)).toEqual([["reply", undefined]]);
+    expect(await told(colleague, third)).toEqual([["reply", "joined"]]);
+    expect(await told(viewer, third)).toEqual([]);
+    // All they said there deleted, they are out of it.
+    await colleague.call().rows.deleteComment({ commentId: answer });
+    const last = await say(author, "Done", began);
+    expect(await told(colleague, last)).toEqual([]);
+    expect(await told(owner, last)).toEqual([["reply", "joined"]]);
+  });
+
   it("changes no one else's comment, the base's owner's included", async () => {
     const made = await author
       .call()

@@ -15,6 +15,7 @@ import {
   openBaseSettings,
   pickFieldType,
   readIn,
+  refuseUntilPressed,
   savedHere,
   signUpWithTable,
   watchPolicy,
@@ -1946,8 +1947,8 @@ test.describe("putting a value back", () => {
     await widget.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Orders 2" })).toBeVisible();
     await page.getByRole("button", { name: "Actions for Orders 2" }).click();
-    await page.getByRole("menuitem", { name: "Earlier", exact: true }).click();
-    const earlier = page.getByRole("dialog", { name: "Earlier" });
+    await page.getByRole("menuitem", { name: "Earlier versions" }).click();
+    const earlier = page.getByRole("dialog", { name: "Earlier versions" });
     // What was done and when are two words, to a screen reader too.
     await expect(
       earlier.getByText(/ edited \d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}/).first(),
@@ -2680,15 +2681,16 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     const later = (url: URL) =>
       url.pathname.includes("rows.read") &&
       /"offset":[1-9]/.test(url.searchParams.get("input") ?? "");
-    await page.route(later, (route) => route.abort());
+    const readLater = await refuseUntilPressed(page, later, (route) =>
+      route.abort(),
+    );
     await nameCell(page).click();
     await page.keyboard.press("ControlOrMeta+End");
     const notice = page
       .getByRole("alert")
       .filter({ hasText: "The rows could not be read" });
     await expect(notice).toBeVisible();
-    await page.unroute(later);
-    await notice.getByRole("button", { name: "Try again" }).click();
+    await readLater(notice.getByRole("button", { name: "Try again" }));
     // The place is kept: the last row shows where the grid was scrolled.
     await expect(page.getByText("Row 600", { exact: true })).toBeVisible();
     await expect(notice).toHaveCount(0);
@@ -2696,7 +2698,9 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     // The server goes away under someone who writes: the rows already read
     // stay, and so does what is being typed.
     const every = (url: URL) => url.pathname.includes("rows.read");
-    await page.route(every, (route) => route.abort());
+    const readAll = await refuseUntilPressed(page, every, (route) =>
+      route.abort(),
+    );
     await page.getByText("Row 600", { exact: true }).dblclick();
     await page.keyboard.press("End");
     await page.keyboard.type(" and more");
@@ -2708,8 +2712,7 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     await expect(page.getByRole("grid").getByRole("textbox")).toHaveValue(
       "Row 600 and more",
     );
-    await page.unroute(every);
-    await outdated.getByRole("button", { name: "Try again" }).click();
+    await readAll(outdated.getByRole("button", { name: "Try again" }));
     await expect(page.getByText("Row 601", { exact: true })).toBeVisible();
     await expect(page.getByText("Row 600 and more")).toBeVisible();
     await expect(outdated).toHaveCount(0);

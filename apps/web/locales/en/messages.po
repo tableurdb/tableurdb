@@ -841,6 +841,10 @@ msgid "{actor} proposed a change to a row in {table}"
 msgstr "{actor} proposed a change to a row in {table}"
 
 #: components/shell/notification-items.ts
+msgid "{actor} replied in a thread you take part in, in {table}"
+msgstr "{actor} replied in a thread you take part in, in {table}"
+
+#: components/shell/notification-items.ts
 msgid "{actor} replied to your comment in {table}"
 msgstr "{actor} replied to your comment in {table}"
 
@@ -1989,6 +1993,10 @@ msgstr "A CSV or text file imported"
 #: components/shell/new-base-page.tsx
 msgid "A CSV or text file makes a table, not a base: create an empty base, then import the file into it."
 msgstr "A CSV or text file makes a table, not a base: create an empty base, then import the file into it."
+
+#: lib/errors.ts
+msgid "A dashboard already has this name"
+msgstr "A dashboard already has this name"
 
 #: components/admin/notify-common.tsx
 msgid "A database migration failed"
@@ -6752,16 +6760,19 @@ msgstr "Each sign-in through your identity provider replaces the account's value
 msgid "Each total is computed over its rows, not added up from the cells."
 msgstr "Each total is computed over its rows, not added up from the cells."
 
-#: components/dashboards/dashboard-board.tsx
 #: components/history/earlier.tsx
 #: components/settings/webhooks-panel.tsx
-#: components/table/view-tabs.tsx
 msgid "Earlier"
 msgstr "Earlier"
 
 #: components/record/record-panel.tsx
 msgid "Earlier changes are kept, but not shown here."
 msgstr "Earlier changes are kept, but not shown here."
+
+#: components/dashboards/dashboard-board.tsx
+#: components/table/view-tabs.tsx
+msgid "Earlier versions"
+msgstr "Earlier versions"
 
 #: components/fields/field-settings.tsx
 #: lib/aggregate-labels.ts
@@ -12718,6 +12729,10 @@ msgstr "People to notify"
 msgid "People told of a proposed change"
 msgstr "People told of a proposed change"
 
+#: components/admin/limits-tab.tsx
+msgid "People told of a reply in a thread"
+msgstr "People told of a reply in a thread"
+
 #: components/admin/admin-shell.tsx
 msgid "People, security, connections, sources, trails, and the instance itself."
 msgstr "People, security, connections, sources, trails, and the instance itself."
@@ -13849,9 +13864,13 @@ msgstr "Replica port: a whole number from 1 to 65535"
 msgid "Reply"
 msgstr "Reply"
 
+#: components/record/record-panel.tsx
+msgid "Reply to {name}"
+msgstr "Reply to {name}"
+
 #: components/settings/person-event-labels.ts
-msgid "Reply to your comment"
-msgstr "Reply to your comment"
+msgid "Reply to your comment, or in a thread you take part in"
+msgstr "Reply to your comment, or in a thread you take part in"
 
 #: components/admin/backups-section.tsx
 msgid "reported"
@@ -17406,6 +17425,10 @@ msgstr "The largest value is below the smallest."
 #: components/fields/formula-docs.ts
 msgid "The largest value, number or date."
 msgstr "The largest value, number or date."
+
+#: components/dashboards/widget-form.tsx
+msgid "The largest, and the others as one share. Empty: up to {most}."
+msgstr "The largest, and the others as one share. Empty: up to {most}."
 
 #: components/admin/alerts-section.tsx
 msgid "The last backup failed, on {when}."

@@ -8,6 +8,11 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **How many shares a chart draws** is chosen, as for any other chart: the
+  largest, the rest being one more, "Others".
+
 ### Changed
 
 - **A job cut by a restart goes on by itself** (ADR 0242): an export, a copy,
@@ -25,17 +30,28 @@ first.
 - **A write that changes nothing is told to nobody.** A row saved with the
   values it already held called its table's webhooks (`changed` was empty) and
   ran its automations on "A row is updated", on a client's table too: two
-  programs that write to each other never stopped answering. The trail still
-  keeps it.
+  programs that write to each other never stopped answering. The trail takes no
+  line of it either: a program that sends the same rows every minute grew it by
+  a copy of each. One migration, quick.
 - **REST API:** a list's `sort` takes ten fields, as a view does, and more
   are refused (`invalid_query`). It took five and left the rest out without
   a word, a field that does not exist included.
+- **A sorted or grouped view is written to a file, printed or read whole many
+  times faster**: its rows are put in order once, where they were for each
+  thousand of them.
 - **On a phone, a view's own choices wait with its settings.** The field a
   kanban stacks by, a calendar's dates, a timeline's scale, a map's latitude
   took up to four lines above the rows. They unfold with the bar's settings
   button, as the fields, the sort and the colours do.
 - **On a phone, the search of a view takes the whole line** while you type in
   it: it showed three letters.
+- **REST API and MCP:** a list's `filter` with a condition that has no value
+  is refused (`invalid_filter`, naming the field). It was left out, and the
+  list answered every record. `{"op": "is_empty"}` asks for the empty ones.
+- **REST API and MCP:** a page's `next` is good for the table and the sort
+  that gave it. Sent back with another, it is refused (`invalid_query`): it
+  went on at a count, in an order where that count meant nothing. A program
+  in the middle of a list when the instance is updated starts it again.
 
 ### Fixed
 
@@ -51,6 +67,10 @@ first.
   `{{record_url}}` once the row is deleted. A loop lists the values of the rows
   it goes through. Automations saved before run as they did.
 - An automation's time was cut on a phone set to a 12-hour clock: "09:00 A".
+- **`tableurdb trail verify` fails on a file that holds no batch**: it answered
+  that nothing was rewritten, and `0`, having checked nothing. A job that
+  verifies the wrong file every night now says so. An event of a batch that is
+  missing is no longer said never to have been sent.
 - A required field with a default refused a new row that said nothing of it,
   and the grid asked for it. The row takes the default; one that says the
   field is empty is still refused.
@@ -100,10 +120,13 @@ first.
   oldest fifty: they keep the latest, in the order of time.
 - A chart by a number field put "1.5" before "1.25" and "-1.5" before
   "-20": numbers follow their value.
-- **`tableurdb trail verify` fails on a file that holds no batch**: it answered
-  that nothing was rewritten, and `0`, having checked nothing. A job that
-  verifies the wrong file every night now says so. An event of a batch that is
-  missing is no longer said never to have been sent.
+- A dashboard given a name another one of its base has was refused with
+  "Duplicate values prevent uniqueness": the refusal says a dashboard
+  already has this name (`dashboard_already_exists`, 409, where the API
+  answered `duplicate_values`, 400).
+- The value written at the end of a chart's line was cut by the edge.
+- "Earlier", beside "Move earlier" in a widget's menu and in a view's, is
+  now "Earlier versions", which is what it opens.
 - **A base's activity names a field deleted for good** only to those no rule
   kept a field from, and who are not limited to some shared views, as a row's
   history does.
@@ -141,6 +164,10 @@ first.
   could not be sorted by the values a lookup brings. Links and those values
   make no group and no distinct count there, and are no longer offered for
   one.
+- **Everyone who speaks in a thread of comments is told of a reply.** Only who
+  began it was: whoever had answered never heard what was said back to them.
+  Who deleted all they had said there is out of it. "Reply" leads to the box
+  under the comments, and says whom it answers.
 - **A linked row searched from the keyboard is linked, not created again.**
   While the search was under way the picker listed "Create" alone, and kept
   it under Enter once the rows arrived: typing "bo" then Enter made a row
@@ -179,6 +206,13 @@ first.
   database, and all of them read empty as soon as the table was synced. They
   show, and a view's filter finds them, as beside a live table. No value was
   lost. As there, a view neither sorts nor groups by one.
+- **REST API and MCP:** `expected` is compared for a link field too, and
+  takes what a read gave, a file and a link included. Links were written
+  whatever they had become, and a file as it was read was refused.
+- An update of values and links together wrote the values first: refused on a
+  link, it had changed the values. It writes all of a batch, or nothing.
+- A refusal about a person, a file, a link or a value changed since names its
+  record in a batch (`record`), as the others do.
 
 ## 0.36.0 - 2026-12-26
 

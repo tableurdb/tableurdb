@@ -57,6 +57,7 @@ import {
   deleteComment,
   listComments,
   resolveComment,
+  threadPeople,
   updateComment,
 } from "../data/comments.js";
 import { assertJobCapacity, enqueueJob } from "../jobs.js";
@@ -1006,13 +1007,6 @@ export const rowsRouter = t.router({
           parentId: input.parentId,
         });
         await announceComments(ctx, input.tableId);
-        const parent = input.parentId
-          ? await ctx.db
-              .selectFrom("comments")
-              .select("authorId")
-              .where("id", "=", input.parentId)
-              .executeTakeFirst()
-          : undefined;
         await notify(
           await notifyDeps(ctx),
           commentNotifications({
@@ -1021,7 +1015,9 @@ export const rowsRouter = t.router({
             commentId: created.id,
             authorId: access.user.id,
             mentioned: parseMentions(input.body),
-            parentAuthorId: parent?.authorId,
+            thread: input.parentId
+              ? await threadPeople(ctx.db, input.parentId)
+              : [],
           }),
         );
         return created;

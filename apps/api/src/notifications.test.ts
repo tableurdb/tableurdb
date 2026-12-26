@@ -9,6 +9,7 @@ import {
 const ADA = "11111111-1111-4111-8111-111111111111";
 const BOB = "22222222-2222-4222-8222-222222222222";
 const EVE = "33333333-3333-4333-8333-333333333333";
+const DAN = "77777777-7777-4777-8777-777777777777";
 const base = {
   tableId: "44444444-4444-4444-8444-444444444444",
   rowId: "55555555-5555-4555-8555-555555555555",
@@ -17,15 +18,20 @@ const base = {
 };
 
 describe("commentNotifications", () => {
-  it("notifies mentioned people and the author of the parent comment", () => {
+  it("notifies mentioned people, and everyone of the thread it answers", () => {
     const items = commentNotifications({
       ...base,
       mentioned: [BOB],
-      parentAuthorId: EVE,
+      thread: [
+        { userId: DAN, began: false },
+        { userId: BOB, began: false },
+        { userId: EVE, began: true },
+      ],
     });
-    expect(items.map((item) => [item.userId, item.kind])).toEqual([
-      [BOB, "mention"],
-      [EVE, "reply"],
+    expect(items.map((item) => [item.userId, item.kind, item.data])).toEqual([
+      [BOB, "mention", undefined],
+      [DAN, "reply", { thread: "joined" }],
+      [EVE, "reply", undefined],
     ]);
   });
 
@@ -41,7 +47,7 @@ describe("commentNotifications", () => {
       commentNotifications({
         ...base,
         mentioned: [EVE],
-        parentAuthorId: EVE,
+        thread: [{ userId: EVE, began: true }],
       }).map((item) => item.kind),
     ).toEqual(["mention"]);
   });

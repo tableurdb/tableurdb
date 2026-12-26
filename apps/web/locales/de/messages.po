@@ -841,6 +841,10 @@ msgid "{actor} proposed a change to a row in {table}"
 msgstr "{actor} hat eine Änderung an einer Zeile in {table} vorgeschlagen"
 
 #: components/shell/notification-items.ts
+msgid "{actor} replied in a thread you take part in, in {table}"
+msgstr "{actor} hat in einem Thread geantwortet, an dem Sie teilnehmen, in {table}"
+
+#: components/shell/notification-items.ts
 msgid "{actor} replied to your comment in {table}"
 msgstr "{actor} hat auf Ihren Kommentar in {table} geantwortet"
 
@@ -1989,6 +1993,10 @@ msgstr "Importierte CSV- oder Textdatei"
 #: components/shell/new-base-page.tsx
 msgid "A CSV or text file makes a table, not a base: create an empty base, then import the file into it."
 msgstr "Eine CSV- oder Textdatei ergibt eine Tabelle, keine Basis: Erstellen Sie eine leere Basis und importieren Sie die Datei dort."
+
+#: lib/errors.ts
+msgid "A dashboard already has this name"
+msgstr "Ein Dashboard hat bereits diesen Namen"
 
 #: components/admin/notify-common.tsx
 msgid "A database migration failed"
@@ -6752,16 +6760,19 @@ msgstr "Jede Anmeldung über Ihren Identitätsanbieter ersetzt den Wert des Kont
 msgid "Each total is computed over its rows, not added up from the cells."
 msgstr "Jeder Gesamtwert wird über seine Zeilen berechnet, nicht aus den Zellen summiert."
 
-#: components/dashboards/dashboard-board.tsx
 #: components/history/earlier.tsx
 #: components/settings/webhooks-panel.tsx
-#: components/table/view-tabs.tsx
 msgid "Earlier"
 msgstr "Frühere Versionen"
 
 #: components/record/record-panel.tsx
 msgid "Earlier changes are kept, but not shown here."
 msgstr "Frühere Änderungen werden aufbewahrt, aber hier nicht angezeigt."
+
+#: components/dashboards/dashboard-board.tsx
+#: components/table/view-tabs.tsx
+msgid "Earlier versions"
+msgstr "Frühere Versionen"
 
 #: components/fields/field-settings.tsx
 #: lib/aggregate-labels.ts
@@ -12718,6 +12729,10 @@ msgstr "Zu benachrichtigende Personen"
 msgid "People told of a proposed change"
 msgstr "Personen, die über eine vorgeschlagene Änderung benachrichtigt werden"
 
+#: components/admin/limits-tab.tsx
+msgid "People told of a reply in a thread"
+msgstr "Personen, die über eine Antwort in einem Thread benachrichtigt werden"
+
 #: components/admin/admin-shell.tsx
 msgid "People, security, connections, sources, trails, and the instance itself."
 msgstr "Personen, Sicherheit, Verbindungen, Quellen, Protokolle und die Instanz selbst."
@@ -13849,9 +13864,13 @@ msgstr "Port des Replikats: eine ganze Zahl von 1 bis 65535"
 msgid "Reply"
 msgstr "Antworten"
 
+#: components/record/record-panel.tsx
+msgid "Reply to {name}"
+msgstr "{name} antworten"
+
 #: components/settings/person-event-labels.ts
-msgid "Reply to your comment"
-msgstr "Antwort auf Ihren Kommentar"
+msgid "Reply to your comment, or in a thread you take part in"
+msgstr "Antwort auf Ihren Kommentar oder in einem Thread, an dem Sie teilnehmen"
 
 #: components/admin/backups-section.tsx
 msgid "reported"
@@ -17406,6 +17425,10 @@ msgstr "Der größte Wert liegt unter dem kleinsten."
 #: components/fields/formula-docs.ts
 msgid "The largest value, number or date."
 msgstr "Der größte Wert, Zahl oder Datum."
+
+#: components/dashboards/widget-form.tsx
+msgid "The largest, and the others as one share. Empty: up to {most}."
+msgstr "Die größten, und die übrigen als ein Anteil. Leer: bis zu {most}."
 
 #: components/admin/alerts-section.tsx
 msgid "The last backup failed, on {when}."

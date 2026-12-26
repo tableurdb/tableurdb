@@ -453,7 +453,9 @@ test("the grid, the record panel, and a form pass axe and work by keyboard", asy
   await expect(panel.getByText("resolved by Panel User")).toBeHidden();
   await panel.getByRole("button", { name: "Resolve" }).click();
   await panel.getByRole("button", { name: "Reply" }).click();
-  await panel.getByLabel("Comment", { exact: true }).fill("One more thing");
+  await expect(panel.getByText("Reply to Panel User")).toBeVisible();
+  await expect(panel.getByLabel("Comment", { exact: true })).toBeFocused();
+  await page.keyboard.type("One more thing");
   const answering = page.waitForRequest(/rows\.addComment/);
   await panel.getByRole("button", { name: "Comment", exact: true }).click();
   const answer = (await answering).postDataJSON() as object;

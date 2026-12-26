@@ -9,6 +9,8 @@ import {
   buildGroupCounts,
   buildHistogram,
   buildReadRows,
+  buildRowOrder,
+  rowCursor,
   describeColumns,
   fieldsHolding,
   firstOrderTerm,
@@ -2428,6 +2430,34 @@ describe("what an engine cannot compare", () => {
       limit: 5,
     });
     expect(page.text).not.toContain('cast(r."TITLE" as nvarchar(max))');
+  });
+});
+
+describe("buildRowOrder", () => {
+  it("names every row a read keeps by its id, in the page's own order, with no limit", () => {
+    const spec = {
+      search: "ann",
+      sort: [{ column: "total", direction: "desc" as const }],
+    };
+    const { text, values } = buildRowOrder(catalogFor(), spec);
+    expect(text).toMatch(/^select q\."id" from /);
+    expect(text).not.toMatch(/limit|offset/);
+    const page = buildReadRows(catalogFor(), { ...spec, limit: 5 });
+    const order = / order by (q\."total".+?) limit /.exec(page.text)?.[1];
+    expect(order).toBeTruthy();
+    expect(text.endsWith(` order by ${String(order)}`)).toBe(true);
+    expect(values).toContain("%ann%");
+  });
+
+  it("is read from a cursor a page at a time, whose name is an identifier", () => {
+    const cursor = rowCursor("whole_read");
+    expect(cursor.open({ text: "select $1", values: [1] })).toEqual({
+      text: 'declare "whole_read" no scroll cursor for select $1',
+      values: [1],
+    });
+    expect(cursor.next.text).toBe('fetch forward 1000 from "whole_read"');
+    expect(cursor.close.text).toBe('close "whole_read"');
+    expect(() => rowCursor('a"; drop')).toThrow();
   });
 });
 
