@@ -72,6 +72,10 @@ first.
 - `SUM`, `AVERAGE`, `COUNT`, `MIN` and `MAX` of a list of texts read each one
   as the number it is on MySQL, MariaDB, SQL Server and Oracle, as on
   PostgreSQL: they gave 0 or nothing.
+- **In Firefox and Safari, the keyboard was lost with the button it was on:**
+  the last level of a sort or of the groups taken off from the keyboard left
+  the tool open, and Escape did nothing. In every dialog and popover, the
+  keyboard now goes to what stands where the button was.
 - A copy refreshed by its change column tells the rows it adds as added:
   webhooks, automations and open grids were told each was changed.
 - Trying a source without TLS asks for the same right as saving it so.
