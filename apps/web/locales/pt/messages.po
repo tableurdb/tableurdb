@@ -13354,6 +13354,10 @@ msgstr "Endereço push"
 msgid "put back"
 msgstr "reposto"
 
+#: components/table/circuit-editor.tsx
+msgid "Put it back"
+msgstr "Repor"
+
 #: components/record/record-panel.tsx
 msgid "Put the row back"
 msgstr "Repor a linha"
@@ -14703,6 +14707,10 @@ msgstr "Linhas elimináveis"
 #: lib/errors.ts
 msgid "Rows are matched on a field of unique values only"
 msgstr "As linhas só são encontradas por um campo de valores únicos"
+
+#: components/table/circuit-editor.tsx
+msgid "Rows are sealed in “{state}” ({count}): the circuit keeps this state."
+msgstr "Há linhas seladas em «{state}» ({count}): o circuito mantém este estado."
 
 #: components/table/circuit-editor.tsx
 msgid "Rows change"

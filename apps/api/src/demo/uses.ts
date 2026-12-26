@@ -95,7 +95,7 @@ export interface BaseUses {
   circuits?: ReadonlyArray<{
     table: string;
     shipped: "compliance" | "simple_review" | "dual_approval";
-    /** Steps a validator may take: a shipped circuit names none. */
+    /** Steps a validator may take besides those the shipped circuit names. */
     validates?: readonly string[];
     steps: (row: string, index: number) => readonly CircuitStep[];
   }>;

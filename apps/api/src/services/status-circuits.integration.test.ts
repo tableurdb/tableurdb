@@ -221,6 +221,60 @@ describe("a table's status circuit", () => {
     expect(await statusOf(tableId, rowId)).toBe("approved");
   });
 
+  it("names contributors and validators on the shipped circuits' steps", async () => {
+    const people = await Promise.all(
+      (["contributor", "validator"] as const).map(async (role) => {
+        const person = browser();
+        const userId = await signUpProved(person, db, {
+          email: `${role}-${suffix}@example.org`,
+          displayName: role,
+          password: PASSWORD,
+        });
+        await enrollTotp(person);
+        await joinBase(db, { baseId, userId, role });
+        return person;
+      }),
+    );
+    const [contributor, validator] = people as [TestBrowser, TestBrowser];
+    const take = (
+      who: TestBrowser,
+      tableId: string,
+      rowId: string,
+      transitionKey: string,
+    ) =>
+      errorCode(who.call().rows.transition({ tableId, rowId, transitionKey }));
+
+    // The circuit every new table starts with: submitted by who writes,
+    // locked by its owners alone.
+    const plain = await newTable("Plain");
+    const first = await addRow(plain, "P-1");
+    expect(await take(validator, plain, first, "submit")).toBe(
+      "invalid_status",
+    );
+    expect(await take(contributor, plain, first, "submit")).toBe("ok");
+    for (const who of people) {
+      expect(await take(who, plain, first, "lock")).toBe("invalid_status");
+    }
+
+    const reviewed = await newTable("Twice approved");
+    await applyTemplate(owner, {
+      tableId: reviewed,
+      templateKey: "dual_approval",
+    });
+    const second = await addRow(reviewed, "V-1");
+    expect(await take(contributor, reviewed, second, "submit")).toBe("ok");
+    expect(await take(contributor, reviewed, second, "approve_first")).toBe(
+      "invalid_status",
+    );
+    expect(await take(validator, reviewed, second, "approve_first")).toBe("ok");
+    // Two approvals take two people, a validator included.
+    expect(await take(validator, reviewed, second, "approve_second")).toBe(
+      "four_eyes",
+    );
+    expect(await take(validator, reviewed, second, "reject")).toBe("ok");
+    expect(await statusOf(reviewed, second)).toBe("draft");
+  });
+
   it("moves the rows of a state it drops, each on the trail", async () => {
     const tableId = await newTable("Claims");
     const rowId = await addRow(tableId, "C-1");

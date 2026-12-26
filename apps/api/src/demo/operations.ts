@@ -36,11 +36,8 @@ const REVIEWED: readonly CircuitStep[] = [
   ...SENT,
   { key: "approve", by: "validator" },
 ];
-/** A simple review whose approval a validator may give too. */
-const REVIEW = {
-  shipped: "simple_review",
-  validates: ["approve", "reject"],
-} as const;
+/** A simple review: an owner or a validator approves. */
+const REVIEW = { shipped: "simple_review" } as const;
 
 const ONCE: readonly CircuitStep[] = [...SENT, { key: "approve_first" }];
 const TWICE: readonly CircuitStep[] = [

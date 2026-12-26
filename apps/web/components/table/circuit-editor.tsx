@@ -29,6 +29,7 @@ import { SaveState } from "../shell/save-state";
 import {
   addState,
   addStep,
+  keepState,
   type DraftStep,
   makeInitial,
   removeState,
@@ -131,7 +132,16 @@ function CircuitForm(props: {
     roleGrants(role, "rows.transition"),
   );
   const stateName = (key: string) =>
-    draft.states.find((state) => state.key === key)?.label ?? key;
+    circuitWord(
+      i18n,
+      "state",
+      draft.states.find((state) => state.key === key) ?? { key },
+    );
+  // Rows sealed in a state are let out by a step alone: it stays, sealed.
+  const sealedRows = (key: string) =>
+    props.saved.states.some((state) => state.key === key && state.seal)
+      ? (ownValue(props.counts, key) ?? 0)
+      : 0;
   const setStep = (index: number, change: Partial<DraftStep>) =>
     setDraft({
       ...draft,
@@ -239,7 +249,7 @@ function CircuitForm(props: {
             <Input
               aria-label={t`Name of state ${{ n: index + 1 }}`}
               className="h-8 w-44"
-              value={state.label}
+              value={circuitWord(i18n, "state", state)}
               maxLength={100}
               onChange={(event) =>
                 setDraft(
@@ -290,6 +300,7 @@ function CircuitForm(props: {
             <label className="flex items-center gap-1.5">
               <Checkbox
                 checked={state.seal}
+                disabled={state.seal && sealedRows(state.key) > 0}
                 onChange={(event) =>
                   setDraft(
                     setStateRules(draft, state.key, {
@@ -305,7 +316,7 @@ function CircuitForm(props: {
               size="icon"
               variant="ghost"
               className="ml-auto"
-              aria-label={t`Remove the state ${{ state: state.label }}`}
+              aria-label={t`Remove the state ${{ state: stateName(state.key) }}`}
               disabled={draft.states.length === 1}
               onClick={() => setDraft(removeState(draft, state.key))}
             >
@@ -337,7 +348,7 @@ function CircuitForm(props: {
               <Input
                 aria-label={t`Name of step ${{ n: index + 1 }}`}
                 className="h-8 w-44"
-                value={step.label}
+                value={circuitWord(i18n, "transition", step)}
                 maxLength={100}
                 onChange={(event) =>
                   setStep(index, { label: event.target.value })
@@ -356,7 +367,7 @@ function CircuitForm(props: {
               >
                 {draft.states.map((state) => (
                   <option key={state.key} value={state.key}>
-                    {state.label}
+                    {circuitWord(i18n, "state", state)}
                   </option>
                 ))}
               </Select>
@@ -375,7 +386,7 @@ function CircuitForm(props: {
               >
                 {draft.states.map((state) => (
                   <option key={state.key} value={state.key}>
-                    {state.label}
+                    {circuitWord(i18n, "state", state)}
                   </option>
                 ))}
               </Select>
@@ -384,7 +395,7 @@ function CircuitForm(props: {
                 size="icon"
                 variant="ghost"
                 className="ml-auto"
-                aria-label={t`Remove the step ${{ step: step.label }}`}
+                aria-label={t`Remove the step ${{ step: circuitWord(i18n, "transition", step) }}`}
                 onClick={() =>
                   setDraft({
                     ...draft,
@@ -522,28 +533,49 @@ function CircuitForm(props: {
           <legend className="mb-1 text-sm font-medium">
             {t`Rows of the states that go`}
           </legend>
-          {toMove.map((state) => (
-            <label
-              key={state.key}
-              className="flex flex-wrap items-center gap-2 text-sm"
-            >
-              {t`Rows in “${{ state: state.label }}” (${{ count: state.rows }}) move to`}
-              <Select
-                className="h-8 w-48"
-                value={ownValue(moves, state.key) ?? ""}
-                onChange={(event) =>
-                  setMoves({ ...moves, [state.key]: event.target.value })
-                }
+          {toMove.map((state) =>
+            state.seal ? (
+              <div
+                key={state.key}
+                className="flex flex-wrap items-center gap-2 text-sm"
               >
-                <option value="">—</option>
-                {draft.states.map((kept) => (
-                  <option key={kept.key} value={kept.key}>
-                    {stateName(kept.key)}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          ))}
+                {t`Rows are sealed in “${{ state: circuitWord(i18n, "state", state) }}” (${{ count: state.rows }}): the circuit keeps this state.`}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setDraft(
+                      keepState(draft, definitionOf(props.saved), state.key),
+                    )
+                  }
+                >
+                  {t`Put it back`}
+                </Button>
+              </div>
+            ) : (
+              <label
+                key={state.key}
+                className="flex flex-wrap items-center gap-2 text-sm"
+              >
+                {t`Rows in “${{ state: circuitWord(i18n, "state", state) }}” (${{ count: state.rows }}) move to`}
+                <Select
+                  className="h-8 w-48"
+                  value={ownValue(moves, state.key) ?? ""}
+                  onChange={(event) =>
+                    setMoves({ ...moves, [state.key]: event.target.value })
+                  }
+                >
+                  <option value="">—</option>
+                  {draft.states.map((kept) => (
+                    <option key={kept.key} value={kept.key}>
+                      {stateName(kept.key)}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            ),
+          )}
         </fieldset>
       ) : null}
 
