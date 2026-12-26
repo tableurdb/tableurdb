@@ -1,4 +1,3 @@
-import { ownValue } from "./own-value";
 import { ceilingOf, MAX_TABLE_FIELDS } from "./limits";
 import { z } from "zod";
 import { cellValueSchema } from "./cell-values";
@@ -835,13 +834,33 @@ export function isBlankCell(value: unknown): boolean {
   );
 }
 
+/** A field, by what a new row is asked of it. */
+type AskedField = { name: string; required: boolean; config?: unknown };
+
+/**
+ * Whether a new row leaves a required field empty: one that says nothing of
+ * the field takes its default, where it has one.
+ */
+export function leavesEmpty(
+  column: AskedField,
+  values: Readonly<Record<string, unknown>>,
+): boolean {
+  if (!column.required) return false;
+  if (Object.hasOwn(values, column.name)) {
+    return isBlankCell(values[column.name]);
+  }
+  const { defaultValue } = (column.config ?? {}) as { defaultValue?: unknown };
+  return isBlankCell(defaultValue);
+}
+
 /**
  * Refuses a write that leaves a required field empty, naming the field: a
- * new row fills each one, a change never empties one. A row written before
- * its field was required keeps what it holds until that field is changed.
+ * new row fills each one, by itself or by the field's default, a change
+ * never empties one. A row written before its field was required keeps what
+ * it holds until that field is changed.
  */
 export function assertRequiredValues(
-  columns: readonly { name: string; label: string; required: boolean }[],
+  columns: readonly (AskedField & { label: string })[],
   rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
   mode: "insert" | "update",
 ): void {
@@ -850,7 +869,7 @@ export function assertRequiredValues(
   eachRecord(rows, (values) => {
     for (const column of required) {
       if (mode === "update" && !Object.hasOwn(values, column.name)) continue;
-      if (isBlankCell(ownValue(values, column.name))) {
+      if (leavesEmpty(column, values)) {
         throw new AppError("value_required", column.label);
       }
     }

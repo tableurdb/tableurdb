@@ -8,7 +8,7 @@ import {
   type CellColumn,
   type CellValue,
 } from "./cell-values";
-import { AppError } from "./errors";
+import { aboutField, AppError } from "./errors";
 import { canKeepValue, type KeptValues, keptValuesSchema } from "./kept-values";
 import { ceilingOf } from "./limits";
 import { ownValue } from "./own-value";
@@ -77,7 +77,9 @@ export function assertProposalValues(
     const column = byName.get(name);
     if (!column) throw new AppError("unknown_column", name);
     if (!canKeepValue(column)) throw new AppError("proposal_field", name);
-    assertCellValue(column, value);
+    aboutField(name, () => {
+      assertCellValue(column, value);
+    });
     return !sameAsSeen(
       column.fieldType,
       ownValue(current, name) ?? null,

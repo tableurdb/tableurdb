@@ -508,6 +508,7 @@ export const LIMITS = {
   "timeout.download_ms": fixed("milliseconds", 120_000, "request"),
   "timeout.client_status_fence_ms": fixed("milliseconds", 300_000, "request"),
   "timeout.first_bytes_ms": fixed("milliseconds", 10_000, "request"),
+  "timeout.refused_request_ms": fixed("milliseconds", 2000, "request"),
   "timeout.idle_connection_ms": fixed("milliseconds", 120_000, "socket"),
   "timeout.request_received_ms": fixed("milliseconds", 300_000, "request"),
   // More of what is kept, and for how long.

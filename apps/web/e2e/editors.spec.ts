@@ -916,6 +916,76 @@ test.describe("undo with the panel open", () => {
   });
 });
 
+// The row looked for is under Enter as soon as it is listed, and none is
+// offered as new until the search has answered: it was made a second time.
+test.describe("a linked row searched from the keyboard", () => {
+  test("is linked, not created again, however slow the search", async ({
+    page,
+  }) => {
+    const blocked = watchPolicy(page);
+    await signUpWithTable(page, "Link User");
+    const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+    await send(page, "catalog.addRelation", {
+      tableId,
+      name: "related",
+      label: "Related",
+      kind: "many_to_many",
+      targetTableId: tableId,
+    });
+    for (const name of ["Ada", "Bob"]) {
+      await send(page, "rows.insert", { tableId, values: { name } });
+    }
+    await page.reload();
+    // Every search by a word waits until it is let go.
+    let release: () => void = () => undefined;
+    let held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/rows\.linkCandidates/, async (route) => {
+      const asked = decodeURIComponent(route.request().url());
+      if (asked.includes('"search"')) await held;
+      await route.continue();
+    });
+    const option = (name: string) => page.getByRole("option", { name });
+    const related = page
+      .locator('[role="gridcell"][data-column="related"]')
+      .first();
+
+    await related.click();
+    await page.keyboard.press("Enter");
+    await expect(option("Ada")).toBeVisible();
+    await page.keyboard.type("bo");
+    await expect(option("Ada")).toHaveCount(0);
+    await expect(option("Bob")).toBeVisible();
+    await expect(option("Create")).toHaveCount(0);
+    release();
+    await expect(option("Create “bo”")).toBeVisible();
+    const linked = page.waitForRequest((request) =>
+      request.url().includes("rows.setLinks"),
+    );
+    await page.keyboard.press("Enter");
+    await linked;
+    await expect(option("Bob")).toHaveAttribute("aria-selected", "true");
+
+    // A name no row has: waited for, then offered, and under Enter.
+    held = new Promise<void>((resolve) => (release = resolve));
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("Zoe");
+    await expect(option("Bob")).toHaveCount(0);
+    await expect(option("Create")).toHaveCount(0);
+    release();
+    await expect(option("Create “Zoe”")).toBeVisible();
+    const created = page.waitForResponse((response) =>
+      response.url().includes("rows.insert"),
+    );
+    await page.keyboard.press("Enter");
+    expect((await created).ok()).toBe(true);
+    await expect(option("Zoe")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Escape");
+    await expect(related).toHaveText("Bob Zoe");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    expect(blocked).toEqual([]);
+  });
+});
+
 // A list (ROADMAP #96): each row under the row its link to the same table
 // names, with nothing to choose, folded and walked from the keyboard as a
 // tree is. It makes an account, so it takes a client address of its own.

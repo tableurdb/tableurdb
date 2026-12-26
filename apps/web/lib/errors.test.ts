@@ -2,7 +2,14 @@ import { labelSchema, sourceInputSchema } from "@tableurdb/core";
 import { msg } from "@lingui/core/macro";
 import { TRPCClientError } from "@trpc/client";
 import { describe, expect, it } from "vitest";
-import { errorSaid, hasReason, passes, refusedAs, unreached } from "./errors";
+import {
+  errorSaid,
+  hasReason,
+  passes,
+  refusedAs,
+  unreached,
+  worthAsking,
+} from "./errors";
 import { SaidNoFault } from "./no-fault";
 import { RefusedBeforeCall, Unreached } from "./reach";
 
@@ -119,6 +126,35 @@ describe("passes", () => {
     for (const code of ["access_denied", "source_schema_changed", "not_found"])
       expect(passes(refused(code))).toBe(false);
     expect(passes(new Error("x"))).toBe(false);
+  });
+});
+
+describe("worthAsking", () => {
+  const refused = (code: string) =>
+    TRPCClientError.from({
+      error: { message: "x", code: -32603, data: { reason: { code } } },
+    });
+
+  it("asks again what got no answer, or one of the moment", () => {
+    expect(worthAsking(new Unreached())).toBe(true);
+    expect(worthAsking(new Error("x"))).toBe(true);
+    for (const code of [
+      "source_unreachable",
+      "reads_busy",
+      "database_unreachable",
+      "storage_unavailable",
+    ])
+      expect(worthAsking(refused(code))).toBe(true);
+  });
+
+  it("leaves what the server refuses, and would refuse again", () => {
+    for (const code of [
+      "unknown_workspace",
+      "access_denied",
+      "mfa_enrollment_required",
+      "rate_limited",
+    ])
+      expect(worthAsking(refused(code))).toBe(false);
   });
 });
 

@@ -243,6 +243,7 @@ export const FAMILY_OF = {
   "timeout.download_ms": "outside",
   "timeout.client_status_fence_ms": "outside",
   "timeout.first_bytes_ms": "outside",
+  "timeout.refused_request_ms": "outside",
   "timeout.idle_connection_ms": "outside",
   "timeout.request_received_ms": "outside",
   "retention.staged_import_seconds": "kept",

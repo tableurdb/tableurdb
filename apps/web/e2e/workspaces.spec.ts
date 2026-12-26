@@ -2,7 +2,9 @@ import { expect, test } from "./journey";
 import {
   accessibilityViolations,
   openBaseSettings,
+  signUp,
   signUpWithTable,
+  uniqueStamp,
 } from "./setup.ts";
 
 // A workspace made for a first base has no name (ADR 0209): the
@@ -115,4 +117,48 @@ test("a workspace is kept from its own page", async ({ page }) => {
   await expect(page).toHaveURL(/\/$/);
   await expect(inNav).toHaveCount(0);
   expect(await accessibilityViolations(page)).toEqual([]);
+});
+
+// The policy asks whoever makes a base for a second factor: said as the page
+// opens, with the way to it, not once a base has been described. And a
+// workspace that is not theirs is said so at once, with a way out.
+test("what an account may not do yet is said before it is filled in", async ({
+  page,
+}) => {
+  await signUp(page, {
+    email: `e2e-${uniqueStamp()}@example.com`,
+    name: "Not Yet",
+    password: "correct-horse-battery", // NOSONAR: a made-up account of a throwaway test database
+  });
+  const main = page.getByRole("main");
+  // A batch that holds a refusal beside answers is a 207.
+  const refused: string[] = [];
+  page.on("response", (response) => {
+    if (response.status() === 207 || response.status() >= 400)
+      refused.push(new URL(response.url()).pathname);
+  });
+
+  for (const address of ["/bases/new", "/workspaces/new"]) {
+    await page.goto(address);
+    await expect(
+      main.getByText("Enable a second factor to create and manage bases."),
+    ).toBeVisible();
+    await expect(main.getByRole("textbox")).toHaveCount(0);
+    await expect(main.getByRole("alert")).toHaveCount(0);
+    expect(await accessibilityViolations(page)).toEqual([]);
+  }
+  // Nothing was asked that the server would refuse.
+  expect(refused).toEqual([]);
+  await main.getByRole("link", { name: "Enable a second factor" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+
+  await page.goto("/w/00000000-0000-4000-8000-000000000000");
+  await expect(
+    main.getByText("This workspace is not available."),
+  ).toBeVisible();
+  // Asked once: the server would refuse it again.
+  expect(refused).toHaveLength(1);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await main.getByRole("link", { name: "Back to home" }).click();
+  await expect(page).toHaveURL(/\/$/);
 });

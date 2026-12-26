@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkedRowDraft, linkTarget } from "./link-actions";
+import { linkChoices, linkedRowDraft, linkTarget } from "./link-actions";
 
 const link = {
   name: "company",
@@ -66,5 +66,39 @@ describe("link actions", () => {
       ],
     });
     expect(linkedRowDraft(link, [computed], "Acme")).toBeUndefined();
+  });
+});
+
+describe("what a link picker lists", () => {
+  const ada = { id: "1", label: "Ada" };
+  const bob = { id: "2", label: "Bob" };
+  const list = (
+    typed: string,
+    answered: boolean,
+    found = [ada, bob],
+    picked: (typeof ada)[] = [],
+  ) => {
+    const { rows, isNew } = linkChoices({ picked, found, typed, answered });
+    return [rows.map(({ label }) => label).join(), isNew];
+  };
+
+  it("keeps the rows that match while the search is under way, and calls none new", () => {
+    // What the search gave for the words before is still there.
+    expect(list("bo", false)).toEqual(["Bob", false]);
+    expect(list(" Zoe ", false)).toEqual(["", false]);
+    expect(list("", false, [])).toEqual(["", false]);
+  });
+
+  it("lists what the search answered, and a new row only when none has its name", () => {
+    // Another field of the row may be what matched.
+    expect(list("bo", true, [bob, ada])).toEqual(["Bob,Ada", true]);
+    expect(list(" BOB ", true, [bob])).toEqual(["Bob", false]);
+    expect(list("Zoe", true, [])).toEqual(["", true]);
+    expect(list("", true)).toEqual(["Ada,Bob", false]);
+  });
+
+  it("puts the linked rows that match first, once each", () => {
+    expect(list("", true, [ada, bob], [bob])).toEqual(["Bob,Ada", false]);
+    expect(list("ad", true, [ada], [bob])).toEqual(["Ada", true]);
   });
 });

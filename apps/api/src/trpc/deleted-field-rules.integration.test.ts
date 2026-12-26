@@ -191,6 +191,68 @@ describe("a deleted field under a rule", () => {
     expect(await past("Alba")).not.toContain("flu");
   });
 
+  it("names it in the base's activity to no one it was hidden from", async () => {
+    const { tableId } = await patients("In the activity", { access: "write" });
+    const session = await owner();
+    const view = await session.catalog.createView({
+      tableId,
+      name: "Beds",
+      viewType: "grid",
+      config: { hiddenFields: ["diagnosis"] },
+    });
+    await session.catalog.setTableAcl({
+      tableId,
+      userId: ids.nina,
+      rowFilter: null,
+      columns: [],
+      viewIds: [view.id],
+    });
+    const fieldsTold = async (who: keyof typeof tokens) =>
+      (await as(who).catalog.baseActivity({ baseId, limit: 50 })).events
+        .filter((event) => event.tableId === tableId && event.field !== null)
+        .map((event) => [event.kind, event.field]);
+    await session.catalog.deleteColumn({ tableId, name: "ward" });
+    await session.catalog.deleteColumn({ tableId, name: "diagnosis" });
+    expect(await fieldsTold("nina")).toEqual([["field_deleted", "Ward"]]);
+    await purge(tableId, "diagnosis");
+    expect(JSON.stringify(await fieldsTold("nina"))).not.toContain("Diagnosis");
+    expect(await fieldsTold("owner")).toContainEqual([
+      "field_deleted",
+      "Diagnosis",
+    ]);
+
+    // Through a group too, whose rule names the fields it shows: no view
+    // limits Nina then, and what hid the field said nothing else of it.
+    await session.catalog.updateView({
+      viewId: view.id,
+      config: { hiddenFields: ["ward", "name"] },
+    });
+    await withAudit(db, { userId: ids.owner, source: "web" }, async (tx) => {
+      const { id: groupId } = await tx
+        .insertInto("groups")
+        .values({ displayName: "Night shift" })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      await tx
+        .insertInto("groupMembers")
+        .values({ groupId, userId: ids.nina })
+        .execute();
+      await tx
+        .insertInto("attributions")
+        .values({
+          groupId,
+          role: "viewer",
+          scope: "table",
+          scopeId: tableId,
+          fieldAccess: { ward: "read" },
+        })
+        .execute();
+    });
+    const told = JSON.stringify(await fieldsTold("nina"));
+    expect(told).toContain("Ward");
+    expect(told).not.toContain("Diagnosis");
+  });
+
   it("leaves nothing to a field made later under its name", async () => {
     const { tableId, past } = await patients("Same name", { access: "write" });
     const session = await owner();

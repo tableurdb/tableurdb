@@ -1767,6 +1767,10 @@ export async function planColumnUpdate(
     raw.inverseOf = current.inverseOf;
   }
   const renames = input.optionRenames ?? [];
+  // Its rows are in the client's database, and keep the name they hold.
+  if (table.storage === "external" && renames.length > 0) {
+    throw new AppError("external_option_kept");
+  }
   const settled = converting
     ? await convertedConfig(db, table, column, fieldType, raw, input.readsWhole)
     : parseColumnConfig(fieldType, {
@@ -1976,7 +1980,12 @@ export async function applyColumnUpdate(
             await runRows(tx, statement);
         }
       }
-      if (isWritableType(fieldType) && hasPhysicalColumn(column.fieldType)) {
+      // The rows of a client's table are not held here: nothing to alter.
+      if (
+        table.storage !== "external" &&
+        isWritableType(fieldType) &&
+        hasPhysicalColumn(column.fieldType)
+      ) {
         const fallback = config.defaultValue;
         await runRows(
           tx,

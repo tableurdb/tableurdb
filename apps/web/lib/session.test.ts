@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { languageToTell } from "./session";
+import { factorBeforeBases, languageToTell } from "./session";
 
 const FRENCH = { locale: "fr", settled: true } as const;
 
@@ -19,5 +19,24 @@ describe("the language the app tells the server without being asked", () => {
     expect(
       languageToTell({ locale: null }, { locale: "en", settled: false }),
     ).toBeNull();
+  });
+});
+
+describe("a second factor asked before making a base", () => {
+  it("is asked of an account the policy names and that has none", () => {
+    expect(factorBeforeBases({ mfaEnrolled: false, mfaForBases: true })).toBe(
+      true,
+    );
+  });
+
+  it("is not asked of one that has it, of one the policy leaves, nor signed out", () => {
+    expect(factorBeforeBases({ mfaEnrolled: true, mfaForBases: true })).toBe(
+      false,
+    );
+    expect(factorBeforeBases({ mfaEnrolled: false, mfaForBases: false })).toBe(
+      false,
+    );
+    expect(factorBeforeBases({ mfaEnrolled: false })).toBe(false);
+    expect(factorBeforeBases(null)).toBe(false);
   });
 });
