@@ -4,6 +4,7 @@ import {
   attachmentResponseMode,
   cleanFilename,
   contentDisposition,
+  filenameOf,
 } from "./attachments.js";
 
 describe("attachment names", () => {
@@ -17,9 +18,35 @@ describe("attachment names", () => {
     );
   });
 
+  it("keeps the extension of a name too long, and no half of a character", () => {
+    const long = cleanFilename(`${"a".repeat(300)}.pdf`);
+    expect(long).toHaveLength(200);
+    expect(long).toMatch(/a\.pdf$/);
+    expect(cleanFilename(`${"a".repeat(195)}\u{1F389}.docx`)).toBe(
+      `${"a".repeat(195)}.docx`,
+    );
+    expect(cleanFilename("b".repeat(300))).toBe("b".repeat(200));
+  });
+
+  it("encodes what the header's grammar keeps for itself", () => {
+    expect(contentDisposition("L'été (1).csv", false)).toBe(
+      `attachment; filename="L'_t_ (1).csv"; filename*=UTF-8''L%27%C3%A9t%C3%A9%20%281%29.csv`,
+    );
+  });
+
+  it("keeps the whole of a name someone gave, not what follows its slash", () => {
+    expect(filenameOf("Sales 2025/2026")).toBe("Sales 2025-2026");
+    expect(filenameOf("Visits 10:30 | north\\south")).toBe(
+      "Visits 10-30 - north-south",
+    );
+    expect(filenameOf('Orders "new" <été>')).toBe("Orders new été");
+    expect(filenameOf("../../etc/passwd")).toBe("..-..-etc-passwd");
+    expect(filenameOf("?*")).toBe("file");
+  });
+
   it("falls back to a neutral name and forces downloads for unsafe types", () => {
-    expect(cleanFilename("\u0000\u0007")).toBe("fichier");
-    expect(cleanFilename(undefined)).toBe("fichier");
+    expect(cleanFilename("\u0000\u0007")).toBe("file");
+    expect(cleanFilename(undefined)).toBe("file");
     expect(contentDisposition("page.html", false)).toMatch(/^attachment; /);
   });
 });

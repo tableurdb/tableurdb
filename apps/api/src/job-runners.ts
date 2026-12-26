@@ -43,7 +43,7 @@ import { sql } from "kysely";
 import { z } from "zod";
 import type { AuditTx } from "./data/audit-context.js";
 import type { Bus } from "./realtime/bus.js";
-import { cleanFilename } from "./attachments.js";
+import { filenameOf } from "./attachments.js";
 import { findLiveTable } from "./services/rows.js";
 import { loadBindings, reachOf } from "./auth/access.js";
 import { liveTokenScope } from "./auth/tokens.js";
@@ -527,7 +527,7 @@ const runExport =
         result: {
           rows,
           format: input.format,
-          filename: `${cleanFilename(table.name)}.${input.format}`,
+          filename: `${filenameOf(table.name)}.${input.format}`,
           size,
           ...(rulesPrint ? { rulesPrint } : {}),
         },
@@ -1083,7 +1083,7 @@ const runAccountExport =
         actorId,
         method: "admin",
       });
-      const filename = `account-export-${cleanFilename(written.displayName)}.json`;
+      const filename = `account-export-${filenameOf(written.displayName)}.json`;
       return {
         fileKey,
         result: {

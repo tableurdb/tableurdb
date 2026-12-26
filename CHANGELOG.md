@@ -97,6 +97,14 @@ first.
   keyboard now goes to what stands where the button was.
 - A copy refreshed by its change column tells the rows it adds as added:
   webhooks, automations and open grids were told each was changed.
+- **A grouped view's file holds its rows in the order of its groups**, then of
+  its sort, as the screen and a print do: it had left the groups aside.
+- **A file takes the whole of its table's name.** "Sales 2025/2026" gave
+  `2026.csv`; it gives `Sales 2025-2026.csv`. The same for the export of an
+  account's data.
+- **A workbook opens without a repair** when its table is called "History" or
+  has an apostrophe at an end: spreadsheet programs refuse a sheet named so.
+- **A file sent with a name past 200 characters keeps its extension.**
 - Trying a source without TLS asks for the same right as saving it so.
 - **Fields added to a client's table, once it is read from a copy**: where the
   source names no schema for them, TableurDB keeps their values in its own
