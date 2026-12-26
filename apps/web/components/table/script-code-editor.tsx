@@ -122,6 +122,8 @@ export default function ScriptCodeEditor(props: {
             (transaction) => transaction.newDoc.length <= props.maxLength,
           ),
           EditorView.contentAttributes.of({
+            // Its long lines scroll: said to take the keyboard.
+            tabindex: "0",
             "aria-label": props.label,
             ...(props.describedBy
               ? { "aria-describedby": props.describedBy }

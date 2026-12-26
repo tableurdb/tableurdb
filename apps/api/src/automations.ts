@@ -35,6 +35,7 @@ import {
   MAX_NOTIFIED_PEOPLE,
   nextScheduleRun,
   renderBodyTemplate,
+  renderAddress,
   renderTemplate,
   type RowEvent,
   scriptTemplateValues,
@@ -2496,6 +2497,9 @@ async function callWebhookStep(
   said: Said,
 ): Promise<void> {
   const { automation } = run;
+  const filled = renderAddress(action.url, frame.values);
+  if ("refused" in filled) throw new AppError("address_value", filled.refused);
+  const { address } = filled;
   const body =
     action.body === undefined
       ? JSON.stringify({
@@ -2509,19 +2513,13 @@ async function callWebhookStep(
   const headers = filledCallHeaders(run, action, frame);
   if (run.request.trial) {
     said.would = {
-      address: action.url,
+      address: clipped(address),
       headers: Object.keys(headers),
       text: clipped(body),
     };
-    return assertCallable(action.url);
+    return assertCallable(address);
   }
-  await postFromAutomation(
-    automation.id,
-    action.url,
-    body,
-    isJson(body),
-    headers,
-  );
+  await postFromAutomation(automation.id, address, body, isJson(body), headers);
 }
 
 function isJson(text: string): boolean {

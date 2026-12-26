@@ -7,6 +7,7 @@ import {
   MAX_AUTOMATION_ACTIONS,
   MAX_SCRIPT_LENGTH,
   nextScheduleRun,
+  renderAddress,
   renderBodyTemplate,
   renderTemplate,
   scriptTemplateValues,
@@ -200,6 +201,63 @@ describe("renderTemplate", () => {
     );
     expect(templateKeys("{{a}} {{ b }} {{a}}")).toEqual(["a", "b"]);
     expect(templateKeys("{{ order_id }}")).toEqual(["order_id"]);
+  });
+});
+
+describe("renderAddress", () => {
+  const source = "https://api.example.org/orders/{{ref}}/lines?for={{name}}";
+
+  it("puts each value in as one part of the path or of the query", () => {
+    expect(
+      renderAddress(source, { ref: "A/12 é", name: "Ana & Co #1?x=2" }),
+    ).toEqual({
+      address:
+        "https://api.example.org/orders/A%2F12%20%C3%A9/lines?for=Ana%20%26%20Co%20%231%3Fx%3D2",
+    });
+    // The query may say that a field is empty.
+    expect(renderAddress(source, { ref: "..12" })).toEqual({
+      address: "https://api.example.org/orders/..12/lines?for=",
+    });
+    expect(renderAddress(source, { ref: "\ud83d", name: "😀" })).toEqual({
+      address:
+        "https://api.example.org/orders/%EF%BF%BD/lines?for=%F0%9F%98%80",
+    });
+    const plain = "https://api.example.org/a//%7B?b={c}";
+    expect(renderAddress(plain, {})).toEqual({ address: plain });
+  });
+
+  it("refuses a value that would call another address, and names it", () => {
+    for (const ref of ["", ".", ".."]) {
+      expect(renderAddress(source, { ref, name: "Ana" })).toEqual({
+        refused: "ref",
+      });
+    }
+    // Each is nothing alone, and the two together name the folder above.
+    expect(
+      renderAddress("https://api.example.org/a/{{one}}{{two}}", {
+        one: ".",
+        two: ".",
+      }),
+    ).toEqual({ refused: "one" });
+    expect(
+      renderAddress(source, { ref: "1", name: "é".repeat(2_000) }),
+    ).toEqual({ refused: "name" });
+    // A field may be called as what every object answers for.
+    expect(
+      renderAddress("https://api.example.org/{{constructor}}", {}),
+    ).toEqual({ refused: "constructor" });
+  });
+
+  it("lets no value name the host", () => {
+    for (const written of [
+      "https://{{host}}/a",
+      "https:///{{host}}/a",
+      "https://api.{{host}}/a",
+    ]) {
+      expect(renderAddress(written, { host: "evil.example" })).toEqual({
+        refused: "host",
+      });
+    }
   });
 });
 

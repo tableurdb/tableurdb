@@ -93,6 +93,25 @@ describe("forgetFieldInAutomation", () => {
     ]);
   });
 
+  it("marks a field a call's address puts in", () => {
+    const call = { type: "call_webhook", url: `${HOOK}/{{owner}}/{{title}}` };
+    const marked = forgetFieldInAutomation(
+      parts({ type: "row_created" }, [call as AutomationAction]),
+      OWN,
+      "owner",
+    );
+    expect(marked?.actions).toEqual([
+      { ...call, url: `${HOOK}/{{tableurdb_removed}}/{{title}}` },
+    ]);
+    const live = tables({ live: ["title"], trashed: ["owner"] });
+    expect(
+      automationFieldsGone(
+        parts({ type: "row_created" }, [call as AutomationAction]),
+        live,
+      ).fields,
+    ).toBe(true);
+  });
+
   it("marks a filter, a button and a loop's fields, each on its own table", () => {
     const loop: AutomationAction = {
       type: "for_each",
@@ -772,6 +791,22 @@ describe("unknownTextKeys", () => {
         own,
       ),
     ).toEqual([]);
+  });
+
+  it("reads a call's address, where no braces of another system may stay", () => {
+    const call = (url: string, body?: string): AutomationStep => ({
+      type: "call_webhook",
+      url,
+      ...(body === undefined ? {} : { body }),
+    });
+    const of = (step: AutomationStep) =>
+      unknownTextKeys(parts({ type: "row_created" }, [step]), own);
+    expect(of(call(`${HOOK}/{{title}}?at={{now}}`))).toEqual([]);
+    expect(of(call(HOOK, "{{#each rows}} {{secret.KEY}}"))).toEqual([]);
+    expect(of(call(`${HOOK}/{{gone}}?key={{secret.KEY}}`))).toEqual([
+      "gone",
+      "secret.KEY",
+    ]);
   });
 
   it("names a row's values where the trigger has no row to read them from", () => {

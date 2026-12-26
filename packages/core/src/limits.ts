@@ -535,6 +535,8 @@ export const LIMITS = {
   "automation.script_error_chars": fixed("characters", 300, "automation"),
   "automation.email_recipients": fixed("items", 10, "automation"),
   "automation.notified_people": fixed("accounts", 50, "automation"),
+  // A call's address once the row's values are in it.
+  "automation.address_chars": fixed("characters", 8_000, "automation"),
   // What a trial shows of what it would have done.
   "automation.trial_steps": display("items", 50),
   "automation.trial_text_chars": display("characters", 2_000),

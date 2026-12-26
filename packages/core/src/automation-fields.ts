@@ -55,6 +55,7 @@ function stepTexts(step: AutomationStep): string[] {
       return [step.to, step.subject, step.body];
     case "call_webhook":
       return [
+        step.url,
         ...(step.body === undefined ? [] : [step.body]),
         ...Object.values(step.headers ?? {}),
       ];
@@ -194,6 +195,7 @@ export function forgetFieldInAutomation(
       case "call_webhook":
         return {
           ...item,
+          url: text(item.url),
           ...(item.body === undefined ? {} : { body: text(item.body) }),
           ...(item.headers === undefined
             ? {}
@@ -375,9 +377,13 @@ export function unknownTextKeys(
     // A table it does not know is left to the run, which refuses it.
     if (known.includes(undefined)) return;
     for (const step of list) {
-      // Another system's own braces may travel in what is posted to it.
-      const written = step.type === "call_webhook" ? TEMPLATE_KEY : PUT_IN;
       for (const text of stepTexts(step)) {
+        // Another system's own braces may travel in what is posted to it,
+        // never in the address.
+        const written =
+          step.type === "call_webhook" && text !== step.url
+            ? TEMPLATE_KEY
+            : PUT_IN;
         for (const [, inside = ""] of text.matchAll(written)) {
           const key = inside.trim();
           const gives =
