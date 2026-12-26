@@ -63,6 +63,11 @@ first.
   try again.
 - "Unique" counts two texts that differ by their case or an accent apart on
   MySQL, MariaDB and SQL Server, as groups already did.
+- **The smallest and the largest of a list.** A rollup's `Minimum` and
+  `Maximum` over a multiple select, or over a lookup that brings texts, days,
+  instants or checkboxes, were always empty on TableurDB's own tables, and
+  the `Earliest` and `Latest` of a lookup's instants gave the day without the
+  hour. They are now what a client's MySQL or MariaDB already gave.
 - On Oracle, a `JSON` column is read as its text; a table with an `XMLTYPE`
   column could not be filtered by what a long text does not contain; rows
   could not be sorted by the values a lookup brings. Links and those values
