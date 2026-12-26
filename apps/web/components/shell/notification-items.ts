@@ -100,7 +100,9 @@ export function useDescribeNotification() {
       case "mention":
         return t`${actor} mentioned you in ${table}`;
       case "reply":
-        return t`${actor} replied to your comment in ${table}`;
+        return item.data?.thread === "joined"
+          ? t`${actor} replied in a thread you take part in, in ${table}`
+          : t`${actor} replied to your comment in ${table}`;
       case "assigned":
         return t`${actor} assigned you a row in ${table} (${{ field: item.data?.column ?? "—" }})`;
       case "automation_failed":

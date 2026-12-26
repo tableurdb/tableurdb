@@ -332,6 +332,7 @@ function Comments({
   );
   const { body, replyTo } = draft;
   const setReplyTo = (id: string | null) => onDraft({ body, replyTo: id });
+  const boxId = useId();
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(
     null,
   );
@@ -356,6 +357,7 @@ function Comments({
   const { run } = useAct(refresh);
   const list = comments.data?.comments ?? [];
   const roots = list.filter((comment) => !comment.parentId);
+  const answered = roots.find((comment) => comment.id === replyTo);
   // A resolved thread stays where it was, said so and written in the
   // quieter ink: what was settled is still read, and anyone may open it
   // again. Never by fading the whole of it: faded text is hard to read.
@@ -435,7 +437,11 @@ function Comments({
               <button
                 type="button"
                 className="hover:text-foreground"
-                onClick={() => setReplyTo(comment.id)}
+                onClick={() => {
+                  setReplyTo(comment.id);
+                  // The box is under every comment, out of sight past some.
+                  document.getElementById(boxId)?.focus();
+                }}
               >
                 {t`Reply`}
               </button>
@@ -546,7 +552,9 @@ function Comments({
           {replyTo ? (
             <p className="flex items-center gap-1 text-xs text-muted-foreground">
               <CornerDownRight className="h-3.5 w-3.5" aria-hidden />
-              {t`Reply`}
+              {answered
+                ? t`Reply to ${{ name: answered.displayName }}`
+                : t`Reply`}
               <button
                 type="button"
                 aria-label={t`Cancel`}
@@ -557,6 +565,7 @@ function Comments({
             </p>
           ) : null}
           <MentionTextarea
+            id={boxId}
             aria-label={t`Comment`}
             className="min-h-16"
             placeholder={t`Write a comment… (@ to mention)`}
