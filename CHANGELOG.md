@@ -8,6 +8,11 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **How many shares a chart draws** is chosen, as for any other chart: the
+  largest, the rest being one more, "Others".
+
 ### Changed
 
 - **A job cut by a restart goes on by itself** (ADR 0242): an export, a copy,
@@ -111,6 +116,13 @@ first.
   oldest fifty: they keep the latest, in the order of time.
 - A chart by a number field put "1.5" before "1.25" and "-1.5" before
   "-20": numbers follow their value.
+- A dashboard given a name another one of its base has was refused with
+  "Duplicate values prevent uniqueness": the refusal says a dashboard
+  already has this name (`dashboard_already_exists`, 409, where the API
+  answered `duplicate_values`, 400).
+- The value written at the end of a chart's line was cut by the edge.
+- "Earlier", beside "Move earlier" in a widget's menu and in a view's, is
+  now "Earlier versions", which is what it opens.
 - **A base's activity names a field deleted for good** only to those no rule
   kept a field from, and who are not limited to some shared views, as a row's
   history does.

@@ -787,6 +787,7 @@ refusal invalid_embed_origin 400
 refusal unknown_template 400
 refusal table_already_exists 409
 refusal folder_already_exists 409
+refusal dashboard_already_exists 409
 refusal row_template_already_exists 409
 refusal too_many_row_templates 400
 refusal too_many_proposals 400

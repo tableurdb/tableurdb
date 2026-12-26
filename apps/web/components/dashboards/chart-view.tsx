@@ -498,6 +498,11 @@ function drawnReach(
   return { least, greatest };
 }
 
+/** The room a figure takes at a mark's end, in pixels, in its 11 px type. */
+function textWidth(text: string): number {
+  return Math.ceil(text.length * 6.6);
+}
+
 /** The last value a line holds, or none when every point is empty. */
 function lastHeld(values: ReadonlyArray<number | null>): number | null {
   for (let place = values.length - 1; place >= 0; place -= 1) {
@@ -569,6 +574,9 @@ export function chartOption(
           ? { rotate: 35 }
           : {}
         : namesOnAxis(context.width, data.categories.length, horizontal)),
+      // The last share may be the others', often the longest: it keeps its
+      // name where some of them are left out.
+      ...(data.chartType === "pie" ? { showMaxLabel: true } : {}),
     },
     ...(horizontal ? { inverse: true } : {}),
   };
@@ -596,6 +604,14 @@ export function chartOption(
     axisLabel: { ...text, formatter: compact },
   };
   const last = drawn.length - 1;
+  // Few curves write their last value at their end: one, across its last
+  // point; several, past it.
+  const ends = !line || data.series.length > 4 ? [] : drawn;
+  const written = Math.max(
+    0,
+    ...ends.map((item) => textWidth(label(lastHeld(item.values)))),
+  );
+  const beyond = many ? written + 8 : Math.ceil(written / 2);
   return {
     color: colors.series,
     darkMode: context.dark,
@@ -606,7 +622,7 @@ export function chartOption(
     grid: {
       // Room for the value at a horizontal bar's end, on either side of zero.
       left: horizontal && !many && signed ? 56 : 8,
-      right: horizontal && !many ? 56 : 16,
+      right: horizontal && !many ? 56 : Math.max(16, beyond),
       // A single curve writes its last value above or below the point.
       top: line && data.series.length === 1 ? 20 : 12,
       bottom: (!horizontal && !many && signed) || (line && signed) ? 20 : 8,

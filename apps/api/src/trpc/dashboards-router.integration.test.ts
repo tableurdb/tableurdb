@@ -70,6 +70,25 @@ describe("dashboards and widgets taken away", () => {
     await world.close();
   });
 
+  it("says that a name is taken in its base, made or changed", async () => {
+    const first = await dashboard("Taken board");
+    const second = await dashboard("Other board");
+    const { dashboards } = owner.call();
+    expect(
+      await errorCode(dashboards.create({ baseId, name: "Taken board" })),
+    ).toBe("dashboard_already_exists");
+    expect(
+      await errorCode(
+        dashboards.update({ dashboardId: second.id, name: "Taken board" }),
+      ),
+    ).toBe("dashboard_already_exists");
+    // Its own name again is no other's.
+    await dashboards.update({ dashboardId: first.id, name: "Taken board" });
+    for (const { id } of [first, second]) {
+      await dashboards.delete({ dashboardId: id });
+    }
+  });
+
   it("deletes a dashboard and its widgets, and leaves the others", async () => {
     const kept = await dashboard("Kept board");
     const gone = await dashboard("Old board");

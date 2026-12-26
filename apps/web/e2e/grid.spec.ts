@@ -1947,8 +1947,8 @@ test.describe("putting a value back", () => {
     await widget.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Orders 2" })).toBeVisible();
     await page.getByRole("button", { name: "Actions for Orders 2" }).click();
-    await page.getByRole("menuitem", { name: "Earlier", exact: true }).click();
-    const earlier = page.getByRole("dialog", { name: "Earlier" });
+    await page.getByRole("menuitem", { name: "Earlier versions" }).click();
+    const earlier = page.getByRole("dialog", { name: "Earlier versions" });
     // What was done and when are two words, to a screen reader too.
     await expect(
       earlier.getByText(/ edited \d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}/).first(),
