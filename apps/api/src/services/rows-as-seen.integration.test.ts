@@ -2,7 +2,7 @@
  * A write to one of TableurDB's own tables, compared with what its author
  * saw (ADR 0103), against a real database.
  */
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { storeAttachment } from "../attachments.js";
 import { loadBindings } from "../auth/access.js";
 import { readByIds } from "../data/rows.js";
+import { addRelation } from "../data/relations.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
 import { DiskStore } from "../files/index.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
@@ -127,6 +128,18 @@ describe("a write compared with what its author saw", () => {
     fileB = (await store("b.txt")).key;
     const table = await findLiveTable(database, tableId);
     if (!table) throw new Error("no table");
+    for (const [name, kind] of [
+      ["parent", "one_to_many"],
+      ["friends", "many_to_many"],
+    ] as const) {
+      await addRelation(database, owner, {
+        tableId,
+        targetTableId: tableId,
+        name,
+        label: name,
+        kind,
+      });
+    }
     scope = await loadRowScope(
       database,
       { userId: owner, bindings: await loadBindings(database, owner) },
@@ -427,6 +440,97 @@ describe("a write compared with what its author saw", () => {
         ),
       ),
     ).toBe("written");
+  });
+
+  it("compares the links a row had, and writes them with its values or not at all", async () => {
+    const [first = "", second = ""] = await Promise.all(
+      ["First", "Second"].map((name) => add({ name })),
+    );
+    const write = (rowId: string, name: string, to: string[], seen: unknown) =>
+      code(
+        updateRows(
+          deps(),
+          scope,
+          [
+            {
+              rowId,
+              values: { name: "Changed" },
+              links: [{ column: name, targetIds: to }],
+              expected: { [name]: seen as CellValue },
+            },
+          ],
+          { source: "api" },
+        ),
+      );
+    const linked = async (rowId: string, name: string) =>
+      ((await read(rowId))[name] as Array<{ id: string }>).map(({ id }) => id);
+    for (const name of ["parent", "friends"]) {
+      const rowId = await add({ name: "Kept" });
+      expect(await write(rowId, name, [first], []), name).toBe("written");
+      // As a read gave it, then by its ids, in capitals too.
+      const asRead = (await read(rowId))[name];
+      expect(await write(rowId, name, [second], asRead), name).toBe("written");
+      expect(
+        await write(rowId, name, [first], [second.toUpperCase()]),
+        name,
+      ).toBe("written");
+      await updateRows(deps(), scope, [{ rowId, values: { name: "Kept" } }], {
+        source: "web",
+      });
+      // What it led to is no longer what it leads to: nothing is written.
+      expect(await write(rowId, name, [], [second]), name).toBe("row_conflict");
+      expect(await write(rowId, name, [second], null), name).toBe(
+        "row_conflict",
+      );
+      expect(await linked(rowId, name)).toEqual([first]);
+      expect((await read(rowId)).name).toBe("Kept");
+    }
+  });
+
+  it("writes neither the values nor the links of a batch whose link leads nowhere", async () => {
+    const [one = "", two = ""] = await Promise.all(
+      ["One", "Two"].map((name) => add({ name })),
+    );
+    const refused = await updateRows(
+      deps(),
+      scope,
+      [
+        {
+          rowId: one,
+          values: { name: "1" },
+          links: [{ column: "friends", targetIds: [two] }],
+        },
+        {
+          rowId: two,
+          values: { name: "2" },
+          links: [{ column: "friends", targetIds: [randomUUID()] }],
+        },
+      ],
+      { source: "api" },
+    ).catch((error: unknown) => error);
+    expect(refused).toMatchObject({ code: "unknown_row", record: 1 });
+    for (const [rowId, name] of [
+      [one, "One"],
+      [two, "Two"],
+    ] as const) {
+      expect(await read(rowId)).toMatchObject({ name, friends: [] });
+    }
+  });
+
+  it("names the record whose person or file nobody holds", async () => {
+    for (const [field, refusal] of [
+      ["who", "invalid_cell"],
+      ["files", "invalid_attachment"],
+    ] as const) {
+      const values = { [field]: [randomUUID() as string] };
+      const refused = await createRows(
+        deps(),
+        scope,
+        [{ values: { name: "Fine" } }, { values }],
+        { source: "api" },
+      ).catch((error: unknown) => error);
+      expect(refused).toMatchObject({ code: refusal, record: 1, field });
+    }
   });
 
   it("refuses to put a field back over a value that only reads the same", async () => {

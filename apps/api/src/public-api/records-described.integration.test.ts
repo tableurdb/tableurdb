@@ -1,4 +1,7 @@
 import { randomBytes } from "node:crypto";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { keyRing } from "../auth/key-ring.js";
 /**
  * What the API answers of a record is what its OpenAPI document says: a
@@ -7,7 +10,10 @@ import { keyRing } from "../auth/key-ring.js";
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { storeAttachment } from "../attachments.js";
+import { addRelation } from "../data/relations.js";
 import { insertTable } from "../data/schema-ops.js";
+import { DiskStore } from "../files/index.js";
 import {
   clientSource,
   type ClientSource,
@@ -17,6 +23,7 @@ import {
   getRecord,
   listRecords,
   openApiDocument,
+  updateRecords,
 } from "./operations.js";
 import type { Actor, PublicApiDeps } from "./types.js";
 
@@ -151,5 +158,84 @@ describe("a record of the API", () => {
       ],
     });
     await holds(table.id, 2);
+  });
+
+  it("takes back what a read gave as what a change expects", async () => {
+    const table = await insertTable(source.db, source.actor, {
+      baseId: source.baseId,
+      name: "Seen",
+      columns: [
+        { name: "title", label: "Title", fieldType: "text" },
+        { name: "plans", label: "Plans", fieldType: "attachment" },
+      ],
+    });
+    await addRelation(source.db, source.actor, {
+      tableId: table.id,
+      targetTableId: table.id,
+      name: "near",
+      label: "Near",
+      kind: "many_to_many",
+    });
+    const plan = await storeAttachment(
+      source.db,
+      new DiskStore(await mkdtemp(join(tmpdir(), "tableurdb-api-"))),
+      {
+        tableId: table.id,
+        userId: source.actor,
+        filename: "plan.txt",
+        bytes: Buffer.from("North is up"),
+      },
+    );
+    const made = await createRecords(deps, actor, table.id, {
+      records: [{ fields: { title: "A" } }, { fields: { title: "B" } }],
+    });
+    const [id = "", other = ""] = made.records.map((record) => record.id);
+    const full = { title: "C", plans: [plan.key], near: [other] };
+    const document = (await openApiDocument(
+      deps,
+      actor,
+      source.baseId,
+    )) as unknown as Json;
+    const paths = document.paths as Record<string, Record<string, Json>>;
+    const body = paths[`/tables/${table.id}/records`]?.patch
+      ?.requestBody as Json;
+    const content = body.content as Record<string, { schema: unknown }>;
+    const taken = z.fromJSONSchema(
+      resolved(document, content["application/json"]?.schema) as Parameters<
+        typeof z.fromJSONSchema
+      >[0],
+    );
+    const change = async (fields: Json, expected: Json) => {
+      const sent = { records: [{ id, fields, expected }] };
+      expect(taken.safeParse(sent).error?.issues ?? []).toEqual([]);
+      return updateRecords(deps, actor, table.id, sent).then(
+        () => "written",
+        (error: unknown) => (error as { code?: string }).code,
+      );
+    };
+    const read = async () =>
+      (
+        JSON.parse(
+          JSON.stringify(await getRecord(deps, actor, table.id, id)),
+        ) as { fields: Json }
+      ).fields;
+    expect(await change(full, { title: "A", plans: null, near: null })).toBe(
+      "written",
+    );
+    const seen = await read();
+    expect(seen).toMatchObject({
+      plans: [{ key: plan.key, filename: "plan.txt" }],
+      near: [{ id: other, label: "B" }],
+    });
+    expect(await change(full, seen)).toBe("written");
+    expect(await change(full, full)).toBe("written");
+    // Each field by itself, against what it no longer holds.
+    for (const name of ["title", "plans", "near"] as const) {
+      expect(
+        await change({ [name]: null }, { [name]: name === "title" ? "A" : [] }),
+        name,
+      ).toBe("row_conflict");
+    }
+    expect(await read()).toEqual(seen);
   });
 });

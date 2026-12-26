@@ -14,6 +14,7 @@ import {
   assertCellValue,
   assertRequiredValues,
   eachRecord,
+  ofRecord,
   instantDigitsOf,
   type AuditRole,
   type Binding,
@@ -340,16 +341,21 @@ async function assertAttachments(
     );
     return;
   }
-  const cells = rows.flatMap((row, index) =>
-    fileCellsOf(scope.engine, row.values, existing[index]),
+  const cells = rows.flatMap((row, record) =>
+    fileCellsOf(scope.engine, row.values, existing[record]).map((cell) => ({
+      ...cell,
+      record,
+    })),
   );
-  const refused = await refusedFileCells(
+  const [refused] = await refusedFileCells(
     db,
     scope.engine,
     scope.actorId,
     cells,
   );
-  if (refused.length > 0) throw new AppError("invalid_attachment");
+  if (!refused) return;
+  const { record, field } = refused;
+  throw Object.assign(new AppError("invalid_attachment"), { record, field });
 }
 
 function relationColumn(scope: RowScope, name: string): EngineColumn {
@@ -494,6 +500,53 @@ async function writeLinks(
 }
 
 /**
+ * The links of a batch's rows, written in the transaction that writes their
+ * values. The rows they lead to are locked first, all together, and a row
+ * that several name lists them in one event. Answers the tables touched; a
+ * refusal names the row by its place.
+ */
+async function writeLinksOf(
+  deps: RowServiceDeps,
+  scope: RowScope,
+  held: { tx: AuditTx; map: LinkMap },
+  rows: ReadonlyArray<{ id: string; row: RowInput; born: boolean }>,
+  checked: ReadonlyMap<string, EngineColumn>,
+  reason: string | null,
+  meta: WriteMeta,
+): Promise<string[]> {
+  const { tx, map } = held;
+  const given = rows.map(({ row }) => row);
+  await lockShownOn(tx, map, linksNamed(scope, given, checked));
+  const lists = new LinkLists();
+  const touched: string[] = [];
+  for (const [place, { id, row, born }] of rows.entries()) {
+    const { links } = row;
+    if (!links?.length) continue;
+    const written = await ofRecord(place, () =>
+      writeLinks(deps, scope, id, links, checked, reason, meta, born, {
+        tx,
+        map,
+        lists,
+      }),
+    );
+    touched.push(...written);
+  }
+  await lists.write(tx);
+  return touched;
+}
+
+/** The links the rows of a batch are given may lead to: read when some are. */
+function linkMapFor(
+  deps: RowServiceDeps,
+  scope: RowScope,
+  rows: readonly RowInput[],
+): Promise<LinkMap> | undefined {
+  return rows.some((row) => row.links?.length)
+    ? linkMapOf(deps.db, scope.table.id)
+    : undefined;
+}
+
+/**
  * Checks every rule a write must satisfy before anything is written, and
  * answers the rows with each link as the change it makes
  * (`linksAsChanges`).
@@ -547,9 +600,12 @@ async function prepare<Row extends RowInput>(
     );
   }
   const checked = new Map<string, EngineColumn>();
-  for (const row of given) {
+  for (const [place, row] of given.entries()) {
     for (const link of row.links ?? []) {
-      checked.set(link.column, await assertLinkAllowed(deps, scope, link));
+      checked.set(
+        link.column,
+        await ofRecord(place, () => assertLinkAllowed(deps, scope, link)),
+      );
     }
   }
   // A client's key written as a value is held to its field's selection
@@ -1100,9 +1156,13 @@ async function linkNewRows(
 ): Promise<string[]> {
   const extra: string[] = [];
   try {
-    if (rows.some((row) => row.links?.length)) {
-      const map = await linkMapOf(deps.db, scope.table.id);
-      const named = linksNamed(scope, rows, checked);
+    const map = await linkMapFor(deps, scope, rows);
+    if (map) {
+      const linked = rows.map((row, index) => {
+        const id = ids[index];
+        if (id === undefined) throw new AppError("no_row");
+        return { id, row, born: true };
+      });
       const touched = await withAudit(
         deps.db,
         {
@@ -1112,31 +1172,8 @@ async function linkNewRows(
           source: meta.source,
           events: { depth: meta.depth ?? 0 },
         },
-        async (tx) => {
-          await lockShownOn(tx, map, named);
-          // A row that many new rows name lists them in one event.
-          const lists = new LinkLists();
-          const tables: string[] = [];
-          for (const [index, row] of rows.entries()) {
-            const id = ids[index];
-            if (!id || !row.links?.length) continue;
-            tables.push(
-              ...(await writeLinks(
-                deps,
-                scope,
-                id,
-                row.links,
-                checked,
-                reason,
-                meta,
-                true,
-                { tx, map, lists },
-              )),
-            );
-          }
-          await lists.write(tx);
-          return tables;
-        },
+        (tx) =>
+          writeLinksOf(deps, scope, { tx, map }, linked, checked, reason, meta),
       );
       extra.push(...touched);
     }
@@ -1236,37 +1273,38 @@ export async function updateRows(
     );
     return ids;
   }
+  const map = await linkMapFor(deps, scope, updates);
+  let extra: string[] = [];
   const written = await updateRowRecords(
     deps.db,
     scope.engine,
     {
       ...writeContext(scope, reason, meta),
-      ...(meta.also ? { also: meta.also } : {}),
+      also: async (tx) => {
+        await meta.also?.(tx);
+        if (!map) return;
+        // The transaction may run again: what it touched is told once.
+        extra = await writeLinksOf(
+          deps,
+          scope,
+          { tx, map },
+          updates.map((row) => ({ id: row.rowId, row, born: false })),
+          checked,
+          reason,
+          meta,
+        );
+      },
     },
     updates.map((update) => ({
       rowId: update.rowId,
       values: update.values,
+      linked: (update.links ?? []).map((link) => link.column),
       ...(update.expected ? { expected: update.expected } : {}),
       ...(update.storedNow ? { storedNow: update.storedNow } : {}),
     })),
   ).catch(async (error: unknown) => {
     throw await takenValue(deps, scope, error, updates);
   });
-  const extra: string[] = [];
-  for (const update of updates) {
-    if (!update.links?.length) continue;
-    extra.push(
-      ...(await writeLinks(
-        deps,
-        scope,
-        update.rowId,
-        update.links,
-        checked,
-        reason,
-        meta,
-      )),
-    );
-  }
   const ids = [
     ...new Set([
       ...written,
@@ -1451,9 +1489,7 @@ async function writeByKey(
   const checked = new Map([...updates.checked, ...inserts.checked]);
   const all = [...updates.rows, ...inserts.rows];
   const reason = resolveReason(scope, touchedColumns(all), meta);
-  const map = all.some((row) => row.links?.length)
-    ? await linkMapOf(deps.db, scope.table.id)
-    : undefined;
+  const map = await linkMapFor(deps, scope, all);
   let extra: string[] = [];
   const save = {
     keys,
@@ -1473,30 +1509,28 @@ async function writeByKey(
       writeContext(scope, reason, meta),
       save,
       async (tx, inserted) => {
-        // The transaction may run again: what it touched is told once.
-        extra = [];
         if (!map) return;
-        const held = { tx, map, lists: new LinkLists() };
-        await lockShownOn(tx, map, linksNamed(scope, all, checked));
-        const link = async (id: string, row: RowInput, born: boolean) =>
-          writeLinks(
-            deps,
-            scope,
-            id,
-            row.links ?? [],
-            checked,
-            reason,
-            meta,
-            born,
-            held,
-          );
-        for (const row of updates.rows) {
-          extra.push(...(await link(row.rowId, row, false)));
-        }
-        for (const [index, row] of inserts.rows.entries()) {
-          extra.push(...(await link(inserted[index] ?? "", row, true)));
-        }
-        await held.lists.write(tx);
+        // The transaction may run again: what it touched is told once.
+        extra = await writeLinksOf(
+          deps,
+          scope,
+          { tx, map },
+          [
+            ...updates.rows.map((row) => ({
+              id: row.rowId,
+              row,
+              born: false,
+            })),
+            ...inserts.rows.map((row, index) => ({
+              id: inserted[index] ?? "",
+              row,
+              born: true,
+            })),
+          ],
+          checked,
+          reason,
+          meta,
+        );
       },
     ).catch(async (error: unknown) => {
       throw await takenValue(deps, scope, error, all);

@@ -31,6 +31,13 @@ first.
   button, as the fields, the sort and the colours do.
 - **On a phone, the search of a view takes the whole line** while you type in
   it: it showed three letters.
+- **REST API and MCP:** a list's `filter` with a condition that has no value
+  is refused (`invalid_filter`, naming the field). It was left out, and the
+  list answered every record. `{"op": "is_empty"}` asks for the empty ones.
+- **REST API and MCP:** a page's `next` is good for the table and the sort
+  that gave it. Sent back with another, it is refused (`invalid_query`): it
+  went on at a count, in an order where that count meant nothing. A program
+  in the middle of a list when the instance is updated starts it again.
 
 ### Fixed
 
@@ -149,6 +156,13 @@ first.
   database, and all of them read empty as soon as the table was synced. They
   show, and a view's filter finds them, as beside a live table. No value was
   lost. As there, a view neither sorts nor groups by one.
+- **REST API and MCP:** `expected` is compared for a link field too, and
+  takes what a read gave, a file and a link included. Links were written
+  whatever they had become, and a file as it was read was refused.
+- An update of values and links together wrote the values first: refused on a
+  link, it had changed the values. It writes all of a batch, or nothing.
+- A refusal about a person, a file, a link or a value changed since names its
+  record in a batch (`record`), as the others do.
 
 ## 0.36.0 - 2026-12-26
 

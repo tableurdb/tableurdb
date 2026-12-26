@@ -349,7 +349,7 @@ describe("records written by a key field", () => {
           { code: "C", shelf: [randomUUID()] },
         ]),
       ),
-    ).toEqual(["unknown_row", undefined, undefined]);
+    ).toEqual(["unknown_row", undefined, 1]);
     const now = await held();
     expect(Object.keys(now).sort()).toEqual(["A", "B"]);
     expect(now.A).toMatchObject({ title: "Axle" });

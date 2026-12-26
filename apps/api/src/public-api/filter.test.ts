@@ -45,6 +45,40 @@ describe("a filter the API refuses", () => {
     );
   });
 
+  it("refuses a condition without a value rather than leave it out", () => {
+    const group = (...conditions: unknown[]) =>
+      JSON.stringify({ conjunction: "and", conditions });
+    const read = (sent: string) => readFilter(engine(false), sent, undefined);
+    const full = { column: "salary", op: "gt", value: "10" };
+    for (const blank of [
+      { column: "salary", op: "gt" },
+      { column: "salary", op: "is", value: "" },
+      { column: "salary", op: "is", value: null },
+      { column: "salary", op: "is_between", value: ["", ""] },
+    ]) {
+      for (const sent of [
+        group(blank),
+        group(full, { conjunction: "or", conditions: [full, blank] }),
+      ]) {
+        expect(() => read(sent), sent).toThrow(
+          expect.objectContaining({
+            code: "invalid_filter",
+            detail: expect.stringMatching(/^salary: /) as string,
+          }),
+        );
+      }
+    }
+    expect(() =>
+      read(group(full, { conjunction: "or", conditions: [] })),
+    ).toThrow(expect.objectContaining({ code: "invalid_filter" }));
+    // One that asks nothing keeps every record, and an open end is a value.
+    expect(read(group())?.conditions).toEqual([]);
+    expect(
+      read(group({ column: "salary", op: "is_between", value: ["1", ""] })),
+    ).toBeDefined();
+    expect(read(group({ column: "salary", op: "is_empty" }))).toBeDefined();
+  });
+
   it("does not name the kind of a field a rule hides", () => {
     try {
       readFilter(engine(true), raw, undefined);
