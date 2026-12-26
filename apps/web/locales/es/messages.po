@@ -5877,6 +5877,14 @@ msgstr "No se han podido cargar las filas en las que pegar"
 msgid "Could not reach the release feed"
 msgstr "No se ha podido acceder a la información de versiones"
 
+#: components/settings/api-docs.tsx
+msgid "Count and add up rows"
+msgstr "Contar y sumar filas"
+
+#: components/settings/api-console.tsx
+msgid "Count and add up rows by group (GET)"
+msgstr "Contar y sumar filas por grupo (GET)"
+
 #: components/fields/field-link-settings.tsx
 msgid "Count of links"
 msgstr "Número de vínculos"
@@ -7831,6 +7839,10 @@ msgstr "Los campos que las personas añaden a las tablas de esta fuente se guard
 #: components/dashboards/dashboard-board.tsx
 msgid "Figures follow the copy of {date}"
 msgstr "Las cifras corresponden a la copia del {date}"
+
+#: components/admin/limits-tab.tsx
+msgid "Figures of each group a program asks for"
+msgstr "Cifras de cada grupo que pide un programa"
 
 #: components/table/import-page.tsx
 msgid "File"
@@ -17403,6 +17415,10 @@ msgstr "Menú del campo: moverlo, definir su ancho, ordenar"
 #: components/admin/refresh-fields.tsx
 msgid "The fields were up to date"
 msgstr "Los campos ya estaban actualizados"
+
+#: components/settings/api-docs.tsx
+msgid "The figures of every row that matches, computed by the database: no need to read them all. groupBy takes one or two fields, a date's with day, week, month, quarter or year after a colon; measures, up to ten figures: count_all, or sum, avg, min, max… of a field; sort, one of either. view, filter and search choose the rows, as they do to read them."
+msgstr "Las cifras de todas las filas que coinciden, calculadas por la base de datos: no hace falta leerlas todas. groupBy admite uno o dos campos, una fecha con day, week, month, quarter o year tras dos puntos; measures, hasta diez cifras: count_all, o sum, avg, min, max… de un campo; sort, cualquiera de ellos. view, filter y search eligen las filas, igual que al leerlas."
 
 #: lib/errors.ts
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."

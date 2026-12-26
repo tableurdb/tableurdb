@@ -4,8 +4,10 @@ import {
   buildCountRows,
   aggregateAddsUp,
   buildChartGroups,
+  buildSummary,
   buildGroupAggregates,
   MAX_CHART_SERIES,
+  MAX_SUMMARY_FIGURES,
   buildGroupCounts,
   buildHistogram,
   buildReadRows,
@@ -2317,8 +2319,8 @@ describe("a field called as a group's key is", () => {
       const [source = ""] =
         /select to_jsonb\(q\."status"\).*? from \(select r\./.exec(text) ?? [];
       expect(source.match(/ as "k0"/g)).toHaveLength(1);
-      expect(source).toContain(`q."k0" as "tableurdb_measured"`);
-      expect(text).toContain(`sum(q."tableurdb_measured")`);
+      expect(source).toContain(`q."k0" as "tableurdb_measured0"`);
+      expect(text).toContain(`sum(q."tableurdb_measured0")`);
     }
   });
 });
@@ -2386,7 +2388,7 @@ describe("buildChartGroups", () => {
   it("weighs no date: a group's rows are counted instead", () => {
     const text = built(["status"], { item: { column: "due", fn: "latest" } });
     expect(text).toContain(
-      `max(q."tableurdb_measured") as "r0", count(*) as "v0"`,
+      `max(q."tableurdb_measured0") as "r0", count(*) as "v0"`,
     );
   });
 
@@ -2400,6 +2402,86 @@ describe("buildChartGroups", () => {
     expect(() => built(["nothing"])).toThrow(
       expect.objectContaining({ code: "unknown_column" }),
     );
+  });
+});
+
+describe("buildSummary", () => {
+  const built = (more: Partial<Parameters<typeof buildSummary>[2]> = {}) =>
+    buildSummary(
+      catalogFor(),
+      { timeZone: "UTC" },
+      {
+        groups: ["status"],
+        items: [
+          { column: "total", fn: "sum" },
+          { column: "total", fn: "avg" },
+          { column: "status", fn: "count_all" },
+        ],
+        order: [],
+        limit: 10,
+        offset: 20,
+        ...more,
+      },
+    );
+
+  it("reads a measured field once, whatever it is asked", () => {
+    const { text } = built();
+    expect(text.match(/as "tableurdb_measured0"/g)).toHaveLength(1);
+    expect(text).toContain(`sum(q."tableurdb_measured0") as "a0"`);
+    expect(text).toContain(`avg(q."tableurdb_measured0") as "a1"`);
+    expect(text).toContain(`count(*) as "a2"`);
+  });
+
+  it("orders by what is asked, then by the groups, nothing last", () => {
+    expect(
+      built({ order: [{ of: "figure", index: 0, direction: "desc" }] }).text,
+    ).toMatch(
+      /order by \(case when g3\."a0" is null then 1 else 0 end\), g3\."a0" desc, \(case when g3\."b0" is null then 1 else 0 end\), g3\."b0" asc, .* asc limit/,
+    );
+    // Asked of a group, its own order is not named twice.
+    const own = built({
+      order: [{ of: "group", index: 0, direction: "desc" }],
+    }).text;
+    expect(own.match(/case when g3\."b0" is null/g)).toHaveLength(1);
+    expect(own).toContain(`g3."b0" desc`);
+  });
+
+  it("orders a period by its first day, not by the dates it holds", () => {
+    const text = built({ groups: ["due", "status"], spans: ["month"] }).text;
+    // The second group's own order, and none for the month's.
+    expect(text).toContain(`min("s1") as "b1"`);
+    expect(text).not.toContain(`as "b0"`);
+  });
+
+  it("binds its page, and refuses one past its bounds", () => {
+    expect(built().values.slice(-2)).toEqual([10, 20]);
+    for (const [more, code] of [
+      [{ limit: 1001 }, "invalid_limit"],
+      [{ limit: 0 }, "invalid_limit"],
+      [{ offset: -1 }, "invalid_offset"],
+      [{ groups: [] }, "invalid_group"],
+      [{ groups: ["status", "due", "total"] }, "invalid_group"],
+      [{ items: [] }, "invalid_aggregate"],
+      [
+        {
+          items: Array.from({ length: MAX_SUMMARY_FIGURES + 1 }, () => ({
+            column: "total",
+            fn: "sum" as const,
+          })),
+        },
+        "invalid_aggregate",
+      ],
+      [{ items: [{ column: "total", fn: "median" }] }, "invalid_aggregate"],
+      [{ items: [{ column: "nothing", fn: "sum" }] }, "unknown_column"],
+      [
+        { order: [{ of: "figure", index: 3, direction: "asc" }] },
+        "invalid_arguments",
+      ],
+    ] as Array<[Parameters<typeof built>[0], string]>) {
+      expect(() => built(more), JSON.stringify(more)).toThrow(
+        expect.objectContaining({ code }),
+      );
+    }
   });
 });
 

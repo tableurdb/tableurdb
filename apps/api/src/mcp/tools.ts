@@ -1,5 +1,6 @@
 import {
   AppError,
+  filterNote,
   publicError,
   rowIdSchema,
   REASON_CHARS,
@@ -26,6 +27,8 @@ import {
   recordQuerySchema,
   saveBodySchema,
   saveRecords,
+  summarizeRecords,
+  summaryQuerySchema,
   transitionBodySchema,
   transitionRecord,
   updateRecords,
@@ -79,6 +82,22 @@ function ok(data: unknown) {
     content: [{ type: "text" as const, text: JSON.stringify(data) }],
     structuredContent: data as Record<string, unknown>,
   };
+}
+
+/**
+ * A filter as a tool takes it: the JSON text a query carries, or the group
+ * itself, which a model often writes as it is. Both are read alike.
+ */
+const filterArgument = z
+  .union([listQuerySchema.shape.filter.unwrap(), z.looseObject({})])
+  .optional()
+  .describe(`${filterNote()} The group itself, not in a text, is read alike.`);
+
+/** The filter as the text a query carries, which bounds and reads it. */
+function filterText(
+  filter: z.infer<typeof filterArgument>,
+): string | undefined {
+  return typeof filter === "object" ? JSON.stringify(filter) : filter;
 }
 
 /** A write's body as REST takes it, with the table and a reason beside it. */
@@ -171,11 +190,17 @@ export function registerPublicApiTools(
       inputSchema: z.strictObject({
         tableId: z.uuid(),
         ...listQuerySchema.shape,
+        filter: filterArgument,
       }),
       annotations: reads,
     },
-    async ({ tableId, ...query }) =>
-      run("listRecords", (actor) => listRecords(deps, actor, tableId, query)),
+    async ({ tableId, filter, ...query }) =>
+      run("listRecords", (actor) =>
+        listRecords(deps, actor, tableId, {
+          ...query,
+          filter: filterText(filter),
+        }),
+      ),
   );
 
   server.registerTool(
@@ -193,6 +218,28 @@ export function registerPublicApiTools(
     async ({ tableId, recordId, fieldKey }) =>
       run("getRecord", (actor) =>
         getRecord(deps, actor, tableId, recordId, fieldKey),
+      ),
+  );
+
+  server.registerTool(
+    "summarize_records",
+    {
+      title: "Summarize records",
+      description:
+        "Counts, sums, means and extremes over a table's records, by group: how many by state, how much by month and by client. Computed on the server over every record that matches, however many: use it for any question of how many or how much, rather than reading the records to add them up. Each group gives `by`, the values its records share (null for what holds nothing), and `measures`, each figure under the name it was asked by, an exact number as a text. `total` is how many groups there are.",
+      inputSchema: z.strictObject({
+        tableId: z.uuid(),
+        ...summaryQuerySchema.shape,
+        filter: filterArgument,
+      }),
+      annotations: reads,
+    },
+    async ({ tableId, filter, ...query }) =>
+      run("summarizeRecords", (actor) =>
+        summarizeRecords(deps, actor, tableId, {
+          ...query,
+          filter: filterText(filter),
+        }),
       ),
   );
 

@@ -8,6 +8,21 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **REST API and MCP: counts, sums, means and extremes by group** (ADR 0243).
+  `GET /api/v1/tables/{tableId}/summary`, and the tool `summarize_records`,
+  answer how many and how much, by state, by month, by client or in all, over
+  every row that matches: a program read them all, a thousand a page, and
+  added them up itself. One or two fields make the groups (`due:month`), up to
+  ten figures are told of each (`count_all,sum:amount`), and either orders
+  them. The rows and the fields are those the caller reads.
+
+### Changed
+
+- **MCP:** a tool's `filter` is taken as an object too, not only as a text
+  that holds it, as models often write it.
+
 ### Fixed
 
 - **A chart or a pivot table over a field whose key is `k0`, `k1` or `s0`**

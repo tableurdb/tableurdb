@@ -882,7 +882,11 @@ export {
   type ExternalRelation,
 } from "./query/engine";
 
-export { parseServerVersion, type DialectName } from "./query/dialect";
+export {
+  parseServerVersion,
+  type DateSpan,
+  type DialectName,
+} from "./query/dialect";
 
 export {
   buildExternalDelete,
@@ -1050,6 +1054,10 @@ export {
   buildChartGroups,
   MAX_CHART_SERIES,
   buildGroupAggregates,
+  buildSummary,
+  MAX_SUMMARY_FIGURES,
+  type SummaryOrder,
+  AGGREGATE_FNS,
   buildHistogram,
   MAX_HISTOGRAM_BINS,
   buildCountRows,

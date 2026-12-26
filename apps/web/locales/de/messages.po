@@ -5877,6 +5877,14 @@ msgstr "Die Zeilen zum Einfügen konnten nicht geladen werden"
 msgid "Could not reach the release feed"
 msgstr "Der Versions-Feed war nicht erreichbar"
 
+#: components/settings/api-docs.tsx
+msgid "Count and add up rows"
+msgstr "Zeilen zählen und summieren"
+
+#: components/settings/api-console.tsx
+msgid "Count and add up rows by group (GET)"
+msgstr "Zeilen nach Gruppe zählen und summieren (GET)"
+
 #: components/fields/field-link-settings.tsx
 msgid "Count of links"
 msgstr "Anzahl der Verknüpfungen"
@@ -7831,6 +7839,10 @@ msgstr "Felder, die Personen zu den Tabellen dieser Quelle hinzufügen, werden d
 #: components/dashboards/dashboard-board.tsx
 msgid "Figures follow the copy of {date}"
 msgstr "Die Zahlen folgen der Kopie vom {date}"
+
+#: components/admin/limits-tab.tsx
+msgid "Figures of each group a program asks for"
+msgstr "Kennzahlen je Gruppe, die ein Programm abfragt"
 
 #: components/table/import-page.tsx
 msgid "File"
@@ -17403,6 +17415,10 @@ msgstr "Menü des Felds: verschieben, Breite festlegen, sortieren"
 #: components/admin/refresh-fields.tsx
 msgid "The fields were up to date"
 msgstr "Die Felder waren auf dem neuesten Stand"
+
+#: components/settings/api-docs.tsx
+msgid "The figures of every row that matches, computed by the database: no need to read them all. groupBy takes one or two fields, a date's with day, week, month, quarter or year after a colon; measures, up to ten figures: count_all, or sum, avg, min, max… of a field; sort, one of either. view, filter and search choose the rows, as they do to read them."
+msgstr "Die Kennzahlen aller passenden Zeilen, von der Datenbank berechnet: Sie müssen nicht alle gelesen werden. groupBy nimmt ein oder zwei Felder, ein Datum mit day, week, month, quarter oder year nach einem Doppelpunkt; measures bis zu zehn Kennzahlen: count_all oder sum, avg, min, max… eines Felds; sort eines von beiden. view, filter und search wählen die Zeilen aus, wie beim Lesen."
 
 #: lib/errors.ts
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."

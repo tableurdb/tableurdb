@@ -7,6 +7,7 @@ import {
   isBlankCell,
   transitionKeyForStatus,
   buildAggregates,
+  buildSummary,
   buildCountRows,
   buildDelete,
   buildExistingIds,
@@ -1306,18 +1307,10 @@ export async function aggregateRows(
   spec: Omit<ReadSpec, "limit">,
   items: readonly AggregateItem[],
 ): Promise<unknown[]> {
-  const clientSpec = engine.table.external
-    ? await applyControlPlaneReadSpec(
-        db,
-        engine,
-        { ...spec, limit: 1 },
-        shownAmong(db, engine),
-      )
-    : { ...spec, limit: 1 };
-  if (clientSpec === null) {
-    return items.map(() => null);
+  const withoutLimit = await summedSpec(db, engine, spec);
+  if (withoutLimit === null) {
+    return items.map(({ fn }) => (COUNTS.has(fn) ? 0 : null));
   }
-  const { limit: _limit, ...withoutLimit } = clientSpec;
   const read = (asked: readonly AggregateItem[]) =>
     guardingLongJoins(engine, (guarded) => {
       const statement = buildAggregates(guarded, withoutLimit, asked);
@@ -1343,6 +1336,75 @@ export async function aggregateRows(
     }
   }
   return figures;
+}
+
+/** The figures that count, which read zero where there is no row. */
+const COUNTS: ReadonlySet<string> = new Set([
+  "count_all",
+  "count_empty",
+  "count_filled",
+  "count_unique",
+  "checked",
+  "unchecked",
+]);
+
+/**
+ * A page of a summary's groups (`buildSummary`), and how many groups there
+ * are: a page past the last one counts them from the first.
+ *
+ * Short values are read at once and counted then: PostgreSQL shares no work
+ * among its processes for a statement read a few rows at a time, and a
+ * large table's figures take twice as long.
+ */
+export async function readSummary(
+  db: Database,
+  engine: EngineCatalog,
+  spec: Omit<ReadSpec, "limit">,
+  input: Parameters<typeof buildSummary>[2],
+  options: { short: boolean; budget?: ReadBudget | undefined } = {
+    short: false,
+  },
+): Promise<{ rows: Record<string, unknown>[]; total: number }> {
+  const scoped = await summedSpec(db, engine, spec);
+  if (scoped === null) return { rows: [], total: 0 };
+  return guardingLongJoins(engine, (guarded) =>
+    readTransaction(db, guarded, async (run, stream) => {
+      const rows = await pageRows(
+        buildSummary(guarded, scoped, input),
+        run,
+        options.short ? undefined : stream,
+        options.budget,
+      );
+      const [first] =
+        rows.length > 0 || input.offset === 0
+          ? rows
+          : await run(
+              buildSummary(guarded, scoped, { ...input, limit: 1, offset: 0 }),
+            );
+      return { rows, total: Number(first?.n ?? 0) };
+    }),
+  );
+}
+
+/**
+ * What a figure is read over; null when a filter on fields TableurDB keeps
+ * beside a client's table keeps none of its rows.
+ */
+async function summedSpec(
+  db: Database,
+  engine: EngineCatalog,
+  spec: Omit<ReadSpec, "limit">,
+): Promise<Omit<ReadSpec, "limit"> | null> {
+  if (!engine.table.external) return spec;
+  const read = await applyControlPlaneReadSpec(
+    db,
+    engine,
+    { ...spec, limit: 1 },
+    shownAmong(db, engine),
+  );
+  if (read === null) return null;
+  const { limit: _limit, ...within } = read;
+  return within;
 }
 
 function isNumberOverflow(error: unknown): boolean {

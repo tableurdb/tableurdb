@@ -1,11 +1,22 @@
-import { apiValueExample, takesApiWrites } from "@tableurdb/core";
+import {
+  aggregatesOfField,
+  apiValueExample,
+  takesApiWrites,
+} from "@tableurdb/core";
 import type { CatalogColumn, CatalogTable, Grant } from "../../lib/types";
 import { fieldTakesChanges } from "../table/cell-lets";
 import { tableRights } from "../table/table-rights";
 
 /** The operations of a table's rows, as the page of the API tries them. */
 export type ApiMethod =
-  "list" | "get" | "changes" | "create" | "update" | "save" | "delete";
+  | "list"
+  | "summary"
+  | "get"
+  | "changes"
+  | "create"
+  | "update"
+  | "save"
+  | "delete";
 type BodyMethod = "create" | "update" | "save";
 
 /** A value a field takes, as the guide shows it; `text` in the reader's language. */
@@ -72,6 +83,7 @@ export type ApiOffers = ReturnType<typeof apiOffers>;
 export function apiMethods(offers: ApiOffers): ApiMethod[] {
   return [
     "list",
+    "summary",
     "get",
     ...(offers.tellsChanges ? (["changes"] as const) : []),
     ...(offers.added.length > 0 ? (["create"] as const) : []),
@@ -79,6 +91,26 @@ export function apiMethods(offers: ApiOffers): ApiMethod[] {
     ...(offers.key ? (["save"] as const) : []),
     ...(offers.removes ? (["delete"] as const) : []),
   ];
+}
+
+/**
+ * A summary the table answers, to start from: how many rows by the choice
+ * they hold, or by month, and what their first number adds up to.
+ */
+export function apiSummaryQuery(columns: readonly CatalogColumn[]): string {
+  const grouping = columns.filter((column) => !column.noGroup);
+  const by =
+    grouping.find((column) => column.fieldType === "single_select") ??
+    grouping.find((column) => column.kind === "date") ??
+    grouping[0];
+  const summed = columns.find((column) =>
+    aggregatesOfField(column).includes("sum"),
+  );
+  const name = (column: CatalogColumn) => encodeURIComponent(column.name);
+  return [
+    ...(by ? [`groupBy=${name(by)}${by.kind === "date" ? ":month" : ""}`] : []),
+    `measures=count_all${summed ? `,sum:${name(summed)}` : ""}`,
+  ].join("&");
 }
 
 /** Enough fields to see the shape of a write. */

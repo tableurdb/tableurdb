@@ -14,6 +14,7 @@ export {
   createBodySchema,
   saveBodySchema,
   saveRecords,
+  summarizeRecords,
   transitionBodySchema,
   transitionRecord,
   updateBodySchema,
@@ -27,4 +28,5 @@ export {
   type PublicApiDeps,
   readQuery,
   recordQuerySchema,
+  summaryQuerySchema,
 } from "./types.js";

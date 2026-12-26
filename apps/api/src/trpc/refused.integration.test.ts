@@ -711,6 +711,12 @@ describe("every way in refuses whom its declared permission is missing", () => {
         ["listRecords", "GET", records, undefined],
         ["getRecord", "GET", `${records}/${world.rowId}`, undefined],
         [
+          "summarizeRecords",
+          "GET",
+          `/api/v1/tables/${world.tableId}/summary`,
+          undefined,
+        ],
+        [
           "listChanges",
           "GET",
           `/api/v1/tables/${world.tableId}/changes`,
@@ -757,6 +763,7 @@ describe("every way in refuses whom its declared permission is missing", () => {
           "get_record",
           { tableId: world.tableId, recordId: world.rowId },
         ],
+        summarizeRecords: ["summarize_records", { tableId: world.tableId }],
         listChanges: ["list_changes", { tableId: world.tableId }],
         createRecords: [
           "create_records",
@@ -843,7 +850,7 @@ describe("every way in refuses whom its declared permission is missing", () => {
         }
       }
       expect(missed).toEqual([]);
-      expect(walked).toBe(13);
+      expect(walked).toBe(14);
     } finally {
       await app.close();
     }

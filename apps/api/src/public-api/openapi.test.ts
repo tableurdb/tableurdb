@@ -169,6 +169,7 @@ describe("buildOpenApi", () => {
       "/bases/base-1/tables",
       "/bases/base-1/openapi.json",
       `/tables/${ID}/records`,
+      `/tables/${ID}/summary`,
       `/tables/${ID}/changes`,
       `/tables/${ID}/records/{recordId}`,
       `/tables/${ID}/records/{recordId}/transition`,
@@ -230,6 +231,7 @@ describe("buildOpenApi", () => {
       "createPurchaseOrdersRecords",
       "updatePurchaseOrdersRecords",
       "deletePurchaseOrdersRecords",
+      "summarizePurchaseOrdersRecords",
       "listPurchaseOrdersChanges",
       "getPurchaseOrdersRecord",
       "transitionPurchaseOrdersRecord",
@@ -237,6 +239,7 @@ describe("buildOpenApi", () => {
       "createBasesRecords",
       "updateBasesRecords",
       "deleteBasesRecords",
+      "summarizeBasesRecords",
       "getBasesRecord",
       "transitionBasesRecord",
     ]);
@@ -422,6 +425,49 @@ describe("buildOpenApi", () => {
     expect(Object.keys(client.paths)).not.toContain(`/tables/${ID}/changes`);
   });
 
+  it("describes the figures of a table, a client's too, each parameter in its own words", () => {
+    for (const external of [false, true]) {
+      const document = build([{ id: ID, name: "Deals", columns, external }]);
+      const { parameters, responses } = (
+        document.paths[`/tables/${ID}/summary`] as {
+          get: {
+            parameters: Array<{ $ref: string }>;
+            responses: Record<string, unknown>;
+          };
+        }
+      ).get;
+      const components = document.components.parameters as Record<
+        string,
+        { name: string; description?: string }
+      >;
+      const meant = (list: Array<{ $ref: string }>) =>
+        list.map(({ $ref }) => components[$ref.split("/").pop() ?? ""]);
+      expect(meant(parameters).map((parameter) => parameter?.name)).toEqual([
+        "groupBy",
+        "measures",
+        "sort",
+        "limit",
+        "offset",
+        "view",
+        "filter",
+        "search",
+        "fieldKey",
+        "timeZone",
+      ]);
+      expect(responses["200"]).toMatchObject({
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/Summary" },
+          },
+        },
+      });
+      // A list's sort says what it always said, beside a summary's.
+      expect(components.sort?.description).not.toBe(
+        components.summarySort?.description,
+      );
+    }
+  });
+
   it("tells how a file is sent and read, where a table holds files", () => {
     const files = column({
       name: "scan",
@@ -485,7 +531,7 @@ describe("buildOpenApi", () => {
           ([method, operation]) => [`${method} ${path}`, operation] as const,
         ),
     );
-    expect(operations).toHaveLength(10);
+    expect(operations).toHaveLength(11);
     // Node answers 431 before the route is read: every operation meets it.
     expect(
       operations

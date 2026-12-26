@@ -15,6 +15,10 @@ describe("apiRequest", () => {
       verb: "GET",
       path: `/api/v1/tables/${TABLE}/records?limit=5`,
     });
+    expect(apiRequest(TABLE, "summary", input)).toEqual({
+      verb: "GET",
+      path: `/api/v1/tables/${TABLE}/summary?limit=5`,
+    });
     expect(apiRequest(TABLE, "get", input).path).toBe(
       `/api/v1/tables/${TABLE}/records/7`,
     );

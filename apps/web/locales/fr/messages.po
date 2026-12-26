@@ -5877,6 +5877,14 @@ msgstr "Impossible de charger les lignes où coller"
 msgid "Could not reach the release feed"
 msgstr "Impossible d’atteindre le flux des versions"
 
+#: components/settings/api-docs.tsx
+msgid "Count and add up rows"
+msgstr "Compter et additionner des lignes"
+
+#: components/settings/api-console.tsx
+msgid "Count and add up rows by group (GET)"
+msgstr "Compter et additionner des lignes par groupe (GET)"
+
 #: components/fields/field-link-settings.tsx
 msgid "Count of links"
 msgstr "Nombre de liens"
@@ -7831,6 +7839,10 @@ msgstr "Les champs ajoutés aux tables de cette source y sont conservés, une ta
 #: components/dashboards/dashboard-board.tsx
 msgid "Figures follow the copy of {date}"
 msgstr "Les chiffres suivent la copie du {date}"
+
+#: components/admin/limits-tab.tsx
+msgid "Figures of each group a program asks for"
+msgstr "Chiffres de chaque groupe qu’un programme demande"
 
 #: components/table/import-page.tsx
 msgid "File"
@@ -17403,6 +17415,10 @@ msgstr "Le menu du champ : le déplacer, régler sa largeur, trier"
 #: components/admin/refresh-fields.tsx
 msgid "The fields were up to date"
 msgstr "Les champs étaient à jour"
+
+#: components/settings/api-docs.tsx
+msgid "The figures of every row that matches, computed by the database: no need to read them all. groupBy takes one or two fields, a date's with day, week, month, quarter or year after a colon; measures, up to ten figures: count_all, or sum, avg, min, max… of a field; sort, one of either. view, filter and search choose the rows, as they do to read them."
+msgstr "Les chiffres de toutes les lignes retenues, calculés par la base de données : inutile de les lire toutes. groupBy prend un ou deux champs, une date avec day, week, month, quarter ou year après deux-points ; measures, jusqu’à dix chiffres : count_all, ou sum, avg, min, max… d’un champ ; sort, l’un ou l’autre. view, filter et search choisissent les lignes, comme pour les lire."
 
 #: lib/errors.ts
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."

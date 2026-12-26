@@ -33,6 +33,7 @@ import {
   type FormulaExpr,
   formulaExprOf,
   type ReadSpec,
+  type SummaryOrder,
   rowError,
   sealRow,
   sealText,
@@ -59,6 +60,7 @@ import {
   aggregateRows,
   attachSignatures,
   readPage,
+  readSummary,
   readTransaction,
   visibleFields,
 } from "../data/rows.js";
@@ -6379,6 +6381,105 @@ describe("conformance of formulas across engines", () => {
           .sort((a, b) => a - b)
           .slice(0, 4),
       );
+
+      // Several figures of each group in one statement, page after page.
+      const summary = (
+        order: SummaryOrder[],
+        page: { limit: number; offset: number },
+      ) =>
+        readSummary(
+          db,
+          catalog,
+          { timeZone: "UTC" },
+          {
+            groups: [field("sold"), field("town")],
+            spans: ["month"],
+            items: [
+              { column: field("amount"), fn: "sum" },
+              { column: field("amount"), fn: "max" },
+              { column: field("amount"), fn: "count_empty" },
+              { column: field("sold"), fn: "latest" },
+              { column: field("seller"), fn: "count_unique" },
+              { column: field("town"), fn: "count_all" },
+            ],
+            order,
+            ...page,
+          },
+        );
+      const told = (rows: Record<string, unknown>[]) =>
+        rows.map((row) => [
+          row.k0,
+          row.k1,
+          row.a0 === null ? null : Number(row.a0),
+          row.a1 === null ? null : Number(row.a1),
+          ...[row.a2, row.a3, row.a4, row.a5],
+        ]);
+      const last = (a: string | null, b: string | null) =>
+        a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1;
+      const expected = [
+        ...new Set(
+          sales.map((row) =>
+            JSON.stringify([
+              row.sold === null ? null : `${row.sold.slice(0, 7)}-01`,
+              row.town,
+            ]),
+          ),
+        ),
+      ]
+        .map((key) => {
+          const [month = null, town = null] = JSON.parse(key) as Array<
+            string | null
+          >;
+          const rows = sales.filter(
+            (row) =>
+              row.town === town &&
+              (month === null
+                ? row.sold === null
+                : row.sold?.startsWith(month.slice(0, 7))),
+          );
+          const amounts = rows.flatMap((row) => row.amount ?? []);
+          return [
+            month,
+            town,
+            figure(rows),
+            amounts.length === 0 ? null : Math.max(...amounts),
+            rows.length - amounts.length,
+            month === null
+              ? null
+              : (rows
+                  .map((row) => row.sold ?? "")
+                  .sort()
+                  .at(-1) ?? null),
+            new Set(rows.map((row) => row.seller)).size,
+            rows.length,
+          ] as const;
+        })
+        .sort((a, b) => last(a[0], b[0]) || last(a[1], b[1]));
+      const whole = await summary([], { limit: 1000, offset: 0 });
+      expect(whole.total, engine).toBe(expected.length);
+      expect(told(whole.rows), engine).toEqual(expected);
+      // The greatest sum first, what adds up to nothing last; the groups'
+      // own order tells apart those that add up alike.
+      const greatestSum: SummaryOrder[] = [
+        { of: "figure", index: 0, direction: "desc" },
+      ];
+      const pages: unknown[] = [];
+      for (let offset = 0; offset < expected.length; offset += 100) {
+        const page = await summary(greatestSum, { limit: 100, offset });
+        expect(page.total, engine).toBe(expected.length);
+        pages.push(...told(page.rows));
+      }
+      expect(pages, engine).toEqual(
+        [...expected].sort((a, b) =>
+          a[2] === null || b[2] === null
+            ? Number(a[2] === null) - Number(b[2] === null)
+            : b[2] - a[2],
+        ),
+      );
+      expect(await summary([], { limit: 5, offset: 9999 }), engine).toEqual({
+        rows: [],
+        total: expected.length,
+      });
 
       // A pivot table past its groups keeps the latest months too.
       const latest = await readTransaction(db, catalog, (run) =>

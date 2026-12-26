@@ -91,6 +91,7 @@ in the last file above, or put the authority in the system's own store.
 | `get_openapi`       | A base's OpenAPI 3.1 document                           | `GET /api/v1/bases/:baseId/openapi.json` |
 | `list_records`      | A page of rows, through a view, a filter, a sort, words | `GET /api/v1/tables/:tableId/records`    |
 | `get_record`        | One row                                                 | `GET …/records/:id`                      |
+| `summarize_records` | Counts, sums, means and extremes, by group              | `GET /api/v1/tables/:tableId/summary`    |
 | `list_changes`      | What changed in a table since a place, for a kept copy  | `GET /api/v1/tables/:tableId/changes`    |
 | `create_records`    | Up to 100 rows                                          | `POST …/records`                         |
 | `update_records`    | Up to 100 rows, each by its id                          | `PATCH …/records`                        |
@@ -102,13 +103,19 @@ A page of `list_records` says in `next` what to send as `after` for the one
 that follows, and null after the last. Read without a sort, a table loses no
 row between two pages when others are deleted meanwhile.
 
+`summarize_records` answers how many and how much, by state, by month, by
+client or in all: the instance computes it over every row that matches, where
+an assistant would read them all and add them up itself. It takes the view, the
+filter and the words `list_records` takes, and counts the rows and the fields
+your roles let you read.
+
 `list_changes` is for keeping a copy of a table. Called without `since`, it
 gives the place of now; after a whole read, each call from the `next` of the
 one before gives the rows added or changed, as they are now, and the ids of
 those gone. It is refused to a token that reads some rows of the table only,
 and on a client's table.
 
-A read-only token is offered the first six. One that may not delete is
+A read-only token is offered the first seven. One that may not delete is
 offered all but the last.
 
 A write goes the way the grid's does: it is refused on a locked or signed

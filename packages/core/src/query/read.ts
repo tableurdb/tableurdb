@@ -1750,60 +1750,89 @@ type GroupedRead = {
   spans?: ReadonlyArray<DateSpan | undefined>;
 };
 
-/** What `buildGroupAggregates` and `buildChartGroups` both read. */
+/** A figure of each group: how it is computed, and written in a result. */
+type GroupFigure = {
+  sql: string;
+  kind: JsonKind;
+  /** The figure as it is written: a number, exact ones as text. */
+  written: (sql: string) => string;
+};
+
+/** What every read of groups starts from: their keys, and their figures. */
 function groupedRead(
   catalog: EngineCatalog,
   spec: Omit<ReadSpec, "limit" | "groupBy">,
-  input: GroupedRead,
+  input: Omit<GroupedRead, "item"> & { items: readonly AggregateItem[] },
 ) {
   if (input.groups.length === 0 || input.groups.length > 2) {
     throw new AppError("invalid_group");
   }
-  if (input.item.fn === "median") throw new AppError("invalid_aggregate");
+  if (input.items.some((item) => item.fn === "median")) {
+    throw new AppError("invalid_aggregate");
+  }
   const prepared = prepare(catalog, { ...spec, limit: 1 });
   const d = prepared.d;
   const groups = input.groups.map((name) => lookupRef(prepared, name, "group"));
-  const keys = groups.map(
-    (group, index) =>
-      `${groupKeySql(prepared, group, input.spans?.[index])} as "k${String(index)}"`,
+  const read = new Set(
+    groups.map(
+      (group, index) =>
+        `${groupKeySql(prepared, group, input.spans?.[index])} as "k${String(index)}"`,
+    ),
   );
-  const measured = prepared.columns.get(input.item.column);
-  if (!measured) throw new AppError("unknown_column", input.item.column);
-  const emptiness = emptinessFirst(d, measured, input.item.fn);
-  // Beside the groups' keys the field measured takes a name no field has:
-  // under its own, one called `k0` would be read as a key.
-  const ref = { ...measured, name: "tableurdb_measured" };
-  // A sum, mean, or extreme of exact numbers is exact too (ADR 0023).
-  const exact = EXACT_AGGREGATES.has(input.item.fn) && isExactNumber(ref);
-  const kind: JsonKind = exact
-    ? "text"
-    : (input.item.fn === "earliest" || input.item.fn === "latest") &&
-        (ref.kind === "date" || ref.kind === "datetime")
-      ? ref.kind
-      : "number";
-  const read = [
-    ...keys,
-    `${refSql(measured.name)} as ${quoteIdent(ref.name)}`,
-    ...(ref.unread ? [ref.unread] : []),
-    ...(emptiness ? [`${emptiness} as "tableurdb_empty"`] : []),
-  ];
+  const names = [...new Set(input.items.map((item) => item.column))];
+  const figures = input.items.map((item): GroupFigure => {
+    const measured = prepared.columns.get(item.column);
+    if (!measured) throw new AppError("unknown_column", item.column);
+    const at = String(names.indexOf(item.column));
+    // Beside the groups' keys a field measured takes a name no field has:
+    // under its own, one called `k0` would be read as a key.
+    const ref = { ...measured, name: `tableurdb_measured${at}` };
+    read.add(`${refSql(measured.name)} as ${quoteIdent(ref.name)}`);
+    if (ref.unread) read.add(ref.unread);
+    const emptiness = emptinessFirst(d, measured, item.fn);
+    const empty = `"tableurdb_empty${at}"`;
+    if (emptiness) read.add(`${emptiness} as ${empty}`);
+    // A sum, mean, or extreme of exact numbers is exact too (ADR 0023).
+    const exact = EXACT_AGGREGATES.has(item.fn) && isExactNumber(ref);
+    const kind: JsonKind = exact
+      ? "text"
+      : (item.fn === "earliest" || item.fn === "latest") &&
+          (ref.kind === "date" || ref.kind === "datetime")
+        ? ref.kind
+        : "number";
+    return {
+      sql: emptiness
+        ? aggregateSql(d, ref, item.fn, "", `(${empty} = 1)`)
+        : aggregateSql(d, ref, item.fn, ""),
+      kind,
+      written: (sql) =>
+        d.json(exact ? exactAggregateText(d, ref, sql, item.fn) : sql, kind),
+    };
+  });
   return {
     prepared,
     d,
-    first: groups[0] as ProjectedColumn,
-    figure: emptiness
-      ? aggregateSql(d, ref, input.item.fn, "", '("tableurdb_empty" = 1)')
-      : aggregateSql(d, ref, input.item.fn, ""),
-    kind,
-    /** The figure as it is written: a number, exact ones as text. */
-    written: (sql: string) =>
-      d.json(
-        exact ? exactAggregateText(d, ref, sql, input.item.fn) : sql,
-        kind,
-      ),
+    groups,
+    figures,
     source: (...more: string[]) =>
       `select ${[...read, ...more].join(", ")} from ${prepared.derived}${prepared.where}`,
   };
+}
+
+/** The same, of the one figure a chart or a pivot table reads. */
+function oneFigure(
+  catalog: EngineCatalog,
+  spec: Omit<ReadSpec, "limit" | "groupBy">,
+  { item, ...input }: GroupedRead,
+) {
+  const { figures, groups, ...read } = groupedRead(catalog, spec, {
+    ...input,
+    items: [item],
+  });
+  const [first] = groups;
+  const [figure] = figures;
+  if (!first || !figure) throw new AppError("invalid_group");
+  return { ...read, first, figure };
 }
 
 /** Whether a field's groups are dates: past a limit, the latest are kept. */
@@ -1835,7 +1864,7 @@ export function buildGroupAggregates(
   spec: Omit<ReadSpec, "limit" | "groupBy">,
   input: GroupedRead & { limit?: number },
 ): ParameterizedSql {
-  const { prepared, d, first, figure, written, source } = groupedRead(
+  const { prepared, d, first, figure, source } = oneFigure(
     catalog,
     spec,
     input,
@@ -1844,7 +1873,7 @@ export function buildGroupAggregates(
   const grouped = d.groupedRows({
     keys,
     source: source(),
-    figures: `${figure} as "a0"`,
+    figures: `${figure.sql} as "a0"`,
   });
   const order = groupKeyNames(keys).map((key, index) => {
     const by = d.groupKeyOrder(`g2.${key}`);
@@ -1857,7 +1886,7 @@ export function buildGroupAggregates(
     prepared,
     `select ${d.row([
       ...groupKeyEntries(d, keys, "g2"),
-      ["a0", written(`g2."a0"`)],
+      ["a0", figure.written(`g2."a0"`)],
     ])} from (${grouped}) g2 order by ${order.join(", ")}${d.limitOffset(limit, 0, (value) => prepared.params.bind(value))}`,
   );
 }
@@ -1900,7 +1929,7 @@ export function buildChartGroups(
   spec: Omit<ReadSpec, "limit" | "groupBy">,
   input: GroupedRead & { byValue: boolean; limit: number },
 ): ParameterizedSql {
-  const { prepared, d, first, figure, kind, written, source } = groupedRead(
+  const { prepared, d, first, figure, source } = oneFigure(
     catalog,
     spec,
     input,
@@ -1912,12 +1941,15 @@ export function buildChartGroups(
       ? "latest"
       : "own";
   // A date weighs nothing: its groups are told apart by their rows.
-  const weight = kind === "number" || kind === "text" ? figure : "count(*)";
+  const weight =
+    figure.kind === "number" || figure.kind === "text"
+      ? figure.sql
+      : "count(*)";
   const ranked = rankedGroups(d, {
     grouped: d.groupedRows({
       keys,
       source: source(`${orderSql(prepared, first)} as "s0"`),
-      figures: `${figure} as "r0", ${weight} as "v0", min("s0") as "b0"`,
+      figures: `${figure.sql} as "r0", ${weight} as "v0", min("s0") as "b0"`,
     }),
     two: keys === 2,
     addsUp: aggregateAddsUp(input.item.fn),
@@ -1936,13 +1968,114 @@ export function buildChartGroups(
     prepared,
     `select ${d.row([
       ...groupKeyEntries(d, keys, "g5"),
-      ["a0", written(`g5."a0"`)],
+      ["a0", figure.written(`g5."a0"`)],
       number("p0"),
       number("p1"),
       number("n0"),
       number("n1"),
       number("t0"),
     ])} from (${ranked}) g5 order by g5."p0", g5."p1"`,
+  );
+}
+
+/** What orders a summary: one of its groups' keys, or one of its figures. */
+export type SummaryOrder = {
+  of: "group" | "figure";
+  /** Its place among the groups, or among the figures. */
+  index: number;
+  direction: "asc" | "desc";
+};
+
+/** The figures a summary gives of each group, at most. */
+export const MAX_SUMMARY_FIGURES = ceilingOf("summary.figures");
+
+/**
+ * Several figures of each group of up to two fields, in one statement: what
+ * a program asks of a table in place of its rows. A row per group: `k0` and
+ * `k1`, its keys, `a0…aN`, its figures, and `n`, how many groups there are,
+ * those past the page included.
+ *
+ * The groups come in the order asked, then in their fields' own: a page
+ * that starts where the one before ended skips none and repeats none. What
+ * has no value comes last, whichever way it is ordered.
+ */
+export function buildSummary(
+  catalog: EngineCatalog,
+  spec: Omit<ReadSpec, "limit" | "groupBy">,
+  input: Omit<GroupedRead, "item"> & {
+    items: readonly AggregateItem[];
+    order: readonly SummaryOrder[];
+    limit: number;
+    offset: number;
+  },
+): ParameterizedSql {
+  if (input.items.length === 0 || input.items.length > MAX_SUMMARY_FIGURES) {
+    throw new AppError("invalid_aggregate");
+  }
+  assertBounds({ limit: input.limit, offset: input.offset });
+  const { prepared, d, groups, figures, source } = groupedRead(
+    catalog,
+    spec,
+    input,
+  );
+  const keys = groupKeyNames(groups.length);
+  // Rows of one group are alike to their field's order, but those of a
+  // period: a date's key, the period's first day, orders its group itself.
+  const ownOrder = groups.map((group, index) =>
+    groupsByDate(group) ? undefined : `"s${String(index)}"`,
+  );
+  const grouped = d.groupedRows({
+    keys: groups.length,
+    source: source(
+      ...groups.flatMap((group, index) => {
+        const name = ownOrder[index];
+        return name ? [`${orderSql(prepared, group)} as ${name}`] : [];
+      }),
+    ),
+    figures: [
+      ...figures.map((figure, index) => `${figure.sql} as "a${String(index)}"`),
+      ...ownOrder.flatMap((name, index) =>
+        name ? [`min(${name}) as "b${String(index)}"`] : [],
+      ),
+    ].join(", "),
+  });
+  const order = new Map<string, readonly string[]>();
+  for (const { of, index, direction } of [
+    ...input.order,
+    ...groups.map((_, at): SummaryOrder => ({
+      of: "group",
+      index: at,
+      direction: "asc",
+    })),
+  ]) {
+    const key = keys[index];
+    const values =
+      of === "figure"
+        ? index < figures.length && [`g3."a${String(index)}"`]
+        : key !== undefined && [
+            ...(ownOrder[index] ? [`g3."b${String(index)}"`] : []),
+            // Two keys their field orders alike are told apart by themselves.
+            d.groupKeyOrder(`g3.${key}`),
+          ];
+    if (!values) throw new AppError("invalid_arguments");
+    const [value = ""] = values;
+    // An engine refuses an order that names a term twice.
+    if (order.has(value)) continue;
+    order.set(value, [
+      `(case when ${value} is null then 1 else 0 end)`,
+      ...values.map((term) => `${term} ${direction}`),
+    ]);
+  }
+  return finish(
+    prepared,
+    `select ${d.row([
+      ...groupKeyEntries(d, keys.length, "g3"),
+      ...figures.map((figure, index): readonly [string, string] => {
+        const name = `a${String(index)}`;
+        return [name, figure.written(`g3."${name}"`)];
+      }),
+      ["n", d.json(`g3."n"`, "number")],
+    ])} from (select g2.*, count(*) over () as "n" from (${grouped}) g2) g3 order by ${[...order.values()].flat().join(", ")}${d.limitOffset(input.limit, input.offset, (value) => prepared.params.bind(value))}`,
   );
 }
 

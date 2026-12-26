@@ -5877,6 +5877,14 @@ msgstr "Could not load the rows to paste into"
 msgid "Could not reach the release feed"
 msgstr "Could not reach the release feed"
 
+#: components/settings/api-docs.tsx
+msgid "Count and add up rows"
+msgstr "Count and add up rows"
+
+#: components/settings/api-console.tsx
+msgid "Count and add up rows by group (GET)"
+msgstr "Count and add up rows by group (GET)"
+
 #: components/fields/field-link-settings.tsx
 msgid "Count of links"
 msgstr "Count of links"
@@ -7831,6 +7839,10 @@ msgstr "Fields people add to this source's tables are kept there, one side table
 #: components/dashboards/dashboard-board.tsx
 msgid "Figures follow the copy of {date}"
 msgstr "Figures follow the copy of {date}"
+
+#: components/admin/limits-tab.tsx
+msgid "Figures of each group a program asks for"
+msgstr "Figures of each group a program asks for"
 
 #: components/table/import-page.tsx
 msgid "File"
@@ -17403,6 +17415,10 @@ msgstr "The field's menu: move it, set its width, sort"
 #: components/admin/refresh-fields.tsx
 msgid "The fields were up to date"
 msgstr "The fields were up to date"
+
+#: components/settings/api-docs.tsx
+msgid "The figures of every row that matches, computed by the database: no need to read them all. groupBy takes one or two fields, a date's with day, week, month, quarter or year after a colon; measures, up to ten figures: count_all, or sum, avg, min, max… of a field; sort, one of either. view, filter and search choose the rows, as they do to read them."
+msgstr "The figures of every row that matches, computed by the database: no need to read them all. groupBy takes one or two fields, a date's with day, week, month, quarter or year after a colon; measures, up to ten figures: count_all, or sum, avg, min, max… of a field; sort, one of either. view, filter and search choose the rows, as they do to read them."
 
 #: lib/errors.ts
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."
