@@ -15,6 +15,7 @@ import {
   isIsoDateTime,
   isMask,
   isPrimaryType,
+  nextMainField,
   isTimeZone,
   type LinkSelection,
   MULTI_SELECT_APPEARANCES,
@@ -605,6 +606,21 @@ export function conversionTimeZone(
     ?.date?.timeZone;
   if (typeof own === "string" && isTimeZone(own)) return own;
   return isTimeZone(browser) ? browser : "UTC";
+}
+
+/**
+ * The field that names the rows once `leaving`, the primary one, goes to
+ * the trash or takes a type that cannot. The server chooses the same.
+ */
+export function nextMain(
+  table: CatalogTable,
+  leaving: CatalogColumn,
+): CatalogColumn | undefined {
+  if (!leaving.isPrimary) return undefined;
+  return nextMainField(
+    table.columns.filter((column) => !column.controlPlane),
+    leaving.name,
+  );
 }
 
 /** Whether a conversion has anything to say before it is done. */

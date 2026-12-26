@@ -168,7 +168,7 @@ export const ERRORS = {
   conversion_too_large: [409, "This table is too large to convert at once"],
   table_converting: [409, "This table is read-only while a field is converted"],
   field_changed: [409, "A field changed type: read it again"],
-  primary_field_needed: [BAD, "Another field must be able to name the rows"],
+  primary_field_needed: [BAD, "A table needs a field that can name its rows"],
   invalid_default: [BAD, "Invalid default"],
   invalid_option: [BAD, "Invalid option"],
   invalid_order: [BAD, "Invalid order"],

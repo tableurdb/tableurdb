@@ -123,6 +123,11 @@ msgstr "« {field} » : ce nombre se lit de deux façons. Écrivez-le sans s�
 msgid "“{field}”: with a comma for decimals, a point here reads two ways. Write it 1234 or 1,234"
 msgstr "« {field} » : avec la virgule comme séparateur décimal, ce point se lit de deux façons. Écrivez-le 1234 ou 1,234"
 
+#: components/fields/field-editor.tsx
+#: components/table/delete-field-dialog.tsx
+msgid "“{name}” becomes the primary field."
+msgstr "« {name} » devient le champ principal."
+
 #: components/table/import-page.tsx
 msgid "“{name}” cannot be imported: the sheet is empty, or has more than 200 columns."
 msgstr "« {name} » ne peut pas être importée : la feuille est vide, ou a plus de 200 colonnes."
@@ -2717,6 +2722,10 @@ msgstr "Une table"
 #: lib/errors.ts
 msgid "A table already has this name"
 msgstr "Une table porte déjà ce nom"
+
+#: lib/errors.ts
+msgid "A table needs a field that can name its rows: create or choose another one first"
+msgstr "Une table a besoin d’un champ qui puisse nommer ses lignes : créez-en ou choisissez-en un autre d’abord"
 
 #: lib/errors.ts
 msgid "A table that lives in an external source is not duplicated. Add another table there."
@@ -6314,6 +6323,7 @@ msgstr "Supprimer le compte…"
 msgid "Delete base"
 msgstr "Supprimer la base"
 
+#: components/fields/field-editor.tsx
 #: components/grid/grid-header.tsx
 msgid "Delete field"
 msgstr "Supprimer le champ"
@@ -18816,10 +18826,6 @@ msgstr "Ce champ est conservé dans TableurDB : sur une table client lue en dir
 #: lib/errors.ts
 msgid "This field is read-only"
 msgstr "Ce champ est en lecture seule"
-
-#: lib/errors.ts
-msgid "This field names the rows: create or choose another that can before converting it"
-msgstr "Ce champ nomme les lignes : créez ou choisissez-en un autre qui le puisse avant de le convertir"
 
 #: components/table/reason-dialog.tsx
 msgid "This field needs a reason, kept in the audit trail."

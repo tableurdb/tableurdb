@@ -49,6 +49,17 @@ describe("earlierChanges", () => {
     expect(actions?.partsLeft).toBe(2);
   });
 
+  it("leaves out settings that hold nothing", () => {
+    const made = (config: Record<string, unknown>) =>
+      earlierChanges({
+        kind: "column",
+        oldValue: null,
+        newValue: { label: "Price", config },
+      }).changes.map((change) => change.field);
+    expect(made({ options: [] })).toEqual(["label"]);
+    expect(made({ precision: 2 })).toEqual(["label", "config"]);
+  });
+
   it("offers the name a base had before an edit", () => {
     const listed = earlierChanges({
       kind: "base",

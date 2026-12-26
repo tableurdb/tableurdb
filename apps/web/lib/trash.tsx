@@ -63,15 +63,24 @@ export function useTrashActions() {
     [refresh, t, errorText],
   );
 
-  /** Confirms a delete and offers to take it back at once. */
+  /**
+   * Confirms a delete and offers to take it back at once. `undone` puts
+   * back what the return from the trash alone does not.
+   */
   const trashed = useCallback(
-    (message: string, kind: TrashKind, id: string) => {
+    (
+      message: string,
+      kind: TrashKind,
+      id: string,
+      undone?: () => Promise<unknown>,
+    ) => {
       void refresh();
       toast.success(message, {
         description: t`It stays in the trash for ${{ days }} days.`,
         action: {
           label: t`Undo`,
-          onClick: () => void restore(kind, id),
+          onClick: () =>
+            void restore(kind, id).then((back) => (back ? undone?.() : null)),
         },
       });
     },

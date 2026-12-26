@@ -123,6 +123,11 @@ msgstr "“{field}”: this number reads two ways. Write it without a thousands 
 msgid "“{field}”: with a comma for decimals, a point here reads two ways. Write it 1234 or 1,234"
 msgstr "“{field}”: with a comma for decimals, a point here reads two ways. Write it 1234 or 1,234"
 
+#: components/fields/field-editor.tsx
+#: components/table/delete-field-dialog.tsx
+msgid "“{name}” becomes the primary field."
+msgstr "“{name}” becomes the primary field."
+
 #: components/table/import-page.tsx
 msgid "“{name}” cannot be imported: the sheet is empty, or has more than 200 columns."
 msgstr "“{name}” cannot be imported: the sheet is empty, or has more than 200 columns."
@@ -2717,6 +2722,10 @@ msgstr "A table"
 #: lib/errors.ts
 msgid "A table already has this name"
 msgstr "A table already has this name"
+
+#: lib/errors.ts
+msgid "A table needs a field that can name its rows: create or choose another one first"
+msgstr "A table needs a field that can name its rows: create or choose another one first"
 
 #: lib/errors.ts
 msgid "A table that lives in an external source is not duplicated. Add another table there."
@@ -6314,6 +6323,7 @@ msgstr "Delete account…"
 msgid "Delete base"
 msgstr "Delete base"
 
+#: components/fields/field-editor.tsx
 #: components/grid/grid-header.tsx
 msgid "Delete field"
 msgstr "Delete field"
@@ -18816,10 +18826,6 @@ msgstr "This field is kept in TableurDB: on a live client table it filters only 
 #: lib/errors.ts
 msgid "This field is read-only"
 msgstr "This field is read-only"
-
-#: lib/errors.ts
-msgid "This field names the rows: create or choose another that can before converting it"
-msgstr "This field names the rows: create or choose another that can before converting it"
 
 #: components/table/reason-dialog.tsx
 msgid "This field needs a reason, kept in the audit trail."

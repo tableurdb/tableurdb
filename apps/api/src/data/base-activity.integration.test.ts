@@ -508,7 +508,10 @@ describe("a base's activity", () => {
       await insertTable(db, owner, {
         baseId,
         name: "Leads",
-        columns: [{ name: "phone", label: "Phone", fieldType: "text" }],
+        columns: [
+          { name: "name", label: "Name", fieldType: "text" },
+          { name: "phone", label: "Phone", fieldType: "text" },
+        ],
       })
     ).id;
     const table = await findLiveTable(db, leads);

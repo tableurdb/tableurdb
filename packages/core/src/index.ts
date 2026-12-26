@@ -199,6 +199,7 @@ export {
   type HeldKeys,
   isListType,
   isPrimaryType,
+  nextMainField,
   isRelationType,
   isSystemType,
   isWritableType,

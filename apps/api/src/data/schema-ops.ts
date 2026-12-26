@@ -58,6 +58,7 @@ import {
   forgetColumnInConfig,
   formulaOptionsRenamed,
   madeNames,
+  nextMainField,
   normalizeViewConfig,
   OPTION_COLORS,
   parseColumnConfig,
@@ -682,6 +683,31 @@ export function ownColumns(rows: CatalogRows, tableId: string): ColumnRow[] {
   return sortColumns(
     rows.columns.filter((column) => column.tableId === tableId),
   );
+}
+
+/**
+ * The field that names the rows in place of `column`. Never one kept in
+ * TableurDB's database: a client's query, which reads the label, is
+ * without it (ADR 0046).
+ */
+export function nextPrimary(
+  own: readonly ColumnRow[],
+  column: ColumnRow,
+): ColumnRow | undefined {
+  return nextMainField(
+    own.filter((item) => !item.externalControlPlane),
+    column.name,
+  );
+}
+
+/** Every table keeps a field that names its rows: `column` may leave it. */
+export function assertRowsNamed(
+  own: readonly ColumnRow[],
+  column: ColumnRow,
+): void {
+  if (column.isPrimary && !nextPrimary(own, column)) {
+    throw new AppError("primary_field_needed");
+  }
 }
 
 async function shiftPositions(
@@ -1725,16 +1751,7 @@ export async function planColumnUpdate(
       throw new AppError("invalid_conversion");
     }
     assertConversionZone(column.fieldType, fieldType, input.timeZone);
-    // Every table keeps a field that names its rows.
-    if (
-      column.isPrimary &&
-      !PRIMARY_TYPES.has(fieldType) &&
-      !own.some(
-        (item) => item.id !== column.id && PRIMARY_TYPES.has(item.fieldType),
-      )
-    ) {
-      throw new AppError("primary_field_needed");
-    }
+    if (!PRIMARY_TYPES.has(fieldType)) assertRowsNamed(own, column);
   }
   const current = columnConfig(column);
   const raw: Record<string, unknown> =
@@ -2054,9 +2071,7 @@ export async function applyColumnUpdate(
           .set({ isPrimary: false })
           .where("id", "=", column.id)
           .execute();
-        const next = own.find(
-          (item) => item.id !== column.id && PRIMARY_TYPES.has(item.fieldType),
-        );
+        const next = nextPrimary(own, column);
         if (next) {
           await tx
             .updateTable("dataColumns")
@@ -2220,7 +2235,8 @@ export async function previewConversion(
   fieldsElsewhere: number;
 }> {
   const rows = await loadBaseRows(db, table.baseId);
-  const column = ownColumns(rows, table.id).find((item) => item.name === name);
+  const own = ownColumns(rows, table.id);
+  const column = own.find((item) => item.name === name);
   if (!column) {
     throw new AppError("unknown_column", name);
   }
@@ -2229,6 +2245,7 @@ export async function previewConversion(
     throw new AppError("invalid_conversion");
   }
   assertConversionZone(column.fieldType, fieldType, asked.timeZone);
+  if (!PRIMARY_TYPES.has(fieldType)) assertRowsNamed(own, column);
   const config = await convertedConfig(
     db,
     table,
@@ -2290,7 +2307,6 @@ export async function previewConversion(
   return {
     ...counted,
     samples: asked.viewer.readsWhole ? counted.samples : [],
-    sampled: counted.total >= PREVIEW_VALUES,
     timeZone: zone,
     background: await isLongConversion(db, table, column.fieldType, fieldType),
     ...broken,

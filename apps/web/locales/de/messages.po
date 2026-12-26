@@ -123,6 +123,11 @@ msgstr "„{field}“: Diese Zahl ist zweideutig. Schreiben Sie sie ohne Tausend
 msgid "“{field}”: with a comma for decimals, a point here reads two ways. Write it 1234 or 1,234"
 msgstr "„{field}“: Mit Komma als Dezimalzeichen ist ein Punkt hier zweideutig. Schreiben Sie 1234 oder 1,234"
 
+#: components/fields/field-editor.tsx
+#: components/table/delete-field-dialog.tsx
+msgid "“{name}” becomes the primary field."
+msgstr "„{name}“ wird das Primärfeld."
+
 #: components/table/import-page.tsx
 msgid "“{name}” cannot be imported: the sheet is empty, or has more than 200 columns."
 msgstr "„{name}“ kann nicht importiert werden: Das Blatt ist leer oder hat mehr als 200 Spalten."
@@ -2717,6 +2722,10 @@ msgstr "Tabelle"
 #: lib/errors.ts
 msgid "A table already has this name"
 msgstr "Eine Tabelle hat bereits diesen Namen"
+
+#: lib/errors.ts
+msgid "A table needs a field that can name its rows: create or choose another one first"
+msgstr "Eine Tabelle braucht ein Feld, das ihre Zeilen benennen kann: Legen Sie zuerst ein anderes an oder wählen Sie eines aus"
 
 #: lib/errors.ts
 msgid "A table that lives in an external source is not duplicated. Add another table there."
@@ -6314,6 +6323,7 @@ msgstr "Konto löschen…"
 msgid "Delete base"
 msgstr "Basis löschen"
 
+#: components/fields/field-editor.tsx
 #: components/grid/grid-header.tsx
 msgid "Delete field"
 msgstr "Feld löschen"
@@ -18816,10 +18826,6 @@ msgstr "Dieses Feld ist in TableurDB gespeichert: Bei einer Live-Tabelle des Kun
 #: lib/errors.ts
 msgid "This field is read-only"
 msgstr "Dieses Feld ist schreibgeschützt"
-
-#: lib/errors.ts
-msgid "This field names the rows: create or choose another that can before converting it"
-msgstr "Dieses Feld benennt die Zeilen: Erstellen oder wählen Sie ein anderes dafür geeignetes, bevor Sie es umwandeln"
 
 #: components/table/reason-dialog.tsx
 msgid "This field needs a reason, kept in the audit trail."

@@ -20,6 +20,14 @@ first.
   the queue once the instance is back, where it was said to have failed and its
   author had to start it again. Three runs in all, so that a job which ends its
   own process stops ending it. A field's conversion still waits for its author.
+- **A field is deleted from its own window too**, beside its API key: a phone
+  draws no header, and had no way to.
+- **A table keeps a field that can name its rows.** The last text, number,
+  date… of a table could be deleted, and a table be made of checkboxes alone:
+  links to it then showed the rows' identifiers. Both are refused
+  (`primary_field_needed`), as the conversion of that field was. Deleting or
+  converting the primary field now says which one takes its place, and "Undo"
+  gives it back.
 - **Several rows given to someone in one gesture are told once.** A list
   pasted over a field of people sent a notice and a mail for each row. One
   row is named and opened as before; several are counted, and their notice
@@ -100,6 +108,8 @@ first.
   2026").
 - **A base muted is quiet whole**: roles given on it and owners named still
   came. An administrator opening it is still told by mail, as always.
+- Converting a field of several choices counted the rows where nothing is chosen
+  among the values it would clear.
 - **A digest leaves out a row that a rule now keeps from its reader**, as it
   did a table no longer theirs.
 - The notice of an account locked, and its mail, open that account's page.

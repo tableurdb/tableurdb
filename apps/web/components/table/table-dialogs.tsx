@@ -50,12 +50,14 @@ export function TableDialogs(props: {
           target={dialog.target}
           table={table}
           tables={props.tables}
+          onDelete={(column) => props.onOpen({ kind: "delete-field", column })}
         />
       );
     case "delete-field":
       return (
         <DeleteFieldDialog
           column={dialog.column}
+          table={table}
           onClose={onClose}
           onDelete={props.removeField}
         />
