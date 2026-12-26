@@ -71,6 +71,10 @@ first.
   `{{record_url}}` once the row is deleted. A loop lists the values of the rows
   it goes through. Automations saved before run as they did.
 - An automation's time was cut on a phone set to a 12-hour clock: "09:00 A".
+- **`tableurdb trail verify` fails on a file that holds no batch**: it answered
+  that nothing was rewritten, and `0`, having checked nothing. A job that
+  verifies the wrong file every night now says so. An event of a batch that is
+  missing is no longer said never to have been sent.
 - A required field with a default refused a new row that said nothing of it,
   and the grid asked for it. The row takes the default; one that says the
   field is empty is still refused.

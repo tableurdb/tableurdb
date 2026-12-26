@@ -7,10 +7,6 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: es\n"
 
-#: components/admin/logs-tab.tsx
-msgid " The oldest still kept is {time}."
-msgstr " La más antigua que se conserva es de {time}."
-
 #: components/fields/formula-docs.ts
 msgid "-1, 0, or 1, by its sign."
 msgstr "-1, 0 o 1, según su signo."
@@ -17818,6 +17814,10 @@ msgstr "El número de caracteres."
 #: components/fields/formula-docs.ts
 msgid "The number without its sign."
 msgstr "El número sin su signo."
+
+#: components/admin/logs-tab.tsx
+msgid "the oldest still kept is of {time}"
+msgstr "la más antigua que se conserva es de {time}"
 
 #: components/admin/relaxations-tab.tsx
 msgid "The operator, in the environment"
