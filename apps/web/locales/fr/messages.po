@@ -17712,6 +17712,10 @@ msgstr "Le lien définit un mot de passe une fois, dans la journée ; ses secon
 msgid "The link stops working. The base's owners can invite this person again."
 msgstr "Le lien cesse de fonctionner. Les propriétaires de la base peuvent inviter de nouveau cette personne."
 
+#: lib/errors.ts
+msgid "The linked table’s own field takes only some rows, and this row is not one of them"
+msgstr "Le champ de la table liée ne prend que certaines lignes, et celle-ci n’en fait pas partie"
+
 #: components/fields/formula-docs.ts
 msgid "The list sorted, blanks last."
 msgstr "La liste triée, les vides à la fin."

@@ -848,6 +848,7 @@ refusal airtable_unauthorized 400
 refusal airtable_base_not_found 400
 refusal airtable_failed 400
 refusal link_outside_selection 400
+refusal row_outside_selection 400
 refusal invalid_restore 400
 refusal invalid_view 400
 refusal invalid_unit 400

@@ -17712,6 +17712,10 @@ msgstr "The link sets a password once, within a day; their second factors stay. 
 msgid "The link stops working. The base's owners can invite this person again."
 msgstr "The link stops working. The base's owners can invite this person again."
 
+#: lib/errors.ts
+msgid "The linked table’s own field takes only some rows, and this row is not one of them"
+msgstr "The linked table’s own field takes only some rows, and this row is not one of them"
+
 #: components/fields/formula-docs.ts
 msgid "The list sorted, blanks last."
 msgstr "The list sorted, blanks last."

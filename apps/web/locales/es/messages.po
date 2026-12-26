@@ -17712,6 +17712,10 @@ msgstr "El enlace permite definir una contraseña una sola vez, en el plazo de u
 msgid "The link stops working. The base's owners can invite this person again."
 msgstr "El enlace deja de funcionar. Los propietarios de la base pueden volver a invitar a esta persona."
 
+#: lib/errors.ts
+msgid "The linked table’s own field takes only some rows, and this row is not one of them"
+msgstr "El campo de la tabla vinculada solo admite algunas filas, y esta no está entre ellas"
+
 #: components/fields/formula-docs.ts
 msgid "The list sorted, blanks last."
 msgstr "La lista ordenada, con los vacíos al final."
