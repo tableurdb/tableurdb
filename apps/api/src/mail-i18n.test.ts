@@ -312,6 +312,7 @@ describe("security mails", () => {
       { kind: "locked", failures: 10, until },
       { kind: "locked", failures: 10, until: null },
       { kind: "password_changed" },
+      { kind: "address_changed" },
       { kind: "factors_removed" },
       { kind: "factor_added", method: "totp" },
       { kind: "factor_added", method: "webauthn" },
@@ -893,6 +894,7 @@ function everyMail(voice: MailVoice): string[] {
     { kind: "locked" as const, failures: 1500, until: at },
     { kind: "locked" as const, failures: 5, until: null },
     { kind: "password_changed" as const },
+    { kind: "address_changed" as const },
     { kind: "factors_removed" as const },
     ...(["totp", "webauthn", "email"] as const).map((method) => ({
       kind: "factor_added" as const,

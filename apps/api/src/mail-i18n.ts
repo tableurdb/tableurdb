@@ -939,6 +939,7 @@ function attributeRemoved(
 export type SecurityNotice =
   | { kind: "locked"; failures: number; until: Date | null }
   | { kind: "password_changed" }
+  | { kind: "address_changed" }
   | { kind: "factors_removed" }
   | { kind: "factor_added"; method: "totp" | "webauthn" | "email" | "backup" }
   | { kind: "sso_linked" }
@@ -971,6 +972,7 @@ export function securityMailSubject(
     en: {
       locked: "your account is locked",
       password_changed: "your password was changed",
+      address_changed: "the address of your account was changed",
       factors_removed: "your second factors were removed",
       factor_added: "a second factor was added to your account",
       sso_linked: "your account was linked to an identity provider",
@@ -980,6 +982,7 @@ export function securityMailSubject(
     fr: {
       locked: "votre compte est verrouillé",
       password_changed: "votre mot de passe a changé",
+      address_changed: "l’adresse de votre compte a changé",
       factors_removed: "vos seconds facteurs ont été retirés",
       factor_added: "un second facteur a été ajouté à votre compte",
       sso_linked: "votre compte est lié à un fournisseur d’identité",
@@ -989,6 +992,7 @@ export function securityMailSubject(
     de: {
       locked: "Ihr Konto ist gesperrt",
       password_changed: "Ihr Passwort wurde geändert",
+      address_changed: "die Adresse Ihres Kontos wurde geändert",
       factors_removed: "Ihre zweiten Faktoren wurden entfernt",
       factor_added: "Ihrem Konto wurde ein zweiter Faktor hinzugefügt",
       sso_linked: "Ihr Konto wurde mit einem Identitätsanbieter verknüpft",
@@ -998,6 +1002,7 @@ export function securityMailSubject(
     es: {
       locked: "su cuenta está bloqueada",
       password_changed: "su contraseña ha cambiado",
+      address_changed: "la dirección de su cuenta ha cambiado",
       factors_removed: "se han quitado sus segundos factores",
       factor_added: "se ha añadido un segundo factor a su cuenta",
       sso_linked: "su cuenta se ha vinculado a un proveedor de identidad",
@@ -1007,6 +1012,7 @@ export function securityMailSubject(
     pt: {
       locked: "a sua conta está bloqueada",
       password_changed: "a sua palavra-passe foi alterada",
+      address_changed: "o endereço da sua conta foi alterado",
       factors_removed: "os seus segundos fatores foram removidos",
       factor_added: "foi adicionado um segundo fator à sua conta",
       sso_linked: "a sua conta foi ligada a um fornecedor de identidade",
@@ -1087,6 +1093,15 @@ export function securityMailBody(
         de: `Das Passwort Ihres Kontos bei ${name} wurde gerade geändert, und Ihre anderen Sitzungen wurden beendet.\n\n${warn}`,
         es: `La contraseña de su cuenta de ${name} acaba de cambiar, y sus otras sesiones han terminado.\n\n${warn}`,
         pt: `A palavra-passe da sua conta em ${name} acabou de ser alterada e as outras sessões terminaram.\n\n${warn}`,
+      });
+    // To the address left, which the change may have been made to silence.
+    case "address_changed":
+      return phrase(locale, {
+        en: `The address of your ${name} account was just changed to another: this one no longer signs you in, and no longer gets its mail.\n\nIf you did not expect it, tell your administrator at once.`,
+        fr: `L’adresse de votre compte ${name} vient d’être remplacée par une autre\u00a0: celle-ci n’ouvre plus le compte et n’en reçoit plus les mails.\n\nSi vous ne vous y attendiez pas, prévenez votre administrateur sans attendre.`,
+        de: `Die Adresse Ihres Kontos bei ${name} wurde gerade durch eine andere ersetzt: Diese hier öffnet das Konto nicht mehr und erhält keine E-Mails mehr dazu.\n\nWenn Sie das nicht erwartet haben, informieren Sie umgehend Ihren Administrator.`,
+        es: `La dirección de su cuenta de ${name} acaba de sustituirse por otra: esta ya no abre la cuenta ni recibe sus correos.\n\nSi no lo esperaba, avise a su administrador de inmediato.`,
+        pt: `O endereço da sua conta em ${name} acabou de ser substituído por outro: este já não abre a conta nem recebe os seus e-mails.\n\nSe não o esperava, avise já o administrador.`,
       });
     case "factors_removed":
       return phrase(locale, {

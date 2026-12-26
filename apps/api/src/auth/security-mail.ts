@@ -1,6 +1,7 @@
 /**
  * The mails that keep a person told about their account (ADR 0043): a
- * lock, a changed password, removed second factors, and a reset link.
+ * lock, a changed password or address, removed second factors, and a reset
+ * link.
  * Without email set up, nothing is sent. A notice of what already
  * happened is queued and never throws; a link or a code someone waits for
  * is sent at once, and a failed send throws: the caller decides.
@@ -56,9 +57,12 @@ async function recipient(
   return { to: user.email, voice, smtp };
 }
 
+/** A notice a person may take by mail or not. */
+type ChosenNotice = Exclude<SecurityNotice, { kind: "address_changed" }>;
+
 /** Maps a security notice to the person-event catalogue (ADR 0123). */
 function securityEvent(
-  notice: SecurityNotice,
+  notice: ChosenNotice,
 ):
   | "locked"
   | "password_changed"
@@ -78,7 +82,7 @@ function securityEvent(
 export async function sendSecurityNotice(
   deps: SecurityMailDeps,
   userId: string,
-  notice: SecurityNotice,
+  notice: ChosenNotice,
 ): Promise<boolean> {
   try {
     const channels = await channelsFor(deps.db, userId, securityEvent(notice));
@@ -99,6 +103,28 @@ export async function sendSecurityNotice(
     deps.log.error({ err: error, notice: notice.kind }, "security mail failed");
     return false;
   }
+}
+
+/**
+ * Tells the address an account had that it is no longer its own, with
+ * whatever changes it. Nobody chooses not to get it: whoever took the
+ * account could, and would be the only one told.
+ */
+export async function queueAddressChanged(
+  tx: Database,
+  account: { userId: string; address: string },
+): Promise<void> {
+  const voice = await readAccountVoice(tx, account.userId);
+  const notice = { kind: "address_changed" } as const;
+  await queuePersonMail(tx, [
+    {
+      userId: account.userId,
+      to: account.address,
+      subject: securityMailSubject(voice, notice),
+      text: securityMailBody(voice, notice),
+      toDisabled: true,
+    },
+  ]);
 }
 
 /**

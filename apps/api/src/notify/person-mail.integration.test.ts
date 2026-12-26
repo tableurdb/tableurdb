@@ -9,6 +9,7 @@ import type { Database } from "@tableurdb/db";
 import type { TaskList } from "graphile-worker";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { updateAccount } from "../admin.js";
 import { keyRing } from "../auth/key-ring.js";
 import { sendSecurityNotice } from "../auth/security-mail.js";
 import { ERASED_USER_ID } from "../data/erasure.js";
@@ -192,6 +193,36 @@ describe("a queued mail", () => {
     );
     await mails.run();
     expect(await mails.waiting()).toMatchObject([{ attempts: 9, of: 10 }]);
+  });
+
+  it("goes to the address an account leaves, and to no other", async () => {
+    const correct = (email: string, displayName = "Omar Other") =>
+      updateAccount(
+        db,
+        readerId,
+        { userId: otherId, displayName, email },
+        { adminEmails: undefined, givesAdmin: false },
+      );
+    const next = `moved-${suffix}@example.org`;
+    await correct(next);
+    try {
+      await mails.run();
+      expect(smtp.received.map((mail) => mail.to)).toEqual([[other]]);
+      const [mail] = smtp.received;
+      if (!mail) throw new Error("no mail");
+      expect(mailText(mail)).toContain("was just changed to another");
+      // Who reads the mailbox left behind is not told where the account went.
+      expect(mailText(mail)).not.toContain(next);
+      // A name corrected changes no address; one taken changes nothing.
+      await correct(next, "Omar O.");
+      await expect(correct(address)).rejects.toMatchObject({
+        code: "account_already_exists",
+      });
+      expect(await mails.waiting()).toEqual([]);
+    } finally {
+      await correct(other);
+      await pool.query("delete from graphile_worker._private_jobs");
+    }
   });
 
   it("goes to nobody disabled or deleted since, unless it is about the account", async () => {
