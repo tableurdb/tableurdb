@@ -903,6 +903,7 @@ function WidgetCard(props: {
             <Earlier
               kind="widget"
               id={props.widget.id}
+              tableId={configString(props.widget.config, "tableId")}
               seen={() => ({
                 title: props.widget.title,
                 kind: props.widget.kind,

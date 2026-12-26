@@ -45,6 +45,10 @@ first.
   button, as the fields, the sort and the colours do.
 - **On a phone, the search of a view takes the whole line** while you type in
   it: it showed three letters.
+- **What an automation, a view, a widget, a field or a webhook was before is
+  told in words** under "Earlier versions": "On a schedule", "Every day", a
+  table and a field by their names, where it gave the settings' own keys and
+  identifiers.
 - **REST API and MCP:** a list's `filter` with a condition that has no value
   is refused (`invalid_filter`, naming the field). It was left out, and the
   list answered every record. `{"op": "is_empty"}` asks for the empty ones.

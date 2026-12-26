@@ -2076,6 +2076,7 @@ function AutomationEditor(props: {
           <Earlier
             kind="automation"
             id={props.initial.id}
+            tableId={table.table.id}
             seen={() => ({
               name: props.initial?.name,
               enabled: props.initial?.enabled,
