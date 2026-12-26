@@ -18,7 +18,7 @@ import type { Database } from "@tableurdb/db";
 import { z } from "zod";
 import { otherAccount } from "../admin-control.js";
 import { tellOwners, type AccessNoticeDeps } from "./emergency-access.js";
-import { tellOwnersOfRole } from "./role-notices.js";
+import { tellOfTheirRole, tellOwnersOfRole } from "./role-notices.js";
 import { recordAuthEvent } from "../auth/auth-events.js";
 import { withAudit, type AuditTx } from "./audit-context.js";
 import { ERASED_USER_ID } from "./erasure.js";
@@ -307,6 +307,12 @@ export async function tellOfHandover(
         },
       });
     } else {
+      await tellOfTheirRole(deps, {
+        userId: toUserId,
+        actorId: actor.id,
+        baseId: base.id,
+        role: "owner",
+      });
       await tellOwnersOfRole(deps, {
         baseId: base.id,
         actorId: actor.id,

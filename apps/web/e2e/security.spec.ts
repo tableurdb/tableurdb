@@ -169,8 +169,11 @@ test("an administrator sets the lock, unlocks an account, and sends a reset link
         name: new RegExp(`^${name}'s account locked after failed sign-ins`),
       })
       .click();
-    // It opens the locked accounts, the filter kept in the address.
-    await page.waitForURL(/\/admin\/people\/accounts\?status=locked$/);
+    // It opens that account; the list of the locked ones keeps its filter
+    // in its address.
+    await page.waitForURL(/\/admin\/people\/accounts\/[0-9a-f-]{36}$/);
+    await expect(page.getByText(/^Locked until/)).toBeVisible();
+    await page.goto("/admin/people/accounts?status=locked");
     await expect(page.getByLabel("Status")).toHaveValue("locked");
     await findAccount(page, memberEmail);
     const row = page.getByRole("row", { name: new RegExp(memberEmail) });

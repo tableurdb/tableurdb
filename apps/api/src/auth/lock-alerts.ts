@@ -73,7 +73,10 @@ export async function alertLock(
     ? { many: "1" }
     : { name: alert.name, userId: input.userId };
   const { config: smtp } = await resolveSmtp(deps.db, deps.env);
-  const adminUrl = `${trimEndRun(deps.env.PUBLIC_URL, "/")}/admin`;
+  const accounts = `${trimEndRun(deps.env.PUBLIC_URL, "/")}/admin/people/accounts`;
+  const adminUrl = alert.many
+    ? `${accounts}?status=locked`
+    : `${accounts}/${input.userId}`;
   return deliverPersonNotices(
     {
       db: deps.db,

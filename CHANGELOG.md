@@ -37,6 +37,16 @@ first.
   button, as the fields, the sort and the colours do.
 - **On a phone, the search of a view takes the whole line** while you type in
   it: it showed three letters.
+- **Several rows given to someone in one gesture are told once.** A list
+  pasted over a field of people sent a notice and a mail for each row. One
+  row is named and opened as before; several are counted, and their notice
+  opens the table.
+- **A person is told of the role they are given** on a base or on one of its
+  tables, by whoever gives it, under the kind of notice "Role given to you, or
+  on a base you own".
+- **A mail and a digest say who did it**: "Ada mentioned you in "Cases"",
+  as the bell did. The bell and the home page name the row under each notice
+  of one, for a reader who still reads it, on the tables TableurDB keeps.
 
 ### Fixed
 
@@ -69,6 +79,11 @@ first.
   says what it does.
 - A field of several people sorted a cell that was emptied first, and one
   never filled last. Both are last.
+- **A base muted is quiet whole**: roles given on it and owners named still
+  came. An administrator opening it is still told by mail, as always.
+- **A digest leaves out a row that a rule now keeps from its reader**, as it
+  did a table no longer theirs.
+- The notice of an account locked, and its mail, open that account's page.
 - **A webhook that sends values leaves out the fields its maker may not see.**
   They came as `null`, which a program that copies the row takes for a value
   to empty. A field that is empty still comes as `null`.

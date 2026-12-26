@@ -482,24 +482,25 @@ async function recordApplied(
     if (context.summary) {
       await queueSummaryEvent(tx, context.summary);
     }
-    for (const item of context.summary ? [] : applied) {
-      // A write that left every field as it was is no event, as on a table
-      // TableurDB keeps (`transactionEvents`).
-      if (item.intent.action === "update" && item.columns?.length === 0) {
-        continue;
-      }
-      const event: RowEvent = {
-        tableId: context.table.id,
-        event: item.intent.action,
-        rowId: item.rowId,
-        ...(item.columns ? { columns: item.columns.slice(0, 500) } : {}),
-        actorId: context.userId,
-        source: context.source.slice(0, 100),
-        ...(context.depth > 0 ? { depth: context.depth } : {}),
-        at,
-      };
-      await addJob(tx, TASKS.rowEvents, { event });
-    }
+    // A write that left every field as it was is no event, as on a table
+    // TableurDB keeps (`transactionEvents`).
+    const told = context.summary
+      ? []
+      : applied.filter(
+          (item) =>
+            item.intent.action !== "update" || item.columns?.length !== 0,
+        );
+    const events = told.map((item): RowEvent => ({
+      tableId: context.table.id,
+      event: item.intent.action,
+      rowId: item.rowId,
+      ...(item.columns ? { columns: item.columns.slice(0, 500) } : {}),
+      actorId: context.userId,
+      source: context.source.slice(0, 100),
+      ...(context.depth > 0 ? { depth: context.depth } : {}),
+      at,
+    }));
+    if (events.length > 0) await addJob(tx, TASKS.rowEvents, { events });
     await addJob(
       tx,
       TASKS.externalSettle,

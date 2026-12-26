@@ -38,7 +38,7 @@ import {
 } from "../admin-access.js";
 import { rightsAt, rightsAtCsv, rightsAtLabels } from "../data/rights-at.js";
 import { handle } from "./guard.js";
-import { tellOwnersOfRole } from "../data/role-notices.js";
+import { tellOfTheirRole, tellOwnersOfRole } from "../data/role-notices.js";
 import {
   countOwnerlessBases,
   listBaseOverview,
@@ -108,6 +108,12 @@ export const adminBaseProcedures = {
           givenKey(previous) !== input.role &&
           !(input.role === "owner" && owners.includes(input.userId))
         ) {
+          await tellOfTheirRole(await roleNoticeDeps(ctx), {
+            userId: input.userId,
+            actorId: admin.id,
+            baseId: input.baseId,
+            role,
+          });
           // The owners already there learn who was given which role, and
           // by whom (ROADMAP #15, #91): once, not when it is set again.
           await tellOwnersOfRole(await roleNoticeDeps(ctx), {

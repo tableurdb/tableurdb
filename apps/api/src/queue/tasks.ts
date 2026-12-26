@@ -58,6 +58,7 @@ import {
   addJobs,
   backupEndedPayloadSchema,
   eventPayloadSchema,
+  eventsPayloadSchema,
   purgeFailedTasks,
   rowEventsPayloadSchema,
   SIGN_IN_FEED_QUEUE,
@@ -234,15 +235,27 @@ async function fanOut(db: Database, events: readonly RowEvent[]) {
   const consumers = await consumersOf(db, [
     ...new Set(events.map((event) => event.tableId)),
   ]);
-  await addJobs(
-    db,
-    events.flatMap((event) =>
-      consumerTasks(event, consumers.get(event.tableId)).map((task) => ({
-        task,
-        payload: { event },
-      })),
-    ),
-  );
+  const jobs: Array<{ task: QueuedTask; payload: object }> = [];
+  // People are told once of the rows one write put them on.
+  const assigned = new Map<string, RowEvent[]>();
+  for (const event of events) {
+    for (const task of consumerTasks(event, consumers.get(event.tableId))) {
+      if (task === TASKS.assignmentsEvent) {
+        const together = assigned.get(event.tableId);
+        if (together) together.push(event);
+        else assigned.set(event.tableId, [event]);
+      } else {
+        jobs.push({ task, payload: { event } });
+      }
+    }
+  }
+  for (const together of assigned.values()) {
+    jobs.push({
+      task: TASKS.assignmentsEvent,
+      payload: { events: together },
+    });
+  }
+  await addJobs(db, jobs);
 }
 
 /**
@@ -389,9 +402,11 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
   const rowEvents: Task = async (payload) => {
     const parsed = rowEventsPayloadSchema.parse(payload);
     const events =
-      "event" in parsed
-        ? [parsed.event]
-        : await transactionEvents(deps.db, parsed, parsed.depth);
+      "events" in parsed
+        ? parsed.events
+        : "event" in parsed
+          ? [parsed.event]
+          : await transactionEvents(deps.db, parsed, parsed.depth);
     await fanOut(deps.db, events);
   };
   const consumer =
@@ -406,9 +421,10 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
       handleWebhookEvent(await hookDeps(), event),
     ),
     [TASKS.deliveryAttempt]: deliveryAttempt,
-    [TASKS.assignmentsEvent]: consumer(async (event) =>
-      handleAssignments(await notifyDeps(), event),
-    ),
+    [TASKS.assignmentsEvent]: async (payload) => {
+      const { events: together } = eventsPayloadSchema.parse(payload);
+      await handleAssignments(await notifyDeps(), together);
+    },
     [TASKS.automationsEvent]: consumer(async (event) =>
       handleAutomationEvent(await automationDeps(), event),
     ),

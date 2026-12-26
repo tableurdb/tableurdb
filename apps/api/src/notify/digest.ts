@@ -6,11 +6,13 @@ import {
   ceilingOf,
   effectiveTableRole,
   roleGrants,
+  tableRules,
   trimEndRun,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { loadBindings } from "../auth/access.js";
 import type { KeyRing } from "../auth/key-ring.js";
+import { readerEngine } from "../data/acl.js";
 import { liveBase, liveTable } from "../data/live.js";
 import { resolveSmtp } from "../integrations/smtp.js";
 import {
@@ -24,7 +26,9 @@ import {
   type NoticeData,
 } from "../mail-i18n.js";
 import { sendMail, smtpReady, type SmtpConfig } from "../mail.js";
+import { rowsRead } from "../notifications.js";
 import { readAccountVoices } from "../settings.js";
+import { displayNames } from "./deliver-person.js";
 import { unsubscribeUrl } from "./unsubscribe.js";
 
 /** The lines one digest lists; it counts the rest. */
@@ -43,6 +47,8 @@ type DigestItem = {
   event: string;
   payload: unknown;
   createdAt: Date;
+  /** What who did it is called now; nothing for one erased, or nobody. */
+  actor?: string | undefined;
 };
 
 /** What a notice waited with: written from its data, text by text. */
@@ -55,7 +61,7 @@ function heldBy(item: { payload: unknown }): NoticeData {
  * reader's language and on one line; under it, where it leads.
  */
 export function digestLine(voice: MailVoice, item: DigestItem): string {
-  const held = heldBy(item);
+  const held: NoticeData = { ...heldBy(item), actor: item.actor };
   const what =
     held.subject ??
     automationMessage(voice, item.event, held)?.replace(/\s+/g, " ") ??
@@ -125,12 +131,23 @@ export function digestText(
 
 /**
  * The items of one person's digest they may still read when it is sent:
- * a notice of a table they no longer read, or of a table or a base gone,
- * waited up to a week and is dropped, not mailed (ADR 0123).
+ * a notice of a table they no longer read, of a row their rules now keep
+ * from them, or of a table or a base gone, waited up to a week and is
+ * dropped, not mailed (ADR 0123). Those of a client's table whose rows
+ * cannot be asked now wait for the next digest: `unasked`.
  */
 async function stillReadable<
-  Item extends { tableId: string | null; payload: unknown },
->(db: Database, userId: string, queued: readonly Item[]): Promise<Item[]> {
+  Item extends {
+    tableId: string | null;
+    rowId: string | null;
+    payload: unknown;
+  },
+>(
+  db: Database,
+  userId: string,
+  queued: readonly Item[],
+  log: DigestDeps["log"],
+): Promise<{ kept: Item[]; unasked: Item[] }> {
   // Deleted for good, a table leaves its notices without it: what they
   // waited with still names it.
   const items = queued.filter(
@@ -139,7 +156,7 @@ async function stillReadable<
   const named = [
     ...new Set(items.flatMap((item) => (item.tableId ? [item.tableId] : []))),
   ];
-  if (named.length === 0) return items;
+  if (named.length === 0) return { kept: items, unasked: [] };
   const [tables, bindings] = await Promise.all([
     db
       .selectFrom("dataTables")
@@ -151,19 +168,42 @@ async function stillReadable<
       .execute(),
     loadBindings(db, userId),
   ]);
-  const readable = new Set(
-    tables
-      .filter((table) =>
-        roleGrants(
-          effectiveTableRole(bindings, table.id, table.baseId),
-          "rows.read",
-        ),
-      )
-      .map((table) => table.id),
-  );
-  return items.filter(
-    (item) => item.tableId === null || readable.has(item.tableId),
-  );
+  const readable = new Set<string>();
+  const unread = new Set<Item>();
+  const unasked: Item[] = [];
+  for (const table of tables) {
+    const role = effectiveTableRole(bindings, table.id, table.baseId);
+    if (!roleGrants(role, "rows.read")) continue;
+    readable.add(table.id);
+    if (!tableRules(bindings, table.id, table.baseId)) continue;
+    const ofRows = items.filter(
+      (item) => item.tableId === table.id && item.rowId !== null,
+    );
+    if (ofRows.length === 0) continue;
+    try {
+      const { engine } = await readerEngine(db, table.id, { userId, bindings });
+      const read = await rowsRead(
+        db,
+        engine,
+        ofRows.flatMap((item) => item.rowId ?? []),
+      );
+      for (const item of ofRows) {
+        if (item.rowId && !read.has(item.rowId)) unread.add(item);
+      }
+    } catch (error) {
+      log(error, "notification digest: rows not asked");
+      for (const item of ofRows) unread.add(item);
+      unasked.push(...ofRows);
+    }
+  }
+  return {
+    kept: items.filter(
+      (item) =>
+        item.tableId === null ||
+        (readable.has(item.tableId) && !unread.has(item)),
+    ),
+    unasked,
+  };
 }
 
 export async function sendDigests(
@@ -214,13 +254,19 @@ export async function sendDigests(
     )}`;
     const queued = await deps.db
       .selectFrom("notificationDigestItems")
-      .select(["id", "event", "payload", "createdAt", "tableId"])
+      .select(["id", "event", "payload", "createdAt", "tableId", "rowId"])
       .where("period", "=", period)
       .where("userId", "=", user.id)
       .orderBy("createdAt", "asc")
       .execute();
-    const list = await stillReadable(deps.db, user.id, queued);
-    const dropped = queued.filter((item) => !list.includes(item));
+    const { kept, unasked } = await stillReadable(
+      deps.db,
+      user.id,
+      queued,
+      deps.log,
+    );
+    const waiting = new Set([...kept, ...unasked]);
+    const dropped = queued.filter((item) => !waiting.has(item));
     if (dropped.length > 0) {
       await deps.db
         .deleteFrom("notificationDigestItems")
@@ -231,7 +277,15 @@ export async function sendDigests(
         )
         .execute();
     }
-    if (list.length === 0) continue;
+    if (kept.length === 0) continue;
+    const names = await displayNames(
+      deps.db,
+      kept.map((item) => heldBy(item).actorId),
+    );
+    const list = kept.map((item) => ({
+      ...item,
+      actor: names.get(heldBy(item).actorId ?? ""),
+    }));
     // The digest's own link stops the digest, every kind of notice in it.
     const stopUrl = unsubscribeUrl(origin, deps.env.AUTH_ENCRYPTION_KEY, {
       userId: user.id,
