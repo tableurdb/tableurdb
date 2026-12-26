@@ -27,6 +27,7 @@ import type { Bus } from "./realtime/bus.js";
 import { factorMethods } from "./auth/access.js";
 import { assertKeepsPasswordAdmin } from "./auth/sso-only.js";
 import { listApiTokens } from "./auth/tokens.js";
+import { queueAddressChanged } from "./auth/security-mail.js";
 import { type AuditTx, withAudit } from "./data/audit-context.js";
 import { ERASED_USER_ID } from "./data/erasure.js";
 import { basesReached, liveBase, liveTable } from "./data/live.js";
@@ -386,7 +387,7 @@ type UpdateAccountInput = z.infer<typeof updateAccountInputSchema>;
  * Corrects an account's name or address, the administrator's own included.
  * An identity provider keeps the accounts it provisions: it would write
  * its values back. A link mailed to the old address stops working, so the
- * mailbox left behind cannot open the account. An address `ADMIN_EMAILS`
+ * mailbox left behind cannot open the account, and is told so. An address `ADMIN_EMAILS`
  * lists brings administration (ADR 0165). The sign-in trail names what
  * changed, never the values.
  */
@@ -432,6 +433,10 @@ export async function updateAccount(
             .where("userId", "=", input.userId)
             .where("usedAt", "is", null)
             .execute();
+          await queueAddressChanged(tx, {
+            userId: input.userId,
+            address: account.email,
+          });
         }
         for (const detail of [
           changed.displayName ? ("display_name" as const) : null,

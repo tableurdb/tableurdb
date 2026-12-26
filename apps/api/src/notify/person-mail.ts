@@ -27,6 +27,8 @@ const personMailPayloadSchema = z.object({
   id: z.uuid(),
   /** Whose mail it is: the address is read when it is sent. */
   userId: z.uuid(),
+  /** The address the account had, for the mail that says it changed. */
+  to: z.email().optional(),
   subject: z.string().min(1),
   text: z.string().min(1),
   /** About the account itself: sent to it disabled, too. */
@@ -37,6 +39,7 @@ type PersonMailPayload = z.infer<typeof personMailPayloadSchema>;
 /** A mail to queue, written in its reader's language. */
 export type PersonMail = {
   userId: string;
+  to?: string;
   subject: string;
   text: string;
   toDisabled?: boolean;
@@ -90,7 +93,7 @@ async function deliverPersonMail(
   const voice = await readAccountVoice(deps.db, payload.userId);
   try {
     await sendMail(deps.smtp, voice, {
-      to: account.email,
+      to: payload.to ?? account.email,
       subject: payload.subject,
       text: payload.text,
       id: payload.id,
