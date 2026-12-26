@@ -76,6 +76,9 @@ first.
 - On Oracle, an account that may not sign in, `SYS`, and a right taken back
   are named as what they are, not as a source out of reach or a failed read.
 - `REPT` past what Oracle holds in a text is blank and says so: it was cut.
+- **A request with an address too long for the server is told so** (431). The
+  connection could be cut before that answer arrived, the more often the
+  longer the address.
 - `SUM`, `AVERAGE`, `COUNT`, `MIN` and `MAX` of a list of texts read each one
   as the number it is on MySQL, MariaDB, SQL Server and Oracle, as on
   PostgreSQL: they gave 0 or nothing.

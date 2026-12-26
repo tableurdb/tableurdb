@@ -17072,6 +17072,10 @@ msgstr "Der Wochentag, von 0 (Sonntag) bis 6 (Samstag)."
 msgid "The day: 03/04/2026 is 3 April"
 msgstr "Der Tag: 03/04/2026 ist der 3. April"
 
+#: components/admin/limits-tab.tsx
+msgid "The end of a request refused"
+msgstr "Ende einer abgelehnten Anfrage"
+
 #: lib/errors.ts
 msgid "The entry point must be an address in https://"
 msgstr "Der Einstiegspunkt muss eine Adresse mit https:// sein"
