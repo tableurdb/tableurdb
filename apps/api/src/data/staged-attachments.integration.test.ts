@@ -184,6 +184,41 @@ describe("files sent to a public form", () => {
     await close?.();
   });
 
+  it("refuses a form that is broken, cut or no form, as what it is", async () => {
+    const stored = () =>
+      db
+        .selectFrom("attachments")
+        .select((eb) => eb.fn.countAll().as("count"))
+        .executeTakeFirstOrThrow();
+    const before = await stored();
+    const answer = async (contentType: string, payload: string) => {
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/shares/${form.token}/attachments?field=files`,
+        headers: { "content-type": contentType },
+        payload,
+      });
+      return [response.statusCode, response.json<{ code: string }>().code];
+    };
+    const head = `--${BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n`;
+    const typed = `multipart/form-data; boundary=${BOUNDARY}`;
+    for (const [contentType, payload] of [
+      // Cut in the file, in its headers, and before any part.
+      [typed, `${head}\r\nhalf a fi`],
+      [typed, head],
+      [typed, "not a form"],
+      // No boundary to read its parts by.
+      ["multipart/form-data", `${head}\r\nwhole\r\n--${BOUNDARY}--\r\n`],
+    ] as const) {
+      expect(await answer(contentType, payload)).toEqual([
+        400,
+        "request_rejected",
+      ]);
+    }
+    expect((await answer("application/json", "{}"))[0]).toBe(415);
+    expect(await stored()).toEqual(before);
+  });
+
   it("keeps a file for the link that sent it, and serves it to nobody", async () => {
     const response = await send(form.token, "files");
     expect(response.statusCode).toBe(200);

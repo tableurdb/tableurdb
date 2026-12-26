@@ -17762,6 +17762,10 @@ msgstr "As linhas já adicionadas a partir dele ficam como estão."
 msgid "The rows could not be read: {reason}"
 msgstr "Não foi possível ler as linhas: {reason}"
 
+#: lib/errors.ts
+msgid "The rows of a client's table keep the option they hold: add an option under the new name, change the rows, then remove the former one"
+msgstr "As linhas da tabela de um cliente mantêm a opção que têm: adicione uma opção com o novo nome, altere as linhas e depois remova a antiga"
+
 #: components/fields/link-selection.tsx
 msgid "The rows of a shared view"
 msgstr "As linhas de uma vista partilhada"

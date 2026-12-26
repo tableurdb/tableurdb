@@ -1539,11 +1539,17 @@ function compileComputed(
     ],
   );
   if (ctx.d.name !== "postgres") {
-    return computedWithoutArrays(ctx, fn, value, {
-      from: source.from,
-      where: `${source.where}${kept}`,
-      order: places,
-    });
+    return computedWithoutArrays(
+      ctx,
+      fn,
+      value,
+      {
+        from: source.from,
+        where: `${source.where}${kept}`,
+        order: places,
+      },
+      linked ? undefined : targetColumn.physical,
+    );
   }
   const order = `order by ${places.join(", ")}`;
   const where = `where ${source.where}${kept}`;
@@ -1700,6 +1706,8 @@ function computedWithoutArrays(
   fn: RollupFn | undefined,
   value: Typed,
   rows: { from: string; where: string; order: readonly string[] },
+  /** The column the values are read from as they are, if any. */
+  physical?: PhysicalColumn,
 ): Typed {
   const d = ctx.d;
   if (value.kind === "array") {
@@ -1751,7 +1759,7 @@ function computedWithoutArrays(
       return counted(`(select count(*) ${scope} and ${asFilled(value, d)})`);
     case "count_unique":
       return counted(
-        `(select count(distinct ${value.kind === "text" ? d.exactTextKey(value.sql) : value.sql}) ${scope})`,
+        `(select count(distinct ${value.kind === "text" ? d.exactTextKey(value.sql, physical) : value.sql}) ${scope})`,
       );
     case "sum": {
       if (d.name !== "sqlserver") {
@@ -1840,7 +1848,7 @@ function computedWithoutArrays(
         kind === "number"
           ? number
           : kind === "text"
-            ? d.exactTextKey(value.sql)
+            ? d.exactTextKey(value.sql, physical)
             : value.sql;
       const result: ScalarKind =
         kind === "array" || kind === "null" ? "number" : kind;
@@ -1985,6 +1993,23 @@ function textArray(ctx: ExprContext, args: readonly Typed[]): string {
     : `(${parts.join(" || ")})`;
 }
 
+/** One figure of a list's numbers, each item read as it is by itself. */
+function listNumbers(
+  ctx: ExprContext,
+  list: Extract<Typed, { kind: "array" }>,
+  fn: "sum" | "count" | "min" | "max",
+): string {
+  const { d } = ctx;
+  if (list.elem === "number") return d.listAggregate(list.sql, fn, "number");
+  const item = nextAlias(ctx);
+  return `(select ${fn}(${listNumber(ctx, `${item}.v`, list.elem)}) from ${d.listFrom(list.sql, item)})`;
+}
+
+/** An item of a list of `elem` as a number, or null. */
+function listNumber(ctx: ExprContext, sql: string, elem: ScalarKind): string {
+  return asNumber(ctx, { sql: ctx.d.listValue(sql, elem), kind: elem });
+}
+
 /**
  * SUM, AVERAGE, and COUNT of separate values on engines without arrays:
  * blanks are left out, as an aggregate leaves them out.
@@ -1995,7 +2020,6 @@ function scalarAggregate(
   args: readonly Typed[],
 ): Typed {
   if (ctx.d.name === "sqlserver") return sqlServerAggregate(ctx, fn, args);
-  const d = ctx.d;
   // A list counts each of its numbers, and adds them.
   const parts = args.map((arg) => {
     if (arg.kind !== "array") {
@@ -2005,10 +2029,9 @@ function scalarAggregate(
         sum: `coalesce(${value}, 0)`,
       };
     }
-    if (arg.elem !== "number") return { count: "0", sum: "0" };
     return {
-      count: `coalesce(${d.listAggregate(arg.sql, "count", "number")}, 0)`,
-      sum: `coalesce(${d.listAggregate(arg.sql, "sum", "number")}, 0)`,
+      count: `coalesce(${listNumbers(ctx, arg, "count")}, 0)`,
+      sum: `coalesce(${listNumbers(ctx, arg, "sum")}, 0)`,
     };
   });
   const count = `(${parts.map((part) => part.count).join(" + ")})`;
@@ -2035,7 +2058,7 @@ function sqlServerValues(
     if (arg.kind === "array") {
       const item = nextAlias(ctx);
       selects.push(
-        `select ${ctx.d.listValue(`${item}.v`, kind)} as v from (select [value] as v from openjson(${arg.sql})) ${item}`,
+        `select ${kind === "number" ? listNumber(ctx, `${item}.v`, arg.elem) : ctx.d.listValue(`${item}.v`, kind)} as v from (select [value] as v from openjson(${arg.sql})) ${item}`,
       );
       digits.push(UNKNOWN_DIGITS);
     } else if (kind === "date") {
@@ -2234,9 +2257,11 @@ function scalarExtreme(
   // A list stands for its own extreme.
   const values = args.map((arg) =>
     arg.kind === "array"
-      ? arg.elem === kind
-        ? ctx.d.listAggregate(arg.sql, fn, kind)
-        : ctx.d.nullOf(kind)
+      ? dated
+        ? arg.elem === "date"
+          ? ctx.d.listAggregate(arg.sql, fn, "date")
+          : ctx.d.nullOf("date")
+        : listNumbers(ctx, arg, fn)
       : dated
         ? asDate(ctx, arg)
         : asNumber(ctx, arg),
@@ -2270,6 +2295,13 @@ const MAX_REPT_TEXT = ceilingOf("formula.repeat_chars");
 /** One past the limit, so that a count too large is still seen as one. */
 function reptCount(ctx: ExprContext, sql: string): string {
   return clampInt(ctx, sql, 0, MAX_REPT_TEXT + 1);
+}
+
+/** Whether REPT would write more than it may, or than its engine holds. */
+function reptTooLong(d: SqlDialect, text: string, times: string): string {
+  const past = `${d.textLength(text)} * ${times} > ${String(MAX_REPT_TEXT)}`;
+  const cut = d.repeatTooLong?.(text, times);
+  return cut ? `(${past} or ${cut})` : `(${past})`;
 }
 
 function clampInt(
@@ -2712,7 +2744,7 @@ function formulaError(
           return first([
             of(value),
             of(times),
-            `(case when ${d.textLength(repeated)} * ${count} > ${String(MAX_REPT_TEXT)} then ${d.errorMessage("'Text too long'")} end)`,
+            `(case when ${reptTooLong(d, repeated, count)} then ${d.errorMessage("'Text too long'")} end)`,
           ]);
         }
         case "if": {
@@ -3394,7 +3426,10 @@ function compileNode(
       if (!column) {
         throw new AppError("unknown_column", expr.name);
       }
-      return compileColumn(ctx, table, alias, column, stack);
+      const typed = compileColumn(ctx, table, alias, column, stack);
+      return typed.kind === "number" && column.physical && typed.digits?.s === 0
+        ? { ...typed, ...asDecimal(typed.sql, typed.digits) }
+        : typed;
     }
     case "neg": {
       const arg = sized(
@@ -3493,6 +3528,22 @@ type Sized = { sql: string; digits: Digits };
 
 /** A number computed, its type, and whether T-SQL kept every digit. */
 type Computed = Sized & { exact: boolean };
+
+/**
+ * A whole number as the decimal its digits say. T-SQL adds, multiplies and
+ * negates an INT as an INT: one row past two billion failed the whole read.
+ */
+function asDecimal(sql: string, { p, s }: Digits): Sized {
+  return {
+    sql: `cast(${sql} as decimal(${String(p)},${String(s)}))`,
+    digits: { p, s },
+  };
+}
+
+/** Whether these are an INT's digits or a BIGINT's, and not a decimal's. */
+function isInteger(digits: Digits): boolean {
+  return digits === INT_DIGITS || digits === BIGINT_DIGITS;
+}
 
 function sized(ctx: ExprContext, typed: Typed): Sized {
   const sql = asNumber(ctx, typed);
@@ -3644,7 +3695,9 @@ function arithmetic(
     op === "mul"
       ? productDigits(a.digits, b.digits)
       : sumDigits(a.digits, b.digits);
-  const sql = `(${a.sql} ${OPERATORS[op]} ${b.sql})`;
+  const ints = isInteger(a.digits) && isInteger(b.digits);
+  const first = ints ? asDecimal(a.sql, a.digits).sql : a.sql;
+  const sql = `(${first} ${OPERATORS[op]} ${b.sql})`;
   return computed(ctx, {
     sql:
       op === "mul" && mayOverflow(a.digits, b.digits, "mul")
@@ -4040,7 +4093,7 @@ function compileCall(
       const value = text(0);
       const times = reptCount(ctx, num(1));
       return textResult(
-        `(case when ${d.textLength(value)} * ${times} <= ${String(MAX_REPT_TEXT)} then ${d.repeat(value, times)} end)`,
+        `(case when not ${reptTooLong(d, value, times)} then ${d.repeat(value, times)} end)`,
       );
     }
     case "t": {
