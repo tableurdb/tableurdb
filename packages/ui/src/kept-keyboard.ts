@@ -1,7 +1,7 @@
 /**
- * The keyboard's place in a dialog or a popover, kept when what it was on
- * goes away: the last level of a sort taken off by its own button, a
- * condition, a file. Some browsers tell nothing when an element leaves the
+ * The keyboard's place in a dialog, a popover or a cell's panel, kept when
+ * what it was on goes away: the last level of a sort taken off by its own
+ * button, a condition, a file. Some browsers tell nothing when an element leaves the
  * page with the keyboard on it: the place falls to the page behind, where
  * Escape closes nothing. It goes to what stands there now.
  */
@@ -81,7 +81,7 @@ function standsAfter(
   );
 }
 
-/** Keeps the keyboard inside `dialog`, until the function given is called. */
+/** Keeps the keyboard inside `dialog`, until the function returned is called. */
 export function keepKeyboard(dialog: HTMLElement): () => void {
   const now = document.activeElement;
   let on: Node | null = dialog.contains(now) ? now : null;

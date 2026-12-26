@@ -691,6 +691,28 @@ test.describe("a number field that refuses negatives, then empties", () => {
     const plans = page.locator('[role="gridcell"][data-column="plan"]');
     await expect(plans).toHaveCount(4);
     await expect(plans.nth(3)).toContainText("plan.txt");
+    // Its preview closes alone and gives the keyboard back to the file; a
+    // file taken off leaves the keyboard in the list.
+    await plans.nth(3).dblclick();
+    const plan = page.getByRole("button", { name: "plan.txt", exact: true });
+    await plan.click();
+    const preview = page.getByRole("dialog", { name: "plan.txt" });
+    await expect(preview.getByText("North is up")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(preview).toBeHidden();
+    await expect(plan).toBeFocused();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "south.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("South is down"),
+    });
+    await page.getByRole("button", { name: "Remove south.txt" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Add a file" }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(plan).toBeHidden();
     // A file the instance does not take is named, with the reason.
     const refuse = (route: Route) =>
       route.fulfill({

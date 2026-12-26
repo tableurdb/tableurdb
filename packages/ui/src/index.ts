@@ -71,5 +71,6 @@ export {
   Sheet,
   Tooltip,
 } from "./overlays";
+export { keepKeyboard } from "./kept-keyboard";
 // Accessible drag and drop, by mouse, touch, keyboard, and screen reader.
 export { isTextDropItem, useDrag, useDrop } from "react-aria-components";

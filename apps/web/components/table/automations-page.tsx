@@ -326,34 +326,36 @@ function ValuesEditor(props: {
   );
   return (
     <div className="flex flex-col gap-1">
-      {Object.entries(props.values).map(([name, template]) => (
-        <div key={name} className="flex items-center gap-1">
-          <span className="w-36 shrink-0 text-xs break-words">
-            {props.columns.find((column) => column.name === name)?.label ??
-              (name === REMOVED_FIELD ? t`Deleted field` : name)}
-          </span>
-          <Input
-            aria-label={t`Value`}
-            className="h-8 text-xs"
-            value={template}
-            onChange={(event) =>
-              props.onChange({ ...props.values, [name]: event.target.value })
-            }
-          />
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label={t`Remove`}
-            onClick={() => {
-              const next = { ...props.values };
-              Reflect.deleteProperty(next, name);
-              props.onChange(next);
-            }}
-          >
-            <X className="h-3.5 w-3.5" aria-hidden />
-          </Button>
-        </div>
-      ))}
+      {Object.entries(props.values).map(([name, template]) => {
+        const label =
+          props.columns.find((column) => column.name === name)?.label ??
+          (name === REMOVED_FIELD ? t`Deleted field` : name);
+        return (
+          <div key={name} className="flex items-center gap-1">
+            <span className="w-36 shrink-0 text-xs break-words">{label}</span>
+            <Input
+              aria-label={t`Value`}
+              className="h-8 text-xs"
+              value={template}
+              onChange={(event) =>
+                props.onChange({ ...props.values, [name]: event.target.value })
+              }
+            />
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label={t`Remove ${{ name: label }}`}
+              onClick={() => {
+                const next = { ...props.values };
+                Reflect.deleteProperty(next, name);
+                props.onChange(next);
+              }}
+            >
+              <X className="h-3.5 w-3.5" aria-hidden />
+            </Button>
+          </div>
+        );
+      })}
       {unused.length > 0 ? (
         <Select
           aria-label={t`Field to fill`}
