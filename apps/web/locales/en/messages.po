@@ -1105,6 +1105,7 @@ msgstr "{field}: “{date}” does not exist. Nothing was saved."
 msgid "{field}: “{date}” needs its year in four digits. Nothing was saved."
 msgstr "{field}: “{date}” needs its year in four digits. Nothing was saved."
 
+#: components/grid/group-words.ts
 #: components/table/view-print.tsx
 msgid "{field}: {value}"
 msgstr "{field}: {value}"
@@ -11246,6 +11247,7 @@ msgstr "next year"
 #: components/admin/security-tab.tsx
 #: components/dashboards/key-label.ts
 #: components/fields/cell-value.tsx
+#: components/grid/group-words.ts
 #: components/history/setting-words.ts
 #: components/views/field-input.tsx
 msgid "No"
@@ -11804,12 +11806,10 @@ msgstr "No unread notifications"
 
 #: components/admin/account-attributes.tsx
 #: components/dashboards/key-label.ts
-#: components/grid/grid-rows.tsx
+#: components/grid/group-words.ts
 #: components/grid/replace-dialog.tsx
 #: components/record/record-panel.tsx
-#: components/table/view-print.tsx
 #: components/views/kanban-parts.tsx
-#: components/views/row-cards.tsx
 msgid "No value"
 msgstr "No value"
 
@@ -21047,6 +21047,7 @@ msgstr "Yellow"
 #: components/admin/integrations-tab.tsx
 #: components/dashboards/key-label.ts
 #: components/fields/cell-value.tsx
+#: components/grid/group-words.ts
 #: components/history/setting-words.ts
 #: components/settings/api-docs.tsx
 #: components/views/field-input.tsx

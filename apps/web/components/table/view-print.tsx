@@ -15,6 +15,7 @@ import { OPERATOR_LABELS, periodLabel } from "./filter-builder";
 import { shownFilterValue } from "./filter-values";
 import { useTable } from "./table-context";
 import { groupLevels } from "../grid/group-layout";
+import { type GroupValue, useGroupWords } from "../grid/group-words";
 import { filterSentence, oneLineColumns, printLines } from "./view-print-model";
 
 export type ViewPrint = RouterOutputs["rows"]["print"];
@@ -58,8 +59,9 @@ export function PrintedView(props: {
   const cells = rows.map((row) => columns.map((column) => text(row, column)));
   const oneLine = oneLineColumns(cells, columns.length);
   // A group named as the grid names it, after the field it is of.
-  const heading = (depth: number, shown: string) =>
-    t`${{ field: label(printed.groupBy[depth]?.column ?? "") }}: ${{ value: shown || t`No value` }}`;
+  const { words } = useGroupWords(all);
+  const heading = (group: GroupValue) =>
+    t`${{ field: label(group.column) }}: ${{ value: words(group) }}`;
   const filter = filterSentence(printed.filter, {
     me: t`Me`,
     checked: t`checked`,
@@ -138,7 +140,7 @@ export function PrintedView(props: {
                   className="px-1 pt-2 pb-0.5 text-left font-semibold"
                   style={{ paddingLeft: `${String(0.25 + line.depth)}rem` }}
                 >
-                  {heading(line.depth, line.label)} ·{" "}
+                  {heading(line)} ·{" "}
                   {plural(line.count, { one: "# row", other: "# rows" })}
                 </th>
               </tr>

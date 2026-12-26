@@ -7,6 +7,7 @@ import {
 } from "@tableurdb/core";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
+import { dayOf } from "../views/view-days";
 import type { Groups } from "./use-rows";
 
 /** What the grid draws, one line each. */
@@ -16,6 +17,10 @@ export type GridItem =
       type: "group";
       /** The group's values from the top level down: what folding keeps. */
       key: string;
+      /** The field it is of, and what its rows hold there. */
+      column: string;
+      value: unknown;
+      /** That value as plain text, which tells an option's colour. */
       label: string;
       count: number;
       depth: number;
@@ -33,6 +38,8 @@ export type GroupLevel = {
   exactNumber?: boolean;
   /** A checkbox: one never checked is in the group of those unchecked. */
   checkbox?: boolean;
+  /** An instant, grouped by its day where the reader is. */
+  instant?: boolean;
 };
 
 const SEPARATOR = "\u0000";
@@ -56,6 +63,7 @@ export function groupLevels(
       column: group.column,
       ...(column?.kind === "number" ? { exactNumber: true } : {}),
       ...(column?.kind === "boolean" ? { checkbox: true } : {}),
+      ...(column?.kind === "datetime" ? { instant: true } : {}),
       ...(colored
         ? {
             colorOf: (label: string) =>
@@ -179,6 +187,8 @@ export function layoutFromStarts(
     items.push({
       type: "group",
       key,
+      column: level.column,
+      value: group.keys[depth] ?? null,
       label,
       count: group.count,
       depth,
@@ -215,18 +225,18 @@ export function layoutFromRows(
       group.count,
     ]),
   );
-  const keysOf = (row: RowItem) =>
+  const valuesOf = (row: RowItem) =>
     levels.map((level) => {
-      const held = row[level.column as keyof RowItem];
-      const value = level.checkbox ? (held ?? false) : held;
-      // A group value as its header shows it: empty for no value, a
-      // list's values by their names.
-      return cellText(
-        level.exactNumber && isDecimalString(value)
-          ? toDecimalString(value)
-          : value,
-      );
+      const held: unknown = row[level.column as keyof RowItem];
+      if (level.checkbox) return held ?? false;
+      if (level.instant) return dayOf(held, true);
+      return level.exactNumber && isDecimalString(held)
+        ? toDecimalString(held)
+        : held;
     });
+  // A group's value as plain text: empty for none, a list's by their names.
+  const keysOf = (row: RowItem) =>
+    valuesOf(row).map((value) => cellText(value));
   const seen = new Map<string, number>();
   for (const row of rows) {
     const keys = keysOf(row);
@@ -249,6 +259,8 @@ export function layoutFromRows(
         items.push({
           type: "group",
           key: path,
+          column: levels[depth]?.column ?? "",
+          value: valuesOf(row)[depth] ?? null,
           label,
           count: counted.get(path) ?? seen.get(path) ?? 0,
           depth,

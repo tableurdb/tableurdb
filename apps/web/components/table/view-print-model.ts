@@ -7,6 +7,7 @@ import {
 } from "@tableurdb/core";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { type GroupLevel, viewItems } from "../grid/group-layout";
+import type { GroupValue } from "../grid/group-words";
 import type { Groups } from "../grid/use-rows";
 import { chipValueText, type ChipWords } from "./filter-chips";
 
@@ -15,7 +16,7 @@ import { chipValueText, type ChipWords } from "./filter-chips";
  * or a row with its place in the print.
  */
 export type PrintLine =
-  | { kind: "group"; depth: number; label: string; count: number }
+  | ({ kind: "group"; depth: number; count: number } & GroupValue)
   | { kind: "row"; number: number; row: RowItem };
 
 /**
@@ -39,8 +40,8 @@ export function printLines(
     canAdd: false,
   }).flatMap((item): PrintLine[] => {
     if (item.type === "group") {
-      const { depth, label, count } = item;
-      return [{ kind: "group", depth, label, count }];
+      const { depth, column, value, label, count } = item;
+      return [{ kind: "group", depth, column, value, label, count }];
     }
     const row = item.type === "row" ? rows[item.index] : undefined;
     return row && item.type === "row"

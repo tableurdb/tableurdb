@@ -15,6 +15,7 @@ import {
   lineOfRow,
   rowFrom,
 } from "../grid/group-layout";
+import { useGroupWords } from "../grid/group-words";
 import { useTable } from "../table/table-context";
 import { CardOpener } from "./card-opener";
 import {
@@ -48,6 +49,7 @@ export function RowCards(
   const table = useTable();
   const title = useRowTitle();
   const titleFormat = useTitleFormat();
+  const groupWords = useGroupWords(props.columns);
   const fields = cardColumns({}, props.columns, []);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -188,7 +190,7 @@ export function RowCards(
                         `opt-${item.color} contrast-edge rounded-full px-2 text-xs`,
                     )}
                   >
-                    {item.label || t`No value`}
+                    {groupWords.title(item)}
                   </span>
                   <span className="text-xs font-normal text-muted-foreground">
                     {item.count}
