@@ -5,6 +5,9 @@ import { AppError, ceilingOf } from "@tableurdb/core";
 /** Comments of a row listed at once: its latest, oldest first. */
 const MAX_COMMENTS_LISTED = ceilingOf("comments.listed");
 
+/** People of a thread told of a reply: those who spoke last. */
+const MAX_PEOPLE_TOLD = ceilingOf("comments.people_told");
+
 export async function listComments(
   db: Database,
   tableId: string,
@@ -66,6 +69,28 @@ export async function countComments(
     .groupBy("rowId")
     .execute();
   return Object.fromEntries(rows.map((row) => [row.rowId, row.count]));
+}
+
+/**
+ * Who speaks in a thread, named by its first comment, and whether they
+ * began it. Whoever deleted all they said there has left it.
+ */
+export async function threadPeople(
+  db: Database,
+  threadId: string,
+): Promise<Array<{ userId: string; began: boolean }>> {
+  const rows = await db
+    .selectFrom("comments")
+    .select(["authorId", sql<boolean>`bool_or(parent_id is null)`.as("began")])
+    .where((eb) =>
+      eb.or([eb("id", "=", threadId), eb("parentId", "=", threadId)]),
+    )
+    .where("deletedAt", "is", null)
+    .groupBy("authorId")
+    .orderBy(sql`max(created_at)`, "desc")
+    .limit(MAX_PEOPLE_TOLD)
+    .execute();
+  return rows.map((row) => ({ userId: row.authorId, began: row.began }));
 }
 
 /** The table and the row a comment is on. */

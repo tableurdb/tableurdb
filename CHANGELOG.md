@@ -137,6 +137,10 @@ first.
   could not be sorted by the values a lookup brings. Links and those values
   make no group and no distinct count there, and are no longer offered for
   one.
+- **Everyone who speaks in a thread of comments is told of a reply.** Only who
+  began it was: whoever had answered never heard what was said back to them.
+  Who deleted all they had said there is out of it. "Reply" leads to the box
+  under the comments, and says whom it answers.
 - **A linked row searched from the keyboard is linked, not created again.**
   While the search was under way the picker listed "Create" alone, and kept
   it under Enter once the rows arrived: typing "bo" then Enter made a row
