@@ -18,7 +18,7 @@ import {
   setDefaultCACertificates,
   type Server,
 } from "node:tls";
-import { AppError, buildReadRows } from "@tableurdb/core";
+import { AppError, buildReadRows, type FilterGroup } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import oracledb from "oracledb";
 import {
@@ -31,7 +31,7 @@ import { keyRing } from "../auth/key-ring.js";
 import { loadEngine } from "../data/engine.js";
 import { readPage } from "../data/rows.js";
 import { insertBase } from "../data/schema-ops.js";
-import { loadRowScope, updateRows } from "../services/rows.js";
+import { deleteRows, loadRowScope, updateRows } from "../services/rows.js";
 import { createTestDatabase } from "../test-database.js";
 import { issueAuthority, issueServer } from "../tls/certificate.js";
 import { exposeTables, setTableWrites } from "./expose.js";
@@ -116,6 +116,9 @@ describe("Oracle sources", () => {
       "insert into ratios select 1234567.25, 'first' from dual union all select 1234567.5, 'second' from dual union all select 1234567.75, 'third' from dual",
       "create table moments (id number(10), at date, note varchar2(20), primary key (id, at))",
       "insert into moments select 1, timestamp '2026-01-10 08:00:00', 'first' from dual union all select 1, timestamp '2026-01-10 08:00:30', 'second' from dual union all select 1, timestamp '2026-01-10 08:59:59', 'third' from dual",
+      "create table papers (id number(10) primary key, title varchar2(20), doc json)",
+      `insert into papers values (1, 'first', '{"b":1,"a":[true,null,"x"]}')`,
+      "insert into papers values (2, 'second', null)",
     ]) {
       await owner.execute(statement);
     }
@@ -131,11 +134,13 @@ describe("Oracle sources", () => {
     for (const statement of [
       "create user grid identified by Grid_Reader_19",
       "grant create session to grid",
+      "create user closed identified by Grid_Reader_19",
       // A server whose defaults are not the dialect's (sources/oracle.ts).
       oracleSkewedDefaults("grid"),
       "grant select on sales.customers to grid",
       "grant update (name, active) on sales.customers to grid",
       "grant select on sales.shipments to grid",
+      "grant select, update, delete on sales.papers to grid",
       ...["visits", "stamps", "ratios", "moments"].flatMap((name) => [
         `grant select on sales.${name} to grid`,
         `grant update (note) on sales.${name} to grid`,
@@ -207,6 +212,20 @@ describe("Oracle sources", () => {
         ),
       ),
     ).toBe("source_admin_account");
+    // SYS signs in as SYSDBA alone; an account the DBA lets open no session.
+    expect(
+      await outcome(
+        checkConnection(
+          settings,
+          connection({ username: "sys", password: SYSTEM_PASSWORD }),
+        ),
+      ),
+    ).toBe("source_admin_account");
+    expect(
+      await outcome(
+        checkConnection(settings, connection({ username: "closed" })),
+      ),
+    ).toBe("source_auth_failed");
     expect(
       await outcome(
         checkConnection(settings, connection({ database: "FREEPDB1)(X=" })),
@@ -296,6 +315,7 @@ describe("Oracle sources", () => {
     expect(tables.map((table) => `${table.schema}.${table.name}`)).toEqual([
       "SALES.CUSTOMERS",
       "SALES.MOMENTS",
+      "SALES.PAPERS",
       "SALES.RATIOS",
       "SALES.SHIPMENTS",
       "SALES.STAMPS",
@@ -451,6 +471,103 @@ describe("Oracle sources", () => {
       ["1", "Ada", "120.5", true],
       ["2", "Bob", "10", false],
     ]);
+  }, 180_000);
+
+  it("reads a document as its text, and says a right the DBA took back", async () => {
+    const deps = { db, key, settings };
+    const local = new SourcePools({ db, key, settings, log: () => undefined });
+    setSourcePools(local);
+    try {
+      const source = await createSource(deps, admin, {
+        name: "Papers",
+        ...connection(),
+        connectionLimit: 2,
+        timeZone: "UTC",
+      });
+      const base = await insertBase(db, admin, { name: "Papers" });
+      const {
+        tableIds: [tableId = ""],
+      } = await exposeTables(deps, admin, {
+        sourceId: source.id,
+        baseId: base.id,
+        tables: [{ schema: "SALES", name: "PAPERS" }],
+      });
+      await setTableWrites(deps, admin, {
+        tableId,
+        update: true,
+        insert: false,
+        delete: true,
+      });
+      const scope = await loadRowScope(
+        db,
+        {
+          userId: admin,
+          bindings: [{ role: "owner", scope: "base", scopeId: base.id }],
+        },
+        await db
+          .selectFrom("dataTables")
+          .selectAll()
+          .where("id", "=", tableId)
+          .executeTakeFirstOrThrow(),
+      );
+      const named = (name: string) =>
+        scope.engine.table.columns.find(
+          (column) => column.physical?.name === name,
+        )?.name ?? "";
+      const read = async (filter?: FilterGroup) =>
+        (
+          await readPage(
+            db,
+            scope.engine,
+            { limit: 10, timeZone: "UTC", ...(filter ? { filter } : {}) },
+            { total: false },
+          )
+        ).rows.map((row) => row[named("DOC")] ?? null);
+      const text = '{"b":1,"a":[true,null,"x"]}';
+      expect(await read()).toEqual([text, null]);
+      expect(
+        await read({
+          conjunction: "and",
+          conditions: [{ column: named("DOC"), op: "contains", value: "NULL" }],
+        }),
+      ).toEqual([text]);
+
+      const services = {
+        db,
+        bus: { publish: () => Promise.resolve() } as never,
+        log: () => undefined,
+      };
+      const rename = () =>
+        outcome(
+          updateRows(
+            services,
+            scope,
+            [{ rowId: "1", values: { [named("TITLE")]: "changed" } }],
+            { source: "web" },
+          ),
+        );
+      const remove = () =>
+        outcome(deleteRows(services, scope, ["1"], { source: "web" }));
+      const system = await oracledb.getConnection({
+        user: "system",
+        password: SYSTEM_PASSWORD,
+        connectString: `localhost:${String(port)}/FREEPDB1`,
+      });
+      try {
+        expect(await rename()).toBe("connected");
+        await system.execute("revoke update, delete on sales.papers from grid");
+        expect(await rename()).toBe("source_write_denied");
+        expect(await remove()).toBe("source_write_denied");
+        await system.execute("grant update on sales.papers to grid");
+        await system.execute("revoke select on sales.papers from grid");
+        expect(await outcome(read())).toBe("source_table_missing");
+      } finally {
+        await system.close();
+      }
+    } finally {
+      await local.close();
+      setSourcePools(pools);
+    }
   }, 180_000);
 
   it("filters a DATE by its day, on the column's index", async () => {

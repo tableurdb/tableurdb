@@ -47,8 +47,9 @@ function sourceDeps(ctx: Context): SourceDeps {
 }
 
 /**
- * Only an administrator of the instance relaxes a source's TLS (ADR
- * 0140): whoever manages sources keeps one relaxed, or takes it back.
+ * Only an administrator of the instance relaxes a source's TLS, to try it
+ * as to save it (ADR 0140): whoever manages sources keeps one relaxed, or
+ * takes it back.
  */
 async function assertMayRelax(
   ctx: Context,
@@ -120,11 +121,12 @@ export const sourcesRouter = t.router({
       }));
     }),
   ),
-  test: asking({ asks: ["sources.manage"] })
+  test: asking({ asks: ["sources.manage"], also: ["settings.manage"] })
     .input(sourceInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        await requireInstance(ctx);
+        const admin = await requireInstance(ctx);
+        await assertMayRelax(ctx, admin, input.allowPlaintext);
         return testSource(sourceDeps(ctx), input);
       }),
     ),
@@ -158,11 +160,12 @@ export const sourcesRouter = t.router({
     ),
   // As `test`, for a source saved before: the password nobody typed again
   // is the one stored, so the proof is asked as for the change itself.
-  testChange: asking({ asks: ["sources.manage"] })
+  testChange: asking({ asks: ["sources.manage"], also: ["settings.manage"] })
     .input(sourceUpdateSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        await requireInstance(ctx);
+        const admin = await requireInstance(ctx);
+        await assertMayRelax(ctx, admin, input.allowPlaintext, input.id);
         return testSourceChange(sourceDeps(ctx), input);
       }),
     ),

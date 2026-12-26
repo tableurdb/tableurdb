@@ -239,10 +239,13 @@ export function oracleSourceError(raised: unknown): AppError {
   if (raised instanceof AppError) return raised;
   const number = oracleErrorNumber(raised);
   const message = raised instanceof Error ? raised.message : "";
-  // Invalid credentials, or an account locked or expired.
-  if (number === 1017 || number === 28000 || number === 28001) {
+  // Invalid credentials, an account locked or expired, or one the server
+  // lets no session open (`grant create session`).
+  if ([1017, 1045, 28000, 28001].includes(number)) {
     return new AppError("source_auth_failed");
   }
+  // SYS, which signs in as SYSDBA or not at all.
+  if (number === 28009) return new AppError("source_admin_account");
   // Not open, or a service its listener does not know (NJS-518).
   if (
     number === 1033 ||

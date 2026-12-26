@@ -555,7 +555,7 @@ describe("the instance's port over HTTP/2", () => {
     const before = {
       stored: await stored(),
       errors: count("error"),
-      uploads: count("warn", "attachment upload failed"),
+      uploads: count("warn", "attachment upload refused"),
     };
     const write = JSON.stringify({
       tableId,
@@ -610,7 +610,7 @@ describe("the instance's port over HTTP/2", () => {
     // The file's reading ends as one that failed, and keeps nothing.
     await vi.waitFor(
       () => {
-        expect(count("warn", "attachment upload failed")).toBe(
+        expect(count("warn", "attachment upload refused")).toBe(
           before.uploads + 1,
         );
       },

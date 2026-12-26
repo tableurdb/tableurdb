@@ -1,7 +1,7 @@
 import { Socket } from "node:net";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
-import { cutIdleUpload, uploadSlots } from "./upload-slots.js";
+import { cutIdleUpload, uploadRefusal, uploadSlots } from "./upload-slots.js";
 
 describe("uploadSlots", () => {
   it("gives slots up to its ceiling, then refuses", () => {
@@ -43,6 +43,37 @@ describe("uploadSlots", () => {
     expect(slots.take("someone else")).toBeDefined();
     second?.();
     expect(slots.take("greedy")).toBeDefined();
+  });
+});
+
+describe("uploadRefusal", () => {
+  it("refuses as too large what stopped at a limit, and nothing else", () => {
+    const limit = (code: string) => ({ code, statusCode: 413 });
+    expect(uploadRefusal(limit("FST_REQ_FILE_TOO_LARGE"))).toBe(413);
+    expect(uploadRefusal(limit("FST_PARTS_LIMIT"))).toBe(413);
+  });
+
+  it("refuses a form malformed or cut on the way as what it is", () => {
+    expect(uploadRefusal(new Error("Unexpected end of form"))).toBe(400);
+    expect(uploadRefusal({ code: "FST_PROTO_VIOLATION" })).toBe(400);
+    // The line fell: the file is no larger for it, nor the disk full.
+    expect(uploadRefusal({ code: "ECONNRESET", syscall: "read" })).toBe(400);
+    expect(uploadRefusal("cut")).toBe(400);
+  });
+
+  it("refuses by its type a body that is no upload at all", () => {
+    // Two bytes of JSON are not too large: they are not a file.
+    expect(
+      uploadRefusal({
+        code: "FST_INVALID_MULTIPART_CONTENT_TYPE",
+        statusCode: 406,
+      }),
+    ).toBe(415);
+  });
+
+  it("does not blame the file when this machine's disk will not hold it", () => {
+    expect(uploadRefusal({ code: "ENOSPC", syscall: "write" })).toBe(500);
+    expect(uploadRefusal({ code: "EACCES", syscall: "open" })).toBe(500);
   });
 });
 

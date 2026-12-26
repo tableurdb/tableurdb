@@ -558,6 +558,26 @@ export function buildExternalDelete(
 }
 
 /**
+ * Whether a trigger of the client's writes in place of the statement, and
+ * may have set it aside without a word: SQL Server counts the rows such a
+ * trigger was given, not those it wrote. Null for the other engines, which
+ * count what changed.
+ */
+export function buildTriggerCheck(
+  table: EngineTable,
+  action: "insert" | "update" | "delete",
+): ParameterizedSql | null {
+  if (external(table).dialect !== "sqlserver") return null;
+  const params = new SqlParams();
+  const name = params.bind(tableSql(table));
+  const event = params.bind(action.toUpperCase());
+  return {
+    text: `select count(*) as "found" from sys.triggers t join sys.trigger_events e on e.object_id = t.object_id where t.parent_id = object_id(${name}) and t.is_instead_of_trigger = 1 and t.is_disabled = 0 and e.type_desc = ${event}`,
+    values: params.values,
+  };
+}
+
+/**
  * Adds a row. On PostgreSQL and SQL Server the statement returns the new
  * row's id; MySQL and MariaDB have no RETURNING for it, so
  * `buildInsertedId` reads it next, in the same transaction.
