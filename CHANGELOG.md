@@ -42,6 +42,9 @@ first.
   table is never altered. Renaming an option of such a field is refused with
   what to do instead (`external_option_kept`): the rows keep the option they
   hold.
+- **A base's activity names a field deleted for good** only to those no rule
+  kept a field from, and who are not limited to some shared views, as a row's
+  history does.
 - On SQL Server, a write that a client's `INSTEAD OF` trigger set aside was
   told as saved: it is refused (`source_write_ignored`), whatever options the
   account's sessions have. A write waits for a row another session holds for
