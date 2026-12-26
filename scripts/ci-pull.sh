@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Pulls one image, and tries again when the registry does not answer.
-# The engines' job and the sample suites pull SQL Server before they
-# start: its registry has answered 404, and the suite then fails before
-# a test runs.
+# The engines' job and the sample suites pull what they start first
+# (`ci-pull-engines.sh`): a registry has answered 404, and the suite then
+# fails before a test runs.
 #
 #   scripts/ci-pull.sh mcr.microsoft.com/mssql/server:2022-latest
 #

@@ -9,6 +9,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   writeFile,
@@ -20,7 +21,6 @@ import { fileURLToPath } from "node:url";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const script = join(root, "scripts", "ci-pull.sh");
-const IMAGE = "mcr.microsoft.com/mssql/server:2022-latest";
 
 /** A `docker` that records each pull and fails until `succeedsAt`. */
 async function fakeDocker(dir, succeedsAt) {
@@ -119,23 +119,42 @@ describe("pulling an image before the suites", () => {
     assert.equal(run.asked, "");
   });
 
-  it("pulls the SQL Server image the suites and the lab start", async () => {
-    const ci = await readFile(join(root, ".github/workflows/ci.yml"), "utf8");
-    const samples = await readFile(
-      join(root, ".github/workflows/samples.yml"),
-      "utf8",
-    );
-    const step = `scripts/ci-pull.sh ${IMAGE}`;
-    assert.ok(ci.includes(step));
-    assert.ok(samples.includes(step));
+  it("pulls every image the engines' suites start, one by one", async () => {
+    const nest = await mkdtemp(join(dir, "engines-"));
+    const { bin, calls } = await fakeDocker(nest, 1);
+    const run = spawnSync(join(root, "scripts", "ci-pull-engines.sh"), [], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    const pulls = (await readFile(calls, "utf8"))
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.replace(/^pull /, ""));
+
+    const sources = join(root, "apps/api/src/sources");
+    const suites = (await readdir(sources, { recursive: true }))
+      .filter((name) => /\.integration\.test\.ts$|-global\.ts$/.test(name))
+      .map((name) => join(sources, name));
+    const named = new Set();
     for (const file of [
-      "apps/api/src/sources/conformance.integration.test.ts",
-      "apps/api/src/sources/sqlserver.integration.test.ts",
-      "apps/api/src/sources/samples/world-global.ts",
-      "docker/lab/compose.yml",
-    ]) {
-      const text = await readFile(join(root, file), "utf8");
-      assert.ok(text.includes(IMAGE), file);
+      ...suites,
+      join(root, "apps/api/src/postgres-global.ts"),
+    ])
+      for (const [, image] of (await readFile(file, "utf8")).matchAll(
+        /"((?:postgres|mysql|mariadb|gvenzl\/oracle-free|mcr\.microsoft\.com\/mssql\/server):[\w.-]+)"/g,
+      ))
+        named.add(image);
+    assert.deepEqual([...pulls].sort(), [...named].sort());
+  });
+
+  it("is what each job that starts the engines runs first", async () => {
+    for (const workflow of ["ci", "samples", "verify"]) {
+      const text = await readFile(
+        join(root, `.github/workflows/${workflow}.yml`),
+        "utf8",
+      );
+      assert.ok(text.includes("run: scripts/ci-pull-engines.sh"), workflow);
     }
   });
 });
