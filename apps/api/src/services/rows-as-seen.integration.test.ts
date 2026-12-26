@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AppError, type CellValue } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql } from "kysely";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { storeAttachment } from "../attachments.js";
 import { loadBindings } from "../auth/access.js";
 import { readByIds } from "../data/rows.js";
@@ -515,6 +516,148 @@ describe("a write compared with what its author saw", () => {
     ] as const) {
       expect(await read(rowId)).toMatchObject({ name, friends: [] });
     }
+  });
+
+  it("compares a link under its row's lock: the second of two writers is refused", async () => {
+    const [rowId = "", first = "", second = ""] = await Promise.all(
+      ["Row", "First", "Second"].map((name) => add({ name })),
+    );
+    const write = (to: string, also?: () => Promise<void>) =>
+      code(
+        updateRows(
+          deps(),
+          scope,
+          [
+            {
+              rowId,
+              values: {},
+              links: [{ column: "friends", targetIds: [to] }],
+              expected: { friends: [] },
+            },
+          ],
+          { source: "web", ...(also ? { also } : {}) },
+        ),
+      );
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let one: Promise<string> = Promise.resolve("");
+    await new Promise<void>((begun) => {
+      one = write(first, async () => {
+        begun();
+        await held;
+      });
+    });
+    let settled = false;
+    const two = write(second).finally(() => {
+      settled = true;
+    });
+    // The second waits for the first, or has answered without waiting.
+    await vi.waitFor(
+      async () => {
+        if (settled) return;
+        const { rows } = await sql<{ n: number }>`
+          select count(*)::int as n from pg_stat_activity
+           where datname = current_database() and wait_event_type = 'Lock'
+        `.execute(database);
+        expect(rows[0]?.n).toBeGreaterThan(0);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
+    release();
+    expect(await one).toBe("written");
+    expect(await two).toBe("row_conflict");
+    expect((await read(rowId)).friends).toMatchObject([{ id: first }]);
+  });
+
+  it("tells the table a change's links lead to, and its row's history once", async () => {
+    const places = await insertTable(database, owner, {
+      baseId: scope.table.baseId,
+      name: "Places",
+      columns: [{ name: "name", label: "Name", fieldType: "text" }],
+    });
+    const other = await findLiveTable(database, places.id);
+    if (!other) throw new Error("no table");
+    const bindings = await loadBindings(database, owner);
+    const [place = ""] = await createRows(
+      deps(),
+      await loadRowScope(database, { userId: owner, bindings }, other),
+      [{ values: { name: "Here" } }],
+      { source: "web" },
+    );
+    const rows = await Promise.all(
+      ["Left", "Right"].map((name) => add({ name })),
+    );
+    const linkTo = async (name: string, twoWay: boolean) => {
+      const relation = await addRelation(database, owner, {
+        tableId: scope.table.id,
+        targetTableId: places.id,
+        name,
+        label: name,
+        kind: "many_to_many",
+        twoWay,
+      });
+      recorder.published.length = 0;
+      await updateRows(
+        deps(),
+        await loadRowScope(database, { userId: owner, bindings }, scope.table),
+        rows.map((rowId) => ({
+          rowId,
+          values: {},
+          links: [{ column: relation.name, targetIds: [place] }],
+        })),
+        { source: "web" },
+      );
+      return recorder.published.map(({ message }) => message);
+    };
+    // No field of the places reads these rows: only the write tells them.
+    expect(await linkTo("seen_at", false)).toContainEqual({
+      type: "stale",
+      channel: places.id,
+    });
+    await linkTo("kept_at", true);
+    const events = await database
+      .selectFrom("auditEvents")
+      .select("newValue")
+      .where("recordId", "=", place)
+      .where("action", "=", "update")
+      .execute();
+    expect(events).toHaveLength(1);
+    expect(Object.values(events[0]?.newValue ?? {})).toEqual([
+      expect.arrayContaining(rows),
+    ]);
+  });
+
+  it("names the record another write changed first, or whose link is none", async () => {
+    const [one = "", two = ""] = await Promise.all(
+      ["One", "Two"].map((name) => add({ name })),
+    );
+    const refused = (update: Parameters<typeof updateRows>[2][number]) =>
+      updateRows(
+        deps(),
+        scope,
+        [
+          { rowId: one, values: { name: "1" }, expected: { name: "One" } },
+          update,
+        ],
+        { source: "api" },
+      ).catch((error: unknown) => error);
+    expect(
+      await refused({
+        rowId: two,
+        values: { name: "2" },
+        expected: { name: "Tow" },
+      }),
+    ).toMatchObject({ code: "row_conflict", record: 1 });
+    expect(
+      await refused({
+        rowId: two,
+        values: {},
+        links: [{ column: "name", targetIds: [one] }],
+      }),
+    ).toMatchObject({ code: "invalid_relation", record: 1 });
+    expect((await read(one)).name).toBe("One");
   });
 
   it("names the record whose person or file nobody holds", async () => {
