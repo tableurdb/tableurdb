@@ -8,6 +8,16 @@ first.
 
 ## Unreleased
 
+## 0.37.0 - 2026-12-26
+
+**Nothing to do by hand before upgrading from 0.36.0.** One migration, quick.
+A program that calls the REST API or MCP is refused where it used to be
+answered beside its question: a condition with no value (`invalid_filter`), an
+eleventh field in a sort, a `next` sent with another table or another sort
+(`invalid_query`), a link from the other table outside what its field offers
+(`row_outside_selection`), and, under `typecast`, a value past its field's rule
+by the rule's own code. Each is told below.
+
 ### Added
 
 - **How many shares a chart draws** is chosen, as for any other chart: the
