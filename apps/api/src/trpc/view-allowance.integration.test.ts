@@ -227,6 +227,14 @@ describe("a member limited to some views", () => {
     });
     expect(names(got.rows)).toEqual(["Ada"]);
     expect(got.rows[0]).not.toHaveProperty("diagnosis");
+    // Nor where it stands among those she reads: it is said to be nowhere,
+    // as is a row that never was.
+    const placed = async (rowId: string) =>
+      (await as(ninaToken).rows.place({ tableId, rowId })).before;
+    expect(await placed(adaId)).toBe(0);
+    expect(await placed(bobId)).toBeNull();
+    expect(await placed("0190a1b2-0000-7000-8000-000000000001")).toBeNull();
+    expect(await placed("no identifier")).toBeNull();
 
     const headers = { authorization: `Bearer ${ninaToken}` };
     const bob = await rest?.inject({

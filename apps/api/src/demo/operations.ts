@@ -107,6 +107,12 @@ const CRM: BaseUses = {
       type: "form",
       config: formOf("Add a contact", ["name", "email"], ["phone", "role"]),
     },
+    {
+      table: "Deals",
+      name: "Not lost",
+      type: "grid",
+      config: { filter: when("stage", "is_not", "Lost") },
+    },
   ],
   viewSettings: [
     {
@@ -139,7 +145,8 @@ const CRM: BaseUses = {
     {
       table: "Deals",
       row: "Annual audit",
-      thread: [{ by: "commenter", says: "Amount checked against the quote." }],
+      field: "amount",
+      thread: [{ by: "commenter", says: "Checked against the quote." }],
     },
   ],
   dashboards: [
@@ -164,6 +171,21 @@ const CRM: BaseUses = {
           column: "amount",
           fn: "sum",
         }),
+        // A deal lost left the path: it reached none of the last stages.
+        chart(
+          "From lead to won",
+          "Deals",
+          "funnel",
+          { groupBy: "stage" },
+          "Not lost",
+        ),
+        chart(
+          "Amount that reached each stage",
+          "Deals",
+          "funnel",
+          { groupBy: "stage", column: "amount", fn: "sum" },
+          "Not lost",
+        ),
         rowsOfView("The pipeline", "Deals", "Pipeline"),
       ],
     },

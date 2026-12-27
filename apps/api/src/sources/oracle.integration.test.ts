@@ -8,6 +8,7 @@
  * balancer would be, carries the link to it, with a certificate from a
  * test authority.
  */
+import { indexAdvice } from "./index-advice.js";
 import { giveInstanceRole } from "../auth/instance-roles.test-helpers.js";
 import { createPrivateKey, randomBytes, X509Certificate } from "node:crypto";
 import { once } from "node:events";
@@ -35,7 +36,12 @@ import { deleteRows, loadRowScope, updateRows } from "../services/rows.js";
 import { createTestDatabase } from "../test-database.js";
 import { issueAuthority, issueServer } from "../tls/certificate.js";
 import { exposeTables, setTableWrites } from "./expose.js";
-import { setSourcePools, SourcePools, toOracle } from "./pools.js";
+import {
+  setSourcePools,
+  SourcePools,
+  toOracle,
+  wasRolledBack,
+} from "./pools.js";
 import { checkConnection, createSource } from "./sources.js";
 import { oracleSkewedDefaults } from "./source-defaults.test-helpers.js";
 import { introspectOracle } from "./oracle-schema.js";
@@ -119,6 +125,9 @@ describe("Oracle sources", () => {
       "create table papers (id number(10) primary key, title varchar2(20), doc json)",
       `insert into papers values (1, 'first', '{"b":1,"a":[true,null,"x"]}')`,
       "insert into papers values (2, 'second', null)",
+      // A key asked for as the transaction commits, and not before.
+      "create table orders (id number(10) primary key, customer number(10), constraint orders_customer foreign key (customer) references customers deferrable initially deferred)",
+      "insert into orders values (1, 1)",
     ]) {
       await owner.execute(statement);
     }
@@ -141,6 +150,7 @@ describe("Oracle sources", () => {
       "grant update (name, active) on sales.customers to grid",
       "grant select on sales.shipments to grid",
       "grant select, update, delete on sales.papers to grid",
+      "grant select, update on sales.orders to grid",
       ...["visits", "stamps", "ratios", "moments"].flatMap((name) => [
         `grant select on sales.${name} to grid`,
         `grant update (note) on sales.${name} to grid`,
@@ -315,6 +325,7 @@ describe("Oracle sources", () => {
     expect(tables.map((table) => `${table.schema}.${table.name}`)).toEqual([
       "SALES.CUSTOMERS",
       "SALES.MOMENTS",
+      "SALES.ORDERS",
       "SALES.PAPERS",
       "SALES.RATIOS",
       "SALES.SHIPMENTS",
@@ -339,6 +350,72 @@ describe("Oracle sources", () => {
         .filter((column) => column.canUpdate)
         .map((column) => column.name),
     ).toEqual(["NAME", "ACTIVE"]);
+  }, 120_000);
+
+  it("reads the indexes that find a row by its key, and takes the one advised", async () => {
+    const owner = await oracledb.getConnection({
+      user: "sales",
+      password: "Sales_Owner_19",
+      connectString: `localhost:${String(port)}/FREEPDB1`,
+    });
+    const read = async () => {
+      const { tables } = await introspectOracle(
+        connection(),
+        { allowPlaintext: true },
+        { only: [{ schema: "SALES", name: "HOLDS" }] },
+      );
+      const [table] = tables;
+      if (!table) throw new Error("no table");
+      return {
+        indexes: table.indexes?.map((index) => index.join()).sort(),
+        advice: indexAdvice(
+          "oracle",
+          { ...table, estimatedRows: null },
+          () => true,
+        ),
+      };
+    };
+    try {
+      for (const statement of [
+        "create table holds (id number(10) primary key, a number(10) references customers (id), b number(10), c number(10), d varchar2(20), e number(10))",
+        "create index holds_one on holds (b, lower(d))",
+        "create index holds_unseen on holds (c) invisible",
+        "create index holds_off on holds (e) unusable",
+        "grant select on holds to grid",
+      ]) {
+        await owner.execute(statement);
+      }
+      const before = await read();
+      expect(before.indexes).toEqual([
+        expect.stringMatching(/^B,SYS_NC\d+\$$/),
+        "ID",
+      ]);
+      expect(before.advice.map((one) => one.columns)).toEqual([["A"]]);
+      const dba = await oracledb.getConnection({
+        user: "system",
+        password: SYSTEM_PASSWORD,
+        connectString: `localhost:${String(port)}/FREEPDB1`,
+      });
+      try {
+        // The driver takes a statement without its semicolon.
+        await dba.execute(
+          (before.advice[0]?.statement ?? "").replace(/;$/, ""),
+        );
+      } finally {
+        await dba.close();
+      }
+      // Beside its table, whoever makes it.
+      const made = await owner.execute(
+        "select owner from all_indexes where index_name = 'IX_HOLDS_A'",
+      );
+      expect(made.rows).toEqual([["SALES"]]);
+      const after = await read();
+      expect(after.indexes).toContain("A");
+      expect(after.advice).toEqual([]);
+    } finally {
+      await owner.execute("drop table if exists holds purge");
+      await owner.close();
+    }
   }, 120_000);
 
   it("names each row by its whole key, whatever its type, and writes the row it names", async () => {
@@ -471,6 +548,38 @@ describe("Oracle sources", () => {
       ["1", "Ada", "120.5", true],
       ["2", "Bob", "10", false],
     ]);
+  }, 180_000);
+
+  it("says a write undone that the database refused as it committed", async () => {
+    const deps = { db, key, settings };
+    const local = new SourcePools({ db, key, settings, log: () => undefined });
+    setSourcePools(local);
+    try {
+      const source = await createSource(deps, admin, {
+        name: "Orders",
+        ...connection(),
+        connectionLimit: 2,
+        timeZone: "UTC",
+      });
+      const refused = await local
+        .write(source.id, (_, change) =>
+          change({
+            text: "update sales.orders set customer = 99 where id = 1",
+            values: [],
+          }),
+        )
+        .catch((error: unknown) => error);
+      expect(refused).toMatchObject({ code: "source_value_reference" });
+      expect(wasRolledBack(refused)).toBe(true);
+      const kept = await local.write(source.id, (run) =>
+        run({ text: "select customer from sales.orders", values: [] }),
+      );
+      expect(kept).toHaveLength(1);
+      expect(Object.values(kept[0] ?? {}).map(Number)).toEqual([1]);
+    } finally {
+      await local.close();
+      setSourcePools(pools);
+    }
   }, 180_000);
 
   it("reads a document as its text, and says a right the DBA took back", async () => {

@@ -172,6 +172,8 @@ export const ERRORS = {
   primary_field_needed: [BAD, "A table needs a field that can name its rows"],
   invalid_default: [BAD, "Invalid default"],
   invalid_option: [BAD, "Invalid option"],
+  options_closed: [BAD, "The field takes no new options"],
+  too_many_options: [BAD, "Too many options"],
   invalid_order: [BAD, "Invalid order"],
   invalid_owner: [BAD, "Invalid owner"],
   /** A made role (ADR 0128) that is not there. */
@@ -370,6 +372,19 @@ export const ERRORS = {
   invalid_status: [BAD, "Invalid status"],
   invalid_row_id: [BAD, "Invalid row id"],
   invalid_record_id: [BAD, "Invalid record id"],
+  invalid_idempotency_key: [
+    BAD,
+    "Idempotency-Key takes 1 to 255 visible ASCII characters",
+  ],
+  idempotency_key_reused: [
+    422,
+    "Idempotency-Key already used for another request",
+  ],
+  /** A creation of the same key, in a client's table, whose end is not told. */
+  creation_unsettled: [
+    409,
+    "The same creation is being written, or its database has not said whether it was: try again, or look in the table",
+  ],
 
   // Reads.
   invalid_query: [BAD, "Invalid query"],
@@ -671,6 +686,8 @@ export const ERRORS = {
   source_text_too_long: [BAD, "A text is too long for this database"],
   /** A field its engine holds as a large object: it compares nothing. */
   not_comparable: [BAD, "This database cannot compare this field's values"],
+  /** A funnel by a field that is no list of one choice, nor a state. */
+  no_funnel_steps: [BAD, "This field has no steps a funnel can draw"],
   control_plane_sort: [
     BAD,
     "This field is kept in TableurDB: it cannot sort or group a live client table",

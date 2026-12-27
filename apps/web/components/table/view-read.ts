@@ -11,7 +11,8 @@ import {
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { isEditableColumn } from "../grid/grid-clipboard";
 import type { RowsLayout, RowsQuery } from "../grid/use-rows";
-import { dayToAdd, dayValue } from "../views/view-days";
+import { writtenDate } from "./field-roles";
+import { dayToAdd, dayValue, todayOf } from "../views/view-days";
 import type { CellValue } from "./table-context";
 import type { ViewPatch } from "./view-toolbar";
 
@@ -205,11 +206,12 @@ export function prefillForDays(
   preferred?: string | null,
 ): Record<string, CellValue> {
   if (!field || !shown || !isEditableColumn(field)) return {};
-  if (field.fieldType !== "date" && field.fieldType !== "datetime") return {};
+  const kept = writtenDate(field);
+  if (!kept) return {};
   return {
     [field.name]: dayValue(
-      dayToAdd(shown, today, preferred),
-      field.fieldType === "datetime",
+      dayToAdd(shown, todayOf(kept, today), preferred),
+      kept,
       null,
     ),
   };

@@ -48,8 +48,9 @@ describe("public errors", () => {
       // 499 is for the logs alone: its client has gone and reads nothing.
       // 507: a disk with no room left, which waits for its operator.
       // 410: a place that tells nothing any more, to be taken again.
+      // 422: a key named twice, for two requests that differ.
       expect([
-        400, 401, 403, 404, 409, 410, 412, 413, 429, 499, 500, 503, 507,
+        400, 401, 403, 404, 409, 410, 412, 413, 422, 429, 499, 500, 503, 507,
       ]).toContain(ERRORS[code][0]);
     }
     expect(isErrorCode("unknown_table")).toBe(true);

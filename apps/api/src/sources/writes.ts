@@ -54,7 +54,7 @@ import {
   type SummaryEvent,
   TASKS,
 } from "../queue/jobs.js";
-import { assertRowsStayInRule, readByIds } from "../data/rows.js";
+import { assertRowsStayInRule, changedField, readByIds } from "../data/rows.js";
 import { chunks } from "../chunks.js";
 import { lostToCodePage } from "./kept-text.js";
 import { rowsWithin, type ReadBudget } from "../read-budget.js";
@@ -100,7 +100,10 @@ export type ExternalWriteContext = {
    * caller notes then, it can settle later by `writesOutcome` (ADR 0236).
    * A refusal here takes the rows back.
    */
-  committing?: (writeIds: readonly string[]) => Promise<void>;
+  committing?: (
+    writeIds: readonly string[],
+    rowIds: readonly string[],
+  ) => Promise<void>;
 };
 
 type ExternalUpdate = {
@@ -1040,7 +1043,10 @@ export async function insertExternalRows(
         })),
         read,
       );
-      await context.committing?.(planned.map((intent) => intent.id));
+      await context.committing?.(
+        planned.map((intent) => intent.id),
+        ids,
+      );
       return { ids, read, marks };
     },
   );
@@ -1403,6 +1409,8 @@ export async function readExternalAudit(
   rowId: string,
   hidden: (column: string) => boolean = () => false,
   budget?: ReadBudget,
+  /** Only the writes that changed this field. */
+  field?: string,
 ) {
   const trail = db
     .selectFrom("externalWrites as w")
@@ -1429,6 +1437,7 @@ export async function readExternalAudit(
         eb(sql<string>`a.detail ->> 'rowId'`, "=", rowId),
       ]),
     )
+    .where(changedField(sql.ref("w"), field))
     // An abandoned write changed nothing: left out here, where it takes no
     // place among those read.
     .where((eb) =>

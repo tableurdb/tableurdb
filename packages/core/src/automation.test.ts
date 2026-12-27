@@ -9,6 +9,7 @@ import {
   hasScript,
   MAX_AUTOMATION_ACTIONS,
   MAX_SCRIPT_LENGTH,
+  isAwaitedChange,
   nextScheduleRun,
   renderAddress,
   renderBodyTemplate,
@@ -21,6 +22,7 @@ import {
   stepsOf,
   teamsEscaped,
   automationFilters,
+  automationTriggerSchema,
   tablesNamed,
   tablesTakenOut,
   templateKeys,
@@ -606,6 +608,7 @@ describe("what each trigger gives its actions of a row", () => {
   const TRIGGERS: Record<AutomationTrigger["type"], object> = {
     row_created: {},
     row_updated: {},
+    value_changed: { column: "status" },
     enters_filter: { filter: { conjunction: "and", conditions: [] } },
     form_submitted: {},
     schedule: { every: "day", at: "08:00", timeZone: "Europe/Paris" },
@@ -673,6 +676,7 @@ describe("what each trigger gives its actions of a row", () => {
     ).toEqual([
       "row_created",
       "row_updated",
+      "value_changed",
       "enters_filter",
       "form_submitted",
       "button",
@@ -1387,5 +1391,137 @@ describe("nextScheduleRun", () => {
         new Date("2026-11-07T07:45:00Z"),
       ).toISOString(),
     ).toBe("2026-11-07T08:30:00.000Z");
+  });
+
+  it("runs every few minutes, on the clock's own marks", () => {
+    const every = (minutes: 5 | 15 | 20, after: string, timeZone = "UTC") =>
+      nextScheduleRun(
+        { ...paris, every: "minutes", minutes, timeZone },
+        new Date(after),
+      ).toISOString();
+    expect(every(15, "2026-11-07T08:02:11Z")).toBe("2026-11-07T08:15:00.000Z");
+    expect(every(15, "2026-11-07T08:15:00Z")).toBe("2026-11-07T08:30:00.000Z");
+    expect(every(5, "2026-11-07T23:58:00Z")).toBe("2026-11-08T00:00:00.000Z");
+    // Kathmandu is UTC+5:45: its hour is UTC's quarter past.
+    expect(every(20, "2026-11-07T08:14:00Z", "Asia/Kathmandu")).toBe(
+      "2026-11-07T08:15:00.000Z",
+    );
+  });
+
+  it("leaves out Saturday and Sunday on working days", () => {
+    // 2026-11-06 is a Friday.
+    expect(
+      nextScheduleRun(
+        { ...paris, every: "workday" },
+        new Date("2026-11-06T07:00:00Z"),
+      ).toISOString(),
+    ).toBe("2026-11-06T08:30:00.000Z");
+    expect(
+      nextScheduleRun(
+        { ...paris, every: "workday" },
+        new Date("2026-11-06T08:30:00Z"),
+      ).toISOString(),
+    ).toBe("2026-11-09T08:30:00.000Z");
+  });
+
+  it("runs monthly, on the last day of a month too short for its day", () => {
+    const monthly = (monthday: number | undefined, after: string) =>
+      nextScheduleRun(
+        { ...paris, every: "month", ...(monthday ? { monthday } : {}) },
+        new Date(after),
+      ).toISOString();
+    expect(monthly(undefined, "2026-11-07T12:00:00Z")).toBe(
+      "2026-12-01T08:30:00.000Z",
+    );
+    expect(monthly(1, "2026-12-01T08:30:00Z")).toBe("2027-01-01T08:30:00.000Z");
+    expect(monthly(31, "2027-01-31T08:30:00Z")).toBe(
+      "2027-02-28T08:30:00.000Z",
+    );
+    expect(monthly(31, "2027-02-28T08:30:00Z")).toBe(
+      // Summer time by then.
+      "2027-03-31T07:30:00.000Z",
+    );
+    expect(monthly(30, "2028-02-01T00:00:00Z")).toBe(
+      "2028-02-29T08:30:00.000Z",
+    );
+  });
+
+  it("takes only minutes that divide the hour, and a day a month may have", () => {
+    const takes = (rest: object) =>
+      automationTriggerSchema.safeParse({
+        type: "schedule",
+        timeZone: "UTC",
+        ...rest,
+      }).success;
+    expect(takes({ every: "minutes", minutes: 15 })).toBe(true);
+    expect(takes({ every: "minutes", minutes: 7 })).toBe(false);
+    expect(takes({ every: "minutes", minutes: 1 })).toBe(false);
+    expect(takes({ every: "month", monthday: 31 })).toBe(true);
+    expect(takes({ every: "month", monthday: 32 })).toBe(false);
+    expect(takes({ every: "month", monthday: 0 })).toBe(false);
+    expect(takes({ every: "year" })).toBe(false);
+  });
+});
+
+describe("a field that goes from one value to another", () => {
+  const change = (before?: string[], after?: string[]) => ({
+    type: "value_changed" as const,
+    column: "status",
+    ...(before ? { before } : {}),
+    ...(after ? { after } : {}),
+  });
+
+  it("waits for the values named, on either side, and any where none is", () => {
+    const back = change(["Done"], ["To do", "In progress"]);
+    expect(isAwaitedChange(back, "Done", "To do")).toBe(true);
+    expect(isAwaitedChange(back, "Done", "Dropped")).toBe(false);
+    expect(isAwaitedChange(back, "To do", "In progress")).toBe(false);
+    expect(isAwaitedChange(change(["Done"]), "Done", "To do")).toBe(true);
+    expect(isAwaitedChange(change(["Done"], []), "Done", null)).toBe(true);
+    expect(isAwaitedChange(change(undefined, ["Done"]), null, "Done")).toBe(
+      true,
+    );
+  });
+
+  it("takes a field left empty by its name, and no change for none", () => {
+    expect(isAwaitedChange(change([""], ["To do"]), null, "To do")).toBe(true);
+    expect(isAwaitedChange(change([""], ["To do"]), undefined, "To do")).toBe(
+      true,
+    );
+    expect(isAwaitedChange(change(["Done"], [""]), "Done", null)).toBe(true);
+    expect(isAwaitedChange(change(), "Done", "Done")).toBe(false);
+    expect(isAwaitedChange(change(), null, "")).toBe(false);
+  });
+
+  it("is saved with the field it watches", () => {
+    const takes = (trigger: unknown) =>
+      automationTriggerSchema.safeParse(trigger).success;
+    expect(takes(change(["Done"], [""]))).toBe(true);
+    expect(takes({ type: "value_changed" })).toBe(false);
+    expect(takes({ ...change(), when: "now" })).toBe(false);
+    expect(takes({ type: "row_updated", created: true })).toBe(true);
+    expect(takes({ type: "row_updated", created: "yes" })).toBe(false);
+  });
+});
+
+describe("a schedule's pace", () => {
+  const saves = (rest: object) =>
+    createAutomationInputSchema.safeParse({
+      tableId: TABLE,
+      name: "Remind",
+      trigger: { type: "schedule", timeZone: "UTC", ...rest },
+      actions: [
+        { type: "send_email", to: "a@example.org", subject: "S", body: "B" },
+      ],
+    }).success;
+
+  it("says which day of the week or the month, and how many minutes", () => {
+    expect(saves({ every: "week", weekday: 1 })).toBe(true);
+    expect(saves({ every: "week" })).toBe(false);
+    expect(saves({ every: "month", monthday: 1 })).toBe(true);
+    expect(saves({ every: "month" })).toBe(false);
+    expect(saves({ every: "minutes", minutes: 5 })).toBe(true);
+    expect(saves({ every: "minutes" })).toBe(false);
+    expect(saves({ every: "workday" })).toBe(true);
   });
 });

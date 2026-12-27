@@ -2,7 +2,8 @@
  * The change trail kept for a time (ADR 0069): once a day, events older
  * than the administrators chose are deleted, a batch at a time, and the
  * purge itself is written on the trail under the name of who chose.
- * Nothing else deletes from the trail.
+ * Nothing else deletes from the trail. What was said of a row deleted
+ * goes once the trail holds the row no more.
  */
 import type { InstanceSettings } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
@@ -54,5 +55,56 @@ export async function purgeAuditEvents(
     events += deleted;
     if (deleted < BATCH || Date.now() > until) break;
   }
+  await forgetRowsGone(db);
   return events;
+}
+
+/**
+ * Erases the comments on a row, and the changes proposed to it, once the row
+ * is gone for good: a deleted row comes back from the trail alone, with what
+ * was said of it, and nobody can read either after that. A comment's
+ * notifications go with it. A client's table is left alone: a row of the same
+ * key may come back there.
+ */
+async function forgetRowsGone(db: Database): Promise<void> {
+  const tables = await db
+    .selectFrom("dataTables")
+    .select(["id", "physicalName"])
+    .where("storage", "=", "native")
+    .where("purgeStartedAt", "is", null)
+    .where((eb) =>
+      eb.or([
+        eb.exists(
+          eb
+            .selectFrom("comments")
+            .select("comments.id")
+            .whereRef("comments.tableId", "=", "dataTables.id"),
+        ),
+        eb.exists(
+          eb
+            .selectFrom("rowProposals")
+            .select("rowProposals.id")
+            .whereRef("rowProposals.tableId", "=", "dataTables.id"),
+        ),
+      ]),
+    )
+    .execute();
+  for (const { id, physicalName } of tables) {
+    for (const said of ["comments", "row_proposals"]) {
+      await sql`
+        delete from ${sql.table(said)} as said
+         where said.table_id = ${id}
+           and not exists (
+             select from ${sql.table(physicalName)} as kept
+              where kept.id = said.row_id::uuid
+           )
+           and not exists (
+             select from audit_events as e
+              where e.table_id = said.table_id
+                and e.record_id = said.row_id::uuid
+                and e.action = 'delete'
+           )
+      `.execute(db);
+    }
+  }
 }

@@ -3,6 +3,10 @@
 **/node_modules
 **/dist
 **/.turbo
+# The public site is not in the image: only its manifest, so the lockfile
+# still matches. Its pictures never enter the build context.
+apps/site
+!apps/site/package.json
 .git
 **/.env
 **/.env.*

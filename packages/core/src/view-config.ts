@@ -193,6 +193,8 @@ const shape = {
   endColumn: columnNameSchema,
   colorColumn: columnNameSchema,
   timelineScale: z.enum(["day", "week", "month"]),
+  /** What a calendar shows at once; a month when unset. */
+  calendarScale: z.enum(["month", "week", "day"]),
   /** Kanban stacks shown folded, by option name; "" for rows without one. */
   collapsedStacks: z.array(z.string().max(80)).max(201),
   /** What the view is for, shown above it. */
@@ -674,6 +676,7 @@ const FIELD_NAMING: {
   endColumn: oneField,
   colorColumn: oneField,
   timelineScale: null,
+  calendarScale: null,
   collapsedStacks: null,
   description: null,
   placeColumn: oneField,

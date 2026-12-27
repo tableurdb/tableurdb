@@ -139,6 +139,7 @@ export const FAMILY_OF = {
   "protocol.admin_lock_minutes": "access",
   "alerts.reminder_hours": "work",
   "retention.staged_file_hours": "kept",
+  "retention.creation_key_hours": "kept",
   "trail.table_open_hours": "kept",
   "automation.script_log_lines": "automations",
   "automation.script_log_chars": "automations",

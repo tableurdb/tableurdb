@@ -194,6 +194,62 @@ describe("a client row's long history", () => {
     expect(fingerprints(read).every((shown) => shown === null)).toBe(true);
   });
 
+  it("gives the writes and the changes found that touched one field", async () => {
+    const at = (second: number) => new Date(START + second * 1000);
+    const write = (second: number, change: Record<string, unknown>) => ({
+      id: randomUUID(),
+      userId: source.actor,
+      tableId: source.tableId,
+      sourceId,
+      rowId: "9",
+      action: "update" as const,
+      oldValue: JSON.stringify(
+        Object.fromEntries(Object.keys(change).map((name) => [name, "before"])),
+      ),
+      newValue: JSON.stringify(change),
+      requestedAt: at(second),
+    });
+    await source.db
+      .insertInto("externalWrites")
+      .values([
+        write(0, { label: "a" }),
+        write(1, { note: "b" }),
+        // Written again as it was: nothing changed.
+        write(2, { label: "before", note: "c" }),
+      ])
+      .execute();
+    const step = { tableId: source.tableId, rowId: "9", userId: source.actor };
+    await source.db
+      .insertInto("externalStatusEvents")
+      .values([
+        { ...step, action: "lock", at: at(3), detail: null },
+        {
+          ...step,
+          action: "changed",
+          at: at(4),
+          detail: JSON.stringify({ fields: ["label"], values: { label: "z" } }),
+        },
+        {
+          ...step,
+          action: "changed",
+          at: at(5),
+          detail: JSON.stringify({ fields: ["note"], values: { note: "y" } }),
+        },
+      ])
+      .execute();
+    const read = await readClientHistory(
+      source.db,
+      source.tableId,
+      "9",
+      () => false,
+      undefined,
+      "label",
+    );
+    expect(read.events.map(second)).toEqual([4, 0]);
+    expect(read.cut).toBe(false);
+    expect((await history("9")).events).toHaveLength(6);
+  });
+
   it("counts a row's steps with its writes", async () => {
     await requested("4", HISTORY_PAGE - 50, 0, "applied");
     await stepped("4", 60, HISTORY_PAGE);

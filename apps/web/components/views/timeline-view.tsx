@@ -8,7 +8,7 @@ import { useLocale, useWhen } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 
-import { writtenDate } from "../table/field-roles";
+import { dayField, writtenDate } from "../table/field-roles";
 import { cellLets } from "../table/cell-lets";
 import { useTable, type CellValue } from "../table/table-context";
 import {
@@ -25,7 +25,6 @@ import {
 } from "./timeline-period";
 import {
   barDragValues,
-  dayShown,
   DRAG_THRESHOLD,
   draggedDays,
   type BarGrip,
@@ -37,7 +36,15 @@ import {
   useUndatedRows,
   type UndatedRead,
 } from "./undated-rows";
-import { dayDate, dayValue, thisMonth, type DayField } from "./view-days";
+import {
+  dayDate,
+  daysBetween,
+  daysOf,
+  dayValue,
+  thisMonth,
+  todayOf,
+  type DayField,
+} from "./view-days";
 import {
   ColumnPicker,
   ViewChoices,
@@ -57,7 +64,6 @@ import {
   dependencyColumn,
   dependencyColumns,
   predecessorsOf,
-  toTime,
 } from "./timeline-links";
 
 const DAY = 86_400_000;
@@ -151,7 +157,7 @@ export function TimelineView(
     const row = undated.rows.find((item) => item.id === rowId);
     if (!row || !written || !datable(row)) return;
     void undated.place(row, {
-      [written.name]: dayValue(day, written.withTime, null),
+      [written.name]: dayValue(day, written, null),
     });
   }
   const empty = !props.loading && props.total === 0;
@@ -295,8 +301,8 @@ function TimelineLines(
   const { locale } = useLocale();
   const table = useTable();
   const { startColumn, endColumn, dependency, scale, period } = props;
-  const startName = startColumn.name;
-  const endName = endColumn?.name;
+  const start = dayField(startColumn);
+  const end = endColumn && dayField(endColumn);
   const titleColumn = props.config.titleColumn;
   const title = useRowTitle(titleColumn);
   const titleFormat = useTitleFormat(titleColumn);
@@ -310,7 +316,7 @@ function TimelineLines(
   // when its end is one too, another field than the start.
   const startMoves = props.canEdit ? writtenDate(startColumn) : undefined;
   const endMoves =
-    startMoves && endName !== startName ? writtenDate(endColumn) : undefined;
+    startMoves && end?.name !== start.name ? writtenDate(endColumn) : undefined;
   const drag = startMoves ? { start: startMoves, end: endMoves } : undefined;
   // A bar stays put where the reader may not change every date it would.
   const dates = [startColumn, endMoves ? endColumn : undefined];
@@ -344,9 +350,12 @@ function TimelineLines(
   const { onPlace } = props;
   const { dropProps } = useRowDrop(
     sheetRef,
-    (rowId, _from, across) =>
-      onPlace?.(rowId, dayAcross(across, perDay, period).day),
-    { enabled: onPlace !== undefined, onOver: setOver },
+    (rowId, _from, at) =>
+      onPlace?.(rowId, dayAcross(at.across, perDay, period).day),
+    {
+      enabled: onPlace !== undefined,
+      onOver: (at) => setOver(at ? at.across : null),
+    },
   );
   const target = over === null ? null : dayAcross(over, perDay, period);
   const lines = virtualizer.getVirtualItems();
@@ -358,7 +367,7 @@ function TimelineLines(
   }, [ensure, first, last, lines.length]);
   // A period opens on today when it holds it.
   const periodStart = utcDay(period.first);
-  const todayIn = Math.round((utcDay(new Date(now)) - periodStart) / DAY);
+  const todayIn = daysBetween(period.from, todayOf(start, new Date(now)));
   useEffect(() => {
     const axis = scrollRef.current;
     if (!axis) return;
@@ -418,7 +427,7 @@ function TimelineLines(
             row,
             rowId: row.id,
             middle: HEADER + line.start + ROW / 2,
-            span: barSpan(row, startName, endName),
+            span: barSpan(row, start, end),
             after: predecessorsOf(row, dependency).map((item) => item.id),
           },
         ]
@@ -579,8 +588,8 @@ function TimelineLines(
                       (item) => item.label,
                     )}
                     early={earlyAfter.get(row.id) ?? []}
-                    startName={startName}
-                    endName={endName}
+                    start={start}
+                    end={end}
                     min={min}
                     max={max}
                     perDay={perDay}
@@ -623,8 +632,8 @@ function Bar(props: {
   after: readonly string[];
   /** Those of them it starts before the end of, by name. */
   early: readonly string[];
-  startName: string;
-  endName: string | undefined;
+  start: DayField;
+  end: DayField | undefined;
   min: number;
   max: number;
   perDay: number;
@@ -662,22 +671,17 @@ function Bar(props: {
         })
       : null;
   const shown = { ...props.row, ...(saving ?? moving ?? {}) };
-  const from = toTime(shown[props.startName as keyof RowItem]);
-  if (from === null) return null;
-  const to = Math.max(
-    props.endName
-      ? (toTime(shown[props.endName as keyof RowItem]) ?? from)
-      : from,
-    from,
-  );
+  const span = barSpan(shown, props.start, props.end);
+  if (!span) return null;
+  const { from, until } = span;
   // A bar that crosses an edge of the period is cut there, square.
   const left = Math.max(from, props.min);
-  const right = Math.min(to + DAY, props.max);
+  const right = Math.min(until, props.max);
   if (right <= left) return null;
   const width = Math.max(props.perDay, ((right - left) / DAY) * props.perDay);
   const named = barHoldsName(width);
   const cutBefore = from < props.min;
-  const cutAfter = to + DAY > props.max;
+  const cutAfter = until > props.max;
   // Its edges are taken by a grip of their own, when both dates move and
   // the bar leaves room to take its middle.
   const grips = props.drag?.end !== undefined && width >= 3 * GRIP;
@@ -690,23 +694,10 @@ function Bar(props: {
         ? t`${{ name: props.label }}, comes after ${{ rows }}, starts before ${{ early: props.early.join(", ") }} ends`
         : t`${{ name: props.label }}, comes after ${{ rows }}`;
   const range = () => {
-    const first = shown[props.startName as keyof RowItem];
-    const last = props.endName
-      ? (shown[props.endName as keyof RowItem] ?? first)
-      : first;
-    const day = (value: unknown, name: string | undefined) =>
-      typeof value === "string"
-        ? when.day(
-            dayShown(
-              value,
-              name === props.drag?.end?.name
-                ? (props.drag?.end?.withTime ?? false)
-                : (props.drag?.start.withTime ?? false),
-            ),
-          )
-        : "";
-    const a = day(first, props.startName);
-    const b = day(last, props.endName);
+    const days = daysOf(shown, props.start, props.end);
+    if (!days) return "";
+    const a = when.day(dayDate(days.from));
+    const b = when.day(dayDate(days.to));
     return a === b ? a : `${a} – ${b}`;
   };
   function release() {

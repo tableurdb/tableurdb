@@ -246,7 +246,7 @@ export async function resealTlsKey(
     return { keyId: key.keyId, rewritten: false };
   }
   const owner = await stat(path);
-  await writeAtomic(path, sealed(key.plaintext, secret), 0o600);
+  await writeAtomic(path, sealed(key.plaintext, secret), owner.mode & 0o777);
   // Rewritten as root, a file of the app's account must stay the app's:
   // it could not read its own key at its next start.
   if (owner.uid !== process.getuid?.()) {
@@ -306,6 +306,15 @@ const COMMON_NAMES: Record<Kind, string> = {
   "internal-authority": "TableurDB internal authority",
 };
 
+/**
+ * Who reads a sealed key on the disk. The application's own are read by its
+ * group too, which without a container is the one it shares with the backup
+ * service (ADR 0251): sealed, they open nothing there. The internal
+ * authority's stays its account's alone: the application holds the key that
+ * opens it, and must not read it.
+ */
+const sealedMode = (kind: Kind) => (kind === "authority" ? 0o640 : 0o600);
+
 const writeNames = (dir: string, kind: Kind, names: readonly string[]) =>
   writeAtomic(
     join(dir, `${kind}.json`),
@@ -349,7 +358,7 @@ async function firstAuthorityKey(
   const stored = await writeOnce(
     join(settings.TLS_DIR, file),
     sealed(made.key, settings.AUTH_ENCRYPTION_KEY),
-    0o600,
+    sealedMode(kind),
   );
   return authorityKey(stored, settings.AUTH_ENCRYPTION_KEY, file);
 }
@@ -442,7 +451,7 @@ async function localAuthority(
   await writeAtomic(
     join(dir, `${kind}.key.enc`),
     sealed(issued.key, settings.AUTH_ENCRYPTION_KEY),
-    0o600,
+    sealedMode(kind),
   );
   await writeAtomic(join(dir, `${kind}.crt`), issued.cert, 0o644);
   await writeNames(dir, kind, names);
@@ -455,7 +464,7 @@ async function localAuthority(
 }
 
 async function localTls(settings: TlsSettings, log: Log): Promise<TlsState> {
-  await mkdir(settings.TLS_DIR, { recursive: true, mode: 0o700 });
+  await mkdir(settings.TLS_DIR, { recursive: true, mode: 0o750 });
   const names = serverNames(settings);
   const authority = await localAuthority(settings, names, log);
   const dir = settings.TLS_DIR;
@@ -487,7 +496,7 @@ async function localTls(settings: TlsSettings, log: Log): Promise<TlsState> {
     await writeAtomic(
       join(dir, "server.key.enc"),
       sealed(server.key, settings.AUTH_ENCRYPTION_KEY),
-      0o600,
+      sealedMode("authority"),
     );
     await writeAtomic(join(dir, "server.crt"), server.cert, 0o644);
   }

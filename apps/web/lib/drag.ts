@@ -14,7 +14,23 @@ const ROW_TYPE = "application/x-tableurdb-row";
  * Where a row sits in a list of rows: a grid, one kanban stack, or one
  * day of a calendar.
  */
-export type ListSlot = { list: string; index: number };
+export type ListSlot = {
+  list: string;
+  index: number;
+  /**
+   * The element it is carried by, when it is dropped where its top is and not
+   * where the pointer holds it: a row drawn along the hours of a day.
+   */
+  byTopOf?: RefObject<HTMLElement | null> | undefined;
+};
+
+/** Where a row is over a place to drop it, in pixels from its corner. */
+export type DropPoint = {
+  across: number;
+  down: number;
+  /** `down` is the top of the row carried, not the pointer. */
+  byTop: boolean;
+};
 
 /**
  * The row being dragged in this tab, and where it was, while it is. Held
@@ -24,7 +40,24 @@ export type ListSlot = { list: string; index: number };
  * drag had ended, and find nothing (a card dropped from the keyboard on
  * the one below it stayed where it was).
  */
-const drag: { row: (ListSlot & { rowId: string }) | null } = { row: null };
+const drag: {
+  row:
+    | (ListSlot & {
+        rowId: string;
+        /** How far under its top the pointer holds it, when that counts. */
+        held: number | null;
+      })
+    | null;
+} = { row: null };
+
+/** Where the pointer is over a target, or the top of the row it carries. */
+function pointOf(event: { x: number; y: number }): DropPoint {
+  return {
+    across: event.x,
+    down: event.y - (drag.row?.held ?? 0),
+    byTop: typeof drag.row?.held === "number",
+  };
+}
 
 /**
  * A row carried by the pointer from the element that takes `dragProps`.
@@ -43,8 +76,13 @@ export function useRowDrag(
     isDisabled: !enabled,
     hasDragButton: true,
     getItems: () => [{ [ROW_TYPE]: rowId, "text/plain": label }],
-    onDragStart: () => {
-      drag.row = from ? { rowId, ...from } : null;
+    onDragStart: (event) => {
+      // A drag starts at a point of the window, where a drop is one of its
+      // target.
+      const top = from?.byTopOf?.current?.getBoundingClientRect().top;
+      drag.row = from
+        ? { rowId, ...from, held: top === undefined ? null : event.y - top }
+        : null;
     },
     onDragEnd: () => {
       drag.row = null;
@@ -54,16 +92,16 @@ export function useRowDrag(
 
 /**
  * Calls `onRow` with the id of each row dropped on `ref`, with the list it
- * was taken from when its drag said one, and with how far across `ref` it
- * was dropped, in pixels. `onOver` follows that distance while a row is
- * carried over it, and is told null once none is.
+ * was taken from when its drag said one, and with where on `ref` it was
+ * dropped. `onOver` follows that place while a row is carried over it, and
+ * is told null once none is.
  */
 export function useRowDrop(
   ref: RefObject<HTMLElement | null>,
-  onRow: (rowId: string, from: string | undefined, across: number) => void,
+  onRow: (rowId: string, from: string | undefined, at: DropPoint) => void,
   options: {
     enabled?: boolean;
-    onOver?: (across: number | null) => void;
+    onOver?: (at: DropPoint | null) => void;
   } = {},
 ) {
   const { enabled, onOver } = options;
@@ -71,11 +109,11 @@ export function useRowDrop(
     ref,
     isDisabled: enabled === false,
     getDropOperation: (types) => (types.has(ROW_TYPE) ? "move" : "cancel"),
-    onDropEnter: (event) => onOver?.(event.x),
-    onDropMove: (event) => onOver?.(event.x),
+    onDropEnter: (event) => onOver?.(pointOf(event)),
+    onDropMove: (event) => onOver?.(pointOf(event)),
     onDropExit: () => onOver?.(null),
     onDrop: (event) => {
-      const across = event.x;
+      const at = pointOf(event);
       onOver?.(null);
       // Where the row came from is read now: the drag ends before its id
       // is read.
@@ -86,11 +124,7 @@ export function useRowDrop(
           void item
             .getText(ROW_TYPE)
             .then((rowId) =>
-              onRow(
-                rowId,
-                from?.rowId === rowId ? from.list : undefined,
-                across,
-              ),
+              onRow(rowId, from?.rowId === rowId ? from.list : undefined, at),
             );
         }
       }

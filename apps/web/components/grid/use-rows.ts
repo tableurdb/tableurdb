@@ -148,6 +148,12 @@ export type RowsState = Snapshot & {
   keep: (rowId: string | null) => void;
   /** Where a loaded row stands in the view; undefined if none is loaded. */
   indexOfRow: (rowId: string) => number | undefined;
+  /**
+   * Where a row stands in the view, asked of the server when no page holds
+   * it; undefined when the view does not hold it, reads something else by
+   * then, or that cannot be told.
+   */
+  placeOf: (rowId: string) => Promise<number | undefined>;
   /** Whether the row still exists; undefined when that cannot be told. */
   rowExists: (rowId: string) => Promise<boolean | undefined>;
   /** Counts a large client table's rows exactly. */
@@ -684,6 +690,24 @@ export class RowPages {
     return undefined;
   };
 
+  readonly placeOf = async (rowId: string): Promise<number | undefined> => {
+    const loaded = this.indexOfRow(rowId);
+    if (loaded !== undefined) return loaded;
+    try {
+      const { before } = await trpc.rows.place.query({
+        ...this.query,
+        tableId: this.tableId,
+        rowId,
+        timeZone: TIME_ZONE,
+      });
+      // A place among other rows once another reading took this one's.
+      return this.closed() ? undefined : (before ?? undefined);
+    } catch {
+      // Not known: the view stays where it is.
+      return undefined;
+    }
+  };
+
   readonly rowExists = async (rowId: string): Promise<boolean | undefined> => {
     try {
       const { rows } = await trpc.rows.get.query({
@@ -790,6 +814,7 @@ export function useRows(
       refetchIds: store.refetchIds,
       keep: store.keep,
       indexOfRow: store.indexOfRow,
+      placeOf: store.placeOf,
       rowExists: store.rowExists,
       countExactly: store.countExactly,
     }),
