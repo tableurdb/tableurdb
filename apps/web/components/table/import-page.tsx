@@ -91,7 +91,7 @@ type Preview = {
   /** The longest cell of each column. */
   longest: number[];
   /** How its text was read, when it is a text file. */
-  encoding: "utf-8" | "windows-1252";
+  encoding: "utf-8" | "windows-1252" | "utf-16le" | "utf-16be";
   /** Cells of each column with the apostrophe an export puts before a formula. */
   guarded: number[];
   /** Cells that begin as a formula and carry none: no export wrote them. */

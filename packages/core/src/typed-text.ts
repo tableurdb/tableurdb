@@ -24,6 +24,39 @@ const GROUPS_BY_SPACE = /^\d{1,3}(?: \d{3})+$/;
 /** `1.234`: where a comma is the decimal mark, this point groups thousands. */
 const ONE_GROUP_BY_POINT = /^[1-9]\d{0,2}\.\d{3}$/;
 const DIGITS = /^\d+$/;
+/** `1'234.50`, as Switzerland writes it: a space's place, an apostrophe's. */
+const GROUPS_BY_APOSTROPHE = /^\d{1,3}(?:['’]\d{3})+(?:[.,]\d+)?$/;
+
+/**
+ * What an amount is written with, before it or after: a currency's sign, the
+ * country's letters against it (`US$`, `$CA`, `CN¥`), or the letters some
+ * currencies go by. A percentage is written the same way.
+ */
+const MARK = String.raw`(?:[A-Z]{0,3}\p{Sc}[A-Z]{0,2}|F ?CFA|CFPF|FCFP|Cg\.|[Ff]r\.|kr\.?|zł|Kč|Ft|lei|%)`;
+const MARK_FIRST = new RegExp(`^${MARK} ?`, "u");
+const MARK_LAST = new RegExp(` ?${MARK}$`, "u");
+/** A currency's code, a space away: `GEL5` is a reference, not an amount. */
+const CODE_FIRST = /^([A-Z]{3}) (?=[-+−\d.,])/;
+const CODE_LAST = /(?<=\d) ([A-Z]{3})$/;
+
+let currencies: ReadonlySet<string> | undefined;
+
+/** Whether three letters are the code of a currency. */
+function isCurrency(code: string | undefined): boolean {
+  currencies ??= new Set(Intl.supportedValuesOf("currency"));
+  return code !== undefined && currencies.has(code);
+}
+
+/** An amount without the one mark of its currency, at either end. */
+function withoutMark(text: string): string {
+  for (const mark of [MARK_FIRST, MARK_LAST]) {
+    if (mark.test(text)) return text.replace(mark, "");
+  }
+  for (const code of [CODE_FIRST, CODE_LAST]) {
+    if (isCurrency(code.exec(text)?.[1])) return text.replace(code, "");
+  }
+  return text;
+}
 
 /** Whole digits and decimals as a plain decimal; nothing if either is not. */
 function joined(whole: string, decimals: string): string | undefined {
@@ -83,19 +116,34 @@ function plainBody(
   return oneComma(body, comma, mark);
 }
 
-/** A number's text without its currency sign, its sign set apart. */
-function signedBody(raw: string): { sign: string; body: string } {
-  const tidy = raw
-    .replace(/[€$£¥%]/g, "")
-    .trim()
-    .replace(/\s+/g, " ");
-  const sign = tidy.startsWith("-") ? "-" : tidy.startsWith("+") ? "+" : "";
-  return { sign, body: tidy.slice(sign.length).trimStart() };
+/** A text and the sign it starts with; the minus sign proper is a minus. */
+function signApart(text: string): { sign: string; rest: string } {
+  const sign = /^[-+−]/.exec(text)?.[0] ?? "";
+  return {
+    sign: sign === "−" ? "-" : sign,
+    rest: text.slice(sign.length).trimStart(),
+  };
 }
 
 /**
- * The exact decimal a text writes: currency signs go, and its separators
- * are read. `1,234` alone reads two ways, and needs `mark` to say which.
+ * A number's text without its currency's mark, its sign set apart: `-$5` and
+ * `$-5` are written both ways.
+ */
+function signedBody(raw: string): { sign: string; body: string } {
+  const outer = signApart(raw.trim().replace(/\s+/g, " "));
+  const bare = withoutMark(outer.rest);
+  const { sign, rest } = outer.sign
+    ? { sign: outer.sign, rest: bare }
+    : signApart(bare);
+  return {
+    sign,
+    body: GROUPS_BY_APOSTROPHE.test(rest) ? rest.replace(/['’]/g, " ") : rest,
+  };
+}
+
+/**
+ * The exact decimal a text writes: its currency's mark goes, and its
+ * separators are read. `1,234` alone reads two ways, and needs `mark` to say which.
  * Where the mark is a comma, `1.234` reads two ways too, and is refused.
  */
 export function readNumberText(

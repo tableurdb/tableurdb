@@ -9,7 +9,8 @@ import {
   repeatedWallText,
   wallMillis,
 } from "./typed-text";
-import { INTL_LOCALE } from "./locales";
+import { formatNumber } from "./cell-display";
+import { INTL_LOCALE, LOCALES } from "./locales";
 
 describe("readNumberText", () => {
   it("reads `1,234` by the mark it is given, and not without one", () => {
@@ -34,6 +35,54 @@ describe("readNumberText", () => {
     expect(readNumberText("+ 5")).toBe("5");
     expect(readNumberText("1  234")).toBe("1234");
     expect(readNumberText("-")).toBeUndefined();
+    expect(readNumberText("−1 234,5")).toBe("-1234.5");
+  });
+
+  it("reads an amount as the grid writes it, in each currency and language", () => {
+    for (const locale of LOCALES) {
+      const mark = locale === "en" ? "." : ",";
+      for (const currency of Intl.supportedValuesOf("currency")) {
+        const format = { style: "currency", currency, precision: 2 } as const;
+        for (const amount of ["1234567.5", "-1234.5", "12"]) {
+          const written = formatNumber(amount, locale, format);
+          expect(readNumberText(written, mark), written).toBe(amount);
+        }
+      }
+    }
+  });
+
+  it("reads an amount as files write it", () => {
+    for (const [written, amount] of [
+      ["US$1,234.56", "1234.56"],
+      ["$-5", "-5"],
+      ["€ - 5", "-5"],
+      ["CHF 1'234.50", "1234.5"],
+      ["1’234’567", "1234567"],
+      ["1 234,50 kr", "1234.5"],
+      ["1 234,50 zł", "1234.5"],
+      ["USD -12.5", "-12.5"],
+      ["12.5 %", "12.5"],
+    ] as const) {
+      expect(readNumberText(written), written).toBe(amount);
+    }
+  });
+
+  it("takes no letters for a currency's that are not", () => {
+    for (const text of [
+      "REF 123",
+      "GEL5",
+      "5 kg",
+      "usd 5",
+      // Twelve euros fifty: neither 1250 nor sure to be 12.50.
+      "12€50",
+      "€5€",
+      "$",
+      "CHF",
+      "1'23",
+      "--5",
+    ]) {
+      expect(readNumberText(text), text).toBeUndefined();
+    }
   });
 });
 

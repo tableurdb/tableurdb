@@ -89,6 +89,15 @@ first.
   code, in place of n8n's general sentence. When the workflow goes on after an
   error, the item holds `error` (the code) and `message` (the sentence), and
   goes to the node's error output when there is one.
+- **An amount is read in any currency**, typed, pasted or imported: `US$1,234.50`,
+  `1 234,50 CHF`, `1 235 F CFA`, `1'234.50`. Only `€`, `$`, `£` and `¥` were, and
+  an amount copied from the grid in another currency was refused where it was
+  pasted. `12€50` is refused, where it was read as 1250.
+- **A file a spreadsheet saves as "Unicode text" (UTF-16) is imported**, where
+  it was refused.
+- **Spaces no longer answer a field a form requires.**
+- **The comments of a deleted row are no longer read**: they come back with it
+  from the trash.
 - **A refused request names its field in the Administration API too**, and a
   key that is not taken is named everywhere (REST, Administration, MCP):
   `detail` holds `displayname` where `displayName` was meant.

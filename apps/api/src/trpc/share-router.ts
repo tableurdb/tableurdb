@@ -17,6 +17,7 @@ import {
   type EngineCatalog,
   fieldsHolding,
   formWindow,
+  isBlankCell,
   ROW_ERRORS,
   ROW_FORMAT,
   ROW_HIDDEN,
@@ -486,12 +487,7 @@ export const shareRouter = t.router({
           // A stranger is not shown the base's people: a person is never
           // asked of this answer, even one the form or the table requires.
           if (column.fieldType === "user") continue;
-          if (
-            raw === undefined ||
-            raw === null ||
-            raw === "" ||
-            (Array.isArray(raw) && raw.length === 0)
-          ) {
+          if (isBlankCell(raw)) {
             if (required.has(column.name)) throw new AppError("invalid_cell");
             continue;
           }

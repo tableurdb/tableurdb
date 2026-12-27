@@ -26,6 +26,7 @@ import {
   type ReadChoice,
   type SheetRow,
   type SheetShape,
+  TEXT_ENCODINGS,
   type WorkbookSheet,
 } from "./import-file.js";
 import { assertZipFileWithinLimits, type ZipLimits } from "./zip-limits.js";
@@ -256,8 +257,9 @@ function cleanShape(value: unknown): SheetShape | undefined {
     built.sheet = sheet;
   }
   if (shape.encoding !== undefined) {
-    if (shape.encoding !== "windows-1252") return undefined;
-    built.encoding = "windows-1252";
+    const encoding = encodingOf(shape.encoding);
+    if (encoding === undefined || encoding === "utf-8") return undefined;
+    built.encoding = encoding;
   }
   if (shape.until !== undefined) {
     if (typeof shape.until !== "string" || !isIsoDate(shape.until)) {
@@ -266,6 +268,11 @@ function cleanShape(value: unknown): SheetShape | undefined {
     built.until = shape.until;
   }
   return built;
+}
+
+/** The encoding a reader names, when it is one a file is read in. */
+function encodingOf(value: unknown): ImportPreview["encoding"] | undefined {
+  return TEXT_ENCODINGS.find((encoding) => encoding === value);
 }
 
 function counts(value: unknown): number[] | undefined {
@@ -359,11 +366,7 @@ function previewOf(value: unknown): ImportPreview | undefined {
     }
   }
   const encoding =
-    raw.encoding === undefined
-      ? "utf-8"
-      : raw.encoding === "utf-8" || raw.encoding === "windows-1252"
-        ? raw.encoding
-        : undefined;
+    raw.encoding === undefined ? "utf-8" : encodingOf(raw.encoding);
   const ambiguousNumbers = whole(raw.ambiguousNumbers ?? 0, 1_000_000_000);
   const ambiguousPoints = whole(raw.ambiguousPoints ?? 0, 1_000_000_000);
   const ambiguousDates = whole(raw.ambiguousDates ?? 0, 1_000_000_000);

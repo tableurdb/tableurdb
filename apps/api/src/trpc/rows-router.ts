@@ -973,6 +973,9 @@ export const rowsRouter = t.router({
         const access = await guardTableRows(ctx, input.tableId);
         const { engine } = await engineFor(ctx, access);
         await assertRowsInScope(ctx.db, engine, [input.rowId], "rows.read");
+        // What was said of a row goes from sight with it, and comes back
+        // with it from the trash.
+        await assertRowExists(ctx.db, engine, input.rowId);
         return {
           comments: await listComments(ctx.db, input.tableId, input.rowId),
         };

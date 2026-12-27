@@ -63,6 +63,18 @@ describe("readFormAnswers", () => {
     expect(problems[0]?.label).toBe("Summary");
   });
 
+  it("takes spaces alone for no answer", () => {
+    const { values, problems } = readFormAnswers(
+      fields,
+      { summary: "  ", contact: " ", seen_on: "2026-11-24" },
+      { reading },
+    );
+    expect(problems.map(({ column, kind }) => [column, kind])).toEqual([
+      ["summary", "required"],
+    ]);
+    expect(values).toEqual({ seen_on: "2026-11-24" });
+  });
+
   it("leaves an empty answer out when the field may be empty", () => {
     expect(
       readFormAnswers(

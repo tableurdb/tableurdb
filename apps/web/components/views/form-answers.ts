@@ -5,6 +5,7 @@
  * new row read theirs here.
  */
 import {
+  isBlankCell,
   readCellValue,
   type CellRefusal,
   type FilterKind,
@@ -45,11 +46,7 @@ export function readFormAnswers(
   const problems: AnswerProblem[] = [];
   for (const { column, label, required } of fields) {
     const raw = ownValue(values, column.name);
-    if (
-      raw === undefined ||
-      raw === "" ||
-      (Array.isArray(raw) && raw.length === 0)
-    ) {
+    if (raw === undefined || isBlankCell(raw)) {
       if (required)
         problems.push({ column: column.name, label, kind: "required" });
       continue;
