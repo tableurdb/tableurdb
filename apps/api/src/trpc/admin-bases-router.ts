@@ -455,15 +455,19 @@ export const adminBaseProcedures = {
     ),
     /**
      * Puts a base in the trash, under the administrator's name: its
-     * owners find it there, and it is purged with the rest when its days
-     * are over.
+     * owners are told, find it there, and it is purged with the rest when
+     * its days are over.
      */
     trash: asking({ asks: ["bases.oversee"] })
       .input(z.object({ baseId: z.uuid() }))
       .mutation(({ ctx, input }) =>
         handle(ctx, async () => {
           const admin = await requireInstance(ctx);
-          await trashBase(ctx.db, admin.id, input.baseId);
+          const { name, purgeAt } = await trashBase(
+            ctx.db,
+            admin.id,
+            input.baseId,
+          );
           await publishCatalog(ctx.bus, input.baseId, (error) => {
             logFault(ctx.req, error, "realtime publish failed");
           });
@@ -471,6 +475,16 @@ export const adminBaseProcedures = {
             { actor: admin.id, base: input.baseId },
             "base trashed by administrator",
           );
+          await tellOwners(await roleNoticeDeps(ctx), {
+            baseId: input.baseId,
+            actorId: admin.id,
+            notice: {
+              mode: "trashed",
+              adminName: admin.displayName,
+              baseName: name,
+              until: purgeAt,
+            },
+          });
           return { ok: true as const };
         }),
       ),

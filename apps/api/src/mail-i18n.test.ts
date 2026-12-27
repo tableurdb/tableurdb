@@ -535,6 +535,21 @@ describe("an administrator's way into a base (ADR 0074)", () => {
     expect(body).toContain("Its only owner left.");
   });
 
+  it("tells an owner their base is in the trash, and until when", () => {
+    const notice = {
+      mode: "trashed",
+      adminName: "Ada",
+      baseName: "Ventes",
+      until,
+    } as const;
+    expect(adminAccessMailSubject(FR, notice)).toBe(
+      "TableurDB\u00a0: un administrateur a mis «\u00a0Ventes\u00a0» à la corbeille",
+    );
+    const body = adminAccessMailBody(FR, notice, "https://grid.example.org/");
+    expect(body).toContain("Vous pouvez la restaurer jusqu’au 14 novembre");
+    expect(body).toContain("https://grid.example.org/");
+  });
+
   it("tells an owner when an administrator acts as someone on their bases", () => {
     const notice = {
       adminName: "Ada",
@@ -933,16 +948,12 @@ function everyMail(voice: MailVoice): string[] {
     invitationMailSubject(voice, "Sales"),
     invitationMailBody(voice, { inviterName: "Ada", link, expiresAt: at }),
     ...[
-      { mode: "emergency" as const, until: at },
-      { mode: "role" as const, role: "editor" },
-      { mode: "role" as const, role: "Auditors" },
+      { mode: "emergency" as const, reason: "Audit", until: at },
+      { mode: "role" as const, reason: "Audit", role: "editor" },
+      { mode: "role" as const, reason: "Audit", role: "Auditors" },
+      { mode: "trashed" as const, until: at },
     ].flatMap((mode) => {
-      const notice = {
-        adminName: "Ada",
-        baseName: "Sales",
-        reason: "Audit",
-        ...mode,
-      };
+      const notice = { adminName: "Ada", baseName: "Sales", ...mode };
       return [
         adminAccessMailSubject(voice, notice),
         adminAccessMailBody(voice, notice, link),

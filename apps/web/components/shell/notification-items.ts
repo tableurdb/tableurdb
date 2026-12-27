@@ -163,6 +163,10 @@ export function useDescribeNotification() {
         // An administrator let themselves into a base this person owns
         // (ADR 0074): for an hour to read it, or with a role.
         const base = item.data?.base ?? "—";
+        if (item.data?.trashedUntil) {
+          const day = formatDay(item.data.trashedUntil, locale);
+          return t`${actor}, an administrator, put ${base} in the trash. You can restore it from the home page until ${day}`;
+        }
         const reason = item.data?.reason ?? "—";
         if (item.data?.until) {
           const until = formatClock(item.data.until, locale);
@@ -365,6 +369,10 @@ export function useOpenNotification() {
           params: { baseId: item.data.baseId },
         });
       }
+      return;
+    }
+    if (item.data?.trashedUntil) {
+      void navigate({ to: "/" });
       return;
     }
     if (
