@@ -214,6 +214,13 @@ as its calendar, by the month, the week or the day, as long as the view
 shows the date its rows are placed by; a shared kanban as its columns, as long as the view
 shows the field it stacks by.
 
+An answer begun on a shared form and not sent is kept in the visitor's tab: it
+is there when they read the page again or come back to it within 30 minutes. The
+form's settings can have it kept on their device instead, for seven days: leave
+that off where several people share a device. The form tells the visitor as soon
+as they answer something, and "Start over" erases what they typed. Files are not
+kept.
+
 A field you add to a table is not on the links its views already have: the
 sharing dialog names it and offers to show it. A form that names its own
 fields, and a field the table requires, need no such step. A link to a whole

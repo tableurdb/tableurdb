@@ -3917,6 +3917,14 @@ msgid "An answer a script's call reads"
 msgstr "Uma resposta lida pela chamada de um script"
 
 #: components/admin/limits-tab.tsx
+msgid "An answer begun on a public form, in its visitor's tab"
+msgstr "Uma resposta iniciada num formulário público, no separador do visitante"
+
+#: components/admin/limits-tab.tsx
+msgid "An answer begun on a public form, on its visitor's device"
+msgstr "Uma resposta iniciada num formulário público, no dispositivo do visitante"
+
+#: components/admin/limits-tab.tsx
 msgid "An answer of an import from another product"
 msgstr "Uma resposta de uma importação a partir de outro produto"
 
@@ -5327,6 +5335,10 @@ msgstr "Escolha pelo menos uma pessoa a notificar."
 #: components/admin/notify-form.tsx
 msgid "Choose at least one schedule, or the monitor will never be pinged by a job."
 msgstr "Escolha pelo menos um agendamento; caso contrário, o monitor nunca será contactado por uma tarefa."
+
+#: components/public/draft-note.tsx
+msgid "Choose its files again: they were not kept."
+msgstr "Escolha novamente os ficheiros: não foram guardados."
 
 #: components/table/automation-part.tsx
 msgid "Choose the automation to call."
@@ -7498,6 +7510,10 @@ msgstr "Ponto de entrada: um endereço completo, como https://idp.example.org/ss
 #: components/admin/auth-labels.ts
 msgid "Environment"
 msgstr "Ambiente"
+
+#: components/public/draft-note.tsx
+msgid "Erase the answer"
+msgstr "Apagar a resposta"
 
 #: components/admin/health-tab.tsx
 #: components/admin/logs-tab.tsx
@@ -9795,6 +9811,10 @@ msgstr "Também altera campos que não vê: responde-lhe alguém que os veja tod
 msgid "It answers 202 to a JSON body, and the run is then queued. It answers 404 to anything it cannot read, and to everything while the automation is switched off."
 msgstr "Responde 202 a um corpo JSON, e a execução fica então na fila. Responde 404 ao que não consegue ler, e a tudo enquanto a automatização estiver desativada."
 
+#: components/views/form-view.tsx
+msgid "It comes back there for {days} days, or until it is sent. Leave it off where several people share a device: without it, the answer comes back in the visitor's tab alone, for {minutes} minutes."
+msgstr "Aí é recuperada durante {days} dias ou até ser enviada. Deixe desmarcado se várias pessoas partilharem um dispositivo: sem esta opção, a resposta é recuperada apenas no separador do visitante, durante {minutes} minutos."
+
 #: components/shell/about-dialog.tsx
 msgid "It comes with no warranty, to the extent the law allows."
 msgstr "É fornecido sem qualquer garantia, na medida em que a lei o permita."
@@ -10077,6 +10097,11 @@ msgstr "Manter"
 #: components/settings/api-docs.tsx
 msgid "Keep a copy in step"
 msgstr "Manter uma cópia em dia"
+
+#: components/history/setting-words.ts
+#: components/views/form-view.tsx
+msgid "Keep an answer begun on the visitor's device"
+msgstr "Guardar uma resposta iniciada no dispositivo do visitante"
 
 #: components/shell/new-base-page.tsx
 msgid "Keep at least one sheet."
@@ -16871,6 +16896,14 @@ msgstr "Partir de"
 msgid "Start or end of the row ({mod}: of the grid)"
 msgstr "Início ou fim da linha ({mod}: da grelha)"
 
+#: components/public/draft-note.tsx
+msgid "Start over"
+msgstr "Recomeçar"
+
+#: components/public/draft-note.tsx
+msgid "Start over?"
+msgstr "Recomeçar?"
+
 #: components/admin/attributes-tab.tsx
 msgid "Start the name with a letter from A to Z."
 msgstr "Comece o nome com uma letra de A a Z."
@@ -21358,6 +21391,22 @@ msgstr "O que foi feito em {base}, do mais recente para o mais antigo: nas tabel
 #: components/admin/relaxations-tab.tsx
 msgid "What was relaxed on this instance: by an administrator, each after confirming what it exposes, or by its operator in its environment. Everything not listed here is strict. Going back to strict holds from the next connection or call."
 msgstr "O que foi atenuado nesta instância: por um administrador, que confirmou em cada caso o que fica exposto, ou pelo operador, no ambiente da instância. Tudo o que não aparece aqui é estrito. O regresso ao modo estrito vale a partir da próxima ligação ou chamada."
+
+#: components/public/draft-note.tsx
+msgid "What you answer stays in this browser until you send it. Come back within {days} days to go on."
+msgstr "O que responder fica neste navegador até ao envio. Volte no prazo de {days} dias para continuar."
+
+#: components/public/draft-note.tsx
+msgid "What you answer stays in this tab until you send it. Come back within {minutes} minutes to go on."
+msgstr "O que responder fica neste separador até ao envio. Volte no prazo de {minutes} minutos para continuar."
+
+#: components/public/draft-note.tsx
+msgid "What you answered here is erased."
+msgstr "O que respondeu aqui é apagado."
+
+#: components/public/draft-note.tsx
+msgid "What you answered on {when} is here again."
+msgstr "As suas respostas de {when} estão de volta."
 
 #: components/shell/leave-guard.tsx
 msgid "What you changed on this page is not saved, and is lost if you leave it."
