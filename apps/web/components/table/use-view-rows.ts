@@ -1,4 +1,4 @@
-import { endField, rowsAcross, startField } from "@tableurdb/core";
+import { endField, rowsAcross, rowsUndated, startField } from "@tableurdb/core";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { KeptMonths } from "../../lib/kept-places";
@@ -262,9 +262,33 @@ export function useViewRows(input: {
         : undefined,
     [calendarStart, calendarEnd, view?.id, search, config, local],
   );
+  // The rows a calendar or a timeline cannot place, whatever it shows: the
+  // view lists them beside its days (`useUndatedRows`).
+  const placedByName = placedBy?.name;
+  const undatedQuery = useMemo(
+    () =>
+      placedByName
+        ? rowsQuery({
+            viewId: view?.id,
+            search,
+            config,
+            local,
+            scope: rowsUndated(placedByName),
+          })
+        : undefined,
+    [placedByName, view?.id, search, config, local],
+  );
   return {
     rows,
     layout,
+    undated: {
+      tableId,
+      query: undatedQuery,
+      asked,
+      // After the rows the view draws: they are what one waits for.
+      ready: ready && !rows.loading,
+      readView: rows.readAgain,
+    },
     counts,
     /** The days' counts could not be read: a day then counts only the rows drawn. */
     dayCountsFailed: dayField !== undefined && dayCounts.isError,

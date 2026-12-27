@@ -1,4 +1,4 @@
-import { isoDay } from "./view-days";
+import { addDays, isoDay } from "./view-days";
 
 export type TimelineScale = "day" | "week" | "month";
 
@@ -115,6 +115,19 @@ export function barTarget(width: number): number {
  */
 export function namesWidth(narrow: boolean): number {
   return narrow ? 128 : 224;
+}
+
+/** The day drawn `across` pixels from the start of a period, never past it. */
+export function dayAcross(
+  across: number,
+  perDay: number,
+  period: Pick<TimelinePeriod, "from" | "days">,
+): { index: number; day: string } {
+  const index = Math.min(
+    Math.max(Math.floor(across / perDay), 0),
+    period.days - 1,
+  );
+  return { index, day: addDays(period.from, index) };
 }
 
 /** The first month of the period before (`-1`) or after (`1`) this one. */

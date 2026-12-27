@@ -126,6 +126,8 @@ export type RowsState = Snapshot & {
   rowAt: (index: number) => RowItem | undefined;
   ensure: (start: number, end: number) => void;
   refresh: () => void;
+  /** The same, for what waits until the rows are there. */
+  readAgain: () => Promise<unknown>;
   /** Reloads the pages loaded, once for a burst of changes others made. */
   refreshSoon: () => void;
   /** Rows currently loaded, in order, for selection math and clipboard. */
@@ -480,7 +482,7 @@ export class RowPages {
    * Reads again every page already loaded, and the kept row where none
    * holds it; resolves when all answered.
    */
-  private reloadPages(): Promise<unknown> {
+  readonly readAgain = (): Promise<unknown> => {
     const again = [...new Set([...this.pages.keys(), ...this.failed.keys()])];
     this.failed.clear();
     if (this.snapshot.error || this.snapshot.moreError) {
@@ -494,11 +496,11 @@ export class RowPages {
       this.readApart(),
       ...pages.map((page) => this.fetchPage(page, true)),
     ]);
-  }
+  };
 
   /** Reloads the pages already loaded, now: what the person just did. */
   readonly refresh = () => {
-    void this.reloadPages();
+    void this.readAgain();
   };
 
   /**
@@ -531,7 +533,7 @@ export class RowPages {
     this.rowsTimer = undefined;
     this.changedRows.clear();
     try {
-      await this.reloadPages();
+      await this.readAgain();
     } finally {
       this.reloading = false;
       if (this.reloadAgain) {
@@ -780,6 +782,7 @@ export function useRows(
       reading: store.key,
       waitFor: store.waitFor,
       refresh: store.refresh,
+      readAgain: store.readAgain,
       refreshSoon: store.refreshSoon,
       loadedRows: store.loadedRows,
       patchLocal: store.patchLocal,

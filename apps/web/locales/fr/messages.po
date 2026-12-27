@@ -1582,6 +1582,10 @@ msgstr "{total, plural, one {# session ouverte} other {# sessions ouvertes}}"
 msgid "{total, plural, one {# row} other {# rows}}"
 msgstr "{total, plural, one {# ligne} other {# lignes}}"
 
+#: components/views/undated-rows.tsx
+msgid "{total, plural, one {# without a date} other {# without a date}}"
+msgstr "{total, plural, one {# sans date} other {# sans date}}"
+
 #: components/shell/home-page.tsx
 msgid "{total, plural, one {about # row} other {about # rows}}"
 msgstr "{total, plural, one {environ # ligne} other {environ # lignes}}"
@@ -6791,6 +6795,10 @@ msgstr "Déposez une sauvegarde (.tableurdb.json ou .tableurdb.zip) pour importe
 msgid "Drop a file or click to choose one"
 msgstr "Déposez un fichier ou cliquez pour le choisir"
 
+#: components/views/undated-rows.tsx
+msgid "Drop a row on a day, or open it to give it a date."
+msgstr "Déposez une ligne sur un jour, ou ouvrez-la pour lui donner une date."
+
 #: components/shell/new-base-page.tsx
 msgid "Drop a workbook (.xlsx) to make a base of its sheets."
 msgstr "Déposez un classeur (.xlsx) pour faire une base de ses feuilles."
@@ -11758,6 +11766,10 @@ msgstr "Aucune ligne ne remplit la condition en ce moment : l’essai a pris ce
 msgid "No row to count."
 msgstr "Aucune ligne à compter."
 
+#: components/views/undated-rows.tsx
+msgid "No row without a date."
+msgstr "Aucune ligne sans date."
+
 #: components/views/timeline-view.tsx
 msgid "No rows in this period."
 msgstr "Aucune ligne sur cette période."
@@ -14882,6 +14894,10 @@ msgstr "Lignes à remplir en dessous"
 msgid "Rows under"
 msgstr "Lignes sous"
 
+#: components/views/undated-rows.tsx
+msgid "Rows without a date"
+msgstr "Lignes sans date"
+
 #: components/admin/base-admin-page.tsx
 #: components/admin/bases-tab.tsx
 msgid "Rows, about"
@@ -17581,6 +17597,7 @@ msgstr "Les {shown} premiers lieux sur {total}"
 #: components/settings/table-rules-panel.tsx
 #: components/views/calendar-view.tsx
 #: components/views/list-view.tsx
+#: components/views/undated-rows.tsx
 msgid "The first {shown} of {total} rows"
 msgstr "Les {shown} premières lignes sur {total}"
 

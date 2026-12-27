@@ -38,6 +38,13 @@ import {
   stepToDay,
   Weekdays,
 } from "./calendar-parts";
+import { withPlaced } from "./undated-rows-model";
+import {
+  UndatedButton,
+  UndatedList,
+  useUndatedRows,
+  type UndatedRead,
+} from "./undated-rows";
 import {
   calendarDays,
   calendarWeeks,
@@ -330,11 +337,14 @@ export function CalendarView(
     /** The days' counts could not be read: a day then counts the rows drawn. */
     countsFailed?: boolean;
     countsError?: unknown;
+    /** What reads the rows no day holds. */
+    undated: UndatedRead;
   },
 ) {
   const { t } = useLingui();
   const { locale } = useLocale();
   const table = useTable();
+  const undated = useUndatedRows(props.undated);
   const monthRef = useRef<HTMLDivElement>(null);
   // A phone's day is too narrow to name its rows: it counts them, and the
   // chosen day lists them under the month.
@@ -385,7 +395,16 @@ export function CalendarView(
     (!end || !endMoves || cellLets(row, end, table.states));
   const addable = props.canAdd && writtenDate(start) !== undefined;
   const days = calendarDays(month);
-  const byDay = rowsByDay(props.rows, startDay, endDay, calendarWeeks(month));
+  // A row without a date takes the day it is dropped on, and its start alone
+  // is written: an end it already has stays.
+  const datable = (row: RowItem) =>
+    editable && cellLets(row, start, table.states);
+  const byDay = rowsByDay(
+    withPlaced(props.rows, undated.placing),
+    startDay,
+    endDay,
+    calendarWeeks(month),
+  );
   const ordered = (props.config.sort?.length ?? 0) > 0;
   const inOrder = (read: readonly RowItem[]) =>
     ordered ? read : inDayOrder(read, startDay, endDay);
@@ -401,7 +420,15 @@ export function CalendarView(
   }
   function move(rowId: string, day: string, from: string | undefined) {
     const row = props.rows.find((item) => item.id === rowId);
-    if (!row) return;
+    if (!row) {
+      const waiting = undated.rows.find((item) => item.id === rowId);
+      if (waiting && start && datable(waiting)) {
+        void undated.place(waiting, {
+          [start.name]: dayValue(day, withTime, null),
+        });
+      }
+      return;
+    }
     const values = droppedOnDay({
       row,
       day,
@@ -434,7 +461,7 @@ export function CalendarView(
   const chosen = rowsOf(tabStop);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-1.5">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-1.5 max-md:gap-2 max-md:px-3">
         <MonthSteps month={month} onMonth={setMonth} />
         <ViewChoices>
           <ColumnPicker
@@ -466,102 +493,121 @@ export function CalendarView(
             <SkeletonText lines={1} />
           </Loading>
         ) : null}
-        {props.viewId ? (
-          <div className="ml-auto">
-            <CalendarFeedButton viewId={props.viewId} />
-          </div>
-        ) : null}
+        <div className="ml-auto flex items-center gap-2 max-md:gap-1">
+          <UndatedButton undated={undated} />
+          {props.viewId ? <CalendarFeedButton viewId={props.viewId} /> : null}
+        </div>
       </div>
       {props.countsFailed ? (
         <div className="border-b border-border px-4 py-2">
           <LoadFailed error={props.countsError} part />
         </div>
       ) : null}
-      <Weekdays />
-      <MonthPage ref={monthRef} busy={props.loading} short={narrow}>
-        {days.map((date, index) => {
-          const key = isoDay(date);
-          const inMonth = date.getMonth() === month.getMonth();
-          const read = rowsOf(key);
-          return (
-            <Day
-              key={key}
-              day={key}
-              name={dayName.format(date)}
-              inMonth={inMonth}
-              today={key === todayKey}
-              // On a phone the chosen day is the one listed, picked or not.
-              picked={narrow ? key === tabStop : props.pickedDay === key}
-              tabStop={key === tabStop}
-              short={narrow}
-              // On a phone anyone picks a day, to read its rows.
-              {...((editable || narrow) && inMonth
-                ? { onPick: () => props.onPickDay(key) }
-                : {})}
-              onStep={(by) => stepDay(index, by)}
-              onMove={move}
-              onCreate={createOn(key)}
-            >
-              {narrow ? (
-                <DayCount total={props.counts?.get(key) ?? read.length} />
-              ) : null}
-              {(narrow ? [] : read.slice(0, NAMED_ON_DAY)).map((row) => (
-                <Event
-                  key={row.id}
-                  row={row}
-                  label={title(row)}
-                  time={timeOf(row, key)}
-                  draggable={movable(row)}
-                  tint={props.tintOf?.(row)}
-                  format={titleFormat(row)}
-                  day={key}
-                  part={partOf(row, key)}
-                  joined
-                />
-              ))}
-              <MoreRows
-                more={
-                  narrow
-                    ? 0
-                    : undrawnOnDay(
-                        props.counts?.get(key),
-                        read.length,
-                        NAMED_ON_DAY,
-                      )
-                }
-                tableId={table.table.id}
-                query={props.dayQuery?.(key)}
-                dayName={dayName.format(date)}
-                title={title}
-                timeOf={(row) => timeOf(row, key)}
-                inOrder={inOrder}
-              />
-            </Day>
-          );
-        })}
-      </MonthPage>
-      {narrow ? (
-        <ChosenRows
-          name={dayName.format(new Date(`${tabStop}T00:00:00`))}
-          day={tabStop}
-          rows={chosen}
-          more={undrawnOnDay(
-            props.counts?.get(tabStop),
-            chosen.length,
-            chosen.length,
-          )}
-          tableId={table.table.id}
-          query={props.dayQuery?.(tabStop)}
-          title={title}
-          timeOf={timeOf}
-          inOrder={inOrder}
-          partOf={partOf}
-          titleFormat={titleFormat}
-          movable={movable}
-          tintOf={props.tintOf}
-          onCreate={createOn(tabStop)}
-        />
+      {undated.error && !undated.open ? (
+        <div className="border-b border-border px-4 py-2">
+          <LoadFailed error={undated.error} part />
+        </div>
       ) : null}
+      <div className="flex min-h-0 flex-1">
+        {/* A phone has room for the month or for the list, not for both. */}
+        {narrow && undated.open ? null : (
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <Weekdays />
+            <MonthPage ref={monthRef} busy={props.loading} short={narrow}>
+              {days.map((date, index) => {
+                const key = isoDay(date);
+                const inMonth = date.getMonth() === month.getMonth();
+                const read = rowsOf(key);
+                return (
+                  <Day
+                    key={key}
+                    day={key}
+                    name={dayName.format(date)}
+                    inMonth={inMonth}
+                    today={key === todayKey}
+                    // On a phone the chosen day is the one listed, picked or not.
+                    picked={narrow ? key === tabStop : props.pickedDay === key}
+                    tabStop={key === tabStop}
+                    short={narrow}
+                    // On a phone anyone picks a day, to read its rows.
+                    {...((editable || narrow) && inMonth
+                      ? { onPick: () => props.onPickDay(key) }
+                      : {})}
+                    onStep={(by) => stepDay(index, by)}
+                    onMove={move}
+                    onCreate={createOn(key)}
+                  >
+                    {narrow ? (
+                      <DayCount total={props.counts?.get(key) ?? read.length} />
+                    ) : null}
+                    {(narrow ? [] : read.slice(0, NAMED_ON_DAY)).map((row) => (
+                      <Event
+                        key={row.id}
+                        row={row}
+                        label={title(row)}
+                        time={timeOf(row, key)}
+                        draggable={movable(row)}
+                        tint={props.tintOf?.(row)}
+                        format={titleFormat(row)}
+                        day={key}
+                        part={partOf(row, key)}
+                        joined
+                      />
+                    ))}
+                    <MoreRows
+                      more={
+                        narrow
+                          ? 0
+                          : undrawnOnDay(
+                              props.counts?.get(key),
+                              read.length,
+                              NAMED_ON_DAY,
+                            )
+                      }
+                      tableId={table.table.id}
+                      query={props.dayQuery?.(key)}
+                      dayName={dayName.format(date)}
+                      title={title}
+                      timeOf={(row) => timeOf(row, key)}
+                      inOrder={inOrder}
+                    />
+                  </Day>
+                );
+              })}
+            </MonthPage>
+            {narrow ? (
+              <ChosenRows
+                name={dayName.format(new Date(`${tabStop}T00:00:00`))}
+                day={tabStop}
+                rows={chosen}
+                more={undrawnOnDay(
+                  props.counts?.get(tabStop),
+                  chosen.length,
+                  chosen.length,
+                )}
+                tableId={table.table.id}
+                query={props.dayQuery?.(tabStop)}
+                title={title}
+                timeOf={timeOf}
+                inOrder={inOrder}
+                partOf={partOf}
+                titleFormat={titleFormat}
+                movable={movable}
+                tintOf={props.tintOf}
+                onCreate={createOn(tabStop)}
+              />
+            ) : null}
+          </div>
+        )}
+        {undated.open ? (
+          <UndatedList
+            undated={undated}
+            titleColumn={titleColumn}
+            movable={datable}
+            tintOf={props.tintOf}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -4,9 +4,11 @@ import {
   endField,
   MONTH_PAGE_WEEKS,
   rowsAcross,
+  rowsUndated,
   shownDaysSchema,
   startField,
 } from "./dated-views";
+import { filterGroupSchema } from "./filter";
 
 const name = { name: "name", kind: "text" };
 const day = { name: "day", kind: "date" };
@@ -95,6 +97,18 @@ describe("rowsAcross", () => {
   it("reads an end that is the start itself as no end", () => {
     expect(rowsAcross("starts", "starts", period)).toEqual(
       rowsAcross("starts", undefined, period),
+    );
+  });
+});
+
+describe("rowsUndated", () => {
+  it("keeps the rows whose start is empty, whatever their end", () => {
+    expect(rowsUndated("starts")).toEqual({
+      conjunction: "and",
+      conditions: [{ column: "starts", op: "is_empty" }],
+    });
+    expect(filterGroupSchema.safeParse(rowsUndated("starts")).success).toBe(
+      true,
     );
   });
 });

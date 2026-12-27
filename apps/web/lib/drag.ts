@@ -53,17 +53,30 @@ export function useRowDrag(
 }
 
 /**
- * Calls `onRow` with the id of each row dropped on `ref`, and with the
- * list it was taken from when its drag said one.
+ * Calls `onRow` with the id of each row dropped on `ref`, with the list it
+ * was taken from when its drag said one, and with how far across `ref` it
+ * was dropped, in pixels. `onOver` follows that distance while a row is
+ * carried over it, and is told null once none is.
  */
 export function useRowDrop(
   ref: RefObject<HTMLElement | null>,
-  onRow: (rowId: string, from: string | undefined) => void,
+  onRow: (rowId: string, from: string | undefined, across: number) => void,
+  options: {
+    enabled?: boolean;
+    onOver?: (across: number | null) => void;
+  } = {},
 ) {
+  const { enabled, onOver } = options;
   return useDrop({
     ref,
+    isDisabled: enabled === false,
     getDropOperation: (types) => (types.has(ROW_TYPE) ? "move" : "cancel"),
+    onDropEnter: (event) => onOver?.(event.x),
+    onDropMove: (event) => onOver?.(event.x),
+    onDropExit: () => onOver?.(null),
     onDrop: (event) => {
+      const across = event.x;
+      onOver?.(null);
       // Where the row came from is read now: the drag ends before its id
       // is read.
       const from = drag.row;
@@ -73,7 +86,11 @@ export function useRowDrop(
           void item
             .getText(ROW_TYPE)
             .then((rowId) =>
-              onRow(rowId, from?.rowId === rowId ? from.list : undefined),
+              onRow(
+                rowId,
+                from?.rowId === rowId ? from.list : undefined,
+                across,
+              ),
             );
         }
       }

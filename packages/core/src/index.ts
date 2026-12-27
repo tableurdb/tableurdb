@@ -257,6 +257,7 @@ export {
   endField,
   MONTH_PAGE_WEEKS,
   rowsAcross,
+  rowsUndated,
   shownDaysSchema,
   startField,
   type ShownDays,
