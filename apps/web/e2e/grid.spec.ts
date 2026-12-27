@@ -221,6 +221,57 @@ test("a row just added takes what is typed, and the arrows reach the line that a
     .toEqual(["alpha", "beta", "gamma"]);
 });
 
+test("the grid names its active cell as the keyboard moves", async ({
+  page,
+}) => {
+  const blocked = watchPolicy(page);
+  await signUpWithTable(page, "Announced Grid");
+  const grid = page.getByRole("grid");
+  const selected = grid.locator('[role="gridcell"][aria-selected="true"]');
+  const rowOf = () =>
+    grid.evaluate((sheet) => {
+      const id = sheet.getAttribute("aria-activedescendant");
+      const cell = id ? document.getElementById(id) : null;
+      return cell?.closest('[role="row"]')?.getAttribute("aria-rowindex");
+    });
+
+  await page.getByRole("button", { name: "Add a row", exact: true }).click();
+  await expect(grid).toBeFocused();
+  await page.keyboard.type("alpha");
+  await page.keyboard.press("Enter");
+  await expect(grid.getByRole("gridcell", { name: "alpha" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Add a row", exact: true }).click();
+  await expect(grid).toBeFocused();
+  await page.keyboard.type("beta");
+  await page.keyboard.press("Enter");
+  await expect(grid.getByRole("gridcell", { name: "beta" })).toBeVisible();
+
+  await page.locator('[role="gridcell"][data-column="name"]').first().click();
+  await expect(grid).toBeFocused();
+  await expect(selected).toHaveAccessibleName("Name: alpha");
+  await expect.poll(rowOf).toBe("2");
+
+  await page.keyboard.press("ArrowRight");
+  await expect(selected).toHaveAccessibleName(/^Notes:/);
+  await expect.poll(rowOf).toBe("2");
+
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toHaveAccessibleName(/^Notes:/);
+  await expect.poll(rowOf).toBe("3");
+
+  await page.keyboard.press("ArrowLeft");
+  await expect(selected).toHaveAccessibleName("Name: beta");
+  await expect.poll(rowOf).toBe("3");
+
+  await page.keyboard.press("ArrowUp");
+  await expect(selected).toHaveAccessibleName("Name: alpha");
+  await expect.poll(rowOf).toBe("2");
+
+  expect(await accessibilityViolations(page)).toEqual([]);
+  expect(blocked).toEqual([]);
+});
+
 test("signup, second factor, base, table, then a typed cell survives a reload", async ({
   page,
 }) => {
@@ -2979,6 +3030,99 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     await expect(firstCode).toHaveText("C1");
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(codes, { timeout: 30_000 }).toBe(1);
+  });
+
+  test("ticks the rows from one box to another, and changes a field in all of them", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Ticked Rows");
+    const tableId = tableOf(page);
+    await call(page, "catalog.addColumn", {
+      tableId,
+      name: "stage",
+      label: "Stage",
+      fieldType: "single_select",
+      options: ["Draft", "Paid"],
+    });
+    await call(page, "rows.insertMany", {
+      tableId,
+      rows: Array.from({ length: 250 }, (_, index) => ({
+        name: `Row ${index + 1}`,
+        stage: "Draft",
+      })),
+    });
+    const paid = async (field = "stage", value: string | null = "Paid") => {
+      const input = encodeURIComponent(
+        JSON.stringify({ tableId, offset: 0, limit: 1000, timeZone: "UTC" }),
+      );
+      const response = await page.request.get(`/trpc/rows.read?input=${input}`);
+      const body = (await response.json()) as {
+        result: { data: { rows: Array<Record<string, string | null>> } };
+      };
+      return body.result.data.rows.filter((row) => row[field] === value).length;
+    };
+    await page.reload();
+    const box = (row: number) =>
+      page.getByRole("checkbox", { name: `Select row ${row}`, exact: true });
+    const grid = page.getByRole("grid");
+
+    // From one box to another with Shift, over pages the grid had not read.
+    await box(2).check();
+    await expect(page.getByText("1 row selected")).toBeVisible();
+    await grid.press("ControlOrMeta+End");
+    await expect(box(240)).toBeAttached();
+    await box(240).click({ modifiers: ["Shift"] });
+    await expect(page.getByText("239 rows selected")).toBeVisible();
+    // And back: a box let go with Shift lets the others go.
+    await box(236).click({ modifiers: ["Shift"] });
+    await expect(page.getByText("234 rows selected")).toBeVisible();
+
+    await page.getByRole("button", { name: "Change a field" }).click();
+    const dialog = page.getByRole("dialog", {
+      name: "Change a field in 234 rows",
+    });
+    await expect(dialog.getByLabel("Field", { exact: true })).toBeFocused();
+    await dialog.getByLabel("Field", { exact: true }).selectOption("Stage");
+    await expect(
+      dialog.getByRole("button", { name: "Empty the field in 234 rows" }),
+    ).toBeVisible();
+    await dialog.getByLabel("New value").selectOption("Paid");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await dialog.getByRole("button", { name: "Change 234 rows" }).click();
+    await expect(page.getByText("234 rows changed")).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    expect(await paid()).toBe(234);
+
+    // One step to undo; the rows stay ticked, for another field.
+    await expect(grid).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => paid()).toBe(0);
+    await expect(page.getByText("234 rows selected")).toBeVisible();
+
+    // At the narrowest the grid is drawn, the bar keeps to the screen.
+    await page.setViewportSize({ width: 770, height: 640 });
+    for (const name of ["Deselect", "Change a field", "Duplicate", "Delete"]) {
+      await expect(
+        page.getByRole("button", { name, exact: true }),
+      ).toBeInViewport({ ratio: 1 });
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // A row that leaves the view is no longer one of them.
+    await page.getByLabel("Search this view").fill("Row 24");
+    await expect(grid).toHaveAttribute("aria-rowcount", "13");
+    await box(1).check();
+    await box(3).click({ modifiers: ["Shift"] });
+    await expect(page.getByText("3 rows selected")).toBeVisible();
+    await page.getByRole("button", { name: "Change a field" }).click();
+    const three = page.getByRole("dialog", {
+      name: "Change a field in 3 rows",
+    });
+    await three.getByLabel("Field", { exact: true }).selectOption("Name");
+    await three.getByLabel("New value").fill("Moved");
+    await three.getByRole("button", { name: "Change 3 rows" }).click();
+    await expect(page.getByText("3 rows changed")).toBeVisible();
+    expect(await paid("name", "Moved")).toBe(3);
   });
 
   test("fits a column to what it shows, by its edge or its menu", async ({

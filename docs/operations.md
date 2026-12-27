@@ -1,8 +1,11 @@
 # Operating TableurDB
 
-Runbook for Docker Compose. Procedures were tried on a stack of their own
-before they were written down. Assumes Docker Engine, Compose, TLS, and a
-collector of your own are known.
+How to install and run an instance: with Compose, with Podman, or as a
+systemd service on Linux with no container engine. People use TableurDB in
+a browser, on any system. Procedures were tried on a stack of their own
+before they were written down. The Compose commands assume Docker Engine,
+Compose, TLS, and a collector of your own are known. The other two ways
+are [With Podman](#with-podman) and [Without a container](#without-a-container).
 
 | Task                                     | Section                                                                                   |
 | ---------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -39,7 +42,8 @@ collector of your own are known.
 
 ## Try it first
 
-One command, with Docker Engine and Compose (2.26+):
+One command, with Compose (2.26+). Docker Engine is the usual engine;
+[Podman](#with-podman) runs the same command:
 
 ```sh
 curl -fsSL https://github.com/tableurdb/tableurdb/releases/latest/download/tableurdb-demo.yml |
@@ -72,9 +76,10 @@ what they protect. Install for anything you mean to keep.
 
 ## Install
 
-Needs Docker Engine with its Compose plugin (2.26+), or
-[Podman](#with-podman), `curl`, `openssl`, and the port 3000 free. Each
-release, from 0.26.0 on, carries what an install is made of,
+Needs Compose (2.26+) with Docker Engine or [Podman](#with-podman),
+`curl`, `openssl`, and the port 3000 free. A Linux machine with no
+container engine uses [Without a container](#without-a-container) instead.
+Each release, from 0.26.0 on, carries what an install is made of,
 `tableurdb.tar.gz`: the Compose files, which run that release's image by its
 digest, and the scripts (ADR 0201).
 

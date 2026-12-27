@@ -38,6 +38,7 @@ import {
   Table2,
   Trash,
   Trash2,
+  Workflow,
 } from "lucide-react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { workspaceGroups } from "../../lib/workspace-groups";
@@ -1187,6 +1188,17 @@ function SidebarBase({
             >
               <Link2 className="h-4 w-4" aria-hidden />
               {t`Copy link`}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() =>
+                void navigate({
+                  to: "/b/$baseId/diagram",
+                  params: { baseId: base.id },
+                })
+              }
+            >
+              <Workflow className="h-4 w-4" aria-hidden />
+              {t`Tables and links`}
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() =>

@@ -468,6 +468,41 @@ describe("the settings a widget is saved with", () => {
     });
   });
 
+  it("takes a funnel's steps from a list, and counts them or adds them up", () => {
+    // The first list, whatever a chart was grouped by before.
+    expect(
+      saved({
+        kind: "chart",
+        chartType: "funnel",
+        groupBy: "due",
+        seriesBy: "name",
+        period: "month",
+        byValue: true,
+        shown: "3",
+        sideBySide: true,
+        fn: "avg",
+        column: "amount",
+      }),
+    ).toEqual({
+      tableId: "t1",
+      groupBy: "stage",
+      chartType: "funnel",
+      fn: "count_all",
+    });
+    expect(
+      saved({
+        kind: "chart",
+        chartType: "funnel",
+        fn: "sum",
+        column: "amount",
+      }),
+    ).toMatchObject({ groupBy: "stage", fn: "sum", column: "amount" });
+    // Turned into a pivot table, it groups by any field again.
+    expect(
+      saved({ kind: "pivot", chartType: "funnel", groupBy: "due", fn: "max" }),
+    ).toMatchObject({ rowsBy: "due", fn: "max" });
+  });
+
   it("bins a number for a histogram, never a duration", () => {
     expect(
       saved({
@@ -680,6 +715,20 @@ describe("whether the widget can be saved", () => {
       savable({ kind: "chart", groupBy: "amount", seriesBy: "notes" }, columns),
     ).toBe(false);
     expect(savable({ kind: "chart", groupBy: "amount" }, columns)).toBe(true);
+  });
+
+  it("refuses a funnel on a table without a list to take its steps from", () => {
+    const funnel = { kind: "chart", chartType: "funnel" } as const;
+    expect(savable(funnel)).toBe(true);
+    const listless = [
+      of("name", "text", "text"),
+      of("tags", "options", "multi_select"),
+    ];
+    expect(savable({ ...funnel, groupBy: "tags" }, listless)).toBe(false);
+    expect(savable({ kind: "chart", groupBy: "tags" }, listless)).toBe(true);
+    expect(
+      savable(funnel, [...listless, of("state", "text", "row_state")]),
+    ).toBe(true);
   });
 
   it("holds a pivot table to its groups, though its chart was a histogram", () => {
