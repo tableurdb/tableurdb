@@ -87,12 +87,15 @@ describe("build-native.sh", () => {
       node: `v${asked}.1.0`,
     });
     assert.equal(code, 0, stderr);
+    // Its own machine's binaries alone, where a checkout that is worked on
+    // takes those of the others too (pnpm-workspace.yaml).
+    const own = "--os current --cpu current";
     const told = `[version=${version} commit= ci=true]`;
     assert.deepEqual(calls, [
-      `pnpm install --frozen-lockfile --filter @tableurdb/api... --filter @tableurdb/web... ${told}`,
+      `pnpm install --frozen-lockfile ${own} --filter @tableurdb/api... --filter @tableurdb/web... ${told}`,
       `pnpm --filter @tableurdb/api build ${told}`,
       `pnpm --filter @tableurdb/web build ${told}`,
-      `pnpm install --frozen-lockfile --prod --filter @tableurdb/api ${told}`,
+      `pnpm install --frozen-lockfile ${own} --prod --filter @tableurdb/api ${told}`,
     ]);
     assert.match(stdout, new RegExp(`^Built TableurDB ${version} `, "m"));
     assert.match(stderr, /not a git checkout/);

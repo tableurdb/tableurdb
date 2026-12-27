@@ -1,6 +1,8 @@
 // node scripts/docs.mjs: the product's guides and release notes, as the
-// site's pages, in src/generated/. Checks read the guides of this tree.
-// A publication reads the latest release, or the tag TABLEURDB_REF names.
+// site's pages, in src/generated/. A publication names a release
+// (TABLEURDB_REF): its guides and every release's notes are read from
+// GitHub. Without one, the guides are those of this tree, with no notes but
+// the ones TABLEURDB_RELEASES holds, and nothing is asked of the network.
 // Nothing is copied by hand: a guide is corrected in this repository.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
@@ -328,40 +330,20 @@ async function githubReleases() {
   return versionsOf(await answer.json());
 }
 
-async function latestTag() {
-  const api = `https://api.github.com/repos/${repository}`;
-  const answer = await ask(`${api}/releases/latest`);
-  if (!answer)
-    throw new Error("the latest release of the product is not there");
-  return (await answer.json()).tag_name;
-}
-
+/** A release's guides when TABLEURDB_REF names it; else those of this tree. */
 export async function build(env = process.env) {
   const named = env.TABLEURDB_REF;
-  const releases = env.TABLEURDB_RELEASES
-    ? JSON.parse(env.TABLEURDB_RELEASES)
-    : await githubReleases();
-  if (named) {
-    const io = fromGitHub(named);
-    return assemble({
-      ...io,
-      releases,
-      ref: named,
-      sourceRef: named,
-      out: env.TABLEURDB_OUT ?? defaultOut,
-    });
-  }
-  const root = env.TABLEURDB_ROOT ?? defaultRoot;
-  const published = env.TABLEURDB_RELEASES
-    ? (releases[0]?.tag ?? "main")
-    : await latestTag();
-  const sourceRef = env.GITHUB_SHA ?? "main";
-  const io = fromDisk(root);
+  let releases = [];
+  if (env.TABLEURDB_RELEASES) releases = JSON.parse(env.TABLEURDB_RELEASES);
+  else if (named) releases = await githubReleases();
+  const io = named
+    ? fromGitHub(named)
+    : fromDisk(env.TABLEURDB_ROOT ?? defaultRoot);
   return assemble({
     ...io,
     releases,
-    ref: published,
-    sourceRef,
+    ref: named ?? "this tree",
+    sourceRef: named ?? env.GITHUB_SHA ?? "main",
     out: env.TABLEURDB_OUT ?? defaultOut,
   });
 }

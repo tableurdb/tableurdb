@@ -7,11 +7,12 @@
   "scripts": {
     "content": "node scripts/docs.mjs",
     "dev": "node scripts/docs.mjs && astro dev",
-    "build": "node scripts/docs.mjs && astro build && pagefind --site dist",
+    "build": "node scripts/docs.mjs && astro build && pagefind --site dist && cp node_modules/pagefind/LICENSE/LICENSE dist/pagefind/LICENSE.txt",
     "lint": "eslint scripts",
     "typecheck": "node scripts/docs.mjs && astro check",
     "test": "node --test \"scripts/**/*.test.mjs\"",
-    "check:pages": "node scripts/check.mjs"
+    "check:pages": "node scripts/check.mjs",
+    "check:outside": "node scripts/check.mjs --outside"
   },
   "dependencies": {
     "astro": "7.5.2",

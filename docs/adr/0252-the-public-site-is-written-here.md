@@ -16,9 +16,12 @@ from the latest release, never copied by hand.
 
 The site's sources live in this repository, in `apps/site`. A check of a
 change builds the site from the guides of that change, so a broken link
-fails the pull request that made it. The published site still takes the
-guides and the notes of the latest release: it does not describe a version
-nobody can install yet.
+fails the pull request that made it.
+
+What is published comes from two places. The guides and the notes are those
+of the latest release: they do not describe a version nobody can install
+yet. The site's own pages (`apps/site/src`), and what builds them, come from
+`main`: a page corrected is published without waiting for a release.
 
 `tableurdb.github.io` remains, because the public address requires it. It
 holds the workflow that reads this repository, builds the site and
@@ -29,7 +32,18 @@ The image an instance runs does not contain the site.
 ## Consequences
 
 A change to a page of the site and a change to the product go through the
-same review. The published address stays `https://tableurdb.github.io/`.
+same review, and are not always one change. A page that tells of what no
+release has yet would be published before it. One that links to a section a
+guide has just gained passes the check of its change, which reads this
+tree's guides, and then stops every publication until the release that
+brings the section. Both are merged after that release, in a change of their
+own. A section a page links to is renamed or removed just before a release:
+the check asks its change to correct the link at once.
+
+The addresses of other sites are asked each week, not in the check of a
+change: one of them down would hold every change.
+
+The published address stays `https://tableurdb.github.io/`.
 Until a name of the project's own is used, GitHub's rule on that address
 keeps the second repository as the place that publishes.
 

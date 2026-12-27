@@ -83,7 +83,10 @@ pnpm install && pnpm dev             # http://localhost:3000
 The public site is `pnpm --filter @tableurdb/site dev`. A page of it
 changes in both languages at once. A fact about the product is corrected
 in the guide that holds it; the site takes the guides of this tree when
-it is checked, and those of the latest release when it is published.
+it is checked, and those of the latest release when it is published. Its
+own pages are published from `main`, without waiting for a release: one
+that tells of what no release has yet, or links to a section a guide has
+just gained, is merged after the release that brings it (ADR 0252).
 
 The first account you create administers the instance, and takes a
 token: `pnpm --filter @tableurdb/api cli install-token` prints it. To send

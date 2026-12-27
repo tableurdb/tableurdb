@@ -36,7 +36,8 @@ is responsible for that data.
 TableurDB and this site are under the
 [MIT licence](https://github.com/tableurdb/tableurdb/blob/main/LICENSE). They
 are provided as they are, without warranty. The IBM Plex typeface is under the
-SIL Open Font License.
+[SIL Open Font License](/fonts/OFL.txt). The search of the documentation is
+Pagefind, under the [MIT licence](/pagefind/LICENSE.txt).
 
 ## Trademarks
 

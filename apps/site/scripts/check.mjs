@@ -1,11 +1,19 @@
-// node scripts/check.mjs: the site built in dist/ holds together. Every
-// file, anchor and address its pages name is there; each page has one
-// heading, a title and a description of its own, and its other language; the
-// product's former name is nowhere but where the guide tells how to leave it.
+// node scripts/check.mjs [--outside] [dist]: the site built in dist/ holds
+// together. Every file and anchor its pages name is there, and every file of
+// the repository is in this tree; each page has one heading, a title and a
+// description of its own, and its other language; the product's former name
+// is nowhere but where the guide tells how to leave it. With --outside, the
+// addresses of other sites are asked too: one of them down is no fault of a
+// change, so a schedule asks them, and no pull request waits for them.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const root = new URL("../dist", import.meta.url).pathname;
+const asked = process.argv.slice(2);
+const askOutside = asked.includes("--outside");
+const root =
+  asked.find((word) => !word.startsWith("--")) ??
+  new URL("../dist", import.meta.url).pathname;
+const tree = new URL("../../..", import.meta.url).pathname;
 const home = "https://tableurdb.github.io";
 const wrong = [];
 
@@ -31,12 +39,31 @@ const unescape = (text) => text.replace(/&amp;|&#38;/g, "&");
 const outside = new Map();
 let named = 0;
 
+/** The repository's file an address names, at what this tree holds. */
+function fileOfTree(url) {
+  if (url.origin !== "https://github.com") return null;
+  const [, ref, path] =
+    /^\/tableurdb\/tableurdb\/(?:blob|tree)\/([^/]+)\/(.+)$/.exec(
+      url.pathname,
+    ) ?? [];
+  const here = ref === "main" || ref === process.env.GITHUB_SHA;
+  return path && here ? decodeURIComponent(path) : null;
+}
+
 function follow(name, from) {
   const text = unescape(name);
   if (/^(data|mailto):/.test(text)) return;
   const url = new URL(text, `${home}${from}`);
   if (url.origin !== home) {
     if (url.hostname === "localhost") return;
+    const file = fileOfTree(url);
+    if (file !== null) {
+      named += 1;
+      if (!existsSync(join(tree, file))) {
+        wrong.push(`${from}: ${file} is not in this tree`);
+      }
+      return;
+    }
     url.hash = "";
     outside.set(url.href, from);
     return;
@@ -125,7 +152,7 @@ async function missing(url) {
   }
   return "no answer";
 }
-const queue = [...outside];
+const queue = askOutside ? [...outside] : [];
 await Promise.all(
   Array.from({ length: 8 }, async () => {
     for (let next = queue.pop(); next; next = queue.pop()) {
@@ -143,5 +170,5 @@ if (wrong.length > 0) {
   process.exit(1);
 }
 console.log(
-  `${pages.size} pages, ${named} links inside, ${outside.size} addresses outside: all there.`,
+  `${pages.size} pages, ${named} links inside: all there. ${outside.size} addresses outside, ${askOutside ? "all there" : "not asked"}.`,
 );

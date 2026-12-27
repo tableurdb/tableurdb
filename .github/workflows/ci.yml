@@ -64,7 +64,6 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
-          GITHUB_TOKEN: ${{ github.token }}
         run: scripts/ci-turbo.sh lint typecheck test:coverage
 
       - name: Coverage of the unit tests
@@ -375,8 +374,9 @@ jobs:
         run: node scripts/open-issues.mjs
 
   # The public site, built from this tree's guides so a broken link in a
-  # guide fails the pull request that changes it. Publication still takes
-  # the documentation of the latest release.
+  # guide fails the pull request that changes it. Publication takes the
+  # guides of the latest release instead. The addresses of other sites are
+  # asked on a schedule (site-links.yml): one down would hold every change.
   site:
     name: site
     runs-on: ubuntu-latest
@@ -400,13 +400,16 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Types
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
         run: pnpm --filter @tableurdb/site typecheck
 
+      # One made-up note, for the page that lists the versions: the real
+      # ones are read when the site is published.
       - name: Build
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          TABLEURDB_RELEASES: >-
+            [{"tag": "v0.32.0", "date": "2026-12-23",
+            "url": "https://github.com/tableurdb/tableurdb/releases/tag/v0.32.0",
+            "body": "Added\n\n- **A line** of a note.\n\nFixed\n\n- Another.\n"}]
         run: pnpm --filter @tableurdb/site build
 
       - name: Every page holds together

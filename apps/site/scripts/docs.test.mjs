@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { assemble, guides } from "./docs.mjs";
+import { assemble, build, guides } from "./docs.mjs";
 
 function tree(files) {
   const root = mkdtempSync(join(tmpdir(), "tableurdb-site-"));
@@ -23,6 +23,7 @@ function tree(files) {
     }
   };
   return {
+    root,
     out: join(root, "out"),
     readText: async (path) => read(path),
     readBytes: async (path) => {
@@ -104,4 +105,22 @@ test("refuses a link to a heading that is not there", async () => {
       }),
     /Links to a heading that is not there/,
   );
+});
+
+test("asks the network nothing of a tree that names no release", async (t) => {
+  t.mock.method(globalThis, "fetch", () => {
+    throw new Error("the network was asked");
+  });
+  const { root, out } = tree(stubs());
+  const env = { TABLEURDB_ROOT: root, TABLEURDB_OUT: out };
+  const done = await build(env);
+  assert.equal(done.pages, guides.length);
+  assert.equal(done.versions, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(out, "source.json"), "utf8")), {
+    ref: "this tree",
+  });
+  // Notes are drawn when they are given, and read when a release is named.
+  const noted = { ...env, TABLEURDB_RELEASES: JSON.stringify(releases) };
+  assert.equal((await build(noted)).versions, 1);
+  await assert.rejects(() => build({ ...env, TABLEURDB_REF: "v0.32.0" }));
 });

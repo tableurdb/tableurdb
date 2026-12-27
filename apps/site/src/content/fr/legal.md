@@ -36,8 +36,9 @@ contient, et répond de ces données.
 
 TableurDB et ce site sont sous
 [licence MIT](https://github.com/tableurdb/tableurdb/blob/main/LICENSE). Ils sont
-fournis tels quels, sans garantie. La police IBM Plex est sous SIL Open Font
-License.
+fournis tels quels, sans garantie. La police IBM Plex est sous
+[SIL Open Font License](/fonts/OFL.txt). La recherche de la documentation est
+Pagefind, sous [licence MIT](/pagefind/LICENSE.txt).
 
 ## Marques
 

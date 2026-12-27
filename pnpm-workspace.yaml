@@ -17,7 +17,8 @@ engineStrict: true
 
 # Prettier formats Astro files with a native binding of the machine that
 # runs it. Fetch Linux and macOS, on both processor families, so a tree
-# installed on one can still be formatted on the other.
+# installed on one can still be formatted on the other. What is run, the
+# image and the install without a container, takes its own machine's alone.
 supportedArchitectures:
   os:
     - linux
