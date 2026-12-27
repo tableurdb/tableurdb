@@ -109,7 +109,9 @@ first.
 
 <!-- #544 -->
 
-<!-- #541 -->
+- **A form read in a page the browser translates takes a choice of a list**:
+  it sent the translated word, which the field refused, and a field shown on
+  that choice never appeared.
 
 <!-- #561 -->
 
