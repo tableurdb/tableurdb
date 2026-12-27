@@ -109,6 +109,56 @@ describe("oauth over HTTP", () => {
     });
   });
 
+  it("asks a person only for what it gives, and tells the application the rest", async () => {
+    const challenge = codeChallengeS256(verifier);
+    const goesTo = async (asked: Record<string, string>) => {
+      const answer = await app.inject({
+        method: "GET",
+        url: "/oauth/authorize",
+        query: {
+          client_id: clientId,
+          redirect_uri: redirectUri,
+          code_challenge: challenge,
+          state: "s 1&x",
+          ...asked,
+        },
+      });
+      expect(answer.statusCode).toBe(302);
+      const to = new URL(String(answer.headers.location), "https://here.test");
+      return [
+        to.origin + to.pathname,
+        to.searchParams.get("error"),
+        to.searchParams.get("state"),
+      ];
+    };
+    const consent = ["https://here.test/oauth/consent", null, "s 1&x"];
+    expect(await goesTo({})).toEqual(consent);
+    expect(
+      await goesTo({ response_type: "code", code_challenge_method: "S256" }),
+    ).toEqual(consent);
+
+    const wrong = [redirectUri, "invalid_request", "s 1&x"];
+    expect(await goesTo({ response_type: "token" })).toEqual([
+      redirectUri,
+      "unsupported_response_type",
+      "s 1&x",
+    ]);
+    expect(await goesTo({ code_challenge_method: "plain" })).toEqual(wrong);
+    expect(await goesTo({ code_challenge: "short" })).toEqual(wrong);
+    expect(await goesTo({ code_challenge: "" })).toEqual(wrong);
+
+    // An address nobody registered is never gone to: the page says so.
+    expect(
+      await goesTo({
+        response_type: "token",
+        redirect_uri: "https://elsewhere.example/callback",
+      }),
+    ).toEqual(consent);
+    expect(
+      await goesTo({ response_type: "token", client_id: "tdbc_nobody" }),
+    ).toEqual(consent);
+  });
+
   it("exchanges a code for a client that proves itself by header, then renews and revokes by body", async () => {
     const exchanged = await post(
       "/oauth/token",
