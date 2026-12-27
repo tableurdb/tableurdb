@@ -517,16 +517,18 @@ export function invitationMailBody(
 /**
  * What a base's owners are told when an administrator lets themselves in
  * (ADR 0074): for an hour, reading only, or with a role they gave
- * themselves. Always who, and the reason they gave.
+ * themselves. Always who, and the reason they gave. Or that they put the
+ * base in the trash, which its owners would find out by its absence.
  */
 export type AdminAccessNotice = {
   adminName: string;
   baseName: string;
-  reason: string;
 } & (
-  | { mode: "emergency"; until: Date }
+  | { mode: "emergency"; reason: string; until: Date }
   /** One of the four by its key, or a made role by its name (ADR 0128). */
-  | { mode: "role"; role: string }
+  | { mode: "role"; reason: string; role: string }
+  /** Until when it can be taken back. */
+  | { mode: "trashed"; until: Date }
 );
 
 function roleName(locale: MailLocale, role: string): string {
@@ -589,21 +591,29 @@ export function adminAccessMailSubject(
 ): string {
   const quoted = tableQuoted(voice.locale, notice.baseName);
   const subject =
-    notice.mode === "emergency"
+    notice.mode === "trashed"
       ? phrase(voice.locale, {
-          en: `an administrator opened ${quoted}`,
-          fr: `un administrateur a ouvert ${quoted}`,
-          de: `ein Administrator hat ${quoted} geöffnet`,
-          es: `un administrador ha abierto ${quoted}`,
-          pt: `um administrador abriu ${quoted}`,
+          en: `an administrator put ${quoted} in the trash`,
+          fr: `un administrateur a mis ${quoted} à la corbeille`,
+          de: `ein Administrator hat ${quoted} in den Papierkorb verschoben`,
+          es: `un administrador ha movido ${quoted} a la papelera`,
+          pt: `um administrador colocou ${quoted} no lixo`,
         })
-      : phrase(voice.locale, {
-          en: `an administrator gave themselves a role on ${quoted}`,
-          fr: `un administrateur s’est donné un rôle sur ${quoted}`,
-          de: `ein Administrator hat sich eine Rolle in ${quoted} gegeben`,
-          es: `un administrador se ha dado un rol en ${quoted}`,
-          pt: `um administrador atribuiu a si próprio um papel em ${quoted}`,
-        });
+      : notice.mode === "emergency"
+        ? phrase(voice.locale, {
+            en: `an administrator opened ${quoted}`,
+            fr: `un administrateur a ouvert ${quoted}`,
+            de: `ein Administrator hat ${quoted} geöffnet`,
+            es: `un administrador ha abierto ${quoted}`,
+            pt: `um administrador abriu ${quoted}`,
+          })
+        : phrase(voice.locale, {
+            en: `an administrator gave themselves a role on ${quoted}`,
+            fr: `un administrateur s’est donné un rôle sur ${quoted}`,
+            de: `ein Administrator hat sich eine Rolle in ${quoted} gegeben`,
+            es: `un administrador se ha dado un rol en ${quoted}`,
+            pt: `um administrador atribuiu a si próprio um papel em ${quoted}`,
+          });
   return `${voice.name}${subjectSeparator(voice.locale)}${subject}`;
 }
 
@@ -613,6 +623,16 @@ export function adminAccessMailBody(
   link: string,
 ): string {
   const quoted = tableQuoted(voice.locale, notice.baseName);
+  if (notice.mode === "trashed") {
+    const until = moment(voice.locale, notice.until);
+    return phrase(voice.locale, {
+      en: `${notice.adminName}, an administrator of ${voice.name}, put your base ${quoted} in the trash. Nobody can open it there. You can restore it until ${until}; it is then deleted for good, with its rows and files.\n\nIt is under “Deleted bases”, on your home page:\n${link}`,
+      fr: `${notice.adminName}, qui administre ${voice.name}, a mis votre base ${quoted} à la corbeille. Personne ne peut plus l’ouvrir. Vous pouvez la restaurer jusqu’au ${until}\u00a0; elle est ensuite supprimée définitivement, avec ses lignes et ses fichiers.\n\nElle est sous «\u00a0Bases supprimées\u00a0», sur votre page d’accueil\u00a0:\n${link}`,
+      de: `${notice.adminName}, Administrator von ${voice.name}, hat Ihre Basis ${quoted} in den Papierkorb verschoben. Dort kann sie niemand öffnen. Sie können sie bis zum ${until} wiederherstellen; danach wird sie mit ihren Zeilen und Dateien endgültig gelöscht.\n\nSie finden sie auf Ihrer Startseite unter „Gelöschte Basen“:\n${link}`,
+      es: `${notice.adminName}, administrador de ${voice.name}, ha movido su base ${quoted} a la papelera. Allí nadie puede abrirla. Puede restaurarla hasta el ${until}; después se elimina definitivamente, con sus filas y sus archivos.\n\nEstá en «Bases eliminadas», en su página de inicio:\n${link}`,
+      pt: `${notice.adminName}, administrador de ${voice.name}, colocou a sua base ${quoted} no lixo. Lá ninguém a pode abrir. Pode restaurá-la até ${until}; depois é eliminada definitivamente, com as suas linhas e os seus ficheiros.\n\nEstá em “Bases eliminadas”, na sua página inicial:\n${link}`,
+    });
+  }
   const when =
     notice.mode === "emergency" ? moment(voice.locale, notice.until) : "";
   const role =

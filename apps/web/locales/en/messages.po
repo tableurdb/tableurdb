@@ -913,6 +913,10 @@ msgid "{actor}, an administrator, opened {base} to read it until {until}. Their 
 msgstr "{actor}, an administrator, opened {base} to read it until {until}. Their reason: {reason}"
 
 #: components/shell/notification-items.ts
+msgid "{actor}, an administrator, put {base} in the trash. You can restore it from the home page until {day}"
+msgstr "{actor}, an administrator, put {base} in the trash. You can restore it from the home page until {day}"
+
+#: components/shell/notification-items.ts
 msgid "{actor}, an administrator, removed the attribute {removed}, which a rule of {base} reads: that condition keeps no row now"
 msgstr "{actor}, an administrator, removed the attribute {removed}, which a rule of {base} reads: that condition keeps no row now"
 

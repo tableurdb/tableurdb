@@ -43,17 +43,22 @@ export async function trashBase(
   db: Database,
   userId: string,
   baseId: string,
-): Promise<void> {
+): Promise<{ name: string; purgeAt: Date }> {
   const done = await withAudit(db, { userId, source: "web" }, (tx) =>
     tx
       .updateTable("bases")
       .set({ deletedAt: new Date(), deletedBy: userId })
       .where("id", "=", baseId)
       .where(liveBase())
-      .returning("id")
+      .returning(["name", "deletedAt"])
       .executeTakeFirst(),
   );
   if (!done) throw new AppError("no_row");
+  const days = (await readSettings(db)).trashDays;
+  return {
+    name: done.name,
+    purgeAt: purgeDate(done.deletedAt ?? new Date(), days),
+  };
 }
 
 /**
