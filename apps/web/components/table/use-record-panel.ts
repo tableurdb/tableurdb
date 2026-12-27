@@ -3,7 +3,7 @@ import { unsentWords, type CommentDraft } from "../../lib/unsent-words";
 import type { RowItem } from "../../lib/types";
 import type { RowsState } from "../grid/use-rows";
 
-const NO_COMMENT: CommentDraft = { body: "", replyTo: null };
+const NO_COMMENT: CommentDraft = { body: "", replyTo: null, field: null };
 
 /**
  * Where the row before (`-1`) or after (`1`) this one stands in the view,

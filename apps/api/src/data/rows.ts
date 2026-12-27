@@ -1135,6 +1135,21 @@ export async function fieldsHiddenOnRow(
   return hidden;
 }
 
+/** The fields of one row that this engine's reader is shown. */
+export async function fieldsShownOnRow(
+  db: Database,
+  engine: EngineCatalog,
+  rowId: string,
+): Promise<EngineColumn[]> {
+  const visible = new Set(
+    visibleFields(engine) ?? engine.table.columns.map((column) => column.name),
+  );
+  const hidden = await fieldsHiddenOnRow(db, engine, rowId);
+  return engine.table.columns.filter(
+    (column) => visible.has(column.name) && !hidden.has(column.name),
+  );
+}
+
 /**
  * Whether the reader's rules keep a field of this row's past from them, as
  * the row's page does: one hidden from them, or shown on other rows only. A
@@ -2941,6 +2956,20 @@ function beforePlace(cursor: string | undefined) {
 }
 
 /**
+ * Whether an event of a trail changed this field, whatever it did to the row:
+ * a row made with a value in it, deleted with one, or put back. Nothing and
+ * an empty value are the same. `event` keeps the row before and after in
+ * `old_value` and `new_value`.
+ */
+export function changedField(
+  event: RawBuilder<unknown>,
+  field: string | undefined,
+) {
+  if (field === undefined) return sql<boolean>`true`;
+  return sql<boolean>`(nullif(${event}.old_value -> ${field}, 'null'::jsonb) is distinct from nullif(${event}.new_value -> ${field}, 'null'::jsonb))`;
+}
+
+/**
  * A row's events before a place, in the history's order, `limit` at most.
  * The events are chosen first, by their columns alone, and only those are
  * joined to their authors and given what is computed: asked of the row's
@@ -2953,6 +2982,7 @@ function historyRows(
   recordId: string,
   cursor: string | undefined,
   limit: number,
+  field: string | undefined,
 ) {
   return db
     .selectFrom(
@@ -2973,6 +3003,7 @@ function historyRows(
         .where("e.tableId", "=", tableId)
         .where("e.recordId", "=", recordId)
         .where(beforePlace(cursor))
+        .where(changedField(sql.ref("e"), field))
         .orderBy("e.writeOrder", (order) => order.desc().nullsLast())
         .orderBy("e.occurredAt", "desc")
         .orderBy("e.id", "desc")
@@ -3027,7 +3058,12 @@ export async function readAudit(
   recordId: string,
   hidden: (column: string) => boolean = () => false,
   budget?: ReadBudget,
-  page: { cursor?: string | undefined; size?: number } = {},
+  page: {
+    cursor?: string | undefined;
+    size?: number;
+    /** Only the events that changed this field. */
+    field?: string | undefined;
+  } = {},
 ) {
   const size = page.size ?? HISTORY_PAGE;
   // One more than the page: whether an earlier event exists.
@@ -3036,7 +3072,7 @@ export async function readAudit(
   let from = page.cursor;
   for (;;) {
     const read = await rowsWithin(
-      historyRows(db, tableId, recordId, from, wanted),
+      historyRows(db, tableId, recordId, from, wanted, page.field),
       budget,
     );
     // The event that keeps a deleted row's links is the trash's own. Left
