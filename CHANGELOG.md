@@ -23,6 +23,13 @@ first.
   files and prints are then of these rows, a row added there is linked to the
   same one, and the address can be shared.
 
+- **An automation calls another**: what several do alike is written once, in one
+  that starts when "Another automation calls it". It runs about the same row, or
+  each row of a loop, with its own author's access.
+- **An automation answers the program that called its address**, with a status
+  and a text of your own ("Answer the call"): the program waits for it, 30
+  seconds at most. An address without an answer says 202 as before.
+
 ### Changed
 
 - **Under single sign-on alone, the sign-in page leads with the organization's

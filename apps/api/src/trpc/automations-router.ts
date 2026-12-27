@@ -13,6 +13,7 @@ import {
 import { z } from "zod";
 import {
   assertAutomation,
+  assertCalled,
   automationSeenBy,
   automationTableId,
   deleteAutomation,
@@ -86,7 +87,8 @@ async function assertFormView(ctx: Context, tableId: string, viewId?: string) {
 /**
  * What saving an automation asks of whoever saves it, who becomes its
  * author, beyond managing automations: its names read as they see the
- * table, its form a form of the table, a write of each table it writes, an
+ * table, its form a form of the table, the automations it calls managed
+ * too, a write of each table it writes, an
  * import into its own when it brings a file in, a deletion there when it
  * takes out what left the file, and an export of each table its values
  * leave (into another table, or out of the instance). Wherever it is saved from: an earlier version put
@@ -102,6 +104,9 @@ export async function assertSaving(
   if (input.trigger.type === "form_submitted") {
     await assertFormView(ctx, table.id, input.trigger.viewId);
   }
+  await assertCalled(ctx.db, authorId, table.id, input.actions, (tableId) =>
+    guardTable(ctx, tableId, "automations.manage"),
+  );
   for (const tableId of writtenTables(input.actions)) {
     await guardTable(ctx, tableId, "rows.write");
   }
@@ -426,7 +431,13 @@ export const automationsRouter = t.router({
    */
   pressButton: asking({
     asks: ["rows.write"],
-    also: ["rows.read", "rows.delete", "data.import", "data.export"],
+    also: [
+      "rows.read",
+      "rows.delete",
+      "data.import",
+      "data.export",
+      "automations.manage",
+    ],
   })
     .input(
       z.object({

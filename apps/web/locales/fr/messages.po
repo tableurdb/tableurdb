@@ -352,6 +352,16 @@ msgstr "{0, plural, one {# compte a une valeur} other {# comptes ont une valeur}
 msgid "{0, plural, one {# API token revoked} other {# API tokens revoked}}"
 msgstr "{0, plural, one {# jeton d’API révoqué} other {# jetons d’API révoqués}}"
 
+#. placeholder {0}: removing.calledBy
+#: components/table/automations-page.tsx
+msgid "{0, plural, one {# automation calls it, and will fail at that step.} other {# automations call it, and will fail at that step.}}"
+msgstr "{0, plural, one {# automatisation l’appelle et échouera à cette étape.} other {# automatisations l’appellent et échoueront à cette étape.}}"
+
+#. placeholder {0}: props.calledBy
+#: components/table/automations-page.tsx
+msgid "{0, plural, one {# automation calls it.} other {# automations call it.}}"
+msgstr "{0, plural, one {# automatisation l’appelle.} other {# automatisations l’appellent.}}"
+
 #. placeholder {0}: result.automations.moved
 #: components/admin/account-handoff.tsx
 msgid "{0, plural, one {# automation} other {# automations}}"
@@ -1260,6 +1270,10 @@ msgstr "{name} ({email})"
 msgid "{name} (copy)"
 msgstr "{name} (copie)"
 
+#: components/table/automation-calls.tsx
+msgid "{name} (switched off)"
+msgstr "{name} (désactivée)"
+
 #: components/shell/base-activity.tsx
 msgid "{name} added “{row}” to {table}"
 msgstr "{name} a ajouté « {row} » dans {table}"
@@ -1945,6 +1959,10 @@ msgstr "Appel de son adresse (webhook entrant)"
 msgid "A call to the object store"
 msgstr "Appel au stockage d’objets"
 
+#: components/table/automation-part.tsx
+msgid "A caller does not wait for a file to be imported: remove this action, and the call is answered at once that the run is queued."
+msgstr "L’appelant n’attend pas l’import d’un fichier : retirez cette action, et l’appel reçoit aussitôt la réponse que l’exécution est en file d’attente."
+
 #: components/admin/limits-tab.tsx
 msgid "A cell"
 msgstr "Une cellule"
@@ -2123,7 +2141,7 @@ msgstr "Un fichier de cette version n’est plus stocké"
 msgid "A file in a cell"
 msgstr "Un fichier dans une cellule"
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "A file is imported on a schedule, or when the automation's address is called: choose one of these triggers, or another action."
 msgstr "Un fichier est importé à heures fixes, ou quand l’adresse de l’automatisation est appelée : choisissez un de ces déclencheurs, ou une autre action."
 
@@ -2608,7 +2626,7 @@ msgstr "Un secret est conservé chiffré et n’est plus jamais affiché. L’en
 msgid "A secret is sent only to the host it is kept for"
 msgstr "Un secret n’est envoyé qu’à l’hôte pour lequel il est conservé"
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "A secret's name starts with a letter, holds only letters, digits and _, and is given once."
 msgstr "Le nom d’un secret commence par une lettre, ne contient que des lettres, des chiffres et _, et n’est donné qu’une fois."
 
@@ -3870,6 +3888,10 @@ msgstr "Une automatisation n’appelle que des adresses HTTPS publiques : celle
 msgid "An automation does something when a row is added, changed or deleted, on a schedule, or when a webhook calls it."
 msgstr "Une automatisation agit quand une ligne est ajoutée, modifiée ou supprimée, à heure fixe, ou quand un webhook l’appelle."
 
+#: components/table/automations-page.tsx
+msgid "An automation it calls was deleted or is switched off: that step fails."
+msgstr "Une automatisation qu’elle appelle a été supprimée ou est désactivée : cette étape échoue."
+
 #: components/admin/limits-tab.tsx
 msgid "An automation's run"
 msgstr "Une exécution d’automatisation"
@@ -3983,6 +4005,14 @@ msgstr "Un autre attribut porte déjà ce nom"
 msgid "Another attribute already takes its value from this field"
 msgstr "Un autre attribut prend déjà sa valeur de ce champ"
 
+#: components/table/automation-labels.ts
+msgid "Another automation calls it"
+msgstr "Une autre automatisation l’appelle"
+
+#: components/table/automations-page.tsx
+msgid "Another automation starts it, about a row of this table, with the action “Call another automation”. It runs with your access, not with that of whoever made the other one."
+msgstr "Une autre automatisation la lance, sur une ligne de cette table, avec l’action « Appeler une autre automatisation ». Elle s’exécute avec vos accès, et non avec ceux de l’auteur de l’autre."
+
 #: components/admin/health-tab.tsx
 msgid "Another database uses this file storage: a copy of this instance, or this one before its database was restored. Files nothing names any more are kept meanwhile. Give a copy a bucket or a folder of its own: what is deleted for good there is deleted here too."
 msgstr "Une autre base de données utilise ce stockage de fichiers : une copie de cette instance, ou cette instance avant la restauration de sa base. Les fichiers que plus rien ne nomme sont gardés en attendant. Donnez à la copie un bucket ou un dossier à elle : ce qui y est supprimé définitivement l’est ici aussi."
@@ -3990,6 +4020,15 @@ msgstr "Une autre base de données utilise ce stockage de fichiers : une copie 
 #: lib/errors.ts
 msgid "Another row already holds this value, in a field of unique values"
 msgstr "Une autre ligne contient déjà cette valeur, dans un champ à valeurs uniques"
+
+#: components/table/automation-calls.tsx
+#: components/table/automation-trial.tsx
+msgid "Answer"
+msgstr "Réponse"
+
+#: components/table/automation-labels.ts
+msgid "Answer the call"
+msgstr "Répondre à l’appel"
 
 #: lib/known-text.ts
 msgid "Answer too large"
@@ -4303,13 +4342,19 @@ msgstr "Auto"
 
 #: components/admin/permission-labels.ts
 #: components/admin/trails.tsx
+#: components/history/setting-words.ts
 #: components/shell/notification-items.ts
+#: components/table/automation-trial.tsx
 msgid "Automation"
 msgstr "Automatisation"
 
 #: components/shell/notification-items.ts
 msgid "Automation in {table}"
 msgstr "Automatisation dans {table}"
+
+#: components/table/automation-calls.tsx
+msgid "Automation to call"
+msgstr "Automatisation à appeler"
 
 #: components/settings/person-event-labels.ts
 msgid "Automation you authored failed"
@@ -4754,6 +4799,14 @@ msgstr "Flux de calendrier"
 msgid "Call a URL"
 msgstr "Appeler une URL"
 
+#: components/table/automation-labels.ts
+msgid "Call another automation"
+msgstr "Appeler une autre automatisation"
+
+#: components/admin/limits-tab.tsx
+msgid "Calls answered at once by every automation"
+msgstr "Appels auxquels toutes les automatisations répondent en même temps"
+
 #: components/admin/limits-tab.tsx
 msgid "Calls of public links in one request"
 msgstr "Appels de liens publics dans une requête"
@@ -4761,6 +4814,10 @@ msgstr "Appels de liens publics dans une requête"
 #: components/admin/notify-common.tsx
 msgid "Calls one address when a job starts, one when it succeeds, and one when it fails."
 msgstr "Appelle une adresse au démarrage d’une tâche, une autre quand elle réussit, et une autre quand elle échoue."
+
+#: components/admin/limits-tab.tsx
+msgid "Calls one automation answers at once"
+msgstr "Appels auxquels une automatisation répond en même temps"
 
 #: components/admin/notify-common.tsx
 msgid "Calls the push address of an Uptime Kuma monitor when a job ends: up when it succeeds, down when it fails."
@@ -5132,7 +5189,7 @@ msgstr "Choisissez un jour à venir"
 msgid "Choose a field"
 msgstr "Choisir un champ"
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "Choose a field to fill."
 msgstr "Choisissez un champ à remplir."
 
@@ -5151,6 +5208,10 @@ msgstr "Choisir un nouveau mot de passe"
 #: components/settings/password-form.tsx
 msgid "Choose a password of at least {minLength} characters."
 msgstr "Choisissez un mot de passe d’au moins {minLength} caractères."
+
+#: components/table/automation-calls.tsx
+msgid "Choose an automation"
+msgstr "Choisir une automatisation"
 
 #: components/table/automations-page.tsx
 msgid "Choose an automation to read or change it."
@@ -5173,13 +5234,17 @@ msgstr "Choisir une autre image"
 msgid "Choose at least one base, or deny the access."
 msgstr "Choisissez au moins une base, ou refusez l’accès."
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "Choose at least one person to notify."
 msgstr "Choisissez au moins une personne à notifier."
 
 #: components/admin/notify-form.tsx
 msgid "Choose at least one schedule, or the monitor will never be pinged by a job."
 msgstr "Choisissez au moins une planification, sinon le moniteur ne sera jamais interrogé par un travail."
+
+#: components/table/automation-part.tsx
+msgid "Choose the automation to call."
+msgstr "Choisissez l’automatisation à appeler."
 
 #: components/admin/reviews-tab.tsx
 msgid "Choose the bases it covers, or every base."
@@ -5189,7 +5254,7 @@ msgstr "Choisissez les bases qu’elle couvre, ou toutes les bases."
 msgid "Choose the field it reads."
 msgstr "Choisissez le champ à reprendre."
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "Choose the field that finds each row again: it must be one of the fields filled."
 msgstr "Choisissez le champ qui retrouve chaque ligne : ce doit être un des champs remplis."
 
@@ -8455,16 +8520,20 @@ msgstr "Donner un rôle sur une base"
 msgid "Give a role to someone"
 msgstr "Donner un rôle à quelqu’un"
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
+msgid "Give a status from 200 to 299 or from 400 to 599, other than 204 and 205."
+msgstr "Donnez un statut de 200 à 299 ou de 400 à 599, sauf 204 et 205."
+
+#: components/table/automation-part.tsx
 msgid "Give a subject."
 msgstr "Indiquez un objet."
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 #: components/views/form-view.tsx
 msgid "Give an address that starts with https://."
 msgstr "Indiquez une adresse qui commence par https://."
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "Give at least one recipient."
 msgstr "Indiquez au moins un destinataire."
 
@@ -8524,7 +8593,7 @@ msgstr "Donnez un nom à l’attribut."
 msgid "Give the auditor role"
 msgstr "Donner le rôle d’auditeur"
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "Give the automation a name."
 msgstr "Donnez un nom à l’automatisation."
 
@@ -8540,7 +8609,7 @@ msgstr "Indiquez le nom de la base de données."
 msgid "Give the days it lives, a whole number from 1 to 365."
 msgstr "Indiquez sa durée en jours, un nombre entier de 1 à 365."
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "Give the file's address: it starts with https://."
 msgstr "Donnez l’adresse du fichier : elle commence par https://."
 
@@ -8549,7 +8618,7 @@ msgstr "Donnez l’adresse du fichier : elle commence par https://."
 msgid "Give the group a name."
 msgstr "Donnez un nom au groupe."
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "Give the host alone, such as api.example.com."
 msgstr "Indiquez l’hôte seul, par exemple api.example.com."
 
@@ -8574,7 +8643,7 @@ msgstr "Donnez un nom au rôle."
 msgid "Give the role table by table"
 msgstr "Donner le rôle table par table"
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "Give the secret's value."
 msgstr "Indiquez la valeur du secret."
 
@@ -8938,6 +9007,10 @@ msgstr "Survolez une fonction pour voir ce qu’elle fait."
 #: components/admin/sign-in-trail.tsx
 msgid "How"
 msgstr "Comment"
+
+#: components/admin/limits-tab.tsx
+msgid "How long a call waits for the answer of the automation it starts"
+msgstr "Durée pendant laquelle un appel attend la réponse de l’automatisation qu’il lance"
 
 #: components/admin/limits-tab.tsx
 msgid "How long things are kept"
@@ -9589,6 +9662,14 @@ msgstr "Il est retiré tout de suite, au journal des modifications sous votre no
 #: components/admin/reviews-tab.tsx
 msgid "It lists the roles held now in what it covers. Whoever has roles to answer is told now, and again three days before its last day."
 msgstr "Elle liste les rôles détenus maintenant dans ce qu’elle couvre. Qui a des rôles à revoir est prévenu maintenant, puis de nouveau trois jours avant son dernier jour."
+
+#: components/table/automation-calls.tsx
+msgid "It runs about the same row, in its own turn, with the access of whoever made it. This automation goes on without waiting for it."
+msgstr "Elle s’exécute sur la même ligne, à son tour, avec les accès de son auteur. Cette automatisation-ci continue sans l’attendre."
+
+#: components/table/automations-page.tsx
+msgid "It runs while its caller waits, and answers what its last action says. It answers 500 when a step fails, 504 past 30 seconds, 429 when too many calls come at once, and 404 to anything it cannot read, or while the automation is switched off."
+msgstr "Elle s’exécute pendant que l’appelant attend, et répond ce que dit sa dernière action. Elle répond 500 quand une étape échoue, 504 au-delà de 30 secondes, 429 quand trop d’appels arrivent à la fois, et 404 à ce qu’elle ne sait pas lire, ou tant que l’automatisation est désactivée."
 
 #: lib/trash.tsx
 msgid "It stays in the trash for {days} days."
@@ -11035,7 +11116,7 @@ msgstr "Nom et contenu"
 msgid "Name and logo"
 msgstr "Nom et logo"
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "Name each column of the file once, as its first row does, and the field it fills."
 msgstr "Nommez chaque colonne du fichier une seule fois, comme le fait sa première ligne, et le champ qu’elle remplit."
 
@@ -11403,6 +11484,10 @@ msgstr "Aucune application pour l’instant. Enregistrez-en une ci-dessous."
 msgid "No attribute yet."
 msgstr "Aucun attribut pour l’instant."
 
+#: components/table/automation-calls.tsx
+msgid "No automation of “{table}” can be called yet: make one there, with the trigger “Another automation calls it”."
+msgstr "Aucune automatisation de « {table} » ne peut encore être appelée : créez-en une là-bas, avec le déclencheur « Une autre automatisation l’appelle »."
+
 #: components/admin/webhooks-tab.tsx
 msgid "No automation yet. One is made on a table, from its bar: Rules, then Automations."
 msgstr "Aucune automatisation pour l’instant. Elle se crée sur une table, depuis sa barre : Règles, puis Automatisations."
@@ -11632,6 +11717,10 @@ msgstr "Aucun lien pour l’instant."
 #: components/admin/auth-labels.ts
 msgid "No longer an administrator"
 msgstr "N’est plus administrateur"
+
+#: components/table/automation-calls.tsx
+msgid "No longer there"
+msgstr "N’existe plus"
 
 #: lib/errors.ts
 msgid "No machine answers to this name. Check its spelling, and that the instance's DNS knows it."
@@ -12413,6 +12502,10 @@ msgstr "Une valeur ou l’autre, selon la condition."
 msgid "One value per line"
 msgstr "Une valeur par ligne"
 
+#: components/table/automation-part.tsx
+msgid "Only a call to the automation's address is answered: choose that trigger, or another action."
+msgstr "Seul un appel de l’adresse de l’automatisation reçoit une réponse : choisissez ce déclencheur, ou une autre action."
+
 #: lib/errors.ts
 msgid "Only a public HTTPS address can be read. Send a file from a private network instead."
 msgstr "Seule une adresse HTTPS publique peut être lue. Pour un fichier d’un réseau privé, envoyez-le."
@@ -12539,6 +12632,10 @@ msgstr "Ouvrir la base"
 #: components/admin/open-base.tsx
 msgid "Open for an hour"
 msgstr "Ouvrir pour une heure"
+
+#: components/table/automation-calls.tsx
+msgid "Open it"
+msgstr "L’ouvrir"
 
 #: components/admin/open-base.tsx
 msgid "Open it to read, for an hour"
@@ -15169,7 +15266,7 @@ msgstr "Les scripts et outils qui utilisent ces jetons cessent aussitôt de fonc
 msgid "Scripts are turned off on this instance: an administrator turns them on in Administration, Security, Policy."
 msgstr "Les scripts sont désactivés sur cette instance : un administrateur les active dans l’Administration, Sécurité, Politique."
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "Scripts are turned off on this instance: choose another action."
 msgstr "Les scripts sont désactivés sur cette instance : choisissez une autre action."
 
@@ -15541,6 +15638,10 @@ msgstr "Envoyé"
 #: components/settings/webhooks-panel.tsx
 msgid "Sent ({status})"
 msgstr "Envoyé ({status})"
+
+#: components/table/automation-calls.tsx
+msgid "Sent as JSON when it is some, as plain text otherwise:"
+msgstr "Envoyée en JSON si c’en est, en texte brut sinon :"
 
 #: components/admin/support-tab.tsx
 msgid "Sent by"
@@ -16542,7 +16643,9 @@ msgstr "États"
 #: components/admin/accounts-tab.tsx
 #: components/admin/people-file-dialog.tsx
 #: components/admin/support-tab.tsx
+#: components/history/setting-words.ts
 #: components/shell/new-table-dialog.tsx
+#: components/table/automation-calls.tsx
 msgid "Status"
 msgstr "Statut"
 
@@ -17249,6 +17352,10 @@ msgstr "L’adresse du serveur de tuiles d’où les vues carte tirent leur fond
 msgid "The addresses of the sites that may show this link in a frame, each starting with https://. Without one, no site can."
 msgstr "Les adresses des sites qui peuvent afficher ce lien dans un cadre, chacune commençant par https://. Sans adresse, aucun site ne le peut."
 
+#: components/table/automation-part.tsx
+msgid "The answer ends the automation: remove what follows it, or this action."
+msgstr "La réponse termine l’automatisation : retirez ce qui la suit, ou cette action."
+
 #: components/admin/limits-tab.tsx
 msgid "The answer to a check for a newer version"
 msgstr "Réponse à la recherche d’une nouvelle version"
@@ -17268,6 +17375,14 @@ msgstr "L’automatisation agit avec vos droits ; chaque écriture est tracée 
 #: components/table/automation-trial.tsx
 msgid "The automation has changed since this trial."
 msgstr "L’automatisation a changé depuis cet essai."
+
+#: lib/errors.ts
+msgid "The automation it calls is switched off"
+msgstr "L’automatisation qu’elle appelle est désactivée"
+
+#: lib/errors.ts
+msgid "The automation it calls was deleted, or is not one another starts on this table"
+msgstr "L’automatisation qu’elle appelle a été supprimée, ou n’est pas de celles qu’une autre lance sur cette table"
 
 #: components/table/automations-page.tsx
 msgid "The automation open"
@@ -17372,6 +17487,14 @@ msgstr "Le paquet contient la version, les contrôles de santé, des comptages e
 #: components/fields/button-cell.tsx
 msgid "The button's automations ran"
 msgstr "Les automatisations du bouton se sont exécutées"
+
+#: lib/errors.ts
+msgid "The caller had stopped waiting for the answer"
+msgstr "L’appelant n’attendait plus la réponse"
+
+#: components/table/automation-calls.tsx
+msgid "The caller waits 30 seconds at most."
+msgstr "L’appelant attend 30 secondes au plus."
 
 #: components/shell/shortcut-list.ts
 msgid "The cell's menu: insert, move, continue a series"
@@ -18771,7 +18894,7 @@ msgstr "Ce compte se connecte par l’authentification de votre organisation : 
 msgid "This action is not available on a client's table yet"
 msgstr "Cette action n’est pas encore possible sur la table d’un client"
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "This action needs a row, and this trigger gives none: choose another action, or another trigger."
 msgstr "Cette action a besoin d’une ligne, et ce déclencheur n’en donne pas : choisissez une autre action, ou un autre déclencheur."
 
@@ -21192,7 +21315,7 @@ msgstr "Écrire des lignes"
 msgid "Write the formula."
 msgstr "Écrivez la formule."
 
-#: components/table/automations-page.tsx
+#: components/table/automation-part.tsx
 msgid "Write the message."
 msgstr "Écrivez le message."
 
