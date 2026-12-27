@@ -808,31 +808,58 @@ function callsIn(
   return stepsOf(actions).filter((step) => step.type === "call_webhook");
 }
 
+/** How an address whose end the change trail left out finishes there. */
+const LEFT_OUT = "?…";
+
+/** An address as the change trail keeps it: nothing of what follows `?`. */
+function trailAddress(url: string): string {
+  const query = url.indexOf("?");
+  return query < 0 ? url : url.slice(0, query) + LEFT_OUT;
+}
+
+/** Whether the change trail left out the end of this address. */
+export function isTrailAddressCut(address: unknown): boolean {
+  return typeof address === "string" && address.endsWith(LEFT_OUT);
+}
+
 /**
- * Gives the headers of `earlier`, actions read on the change trail, the
- * values the trail does not hold (ADR 0223), as `current` has them for the
- * same address. False when a value cannot be told: put back as it is, the
- * call would go out without its key.
+ * Gives the calls of `earlier`, actions read on the change trail, what the
+ * trail does not hold: the end of an address, and the value of a header
+ * (ADR 0223), as `current` has them for the same address. False when one
+ * cannot be told: put back as it is, the call would go out without its key.
  */
-export function restoreCallHeaders(
+export function restoreCalls(
   earlier: readonly AutomationAction[],
   current: readonly AutomationAction[],
 ): boolean {
   const known = new Map<string, Set<string>>();
-  const place = (url: string, name: string) =>
-    JSON.stringify([url, name.toLowerCase()]);
+  const keep = (value: string, ...place: string[]) => {
+    const at = JSON.stringify(place);
+    known.set(at, (known.get(at) ?? new Set()).add(value));
+  };
+  const told = (...place: string[]) => {
+    const [value, ...others] = known.get(JSON.stringify(place)) ?? [];
+    return others.length === 0 ? value : undefined;
+  };
   for (const { url, headers } of callsIn(current)) {
+    const address = trailAddress(url);
+    keep(url, address);
     for (const [name, value] of Object.entries(headers ?? {})) {
-      const at = place(url, name);
-      known.set(at, (known.get(at) ?? new Set()).add(value));
+      keep(value, address, name.toLowerCase());
     }
   }
   for (const call of callsIn(earlier)) {
+    const address = trailAddress(call.url);
+    if (isTrailAddressCut(call.url)) {
+      const url = told(address);
+      if (url === undefined) return false;
+      call.url = url;
+    }
     if (!call.headers) continue;
     const filled: Record<string, string> = {};
     for (const name of Object.keys(call.headers)) {
-      const [value, ...others] = known.get(place(call.url, name)) ?? [];
-      if (value === undefined || others.length > 0) return false;
+      const value = told(address, name.toLowerCase());
+      if (value === undefined) return false;
       filled[name] = value;
     }
     call.headers = filled;

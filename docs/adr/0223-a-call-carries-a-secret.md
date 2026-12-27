@@ -1,6 +1,6 @@
 # 0223 — A call of an automation may carry a secret of its own
 
-- Status: Accepted
+- Status: Accepted; amended by 0244
 - Date: 2026-12-22
 - Amends: 0101
 
