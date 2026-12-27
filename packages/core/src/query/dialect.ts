@@ -581,7 +581,11 @@ export function parseServerVersion(
 export type WallClockShape = "date" | "minute" | "second";
 
 /** A value `boundRow` names: its SQL and its type. */
-type BoundValue = { name: string; sql: string; type: "date" | "int" };
+type BoundValue = {
+  name: string;
+  sql: string;
+  type: "date" | "datetime(6)" | "int";
+};
 
 /** The values of `boundRow` as the columns of a one-row derived table. */
 function boundSelect(values: readonly BoundValue[], alias: string): string {

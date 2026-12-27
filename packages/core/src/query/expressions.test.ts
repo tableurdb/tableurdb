@@ -58,6 +58,16 @@ function caught(run: () => unknown): { code: string; detail?: string } {
 }
 
 /** A SQL Server table, its numbers typed as the source declares them. */
+/** A client's column read in a zone of its source's own. */
+const zoned = {
+  id: "at",
+  name: "at",
+  label: "At",
+  fieldType: "datetime" as const,
+  config: {},
+  physical: { name: "at", type: "timestamp(6)", zone: "Europe/Paris" },
+};
+
 const ledger: EngineTable = {
   id: "l",
   storage: "external",
@@ -83,12 +93,12 @@ const ledger: EngineTable = {
   })),
 };
 
-function compileOn(d: SqlDialect, source: string) {
+function compileOn(d: SqlDialect, source: string, table: EngineTable = ledger) {
   const limits = new Map<string, SourceLimit>();
   const ctx: ExprContext = {
     catalog: {
-      table: ledger,
-      tables: new Map([[ledger.id, ledger]]),
+      table,
+      tables: new Map([[table.id, table]]),
       readable: () => true,
     },
     d,
@@ -97,14 +107,8 @@ function compileOn(d: SqlDialect, source: string) {
     aliases: { next: 0 },
     limits,
   };
-  const refs = ledger.columns.map(({ name, label }) => ({ name, label }));
-  const typed = compileFormula(
-    ctx,
-    ledger,
-    "r",
-    parseFormula(source, refs),
-    [],
-  );
+  const refs = table.columns.map(({ name, label }) => ({ name, label }));
+  const typed = compileFormula(ctx, table, "r", parseFormula(source, refs), []);
   return { typed, limits: [...limits.values()] };
 }
 
@@ -269,6 +273,67 @@ describe("compileFormula", () => {
     for (const source of ["{Due} + {Due}", "3 - {Due}", "{Due} * 2"]) {
       expect(sum(source).kind, source).toBe("number");
     }
+  });
+
+  it("counts days and more on the reader's clock, hours and less as time", () => {
+    for (const d of [POSTGRES, MYSQL, MARIADB, SQLSERVER, ORACLE]) {
+      const clock = d.localTimestamp(`r."tableurdb_created_at"`, "$0::text");
+      const sql = (source: string) => compile(source, d).typed.sql;
+      for (const unit of ["years", "months", "weeks", "days"]) {
+        const of = `${d.name} ${unit}`;
+        expect(sql(`DATE_ADD({Created}, 1, "${unit}")`), of).toContain(clock);
+        expect(sql(`DATETIME_DIFF({Created}, NOW(), "${unit}")`), of).toContain(
+          clock,
+        );
+      }
+      for (const unit of ["hours", "minutes", "seconds"]) {
+        const of = `${d.name} ${unit}`;
+        expect(sql(`DATE_ADD({Created}, 1, "${unit}")`), of).not.toContain(
+          clock,
+        );
+        expect(
+          sql(`DATETIME_DIFF({Created}, NOW(), "${unit}")`),
+          of,
+        ).not.toContain(clock);
+      }
+    }
+  });
+
+  it("names a date it moves once, however many moves there are", () => {
+    const moved = (times: number, d: SqlDialect) =>
+      compile(
+        Array.from({ length: times }).reduce<string>(
+          (inner) => `DATE_ADD(${inner}, 1, "days")`,
+          "{Created}",
+        ),
+        d,
+      ).typed.sql.length;
+    for (const d of [POSTGRES, MYSQL, MARIADB, SQLSERVER, ORACLE]) {
+      expect(moved(6, d), d.name).toBeLessThan(8 * moved(1, d));
+    }
+  });
+
+  it("names a long date once in the text a format makes of it", () => {
+    const written = (format: string, d: SqlDialect, date = "{Created}") =>
+      compile(`DATETIME_FORMAT(${date}, "${format}")`, d).typed.sql;
+    const moved = 'DATE_ADD({Created}, 1, "months")';
+    for (const d of [ORACLE, SQLSERVER]) {
+      // One part or seven, the date moved is written as often.
+      const [year, whole] = ["YYYY", "YYYY-MM-DD HH:mm"].map(
+        (format) => written(format, d, moved).split("ck.v").length,
+      );
+      expect(whole, d.name).toBeLessThanOrEqual(year ?? 0);
+      // A field as it is stored, in a source's zone too, is read in place.
+      expect(written("YYYY-MM-DD HH:mm", d), d.name).not.toContain("fd.v");
+      const stored: EngineTable = { ...ledger, columns: [zoned] };
+      expect(
+        compileOn(d, 'DATETIME_FORMAT({At}, "YYYY-MM-DD HH:mm:ss")', stored)
+          .typed.sql,
+        d.name,
+      ).not.toContain("fd.v");
+    }
+    // PostgreSQL writes a whole format at once.
+    expect(written("YYYY-MM-DD HH:mm", POSTGRES, moved)).not.toContain("fd.v");
   });
 
   it("reads a unit as it is written, and no plural of a single letter", () => {

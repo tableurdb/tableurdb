@@ -47,6 +47,18 @@ describe("ORACLE dialect", () => {
     ).toContain(`'!' || to_char(r."c")`);
   });
 
+  it("reads a clock by a conversion that refuses no hour", () => {
+    // FROM_TZ of the value itself raises ORA-01878 in the hour skipped.
+    const zoned = ORACLE.dateToInstant("x", "'Europe/Paris'");
+    expect(zoned).toContain("default null on conversion error");
+    expect(zoned).not.toContain("from_tz(cast(x as timestamp), ");
+    const column = { name: "c", type: "timestamp(6)", zone: "Europe/Paris" };
+    expect(ORACLE.readColumn("x", "datetime", column)).toBe(zoned);
+    expect(ORACLE.readColumn("x", "datetime", { ...column, zone: "UTC" })).toBe(
+      "cast(x as timestamp(6))",
+    );
+  });
+
   it("treats empty VARCHAR2 as null for filled text", () => {
     expect(ORACLE.textFilled(`t."name"`)).toBe(`(t."name" is not null)`);
     expect(ORACLE.textLength(`t."name"`)).toBe(`length(t."name")`);
