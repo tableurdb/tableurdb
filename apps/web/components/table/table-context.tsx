@@ -11,6 +11,7 @@ import type {
   ViewItem,
 } from "../../lib/types";
 import type { RowStateChoice } from "../fields/use-row-states";
+import type { PanelTab } from "../record/panel-tab";
 
 export type CellValue = string | number | boolean | null | string[];
 
@@ -54,10 +55,17 @@ export type TableContextValue = {
     targetIds: string[],
   ) => Promise<void>;
   /**
-   * Opens a row's panel: on the changes proposed to it when asked so, or on
-   * the form that proposes one.
+   * Adds options to a list and gives the field with those it then has, null
+   * once a refusal was said. Absent for who may not change the fields.
    */
-  openRecord: (rowId: string, on?: "proposals" | "propose") => void;
+  addOptions?:
+    | ((
+        column: CatalogColumn,
+        names: readonly string[],
+      ) => Promise<CatalogColumn | null>)
+    | undefined;
+  /** Opens a row's panel, on one of its tabs when asked so. */
+  openRecord: (rowId: string, on?: PanelTab) => void;
   rowsById: ReadonlyMap<string, RowItem>;
   /**
    * A row as the page holds it at the moment asked, for what ends long after

@@ -18,6 +18,7 @@ import {
   describeColumns,
   type EngineCatalog,
   fieldsHolding,
+  filterFields,
   formWindow,
   isBlankCell,
   ROW_ERRORS,
@@ -516,10 +517,10 @@ export const shareRouter = t.router({
           visibleFormFields(rules, input.values, {
             // Those the link gives, as the browser knows them: a condition
             // on any other is left out there, and the field shown.
-            kinds: new Map(
-              describeColumns(opened.engine)
-                .filter((column) => opened.fields.includes(column.name))
-                .map((column) => [column.name, column.kind]),
+            ...filterFields(
+              describeColumns(opened.engine).filter((column) =>
+                opened.fields.includes(column.name),
+              ),
             ),
             timeZone: safeTimeZone(input.timeZone),
           }),

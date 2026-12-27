@@ -323,6 +323,22 @@ describe("the choices of a field looked up", () => {
 });
 
 describe("rowContext", () => {
+  it("tells the zone a date and time field keeps for itself", () => {
+    const context = rowContext(
+      [
+        column({
+          name: "opens",
+          kind: "datetime",
+          config: { date: { timeZone: "Asia/Tokyo" } },
+        }),
+        column({ name: "seen", kind: "datetime" }),
+      ],
+      "Europe/Paris",
+      undefined,
+    );
+    expect([...(context.zones ?? [])]).toEqual([["opens", "Asia/Tokyo"]]);
+  });
+
   it("tells which fields hold people, looked up or not", () => {
     const context = rowContext(
       [
@@ -336,6 +352,7 @@ describe("rowContext", () => {
     );
     expect([...(context.people ?? [])]).toEqual(["owner", "their_owners"]);
     expect(context.kinds.get("title")).toBe("text");
+    expect([...(context.zones ?? [])]).toEqual([]);
     expect(context.me).toBe("u1");
   });
 });

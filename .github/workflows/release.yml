@@ -241,6 +241,14 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
 
+      # Nor with a Node.js that lacks a security release, which no scan of
+      # packages sees.
+      - name: Its Node.js lacks no security release
+        run: >-
+          docker run --rm --entrypoint node
+          -v "$PWD/scripts/node-security.mjs:/node-security.mjs:ro"
+          tableurdb:local /node-security.mjs
+
       # What the image holds (system and Node.js packages), as SPDX: the
       # image that was started and scanned, attached to the release.
       - name: List its packages

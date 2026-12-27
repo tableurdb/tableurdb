@@ -10,7 +10,7 @@ import { storedFromJson } from "./conversion";
 import { POSTGRES } from "./dialect";
 import type { EngineColumn } from "./engine";
 import { FIELD_SQL } from "./field-sql";
-import { compileCondition, type FilterCheck } from "./filter-sql";
+import { compileCondition, type FilterCheck, keptZone } from "./filter-sql";
 import { type ParameterizedSql, quoteIdent, SqlParams } from "./params";
 
 /**
@@ -76,6 +76,7 @@ export function buildKeptRows(input: {
             ...(FIELD_SQL[column.fieldType].choices === "options"
               ? { options: selectOptionNames(column.config) }
               : {}),
+            ...keptZone(column.config.date),
           },
         ],
       ]),

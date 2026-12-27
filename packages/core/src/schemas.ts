@@ -1,7 +1,11 @@
 import { ceilingOf, MAX_TABLE_FIELDS } from "./limits";
 import { z } from "zod";
 import { cellValueSchema } from "./cell-values";
-import { OPTION_NAME_CHARS, rollupFnSchema } from "./field-config";
+import {
+  MAX_FIELD_OPTIONS,
+  OPTION_NAME_CHARS,
+  rollupFnSchema,
+} from "./field-config";
 import { formulaExprSchema } from "./formula";
 import {
   headerValueSchema,
@@ -293,6 +297,16 @@ export const updateColumnInputSchema = z.object({
   timeZone: timeZoneInputSchema.optional(),
 });
 
+/** Options a list does not have yet, by the names someone typed or pasted. */
+export const addOptionsInputSchema = z.object({
+  tableId: z.uuid(),
+  name: columnNameSchema,
+  options: z
+    .array(z.string().trim().min(1).max(OPTION_NAME_CHARS))
+    .min(1)
+    .max(MAX_FIELD_OPTIONS),
+});
+
 export const deleteColumnInputSchema = z.object({
   tableId: z.uuid(),
   name: columnNameSchema,
@@ -389,6 +403,18 @@ export const rowsReadInputSchema = z.object({
    */
   exactTotal: z.boolean().optional(),
 });
+/** Where a row stands among those a read gives: the same read, and the row. */
+export const rowPlaceInputSchema = rowsReadInputSchema
+  .omit({
+    fields: true,
+    offset: true,
+    limit: true,
+    withTotal: true,
+    withGroups: true,
+    exactTotal: true,
+  })
+  .extend({ rowId: rowIdSchema });
+
 export const rowsGetInputSchema = z.object({
   tableId: z.uuid(),
   rowIds: z.array(rowIdSchema).min(1).max(500),
@@ -697,6 +723,8 @@ export const auditReadInputSchema = z.object({
   recordId: rowIdSchema,
   /** The events before this place; without it, the latest. */
   cursor: historyCursorSchema.optional(),
+  /** One field's own history: the events that changed it alone. */
+  field: columnNameSchema.optional(),
 });
 
 /** The tables the home page lists: what each holds, and its last change. */
@@ -936,12 +964,17 @@ export const listCommentsInputSchema = z.object({
   rowId: rowIdSchema,
 });
 
-export const addCommentInputSchema = z.object({
-  tableId: z.uuid(),
-  rowId: rowIdSchema,
-  body: z.string().trim().min(1).max(4_000),
-  parentId: z.uuid().optional(),
-});
+export const addCommentInputSchema = z
+  .object({
+    tableId: z.uuid(),
+    rowId: rowIdSchema,
+    body: z.string().trim().min(1).max(4_000),
+    parentId: z.uuid().optional(),
+    /** The field of the row it is about; without it, the row. */
+    field: columnNameSchema.optional(),
+  })
+  // A reply is about what it answers.
+  .refine((input) => !(input.parentId && input.field));
 
 export const updateCommentInputSchema = z.object({
   commentId: z.uuid(),

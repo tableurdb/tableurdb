@@ -3,13 +3,14 @@
  * what the purge deletes, what it writes, and what nothing may delete.
  */
 import { giveInstanceRole } from "../auth/instance-roles.test-helpers.js";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { instanceAudit } from "../admin.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
+import { withAudit } from "./audit-context.js";
 import { purgeAuditEvents } from "./audit-purge.js";
 import { ERASED_USER_ID } from "./erasure.js";
 import { insertBase, insertTable } from "./schema-ops.js";
@@ -144,6 +145,97 @@ describe("the change trail kept for a time", () => {
     `.execute(db);
     expect(await purgeAuditEvents(db, 365, now)).toBe(5001);
     expect(await reasons()).toEqual(["this year"]);
+  });
+
+  it("erases what was said of a row once nothing can bring it back", async () => {
+    const { physicalName } = await db
+      .selectFrom("dataTables")
+      .select("physicalName")
+      .where("id", "=", tableId)
+      .executeTakeFirstOrThrow();
+    const said = async (deletedDaysAgo: number | null) => {
+      const rowId = randomUUID();
+      if (deletedDaysAgo === null) {
+        await withAudit(db, { userId: admin, tableId, source: "web" }, (tx) =>
+          sql`insert into ${sql.table(physicalName)} (id, name) values (${rowId}, 'kept')`.execute(
+            tx,
+          ),
+        );
+      } else {
+        await db
+          .insertInto("auditEvents")
+          .values({
+            userId: admin,
+            action: "delete",
+            tableId,
+            recordId: rowId,
+            oldValue: { name: "gone" },
+            newValue: null,
+            source: "web",
+            occurredAt: daysAgo(deletedDaysAgo),
+          })
+          .execute();
+      }
+      const { id } = await db
+        .insertInto("comments")
+        .values({ tableId, rowId, authorId: admin, body: "Said of it" })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto("rowProposals")
+        .values({
+          tableId,
+          rowId,
+          proposedBy: admin,
+          fieldValues: { name: "another" },
+        })
+        .execute();
+      await db
+        .insertInto("notifications")
+        .values({
+          userId: admin,
+          kind: "reply",
+          tableId,
+          rowId,
+          commentId: id,
+        })
+        .execute();
+      return rowId;
+    };
+    const gone = await said(500);
+    const inTheTrash = await said(100);
+    const live = await said(null);
+    const left = async () => {
+      const found: Record<string, string[]> = {};
+      for (const table of [
+        "comments",
+        "rowProposals",
+        "notifications",
+      ] as const) {
+        const rows = await db
+          .selectFrom(table as "comments")
+          .select("rowId")
+          .where("tableId", "=", tableId)
+          .execute();
+        found[table] = rows.map((row) => row.rowId).sort();
+      }
+      return found;
+    };
+    const all = [gone, inTheTrash, live].sort();
+    // Kept for ever, the trail brings any row back.
+    await purgeAuditEvents(db, 0, now);
+    expect(await left()).toEqual({
+      comments: all,
+      rowProposals: all,
+      notifications: all,
+    });
+    await purgeAuditEvents(db, 365, now);
+    const kept = [inTheTrash, live].sort();
+    expect(await left()).toEqual({
+      comments: kept,
+      rowProposals: kept,
+      notifications: kept,
+    });
   });
 
   it("lets nothing else delete from the trail, and nothing at all delete a signature", async () => {

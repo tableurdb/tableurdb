@@ -35,7 +35,7 @@ export function valuesForGroup(
     if (!row && column.required && (value ?? null) === null) continue;
     values[column.name] =
       level.instant && typeof value === "string"
-        ? dayValue(value, true, row?.[column.name as keyof RowItem])
+        ? dayValue(value, level.instant, row?.[column.name as keyof RowItem])
         : // Said, even for none: a field left out would take its default.
           ((value ?? null) as HeldValue);
   }

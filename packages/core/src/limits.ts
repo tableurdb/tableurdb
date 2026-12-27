@@ -526,6 +526,7 @@ export const LIMITS = {
   "backup.service_tick_ms": fixed("milliseconds", 15_000, "instance"),
   "backup.service_silence_ms": fixed("milliseconds", 90_000, "instance"),
   "retention.staged_file_hours": fixed("hours", 24, "instance"),
+  "retention.creation_key_hours": fixed("hours", 24, "account"),
   "trail.table_open_hours": fixed("hours", 1, "account"),
   "logs.lines_kept": fixed("items", 500, "instance"),
   "logs.bytes_kept": fixed("bytes", 524_288, "instance"),

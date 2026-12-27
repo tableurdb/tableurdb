@@ -1,0 +1,36 @@
+---
+import Base from "./base.astro";
+import DocsMenu from "../components/docs-menu.astro";
+
+interface Props {
+  path: string;
+  name: string;
+  description: string;
+  search?: boolean;
+  indexed?: boolean;
+}
+const { path, name, description, search = false, indexed = true } = Astro.props;
+---
+
+<Base
+  language="en"
+  {path}
+  {name}
+  {description}
+  {search}
+  {indexed}
+  translated={false}
+>
+  <div class="wrap docs">
+    <details class="docs-fold">
+      <summary>All the documentation</summary>
+      <nav aria-label="Documentation, menu">
+        <DocsMenu {path} field="fold-search" />
+      </nav>
+    </details>
+    <nav class="docs-menu" aria-label="Documentation">
+      <DocsMenu {path} field="menu-search" />
+    </nav>
+    <slot />
+  </div>
+</Base>

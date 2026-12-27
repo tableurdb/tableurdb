@@ -40,7 +40,7 @@ import type { SourceSettings } from "./types.js";
 import { connectionQueue } from "./connection-queue.js";
 import { ANSWER_GRACE_MS, unanswered, Watched } from "./answer-limit.js";
 import { ReplicaWatch } from "./replica-watch.js";
-import { writeError } from "./write-errors.js";
+import { undoneAtCommit, writeError } from "./write-errors.js";
 import { measureSource } from "../observability.js";
 import { plaintextColumn } from "../relaxations.js";
 
@@ -75,29 +75,35 @@ export function wasRolledBack(error: unknown): boolean {
   return typeof error === "object" && error !== null && rolledBack.has(error);
 }
 
-/** Runs a write's body, rolls back on failure, and marks the error so. */
+/**
+ * Runs a write's body, rolls back on failure, and marks the error so. One
+ * that the database refused as it committed is marked too: `undone` tells it.
+ */
 async function inWrite<T>(
   body: () => Promise<T>,
   commit: () => Promise<unknown>,
   rollback: () => Promise<unknown>,
   mapped: (error: unknown) => AppError,
+  undone: (error: unknown) => boolean = () => false,
 ): Promise<T> {
   let result: T;
   try {
     result = await body();
   } catch (error) {
     const failure = mapped(error);
-    const undone = await rollback().then(
+    const taken = await rollback().then(
       () => true,
       () => false,
     );
-    if (undone) rolledBack.add(failure);
+    if (taken) rolledBack.add(failure);
     throw failure;
   }
   try {
     await commit();
   } catch (error) {
-    throw mapped(error);
+    const failure = mapped(error);
+    if (undone(error)) rolledBack.add(failure);
+    throw failure;
   }
   return result;
 }
@@ -327,6 +333,7 @@ function postgresBackend(
           () => query("commit"),
           rollback,
           mapped,
+          (error) => undoneAtCommit("postgres", error),
         );
       } catch (error) {
         throw mapped(error);
@@ -819,6 +826,7 @@ function oracleBackend(row: SourceRow, plaintext: boolean, log: Log): Backend {
               throw error;
             }),
           mapped,
+          (error) => undoneAtCommit("oracle", error),
         );
       } catch (error) {
         throw mapped(error);

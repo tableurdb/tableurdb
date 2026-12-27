@@ -132,6 +132,8 @@ export interface BaseUses {
   comments?: ReadonlyArray<{
     table: string;
     row: string;
+    /** The field of the row it is about; none, the row. */
+    field?: string;
     /** The first starts the thread, the others answer it. */
     thread: ReadonlyArray<{ by: Person; to?: Person; says: string }>;
     resolved?: boolean;
@@ -200,12 +202,14 @@ export const chart = (
   table: string,
   chartType: ChartType,
   config: Record<string, unknown>,
+  view?: string,
 ): Widget => ({
   title,
   kind: "chart",
   table,
   size: [6, 4],
   config: { ...config, chartType },
+  ...(view ? { view } : {}),
 });
 
 export const pivot = (

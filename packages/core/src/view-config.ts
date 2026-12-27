@@ -196,6 +196,8 @@ const shape = {
   endColumn: columnNameSchema,
   colorColumn: columnNameSchema,
   timelineScale: z.enum(["day", "week", "month"]),
+  /** What a calendar shows at once; a month when unset. */
+  calendarScale: z.enum(["month", "week", "day"]),
   /**
    * Kanban stacks shown folded, each by what its rows hold: an option's name,
    * an account's id, a linked row's, which a client's key may make long. ""
@@ -681,6 +683,7 @@ const FIELD_NAMING: {
   endColumn: oneField,
   colorColumn: oneField,
   timelineScale: null,
+  calendarScale: null,
   collapsedStacks: null,
   description: null,
   placeColumn: oneField,

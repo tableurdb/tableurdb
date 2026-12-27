@@ -3,6 +3,7 @@
  * forces encryption with a self-signed certificate the test pastes as an
  * administrator would, and reading what its dedicated account may see.
  */
+import { indexAdvice } from "./index-advice.js";
 import { giveInstanceRole } from "../auth/instance-roles.test-helpers.js";
 import { randomBytes } from "node:crypto";
 import { AppError, type CellValue, type FilterGroup } from "@tableurdb/core";
@@ -340,6 +341,61 @@ describe("SQL Server sources", () => {
       primaryKey: [],
       privileges: { insert: false, update: false, delete: false },
     });
+  });
+
+  it("reads the indexes that find a row by its key, and takes the one advised", async () => {
+    const run = async (statement: string) => {
+      const done = await server?.exec([
+        "/opt/mssql-tools18/bin/sqlcmd",
+        ...["-S", "localhost", "-U", "sa", "-P", SA_PASSWORD, "-C", "-b"],
+        // `-I`: an index with a condition asks for quoted names.
+        ...["-I", "-d", "erp", "-Q", statement],
+      ]);
+      expect(done?.exitCode, done?.output).toBe(0);
+    };
+    const read = async () => {
+      const { tables } = await introspectSqlServer(
+        connection(),
+        { allowPlaintext: false },
+        { only: [{ schema: "dbo", name: "ho]lds" }] },
+      );
+      const [table] = tables;
+      if (!table) throw new Error("no table");
+      return {
+        indexes: table.indexes?.map((index) => index.join()).sort(),
+        advice: indexAdvice(
+          "sqlserver",
+          { ...table, estimatedRows: null },
+          () => true,
+        ),
+      };
+    };
+    try {
+      await run(
+        [
+          "create table [ho]]lds] (id int primary key, a int references customers (id), b int, c int, d int, e int)",
+          "create index one on [ho]]lds] (b, c desc) include (d)",
+          "create index whole on [ho]]lds] (c, b) where c is not null",
+          "create index part on [ho]]lds] (d) where d > 3",
+          "create index idle on [ho]]lds] (e)",
+          "alter index idle on [ho]]lds] disable",
+          "grant select on [ho]]lds] to reader",
+        ].join("; "),
+      );
+      // What an index leaves out is kept from an account that only reads:
+      // it is then taken to serve, rather than asked for again.
+      expect((await read()).indexes).toEqual(["b,c", "c", "d", "id"]);
+      await run("grant view definition on [ho]]lds] to reader");
+      const before = await read();
+      expect(before.indexes).toEqual(["b,c", "c", "id"]);
+      expect(before.advice.map((one) => one.columns)).toEqual([["a"]]);
+      await run(before.advice[0]?.statement ?? "");
+      const after = await read();
+      expect(after.indexes).toEqual(["a", "b,c", "c", "id"]);
+      expect(after.advice).toEqual([]);
+    } finally {
+      await run("drop table if exists [ho]]lds]");
+    }
   });
 
   it("reads and writes a column whatever its name holds, by the rights on that column", async () => {

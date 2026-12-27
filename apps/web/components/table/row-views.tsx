@@ -67,8 +67,9 @@ export function RowViews(props: {
         <CalendarView
           {...view}
           loading={rows.loading}
-          month={read.calendarMonth}
-          onMonth={read.setCalendarMonth}
+          today={read.today}
+          focus={read.calendarFocus}
+          onFocus={read.setCalendarFocus}
           pickedDay={read.pickedDay}
           onPickDay={read.setPickedDay}
           countsFailed={read.dayCountsFailed}
