@@ -90,7 +90,7 @@ use() { NODE_EXTRA_CA_CERTS=/var/lib/tableurdb/tls/authority.crt VERIFY_URL="$ur
 # release's: a clone, so that nothing uncommitted is built.
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
 
-play 1 "useradd --system"
+play 1 "groupadd --system tableurdb_files"
 play 2 "git clone https://github.com/tableurdb/tableurdb.git /opt/tableurdb" \
   "s|^git clone https://github.com/tableurdb/tableurdb.git /opt/tableurdb\$|git clone --quiet --no-hardlinks '$root' /opt/tableurdb|; /^git checkout /d"
 sed -i "s|^AUTH_ENCRYPTION_KEY=.*|AUTH_ENCRYPTION_KEY=$(openssl rand -base64 32)|" /etc/tableurdb/env
@@ -226,8 +226,8 @@ use write "Written after"
 [[ "$(use rows | wc -l)" == 3 ]] || die "The row written after the backup is not there."
 # It holds the image added above, and the certificates.
 held() { tar -tzf "/var/lib/tableurdb-backups/$name/$1.tar.gz"; }
-[[ -n "$(held files_data | grep -v '/$')" ]] || die "The backup holds no file."
-[[ $'\n'"$(held tls_data)" == *$'\n'./authority.key.enc* ]] ||
+grep -q '[^/]$' <<<"$(held files_data)" || die "The backup holds no file."
+grep -qxF ./authority.key.enc <<<"$(held tls_data)" ||
   die "The backup lacks the authority's key."
 bash -euo pipefail -c "${restore//tableurdb-YYYYMMDDTHHMMSSZ/$name}"
 ready
