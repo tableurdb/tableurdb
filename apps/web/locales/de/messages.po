@@ -3955,6 +3955,14 @@ msgid "An answer a script's call reads"
 msgstr "Antwort, die der Aufruf eines Skripts liest"
 
 #: components/admin/limits-tab.tsx
+msgid "An answer begun on a public form, in its visitor's tab"
+msgstr "Eine begonnene Antwort auf ein öffentliches Formular, im Tab des Besuchers"
+
+#: components/admin/limits-tab.tsx
+msgid "An answer begun on a public form, on its visitor's device"
+msgstr "Eine begonnene Antwort auf ein öffentliches Formular, auf dem Gerät des Besuchers"
+
+#: components/admin/limits-tab.tsx
 msgid "An answer of an import from another product"
 msgstr "Antwort eines Imports aus einem anderen Produkt"
 
@@ -5379,6 +5387,10 @@ msgstr "Wählen Sie mindestens eine zu benachrichtigende Person."
 #: components/admin/notify-form.tsx
 msgid "Choose at least one schedule, or the monitor will never be pinged by a job."
 msgstr "Wählen Sie mindestens einen Zeitplan, sonst wird der Monitor nie von einem Auftrag angepingt."
+
+#: components/public/draft-note.tsx
+msgid "Choose its files again: they were not kept."
+msgstr "Wählen Sie die Dateien erneut aus: Sie wurden nicht aufbewahrt."
 
 #: components/table/automation-part.tsx
 msgid "Choose the automation to call."
@@ -7559,6 +7571,10 @@ msgstr "Einstiegspunkt: eine vollständige Adresse, etwa https://idp.example.org
 #: components/admin/auth-labels.ts
 msgid "Environment"
 msgstr "Umgebung"
+
+#: components/public/draft-note.tsx
+msgid "Erase the answer"
+msgstr "Antwort löschen"
 
 #: components/admin/health-tab.tsx
 #: components/admin/logs-tab.tsx
@@ -9863,6 +9879,10 @@ msgstr "Sie ändert auch Felder, die Sie nicht sehen: Jemand, der alle sieht, be
 msgid "It answers 202 to a JSON body, and the run is then queued. It answers 404 to anything it cannot read, and to everything while the automation is switched off."
 msgstr "Sie antwortet mit 202 auf einen JSON-Inhalt, und der Lauf kommt dann in die Warteschlange. Sie antwortet mit 404 auf alles, was sie nicht lesen kann, und auf jeden Aufruf, solange die Automatisierung ausgeschaltet ist."
 
+#: components/views/form-view.tsx
+msgid "It comes back there for {days} days, or until it is sent. Leave it off where several people share a device: without it, the answer comes back in the visitor's tab alone, for {minutes} minutes."
+msgstr "Dort ist sie {days} Tage lang oder bis zum Absenden wieder da. Lassen Sie dies ausgeschaltet, wenn mehrere Personen ein Gerät teilen: Ohne diese Option ist die Antwort nur im Tab des Besuchers wieder da, {minutes} Minuten lang."
+
 #: components/shell/about-dialog.tsx
 msgid "It comes with no warranty, to the extent the law allows."
 msgstr "Sie wird ohne Gewährleistung bereitgestellt, soweit gesetzlich zulässig."
@@ -10145,6 +10165,11 @@ msgstr "Beibehalten"
 #: components/settings/api-docs.tsx
 msgid "Keep a copy in step"
 msgstr "Eine Kopie aktuell halten"
+
+#: components/history/setting-words.ts
+#: components/views/form-view.tsx
+msgid "Keep an answer begun on the visitor's device"
+msgstr "Eine begonnene Antwort auf dem Gerät des Besuchers aufbewahren"
 
 #: components/shell/new-base-page.tsx
 msgid "Keep at least one sheet."
@@ -16953,6 +16978,14 @@ msgstr "Ausgangspunkt"
 msgid "Start or end of the row ({mod}: of the grid)"
 msgstr "Anfang oder Ende der Zeile ({mod}: des Rasters)"
 
+#: components/public/draft-note.tsx
+msgid "Start over"
+msgstr "Neu beginnen"
+
+#: components/public/draft-note.tsx
+msgid "Start over?"
+msgstr "Neu beginnen?"
+
 #: components/admin/attributes-tab.tsx
 msgid "Start the name with a letter from A to Z."
 msgstr "Beginnen Sie den Namen mit einem Buchstaben von A bis Z."
@@ -21425,6 +21458,22 @@ msgstr "Was in {base} getan wurde, das Neueste zuerst: in den Tabellen und Felde
 #: components/admin/relaxations-tab.tsx
 msgid "What was relaxed on this instance: by an administrator, each after confirming what it exposes, or by its operator in its environment. Everything not listed here is strict. Going back to strict holds from the next connection or call."
 msgstr "Was auf dieser Instanz gelockert wurde: von einem Administrator, jeweils nach Bestätigung des damit verbundenen Risikos, oder vom Betreiber in der Umgebung. Alles, was hier nicht aufgeführt ist, ist strikt. Die Rückkehr zu strikt gilt ab der nächsten Verbindung oder dem nächsten Aufruf."
+
+#: components/public/draft-note.tsx
+msgid "What you answer stays in this browser until you send it. Come back within {days} days to go on."
+msgstr "Ihre Antworten bleiben bis zum Absenden in diesem Browser. Kommen Sie innerhalb von {days} Tagen zurück, um fortzufahren."
+
+#: components/public/draft-note.tsx
+msgid "What you answer stays in this tab until you send it. Come back within {minutes} minutes to go on."
+msgstr "Ihre Antworten bleiben bis zum Absenden in diesem Tab. Kommen Sie innerhalb von {minutes} Minuten zurück, um fortzufahren."
+
+#: components/public/draft-note.tsx
+msgid "What you answered here is erased."
+msgstr "Ihre Antworten hier werden gelöscht."
+
+#: components/public/draft-note.tsx
+msgid "What you answered on {when} is here again."
+msgstr "Ihre Antworten vom {when} sind wieder da."
 
 #: components/shell/leave-guard.tsx
 msgid "What you changed on this page is not saved, and is lost if you leave it."
