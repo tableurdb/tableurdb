@@ -10,8 +10,16 @@
  */
 import { AppError } from "../errors";
 import { isTimeZone } from "../field-config";
+import { currentZone } from "../time-zones";
 import type { FieldType } from "../field-types";
-import { staysInCalendar } from "./calendar";
+import {
+  FURTHEST,
+  LAST_DAY,
+  stopArms,
+  stopsAtTheEnds,
+  staysInCalendar,
+} from "./calendar";
+import { zoneEnds } from "./zone-history";
 import type { PhysicalColumn } from "./engine";
 import type { ScalarKind } from "./expressions";
 import type {
@@ -115,9 +123,50 @@ function monthsLater(sql: string, months: string, date: boolean): string {
     : `(cast(${moved} as timestamp(6)) + (cast(${sql} as timestamp(6)) - cast(trunc(${sql}) as timestamp(6))))`;
 }
 
+/**
+ * The days from the first of the year 1 to the last of 9999, as Oracle counts
+ * them: before October 1582 its calendar is the Julian one, two days longer.
+ */
+const ORACLE_CALENDAR_LENGTH = 3_652_061;
+
+/**
+ * `clock` moved by `shift` from UTC to a zone or back, stopped at the first
+ * or the last instant of the years 1 to 9999: Oracle raises past the last,
+ * or answers the year 32767, and goes on before the first. A zone passes
+ * each end one way only.
+ */
+function heldInCalendar(
+  clock: string,
+  direction: "toUtc" | "fromUtc",
+  zone: string | undefined,
+  shift: (clock: string) => string,
+): string {
+  const { first, last } =
+    zone !== undefined && isTimeZone(zone)
+      ? zoneEnds(currentZone(zone))
+      : direction === "toUtc"
+        ? { first: FURTHEST.east, last: FURTHEST.west }
+        : { first: FURTHEST.west, last: FURTHEST.east };
+  const sign = direction === "toUtc" ? -1 : 1;
+  const stops = stopsAtTheEnds(sign * first, sign * last);
+  if (!stops.early && !stops.late) return shift(clock);
+  const held = (v: string) =>
+    `(case ${stopArms(stops, v, (instant) => `timestamp '${instant}'`)}else ${shift(v)} end)`;
+  // Written once where it holds a subquery; a field is read in place.
+  return clock.includes("(select ")
+    ? `(select ${held("hc.v")} from (select ${clock} as v from dual) hc)`
+    : held(clock);
+}
+
 /** The instant `sql` (UTC) as the wall clock of `tz`, SQL for a zone name. */
-function local(sql: string, tz: string): string {
-  return `cast(from_tz(cast(${sql} as timestamp), '+00:00') at time zone (${tz}) as timestamp(6))`;
+function local(sql: string, tz: string, zone?: string): string {
+  return heldInCalendar(
+    `cast(${sql} as timestamp)`,
+    "fromUtc",
+    zone,
+    (clock) =>
+      `cast(from_tz(${clock}, '+00:00') at time zone (${tz}) as timestamp(6))`,
+  );
 }
 
 /**
@@ -217,16 +266,24 @@ const DATE = `${DIGIT}${DIGIT}${DIGIT}${DIGIT}-${DIGIT}${DIGIT}-${DIGIT}${DIGIT}
 const NUMERIC_TEXT = `'^[[:space:]]*[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]{1,4})?[[:space:]]*$'`;
 
 /**
- * A clock's reading in `zone`, a timestamp, as an instant. FROM_TZ refuses
+ * A clock's reading in the zone `tz`, a timestamp, as an instant. FROM_TZ refuses
  * the hour the clocks skip (ORA-01878), and the whole page with it: the same
  * reading made from a text answers nothing there, and the offset of the day
  * before moves it past the skipped hour, as the other engines do.
  */
-function zonedInstant(clock: string, zone: string): string {
+function zonedInstant(
+  clock: string,
+  tz: string,
+  zone: string | undefined,
+  away = false,
+): string {
   const instant = (value: string) =>
     `cast(${value} at time zone 'UTC' as timestamp(6))`;
-  const read = `to_timestamp_tz(to_char(${clock}, 'YYYY-MM-DD HH24:MI:SS.FF6') || ' ' || ${zone} default null on conversion error, 'YYYY-MM-DD HH24:MI:SS.FF6 TZR')`;
-  return `coalesce(${instant(read)}, ${instant(`from_tz(${clock} - interval '1' day, ${zone})`)} + interval '1' day)`;
+  const read = (at: string) =>
+    `to_timestamp_tz(to_char(${at}, 'YYYY-MM-DD HH24:MI:SS.FF6') || ' ' || ${tz} default null on conversion error, 'YYYY-MM-DD HH24:MI:SS.FF6 TZR')`;
+  const shift = (at: string) =>
+    `coalesce(${instant(read(at))}, ${instant(`from_tz(${at} - interval '1' day, ${tz})`)} + interval '1' day)`;
+  return away ? shift(clock) : heldInCalendar(clock, "toUtc", zone, shift);
 }
 
 /** Wall-clock shapes matched without REGEXP when possible. */
@@ -234,6 +291,7 @@ function wallClockInstant(
   sql: string,
   tz: string,
   shape: WallClockShape,
+  zone?: string,
 ): string {
   const pattern =
     shape === "date"
@@ -249,7 +307,7 @@ function wallClockInstant(
         : "YYYY-MM-DD HH24:MI:SS";
   // A day the month lacks reads as nothing, as on the other engines.
   const local = `to_timestamp(${sql} default null on conversion error, '${format}')`;
-  return `(case when regexp_like(${sql}, '^${pattern}$') then ${zonedInstant(local, tz)} end)`;
+  return `(case when regexp_like(${sql}, '^${pattern}$') then ${zonedInstant(local, tz, zone)} end)`;
 }
 
 /**
@@ -260,14 +318,16 @@ function wallClockInstant(
 const ISO = `'^([0-9]{4}-[0-9]{2}-[0-9]{2})([T ][0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]{1,6})?)?)?[[:space:]]*(Z|[+-][0-9]{2}(:?[0-9]{2})?)?$'`;
 
 /** Text read as an instant, in the zone `tz` when it names none. */
-function isoInstant(text: string, tz: string): string {
+function isoInstant(text: string, tz: string, zone?: string): string {
   const part = (group: number) =>
     `regexp_substr(x.v, ${ISO}, 1, 1, null, ${String(group)})`;
   const clock = `p.d || ' ' || nvl(substr(p.t, 2, 2), '00') || ':' || nvl(substr(p.t, 5, 2), '00') || ':' || nvl(substr(p.t, 8, 2), '00') || '.' || nvl(substr(p.f, 2), '0')`;
   const local = `to_timestamp(${clock} default null on conversion error, 'YYYY-MM-DD HH24:MI:SS.FF')`;
-  const zone = `(case when p.z is null then ${tz} when p.z = 'Z' then '+00:00' else substr(p.z, 1, 3) || ':' || nvl(substr(replace(p.z, ':'), 4, 2), '00') end)`;
-  const offsetValid = `(p.z is null or p.z = 'Z' or (to_number(substr(p.z, 2, 2)) <= 23 and nvl(to_number(substr(replace(p.z, ':'), 4, 2)), 0) <= 59))`;
-  return `(select case when p.d is not null and ${offsetValid} then ${zonedInstant(local, zone)} end from (select ${part(1)} as d, ${part(2)} as t, ${part(4)} as f, ${part(5)} as z from (select trim(${text}) as v from dual) x) p)`;
+  const offset = `substr(p.z, 1, 3) || ':' || nvl(substr(replace(p.z, ':'), 4, 2), '00')`;
+  const offsetValid = `(to_number(substr(p.z, 2, 2)) <= 23 and nvl(to_number(substr(replace(p.z, ':'), 4, 2)), 0) <= 59)`;
+  // On the calendar's first and last day an offset would pass its end.
+  const asUtc = `p.z = 'Z' or p.d in ('0001-01-01', '${LAST_DAY}')`;
+  return `(select case when p.d is null then null when p.z is null then ${zonedInstant(local, tz, zone)} when p.z <> 'Z' and not ${offsetValid} then null when ${asUtc} then cast(${local} as timestamp(6)) else cast(from_tz(${local}, ${offset}) at time zone 'UTC' as timestamp(6)) end from (select ${part(1)} as d, ${part(2)} as t, ${part(4)} as f, ${part(5)} as z from (select trim(${text}) as v from dual) x) p)`;
 }
 
 /** Tokens of a format, as TO_CHAR writes them: FM drops padding. */
@@ -405,7 +465,11 @@ function firstRead(
     return `cast(${ref} at time zone 'UTC' as timestamp(6))`;
   }
   if (physical.zone === "UTC") return `cast(${ref} as timestamp(6))`;
-  return zonedInstant(`cast(${ref} as timestamp)`, zoneLiteral(physical.zone));
+  return zonedInstant(
+    `cast(${ref} as timestamp)`,
+    zoneLiteral(physical.zone),
+    physical.zone,
+  );
 }
 
 /**
@@ -444,9 +508,9 @@ export const ORACLE: SqlDialect = {
   count: (sql) => sql,
   numberText,
   dateText: (sql) => `to_char(${sql}, 'YYYY-MM-DD')`,
-  localDatetimeText: (sql, tz) =>
-    `to_char(${local(sql, tz)}, 'YYYY-MM-DD HH24:MI')`,
-  localDate: (sql, tz) => `trunc(cast(${local(sql, tz)} as date))`,
+  localDatetimeText: (sql, tz, zone) =>
+    `to_char(${local(sql, tz, zone)}, 'YYYY-MM-DD HH24:MI')`,
+  localDate: (sql, tz, zone) => `trunc(cast(${local(sql, tz, zone)} as date))`,
   today: (tz) => `trunc(cast(systimestamp at time zone (${tz}) as date))`,
   addDays: (date, days) => `(${date} + ${days})`,
   addPeriod: (date, amount, unit) =>
@@ -636,7 +700,8 @@ export const ORACLE: SqlDialect = {
     `(case when regexp_like(trim(${sql}), ${NUMERIC_TEXT}) then to_number(trim(${sql})) end)`,
   textToInstant: isoInstant,
   wallClockInstant,
-  dateToInstant: (sql, tz) => zonedInstant(`cast(${sql} as timestamp)`, tz),
+  dateToInstant: (sql, tz, zone, away) =>
+    zonedInstant(`cast(${sql} as timestamp)`, tz, zone, away),
   localTimestamp: local,
   dateTimestamp: (sql) => `cast(${sql} as timestamp(6))`,
   now: () => "cast(systimestamp at time zone 'UTC' as timestamp(6))",
@@ -666,6 +731,7 @@ export const ORACLE: SqlDialect = {
       },
       amount,
       unit,
+      ORACLE_CALENDAR_LENGTH,
     );
     const held = (moved: string) => `(case when ${stays} then ${moved} end)`;
     if (unit === "month" || unit === "year") {

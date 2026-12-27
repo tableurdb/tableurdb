@@ -159,3 +159,44 @@ export function offsetAt(history: ZoneHistory, at: number): number {
 export function insideConvertedSpan(at: number): boolean {
   return at >= SPAN_FROM && at < SPAN_UNTIL;
 }
+
+type ZoneEnds = { first: number; last: number };
+
+const ends = new Map<string, ZoneEnds>();
+
+/**
+ * The offsets of `zone` at both ends of the calendar, in seconds east of
+ * UTC: its local mean time in the year 1, and today's rules in 9999.
+ */
+export function zoneEnds(zone: string): ZoneEnds {
+  const known = ends.get(zone);
+  if (known) return known;
+  const offsetAt = offsetReader(zone);
+  const found = {
+    first: offsetAt(HISTORY_FROM),
+    last: offsetAt(HISTORY_UNTIL),
+  };
+  ends.set(zone, found);
+  return found;
+}
+
+const reaches = new Map<string, { west: number; east: number }>();
+
+/**
+ * How far from UTC `zone` is at a turn of the year, in seconds, at its
+ * furthest since 1970: what a server that keeps recent rules alone (SQL
+ * Server's are those of Windows) may count at both ends of the calendar.
+ */
+export function zoneReach(zone: string): { west: number; east: number } {
+  const known = reaches.get(zone);
+  if (known) return known;
+  const offsetAt = offsetReader(zone);
+  const reach = { west: 0, east: 0 };
+  for (let year = 1970; year <= 2030; year += 1) {
+    const offset = offsetAt(Date.UTC(year, 0, 1));
+    reach.west = Math.min(reach.west, offset);
+    reach.east = Math.max(reach.east, offset);
+  }
+  reaches.set(zone, reach);
+  return reach;
+}

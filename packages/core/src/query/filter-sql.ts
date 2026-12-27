@@ -12,6 +12,7 @@ import {
   type FilterValue,
 } from "../filter";
 import { isIsoDate } from "../iso-date";
+import { LAST_DAY } from "./calendar";
 import type { ScalarKind } from "./expressions";
 import { POSTGRES, type SqlDialect } from "./dialect";
 import { quoteIdent, type SqlParams } from "./params";
@@ -194,7 +195,12 @@ function listValue(
   return items.map((item) => (item === "me" && me ? me : item));
 }
 
-type DateRange = { start: string; end: string };
+/** Days from `start` up to `end`, not included; none, up to the last there is. */
+type DateRange = { start: string; end: string | undefined };
+
+/** `day` before the end of a range, or any day where the range has no end. */
+const beforeEnd = (day: string, end: string | undefined) =>
+  end === undefined ? `${day} is not null` : `${day} < ${end}`;
 
 /** A calendar day, bound and cast to the engine's date. */
 function dateParam(ctx: FilterContext, date: string): string {
@@ -292,10 +298,14 @@ function betweenSql(
     }
     return sql;
   });
-  // A stored value with a time of day stays on the last day until the next.
+  // A stored value with a time of day stays on the last day until the next;
+  // the calendar's last day has no next.
   const upTo = (on: string, end: string) =>
     ref.kind === "date" && ref.stored
-      ? `${on} < ${d.addDays(end, "1")}`
+      ? beforeEnd(
+          on,
+          value[1]?.slice(0, 10) === LAST_DAY ? undefined : d.addDays(end, "1"),
+        )
       : `${on} <= ${end}`;
   if (from === undefined && to === undefined) {
     return unusable(ctx, condition);
@@ -420,7 +430,10 @@ function dateRange(
         return undefined;
       }
       const date = dateParam(ctx, spec.date);
-      return { start: date, end: plus(date, "1") };
+      // "9999-12-31" is what many sources write for "never": the day after it
+      // is none, and asking for it raises.
+      const last = spec.date.slice(0, 10) === LAST_DAY;
+      return { start: date, end: last ? undefined : plus(date, "1") };
     }
     default:
       return undefined;
@@ -560,7 +573,7 @@ export function compileCondition(
         ref.kind === "datetime"
           ? d.localDate(x, ctx.tz, ctx.zone)
           : (ref.stored ?? x);
-      const inside = `(${day} >= ${range.start} and ${day} < ${range.end})`;
+      const inside = `(${day} >= ${range.start} and ${beforeEnd(day, range.end)})`;
       switch (op) {
         case "is":
         case "is_within":
@@ -570,9 +583,11 @@ export function compileCondition(
         case "is_before":
           return `(${day} < ${range.start})`;
         case "is_after":
-          return `(${day} >= ${range.end})`;
+          return range.end === undefined
+            ? "(1 = 0)"
+            : `(${day} >= ${range.end})`;
         case "is_on_or_before":
-          return `(${day} < ${range.end})`;
+          return `(${beforeEnd(day, range.end)})`;
         case "is_on_or_after":
           return `(${day} >= ${range.start})`;
         default:

@@ -216,6 +216,18 @@ describe("the conditions a rule keeps rows by, compiled", () => {
     ).toBeNull();
   });
 
+  it("asks for no day after the calendar's last", () => {
+    const last = { mode: "exact", date: "9999-12-31" } as const;
+    const sql = (op: string, value: unknown = last) =>
+      run({ column: "day", op, value } as FilterCondition).sql;
+    expect(sql("is")).toBe(`(q."day" >= $2::date and q."day" is not null)`);
+    expect(sql("is_after")).toBe("(1 = 0)");
+    expect(sql("is_on_or_before")).toBe(`(q."day" is not null)`);
+    expect(sql("is_before")).toBe(`(q."day" < $2::date)`);
+    expect(sql("is", "9999-12-31")).toBe(sql("is"));
+    expect(sql("is", { mode: "exact", date: "9999-12-30" })).toContain("+ 1");
+  });
+
   it("bounds a span by its ends, a blank one open, a date and time by its day", () => {
     expect(
       run({ column: "amount", op: "is_between", value: ["2", ""] }),

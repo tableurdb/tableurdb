@@ -477,6 +477,8 @@ changed.
 - **A date and time without a zone** is read in the source's, UTC unless the
   form says otherwise, whatever the year. On MySQL and MariaDB, outside 1970
   to 2037, its offsets come from the instance's own data (ADR 0187).
+  One the zone would take out of the years 1 to 9999, as `0001-01-01` in
+  Paris, is read as their first or last instant.
 - **A read replica** may be named in the form, with its password typed even
   when it is the primary's; its host must be allowed too. Grids and the API
   read it. When it does not answer, they read the primary, and the replica is
