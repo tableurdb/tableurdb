@@ -129,6 +129,8 @@ export function useRefusedText(): (
           return t`“${{ field: label }}”: with a comma for decimals, a point here reads two ways. Write it 1234 or 1,234`;
         case "ambiguous_date":
           return t`“${{ field: label }}”: this date reads two ways. Write it YYYY-MM-DD, or set the field's date format`;
+        case "ambiguous_person":
+          return t`“${{ field: label }}”: two people share this name. Choose the one you mean in the list`;
         default:
           break;
       }

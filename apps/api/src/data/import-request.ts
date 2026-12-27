@@ -4,6 +4,7 @@ import type {
   DecimalMark,
   EngineCatalog,
   ImportCommitInput,
+  PeopleByName,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import type { SheetRow } from "../import-file.js";
@@ -57,7 +58,7 @@ export type ImportRequest = {
   addOptions: boolean;
   canManage: boolean;
   reason?: string;
-  resolveUser?: (text: string) => string | undefined;
+  people?: PeopleByName;
   /** What the file's numbers use for decimals, when its reader said. */
   decimalMark?: DecimalMark;
   /** Which comes first in the file's dates, when its reader said. */

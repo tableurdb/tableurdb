@@ -1,4 +1,4 @@
-import { MAX_LINKS_WRITTEN } from "@tableurdb/core";
+import { MAX_LINKS_WRITTEN, peopleByName } from "@tableurdb/core";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useRef, type ClipboardEvent } from "react";
@@ -363,7 +363,6 @@ export function useRangeEdits(input: {
       toast.error(t`Could not load the rows to paste into`);
       return;
     }
-    const people = [...table.people.values()];
     const plan = planPaste({
       matrix,
       exact,
@@ -377,10 +376,7 @@ export function useRangeEdits(input: {
       range: range
         ? { rows: range.r2 - range.r1 + 1, columns: range.c2 - range.c1 + 1 }
         : undefined,
-      resolveUser: (text) =>
-        people.find(
-          (person) => person.displayName.toLowerCase() === text.toLowerCase(),
-        )?.id,
+      people: peopleByName([...table.people.values()]),
     });
     // One step, however many rows: undone at once, and asked for one
     // reason. Refused, or its reason not given, it adds no row below.

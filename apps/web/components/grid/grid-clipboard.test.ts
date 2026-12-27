@@ -45,7 +45,7 @@ describe("grid clipboard", () => {
       columns,
       startRow: 0,
       startColumn: 0,
-      resolveUser: () => undefined,
+      people: new Map(),
     });
     // Pasted numbers are exact decimals (ADR 0023).
     expect(plan.updates).toEqual([
@@ -64,7 +64,7 @@ describe("grid clipboard", () => {
       startRow: 0,
       startColumn: 0,
       range: { rows: 2, columns: 1 },
-      resolveUser: () => undefined,
+      people: new Map(),
     });
     expect(plan.updates.map((update) => update.values.title)).toEqual([
       "x",
@@ -165,7 +165,7 @@ describe("grid clipboard", () => {
       startRow: 0,
       startColumn: 0,
       range: { rows: 1, columns: 2 },
-      resolveUser: () => undefined,
+      people: new Map(),
     });
     expect(plan.updates).toEqual([
       { rowId: "r1", values: { title: "7", qty: "7" } },
@@ -347,7 +347,7 @@ describe("grid clipboard", () => {
         columns: [client],
         startRow: 0,
         startColumn: 0,
-        resolveUser: () => undefined,
+        people: new Map(),
       });
     expect(text).toBe("Ada\n");
     expect(paste(cells)).toMatchObject({
@@ -401,7 +401,7 @@ describe("what a copy keeps of its cells", () => {
       columns: [field] as never[],
       startRow: 0,
       startColumn: 0,
-      resolveUser: () => undefined,
+      people: new Map(),
     }).updates[0]?.values;
 
   it("shows the rounded text, and keeps the exact value", () => {
@@ -536,7 +536,7 @@ describe("what a copy keeps of its cells", () => {
       columns: [files] as never[],
       startRow: 0,
       startColumn: 0,
-      resolveUser: () => undefined,
+      people: new Map(),
     });
     // The text is read, and a file's name is no file: nothing is written.
     expect(plan.updates).toEqual([]);
@@ -587,7 +587,7 @@ describe("what a paste could not place", () => {
       columns: columns.slice(0, 2),
       startRow: 0,
       startColumn: 0,
-      resolveUser: () => undefined,
+      people: new Map(),
       ...(input.canInsert === undefined ? {} : { canInsert: input.canInsert }),
     });
 
@@ -630,7 +630,7 @@ describe("a paste read in the reader's language", () => {
       columns,
       startRow: 0,
       startColumn: 1,
-      resolveUser: () => undefined,
+      people: new Map(),
       ...(decimalMark ? { reading: { decimalMark, timeZone: "UTC" } } : {}),
     });
 
@@ -686,7 +686,7 @@ describe("a paste that reads two ways", () => {
       columns: fields,
       startRow: 0,
       startColumn,
-      resolveUser: () => undefined,
+      people: new Map(),
       reading,
     });
   const french = {
@@ -745,7 +745,7 @@ describe("what a paste says it could not do", () => {
       columns: fields,
       startRow: 0,
       startColumn: 0,
-      resolveUser: () => undefined,
+      people: new Map(),
     });
     expect(plan.refusals).toEqual([
       { column: fields[1], refused: undefined, count: 3, line: 0, raw: "1" },

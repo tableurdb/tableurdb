@@ -32,6 +32,8 @@ import {
   viewAllowance,
   rowAfter,
   reasonSchema,
+  peopleByName,
+  type PeopleByName,
 } from "@tableurdb/core";
 import { type Declaration } from "../access/declaration.js";
 import { z } from "zod";
@@ -341,9 +343,9 @@ function readTypecast(
   column: EngineColumn,
   key: string,
   raw: unknown,
-  resolveUser: (text: string) => string | undefined,
+  people: PeopleByName,
 ): CellValue {
-  const reading = readCellValue(column, raw, { resolveUser });
+  const reading = readCellValue(column, raw, { people });
   if (!("refused" in reading)) return reading.value;
   const { refused } = reading;
   throw refused.code === "ambiguous_point"
@@ -386,14 +388,9 @@ async function prepareWrites(
   body: WriteBody,
 ): Promise<PreparedWrite[]> {
   const { fromKey } = keyMap(engine, body.fieldKey ?? "name");
-  const people = body.typecast
-    ? await listCollaborators(deps.db, table.baseId)
-    : [];
-  const resolveUser = (text: string) => {
-    const folded = text.trim().toLowerCase();
-    return people.find((person) => person.displayName.toLowerCase() === folded)
-      ?.id;
-  };
+  const people = peopleByName(
+    body.typecast ? await listCollaborators(deps.db, table.baseId) : [],
+  );
   return eachRecord(body.records, (record) => {
     const values: Record<string, CellValue> = {};
     const links: Array<{ column: string; ids: string[] }> = [];
@@ -408,7 +405,7 @@ async function prepareWrites(
       if (!isWritableType(column.fieldType))
         throw new AppError("formula_column_is_computed", key);
       values[column.name] = aboutField(column.name, () => {
-        if (body.typecast) return readTypecast(column, key, raw, resolveUser);
+        if (body.typecast) return readTypecast(column, key, raw, people);
         return sentValue(column, key, raw);
       });
     }

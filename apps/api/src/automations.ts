@@ -62,6 +62,8 @@ import {
   type AutomationParts,
   triggerRow,
   type ReadSpec,
+  peopleByName,
+  type PeopleByName,
 } from "@tableurdb/core";
 import { granted } from "./access/declaration.js";
 import { enrichAttachments } from "./attachments.js";
@@ -1346,7 +1348,7 @@ function coerceAll(
   engine: EngineCatalog,
   templates: Record<string, string>,
   values: Record<string, string>,
-  resolveUser: (text: string) => string | undefined,
+  people: PeopleByName,
 ): Record<string, CellValue> {
   const columns = new Map(
     writeColumns(engine).map((column) => [column.name, column]),
@@ -1356,7 +1358,7 @@ function coerceAll(
     const column = columns.get(name);
     if (!column) throw new AppError("unknown_column", name);
     const reading = readCellValue(column, renderTemplate(template, values), {
-      resolveUser,
+      people,
     });
     if ("refused" in reading) {
       const { refused } = reading;
@@ -1572,7 +1574,8 @@ type Run = {
   /** How its messages are written. */
   style: MessageStyle;
   people: ReadonlyMap<string, string>;
-  resolveUser: (text: string) => string | undefined;
+  /** Who a text it writes in a field of people may name. */
+  byName: PeopleByName;
   /** What its writes say: the automation, its name, one level deeper. */
   origin: { source: string; fixedReason: string; depth: number };
   rowDeps: RowServiceDeps;
@@ -1997,12 +2000,7 @@ async function openRun(
       named: peopleNamed(readEngine, row ?? before),
       style,
       people,
-      resolveUser: (text) => {
-        const folded = text.trim().toLowerCase();
-        return collaborators.find(
-          (person) => person.displayName.toLowerCase() === folded,
-        )?.id;
-      },
+      byName: peopleByName(collaborators),
       origin: {
         source: `automation:${automation.id}`,
         fixedReason: reason,
@@ -2175,7 +2173,7 @@ async function runImportFile(
       scope: own,
       action,
       origin: run.origin,
-      resolveUser: run.resolveUser,
+      people: run.byName,
       trial: run.request.trial === true,
       ...(HAND_STARTED.has(run.request.trigger)
         ? { waiting: run.request.triggeredBy ?? run.creatorId }
@@ -2399,7 +2397,7 @@ async function updateRecordStep(
     frame.scope.engine,
     action.values,
     frame.values,
-    run.resolveUser,
+    run.byName,
   );
   if (run.request.trial) {
     const { engine } = frame.scope;
@@ -2436,7 +2434,7 @@ async function createRecordStep(
     target.engine,
     action.values,
     frame.values,
-    run.resolveUser,
+    run.byName,
   );
   if (run.request.trial) {
     said.would = {

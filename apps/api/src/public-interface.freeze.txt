@@ -768,6 +768,7 @@ refusal signup_needs_mail 403
 refusal invalid_signup_link 400
 refusal password_too_short 400
 refusal password_too_common 400
+refusal password_unchanged 400
 refusal invalid_reset_link 400
 refusal password_reset_disabled 403
 refusal sso_account 400
@@ -935,6 +936,7 @@ refusal value_too_long 400
 refusal ambiguous_number 400
 refusal ambiguous_point 400
 refusal ambiguous_date 400
+refusal ambiguous_person 400
 refusal invalid_number 400
 refusal value_out_of_range 400
 refusal row_check_failed 400

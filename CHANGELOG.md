@@ -113,6 +113,13 @@ first.
   which.**
 - Administration: "Rights at the end of this day" stops at today. It answered
   for a day to come with today's roles, in the CSV too.
+- **A name two people share no longer stands for the first of them**, pasted in
+  a field of people, imported, sent by the API or written by an automation: the
+  value is refused and says why. **What to do:** choose the person in the list,
+  or send their identifier.
+- **An invitation is sent in nobody's name when that name holds a web address**,
+  which a mail reader would make a link of.
+- **A new password is another one**: the current one, given again, is refused.
 - **The trace collector's headers have a label of their own** in
   Administration: it led to the webhook channel's field, on the same page.
 - **A person with a table open in two tabs stays shown to the others when one

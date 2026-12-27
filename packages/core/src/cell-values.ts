@@ -348,9 +348,26 @@ export function fieldZone(
     : "UTC";
 }
 
+/** The accounts that go by each name, whatever its case. */
+export type PeopleByName = ReadonlyMap<string, readonly string[]>;
+
+const foldedName = (name: string) => name.trim().toLowerCase();
+
+/** The people a text may name, two who share a name both kept under it. */
+export function peopleByName(
+  people: ReadonlyArray<{ id: string; displayName: string }>,
+): PeopleByName {
+  const named = new Map<string, string[]>();
+  for (const { id, displayName } of people) {
+    const name = foldedName(displayName);
+    named.set(name, [...(named.get(name) ?? []), id]);
+  }
+  return named;
+}
+
 type CoerceContext = {
-  /** Resolves a pasted user name or email to a user id. */
-  resolveUser?: (text: string) => string | undefined;
+  /** Who a name stands for. One that two people share is not settled. */
+  people?: PeopleByName;
   /**
    * The decimal mark of the text read: the reader's language, or what an
    * import was told. Without it, a number that reads two ways is refused.
@@ -376,6 +393,7 @@ export type CellRefusal =
   | { code: "ambiguous_number" }
   | { code: "ambiguous_point" }
   | { code: "ambiguous_date" }
+  | { code: "ambiguous_person" }
   | { code: "invalid_cell" };
 
 type CellReading = { value: CellValue } | { refused: CellRefusal };
@@ -453,6 +471,33 @@ function ambiguousNumber(
     return { code: "ambiguous_point" };
   }
   return undefined;
+}
+
+/** The one person who goes by a name, or nobody when two do. */
+function onlyPerson(name: string, context: CoerceContext): string | undefined {
+  const [one, ...others] = context.people?.get(foldedName(name)) ?? [];
+  return others.length === 0 ? one : undefined;
+}
+
+/** A name two people share: neither is taken for the other. */
+function ambiguousPerson(
+  raw: unknown,
+  _candidate: CellValue | undefined,
+  _column: CellColumn,
+  context: CoerceContext,
+): CellRefusal | undefined {
+  const items = Array.isArray(raw)
+    ? raw
+    : typeof raw === "string"
+      ? listItems(raw.trim())
+      : [];
+  return items.some(
+    (item) =>
+      typeof item === "string" &&
+      (context.people?.get(foldedName(item))?.length ?? 0) > 1,
+  )
+    ? { code: "ambiguous_person" }
+    : undefined;
 }
 
 /** A day in numbers that reads two ways, with no order to read it in. */
@@ -676,9 +721,10 @@ const CELL_RULES = {
       value.every((id) => UUID.test(id)),
     readItems: (items, _column, context) =>
       pickEach(items, (item) =>
-        UUID.test(item) ? item.toLowerCase() : context.resolveUser?.(item),
+        UUID.test(item) ? item.toLowerCase() : onlyPerson(item, context),
       ),
     read: itemsOfText,
+    refusal: ambiguousPerson,
   },
   attachment: {
     keeps: (value) =>

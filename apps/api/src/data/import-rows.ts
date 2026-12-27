@@ -73,7 +73,7 @@ function readCell(
       input.source.guarded === true,
     );
   return readCellValue(column, cell, {
-    ...(input.resolveUser ? { resolveUser: input.resolveUser } : {}),
+    ...(input.people ? { people: input.people } : {}),
     ...(input.decimalMark ? { decimalMark: input.decimalMark } : {}),
     ...(input.dayOrder ? { dayOrder: input.dayOrder } : {}),
     ...(input.timeZone ? { timeZone: input.timeZone } : {}),

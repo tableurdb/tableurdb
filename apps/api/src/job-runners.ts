@@ -30,6 +30,7 @@ import {
   trashPurgeJobInputSchema,
   takingOut,
   writesWhole,
+  peopleByName,
 } from "@tableurdb/core";
 import {
   type Declaration,
@@ -409,12 +410,7 @@ const runImport =
         ...(input.decimalMark ? { decimalMark: input.decimalMark } : {}),
         ...(input.dayOrder ? { dayOrder: input.dayOrder } : {}),
         ...(input.timeZone ? { timeZone: input.timeZone } : {}),
-        resolveUser: (text) => {
-          const folded = text.trim().toLowerCase();
-          return people.find(
-            (person) => person.displayName.toLowerCase() === folded,
-          )?.id;
-        },
+        people: peopleByName(people),
         onProgress: async (done, total) => {
           read = done;
           await progress(done, total);

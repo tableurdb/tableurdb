@@ -6,6 +6,7 @@ import {
   type CellColumn,
   type CellRefusal,
   readCellValue,
+  peopleByName,
 } from "./cell-values";
 import type { ColumnConfig } from "./field-config";
 import { FIELD_TYPES, WRITABLE_TYPES, type WritableType } from "./field-types";
@@ -20,6 +21,7 @@ const REFUSALS: ReadonlySet<CellRefusal["code"]> = new Set([
   "ambiguous_number",
   "ambiguous_point",
   "ambiguous_date",
+  "ambiguous_person",
   "invalid_cell",
 ]);
 
@@ -381,7 +383,9 @@ const context = fc.record(
   { requiredKeys: [] },
 );
 
-const resolveUser = (text: string) => PEOPLE.get(text);
+const people = peopleByName(
+  [...PEOPLE].map(([displayName, id]) => ({ id, displayName })),
+);
 
 describe("reading what a person types into a cell", () => {
   it("answers a value its field keeps or a refusal it names, and never throws", () => {
@@ -389,7 +393,7 @@ describe("reading what a person types into a cell", () => {
       fc.property(cell, context, ([target, input], reader) => {
         const reading = readCellValue(target, input, {
           ...reader,
-          resolveUser,
+          people,
         });
         if ("refused" in reading) {
           expect(REFUSALS).toContain(reading.refused.code);
@@ -410,11 +414,11 @@ describe("reading what a person types into a cell", () => {
     }));
     fc.assert(
       fc.property(cell, pointReader, ([target, input], reader) => {
-        const first = readCellValue(target, input, { ...reader, resolveUser });
+        const first = readCellValue(target, input, { ...reader, people });
         if (!("value" in first)) return;
         const again = readCellValue(target, first.value, {
           ...reader,
-          resolveUser,
+          people,
         });
         // An empty list is a blank cell, as `null` is (`isBlankCell`).
         const blank = (value: unknown) =>
