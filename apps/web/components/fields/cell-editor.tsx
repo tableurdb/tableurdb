@@ -55,6 +55,7 @@ import {
   readingIn,
   useRefusedText,
 } from "../../lib/cell-reading";
+import { composing } from "../../lib/composing";
 import { attachmentList, isLinkArray } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useFileRefusal } from "../../lib/file-refusal";
@@ -132,12 +133,13 @@ function toCellColumn(column: CatalogColumn) {
 /**
  * The keys that end an edit, read before the field sees them: Escape
  * leaves the value as it was, Enter keeps it and goes down, Tab keeps it
- * and goes sideways.
+ * and goes sideways. A key an input method takes ends nothing.
  */
 function endingKey(
   event: KeyboardEvent,
   end: (move: Move | undefined, keep: boolean) => void,
 ): void {
+  if (composing(event)) return;
   const move: Move | undefined =
     event.key === "Enter"
       ? "down"
@@ -746,7 +748,7 @@ function ListPanel({
       // Clicks in the panel stay in it: the grid keeps its editor open.
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDownCapture={(event) => {
-        if (paused) return;
+        if (paused || composing(event)) return;
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
@@ -1123,9 +1125,21 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
   const formatBytes = useFormatBytes();
   const errorText = useErrorText();
   const refusal = useFileRefusal("cell");
-  const { updateCells, table } = useTable();
+  const { updateCells, table, rowNow } = useTable();
   const current = row[column.name as keyof RowItem];
   const files = useMemo(() => attachmentList(current), [current]);
+  const drawn = useRef(files);
+  useEffect(() => {
+    drawn.current = files;
+  }, [files]);
+  // What the cell holds once a send ends: meanwhile someone else may have
+  // added a file, or this editor been closed.
+  const filesNow = () => {
+    const held = rowNow(row.id);
+    return held
+      ? attachmentList(held[column.name as keyof RowItem])
+      : drawn.current;
+  };
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -1163,7 +1177,7 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
           {
             rowId: row.id,
             values: {
-              [column.name]: [...files.map((file) => file.key), ...added],
+              [column.name]: [...filesNow().map((file) => file.key), ...added],
             },
           },
         ]);

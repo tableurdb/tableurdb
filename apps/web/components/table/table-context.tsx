@@ -50,6 +50,11 @@ export type TableContextValue = {
   openRecord: (rowId: string, on?: "proposals" | "propose") => void;
   rowsById: ReadonlyMap<string, RowItem>;
   /**
+   * A row as the page holds it at the moment asked, for what ends long after
+   * it was drawn; undefined where no view has it.
+   */
+  rowNow: (rowId: string) => RowItem | undefined;
+  /**
    * On a phone, a view's own choices wait with its settings, behind the bar's
    * button: `ViewChoices` draws nothing until it is pressed.
    */

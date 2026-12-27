@@ -713,6 +713,55 @@ test.describe("a number field that refuses negatives, then empties", () => {
     ).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(plan).toBeHidden();
+    // A file long to send joins what the cell holds by then: one added from
+    // another tab meanwhile, its editor closed since.
+    let send = () => {};
+    const slow = new Promise<void>((resolve) => {
+      send = resolve;
+    });
+    const hold = async (route: Route) => {
+      await slow;
+      await route.continue();
+    };
+    await page.route("**/api/attachments?**", hold);
+    await plans.nth(3).dblclick();
+    const sending = page.waitForRequest("**/api/attachments?**");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "east.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("East is right"),
+    });
+    await sending;
+    await page.keyboard.press("Escape");
+    await expect(plan).toBeHidden();
+    // The Enter that chooses a word being composed does not end the edit.
+    await code.dblclick();
+    const words = page.getByRole("textbox", { name: "Code" });
+    await expect(words).toBeFocused();
+    const enter = { key: "Enter", bubbles: true };
+    await words.dispatchEvent("keydown", { ...enter, isComposing: true });
+    await words.dispatchEvent("keydown", { ...enter, keyCode: 229 });
+    await expect(words).toBeFocused();
+    await words.dispatchEvent("keydown", enter);
+    await expect(words).toHaveCount(0);
+    const other = await page.context().newPage();
+    await other.goto(page.url());
+    const there = other.locator('[role="gridcell"][data-column="plan"]');
+    await there.nth(3).dblclick();
+    await other.locator('input[type="file"]').setInputFiles({
+      name: "west.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("West is left"),
+    });
+    await expect(there.nth(3)).toContainText("west.txt");
+    await expect(plans.nth(3)).toContainText("west.txt");
+    send();
+    // The last to arrive first: the others were there before it.
+    for (const name of ["east.txt", "west.txt", "plan.txt"]) {
+      await expect(there.nth(3)).toContainText(name);
+    }
+    await other.close();
+    await page.unroute("**/api/attachments?**", hold);
     // A file the instance does not take is named, with the reason.
     const refuse = (route: Route) =>
       route.fulfill({
