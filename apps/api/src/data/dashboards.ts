@@ -56,6 +56,7 @@ import {
   groupedColumns,
   keyOrder,
   keyText,
+  orderedOptions,
 } from "./group-keys.js";
 import { type PivotTable, readPivot } from "./pivot.js";
 import { isUniqueViolation } from "./schema-ops.js";
@@ -847,6 +848,12 @@ export async function widgetData(
       : []),
   ];
   const columns = await grouped(...groups);
+  // A funnel draws its field's options whether a row holds them or not:
+  // none of a field its reader may not see.
+  const steps = hiddenField(groupBy) ? [] : orderedOptions(columns, groupBy);
+  if (config.chartType === "funnel" && !steps) {
+    throw new AppError("no_funnel_steps");
+  }
   // Shares are drawn largest first, whatever the field's own order.
   const drawn = {
     byValue: config.order === "value" || config.chartType === "pie",
@@ -883,17 +890,63 @@ export async function widgetData(
     bounds: null,
     period: span ?? null,
     sideBySide: config.sideBySide === true,
-    ...chartSeries(
-      columns,
-      {
-        groupBy,
-        seriesBy: groups[1],
-        fn: config.fn,
-        dated: ["date", "datetime"].includes(given.get(groupBy) ?? ""),
-        ...drawn,
-      },
-      rows,
-    ),
+    ...(config.chartType === "funnel"
+      ? funnelSeries(steps ?? [], rows)
+      : chartSeries(
+          columns,
+          {
+            groupBy,
+            seriesBy: groups[1],
+            fn: config.fn,
+            dated: ["date", "datetime"].includes(given.get(groupBy) ?? ""),
+            ...drawn,
+          },
+          rows,
+        )),
+  };
+}
+
+/**
+ * Two figures of the same measure, one after the other. A group whose
+ * values are all empty has none: it draws nothing, rather than a bar at
+ * zero.
+ */
+function added(before: number | null, value: number | null): number | null {
+  return value === null ? before : (before ?? 0) + value;
+}
+
+/**
+ * A funnel's steps in their order, each with the figure of the rows that
+ * reached it: those that stand there, and those already past it. A step
+ * none stands at was passed all the same; one no row reached has no
+ * figure. Rows without a step, or on an option the list no longer has,
+ * are at none.
+ */
+export function funnelSeries(
+  steps: readonly string[],
+  rows: ReadonlyArray<Record<string, unknown>>,
+): ChartSeries {
+  const held = new Map<string, number | null>();
+  for (const row of rows) {
+    const key = keyText(row.k0);
+    if (key === null) continue;
+    held.set(
+      key,
+      added(held.get(key) ?? null, decimalToNumber(row.a0) ?? null),
+    );
+  }
+  const reached: Array<number | null> = [];
+  for (const step of [...steps].reverse()) {
+    reached.unshift(added(reached[0] ?? null, held.get(step) ?? null));
+  }
+  return {
+    categories: steps.slice(0, MAX_CHART_CATEGORIES),
+    series: [{ name: "", values: reached.slice(0, MAX_CHART_CATEGORIES) }],
+    omitted: {
+      categories: Math.max(0, steps.length - MAX_CHART_CATEGORIES),
+      series: 0,
+    },
+    total: null,
   };
 }
 
@@ -964,10 +1017,6 @@ export function chartSeries(
   // One place is kept for the others, once there are any.
   const fold = found.series > MAX_CHART_SERIES;
   const addsUp = aggregateAddsUp(config.fn);
-  // A group whose values are all empty has no value: it draws nothing,
-  // rather than a bar at zero.
-  const add = (before: number | null, value: number | null) =>
-    value === null ? before : (before ?? 0) + value;
   type Category = {
     /** The places the engine gave it: two keys may read alike. */
     places: Set<number>;
@@ -987,12 +1036,12 @@ export function chartSeries(
     category.places.add(whole(row.p0));
     const value = decimalToNumber(row.a0) ?? null;
     if (fold && whole(row.p1) >= MAX_CHART_SERIES) {
-      category.others = add(category.others, value);
+      category.others = added(category.others, value);
       continue;
     }
     const name = config.seriesBy === undefined ? "" : keyText(row.k1);
     names.add(name);
-    category.values.set(name, add(category.values.get(name) ?? null, value));
+    category.values.set(name, added(category.values.get(name) ?? null, value));
   }
   const ownOrder = keyOrder(columns, config.groupBy);
   const first = (category: Category | undefined) =>

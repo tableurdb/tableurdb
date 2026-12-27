@@ -8,6 +8,14 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **A funnel on a dashboard**: a chart's new style draws the options of a
+  single select, or the states of a circuit, as steps. Each says how many rows
+  reached it, or a field's sum over them, and what part that is of the step
+  before and of the first. Leave out, with a view's filter, the rows that left
+  the path.
+
 ## 0.38.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to

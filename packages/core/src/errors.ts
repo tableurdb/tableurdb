@@ -666,6 +666,8 @@ export const ERRORS = {
   source_text_too_long: [BAD, "A text is too long for this database"],
   /** A field its engine holds as a large object: it compares nothing. */
   not_comparable: [BAD, "This database cannot compare this field's values"],
+  /** A funnel by a field that is no list of one choice, nor a state. */
+  no_funnel_steps: [BAD, "This field has no steps a funnel can draw"],
   control_plane_sort: [
     BAD,
     "This field is kept in TableurDB: it cannot sort or group a live client table",

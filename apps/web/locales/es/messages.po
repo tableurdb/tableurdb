@@ -548,6 +548,11 @@ msgstr "{0, plural, one {# fila más no se muestra.} other {# filas más no se m
 msgid "{0, plural, one {# more series is not shown.} other {# more series are not shown.}}"
 msgstr "{0, plural, one {# serie más no se muestra.} other {# series más no se muestran.}}"
 
+#. placeholder {0}: props.omitted
+#: components/dashboards/funnel-view.tsx
+msgid "{0, plural, one {# more step is not shown.} other {# more steps are not shown.}}"
+msgstr "{0, plural, one {# paso más no se muestra.} other {# pasos más no se muestran.}}"
+
 #. placeholder {0}: trial.more
 #: components/table/automation-trial.tsx
 msgid "{0, plural, one {# more step would succeed, not listed here.} other {# more steps would succeed, not listed here.}}"
@@ -6903,6 +6908,10 @@ msgid "Each sign-in through your identity provider replaces the account's value 
 msgstr "Cada inicio de sesión con su proveedor de identidad sustituye el valor de la cuenta por lo que dice este claim, y quita el valor cuando falta el claim."
 
 #: components/dashboards/widget-form.tsx
+msgid "Each step counts the rows at it or past it, in the order of the list. Leave out, with a view's filter, those that left the path, such as lost deals."
+msgstr "Cada paso cuenta las filas que están en él o lo han superado, en el orden de la lista. Deje fuera, con el filtro de una vista, las que han salido del recorrido, como los negocios perdidos."
+
+#: components/dashboards/widget-form.tsx
 msgid "Each total is computed over its rows, not added up from the cells."
 msgstr "Cada total se calcula sobre sus filas, no se suma a partir de las celdas."
 
@@ -8378,6 +8387,11 @@ msgstr "reconciliación completa cada"
 #: components/admin/sources-tab.tsx
 msgid "Full reconcile every N refreshes"
 msgstr "Reconciliación completa cada N actualizaciones"
+
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
+msgid "Funnel"
+msgstr "Embudo"
 
 #: components/table/view-kinds.ts
 msgid "Gallery"
@@ -11767,6 +11781,7 @@ msgid "No row meets the condition now, so it was tried on this one:"
 msgstr "Ninguna fila cumple la condición ahora, así que se ha probado con esta:"
 
 #: components/dashboards/chart-view.tsx
+#: components/dashboards/funnel-view.tsx
 #: components/dashboards/pivot-view.tsx
 msgid "No row to count."
 msgstr "Ninguna fila que contar."
@@ -12022,6 +12037,10 @@ msgstr "No bloqueada"
 msgid "Not measured for this file store"
 msgstr "No se mide en este almacenamiento de archivos"
 
+#: components/dashboards/funnel-view.tsx
+msgid "Not reached yet: {missed}."
+msgstr "Aún sin alcanzar: {missed}."
+
 #: components/reviews/review-lines.tsx
 msgid "Not reviewed"
 msgstr "Sin revisar"
@@ -12250,6 +12269,14 @@ msgstr "OAuth, MCP, clientes, consentimiento"
 #: components/admin/settings-tab.tsx
 msgid "Object storage (S3)"
 msgstr "Almacenamiento de objetos (S3)"
+
+#: components/dashboards/funnel-view.tsx
+msgid "Of first"
+msgstr "Del primero"
+
+#: components/dashboards/funnel-view.tsx
+msgid "Of previous"
+msgstr "Del anterior"
 
 #: components/admin/security-tab.tsx
 msgid "Off"
@@ -16565,6 +16592,7 @@ msgstr "Circuito de estados"
 msgid "Stay in the table"
 msgstr "Se quedan en la tabla"
 
+#: components/dashboards/funnel-view.tsx
 #: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Step"
@@ -16574,6 +16602,7 @@ msgstr "Paso"
 msgid "Step taken"
 msgstr "Paso dado"
 
+#: components/dashboards/widget-form.tsx
 #: components/shell/welcome-page.tsx
 #: components/table/circuit-editor.tsx
 msgid "Steps"
@@ -19002,6 +19031,10 @@ msgid "This field has just changed type: nothing was written, read it again"
 msgstr "Este campo acaba de cambiar de tipo: no se ha escrito nada, vuelva a leerlo"
 
 #: lib/errors.ts
+msgid "This field has no steps a funnel can draw: choose a single select, or the row state"
+msgstr "Este campo no tiene pasos que un embudo pueda dibujar: elija una selección única o el estado de la fila"
+
+#: lib/errors.ts
 msgid "This field holds long text its database cannot sort, group, or compare"
 msgstr "Este campo contiene texto largo que su base de datos no puede ordenar, agrupar ni comparar"
 
@@ -19487,6 +19520,10 @@ msgstr "Esta tabla no tiene clave primaria: TableurDB no puede distinguir sus fi
 #: lib/known-text.ts
 msgid "This table has no row to try on"
 msgstr "Esta tabla no tiene ninguna fila con la que probar"
+
+#: components/dashboards/widget-form.tsx
+msgid "This table has no single select, nor a row state, to take steps from."
+msgstr "Esta tabla no tiene ninguna selección única ni estado de la fila de donde tomar los pasos."
 
 #: lib/errors.ts
 msgid "This table has over a million rows: read it live rather than from a copy"

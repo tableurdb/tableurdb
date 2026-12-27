@@ -206,6 +206,7 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     area: msg`Area`,
     pie: msg`Shares of the total`,
     histogram: msg`Histogram`,
+    funnel: msg`Funnel`,
   },
   order: {
     field: msg`As the field orders them`,
