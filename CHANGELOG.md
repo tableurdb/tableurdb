@@ -13,10 +13,11 @@ first.
 - **An install without a container makes its own backups**, as a Compose
   stack does: the unit `tableurdb-backup`, the account `tableurdb_backup`,
   Administration's schedule and "Back up now". **What to do** when you
-  update such an install: make the account and the role as the guide
-  ("Without a container") now says, install `systemd/backup.env.example`
-  and `tableurdb-backup.service`, add `tableurdb_app` to the group
-  `tableurdb`, and start the new unit. A `pg_dump` of your own, then
+  update such an install, once its new units are in place: make the group
+  `tableurdb_files`, the account and the role as the guide ("Without a
+  container") now says, install `systemd/backup.env.example`, let the group
+  read what is kept already (`chmod -R g+rX /var/lib/tableurdb`), and start
+  both units. A `pg_dump` of your own, then
   `tableurdb backups record`, still tells the instance of a backup made
   by other means.
 

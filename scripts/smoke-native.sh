@@ -96,8 +96,6 @@ play 2 "git clone https://github.com/tableurdb/tableurdb.git /opt/tableurdb" \
 sed -i "s|^AUTH_ENCRYPTION_KEY=.*|AUTH_ENCRYPTION_KEY=$(openssl rand -base64 32)|" /etc/tableurdb/env
 play 3 "systemctl daemon-reload" >/dev/null
 ready
-# The files exist once the application has started: bind them again.
-systemctl restart tableurdb-backup
 
 # It serves, and says which version it is.
 curl --fail --silent --show-error --cacert /var/lib/tableurdb/tls/authority.crt "$url/health"
@@ -120,14 +118,16 @@ owners="$(ask "select string_agg(distinct tableowner, ',') from pg_tables where 
 if sudo -u tableurdb cat /etc/tableurdb/env >/dev/null 2>&1 ||
   sudo -u tableurdb_app cat /etc/tableurdb/owner.env >/dev/null 2>&1 ||
   sudo -u tableurdb_app cat /etc/tableurdb/backup.env >/dev/null 2>&1 ||
+  sudo -u tableurdb_backup cat /etc/tableurdb/owner.env >/dev/null 2>&1 ||
   sudo -u tableurdb_backup cat /etc/tableurdb/env >/dev/null 2>&1; then
   die "An account reads another's settings."
 fi
 backup_pid="$(systemctl show tableurdb-backup --property MainPID --value)"
 [[ "$(awk '$1 == "Uid:" { print $3 }' "/proc/$backup_pid/status")" == "$(id -u tableurdb_backup)" ]] ||
   die "The backup service does not run as tableurdb_backup."
-if sudo -u tableurdb_app ls /var/lib/tableurdb/backups >/dev/null 2>&1; then
-  die "The application reads the folder backups are kept in."
+if sudo -u tableurdb_app ls /var/lib/tableurdb-backups >/dev/null 2>&1 ||
+  sudo -u tableurdb_app mv /var/lib/tableurdb-backups /var/lib/tableurdb/moved >/dev/null 2>&1; then
+  die "The application reads or moves the folder backups are kept in."
 fi
 if tableurdb version >/dev/null 2>&1; then die "A command ran as root."; fi
 sudo -u tableurdb tableurdb database indexes >/dev/null
@@ -205,7 +205,7 @@ heard() {
 kept() {
   local name
   for _ in $(seq 1 90); do
-    name="$(find /var/lib/tableurdb/backups -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%f\n' | head -n 1)"
+    name="$(find /var/lib/tableurdb-backups -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%f\n' | head -n 1)"
     if [[ -n "$name" && "$(told)" == "1 1" ]]; then
       printf '%s\n' "$name"
       return 0
@@ -224,7 +224,12 @@ bash -euo pipefail -c "$backup"
 [[ "$(told)" == "1 1" ]] || die "The instance was not told, once, of the backup."
 use write "Written after"
 [[ "$(use rows | wc -l)" == 3 ]] || die "The row written after the backup is not there."
-bash -euo pipefail -c "$(sed "s|tableurdb-YYYYMMDDTHHMMSSZ|${name}|" <<<"$restore")"
+# It holds the image added above, and the certificates.
+held() { tar -tzf "/var/lib/tableurdb-backups/$name/$1.tar.gz"; }
+[[ -n "$(held files_data | grep -v '/$')" ]] || die "The backup holds no file."
+[[ $'\n'"$(held tls_data)" == *$'\n'./authority.key.enc* ]] ||
+  die "The backup lacks the authority's key."
+bash -euo pipefail -c "${restore//tableurdb-YYYYMMDDTHHMMSSZ/$name}"
 ready
 [[ "$(use rows | sort | tr '\n' ' ')" == "Alpha Bravo " ]] || die "The restore did not bring back what the backup held."
 # The account signs in anew, its password and its second factor read by

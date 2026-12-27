@@ -25,7 +25,8 @@ password: one process, one account, one role.
 serve` as the account `tableurdb_backup`. It is held as the other units
   are. It reads the files and the certificates, bound under the names a
   backup of the stack holds, and it alone writes
-  `/var/lib/tableurdb/backups`.
+  `/var/lib/tableurdb-backups`. That folder is not in the application's:
+  whoever holds a folder may move away what stands in it.
 - **The dump takes no password** when the address is a local socket: the
   socket already said who asks. Compose still gives
   `BACKUP_DATABASE_PASSWORD`.
@@ -34,9 +35,14 @@ serve` as the account `tableurdb_backup`. It is held as the other units
   and queues the job that says a backup ended. `database prepare` gives
   those rights when the role is there. It still reads every table and
   changes no table of a base.
-- **The application and the service share the group `tableurdb`,** so the
-  service can read the files it copies. Neither reads the other's
-  settings.
+- **The application and the service share one group, `tableurdb_files`,**
+  which holds the files to copy and nothing else. No account joins
+  another's group: `tableurdb` reads the settings of the tables' owner,
+  which the application must not. The certificates' keys, sealed by
+  `AUTH_ENCRYPTION_KEY`, are readable by that group.
+- **The application's unit makes the folders of the files and of the
+  certificates,** and the service does not start without them: a backup
+  that lacks them would say it succeeded.
 - **0197 stays the contract of the service:** Administration's schedule,
   the folder `scripts/restore.sh` reads, age, retention. A PostgreSQL of a
   provider has no such service, as `compose.managed.yml` has none.

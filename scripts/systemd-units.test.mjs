@@ -91,10 +91,16 @@ describe("the units of an install without a container", async () => {
 
   it("run the application as an account that owns no table, after the owner's migrations", () => {
     assert.equal(one(application.Service, "User"), "tableurdb_app");
-    assert.equal(one(application.Service, "Group"), "tableurdb");
+    // The files are shared by a group of their own; no account's settings are.
+    assert.equal(one(application.Service, "Group"), "tableurdb_files");
+    assert.equal(
+      one(application.Service, "SupplementaryGroups"),
+      "tableurdb_app",
+    );
     assert.equal(one(prepare.Service, "User"), "tableurdb");
     assert.equal(one(backup.Service, "User"), "tableurdb_backup");
-    assert.equal(one(backup.Service, "Group"), "tableurdb");
+    assert.equal(one(backup.Service, "Group"), "tableurdb_backup");
+    assert.equal(one(backup.Service, "SupplementaryGroups"), "tableurdb_files");
     assert.equal(one(prepare.Service, "Type"), "oneshot");
     assert.equal(
       one(application.Unit, "Requires"),
@@ -176,19 +182,23 @@ describe("the units of an install without a container", async () => {
     );
     // Under ProtectSystem=strict, only these are written: the settings name
     // nothing outside them.
-    assert.equal(one(application.Service, "StateDirectory"), "tableurdb");
+    assert.equal(
+      one(application.Service, "StateDirectory"),
+      "tableurdb tableurdb/files tableurdb/tls",
+    );
     assert.equal(one(application.Service, "CacheDirectory"), "tableurdb");
-    assert.equal(one(application.Service, "StateDirectoryMode"), "0750");
-    assert.equal(one(backup.Service, "StateDirectory"), "tableurdb/backups");
+    assert.equal(one(application.Service, "StateDirectoryMode"), "2750");
+    // Outside the application's folder, whose holder could move it away.
+    assert.equal(one(backup.Service, "StateDirectory"), "tableurdb-backups");
     assert.equal(one(backup.Service, "StateDirectoryMode"), "0700");
     assert.equal(
       set(backupSettings, "BACKUP_FOLDER"),
-      "/var/lib/tableurdb/backups",
+      "/var/lib/tableurdb-backups",
     );
     assert.equal(set(backupSettings, "BACKUP_SOURCES"), "/source");
     assert.deepEqual(valuesOf(backup.Service, "BindReadOnlyPaths"), [
-      "-/var/lib/tableurdb/files:/source/files_data",
-      "-/var/lib/tableurdb/tls:/source/tls_data",
+      "/var/lib/tableurdb/files:/source/files_data",
+      "/var/lib/tableurdb/tls:/source/tls_data",
     ]);
     assert.equal(set(settings, "STORAGE_PATH"), "/var/lib/tableurdb/files");
     assert.equal(set(settings, "TLS_DIR"), "/var/lib/tableurdb/tls");
@@ -262,5 +272,19 @@ describe("the units of an install without a container", async () => {
     ]) {
       assert.ok(section.includes(line), line);
     }
+    // A file is given to a group the guide makes, and no account joins the
+    // group of another, whose settings it would read.
+    const made = new Set(
+      [...section.matchAll(/^(?:groupadd|useradd) .* (\w+)$/gm)].map(
+        (match) => match[1],
+      ),
+    );
+    const given = [...section.matchAll(/^install .*-g (\w+)/gm)].map(
+      (match) => match[1],
+    );
+    assert.ok(given.length > 2);
+    for (const group of given) assert.ok(made.has(group), group);
+    assert.doesNotMatch(section, /^useradd .*(?:--gid|-g|--groups|-G) /m);
+    assert.doesNotMatch(section, /^(?:usermod|gpasswd|adduser) /m);
   });
 });

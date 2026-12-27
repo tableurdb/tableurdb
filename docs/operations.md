@@ -258,15 +258,15 @@ its socket and asks no password: `tableurdb` owns the tables and runs the
 migrations, `tableurdb_app` runs the application and owns none
 ([The application's database role](#the-applications-database-role)),
 `tableurdb_backup` makes the backups and reads everything, as the stack's
-dump role does. The application and the backup service share the group
-`tableurdb`, so the service can read the files it copies; neither reads
-the other's settings. As root:
+dump role does. The application and the backup service share one group,
+`tableurdb_files`, for the files the service copies; none reads another's
+settings. As root:
 
 ```sh
+groupadd --system tableurdb_files
 useradd --system --no-create-home --shell /usr/sbin/nologin tableurdb
 useradd --system --no-create-home --shell /usr/sbin/nologin tableurdb_app
-useradd --system --no-create-home --shell /usr/sbin/nologin --gid tableurdb tableurdb_backup
-usermod --append --groups tableurdb tableurdb_app
+useradd --system --no-create-home --shell /usr/sbin/nologin tableurdb_backup
 sudo -u postgres createuser tableurdb
 sudo -u postgres createuser tableurdb_app
 sudo -u postgres createuser tableurdb_backup
@@ -311,7 +311,7 @@ privilege, writes in `/var/lib/tableurdb` and `/var/cache/tableurdb` alone,
 and listens above 1024: a [reverse proxy](#behind-a-reverse-proxy) on the
 machine answers on 443. The backup service starts beside it
 (`tableurdb-backup.service`), reads `/etc/tableurdb/backup.env`, and
-writes `/var/lib/tableurdb/backups` alone. What you change in a unit goes
+writes `/var/lib/tableurdb-backups` alone. What you change in a unit goes
 in a drop-in (`systemctl edit tableurdb`), which an update leaves.
 
 The rest of this guide is written for Compose. Here:
@@ -324,7 +324,7 @@ The rest of this guide is written for Compose. Here:
 | `docker compose logs app`, `… logs prepare`   | `journalctl -u tableurdb`, `-u tableurdb-prepare`         |
 | `docker compose logs backup`                  | `journalctl -u tableurdb-backup`                          |
 | The volumes `files_data` and `tls_data`       | `/var/lib/tableurdb/files` and `/var/lib/tableurdb/tls`   |
-| The volume `backups_data`                     | `/var/lib/tableurdb/backups`                              |
+| The volume `backups_data`                     | `/var/lib/tableurdb-backups`                              |
 | `BACKUP_SERVICE_DIR`                          | A drop-in of `tableurdb-backup` that binds another disk   |
 | A file of the stack (`own-tls/`, `own-ca/`)   | A file `tableurdb_app` reads, named in the settings       |
 | The folder `extensions` of the stack          | A folder `tableurdb_app` reads, named by `EXTENSIONS_DIR` |
@@ -353,12 +353,12 @@ to go back, check out the version before, build it and start it.
 
 **Backups** are the instance's own, as with Compose ([Backups](#backups)):
 Administration sets the schedule, "Back up now", the days kept and an age
-key. They go to `/var/lib/tableurdb/backups`, on the same disk as the
+key. They go to `/var/lib/tableurdb-backups`, on the same disk as the
 rest. Another disk, in a drop-in (`systemctl edit tableurdb-backup`):
 
 ```
 [Service]
-BindPaths=/mnt/backups:/var/lib/tableurdb/backups
+BindPaths=/mnt/backups:/var/lib/tableurdb-backups
 ```
 
 A PostgreSQL of a provider has no such service: its own means keep the
@@ -371,20 +371,20 @@ machine or another installed as above:
 
 ```sh
 # Administration → Instance → Health, "Back up now", or wait for the hour set there.
-ls /var/lib/tableurdb/backups
+ls /var/lib/tableurdb-backups
 ```
 
 ```sh
 systemctl stop tableurdb-backup tableurdb
-backup=/var/lib/tableurdb/backups/tableurdb-YYYYMMDDTHHMMSSZ
+backup=/var/lib/tableurdb-backups/tableurdb-YYYYMMDDTHHMMSSZ
 sudo -u postgres dropdb --if-exists tableurdb
 sudo -u postgres createdb --owner tableurdb --template template0 tableurdb
-sudo -u tableurdb pg_restore --exit-on-error --dbname tableurdb "$backup/database.dump"
+sudo -u tableurdb pg_restore --exit-on-error --dbname tableurdb <"$backup/database.dump"
 rm -rf /var/lib/tableurdb/files /var/lib/tableurdb/tls
-install -d -o tableurdb_app -g tableurdb -m 750 /var/lib/tableurdb/files /var/lib/tableurdb/tls
+install -d -o tableurdb_app -g tableurdb_files -m 2750 /var/lib/tableurdb/files /var/lib/tableurdb/tls
 tar -C /var/lib/tableurdb/files -xzf "$backup/files_data.tar.gz"
 tar -C /var/lib/tableurdb/tls -xzf "$backup/tls_data.tar.gz"
-chown -R tableurdb_app:tableurdb /var/lib/tableurdb/files /var/lib/tableurdb/tls
+chown -R tableurdb_app:tableurdb_files /var/lib/tableurdb/files /var/lib/tableurdb/tls
 systemctl start tableurdb tableurdb-backup
 ```
 
