@@ -56,6 +56,7 @@ what comes next is in the [roadmap](ROADMAP.md#next).
 | Calendars        | `ical.js`: `.ics` import                                                                                             | MPL-2.0            |
 | Formula editor   | CodeMirror 6 on the shared parser: completion, inline errors; loaded with a formula                                  | MIT                |
 | Script editor    | CodeMirror 6 with its JavaScript grammar: colours, line numbers, indentation; loaded with a script                   | MIT                |
+| Formatted text   | `marked`: reads the Markdown of a long text, drawn as components, never as HTML; loaded with the first one           | MIT                |
 | Charts           | Apache ECharts 6, SVG renderer, loaded with the dashboards only (ADR 0035)                                           | Apache-2.0         |
 | Metrics          | `@prometheus-io/client`: `/metrics` for the operator's token only (ADR 0018)                                         | Apache-2.0         |
 | Traces           | OpenTelemetry 3, loaded only when a collector is named (ADR 0018)                                                    | Apache-2.0         |

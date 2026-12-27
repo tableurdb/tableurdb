@@ -3910,6 +3910,10 @@ msgstr "uma data exata"
 msgid "An expanded row draws this field's text as a code, for a scanner to read."
 msgstr "Uma linha expandida desenha o texto deste campo como um código, para ser lido por um leitor ótico."
 
+#: components/fields/field-settings.tsx
+msgid "An expanded row draws titles, lists and links. A cell shows the text without its marks. The text itself stays as typed."
+msgstr "Uma linha expandida desenha os títulos, as listas e as ligações. Uma célula mostra o texto sem as suas marcas. O próprio texto fica tal como foi escrito."
+
 #: components/admin/limits-tab.tsx
 msgid "An export's file kept"
 msgstr "O ficheiro de uma exportação, conservado"
@@ -8255,6 +8259,14 @@ msgstr "Regras de formato"
 #: components/admin/limits-tab.tsx
 msgid "Format rules of a view"
 msgstr "Regras de formato de uma vista"
+
+#: components/history/setting-words.ts
+msgid "Formatted text"
+msgstr "Texto formatado"
+
+#: components/fields/field-settings.tsx
+msgid "Formatted text (Markdown)"
+msgstr "Texto formatado (Markdown)"
 
 #: components/fields/field-formula-settings.tsx
 #: components/fields/field-meta.tsx
@@ -20144,6 +20156,10 @@ msgstr "Tipo"
 #: components/admin/account-actions.tsx
 msgid "Type {email} to confirm"
 msgstr "Introduza {email} para confirmar"
+
+#: components/fields/formatting-hint.tsx
+msgid "Type **bold**, *italic*, # title, - list, - [ ] task, > quote, [words](https://…)."
+msgstr "Escreva **negrito**, *itálico*, # título, - lista, - [ ] tarefa, > citação, [palavras](https://…)."
 
 #: components/admin/account-handoff.tsx
 msgid "Type a name or an address"

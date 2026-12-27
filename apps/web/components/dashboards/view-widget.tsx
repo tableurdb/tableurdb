@@ -13,7 +13,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { reasonOf, useErrorText } from "../../lib/errors";
 import { unreadable } from "../../lib/failed-reads";
-import { cellDisplay, formatNumber } from "../../lib/format";
+import { formatNumber } from "../../lib/format";
+import { shownText } from "../../lib/formatted-text";
 import { useLocale } from "../../lib/i18n";
 import { useTableChanges } from "../../lib/realtime";
 import { useCatalog, useSession } from "../../lib/session";
@@ -190,7 +191,7 @@ export function ViewWidget(props: {
                               "block max-w-56 truncate py-0.5 font-medium",
                             )}
                           >
-                            {cellDisplay(value, column, locale, people) ||
+                            {shownText(value, column, locale, people) ||
                               `#${cellText(row.tableurdb_seq)}`}
                           </Link>
                         ) : (

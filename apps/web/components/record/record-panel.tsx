@@ -61,6 +61,7 @@ import { rowLink } from "../../lib/address-search";
 import { useCopy } from "../../lib/clipboard";
 import { useGiveBack } from "../../lib/give-back";
 import { attachmentList, cellDisplay, formatInstant } from "../../lib/format";
+import { isFormatted } from "../../lib/formatted-text";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useSession } from "../../lib/session";
@@ -77,6 +78,7 @@ import { CellValueView, UntickedBox } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
 import { booleanAppearance } from "../fields/field-appearance";
 import { FieldIcon } from "../fields/field-meta";
+import { FormattingHint } from "../fields/formatting-hint";
 import { cellLets } from "../table/cell-lets";
 import { ConfirmDialog } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
@@ -299,6 +301,7 @@ function FieldRow({
             people={table.people}
             wrap
             codes
+            formatted={!asTitle}
             error={rowError(row, column.name)}
             onOpenLink={openLink}
             onOpenFile={files.length > 0 ? setPreview : undefined}
@@ -327,6 +330,7 @@ function FieldRow({
       {column.description ? (
         <p className="text-xs text-muted-foreground">{column.description}</p>
       ) : null}
+      {editing && isFormatted(column) ? <FormattingHint /> : null}
     </div>
   );
 }

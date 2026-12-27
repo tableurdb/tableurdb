@@ -150,6 +150,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   min: msg`Smallest`,
   max: msg`Largest`,
   appearance: msg`Appearance`,
+  richText: msg`Formatted text`,
   preventNewOptions: msg`No new options`,
   multiple: msg`Several people`,
   notify: msg`Notify them`,

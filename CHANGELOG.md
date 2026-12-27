@@ -8,6 +8,21 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **A long text can be drawn with its formatting**: choose "Formatted text
+  (Markdown)" under "Display" in its field. An expanded row then draws titles,
+  bold and italics, lists, tasks, quotes, tables, code and links; a cell, a
+  card and a printed page show the text without its marks. The text itself is
+  not changed: the editor, a copy, an export and the API give it as typed. HTML
+  is shown as text and a picture is never fetched. A rich text brought from
+  Airtable is formatted at once.
+
+### Fixed
+
+- **A row opened from a public link shows its long texts whole**, where it cut
+  them at the third line.
+
 ## 0.38.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to

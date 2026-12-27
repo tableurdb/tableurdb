@@ -3910,6 +3910,10 @@ msgstr "an exact date"
 msgid "An expanded row draws this field's text as a code, for a scanner to read."
 msgstr "An expanded row draws this field's text as a code, for a scanner to read."
 
+#: components/fields/field-settings.tsx
+msgid "An expanded row draws titles, lists and links. A cell shows the text without its marks. The text itself stays as typed."
+msgstr "An expanded row draws titles, lists and links. A cell shows the text without its marks. The text itself stays as typed."
+
 #: components/admin/limits-tab.tsx
 msgid "An export's file kept"
 msgstr "An export's file kept"
@@ -8255,6 +8259,14 @@ msgstr "Format rules"
 #: components/admin/limits-tab.tsx
 msgid "Format rules of a view"
 msgstr "Format rules of a view"
+
+#: components/history/setting-words.ts
+msgid "Formatted text"
+msgstr "Formatted text"
+
+#: components/fields/field-settings.tsx
+msgid "Formatted text (Markdown)"
+msgstr "Formatted text (Markdown)"
 
 #: components/fields/field-formula-settings.tsx
 #: components/fields/field-meta.tsx
@@ -20144,6 +20156,10 @@ msgstr "Type"
 #: components/admin/account-actions.tsx
 msgid "Type {email} to confirm"
 msgstr "Type {email} to confirm"
+
+#: components/fields/formatting-hint.tsx
+msgid "Type **bold**, *italic*, # title, - list, - [ ] task, > quote, [words](https://…)."
+msgstr "Type **bold**, *italic*, # title, - list, - [ ] task, > quote, [words](https://…)."
 
 #: components/admin/account-handoff.tsx
 msgid "Type a name or an address"
