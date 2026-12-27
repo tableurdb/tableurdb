@@ -5,6 +5,7 @@
  * tRPC); these take form bodies from the application itself.
  */
 import { declaredRoute } from "../access/routes.js";
+import { findLiveOauthClient } from "./clients.js";
 import type { Database } from "@tableurdb/db";
 import { AppError, trimEndRun } from "@tableurdb/core";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -15,6 +16,7 @@ import {
   revokeGrantToken,
   type TokenResponse,
 } from "./flow.js";
+import { isCodeChallenge } from "./pkce.js";
 
 const FORM_KEYS = [
   "grant_type",
@@ -143,6 +145,50 @@ function refusedClient(error: unknown): boolean {
   );
 }
 
+/** What a request to authorize asks that is not given here (RFC 6749, 4.1.2.1). */
+function notGiven(
+  asked: URLSearchParams,
+): { error: string; description: string } | null {
+  if ((asked.get("response_type") ?? "code") !== "code") {
+    return {
+      error: "unsupported_response_type",
+      description: "Only response_type=code is given.",
+    };
+  }
+  if (
+    (asked.get("code_challenge_method") ?? "S256") !== "S256" ||
+    !isCodeChallenge(asked.get("code_challenge") ?? "")
+  ) {
+    return {
+      error: "invalid_request",
+      description: "A code_challenge made with S256 is asked.",
+    };
+  }
+  return null;
+}
+
+/**
+ * Where a request that cannot be served goes back to: the application, with
+ * the reason, when the address is one it registered. Null when it can be
+ * served, and when nothing says whose it is: the consent page answers those.
+ */
+export async function authorizeRefusal(
+  db: Database,
+  asked: URLSearchParams,
+): Promise<string | null> {
+  const refusal = notGiven(asked);
+  if (refusal === null) return null;
+  const address = asked.get("redirect_uri") ?? "";
+  const client = await findLiveOauthClient(db, asked.get("client_id") ?? "");
+  if (!client?.redirectUris.includes(address)) return null;
+  const back = new URL(address);
+  back.searchParams.set("error", refusal.error);
+  back.searchParams.set("error_description", refusal.description);
+  const state = asked.get("state");
+  if (state) back.searchParams.set("state", state);
+  return back.toString();
+}
+
 function tokenOk(reply: FastifyReply, body: TokenResponse) {
   return reply.code(200).header("cache-control", "no-store").send(body);
 }
@@ -162,7 +208,9 @@ export function registerOauth(
 
   /**
    * Starts the browser grant: sends the person to the consent page with
-   * the same query string. The SPA requires a session.
+   * the same query string. The SPA requires a session. What is asked for
+   * and not given here is told to the application at once, before anyone is
+   * asked to allow what could not follow.
    */
   app.get(
     "/oauth/authorize",
@@ -171,7 +219,11 @@ export function registerOauth(
       const query = request.url.includes("?")
         ? request.url.slice(request.url.indexOf("?"))
         : "";
-      return reply.redirect(`/oauth/consent${query}`);
+      const refused = await authorizeRefusal(
+        deps.db,
+        new URLSearchParams(query),
+      );
+      return reply.redirect(refused ?? `/oauth/consent${query}`);
     },
   );
 

@@ -43,6 +43,11 @@ only read. They are sent back to `redirect_uri` with `code` and `state`,
 or with `error=access_denied`. The address must be one of those
 registered, character for character.
 
+A request that asks for anything else (`response_type` other than `code`,
+`code_challenge_method` other than `S256`, a challenge that is not one) goes
+straight back to that address with `error=unsupported_response_type` or
+`error=invalid_request`, and nobody is asked.
+
 ## Exchange the code
 
 Within ten minutes, once:
