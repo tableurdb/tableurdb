@@ -504,6 +504,12 @@ export function buildSetStatus(input: {
   };
 }
 
+/** A cell `c.v` of the trail, as JSON a reader takes without rounding it. */
+const HELD_CELL = `case jsonb_typeof(c.v) when 'number' then to_jsonb(c.v #>> '{}') when 'object' then to_jsonb(c.v::text) when 'array' then case when exists (select 1 from jsonb_array_elements(c.v) i where jsonb_typeof(i) <> 'string') then to_jsonb(c.v::text) else c.v end else c.v end`;
+
+/** A change as the trail numbers it: a transaction of the server's. */
+export const CHANGE_ID = /^[1-9]\d{0,18}$/;
+
 /**
  * What the `delete` events of the trail hold in these fields, as JSON a
  * reader can take without rounding anything: a number and a document as
@@ -519,7 +525,56 @@ export function buildReadHeldCells(input: {
   const events = params.bindTextArray(input.events);
   const names = params.bindTextArray(input.columns);
   return {
-    text: `select e."id" as "event", (select jsonb_object_agg(c.k, case jsonb_typeof(c.v) when 'number' then to_jsonb(c.v #>> '{}') when 'object' then to_jsonb(c.v::text) when 'array' then case when exists (select 1 from jsonb_array_elements(c.v) i where jsonb_typeof(i) <> 'string') then to_jsonb(c.v::text) else c.v end else c.v end) from jsonb_each(e."old_value") c(k, v) where c.k = any(${names})) as "held" from "audit_events" e where e."id" = any(${events}::uuid[]) and e."action" = 'delete'`,
+    text: `select e."id" as "event", (select jsonb_object_agg(c.k, ${HELD_CELL}) from jsonb_each(e."old_value") c(k, v) where c.k = any(${names})) as "held" from "audit_events" e where e."id" = any(${events}::uuid[]) and e."action" = 'delete'`,
+    values: params.values,
+  };
+}
+
+/**
+ * What a table's rows held before and after the writes of the trail that
+ * `of` names, in the order they were made: one event of one row, or what one
+ * account changed in one call of the API (ADR 0255). Each cell is given as
+ * `buildReadHeldCells` gives it.
+ */
+export function buildReadWrites(input: {
+  tableId: string;
+  of: { event: string; row: string } | { change: string; userId: string };
+}): ParameterizedSql {
+  const { of } = input;
+  if ("change" in of && !CHANGE_ID.test(of.change)) {
+    throw new AppError("not_found");
+  }
+  const params = new SqlParams();
+  const held = (payload: string) =>
+    `(select jsonb_object_agg(c.k, ${HELD_CELL}) from jsonb_each(case when jsonb_typeof(${payload}) = 'object' then ${payload} end) c(k, v))`;
+  const which =
+    "event" in of
+      ? `e."id" = ${params.bind(of.event)}::uuid and e."record_id" = ${params.bind(of.row)}::uuid`
+      : `e."xact_id" = ${params.bind(of.change)}::xid8 and e."user_id" = ${params.bind(of.userId)}::uuid and e."source" = 'api' and e."record_id" is not null and e."write_order" is not null`;
+  return {
+    text: `select e."record_id" as "row", e."action"::text as "action", ${held('e."old_value"')} as "before", ${held('e."new_value"')} as "after" from "audit_events" e where e."table_id" = ${params.bind(input.tableId)}::uuid and ${which} order by e."write_order"`,
+    values: params.values,
+  };
+}
+
+/**
+ * Whether another write has touched one of these rows since a change: one
+ * line when it has. A row written by the change was locked until it was
+ * kept, so whatever touched it since took a later place on the trail.
+ */
+export function buildFindLaterWrite(input: {
+  tableId: string;
+  rowIds: readonly string[];
+  change: string;
+}): ParameterizedSql {
+  assertIdList(input.rowIds);
+  if (!CHANGE_ID.test(input.change)) throw new AppError("not_found");
+  const params = new SqlParams();
+  const table = params.bind(input.tableId);
+  const rows = params.bindTextArray(input.rowIds);
+  const change = params.bind(input.change);
+  return {
+    text: `select 1 as "later" from "audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = any(${rows}::uuid[]) and e."xact_id" <> pg_current_xact_id() and e."write_order" > (select max(w."write_order") from "audit_events" w where w."table_id" = ${table}::uuid and w."xact_id" = ${change}::xid8) limit 1`,
     values: params.values,
   };
 }

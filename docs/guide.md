@@ -275,6 +275,13 @@ field was added or changed, or the database was restored from a backup. A
 caller who reads some rows of the table only is refused, and so is a client's
 table, which changes in the client's database.
 
+A write answers `change`. Sent to
+`POST /api/v1/tables/{tableId}/changes/{change}/undo`, it takes that write back,
+whole or not at all: the rows it changed take their values back, those it
+created go to the trash, those it deleted come back. It is refused once someone
+has changed what the write left, and only the account that made a write may undo
+it.
+
 A webhook tells another program when rows change, as they do:
 [`integrations/webhooks.md`](integrations/webhooks.md). The other ways out
 of an instance (mail, metrics, health, applications) are listed in

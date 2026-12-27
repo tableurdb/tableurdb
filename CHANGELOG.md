@@ -8,6 +8,20 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **REST API and MCP: a write can be undone** (ADR 0255). Creating, updating,
+  saving by key and deleting now answer `change`; send it to
+  `POST /tables/{table}/changes/{change}/undo`, or to the tool `undo_change`,
+  and the records take their values back, go to the trash or come back from it,
+  all of them or none. Refused once someone has changed what the write left, and
+  known to nobody but the account that made it. Not on a client's table.
+
+### Fixed
+
+- **A version put back from a row's history keeps every digit of a JSON
+  document's numbers.** One of more than some fifteen digits came back rounded.
+
 ## 0.38.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to

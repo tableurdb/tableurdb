@@ -1,4 +1,5 @@
 export {
+  changeIdSchema,
   createRecords,
   deleteRecords,
   getRecord,
@@ -17,6 +18,7 @@ export {
   summarizeRecords,
   transitionBodySchema,
   transitionRecord,
+  undoChange,
   updateBodySchema,
   updateRecords,
   type WriteOrigin,

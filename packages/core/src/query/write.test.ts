@@ -14,7 +14,9 @@ import {
   buildReadStatuses,
   buildNonNullValues,
   buildReadCells,
+  buildFindLaterWrite,
   buildReadHeldCells,
+  buildReadWrites,
   buildReadFileHolders,
   buildReadFilesHeld,
   buildReadHolders,
@@ -779,6 +781,27 @@ describe("what a link is built on", () => {
         "audit_events",
         [id],
       ],
+      [
+        buildReadWrites({
+          tableId: other,
+          of: { event: id, row: other },
+        }),
+        "audit_events",
+        [id, other],
+      ],
+      [
+        buildReadWrites({
+          tableId: other,
+          of: { change: "742", userId: id },
+        }),
+        "audit_events",
+        [id, other, "742"],
+      ],
+      [
+        buildFindLaterWrite({ tableId: other, rowIds: [id], change: "742" }),
+        "audit_events",
+        [id, other, "742"],
+      ],
       [buildCountLocked(t.table), t.table, []],
       [buildCountDuplicates(t), t.table, []],
     ];
@@ -933,6 +956,22 @@ describe("what a link is built on", () => {
       [
         () => buildReadHeldCells({ events: [id], columns: [hostile] }),
         "invalid_column_name",
+      ],
+      [
+        () =>
+          buildReadWrites({
+            tableId: id,
+            of: { change: "1; drop", userId: id },
+          }),
+        "not_found",
+      ],
+      [
+        () => buildFindLaterWrite({ tableId: id, rowIds: [id], change: "-1" }),
+        "not_found",
+      ],
+      [
+        () => buildFindLaterWrite({ tableId: id, rowIds: [], change: "1" }),
+        "invalid_limit",
       ],
       [() => buildCountLocked(hostile), "invalid_table_name"],
       [

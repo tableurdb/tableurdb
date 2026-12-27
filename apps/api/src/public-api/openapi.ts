@@ -1,4 +1,5 @@
 import {
+  CHANGE_ID,
   apiReadSchema,
   apiValueNote,
   apiWriteSchema,
@@ -368,6 +369,21 @@ const CLIENT = {
 } as const;
 type Naming = typeof OWN | typeof CLIENT;
 
+/** What a write answers: on a table of TableurDB's own, its change too. */
+function written(
+  prefix: Naming["prefix"],
+  properties: Record<string, Schema>,
+): Schema {
+  if (prefix !== "") return answer(properties);
+  return answer({
+    ...properties,
+    change: {
+      ...TEXT,
+      description: "What to give `POST …/changes/{change}/undo` to undo it",
+    },
+  });
+}
+
 /** A link, and what the writes answer, for records named that way. */
 function sharedByRecords({ id, prefix }: Naming): Record<string, Schema> {
   return {
@@ -376,7 +392,7 @@ function sharedByRecords({ id, prefix }: Naming): Record<string, Schema> {
       label: { ...TEXT, description: "What its primary field reads as" },
     }),
     [`${prefix}WrittenRecord`]: answer({ id }),
-    [`${prefix}Written`]: answer({
+    [`${prefix}Written`]: written(prefix, {
       records: list(ref(`${prefix}WrittenRecord`)),
     }),
     ...(prefix === "Client"
@@ -389,10 +405,32 @@ function sharedByRecords({ id, prefix }: Naming): Record<string, Schema> {
               description: "Whether no record held the key's value before",
             },
           }),
-          Saved: answer({ records: list(ref("SavedRecord")) }),
+          Saved: written(prefix, { records: list(ref("SavedRecord")) }),
+          UndoneRecord: answer({
+            id,
+            result: {
+              type: "string",
+              enum: ["changed_back", "deleted", "restored"],
+              description:
+                "Its values are back, it is in the trash, or it came back from it",
+            },
+          }),
+          Undone: answer({
+            records: list(ref("UndoneRecord")),
+            linksNotRestored: {
+              type: "integer",
+              description:
+                "Links of records that came back whose other record is gone or closed",
+            },
+            valuesCleared: {
+              type: "integer",
+              description:
+                "Values of records that came back which their field, converted since, no longer takes",
+            },
+          }),
         }),
     [`${prefix}DeletedRecord`]: answer({ id, deleted: FLAG }),
-    [`${prefix}Deleted`]: answer({
+    [`${prefix}Deleted`]: written(prefix, {
       records: list(ref(`${prefix}DeletedRecord`)),
     }),
     [`${prefix}Step`]: answer({
@@ -827,6 +865,26 @@ function tablePaths(
                 ...answers("Changes", `${name}Changes`),
                 "410": response("ChangesLost"),
               },
+            },
+          },
+          [`/tables/${table.id}/changes/{change}/undo`]: {
+            post: {
+              operationId: `undo${name}Change`,
+              summary: `Undo a write to ${table.name}`,
+              description:
+                "Undoes one of the caller's own writes, whole or not at all: the records it changed take their values back, those it created go to the trash, those it deleted come back. Refused (409) once another write has touched what it wrote: `row_conflict` names the field, `revert_stale` says a record it created or deleted was written since. A step of a circuit is not undone.",
+              tags,
+              parameters: [
+                {
+                  name: "change",
+                  in: "path",
+                  required: true,
+                  schema: { ...TEXT, pattern: CHANGE_ID.source },
+                  description: "The `change` the write answered",
+                },
+                reason,
+              ],
+              responses: answers("What became of each record", "Undone"),
             },
           },
         }),
