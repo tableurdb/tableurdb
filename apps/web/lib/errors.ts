@@ -241,6 +241,9 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   invalid_status: msg`Status change refused`,
   invalid_row_id: msg`Invalid row identifier`,
   invalid_record_id: msg`Invalid record identifier`,
+  invalid_idempotency_key: msg`Idempotency-Key takes 1 to 255 visible ASCII characters`,
+  idempotency_key_reused: msg`Idempotency-Key already used for another request`,
+  creation_unsettled: msg`The same creation is being written, or its database has not said whether it was: try again, or look in the table`,
 
   invalid_query: msg`Invalid query`,
   invalid_filter: msg`Invalid filter`,

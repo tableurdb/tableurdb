@@ -43,7 +43,7 @@ import { readerEngine } from "../data/acl.js";
 import { announceRows, type AnnounceDeps } from "../data/announce.js";
 import type { CatalogRows, TableRow } from "../data/engine.js";
 import { liveBase, liveTable } from "../data/live.js";
-import { withAudit, type AuditTx } from "../data/audit-context.js";
+import type { AuditTx } from "../data/audit-context.js";
 import { refusedUnique, valueTaken, violatedUnique } from "../data/pg-error.js";
 import { setLinks } from "../data/relations.js";
 import {
@@ -64,7 +64,6 @@ import {
   moveRows as moveRowRecords,
   restoreRows as restoreRowRecords,
   readByIds,
-  REFUSED_SOURCE,
   type RowKeys,
   rowsInScope,
   saveRows as saveRowRecords,
@@ -148,6 +147,16 @@ export type WriteMeta = {
    * database, where nothing of this runs.
    */
   also?: (tx: AuditTx) => Promise<void>;
+  /**
+   * Notes the rows a creation makes, in the transaction that writes them. In
+   * a client's table, just before its database commits, with the writes of
+   * the trail that say later whether it did (ADR 0236). A refusal here takes
+   * the rows back.
+   */
+  made?: (
+    executor: Pick<Database, "insertInto">,
+    rows: { rowIds: readonly string[]; writeIds?: readonly string[] },
+  ) => Promise<void>;
 };
 
 /** A link cell's whole list, or what changes in it. */
@@ -1089,7 +1098,11 @@ export async function createRows(
     await assertKeyTargetsUnsealed(deps, scope, rows);
     const ids = await insertExternalRows(
       deps.db,
-      externalContext(scope, reason, meta),
+      {
+        ...externalContext(scope, reason, meta),
+        committing: async (writeIds, rowIds) =>
+          meta.made?.(deps.db, { rowIds, writeIds }),
+      },
       rows.map((row) => withLinks(scope, row)),
     );
     await announceRows(
@@ -1101,13 +1114,34 @@ export async function createRows(
     );
     return ids;
   }
-  const deferRule = rows.some((row) => row.links?.length);
+  const map = await linkMapFor(deps, scope, rows);
+  let extra: string[] = [];
   const ids = await insertRows(
     deps.db,
     scope.engine,
     {
       ...writeContext(scope, reason, meta),
-      deferRule,
+      linked: rows.flatMap((row) =>
+        (row.links ?? []).map(({ column }) => column),
+      ),
+      also: async (tx, rowIds) => {
+        await meta.made?.(tx, { rowIds });
+        if (!map) return;
+        // The transaction may run again: what it touched is told once.
+        extra = await writeLinksOf(
+          deps,
+          scope,
+          { tx, map },
+          rows.map((row, index) => ({
+            id: rowIds[index] ?? "",
+            row,
+            born: true,
+          })),
+          checked,
+          reason,
+          meta,
+        );
+      },
       ...(meta.stagedShareId
         ? {
             claim: {
@@ -1122,9 +1156,6 @@ export async function createRows(
   ).catch(async (error: unknown) => {
     throw await takenValue(deps, scope, error, rows);
   });
-  const extra = deferRule
-    ? await linkNewRows(deps, scope, rows, ids, checked, reason, meta)
-    : [];
   await announceRows(deps, scope.table.id, "insert", ids, extra);
   return ids;
 }
@@ -1150,77 +1181,6 @@ function linksNamed(
       ];
     }),
   );
-}
-
-/**
- * New rows and their links are written apart, so a rule that reads a link
- * is asked once they are all there. A link that cannot be written, or rows
- * the rule does not keep, send the new rows to the trash, where their
- * writer does not reach them: a refused creation leaves nothing behind.
- */
-async function linkNewRows(
-  deps: RowServiceDeps,
-  scope: RowScope,
-  rows: readonly RowInput[],
-  ids: readonly string[],
-  checked: ReadonlyMap<string, EngineColumn>,
-  reason: string | null,
-  meta: WriteMeta,
-): Promise<string[]> {
-  const extra: string[] = [];
-  try {
-    const map = await linkMapFor(deps, scope, rows);
-    if (map) {
-      const linked = rows.map((row, index) => {
-        const id = ids[index];
-        if (id === undefined) throw new AppError("no_row");
-        return { id, row, born: true };
-      });
-      const touched = await withAudit(
-        deps.db,
-        {
-          userId: scope.actorId,
-          tableId: scope.table.id,
-          reason,
-          source: meta.source,
-          events: { depth: meta.depth ?? 0 },
-        },
-        (tx) =>
-          writeLinksOf(deps, scope, { tx, map }, linked, checked, reason, meta),
-      );
-      extra.push(...touched);
-    }
-    await assertNewRowsInRule(deps, scope, ids);
-    await assertFieldsInScope(deps.db, scope.engine, ids, touchedColumns(rows));
-  } catch (error) {
-    // Taken back where its writer does not reach it (ADR 0112).
-    await deleteRowRecords(
-      deps.db,
-      {
-        ...writeContext(scope, reason, meta),
-        source: REFUSED_SOURCE,
-        events: false,
-      },
-      ids,
-    );
-    throw error;
-  }
-  return extra;
-}
-
-async function assertNewRowsInRule(
-  deps: RowServiceDeps,
-  scope: RowScope,
-  ids: readonly string[],
-): Promise<void> {
-  try {
-    await assertRowsInScope(deps.db, scope.engine, ids, "rows.write");
-  } catch (error) {
-    if (error instanceof AppError && error.code === "access_denied") {
-      throw new AppError("row_outside_rule", { cause: error });
-    }
-    throw error;
-  }
 }
 
 /**

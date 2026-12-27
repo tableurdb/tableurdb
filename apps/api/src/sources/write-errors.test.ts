@@ -1,6 +1,6 @@
 import { AppError } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
-import { writeError } from "./write-errors.js";
+import { undoneAtCommit, writeError } from "./write-errors.js";
 
 const failure = (fields: Record<string, unknown>) =>
   Object.assign(
@@ -203,5 +203,37 @@ describe("writeError", () => {
   it("keeps an error people may already read", () => {
     const known = new AppError("source_conflict");
     expect(writeError("postgres", known)).toBe(known);
+  });
+});
+
+describe("undoneAtCommit", () => {
+  it("knows a refusal the database answered from a link lost on the way", () => {
+    // A deferred key or trigger, two transactions that cannot both stand.
+    for (const code of ["23503", "P0001", "40001"]) {
+      expect(undoneAtCommit("postgres", failure({ code }))).toBe(true);
+    }
+    for (const code of ["40003", "08006", "57P01", "ECONNRESET", undefined]) {
+      expect(undoneAtCommit("postgres", failure({ code }))).toBe(false);
+    }
+    expect(undoneAtCommit("oracle", failure({ errorNum: 2091 }))).toBe(true);
+    for (const errorNum of [3113, 25405]) {
+      expect(undoneAtCommit("oracle", failure({ errorNum }))).toBe(false);
+    }
+  });
+
+  it("names the rule Oracle asked as it committed", () => {
+    expect(
+      writeError(
+        "oracle",
+        failure({
+          errorNum: 2091,
+          message:
+            "ORA-02091: transaction rolled back\nORA-00001: unique constraint (ERP.LEDGER_LABEL_UK) violated",
+        }),
+      ),
+    ).toMatchObject({
+      code: "source_value_duplicate",
+      detail: "LEDGER_LABEL_UK",
+    });
   });
 });

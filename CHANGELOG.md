@@ -27,6 +27,9 @@ first.
   open, and only those who may see the field read it.
 - **A cell has its history**, from its menu: what one field held, who changed
   it and when, without the row's other changes.
+- **A program sends a creation again without making it twice**: named with an
+  `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
+  of the first time for a day, in a client's table as in TableurDB's own.
 
 ### Changed
 
@@ -65,6 +68,12 @@ first.
   **What to do:** nothing; a formula that counted
   days between two times may give one more or one less around such a night.
   For the time that went by, ask for `"hours"`.
+- **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
+  deferred key for one, is told as refused, by its rule. It was left as a write
+  whose end nobody knew.
+- **A row refused for one of its links leaves nothing behind**: webhooks and
+  automations heard of it, and it waited in the table's trash. A new row and its
+  links are now written, and told, together.
 - **On an Oracle database, a time in the hour the clocks skip no longer stops
   the whole page**: it is read in the hour that follows, as on the others.
 - **A formula that writes several computed dates as text prepares faster on

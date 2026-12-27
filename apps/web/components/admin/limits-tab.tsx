@@ -161,6 +161,7 @@ function useLimitNames(): Record<LimitId, string> {
     "protocol.admin_lock_minutes": t`An administrator locked out`,
     "alerts.reminder_hours": t`An alert sent again`,
     "retention.staged_file_hours": t`A file sent and not yet used`,
+    "retention.creation_key_hours": t`The key of a creation sent through the API`,
     "trail.table_open_hours": t`A table's opening, written once`,
     "automation.script_log_lines": t`Lines a script logs`,
     "automation.script_log_chars": t`A line a script logs`,

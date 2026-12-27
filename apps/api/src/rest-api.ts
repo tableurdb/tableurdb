@@ -30,6 +30,7 @@ import {
   listTables,
   openApiDocument,
   type PublicApiDeps,
+  readCreationKey,
   recordIds,
   saveRecords,
   summarizeRecords,
@@ -225,13 +226,17 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
       run(request, reply, deps, async (actor) => {
         const { tableId } = read(tableParams, request.params);
         readQuery(noQuery, request.query);
-        return createRecords(
+        const { records, replayed } = await createRecords(
           shared,
           actor,
           tableId,
           request.body,
           reasonOf(request),
+          undefined,
+          readCreationKey(request.headers["idempotency-key"]),
         );
+        if (replayed) void reply.header("Idempotency-Replayed", "true");
+        return { records };
       }),
   );
 
