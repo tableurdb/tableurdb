@@ -53,6 +53,10 @@ with its **What to do**.
 
 ### Fixed
 
+- **The image carries Node.js 26.15.1**, with the security corrections Node.js
+  published in 26.15.0, some of them in the HTTP/2 and TLS the instance serves
+  its pages with. It carried 26.13.1. Installed without a container: update
+  Node.js on the machine too.
 - **A link has the same rights on both of its sides**: whoever may write the
   field that made it, by their role on its table and by its rules, changes it
   from either table; for the others it is read-only from both. **What to do:**
