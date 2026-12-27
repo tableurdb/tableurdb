@@ -1232,6 +1232,10 @@ msgstr "{message}: {detail}"
 msgid "{minutes, plural, one {# minute} other {# minutes}}"
 msgstr "{minutes, plural, one {# minuto} other {# minutos}}"
 
+#: components/shell/base-diagram.tsx
+msgid "{more, plural, one {# field} other {# fields}}"
+msgstr "{more, plural, one {# campo} other {# campos}}"
+
 #: components/shell/home-page.tsx
 msgid "{more, plural, one {# more in your notifications} other {# more in your notifications}}"
 msgstr "{more, plural, one {Mais # nas suas notificações} other {Mais # nas suas notificações}}"
@@ -1239,6 +1243,10 @@ msgstr "{more, plural, one {Mais # nas suas notificações} other {Mais # nas su
 #: components/shell/base-line.tsx
 msgid "{more, plural, one {# more table} other {# more tables}}"
 msgstr "{more, plural, one {mais # tabela} other {mais # tabelas}}"
+
+#: components/shell/base-diagram.tsx
+msgid "{more, plural, one {# other field} other {# other fields}}"
+msgstr "{more, plural, one {# outro campo} other {# outros campos}}"
 
 #: components/admin/attributes-tab.tsx
 msgid "{more, plural, one {# other} other {# others}}"
@@ -1564,6 +1572,10 @@ msgstr "{size} MiB"
 #: lib/format-bytes.ts
 msgid "{size} TiB"
 msgstr "{size} TiB"
+
+#: components/shell/base-diagram.tsx
+msgid "{table} and what it is linked to"
+msgstr "{table} e o que lhe está ligado"
 
 #: components/dashboards/widget-form.tsx
 msgid "{table} by {field}"
@@ -6654,6 +6666,10 @@ msgstr "Destino de {name}"
 msgid "Destination URLs"
 msgstr "URL de destino"
 
+#: components/shell/base-diagram.tsx
+msgid "Diagram"
+msgstr "Diagrama"
+
 #: components/admin/account-actions.tsx
 #: components/admin/accounts-tab.tsx
 #: components/admin/notify-channels.tsx
@@ -7417,6 +7433,7 @@ msgid "Every day"
 msgstr "Todos os dias"
 
 #: components/public/public-view.tsx
+#: components/shell/base-diagram.tsx
 msgid "Every field"
 msgstr "Todos os campos"
 
@@ -8125,6 +8142,10 @@ msgstr "Primeira cópia em curso: até lá, a tabela é lida em direto"
 #: components/views/gallery-view.tsx
 msgid "Fit"
 msgstr "Ajuste"
+
+#: components/shell/base-diagram.tsx
+msgid "Fit the width"
+msgstr "Ajustar à largura"
 
 #: components/fields/field-settings.tsx
 msgid "Flag"
@@ -10239,6 +10260,10 @@ msgstr "Linhas ligadas que um histórico guarda uma a uma"
 msgid "Linked table"
 msgstr "Tabela ligada"
 
+#: components/shell/base-diagram.tsx
+msgid "Links"
+msgstr "Ligações"
+
 #: components/admin/limits-tab.tsx
 msgid "Links a lookup follows"
 msgstr "Linhas ligadas que uma consulta segue"
@@ -11847,6 +11872,10 @@ msgstr "Ainda não há fontes. Adicione uma para mostrar as suas tabelas numa ba
 msgid "No step you may take leads from {from} to {to}."
 msgstr "Nenhum passo que possa dar leva de {from} a {to}."
 
+#: components/shell/base-diagram.tsx
+msgid "No table here is linked to another yet. A field “Link to rows” joins the rows of two tables."
+msgstr "Ainda não há aqui nenhuma tabela ligada a outra. Um campo «Ligação a linhas» une as linhas de duas tabelas."
+
 #: components/admin/effective-rights.tsx
 msgid "No table in this base."
 msgstr "Nenhuma tabela nesta base."
@@ -12392,6 +12421,10 @@ msgstr "Uma por linha (por exemplo, .exe). Vazio: todas as extensões são aceit
 #: components/admin/oauth-clients-tab.tsx
 msgid "One per line, as the application sends it. HTTPS, or http on 127.0.0.1 / localhost for development."
 msgstr "Um por linha, tal como a aplicação o envia. HTTPS, ou http em 127.0.0.1 / localhost para desenvolvimento."
+
+#: components/shell/base-diagram.tsx
+msgid "one row"
+msgstr "uma linha"
 
 #: components/table/automations-page.tsx
 msgid "One row read, created, changed, or deleted."
@@ -15728,6 +15761,10 @@ msgstr "Várias opções de uma lista"
 msgid "Several people"
 msgstr "Várias pessoas"
 
+#: components/shell/base-diagram.tsx
+msgid "several rows"
+msgstr "várias linhas"
+
 #: lib/errors.ts
 msgid "Several rows hold this value: none was changed"
 msgstr "Várias linhas têm este valor: nenhuma foi alterada"
@@ -15785,6 +15822,7 @@ msgid "Shorter"
 msgstr "Mais baixo"
 
 #: components/admin/logs-tab.tsx
+#: components/shell/base-diagram.tsx
 msgid "Show"
 msgstr "Mostrar"
 
@@ -15882,6 +15920,10 @@ msgstr "Mostrados nos cartões"
 #: components/admin/identity-tab.tsx
 msgid "Shown on the sign-in pages, at the top of the app, in the browser's tab, and in mail. Empty: {PRODUCT_NAME}."
 msgstr "Apresentado nas páginas de início de sessão, no topo da aplicação, no separador do navegador e nos e-mails. Vazio: {PRODUCT_NAME}."
+
+#: components/shell/base-diagram.tsx
+msgid "shown there in {field}"
+msgstr "mostrado aí em {field}"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
@@ -16228,6 +16270,10 @@ msgstr "Tamanho de um ficheiro de uma extensão"
 #: components/table/format-rules-editor.tsx
 msgid "Size of rule {number}"
 msgstr "Tamanho da regra {number}"
+
+#: components/shell/base-diagram.tsx
+msgid "Size of the diagram"
+msgstr "Tamanho do diagrama"
 
 #: components/shell/product-tour.tsx
 #: components/table/import-page.tsx
@@ -16915,6 +16961,7 @@ msgstr "Tabela, vista, base, linha ou ação"
 #: components/admin/bases-tab.tsx
 #: components/admin/sources-tab.tsx
 #: components/public/public-base.tsx
+#: components/shell/base-diagram.tsx
 #: components/shell/base-home.tsx
 #: components/shell/command-palette.tsx
 msgid "Tables"
@@ -16927,6 +16974,16 @@ msgstr "Tabelas referidas na atividade de uma base"
 #: components/admin/permission-labels.ts
 msgid "Tables and fields"
 msgstr "Tabelas e campos"
+
+#: components/shell/base-home.tsx
+#: components/shell/sidebar.tsx
+msgid "Tables and links"
+msgstr "Tabelas e ligações"
+
+#: components/shell/base-diagram.tsx
+#: components/shell/command-palette.tsx
+msgid "Tables and links of {name}"
+msgstr "Tabelas e ligações de {name}"
 
 #: components/admin/limits-tab.tsx
 msgid "Tables listed of a client's database"
@@ -17625,7 +17682,7 @@ msgid "The filter of these views will no longer apply, and they will show no row
 msgstr "O filtro destas vistas deixará de se aplicar e elas não mostrarão nenhuma linha até ser corrigido: {views}."
 
 #: components/grid/grid-rows.tsx
-#: components/views/row-cards.tsx
+#: components/views/grouped-items.tsx
 msgid "The first {limit} groups are shown: filter the view to see the others."
 msgstr "São mostrados os primeiros {limit} grupos: filtre a vista para ver os outros."
 
@@ -18537,6 +18594,7 @@ msgstr "O volume onde estão os ficheiros está cheio a partir de"
 
 #: components/admin/base-admin-page.tsx
 #: components/oauth/consent-page.tsx
+#: components/shell/base-diagram.tsx
 msgid "The whole base"
 msgstr "Toda a base"
 
@@ -18843,6 +18901,7 @@ msgstr "Esta base não tem nenhuma tabela: um widget lê uma."
 msgid "This base has no table: the API has nothing to read yet."
 msgstr "Esta base não tem nenhuma tabela: a API ainda não tem nada para ler."
 
+#: components/shell/base-diagram.tsx
 #: components/shell/base-home.tsx
 msgid "This base has no tables yet."
 msgstr "Esta base ainda não tem tabelas."
@@ -18851,6 +18910,7 @@ msgstr "Esta base ainda não tem tabelas."
 msgid "This base has tables whose source host is not allowed."
 msgstr "Esta base tem tabelas cujo anfitrião da fonte não é permitido."
 
+#: components/shell/base-diagram.tsx
 #: components/shell/base-home.tsx
 msgid "This base is empty."
 msgstr "Esta base está vazia."
@@ -21521,10 +21581,12 @@ msgstr "As suas tabelas SQL, lidas e escritas como uma página de caderno."
 msgid "Z → A"
 msgstr "Z → A"
 
+#: components/shell/base-diagram.tsx
 #: components/views/map-view.tsx
 msgid "Zoom in"
 msgstr "Ampliar"
 
+#: components/shell/base-diagram.tsx
 #: components/views/map-view.tsx
 msgid "Zoom out"
 msgstr "Reduzir"

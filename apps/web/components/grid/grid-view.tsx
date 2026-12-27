@@ -92,6 +92,8 @@ type GridProps = {
   widths: Readonly<Record<string, number>>;
   frozen: number;
   rowHeight: keyof typeof ROW_HEIGHTS;
+  /** Those the view hides too: it may group by one. */
+  allColumns: readonly CatalogColumn[];
   groupBy: ReadonlyArray<{ column: string; direction: "asc" | "desc" }>;
   /** Option colour name for a data row (select or colour rules). */
   tintOf?: (row: RowItem) => string | undefined;
@@ -155,7 +157,7 @@ export function GridView(props: GridProps) {
   const canAdd = props.canAdd ?? props.canEdit;
   const canDelete = props.canDelete ?? props.canEdit;
   const table = useTable();
-  const groupWords = useGroupWords(props.columns);
+  const groupWords = useGroupWords(props.allColumns);
   const api = useTRPC();
   const { rows, columns, frozen } = props;
   const scroller = useRef<HTMLDivElement>(null);
@@ -228,7 +230,7 @@ export function GridView(props: GridProps) {
     () =>
       viewItems({
         total: rows.total,
-        levels: grouped ? groupLevels(props.groupBy, columns) : [],
+        levels: grouped ? groupLevels(props.groupBy, props.allColumns) : [],
         groups: rows.groups,
         readSoFar,
         collapsed,
@@ -240,7 +242,7 @@ export function GridView(props: GridProps) {
       grouped,
       readSoFar,
       props.groupBy,
-      columns,
+      props.allColumns,
       collapsed,
       canAdd,
     ],
