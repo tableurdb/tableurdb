@@ -90,24 +90,24 @@ the whole stack in its image, as an instance runs it:
 Installing a release for other people is
 [`docs/operations.md`](docs/operations.md#install).
 
-| Command                                       | What                                                                                                                                    |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`                                  | format, conventions, lint, typecheck, unit tests — run before every PR                                                                  |
-| `pnpm format`                                 | format the tree with Prettier                                                                                                           |
-| `pnpm test`                                   | unit tests only (no Docker)                                                                                                             |
-| `pnpm test:integration`                       | PostgreSQL and client engines in Testcontainers                                                                                         |
-| `pnpm test:e2e`                               | Playwright journeys in Chromium, with axe accessibility checks                                                                          |
-| `E2E_BROWSER=firefox pnpm test:e2e`           | the same journeys in Firefox (or `webkit`); `E2E_REPEAT_EACH=3`, each three times                                                       |
-| `pnpm test:e2e:coverage`                      | the same journeys, measured: what they ran, and what their pages reported                                                               |
-| `pnpm ui:shots`                               | each screen, light and dark, English and French, at 1440, 1024 and 390 px, in `ui-shots/` (`--only <id,prefix*>`)                       |
-| `pnpm test:coverage`                          | the unit tests, measured: `coverage/unit/` in each package (lcov and totals)                                                            |
-| `pnpm test:integration:coverage`              | the integration tests, measured: `apps/api/coverage/integration/`, and `coverage/engines/` for the client engines'                      |
-| `pnpm --filter @tableurdb/core test:mutation` | the core's sources changed one mutant at a time, to find what its tests let pass (`reports/mutation/`); long; Verify runs it each night |
-| `pnpm --filter @tableurdb/web test:mutation`  | the same for the app's modules in `.ts` (its screens are the journeys'), the text of its Lingui macros left as it is                    |
-| `pnpm test:samples`                           | sample databases on five engines ([`docker/lab/README.md`](docker/lab/README.md))                                                       |
-| `pnpm vps:up`, `vps:run`, `vps:down`          | the stack under a small server's limits, and its load report (`scripts/vps/`)                                                           |
-| `pnpm --filter @tableurdb/web i18n:extract`   | refresh the Lingui catalogs                                                                                                             |
-| `pnpm --filter @tableurdb/db db:types`        | regenerate the Kysely types from `DATABASE_URL`, freshly migrated                                                                       |
+| Command                                       | What                                                                                                                                     |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`                                  | format, conventions, lint, typecheck, unit tests — run before every PR                                                                   |
+| `pnpm format`                                 | format the tree with Prettier                                                                                                            |
+| `pnpm test`                                   | unit tests only (no Docker)                                                                                                              |
+| `pnpm test:integration`                       | PostgreSQL and client engines in Testcontainers                                                                                          |
+| `pnpm test:e2e`                               | Playwright journeys in Chromium, with axe accessibility checks                                                                           |
+| `E2E_BROWSER=firefox pnpm test:e2e`           | the same journeys in Firefox (or `webkit`); `E2E_REPEAT_EACH=3`, each three times                                                        |
+| `pnpm test:e2e:coverage`                      | the same journeys, measured: what they ran, and what their pages reported                                                                |
+| `pnpm ui:shots`                               | each screen, light and dark, English and French, at 1440, 1024 and 390 px, in `ui-shots/` (`--only <id,prefix*>`)                        |
+| `pnpm test:coverage`                          | the unit tests, measured: `coverage/unit/` in each package (lcov and totals)                                                             |
+| `pnpm test:integration:coverage`              | the integration tests, measured: `apps/api/coverage/integration/`, and `coverage/engines/` for the client engines'                       |
+| `pnpm --filter @tableurdb/core test:mutation` | the core's sources changed one mutant at a time, to find what its tests let pass (`reports/mutation/`); long; Mutation runs it each week |
+| `pnpm --filter @tableurdb/web test:mutation`  | the same for the app's modules in `.ts` (its screens are the journeys'), the text of its Lingui macros left as it is                     |
+| `pnpm test:samples`                           | sample databases on five engines ([`docker/lab/README.md`](docker/lab/README.md))                                                        |
+| `pnpm vps:up`, `vps:run`, `vps:down`          | the stack under a small server's limits, and its load report (`scripts/vps/`)                                                            |
+| `pnpm --filter @tableurdb/web i18n:extract`   | refresh the Lingui catalogs                                                                                                              |
+| `pnpm --filter @tableurdb/db db:types`        | regenerate the Kysely types from `DATABASE_URL`, freshly migrated                                                                        |
 
 A shared control of `packages/ui` is changed with its gallery open: under
 `pnpm dev`, `/dev/ui` lays every control out in each of its states (rest,
@@ -349,9 +349,12 @@ named by its seed, which `scripts/shuffled-passes.sh` plays again), every
 journey three times in a row in Chromium, WebKit, and Firefox, the journeys
 measured (the artifact `e2e-coverage`), the sample databases on five
 engines, the image built from nothing and started on `linux/amd64` and
-`linux/arm64`, the property-based tests with many more cases, and the
-mutation of the core, the app's modules and who may. Its verdict is
-`verify-ok`. It holds back releases, not pull requests: see below.
+`linux/arm64`, and the property-based tests with many more cases. Its
+verdict is `verify-ok`. It holds back releases, not pull requests: see below.
+
+Each week, `mutation.yml` changes the core, the app's modules and who may one
+mutant at a time, and keeps the reports of what no test noticed. It holds
+back nothing.
 
 Each night, `verify-live.yml` starts the image of `main` as an operator
 does (`scripts/verify/stack.sh`), then attacks and loads it for hours:

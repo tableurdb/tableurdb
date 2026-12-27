@@ -6,7 +6,10 @@ import { configDefaults, defineConfig } from "vitest/config";
 // a mutation run rewrites its copy of the sources to hold every mutant at
 // once, and what those check is the text, not what the code does. That
 // every procedure is called by its name reads the journeys too, which
-// the run's copy of this package does not sit beside.
+// the run's copy of this package does not sit beside. The readers of
+// imported files run confined to the folders they are given (ADR 0203),
+// and refuse that copy, whose packages are behind a link; they are other
+// processes, which no mutant reaches.
 export default defineConfig({
   test: {
     environment: "node",
@@ -16,6 +19,7 @@ export default defineConfig({
       "**/*.samples.test.ts",
       "src/sources/**",
       "src/automation-scripts/runner-limits.test.ts",
+      "src/import-isolated.test.ts",
       "src/outbound/only-outbound.test.ts",
       "src/trpc/procedures-called.test.ts",
     ],

@@ -4,7 +4,7 @@ name: Verify
 # each suite several times, in random orders; the journeys in three
 # browsers and measured; the sample databases on five engines; the image
 # built and started on both architectures; the property-based tests with
-# many more cases; the mutation runs. Each night on main, by hand
+# many more cases. Each night on main, by hand
 # (`gh workflow run verify.yml --ref main`), and on a pull request that
 # changes what runs here. A version is released only from a commit this
 # workflow passed on (release.yml, job verified).
@@ -320,51 +320,6 @@ jobs:
           done
           pnpm --filter @tableurdb/api exec vitest run --config vitest.integration.config.ts "${rel[@]}"
 
-  # Small changes made to the sources one at a time, each of which some
-  # test should fail on. Hours; the reports are kept.
-  mutation:
-    name: mutation ${{ matrix.package }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [core, web, api]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: pnpm
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      - name: Mutate the package
-        env:
-          PACKAGE: ${{ matrix.package }}
-        run: pnpm --filter "@tableurdb/${PACKAGE}" test:mutation
-
-      - name: Keep the report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mutation-${{ matrix.package }}
-          path: |
-            packages/core/reports/mutation
-            apps/web/reports/mutation
-            apps/api/reports/mutation
-          if-no-files-found: warn
-          retention-days: 14
-
   # More suites join as jobs of their own above this line, each named in
   # verify-ok's needs.
 
@@ -373,17 +328,7 @@ jobs:
   verify-ok:
     name: verify-ok
     if: always()
-    needs:
-      [
-        unit,
-        integration,
-        e2e,
-        e2e-coverage,
-        samples,
-        image,
-        properties,
-        mutation,
-      ]
+    needs: [unit, integration, e2e, e2e-coverage, samples, image, properties]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
