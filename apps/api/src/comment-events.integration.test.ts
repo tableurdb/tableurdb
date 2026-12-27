@@ -311,10 +311,21 @@ describe("a comment, told to webhooks and automations", () => {
     const { rows } = owner.call();
     await rows.resolveComment({ commentId: thread, resolved: true });
     await rows.resolveComment({ commentId: thread, resolved: true });
+    const events = ["comment", "comment_resolved"];
+    expect((await told(id)).map(({ event }) => event)).toEqual(events);
     await rows.resolveComment({ commentId: thread, resolved: false });
+    expect((await told(id)).map(({ event }) => event)).toEqual(events);
+  });
+
+  it("tells nothing of a thread opened again before it was told", async () => {
+    const id = await hook(ownerId, true);
+    const thread = await say("Checked?");
+    const { rows } = owner.call();
+    await rows.resolveComment({ commentId: thread, resolved: true });
+    await say("Not yet", { parentId: thread });
     expect((await told(id)).map(({ event }) => event)).toEqual([
       "comment",
-      "comment_resolved",
+      "comment",
     ]);
   });
 

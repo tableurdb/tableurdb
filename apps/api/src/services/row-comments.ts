@@ -45,8 +45,9 @@ export type ToldComment = {
 
 /**
  * The comment an event is of, as this reader may be told of it: nothing of
- * one on a field they are not shown on that row, of a field in the trash, or
- * of one deleted since. The caller holds the row itself to their rules.
+ * one on a field they are not shown on that row, of a field in the trash, of
+ * one deleted since, or of a thread opened again since it was resolved. The
+ * caller holds the row itself to their rules.
  */
 export async function commentTold(
   db: Database,
@@ -58,6 +59,8 @@ export async function commentTold(
   if (found?.tableId !== engine.table.id || found.rowId !== event.rowId) {
     return null;
   }
+  const resolved = event.event === "comment_resolved";
+  if (resolved && found.resolvedAt === null) return null;
   let field: EngineColumn | null = null;
   if (found.columnId !== null) {
     const shown = await fieldsShownOnRow(db, engine, event.rowId);
@@ -69,9 +72,7 @@ export async function commentTold(
     replyTo: found.parentId,
     field,
     text: plainMentions(found.body),
-    by:
-      (event.event === "comment_resolved" ? found.resolver : found.author) ??
-      "",
+    by: (resolved ? found.resolver : found.author) ?? "",
   };
 }
 

@@ -228,6 +228,7 @@ export async function storedComment(db: Database, commentId: string) {
       "c.body",
       "c.parentId",
       "c.columnId",
+      "c.resolvedAt",
       "u.displayName as author",
       "r.displayName as resolver",
     ])
