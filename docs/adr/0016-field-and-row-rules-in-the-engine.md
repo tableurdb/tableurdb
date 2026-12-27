@@ -29,6 +29,9 @@ and missed surfaces:
   (`assertFieldsWritable`), and the rows must be inside the rule
   (`assertRowsInScope`). This covers updates, deletes, links on both sides,
   statuses, signatures, comments, and history.
+  A link shown on both sides is one link: a rule on the field that made it
+  holds from the other side, whichever kind of link it is, and so does a role
+  that only reads its table.
 - **Collaborators with rules cannot use the row trash.** Its snapshots hold
   every field.
 - **Rule changes are audited** like roles (migration 0018). Revoking a
