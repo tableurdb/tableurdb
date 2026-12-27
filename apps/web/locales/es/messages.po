@@ -8126,6 +8126,10 @@ msgstr "Primera copia en curso: hasta entonces, la tabla se lee en directo"
 msgid "Fit"
 msgstr "Ajuste"
 
+#: components/grid/grid-header.tsx
+msgid "Fit the width to the content"
+msgstr "Ajustar el ancho al contenido"
+
 #: components/fields/field-settings.tsx
 msgid "Flag"
 msgstr "Bandera"

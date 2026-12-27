@@ -28,6 +28,7 @@ import type { CatalogColumn, RowItem } from "../../lib/types";
 import { DEFAULT_WIDTH } from "../fields/field-meta";
 import { useScreenActions } from "../shell/screen-actions";
 import { useTable } from "../table/table-context";
+import { cellWidths, fittedWidth } from "./column-fit";
 import {
   COLUMN_WIDTH,
   createLabelMeasure,
@@ -806,6 +807,14 @@ export function GridView(props: GridProps) {
                 }
                 onResize={props.onResize}
                 onReorder={reorderField}
+                fitOf={(column) =>
+                  fittedWidth(
+                    measureLabel(column.label),
+                    scroller.current
+                      ? cellWidths(scroller.current, column.name)
+                      : [],
+                  )
+                }
                 onAskWidth={askWidth}
                 onMenuClosed={menuClosed}
                 onAddField={() => props.onAddField()}
