@@ -135,6 +135,39 @@ async function expectWheelScrolls(page: Page, target: string) {
     .toBeGreaterThan(0);
 }
 
+test("a table added from the keyboard leaves it on a button in view", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Keyboard Maker");
+  // Low enough for the list of bases to scroll after a few tables.
+  await page.setViewportSize({ width: 1280, height: 500 });
+  const bases = page.getByRole("navigation", { name: "Bases" });
+  const add = bases.getByRole("button", { name: "Add a table" });
+  const dialog = page.getByRole("dialog");
+  for (let made = 1; made <= 9; made += 1) {
+    const name = `Table ${made}`;
+    await add.focus();
+    await page.keyboard.press("Enter");
+    await dialog.getByLabel("Table name").fill(name);
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(bases.getByRole("link", { name, exact: true })).toBeVisible();
+    await expect(add).toBeFocused();
+    await expect(add).toBeInViewport({ ratio: 1 });
+  }
+  // It was pushed out of sight: the list scrolls.
+  expect(
+    await bases.evaluate((list) => list.scrollHeight - list.clientHeight),
+  ).toBeGreaterThan(60);
+  // Each menu and each fold names what it is of.
+  await expect(
+    bases.getByRole("button", { name: "Actions for Table 9" }),
+  ).toHaveCount(1);
+  await expect(
+    bases.getByRole("button", { name: "Collapse Lab", exact: true }),
+  ).toHaveCount(1);
+});
+
 test("a row just added takes what is typed, and the arrows reach the line that adds the next", async ({
   page,
 }) => {
@@ -149,7 +182,15 @@ test("a row just added takes what is typed, and the arrows reach the line that a
       return cell?.closest('[role="row"]')?.getAttribute("aria-rowindex");
     });
 
-  await add.click();
+  // From the keyboard alone, a sheet without rows leads to it too.
+  await expect(page.getByText("No rows yet.")).toBeVisible();
+  await grid.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(add).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(grid).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
   await expect(grid).toBeFocused();
   await expect.poll(activeCell).toBe("2");
   await page.keyboard.type("alpha");
@@ -1318,7 +1359,7 @@ test.describe("a base kept for later", () => {
     await page.getByRole("button", { name: "Add a folder" }).click();
     await page.getByLabel("Folder name").fill("Field work");
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await page.getByRole("button", { name: "Table actions" }).click();
+    await page.getByRole("button", { name: "Actions for Samples" }).click();
     await page.getByRole("menuitem", { name: "Move to Field work" }).click();
     const folders = page.getByRole("button", { name: "Collapse Field work" });
     await expect(folders).toHaveCount(1);
@@ -1915,13 +1956,15 @@ test.describe("putting a value back", () => {
     expect(await accessibilityViolations(page)).toEqual([]);
     await page.getByRole("button", { name: "Close" }).click();
 
-    await page.getByRole("button", { name: "Base actions" }).click();
+    await page
+      .getByRole("button", { name: "Actions for Lab", exact: true })
+      .click();
     await page.getByRole("menuitem", { name: "Rename" }).click();
     const rename = page.getByRole("dialog", { name: "Rename base" });
     await rename.getByLabel("Base name").fill("Lab 2");
     await rename.getByRole("button", { name: "Save" }).click();
     await expect(rename).toHaveCount(0);
-    await page.getByRole("button", { name: "Base actions" }).click();
+    await page.getByRole("button", { name: "Actions for Lab 2" }).click();
     await page.getByRole("menuitem", { name: "Rename" }).click();
     const again = page.getByRole("dialog", { name: "Rename base" });
     await again
@@ -1955,6 +1998,7 @@ test.describe("putting a value back", () => {
     ).toBeVisible();
     // A widget is changed while the dashboard is being edited.
     await page
+      .getByRole("main")
       .getByRole("button", { name: `Actions for ${suggested}` })
       .click();
     await page.getByRole("menuitem", { name: "Edit", exact: true }).click();

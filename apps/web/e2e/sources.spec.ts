@@ -593,7 +593,7 @@ test("an administrator keeps a new base's tables in a client's database", async 
 
     // Deleted, the base leaves its schema; deleted for good with the
     // schema's name typed, the schema goes too.
-    await heldRow.getByRole("button", { name: "Base actions" }).click();
+    await heldRow.getByRole("button", { name: "Actions for Held" }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
     await expect(confirm).toContainText(schema);

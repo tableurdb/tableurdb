@@ -3089,6 +3089,7 @@ msgstr "Ações"
 #: components/admin/accounts-tab.tsx
 #: components/admin/notify-channels.tsx
 #: components/admin/sources-tab.tsx
+#: components/shell/sidebar.tsx
 msgid "Actions for {name}"
 msgstr "Ações para {name}"
 
@@ -4456,10 +4457,6 @@ msgid "Base"
 msgstr "Base"
 
 #: components/shell/sidebar.tsx
-msgid "Base actions"
-msgstr "Ações da base"
-
-#: components/shell/sidebar.tsx
 msgid "Base copied"
 msgstr "Base duplicada"
 
@@ -5411,10 +5408,6 @@ msgstr "Códigos por e-mail por hora"
 #: components/fields/field-meta.tsx
 msgid "Collaborator"
 msgstr "Colaborador"
-
-#: components/shell/sidebar.tsx
-msgid "Collapse"
-msgstr "Recolher"
 
 #: components/shell/sidebar.tsx
 msgid "Collapse {name}"
@@ -7568,10 +7561,6 @@ msgid "Existing rows"
 msgstr "Linhas existentes"
 
 #: components/shell/sidebar.tsx
-msgid "Expand"
-msgstr "Expandir"
-
-#: components/shell/sidebar.tsx
 msgid "Expand {name}"
 msgstr "Expandir {name}"
 
@@ -8132,10 +8121,6 @@ msgstr "Colunas recolhidas"
 #: components/admin/trails.tsx
 msgid "Folder"
 msgstr "Pasta"
-
-#: components/shell/sidebar.tsx
-msgid "Folder actions"
-msgstr "Ações da pasta"
 
 #: components/shell/sidebar.tsx
 msgid "Folder name"
@@ -16827,10 +16812,6 @@ msgstr "tabela"
 #: components/table/automations-page.tsx
 msgid "Table"
 msgstr "Tabela"
-
-#: components/shell/sidebar.tsx
-msgid "Table actions"
-msgstr "Ações da tabela"
 
 #: components/admin/support-tab.tsx
 msgid "Table copy"

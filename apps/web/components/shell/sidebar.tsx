@@ -201,7 +201,7 @@ function SidebarTableRow(props: {
           <DropdownMenu>
             <DropdownMenuTrigger
               className="-my-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100"
-              aria-label={t`Table actions`}
+              aria-label={t`Actions for ${{ name: table.name }}`}
             >
               <MoreHorizontal className="h-3.5 w-3.5" />
             </DropdownMenuTrigger>
@@ -326,6 +326,17 @@ function showCurrentLine(list: HTMLElement | null): void {
   if (!seen) current.scrollIntoView({ block: "center" });
 }
 
+/**
+ * What the keyboard stands on in a list, brought back into view: a table
+ * added from the list's own button pushes that button down, and a dialog
+ * that closes gives the keyboard back without scrolling to it.
+ */
+function showKeyboard(list: HTMLElement | null): void {
+  const on = document.activeElement;
+  if (list?.contains(on) && on?.matches(":focus-visible"))
+    on.scrollIntoView({ block: "nearest" });
+}
+
 export function Sidebar({
   user,
   mode,
@@ -385,6 +396,9 @@ export function Sidebar({
   useEffect(() => {
     if (known) showCurrentLine(list.current);
   }, [known, params.baseId, params.tableId]);
+  useEffect(() => {
+    if (catalog.data) showKeyboard(list.current);
+  }, [catalog.data]);
   useCatalogChanges(params.baseId, invalidate);
   const bases = catalog.data ?? [];
   // The page's base names its dashboards in the tree, read once the
@@ -595,6 +609,7 @@ export function Sidebar({
         aria-label={t`Bases`}
         data-tour-anchor="sidebar"
         hidden={!reads}
+        onFocus={() => showKeyboard(list.current)}
       >
         {pinned.length > 0 ? (
           <section aria-label={t`Pinned`} className="mb-3">
@@ -1083,7 +1098,11 @@ function SidebarBase({
       >
         <button
           type="button"
-          aria-label={open ? t`Collapse` : t`Expand`}
+          aria-label={
+            open
+              ? t`Collapse ${{ name: base.name }}`
+              : t`Expand ${{ name: base.name }}`
+          }
           className="-my-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground"
           onClick={() =>
             setCollapsed((current) => {
@@ -1121,7 +1140,7 @@ function SidebarBase({
         <DropdownMenu>
           <DropdownMenuTrigger
             className="-my-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100"
-            aria-label={t`Base actions`}
+            aria-label={t`Actions for ${{ name: base.name }}`}
           >
             <MoreHorizontal className="h-4 w-4" />
           </DropdownMenuTrigger>
@@ -1262,7 +1281,7 @@ function SidebarBase({
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         className="-my-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100"
-                        aria-label={t`Folder actions`}
+                        aria-label={t`Actions for ${{ name: folder.name }}`}
                       >
                         <MoreHorizontal className="h-3.5 w-3.5" />
                       </DropdownMenuTrigger>
