@@ -9,9 +9,10 @@ function chosen(
   text: string,
 ): string {
   const at = formula.indexOf("|");
-  const plain = formula.replace("|", "");
-  const edit = complete(plain.slice(at), start, at, text);
-  const written = plain.slice(0, start) + edit.insert + plain.slice(edit.to);
+  const after = formula.slice(at + 1);
+  const edit = complete(after, start, at, text);
+  const written =
+    formula.slice(0, start) + edit.insert + after.slice(edit.to - at);
   return `${written.slice(0, edit.cursor)}|${written.slice(edit.cursor)}`;
 }
 
