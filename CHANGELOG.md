@@ -32,6 +32,9 @@ first.
 - **The change trail no longer keeps what follows the `?` in the address of an
   automation's call**, as it already did not for a webhook: a key is often
   there. Entries written before stay as they are.
+- **A `tableurdb` command asked wrongly is answered its fault and its own
+  usage**, where every command's followed; `database prepare` says whose address
+  it needs when the role may not change the tables.
 
 ### Fixed
 
@@ -127,12 +130,23 @@ first.
 - **A new password is another one**: the current one, given again, is refused.
 - **The trace collector's headers have a label of their own** in
   Administration: it led to the webhook channel's field, on the same page.
+- **The app's pages come at once while the database says nothing**, where each
+  waited more than thirty seconds; the limits set in Administration hold
+  meanwhile, and `/metrics` answers within four seconds. A page opened then
+  says that the server is slow to answer.
+- **Without a container, a `tableurdb` command runs from any folder**, root's
+  own included, where it stopped on an error. Copy `systemd/tableurdb` to
+  `/usr/local/bin` again, as the guide's update does.
 - **A person with a table open in two tabs stays shown to the others when one
   is closed**, and stops being shown on a cell as soon as they go to another
   table. Someone who opens a table is shown at once, where it took up to
   fifteen seconds.
 - **A double click on "Add a row" adds one row**, where it left an empty one
   behind.
+- **From the keyboard**: Down in a table without rows goes to the line that
+  adds one; a table added from the sidebar no longer leaves the keyboard on a
+  button out of sight; each menu of the sidebar says of which base, folder or
+  table it is.
 - A long word no longer runs over the settings beside it, and a "Remove"
   button is found by voice in every language.
 - **An automation no longer fails on a long text that holds an emoji**: a
