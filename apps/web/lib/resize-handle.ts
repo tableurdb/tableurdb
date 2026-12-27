@@ -56,9 +56,11 @@ export function useResizeHandle(props: {
   bounds: ResizeBounds;
   label: string;
   keyboard?: boolean;
+  /** The width a double click gives, where it is not `bounds.reset`. */
+  fit?: () => number;
   onResize: (width: number, phase: ResizePhase) => void;
 }) {
-  const { width, bounds, label, keyboard = false, onResize } = props;
+  const { width, bounds, label, keyboard = false, fit, onResize } = props;
   const drag = useRef<{
     pointerId: number;
     startX: number;
@@ -111,7 +113,8 @@ export function useResizeHandle(props: {
       onResize(current.startWidth, "end");
     },
     onDoubleClick: () => {
-      if (bounds.reset !== undefined) onResize(bounds.reset, "end");
+      const next = fit?.() ?? bounds.reset;
+      if (next !== undefined) onResize(clampWidth(next, bounds), "end");
     },
     ...(keyboard
       ? {

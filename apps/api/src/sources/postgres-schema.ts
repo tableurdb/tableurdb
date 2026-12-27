@@ -43,6 +43,8 @@ type ColumnRow = {
   can_update: boolean;
 };
 
+type IndexRow = { table_oid: number; columns: string[] };
+
 type KeyRow = {
   table_oid: number;
   kind: "p" | "f";
@@ -150,6 +152,23 @@ async function readSchema(
       where k.conrelid = any($1) and k.contype in ('p', 'f')`,
     [oids],
   );
+  // Whole indexes, and those that only leave out the rows without a value
+  // in their first column: a key looked for is never one of them.
+  const indexes = await client.query<IndexRow>(
+    `select i.indrelid::int as table_oid, k.columns
+       from pg_index i
+       join pg_class x on x.oid = i.indexrelid
+       join pg_am m on m.oid = x.relam
+      cross join lateral (
+            select array_agg(coalesce(a.attname::text, '') order by u.i) as columns
+              from unnest(i.indkey) with ordinality u(num, i)
+              left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = u.num
+             where u.i <= i.indnkeyatts) k
+      where i.indrelid = any($1) and i.indisvalid and m.amname in ('btree', 'hash')
+        and (i.indpred is null or pg_get_expr(i.indpred, i.indrelid) =
+              '(' || quote_ident(k.columns[1]) || ' IS NOT NULL)')`,
+    [oids],
+  );
   const read = tables.map((table): SourceTable => {
     const own = columns.rows.filter((column) => column.table_oid === table.oid);
     const tableKeys = keys.rows.filter((key) => key.table_oid === table.oid);
@@ -193,6 +212,10 @@ async function readSchema(
           },
           targetColumns: key.target_columns ?? [],
         })),
+      indexes: indexes.rows
+        .filter((index) => index.table_oid === table.oid)
+        .map((index) => index.columns),
+      partitioned: table.kind === "p",
     };
   });
   return { tables: read, truncated };

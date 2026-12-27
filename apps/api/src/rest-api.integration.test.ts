@@ -319,7 +319,7 @@ describe("a request its caller got wrong", () => {
     // A row that is there, and nothing to write: answered, and unchanged.
     const unchanged = await patch(id, {});
     expect(unchanged.statusCode, unchanged.body).toBe(200);
-    expect(unchanged.json()).toEqual({ records: [{ id }] });
+    expect(unchanged.json()).toMatchObject({ records: [{ id }] });
     const read = await call("GET", `/tables/${tableId}/records/${id}`);
     expect(read.json<{ fields: { name: string } }>().fields.name).toBe("kept");
   });
@@ -389,6 +389,7 @@ describe("a request its caller got wrong", () => {
     const first = await send("once", "9f1c");
     expect(first.statusCode, first.body).toBe(200);
     expect(first.headers["idempotency-replayed"]).toBeUndefined();
+    expect(first.json()).toMatchObject({ change: expect.any(String) });
     const again = await send("once", "9f1c");
     expect(again.statusCode).toBe(200);
     expect(again.headers["idempotency-replayed"]).toBe("true");
@@ -418,6 +419,7 @@ describe("a request its caller got wrong", () => {
     const made = await byKey([{ code: "k-1", name: "first" }, { code: "k-2" }]);
     expect(made).toEqual({
       status: 200,
+      change: expect.stringMatching(/^\d+$/) as string,
       records: [
         { id: expect.any(String) as string, created: true },
         { id: expect.any(String) as string, created: true },

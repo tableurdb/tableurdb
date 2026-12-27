@@ -986,6 +986,63 @@ test.describe("a linked row searched from the keyboard", () => {
     expect(await accessibilityViolations(page)).toEqual([]);
     expect(blocked).toEqual([]);
   });
+
+  test("tells two rows of one name apart, and finds one by what it shows", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Homer Namesake");
+    const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+    await send(page, "catalog.addColumn", {
+      tableId,
+      name: "city",
+      label: "City",
+      fieldType: "text",
+      config: {},
+    });
+    await send(page, "catalog.addRelation", {
+      tableId,
+      name: "related",
+      label: "Related",
+      kind: "many_to_many",
+      targetTableId: tableId,
+    });
+    for (const [name, city] of [
+      ["Martin", "Lyon"],
+      ["Martin", "Paris"],
+      ["Lyonel", "Nice"],
+    ]) {
+      await send(page, "rows.insert", { tableId, values: { name, city } });
+    }
+    await page.reload();
+    const related = page
+      .locator('[role="gridcell"][data-column="related"]')
+      .first();
+    const options = page.getByRole("option");
+
+    await related.click();
+    await page.keyboard.press("Enter");
+    await expect(options).toHaveText([
+      /^Martin\s*Lyon$/,
+      /^Martin\s*Paris$/,
+      /^Lyonel\s*Nice$/,
+    ]);
+    // The rows of that name, then a new one, then those that say it below.
+    await page.keyboard.type("lyon");
+    await expect(options).toHaveText([
+      /^Lyonel\s*Nice$/,
+      "Create “lyon”",
+      /^Martin\s*Lyon$/,
+    ]);
+    expect(await accessibilityViolations(page)).toEqual([]);
+    const linked = page.waitForResponse((response) =>
+      response.url().includes("rows.setLinks"),
+    );
+    await options.nth(2).click();
+    expect((await linked).ok()).toBe(true);
+    await expect(options.nth(2)).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Escape");
+    await expect(related).toHaveText("Martin");
+  });
 });
 
 // A list (ROADMAP #96): each row under the row its link to the same table

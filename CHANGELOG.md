@@ -12,7 +12,11 @@ first.
 
 <!-- #555 -->
 
-<!-- #557 -->
+- **An option is added to a list from the cell that lacks it**: type it and
+  choose "Create". A paste that holds options the list does not have asks
+  first, then makes them all and pastes, or pastes the rest. For whoever may
+  change the table's fields. Two people who add one at the same time both keep
+  theirs.
 
 - **Change a field in every ticked row**: "Change a field", over the grid,
   gives them all one value, or empties it, in one step to undo. Rows that
@@ -20,7 +24,9 @@ first.
 - **Shift ticks every row between two boxes**, in the grid's margin, those not
   read yet included.
 
-<!-- #529 -->
+- **A column takes the width of what it shows** with a double click on its
+  edge, as in a spreadsheet, or by "Fit the width to the content" in its
+  field's menu. A long text is held to 600 pixels.
 
 <!-- #535 -->
 
@@ -34,7 +40,11 @@ first.
 
 <!-- kanban -->
 
-<!-- #558 -->
+- **A calendar shows a week or a day as well as a month** ("Scale", in its bar;
+  the view keeps it, and a visitor to its link may choose another). For a date
+  and time, the hours run down the page: a row lasts from one to the other, rows
+  of one moment stand side by side, and one dropped along the hours starts
+  there and lasts as long. An hour pressed twice takes a new row.
 
 - **A date and time field may keep a time zone of its own, chosen in its
   dialog.** Everyone then sees and types it there. Only the API could set it.
@@ -89,9 +99,17 @@ first.
   `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
   of the first time for a day, in a client's table as in TableurDB's own.
 
-<!-- #545 -->
+- **REST API and MCP: a write can be undone** (ADR 0255). Creating, updating,
+  saving by key and deleting now answer `change`; send it to
+  `POST /tables/{table}/changes/{change}/undo`, or to the tool `undo_change`,
+  and the records take their values back, go to the trash or come back from it,
+  all of them or none. Refused once someone has changed what the write left, and
+  known to nobody but the account that made it. Not on a client's table.
 
-<!-- #550 -->
+- **The page of a source's tables names the indexes its links lack**, with the
+  statement to hand to the database's administrator, on PostgreSQL, SQL Server
+  and Oracle: without one, finding the rows of a link reads the whole table.
+  TableurDB changes nothing in the client's database.
 
 ### Changed
 
@@ -104,7 +122,11 @@ first.
   it is shown among the rows around it, its cell still chosen. A search in
   which nothing was chosen leads back to where one was, as before.
 
-<!-- #559 -->
+- **Two rows of the same name can be told apart when one is linked**: under
+  each name the list shows the first three fields of its table that say
+  something in a few words (a city, a company, a date), and the search finds a
+  row by them too. Rows whose name matches still come first. A field hidden
+  from whoever picks is neither shown nor searched.
 
 <!-- #555 -->
 
@@ -113,13 +135,38 @@ first.
 
 <!-- #553 -->
 
-<!-- #547 -->
+- **A large table of a client's database opens a row without reading all the
+  others.** A row opened, read again after a change or named by a link was
+  looked for by the text of its key, which no index serves; it is looked for by
+  the key itself. On 500,000 rows of PostgreSQL, a row takes 0.2 ms where it
+  took 24, a hundred rows 0.6 ms where they took 315.
+- **Filtering, or searching, by a link no longer makes every row's list of
+  links first**: 0.3 ms where it took 900 on the same rows, for the rows linked
+  to one other. "Is empty" on a link is quicker too, on TableurDB's own tables
+  as on a client's. **What to do:** on PostgreSQL, SQL Server and Oracle, ask
+  for an index on the foreign keys of large tables (docs/sources.md, "How
+  TableurDB uses the database").
 
-<!-- #549 -->
+- **A page of a MySQL table with links, lookups or rollups no longer reads the
+  whole table**: 2 ms where it took 294 on 200,000 rows, and 9 where a page
+  far down took 354. A sort by the link itself still reads them all.
 
-<!-- #550 -->
+- **Filtering, or searching, by a link no longer makes every row's list of
+  links first**: 0.3 ms where it took 900 on the same rows, for the rows linked
+  to one other. "Is empty" on a link is quicker too, on TableurDB's own tables
+  as on a client's. **What to do:** on PostgreSQL, SQL Server and Oracle, have
+  the indexes made that Administration › Sources › Tables names.
 
-<!-- #534 -->
+- **An install without a container makes its own backups**, as a Compose
+  stack does: the unit `tableurdb-backup`, the account `tableurdb_backup`,
+  Administration's schedule and "Back up now". **What to do** when you
+  update such an install, once its new units are in place: make the group
+  `tableurdb_files`, the account and the role as the guide ("Without a
+  container") now says, install `systemd/backup.env.example`, let the group
+  read what is kept already (`chmod -R g+rX /var/lib/tableurdb`), and start
+  both units. A `pg_dump` of your own, then
+  `tableurdb backups record`, still tells the instance of a backup made
+  by other means.
 
 - **The operations guide names the three ways to install**: Compose,
   Podman, and a systemd service on Linux with no container engine. Using
@@ -135,7 +182,8 @@ first.
 - **A timeline draws a date and time on the day it falls on**: its bar began at
   the hour of UTC, across two days.
 
-<!-- #558 -->
+- **A calendar left open overnight shows the new day as today.** It went on
+  marking the day before until the page was drawn again.
 
 - **Rows grouped by a field their view hides are named as that field is
   shown**: a person by their name, where the header gave their identifier, a
@@ -156,6 +204,10 @@ first.
 
 - **A search in a grid begins with no cell chosen**: the one chosen before it
   stayed at its place, on whichever row the search put there.
+
+- **A grid of a MySQL table grouped by two fields or more gives each group
+  once.** A group of the first field could come several times, each with a part
+  of its rows and of their count.
 
 - **A form read in a page the browser translates takes a choice of a list**:
   it sent the translated word, which the field refused, and a field shown on
@@ -181,7 +233,8 @@ first.
   deferred key for one, is told as refused, by its rule. It was left as a write
   whose end nobody knew.
 
-<!-- #545 -->
+- **A version put back from a row's history keeps every digit of a JSON
+  document's numbers.** One of more than some fifteen digits came back rounded.
 
 ## 0.38.0 - 2026-12-27
 

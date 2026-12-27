@@ -44,6 +44,7 @@ import { type PivotConfig, type PivotTable, readPivot } from "../data/pivot.js";
 import { readAll } from "../data/data-ops.js";
 import { importIntoTable } from "../data/import-commit.js";
 import { rowsSource } from "../data/import-request.js";
+import { linkCandidates } from "../data/link-candidates.js";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import oracledb from "oracledb";
@@ -1202,6 +1203,87 @@ const NATIVE_TABLES: Record<Engine, readonly string[]> = {
     "insert into native (id) values (3)",
     "grant select on native to reader",
   ],
+};
+
+/**
+ * What a client's tables are keyed by, a type a table, with keys at its
+ * ends: one name for every engine, or each its own where it has the type.
+ */
+const KEY_TYPES: ReadonlyArray<{
+  name: string;
+  type?: string;
+  own?: Partial<Record<Engine, string>>;
+  keys: readonly string[];
+}> = [
+  { name: "int", type: "int", keys: ["1", "31", "2147483647"] },
+  { name: "small", type: "smallint", keys: ["-5", "1", "32767"] },
+  {
+    name: "big",
+    type: "bigint",
+    own: { oracle: "number(19)" },
+    keys: ["1", "9007199254740993", "9223372036854775807"],
+  },
+  {
+    name: "whole",
+    type: "decimal(10,0)",
+    own: { oracle: "number(10)" },
+    keys: ["1", "9999999999"],
+  },
+  {
+    name: "parts",
+    type: "decimal(8,2)",
+    own: { oracle: "number(8,2)" },
+    keys: ["1.5", "31"],
+  },
+  {
+    name: "text",
+    type: "varchar(12)",
+    keys: ["0012", "B c", "ab%", "abcdefghijkl"],
+  },
+  { name: "fixed", type: "char(8)", keys: ["12345678", "ab"] },
+  // A letter outside the column's character set is refused beside it.
+  {
+    name: "latin",
+    own: {
+      mysql: "varchar(12) character set latin1",
+      mariadb: "varchar(12) character set latin1",
+    },
+    keys: ["abc"],
+  },
+  { name: "day", type: "date", keys: ["1999-12-31", "2026-01-02"] },
+  {
+    name: "uuid",
+    own: { postgres: "uuid", mariadb: "uuid", sqlserver: "uniqueidentifier" },
+    keys: ["a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"],
+  },
+];
+
+/** The table of one key type, or none where the engine has no such type. */
+function keyTable(
+  engine: Engine,
+  { name, type, own, keys }: (typeof KEY_TYPES)[number],
+): Array<{ name: string; statements: string[] }> {
+  const declared = own?.[engine] ?? type;
+  if (declared === undefined) return [];
+  const table = `keyed_${name}`;
+  return [
+    {
+      name: table,
+      statements: [
+        `create table ${table} (k ${declared} primary key, v int)`,
+        ...keys.map((key) => `insert into ${table} values ('${key}', 1)`),
+        `grant select on ${table} to ${KEY_READER[engine]}`,
+      ],
+    },
+  ];
+}
+
+const KEY_READER: Record<Engine, string> = {
+  postgres: "conformance_reader",
+  mysql: "'reader'@'%'",
+  mariadb: "'reader'@'%'",
+  sqlserver: "reader",
+  oracle: "reader",
 };
 
 /**
@@ -2615,6 +2697,22 @@ describe("conformance of formulas across engines", () => {
             (link) => link.label,
           )
         : "no link";
+      // Opened as a page of their own table, they are the same.
+      const opened = await readPage(
+        db,
+        pairs.engine,
+        {
+          limit: 10,
+          timeZone: "UTC",
+          linkedFrom: { from: teams, column: listing?.name ?? "", rowId: "1" },
+        },
+        { total: true },
+      );
+      expect(
+        opened.rows.map(({ id }) => id),
+        engine,
+      ).toEqual([pairId]);
+      expect(opened.total, engine).toBe(1);
       await deleteRows(services, pairs, [pairId], meta);
       trace.push(
         (
@@ -7444,6 +7542,7 @@ describe("conformance of formulas across engines", () => {
     const deps = { db, key, settings };
     const services = { db, bus: recordingBus().bus, log: () => undefined };
     const traces = new Map<Engine, unknown[]>();
+    const offers = new Map<Engine, Record<string, unknown[]>>();
     for (const [engine, { sourceId, schema }] of declared) {
       const base = await insertBase(db, actorId, { name: `Links ${engine}` });
       const {
@@ -7481,6 +7580,31 @@ describe("conformance of formulas across engines", () => {
       const inverse = teams.engine.table.columns.find(
         (column) => column.relation?.direction === "inverse",
       )?.name;
+      // The rows its link offers, told apart by the client's own columns,
+      // which a search reads after the names.
+      const team = ledger.engine.table.columns.find(
+        (column) => column.name === field("team"),
+      );
+      if (!team) throw new Error("no link");
+      const offered = async (search?: string) =>
+        (
+          await linkCandidates(
+            db,
+            ledger.engine,
+            team,
+            { userId: actorId, bindings },
+            { search, limit: 10 },
+          )
+        ).map(({ label, details, byDetail }) => [
+          label,
+          ...details.map(({ value }) => Number(value)),
+          ...(byDetail ? ["by detail"] : []),
+        ]);
+      offers.set(engine, {
+        all: await offered(),
+        named: await offered("alpha"),
+        detailed: await offered("1.5"),
+      });
       // The other table takes no writes yet: the link is refused.
       await setTableWrites(deps, actorId, {
         tableId: ledgerId,
@@ -7626,6 +7750,11 @@ describe("conformance of formulas across engines", () => {
       "sqlserver",
       "oracle",
     ] as const) {
+      expect(offers.get(engine), engine).toEqual({
+        all: [["Alpha", 1.5], ["Beta"], ["Gamma", 2]],
+        named: [["Alpha", 1.5]],
+        detailed: [["Alpha", 1.5, "by detail"]],
+      });
       expect(traces.get(engine), engine).toEqual([
         "external_table_read_only",
         "ok",
@@ -7866,6 +7995,11 @@ describe("conformance of formulas across engines", () => {
           ? "insert into staff values (6, N'Fay', N'Ops', 600.00)"
           : "insert into staff values (6, 'Fay', 'Ops', 600.00)",
       );
+      // Enough of them for a group given in pieces to show.
+      await outside(
+        engine,
+        `insert into staff values ${Array.from({ length: 40 }, (_, index) => `(${String(index + 10)}, 'P${String(index)}', '${index % 2 === 0 ? "ops" : "sales"}', 10.00)`).join(", ")}`,
+      );
       const base = await insertBase(db, actorId, { name: `Grouped ${engine}` });
       const {
         tableIds: [staffId = ""],
@@ -7914,6 +8048,12 @@ describe("conformance of formulas across engines", () => {
         top.reduce((sum, group) => sum + group.count, 0),
         engine,
       ).toBe(page.rows.length);
+      // A group is given once, with all its rows.
+      const named = page.groups.map(({ keys, depth }) =>
+        JSON.stringify(keys.slice(0, depth)),
+      );
+      expect(new Set(named).size, engine).toBe(named.length);
+      await outside(engine, "delete from staff where id >= 10");
       tops.set(
         engine,
         top.map((group) => group.keys[0]),
@@ -8644,6 +8784,66 @@ describe("conformance of formulas across engines", () => {
           );
           expect(opened.total, engine).toBe(cell.length);
         }
+        // A filter on the link keeps the rows whose cell says so.
+        type Cell = Array<{ id: string; label: string }>;
+        const cells = holders.rows.map(
+          (row) => [row.id, (row[link.name] ?? []) as Cell] as const,
+        );
+        const some = cells.flatMap(([, cell]) => cell)[0];
+        if (!some) throw new Error(`${engine}: a row linked expected`);
+        const matches = (
+          [
+            ["is_empty", undefined, (cell) => cell.length === 0],
+            ["is_not_empty", undefined, (cell) => cell.length > 0],
+            [
+              "has_any_of",
+              [some.id],
+              (cell) => cell.some((to) => to.id === some.id),
+            ],
+            [
+              "has_any_of",
+              [some.id, "zz"],
+              (cell) => cell.some((to) => to.id === some.id),
+            ],
+            [
+              "has_none_of",
+              [some.id],
+              (cell) => cell.every((to) => to.id !== some.id),
+            ],
+            ["has_none_of", ["zz"], () => true],
+            [
+              "contains",
+              some.label.toUpperCase(),
+              (cell) => cell.some((to) => to.label === some.label),
+            ],
+            [
+              "not_contains",
+              some.label,
+              (cell) => cell.every((to) => to.label !== some.label),
+            ],
+          ] as Array<[FilterOperator, unknown, (cell: Cell) => boolean]>
+        ).map(async ([op, value, keeps]) => {
+          const page = await readPage(
+            db,
+            catalog,
+            {
+              limit: 20,
+              timeZone: "UTC",
+              filter: {
+                conjunction: "and",
+                conditions: [{ column: link.name, op, value: value as never }],
+              },
+            },
+            { total: true },
+          );
+          const kept = cells.flatMap(([id, cell]) => (keeps(cell) ? [id] : []));
+          expect(
+            page.rows.map(({ id }) => id),
+            `${engine} ${op}`,
+          ).toEqual(kept);
+          expect(page.total, `${engine} ${op}`).toBe(kept.length);
+        });
+        await Promise.all(matches);
         const counted = (["count_empty", "count_filled"] as const).map(
           (fn) => ({ column: link.name, fn }),
         );
@@ -8676,6 +8876,73 @@ describe("conformance of formulas across engines", () => {
     expect(reference).toHaveLength(4);
     for (const [engine, figures] of counts) {
       expect(figures, engine).toEqual(reference);
+    }
+  }, 300_000);
+
+  it("finds rows by their key, whatever its type", async () => {
+    for (const [engine, { sourceId, schema }] of declared) {
+      const tables = [
+        ...KEY_TYPES.flatMap((type) => keyTable(engine, type)),
+        {
+          name: "keyed_pair",
+          statements: [
+            "create table keyed_pair (a int, b varchar(10), v int, primary key (a, b))",
+            "insert into keyed_pair values (1, 'x', 1)",
+            "insert into keyed_pair values (1, 'y', 2)",
+            "insert into keyed_pair values (2, 'x', 3)",
+            // One value in both columns, whose types are not the same.
+            "insert into keyed_pair values (1, '1', 4)",
+            "insert into keyed_pair values (1, '2', 5)",
+            "insert into keyed_pair values (2, '1', 6)",
+            `grant select on keyed_pair to ${KEY_READER[engine]}`,
+          ],
+        },
+      ];
+      for (const { statements } of tables) {
+        for (const statement of statements) await outside(engine, statement);
+      }
+      const names = tables.map(({ name }) => name);
+      const base = await insertBase(db, actorId, { name: `Keys ${engine}` });
+      const { tableIds } = await exposeTables({ db, key, settings }, actorId, {
+        sourceId,
+        baseId: base.id,
+        tables: names.map((name) => ({
+          schema,
+          name: engine === "oracle" ? name.toUpperCase() : name,
+        })),
+      });
+      for (const [index, tableId] of tableIds.entries()) {
+        const { engine: catalog } = await loadEngine(db, tableId, () => true);
+        const what = `${engine} ${names[index] ?? ""}`;
+        const read = async (rowIds?: string[]) =>
+          (
+            await readPage(
+              db,
+              catalog,
+              { limit: 100, timeZone: "UTC", ...(rowIds ? { rowIds } : {}) },
+              { total: false },
+            )
+          ).rows.map(({ id }) => id);
+        const all = await read();
+        expect(all.length, what).toBeGreaterThan(0);
+        expect(await read(all), what).toEqual(all);
+        for (const id of all) expect(await read([id]), what).toEqual([id]);
+        // What the column cannot hold names no row, and stops nothing.
+        for (const id of [
+          "zz",
+          "0",
+          "07",
+          " 1",
+          "1.0",
+          "9".repeat(30),
+          "\u{3a9}".repeat(20),
+          '["1"]',
+          "'",
+        ]) {
+          expect(await read([id]), `${what} ${id}`).toEqual([]);
+          expect(await read([...all, id]), `${what} ${id}`).toEqual(all);
+        }
+      }
     }
   }, 300_000);
 

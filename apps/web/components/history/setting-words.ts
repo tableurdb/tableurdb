@@ -110,6 +110,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   endColumn: msg`End`,
   colorColumn: msg`Colour`,
   timelineScale: msg`Scale`,
+  calendarScale: msg`Scale`,
   description: msg`Description`,
   placeColumn: msg`Place`,
   latitudeColumn: msg`Latitude`,
@@ -200,6 +201,7 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
   rowsPeriod: PERIODS,
   columnsPeriod: PERIODS,
   timelineScale: PERIODS,
+  calendarScale: PERIODS,
   weekday: {
     0: msg`Sunday`,
     1: msg`Monday`,
