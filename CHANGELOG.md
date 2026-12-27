@@ -8,6 +8,13 @@ first.
 
 ## Unreleased
 
+### Fixed
+
+- **What was said of a deleted row goes once nothing can bring it back**: where
+  the change trail is kept for a time, the comments on such a row and the
+  changes proposed to it stayed in the database, and nobody could read or
+  delete them.
+
 ## 0.38.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to

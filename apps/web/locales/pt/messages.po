@@ -2865,8 +2865,8 @@ msgid "A year"
 msgstr "Um ano"
 
 #: components/admin/security-tab.tsx
-msgid "A year at least: the trash restores a deleted row from this trail. What a shorter choice deletes cannot be brought back; signatures are never deleted."
-msgstr "No mínimo um ano: é a partir deste registo que o lixo restaura uma linha eliminada. O que uma escolha mais curta elimina não pode ser recuperado; as assinaturas nunca são eliminadas."
+msgid "A year at least: the trash restores a deleted row from this trail. What a shorter choice deletes cannot be brought back, and what was said of such a row goes with it; signatures are never deleted."
+msgstr "No mínimo um ano: é a partir deste registo que o lixo restaura uma linha eliminada. O que uma escolha mais curta elimina não pode ser recuperado, e o que foi dito dessa linha vai com ela; as assinaturas nunca são eliminadas."
 
 #: components/table/filter-builder.tsx
 msgid "a year from today"
