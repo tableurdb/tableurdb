@@ -5,6 +5,7 @@ import {
   cutTo,
   type EngineCatalog,
   type EngineColumn,
+  type EngineTable,
   type FieldType,
   ownValue,
 } from "@tableurdb/core";
@@ -48,6 +49,33 @@ export type LinkCandidate = {
 };
 
 /**
+ * A text long by its type alone: PostgreSQL's `text` says nothing of a
+ * length, and is what most of a client's short columns are.
+ */
+function isUnsizedText(table: EngineTable, column: EngineColumn): boolean {
+  return (
+    column.fieldType === "long_text" &&
+    table.external?.dialect === "postgres" &&
+    column.physical?.type.toLowerCase() === "text"
+  );
+}
+
+/**
+ * A column of a client's key that only the database reads: a number it
+ * counted, an identifier it drew. A key that people write (an article's code)
+ * says something.
+ */
+function isBareKey(table: EngineTable, column: EngineColumn): boolean {
+  const { physical } = column;
+  return (
+    physical !== undefined &&
+    table.external?.key.includes(physical.name) === true &&
+    (column.fieldType === "number" ||
+      /^(uuid|uniqueidentifier)$/i.test(physical.type))
+  );
+}
+
+/**
  * The first fields of a table, beside the one that names its rows, that its
  * reader sees and that say something in a few words. A link to one row counts
  * (a contact's company); a list of rows does not.
@@ -58,7 +86,10 @@ export function tellingFields(engine: EngineCatalog): string[] {
     .filter(
       (column) =>
         column.name !== primaryColumn &&
-        TELLING_TYPES.has(column.fieldType) &&
+        (TELLING_TYPES.has(column.fieldType) ||
+          isUnsizedText(engine.table, column)) &&
+        !isBareKey(engine.table, column) &&
+        // The other side of a client's key has the type of a link to one row.
         column.relation?.direction !== "inverse" &&
         // Read apart from its row, or not yet in the copy that is read.
         !column.physical?.controlPlane &&

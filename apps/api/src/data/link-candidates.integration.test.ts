@@ -61,6 +61,7 @@ describe("the rows a link offers", () => {
         label: name,
         kind: "one_to_many",
         targetTableId,
+        twoWay: true,
       });
     await link(people, "firm", firms);
     await owner.call().catalog.addColumn({
@@ -79,6 +80,7 @@ describe("the rows a link offers", () => {
     });
     visits = await table("Visits", []);
     await link(visits, "person", people);
+    await link(visits, "firm", firms);
 
     const { id: acme } = await owner
       .call()
@@ -131,6 +133,16 @@ describe("the rows a link offers", () => {
     // A text is cut: it stands on one line.
     expect(rows[3]?.details).toEqual([
       { field: "city", value: "x".repeat(120) },
+    ]);
+  });
+
+  it("lists no row by those that lead to it", async () => {
+    // The company's own list of people says nothing of it in a few words.
+    const { rows } = await owner
+      .call()
+      .rows.linkCandidates({ tableId: visits, column: "firm" });
+    expect(rows).toEqual([
+      { id: expect.any(String), label: "Acme", details: [] },
     ]);
   });
 
