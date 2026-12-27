@@ -59,6 +59,17 @@ describe("the rows of a client's table that ids name", () => {
     expect(values).toEqual(["a", "b"]);
   });
 
+  it("binds a value once a type where a parameter has only one", () => {
+    const { sql, values } = named(
+      keyed("postgres", "integer", "varchar(10)", "integer"),
+      ['[1, "1", 2]', '[2, "1", 1]'],
+    );
+    expect(sql).toContain(
+      `((r."k0" = $2 and r."k1" = $3 and r."k2" = $4) or (r."k0" = $4 and r."k1" = $3 and r."k2" = $2))`,
+    );
+    expect(values.slice(1)).toEqual(["1", "1", "2"]);
+  });
+
   it("asks each column of a key of several", () => {
     const { sql, values } = named(keyed("mysql", "int", "varchar(10)"), [
       '[1, "x"]',

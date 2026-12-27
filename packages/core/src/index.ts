@@ -378,6 +378,10 @@ export {
   ROW_ACTIONS,
   triggerKeys,
   triggerRow,
+  answerRefusal,
+  answersCall,
+  isAnswerStatus,
+  automationsCalled,
   importsFile,
   trashesGoneRows,
   nextScheduleRun,
@@ -1330,6 +1334,8 @@ export {
   numberToDecimal,
   toDecimalString,
 } from "./decimal";
+
+export { seriesAfter } from "./series";
 
 export {
   DEFAULT_SOURCE_PORTS,

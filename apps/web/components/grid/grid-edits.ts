@@ -1,9 +1,9 @@
-import { ceilingOf } from "@tableurdb/core";
+import { ceilingOf, fieldZone, seriesAfter } from "@tableurdb/core";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import type { LinkValue } from "../../lib/format";
 import type { CellUpdate, HeldValue } from "../table/row-writes";
 import type { CellValue } from "../table/table-context";
-import { fillValues, isEditableColumn } from "./grid-clipboard";
+import { isEditableColumn } from "./grid-clipboard";
 import { linkedRows, linkRefusal, type LinkRefusal } from "./grid-links";
 
 /** How many rows a series typed in figures reaches: each page is a read. */
@@ -95,28 +95,34 @@ export function fillDownUpdates(
 
 /**
  * Carries a range on over the rows under it: each field continues the
- * series its cells begin (`fillValues`), or repeats them, as a link does.
+ * series its cells begin (`seriesAfter`), or repeats them, as a link does.
+ * An instant goes on by the clocks of its field's zone, else of `timeZone`.
  */
 export function fillSeriesUpdates(
   source: readonly RowItem[],
   below: ReadonlyArray<RowItem | undefined>,
   columns: readonly CatalogColumn[],
+  timeZone: string,
   external = false,
 ): RangeEdit {
   const series = new Map(
-    columns.filter(isEditableColumn).map((column) => [
-      column.name,
-      fillValues(
-        source.map((row) => held(row, column)),
-        below.length,
-      ),
-    ]),
+    columns.filter(isEditableColumn).map((column) => {
+      const cells = source.map((row) => held(row, column));
+      const next = seriesAfter(cells, below.length, {
+        fieldType: column.fieldType,
+        timeZone: fieldZone(column.config, { timeZone }),
+      });
+      return [column.name, next ?? cells];
+    }),
   );
   return editRange(
     source.length > 0 ? below : [],
     columns,
     external,
-    (column, offset) => series.get(column.name)?.[offset] ?? null,
+    (column, offset) => {
+      const values = series.get(column.name) ?? [];
+      return values[offset % values.length] ?? null;
+    },
     (column, offset) => linkedRows(source[offset % source.length], column),
   );
 }

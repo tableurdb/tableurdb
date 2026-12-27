@@ -123,6 +123,7 @@ export function useStepName(): (
     if (kind === "for_each") {
       return plural(Number(detail), { one: "# row", other: "# rows" });
     }
+    if (kind === "answer") return detail;
     if (kind !== "notify") return undefined;
     if (detail === "unnamed") return t`nobody: the row names no one`;
     return detail === "0"

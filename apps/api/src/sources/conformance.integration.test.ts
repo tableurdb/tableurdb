@@ -2695,6 +2695,22 @@ describe("conformance of formulas across engines", () => {
             (link) => link.label,
           )
         : "no link";
+      // Opened as a page of their own table, they are the same.
+      const opened = await readPage(
+        db,
+        pairs.engine,
+        {
+          limit: 10,
+          timeZone: "UTC",
+          linkedFrom: { from: teams, column: listing?.name ?? "", rowId: "1" },
+        },
+        { total: true },
+      );
+      expect(
+        opened.rows.map(({ id }) => id),
+        engine,
+      ).toEqual([pairId]);
+      expect(opened.total, engine).toBe(1);
       await deleteRows(services, pairs, [pairId], meta);
       trace.push(
         (
@@ -8703,6 +8719,10 @@ describe("conformance of formulas across engines", () => {
             "insert into keyed_pair values (1, 'x', 1)",
             "insert into keyed_pair values (1, 'y', 2)",
             "insert into keyed_pair values (2, 'x', 3)",
+            // One value in both columns, whose types are not the same.
+            "insert into keyed_pair values (1, '1', 4)",
+            "insert into keyed_pair values (1, '2', 5)",
+            "insert into keyed_pair values (2, '1', 6)",
             `grant select on keyed_pair to ${KEY_READER[engine]}`,
           ],
         },
