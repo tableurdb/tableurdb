@@ -1070,11 +1070,15 @@ async function forgetFieldInDashboards(
   tableId: string,
   name: string,
 ): Promise<void> {
+  // Held until the end: the whole list is written back, and filters saved
+  // meanwhile would be lost under it.
   const boards = await tx
     .selectFrom("dashboards as d")
     .innerJoin("dataTables as t", "t.baseId", "d.baseId")
     .select(["d.id", "d.filters"])
     .where("t.id", "=", tableId)
+    .orderBy("d.id")
+    .forUpdate("d")
     .execute();
   if (boards.length === 0) return;
   for (const board of boards) {

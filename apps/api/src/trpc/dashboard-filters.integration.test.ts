@@ -4,7 +4,8 @@
  * is told to, and what becomes of one whose field goes.
  */
 import { REMOVED_FIELD } from "@tableurdb/core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql } from "kysely";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { withAudit } from "../data/audit-context.js";
 import { purgeColumn } from "../data/schema-ops.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
@@ -296,5 +297,40 @@ describe("the filters of a dashboard", () => {
     expect(await readings()).toEqual(gone);
     // Kept as it is, a dashboard with a field gone can still be arranged.
     await keep(gone.filters.reverse());
+  });
+
+  it("keeps the filters saved while a field they name is deleted for good", async () => {
+    const returns = await table("Returns", "reason");
+    const team = share("team", "Team", [{ tableId: returns, column: "team" }]);
+    const reason = (column: string) =>
+      share("reason", "Reason", [{ tableId: returns, column }]);
+    await keep([reason("reason")]);
+    // Another save under way: written, and not committed until the deletion
+    // waits for it.
+    let purged: Promise<void> | undefined;
+    await withAudit(
+      world.db,
+      { userId: world.ownerId, source: "web" },
+      async (tx) => {
+        await tx
+          .updateTable("dashboards")
+          .set({ filters: [team, reason("reason")] })
+          .where("id", "=", ids.board)
+          .execute();
+        purged = purge(returns, "reason");
+        await vi.waitFor(
+          async () => {
+            const { rows } = await sql`
+              select 1 from pg_stat_activity
+              where datname = current_database() and wait_event_type = 'Lock'
+            `.execute(world.db);
+            expect(rows).toHaveLength(1);
+          },
+          { timeout: 10_000, interval: 25 },
+        );
+      },
+    );
+    await purged;
+    expect(await told()).toEqual([team, reason(REMOVED_FIELD)]);
   });
 });
