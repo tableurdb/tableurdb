@@ -1346,6 +1346,12 @@ function screens(seeded: Seeded, adminPages: string[]): Screen[] {
       full: true,
       open: go(`${base}/activity`),
     },
+    {
+      id: "base-diagram",
+      who: "admin",
+      full: true,
+      open: go(`${base}/diagram`),
+    },
     { id: "base-api", who: "admin", full: true, open: go(`${base}/api`) },
     { id: "account-settings", who: "admin", full: true, open: go("/settings") },
     ...adminPages.map((path) => ({

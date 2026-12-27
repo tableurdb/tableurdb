@@ -1,0 +1,37 @@
+---
+import Docs from "../../layouts/docs.astro";
+import source from "../../generated/source.json";
+import { addressOf, shelf } from "../../lib/shelf";
+
+const groups = await shelf();
+const version = /^v[\d.]+$/.test(source.ref) ? source.ref.slice(1) : null;
+---
+
+<Docs
+  path="/docs/"
+  name="Documentation"
+  description="Use TableurDB, connect a database or an assistant, install and operate an instance, and link it to your other tools."
+>
+  <article class="docs-page">
+    <h1>Documentation</h1>
+    <p class="lede">
+      {version && `For version ${version}.`} New here? Read
+      <a href="/docs/guide/">Using TableurDB</a>, or
+      <a href="/install/">start the demo</a>.
+    </p>
+    {groups.map(({ name, docs }) => (
+      <section>
+        <h2>{name}</h2>
+        <ul class="docs-list">
+          {docs
+            .filter(({ data }) => data.depth < 2)
+            .map((doc) => (
+              <li>
+                <a href={addressOf(doc)}>{doc.data.title}</a>
+              </li>
+            ))}
+        </ul>
+      </section>
+    ))}
+  </article>
+</Docs>

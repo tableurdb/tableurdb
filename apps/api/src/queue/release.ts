@@ -3,7 +3,7 @@ import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { z } from "zod";
 import { sqlArray } from "../auth/delegated.js";
-import { TASKS } from "./jobs.js";
+import { calledSchema, TASKS } from "./jobs.js";
 import { LIVENESS_SPACE } from "./liveness.js";
 
 /**
@@ -28,6 +28,7 @@ const leftRun = z.object({
   event: rowEventSchema
     .pick({ rowId: true, actorId: true, depth: true })
     .optional(),
+  called: calledSchema.optional(),
 });
 
 /**
@@ -87,14 +88,15 @@ export async function releaseStoppedWorkers(
       if (!runs.has(job.id)) continue;
       const run = leftRun.safeParse(job.payload);
       if (!run.success) continue;
-      const { automationId, event } = run.data;
+      const { automationId, event, called } = run.data;
+      const by = called?.triggeredBy ?? event?.actorId ?? null;
       await sql`
         insert into automation_runs
           (automation_id, row_id, trigger, status, steps, error, depth,
            triggered_by, finished_at)
-        select id, ${event?.rowId ?? null}, coalesce(trigger ->> 'type', 'row'),
-          'failed', '[]'::jsonb, ${PROCESS_STOPPED}, ${event?.depth ?? 0},
-          (select u.id from users as u where u.id = ${event?.actorId ?? null}),
+        select id, ${called?.rowId ?? event?.rowId ?? null}, coalesce(trigger ->> 'type', 'row'),
+          'failed', '[]'::jsonb, ${PROCESS_STOPPED}, ${called?.depth ?? event?.depth ?? 0},
+          (select u.id from users as u where u.id = ${by}),
           now()
         from automations where id = ${automationId}
       `.execute(tx);

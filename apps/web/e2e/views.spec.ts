@@ -803,6 +803,62 @@ test.describe("a page read while the server is away", () => {
 // the same cell, by the browser's button, after a search, or once the page
 // is drawn again.
 test.describe("the place kept in a view", () => {
+  test("is the row chosen in a search, once the search is cleared", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Found Reader");
+    await send(page, "rows.insertMany", {
+      tableId: tableIdOf(page),
+      rows: Array.from({ length: 400 }, (_, index) => ({
+        name: `Row ${String(index + 1)}`,
+      })),
+    });
+    await page.reload();
+    const grid = page.getByRole("grid");
+    const named = (number: number) =>
+      grid.getByRole("gridcell", {
+        name: `Name: Row ${String(number)}`,
+        exact: true,
+      });
+    const search = page.getByLabel("Search this view");
+    await expect(named(1)).toBeInViewport();
+
+    // Chosen among the eleven found: seen among its neighbours after.
+    await search.fill("Row 37");
+    await expect(named(1)).toHaveCount(0);
+    await named(375).click();
+    await search.fill("");
+    await expect(named(375)).toBeInViewport();
+    await expect(named(375)).toHaveAttribute("aria-selected", "true");
+    await expect(named(374)).toBeInViewport();
+    await expect(named(376)).toBeInViewport();
+    // The keyboard stays where the search was cleared.
+    await expect(search).toBeFocused();
+
+    // A search that chooses nothing leads back to where one was: no row it
+    // finds is taken for chosen, whatever cell was active before it.
+    await search.fill("Row 12");
+    await expect(named(12)).toBeInViewport();
+    await expect(grid).not.toHaveAttribute("aria-activedescendant", /./);
+    await search.fill("");
+    await expect(named(375)).toBeInViewport();
+
+    // A row opened from what was found counts as chosen.
+    await search.fill("Row 20");
+    await expect(named(20)).toBeInViewport();
+    await grid.getByRole("row", { name: /Row 205/ }).hover();
+    await grid
+      .getByRole("row", { name: /Row 205/ })
+      .getByRole("button", { name: "Expand row" })
+      .click();
+    await expect(
+      page.getByRole("complementary").getByText("Row 205").first(),
+    ).toBeVisible();
+    await search.fill("");
+    await expect(named(205)).toBeInViewport();
+    await expect(named(204)).toBeInViewport();
+  });
+
   test("is found again, whichever way one comes back", async ({ page }) => {
     await signUpWithTable(page, "Placed Reader");
     const tableId = tableIdOf(page);

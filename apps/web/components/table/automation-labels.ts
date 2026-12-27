@@ -20,6 +20,7 @@ function offered<Kind extends string>(kinds: Record<Kind, true>): Kind[] {
 export const TRIGGERS = offered<TriggerType>({
   row_created: true,
   row_updated: true,
+  value_changed: true,
   row_deleted: true,
   enters_filter: true,
   step_taken: true,
@@ -27,9 +28,10 @@ export const TRIGGERS = offered<TriggerType>({
   schedule: true,
   button: true,
   webhook: true,
+  called: true,
 });
-/** What a branch or a loop holds: actions that hold no other. */
-export const STEPS = offered<StepType>({
+/** The actions that hold no other. */
+const STEPS = offered<StepType>({
   update_record: true,
   delete_record: true,
   create_record: true,
@@ -39,7 +41,11 @@ export const STEPS = offered<StepType>({
   send_teams: true,
   notify: true,
   run_script: true,
+  call_automation: true,
+  answer: true,
 });
+/** What a branch or a loop holds: a call is answered at the end alone. */
+export const HELD_STEPS = STEPS.filter((type) => type !== "answer");
 export const ACTIONS: ActionType[] = [
   ...STEPS,
   ...offered<Exclude<ActionType, StepType>>({
@@ -56,6 +62,7 @@ export function useLabels() {
     ({
       row_created: t`A row is created`,
       row_updated: t`A row is updated`,
+      value_changed: t`A field goes from one value to another`,
       enters_filter: t`A row meets a condition`,
       step_taken: t`A row takes a step of its circuit`,
       form_submitted: t`A form is submitted`,
@@ -63,6 +70,7 @@ export function useLabels() {
       button: t`A button is clicked`,
       row_deleted: t`A row is deleted`,
       webhook: t`A call to its address (incoming webhook)`,
+      called: t`Another automation calls it`,
     })[type];
   const action = (type: ActionType) =>
     ({
@@ -75,6 +83,8 @@ export function useLabels() {
       send_teams: t`Send to Teams`,
       notify: t`Notify collaborators`,
       run_script: t`Run a script`,
+      call_automation: t`Call another automation`,
+      answer: t`Answer the call`,
       import_file: t`Import a file from an address`,
       branch: t`If… then… otherwise…`,
       for_each: t`For each row of…`,

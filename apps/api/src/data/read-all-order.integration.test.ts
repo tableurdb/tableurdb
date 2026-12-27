@@ -12,7 +12,7 @@ import { createTestDatabase } from "../test-database.js";
 import { withAudit } from "./audit-context.js";
 import { readAll } from "./data-ops.js";
 import { loadEngine } from "./engine.js";
-import { readPage } from "./rows.js";
+import { readPage, rowPlace } from "./rows.js";
 import { addColumn, insertBase, insertTable } from "./schema-ops.js";
 
 const suffix = randomBytes(6).toString("hex");
@@ -129,6 +129,43 @@ describe("a table read whole in an order of its own", () => {
     expect(rows).toEqual(await byPages(order));
     expect(rows.length).toBeGreaterThan(300);
     expect(Math.max(...pages)).toBeLessThanOrEqual(1_000);
+  });
+
+  it.each<[string, Order]>([
+    ["as they were made", {}],
+    ["a sort that leaves many together", { sort: [desc("size")] }],
+    ["groups, then a sort", { groupBy: [asc("team")], sort: [desc("size")] }],
+    ["a sort by a formula", { sort: [asc("twice"), desc("title")] }],
+    ["a search", { search: "box 1", sort: [desc("title")] }],
+  ])("places a row where its pages give it: %s", async (_, order) => {
+    const engine = await engineOf();
+    const rows = await byPages(order);
+    for (const at of [0, 1, 417, rows.length - 1]) {
+      const id = String(rows[at]?.id);
+      expect(
+        await rowPlace(db, engine, { ...order, limit: 1 }, id),
+        String(at),
+      ).toBe(at);
+    }
+  });
+
+  it("places no row the read leaves out, and gives up on one too long to find", async () => {
+    const engine = await engineOf();
+    const [first] = await byPages({ search: "box 2" });
+    const id = String(first?.id);
+    const read = { search: "nothing like it", limit: 1 };
+    expect(await rowPlace(db, engine, read, id)).toBeNull();
+    // Held by another transaction, as long as a large table would take.
+    const table = sql.table(engine.table.physicalName);
+    const slow = await db.transaction().execute(async (tx) => {
+      await sql`lock table ${table} in access exclusive mode`.execute(tx);
+      const asked = performance.now();
+      const place = await rowPlace(db, engine, { limit: 1 }, id);
+      return { place, waited: performance.now() - asked };
+    });
+    expect(slow.place).toBeNull();
+    expect(slow.waited).toBeGreaterThan(1_500);
+    expect(slow.waited).toBeLessThan(10_000);
   });
 
   it("says that a view keeps no row", async () => {

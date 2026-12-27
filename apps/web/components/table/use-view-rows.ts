@@ -60,7 +60,7 @@ export function useViewRows(input: {
   const { linkedFrom } = input;
   const api = useTRPC();
   const viewType = view?.viewType ?? "grid";
-  const grouped = viewType === "grid" && (config.groupBy?.length ?? 0) > 0;
+  const grouped = (config.groupBy?.length ?? 0) > 0;
 
   // A calendar reads the rows of the days it shows, not a first page.
   const calendarName = `calendar:${tableId}`;

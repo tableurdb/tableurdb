@@ -1,23 +1,13 @@
-import { MAX_GROUPS } from "@tableurdb/core";
 import { cn } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { formatNumber } from "../../lib/format";
-import { useLocale } from "../../lib/i18n";
+import { Plus } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useKeptPlace } from "../../lib/kept-places";
-import {
-  groupLevels,
-  hasStarts,
-  readPrefix,
-  viewItems,
-  lineOfRow,
-  rowFrom,
-} from "../grid/group-layout";
-import { useGroupWords } from "../grid/group-words";
+import { lineOfRow, rowFrom } from "../grid/group-layout";
 import { useTable } from "../table/table-context";
 import { CardOpener } from "./card-opener";
+import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import {
   CardFields,
   cardColumns,
@@ -29,8 +19,6 @@ import {
 
 const CARD_ESTIMATE = 96;
 const HEADER_ESTIMATE = 36;
-const NONE_READ: never[] = [];
-const NO_GROUPS: never[] = [];
 
 /**
  * A grid's rows as a list of cards, on a screen too narrow for its columns
@@ -39,52 +27,17 @@ const NO_GROUPS: never[] = [];
  * its headers, folded as on the grid, and the last card adds a row.
  */
 export function RowCards(
-  props: ViewProps & {
-    groupBy: ReadonlyArray<{ column: string }>;
-    canAdd: boolean;
-  },
+  props: ViewProps & { groupBy: ReadonlyArray<{ column: string }> },
 ) {
   const { t } = useLingui();
-  const { locale } = useLocale();
   const table = useTable();
   const title = useRowTitle();
   const titleFormat = useTitleFormat();
-  const groupWords = useGroupWords(props.columns);
   const fields = cardColumns({}, props.columns, []);
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const grouped = props.groupBy.length > 0;
-  const groups = props.groups ?? NO_GROUPS;
-  const placed = grouped && hasStarts(groups);
-  // The rows read so far, from the first: what a grouped view lays out
-  // when its read did not say where its groups start.
-  const { rowAt, rows: loaded } = props;
-  const readSoFar = useMemo(
-    () =>
-      grouped && !placed && loaded.length > 0 ? readPrefix(rowAt) : NONE_READ,
-    [grouped, placed, rowAt, loaded],
-  );
-  const items = useMemo(
-    () =>
-      viewItems({
-        total: props.total,
-        levels: grouped ? groupLevels(props.groupBy, props.columns) : [],
-        groups,
-        readSoFar,
-        collapsed,
-        canAdd: props.canAdd,
-      }),
-    [
-      props.total,
-      props.groupBy,
-      props.columns,
-      props.canAdd,
-      grouped,
-      groups,
-      readSoFar,
-      collapsed,
-    ],
+  const { rowAt } = props;
+  const { items, collapsed, toggle, readOn } = useGroupedItems(
+    props,
+    props.groupBy,
   );
   const scrollRef = useRef<HTMLDivElement>(null);
   // TanStack Virtual hands back a mutable instance, so the React Compiler
@@ -110,15 +63,14 @@ export function RowCards(
   }
   const lastLine = lines.at(-1)?.index ?? 0;
   const endInView = lastLine >= items.length - 1 - (props.canAdd ? 1 : 0);
-  const moreToRead =
-    grouped && !placed && readSoFar.length < props.total && endInView;
+  const next = endInView ? readOn : undefined;
   const { ensure } = props;
   useEffect(() => {
     if (firstRow !== undefined && lastRow !== undefined) {
       ensure(firstRow, lastRow);
     }
-    if (moreToRead) ensure(readSoFar.length, readSoFar.length);
-  }, [ensure, firstRow, lastRow, moreToRead, readSoFar.length]);
+    if (next !== undefined) ensure(next, next);
+  }, [ensure, firstRow, lastRow, next]);
 
   useKeptPlace({
     at: props.placeOf,
@@ -136,15 +88,6 @@ export function RowCards(
       return true;
     },
   });
-
-  const limit = formatNumber(MAX_GROUPS, locale);
-  const toggle = (key: string) =>
-    setCollapsed((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
 
   return (
     <div
@@ -171,35 +114,14 @@ export function RowCards(
               style={{ transform: `translateY(${String(line.start)}px)` }}
             >
               {item.type === "group" ? (
-                <button
-                  type="button"
-                  aria-expanded={!collapsed.has(item.key)}
-                  onClick={() => toggle(item.key)}
-                  className="flex min-h-8 w-full items-center gap-2 text-left text-sm font-medium"
-                  style={{ paddingLeft: item.depth * 16 }}
-                >
-                  {collapsed.has(item.key) ? (
-                    <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
-                  ) : (
-                    <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
-                  )}
-                  <span
-                    className={cn(
-                      "min-w-0 truncate",
-                      item.color &&
-                        `opt-${item.color} contrast-edge rounded-full px-2 text-xs`,
-                    )}
-                  >
-                    {groupWords.title(item)}
-                  </span>
-                  <span className="text-xs font-normal text-muted-foreground">
-                    {item.count}
-                  </span>
-                </button>
+                <GroupHeader
+                  group={item}
+                  columns={props.allColumns}
+                  collapsed={collapsed.has(item.key)}
+                  onToggle={() => toggle(item.key)}
+                />
               ) : item.type === "limit" ? (
-                <p className="text-xs text-muted-foreground">
-                  {t`The first ${limit} groups are shown: filter the view to see the others.`}
-                </p>
+                <GroupLimit />
               ) : item.type === "add" ? (
                 <button
                   type="button"

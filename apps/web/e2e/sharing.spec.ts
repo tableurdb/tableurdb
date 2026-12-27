@@ -1432,6 +1432,74 @@ test("a public form takes a file, and the row it writes holds it", async ({
   expect(blocked).toEqual([]);
 });
 
+/** As a browser's translation does: each text goes into elements of its own. */
+function translatePage(): void {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const texts: Text[] = [];
+  while (walker.nextNode()) texts.push(walker.currentNode as Text);
+  for (const text of texts) {
+    if (!text.data.trim() || text.parentElement?.closest("script, style")) {
+      continue;
+    }
+    const outer = document.createElement("span");
+    outer.append(document.createElement("span"));
+    outer.firstElementChild?.append(`[${text.data}]`);
+    text.replaceWith(outer);
+  }
+}
+
+test("a public form translated by the browser still shows its fields and is sent", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Tina Translated");
+  const made = async (path: string, data: unknown) => {
+    const response = await page.request.post(`/trpc/catalog.${path}`, { data });
+    expect(response.ok(), await response.text()).toBe(true);
+    return (
+      (await response.json()) as { result: { data: Record<string, string> } }
+    ).result.data;
+  };
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const view = await made("createView", {
+    tableId,
+    name: "Requests",
+    viewType: "form",
+  });
+  const whenDone = {
+    conjunction: "and",
+    conditions: [{ column: "status", op: "is", value: "Done" }],
+  };
+  await made("updateView", {
+    viewId: view.id,
+    patch: {
+      form: {
+        fields: [
+          { column: "name" },
+          { column: "status" },
+          { column: "notes", showIf: whenDone },
+        ],
+      },
+    },
+  });
+  const { token } = await made("createShare", { viewId: view.id });
+
+  await page.goto(`/s/${token}`);
+  await page.getByRole("textbox").fill("Translated");
+  await page.evaluate(translatePage);
+  const submit = page.getByRole("button", { name: "[Submit]" });
+  await expect(submit).toBeVisible();
+  await page.getByRole("combobox").selectOption({ label: "[Done]" });
+  // The field its condition shows, then the answer, taken as it is kept.
+  await expect(page.getByRole("textbox")).toHaveCount(2);
+  await page.getByRole("textbox").last().fill("Shown");
+  await submit.click();
+  await expect(page.getByText("your response was saved")).toBeVisible();
+  const rows = await page.request.get(
+    `/trpc/rows.read?input=${encodeURIComponent(JSON.stringify({ tableId, limit: 10 }))}`,
+  );
+  expect(await rows.text()).toContain('"status":"Done"');
+});
+
 // A link that names a site may be shown there in a frame (ADR 0067), and
 // nowhere else: the browser itself refuses any other site.
 test("a public form is embedded in the site its link names, and in no other", async ({
