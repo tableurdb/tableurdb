@@ -8,6 +8,7 @@
 import {
   aggregateAddsUp,
   canGroupBy,
+  canStackBy,
   DEFAULT_HISTOGRAM_BINS,
   type InstalledExtension,
   MAX_CHART_CATEGORIES,
@@ -46,6 +47,7 @@ const CHART_STYLES = [
   "area",
   "pie",
   "histogram",
+  "funnel",
 ] as const;
 export type ChartStyle = (typeof CHART_STYLES)[number];
 
@@ -179,7 +181,11 @@ export function shownChoices(
   const extensionGone =
     !chosen && choice.extensionId !== "" ? choice.extensionId : null;
   const extension = chosen ?? (extensionGone ? undefined : extensions[0]);
-  const measure = measureShown(choice.kind, choice.fn);
+  // A step's figure is the sum of its rows' and of those past it: a funnel
+  // turned from a mean counts rows, as its list then shows.
+  const funnel = choice.kind === "chart" && choice.chartType === "funnel";
+  const asked = measureShown(choice.kind, choice.fn);
+  const measure = funnel && !aggregateAddsUp(asked) ? "count_all" : asked;
   const measurable = measurableFields(columns, measure);
   const ordering = orderingFields(columns);
   // What a histogram bins: a field that reads as a number. A duration is
@@ -187,10 +193,13 @@ export function shownChoices(
   const binnable = columns.filter(
     (item) => item.kind === "number" && item.fieldType !== "duration",
   );
-  const groupFields = groupChoices(columns, choice.groupBy);
+  // The steps of a funnel are a list's options, or the row's states.
+  const groupFields = funnel
+    ? columns.filter(canStackBy)
+    : groupChoices(columns, choice.groupBy);
   const grouped = fieldShown(
     [
-      ...columns.filter(
+      ...groupFields.filter(
         (column) => GROUPED_FIRST.has(column.fieldType) && canGroupBy(column),
       ),
       // The title last: each row has its own, and a bar for each says nothing.
@@ -199,9 +208,11 @@ export function shownChoices(
     ],
     choice.groupBy,
   );
-  const seriesFields = groupChoices(columns, choice.seriesBy).filter(
-    (item) => item.name !== grouped,
-  );
+  const seriesFields = funnel
+    ? []
+    : groupChoices(columns, choice.seriesBy).filter(
+        (item) => item.name !== grouped,
+      );
   const series = fieldKept(seriesFields, choice.seriesBy);
   // A field saved before the server refused it stays shown, and is changed
   // before the chart is saved again: it could not be drawn.
@@ -213,10 +224,14 @@ export function shownChoices(
     const kind = columns.find((item) => item.name === name)?.kind;
     return kind === "date" || kind === "datetime";
   };
-  // Shares are each of the whole, largest first: no order to choose there.
+  // Shares are each of the whole, largest first, and steps follow one
+  // another: no order to choose there.
   const ordered =
-    choice.chartType !== "pie" && choice.chartType !== "histogram";
+    choice.chartType !== "pie" &&
+    choice.chartType !== "histogram" &&
+    choice.chartType !== "funnel";
   return {
+    funnel,
     measure,
     measurable,
     measured: fieldShown(measurable, choice.column),
