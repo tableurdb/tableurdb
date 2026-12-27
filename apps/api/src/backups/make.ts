@@ -190,6 +190,9 @@ function archive(path: string): Command {
       "--exclude=./.tableurdb-restore-*",
       // Root's own, at the top of a disk mounted there.
       "--exclude=./lost+found",
+      // Room the store keeps for itself, for it alone to read, and makes
+      // again as it starts.
+      "--exclude=./.rustfs.sys/delete-reserve",
       "--warning=no-file-changed",
       "-czf",
       "-",
