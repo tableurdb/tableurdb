@@ -8,7 +8,9 @@ updates:
   # refuses a package younger than that (minimumReleaseAge in
   # pnpm-workspace.yaml): an action, a base image or a service's image
   # taken over the week it came out is as young as a package. Security
-  # updates skip it.
+  # updates skip it, but none is known for a base image: one whose tag is
+  # built again within the week waits another, whatever it corrects. Node's
+  # security releases are watched apart for that (scripts/node-security.mjs).
   - package-ecosystem: npm
     directory: /
     schedule:

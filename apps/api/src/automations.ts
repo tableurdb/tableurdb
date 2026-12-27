@@ -9,7 +9,9 @@ import {
   type AutomationSecretInput,
   type AutomationStep,
   type AutomationTrigger,
+  answersCall,
   automationFieldsGone,
+  automationsCalled,
   automationTables,
   unknownTextKeys,
   automationTriggerSchema,
@@ -29,6 +31,7 @@ import {
   hasScript,
   importsFile,
   type ImportFileAction,
+  isAwaitedChange,
   isEmail,
   isWritableType,
   MAX_EVENT_DEPTH,
@@ -68,7 +71,7 @@ import {
 import { granted } from "./access/declaration.js";
 import { enrichAttachments } from "./attachments.js";
 import type { AutomationRow, Database, DB } from "@tableurdb/db";
-import type { UpdateQueryBuilder, UpdateResult } from "kysely";
+import { sql, type UpdateQueryBuilder, type UpdateResult } from "kysely";
 import { hashSecret, liveAccess } from "./auth/delegated.js";
 import type { Bus } from "./realtime/bus.js";
 import { z } from "zod";
@@ -90,6 +93,7 @@ import { rowAddress } from "./data/row-address.js";
 import { MAX_COPY_ROWS, readAll } from "./data/data-ops.js";
 import { loadTableCircuit } from "./data/status-circuits.js";
 import {
+  hiddenInPast,
   listCollaborators,
   readPage,
   rowTitle,
@@ -122,7 +126,8 @@ import {
   automationRunPaced,
   automationScriptCounted,
 } from "./observability.js";
-import { addJob, TASKS } from "./queue/jobs.js";
+import { addJob, type calledSchema, TASKS } from "./queue/jobs.js";
+import { RunSeats } from "./run-seats.js";
 import { acquireLock } from "./realtime/locks.js";
 import {
   createRows,
@@ -151,9 +156,12 @@ export type AutomationDeps = {
   rowsFixed?: RowsFixed;
   /** The time the limit of runs is held on, when a test says otherwise. */
   clock?: () => Date;
+  /** How long a call waits for its answer, when a test says otherwise. */
+  answerMs?: number;
 };
 
 const RUN_RETENTION_DAYS = ceilingOf("retention.automation_runs_days");
+const ANSWER_MS = ceilingOf("automation.answer_ms");
 const MAX_EMAIL_RECIPIENTS = ceilingOf("automation.email_recipients");
 const MAX_TRIAL_STEPS = ceilingOf("automation.trial_steps");
 const MAX_TRIAL_TEXT_CHARS = ceilingOf("automation.trial_text_chars");
@@ -324,6 +332,15 @@ export async function assertAutomation(
   if (
     trigger.type === "button" &&
     own.get(trigger.column)?.fieldType !== "button"
+  ) {
+    throw new AppError("invalid_automation");
+  }
+  // Told by what the trail kept of the change, which holds the changes of
+  // TableurDB's own rows alone: on a client's table it would never start.
+  if (
+    trigger.type === "value_changed" &&
+    (table.storage === "external" ||
+      own.get(trigger.column)?.fieldType !== "single_select")
   ) {
     throw new AppError("invalid_automation");
   }
@@ -505,7 +522,8 @@ function mergeSecrets(
  * A table's automations, each saying whether a field it names went
  * (`fieldsGone`: in the trash, deleted) and which fields deleted for good
  * its scripts may name (`scriptFields`): either holds it until it is put
- * right.
+ * right. `callsStopped` says that one it calls would not run, `calledBy`
+ * how many of the base's call it.
  */
 export async function listAutomations(db: Database, tableId: string) {
   const rows = await db
@@ -535,6 +553,14 @@ export async function listAutomations(db: Database, tableId: string) {
       parts ? automationTables({ tableId, ...parts }) : [],
     ),
   );
+  const stopped = await callsStopped(
+    db,
+    parsed.map((parts) => automationsCalled(parts?.actions ?? [], tableId)),
+  );
+  const callers = await callersOf(
+    db,
+    rows.map((row) => row.id),
+  );
   return rows.map(({ createdByName: createdBy, ...automation }, index) => {
     const parts = parsed[index];
     const gone = parts
@@ -555,8 +581,62 @@ export async function listAutomations(db: Database, tableId: string) {
       lastRunStatus: automation.lastRunStatus,
       fieldsGone: gone.fields,
       scriptFields: gone.script,
+      callsStopped: stopped[index] ?? false,
+      calledBy: callers.get(automation.id) ?? 0,
     };
   });
+}
+
+/** For each list of calls, whether one is to an automation that would not run. */
+async function callsStopped(
+  db: Database,
+  calls: ReadonlyArray<ReturnType<typeof automationsCalled>>,
+): Promise<boolean[]> {
+  const ids = calls.flat().map((call) => call.automationId);
+  if (ids.length === 0) return calls.map(() => false);
+  const found = await db
+    .selectFrom("automations")
+    .select(["id", "tableId", "trigger"])
+    .where("id", "in", ids)
+    .where("enabled", "=", true)
+    .execute();
+  const runs = new Set(
+    found
+      .filter(({ trigger }) => {
+        const read = automationTriggerSchema.safeParse(trigger);
+        return read.success && read.data.type === "called";
+      })
+      .map(({ id, tableId }) => `${id} ${tableId}`),
+  );
+  return calls.map((list) =>
+    list.some((call) => !runs.has(`${call.automationId} ${call.tableId}`)),
+  );
+}
+
+/** How many automations call each of these, whichever table they are on. */
+async function callersOf(
+  db: Database,
+  automationIds: readonly string[],
+): Promise<ReadonlyMap<string, number>> {
+  if (automationIds.length === 0) return new Map();
+  // Those of the base alone: an automation calls none of another's.
+  const { rows } = await sql<{ called: string; callers: string }>`
+    select call.id #>> '{}' as called, count(distinct a.id) as callers
+      from automations a
+      join data_tables t on t.id = a.table_id
+      cross join lateral jsonb_path_query(
+        a.actions,
+        'strict $.** ? (@.type == "call_automation" && exists(@.automationId)).automationId'
+      ) as call(id)
+     where t.base_id in (
+             select own.base_id
+               from automations one
+               join data_tables own on own.id = one.table_id
+              where one.id in (${sql.join(automationIds)}))
+       and call.id #>> '{}' in (${sql.join(automationIds)})
+     group by 1
+  `.execute(db);
+  return new Map(rows.map((row) => [row.called, Number(row.callers)]));
 }
 
 /**
@@ -691,6 +771,52 @@ async function keepInboundHook(
 }
 
 /**
+ * The automation `automationId`, when another may call it about a row of
+ * `tableId`: one of that table's, that a call starts.
+ */
+async function callableAutomation(
+  db: Database,
+  automationId: string,
+  tableId: string,
+): Promise<{ id: string; name: string; enabled: boolean }> {
+  const row = await db
+    .selectFrom("automations")
+    .select(["id", "name", "enabled", "trigger"])
+    .where("id", "=", automationId)
+    .where("tableId", "=", tableId)
+    .executeTakeFirst();
+  const trigger = automationTriggerSchema.safeParse(row?.trigger);
+  if (!row || !trigger.success || trigger.data.type !== "called") {
+    throw new AppError("automation_not_callable");
+  }
+  return row;
+}
+
+/**
+ * Refuses the automations these actions call that whoever saves them could
+ * not call: gone, on another table than the rows they are called about, or
+ * naming a field hidden from them. `manages` refuses a table whose
+ * automations they do not manage.
+ */
+export async function assertCalled(
+  db: Database,
+  userId: string,
+  tableId: string,
+  actions: readonly AutomationAction[],
+  manages: (tableId: string) => Promise<unknown>,
+): Promise<void> {
+  for (const called of automationsCalled(actions, tableId)) {
+    await manages(called.tableId);
+    await callableAutomation(db, called.automationId, called.tableId);
+    try {
+      await automationSeenBy(db, userId, called.automationId);
+    } catch (cause) {
+      throw new AppError("automation_not_callable", { cause });
+    }
+  }
+}
+
+/**
  * The tables an automation's actions write, nested ones included: its
  * author needs write access to each.
  */
@@ -753,21 +879,38 @@ export async function renewAutomationWebhook(
   return token;
 }
 
+/** What the call to a webhook automation's address is told. */
+export type CallAnswer =
+  /** It names no enabled automation: the same whatever the reason. */
+  | { kind: "unknown" }
+  /** Its run waits in the queue. */
+  | { kind: "queued" }
+  /** What its `answer` step gives. */
+  | { kind: "answered"; status: number; body: string; json: boolean }
+  /** Its run ended before it answered: a step failed, or it did not start. */
+  | { kind: "failed" }
+  /** As many runs as a minute takes have started: another one will do. */
+  | { kind: "busy"; retryAfter: number }
+  /** It still runs, longer than a caller waits. */
+  | { kind: "late" };
+
 /**
- * A call to a webhook automation's address: queues one run with the
- * body's fields as values. False when the token names no enabled one, so
- * the answer is the same whatever the reason.
+ * A call to a webhook automation's address, with the body's fields as
+ * values. One run is queued, unless the automation answers its caller
+ * (ADR 0249): it then runs now, in the request, as a pressed button's does.
  */
-export async function queueWebhookRun(
+export async function callWebhookAutomation(
   db: Database,
   token: string,
   body: unknown,
-): Promise<boolean> {
-  if (!HOOK_TOKEN.test(token)) return false;
+  /** What a run made in the request takes: asked when there is one. */
+  runDeps: () => Promise<AutomationDeps>,
+): Promise<CallAnswer> {
+  if (!HOOK_TOKEN.test(token)) return { kind: "unknown" };
   const automation = await db
     .selectFrom("delegatedAccesses as a")
     .innerJoin("automations as m", "m.id", "a.automationId")
-    .select(["m.id", "m.trigger", "m.actions"])
+    .selectAll("m")
     .where("a.kind", "=", "inbound_hook")
     .where("a.secretHash", "=", hashSecret(token))
     .where(liveAccess)
@@ -775,15 +918,90 @@ export async function queueWebhookRun(
     .executeTakeFirst();
   const trigger = automationTriggerSchema.safeParse(automation?.trigger);
   if (!automation || !trigger.success || trigger.data.type !== "webhook") {
-    return false;
+    return { kind: "unknown" };
+  }
+  const values = webhookTemplateValues(body);
+  if (answersCall(parseStored(automation)?.actions ?? [])) {
+    return answeredRun(await runDeps(), automation, values);
   }
   await addJob(
     db,
     runTask(automation.actions),
-    { automationId: automation.id, values: webhookTemplateValues(body) },
+    { automationId: automation.id, values },
     // Actions send mail and call URLs: a run is never repeated.
   );
-  return true;
+  return { kind: "queued" };
+}
+
+/** When to ask again for an answer that found no place to run. */
+const ANSWER_RETRY_SECONDS = 5;
+
+/** The runs under way in this process that answer a call. */
+const answering = new RunSeats(
+  ceilingOf("automation.answers_at_once"),
+  ceilingOf("automation.answers_in_process"),
+);
+
+/** A run whose caller waits for its answer, as long as a caller does. */
+async function answeredRun(
+  deps: AutomationDeps,
+  automation: AutomationRow,
+  values: Record<string, string>,
+): Promise<CallAnswer> {
+  // Refused before it starts, it leaves no line in the runs: a caller that
+  // insists would fill them.
+  const leave = answering.enter(automation.id);
+  if (!leave) {
+    automationRunPaced("dropped");
+    return { kind: "busy", retryAfter: ANSWER_RETRY_SECONDS };
+  }
+  const at = deps.clock?.();
+  let startedAt: Date | null = null;
+  try {
+    const pace = paceIn((await readGateSettings(deps.db)).limits);
+    startedAt = await startRun(deps.db, automation.id, pace, at);
+    if (!startedAt) {
+      automationRunPaced("dropped");
+      const next = await nextMinute(deps.db, at);
+      const wait = next.getTime() - (at ?? new Date()).getTime();
+      return { kind: "busy", retryAfter: Math.max(1, Math.ceil(wait / 1000)) };
+    }
+  } finally {
+    if (!startedAt) leave();
+  }
+  let waiting = true;
+  let answered: CallAnswer | undefined;
+  const run = runAutomation(deps, automation, {
+    depth: 0,
+    trigger: "webhook",
+    extra: values,
+    startedAt,
+    answer: (reply) => {
+      if (!waiting) throw new AppError("answer_too_late");
+      answered = { kind: "answered", ...reply };
+    },
+  })
+    .then(
+      () => answered ?? { kind: "failed" as const },
+      (error: unknown) => {
+        deps.log(error, "an automation that answers its caller failed");
+        return { kind: "failed" as const };
+      },
+    )
+    // Its place is held until it ends, whether or not it is waited for.
+    .finally(leave);
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<CallAnswer>((resolve) => {
+    timer = setTimeout(() => {
+      resolve({ kind: "late" });
+    }, deps.answerMs ?? ANSWER_MS);
+  });
+  try {
+    return await Promise.race([run, late]);
+  } finally {
+    waiting = false;
+    clearTimeout(timer);
+  }
 }
 
 /** What an import's address says once it leads to no public HTTPS file. */
@@ -1386,6 +1604,8 @@ export type Would = {
   values?: Array<{ field: string; value: string }>;
   /** The table it would add a row to. */
   table?: string;
+  /** The automation it would call. */
+  automation?: string;
   /** Where it would call or post, and the headers it would set there: their names alone. */
   address?: string;
   headers?: string[];
@@ -1527,6 +1747,8 @@ type RunRequest = {
   deleted?: { auditId?: string };
   /** Template values of their own: a webhook call's body. */
   extra?: Readonly<Record<string, string>>;
+  /** Tells whoever waits for this run what its `answer` step gives. */
+  answer?: (reply: { status: number; body: string; json: boolean }) => void;
   /** When it took its place in the automation's limit, if it already did. */
   startedAt?: Date;
   /** It waited past the limit of a delay: it is logged, and does nothing. */
@@ -1721,6 +1943,19 @@ async function executeRun(
   }
 }
 
+/** What a row meets to stand for one that starts the automation, if anything. */
+function conditionToTry(trigger: AutomationTrigger): FilterGroup | null {
+  if (trigger.type === "enters_filter") return trigger.filter;
+  if (trigger.type !== "value_changed" || !trigger.after?.length) return null;
+  // A field left empty is no option a condition names.
+  if (trigger.after.includes("")) return null;
+  const { column, after } = trigger;
+  return {
+    conjunction: "and",
+    conditions: [{ column, op: "is_any_of", value: after }],
+  };
+}
+
 /**
  * The row a trial is on: the table's first that would start it, or the
  * first of all when none meets its condition now.
@@ -1740,10 +1975,9 @@ async function rowToTry(
         { total: false },
       )
     ).rows[0] ?? null;
-  if (trigger.type !== "enters_filter") {
-    return { row: await first({}), meets: true };
-  }
-  const inside = await first({ filter: trigger.filter, filterCheck: "rule" });
+  const filter = conditionToTry(trigger);
+  if (!filter) return { row: await first({}), meets: true };
+  const inside = await first({ filter, filterCheck: "rule" });
   return inside
     ? { row: inside, meets: true }
     : { row: await first({}), meets: false };
@@ -2259,7 +2493,73 @@ async function runStep(
       return notifyStep(run, action, frame, said);
     case "delete_record":
       return deleteRecordStep(run, frame);
+    case "call_automation":
+      return callAutomationStep(run, action, frame, said);
+    case "answer":
+      answerStep(run, action, frame, said);
   }
+}
+
+/**
+ * Queues a run of another automation, about the step's row (ADR 0249): in
+ * its own turn and as its own author, one level deeper than this one. Whom
+ * this run acts as must still manage that table's automations.
+ */
+async function callAutomationStep(
+  run: Run,
+  action: StepOf<"call_automation">,
+  frame: Frame,
+  said: Said,
+): Promise<void> {
+  if (!frame.row) throw new AppError("no_row");
+  const { db } = run.deps;
+  const { table } = frame.scope;
+  const { bindings } = await reachOf(db, { author: run.creatorId });
+  if (
+    !granted(
+      effectiveTableRole(bindings, table.id, table.baseId),
+      "automations.manage",
+    )
+  ) {
+    throw new AppError("access_denied");
+  }
+  const called = await callableAutomation(db, action.automationId, table.id);
+  if (run.request.trial) said.would = { automation: called.name };
+  // Switched off, it would do nothing without a word.
+  if (!called.enabled) throw new AppError("automation_switched_off");
+  if (run.request.trial) return;
+  const { triggeredBy } = run.request;
+  await addJob(
+    db,
+    // One that a row starts never imports a file.
+    TASKS.automationRun,
+    {
+      automationId: called.id,
+      called: {
+        rowId: frame.row.id,
+        depth: run.request.depth + 1,
+        ...(triggeredBy ? { triggeredBy } : {}),
+      },
+    } satisfies QueuedRun,
+    // Actions send mail and call URLs: a run is never repeated.
+  );
+}
+
+/** What the call that started the run is answered, its body filled as a call's is. */
+function answerStep(
+  run: Run,
+  action: StepOf<"answer">,
+  frame: Frame,
+  said: Said,
+): void {
+  const body = renderBodyTemplate(action.body, frame.values);
+  said.detail = String(action.status);
+  if (run.request.trial) {
+    said.would = { text: clipped(body) };
+    return;
+  }
+  // Run by hand, nobody waits for it.
+  run.request.answer?.({ status: action.status, body, json: isJson(body) });
 }
 
 /** A text as a trial shows it: cut where nobody reads on. */
@@ -2843,6 +3143,50 @@ async function rowMatches(
 }
 
 /**
+ * Whether a change is the one the automation waits for, told by what the
+ * trail kept of it: the row may have moved on since. Its author learns of
+ * it what they may know: a change of a row they read, in a field whose past
+ * their rules do not keep from them.
+ */
+async function changedAsAwaited(
+  deps: AutomationDeps,
+  automation: AutomationRow,
+  trigger: Extract<AutomationTrigger, { type: "value_changed" }>,
+  actions: readonly AutomationAction[],
+  event: RowEvent & { rowId: string },
+): Promise<boolean> {
+  const { createdBy, tableId } = automation;
+  if (!createdBy || !event.auditId) return false;
+  const entry = await deps.db
+    .selectFrom("auditEvents")
+    .select(["oldValue", "newValue"])
+    .where("id", "=", event.auditId)
+    .executeTakeFirst();
+  const held = (side: unknown) =>
+    side && typeof side === "object"
+      ? ownValue(side as Record<string, unknown>, trigger.column)
+      : null;
+  if (!isAwaitedChange(trigger, held(entry?.oldValue), held(entry?.newValue))) {
+    return false;
+  }
+  const engine = await conditionEngine(deps.db, {
+    createdBy,
+    tableId,
+    actions,
+  });
+  if (!engine) return false;
+  const page = await readPage(
+    deps.db,
+    engine,
+    { rowIds: [event.rowId], limit: 1, timeZone: "UTC", me: createdBy },
+    { total: false },
+  );
+  if (page.rows.length === 0) return false;
+  const hidden = await hiddenInPast(deps.db, engine, event.rowId);
+  return !hidden(trigger.column);
+}
+
+/**
  * Decides which automations a row event triggers, and queues one run for
  * each. The filter state and the queued runs commit together, so an event
  * handled twice never runs an automation twice.
@@ -2868,8 +3212,9 @@ export async function handleAutomationEvent(
 }
 
 /**
- * One queued run of one automation: for one row event, or for a call to
- * its webhook (`values`, its body's fields).
+ * One queued run of one automation: for one row event, for a call to its
+ * webhook (`values`, its body's fields), or for another automation's
+ * (`called`).
  */
 export async function runQueuedAutomation(
   deps: AutomationDeps,
@@ -2883,12 +3228,16 @@ export async function runQueuedAutomation(
     .executeTakeFirst();
   if (!automation) return;
   const parsed = parseStored(automation);
-  const event = input.event;
+  const { event, called } = input;
+  // Its trigger changed since it was called: a call starts it no more.
+  if (called && parsed && parsed.trigger.type !== "called") return;
+  const rowId = called?.rowId ?? event?.rowId;
+  const triggeredBy = called?.triggeredBy ?? event?.actorId;
   const context = {
-    ...(event?.rowId ? { rowId: event.rowId } : {}),
-    depth: event?.depth ?? 0,
+    ...(rowId ? { rowId } : {}),
+    depth: called?.depth ?? event?.depth ?? 0,
     trigger: parsed?.trigger.type ?? "row",
-    ...(event?.actorId ? { triggeredBy: event.actorId } : {}),
+    ...(triggeredBy ? { triggeredBy } : {}),
     ...(parsed?.trigger.type === "row_deleted"
       ? { deleted: event?.auditId ? { auditId: event.auditId } : {} }
       : {}),
@@ -2922,6 +3271,8 @@ export async function runQueuedAutomation(
 type QueuedRun = {
   automationId: string;
   event?: RowEvent;
+  /** The row another automation calls it about, and how deep that is. */
+  called?: z.infer<typeof calledSchema>;
   values?: Record<string, string>;
   /** When the run was first asked for: set once it has had to wait. */
   queuedAt?: string;
@@ -3054,8 +3405,21 @@ async function matchAutomations(
         break;
       case "row_updated":
         fire =
+          (event.event === "insert" && trigger.created === true) ||
+          (event.event === "update" &&
+            touchesWatched(trigger.columns, event.columns));
+        break;
+      case "value_changed":
+        fire =
           event.event === "update" &&
-          touchesWatched(trigger.columns, event.columns);
+          touchesWatched([trigger.column], event.columns) &&
+          (await changedAsAwaited(
+            deps,
+            automation,
+            trigger,
+            parsed.actions,
+            event,
+          ));
         break;
       case "form_submitted": {
         if (event.event !== "insert" || !event.source?.startsWith("form:"))
@@ -3129,6 +3493,7 @@ async function matchAutomations(
       case "schedule":
       case "button":
       case "webhook":
+      case "called":
         break;
     }
     if (fire) fired.push(automation.id);
@@ -3136,14 +3501,30 @@ async function matchAutomations(
   return fired;
 }
 
+/** How many due schedules one transaction claims. */
+const SCHEDULES_CLAIMED = 20;
+
 /**
- * Queues the runs of scheduled automations that are due. Each is claimed
+ * Queues the runs of every scheduled automation that is due, the longest
+ * awaited first: the hour many of them share is no queue of its own.
+ */
+export async function runDueSchedules(deps: AutomationDeps): Promise<number> {
+  let queued = 0;
+  for (;;) {
+    const claimed = await claimSchedules(deps);
+    queued += claimed;
+    if (claimed < SCHEDULES_CLAIMED) return queued;
+  }
+}
+
+/**
+ * Queues the runs of some scheduled automations that are due. Each is claimed
  * by moving its next run, and its run is queued in the same transaction:
  * a process that stops after the claim leaves the run in the queue, which
  * runs it or says it stopped (ADR 0170), and the run beats as every
  * queued run does.
  */
-export async function runDueSchedules(deps: AutomationDeps): Promise<number> {
+async function claimSchedules(deps: AutomationDeps): Promise<number> {
   const due = await deps.db.transaction().execute(async (tx) => {
     const rows = await tx
       .selectFrom("automations")
@@ -3160,7 +3541,8 @@ export async function runDueSchedules(deps: AutomationDeps): Promise<number> {
           .where(liveTable("t"))
           .where(liveBase("b")),
       )
-      .limit(20)
+      .orderBy("nextRunAt")
+      .limit(SCHEDULES_CLAIMED)
       .forUpdate()
       .skipLocked()
       .execute();

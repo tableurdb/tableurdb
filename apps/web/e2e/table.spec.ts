@@ -1546,6 +1546,51 @@ test.describe("the grid", () => {
     expect(blocked).toEqual([]);
   });
 
+  test("goes on with the months and the numbered names a range begins", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Sam Series");
+    const tableId = tableIdOf(page);
+    await send(page, "catalog.addColumn", {
+      tableId,
+      name: "due",
+      label: "Due",
+      fieldType: "date",
+    });
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: [
+        { name: "Lot 9", due: "2026-01-31" },
+        { name: "Lot 10", due: "2026-02-28" },
+        { name: "a" },
+        { name: "b" },
+      ],
+    });
+    const names = cells(page, "name");
+    const days = cells(page, "due");
+    await expect(names).toHaveText(["Lot 9", "Lot 10", "a", "b"]);
+    await expect(days).toHaveText(["31/01/2026", "28/02/2026", "", ""]);
+
+    // Both fields at once, each by its own step.
+    await page.getByRole("grid").focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press("Shift+End");
+    await page.keyboard.press("Shift+F10");
+    await expect(page.getByRole("menu").locator(":focus")).toHaveCount(1);
+    await page.keyboard.type("Continue");
+    await page.keyboard.press("Enter");
+    const series = page.getByRole("dialog", { name: "Continue the series" });
+    await series.getByLabel("Rows to fill below").fill("2");
+    await page.keyboard.press("Enter");
+    await expect(series).toHaveCount(0);
+    await expect(names).toHaveText(["Lot 9", "Lot 10", "Lot 11", "Lot 12"]);
+    const filled = ["31/01/2026", "28/02/2026", "31/03/2026", "30/04/2026"];
+    await expect(days).toHaveText(filled);
+    await page.reload();
+    await expect(days).toHaveText(filled);
+  });
+
   test("keeps the keyboard's menus right on a wide and long table", async ({
     page,
   }) => {

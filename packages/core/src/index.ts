@@ -83,6 +83,7 @@ export {
   REVERT_KINDS,
   revertCatalogInputSchema,
   revertRowInputSchema,
+  canonicalJson,
   sameDocument,
   type EarlierChange,
   type EarlierPart,
@@ -385,9 +386,15 @@ export {
   ROW_ACTIONS,
   triggerKeys,
   triggerRow,
+  answerRefusal,
+  answersCall,
+  isAnswerStatus,
+  automationsCalled,
   importsFile,
   trashesGoneRows,
+  isAwaitedChange,
   nextScheduleRun,
+  SCHEDULE_MINUTES,
   renderAddress,
   renderBodyTemplate,
   renderTemplate,
@@ -658,6 +665,7 @@ export {
   rowsPrintInputSchema,
   MAX_PRINT_ROWS,
   rowsGetInputSchema,
+  rowPlaceInputSchema,
   FIND_HITS,
   rowsFindInputSchema,
   rowsReadInputSchema,
@@ -1089,6 +1097,7 @@ export {
   buildGroupCounts,
   buildReadRows,
   buildRowOrder,
+  buildRowPlace,
   rowAfter,
   rowCursor,
   checkFilter,
@@ -1343,6 +1352,8 @@ export {
   numberToDecimal,
   toDecimalString,
 } from "./decimal";
+
+export { seriesAfter } from "./series";
 
 export {
   DEFAULT_SOURCE_PORTS,
