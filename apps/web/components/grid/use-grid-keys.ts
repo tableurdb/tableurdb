@@ -120,6 +120,11 @@ export function useGridKeys(input: {
       input.openReplace();
       return;
     }
+    if (action?.kind === "addLine") {
+      event.preventDefault();
+      input.goToAddLine?.();
+      return;
+    }
     if (!action || !active) {
       if (action?.kind === "move") {
         event.preventDefault();
@@ -132,10 +137,6 @@ export function useGridKeys(input: {
       case "move":
         event.preventDefault();
         move(action.cell, action.extend);
-        return;
-      case "addLine":
-        event.preventDefault();
-        input.goToAddLine?.();
         return;
       case "leave":
         // The key is the browser's unless the grid found where to go.

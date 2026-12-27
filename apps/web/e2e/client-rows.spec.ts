@@ -420,7 +420,7 @@ test("a client's rows: locked, signed, told when changed elsewhere, in a circuit
     await page.getByRole("button", { name: "Done editing" }).click();
     await expect(page.getByText("Editing", { exact: true })).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: /Actions for / }),
+      page.getByRole("main").getByRole("button", { name: /Actions for / }),
     ).toHaveCount(0);
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect(

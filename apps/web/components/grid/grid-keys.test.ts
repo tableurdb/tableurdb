@@ -169,7 +169,18 @@ describe("gridKeyAction", () => {
     });
     expect(gridKeyAction(press("Enter"), idle)).toBeNull();
     expect(gridKeyAction(press("x"), idle)).toBeNull();
-    expect(gridKeyAction(press("ArrowDown"), { ...idle, rows: 0 })).toBeNull();
+  });
+
+  it("goes down from a sheet without rows to the line that adds one, where there is one", () => {
+    const empty = { active: null, rows: 0, columns: 2, adds: true };
+    expect(gridKeyAction(press("ArrowDown"), empty)).toEqual({
+      kind: "addLine",
+    });
+    expect(gridKeyAction(press("ArrowRight"), empty)).toBeNull();
+    expect(gridKeyAction(press("Enter"), empty)).toBeNull();
+    expect(
+      gridKeyAction(press("ArrowDown"), { ...empty, adds: false }),
+    ).toBeNull();
   });
 });
 

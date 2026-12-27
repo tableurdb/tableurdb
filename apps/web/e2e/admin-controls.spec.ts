@@ -1542,8 +1542,8 @@ test("an auditor reads every page of Administration and changes nothing", async 
     // a row's creation lists the fields it was given, not the columns
     // every row has, whose author and date are the line's own.
     await openAdmin(auditor, "Trails");
-    // By its exact name: the navigation names its menus "Base actions",
-    // "Table actions", once the reader has a base.
+    // By its exact name: the navigation names its menus "Actions for" a
+    // base or a table, once the reader has one.
     const action = auditor.getByLabel("Action", { exact: true });
     await action.selectOption({ label: "Creation" });
     await expect(

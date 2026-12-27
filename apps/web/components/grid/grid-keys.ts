@@ -44,7 +44,8 @@ const PAGE = 15;
  * the grid past its ends; Enter and F2 edit, Shift Enter and Space open
  * the row; Delete empties the range; Ctrl D fills it down, Ctrl A takes
  * every cell, Ctrl H finds and replaces a text; Alt Down opens the field's menu; a character starts typing.
- * Down from the last row goes to the line that adds one.
+ * Down from the last row, or from a sheet without rows, goes to the line
+ * that adds one.
  * Nothing for any other key.
  */
 export function gridKeyAction(
@@ -65,10 +66,13 @@ export function gridKeyAction(
   // With Shift too: a Mac keeps ⌘ H for itself.
   if (mod && press.key.toLowerCase() === "h") return { kind: "replace" };
   if (!active) {
-    // The first arrow enters the sheet at its first cell.
-    return press.key.startsWith("Arrow") && state.rows > 0
-      ? { kind: "move", cell: { r: 0, c: 0 }, extend: false }
-      : null;
+    if (!press.key.startsWith("Arrow")) return null;
+    // The first arrow enters the sheet at its first cell, and Down goes
+    // to the line that adds a row where there is none yet.
+    if (state.rows > 0) {
+      return { kind: "move", cell: { r: 0, c: 0 }, extend: false };
+    }
+    return state.adds && press.key === "ArrowDown" ? { kind: "addLine" } : null;
   }
   if (press.altKey && press.key === "ArrowDown") return { kind: "fieldMenu" };
   const lastRow = state.rows - 1;

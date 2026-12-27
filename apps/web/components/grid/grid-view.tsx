@@ -872,10 +872,14 @@ export function GridView(props: GridProps) {
                         button={addLine}
                         onUp={() => {
                           const r = visibleRowIndexes.length - 1;
-                          if (r < 0) return;
-                          const c = selection.getState().active?.c ?? 0;
-                          selection.update({ active: { r, c }, anchor: null });
-                          scrollTo({ r, c });
+                          if (r >= 0) {
+                            const c = selection.getState().active?.c ?? 0;
+                            selection.update({
+                              active: { r, c },
+                              anchor: null,
+                            });
+                            scrollTo({ r, c });
+                          }
                           scroller.current?.focus({ preventScroll: true });
                         }}
                       />
