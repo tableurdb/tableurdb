@@ -129,20 +129,25 @@ export function rowsNamedSql(
   params: SqlParams,
 ): string {
   const d = dialectOf(table);
-  // SQL Server takes 2,100 parameters: a value read twice is bound once.
+  // SQL Server takes 2,100 parameters: a value read twice is bound once. On
+  // PostgreSQL a parameter has the one type its first use gives it, and is
+  // compared with no column of another: a value is bound once a type there.
   const held = new Map<string, string>();
-  const bind = (value: unknown): string => {
-    const text = String(value);
-    const placeholder = held.get(text) ?? params.bind(value);
-    held.set(text, placeholder);
+  const bind = (value: unknown, type = ""): string => {
+    const once = `${d.name === "postgres" ? type : ""}:${String(value)}`;
+    const placeholder = held.get(once) ?? params.bind(value);
+    held.set(once, placeholder);
     return placeholder;
   };
-  const named = d.inTexts(row.id, d.textList(ids, bind));
+  const named = d.inTexts(
+    row.id,
+    d.textList(ids, (value) => bind(value)),
+  );
   const keys = isLive(table) ? keysNamed(table, ids) : undefined;
   if (!keys || keys.length === 0 || row.key.length === 0) return named;
   const types = (table.external?.key ?? []).map((name) => keyType(table, name));
   const value = (values: readonly string[], index: number) =>
-    keyParam(d.name, types[index], bind(values[index]));
+    keyParam(d.name, types[index], bind(values[index], types[index]));
   const [only] = row.key;
   const found =
     row.key.length === 1
