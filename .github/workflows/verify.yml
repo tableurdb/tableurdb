@@ -269,7 +269,9 @@ jobs:
 
   # The property-based tests with many more cases than a pull request
   # runs: the core's, then every integration test that honours
-  # FC_NUM_RUNS. A failure prints its seed, which replays it.
+  # FC_NUM_RUNS. The cases are others at each run, drawn from its number,
+  # and the same when it is run again. A failure prints its seed: given as
+  # FC_SEED, it replays it.
   properties:
     name: properties, more cases
     runs-on: ubuntu-latest
@@ -294,7 +296,8 @@ jobs:
 
       - name: The core's properties
         env:
-          FC_NUM_RUNS: "2000"
+          FC_NUM_RUNS: "100000"
+          FC_SEED: ${{ github.run_id }}
         run: |
           set -euo pipefail
           mapfile -t files < <(git -C packages/core ls-files '*.properties.test.ts')
@@ -307,6 +310,7 @@ jobs:
       - name: The API's properties, on PostgreSQL
         env:
           FC_NUM_RUNS: "400"
+          FC_SEED: ${{ github.run_id }}
         run: |
           set -euo pipefail
           mapfile -t files < <(git grep -l FC_NUM_RUNS -- 'apps/api/src/**/*.integration.test.ts')

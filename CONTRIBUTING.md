@@ -349,8 +349,9 @@ named by its seed, which `scripts/shuffled-passes.sh` plays again), every
 journey three times in a row in Chromium, WebKit, and Firefox, the journeys
 measured (the artifact `e2e-coverage`), the sample databases on five
 engines, the image built from nothing and started on `linux/amd64` and
-`linux/arm64`, and the property-based tests with many more cases. Its
-verdict is `verify-ok`. It holds back releases, not pull requests: see below.
+`linux/arm64`, and the property-based tests with many more cases, others each
+night. Its verdict is `verify-ok`. It holds back releases, not pull requests:
+see below.
 
 Each week, `mutation.yml` changes the core, the app's modules and who may one
 mutant at a time, and keeps the reports of what no test noticed. It holds
