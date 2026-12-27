@@ -1753,7 +1753,7 @@ msgstr "10 ans"
 
 #: components/settings/api-docs.tsx
 msgid "100 rows per call. X-Reason header for fields that require a reason. Idempotency-Key header, a name you choose, for a creation: sent again under it when no answer came back, it adds nothing and answers the same rows."
-msgstr "100 lignes par appel. En-tête X-Reason pour les champs qui exigent un motif. En-tête Idempotency-Key, un nom de votre choix, pour une création : renvoyée sous ce nom quand aucune réponse n’est revenue, elle n’ajoute rien et répond les mêmes lignes."
+msgstr "100 lignes par appel. En-tête X-Reason pour les champs qui exigent un motif. En-tête Idempotency-Key, un nom de votre choix, pour une création : renvoyée sous ce nom quand aucune réponse n’est revenue, elle n’ajoute rien et répond les mêmes lignes."
 
 #: components/admin/alerts-section.tsx
 msgid "12 hours"
@@ -18274,7 +18274,7 @@ msgstr "L’exécution s’est arrêtée à cette ligne :"
 
 #: lib/errors.ts
 msgid "The same creation is being written, or its database has not said whether it was: try again, or look in the table"
-msgstr "La même création est en cours d’écriture, ou sa base n’a pas dit si elle l’a été : réessayez, ou regardez dans la table"
+msgstr "La même création est en cours d’écriture, ou sa base n’a pas dit si elle l’a été : réessayez, ou regardez dans la table"
 
 #: components/admin/integrations-tab.tsx
 msgid "The same events, as syslog over TLS, to a collector of your network."
