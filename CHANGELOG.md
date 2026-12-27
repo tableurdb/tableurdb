@@ -139,7 +139,9 @@ first.
   for an index on the foreign keys of large tables (docs/sources.md, "How
   TableurDB uses the database").
 
-<!-- #549 -->
+- **A page of a MySQL table with links, lookups or rollups no longer reads the
+  whole table**: 2 ms where it took 294 on 200,000 rows, and 9 where a page
+  far down took 354. A sort by the link itself still reads them all.
 
 <!-- #550 -->
 
