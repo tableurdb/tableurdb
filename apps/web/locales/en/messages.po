@@ -18258,6 +18258,10 @@ msgstr "The server has no time zone tables: ask its administrator to load them (
 msgid "The server is not of the chosen engine: MySQL and MariaDB differ"
 msgstr "The server is not of the chosen engine: MySQL and MariaDB differ"
 
+#: components/shell/app-shell.tsx
+msgid "The server is slow to answer. This page opens as soon as it does."
+msgstr "The server is slow to answer. This page opens as soon as it does."
+
 #: components/admin/source-page.tsx
 msgid "The server's internal certificate authority, or its self-signed certificate. Without one, the system's authorities are trusted."
 msgstr "The server's internal certificate authority, or its self-signed certificate. Without one, the system's authorities are trusted."
