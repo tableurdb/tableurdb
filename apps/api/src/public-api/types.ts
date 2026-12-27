@@ -98,7 +98,7 @@ export const listQuerySchema = z.object({
     .max(64)
     .optional()
     .describe(
-      "IANA time zone a filter's dates are read in; UTC when absent or unknown",
+      "IANA time zone a filter's dates are read in, but for a field that keeps its own; UTC when absent or unknown",
     ),
 });
 
@@ -154,7 +154,7 @@ export const summaryQuerySchema = z.object({
     .max(64)
     .optional()
     .describe(
-      "IANA time zone the days of an instant are counted in, a filter's dates included; UTC when absent or unknown",
+      "IANA time zone the days of an instant are counted in, a filter's dates included, but for a field that keeps its own; UTC when absent or unknown",
     ),
 });
 

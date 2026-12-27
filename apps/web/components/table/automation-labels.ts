@@ -20,6 +20,7 @@ function offered<Kind extends string>(kinds: Record<Kind, true>): Kind[] {
 export const TRIGGERS = offered<TriggerType>({
   row_created: true,
   row_updated: true,
+  value_changed: true,
   row_deleted: true,
   enters_filter: true,
   step_taken: true,
@@ -61,6 +62,7 @@ export function useLabels() {
     ({
       row_created: t`A row is created`,
       row_updated: t`A row is updated`,
+      value_changed: t`A field goes from one value to another`,
       enters_filter: t`A row meets a condition`,
       step_taken: t`A row takes a step of its circuit`,
       form_submitted: t`A form is submitted`,

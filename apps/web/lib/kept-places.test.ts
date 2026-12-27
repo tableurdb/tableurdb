@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KeptMonths, KeptPlaces } from "./kept-places";
+import { KeptMonths, KeptPlaces, searchCourse } from "./kept-places";
 import type { SearchMemory } from "./remembered-search";
 
 /** A tab's store, which can be read again by the page drawn next. */
@@ -113,5 +113,66 @@ describe("the month a table's calendar shows", () => {
     months.note("a", now);
     now = new Date(2030, 2, 1);
     expect(months.of("a")).toEqual(now);
+  });
+});
+
+describe("the row chosen in a search", () => {
+  const view = "orders";
+  const all = { view, reading: "all", searching: false, openRow: undefined };
+  const searched = (reading: string, openRow?: string) => ({
+    view,
+    reading,
+    searching: true,
+    openRow,
+  });
+  /** What the view reads, one thing after another. */
+  const course = (...steps: Parameters<typeof searchCourse>[1][]) =>
+    steps.reduce<ReturnType<typeof searchCourse> | undefined>(
+      searchCourse,
+      undefined,
+    )?.cleared;
+
+  it("is given once the search is cleared, and once only", () => {
+    const places = new KeptPlaces(tab());
+    places.note({ view, reading: "dup" }, { cell });
+    const cleared = course(all, searched("dup"), all);
+    const at = { ...orders, cleared };
+    expect(places.foundBy(at)).toEqual({ rowId: "r-376", column: "name" });
+    expect(places.foundBy(at)).toBeUndefined();
+  });
+
+  it("is still known when the search is erased letter by letter", () => {
+    const places = new KeptPlaces(tab());
+    places.note({ view, reading: "dup" }, { cell });
+    const cleared = course(all, searched("dup"), searched("du"), all);
+    expect(places.foundBy({ ...orders, cleared })?.rowId).toBe("r-376");
+  });
+
+  it("is the row the search opened, when no cell was chosen", () => {
+    const places = new KeptPlaces(tab());
+    const cleared = course(all, searched("dup"), searched("d", "r-9"), {
+      ...all,
+      openRow: "r-9",
+    });
+    expect(places.foundBy({ ...orders, cleared })).toEqual({ rowId: "r-9" });
+    // One open since before the search is nothing it found.
+    const before = course(
+      { ...all, openRow: "r-9" },
+      searched("dup", "r-9"),
+      searched("d", "r-9"),
+      { ...all, openRow: "r-9" },
+    );
+    expect(places.foundBy({ ...orders, cleared: before })).toBeUndefined();
+  });
+
+  it("is none in another view, nor without a search", () => {
+    expect(course(all, searched("dup"), { ...all, view: "clients" })).toBe(
+      undefined,
+    );
+    expect(course(all, { ...all, reading: "sorted" })).toBeUndefined();
+    // Nor once the view has gone on to read something else.
+    expect(
+      course(all, searched("dup"), all, { ...all, reading: "sorted" }),
+    ).toBeUndefined();
   });
 });

@@ -204,6 +204,7 @@ export const ACCOUNT_COLUMNS: Readonly<
   "account_attributes.updated_by": { out: ON_WRITES },
   "account_attributes.user_id": { in: "attributes" },
   "alert_optouts.user_id": { in: "preferences" },
+  "api_creations.user_id": { out: PASSING },
   "attachments.created_by": { out: ON_WRITES },
   "attributions.given_by": { out: ON_WRITES },
   "attributions.user_id": { in: "memberships" },

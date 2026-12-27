@@ -41,7 +41,9 @@ import {
 import {
   compileFilter,
   compileSearch,
+  dayShown,
   emptySql,
+  keptZone,
   refSql,
   type ColumnRef,
   type FilterCheck,
@@ -475,6 +477,7 @@ function projectColumn(
       ...(duration ? { duration } : {}),
       ...(numberFormat ? { numberFormat } : {}),
       ...(dateFormat ? { dateFormat } : {}),
+      ...keptZone(column.config.date ?? dateFormat),
       ...(linked && linked.reads > reads ? { linked: true as const } : {}),
       ...(typed.kind === "null" ? { blank: true as const } : {}),
       ...(isComputedType(column.fieldType) &&
@@ -484,7 +487,7 @@ function projectColumn(
     };
     return typed.kind === "array" ? { ...base, elem: typed.elem } : base;
   } catch (error) {
-    ctx.params.values.length = mark;
+    ctx.params.forgetSince(mark);
     if (linked) forgetLinkedSince(linked, stamp);
     return {
       name: column.name,
@@ -1159,8 +1162,8 @@ function orderSql(prepared: Prepared, ref: ProjectedColumn): string {
 }
 
 /**
- * A group's key. A date groups by its day, an instant by its day where
- * the reader is; with a `span`, by the first day of that day's week,
+ * A group's key. A date groups by its day, an instant by the day its cell
+ * shows (`dayShown`); with a `span`, by the first day of that day's week,
  * month, quarter, or year. A span means nothing to another field.
  */
 /** The kinds that can hold an empty value, which is no value. */
@@ -1181,9 +1184,7 @@ function groupKeySql(
   const d = prepared.d;
   if (ref.kind === "datetime" || (ref.kind === "date" && span)) {
     const day =
-      ref.kind === "datetime"
-        ? d.localDate(x, prepared.filterContext.tz, prepared.filterContext.zone)
-        : x;
+      ref.kind === "datetime" ? dayShown(prepared.filterContext, ref, x) : x;
     return d.groupKey(span ? d.startOf(day, span) : day, "date");
   }
   // An exact number's key is its canonical text: as a JSON number, two
@@ -1705,6 +1706,25 @@ export function buildRowOrder(
   return finish(
     prepared,
     `select q."id" from ${prepared.derived}${prepared.where}${orderClause(prepared, spec)}`,
+  );
+}
+
+/**
+ * How many rows a read gives before one of them, in its order: where a view
+ * is scrolled to for the row to be in sight. Null for a row the read does
+ * not keep. It numbers every row the read keeps.
+ */
+export function buildRowPlace(
+  catalog: EngineCatalog,
+  spec: Omit<ReadSpec, "limit" | "offset" | "after" | "place">,
+  rowId: string,
+): ParameterizedSql {
+  const prepared = prepare(catalog, { ...spec, limit: 1 });
+  const numbered = `select q."id" as "id", row_number() over (${orderClause(prepared, spec).trim()}) as "rn" from ${prepared.derived}${prepared.where}`;
+  const wanted = prepared.params.bind(rowId);
+  return finish(
+    prepared,
+    `select ${prepared.d.count(`(min(p."rn") - 1)`)} as "before" from (${numbered}) p where p."id" = ${wanted}${catalog.table.external ? "" : "::uuid"}`,
   );
 }
 
@@ -2525,6 +2545,8 @@ export function describeColumns(catalog: EngineCatalog): Array<{
   numberFormat?: ColumnConfig["number"];
   /** The format of the dates a lookup or a rollup brings: its target's. */
   dateFormat?: ColumnConfig["date"];
+  /** The zone its dates and times are read in, when it keeps its own. */
+  ownZone?: string;
   /** Set when rows cannot be grouped by the field. */
   noGroup?: true;
   /** Set when its engine cannot sort it or compare its whole value. */
@@ -2541,6 +2563,7 @@ export function describeColumns(catalog: EngineCatalog): Array<{
     ...(ref.duration ? { duration: ref.duration } : {}),
     ...(ref.numberFormat ? { numberFormat: ref.numberFormat } : {}),
     ...(ref.dateFormat ? { dateFormat: ref.dateFormat } : {}),
+    ...(ref.ownZone === undefined ? {} : { ownZone: ref.ownZone }),
     ...(groupable(ref, prepared.d) && !ref.noCompare
       ? {}
       : { noGroup: true as const }),

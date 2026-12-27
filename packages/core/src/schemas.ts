@@ -389,6 +389,18 @@ export const rowsReadInputSchema = z.object({
    */
   exactTotal: z.boolean().optional(),
 });
+/** Where a row stands among those a read gives: the same read, and the row. */
+export const rowPlaceInputSchema = rowsReadInputSchema
+  .omit({
+    fields: true,
+    offset: true,
+    limit: true,
+    withTotal: true,
+    withGroups: true,
+    exactTotal: true,
+  })
+  .extend({ rowId: rowIdSchema });
+
 export const rowsGetInputSchema = z.object({
   tableId: z.uuid(),
   rowIds: z.array(rowIdSchema).min(1).max(500),

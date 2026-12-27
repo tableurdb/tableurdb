@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { type FilterGroup, filterGroupSchema } from "./filter";
-import { isTimeZone } from "./field-config";
+import { isTimeZone, OPTION_NAME_CHARS } from "./field-config";
 import {
   headerValueSchema,
   isAllowedCallHeader,
   MAX_CALL_HEADERS,
 } from "./http-header";
 import { columnNameSchema } from "./names";
+import { cellText } from "./csv";
 import { AppError } from "./errors";
 import { ceilingOf } from "./limits";
 import { LOCALES } from "./locales";
@@ -45,6 +46,14 @@ const valuesSchema = z
     error: "Invalid automation",
   });
 
+/** Options by name, `""` a field without one; none named means any. */
+const optionsLeftOrTakenSchema = z
+  .array(z.string().max(OPTION_NAME_CHARS))
+  .max(200);
+
+/** The minutes a schedule may leave between runs: they divide the hour. */
+export const SCHEDULE_MINUTES = [5, 10, 15, 20, 30] as const;
+
 export const automationTriggerSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("row_created") }).strict(),
   z
@@ -52,6 +61,17 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
       type: z.literal("row_updated"),
       /** Only changes to these columns; none means any change. */
       columns: z.array(columnNameSchema).max(50).optional(),
+      /** A row created starts it too, whatever it holds. */
+      created: z.literal(true).optional(),
+    })
+    .strict(),
+  /** A single select goes from one of its options to another. */
+  z
+    .object({
+      type: z.literal("value_changed"),
+      column: columnNameSchema,
+      before: optionsLeftOrTakenSchema.optional(),
+      after: optionsLeftOrTakenSchema.optional(),
     })
     .strict(),
   z
@@ -67,14 +87,19 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("schedule"),
-      every: z.enum(["hour", "day", "week"]),
-      /** `HH:MM` for daily and weekly runs; the minute is used hourly. */
+      /** `workday` is Monday to Friday. */
+      every: z.enum(["minutes", "hour", "day", "workday", "week", "month"]),
+      /** How many of them between two runs, for `minutes`. */
+      minutes: z.literal(SCHEDULE_MINUTES).optional(),
+      /** `HH:MM` for runs of a day or longer; the minute is used hourly. */
       at: z
         .string()
         .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
         .default("09:00"),
       /** 0 is Sunday, for weekly runs. */
       weekday: z.int().min(0).max(6).optional(),
+      /** For monthly runs; a month without that day runs on its last. */
+      monthday: z.int().min(1).max(31).optional(),
       timeZone: z.string().max(64).refine(isTimeZone, {
         error: "Invalid automation",
       }),
@@ -364,6 +389,7 @@ export const ROW_ACTIONS: ReadonlySet<AutomationAction["type"]> = new Set<
 const TRIGGER_ROWS = {
   row_created: "row",
   row_updated: "row",
+  value_changed: "row",
   enters_filter: "row",
   form_submitted: "row",
   button: "row",
@@ -373,6 +399,40 @@ const TRIGGER_ROWS = {
   schedule: "none",
   webhook: "none",
 } as const satisfies Record<AutomationTrigger["type"], "row" | "gone" | "none">;
+
+type Schedule = Extract<AutomationTrigger, { type: "schedule" }>;
+
+/** Whether a schedule says what its pace asks: which day, how many minutes. */
+function sayWhen(trigger: Schedule): boolean {
+  switch (trigger.every) {
+    case "minutes":
+      return trigger.minutes !== undefined;
+    case "week":
+      return trigger.weekday !== undefined;
+    case "month":
+      return trigger.monthday !== undefined;
+    default:
+      return true;
+  }
+}
+
+/**
+ * Whether a change of a field, from what the row held to what it holds, is
+ * the one a trigger waits for.
+ */
+export function isAwaitedChange(
+  trigger: Extract<AutomationTrigger, { type: "value_changed" }>,
+  before: unknown,
+  after: unknown,
+): boolean {
+  const left = cellText(before);
+  const taken = cellText(after);
+  const among = (options: readonly string[] | undefined, held: string) =>
+    !options || options.length === 0 || options.includes(held);
+  return (
+    left !== taken && among(trigger.before, left) && among(trigger.after, taken)
+  );
+}
 
 /** What a trigger gives its actions of a row. */
 export function triggerRow(
@@ -479,11 +539,7 @@ function checkShape(
   ) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
-  if (
-    input.trigger.type === "schedule" &&
-    input.trigger.every === "week" &&
-    input.trigger.weekday === undefined
-  ) {
+  if (input.trigger.type === "schedule" && !sayWhen(input.trigger)) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
 }
@@ -1026,12 +1082,34 @@ function zonedTime(
   return new Date(guess - offsetMinutes(timeZone, new Date(first)) * 60_000);
 }
 
+/** Whether a schedule of days runs on this one, given as UTC's midnight. */
+function runsOn(trigger: Schedule, day: Date): boolean {
+  switch (trigger.every) {
+    case "workday":
+      return day.getUTCDay() >= 1 && day.getUTCDay() <= 5;
+    case "week":
+      return day.getUTCDay() === (trigger.weekday ?? 1);
+    case "month": {
+      const last = new Date(
+        Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0),
+      ).getUTCDate();
+      return day.getUTCDate() === Math.min(trigger.monthday ?? 1, last);
+    }
+    default:
+      return true;
+  }
+}
+
 /** The first run of a schedule strictly after `after`. */
-export function nextScheduleRun(
-  trigger: Extract<AutomationTrigger, { type: "schedule" }>,
-  after: Date,
-): Date {
+export function nextScheduleRun(trigger: Schedule, after: Date): Date {
   const [hour = 9, minute = 0] = trigger.at.split(":").map(Number);
+  if (trigger.every === "minutes") {
+    // On the zone's own clock: at the hour, then every so many minutes.
+    const step = (trigger.minutes ?? 15) * 60_000;
+    const offset = offsetMinutes(trigger.timeZone, after) * 60_000;
+    const local = after.getTime() + offset;
+    return new Date((Math.floor(local / step) + 1) * step - offset);
+  }
   if (trigger.every === "hour") {
     const next = new Date(after.getTime());
     next.setUTCSeconds(0, 0);
@@ -1052,7 +1130,8 @@ export function nextScheduleRun(
   const local = new Date(
     after.getTime() + offsetMinutes(trigger.timeZone, after) * 60_000,
   );
-  for (let days = 0; days <= 8; days += 1) {
+  // Two months ahead at most: a monthly run just gone, the next one's day.
+  for (let days = 0; days <= 62; days += 1) {
     const day = new Date(
       Date.UTC(
         local.getUTCFullYear(),
@@ -1060,12 +1139,7 @@ export function nextScheduleRun(
         local.getUTCDate() + days,
       ),
     );
-    if (
-      trigger.every === "week" &&
-      day.getUTCDay() !== (trigger.weekday ?? 1)
-    ) {
-      continue;
-    }
+    if (!runsOn(trigger, day)) continue;
     const candidate = zonedTime(
       trigger.timeZone,
       day.getUTCFullYear(),

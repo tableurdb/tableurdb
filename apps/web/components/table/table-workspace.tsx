@@ -78,6 +78,7 @@ import { useViewSettings } from "./use-view-settings";
 import { PrintedView } from "./view-print";
 import { groupsRows, shownSettings } from "./view-read";
 import { ViewToolbar, type ViewPatch } from "./view-toolbar";
+import { type SearchCourse, searchCourse } from "../../lib/kept-places";
 import { useKeptSearch } from "../../lib/kept-search";
 import { usePageTab } from "../../lib/page-tab";
 
@@ -269,6 +270,19 @@ function OpenTable({
     columns: ordered,
   });
   const { rows } = read;
+  // What was searched on the way to these rows: once it is cleared, the grid
+  // goes to the row chosen in it, among those around it.
+  const [course, setCourse] = useState<SearchCourse>();
+  if (course?.reading !== rows.reading) {
+    setCourse(
+      searchCourse(course, {
+        view: activeView?.id,
+        reading: rows.reading,
+        searching: search.trim() !== "",
+        openRow: rowId,
+      }),
+    );
+  }
   // The tour takes the keyboard: it waits for a table that opens with rows,
   // where over the first row someone adds it took what they were typing.
   const [openedWithRows, setOpenedWithRows] = useState<boolean>();
@@ -795,6 +809,7 @@ function OpenTable({
               <GridView
                 rows={rows}
                 viewId={activeView?.id}
+                searchCourse={course}
                 columns={visible}
                 allColumns={ordered}
                 widths={config.columnWidths ?? {}}

@@ -78,6 +78,7 @@ const UNTRACED: Record<string, string> = {
   status_transition_grants:
     "changed by `tableurdb_save_status_circuit` alone, which writes the change trail",
   login_challenges: PASSING,
+  api_creations: PASSING,
   webauthn_challenges: PASSING,
   email_otp_codes: PASSING,
   oauth_states: PASSING,
