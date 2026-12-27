@@ -201,6 +201,8 @@ function defaultTrigger(
         column:
           columns.find((column) => column.fieldType === "button")?.name ?? "",
       };
+    case "commented":
+      return { type, on: "added" };
     case "row_deleted":
     case "webhook":
     case "step_taken":
@@ -1537,6 +1539,28 @@ function TriggerEditor(props: {
             </option>
           ))}
         </Select>
+      );
+    case "commented":
+      return (
+        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+          <Select
+            aria-label={t`What starts it`}
+            className="h-8 w-64 text-xs text-foreground"
+            value={trigger.on}
+            onChange={(event) =>
+              props.onChange({
+                ...trigger,
+                on: event.target.value === "resolved" ? "resolved" : "added",
+              })
+            }
+          >
+            <option value="added">{t`A comment or a reply is added`}</option>
+            <option value="resolved">{t`A thread is resolved`}</option>
+          </Select>
+          <p>
+            {t`On the row or on one of its cells, those you may read. Texts read what the comment says, who wrote it or resolved the thread, and its field.`}
+          </p>
+        </div>
       );
     case "form_submitted":
       return (

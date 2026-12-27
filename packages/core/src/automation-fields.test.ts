@@ -862,6 +862,25 @@ describe("unknownTextKeys", () => {
     );
   });
 
+  it("gives what a comment says to the one it starts, a loop included, and to no other", () => {
+    const step = tell("{{comment_text}} {{comment_by}} {{comment_field}}");
+    const loop = {
+      type: "for_each",
+      tableId: LOG,
+      limit: 5,
+      actions: [step],
+    } as const;
+    const texts = [step, { ...loop, actions: [...loop.actions] }];
+    for (const on of ["added", "resolved"] as const) {
+      expect(
+        unknownTextKeys(parts({ type: "commented", on }, texts), own),
+      ).toEqual([]);
+    }
+    expect(unknownTextKeys(parts({ type: "row_created" }, texts), own)).toEqual(
+      ["comment_text", "comment_by", "comment_field"],
+    );
+  });
+
   it("names what nothing gives, a field's label included", () => {
     expect(
       unknownTextKeys(

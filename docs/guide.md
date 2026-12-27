@@ -61,6 +61,11 @@ field's dialog, under **Time zone**: everyone then sees it and types it there,
 and filters, groups, charts, calendars and timelines count its days there.
 "Today" is today there too. Formulas keep to the reader's clock.
 
+A filter on a date and time also counts by the clock: "is within" the past 30
+minutes or the next 2 hours, "is before" now for what is overdue, "is before"
+N hours ago for what has waited too long. It counts from the moment the rows
+are read: an open view moves on when it is read again.
+
 ## Propose a change
 
 Someone who may comment on a row and not edit it can still say what it
@@ -98,6 +103,32 @@ company or a date. Two rows of the same name are told apart by them, and typing
 one finds its row, after those whose name matches. To have a row say more
 wherever it is named, make a formula its table's primary field, such as
 `{Name} & ", " & {City}`.
+
+## Write a formatted text
+
+A long text can be drawn with its formatting: edit its field and choose
+**Formatted text (Markdown)** under **Display**. In a row you open, the text
+then shows its titles, lists and links. A cell, a card and a printed page have
+no room for them, and show the text without its marks.
+
+| You type                       | A row you open shows   |
+| ------------------------------ | ---------------------- |
+| `# Title`, `## Smaller title`  | a title                |
+| `**bold**`, `*italic*`         | words in bold, slanted |
+| `~~gone~~`                     | words struck out       |
+| `- one`, `1. one`              | a list                 |
+| `- [ ] to do`, `- [x] done`    | a task, ticked or not  |
+| `> quoted`                     | a quote                |
+| `[words](https://example.org)` | a link                 |
+| `---` on a line of its own     | a rule                 |
+
+A line ends where you ended it. The text is kept as you typed it: that is what
+the editor, a copy, an export and the API give. HTML shows as the text it is,
+a picture as a link to it, and a link whose words hold the address of another
+site (`https://…` or `www.…`) than the one it opens as you typed it. A
+paragraph with more than 200 marks of bold, italics or struck words keeps them
+as typed, and so does the whole of a text past 20,000 characters, which only a
+column of your own database holds.
 
 ## Open the rows a link names
 
@@ -154,7 +185,9 @@ calendar and of a timeline counts those, and lists them beside the days.
 Drop one on a day to give it that date. A calendar view can give you a
 private address that a calendar application reads. "Group", in the bar of a
 grid or a gallery, puts its rows under a header for each value of a field,
-folded and unfolded by a click. The figure chosen under a field of a grid, on
+folded and unfolded by a click. "+" in a header adds a row to its group, and a
+row dropped on the header, or beside a row of the group, joins it: its fields
+take the group's values. The figure chosen under a field of a grid, on
 its last line, is told of each group too. "Figures", in the bar of a kanban, puts a
 sum, an average or a count at the head of each column, of all its rows.
 
@@ -280,7 +313,8 @@ it writes, sends, and calls.
 It may start when a row is created, changed, deleted, or first meets a
 filter; when a single select goes from one of its options to another, such as
 back from "Done"; when a form is submitted; when a button on a row is clicked;
-when a row takes a step of its circuit; on a schedule, from every five minutes
+when a row takes a step of its circuit; when a row or one of its cells is
+commented on, or a thread there resolved; on a schedule, from every five minutes
 to one day of the month, or its last; when another automation calls it; or when
 another program posts to its own secret address. One that watches changes can
 start on a row created too. A row that meets the filter
@@ -290,6 +324,11 @@ change from one option to another, whose values it does not keep: there, wait
 for a row changed, or for one that meets a filter. The secret address answers
 202 to a JSON body, and 404 to what it cannot read, or to anything while the
 automation is switched off.
+
+One that starts on a comment writes `{{comment_text}}`, `{{comment_by}}` and
+`{{comment_field}}` in its texts: what is said, who said it or resolved the
+thread, and the field it is about. Its author is told of no comment on a row or
+a field they may not read, and a comment changed afterwards starts nothing.
 
 What several automations do alike is written once. Make one that starts when
 **Another automation calls it**, and give the others the action **Call another

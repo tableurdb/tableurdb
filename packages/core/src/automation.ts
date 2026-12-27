@@ -122,6 +122,16 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   /**
+   * After a comment is added to a row or to one of its cells, a reply
+   * included, or after a thread is resolved: `COMMENT_KEYS` in its texts.
+   */
+  z
+    .object({
+      type: z.literal("commented"),
+      on: z.enum(["added", "resolved"]),
+    })
+    .strict(),
+  /**
    * A call to the automation's secret address (`POST /hooks/automations/<token>`):
    * its JSON body's fields as `{{body_<field>}}`.
    */
@@ -394,6 +404,7 @@ const TRIGGER_ROWS = {
   form_submitted: "row",
   button: "row",
   step_taken: "row",
+  commented: "row",
   called: "row",
   row_deleted: "gone",
   schedule: "none",
@@ -1028,18 +1039,27 @@ export const TEMPLATE_KEYS = [
 ] as const;
 
 /**
+ * What a comment gives the texts of an automation it starts: what it says,
+ * who wrote it or resolved its thread, and the field it is about.
+ */
+export const COMMENT_KEYS = [
+  "comment_text",
+  "comment_by",
+  "comment_field",
+] as const;
+
+/**
  * Those a trigger gives: a row that is gone has no address any more, and one
  * without a row gives neither.
  */
-export function triggerKeys(
-  type: AutomationTrigger["type"],
-): readonly (typeof TEMPLATE_KEYS)[number][] {
+export function triggerKeys(type: AutomationTrigger["type"]): string[] {
   const row = triggerRow(type);
-  return TEMPLATE_KEYS.filter(
+  const own = TEMPLATE_KEYS.filter(
     (key) =>
       row === "row" ||
       (key !== "record_url" && (key !== "record_id" || row === "gone")),
   );
+  return type === "commented" ? [...own, ...COMMENT_KEYS] : own;
 }
 
 /** Minutes east of UTC for `timeZone` at `date`. */

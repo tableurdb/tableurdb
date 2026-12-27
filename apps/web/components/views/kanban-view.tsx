@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useRowDrag, useRowDrop, useRowPlaceDrop } from "../../lib/drag";
 import { useKeptPlace } from "../../lib/kept-places";
-import { placeBetween, type RowPlace } from "../../lib/row-place";
+import { formerPlace, type RowPlace } from "../../lib/row-place";
 import { grants, type CatalogColumn, type RowItem } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
 import { cellLets } from "../table/cell-lets";
@@ -171,14 +171,14 @@ function Stack({
   onMove: (rowId: string, stackId: string) => void;
   /**
    * A card was dropped on another of stack `stackId`: put it there, beside
-   * that card, and say where it was in this stack (`back`, for undo). Unset
-   * where cards keep no order of their own.
+   * that card. `from` is where it was among the view's rows. Unset where
+   * cards keep no order of their own.
    */
   onPlace?: (
     rowId: string,
     stackId: string,
     place: RowPlace,
-    back: RowPlace | null,
+    from: number | undefined,
   ) => void;
 }) {
   const { t } = useLingui();
@@ -247,22 +247,7 @@ function Stack({
                     onPlace={
                       onPlace && canEdit
                         ? (rowId, place, from) =>
-                            onPlace(
-                              rowId,
-                              id,
-                              place,
-                              from === undefined
-                                ? null
-                                : // Its neighbours in this stack only.
-                                  placeBetween(
-                                    from > start
-                                      ? rowAt(from - 1)?.id
-                                      : undefined,
-                                    from < start + count - 1
-                                      ? rowAt(from + 1)?.id
-                                      : undefined,
-                                  ),
-                            )
+                            onPlace(rowId, id, place, from)
                         : undefined
                     }
                     fields={fields}
@@ -411,6 +396,9 @@ export function KanbanView(props: ViewProps) {
     }
     steps.take(row, circuit, step);
   }
+  /** The stack a row is in, by its id. */
+  const stackOf = (row: RowItem) =>
+    byState ? row.tableurdb_status : (row[stack.name as keyof RowItem] ?? "");
   function move(rowId: string, target: string) {
     if (!stack) return;
     const row = props.rows.find((item) => item.id === rowId);
@@ -418,36 +406,35 @@ export function KanbanView(props: ViewProps) {
       stepTo(row, target);
       return;
     }
-    if (!row || (row[stack.name as keyof RowItem] ?? "") === target) return;
-    void table.updateCells([
-      { rowId, values: { [stack.name]: target || null } },
-    ]);
+    if (!row || stackOf(row) === target) return;
+    void table.carryRow(rowId, { [stack.name]: target || null });
   }
   const onMoveRows = props.onMoveRows;
   // A card dropped beside another: into that card's stack first, when it
   // came from another, then at its place there.
-  async function place(
+  function place(
     rowId: string,
     target: string,
     to: RowPlace,
-    back: RowPlace | null,
+    from: number | undefined,
   ) {
     if (!stack || !onMoveRows) return;
     const row = props.rows.find((item) => item.id === rowId);
     // Into another state's stack, the step is the move: its card takes the
     // place the database gives it there.
-    if (row && byState && row.tableurdb_status !== target) {
+    if (row && byState && stackOf(row) !== target) {
       stepTo(row, target);
       return;
     }
-    if (row && (row[stack.name as keyof RowItem] ?? "") !== target) {
-      const kept = await table.updateCells([
-        { rowId, values: { [stack.name]: target || null } },
-      ]);
-      // Refused, it stays where it was, its place among the rows too.
-      if (!kept) return;
-    }
-    await onMoveRows([rowId], to, back);
+    const moved = row !== undefined && stackOf(row) !== target;
+    void table.carryRow(rowId, moved ? { [stack.name]: target || null } : {}, {
+      place: to,
+      back: formerPlace(
+        from,
+        props.rowAt,
+        (next) => row !== undefined && stackOf(next) === stackOf(row),
+      ),
+    });
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -569,8 +556,10 @@ export function KanbanView(props: ViewProps) {
                     rowId: string,
                     target: string,
                     to: RowPlace,
-                    back: RowPlace | null,
-                  ) => void place(rowId, target, to, back),
+                    from: number | undefined,
+                  ) => {
+                    place(rowId, target, to, from);
+                  },
                 }
               : {})}
           />

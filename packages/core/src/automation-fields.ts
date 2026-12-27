@@ -414,7 +414,11 @@ export function unknownTextKeys(
       read([...action.then, ...(action.otherwise ?? [])], own, keys);
     } else if (action.type === "for_each") {
       // The loop's row is there whatever started the run.
-      read(action.actions, [action.tableId, ...own], TEMPLATE_KEYS);
+      read(
+        action.actions,
+        [action.tableId, ...own],
+        [...TEMPLATE_KEYS, ...keys],
+      );
     } else if (action.type !== "import_file") read([action], own, keys);
   }
   return [...unknown];

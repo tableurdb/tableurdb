@@ -2108,6 +2108,11 @@ msgstr "A column of the key stays visible, because a row's id is that key. Show 
 msgid "A comma: 1,234 is one point two three four"
 msgstr "A comma: 1,234 is one point two three four"
 
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "A comment or a reply is added"
+msgstr "A comment or a reply is added"
+
 #: components/admin/limits-tab.tsx
 msgid "A connection"
 msgstr "A connection"
@@ -2562,6 +2567,10 @@ msgid "A row holds too much text or too many links for a base file or a restore 
 msgstr "A row holds too much text or too many links for a base file or a restore point (4 MiB at most)"
 
 #: components/table/automation-labels.ts
+msgid "A row is commented on, or a thread resolved"
+msgstr "A row is commented on, or a thread resolved"
+
+#: components/table/automation-labels.ts
 msgid "A row is created"
 msgstr "A row is created"
 
@@ -2873,6 +2882,11 @@ msgstr "A text puts in a name that nothing gives"
 #: components/admin/limits-tab.tsx
 msgid "A text the trial of an automation shows"
 msgstr "A text the trial of an automation shows"
+
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "A thread is resolved"
+msgstr "A thread is resolved"
 
 #: components/views/timeline-view.tsx
 msgid "A timeline needs a date field that the client's database holds."
@@ -3403,6 +3417,11 @@ msgstr "Add a row and open it"
 #: components/table/row-template-menu.tsx
 msgid "Add a row from a template"
 msgstr "Add a row from a template"
+
+#: components/grid/grid-group-row.tsx
+#: components/views/grouped-items.tsx
+msgid "Add a row to {group}"
+msgstr "Add a row to {group}"
 
 #: components/table/automations-page.tsx
 msgid "Add a secret"
@@ -4057,6 +4076,10 @@ msgstr "an exact date"
 #: components/fields/field-settings.tsx
 msgid "An expanded row draws this field's text as a code, for a scanner to read."
 msgstr "An expanded row draws this field's text as a code, for a scanner to read."
+
+#: components/fields/field-settings.tsx
+msgid "An expanded row draws titles, lists and links. A cell shows the text without its marks. The text itself stays as typed."
+msgstr "An expanded row draws titles, lists and links. A cell shows the text without its marks. The text itself stays as typed."
 
 #: components/admin/limits-tab.tsx
 msgid "An export's file kept"
@@ -5751,6 +5774,12 @@ msgstr "Command line"
 msgid "Comment"
 msgstr "Comment"
 
+#: components/history/setting-words.ts
+#: components/settings/webhook-event-label.ts
+msgctxt "webhook event"
+msgid "Comment"
+msgstr "Comment"
+
 #: components/record/row-comments.tsx
 msgid "Comment deleted"
 msgstr "Comment deleted"
@@ -6490,10 +6519,6 @@ msgid "Days a calendar feed reaches back"
 msgstr "Days a calendar feed reaches back"
 
 #: components/admin/limits-tab.tsx
-msgid "Days a filter counts from today"
-msgstr "Days a filter counts from today"
-
-#: components/admin/limits-tab.tsx
 msgid "Days an account counts as active"
 msgstr "Days an account counts as active"
 
@@ -6512,6 +6537,10 @@ msgstr "Days of a calendar imported ahead"
 #: components/admin/limits-tab.tsx
 msgid "Days of usage Health shows"
 msgstr "Days of usage Health shows"
+
+#: components/admin/limits-tab.tsx
+msgid "Days, hours or minutes a filter counts from now"
+msgstr "Days, hours or minutes a filter counts from now"
 
 #: components/fields/field-settings.tsx
 msgid "Decimal"
@@ -8565,6 +8594,14 @@ msgstr "Format rules"
 msgid "Format rules of a view"
 msgstr "Format rules of a view"
 
+#: components/history/setting-words.ts
+msgid "Formatted text"
+msgstr "Formatted text"
+
+#: components/fields/field-settings.tsx
+msgid "Formatted text (Markdown)"
+msgstr "Formatted text (Markdown)"
+
 #: components/fields/field-formula-settings.tsx
 #: components/fields/field-meta.tsx
 #: components/history/setting-words.ts
@@ -9253,6 +9290,10 @@ msgstr "Hourly purge"
 msgid "hours"
 msgstr "hours"
 
+#: components/table/filter-builder.tsx
+msgid "Hours"
+msgstr "Hours"
+
 #: components/fields/field-meta.tsx
 msgid "Hours and minutes"
 msgstr "Hours and minutes"
@@ -9481,6 +9522,14 @@ msgstr "In MiB, up to {top}; 0, as shipped, is no quota."
 msgid "in N days"
 msgstr "in N days"
 
+#: components/table/filter-builder.tsx
+msgid "in N hours"
+msgstr "in N hours"
+
+#: components/table/filter-builder.tsx
+msgid "in N minutes"
+msgstr "in N minutes"
+
 #: components/admin/people-file-dialog.tsx
 msgid "In order"
 msgstr "In order"
@@ -9507,8 +9556,8 @@ msgid "Include {field}"
 msgstr "Include {field}"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Include the row's values, read with your access"
-msgstr "Include the row's values, read with your access"
+msgid "Include the row's values and what a comment says, read with your access"
+msgstr "Include the row's values and what a comment says, read with your access"
 
 #: lib/errors.ts
 msgid "Incomplete formula"
@@ -10329,6 +10378,10 @@ msgstr "Last batch sent {sent}, number {batch}."
 msgid "Last checked {date}"
 msgstr "Last checked {date}"
 
+#: components/admin/limits-tab.tsx
+msgid "Last comments the trial of an automation looks through"
+msgstr "Last comments the trial of an automation looks through"
+
 #: components/admin/reviews-tab.tsx
 #: components/settings/role-end.tsx
 #: components/table/automation-schedule.tsx
@@ -11134,6 +11187,10 @@ msgstr "Minimum length"
 msgid "minutes"
 msgstr "minutes"
 
+#: components/table/filter-builder.tsx
+msgid "Minutes"
+msgstr "Minutes"
+
 #: components/history/setting-words.ts
 msgid "Minutes between two runs"
 msgstr "Minutes between two runs"
@@ -11372,6 +11429,14 @@ msgstr "Muted places"
 #: components/table/filter-builder.tsx
 msgid "N days ago"
 msgstr "N days ago"
+
+#: components/table/filter-builder.tsx
+msgid "N hours ago"
+msgstr "N hours ago"
+
+#: components/table/filter-builder.tsx
+msgid "N minutes ago"
+msgstr "N minutes ago"
 
 #: components/admin/admin-settings.ts
 #: components/admin/group-page.tsx
@@ -11882,6 +11947,10 @@ msgstr "No collector is set: changes wait until one is, in Connections."
 #: components/admin/sources-tab.tsx
 msgid "No column of this table tells when a row changes (a date and time set on every change, or a rowversion): keep the full copy."
 msgstr "No column of this table tells when a row changes (a date and time set on every change, or a rowversion): keep the full copy."
+
+#: components/table/automation-trial.tsx
+msgid "No comment to try on yet, so its texts are empty. The row:"
+msgstr "No comment to try on yet, so its texts are empty. The row:"
 
 #: components/record/row-comments.tsx
 msgid "No comments"
@@ -12635,6 +12704,10 @@ msgstr "Notify people when they are assigned"
 msgid "Notify them"
 msgstr "Notify them"
 
+#: components/table/filter-builder.tsx
+msgid "now"
+msgstr "now"
+
 #: components/admin/limits-tab.tsx
 msgid "Now: at most {most} for one account; {past} at the limit."
 msgstr "Now: at most {most} for one account; {past} at the limit."
@@ -12740,6 +12813,10 @@ msgstr "On every row"
 #: components/admin/effective-rights.tsx
 msgid "On the base"
 msgstr "On the base"
+
+#: components/table/automations-page.tsx
+msgid "On the row or on one of its cells, those you may read. Texts read what the comment says, who wrote it or resolved the thread, and its field."
+msgstr "On the row or on one of its cells, those you may read. Texts read what the comment says, who wrote it or resolved the thread, and its field."
 
 #: components/settings/table-rules-panel.tsx
 msgid "On the rows that match"
@@ -15127,8 +15204,8 @@ msgid "Row and field rules"
 msgstr "Row and field rules"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Row condition (creations, updates, statuses)"
-msgstr "Row condition (creations, updates, statuses)"
+msgid "Row condition (creations, updates, statuses, comments)"
+msgstr "Row condition (creations, updates, statuses, comments)"
 
 #: components/dashboards/widget-form.tsx
 msgid "Row count"
@@ -18562,6 +18639,14 @@ msgstr "The next even number, away from zero."
 msgid "the next N days"
 msgstr "the next N days"
 
+#: components/table/filter-builder.tsx
+msgid "the next N hours"
+msgstr "the next N hours"
+
+#: components/table/filter-builder.tsx
+msgid "the next N minutes"
+msgstr "the next N minutes"
+
 #: components/fields/formula-docs.ts
 msgid "The next odd number, away from zero."
 msgstr "The next odd number, away from zero."
@@ -18605,6 +18690,14 @@ msgstr "the past month"
 #: components/table/filter-builder.tsx
 msgid "the past N days"
 msgstr "the past N days"
+
+#: components/table/filter-builder.tsx
+msgid "the past N hours"
+msgstr "the past N hours"
+
+#: components/table/filter-builder.tsx
+msgid "the past N minutes"
+msgstr "the past N minutes"
 
 #: components/table/filter-builder.tsx
 msgid "the past year"
@@ -19653,6 +19746,14 @@ msgstr "This form does not take answers yet."
 msgid "This form is closed."
 msgstr "This form is closed."
 
+#: lib/errors.ts
+msgid "This form no longer asks for “{detail}”: your answer there would be lost. Look at the form again, then send it."
+msgstr "This form no longer asks for “{detail}”: your answer there would be lost. Look at the form again, then send it."
+
+#: lib/errors.ts
+msgid "This form no longer asks for one of your answers: it would be lost. Look at the form again, then send it."
+msgstr "This form no longer asks for one of your answers: it would be lost. Look at the form again, then send it."
+
 #: components/public/public-view.tsx
 msgid "This form takes answers from {when}."
 msgstr "This form takes answers from {when}."
@@ -20217,6 +20318,11 @@ msgstr "This workspace is not available."
 msgid "this year"
 msgstr "this year"
 
+#: components/history/setting-words.ts
+#: components/settings/webhook-event-label.ts
+msgid "Thread resolved"
+msgstr "Thread resolved"
+
 #: components/admin/base-admin-members.tsx
 msgid "Through {groups}"
 msgstr "Through {groups}"
@@ -20725,6 +20831,10 @@ msgstr "Type"
 #: components/admin/account-actions.tsx
 msgid "Type {email} to confirm"
 msgstr "Type {email} to confirm"
+
+#: components/fields/formatting-hint.tsx
+msgid "Type **bold**, *italic*, # title, - list, - [ ] task, > quote, [words](https://…)."
+msgstr "Type **bold**, *italic*, # title, - list, - [ ] task, > quote, [words](https://…)."
 
 #: components/admin/account-handoff.tsx
 msgid "Type a name or an address"
@@ -21395,6 +21505,11 @@ msgstr "What people may open to scripts and to anyone with a link."
 msgid "What separates the decimals in this file?"
 msgstr "What separates the decimals in this file?"
 
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "What starts it"
+msgstr "What starts it"
+
 #: components/admin/limits-tab.tsx
 msgid "What the browser keeps of a change once the page is left"
 msgstr "What the browser keeps of a change once the page is left"
@@ -21798,6 +21913,14 @@ msgstr "Write a number, or leave it empty."
 #: components/table/filter-builder.tsx
 msgid "Write a whole number of days, {max} at most."
 msgstr "Write a whole number of days, {max} at most."
+
+#: components/table/filter-builder.tsx
+msgid "Write a whole number of hours, from 1 to {max}."
+msgstr "Write a whole number of hours, from 1 to {max}."
+
+#: components/table/filter-builder.tsx
+msgid "Write a whole number of minutes, from 1 to {max}."
+msgstr "Write a whole number of minutes, from 1 to {max}."
 
 #: components/fields/field-settings.tsx
 msgid "Write an instant with its zone, as 2026-01-01T00:00:00Z, or leave it empty."

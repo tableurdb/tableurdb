@@ -33,7 +33,11 @@ first.
   under that field, over all its rows, folded or not. On a phone the header
   lists them, and a print carries them. A median stays that of the whole view.
 
-<!-- #538 -->
+- **A row is added to a group, and carried to another**, in a grid and a
+  gallery: "+" in a group's header adds a row that holds the group's values,
+  and a row dropped on a header, or beside a row of another group, takes
+  theirs. Not where a group is made by a formula, a link, or a field you may
+  not change.
 
 - **A gallery groups its cards**, as a grid does its rows: up to five fields
   ("Group"), a header with its count for each value, folded and unfolded by a
@@ -52,9 +56,17 @@ first.
 - **A date and time field may keep a time zone of its own, chosen in its
   dialog.** Everyone then sees and types it there. Only the API could set it.
 
-<!-- #560 -->
+- **A filter on a date and time counts hours and minutes from now**: "is within
+  the past 30 minutes", "is before now", "is before 2 hours ago". It counted
+  days alone. The API takes `{"mode": "past_minutes", "minutes": 30}`.
 
-<!-- #561 -->
+- **A long text can be drawn with its formatting**: choose "Formatted text
+  (Markdown)" under "Display" in its field. An expanded row then draws titles,
+  bold and italics, lists, tasks, quotes, tables, code and links; a cell, a
+  card and a printed page show the text without its marks. The text itself is
+  not changed: the editor, a copy, an export and the API give it as typed. HTML
+  is shown as text and a picture is never fetched. A rich text brought from
+  Airtable is formatted at once.
 
 - **A comment can be on one cell**: from the cell's menu, with Shift F2, or
   beside the field in the row's panel. The cell is marked while the thread is
@@ -94,7 +106,12 @@ first.
 - **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
   once a month**, on a day of your choice or the last.
 
-<!-- #552 -->
+- **An automation starts when a row is commented on, or a thread resolved**, on
+  the row or on one of its cells. Its texts have what is said, who said it, and
+  the field: a message to a team's channel for one.
+- **A webhook hears comments too**: `comment` for one added, a reply included,
+  and `comment_resolved`. What is said goes only with the row's values, and
+  nothing goes of a field or a row its maker may not read.
 
 - **An answer begun on a public form is no longer lost** when its page is read
   again or left by mistake: it waits in the visitor's tab, for 30 minutes after
@@ -189,6 +206,12 @@ first.
   Podman, and a systemd service on Linux with no container engine. Using
   TableurDB still needs only a browser.
 
+- **A public form no longer drops an answer without a word.** A field may be
+  hidden by its condition between the moment it is answered and the moment the
+  form is sent: the form names it, and is sent again without it. A program that
+  sends answers to a form gets `form_field_hidden` for a value given to such a
+  field, and is taken as before when it gives none.
+
 ### Fixed
 
 - **A field that keeps its own time zone has its days counted there.** Its cell
@@ -212,7 +235,11 @@ first.
   lookup brings, the rows of a link), on a kanban and in the API's summary: it
   was refused as if the table had changed.
 
-<!-- #538 -->
+- **A grouped grid keeps its lines together when a row changes group**: a
+  header took the height of the row before it, and left a gap below.
+- **A card dropped in another column of a kanban is put back by one undo**, in
+  its column and at its place: two were needed, and it came back after the
+  cards it had stood before.
 
 <!-- kanban -->
 
@@ -234,7 +261,8 @@ first.
   it sent the translated word, which the field refused, and a field shown on
   that choice never appeared.
 
-<!-- #561 -->
+- **A row opened from a public link shows its long texts whole**, where it cut
+  them at the third line.
 
 - **What was said of a deleted row goes once nothing can bring it back**: where
   the change trail is kept for a time, the comments on such a row and the
@@ -248,7 +276,9 @@ first.
 - **Every automation due at one time starts in that minute**: twenty at most
   did, and those left waited for the minutes after.
 
-<!-- #552 -->
+- **An automation that waits for a condition and sends values out no longer
+  counts as an undeclared permission** in the log and the metrics: it ran, and
+  was reported each time.
 
 - **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
   deferred key for one, is told as refused, by its rule. It was left as a write

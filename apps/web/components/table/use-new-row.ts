@@ -52,17 +52,6 @@ export function useNewRow(input: {
   /** A new row, opened in its panel: the toolbar's button. */
   const addAndOpen = useCallback(() => addFrom({}), [addFrom]);
 
-  /** A new row at the end of the grid: its last line. */
-  const addInGrid = useCallback((): Promise<string | undefined> => {
-    if (fillFirst) {
-      setPlace(undefined);
-      setValues({});
-      return Promise.resolve(undefined);
-    }
-    // The new row appears in the grid, the cursor in it.
-    return addRow();
-  }, [fillFirst, addRow]);
-
   /** A new row just above or below another: a row's menu. */
   const addBeside = useCallback(
     (beside: RowPlace): Promise<string | undefined> => {
@@ -77,12 +66,14 @@ export function useNewRow(input: {
   );
 
   /**
-   * A new row that already holds something: a card added to a stack, a
-   * day clicked in a calendar.
+   * A new row where the view shows it, holding what its place says: nothing
+   * on a grid's last line, a value in a group or a kanban's stack, a day in
+   * a calendar.
    */
   const addWith = useCallback(
-    (known: Record<string, unknown>): Promise<string | undefined> => {
+    (known: Record<string, unknown> = {}): Promise<string | undefined> => {
       if (fillFirst) {
+        setPlace(undefined);
         setValues(known);
         return Promise.resolve(undefined);
       }
@@ -102,7 +93,6 @@ export function useNewRow(input: {
     place,
     addAndOpen,
     addFrom,
-    addInGrid,
     addBeside,
     addWith,
     stopFilling,

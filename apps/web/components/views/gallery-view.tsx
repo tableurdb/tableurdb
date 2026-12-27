@@ -2,11 +2,12 @@ import { Paperclip, Plus } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useRowDrag, useRowPlaceDrop } from "../../lib/drag";
-import { placeBetween, type RowPlace } from "../../lib/row-place";
+import { formerPlace, type RowPlace } from "../../lib/row-place";
 import { attachmentList } from "../../lib/format";
 import { useKeptPlace } from "../../lib/kept-places";
 import type { RowItem } from "../../lib/types";
 import { groupedLines, plainLines } from "./gallery-lines";
+import { useRegroup } from "../grid/use-regroup";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { useTable } from "../table/table-context";
 import { cn, DragHandle, Select } from "@tableurdb/ui";
@@ -41,6 +42,8 @@ function MovableCard(props: {
   onPlace:
     | ((rowId: string, place: RowPlace, from: number | undefined) => void)
     | undefined;
+  /** Whether a card dropped on it lands beside it, or only in its group. */
+  beside: boolean;
   children: ReactNode;
 }) {
   const { t } = useLingui();
@@ -82,8 +85,13 @@ function MovableCard(props: {
         <span
           aria-hidden
           className={cn(
-            "pointer-events-none absolute top-0 bottom-0 w-0.5 rounded-full bg-primary",
-            side === "before" ? "-left-[9px]" : "-right-[9px]",
+            "pointer-events-none absolute",
+            props.beside
+              ? cn(
+                  "top-0 bottom-0 w-0.5 rounded-full bg-primary",
+                  side === "before" ? "-left-[9px]" : "-right-[9px]",
+                )
+              : "inset-0 z-lifted rounded-sm border-2 border-primary",
           )}
         />
       ) : null}
@@ -146,7 +154,7 @@ export function GalleryView(props: ViewProps) {
   const grouped = groupBy.length > 0;
   // Every row of the view has its place; the card that adds one comes last.
   const { total, canAdd } = props;
-  const { items, collapsed, toggle, readOn } = useGroupedItems(
+  const { items, levels, collapsed, toggle, readOn } = useGroupedItems(
     // Without groups, a line is worked out as it is drawn.
     grouped ? props : { ...props, total: 0 },
     groupBy,
@@ -208,20 +216,24 @@ export function GalleryView(props: ViewProps) {
       return true;
     },
   });
-  // Among groups, a card's place is its group's: it is not carried about.
-  const onMoveRows = props.canEdit && !grouped ? props.onMoveRows : undefined;
-  const place = onMoveRows
+  const regroup = useRegroup({
+    levels,
+    columns: props.allColumns,
+    canEdit: props.canEdit,
+    rowAt: props.rowAt,
+    ordered: props.onMoveRows !== undefined,
+  });
+  const onMoveRows = props.canEdit ? props.onMoveRows : undefined;
+  const placeAmong = onMoveRows
     ? (rowId: string, to: RowPlace, from: number | undefined) => {
-        const back =
-          from === undefined
-            ? null
-            : placeBetween(
-                props.rowAt(from - 1)?.id,
-                props.rowAt(from + 1)?.id,
-              );
-        void onMoveRows([rowId], to, back);
+        void onMoveRows([rowId], to, formerPlace(from, props.rowAt));
       }
     : undefined;
+  // Among groups, a card carried to another group takes its values.
+  const groupedPlace = regroup.canTake ? regroup.drop : undefined;
+  const place = grouped ? groupedPlace : placeAmong;
+  const add = (values: Record<string, unknown>) =>
+    void props.onCreate(values).then((id) => id && table.openRecord(id));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-4 border-b border-border px-4 py-1.5 empty:hidden">
@@ -297,6 +309,9 @@ export function GalleryView(props: ViewProps) {
               const line = layout.at(virtual.index);
               if (!line) return [];
               if (line.type !== "cards") {
+                const group = line.type === "group" ? line.group : undefined;
+                const known =
+                  group && canAdd ? regroup.valuesIn(group.values) : null;
                 return [
                   <div
                     key={
@@ -308,12 +323,18 @@ export function GalleryView(props: ViewProps) {
                     ref={virtualizer.measureElement}
                     className="col-span-full"
                   >
-                    {line.type === "group" ? (
+                    {group ? (
                       <GroupHeader
-                        group={line.group}
+                        group={group}
                         columns={props.allColumns}
-                        collapsed={collapsed.has(line.group.key)}
-                        onToggle={() => toggle(line.group.key)}
+                        collapsed={collapsed.has(group.key)}
+                        onToggle={() => toggle(group.key)}
+                        onAdd={known ? () => add(known) : undefined}
+                        onTake={
+                          regroup.canTake
+                            ? (rowId) => regroup.take(rowId, group.values)
+                            : undefined
+                        }
                       />
                     ) : (
                       <GroupLimit />
@@ -356,6 +377,7 @@ export function GalleryView(props: ViewProps) {
                       label={title(row)}
                       draggable={!locked}
                       onPlace={place}
+                      beside={onMoveRows !== undefined}
                     >
                       <div
                         className={cn(
@@ -408,11 +430,7 @@ export function GalleryView(props: ViewProps) {
                 <div key="add" {...cellAt(cards.length)}>
                   <button
                     type="button"
-                    onClick={() =>
-                      void props
-                        .onCreate({})
-                        .then((id) => id && table.openRecord(id))
-                    }
+                    onClick={() => add({})}
                     className="flex min-h-32 flex-1 items-center justify-center gap-1 rounded-sm border border-dashed border-border text-sm text-muted-foreground hover:bg-muted"
                   >
                     <Plus className="h-4 w-4" aria-hidden />

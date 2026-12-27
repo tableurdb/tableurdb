@@ -150,6 +150,7 @@ export const FAMILY_OF = {
   "automation.notified_people": "automations",
   "automation.address_chars": "automations",
   "automation.trial_steps": "automations",
+  "automation.trial_comments": "automations",
   "automation.trial_text_chars": "automations",
   "automation.event_depth": "automations",
   "automation.answer_ms": "automations",

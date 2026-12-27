@@ -857,7 +857,11 @@ export const TASK_ASKS: Record<TaskName, Declaration> = {
   webhooks_event: { asks: ["rows.read", "data.export"] },
   delivery_attempt: { exception: "instance" },
   assignments_event: { filters: ["rows.read"] },
-  automations_event: { exception: "instance", also: ["rows.write"] },
+  // What one that takes values out waits for is read as its author exports.
+  automations_event: {
+    exception: "instance",
+    also: ["rows.write", "data.export"],
+  },
   automation_run: AUTOMATION_RUN_ASKS,
   automation_import: AUTOMATION_RUN_ASKS,
   product_job: { exception: "instance" },

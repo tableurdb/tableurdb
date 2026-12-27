@@ -1025,6 +1025,8 @@ export const WEBHOOK_EVENTS = [
   "delete",
   "status",
   "import",
+  "comment",
+  "comment_resolved",
 ] as const;
 
 const webhookEventSchema = z.enum(WEBHOOK_EVENTS);

@@ -5,7 +5,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Fragment } from "react";
 import { createPortal } from "react-dom";
 import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
-import { cellDisplay, formatAggregate } from "../../lib/format";
+import { formatAggregate } from "../../lib/format";
+import { shownText } from "../../lib/formatted-text";
 import { useWhen } from "../../lib/i18n";
 import { raw } from "../../lib/known-text";
 import type { RouterOutputs } from "../../lib/trpc";
@@ -55,7 +56,7 @@ export function PrintedView(props: {
     if (column.fieldType === "row_state" && typeof value === "string") {
       return rowStateWord(table.states, value, i18n);
     }
-    return cellDisplay(value, column, table.locale, table.people);
+    return shownText(value, column, table.locale, table.people);
   };
   const cells = rows.map((row) => columns.map((column) => text(row, column)));
   const oneLine = oneLineColumns(cells, columns.length);

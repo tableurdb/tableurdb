@@ -5,6 +5,7 @@ import type {
   AutomationAction,
   AutomationTrigger,
   ViewConfig,
+  WEBHOOK_EVENTS,
 } from "@tableurdb/core";
 import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
 import { useCatalog } from "../../lib/session";
@@ -50,6 +51,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   at: msg`Time`,
   timeZone: msg`Time zone`,
   transition: msg`Step`,
+  on: msg`What starts it`,
   values: msg`Values`,
   tableId: msg`Table`,
   to: msg`Recipients`,
@@ -160,6 +162,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   min: msg`Smallest`,
   max: msg`Largest`,
   appearance: msg`Appearance`,
+  richText: msg`Formatted text`,
   preventNewOptions: msg`No new options`,
   multiple: msg`Several people`,
   notify: msg`Notify them`,
@@ -192,6 +195,10 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     workday: msg`Monday to Friday`,
     week: msg`Every week`,
     month: msg`Every month`,
+  },
+  on: {
+    added: msg`A comment or a reply is added`,
+    resolved: msg`A thread is resolved`,
   },
   period: PERIODS,
   rowsPeriod: PERIODS,
@@ -232,7 +239,9 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     delete: msg({ message: "Deletion", context: "webhook event" }),
     status: msg`Status change`,
     import: msg`Import`,
-  },
+    comment: msg({ message: "Comment", context: "webhook event" }),
+    comment_resolved: msg`Thread resolved`,
+  } satisfies Record<(typeof WEBHOOK_EVENTS)[number], MessageDescriptor>,
 };
 
 /** Keys that hold what a person wrote: shown as written. */

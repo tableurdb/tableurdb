@@ -13,7 +13,8 @@ const words: ChipWords = {
   checked: "checked",
   unchecked: "unchecked",
   period: (mode, op) =>
-    mode === "days_ago" ? "N days ago" : op === "is_within" ? "rolling" : mode,
+    ({ days_ago: "N days ago", past_hours: "the past N hours" })[mode] ??
+    (op === "is_within" ? "rolling" : mode),
   person: (id) => (id === "u1" ? "Ada" : undefined),
   state: (key) => (key === "draft" ? "Draft" : key),
 };
@@ -85,6 +86,9 @@ describe("chipValueText", () => {
     expect(said("me", owner)).toBe("me");
     expect(said({ mode: "days_ago", days: 3 }, due)).toBe("3 days ago");
     expect(said({ mode: "days_ago" }, due)).toBe("0 days ago");
+    expect(
+      said({ mode: "past_hours", hours: 2 }, field("datetime"), "is_within"),
+    ).toBe("the past 2 hours");
     expect(said({ mode: "exact", date: "2026-11-10" }, due)).toBe("2026-11-10");
     expect(said(true, field("boolean"))).toBe("checked");
   });
