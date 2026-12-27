@@ -13,7 +13,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadBindings } from "../auth/access.js";
 import { setTableAcl } from "../data/acl.js";
 import { setMemberRole } from "../data/members.js";
-import { addRelation, linkCandidates } from "../data/relations.js";
+import { linkCandidates } from "../data/link-candidates.js";
+import { addRelation } from "../data/relations.js";
 import { readByIds } from "../data/rows.js";
 import { narrowOn } from "../data/rules.test-helpers.js";
 import { insertBase, insertTable, updateColumn } from "../data/schema-ops.js";
@@ -404,7 +405,11 @@ describe("what a link may name", () => {
       const engine = await engineOf(books);
       const column = engine.table.columns.find((item) => item.name === "pick");
       if (!column) throw new Error("no field");
-      return (await linkCandidates(db, engine, column, undefined, 10, owner))
+      const reader = {
+        userId: owner,
+        bindings: await loadBindings(db, owner),
+      };
+      return (await linkCandidates(db, engine, column, reader, { limit: 10 }))
         .map((row) => row.label)
         .sort();
     };

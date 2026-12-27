@@ -65,7 +65,9 @@ import {
   updateRows,
   type RowScope,
   type RowServiceDeps,
+  type WriteMeta,
 } from "../services/rows.js";
+import { onceByKey } from "./creation-key.js";
 import { readFilter } from "./filter.js";
 import { plainFigure, readSummaryQuery } from "./summary.js";
 import {
@@ -1114,22 +1116,37 @@ export async function createRecords(
   bodyInput: unknown,
   reason?: string,
   origin?: WriteOrigin,
-) {
+  /** The caller's own name for this request, which it may send again. */
+  key?: string,
+): Promise<{ records: Array<{ id: string }>; replayed?: true }> {
   const body = createBodySchema.safeParse(bodyInput);
   if (!body.success) throw invalidInputFromZod(body.error, "invalid_body");
   const table = await tableFor(deps, actor, tableId, "rows.write");
-  const scope = await scopeFor(deps, actor, table);
-  const prepared = await prepareWrites(deps, scope.engine, table, body.data);
-  const meta = origin ?? { reason, source: "api" as const };
-  const rows = prepared.map((record) => ({
-    values: record.values,
-    links: record.links.map((link) => ({
-      column: link.column,
-      targetIds: link.ids,
-    })),
-  }));
-  const ids = await createRows(serviceDeps(deps), scope, rows, meta);
-  return { records: ids.map((id) => ({ id })) };
+  const write = async (made?: WriteMeta["made"]) => {
+    const scope = await scopeFor(deps, actor, table);
+    const prepared = await prepareWrites(deps, scope.engine, table, body.data);
+    const meta = origin ?? { reason, source: "api" as const };
+    const rows = prepared.map((record) => ({
+      values: record.values,
+      links: record.links.map((link) => ({
+        column: link.column,
+        targetIds: link.ids,
+      })),
+    }));
+    return createRows(serviceDeps(deps), scope, rows, { ...meta, made });
+  };
+  const { rowIds, replayed } =
+    key === undefined
+      ? { rowIds: await write(), replayed: false }
+      : await onceByKey(
+          deps.db,
+          { userId: actor.user.id, key, request: [table.id, body.data] },
+          write,
+        );
+  return {
+    records: rowIds.map((id) => ({ id })),
+    ...(replayed ? { replayed } : {}),
+  };
 }
 
 export async function updateRecords(

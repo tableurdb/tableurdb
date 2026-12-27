@@ -21,8 +21,8 @@ TableurDB is free software licensed under the **MIT License**, an
 Every npm package pnpm installs for TableurDB, what it ships and what
 only builds or tests it, must state an OSI-approved license of the list in
 `scripts/check-licenses.mjs`: `pnpm check` refuses one that does not. The
-check reads what each package states and nothing else. The one exception,
-data that a build tool reads and that is not shipped, is named in
+check reads what each package states and nothing else. The exceptions,
+data that a build tool reads and that is not shipped, are named in
 [`OPEN_SOURCE_POLICY.md`](OPEN_SOURCE_POLICY.md).
 
 The image holds more than those packages, each part under its own license,

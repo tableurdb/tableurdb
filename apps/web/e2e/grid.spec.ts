@@ -2254,6 +2254,51 @@ test.describe("a cell being edited, as another person changes the rows", () => {
   });
 });
 
+test("an option is made from the cell that lacks it", async ({ page }) => {
+  await signUpWithTable(page, "Nora Options");
+  const tableId = tableOf(page);
+  await call(page, "catalog.addColumn", {
+    tableId,
+    name: "tags",
+    label: "Tags",
+    fieldType: "multi_select",
+    config: { options: [{ name: "Red", color: "red" }] },
+  });
+  const rowId = await addRow(page, tableId, { name: "one", tags: ["Red"] });
+  await page.reload();
+  const cellOf = (column: string) =>
+    page.locator(`[role="gridcell"][data-column="${column}"]`).first();
+
+  // Typed on the cell, then Enter: the option is made and picked.
+  await cellOf("status").click();
+  await page.keyboard.type("Blocked");
+  await expect(
+    page.getByRole("option", { name: "Create “Blocked”" }),
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(cellOf("status")).toHaveText("Blocked");
+  await expect
+    .poll(async () => (await rowById(page, tableId, rowId)).status)
+    .toBe("Blocked");
+
+  // One the list has is found, not made again, whatever its case.
+  await cellOf("status").click();
+  await page.keyboard.type("done ");
+  await expect(page.getByRole("option")).toHaveText(["Done"]);
+  await page.keyboard.press("Escape");
+
+  // In a list of many the panel stays, and what was picked is kept.
+  await cellOf("tags").click();
+  await page.keyboard.type("Blue, dark");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("option", { name: "Blue, dark", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect
+    .poll(async () => (await rowById(page, tableId, rowId)).tags)
+    .toEqual(["Red", "Blue, dark"]);
+});
+
 test.describe("what is copied, pasted, and typed in the grid", () => {
   test.use({
     extraHTTPHeaders: { "x-forwarded-for": "198.51.100.99" },
@@ -2422,6 +2467,73 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     await page.keyboard.press("Enter");
     await dated;
     expect((await rowById(page, tableId, rowId)).day).toBe("2026-03-31");
+  });
+
+  test("a paste asks before it makes the options a list lacks", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "the clipboard is Chromium's alone");
+    await signUpWithTable(page, "Olga Options");
+    const tableId = tableOf(page);
+    const rowId = await addRow(page, tableId, { name: "kept" });
+    await page.reload();
+    const status = page
+      .locator('[role="gridcell"][data-column="status"]')
+      .first();
+    const clip = (text: string) =>
+      page.evaluate((value) => navigator.clipboard.writeText(value), text);
+    const asked = page.getByRole("dialog", {
+      name: "Create the missing options?",
+    });
+    const optionsNow = async () => {
+      await page.keyboard.press("Enter");
+      const list = page.getByRole("listbox", { name: "Status" });
+      await expect(list).toBeVisible();
+      const names = await list.getByRole("option").allInnerTexts();
+      await page.keyboard.press("Escape");
+      await expect(list).toBeHidden();
+      return names;
+    };
+
+    // Closed without an answer: nothing is pasted, nor made.
+    await clip("Blocked\nin progress\nLate");
+    await status.click();
+    await page.keyboard.press("ControlOrMeta+v");
+    await expect(asked.getByRole("listitem")).toHaveText(["Blocked", "Late"]);
+    await page.keyboard.press("Escape");
+    await expect(asked).toBeHidden();
+    expect((await rowById(page, tableId, rowId)).status).toBeNull();
+
+    // Without them: the one the list knows is pasted, the others are told.
+    await page.keyboard.press("ControlOrMeta+v");
+    await asked.getByRole("button", { name: "Paste without them" }).click();
+    await expect(page.getByText(/2 pasted values were refused/)).toBeVisible();
+    await status.click();
+    expect(await optionsNow()).toEqual(["To do", "In progress", "Done"]);
+
+    // With them: the cells, the rows added below, in one step.
+    await page.keyboard.press("ControlOrMeta+v");
+    await asked
+      .getByRole("button", { name: "Create 2 options and paste" })
+      .click();
+    await expect(status).toHaveText("Blocked");
+    await expect
+      .poll(async () => (await rowById(page, tableId, rowId)).status)
+      .toBe("Blocked");
+    await expect(
+      page.locator('[role="gridcell"][data-column="status"]', {
+        hasText: "Late",
+      }),
+    ).toHaveCount(1);
+    await status.click();
+    expect(await optionsNow()).toEqual([
+      "To do",
+      "In progress",
+      "Done",
+      "Blocked",
+      "Late",
+    ]);
   });
 
   test("reads what is pasted in the reader's language, or refuses it", async ({
@@ -3030,6 +3142,99 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     await expect(firstCode).toHaveText("C1");
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(codes, { timeout: 30_000 }).toBe(1);
+  });
+
+  test("ticks the rows from one box to another, and changes a field in all of them", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Ticked Rows");
+    const tableId = tableOf(page);
+    await call(page, "catalog.addColumn", {
+      tableId,
+      name: "stage",
+      label: "Stage",
+      fieldType: "single_select",
+      options: ["Draft", "Paid"],
+    });
+    await call(page, "rows.insertMany", {
+      tableId,
+      rows: Array.from({ length: 250 }, (_, index) => ({
+        name: `Row ${index + 1}`,
+        stage: "Draft",
+      })),
+    });
+    const paid = async (field = "stage", value: string | null = "Paid") => {
+      const input = encodeURIComponent(
+        JSON.stringify({ tableId, offset: 0, limit: 1000, timeZone: "UTC" }),
+      );
+      const response = await page.request.get(`/trpc/rows.read?input=${input}`);
+      const body = (await response.json()) as {
+        result: { data: { rows: Array<Record<string, string | null>> } };
+      };
+      return body.result.data.rows.filter((row) => row[field] === value).length;
+    };
+    await page.reload();
+    const box = (row: number) =>
+      page.getByRole("checkbox", { name: `Select row ${row}`, exact: true });
+    const grid = page.getByRole("grid");
+
+    // From one box to another with Shift, over pages the grid had not read.
+    await box(2).check();
+    await expect(page.getByText("1 row selected")).toBeVisible();
+    await grid.press("ControlOrMeta+End");
+    await expect(box(240)).toBeAttached();
+    await box(240).click({ modifiers: ["Shift"] });
+    await expect(page.getByText("239 rows selected")).toBeVisible();
+    // And back: a box let go with Shift lets the others go.
+    await box(236).click({ modifiers: ["Shift"] });
+    await expect(page.getByText("234 rows selected")).toBeVisible();
+
+    await page.getByRole("button", { name: "Change a field" }).click();
+    const dialog = page.getByRole("dialog", {
+      name: "Change a field in 234 rows",
+    });
+    await expect(dialog.getByLabel("Field", { exact: true })).toBeFocused();
+    await dialog.getByLabel("Field", { exact: true }).selectOption("Stage");
+    await expect(
+      dialog.getByRole("button", { name: "Empty the field in 234 rows" }),
+    ).toBeVisible();
+    await dialog.getByLabel("New value").selectOption("Paid");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await dialog.getByRole("button", { name: "Change 234 rows" }).click();
+    await expect(page.getByText("234 rows changed")).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    expect(await paid()).toBe(234);
+
+    // One step to undo; the rows stay ticked, for another field.
+    await expect(grid).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => paid()).toBe(0);
+    await expect(page.getByText("234 rows selected")).toBeVisible();
+
+    // At the narrowest the grid is drawn, the bar keeps to the screen.
+    await page.setViewportSize({ width: 770, height: 640 });
+    for (const name of ["Deselect", "Change a field", "Duplicate", "Delete"]) {
+      await expect(
+        page.getByRole("button", { name, exact: true }),
+      ).toBeInViewport({ ratio: 1 });
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // A row that leaves the view is no longer one of them.
+    await page.getByLabel("Search this view").fill("Row 24");
+    await expect(grid).toHaveAttribute("aria-rowcount", "13");
+    await box(1).check();
+    await box(3).click({ modifiers: ["Shift"] });
+    await expect(page.getByText("3 rows selected")).toBeVisible();
+    await page.getByRole("button", { name: "Change a field" }).click();
+    const three = page.getByRole("dialog", {
+      name: "Change a field in 3 rows",
+    });
+    await three.getByLabel("Field", { exact: true }).selectOption("Name");
+    await three.getByLabel("New value").fill("Moved");
+    await three.getByRole("button", { name: "Change 3 rows" }).click();
+    await expect(page.getByText("3 rows changed")).toBeVisible();
+    expect(await paid("name", "Moved")).toBe(3);
   });
 
   test("replaces a text in the view or the selection, shown first and undone at once", async ({

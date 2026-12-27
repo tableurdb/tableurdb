@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { type FilterGroup, filterGroupSchema } from "./filter";
-import { isTimeZone } from "./field-config";
+import { isTimeZone, OPTION_NAME_CHARS } from "./field-config";
 import {
   headerValueSchema,
   isAllowedCallHeader,
   MAX_CALL_HEADERS,
 } from "./http-header";
 import { columnNameSchema } from "./names";
+import { cellText } from "./csv";
 import { AppError } from "./errors";
 import { ceilingOf } from "./limits";
 import { LOCALES } from "./locales";
@@ -45,6 +46,14 @@ const valuesSchema = z
     error: "Invalid automation",
   });
 
+/** Options by name, `""` a field without one; none named means any. */
+const optionsLeftOrTakenSchema = z
+  .array(z.string().max(OPTION_NAME_CHARS))
+  .max(200);
+
+/** The minutes a schedule may leave between runs: they divide the hour. */
+export const SCHEDULE_MINUTES = [5, 10, 15, 20, 30] as const;
+
 export const automationTriggerSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("row_created") }).strict(),
   z
@@ -52,6 +61,17 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
       type: z.literal("row_updated"),
       /** Only changes to these columns; none means any change. */
       columns: z.array(columnNameSchema).max(50).optional(),
+      /** A row created starts it too, whatever it holds. */
+      created: z.literal(true).optional(),
+    })
+    .strict(),
+  /** A single select goes from one of its options to another. */
+  z
+    .object({
+      type: z.literal("value_changed"),
+      column: columnNameSchema,
+      before: optionsLeftOrTakenSchema.optional(),
+      after: optionsLeftOrTakenSchema.optional(),
     })
     .strict(),
   z
@@ -67,14 +87,19 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("schedule"),
-      every: z.enum(["hour", "day", "week"]),
-      /** `HH:MM` for daily and weekly runs; the minute is used hourly. */
+      /** `workday` is Monday to Friday. */
+      every: z.enum(["minutes", "hour", "day", "workday", "week", "month"]),
+      /** How many of them between two runs, for `minutes`. */
+      minutes: z.literal(SCHEDULE_MINUTES).optional(),
+      /** `HH:MM` for runs of a day or longer; the minute is used hourly. */
       at: z
         .string()
         .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
         .default("09:00"),
       /** 0 is Sunday, for weekly runs. */
       weekday: z.int().min(0).max(6).optional(),
+      /** For monthly runs; a month without that day runs on its last. */
+      monthday: z.int().min(1).max(31).optional(),
       timeZone: z.string().max(64).refine(isTimeZone, {
         error: "Invalid automation",
       }),
@@ -101,6 +126,11 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
    * its JSON body's fields as `{{body_<field>}}`.
    */
   z.object({ type: z.literal("webhook") }).strict(),
+  /**
+   * Another automation of the base calls it about a row of this table
+   * (`call_automation`, ADR 0249). Nothing else starts it.
+   */
+  z.object({ type: z.literal("called") }).strict(),
 ]);
 
 export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
@@ -184,6 +214,19 @@ const importFileSchema = z
 
 export type ImportFileAction = z.infer<typeof importFileSchema>;
 
+/** Whether a status goes with an answer: neither a redirection nor an empty one. */
+export function isAnswerStatus(status: number): boolean {
+  return (
+    Number.isInteger(status) &&
+    ((status >= 200 && status < 300 && ![204, 205].includes(status)) ||
+      (status >= 400 && status < 600))
+  );
+}
+
+const answerStatusSchema = z
+  .int()
+  .refine(isAnswerStatus, { error: "Invalid automation" });
+
 const automationStepSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("update_record"), values: valuesSchema }).strict(),
   /** Deletes the row the run is about: the triggering one, or a loop's. */
@@ -266,12 +309,39 @@ const automationStepSchema = z.discriminatedUnion("type", [
       removed: z.array(columnNameSchema).max(50).optional(),
     })
     .strict(),
+  /**
+   * Has another automation of the base run about this step's row (ADR
+   * 0249): one that `called` starts, on the table of that row. It runs in
+   * its own turn, as its own author; this one goes on without waiting.
+   */
+  z
+    .object({ type: z.literal("call_automation"), automationId: z.uuid() })
+    .strict(),
+  /**
+   * What the call that started the run is answered (ADR 0249): the last
+   * step of an automation a `webhook` starts, which then runs while its
+   * caller waits. The body is filled as a call's is (`renderBodyTemplate`).
+   */
+  z
+    .object({
+      type: z.literal("answer"),
+      status: answerStatusSchema,
+      body: templateSchema,
+    })
+    .strict(),
 ]);
 
 export type AutomationStep = z.infer<typeof automationStepSchema>;
 
+/** What a branch or a loop holds: a call is answered once, at the end. */
 const stepsSchema = (min: number) =>
-  z.array(automationStepSchema).min(min).max(MAX_NESTED_ACTIONS);
+  z
+    .array(automationStepSchema)
+    .min(min)
+    .max(MAX_NESTED_ACTIONS)
+    .refine((steps) => !steps.some((step) => step.type === "answer"), {
+      error: "Invalid automation",
+    });
 
 export const automationActionSchema = z.union([
   automationStepSchema,
@@ -308,7 +378,7 @@ export type AutomationAction = z.infer<typeof automationActionSchema>;
 /** Actions about the trigger's row, which some triggers have not. */
 export const ROW_ACTIONS: ReadonlySet<AutomationAction["type"]> = new Set<
   AutomationAction["type"]
->(["update_record", "delete_record", "branch"]);
+>(["update_record", "delete_record", "call_automation", "branch"]);
 
 /**
  * What each trigger gives its actions of a row: the row it is about; one
@@ -319,14 +389,50 @@ export const ROW_ACTIONS: ReadonlySet<AutomationAction["type"]> = new Set<
 const TRIGGER_ROWS = {
   row_created: "row",
   row_updated: "row",
+  value_changed: "row",
   enters_filter: "row",
   form_submitted: "row",
   button: "row",
   step_taken: "row",
+  called: "row",
   row_deleted: "gone",
   schedule: "none",
   webhook: "none",
 } as const satisfies Record<AutomationTrigger["type"], "row" | "gone" | "none">;
+
+type Schedule = Extract<AutomationTrigger, { type: "schedule" }>;
+
+/** Whether a schedule says what its pace asks: which day, how many minutes. */
+function sayWhen(trigger: Schedule): boolean {
+  switch (trigger.every) {
+    case "minutes":
+      return trigger.minutes !== undefined;
+    case "week":
+      return trigger.weekday !== undefined;
+    case "month":
+      return trigger.monthday !== undefined;
+    default:
+      return true;
+  }
+}
+
+/**
+ * Whether a change of a field, from what the row held to what it holds, is
+ * the one a trigger waits for.
+ */
+export function isAwaitedChange(
+  trigger: Extract<AutomationTrigger, { type: "value_changed" }>,
+  before: unknown,
+  after: unknown,
+): boolean {
+  const left = cellText(before);
+  const taken = cellText(after);
+  const among = (options: readonly string[] | undefined, held: string) =>
+    !options || options.length === 0 || options.includes(held);
+  return (
+    left !== taken && among(trigger.before, left) && among(trigger.after, taken)
+  );
+}
 
 /** What a trigger gives its actions of a row. */
 export function triggerRow(
@@ -381,6 +487,22 @@ const automationShape = {
     .optional(),
 };
 
+/**
+ * Why an automation cannot answer whoever calls it, or null when it can,
+ * or answers nothing: no call starts it, the answer is not its last action,
+ * or it imports a file, which takes longer than a caller waits.
+ */
+export function answerRefusal(input: {
+  trigger: AutomationTrigger;
+  actions: readonly AutomationAction[];
+}): "trigger" | "last" | "import" | null {
+  const at = input.actions.findIndex((action) => action.type === "answer");
+  if (at === -1) return null;
+  if (input.trigger.type !== "webhook") return "trigger";
+  if (at !== input.actions.length - 1) return "last";
+  return importsFile(input.actions) ? "import" : null;
+}
+
 function checkShape(
   input: {
     trigger: AutomationTrigger;
@@ -405,6 +527,9 @@ function checkShape(
   if (triggerRow(input.trigger.type) !== "none" && importsFile(input.actions)) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
+  if (answerRefusal(input) !== null) {
+    context.addIssue({ code: "custom", message: "Invalid automation" });
+  }
   // Whoever a row names is told of that row: a loop's, where none started it.
   if (
     triggerRow(input.trigger.type) === "none" &&
@@ -414,11 +539,7 @@ function checkShape(
   ) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
-  if (
-    input.trigger.type === "schedule" &&
-    input.trigger.every === "week" &&
-    input.trigger.weekday === undefined
-  ) {
+  if (input.trigger.type === "schedule" && !sayWhen(input.trigger)) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
 }
@@ -626,6 +747,33 @@ export function webhookTemplateValues(body: unknown): Record<string, string> {
   return values;
 }
 
+/** Whether an automation answers the call that starts it. */
+export function answersCall(actions: readonly AutomationAction[]): boolean {
+  return actions.some((action) => action.type === "answer");
+}
+
+/**
+ * The automations these actions call, each with the table whose rows it is
+ * called about: a loop's, or the automation's own (`tableId`).
+ */
+export function automationsCalled(
+  actions: readonly AutomationAction[],
+  tableId: string,
+): Array<{ automationId: string; tableId: string }> {
+  return actions.flatMap((action) =>
+    stepsOf([action]).flatMap((step) =>
+      step.type === "call_automation"
+        ? [
+            {
+              automationId: step.automationId,
+              tableId: action.type === "for_each" ? action.tableId : tableId,
+            },
+          ]
+        : [],
+    ),
+  );
+}
+
 /** Whether an automation imports a file into its table. */
 export function importsFile(actions: readonly AutomationAction[]): boolean {
   return actions.some((action) => action.type === "import_file");
@@ -697,6 +845,9 @@ const SENDS_OUT: Record<AutomationStep["type"], boolean> = {
   send_teams: true,
   notify: false,
   run_script: true,
+  // The one called sends what its own author may.
+  call_automation: false,
+  answer: true,
 };
 
 /**
@@ -931,12 +1082,34 @@ function zonedTime(
   return new Date(guess - offsetMinutes(timeZone, new Date(first)) * 60_000);
 }
 
+/** Whether a schedule of days runs on this one, given as UTC's midnight. */
+function runsOn(trigger: Schedule, day: Date): boolean {
+  switch (trigger.every) {
+    case "workday":
+      return day.getUTCDay() >= 1 && day.getUTCDay() <= 5;
+    case "week":
+      return day.getUTCDay() === (trigger.weekday ?? 1);
+    case "month": {
+      const last = new Date(
+        Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0),
+      ).getUTCDate();
+      return day.getUTCDate() === Math.min(trigger.monthday ?? 1, last);
+    }
+    default:
+      return true;
+  }
+}
+
 /** The first run of a schedule strictly after `after`. */
-export function nextScheduleRun(
-  trigger: Extract<AutomationTrigger, { type: "schedule" }>,
-  after: Date,
-): Date {
+export function nextScheduleRun(trigger: Schedule, after: Date): Date {
   const [hour = 9, minute = 0] = trigger.at.split(":").map(Number);
+  if (trigger.every === "minutes") {
+    // On the zone's own clock: at the hour, then every so many minutes.
+    const step = (trigger.minutes ?? 15) * 60_000;
+    const offset = offsetMinutes(trigger.timeZone, after) * 60_000;
+    const local = after.getTime() + offset;
+    return new Date((Math.floor(local / step) + 1) * step - offset);
+  }
   if (trigger.every === "hour") {
     const next = new Date(after.getTime());
     next.setUTCSeconds(0, 0);
@@ -957,7 +1130,8 @@ export function nextScheduleRun(
   const local = new Date(
     after.getTime() + offsetMinutes(trigger.timeZone, after) * 60_000,
   );
-  for (let days = 0; days <= 8; days += 1) {
+  // Two months ahead at most: a monthly run just gone, the next one's day.
+  for (let days = 0; days <= 62; days += 1) {
     const day = new Date(
       Date.UTC(
         local.getUTCFullYear(),
@@ -965,12 +1139,7 @@ export function nextScheduleRun(
         local.getUTCDate() + days,
       ),
     );
-    if (
-      trigger.every === "week" &&
-      day.getUTCDay() !== (trigger.weekday ?? 1)
-    ) {
-      continue;
-    }
+    if (!runsOn(trigger, day)) continue;
     const candidate = zonedTime(
       trigger.timeZone,
       day.getUTCFullYear(),

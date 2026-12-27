@@ -1,12 +1,13 @@
 import { Paperclip, Plus } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useRowDrag, useRowPlaceDrop } from "../../lib/drag";
 import { placeBetween, type RowPlace } from "../../lib/row-place";
 import { attachmentList } from "../../lib/format";
 import { useKeptPlace } from "../../lib/kept-places";
 import type { RowItem } from "../../lib/types";
-import { cardsOf } from "./gallery-lines";
+import { groupedLines, plainLines } from "./gallery-lines";
+import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { useTable } from "../table/table-context";
 import { cn, DragHandle, Select } from "@tableurdb/ui";
 import { CardOpener } from "./card-opener";
@@ -112,7 +113,7 @@ function lanesIn(element: HTMLElement): number {
   const width = element.clientWidth - 32;
   return Math.max(1, Math.floor((width + CARD_GAP) / (CARD_MIN + CARD_GAP)));
 }
-const ADD_CARD = "__add__";
+const NO_LEVELS: never[] = [];
 
 export function GalleryView(props: ViewProps) {
   const { t } = useLingui();
@@ -141,8 +142,20 @@ export function GalleryView(props: ViewProps) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  const groupBy = props.config.groupBy ?? NO_LEVELS;
+  const grouped = groupBy.length > 0;
   // Every row of the view has its place; the card that adds one comes last.
-  const count = props.total + (props.canAdd ? 1 : 0);
+  const { total, canAdd } = props;
+  const { items, collapsed, toggle, readOn } = useGroupedItems(
+    // Without groups, a line is worked out as it is drawn.
+    grouped ? props : { ...props, total: 0 },
+    groupBy,
+  );
+  const layout = useMemo(
+    () =>
+      grouped ? groupedLines(items, lanes) : plainLines(total, lanes, canAdd),
+    [grouped, items, lanes, total, canAdd],
+  );
   // Rows of cards, each measured once drawn: a card is as tall as its
   // fields make it, and the cards of a row share the tallest one's height,
   // as in a plain grid.
@@ -150,38 +163,53 @@ export function GalleryView(props: ViewProps) {
   // leaves this component as written; its manual memoization stays.
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
-    count: Math.ceil(count / lanes),
+    count: layout.count,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => (cover ? 280 : 140),
+    estimateSize: (line) =>
+      layout.at(line)?.type === "group" ? 32 : cover ? 280 : 140,
+    getItemKey: layout.keyOf,
     overscan: 4,
     gap: CARD_GAP,
   });
   const lines = virtualizer.getVirtualItems();
   // The rows of the cards drawn are read as they come into view.
-  const firstCard = (lines[0]?.index ?? 0) * lanes;
-  const lastCard = ((lines.at(-1)?.index ?? 0) + 1) * lanes - 1;
+  const drawn = lines.flatMap((virtual) => {
+    const line = layout.at(virtual.index);
+    return line?.type === "cards" ? line.places : [];
+  });
+  const firstCard = drawn[0];
+  const lastCard = drawn.at(-1);
+  const endInView =
+    (lines.at(-1)?.index ?? 0) >= layout.count - 1 - (canAdd ? 1 : 0);
+  const next = endInView ? readOn : undefined;
   const { ensure } = props;
   useEffect(() => {
-    ensure(firstCard, lastCard);
-  }, [ensure, firstCard, lastCard]);
+    if (firstCard !== undefined && lastCard !== undefined) {
+      ensure(firstCard, lastCard);
+    }
+    if (next !== undefined) ensure(next, next);
+  }, [ensure, firstCard, lastCard, next]);
   useKeptPlace({
     at: props.placeOf,
     scroller: scrollRef,
     topLine: () =>
-      (virtualizer.getVirtualItemForOffset(scrollRef.current?.scrollTop ?? 0)
-        ?.index ?? 0) * lanes,
+      layout.rowFrom(
+        virtualizer.getVirtualItemForOffset(scrollRef.current?.scrollTop ?? 0)
+          ?.index ?? 0,
+      ),
     goTo: (card) => {
       // The first drawing has not measured how many cards a row takes.
       if (scrollRef.current && lanesIn(scrollRef.current) !== lanes) {
         return false;
       }
-      const line = Math.floor(card / lanes);
+      const line = card > 0 ? layout.lineOf(card) : 0;
       if (line > 0) virtualizer.scrollToIndex(line, { align: "start" });
       else virtualizer.scrollToOffset(0);
       return true;
     },
   });
-  const onMoveRows = props.canEdit ? props.onMoveRows : undefined;
+  // Among groups, a card's place is its group's: it is not carried about.
+  const onMoveRows = props.canEdit && !grouped ? props.onMoveRows : undefined;
   const place = onMoveRows
     ? (rowId: string, to: RowPlace, from: number | undefined) => {
         const back =
@@ -265,18 +293,46 @@ export function GalleryView(props: ViewProps) {
               gridTemplateColumns: `repeat(${String(lanes)}, minmax(0, 1fr))`,
             }}
           >
-            {lines.flatMap((virtual) =>
-              cardsOf(virtual.index, lanes, count).map((index, at) => {
-                // A line is as tall as its first cell, which the grid
-                // stretches to the tallest card of the line.
-                const cell = {
-                  "data-index": virtual.index,
-                  ref: at === 0 ? virtualizer.measureElement : undefined,
-                  className: "flex min-w-0",
-                };
-                const item =
-                  index === props.total ? ADD_CARD : props.rowAt(index);
-                if (item === undefined) {
+            {lines.flatMap((virtual) => {
+              const line = layout.at(virtual.index);
+              if (!line) return [];
+              if (line.type !== "cards") {
+                return [
+                  <div
+                    key={
+                      line.type === "group"
+                        ? `group-${line.group.key}`
+                        : "limit"
+                    }
+                    data-index={virtual.index}
+                    ref={virtualizer.measureElement}
+                    className="col-span-full"
+                  >
+                    {line.type === "group" ? (
+                      <GroupHeader
+                        group={line.group}
+                        columns={props.allColumns}
+                        collapsed={collapsed.has(line.group.key)}
+                        onToggle={() => toggle(line.group.key)}
+                      />
+                    ) : (
+                      <GroupLimit />
+                    )}
+                  </div>,
+                ];
+              }
+              // A line is as tall as its first cell, which the grid
+              // stretches to the tallest card of the line. That one starts
+              // it: the cards of a group may not fill the line above.
+              const cellAt = (at: number) => ({
+                "data-index": virtual.index,
+                ref: at === 0 ? virtualizer.measureElement : undefined,
+                className: cn("flex min-w-0", at === 0 && "col-start-1"),
+              });
+              const cards = line.places.map((index, at) => {
+                const cell = cellAt(at);
+                const row = props.rowAt(index);
+                if (row === undefined) {
                   return (
                     <div key={`waiting-${String(index)}`} {...cell} aria-hidden>
                       <div className="flex min-h-32 flex-1 flex-col gap-2 rounded-sm border border-border p-3">
@@ -286,25 +342,6 @@ export function GalleryView(props: ViewProps) {
                     </div>
                   );
                 }
-                if (item === ADD_CARD) {
-                  return (
-                    <div key={ADD_CARD} {...cell}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void props
-                            .onCreate({})
-                            .then((id) => id && table.openRecord(id))
-                        }
-                        className="flex min-h-32 flex-1 items-center justify-center gap-1 rounded-sm border border-dashed border-border text-sm text-muted-foreground hover:bg-muted"
-                      >
-                        <Plus className="h-4 w-4" aria-hidden />
-                        {t`Add a card`}
-                      </button>
-                    </div>
-                  );
-                }
-                const row = item;
                 const files = attachmentList(
                   cover ? row[cover as keyof RowItem] : undefined,
                 );
@@ -364,8 +401,26 @@ export function GalleryView(props: ViewProps) {
                     </MovableCard>
                   </div>
                 );
-              }),
-            )}
+              });
+              if (!line.adds) return cards;
+              return [
+                ...cards,
+                <div key="add" {...cellAt(cards.length)}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void props
+                        .onCreate({})
+                        .then((id) => id && table.openRecord(id))
+                    }
+                    className="flex min-h-32 flex-1 items-center justify-center gap-1 rounded-sm border border-dashed border-border text-sm text-muted-foreground hover:bg-muted"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden />
+                    {t`Add a card`}
+                  </button>
+                </div>,
+              ];
+            })}
           </div>
         </div>
       </div>

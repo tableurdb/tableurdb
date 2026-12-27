@@ -3,8 +3,20 @@ import type { CatalogColumn, RowItem } from "../../lib/types";
 import { clearUpdates, fillDownUpdates, fillSeriesUpdates } from "./grid-edits";
 
 const columns = [
-  { name: "name", fieldType: "text", kind: "text", access: "write" },
-  { name: "amount", fieldType: "number", kind: "number", access: "write" },
+  {
+    name: "name",
+    fieldType: "text",
+    kind: "text",
+    access: "write",
+    config: {},
+  },
+  {
+    name: "amount",
+    fieldType: "number",
+    kind: "number",
+    access: "write",
+    config: {},
+  },
   { name: "total", fieldType: "formula", kind: "number", access: "write" },
 ] as unknown as CatalogColumn[];
 
@@ -65,11 +77,15 @@ describe("the links of a range", () => {
 
   it("repeat under a range as they follow each other in it", () => {
     expect(
-      fillSeriesUpdates(orders.slice(0, 2), [orders[2], undefined], [client])
-        .updates,
+      fillSeriesUpdates(
+        orders.slice(0, 2),
+        [orders[2], undefined],
+        [client],
+        "UTC",
+      ).updates,
     ).toEqual([{ rowId: "r3", values: { client: to("c1") } }]);
     expect(
-      fillSeriesUpdates([], orders, [client]).updates,
+      fillSeriesUpdates([], orders, [client], "UTC").updates,
       "nothing to repeat",
     ).toEqual([]);
   });
@@ -126,7 +142,8 @@ describe("fillDownUpdates", () => {
 describe("fillSeriesUpdates", () => {
   it("carries a series of numbers on, and repeats texts", () => {
     expect(
-      fillSeriesUpdates(rows.slice(0, 2), rows.slice(2), columns).updates,
+      fillSeriesUpdates(rows.slice(0, 2), rows.slice(2), columns, "UTC")
+        .updates,
     ).toEqual([
       { rowId: "r3", values: { name: "One", amount: "3" } },
       { rowId: "r4", values: { name: "Two", amount: "4" } },
@@ -135,8 +152,34 @@ describe("fillSeriesUpdates", () => {
 
   it("skips a row not read yet, keeping the series' place", () => {
     expect(
-      fillSeriesUpdates(rows.slice(0, 2), [undefined, rows[3]], columns)
+      fillSeriesUpdates(rows.slice(0, 2), [undefined, rows[3]], columns, "UTC")
         .updates,
     ).toEqual([{ rowId: "r4", values: { name: "Two", amount: "4" } }]);
+  });
+
+  it("repeats cells that begin no series, and keeps to a field's own zone", () => {
+    const cells = (values: unknown[]) =>
+      values.map((due, index) => ({ id: `r${index}`, due })) as never[];
+    const due = (config: object) =>
+      [
+        { name: "due", fieldType: "datetime", access: "write", config },
+      ] as never[];
+    const filled = (values: unknown[], config: object, zone: string) =>
+      fillSeriesUpdates(
+        cells(values),
+        cells([null, null, null]),
+        due(config),
+        zone,
+      ).updates.map(({ values: written }) => written.due);
+    const before = ["2026-03-27T08:00:00Z", "2026-03-28T08:00:00Z"];
+    expect(filled([before[0], null], {}, "UTC")).toEqual([
+      before[0],
+      null,
+      before[0],
+    ]);
+    expect(filled(before, {}, "Europe/Paris")[0]).toBe("2026-03-29T07:00:00Z");
+    expect(
+      filled(before, { date: { timeZone: "UTC" } }, "Europe/Paris")[0],
+    ).toBe("2026-03-29T08:00:00Z");
   });
 });

@@ -99,9 +99,10 @@ optional.
 
 ## Dates
 
-Times follow the reader's time zone, except `TODAY()`, which is the
-reader's date. Units for a duration are `years`, `months`, `weeks`,
-`days`, `hours`, `minutes`, and `seconds`.
+Formulas go by the reader's time zone: `TODAY()` is the reader's date, and
+a field that keeps a time zone of its own is read by the reader's clock
+too. Units for a duration are `years`, `months`, `weeks`, `days`, `hours`,
+`minutes`, and `seconds`.
 
 Years, months, weeks and days go by the reader's calendar and clock: from
 the first of February to the first of March is one month wherever they are,

@@ -1,6 +1,4 @@
 import {
-  decimalSeries,
-  isDecimalString,
   isIsoDateTime,
   listText,
   parseDelimited,
@@ -15,6 +13,11 @@ import type { Reading } from "../../lib/cell-reading";
 import { cellDisplay } from "../../lib/format";
 import type { CatalogColumn, Collaborator, RowItem } from "../../lib/types";
 import { isComputedField, isLinkField } from "../fields/field-meta";
+import {
+  lackingOptions,
+  type NewOptions,
+  optionsTyped,
+} from "../fields/new-options";
 import type { HeldValue } from "../table/row-writes";
 import type { CellValue } from "../table/table-context";
 import type { CopiedCell } from "./copy-buffer";
@@ -214,6 +217,8 @@ export type PastePlan = {
   refusals: PasteRefusal[];
   /** Values with no cell to land in: past the last field or the last row. */
   unplaced: number;
+  /** The options the lists lack for the values refused, when asked for. */
+  newOptions: NewOptions[];
 };
 
 /**
@@ -239,6 +244,8 @@ export function planPaste(input: {
   external?: boolean;
   /** The reader's language and time zone: what the pasted text means. */
   reading?: Reading;
+  /** Whether the reader may give a list the options it lacks. */
+  mayAddOptions?: boolean;
 }): PastePlan {
   const { matrix, rows, columns, startRow, startColumn, exact } = input;
   const canInsert = input.canInsert ?? true;
@@ -264,6 +271,7 @@ export function planPaste(input: {
     if (said) said.count += 1;
     else refusals.set(key, { column, refused, link, count: 1, line, raw });
   };
+  const lacking = new Map<CatalogColumn, string[]>();
   let unplaced = 0;
   for (let r = 0; r < height; r += 1) {
     const source = single ? matrix[0] : matrix[r];
@@ -314,6 +322,12 @@ export function planPaste(input: {
       );
       if ("refused" in reading) {
         refuse(column, r, raw, reading.refused);
+        if (input.mayAddOptions) {
+          const names = lackingOptions(column, optionsTyped(column, raw));
+          const met = lacking.get(column);
+          if (met) met.push(...names);
+          else lacking.set(column, names);
+        }
         continue;
       }
       values[column.name] = reading.value;
@@ -322,41 +336,18 @@ export function planPaste(input: {
     if (target) updates.push({ rowId: target.id, values });
     else inserts.push(values);
   }
-  return { updates, inserts, refusals: [...refusals.values()], unplaced };
-}
-
-/** Values for a fill handle drag: repeats the source, or extends a numeric series. */
-export function fillValues(
-  source: readonly CellValue[],
-  count: number,
-): CellValue[] {
-  // Exact numbers come as decimal text: they extend exactly (ADR 0023).
-  const decimals = source.filter((value): value is string =>
-    isDecimalString(value),
-  );
-  if (source.length >= 2 && decimals.length === source.length) {
-    return decimalSeries(
-      decimals[decimals.length - 2] ?? "0",
-      decimals[decimals.length - 1] ?? "0",
-      count,
-    );
-  }
-  const numbers = source.filter(
-    (value): value is number => typeof value === "number",
-  );
-  if (source.length >= 2 && numbers.length === source.length) {
-    const step =
-      (numbers[numbers.length - 1] ?? 0) - (numbers[numbers.length - 2] ?? 0);
-    const last = numbers[numbers.length - 1] ?? 0;
-    return Array.from(
-      { length: count },
-      (_, index) => last + step * (index + 1),
-    );
-  }
-  return Array.from(
-    { length: count },
-    (_, index) => source[index % Math.max(source.length, 1)] ?? null,
-  );
+  return {
+    updates,
+    inserts,
+    refusals: [...refusals.values()],
+    unplaced,
+    newOptions: [...lacking]
+      .map(([column, names]) => ({
+        column,
+        names: lackingOptions(column, names),
+      }))
+      .filter(({ names }) => names.length > 0),
+  };
 }
 
 /** How many reasons a notice gives; past them, it says how many more. */
@@ -375,7 +366,7 @@ function quoted(raw: string): string {
  * the paste's first row.
  */
 export function pasteWarnings(
-  plan: PastePlan,
+  plan: Pick<PastePlan, "refusals" | "unplaced">,
   firstRow: number,
   why: (refusal: PasteRefusal) => string,
 ): Array<{ said: string; reasons: string[]; stays: boolean }> {

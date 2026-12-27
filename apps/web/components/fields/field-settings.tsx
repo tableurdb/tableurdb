@@ -1,6 +1,6 @@
 import {
   BOOLEAN_APPEARANCES,
-  ceilingOf,
+  MAX_FIELD_OPTIONS,
   MAX_MASK_LENGTH,
   MULTI_SELECT_APPEARANCES,
   OPTION_COLORS,
@@ -13,6 +13,7 @@ import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { timeZonesWith } from "../../lib/time-zones";
 import {
   codeAppearance,
   DRAFT_SPOT_CONTROLS,
@@ -208,9 +209,6 @@ function OptionsEditor({
     </div>
   );
 }
-
-/** The most options a field's values make. */
-const MAX_FIELD_OPTIONS = ceilingOf("conversion.options_added");
 
 /**
  * Where the options of a field that becomes a list stand: being read from
@@ -540,7 +538,7 @@ export function TextRulesSettings({ draft, set, problems }: SettingsProps) {
   );
 }
 
-/** How a day is written, and the earliest and latest it takes. */
+/** How a day is written and where, and the earliest and latest it takes. */
 export function DateSettings({ draft, set, problems }: SettingsProps) {
   const { t } = useLingui();
   const instant = draft.fieldType === "datetime";
@@ -563,6 +561,27 @@ export function DateSettings({ draft, set, problems }: SettingsProps) {
           <option value="relative">{t`Relative (in 3 days)`}</option>
         </Select>
       </div>
+      {draft.fieldType === "date" ? null : (
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="date-zone">{t`Time zone`}</Label>
+          <Select
+            id="date-zone"
+            value={draft.dateZone}
+            aria-describedby="date-zone-help"
+            onChange={(event) => set({ dateZone: event.target.value })}
+          >
+            <option value="">{t`Each reader's own`}</option>
+            {timeZonesWith(draft.dateZone).map((zone) => (
+              <option key={zone} value={zone}>
+                {zone}
+              </option>
+            ))}
+          </Select>
+          <p id="date-zone-help" className="text-xs text-muted-foreground">
+            {t`With a time zone, everyone sees, types, filters and groups its dates and times there. Choosing one changes no value.`}
+          </p>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <div className="flex flex-col gap-1">
           <Label htmlFor={DRAFT_SPOT_CONTROLS.dateMin}>{t`Earliest`}</Label>

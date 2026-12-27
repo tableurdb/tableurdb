@@ -72,6 +72,7 @@ describe("the uses a demo shows", () => {
       "area",
       "bar",
       "bar_horizontal",
+      "funnel",
       "histogram",
       "line",
       "metric",

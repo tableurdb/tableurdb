@@ -25,6 +25,7 @@ what comes next is in the [roadmap](ROADMAP.md#next).
 | Piece            | Choice                                                                                                               | License            |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | Web              | Vite 8, React 19 with the React Compiler 1; the API serves the build (ADR 0011)                                      | MIT                |
+| Public site      | Astro 7, Pagefind 1: the site at tableurdb.github.io, not in the image (ADR 0252)                                    | MIT                |
 | Routing          | TanStack Router 1: typed paths and search parameters, a code chunk per page                                          | MIT                |
 | Grid             | `@tanstack/react-virtual` (rows and columns)                                                                         | MIT                |
 | Server state     | `@tanstack/react-query` 5 + `@trpc/tanstack-react-query`                                                             | MIT                |

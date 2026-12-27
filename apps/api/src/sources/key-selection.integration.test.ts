@@ -8,6 +8,7 @@ import type { TableRow } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { importIntoTable } from "../data/import-commit.js";
 import { rowsSource } from "../data/import-request.js";
+import { linkCandidates } from "../data/link-candidates.js";
 import { updateColumn } from "../data/schema-ops.js";
 import {
   createRows,
@@ -75,8 +76,8 @@ describe("a client's foreign key limited to a selection", () => {
       name: "books",
       table: "customers",
       tables: (role) => [
-        "create table customers (id int primary key, name text not null)",
-        "insert into customers values (1, 'Ada'), (2, 'Bob'), (3, 'Cy')",
+        "create table customers (id int primary key, name text not null, city text)",
+        "insert into customers values (1, 'Ada', 'Lyon'), (2, 'Bob', 'Lyon'), (3, 'Cy', null)",
         "create table invoices (id serial primary key, label text unique not null, customer_id int references customers (id))",
         "insert into invoices (label, customer_id) values ('held', 2), ('kept', 1)",
         `grant select on customers to ${role}`,
@@ -134,6 +135,30 @@ describe("a client's foreign key limited to a selection", () => {
 
   afterAll(async () => {
     await source.close();
+  });
+
+  it("offers the rows within it, told apart by the client's own columns", async () => {
+    const column = scope.engine.table.columns.find(
+      (item) => item.name === customer,
+    );
+    if (!column) throw new Error("no link");
+    const offered = async (search?: string) =>
+      (
+        await linkCandidates(
+          source.db,
+          scope.engine,
+          column,
+          { userId: source.actor, bindings: owner() },
+          { search, limit: 10 },
+        )
+      ).map((row) => [row.id, row.label, row.details, row.byDetail]);
+    const city = [{ field: source.field("city"), value: "Lyon" }];
+    // Not the invoices of each: a customer may have thousands.
+    expect(await offered()).toEqual([
+      ["1", "Ada", city, undefined],
+      ["3", "Cy", [], undefined],
+    ]);
+    expect(await offered("lyon")).toEqual([["1", "Ada", city, true]]);
   });
 
   it("refuses a key outside it, written as a link or as a value", async () => {

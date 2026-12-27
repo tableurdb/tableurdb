@@ -21,6 +21,7 @@ export {
   updateRecords,
   type WriteOrigin,
 } from "./operations.js";
+export { purgeCreationKeys, readCreationKey } from "./creation-key.js";
 export {
   type Actor,
   changesQuerySchema,

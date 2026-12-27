@@ -241,7 +241,7 @@ export function ApiDocs({ baseId }: { baseId: string }) {
               title={t`Write rows`}
               description={
                 writes
-                  ? t`100 rows per call. X-Reason header for fields that require a reason.`
+                  ? t`100 rows per call. X-Reason header for fields that require a reason. Idempotency-Key header, a name you choose, for a creation: sent again under it when no answer came back, it adds nothing and answers the same rows.`
                   : t`You write no row of this table, and a token has your rights: it reads it only.`
               }
             >
