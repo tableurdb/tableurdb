@@ -102,3 +102,18 @@ describe("the image a release publishes", () => {
     }
   });
 });
+
+describe("the image", () => {
+  it("holds the binaries of its own system and processor alone", async () => {
+    // pnpm-workspace.yaml asks for those of every machine that develops.
+    const recipe = await readFile(join(root, "docker/Dockerfile"), "utf8");
+    const installs = recipe
+      .replaceAll("\\\n", " ")
+      .split("\n")
+      .filter((line) => line.includes("pnpm install"));
+    assert.equal(installs.length, 2);
+    for (const line of installs) {
+      assert.match(line, / --os current --cpu current /, line);
+    }
+  });
+});

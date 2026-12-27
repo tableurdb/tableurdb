@@ -10,3 +10,6 @@ docker/lab/seeds
 docker/lab/certs
 # Compiled translation catalogs: the Vite plugin builds them.
 apps/web/locales/*/*.js
+# The site's generated documentation and its own build.
+apps/site/.astro
+apps/site/src/generated

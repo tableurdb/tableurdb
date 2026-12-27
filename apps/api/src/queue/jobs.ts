@@ -204,6 +204,13 @@ export async function addJobs(
   `.execute(executor);
 }
 
+/** A run another automation asked for: about which row, and how deep. */
+export const calledSchema = z.object({
+  rowId: z.string().min(1).max(1_000),
+  depth: z.int().min(0),
+  triggeredBy: z.uuid().optional(),
+});
+
 /**
  * The row events of a transaction come from its audit entries; an import
  * or another bulk write sends one event of its own instead.

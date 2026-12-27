@@ -14,7 +14,11 @@ first.
 
 <!-- #557 -->
 
-<!-- #527 -->
+- **Change a field in every ticked row**: "Change a field", over the grid,
+  gives them all one value, or empties it, in one step to undo. Rows that
+  cannot change are counted and left as they are.
+- **Shift ticks every row between two boxes**, in the grid's margin, those not
+  read yet included.
 
 <!-- #529 -->
 
@@ -22,7 +26,9 @@ first.
 
 <!-- #538 -->
 
-<!-- #525 -->
+- **A gallery groups its cards**, as a grid does its rows: up to five fields
+  ("Group"), a header with its count for each value, folded and unfolded by a
+  click. A print and a file follow the same groups.
 
 <!-- #548 -->
 
@@ -39,15 +45,32 @@ first.
 
 <!-- #519 -->
 
-<!-- #521 -->
+- **A base shows its tables and their links as a diagram**, a client's database
+  included: every table or one and those around it, with the fields that link
+  them or every field, and the same links told in words below. Open "Tables and
+  links" from the base's page, its menu, or the search.
 
-<!-- #526 -->
+- **A funnel on a dashboard**: a chart's new style draws the options of a
+  single select, or the states of a circuit, as steps. Each says how many rows
+  reached it, or a field's sum over them, and what part that is of the step
+  before and of the first. Leave out, with a view's filter, the rows that left
+  the path.
 
 <!-- #546 -->
 
-<!-- #523 -->
+- **An automation calls another**: what several do alike is written once, in one
+  that starts when "Another automation calls it". It runs about the same row, or
+  each row of a loop, with its own author's access.
+- **An automation answers the program that called its address**, with a status
+  and a text of your own ("Answer the call"): the program waits for it, 30
+  seconds at most. An address without an answer says 202 as before.
 
-<!-- #543 -->
+- **An automation starts when a single select goes from one option to another**,
+  "Done" back to "To do" for one: each side takes one option, several, any, or
+  none at all. One that watches changes can start on a row created too. Not on a
+  client's table, whose changes are not kept value by value.
+- **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
+  once a month**, on a day of your choice or the last.
 
 <!-- #552 -->
 
@@ -58,7 +81,9 @@ first.
   tick it, as the next person to use the device could read it. The visitor is
   told, and "Start over" erases it. Files are chosen again (ADR 0256).
 
-<!-- #517 -->
+- **A program sends a creation again without making it twice**: named with an
+  `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
+  of the first time for a day, in a client's table as in TableurDB's own.
 
 <!-- #545 -->
 
@@ -66,9 +91,14 @@ first.
 
 ### Changed
 
-<!-- #539 -->
+- **A range dragged on goes on with its dates and its numbered names**: two
+  Mondays with the next ones, 31 January and 28 February with 31 March, 9:00
+  and 9:30 with 10:00, `INV-009` and `INV-010` with `INV-011`. They were
+  repeated; numbers alone went on.
 
-<!-- #544 -->
+- **A grid stays on the row chosen in a search once the search is cleared**:
+  it is shown among the rows around it, its cell still chosen. A search in
+  which nothing was chosen leads back to where one was, as before.
 
 <!-- #559 -->
 
@@ -86,7 +116,9 @@ first.
 
 <!-- #534 -->
 
-<!-- #531 -->
+- **The operations guide names the three ways to install**: Compose,
+  Podman, and a systemd service on Linux with no container engine. Using
+  TableurDB still needs only a browser.
 
 ### Fixed
 
@@ -100,7 +132,9 @@ first.
 
 <!-- #558 -->
 
-<!-- #525 -->
+- **Rows grouped by a field their view hides are named as that field is
+  shown**: a person by their name, where the header gave their identifier, a
+  box by yes or no, an option with its colour.
 
 <!-- #535 -->
 
@@ -108,25 +142,37 @@ first.
 
 <!-- kanban -->
 
-<!-- #527 -->
+- A ticked row that leaves the view (its value changed, someone deleted it) is
+  no longer counted, copied or deleted with the others.
 
-<!-- #539 -->
+- **`1,5E+03` is read as a number**, as a spreadsheet in French or German
+  shows and copies a large one, and so are the losses accounts write
+  `(1,234.50)` or `1.234,50-`. They were refused.
 
-<!-- #544 -->
+- **A search in a grid begins with no cell chosen**: the one chosen before it
+  stayed at its place, on whichever row the search put there.
 
-<!-- #541 -->
+- **A form read in a page the browser translates takes a choice of a list**:
+  it sent the translated word, which the field refused, and a field shown on
+  that choice never appeared.
 
 <!-- #561 -->
 
-<!-- #551 -->
+- **What was said of a deleted row goes once nothing can bring it back**: where
+  the change trail is kept for a time, the comments on such a row and the
+  changes proposed to it stayed in the database, and nobody could read or
+  delete them.
 
 <!-- #546 -->
 
-<!-- #543 -->
+- **Every automation due at one time starts in that minute**: twenty at most
+  did, and those left waited for the minutes after.
 
 <!-- #552 -->
 
-<!-- #517 -->
+- **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
+  deferred key for one, is told as refused, by its rule. It was left as a write
+  whose end nobody knew.
 
 <!-- #545 -->
 
