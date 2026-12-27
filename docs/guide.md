@@ -20,6 +20,10 @@ selected, in one field, or in every text field of the view. It shows what
 it is about to change first, counts the cells you may not change and
 leaves them, and is undone in one step.
 
+Tick rows by the box that takes the place of their number: with Shift, a box
+ticks every row from the last one ticked. **Change a field** then gives them
+all one value, or empties it, in one step to undo.
+
 Rows that start alike take a template: the menu beside **Add a row** lists
 those of the table, and a row's own menu makes one from it. Everyone who adds
 rows can use it.

@@ -8,6 +8,19 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **Change a field in every ticked row**: "Change a field", over the grid,
+  gives them all one value, or empties it, in one step to undo. Rows that
+  cannot change are counted and left as they are.
+- **Shift ticks every row between two boxes**, in the grid's margin, those not
+  read yet included.
+
+### Fixed
+
+- A ticked row that leaves the view (its value changed, someone deleted it) is
+  no longer counted, copied or deleted with the others.
+
 ## 0.38.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to

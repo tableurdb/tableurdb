@@ -5,6 +5,7 @@ import {
   ContextMenuContent,
   ContextMenuTrigger,
 } from "@tableurdb/ui";
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -18,6 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
 import type { Presence } from "../../lib/presence";
 import { useKeptPlace } from "../../lib/kept-places";
@@ -27,12 +29,15 @@ import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { DEFAULT_WIDTH } from "../fields/field-meta";
 import { useScreenActions } from "../shell/screen-actions";
+import type { CellUpdate } from "../table/row-writes";
 import { useTable } from "../table/table-context";
+import { ChangeFieldDialog } from "./change-field-dialog";
 import {
   COLUMN_WIDTH,
   createLabelMeasure,
   defaultColumnWidth,
 } from "./column-width";
+import { takesOneValue } from "./field-change";
 import { CheckedRowsBar } from "./grid-checked-bar";
 import { GridFooter } from "./grid-footer";
 import { sheetGeometry } from "./grid-geometry";
@@ -72,6 +77,7 @@ import { useFieldMove } from "./use-field-move";
 import { useGridKeys } from "./use-grid-keys";
 import { useHeldEdit } from "./use-held-edit";
 import { type PasteCells, useRangeEdits } from "./use-range-edits";
+import { useTickedRows } from "./use-ticked-rows";
 import type { RowsState } from "./use-rows";
 import { sayAndReport } from "../../lib/act";
 
@@ -181,14 +187,6 @@ export function GridView(props: GridProps) {
   // What the bar over ticked rows does, one at a time.
   const actingOnTicked = useSubmitGuard();
   const gridId = useId();
-  const [checked, setChecked] = useState<Set<string>>(new Set());
-  // Ticks are of the rows on the sheet: another search or filter lets go of
-  // them, or "Delete" would act on rows no longer in sight.
-  const [tickedIn, setTickedIn] = useState(rows.reading);
-  if (tickedIn !== rows.reading) {
-    setTickedIn(rows.reading);
-    if (checked.size > 0) setChecked(new Set());
-  }
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const rowHeight = ROW_HEIGHTS[props.rowHeight];
   const grouped = props.groupBy.length > 0;
@@ -382,6 +380,13 @@ export function GridView(props: GridProps) {
       ? Promise.resolve(true)
       : rows.waitFor(first, last);
   };
+  const ticks = useTickedRows({
+    rows,
+    rowAt: rowAtPosition,
+    positionOfRow,
+    waitFor: waitForPositions,
+  });
+  const tickedIds = () => ticks.held.map((row) => row.id);
 
   // Each view keeps its place and the cell the keyboard was on, while they
   // hold the same row: another view drawn here starts from its own.
@@ -498,6 +503,8 @@ export function GridView(props: GridProps) {
     onPasteCells: props.onPasteCells,
   });
 
+  // The ticked rows' field is being changed, in its dialog.
+  const [changing, setChanging] = useState(false);
   const [seriesRoomAsked, setSeriesRoomAsked] = useState<number | null>(null);
   // The cells selected as the replacement was asked for, while it is open.
   const [replacing, setReplacing] = useState<{
@@ -545,6 +552,10 @@ export function GridView(props: GridProps) {
   };
   const closeReplace = () => {
     setReplacing(null);
+    backToGrid();
+  };
+  const closeChanging = () => {
+    setChanging(false);
     backToGrid();
   };
 
@@ -639,15 +650,9 @@ export function GridView(props: GridProps) {
         gutter={gutter}
         frozenCount={frozenCount}
         tint={row && props.tintOf ? props.tintOf(row) : undefined}
-        checked={row ? checked.has(row.id) : false}
-        onCheck={(value) => {
-          if (!row) return;
-          setChecked((current) => {
-            const next = new Set(current);
-            if (value) next.add(row.id);
-            else next.delete(row.id);
-            return next;
-          });
+        checked={row ? ticks.has(row.id) : false}
+        onCheck={(value, through) => {
+          if (row) ticks.tick(row.id, position, value, through);
         }}
         comments={row ? (counts[row.id] ?? 0) : 0}
         proposals={row ? (ownValue(waiting, row.id) ?? 0) : 0}
@@ -704,8 +709,8 @@ export function GridView(props: GridProps) {
     const under = selectedRows();
     return under.length > 0 &&
       under.length === selectedCount() &&
-      under.every((row) => checked.has(row.id))
-      ? [...checked]
+      under.every((row) => ticks.has(row.id))
+      ? tickedIds()
       : undefined;
   };
   const onMenuRows = async (act: (rowIds: string[]) => Promise<void>) => {
@@ -715,16 +720,27 @@ export function GridView(props: GridProps) {
   };
   // Rows refused stay ticked, to try again.
   const duplicate = async (rowIds: string[]) => {
-    untick(await props.onDuplicateRows(rowIds));
+    ticks.set(await props.onDuplicateRows(rowIds), false);
   };
   const remove = async (rowIds: string[]) => {
-    untick(await props.onDeleteRows(rowIds));
+    ticks.set(await props.onDeleteRows(rowIds), false);
   };
-  const untick = (rowIds: readonly string[]) =>
-    setChecked((current) => {
-      const gone = new Set(rowIds);
-      return new Set([...current].filter((id) => !gone.has(id)));
-    });
+  const canChange =
+    props.canEdit &&
+    columns.some((column) =>
+      takesOneValue(column, table.table.external !== null),
+    );
+  // Written, they stay ticked: another field may follow.
+  const change = async (updates: CellUpdate[]) => {
+    if (updates.length === 0) {
+      toast.info(t`These rows hold this value already.`);
+      return;
+    }
+    if (!(await table.updateCells(updates))) return;
+    toast.success(
+      plural(updates.length, { one: "# row changed", other: "# rows changed" }),
+    );
+  };
 
   if (rows.error) {
     return (
@@ -741,18 +757,19 @@ export function GridView(props: GridProps) {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {checked.size > 0 ? (
+      {ticks.held.length > 0 ? (
         <CheckedRowsBar
-          count={checked.size}
-          onDeselect={() => setChecked(new Set())}
+          count={ticks.held.length}
+          onDeselect={ticks.clear}
+          onChange={canChange ? () => setChanging(true) : undefined}
           onDuplicate={
             canAdd
-              ? () => void actingOnTicked.guard(() => duplicate([...checked]))
+              ? () => void actingOnTicked.guard(() => duplicate(tickedIds()))
               : undefined
           }
           onDelete={
             canDelete
-              ? () => void actingOnTicked.guard(() => remove([...checked]))
+              ? () => void actingOnTicked.guard(() => remove(tickedIds()))
               : undefined
           }
           busy={actingOnTicked.busy}
@@ -794,16 +811,18 @@ export function GridView(props: GridProps) {
                 canManage={props.canManage}
                 tableKeepsValues={props.tableKeepsValues}
                 allChecked={
-                  checked.size > 0 && checked.size >= rows.loadedRows().length
+                  ticks.held.length > 0 &&
+                  ticks.held.length >= rows.loadedRows().length
                 }
                 loadedCount={rows.loadedRows().length}
-                onToggleAll={(value) =>
-                  setChecked(
-                    value
-                      ? new Set(rows.loadedRows().map((row) => row.id))
-                      : new Set(),
-                  )
-                }
+                onToggleAll={(value) => {
+                  if (value)
+                    ticks.set(
+                      rows.loadedRows().map((row) => row.id),
+                      true,
+                    );
+                  else ticks.clear();
+                }}
                 onResize={props.onResize}
                 onReorder={reorderField}
                 onAskWidth={askWidth}
@@ -1004,6 +1023,17 @@ export function GridView(props: GridProps) {
             void replaceCells(updates, cells);
           }}
           onClose={closeReplace}
+        />
+      ) : null}
+      {changing ? (
+        <ChangeFieldDialog
+          columns={columns}
+          rows={ticks.held}
+          onChange={(updates) => {
+            closeChanging();
+            void change(updates);
+          }}
+          onClose={closeChanging}
         />
       ) : null}
       {props.emptyHint && rows.total === 0 ? (
