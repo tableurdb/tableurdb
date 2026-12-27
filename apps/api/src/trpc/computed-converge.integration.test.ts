@@ -5,7 +5,7 @@
  * the read engine. A failure prints its seed and the smallest sequence
  * found; `FC_SEED` replays it, `FC_NUM_RUNS` runs more.
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { baseWorld, type BaseWorld } from "./base-world.test-helpers.js";
 
@@ -298,7 +298,7 @@ describe("computed fields after a sequence of writes", () => {
     "still equal a recompute after each write, link or deletion",
     async () => {
       await fc.assert(
-        fc.asyncProperty(
+        fc.property(
           fc.array(step, { minLength: 1, maxLength: 16 }),
           async (steps) => {
             await clear();

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { convertCell, restoredCell } from "./cell-conversion";
 import {
@@ -388,8 +388,8 @@ const people = peopleByName(
 );
 
 describe("reading what a person types into a cell", () => {
-  it("answers a value its field keeps or a refusal it names, and never throws", () => {
-    fc.assert(
+  it("answers a value its field keeps or a refusal it names, and never throws", async () => {
+    await fc.assert(
       fc.property(cell, context, ([target, input], reader) => {
         const reading = readCellValue(target, input, {
           ...reader,
@@ -405,14 +405,14 @@ describe("reading what a person types into a cell", () => {
     );
   });
 
-  it("reads a value it gave as that same value", () => {
+  it("reads a value it gave as that same value", async () => {
     const pointReader = context.map(({ decimalMark: _comma, ...rest }) => ({
       ...rest,
       // A comma's reader reads `1.234` two ways, and a kept number is
       // written with a point: only a point's reader takes one back.
       decimalMark: "." as const,
     }));
-    fc.assert(
+    await fc.assert(
       fc.property(cell, pointReader, ([target, input], reader) => {
         const first = readCellValue(target, input, { ...reader, people });
         if (!("value" in first)) return;
@@ -443,8 +443,8 @@ describe("a value converted to another field's type", () => {
     fc.array(typed, { maxLength: 4 }),
   );
 
-  it("is one the field keeps, nothing, or said not to fit; never a throw", () => {
-    fc.assert(
+  it("is one the field keeps, nothing, or said not to fit; never a throw", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(...FIELD_TYPES),
         column.chain((target) =>

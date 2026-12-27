@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { ERROR_CODES } from "./errors";
 import type { FieldType } from "./field-types";
@@ -154,8 +154,8 @@ const formula = (names: readonly string[]) =>
 const NAMES = FIELDS.map(([name]) => name);
 
 describe("formula text", () => {
-  it("reads back, as a formula, the text written from it, whatever its fields are called", () => {
-    fc.assert(
+  it("reads back, as a formula, the text written from it, whatever its fields are called", async () => {
+    await fc.assert(
       fc.property(formula(NAMES), refs, refs, (expr, labels, renamed) => {
         const problem = checkFormula(formatFormula(expr, labels), labels);
         // Only a formula past its own size is refused, under any names.
@@ -230,9 +230,9 @@ describe("formula text", () => {
       .map(([open, times]) => `${open.repeat(times)}1`),
   );
 
-  it("is read, or refused with a registered code over a stretch of the text", () => {
+  it("is read, or refused with a registered code over a stretch of the text", async () => {
     const labels = FIELDS.map(([name]) => ({ name, label: name }));
-    fc.assert(
+    await fc.assert(
       fc.property(source, (text) => {
         const problem = checkFormula(text, labels);
         if (problem === null) {
@@ -334,8 +334,8 @@ function tableOn(engine: string, expr: FormulaExpr): EngineTable {
 describe("a formula compiled for an engine", () => {
   const engines = ["postgres", "mysql", "mariadb", "sqlserver", "oracle"];
 
-  it("is SQL, or a field error with a registered code; never a crash", () => {
-    fc.assert(
+  it("is SQL, or a field error with a registered code; never a crash", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(...engines),
         fc.constantFrom(...engines).chain((engine) => {

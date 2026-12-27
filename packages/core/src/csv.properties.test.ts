@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import {
   DelimitedReader,
@@ -186,8 +186,8 @@ function keptAs(read: string, shown: string): boolean {
 }
 
 describe("a CSV export, whatever its cells hold", () => {
-  it("leaves no cell a spreadsheet would run, and changes no text but the guard", () => {
-    fc.assert(
+  it("leaves no cell a spreadsheet would run, and changes no text but the guard", async () => {
+    await fc.assert(
       fc.property(table, ({ headers, rows }) => {
         const expected = [
           [...headers],
@@ -214,13 +214,13 @@ describe("a CSV export, whatever its cells hold", () => {
     );
   });
 
-  it("reads back through the import's reader as the rows it wrote", () => {
+  it("reads back through the import's reader as the rows it wrote", async () => {
     // An import skips a record of blank cells: a row of empty cells,
     // written as an empty line, is the one that may not come back. A
     // blank that would run is written behind the guard, and is no blank.
     const holdsSomething = (cells: readonly string[]) =>
       cells.some((cell) => cell.trim() !== "" || wouldRun(cell));
-    fc.assert(
+    await fc.assert(
       fc.property(table, ({ headers, rows }) => {
         const expected = [
           [...headers],
@@ -252,8 +252,8 @@ describe("a list written as one text", () => {
     fc.string({ unit: "grapheme", maxLength: 6 }),
   );
 
-  it("reads back as its items, whatever they hold", () => {
-    fc.assert(
+  it("reads back as its items, whatever they hold", async () => {
+    await fc.assert(
       fc.property(fc.array(item, { maxLength: 5 }), (items) => {
         expect(listItems(listText(items))).toEqual(
           items.filter((text) => text !== ""),
@@ -263,12 +263,12 @@ describe("a list written as one text", () => {
     );
   });
 
-  it("reads a list with no quote as it always did", () => {
+  it("reads a list with no quote as it always did", async () => {
     const plain = fc.string({
       unit: fc.constantFrom(",", ";", "\n", " ", "a", "é", "'"),
       maxLength: 20,
     });
-    fc.assert(
+    await fc.assert(
       fc.property(plain, (text) => {
         expect(listItems(text)).toEqual(
           text
@@ -294,8 +294,8 @@ describe("the import's reader", () => {
     return [...reader.push(text), ...reader.end()];
   }
 
-  it("reads the same records however the text is cut into pieces", () => {
-    fc.assert(
+  it("reads the same records however the text is cut into pieces", async () => {
+    await fc.assert(
       fc.property(
         delimited,
         fc.constantFrom<"," | ";" | "\t">(",", ";", "\t"),

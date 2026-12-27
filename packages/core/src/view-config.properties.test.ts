@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import type { FilterCondition, FilterGroup } from "./filter";
 import { evaluateFilter } from "./filter-eval";
@@ -108,8 +108,8 @@ describe("a filter changed by someone who does not see all of it", () => {
     })
     .filter(({ at }) => at >= 0);
 
-  it("means what the whole filter would, a condition changed", () => {
-    fc.assert(
+  it("means what the whole filter would, a condition changed", async () => {
+    await fc.assert(
       fc.property(cases, ({ stored, at }) => {
         const meant = changing(stored, at, () => [on(CHOSEN)]);
         expect(rowsOf(saved(stored, meant))).toEqual(rowsOf(meant));
@@ -118,8 +118,8 @@ describe("a filter changed by someone who does not see all of it", () => {
     );
   });
 
-  it("lets in no row the whole filter would keep out, a condition taken out", () => {
-    fc.assert(
+  it("lets in no row the whole filter would keep out, a condition taken out", async () => {
+    await fc.assert(
       fc.property(
         // Of two that look the same to them, nothing says which one went.
         cases.filter(({ stored }) => {
