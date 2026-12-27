@@ -528,6 +528,12 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
       .getByRole("dialog", { name: "Leave without saving?" })
       .getByRole("button", { name: "Leave", exact: true })
       .click();
+    // A webhook and the trace collector both take headers: each label is
+    // its own field's.
+    await page
+      .getByRole("combobox", { name: "Provider" })
+      .selectOption({ label: "Webhook" });
+    await expect(page.getByLabel("Headers", { exact: true })).toHaveCount(2);
     // Private networks are relaxed once their consequence is confirmed,
     // listed with whatever else the instance relaxed, and taken back there.
     const privateNetworks = page.getByRole("checkbox", {

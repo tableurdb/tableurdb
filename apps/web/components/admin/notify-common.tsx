@@ -9,6 +9,7 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
+import { useId } from "react";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import { ConfirmDialog } from "../shell/dialogs";
 import { splitFields, type Provider } from "./notify-model";
@@ -273,7 +274,8 @@ export function ProviderFieldInput({
 }) {
   const { t } = useLingui();
   const fieldLabel = useFieldLabel();
-  const id = `notify-${field.key}`;
+  // The page shows several of these forms, and two may hold the same field.
+  const id = useId();
   const placeholder = kept
     ? t`Leave blank to keep the current value`
     : field.kind === "headers"
