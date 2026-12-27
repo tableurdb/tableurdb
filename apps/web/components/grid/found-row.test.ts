@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { goToFoundRow } from "./found-row";
+import { chooseOnceRead, goToFoundRow } from "./found-row";
 
 const found = { rowId: "r-376", column: "name" };
 
@@ -52,6 +52,22 @@ describe("goToFoundRow", () => {
     node.dispatchEvent(new Event("wheel"));
     expect(await going).toBe(false);
     expect(grid.show).not.toHaveBeenCalled();
+    expect(grid.choose).not.toHaveBeenCalled();
+  });
+});
+
+describe("chooseOnceRead", () => {
+  it("chooses the cell once its row is there", async () => {
+    const { grid } = gridWith(undefined);
+    expect(await chooseOnceRead(12, found, grid)).toBe(true);
+    expect(grid.rows.waitFor).toHaveBeenCalledWith(12, 12);
+    expect(grid.choose).toHaveBeenCalledWith(12, found);
+  });
+
+  it("chooses nothing once the view reads something else", async () => {
+    const { grid } = gridWith(undefined);
+    grid.rows.waitFor.mockResolvedValue(false);
+    expect(await chooseOnceRead(12, found, grid)).toBe(false);
     expect(grid.choose).not.toHaveBeenCalled();
   });
 });

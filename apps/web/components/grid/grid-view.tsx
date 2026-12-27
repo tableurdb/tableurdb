@@ -25,7 +25,7 @@ import {
   type SearchCourse,
   useKeptPlace,
 } from "../../lib/kept-places";
-import { goToFoundRow } from "./found-row";
+import { chooseOnceRead, goToFoundRow } from "./found-row";
 import { placeBetween, type RowPlace } from "../../lib/row-place";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import { useTRPC } from "../../lib/trpc";
@@ -439,10 +439,7 @@ export function GridView(props: GridProps) {
         selection.update({ active: null, anchor: null });
       }
       const chooseBefore = () => {
-        if (!cell) return;
-        void rows
-          .waitFor(cell.line, cell.line)
-          .then(() => choose(cell.line, cell));
+        if (cell) void chooseOnceRead(cell.line, cell, { rows, choose });
       };
       if (!found) {
         chooseBefore();

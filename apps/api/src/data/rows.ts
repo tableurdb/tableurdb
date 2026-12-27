@@ -107,7 +107,10 @@ const READ_TIMEOUT = "15s";
 /** The same for a whole table put in order: once, for all of its pages. */
 const ORDER_TIMEOUT = "60s";
 
-/** What a scroll to a row waits for its place: past it, it stays unknown. */
+/**
+ * What a scroll to a row waits for its place: past it, it stays unknown. A
+ * client's live table is held to its source's own limit.
+ */
 const PLACE_TIMEOUT = "2s";
 
 export type RowRecord = Record<string, unknown> & { id: string };
@@ -445,7 +448,8 @@ export async function* idsInOrder(
 /**
  * How many rows a read gives before one of them, or null: the read does not
  * keep it, or finding out would take longer than a scroll waits. It numbers
- * every row, which a client's database is not asked of a large table.
+ * every row, which a client's database is not asked of a large table: one of
+ * unknown size (a view, a table never analyzed) is counted first.
  */
 export async function rowPlace(
   db: Database,
@@ -454,28 +458,38 @@ export async function rowPlace(
   rowId: string,
 ): Promise<number | null> {
   const { external } = engine.table;
-  if (external && !external.synced) {
-    const rows = await estimateRows(db, engine);
-    if (rows !== null && rows > COUNTED_UP_TO) return null;
-  }
-  const kept = external
-    ? await applyControlPlaneReadSpec(db, engine, spec, shownAmong(db, engine))
-    : spec;
-  if (kept === null) return null;
+  const live = external !== undefined && !external.synced;
   try {
-    const [row] = await guardingLongJoins(engine, (guarded) =>
+    const estimate = live ? await estimateRows(db, engine) : null;
+    if (estimate !== null && estimate > COUNTED_UP_TO) return null;
+    const kept = external
+      ? await applyControlPlaneReadSpec(
+          db,
+          engine,
+          spec,
+          shownAmong(db, engine),
+        )
+      : spec;
+    if (kept === null) return null;
+    return await guardingLongJoins(engine, (guarded) =>
       readTransaction(
         db,
         guarded,
-        (run) => run(buildRowPlace(guarded, kept, rowId)),
+        async (run) => {
+          if (live && estimate === null) {
+            const [all] = await run(buildCountRows(guarded, kept));
+            if (Number(all?.total ?? 0) > COUNTED_UP_TO) return null;
+          }
+          const [row] = await run(buildRowPlace(guarded, kept, rowId));
+          const before = row?.before ?? null;
+          return before === null ? null : Number(before);
+        },
         PLACE_TIMEOUT,
       ),
     );
-    const before = row?.before ?? null;
-    return before === null ? null : Number(before);
   } catch (error) {
-    if (!isReadTimeout(error)) throw error;
-    return null;
+    if (isReadTimeout(error) || isSourceTimeout(error)) return null;
+    throw error;
   }
 }
 
@@ -648,6 +662,11 @@ function isReadTimeout(error: unknown): boolean {
   return error instanceof AppError && error.code === "read_timeout";
 }
 
+/** The same of a client's database, at its source's limit. */
+function isSourceTimeout(error: unknown): boolean {
+  return error instanceof AppError && error.code === "source_timeout";
+}
+
 /** PostgreSQL's 57014: the statement ran past its `statement_timeout`. */
 function isStatementTimeout(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -793,9 +812,7 @@ async function readExternalPage(
       groups,
     };
   } catch (error) {
-    if (!(error instanceof AppError) || error.code !== "source_timeout") {
-      throw error;
-    }
+    if (!isSourceTimeout(error)) throw error;
     return {
       rows: merged,
       total: likelyTotal(estimate, seen, merged.length),

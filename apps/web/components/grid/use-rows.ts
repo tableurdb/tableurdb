@@ -150,7 +150,8 @@ export type RowsState = Snapshot & {
   indexOfRow: (rowId: string) => number | undefined;
   /**
    * Where a row stands in the view, asked of the server when no page holds
-   * it; undefined when the view does not hold it, or that cannot be told.
+   * it; undefined when the view does not hold it, reads something else by
+   * then, or that cannot be told.
    */
   placeOf: (rowId: string) => Promise<number | undefined>;
   /** Whether the row still exists; undefined when that cannot be told. */
@@ -699,7 +700,8 @@ export class RowPages {
         rowId,
         timeZone: TIME_ZONE,
       });
-      return before ?? undefined;
+      // A place among other rows once another reading took this one's.
+      return this.closed() ? undefined : (before ?? undefined);
     } catch {
       // Not known: the view stays where it is.
       return undefined;
