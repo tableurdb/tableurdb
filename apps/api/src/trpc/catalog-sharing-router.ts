@@ -11,6 +11,7 @@ import {
   type FilterGroup,
   LINK_PERMISSIONS,
   listWebhooksInputSchema,
+  MAX_TABLE_FIELDS,
   retryDeliveryInputSchema,
   updateWebhookInputSchema,
   webhookDeliveriesInputSchema,
@@ -24,11 +25,13 @@ import {
   listShares,
   revokeShare,
   shareTarget,
+  showFieldsOnShare,
 } from "../data/sharing.js";
+import { fieldsWaiting } from "../data/open-share.js";
 import { resolveSmtp } from "../integrations/smtp.js";
 import { hiddenFrom, seesEveryField } from "../data/acl.js";
 import { loadEngine } from "../data/engine.js";
-import { loadView } from "../data/views.js";
+import { loadView, viewAuthor } from "../data/views.js";
 import {
   createWebhook,
   deleteWebhook,
@@ -101,14 +104,83 @@ export async function assertWebhookColumns(
 }
 
 export const catalogSharingProcedures = {
-  shares: asking({ asks: ["publish"] })
+  shares: asking({ asks: ["publish"], also: ["data.export"] })
     .input(z.object({ viewId: z.uuid() }))
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
         const actor = await authorize(ctx);
         const view = await loadView(ctx.db, input.viewId);
-        await tableAccess(ctx, actor, view.tableId, "publish", "unknown_view");
-        return { shares: await listShares(ctx.db, input.viewId) };
+        const { user, role, table } = await tableAccess(
+          ctx,
+          actor,
+          view.tableId,
+          "publish",
+          "unknown_view",
+        );
+        const reader = { userId: user.id, bindings: actor.bindings };
+        const listed = await listShares(ctx.db, input.viewId);
+        const live = listed.some((share) => !share.revoked);
+        const waiting = live
+          ? await fieldsWaiting(ctx.db, reader, view)
+          : () => [];
+        const { publishes } = await viewAuthor(
+          ctx.db,
+          reader,
+          table,
+          view,
+          role,
+          false,
+        );
+        return {
+          shares: listed.map(({ knownFields, ...share }) => ({
+            ...share,
+            // Fields its table gained since, which it does not show.
+            waiting: share.revoked ? [] : waiting(knownFields),
+          })),
+          /** Whether they may have a link show them (`showFieldsOnShare`). */
+          mayShowFields: publishes,
+        };
+      }),
+    ),
+  /**
+   * Has a view's link show fields added to its table since it was made, for
+   * who could have made that link as it will be: the rule that holds for the
+   * fields its view hides (ADR 0198, ADR 0245).
+   */
+  showFieldsOnShare: asking({ asks: ["publish"], also: ["data.export"] })
+    .input(
+      z.object({
+        shareId: z.uuid(),
+        fields: z.array(z.uuid()).min(1).max(MAX_TABLE_FIELDS),
+      }),
+    )
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const actor = await authorize(ctx);
+        const target = await shareTarget(ctx.db, input.shareId);
+        if (!("viewId" in target)) throw new AppError("no_row");
+        const view = await loadView(ctx.db, target.viewId);
+        const { user, role, table } = await tableAccess(
+          ctx,
+          actor,
+          view.tableId,
+          "publish",
+          "no_row",
+        );
+        const { publishes } = await viewAuthor(
+          ctx.db,
+          { userId: user.id, bindings: actor.bindings },
+          table,
+          view,
+          role,
+          false,
+        );
+        if (!publishes) throw new AppError("view_linked");
+        await showFieldsOnShare(ctx.db, user.id, {
+          ...input,
+          tableId: view.tableId,
+        });
+        return { ok: true as const };
       }),
     ),
   createShare: asking({ asks: ["publish"], also: ["data.export"] })
