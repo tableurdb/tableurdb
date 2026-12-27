@@ -1,4 +1,5 @@
 import {
+  cutTo,
   type AggregateItem,
   AppError,
   type AuditRole,
@@ -806,7 +807,7 @@ export function rowTitle(
 ): string {
   const named = engine.table.primaryColumn;
   const title = named ? cellText(ownValue(row, named)) : "";
-  return title.slice(0, TITLE_CHARS) || row.id;
+  return cutTo(title, TITLE_CHARS) || row.id;
 }
 
 /** Of these rows, those this engine's reader reads, each with its title. */

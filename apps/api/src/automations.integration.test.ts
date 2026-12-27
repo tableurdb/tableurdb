@@ -622,6 +622,37 @@ describe("automations run by the queue", () => {
     await setAutomationEnabled(db, owner, saved.id, false);
   });
 
+  it("cuts what it keeps between two characters, never inside one", async () => {
+    // A character past the first 65,536 takes two places in a text: cut
+    // between them, the half left is refused by a JSON column.
+    const long = "x".repeat(299) + "\u{1F600}".repeat(3);
+    const saved = await saveAutomation(db, {
+      tableId: tasksId,
+      createdBy: owner,
+      name: "Smiles",
+      enabled: true,
+      trigger: { type: "row_created" },
+      actions: [{ type: "notify", users: [owner], message: "{{name}}" }],
+    });
+    await createRows(
+      { db, bus, log: () => undefined },
+      await scope(tasksId),
+      [{ values: { name: long } }],
+      meta,
+    );
+    await work();
+    expect((await stepsOf(saved.id))[0]).toMatchObject({ status: "success" });
+    const told = await db
+      .selectFrom("notifications")
+      .select("data")
+      .where("userId", "=", owner)
+      .orderBy("createdAt", "desc")
+      .limit(1)
+      .executeTakeFirstOrThrow();
+    expect(told.data).toMatchObject({ message: "x".repeat(299) });
+    await setAutomationEnabled(db, owner, saved.id, false);
+  });
+
   it("loops over the rows a filter keeps, from a webhook call", async () => {
     await createRows(
       { db, bus, log: () => undefined },

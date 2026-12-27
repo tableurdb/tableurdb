@@ -92,6 +92,13 @@ first.
   which.**
 - Administration: "Rights at the end of this day" stops at today. It answered
   for a day to come with today's roles, in the CSV too.
+- **A name two people share no longer stands for the first of them**, pasted in
+  a field of people, imported, sent by the API or written by an automation: the
+  value is refused and says why. **What to do:** choose the person in the list,
+  or send their identifier.
+- **An invitation is sent in nobody's name when that name holds a web address**,
+  which a mail reader would make a link of.
+- **A new password is another one**: the current one, given again, is refused.
 - **The trace collector's headers have a label of their own** in
   Administration: it led to the webhook channel's field, on the same page.
 - **A person with a table open in two tabs stays shown to the others when one
@@ -102,13 +109,10 @@ first.
   behind.
 - A long word no longer runs over the settings beside it, and a "Remove"
   button is found by voice in every language.
-- **A name two people share no longer stands for the first of them**, pasted in
-  a field of people, imported, sent by the API or written by an automation: the
-  value is refused and says why. **What to do:** choose the person in the list,
-  or send their identifier.
-- **An invitation is sent in nobody's name when that name holds a web address**,
-  which a mail reader would make a link of.
-- **A new password is another one**: the current one, given again, is refused.
+- **An automation no longer fails on a long text that holds an emoji**: a
+  message, an error or a name kept shorter than it was written could be cut in
+  the middle of one, and the database refused it. The same cut names a copied
+  table, a sheet, an uploaded file or a line of an import's report.
 
 ## 0.37.0 - 2026-12-27
 

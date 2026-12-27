@@ -3,6 +3,7 @@ import { OPTION_COLORS, type SelectOption } from "./field-config";
 import type { WritableType } from "./field-types";
 import { isIsoDateTime } from "./iso-date";
 import { isAmbiguousDate, readInstantText } from "./typed-text";
+import { cutTo } from "./plain-text";
 
 /** The few values that kept a column from the type of all its others. */
 export type StrayValues = {
@@ -75,7 +76,7 @@ class Candidate {
           of: seen,
           first:
             this.first.length > STRAY_CHARS
-              ? `${this.first.slice(0, STRAY_CHARS)}…`
+              ? `${cutTo(this.first, STRAY_CHARS)}…`
               : this.first,
         }
       : undefined;
@@ -206,7 +207,7 @@ export class FieldGuess {
       return {
         fieldType: "single_select",
         options: [...this.distinct].map((name, index) => ({
-          name: name.slice(0, 80),
+          name: cutTo(name, 80),
           color: OPTION_COLORS[index % OPTION_COLORS.length] ?? "gray",
         })),
       };

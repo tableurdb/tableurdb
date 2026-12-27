@@ -1,4 +1,4 @@
-import { AppError, OUTBOUND_FAILURES } from "@tableurdb/core";
+import { cutTo, AppError, OUTBOUND_FAILURES } from "@tableurdb/core";
 
 const BODY_SHOWN = 2_048;
 
@@ -22,7 +22,7 @@ export function redactSecrets(
     if (secret.length < 8) continue;
     out = out.split(secret).join("••••");
   }
-  return out.slice(0, BODY_SHOWN);
+  return cutTo(out, BODY_SHOWN);
 }
 
 /** What TLS says of a certificate this instance cannot verify. */

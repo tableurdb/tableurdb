@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { heartbeatSecretsSchema, trimEndRun } from "@tableurdb/core";
+import { cutTo, heartbeatSecretsSchema, trimEndRun } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import type { KeyRing } from "../auth/key-ring.js";
 import { decryptSecret } from "../auth/crypto.js";
@@ -150,7 +150,7 @@ export async function pulse(
       failure = notifyFailureText(error);
       deps.log(error, "heartbeat failed");
     }
-    const error = failure?.slice(0, 200) ?? null;
+    const error = failure ? cutTo(failure, 200) : null;
     await noteDelivery(deps.db, {
       integrationId: row.id,
       eventId: randomUUID(),

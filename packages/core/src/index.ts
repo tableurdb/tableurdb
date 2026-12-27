@@ -21,7 +21,7 @@ export {
   type SignOnRefusal,
 } from "./errors";
 
-export { cutAt, holdsUnwritableText, trimEndRun } from "./plain-text";
+export { cutAt, cutTo, holdsUnwritableText, trimEndRun } from "./plain-text";
 
 export {
   backupCodeTypedSchema,

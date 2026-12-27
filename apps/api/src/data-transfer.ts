@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import {
+  cutTo,
   AppError,
   type Binding,
   cellText,
@@ -247,7 +248,7 @@ function excelEscaped(text: string): string {
 function excelString(text: string): string {
   const escaped = excelEscaped(text);
   if (escaped.length <= EXCEL_CELL) return escaped;
-  const cut = escaped.slice(0, EXCEL_CELL);
+  const cut = cutTo(escaped, EXCEL_CELL);
   const open = cut.lastIndexOf("_x");
   return open > EXCEL_CELL - 7 ? cut.slice(0, open) : cut;
 }
@@ -356,7 +357,7 @@ function excelValue(
 export function sheetName(name: string): string {
   let allowed = name.replace(/[[\]:*?/\\]/g, " ").trim();
   while (allowed.startsWith("'")) allowed = allowed.slice(1).trimStart();
-  allowed = allowed.slice(0, 31).trimEnd();
+  allowed = cutTo(allowed, 31).trimEnd();
   while (allowed.endsWith("'")) allowed = allowed.slice(0, -1).trimEnd();
   if (/^history$/i.test(allowed)) return `${allowed} 1`;
   return allowed || "Export";

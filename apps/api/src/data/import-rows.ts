@@ -1,4 +1,5 @@
 import {
+  cutTo,
   AppError,
   cellText,
   type CellValue,
@@ -138,7 +139,7 @@ export function readLines(
       const at = row.cells[TITLE]?.trim() ? TITLE : IDENTIFIER;
       report.refuse(row.line, {
         column: source.headers[at] ?? "",
-        value: (row.cells[at] ?? "").slice(0, 80),
+        value: cutTo(row.cells[at] ?? "", 80),
         message: "Refused",
         code: row.why,
       });
@@ -147,7 +148,7 @@ export function readLines(
     const refuse = (index: number, why: Partial<Refusal> = {}) => {
       refusals.push({
         column: source.headers[index] ?? "",
-        value: (row.cells[index] ?? "").slice(0, 80),
+        value: cutTo(row.cells[index] ?? "", 80),
         message: "Invalid value",
         ...why,
       });
@@ -207,7 +208,7 @@ export async function matchKeys(
   const refuse = (line: number, key: string, why: Partial<Refusal>) => {
     report.refuse(line, {
       column: keyHeader,
-      value: key.slice(0, 80),
+      value: cutTo(key, 80),
       message: "Refused",
       ...why,
     });
@@ -444,7 +445,7 @@ async function refuseKeys(
     return (
       refusal && {
         column: labelOf(columns, refusal.field),
-        value: refusal.key.slice(0, 80),
+        value: cutTo(refusal.key, 80),
         message: "Refused",
         code: refusal.code,
       }
