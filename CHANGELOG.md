@@ -164,6 +164,10 @@ first.
   shows and copies a large one, and so are the losses accounts write
   `(1,234.50)` or `1.234,50-`. They were refused.
 
+- **Backups are encrypted to the keys `age-keygen` makes today**, which start
+  with `age1pq1` since age 1.4: Administration and the backup service refused
+  them. The short keys of before still serve.
+
 - **A search in a grid begins with no cell chosen**: the one chosen before it
   stayed at its place, on whichever row the search put there.
 

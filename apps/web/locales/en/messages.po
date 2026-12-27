@@ -19524,8 +19524,8 @@ msgid "This invitation was sent to another address. Sign out, then sign in as {e
 msgstr "This invitation was sent to another address. Sign out, then sign in as {email}."
 
 #: components/admin/backups-section.tsx
-msgid "This is not a whole age public key: one starts with age1 and is 62 characters long."
-msgstr "This is not a whole age public key: one starts with age1 and is 62 characters long."
+msgid "This is not a whole age public key: one starts with age1, and a character is missing, added or changed."
+msgstr "This is not a whole age public key: one starts with age1, and a character is missing, added or changed."
 
 #: components/settings/webhooks-panel.tsx
 msgid "This is not an email address."

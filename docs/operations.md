@@ -1146,6 +1146,9 @@ docker compose cp backup:/backups/tableurdb-20261212T020000Z .
 - An hour missed (the machine was off) is made up once. A backup that
   failed waits for the next hour, or for "Back up now"; why is in
   `docker compose logs backup`.
+- An age key of either kind is taken: `age1pq1…`, some 2,000 characters
+  long, which `age-keygen` makes since age 1.4, or the short `age1…` of
+  before. A backup made to a long one is read back with age 1.3 or later.
 - `docker compose ps` says the service healthy while the instance hears
   from it, and unhealthy after two minutes of silence.
 - Not started without a fifth more room than the last one took.

@@ -136,6 +136,13 @@ test("an administrator schedules the backups, and asks for one", async ({
     await expect(section).toContainText("This is not a whole age public key");
     await expect(section.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(await accessibilityViolations(page)).toEqual([]);
+    // One of the kind age makes today, of nothing but zeros.
+    const whole = `age1pq1${"q".repeat(1946)}tn9x8d`;
+    await key.fill(whole);
+    await section.getByRole("button", { name: "Save" }).click();
+    await expect(section.getByRole("button", { name: "Save" })).toBeDisabled();
+    await page.reload();
+    await expect(key).toHaveValue(whole);
 
     await section.getByRole("button", { name: "Back up now" }).click();
     await expect(

@@ -365,7 +365,7 @@ function RecipientChoice({
           {fixed !== null
             ? t`Set by the operator, in BACKUP_AGE_RECIPIENT.`
             : wrong
-              ? t`This is not a whole age public key: one starts with age1 and is 62 characters long.`
+              ? t`This is not a whole age public key: one starts with age1, and a character is missing, added or changed.`
               : t`The public key age-keygen prints. Keep the private one away from this server: without it, nobody reads these backups back. Empty, they are not encrypted.`}
         </p>
       </form>

@@ -14,9 +14,11 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import {
   Decrypter,
-  generateIdentity,
+  generateHybridIdentity,
+  generateX25519Identity,
   identityToRecipient,
 } from "age-encryption";
+import { isAgeRecipient } from "@tableurdb/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   clearPartial,
@@ -137,26 +139,33 @@ describe("a backup", () => {
     expect(await readdir(join(folder, name))).toContain("rustfs_data.tar.gz");
   });
 
-  it("is encrypted to the key given, each file under its .age name", async () => {
-    const identity = await generateIdentity();
-    const recipient = await identityToRecipient(identity);
-    await make(shell("printf 'the dump'"), { recipient });
-    const path = join(folder, name);
-    expect((await readdir(path)).sort()).toEqual([
-      "SHA256SUMS",
-      "database.dump.age",
-      "files_data.tar.gz.age",
-      "tls_data.tar.gz.age",
-    ]);
-    const kept = await readFile(join(path, "database.dump.age"));
-    expect(kept.includes("the dump")).toBe(false);
-    const age = new Decrypter();
-    age.addIdentity(identity);
-    expect(await age.decrypt(kept, "text")).toBe("the dump");
-    expect(await readFile(join(path, "SHA256SUMS"), "utf8")).toContain(
-      `${createHash("sha256").update(kept).digest("hex")}  database.dump.age\n`,
-    );
-  });
+  it.each([
+    ["the kind age makes today", generateHybridIdentity],
+    ["the kind it made before", generateX25519Identity],
+  ])(
+    "is encrypted to a key of %s, each file under its .age name",
+    async (_, generate) => {
+      const identity = await generate();
+      const recipient = await identityToRecipient(identity);
+      expect(isAgeRecipient(recipient)).toBe(true);
+      await make(shell("printf 'the dump'"), { recipient });
+      const path = join(folder, name);
+      expect((await readdir(path)).sort()).toEqual([
+        "SHA256SUMS",
+        "database.dump.age",
+        "files_data.tar.gz.age",
+        "tls_data.tar.gz.age",
+      ]);
+      const kept = await readFile(join(path, "database.dump.age"));
+      expect(kept.includes("the dump")).toBe(false);
+      const age = new Decrypter();
+      age.addIdentity(identity);
+      expect(await age.decrypt(kept, "text")).toBe("the dump");
+      expect(await readFile(join(path, "SHA256SUMS"), "utf8")).toContain(
+        `${createHash("sha256").update(kept).digest("hex")}  database.dump.age\n`,
+      );
+    },
+  );
 
   it("leaves nothing when the database is not read to its end, and says what was said", async () => {
     const error = await stopped(
