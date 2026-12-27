@@ -9,6 +9,7 @@ import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { LoadFailed } from "../shell/load-failed";
+import { dayField } from "../table/field-roles";
 import {
   ChosenDay,
   DayCell,
@@ -33,6 +34,8 @@ import {
   partOn,
   rowsByDay,
   thisMonth,
+  todayOf,
+  type DayField,
 } from "../views/view-days";
 import {
   copyGuard,
@@ -97,12 +100,12 @@ export function PublicCalendar({
   useLinkAskedAgain(token, read.error, "invalid_filter");
   const rows: readonly LinkRow[] = read.data?.rows ?? [];
   const total = read.data?.total ?? rows.length;
-  const withTime = (name: string) =>
-    columns.find((column) => column.name === name)?.kind === "datetime";
-  const start = { name: calendar.start, withTime: withTime(calendar.start) };
-  const end = calendar.end
-    ? { name: calendar.end, withTime: withTime(calendar.end) }
-    : undefined;
+  const placedBy = (name: string): DayField => {
+    const column = columns.find((item) => item.name === name);
+    return column ? dayField(column) : { name, withTime: false };
+  };
+  const start = placedBy(calendar.start);
+  const end = calendar.end ? placedBy(calendar.end) : undefined;
   const { titleField, title, titleFormat } = useRowNames(columns, titleColumn);
   const byDay = rowsByDay(rows, start, end, weeks);
   // A view that orders its rows keeps that order within a day.
@@ -114,7 +117,10 @@ export function PublicCalendar({
     partOn(daysOf(row, start, end), day);
   const intl = intlLocale(locale);
   const dayName = new Intl.DateTimeFormat(intl, { dateStyle: "full" });
-  const hour = new Intl.DateTimeFormat(intl, { timeStyle: "short" });
+  const hour = new Intl.DateTimeFormat(intl, {
+    timeStyle: "short",
+    timeZone: start.zone,
+  });
   // The hour a row starts at is said on the day it starts.
   const timeOf = (row: LinkRow, day: string) => {
     const value = ownValue(row, start.name);
@@ -125,9 +131,9 @@ export function PublicCalendar({
       : "";
   };
   const days = calendarDays(month);
-  const todayKey = isoDay(new Date());
+  const todayKey = todayOf(start);
   // The day listed under the month on a phone: the one chosen, else today.
-  const chosenKey = dayToAdd(monthDays(month), new Date(), pickedDay);
+  const chosenKey = dayToAdd(monthDays(month), todayKey, pickedDay);
   const chosen = rowsOf(chosenKey);
   const guard = copyGuard(allowCopy);
   const chip = (row: LinkRow, day: string, joined: boolean) => (

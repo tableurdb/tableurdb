@@ -51,7 +51,7 @@ import {
 } from "./dialect";
 import { isIsoDate } from "../iso-date";
 import { parseJsonPath } from "./json-path";
-import { compileFilter, type ColumnRef } from "./filter-sql";
+import { compileFilter, keptZone, type ColumnRef } from "./filter-sql";
 import { isFilterGroup, type FilterGroup, type FilterKind } from "../filter";
 import { portableRegex, regexReplacement } from "./regex";
 import { keyHeldSql, rowsNamedSql } from "./row-names";
@@ -2654,6 +2654,9 @@ function linkedFilterSql(
       name,
       kind,
       expression: typed.sql,
+      ...keptZone(
+        column.config.date ?? computedDateFormat(ctx, target, column),
+      ),
       ...(typed.kind === "array" ? { elem: typed.elem } : {}),
     });
   }

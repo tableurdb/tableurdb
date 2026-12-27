@@ -2254,6 +2254,51 @@ test.describe("a cell being edited, as another person changes the rows", () => {
   });
 });
 
+test("an option is made from the cell that lacks it", async ({ page }) => {
+  await signUpWithTable(page, "Nora Options");
+  const tableId = tableOf(page);
+  await call(page, "catalog.addColumn", {
+    tableId,
+    name: "tags",
+    label: "Tags",
+    fieldType: "multi_select",
+    config: { options: [{ name: "Red", color: "red" }] },
+  });
+  const rowId = await addRow(page, tableId, { name: "one", tags: ["Red"] });
+  await page.reload();
+  const cellOf = (column: string) =>
+    page.locator(`[role="gridcell"][data-column="${column}"]`).first();
+
+  // Typed on the cell, then Enter: the option is made and picked.
+  await cellOf("status").click();
+  await page.keyboard.type("Blocked");
+  await expect(
+    page.getByRole("option", { name: "Create “Blocked”" }),
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(cellOf("status")).toHaveText("Blocked");
+  await expect
+    .poll(async () => (await rowById(page, tableId, rowId)).status)
+    .toBe("Blocked");
+
+  // One the list has is found, not made again, whatever its case.
+  await cellOf("status").click();
+  await page.keyboard.type("done ");
+  await expect(page.getByRole("option")).toHaveText(["Done"]);
+  await page.keyboard.press("Escape");
+
+  // In a list of many the panel stays, and what was picked is kept.
+  await cellOf("tags").click();
+  await page.keyboard.type("Blue, dark");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("option", { name: "Blue, dark", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect
+    .poll(async () => (await rowById(page, tableId, rowId)).tags)
+    .toEqual(["Red", "Blue, dark"]);
+});
+
 test.describe("what is copied, pasted, and typed in the grid", () => {
   test.use({
     extraHTTPHeaders: { "x-forwarded-for": "198.51.100.99" },
@@ -2422,6 +2467,73 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     await page.keyboard.press("Enter");
     await dated;
     expect((await rowById(page, tableId, rowId)).day).toBe("2026-03-31");
+  });
+
+  test("a paste asks before it makes the options a list lacks", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "the clipboard is Chromium's alone");
+    await signUpWithTable(page, "Olga Options");
+    const tableId = tableOf(page);
+    const rowId = await addRow(page, tableId, { name: "kept" });
+    await page.reload();
+    const status = page
+      .locator('[role="gridcell"][data-column="status"]')
+      .first();
+    const clip = (text: string) =>
+      page.evaluate((value) => navigator.clipboard.writeText(value), text);
+    const asked = page.getByRole("dialog", {
+      name: "Create the missing options?",
+    });
+    const optionsNow = async () => {
+      await page.keyboard.press("Enter");
+      const list = page.getByRole("listbox", { name: "Status" });
+      await expect(list).toBeVisible();
+      const names = await list.getByRole("option").allInnerTexts();
+      await page.keyboard.press("Escape");
+      await expect(list).toBeHidden();
+      return names;
+    };
+
+    // Closed without an answer: nothing is pasted, nor made.
+    await clip("Blocked\nin progress\nLate");
+    await status.click();
+    await page.keyboard.press("ControlOrMeta+v");
+    await expect(asked.getByRole("listitem")).toHaveText(["Blocked", "Late"]);
+    await page.keyboard.press("Escape");
+    await expect(asked).toBeHidden();
+    expect((await rowById(page, tableId, rowId)).status).toBeNull();
+
+    // Without them: the one the list knows is pasted, the others are told.
+    await page.keyboard.press("ControlOrMeta+v");
+    await asked.getByRole("button", { name: "Paste without them" }).click();
+    await expect(page.getByText(/2 pasted values were refused/)).toBeVisible();
+    await status.click();
+    expect(await optionsNow()).toEqual(["To do", "In progress", "Done"]);
+
+    // With them: the cells, the rows added below, in one step.
+    await page.keyboard.press("ControlOrMeta+v");
+    await asked
+      .getByRole("button", { name: "Create 2 options and paste" })
+      .click();
+    await expect(status).toHaveText("Blocked");
+    await expect
+      .poll(async () => (await rowById(page, tableId, rowId)).status)
+      .toBe("Blocked");
+    await expect(
+      page.locator('[role="gridcell"][data-column="status"]', {
+        hasText: "Late",
+      }),
+    ).toHaveCount(1);
+    await status.click();
+    expect(await optionsNow()).toEqual([
+      "To do",
+      "In progress",
+      "Done",
+      "Blocked",
+      "Late",
+    ]);
   });
 
   test("reads what is pasted in the reader's language, or refuses it", async ({

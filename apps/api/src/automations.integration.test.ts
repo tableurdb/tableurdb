@@ -1190,6 +1190,208 @@ describe("automations run by the queue", () => {
     ]);
   });
 
+  describe("a field that goes from one value to another", () => {
+    let stagesId = "";
+    let baseId = "";
+
+    beforeAll(async () => {
+      ({ baseId } = await db
+        .selectFrom("dataTables")
+        .select("baseId")
+        .where("id", "=", tasksId)
+        .executeTakeFirstOrThrow());
+      stagesId = (
+        await insertTable(db, owner, {
+          baseId,
+          name: "Stages",
+          columns: [
+            { name: "name", label: "Name", fieldType: "text" },
+            {
+              name: "stage",
+              label: "Stage",
+              fieldType: "single_select",
+              config: {
+                options: ["To do", "Doing", "Done"].map((name) => ({
+                  name,
+                  color: "gray" as const,
+                })),
+              },
+            },
+          ],
+        })
+      ).id;
+    });
+
+    const waits = (
+      name: string,
+      trigger: AutomationTrigger,
+      createdBy = owner,
+    ) =>
+      saveAutomation(db, {
+        tableId: stagesId,
+        createdBy,
+        name,
+        enabled: true,
+        trigger,
+        actions: [
+          { type: "notify", users: [owner], message: `${name}: {{name}}` },
+        ],
+      });
+
+    const from = (
+      left: string[] | undefined,
+      taken: string[] | undefined,
+    ): AutomationTrigger => ({
+      type: "value_changed",
+      column: "stage",
+      ...(left ? { before: left } : {}),
+      ...(taken ? { after: taken } : {}),
+    });
+
+    async function stage(name: string, held: string | null) {
+      const [id] = await createRows(
+        { db, bus, log: () => undefined },
+        await scope(stagesId),
+        [{ values: { name, stage: held } }],
+        meta,
+      );
+      if (!id) throw new Error("no row");
+      return id;
+    }
+
+    const move = async (rowId: string, values: Record<string, string | null>) =>
+      updateRows(
+        { db, bus, log: () => undefined },
+        await scope(stagesId),
+        [{ rowId, values }],
+        meta,
+      );
+
+    const runsOf = async (id: string) => (await stepsOf(id)).length;
+
+    it("starts on the change it names, told by the past and not by the row", async () => {
+      const back = await waits("Back", from(["Done"], ["To do", "Doing"]));
+      const emptied = await waits("Emptied", from(undefined, [""]));
+      const any = await waits("Any", from(undefined, undefined));
+      const row = await stage("Roof", "To do");
+      await work();
+      expect(await runsOf(any.id)).toBe(0);
+      await move(row, { stage: "Done" });
+      await work();
+      expect(await runsOf(back.id)).toBe(0);
+      // Moved twice before the queue reads the first: each change is its own.
+      await move(row, { stage: "Doing" });
+      await move(row, { stage: null });
+      await work();
+      expect([
+        await runsOf(back.id),
+        await runsOf(emptied.id),
+        await runsOf(any.id),
+      ]).toEqual([1, 1, 3]);
+      // Another field alone is no change of this one.
+      await move(row, { name: "Roof again" });
+      await work();
+      expect(await runsOf(any.id)).toBe(3);
+      for (const { id } of [back, emptied, any]) {
+        await setAutomationEnabled(db, owner, id, false);
+      }
+    });
+
+    it("starts on a row made too, when asked", async () => {
+      const both = await waits("Both", {
+        type: "row_updated",
+        columns: ["stage"],
+        created: true,
+      });
+      const changes = await waits("Changes", {
+        type: "row_updated",
+        columns: ["stage"],
+      });
+      const row = await stage("Wall", null);
+      await work();
+      expect([await runsOf(both.id), await runsOf(changes.id)]).toEqual([1, 0]);
+      await move(row, { stage: "Doing" });
+      await work();
+      expect([await runsOf(both.id), await runsOf(changes.id)]).toEqual([2, 1]);
+      for (const { id } of [both, changes]) {
+        await setAutomationEnabled(db, owner, id, false);
+      }
+    });
+
+    it("says nothing of a change its author may not read", async () => {
+      const author = async (
+        name: string,
+        rules: Pick<Parameters<typeof narrowOn>[2], "rowFilter" | "columns">,
+      ) => {
+        const { id } = await db
+          .insertInto("users")
+          .values({ email: `${name}-${suffix}@example.com`, displayName: name })
+          .returning("id")
+          .executeTakeFirstOrThrow();
+        await setMemberRole(db, owner, { baseId, userId: id, role: "editor" });
+        // Saved before the rule: what held when it was saved may not now.
+        const saved = await waits(name, from(["To do"], ["Doing"]), id);
+        await narrowOn(db, owner, { tableId: stagesId, userId: id, ...rules });
+        return saved.id;
+      };
+      const whole = await author("stage-whole", {
+        rowFilter: null,
+        columns: [],
+      });
+      const byField = await author("stage-by-field", {
+        rowFilter: null,
+        columns: [{ column: "name", access: "write" }],
+      });
+      const byRow = await author("stage-by-row", {
+        rowFilter: {
+          conjunction: "and",
+          conditions: [{ column: "name", op: "is", value: "Theirs" }],
+        },
+        columns: [],
+      });
+      const row = await stage("Not theirs", "To do");
+      await move(row, { stage: "Doing" });
+      await work();
+      expect([
+        await runsOf(whole),
+        await runsOf(byField),
+        await runsOf(byRow),
+      ]).toEqual([1, 0, 0]);
+      const theirs = await stage("Theirs", "To do");
+      await move(theirs, { stage: "Doing" });
+      await work();
+      expect([
+        await runsOf(whole),
+        await runsOf(byField),
+        await runsOf(byRow),
+      ]).toEqual([2, 0, 1]);
+      for (const id of [whole, byField, byRow]) {
+        await setAutomationEnabled(db, owner, id, false);
+      }
+    });
+
+    it("is saved on a single select its author sees, and no other field", async () => {
+      const table = await findLiveTable(db, stagesId);
+      if (!table) throw new Error("no table");
+      const asked = (column: string) =>
+        assertAutomation(
+          db,
+          table,
+          {
+            trigger: { type: "value_changed", column },
+            actions: [{ type: "notify", users: [owner], message: "Moved" }],
+          },
+          owner,
+        );
+      await expect(asked("stage")).resolves.toBeUndefined();
+      for (const column of ["name", "nowhere"]) {
+        await expect(asked(column)).rejects.toMatchObject({
+          code: "invalid_automation",
+        });
+      }
+    });
+  });
+
   describe("a notification to whoever a row names", () => {
     let baseId = "";
     let jobsId = "";

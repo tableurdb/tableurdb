@@ -1,5 +1,6 @@
 import { isLinkArray } from "../../lib/format";
 import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
+import { daysOf, type DayField } from "./view-days";
 
 /** A day, in milliseconds. */
 const DAY = 86_400_000;
@@ -48,23 +49,22 @@ export function predecessorsOf(
 /** Where a row's bar lies: its first day, and the day after its last. */
 export type BarSpan = { from: number; until: number };
 
-/** A stored date or date and time, as the timeline places it. */
-export function toTime(value: unknown): number | null {
-  if (typeof value !== "string") return null;
-  const time = Date.parse(value.length === 10 ? `${value}T00:00:00Z` : value);
-  return Number.isFinite(time) ? time : null;
-}
+/** Where a day stands on the timeline's axis, which counts days alone. */
+const placeOf = (day: string) => Date.parse(`${day}T00:00:00Z`);
 
-/** A row's bar, as the timeline draws it; none without a start. */
+/**
+ * A row's bar, as the timeline draws it: whole days, a date and time on the
+ * day its cell shows. None without a start.
+ */
 export function barSpan(
   row: RowItem,
-  startName: string,
-  endName: string | undefined,
+  start: DayField,
+  end: DayField | undefined,
 ): BarSpan | null {
-  const from = toTime(row[startName as keyof RowItem]);
-  if (from === null) return null;
-  const end = endName ? (toTime(row[endName as keyof RowItem]) ?? from) : from;
-  return { from, until: Math.max(end, from) + DAY };
+  const days = daysOf(row, start, end);
+  if (!days) return null;
+  const [from, last] = [placeOf(days.from), placeOf(days.to)];
+  return Number.isNaN(from) ? null : { from, until: last + DAY };
 }
 
 /** Whether a row starts before a row it comes after has ended. */

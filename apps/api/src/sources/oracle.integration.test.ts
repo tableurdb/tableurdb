@@ -36,7 +36,12 @@ import { deleteRows, loadRowScope, updateRows } from "../services/rows.js";
 import { createTestDatabase } from "../test-database.js";
 import { issueAuthority, issueServer } from "../tls/certificate.js";
 import { exposeTables, setTableWrites } from "./expose.js";
-import { setSourcePools, SourcePools, toOracle } from "./pools.js";
+import {
+  setSourcePools,
+  SourcePools,
+  toOracle,
+  wasRolledBack,
+} from "./pools.js";
 import { checkConnection, createSource } from "./sources.js";
 import { oracleSkewedDefaults } from "./source-defaults.test-helpers.js";
 import { introspectOracle } from "./oracle-schema.js";
@@ -120,6 +125,9 @@ describe("Oracle sources", () => {
       "create table papers (id number(10) primary key, title varchar2(20), doc json)",
       `insert into papers values (1, 'first', '{"b":1,"a":[true,null,"x"]}')`,
       "insert into papers values (2, 'second', null)",
+      // A key asked for as the transaction commits, and not before.
+      "create table orders (id number(10) primary key, customer number(10), constraint orders_customer foreign key (customer) references customers deferrable initially deferred)",
+      "insert into orders values (1, 1)",
     ]) {
       await owner.execute(statement);
     }
@@ -142,6 +150,7 @@ describe("Oracle sources", () => {
       "grant update (name, active) on sales.customers to grid",
       "grant select on sales.shipments to grid",
       "grant select, update, delete on sales.papers to grid",
+      "grant select, update on sales.orders to grid",
       ...["visits", "stamps", "ratios", "moments"].flatMap((name) => [
         `grant select on sales.${name} to grid`,
         `grant update (note) on sales.${name} to grid`,
@@ -316,6 +325,7 @@ describe("Oracle sources", () => {
     expect(tables.map((table) => `${table.schema}.${table.name}`)).toEqual([
       "SALES.CUSTOMERS",
       "SALES.MOMENTS",
+      "SALES.ORDERS",
       "SALES.PAPERS",
       "SALES.RATIOS",
       "SALES.SHIPMENTS",
@@ -538,6 +548,38 @@ describe("Oracle sources", () => {
       ["1", "Ada", "120.5", true],
       ["2", "Bob", "10", false],
     ]);
+  }, 180_000);
+
+  it("says a write undone that the database refused as it committed", async () => {
+    const deps = { db, key, settings };
+    const local = new SourcePools({ db, key, settings, log: () => undefined });
+    setSourcePools(local);
+    try {
+      const source = await createSource(deps, admin, {
+        name: "Orders",
+        ...connection(),
+        connectionLimit: 2,
+        timeZone: "UTC",
+      });
+      const refused = await local
+        .write(source.id, (_, change) =>
+          change({
+            text: "update sales.orders set customer = 99 where id = 1",
+            values: [],
+          }),
+        )
+        .catch((error: unknown) => error);
+      expect(refused).toMatchObject({ code: "source_value_reference" });
+      expect(wasRolledBack(refused)).toBe(true);
+      const kept = await local.write(source.id, (run) =>
+        run({ text: "select customer from sales.orders", values: [] }),
+      );
+      expect(kept).toHaveLength(1);
+      expect(Object.values(kept[0] ?? {}).map(Number)).toEqual([1]);
+    } finally {
+      await local.close();
+      setSourcePools(pools);
+    }
   }, 180_000);
 
   it("reads a document as its text, and says a right the DBA took back", async () => {

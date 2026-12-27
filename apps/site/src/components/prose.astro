@@ -1,0 +1,57 @@
+---
+/** A page of the site: its heading, then a sheet with its parts. */
+import type { CollectionEntry } from "astro:content";
+import Base from "../layouts/base.astro";
+import { parts, withPictures } from "../lib/pictures";
+import { at, type Language } from "../lib/words";
+
+interface Props {
+  language: Language;
+  path: string;
+  entry: CollectionEntry<"pages">;
+  /** The pages this one leads to, each a line of its sheet. */
+  children?: CollectionEntry<"pages">[];
+}
+const { language, path, entry, children = [] } = Astro.props;
+const { title, name, description, lede, next } = entry.data;
+const sections = parts(withPictures(language, entry.rendered?.html ?? ""));
+const addressOf = (child: CollectionEntry<"pages">) =>
+  at(language, `/${child.id.replace(/^\w\w\//, "")}/`);
+---
+
+<Base {language} {path} {name} {description}>
+  <header class="wrap page-head">
+    <h1>{title}</h1>
+    <p class="lede">{lede}</p>
+  </header>
+  <div class="wrap">
+    <div class="sheet">
+      {children.map((child) => (
+        <section class="entry entry-link">
+          <h2>
+            <a href={addressOf(child)}>{child.data.name}</a>
+          </h2>
+          <p>{child.data.short}</p>
+        </section>
+      ))}
+      {sections.map(({ heading, body }) => (
+        <section class="entry">
+          <Fragment set:html={heading} />
+          <div class="entry-body" set:html={body} />
+        </section>
+      ))}
+    </div>
+    {next.length > 0 && (
+      <p class="actions onward">
+        {next.map(({ text, to }, index) => (
+          <a
+            class:list={["button", index > 0 && "button-secondary"]}
+            href={at(language, to)}
+          >
+            {text}
+          </a>
+        ))}
+      </p>
+    )}
+  </div>
+</Base>

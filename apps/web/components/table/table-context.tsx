@@ -44,6 +44,16 @@ export type TableContextValue = {
     targetIds: string[],
   ) => Promise<void>;
   /**
+   * Adds options to a list and gives the field with those it then has, null
+   * once a refusal was said. Absent for who may not change the fields.
+   */
+  addOptions?:
+    | ((
+        column: CatalogColumn,
+        names: readonly string[],
+      ) => Promise<CatalogColumn | null>)
+    | undefined;
+  /**
    * Opens a row's panel: on the changes proposed to it when asked so, or on
    * the form that proposes one.
    */

@@ -1,5 +1,7 @@
-import { coerceCellValue } from "@tableurdb/core";
+import { coerceCellValue, type Locale } from "@tableurdb/core";
+import { t } from "@lingui/core/macro";
 import type { Reading } from "../../lib/cell-reading";
+import { cellDisplay } from "../../lib/format";
 import { grants, type CatalogColumn, type CatalogTable } from "../../lib/types";
 import type { CellValue } from "../table/table-context";
 
@@ -72,15 +74,26 @@ export function linkedRowDraft(
   return { tableId: target.id, values: { [primary.name]: value } };
 }
 
-export type LinkItem = { id: string; label: string };
+/** What tells a row from its namesakes: a few of its fields, as they are kept. */
+export type LinkDetail = { field: string; value?: unknown };
+
+export type LinkItem = {
+  id: string;
+  label: string;
+  details?: readonly LinkDetail[] | undefined;
+  /** Found by one of its details: its name does not hold what is typed. */
+  byDetail?: true | undefined;
+};
 
 /**
- * What a link picker lists for what is typed: the linked rows that match,
- * then the others the last search found. Until the search answers for what
- * is typed, `found` is what it gave for the words before: only its rows that
- * match are listed, and no row is said to be new. A list that offered to
- * create one meanwhile had it under Enter, and the row being looked for was
- * made a second time.
+ * What a link picker lists for what is typed: the linked rows whose name
+ * matches, then the others the last search found by their name (`named`),
+ * then those it found by a detail (`others`). What is typed can be made a
+ * row between the two: a row whose name is not what was typed is never under
+ * Enter before it. Until the search answers for what is typed, `found` is
+ * what it gave for the words before: only its rows that match are listed,
+ * and no row is said to be new. A list that offered to create one meanwhile
+ * had it under Enter, and the row being looked for was made a second time.
  */
 export function linkChoices(input: {
   picked: readonly LinkItem[];
@@ -88,20 +101,56 @@ export function linkChoices(input: {
   typed: string;
   /** The search has answered for what is typed. */
   answered: boolean;
-}): { rows: LinkItem[]; isNew: boolean } {
+}): { named: LinkItem[]; others: LinkItem[]; isNew: boolean } {
   const typed = input.typed.trim().toLowerCase();
   const matches = ({ label }: LinkItem) => label.toLowerCase().includes(typed);
   const linked = new Set(input.picked.map(({ id }) => id));
+  // A cell holds the names of its rows alone.
+  const known = new Map(input.found.map((item) => [item.id, item]));
+  const named = [
+    ...input.picked
+      .filter(matches)
+      .map((item) => ({ ...item, details: known.get(item.id)?.details })),
+    ...input.found.filter(
+      (item) =>
+        !linked.has(item.id) &&
+        (input.answered ? !item.byDetail : matches(item)),
+    ),
+  ];
+  const listed = new Set(named.map(({ id }) => id));
   return {
-    rows: [
-      ...input.picked.filter(matches),
-      ...input.found.filter(
-        (item) => !linked.has(item.id) && (input.answered || matches(item)),
-      ),
-    ],
+    named,
+    others: input.answered
+      ? input.found.filter((item) => item.byDetail && !listed.has(item.id))
+      : [],
     isNew:
       input.answered &&
       typed !== "" &&
       !input.found.some(({ label }) => label.trim().toLowerCase() === typed),
   };
+}
+
+/**
+ * A row's details on one line, each as its field shows it. A number says
+ * which field it is of; a place, a name or a day speaks for itself.
+ */
+export function linkDetailText(
+  details: readonly LinkDetail[] | undefined,
+  target: CatalogTable | undefined,
+  shown: {
+    locale: Locale;
+    people: ReadonlyMap<string, { displayName: string }>;
+  },
+): string {
+  return (details ?? [])
+    .map(({ field, value }) => {
+      const column = target?.columns.find((item) => item.name === field);
+      if (!column) return "";
+      const text = cellDisplay(value, column, shown.locale, shown.people);
+      return column.fieldType === "number" && text !== ""
+        ? t`${{ field: column.label }}: ${{ value: text }}`
+        : text;
+    })
+    .filter((text) => text !== "")
+    .join(" · ");
 }
