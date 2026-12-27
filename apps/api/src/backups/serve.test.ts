@@ -8,6 +8,7 @@ import {
   errorSaid,
   fixedSettings,
   heardIn,
+  localSocket,
   serveBackups,
 } from "./serve.js";
 
@@ -34,6 +35,23 @@ describe("the backup service's environment", () => {
     // Nothing else of the service's own environment goes with it.
     expect(env).not.toHaveProperty("DATABASE_URL");
     expect(dumpCommand("postgres://u@db/grid", "x").env?.PGPORT).toBe("5432");
+  });
+
+  it("dumps through a local socket without a password, as the backup role", () => {
+    const address =
+      "postgres://tableurdb_backup@/tableurdb?host=/var/run/postgresql";
+    expect(localSocket(address)).toBe("/var/run/postgresql");
+    expect(localSocket("postgres://tableurdb_app@db/grid")).toBeUndefined();
+    expect(localSocket("postgres://u@db/grid?host=/var/run/postgresql")).toBe(
+      "/var/run/postgresql",
+    );
+    const { env } = dumpCommand(address);
+    expect(env).toMatchObject({
+      PGHOST: "/var/run/postgresql",
+      PGDATABASE: "tableurdb",
+      PGUSER: "tableurdb_backup",
+    });
+    expect(env).not.toHaveProperty("PGPASSWORD");
   });
 
   it("fixes the key and the days only when the operator gave them", () => {

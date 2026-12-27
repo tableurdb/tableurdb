@@ -1708,10 +1708,33 @@ describe("count, groups, aggregates", () => {
     });
     expect(summed).toMatch(digest);
     expect(summed).toMatch(/group by "g0", "g1"$/);
-    // MySQL compares the keys whole.
-    const whole = MYSQL.groupCounts({ ...input, starts: true });
-    expect(whole).toContain(`group by "k0", "k1" with rollup`);
-    expect(whole).not.toContain("sha2");
+  });
+
+  it("rolls several levels up by the bytes of their keys on MySQL, which sorts no JSON array", () => {
+    const input = {
+      source: "select 1",
+      limit: 2000,
+      bind: () => "$1",
+      starts: true,
+    };
+    const nested = MYSQL.groupCounts({ ...input, keys: 2 });
+    expect(nested).toMatch(
+      /select s\.\*, if\(char_length\(cast\("k0" as char\)\) > 240, sha2\("k0", 256\), cast\("k0" as binary\)\) as "g0", if\(.*\) as "g1" from \(select 1 limit 18446744073709551615\) s/,
+    );
+    expect(nested).toContain(`group by "g0", "g1" with rollup`);
+    expect(nested).toContain(
+      `(case when "g1" is not null then any_value("k1") end) as "k1"`,
+    );
+    // One level, or groups without a level above them, compare the keys whole.
+    const single = MYSQL.groupCounts({ ...input, keys: 1 });
+    expect(single).toContain(`group by "k0" with rollup`);
+    expect(single).not.toContain("sha2");
+    const summed = MYSQL.groupedRows({
+      keys: 2,
+      source: input.source,
+      figures: `count(*) as "a0"`,
+    });
+    expect(summed).toMatch(/group by "k0", "k1"$/);
   });
 
   it("sorts MySQL's and MariaDB's texts and lists by their start", () => {

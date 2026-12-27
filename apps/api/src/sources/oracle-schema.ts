@@ -141,7 +141,7 @@ async function readSchema(
   );
   if (objects.length === 0) return { tables: [], truncated: false };
   const listed = `select o."owner", o."name" from (${objectsText}) o`;
-  const [columns, constraints, checks, comments, rights, updatable] =
+  const [columns, constraints, checks, comments, rights, updatable, indexed] =
     await Promise.all([
       oracleQuery(
         connection,
@@ -225,6 +225,24 @@ async function readSchema(
            join all_views v on v.owner = u.owner and v.view_name = u.table_name`,
         values,
       ),
+      // An expression, or a column kept in descending order, goes by a name
+      // of Oracle's own there, which no column has.
+      oracleQuery(
+        connection,
+        `select x.table_owner as "owner", x.table_name as "table_name",
+                x.owner || '.' || x.index_name as "index",
+                c.column_name as "column"
+           from all_indexes x
+           join (${listed}) l on l."owner" = x.table_owner and l."name" = x.table_name
+           join all_ind_columns c
+             on c.index_owner = x.owner and c.index_name = x.index_name
+          where x.status in ('VALID', 'N/A') and x.visibility = 'VISIBLE'
+            and x.index_type in ('NORMAL', 'NORMAL/REV', 'FUNCTION-BASED NORMAL',
+                                 'BITMAP', 'IOT - TOP')
+          order by x.table_owner, x.table_name, x.owner, x.index_name,
+                   c.column_position`,
+        values,
+      ),
     ]);
   const [session] = await oracleQuery(
     connection,
@@ -237,6 +255,7 @@ async function readSchema(
   const commentsOf = grouped(comments);
   const rightsOf = grouped(rights);
   const viewColumnsOf = grouped(updatable);
+  const indexedOf = grouped(indexed);
 
   const read = objects.map((object): SourceTable => {
     const schema = text(object, "owner");
@@ -266,6 +285,11 @@ async function readSchema(
       ]);
     }
     const parts = [...byConstraint.values()];
+    const byIndex = new Map<string, string[]>();
+    for (const row of indexedOf.get(key) ?? []) {
+      const index = text(row, "index");
+      byIndex.set(index, [...(byIndex.get(index) ?? []), text(row, "column")]);
+    }
     const primary = parts.find((rows) => text(rows[0] ?? {}, "kind") === "P");
     const definitions = (checksOf.get(key) ?? []).map((row) =>
       text(row, "definition"),
@@ -350,6 +374,7 @@ async function readSchema(
           },
           targetColumns: rows.map((row) => text(row, "target_column")),
         })),
+      indexes: [...byIndex.values()],
     };
   });
   return { tables: read, truncated };

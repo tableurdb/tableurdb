@@ -45,6 +45,8 @@ type ColumnRow = {
   can_update: unknown;
 };
 
+type IndexRow = { object_id: number; index_id: number; column: string };
+
 type KeyRow = {
   object_id: number;
   kind: "PK" | "FK";
@@ -169,6 +171,24 @@ async function readSchema(
       order by object_id, [constraint], position`,
   )) as KeyRow[];
 
+  // Whole indexes, and the first column of those that only leave out the
+  // rows without a value in it: a key looked for is never one of them. The
+  // condition is told to whoever holds VIEW DEFINITION; kept from the
+  // account, the index is taken to serve, rather than asked for again.
+  const indexed = (await sqlServerQuery(
+    connection,
+    `select i.object_id, i.index_id, c.name as [column]
+       from sys.indexes i
+       join sys.index_columns ic on ic.object_id = i.object_id and ic.index_id = i.index_id
+       join sys.columns c on c.object_id = ic.object_id and c.column_id = ic.column_id
+      where i.type in (1, 2) and i.is_disabled = 0 and i.is_hypothetical = 0
+        and ic.key_ordinal > 0
+        and (i.has_filter = 0 or (ic.key_ordinal = 1
+             and coalesce(i.filter_definition, '(' + quotename(c.name) + ' IS NOT NULL)')
+               = '(' + quotename(c.name) + ' IS NOT NULL)'))
+      order by i.object_id, i.index_id, ic.key_ordinal`,
+  )) as IndexRow[];
+
   // Checks whose text the account may see (VIEW DEFINITION): a list of
   // values makes a single select (`[status]='draft' OR [status]='sent'`).
   const checks = (await sqlServerQuery(
@@ -197,6 +217,13 @@ async function readSchema(
     const table = keysOf.get(key.object_id) ?? new Map<string, KeyRow[]>();
     table.set(key.constraint, [...(table.get(key.constraint) ?? []), key]);
     keysOf.set(key.object_id, table);
+  }
+
+  const indexesOf = new Map<number, Map<number, string[]>>();
+  for (const row of indexed) {
+    const table = indexesOf.get(row.object_id) ?? new Map<number, string[]>();
+    table.set(row.index_id, [...(table.get(row.index_id) ?? []), row.column]);
+    indexesOf.set(row.object_id, table);
   }
 
   const read = tables.map((table): SourceTable => {
@@ -257,6 +284,7 @@ async function readSchema(
           },
           targetColumns: parts.map((part) => part.target_column ?? ""),
         })),
+      indexes: [...(indexesOf.get(table.object_id)?.values() ?? [])],
     };
   });
   return { tables: read, truncated };

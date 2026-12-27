@@ -60,7 +60,11 @@ first.
 
 <!-- #561 -->
 
-<!-- #519 -->
+- **A comment can be on one cell**: from the cell's menu, with Shift F2, or
+  beside the field in the row's panel. The cell is marked while the thread is
+  open, and only those who may see the field read it.
+- **A cell has its history**, from its menu: what one field held, who changed
+  it and when, without the row's other changes.
 
 - **A base shows its tables and their links as a diagram**, a client's database
   included: every table or one and those around it, with the fields that link
@@ -97,9 +101,17 @@ first.
   `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
   of the first time for a day, in a client's table as in TableurDB's own.
 
-<!-- #545 -->
+- **REST API and MCP: a write can be undone** (ADR 0255). Creating, updating,
+  saving by key and deleting now answer `change`; send it to
+  `POST /tables/{table}/changes/{change}/undo`, or to the tool `undo_change`,
+  and the records take their values back, go to the trash or come back from it,
+  all of them or none. Refused once someone has changed what the write left, and
+  known to nobody but the account that made it. Not on a client's table.
 
-<!-- #550 -->
+- **The page of a source's tables names the indexes its links lack**, with the
+  statement to hand to the database's administrator, on PostgreSQL, SQL Server
+  and Oracle: without one, finding the rows of a link reads the whole table.
+  TableurDB changes nothing in the client's database.
 
 ### Changed
 
@@ -120,7 +132,8 @@ first.
 
 <!-- #555 -->
 
-<!-- #519 -->
+- **Shift F2 comments on the cell**, where it opened the row: Space and Shift
+  Enter still do.
 
 <!-- #553 -->
 
@@ -136,11 +149,26 @@ first.
   for an index on the foreign keys of large tables (docs/sources.md, "How
   TableurDB uses the database").
 
-<!-- #549 -->
+- **A page of a MySQL table with links, lookups or rollups no longer reads the
+  whole table**: 2 ms where it took 294 on 200,000 rows, and 9 where a page
+  far down took 354. A sort by the link itself still reads them all.
 
-<!-- #550 -->
+- **Filtering, or searching, by a link no longer makes every row's list of
+  links first**: 0.3 ms where it took 900 on the same rows, for the rows linked
+  to one other. "Is empty" on a link is quicker too, on TableurDB's own tables
+  as on a client's. **What to do:** on PostgreSQL, SQL Server and Oracle, have
+  the indexes made that Administration › Sources › Tables names.
 
-<!-- #534 -->
+- **An install without a container makes its own backups**, as a Compose
+  stack does: the unit `tableurdb-backup`, the account `tableurdb_backup`,
+  Administration's schedule and "Back up now". **What to do** when you
+  update such an install, once its new units are in place: make the group
+  `tableurdb_files`, the account and the role as the guide ("Without a
+  container") now says, install `systemd/backup.env.example`, let the group
+  read what is kept already (`chmod -R g+rX /var/lib/tableurdb`), and start
+  both units. A `pg_dump` of your own, then
+  `tableurdb backups record`, still tells the instance of a backup made
+  by other means.
 
 - **The operations guide names the three ways to install**: Compose,
   Podman, and a systemd service on Linux with no container engine. Using
@@ -187,6 +215,10 @@ first.
 - **A search in a grid begins with no cell chosen**: the one chosen before it
   stayed at its place, on whichever row the search put there.
 
+- **A grid of a MySQL table grouped by two fields or more gives each group
+  once.** A group of the first field could come several times, each with a part
+  of its rows and of their count.
+
 - **A form read in a page the browser translates takes a choice of a list**:
   it sent the translated word, which the field refused, and a field shown on
   that choice never appeared.
@@ -209,7 +241,8 @@ first.
   deferred key for one, is told as refused, by its rule. It was left as a write
   whose end nobody knew.
 
-<!-- #545 -->
+- **A version put back from a row's history keeps every digit of a JSON
+  document's numbers.** One of more than some fifteen digits came back rounded.
 
 ## 0.38.0 - 2026-12-27
 

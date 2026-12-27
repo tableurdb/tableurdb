@@ -968,7 +968,8 @@ async function hasComments(db: Database, tableId: string): Promise<boolean> {
  * A table's comments as the lines of its entry in an instance's own copy
  * (ADR 0122): row by row, each row's in the order they were written, so
  * that a reply follows what it answers. A comment on a row the copy does
- * not hold, one in the trash, stays behind.
+ * not hold, one in the trash, stays behind. One on a field names it (ADR
+ * 0248).
  */
 async function* commentLines(
   db: Database,
@@ -978,28 +979,32 @@ async function* commentLines(
   let after: { rowId: string; at: string; id: string } | undefined;
   for (;;) {
     let query = db
-      .selectFrom("comments")
+      .selectFrom("comments as c")
+      .leftJoin("dataColumns as f", "f.id", "c.columnId")
       .select([
-        "id",
-        "rowId",
-        "parentId",
-        "authorId",
-        "body",
-        "resolvedBy",
-        exactInstant("createdAt").as("createdAt"),
-        exactInstant("updatedAt").as("updatedAt"),
-        exactInstant("deletedAt").as("deletedAt"),
-        exactInstant("resolvedAt").as("resolvedAt"),
+        "c.id",
+        "c.rowId",
+        "c.parentId",
+        "c.authorId",
+        "c.body",
+        "c.resolvedBy",
+        "f.name as field",
+        exactInstant("c.createdAt").as("createdAt"),
+        exactInstant("c.updatedAt").as("updatedAt"),
+        exactInstant("c.deletedAt").as("deletedAt"),
+        exactInstant("c.resolvedAt").as("resolvedAt"),
       ])
-      .where("tableId", "=", table.id)
-      .orderBy("rowId")
-      .orderBy("createdAt")
-      .orderBy("id")
+      .where("c.tableId", "=", table.id)
+      // One on a field in the trash stays behind with it.
+      .where("f.deletedAt", "is", null)
+      .orderBy("c.rowId")
+      .orderBy("c.createdAt")
+      .orderBy("c.id")
       .limit(SNAPSHOT_PAGE);
     if (after) {
       const { rowId, at, id } = after;
       query = query.where(
-        sql<boolean>`(row_id, created_at, id) > (${rowId}, ${at}::timestamptz, ${id}::uuid)`,
+        sql<boolean>`(c.row_id, c.created_at, c.id) > (${rowId}, ${at}::timestamptz, ${id}::uuid)`,
       );
     }
     const page = await query.execute();
@@ -1028,6 +1033,7 @@ async function* commentLines(
         deletedAt: comment.deletedAt,
         resolvedAt: comment.resolvedAt,
         resolvedBy: comment.resolvedBy,
+        ...(comment.field === null ? {} : { field: comment.field }),
       };
       count += 1;
       yield `${JSON.stringify(snapshotCommentSchema.parse(line))}\n`;
@@ -2016,6 +2022,15 @@ async function restoreComments(
   },
 ): Promise<void> {
   const given = new Map<string, string>();
+  const fields = new Map(
+    (
+      await db
+        .selectFrom("dataColumns")
+        .select(["id", "name"])
+        .where("tableId", "=", input.tableId)
+        .execute()
+    ).map((column) => [column.name, column.id]),
+  );
   let batch: SnapshotComment[] = [];
   let count = 0;
   const flush = async () => {
@@ -2057,6 +2072,9 @@ async function restoreComments(
       // A row added while the copy was written, after its rows were read:
       // its comment stays behind with it.
       if (!rowId) return [];
+      // Nor does one go on its row alone for want of its field.
+      const columnId = comment.field ? fields.get(comment.field) : null;
+      if (columnId === undefined) return [];
       const id = randomUUID();
       given.set(comment.id, id);
       return [
@@ -2077,6 +2095,7 @@ async function restoreComments(
             comment.resolvedBy && accounts.has(comment.resolvedBy)
               ? comment.resolvedBy
               : null,
+          columnId,
         },
       ];
     });

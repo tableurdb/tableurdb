@@ -6,15 +6,15 @@ import {
   AppError,
   type CellValue,
   cellFromAudit,
+  type EngineColumn,
   instantDigitsOf,
   isDecimalString,
   isWritableType,
   ownValue,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import { sql } from "kysely";
 import { assertAttachmentKeys } from "../attachments.js";
-import { readByIds, trailNumbers } from "../data/rows.js";
+import { readByIds, readWrites } from "../data/rows.js";
 import type { RowScope, RowServiceDeps } from "./rows.js";
 import { replaceLinks, updateRows } from "./rows.js";
 
@@ -54,21 +54,7 @@ export async function revertRow(
     }
     if (!isWritableType(column.fieldType))
       throw new AppError("revert_unavailable");
-    const cell = cellFromAudit(
-      { ...column, instantDigits: instantDigitsOf(column.physical) },
-      raw,
-    );
-    // Never a rounded value, nor an empty one for a value the field, since
-    // converted, does not hold: what a write cannot hold is not put back.
-    if (
-      column.fieldType === "number" &&
-      (cell === undefined ||
-        (typeof cell === "string" && !isDecimalString(cell)))
-    ) {
-      throw new AppError("revert_not_exact", field);
-    }
-    if (cell === undefined) throw new AppError("revert_unavailable");
-    values[field] = cell;
+    values[field] = pastCell(column, raw);
   }
   if (input.field) {
     if (!Object.hasOwn(input.seen, input.field)) {
@@ -144,6 +130,26 @@ export async function revertRow(
   }
 }
 
+/**
+ * A cell as the trail kept it, in its field as it is now. Never a rounded
+ * value, nor an empty one for a value the field, since converted, does not
+ * hold: what a write cannot hold is not put back.
+ */
+export function pastCell(column: EngineColumn, raw: unknown): CellValue {
+  const cell = cellFromAudit(
+    { ...column, instantDigits: instantDigitsOf(column.physical) },
+    raw,
+  );
+  if (
+    column.fieldType === "number" &&
+    (cell === undefined || (typeof cell === "string" && !isDecimalString(cell)))
+  ) {
+    throw new AppError("revert_not_exact", column.name);
+  }
+  if (cell === undefined) throw new AppError("revert_unavailable");
+  return cell;
+}
+
 function fieldsOf(
   scope: RowScope,
   past: Record<string, unknown>,
@@ -197,19 +203,13 @@ async function nativePast(
   eventId: string,
 ): Promise<Record<string, unknown>> {
   if (!UUID.test(recordId)) throw new AppError("revert_unavailable");
-  const event = await db
-    .selectFrom("auditEvents")
-    .select(["oldValue", "action"])
-    // jsonb keeps every digit of a number; its JSON read here does not.
-    .select(trailNumbers(sql.ref("old_value")).as("oldNumbers"))
-    .where("id", "=", eventId)
-    .where("tableId", "=", tableId)
-    .where("recordId", "=", recordId)
-    .executeTakeFirst();
-  if (!event || event.action !== "update")
-    throw new AppError("revert_unavailable");
-  // Each number as it is stored, scale included.
-  return { ...object(event.oldValue), ...event.oldNumbers };
+  // Each number and each document to its last digit.
+  const [write] = await readWrites(db, tableId, {
+    event: eventId,
+    row: recordId,
+  });
+  if (write?.action !== "update") throw new AppError("revert_unavailable");
+  return object(write.before);
 }
 
 async function externalPast(
@@ -267,7 +267,8 @@ function sameIds(left: readonly string[], right: readonly string[]): boolean {
   return left.every((id, index) => id === right[index]);
 }
 
-async function assertFiles(
+/** Refuses to put back a file that is no longer stored. */
+export async function assertFiles(
   db: Database,
   scope: RowScope,
   values: Readonly<Record<string, unknown>>,

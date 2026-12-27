@@ -69,6 +69,7 @@ import {
 import {
   idSql,
   isLive,
+  keyColumns,
   readTableSql,
   stableOrderSql,
   storedColumnSql,
@@ -379,6 +380,45 @@ function pageOnItsIds(
     ...linkedRowsSql(prepared.ctx, linked),
   ].join(", ")} ${outer.replaceAll(ROWS, () => derived)}`;
   return withoutUnreadValues({ text, values: prepared.params.values });
+}
+
+/**
+ * A page of a client's table found by its rows' keys first, then its
+ * fields, read on those rows alone and put in the same order: for an engine
+ * that would work out the links of the whole table to show a hundred rows
+ * (`readsWholeBeforePaging`). Undefined where the page has no such field to
+ * put off, or its rows no key.
+ */
+function pageOnItsKeys(
+  prepared: Prepared,
+  shown: string,
+  rows: { where: string; order: string; page: string },
+): ParameterizedSql | undefined {
+  const { table } = prepared.ctx.catalog;
+  if (!prepared.d.readsWholeBeforePaging) return undefined;
+  const keys = keyColumns(table, "r").map(
+    ({ sql }, index) => [`"tableurdb_order_${String(index)}"`, sql] as const,
+  );
+  if (keys.length === 0) return undefined;
+  const outer = `select ${shown} from ${ROWS}${rows.order}`;
+  const page = `select ${keys.map(([name]) => `q.${name}`).join(", ")} from ${PAGE_ROWS}${rows.where}${rows.order}${rows.page}`;
+  const items = namedItems(prepared.items, outer);
+  const pageItems = namedItems(prepared.items, page);
+  const read = new Set(pageItems.map(([name]) => name));
+  if (
+    !items.some(([name, sql]) => !read.has(name) && sql.includes("(select "))
+  ) {
+    return undefined;
+  }
+  const pageRows = derivedOf(pageItems, prepared.source);
+  const derived = derivedOf(
+    items,
+    `from ${quoteIdent(PAGE_IDS)} p join ${readTableSql(table)} r on ${keys.map(([name, sql]) => `${sql} = p.${name}`).join(" and ")}`,
+  );
+  return withoutUnreadValues({
+    text: `with ${quoteIdent(PAGE_IDS)} as (${page.replaceAll(PAGE_ROWS, () => pageRows)}) ${outer.replaceAll(ROWS, () => derived)}`,
+    values: prepared.params.values,
+  });
 }
 
 function kindOf(typed: { kind: string; elem?: ScalarKind }): FilterKind {
@@ -1659,14 +1699,11 @@ export function buildReadRows(
     spec.place === true && !catalog.table.external,
   );
   const columns = [...prepared.columns.values()];
-  const onIds =
-    prepared.linked &&
-    pageOnItsIds(prepared, prepared.linked, shown, {
-      where: prepared.where,
-      order,
-      page,
-    });
-  if (onIds) return { ...onIds, columns };
+  const parts = { where: prepared.where, order, page };
+  const found = prepared.linked
+    ? pageOnItsIds(prepared, prepared.linked, shown, parts)
+    : pageOnItsKeys(prepared, shown, parts);
+  if (found) return { ...found, columns };
   const rows = `${prepared.derived}${prepared.where}${order}${page}`;
   return {
     ...finish(

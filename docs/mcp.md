@@ -97,6 +97,7 @@ in the last file above, or put the authority in the system's own store.
 | `update_records`    | Up to 100 rows, each by its id                          | `PATCH …/records`                        |
 | `save_records`      | Up to 100 rows, each found by a key field or created    | `POST …/records/by-key`                  |
 | `transition_record` | One step of a row's status circuit                      | `POST …/records/:id/transition`          |
+| `undo_change`       | One write it made, taken back whole                     | `POST …/changes/:change/undo`            |
 | `delete_records`    | Up to 100 rows by id                                    | `DELETE …/records`                       |
 
 A page of `list_records` says in `next` what to send as `after` for the one
@@ -114,6 +115,13 @@ gives the place of now; after a whole read, each call from the `next` of the
 one before gives the rows added or changed, as they are now, and the ids of
 those gone. It is refused to a token that reads some rows of the table only,
 and on a client's table.
+
+`undo_change` takes back one of the assistant's own writes. Each write answers
+a `change`; given back, the rows it changed take their values back, those it
+created go to the trash, and those it deleted come back. It is done whole or
+not at all, and refused once someone has changed what the write left: their
+work is never lost to it. A step of a circuit, and a client's table, are not
+undone this way.
 
 A read-only token is offered the first seven. One that may not delete is
 offered all but the last.

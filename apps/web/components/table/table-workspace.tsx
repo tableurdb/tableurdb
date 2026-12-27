@@ -27,7 +27,8 @@ import { useCircuitStates } from "../fields/use-row-states";
 import { GridTips } from "../grid/grid-tips";
 import { GridView } from "../grid/grid-view";
 import { LaterRowsError, RowsError } from "../grid/rows-error";
-import { type PanelAsk, RecordPanel } from "../record/record-panel";
+import { RecordPanel } from "../record/record-panel";
+import type { PanelAsk, PanelTab } from "../record/panel-tab";
 import { RowNotShown } from "../record/row-not-shown";
 import { LoadFailed } from "../shell/load-failed";
 import { NotShared } from "../shell/not-shared";
@@ -308,16 +309,8 @@ function OpenTable({
   // A row asked for on one of its tabs: by a mark of the grid, or the list
   // of the changes proposed to the table's rows.
   const [panelAsk, setPanelAsk] = useState<PanelAsk | null>(null);
-  const openRecord = (rowId: string, on?: "proposals" | "propose") => {
-    setPanelAsk(
-      on
-        ? {
-            rowId,
-            tab: "proposals",
-            ...(on === "propose" ? { propose: true as const } : {}),
-          }
-        : null,
-    );
+  const openRecord = (rowId: string, on?: PanelTab) => {
+    setPanelAsk(on ? { ...on, rowId } : null);
     record.open(rowId);
   };
   // A notice or a mail names the row and its tab in the address: asked
@@ -911,7 +904,7 @@ function OpenTable({
         dialog={dialog}
         onClose={() => setDialog(null)}
         onOpen={setDialog}
-        openRow={(rowId) => openRecord(rowId, "proposals")}
+        openRow={(rowId) => openRecord(rowId, { tab: "proposals" })}
         columns={ordered}
         table={table}
         tables={base.tables}

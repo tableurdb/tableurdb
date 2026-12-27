@@ -7997,6 +7997,11 @@ describe("conformance of formulas across engines", () => {
           ? "insert into staff values (6, N'Fay', N'Ops', 600.00)"
           : "insert into staff values (6, 'Fay', 'Ops', 600.00)",
       );
+      // Enough of them for a group given in pieces to show.
+      await outside(
+        engine,
+        `insert into staff values ${Array.from({ length: 40 }, (_, index) => `(${String(index + 10)}, 'P${String(index)}', '${index % 2 === 0 ? "ops" : "sales"}', 10.00)`).join(", ")}`,
+      );
       const base = await insertBase(db, actorId, { name: `Grouped ${engine}` });
       const {
         tableIds: [staffId = ""],
@@ -8075,6 +8080,12 @@ describe("conformance of formulas across engines", () => {
         top.reduce((sum, group) => sum + group.count, 0),
         engine,
       ).toBe(page.rows.length);
+      // A group is given once, with all its rows.
+      const named = page.groups.map(({ keys, depth }) =>
+        JSON.stringify(keys.slice(0, depth)),
+      );
+      expect(new Set(named).size, engine).toBe(named.length);
+      await outside(engine, "delete from staff where id >= 10");
       tops.set(
         engine,
         top.map((group) => group.keys[0]),

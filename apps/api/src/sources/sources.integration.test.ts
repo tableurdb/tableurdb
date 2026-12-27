@@ -387,9 +387,9 @@ describe("PostgreSQL sources", () => {
       authorId: admin,
       body: "Too large?",
     });
-    expect(await countComments(db, invoicesId, ["1002", "1003"])).toEqual({
-      "1002": 1,
-    });
+    expect(await countComments(db, invoicesId, ["1002", "1003"], [])).toEqual([
+      { rowId: "1002", field: null, count: 1, open: 1 },
+    ]);
 
     // A formula computes in the client's database, from its columns.
     await addColumn(db, admin, invoicesId, {

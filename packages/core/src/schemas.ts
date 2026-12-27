@@ -723,6 +723,8 @@ export const auditReadInputSchema = z.object({
   recordId: rowIdSchema,
   /** The events before this place; without it, the latest. */
   cursor: historyCursorSchema.optional(),
+  /** One field's own history: the events that changed it alone. */
+  field: columnNameSchema.optional(),
 });
 
 /** The tables the home page lists: what each holds, and its last change. */
@@ -962,12 +964,17 @@ export const listCommentsInputSchema = z.object({
   rowId: rowIdSchema,
 });
 
-export const addCommentInputSchema = z.object({
-  tableId: z.uuid(),
-  rowId: rowIdSchema,
-  body: z.string().trim().min(1).max(4_000),
-  parentId: z.uuid().optional(),
-});
+export const addCommentInputSchema = z
+  .object({
+    tableId: z.uuid(),
+    rowId: rowIdSchema,
+    body: z.string().trim().min(1).max(4_000),
+    parentId: z.uuid().optional(),
+    /** The field of the row it is about; without it, the row. */
+    field: columnNameSchema.optional(),
+  })
+  // A reply is about what it answers.
+  .refine((input) => !(input.parentId && input.field));
 
 export const updateCommentInputSchema = z.object({
   commentId: z.uuid(),

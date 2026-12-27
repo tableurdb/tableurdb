@@ -184,6 +184,12 @@ describe("the MCP server", () => {
         idempotentHint: false,
         openWorldHint: false,
       },
+      undo_change: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       delete_records: {
         readOnlyHint: false,
         destructiveHint: true,
@@ -256,6 +262,7 @@ describe("the MCP server", () => {
     });
     expect(deleted.body.result?.structuredContent).toEqual({
       records: ids.map((id) => ({ id, deleted: true })),
+      change: expect.stringMatching(/^\d+$/) as string,
     });
   });
 
@@ -475,6 +482,42 @@ describe("the MCP server", () => {
       arguments: { tableId, recordIds: ["1"] },
     });
     expect(refused.body.result?.isError ?? refused.body.error).toBeTruthy();
+  });
+
+  it("undoes a write by the change it answered, and says why it does not", async () => {
+    const call = async (name: string, args: Record<string, unknown>) =>
+      (
+        await rpc(writer, "tools/call", {
+          name,
+          arguments: { tableId, ...args },
+        })
+      ).body.result;
+    const written = async (name: string, record: Record<string, unknown>) =>
+      (await call(name, { records: [record] }))?.structuredContent as {
+        records: Array<{ id: string }>;
+        change: string;
+      };
+    const made = await written("create_records", { fields: { name: "Was" } });
+    const id = made.records[0]?.id ?? "";
+    const changed = await written("update_records", {
+      id,
+      fields: { name: "Is" },
+    });
+    // Written since: the creation is no longer undone.
+    const stale = await call("undo_change", { change: made.change });
+    expect(stale?.isError).toBe(true);
+    expect(stale?.content?.[0]?.text).toContain("revert_stale");
+    const undone = await call("undo_change", { change: changed.change });
+    expect(undone?.structuredContent).toEqual({
+      records: [{ id, result: "changed_back" }],
+      linksNotRestored: 0,
+      valuesCleared: 0,
+    });
+    const now = await call("get_record", { recordId: id });
+    expect(now?.structuredContent).toMatchObject({ fields: { name: "Was" } });
+    const unknown = await call("undo_change", { change: "9".repeat(18) });
+    expect(unknown?.content?.[0]?.text).toContain("not_found");
+    await call("delete_records", { recordIds: [id] });
   });
 
   it("refuses an edit of a link that would change a signed row", async () => {

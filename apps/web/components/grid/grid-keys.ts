@@ -21,6 +21,8 @@ export type GridKeyAction =
   | { kind: "edit"; text?: string }
   /** The active row opens in its panel. */
   | { kind: "open" }
+  /** The active row opens on what is said of the active cell. */
+  | { kind: "comment" }
   /** The range is given up; the active cell stays. */
   | { kind: "deselect" }
   /** The range's cells are emptied. */
@@ -42,7 +44,7 @@ const PAGE = 15;
  * edited: the arrows, Home, End, and the page keys move the active cell
  * (with Ctrl or Cmd, to an end of the sheet); Tab walks a row and leaves
  * the grid past its ends; Enter and F2 edit, Shift Enter and Space open
- * the row; Delete empties the range; Ctrl D fills it down, Ctrl A takes
+ * the row, Shift F2 comments on the cell; Delete empties the range; Ctrl D fills it down, Ctrl A takes
  * every cell, Ctrl H finds and replaces a text; Alt Down opens the field's menu; a character starts typing.
  * Down from the last row, or from a sheet without rows, goes to the line
  * that adds one.
@@ -139,8 +141,9 @@ export function gridKeyAction(
         extend,
       };
     case "Enter":
-    case "F2":
       return extend ? { kind: "open" } : { kind: "edit" };
+    case "F2":
+      return extend ? { kind: "comment" } : { kind: "edit" };
     case " ":
       return mod ? null : { kind: "open" };
     case "Escape":
