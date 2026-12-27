@@ -17,6 +17,11 @@ first.
 - **A gallery groups its cards**, as a grid does its rows: up to five fields
   ("Group"), a header with its count for each value, folded and unfolded by a
   click. A print and a file follow the same groups.
+- **A row is added to a group, and carried to another**, in a grid and a
+  gallery: "+" in a group's header adds a row that holds the group's values,
+  and a row dropped on a header, or beside a row of another group, takes
+  theirs. Not where a group is made by a formula, a link, or a field you may
+  not change.
 
 ### Fixed
 
@@ -26,6 +31,11 @@ first.
 - **A figure of each group over a list field answers on a MySQL table** (what a
   lookup brings, the rows of a link), on a kanban and in the API's summary: it
   was refused as if the table had changed.
+- **A grouped grid keeps its lines together when a row changes group**: a
+  header took the height of the row before it, and left a gap below.
+- **A card dropped in another column of a kanban is put back by one undo**, in
+  its column and at its place: two were needed, and it came back after the
+  cards it had stood before.
 
 ## 0.38.0 - 2026-12-27
 

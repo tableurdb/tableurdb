@@ -3290,6 +3290,11 @@ msgstr "Añadir una fila y abrirla"
 msgid "Add a row from a template"
 msgstr "Añadir una fila a partir de una plantilla"
 
+#: components/grid/grid-group-row.tsx
+#: components/views/grouped-items.tsx
+msgid "Add a row to {group}"
+msgstr "Añadir una fila a «{group}»"
+
 #: components/table/automations-page.tsx
 msgid "Add a secret"
 msgstr "Añadir un secreto"

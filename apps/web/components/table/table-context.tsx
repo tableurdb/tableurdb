@@ -1,6 +1,7 @@
 import type { FormatStyle, Locale } from "@tableurdb/core";
 import { createContext, useContext } from "react";
 import type { LinkValue } from "../../lib/format";
+import type { CarriedPlace } from "../../lib/row-place";
 import type {
   CatalogColumn,
   CatalogTable,
@@ -37,6 +38,15 @@ export type TableContextValue = {
       seen?: Record<string, CellValue>;
     }>,
   ) => Promise<boolean>;
+  /**
+   * Carries a row to another group or stack of the view, by the values that
+   * put it there, then beside a row where one is named: one step to undo.
+   */
+  carryRow: (
+    rowId: string,
+    values: Record<string, CellValue>,
+    to?: CarriedPlace,
+  ) => Promise<void>;
   /** Sets a link cell's rows. Resolves once the server took them. */
   setLinks: (
     rowId: string,
