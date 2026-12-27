@@ -9,6 +9,7 @@ import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import multipart, { type MultipartFile } from "@fastify/multipart";
 import {
+  cutTo,
   AppError,
   ATTACHMENT_HEAD_BYTES,
   ATTACHMENT_KEY,
@@ -115,7 +116,7 @@ const FILENAME_LENGTH = 200;
 function shortened(name: string): string {
   if (name.length <= FILENAME_LENGTH) return name;
   const extension = /\.[^.\s]{1,16}$/.exec(name)?.[0] ?? "";
-  const kept = name.slice(0, FILENAME_LENGTH - extension.length);
+  const kept = cutTo(name, FILENAME_LENGTH - extension.length);
   return `${kept.replace(/[\uD800-\uDBFF]$/, "").trim()}${extension}`;
 }
 

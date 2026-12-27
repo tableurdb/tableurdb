@@ -1,4 +1,5 @@
 import {
+  cutTo,
   AppError,
   effectiveTableRole,
   type EngineCatalog,
@@ -272,6 +273,6 @@ function textOf(value: unknown): string {
 function clip(text: string): string {
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length > LABEL_CHARS
-    ? `${clean.slice(0, LABEL_CHARS - 1)}…`
+    ? `${cutTo(clean, LABEL_CHARS - 1)}…`
     : clean;
 }

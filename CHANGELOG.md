@@ -35,6 +35,10 @@ first.
 
 ### Fixed
 
+- **An automation no longer fails on a long text that holds an emoji**: a
+  message, an error or a name kept shorter than it was written could be cut in
+  the middle of one, and the database refused it. The same cut names a copied
+  table, a sheet, an uploaded file or a line of an import's report.
 - **A state or a step given another name shows that name** everywhere, and a
   public link, a chart and a pivot table say a state by its name, in its
   circuit's order, where they gave its key.

@@ -8,6 +8,7 @@
  * history, behind its rights.
  */
 import {
+  cutTo,
   type ActivityEvent,
   type ActivityKind,
   type Binding,
@@ -563,7 +564,7 @@ async function withRowNames(
     );
     for (const row of page.rows) {
       const name = cellText(ownValue(row, primary)).trim();
-      if (name) names.set(row.id, name.slice(0, 200));
+      if (name) names.set(row.id, cutTo(name, 200));
     }
   }
   return events.map((event) => ({

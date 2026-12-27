@@ -9,6 +9,7 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import {
+  cutTo,
   AppError,
   type MadeNames,
   MAX_RESTORE_POINTS,
@@ -279,9 +280,10 @@ export async function restoreFromPoint(
       place: { besideBaseId: point.baseId },
       name:
         input.name ??
-        deps.names
-          .restored(source?.name ?? opened.snapshot.base.name)
-          .slice(0, 100),
+        cutTo(
+          deps.names.restored(source?.name ?? opened.snapshot.base.name),
+          100,
+        ),
       keepRowState: true,
       restoreMembers: true,
       keepAccounts: stillIn,

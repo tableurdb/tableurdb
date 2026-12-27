@@ -1,4 +1,5 @@
 import { ceilingOf } from "./limits";
+import { cutTo } from "./plain-text";
 /**
  * Mentions in comments are written `@[Display name](user-id)`. The name is
  * only for reading; the id decides who is notified.
@@ -45,11 +46,7 @@ export function mentionSegments(body: string): MentionSegment[] {
 
 /** The markup inserted when a collaborator is picked. Brackets in names are dropped. */
 export function mentionMarkup(name: string, userId: string): string {
-  const clean =
-    name
-      .replace(/[[\]\n]/g, "")
-      .trim()
-      .slice(0, 100) || "?";
+  const clean = cutTo(name.replace(/[[\]\n]/g, "").trim(), 100) || "?";
   return `@[${clean}](${userId})`;
 }
 

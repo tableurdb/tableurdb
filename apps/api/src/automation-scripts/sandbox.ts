@@ -1,4 +1,4 @@
-import { ceilingOf } from "@tableurdb/core";
+import { cutTo, ceilingOf } from "@tableurdb/core";
 import { type ChildProcess, fork } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -368,7 +368,7 @@ export class ScriptRunner {
           ? { ok: false, value: "Answer too large" }
           : { ok: true, value };
     } catch (error) {
-      reply = { ok: false, value: pending.refusal(error).slice(0, 300) };
+      reply = { ok: false, value: cutTo(pending.refusal(error), 300) };
     }
     const child = this.started?.child;
     if (this.pending !== pending || !child?.connected) return;
