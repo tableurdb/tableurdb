@@ -50,6 +50,13 @@ first.
   For the time that went by, ask for `"hours"`.
 - **On an Oracle database, a time in the hour the clocks skip no longer stops
   the whole page**: it is read in the hour that follows, as on the others.
+- **A table of a client's database opens whatever dates it holds**: with a
+  source set to a time zone, one row dated `0001-01-01` or `9999-12-31`, which
+  many programs write for "none" and "never", stopped every page on SQL Server
+  or Oracle, and read as another year elsewhere. A time a zone would take out
+  of the years 1 to 9999 stops at their first or last instant. The filter "is
+  9999-12-31" finds its rows on every engine, and a formula that goes back
+  before the year 1 is blank on MySQL too.
 - **A formula that writes several computed dates as text prepares faster on
   Oracle and SQL Server**: each date is written once in the statement, not once
   for each part of its format.

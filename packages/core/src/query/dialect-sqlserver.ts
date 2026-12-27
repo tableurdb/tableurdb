@@ -13,7 +13,13 @@ import { cutAt } from "../plain-text";
 import { isTimeZone } from "../field-config";
 import { currentZone } from "../time-zones";
 import type { FieldType } from "../field-types";
-import { staysInCalendar } from "./calendar";
+import {
+  FURTHEST,
+  LAST_DAY,
+  stopArms,
+  stopsAtTheEnds,
+  staysInCalendar,
+} from "./calendar";
 import type { PhysicalColumn } from "./engine";
 import type { ScalarKind } from "./expressions";
 import type { Bind, JsonKind, SqlDialect, TimeUnit } from "./dialect";
@@ -22,6 +28,7 @@ import { groupedByKeys } from "./group-rows";
 import { jsonPathText } from "./json-path";
 import { exactMedian } from "./median";
 import { WINDOWS_ZONES } from "./windows-zones";
+import { zoneReach } from "./zone-history";
 
 /** Compares by code point, case and accents apart. */
 const BIN = "Latin1_General_100_BIN2";
@@ -135,9 +142,42 @@ function instantText(sql: string): string {
   return `(case when ${sql} is null then null else convert(char(19), ${sql}, 126) + case when datepart(nanosecond, ${sql}) = 0 then '' else '.' + ${trimZeros(fraction)} end + '+00:00' end)`;
 }
 
-/** The instant `sql` (UTC) as the wall clock of the zone `tz`. */
+/**
+ * The instant `sql` (UTC) as the wall clock of the zone `tz`: AT TIME ZONE
+ * stops it at the first and the last instant of the years 1 to 9999.
+ */
 function local(sql: string, tz: string): string {
   return `cast((${sql} at time zone 'UTC') at time zone ${tz} as datetime2(7))`;
+}
+
+/** Where a wall clock of `zone` stops on its way to UTC. */
+function stopsOf(zone: string | undefined) {
+  const { east, west } =
+    zone !== undefined && isTimeZone(zone)
+      ? zoneReach(currentZone(zone))
+      : FURTHEST;
+  return stopsAtTheEnds(-east, -west);
+}
+
+const datetime = (instant: string) => `cast('${instant}' as datetime2(7))`;
+
+/** A wall clock of the zone `tz` as an instant, no end of the calendar near. */
+function toUtc(clock: string, tz: string): string {
+  return `cast((${clock} at time zone ${tz}) at time zone 'UTC' as datetime2(7))`;
+}
+
+/**
+ * The wall clock `clock` of the zone `tz` as an instant (UTC). This way AT
+ * TIME ZONE raises where the instant leaves the years 1 to 9999, for one row
+ * and the whole page with it: it stops there first, as `local` does by
+ * itself. Only the end a zone may pass is asked, for SQL Server counts each
+ * reading of the clock against what it compiles.
+ */
+function zonedInstant(clock: string, tz: string, zone?: string): string {
+  const arms = stopArms(stopsOf(zone), clock, datetime);
+  return arms === ""
+    ? toUtc(clock, tz)
+    : `(case ${arms}else ${toUtc(clock, tz)} end)`;
 }
 
 /** A number as its shortest exact text: `12.50` reads `12.5`, `3.00` reads `3`. */
@@ -291,7 +331,7 @@ const CLOCK = `${DATE}[T ]${D}${D}:${D}${D}`;
  * without regular expressions: LIKE finds how long the date and time are
  * (h.n), the rest must be a zone, and TRY_CONVERT checks the day exists.
  */
-function isoInstant(text: string, tz: string): string {
+function isoInstant(text: string, tz: string, zone?: string): string {
   const v = "p.v";
   const fraction = `patindex('%[^0-9]%', substring(${v}, 21, 7) + 'x') - 1`;
   const head = `(case when ${v} like '${CLOCK}:${D}${D}.${D}%' then (case when ${fraction} <= 6 then 20 + ${fraction} else -1 end) when ${v} like '${CLOCK}:${D}${D}%' then 19 when ${v} like '${CLOCK}%' then 16 when ${v} like '${DATE}%' then 10 else -1 end)`;
@@ -300,8 +340,25 @@ function isoInstant(text: string, tz: string): string {
   const minutes = `(case when len(z.z) = 5 then try_convert(int, substring(z.z, 4, 2)) when len(z.z) = 6 then try_convert(int, substring(z.z, 5, 2)) else 0 end)`;
   const hours = `try_convert(int, substring(z.z, 2, 2))`;
   const offset = `((case when left(z.z, 1) = '-' then -1 else 1 end) * (${hours} * 60 + ${minutes}))`;
+  // On the calendar's first and last day the offset would pass its end.
+  const within = `(case when left(${v}, 10) in ('0001-01-01', '${LAST_DAY}') then 0 else 1 end)`;
   const zoned = `(z.z like '[+-]${D}${D}' or z.z like '[+-]${D}${D}${D}${D}' or z.z like '[+-]${D}${D}:${D}${D}')`;
-  return `(select case when h.n < 0 or c.t is null then null when datalength(z.z) = 0 then cast((c.t at time zone ${tz}) at time zone 'UTC' as datetime2(7)) when z.z = 'Z' then c.t when ${zoned} and ${hours} <= 23 and ${minutes} <= 59 then dateadd(minute, -${offset}, c.t) end from (values (trim(${text}) collate ${BIN})) p(v) cross apply (values (${head})) h(n) cross apply (values (ltrim(substring(${v}, h.n + 1, 4000)))) z(z) cross apply (values (${local})) c(t))`;
+  // Asked of the text, to the minute: `c.t` is copied into every use.
+  const { early, late } = stopsOf(zone);
+  const minute = `replace(left(${v}, 16), 'T', ' ')`;
+  const arms = [
+    early
+      ? `when ${minute} < '${early.before.slice(0, 16)}' then ${datetime(early.at)} `
+      : "",
+    late
+      ? `when ${minute} > '${late.after.slice(0, 16)}' then ${datetime(late.at)} `
+      : "",
+  ].join("");
+  const unzoned =
+    arms === ""
+      ? toUtc("c.t", tz)
+      : `(case ${arms}else ${toUtc("c.t", tz)} end)`;
+  return `(select case when h.n < 0 or c.t is null then null when datalength(z.z) = 0 then ${unzoned} when z.z = 'Z' then c.t when ${zoned} and ${hours} <= 23 and ${minutes} <= 59 then dateadd(minute, -${offset} * ${within}, c.t) end from (values (trim(${text}) collate ${BIN})) p(v) cross apply (values (${head})) h(n) cross apply (values (ltrim(substring(${v}, h.n + 1, 4000)))) z(z) cross apply (values (${local})) c(t))`;
 }
 
 /** .NET format strings of TableurDB's date tokens, in English. */
@@ -417,7 +474,11 @@ function firstRead(
   }
   // A datetime without a zone is in the source's.
   if (physical.zone === "UTC") return `cast(${ref} as datetime2(7))`;
-  return `cast((${ref} at time zone ${zoneLiteral(physical.zone)}) at time zone 'UTC' as datetime2(7))`;
+  return zonedInstant(
+    `cast(${ref} as datetime2(7))`,
+    zoneLiteral(physical.zone),
+    physical.zone,
+  );
 }
 
 export const SQLSERVER: SqlDialect = {
@@ -622,7 +683,7 @@ export const SQLSERVER: SqlDialect = {
   // Digits where the shape has them, then TRY_CONVERT, which refuses a day
   // that does not exist. Cheaper than isoInstant, whose named values SQL
   // Server copies into every use.
-  wallClockInstant: (sql, tz, shape) => {
+  wallClockInstant: (sql, tz, shape, zone) => {
     const pattern =
       shape === "date"
         ? DATE
@@ -630,10 +691,10 @@ export const SQLSERVER: SqlDialect = {
           ? `${DATE} ${D}${D}:${D}${D}`
           : `${DATE} ${D}${D}:${D}${D}:${D}${D}`;
     const local = `try_convert(datetime2(7), ${sql}, 120)`;
-    return `(case when ${sql} collate ${BIN} like '${pattern}' then cast((${local} at time zone ${tz}) at time zone 'UTC' as datetime2(7)) end)`;
+    return `(case when ${sql} collate ${BIN} like '${pattern}' then ${zonedInstant(local, tz, zone)} end)`;
   },
-  dateToInstant: (sql, tz) =>
-    `cast((cast(${sql} as datetime2(7)) at time zone ${tz}) at time zone 'UTC' as datetime2(7))`,
+  dateToInstant: (sql, tz, zone, away) =>
+    (away ? toUtc : zonedInstant)(`cast(${sql} as datetime2(7))`, tz, zone),
   localTimestamp: local,
   dateTimestamp: (sql) => `cast(${sql} as datetime2(7))`,
   now: () => "sysutcdatetime()",

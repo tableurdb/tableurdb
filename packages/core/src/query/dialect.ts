@@ -21,7 +21,7 @@ import {
   physicalSqlType,
   type FieldType,
 } from "../field-types";
-import { staysInCalendar } from "./calendar";
+import { stopArms, stopsAtTheEnds, staysInCalendar } from "./calendar";
 import type { EngineTable, PhysicalColumn } from "./engine";
 import type { ScalarKind } from "./expressions";
 import { ORACLE } from "./dialect-oracle";
@@ -35,6 +35,8 @@ import {
   HISTORY_ORIGIN,
   historySeconds,
   throughZone,
+  type ZoneHistory,
+  zoneEnds,
   zoneHistory,
 } from "./zone-history";
 
@@ -324,8 +326,11 @@ export interface SqlDialect {
     shape: WallClockShape,
     zone?: string,
   ): string;
-  /** Midnight of a date in the zone `tz`, as an instant. */
-  dateToInstant(sql: string, tz: string, zone?: string): string;
+  /**
+   * Midnight of a date in the zone `tz`, as an instant. `away`: the date is
+   * known to be on neither end of the calendar, where a zone could pass it.
+   */
+  dateToInstant(sql: string, tz: string, zone?: string, away?: boolean): string;
   /** An instant as the wall clock of the zone `tz`. */
   localTimestamp(sql: string, tz: string, zone?: string): string;
   /** A date as a timestamp at midnight. */
@@ -339,7 +344,8 @@ export interface SqlDialect {
   /**
    * An instant or a date moved by a whole amount of a unit; a blank where
    * that leaves the years 1 to 9999. MySQL and MariaDB answer so by
-   * themselves; elsewhere the sum is asked for first (`calendar.ts`).
+   * themselves past the last; elsewhere the sum is asked for first
+   * (`calendar.ts`).
    */
   addUnit(sql: string, amount: string, unit: TimeUnit, date: boolean): string;
   /** True when two wall-clock timestamps fall in the same unit. */
@@ -674,6 +680,17 @@ function postgresNotFinite(ref: string): string {
   return `${ref} in ('Infinity'::float8, '-Infinity'::float8, 'NaN'::float8)`;
 }
 
+/** An instant kept without a zone: the source's says which one it is. */
+function readInItsZone(
+  fieldType: FieldType,
+  physical: PhysicalColumn,
+): boolean {
+  return (
+    physicalSqlType(fieldType) === "timestamptz" &&
+    typeName(physical.type) === "timestamp without time zone"
+  );
+}
+
 /** A client column as the first seal format read it (ADR 0118). */
 function firstPostgresRead(
   ref: string,
@@ -686,7 +703,7 @@ function firstPostgresRead(
   const wanted = physicalSqlType(fieldType);
   const stored = typeName(physical.type);
   if (stored === wanted || stored === SAME_TYPE[wanted]) return ref;
-  if (wanted === "timestamptz" && stored === "timestamp without time zone") {
+  if (readInItsZone(fieldType, physical)) {
     return `(${ref} at time zone ${zoneLiteral(physical.zone)})`;
   }
   return `(${ref})::${wanted}`;
@@ -743,10 +760,26 @@ export const POSTGRES: SqlDialect = {
     `exists (select 1 from jsonb_array_elements(${sql}) e where e->>'label' ilike ${pattern} escape '\\')`,
   linksIdIn: (sql, list) =>
     `exists (select 1 from jsonb_array_elements(${sql}) e where e->>'id' = any(${list}))`,
-  readColumn: (ref, fieldType, physical) =>
-    isPostgresFloat(fieldType, physical)
-      ? `(case when ${postgresNotFinite(ref)} then null else ((${ref})::text)::numeric end)`
-      : firstPostgresRead(ref, fieldType, physical),
+  readColumn: (ref, fieldType, physical) => {
+    if (isPostgresFloat(fieldType, physical)) {
+      return `(case when ${postgresNotFinite(ref)} then null else ((${ref})::text)::numeric end)`;
+    }
+    const read = firstPostgresRead(ref, fieldType, physical);
+    if (!readInItsZone(fieldType, physical)) return read;
+    // A clock read in a zone may leave the years 1 to 9999, which no page
+    // reads back: it stops at the end, as on the other engines.
+    const { first, last } = zoneEnds(currentZone(physical.zone));
+    const { early, late } = stopsAtTheEnds(-first, -last);
+    const arms = [
+      early
+        ? `when ${ref} < timestamp '${early.before}' then timestamptz '${early.at}+00' `
+        : "",
+      late
+        ? `when ${ref} > timestamp '${late.after}' then timestamptz '${late.at}+00' `
+        : "",
+    ].join("");
+    return arms === "" ? read : `(case ${arms}else ${read} end)`;
+  },
   // Infinity and NaN are no number a field holds, and PostgreSQL 13 cannot
   // cast the first to numeric at all: one value must not stop the page.
   storedError: (ref, physical, fieldType) =>
@@ -1170,6 +1203,19 @@ function mysqlDatetime(sql: string): string {
 }
 
 /**
+ * Where a clock stops, its zone taking it out of the years 1 to 9999: MariaDB
+ * answers nothing there, and MySQL nothing or a day of the year 0. A zone's
+ * offset at either end is one number.
+ */
+function mysqlStops(history: ZoneHistory, direction: "toUtc" | "fromUtc") {
+  const last = history.shifts.at(-1)?.offset ?? history.first;
+  const sign = direction === "toUtc" ? -1 : 1;
+  const stops = stopsAtTheEnds(sign * history.first, sign * last);
+  return (value: string) =>
+    stopArms(stops, value, (instant) => `cast('${instant}' as datetime(6))`);
+}
+
+/**
  * `sql`, a wall clock of the zone `tz` (`toUtc`) or an instant in UTC
  * (`fromUtc`), read on the other side. CONVERT_TZ converts inside the span
  * it converts on every version; outside it, where it would leave the value
@@ -1223,8 +1269,9 @@ function mysqlZoned(
           : `elt(${found}, ${offsets.join(", ")})`;
     return `${direction === "toUtc" ? "date_sub" : "date_add"}(${value}, interval ${offset} second)`;
   };
+  const stops = mysqlStops(history, direction);
   const read = (value: string) =>
-    `(case when ${value} >= '${CONVERTED_SPAN.from}' and ${value} < '${CONVERTED_SPAN.until}' then ${converted(value)} else ${shifted(value)} end)`;
+    `(case when ${value} >= '${CONVERTED_SPAN.from}' and ${value} < '${CONVERTED_SPAN.until}' then ${converted(value)} ${stops(value)}else ${shifted(value)} end)`;
   return MYSQL_PLAIN.test(sql)
     ? read(mysqlDatetime(sql))
     : `(select ${read("z.v")} from ${mysqlBound(name, sql, "datetime(6)", "z")})`;
@@ -1706,8 +1753,17 @@ function mysqlDialect(name: "mysql" | "mariadb"): SqlDialect {
       }
     },
     monthsBetween: (end, start) => `timestampdiff(month, ${start}, ${end})`,
-    addUnit: (sql, amount, unit) =>
-      `date_add(${sql}, interval ${amount} ${unit})`,
+    // Past the year 9999 both answer a blank. Before the year 1 they give a
+    // day of the year 0, which no other engine has. MySQL's NULLIF loses the
+    // fraction of a second, so its sum is written twice.
+    addUnit: (sql, amount, unit, date) => {
+      const day = (text: string) =>
+        `cast('${text}' as ${date ? "date" : "datetime(6)"})`;
+      const moved = `date_add(${sql}, interval ${amount} ${unit})`;
+      return name === "mysql"
+        ? `(case when ${moved} >= ${day("0001-01-01")} then ${moved} end)`
+        : `nullif(greatest(${moved}, ${day("0000-12-31")}), ${day("0000-12-31")})`;
+    },
     sameUnit: (a, b, unit) => {
       const key = (sql: string) =>
         unit === "week"
