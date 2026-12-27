@@ -19525,7 +19525,7 @@ msgstr "Cette invitation a été envoyée à une autre adresse. Déconnectez-vou
 
 #: components/admin/backups-section.tsx
 msgid "This is not a whole age public key: one starts with age1, and a character is missing, added or changed."
-msgstr "Ce n’est pas une clé publique age complète : elle commence par age1, et un caractère manque, est en trop ou a changé."
+msgstr "Ce n’est pas une clé publique age complète : elle commence par age1, et un caractère manque, est en trop ou a changé."
 
 #: components/settings/webhooks-panel.tsx
 msgid "This is not an email address."
