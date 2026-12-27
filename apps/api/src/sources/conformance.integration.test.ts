@@ -8694,11 +8694,23 @@ describe("conformance of formulas across engines", () => {
 
   it("finds rows by their key, whatever its type", async () => {
     for (const [engine, { sourceId, schema }] of declared) {
-      const tables = KEY_TYPES.flatMap((type) => keyTable(engine, type));
+      const tables = [
+        ...KEY_TYPES.flatMap((type) => keyTable(engine, type)),
+        {
+          name: "keyed_pair",
+          statements: [
+            "create table keyed_pair (a int, b varchar(10), v int, primary key (a, b))",
+            "insert into keyed_pair values (1, 'x', 1)",
+            "insert into keyed_pair values (1, 'y', 2)",
+            "insert into keyed_pair values (2, 'x', 3)",
+            `grant select on keyed_pair to ${KEY_READER[engine]}`,
+          ],
+        },
+      ];
       for (const { statements } of tables) {
         for (const statement of statements) await outside(engine, statement);
       }
-      const names = ["pairs", ...tables.map(({ name }) => name)];
+      const names = tables.map(({ name }) => name);
       const base = await insertBase(db, actorId, { name: `Keys ${engine}` });
       const { tableIds } = await exposeTables({ db, key, settings }, actorId, {
         sourceId,
