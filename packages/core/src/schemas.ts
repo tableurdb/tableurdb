@@ -420,8 +420,11 @@ export const rowsAggregateInputSchema = z.object({
   /** The page's own choice of rows takes the place of the view's. */
   ignoreViewFilter: z.boolean().optional(),
   linkedFrom: linkedFromSchema.optional(),
-  /** The figures of each value of a field too: a kanban's stacks. */
-  by: columnNameSchema.optional(),
+  /**
+   * The figures of each group instead, at every level: of a kanban's stacks,
+   * by one field, or of a grouped grid, by those the view groups by.
+   */
+  by: z.array(groupSpecSchema).min(1).max(MAX_VIEW_GROUPS).optional(),
   timeZone: timeZoneInputSchema.optional(),
 });
 

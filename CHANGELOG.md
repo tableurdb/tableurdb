@@ -10,6 +10,10 @@ first.
 
 ### Added
 
+- **A grouped grid tells the figures of each group**, at every level: the sum,
+  the average or the count chosen under a field is also in each group's header,
+  under that field, over all its rows, folded or not. On a phone the header
+  lists them, and a print carries them. A median stays that of the whole view.
 - **A gallery groups its cards**, as a grid does its rows: up to five fields
   ("Group"), a header with its count for each value, folded and unfolded by a
   click. A print and a file follow the same groups.
@@ -19,6 +23,9 @@ first.
 - **Rows grouped by a field their view hides are named as that field is
   shown**: a person by their name, where the header gave their identifier, a
   box by yes or no, an option with its colour.
+- **A figure of each group over a list field answers on a MySQL table** (what a
+  lookup brings, the rows of a link), on a kanban and in the API's summary: it
+  was refused as if the table had changed.
 
 ## 0.38.0 - 2026-12-27
 

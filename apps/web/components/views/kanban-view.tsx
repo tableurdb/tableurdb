@@ -327,7 +327,7 @@ export function KanbanView(props: ViewProps) {
   );
   const asked = new Map(
     measured.flatMap(({ name }) => {
-      const fn = props.figures?.asked.get(name);
+      const fn = props.figures?.groups.asked.get(name);
       return fn ? [[name, fn] as const] : [];
     }),
   );
@@ -546,9 +546,9 @@ export function KanbanView(props: ViewProps) {
               <StackFigures
                 columns={measured}
                 asked={asked}
-                values={props.figures?.ofStacks?.get(item.id)}
-                read={props.figures?.ofStacks !== undefined}
-                failed={props.figures?.failed === true}
+                values={props.figures?.groups.values?.get(item.id)}
+                read={props.figures?.groups.values !== undefined}
+                failed={props.figures?.groups.failed === true}
               />
             }
             onToggle={() => toggle(item.id)}

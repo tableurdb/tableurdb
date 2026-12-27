@@ -82,6 +82,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MAX_READ_LIMIT = ceilingOf("read.rows_per_page");
 const MAX_READ_OFFSET = ceilingOf("read.offset");
 export const MAX_GROUPS = ceilingOf("read.groups");
+/** The fields a view groups its rows by, one inside the other. */
+const MAX_LEVELS = ceilingOf("view.groups");
+/** The fields a chart and a pivot table group by: a group and a series. */
+const CHART_GROUPS = 2;
 
 export const rowSortSchema = z.object({
   column: columnNameSchema,
@@ -1742,8 +1746,7 @@ export function buildGroupCounts(
   if (groups.length === 0) {
     return null;
   }
-  // Keep in lockstep with MAX_VIEW_GROUPS in view-config.ts (avoid a cycle).
-  if (groups.length > 5) {
+  if (groups.length > MAX_LEVELS) {
     throw new AppError("invalid_group");
   }
   const prepared = prepare(catalog, { ...spec, limit: 1 });
@@ -1794,8 +1797,9 @@ function groupedRead(
   catalog: EngineCatalog,
   spec: Omit<ReadSpec, "limit" | "groupBy">,
   input: Omit<GroupedRead, "item"> & { items: readonly AggregateItem[] },
+  most: number,
 ) {
-  if (input.groups.length === 0 || input.groups.length > 2) {
+  if (input.groups.length === 0 || input.groups.length > most) {
     throw new AppError("invalid_group");
   }
   if (input.items.some((item) => item.fn === "median")) {
@@ -1856,10 +1860,12 @@ function oneFigure(
   spec: Omit<ReadSpec, "limit" | "groupBy">,
   { item, ...input }: GroupedRead,
 ) {
-  const { figures, groups, ...read } = groupedRead(catalog, spec, {
-    ...input,
-    items: [item],
-  });
+  const { figures, groups, ...read } = groupedRead(
+    catalog,
+    spec,
+    { ...input, items: [item] },
+    CHART_GROUPS,
+  );
   const [first] = groups;
   const [figure] = figures;
   if (!first || !figure) throw new AppError("invalid_group");
@@ -2021,10 +2027,10 @@ export type SummaryOrder = {
 export const MAX_SUMMARY_FIGURES = ceilingOf("summary.figures");
 
 /**
- * Several figures of each group of up to two fields, in one statement: what
- * a program asks of a table in place of its rows. A row per group: `k0` and
- * `k1`, its keys, `a0…aN`, its figures, and `n`, how many groups there are,
- * those past the page included.
+ * Several figures of each group, in one statement: what a program asks of a
+ * table in place of its rows, and what a grouped grid says of a level of its
+ * groups. A row per group: `k0…kN`, its keys, `a0…aN`, its figures, and `n`,
+ * how many groups there are, those past the page included.
  *
  * The groups come in the order asked, then in their fields' own: a page
  * that starts where the one before ended skips none and repeats none. What
@@ -2048,6 +2054,7 @@ export function buildSummary(
     catalog,
     spec,
     input,
+    MAX_LEVELS,
   );
   const keys = groupKeyNames(groups.length);
   // Rows of one group are alike to their field's order, but those of a
@@ -2307,16 +2314,18 @@ const COUNTS_ROWS: ReadonlySet<AggregateFn> = new Set([
 ]);
 
 /**
- * T-SQL aggregates no expression that holds a subquery (error 130), and a
- * list is counted by one: whether it is empty is then read as a column of
- * the rows, before they are aggregated.
+ * Whether a list is empty is told by a subquery over it, which is read as a
+ * column of the rows, before they are aggregated: T-SQL aggregates no
+ * expression that holds one (error 130), MySQL finds no column of the rows
+ * from inside it once they are grouped (error 1054), and the figures of one
+ * field would each work it out again.
  */
 function emptinessFirst(
   d: SqlDialect,
   ref: ProjectedColumn,
   fn: AggregateFn,
 ): string | null {
-  if (d.name !== "sqlserver" || fn === "count_all") return null;
+  if (fn === "count_all") return null;
   const empty = emptySql(ref, d);
   return empty.includes("(select ")
     ? `(case when ${empty} then 1 else 0 end)`
@@ -2433,7 +2442,8 @@ export function buildAggregates(
     ref: ProjectedColumn,
     fn: AggregateFn,
   ): string | undefined => {
-    const first = emptinessFirst(d, ref, fn);
+    // Of every row together, the others take the subquery where it stands.
+    const first = d.name === "sqlserver" && emptinessFirst(d, ref, fn);
     if (!first) return undefined;
     const alias = `e_${ref.name}`;
     applied.set(

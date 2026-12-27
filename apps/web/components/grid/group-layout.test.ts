@@ -3,6 +3,7 @@ import type { CatalogColumn, RowItem } from "../../lib/types";
 import {
   type GridItem,
   groupLevels,
+  groupPath,
   hasStarts,
   layoutFromRows,
   layoutFromStarts,
@@ -393,5 +394,25 @@ describe("the line a row is on, and the row a line holds", () => {
     expect(folded[lineOfRow(folded, 150)]).toEqual({ type: "row", index: 200 });
     expect(lineOfRow(folded, 400)).toBe(folded.length - 1);
     expect(rowFrom([{ type: "add" }], 0)).toBe(0);
+  });
+});
+
+describe("groupPath", () => {
+  it("names each group as its header does, at every level", () => {
+    const shown = viewItems({
+      total: 250,
+      levels,
+      groups,
+      readSoFar: [],
+      collapsed: new Set(),
+      canAdd: false,
+    }).filter((item) => item.type === "group");
+    expect(shown.length).toBeGreaterThan(2);
+    expect(shown.map((header) => header.key)).toEqual(
+      groups.map(({ keys, depth }) => groupPath(keys.slice(0, depth))),
+    );
+    // Rows with no value are a group too.
+    expect(groupPath([null])).toBe("");
+    expect(groupPath(["Done", null])).not.toBe(groupPath(["Done"]));
   });
 });

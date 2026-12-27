@@ -8,6 +8,7 @@ import { lineOfRow, rowFrom } from "../grid/group-layout";
 import { useTable } from "../table/table-context";
 import { CardOpener } from "./card-opener";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
+import { StackFigures } from "./stack-figures";
 import {
   CardFields,
   cardColumns,
@@ -35,6 +36,7 @@ export function RowCards(
   const titleFormat = useTitleFormat();
   const fields = cardColumns({}, props.columns, []);
   const { rowAt } = props;
+  const figures = props.figures?.groups;
   const { items, collapsed, toggle, readOn } = useGroupedItems(
     props,
     props.groupBy,
@@ -114,12 +116,26 @@ export function RowCards(
               style={{ transform: `translateY(${String(line.start)}px)` }}
             >
               {item.type === "group" ? (
-                <GroupHeader
-                  group={item}
-                  columns={props.allColumns}
-                  collapsed={collapsed.has(item.key)}
-                  onToggle={() => toggle(item.key)}
-                />
+                <>
+                  <GroupHeader
+                    group={item}
+                    columns={props.allColumns}
+                    collapsed={collapsed.has(item.key)}
+                    onToggle={() => toggle(item.key)}
+                  />
+                  {figures &&
+                  (!figures.values || figures.values.has(item.key)) ? (
+                    <div style={{ paddingLeft: item.depth * 16 }}>
+                      <StackFigures
+                        columns={props.columns}
+                        asked={figures.asked}
+                        values={figures.values?.get(item.key)}
+                        read={figures.values !== undefined}
+                        failed={figures.failed}
+                      />
+                    </div>
+                  ) : null}
+                </>
               ) : item.type === "limit" ? (
                 <GroupLimit />
               ) : item.type === "add" ? (

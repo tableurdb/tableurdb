@@ -27,6 +27,7 @@ import {
   type EngineCatalog,
   type FilterGroup,
   type FilterOperator,
+  aggregatesByGroup,
   aggregatesOfField,
   COMPARING_OPERATORS,
   filterOperatorsFor,
@@ -57,6 +58,7 @@ import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 import { giveOnTableOnly } from "../data/sharing.test-helpers.js";
 import { loadEngine } from "../data/engine.js";
 import {
+  aggregateByGroup,
   aggregateRows,
   attachSignatures,
   readPage,
@@ -7765,7 +7767,37 @@ describe("conformance of formulas across engines", () => {
         },
         { total: false, groups: "starts" },
       );
+      const salary = columnOf(catalog, "salary");
+      const told = await aggregateByGroup(
+        db,
+        catalog,
+        { timeZone: "UTC" },
+        levels.map((column) => ({ column, direction: "asc" })),
+        [
+          { column: salary, fn: "sum" },
+          { column: salary, fn: "count_all" },
+        ],
+        undefined,
+      );
       await outside(engine, "delete from staff where id = 6");
+      // At every level, each group's figures are those of its own rows.
+      expect(told, engine).toHaveLength(page.groups.length);
+      for (const { keys, values } of told) {
+        const group = page.groups.find(
+          (item) =>
+            JSON.stringify(item.keys.slice(0, item.depth)) ===
+            JSON.stringify(keys),
+        );
+        expect(group, `${engine} ${JSON.stringify(keys)}`).toBeDefined();
+        const under = page.rows.slice(
+          group?.start ?? 0,
+          (group?.start ?? 0) + (group?.count ?? 0),
+        );
+        expect(values.map(Number), engine).toEqual([
+          under.reduce((sum, row) => sum + Number(row[salary] ?? 0), 0),
+          under.length,
+        ]);
+      }
       const folded = (value: unknown) => String(value).toLowerCase();
       expect(page.groups.length, engine).toBeGreaterThan(0);
       for (const group of page.groups) {
@@ -8226,9 +8258,32 @@ describe("conformance of formulas across engines", () => {
         );
       }
       if (!field.noGroup) {
-        await play(`group ${c}`, () =>
-          read({ groupBy: [{ column: c, direction: "asc" }] }),
-        );
+        await play(`group ${c}`, async () => {
+          const groupBy = [{ column: c, direction: "asc" as const }];
+          const { groups } = await read({ groupBy });
+          // Each group finds its figures: by the same key, over its rows.
+          const told = await aggregateByGroup(
+            db,
+            catalog,
+            { timeZone: "UTC" },
+            groupBy,
+            aggregatesByGroup(field).map((fn) => ({ column: c, fn })),
+            undefined,
+          );
+          const counted = aggregatesByGroup(field).indexOf("count_all");
+          expect(
+            told.map(({ keys, values }) => [
+              JSON.stringify(keys),
+              Number(values[counted]),
+            ]),
+            `${engine} ${c}`,
+          ).toEqual(
+            expect.arrayContaining(
+              groups.map(({ keys, count }) => [JSON.stringify(keys), count]),
+            ),
+          );
+          expect(told, `${engine} ${c}`).toHaveLength(groups.length);
+        });
       }
       for (const op of filterOperatorsFor(field.kind)) {
         if (field.noCompare && COMPARING_OPERATORS.has(op)) continue;

@@ -48,6 +48,11 @@ function pathOf(labels: readonly string[]): string {
   return labels.join(SEPARATOR);
 }
 
+/** What names a group in a view (`GridItem.key`), from its values. */
+export function groupPath(values: readonly unknown[]): string {
+  return pathOf(values.map((value) => cellText(value)));
+}
+
 /**
  * The levels a view groups by, each read from its field; a choice field
  * colours its headers as its options are coloured.
@@ -221,7 +226,7 @@ export function layoutFromRows(
 ): GridItem[] {
   const counted = new Map(
     groups.map((group) => [
-      pathOf(group.keys.slice(0, group.depth).map((value) => cellText(value))),
+      groupPath(group.keys.slice(0, group.depth)),
       group.count,
     ]),
   );
