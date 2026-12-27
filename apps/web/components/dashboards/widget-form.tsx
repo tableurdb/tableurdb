@@ -371,9 +371,14 @@ function MeasureFields(props: {
           <option value="count_all">{t`Row count`}</option>
           <option value="count_filled">{t`Filled`}</option>
           <option value="sum">{t`Sum`}</option>
-          <option value="avg">{t`Average`}</option>
-          <option value="min">{t`Min`}</option>
-          <option value="max">{t`Max`}</option>
+          {/* None of a step and those past it: a funnel counts or adds up. */}
+          {shown.funnel ? null : (
+            <>
+              <option value="avg">{t`Average`}</option>
+              <option value="min">{t`Min`}</option>
+              <option value="max">{t`Max`}</option>
+            </>
+          )}
           {/* A figure's alone: a chart has no last value. */}
           {props.kind === "metric" ? (
             <option value="last">{t`Last value`}</option>
@@ -466,6 +471,7 @@ function ChartFields(props: {
           <option value="area">{t`Area`}</option>
           <option value="pie">{t`Shares of the total`}</option>
           <option value="histogram">{t`Histogram`}</option>
+          <option value="funnel">{t`Funnel`}</option>
         </Select>
       </div>
       {choice.chartType === "histogram" ? (
@@ -510,10 +516,17 @@ function ChartFields(props: {
           <MeasureFields kind={choice.kind} shown={shown} choose={choose} />
           <FieldSelect
             id="chart-group"
-            label={t`Group by`}
+            label={shown.funnel ? t`Steps` : t`Group by`}
             value={shown.grouped}
             fields={shown.groupFields}
             onChange={(groupBy) => choose({ groupBy })}
+            hint={
+              !shown.funnel
+                ? undefined
+                : shown.groupFields.length === 0
+                  ? t`This table has no single select, nor a row state, to take steps from.`
+                  : t`Each step counts the rows at it or past it, in the order of the list. Leave out, with a view's filter, those that left the path, such as lost deals.`
+            }
           />
           {shown.dated ? (
             <PeriodSelect
@@ -523,14 +536,16 @@ function ChartFields(props: {
               onChange={(period) => choose({ period })}
             />
           ) : null}
-          <FieldSelect
-            id="chart-series"
-            label={t`Series (optional)`}
-            value={shown.series}
-            fields={shown.seriesFields}
-            onChange={(seriesBy) => choose({ seriesBy })}
-            none
-          />
+          {shown.funnel ? null : (
+            <FieldSelect
+              id="chart-series"
+              label={t`Series (optional)`}
+              value={shown.series}
+              fields={shown.seriesFields}
+              onChange={(seriesBy) => choose({ seriesBy })}
+              none
+            />
+          )}
           {shown.stackable ? (
             <div className="flex flex-col gap-1">
               <Label htmlFor="chart-stack">{t`Series are drawn`}</Label>
@@ -649,7 +664,7 @@ function FieldSelect(props: {
   fields: ReadonlyArray<{ name: string; label: string }>;
   onChange: (name: string) => void;
   none?: boolean;
-  hint?: string;
+  hint?: string | undefined;
 }) {
   const { t } = useLingui();
   const hintId = `${props.id}-hint`;

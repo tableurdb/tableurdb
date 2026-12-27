@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepsHistory, threadsAbout } from "./field-notes";
+import { draftOn, fieldAbout, keepsHistory, threadsAbout } from "./field-notes";
 
 describe("a field's own history", () => {
   it("is kept of what a person writes, and of links", () => {
@@ -50,5 +50,36 @@ describe("the threads of a field", () => {
 
   it("are all of the row's when no field is asked", () => {
     expect(ids(null)).toEqual(["a", "b", "d"]);
+  });
+});
+
+describe("a comment being written", () => {
+  const draft = { body: "Too high", replyTo: "a", field: null };
+
+  it("answers the thread it was begun on, from where that was chosen", () => {
+    expect(draftOn(draft, null)).toEqual(draft);
+    const onPrice = { ...draft, field: "price" };
+    expect(draftOn(onPrice, "price")).toEqual(onPrice);
+  });
+
+  it("answers it no more once it is about something else", () => {
+    // The thread is on the whole row, which more people read than the price.
+    expect(draftOn(draft, "price")).toEqual({
+      body: "Too high",
+      replyTo: null,
+      field: "price",
+    });
+    expect(draftOn({ ...draft, field: "price" }, null).replyTo).toBeNull();
+  });
+
+  it("stays on its field when that one is gone, and only while there are words", () => {
+    const shown = [{ name: "name" }, { name: "price" }];
+    const words = { body: "Why?", replyTo: null, field: "price" };
+    expect(fieldAbout("price", shown, words)).toBe("price");
+    expect(fieldAbout("price", shown.slice(0, 1), words)).toBe("price");
+    expect(
+      fieldAbout("price", shown.slice(0, 1), { ...words, body: "" }),
+    ).toBeNull();
+    expect(fieldAbout(null, shown, words)).toBeNull();
   });
 });

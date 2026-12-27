@@ -258,6 +258,30 @@ describe("what is said of a cell, and what it held", () => {
     expect((await counted("owner")).cells[alba]).toEqual({ diagnosis: 2 });
   });
 
+  it("marks its cell no more once the comment that began the thread is deleted", async () => {
+    const { rows } = as("owner");
+    const on = { tableId, rowId: boris, field: "ward" };
+    const { id } = await rows.addComment({ ...on, body: "Ward 4?" });
+    const answer = await rows.addComment({
+      tableId,
+      rowId: boris,
+      body: "It is",
+      parentId: id,
+    });
+    const begun = await counted("owner");
+    expect(begun.cells[boris]?.ward).toBe(2);
+    await rows.deleteComment({ commentId: id });
+    // Its answer is still read, and nobody could resolve what it answers.
+    const left = await counted("owner");
+    expect(left.cells[boris]?.ward).toBeUndefined();
+    expect(left.counts[boris]).toBe((begun.counts[boris] ?? 0) - 1);
+    // Nothing of it for what follows, which reads every comment there is.
+    await db
+      .deleteFrom("comments")
+      .where("id", "in", [answer.id, id])
+      .execute();
+  });
+
   it("gives what one field held, from the value its row was made with", async () => {
     const write = (values: Record<string, string | null>) =>
       as("owner").rows.updateMany({

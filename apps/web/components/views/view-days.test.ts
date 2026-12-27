@@ -15,6 +15,7 @@ import {
   monthDays,
   partOn,
   rowsByDay,
+  todayOf,
   undrawnOnDay,
   weekdayNames,
 } from "./view-days";
@@ -31,21 +32,58 @@ describe("isoDay", () => {
 
 describe("dayValue", () => {
   it("gives a date field the day", () => {
-    expect(dayValue("2026-03-05", false, null)).toBe("2026-03-05");
-    expect(dayValue("2026-03-05", false, "2026-03-01")).toBe("2026-03-05");
+    expect(dayValue("2026-03-05", { withTime: false }, null)).toBe(
+      "2026-03-05",
+    );
+    expect(dayValue("2026-03-05", { withTime: false }, "2026-03-01")).toBe(
+      "2026-03-05",
+    );
   });
 
   it("gives a field with a time nine in the morning that day, for a row that had none", () => {
-    expect(dayValue("2026-03-05", true, null)).toBe(
+    expect(dayValue("2026-03-05", { withTime: true }, null)).toBe(
       new Date(2026, 2, 5, 9, 0).toISOString(),
     );
   });
 
   it("keeps the time a row already had, on its new day", () => {
     const before = new Date(2026, 2, 1, 14, 30).toISOString();
-    expect(dayValue("2026-03-05", true, before)).toBe(
+    expect(dayValue("2026-03-05", { withTime: true }, before)).toBe(
       new Date(2026, 2, 5, 14, 30).toISOString(),
     );
+  });
+});
+
+describe("a field that keeps its own zone", () => {
+  // 30 June, 23:30 in New York; 1 July, 05:30 in Paris.
+  const night = "2026-07-01T03:30:00.000Z";
+  const there = { withTime: true, zone: "America/New_York" };
+
+  it("falls on the day its cell shows", () => {
+    expect(dayOf(night, there)).toBe("2026-06-30");
+    expect(dayOf(night, { withTime: true, zone: "Europe/Paris" })).toBe(
+      "2026-07-01",
+    );
+    expect(todayOf(there, new Date(night))).toBe("2026-06-30");
+  });
+
+  it("is carried to another day at the hour its cell shows", () => {
+    expect(dayValue("2026-07-04", there, night)).toBe(
+      "2026-07-05T03:30:00.000Z",
+    );
+    // Past the night the clocks change there, still 23:30.
+    expect(dayValue("2026-11-10", there, night)).toBe(
+      "2026-11-11T04:30:00.000Z",
+    );
+    expect(dayValue("2026-07-04", there, null)).toBe(
+      "2026-07-04T13:00:00.000Z",
+    );
+  });
+
+  it("counts for nothing in a field of days", () => {
+    const days = { withTime: false, zone: "America/New_York" };
+    expect(dayOf("2026-07-01", days)).toBe("2026-07-01");
+    expect(todayOf(days, new Date(2026, 6, 1, 12))).toBe("2026-07-01");
   });
 });
 
@@ -66,24 +104,36 @@ describe("dayToAdd", () => {
   const march = { from: "2026-03-01", to: "2026-03-31" };
 
   it("is today when the days shown hold it, their first and last included", () => {
-    expect(dayToAdd(march, new Date(2026, 2, 17, 10))).toBe("2026-03-17");
-    expect(dayToAdd(march, new Date(2026, 2, 1, 0, 0))).toBe("2026-03-01");
-    expect(dayToAdd(march, new Date(2026, 2, 31, 23, 59))).toBe("2026-03-31");
+    expect(dayToAdd(march, isoDay(new Date(2026, 2, 17, 10)))).toBe(
+      "2026-03-17",
+    );
+    expect(dayToAdd(march, isoDay(new Date(2026, 2, 1, 0, 0)))).toBe(
+      "2026-03-01",
+    );
+    expect(dayToAdd(march, isoDay(new Date(2026, 2, 31, 23, 59)))).toBe(
+      "2026-03-31",
+    );
   });
 
   it("is the first day shown when today is before or after them", () => {
-    expect(dayToAdd(march, new Date(2026, 1, 28, 23, 59))).toBe("2026-03-01");
-    expect(dayToAdd(march, new Date(2026, 3, 1, 0, 0))).toBe("2026-03-01");
+    expect(dayToAdd(march, isoDay(new Date(2026, 1, 28, 23, 59)))).toBe(
+      "2026-03-01",
+    );
+    expect(dayToAdd(march, isoDay(new Date(2026, 3, 1, 0, 0)))).toBe(
+      "2026-03-01",
+    );
   });
 
   it("prefers a day the person chose when the days shown hold it", () => {
-    expect(dayToAdd(march, new Date(2026, 2, 17, 10), "2026-03-05")).toBe(
-      "2026-03-05",
-    );
-    expect(dayToAdd(march, new Date(2026, 2, 17, 10), "2026-04-01")).toBe(
+    expect(
+      dayToAdd(march, isoDay(new Date(2026, 2, 17, 10)), "2026-03-05"),
+    ).toBe("2026-03-05");
+    expect(
+      dayToAdd(march, isoDay(new Date(2026, 2, 17, 10)), "2026-04-01"),
+    ).toBe("2026-03-17");
+    expect(dayToAdd(march, isoDay(new Date(2026, 2, 17, 10)), null)).toBe(
       "2026-03-17",
     );
-    expect(dayToAdd(march, new Date(2026, 2, 17, 10), null)).toBe("2026-03-17");
   });
 });
 
@@ -131,16 +181,16 @@ describe("daysBetween", () => {
 
 describe("dayOf", () => {
   it("reads a date's day as written, and an instant's where the reader is", () => {
-    expect(dayOf("2026-03-04", false)).toBe("2026-03-04");
-    expect(dayOf(new Date(2026, 2, 4, 23, 59).toISOString(), true)).toBe(
-      "2026-03-04",
-    );
+    expect(dayOf("2026-03-04", { withTime: false })).toBe("2026-03-04");
+    expect(
+      dayOf(new Date(2026, 2, 4, 23, 59).toISOString(), { withTime: true }),
+    ).toBe("2026-03-04");
   });
 
   it("finds no day in a cell that holds none", () => {
-    expect(dayOf(null, false)).toBeNull();
-    expect(dayOf(undefined, true)).toBeNull();
-    expect(dayOf(20260304, false)).toBeNull();
+    expect(dayOf(null, { withTime: false })).toBeNull();
+    expect(dayOf(undefined, { withTime: true })).toBeNull();
+    expect(dayOf(20260304, { withTime: false })).toBeNull();
   });
 });
 

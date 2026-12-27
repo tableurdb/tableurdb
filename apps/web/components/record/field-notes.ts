@@ -1,5 +1,6 @@
 import { isRelationType, isWritableType } from "@tableurdb/core";
 import type { CatalogColumn } from "../../lib/types";
+import type { CommentDraft } from "../../lib/unsent-words";
 
 /**
  * Whether the trail holds what this field was: what a person writes in it,
@@ -21,4 +22,31 @@ export function threadsAbout<
     (comment) =>
       !comment.parentId && (field === null || comment.field === field),
   );
+}
+
+/**
+ * A comment begun, as it goes on from `field`, or from the whole row: its
+ * words follow, and it answers a thread only from where that was chosen. A
+ * reply is on the field of what it answers, which others may read: words
+ * meant for another field are not sent there.
+ */
+export function draftOn(
+  draft: CommentDraft,
+  field: string | null,
+): CommentDraft {
+  return draft.field === field ? draft : { ...draft, replyTo: null, field };
+}
+
+/**
+ * The field the comments shown are about: none once it is gone, unless words
+ * are being written on it. They stay its own, for their writer to say where
+ * they go, rather than be sent on the whole row.
+ */
+export function fieldAbout(
+  asked: string | null,
+  shown: ReadonlyArray<Pick<CatalogColumn, "name">>,
+  draft: CommentDraft,
+): string | null {
+  if (shown.some((column) => column.name === asked)) return asked;
+  return draft.body && draft.field === asked ? asked : null;
 }

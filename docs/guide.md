@@ -12,13 +12,18 @@ one, and a light or a dark theme, from the menu of your name.
 
 A base holds tables. Open a table and it is a grid: add a row, type in a
 cell, filter, sort, and group. Copy and paste with a spreadsheet, fill a
-value down a selection, and undo. A paste the table refuses says which row
+value down a selection, and undo. Drag the corner of two cells or more down,
+and the numbers, dates, or numbered names they begin go on. A paste the table refuses says which row
 is at fault, by its number in the view.
 
 Ctrl H (⌘ ⇧ H on a Mac) replaces a text by another in the cells you
 selected, in one field, or in every text field of the view. It shows what
 it is about to change first, counts the cells you may not change and
 leaves them, and is undone in one step.
+
+Tick rows by the box that takes the place of their number: with Shift, a box
+ticks every row from the last one ticked. **Change a field** then gives them
+all one value, or empties it, in one step to undo.
 
 Rows that start alike take a template: the menu beside **Add a row** lists
 those of the table, and a row's own menu makes one from it. Everyone who adds
@@ -43,6 +48,12 @@ TableurDB's own tables. A rule can hold a text to a regular expression:
 `OR(IS_BLANK({Code}), REGEX_MATCH({Code}, "^[A-Z]{2}-[0-9]{4}$"))` takes
 `AB-1234` or nothing. Without `IS_BLANK`, an empty text is refused too: it
 does not match.
+
+A date and time is shown in the zone of whoever reads it. When it belongs to
+a place, a meeting in Tokyo or a store's hours, choose that place in the
+field's dialog, under **Time zone**: everyone then sees it and types it there,
+and filters, groups, charts, calendars and timelines count its days there.
+"Today" is today there too. Formulas keep to the reader's clock.
 
 ## Propose a change
 
@@ -124,12 +135,26 @@ places each row on the day of a date field; give it a second date as its
 date is on no day: the bar of a calendar and of a timeline counts those,
 and lists them beside the days. Drop one on a day to give it that date.
 A calendar view can give you a private address that a calendar application
-reads. "Figures", in the bar of a kanban, puts a sum, an average or a count
+reads. "Group", in the bar of a grid or a gallery, puts its rows under a
+header for each value of a field, folded and unfolded by a click.
+"Figures", in the bar of a kanban, puts a sum, an average or a count
 at the head of each column, of all its rows.
 
 The command palette (Ctrl K, or ⌘ K on a Mac) opens a base or a table by
 its name, a view of the base you are in by its own, and finds a row by a
 word in it, in the tables you may read.
+
+## See how the tables are linked
+
+"Tables and links", on a base's page and in its menu, draws its tables and
+the links between them. A line starts at the field that makes the link: three
+strokes where it holds several rows, one where it holds a single row. Point at
+a table, and its links stand out; press its name to open it.
+
+A base of many tables is easier to read around one of them: choose it in
+"Show". The address keeps that choice. "Every field" lists the others beside
+those that link the tables. Below, each link is told in words. You see the
+tables and the fields you may read, as everywhere else.
 
 ## Gather bases in a workspace
 
@@ -236,8 +261,10 @@ to one day of the month, or its last; when another automation calls it; or when
 another program posts to its own secret address. One that watches changes can
 start on a row created too. A row that meets the filter
 already, when the automation is saved or switched on, does not start it:
-it starts when a row comes to meet it. The secret address answers 202 to a
-JSON body, and 404 to what it cannot read, or to anything while the
+it starts when a row comes to meet it. A client's table does not offer the
+change from one option to another, whose values it does not keep: there, wait
+for a row changed, or for one that meets a filter. The secret address answers
+202 to a JSON body, and 404 to what it cannot read, or to anything while the
 automation is switched off.
 
 One that starts on a comment writes `{{comment_text}}`, `{{comment_by}}` and

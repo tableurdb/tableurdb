@@ -10,47 +10,178 @@ first.
 
 ### Added
 
+<!-- #555 -->
+
+<!-- #557 -->
+
+- **Change a field in every ticked row**: "Change a field", over the grid,
+  gives them all one value, or empties it, in one step to undo. Rows that
+  cannot change are counted and left as they are.
+- **Shift ticks every row between two boxes**, in the grid's margin, those not
+  read yet included.
+
+<!-- #529 -->
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+- **A gallery groups its cards**, as a grid does its rows: up to five fields
+  ("Group"), a header with its count for each value, folded and unfolded by a
+  click. A print and a file follow the same groups.
+
+<!-- #548 -->
+
+<!-- kanban -->
+
+<!-- #558 -->
+
+- **A date and time field may keep a time zone of its own, chosen in its
+  dialog.** Everyone then sees and types it there. Only the API could set it.
+
+<!-- #560 -->
+
+<!-- #561 -->
+
+- **A comment can be on one cell**: from the cell's menu, with Shift F2, or
+  beside the field in the row's panel. The cell is marked while the thread is
+  open, and only those who may see the field read it.
+- **A cell has its history**, from its menu: what one field held, who changed
+  it and when, without the row's other changes.
+
+- **A base shows its tables and their links as a diagram**, a client's database
+  included: every table or one and those around it, with the fields that link
+  them or every field, and the same links told in words below. Open "Tables and
+  links" from the base's page, its menu, or the search.
+
+- **A funnel on a dashboard**: a chart's new style draws the options of a
+  single select, or the states of a circuit, as steps. Each says how many rows
+  reached it, or a field's sum over them, and what part that is of the step
+  before and of the first. Leave out, with a view's filter, the rows that left
+  the path.
+
+<!-- #546 -->
+
 - **An automation calls another**: what several do alike is written once, in one
   that starts when "Another automation calls it". It runs about the same row, or
   each row of a loop, with its own author's access.
 - **An automation answers the program that called its address**, with a status
   and a text of your own ("Answer the call"): the program waits for it, 30
   seconds at most. An address without an answer says 202 as before.
+
 - **An automation starts when a single select goes from one option to another**,
   "Done" back to "To do" for one: each side takes one option, several, any, or
-  none at all. One that watches changes can start on a row created too.
+  none at all. One that watches changes can start on a row created too. Not on a
+  client's table, whose changes are not kept value by value.
+- **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
+  once a month**, on a day of your choice or the last.
+
 - **An automation starts when a row is commented on, or a thread resolved**, on
   the row or on one of its cells. Its texts have what is said, who said it, and
   the field: a message to a team's channel for one.
 - **A webhook hears comments too**: `comment` for one added, a reply included,
   and `comment_resolved`. What is said goes only with the row's values, and
   nothing goes of a field or a row its maker may not read.
-- **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
-  once a month**, on a day of your choice or the last.
-- **A comment can be on one cell**: from the cell's menu, with Shift F2, or
-  beside the field in the row's panel. The cell is marked while the thread is
-  open, and only those who may see the field read it.
-- **A cell has its history**, from its menu: what one field held, who changed
-  it and when, without the row's other changes.
+
+<!-- #556 -->
+
 - **A program sends a creation again without making it twice**: named with an
   `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
   of the first time for a day, in a client's table as in TableurDB's own.
 
+<!-- #545 -->
+
+<!-- #550 -->
+
 ### Changed
+
+- **A range dragged on goes on with its dates and its numbered names**: two
+  Mondays with the next ones, 31 January and 28 February with 31 March, 9:00
+  and 9:30 with 10:00, `INV-009` and `INV-010` with `INV-011`. They were
+  repeated; numbers alone went on.
+
+- **A grid stays on the row chosen in a search once the search is cleared**:
+  it is shown among the rows around it, its cell still chosen. A search in
+  which nothing was chosen leads back to where one was, as before.
+
+<!-- #559 -->
+
+<!-- #555 -->
 
 - **Shift F2 comments on the cell**, where it opened the row: Space and Shift
   Enter still do.
 
+<!-- #553 -->
+
+<!-- #547 -->
+
+<!-- #549 -->
+
+<!-- #550 -->
+
+<!-- #534 -->
+
+- **The operations guide names the three ways to install**: Compose,
+  Podman, and a systemd service on Linux with no container engine. Using
+  TableurDB still needs only a browser.
+
 ### Fixed
+
+- **A field that keeps its own time zone has its days counted there.** Its cell
+  showed 30 June at 23:30 in New York while a filter on 30 June, a group, a
+  chart, a calendar, a rule of colour or a form's condition took it for 1 July
+  for a reader in Paris. **What to do:** nothing, unless a filter was written a
+  day off to make up for it.
+- **A timeline draws a date and time on the day it falls on**: its bar began at
+  the hour of UTC, across two days.
+
+<!-- #558 -->
+
+- **Rows grouped by a field their view hides are named as that field is
+  shown**: a person by their name, where the header gave their identifier, a
+  box by yes or no, an option with its colour.
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+<!-- kanban -->
+
+- A ticked row that leaves the view (its value changed, someone deleted it) is
+  no longer counted, copied or deleted with the others.
+
+- **`1,5E+03` is read as a number**, as a spreadsheet in French or German
+  shows and copies a large one, and so are the losses accounts write
+  `(1,234.50)` or `1.234,50-`. They were refused.
+
+- **A search in a grid begins with no cell chosen**: the one chosen before it
+  stayed at its place, on whichever row the search put there.
+
+- **A form read in a page the browser translates takes a choice of a list**:
+  it sent the translated word, which the field refused, and a field shown on
+  that choice never appeared.
+
+<!-- #561 -->
+
+- **What was said of a deleted row goes once nothing can bring it back**: where
+  the change trail is kept for a time, the comments on such a row and the
+  changes proposed to it stayed in the database, and nobody could read or
+  delete them.
+
+<!-- #546 -->
+
+- **Every automation due at one time starts in that minute**: twenty at most
+  did, and those left waited for the minutes after.
 
 - **An automation that waits for a condition and sends values out no longer
   counts as an undeclared permission** in the log and the metrics: it ran, and
   was reported each time.
-- **Every automation due at one time starts in that minute**: twenty at most
-  did, and those left waited for the minutes after.
+
 - **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
   deferred key for one, is told as refused, by its rule. It was left as a write
   whose end nobody knew.
+
+<!-- #545 -->
 
 ## 0.38.0 - 2026-12-27
 
@@ -97,6 +228,10 @@ with its **What to do**.
 
 ### Fixed
 
+- **The image carries Node.js 26.15.1**, with the security corrections Node.js
+  published in 26.15.0, some of them in the HTTP/2 and TLS the instance serves
+  its pages with. It carried 26.13.1. Installed without a container: update
+  Node.js on the machine too.
 - **A link has the same rights on both of its sides**: whoever may write the
   field that made it, by their role on its table and by its rules, changes it
   from either table; for the others it is read-only from both. **What to do:**

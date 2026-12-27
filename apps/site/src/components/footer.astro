@@ -1,0 +1,58 @@
+---
+import { at, REPOSITORY, WORDS, type Language } from "../lib/words";
+
+const { language } = Astro.props as { language: Language };
+const words = WORDS[language];
+const columns = [
+  [
+    words.product,
+    [
+      [words.features, "/features/"],
+      [words.uses, "/use-cases/"],
+      [words.security, "/security/"],
+      [words.releases, "/releases/"],
+    ],
+  ],
+  [
+    words.help,
+    [
+      [words.install, "/install/"],
+      [words.docs, "/docs/"],
+      [words.faq, "/faq/"],
+      [words.report, `${REPOSITORY}/issues`],
+    ],
+  ],
+  [
+    words.project,
+    [
+      [words.source, REPOSITORY],
+      [words.licence, `${REPOSITORY}/blob/main/LICENSE`],
+      [words.legal, "/legal/"],
+    ],
+  ],
+] as const;
+---
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="columns">
+      {columns.map(([title, links]) => (
+        <div>
+          <h2>{title}</h2>
+          <ul>
+            {links.map(([text, to]) => (
+              <li>
+                <a href={at(language, to)}>{text}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+    <p>
+      Copyright (c) 2026 Issa Sanogo.{" "}
+      {`${words.noTracking} ${words.onMadeUpData}`}
+    </p>
+    <p>{words.names}</p>
+  </div>
+</footer>

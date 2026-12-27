@@ -1737,7 +1737,11 @@ function AutomationEditor(props: {
     if (type === "button") {
       return table.columns.some((column) => column.fieldType === type);
     }
-    return type !== "value_changed" || changingFields(table.columns).length > 0;
+    // The changes of a client's rows are not kept value by value.
+    return (
+      type !== "value_changed" ||
+      (!table.table.external && changingFields(table.columns).length > 0)
+    );
   });
   const rowless = triggerRow(trigger.type) !== "row";
   const scripts = useScriptsOn();

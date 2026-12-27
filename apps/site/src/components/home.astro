@@ -1,0 +1,164 @@
+---
+import Base from "../layouts/base.astro";
+import RowStory from "./row-story.astro";
+import { figure } from "../lib/pictures";
+import { pagesOf } from "../lib/tree";
+import { at, type Language } from "../lib/words";
+
+const { language } = Astro.props as { language: Language };
+const COPY = {
+  en: {
+    name: "TableurDB: the spreadsheet that keeps every change",
+    description:
+      "Edit SQL tables like a spreadsheet, and keep every change: who made it, when and why, who reviewed the row, and who signed it. Open source, MIT, self-hosted.",
+    title: "Edit SQL tables like a spreadsheet, and keep every change.",
+    lede: "Who made it, when and why, who reviewed the row, and who signed it. For a team that shares data it must answer for.",
+    try: "Try it on your machine",
+    more: "See what it does",
+    terms: "Open source, MIT, on your own server. No paid version.",
+    work: "A spreadsheet to work in",
+    workText:
+      "Filters, sorts, groups and formulas run in the database that holds the rows. Colleagues see each other’s changes as they happen.",
+    gridAlt:
+      "A grid of water samples grouped by verdict: each sample, the day it was taken, and what was measured. One value above the limit stands out in red.",
+    features: "What you can do with it",
+    data: "On the database you already run",
+    dataText:
+      "Open the tables of PostgreSQL, MySQL, MariaDB, SQL Server or Oracle. The rows stay where they are, and TableurDB does not change the definition of a table it finds there. Starting from nothing? It comes with its own PostgreSQL.",
+    dataLink: "How it works with your database",
+    ordersAlt:
+      "Orders read from a MySQL database, shown as a grid with the name of each customer.",
+    uses: "Where it helps",
+    start: "Try it in one command",
+    startText:
+      "With Compose on your computer. It opens on nine bases of made-up data, the water samples above among them.",
+    startAfter:
+      "How to sign in, how to remove it, and how to install it on a server:",
+    startLink: "Try and install",
+    before: "Before you rely on it",
+    beforeText:
+      "TableurDB is young, at version 0.x, and an update may ask something of you. No third party has audited its security. Evaluate it yourself before trusting it with regulated or sensitive data.",
+    beforeLink: "Security, and its limits",
+  },
+  fr: {
+    name: "TableurDB : le tableur qui garde chaque changement",
+    description:
+      "Modifiez des tables SQL comme un tableur et gardez chaque changement : qui, quand, pourquoi, qui a relu et qui a signé. Logiciel libre, MIT, auto-hébergé.",
+    title:
+      "Modifiez vos tables SQL comme un tableur, et gardez chaque changement.",
+    lede: "Qui l’a fait, quand et pourquoi, qui a relu la ligne, et qui l’a signée. Pour une équipe qui partage des données dont elle doit répondre.",
+    try: "L’essayer sur votre machine",
+    more: "Voir ce qu’il fait",
+    terms: "Logiciel libre, MIT, sur votre serveur. Pas de version payante.",
+    work: "Un tableur pour travailler",
+    workText:
+      "Filtres, tris, groupes et formules s’exécutent dans la base qui contient les lignes. Chacun voit les changements des autres au moment où ils se font.",
+    gridAlt:
+      "Une grille d’échantillons d’eau groupés par verdict : chaque échantillon, le jour du prélèvement et les mesures. Une valeur au-dessus de la limite ressort en rouge.",
+    features: "Ce que vous pouvez en faire",
+    data: "Sur la base que vous avez déjà",
+    dataText:
+      "Ouvrez les tables de PostgreSQL, MySQL, MariaDB, SQL Server ou Oracle. Les lignes restent où elles sont, et TableurDB ne change pas la définition des tables qu’il y trouve. Vous partez de rien ? Il vient avec son propre PostgreSQL.",
+    dataLink: "Comment il s’entend avec votre base",
+    ordersAlt:
+      "Des commandes lues dans une base MySQL, en grille, avec le nom de chaque client.",
+    uses: "Là où il est utile",
+    start: "L’essayer en une commande",
+    startText:
+      "Avec Compose, sur votre ordinateur. Il s’ouvre sur neuf bases de données inventées, dont les échantillons d’eau ci-dessus.",
+    startAfter:
+      "Comment se connecter, comment tout retirer, et comment l’installer sur un serveur :",
+    startLink: "Essayer et installer",
+    before: "Avant de vous y fier",
+    beforeText:
+      "TableurDB est jeune, en version 0.x, et une mise à jour peut vous demander une action. Aucun tiers n’a audité sa sécurité. Évaluez-le vous-même avant de lui confier des données réglementées ou sensibles.",
+    beforeLink: "La sécurité, et ses limites",
+  },
+};
+const copy = COPY[language];
+const command = `curl -fsSL https://github.com/tableurdb/tableurdb/releases/latest/download/tableurdb-demo.yml |
+  docker compose -f - run --rm -T demo`;
+const pages = await pagesOf(language);
+const under = (slug: string) =>
+  pages.find((page) => page.slug === slug)?.children ?? [];
+---
+
+<Base {language} path="/" name={copy.name} description={copy.description}>
+  <section class="wrap hero">
+    <div class="pitch">
+      <h1>{copy.title}</h1>
+      <p class="lede">{copy.lede}</p>
+      <p class="actions">
+        <a class="button" href={at(language, "/install/")}>
+          {copy.try}
+        </a>
+        <a class="button button-secondary" href={at(language, "/features/")}>
+          {copy.more}
+        </a>
+      </p>
+      <p class="terms">{copy.terms}</p>
+    </div>
+    <RowStory {language} />
+  </section>
+
+  <section class="wrap">
+    <h2>{copy.work}</h2>
+    <p>{copy.workText}</p>
+    <Fragment set:html={figure(language, "grid", copy.gridAlt)} />
+  </section>
+
+  <section class="wrap">
+    <h2>{copy.features}</h2>
+    <div class="sheet">
+      {under("features").map(({ data, id }) => (
+        <div class="entry entry-link">
+          <h3>
+            <a href={at(language, `/${id.slice(3)}/`)}>{data.name}</a>
+          </h3>
+          <p>{data.short}</p>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <section class="wrap">
+    <h2>{copy.data}</h2>
+    <p>{copy.dataText}</p>
+    <p>
+      <a href={at(language, "/features/databases/")}>{copy.dataLink}</a>
+    </p>
+    <Fragment set:html={figure(language, "orders", copy.ordersAlt)} />
+  </section>
+
+  <section class="wrap">
+    <h2>{copy.uses}</h2>
+    <div class="sheet">
+      {under("use-cases").map(({ data, id }) => (
+        <div class="entry entry-link">
+          <h3>
+            <a href={at(language, `/${id.slice(3)}/`)}>{data.name}</a>
+          </h3>
+          <p>{data.short}</p>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <section class="wrap">
+    <h2>{copy.start}</h2>
+    <p>{copy.startText}</p>
+    <pre><code>{command}</code></pre>
+    <p>
+      {`${copy.startAfter} `}{" "}
+      <a href={at(language, "/install/")}>{copy.startLink}</a>
+    </p>
+  </section>
+
+  <section class="wrap">
+    <h2>{copy.before}</h2>
+    <p>{copy.beforeText}</p>
+    <p>
+      <a href={at(language, "/security/")}>{copy.beforeLink}</a>
+    </p>
+  </section>
+</Base>

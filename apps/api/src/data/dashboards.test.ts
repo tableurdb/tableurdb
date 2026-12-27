@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartSeries, histogramSeries } from "./dashboards.js";
+import { chartSeries, funnelSeries, histogramSeries } from "./dashboards.js";
 
 const columns = [
   {
@@ -261,5 +261,60 @@ describe("a histogram's bins", () => {
         1,
       ).series[0]?.values,
     ).toEqual([1]);
+  });
+});
+
+describe("a funnel's steps", () => {
+  const STEPS = ["Lead", "Qualified", "Quoted", "Won"];
+  const at = (rows: Record<string, unknown>) =>
+    Object.entries(rows).map(([k0, a0]) => ({ k0, a0 }));
+
+  it("counts at each step the rows that stand there and those past it", () => {
+    const drawn = funnelSeries(STEPS, [
+      // The engine gives its groups in any order, their figures as text.
+      ...at({ Won: "2", Lead: "5", Qualified: 3 }),
+    ]);
+    expect(drawn).toEqual({
+      categories: STEPS,
+      // No row stands at "Quoted": the two won were quoted all the same.
+      series: [{ name: "", values: [10, 5, 2, 2] }],
+      omitted: { categories: 0, series: 0 },
+      total: null,
+    });
+  });
+
+  it("gives no figure to the last steps no row reached", () => {
+    expect(funnelSeries(STEPS, at({ Qualified: 3 })).series[0]?.values).toEqual(
+      [3, 3, null, null],
+    );
+    // A sum of rows that hold no value is none, not zero.
+    expect(
+      funnelSeries(STEPS, at({ Lead: "4.5", Won: null })).series[0]?.values,
+    ).toEqual([4.5, null, null, null]);
+    expect(funnelSeries([], at({ Lead: 3 })).categories).toEqual([]);
+  });
+
+  it("leaves out the rows at no step", () => {
+    const rows = [
+      ...at({ Lead: 1, "An option since removed": 7 }),
+      { k0: null, a0: 9 },
+    ];
+    expect(funnelSeries(STEPS, rows).series[0]?.values).toEqual([
+      1,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("draws no more steps than a chart does, those past them counted", () => {
+    const many = Array.from(
+      { length: 45 },
+      (_, step) => `Step ${String(step)}`,
+    );
+    const drawn = funnelSeries(many, at({ "Step 44": 1 }));
+    expect(drawn.categories).toHaveLength(40);
+    expect(drawn.series[0]?.values.every((value) => value === 1)).toBe(true);
+    expect(drawn.omitted).toEqual({ categories: 5, series: 0 });
   });
 });

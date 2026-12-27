@@ -105,6 +105,7 @@ export {
   isEmail,
   isHttpUrl,
   isPlace,
+  ownZone,
   parseColor,
   parsePlace,
   peopleByName,
@@ -659,6 +660,7 @@ export {
   rowsPrintInputSchema,
   MAX_PRINT_ROWS,
   rowsGetInputSchema,
+  rowPlaceInputSchema,
   FIND_HITS,
   rowsFindInputSchema,
   rowsReadInputSchema,
@@ -807,7 +809,12 @@ export {
 
 export { inViewOrder } from "./view-fields";
 
-export { evaluateFilter, type FilterEvalContext } from "./filter-eval";
+export {
+  dayInZone,
+  evaluateFilter,
+  filterFields,
+  type FilterEvalContext,
+} from "./filter-eval";
 
 export {
   cellFormatter,
@@ -1084,6 +1091,7 @@ export {
   buildGroupCounts,
   buildReadRows,
   buildRowOrder,
+  buildRowPlace,
   rowAfter,
   rowCursor,
   checkFilter,
@@ -1338,6 +1346,8 @@ export {
   numberToDecimal,
   toDecimalString,
 } from "./decimal";
+
+export { seriesAfter } from "./series";
 
 export {
   DEFAULT_SOURCE_PORTS,
