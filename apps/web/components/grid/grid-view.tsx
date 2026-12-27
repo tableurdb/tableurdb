@@ -19,7 +19,7 @@ import {
   useState,
 } from "react";
 import { useErrorText } from "../../lib/errors";
-import type { Presence } from "../../lib/realtime";
+import type { Presence } from "../../lib/presence";
 import { useKeptPlace } from "../../lib/kept-places";
 import { placeBetween, type RowPlace } from "../../lib/row-place";
 import { useSubmitGuard } from "../../lib/submit-guard";

@@ -104,6 +104,24 @@ describe("realtime connection", () => {
     expect(resync).toHaveBeenCalledOnce();
   });
 
+  it("tells a page each time the server follows a channel for it", () => {
+    const { connection, links, message, resync } = setup();
+    const followed = vi.fn<() => void>();
+    connection.subscribe("t1", { message, resync, followed });
+    current(links).accept();
+    expect(followed).not.toHaveBeenCalled();
+    current(links).receive({ type: "subscribed", channel: "t1" });
+    expect(followed).toHaveBeenCalledOnce();
+    current(links).receive({ type: "stale", channel: "t1" });
+    current(links).receive({ type: "subscribed", channel: "t2" });
+    expect(followed).toHaveBeenCalledOnce();
+    current(links).cut();
+    vi.advanceTimersByTime(500);
+    current(links).accept();
+    current(links).receive({ type: "subscribed", channel: "t1" });
+    expect(followed).toHaveBeenCalledTimes(2);
+  });
+
   it("re-reads a channel opened while cut off, once the link is back", () => {
     const { connection, links, message, resync } = setup();
     current(links).accept();

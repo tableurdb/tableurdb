@@ -12,17 +12,6 @@ export function gridChannel(channel: string): string {
   return `grid:${channel}`;
 }
 
-export function cellLockKey(
-  channel: string,
-  rowId: string,
-  column: string,
-): string {
-  assertToken(channel, "grid channel");
-  assertToken(rowId, "row id");
-  assertToken(column, "column");
-  return `cell:${channel}:${rowId}:${column}`;
-}
-
 export type RowsOp = "insert" | "update" | "delete" | "refresh";
 
 /**

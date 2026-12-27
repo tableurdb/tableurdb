@@ -1254,8 +1254,6 @@ describe("what a message on the table's channel reads again", () => {
     expect(readAfter(rows("insert"), "pages")).toBe("pages");
     expect(readAfter(rows("delete"), "pages")).toBe("pages");
     expect(readAfter(rows("refresh"), "pages")).toBe("pages");
-    expect(readAfter({ type: "refresh" }, "pages")).toBe("pages");
-    expect(readAfter({ type: "delete" }, "pages")).toBe("pages");
   });
 
   it("reads a kanban's pages for a change, which may move its card", () => {
@@ -1265,7 +1263,13 @@ describe("what a message on the table's channel reads again", () => {
   it("reads nothing for what does not touch the rows", () => {
     expect(
       readAfter(
-        { type: "presence", channel: "table", userId: "u1", name: "Ada" },
+        {
+          type: "presence",
+          channel: "table",
+          tab: "t1",
+          userId: "u1",
+          name: "Ada",
+        },
         "pages",
       ),
     ).toBeNull();
@@ -1273,6 +1277,5 @@ describe("what a message on the table's channel reads again", () => {
       readAfter({ type: "catalog", channel: "table" }, "pages"),
     ).toBeNull();
     expect(readAfter({ type: "beat" }, "pages")).toBeNull();
-    expect(readAfter({ type: "patch" }, "pages")).toBeNull();
   });
 });

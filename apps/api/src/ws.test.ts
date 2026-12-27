@@ -62,11 +62,15 @@ describe("websocket messages", () => {
     expect(parseClientMessage("x".repeat(16_385))).toBeUndefined();
   });
 
-  it("relays a row deletion and drops an unknown event", () => {
+  it("relays the rows that moved and drops an unknown event", () => {
     const rowId = "00000000-0000-4000-8000-000000000001";
-    expect(
-      acceptRelay(JSON.stringify({ type: "delete", channel: rowId, rowId })),
-    ).toBe(JSON.stringify({ type: "delete", channel: rowId, rowId }));
+    const rows = {
+      type: "rows",
+      channel: rowId,
+      op: "delete",
+      rowIds: [rowId],
+    };
+    expect(acceptRelay(JSON.stringify(rows))).toBe(JSON.stringify(rows));
     expect(acceptRelay(JSON.stringify({ type: "drop" }))).toBeUndefined();
   });
 
@@ -108,7 +112,7 @@ describe("GridHub ordering", () => {
       );
       return "ok" as const;
     };
-    const hub = new GridHub(bus, {} as never, authorize, () => undefined);
+    const hub = new GridHub(bus, authorize, () => undefined);
     const sent: string[] = [];
     const socket = Object.assign(new EventEmitter(), {
       OPEN: 1,
@@ -146,7 +150,6 @@ describe("GridHub heartbeat", () => {
     };
     const hub = new GridHub(
       bus,
-      {} as never,
       async () => "ok" as const,
       () => undefined,
     );
@@ -215,6 +218,7 @@ describe("GridHub heartbeat", () => {
     const { hub, socket, calls, published } = await hubWithSocket();
     const channel = "00000000-0000-4000-8000-0000000000bb";
     socket.emit("message", JSON.stringify({ type: "subscribe", channel }));
+    socket.emit("message", JSON.stringify({ type: "presence", channel }));
     await new Promise((resolve) => setTimeout(resolve, 10));
     hub.beat();
     hub.beat();
@@ -237,7 +241,6 @@ describe("GridHub sessions", () => {
     };
     const hub = new GridHub(
       bus,
-      {} as never,
       async () => "ok" as const,
       () => undefined,
     );
@@ -276,7 +279,6 @@ describe("GridHub sessions", () => {
     let alive = true;
     const hub = new GridHub(
       bus,
-      {} as never,
       async () => "ok" as const,
       () => undefined,
       async (hashes) =>
@@ -317,7 +319,6 @@ describe("GridHub early messages", () => {
     };
     const hub = new GridHub(
       bus,
-      {} as never,
       async () => "ok" as const,
       () => undefined,
     );
@@ -374,7 +375,6 @@ describe("GridHub fan-out and silent sockets", () => {
     const asked: string[][] = [];
     const grid = new GridHub(
       bus,
-      {} as never,
       async () => "ok" as const,
       () => undefined,
       async (hashes) => {
@@ -579,6 +579,7 @@ describe("GridHub fan-out and silent sockets", () => {
         JSON.stringify({
           type: "presence",
           channel: table,
+          tab: "tab-2",
           userId: "u2",
           name: "Bea",
         }),
@@ -615,6 +616,7 @@ describe("GridHub under the rights held now", () => {
   const channel = `grid:${table}`;
   const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
   const subscribe = JSON.stringify({ type: "subscribe", channel: table });
+  const here = JSON.stringify({ type: "presence", channel: table });
 
   afterEach(() => {
     vi.restoreAllMocks();
@@ -650,19 +652,8 @@ describe("GridHub under the rights held now", () => {
     const prints = new Map<string, string>();
     const asked: Array<ReadonlyMap<string, ReadonlySet<string>>> = [];
     const live = new Map<string, string>();
-    let touchedDb = false;
-    const db = new Proxy(
-      {},
-      {
-        get: () => {
-          touchedDb = true;
-          throw new Error("no database here");
-        },
-      },
-    );
     const grid = new GridHub(
       bus,
-      db as never,
       options.authorize ?? (async () => "ok" as const),
       () => undefined,
       async () => live,
@@ -717,7 +708,6 @@ describe("GridHub under the rights held now", () => {
       asked,
       live,
       published,
-      touchedDb: () => touchedDb,
       deliver: (name: string, message: string) => deliver(name, message),
     };
   }
@@ -744,27 +734,25 @@ describe("GridHub under the rights held now", () => {
     expect(heard(reader.sent)).toEqual([message]);
   });
 
-  it.each([
-    ["rows", { type: "rows", channel: table, op: "update", rowIds: [row] }],
-    ["delete", { type: "delete", channel: table, rowId: row }],
-    [
-      "patch",
-      { type: "patch", channel: table, rowId: row, column: "secret", value: 1 },
-    ],
-  ])(
-    "tells a reader under a rule only that something moved: %s",
-    async (_n, m) => {
-      const { open, rights, deliver } = await rig();
-      rights.set("ruled", "changes");
-      const reader = open("ruled");
-      reader.socket.emit("message", subscribe);
-      await settle();
-      deliver(channel, JSON.stringify(m));
-      expect(heard(reader.sent)).toEqual([
-        { type: "rows", channel: table, op: "refresh", rowIds: [] },
-      ]);
-    },
-  );
+  it("tells a reader under a rule only that something moved", async () => {
+    const { open, rights, deliver } = await rig();
+    rights.set("ruled", "changes");
+    const reader = open("ruled");
+    reader.socket.emit("message", subscribe);
+    await settle();
+    deliver(
+      channel,
+      JSON.stringify({
+        type: "rows",
+        channel: table,
+        op: "update",
+        rowIds: [row],
+      }),
+    );
+    expect(heard(reader.sent)).toEqual([
+      { type: "rows", channel: table, op: "refresh", rowIds: [] },
+    ]);
+  });
 
   it("keeps a row and a field out of what a reader under a rule hears of others", async () => {
     const { open, rights, deliver } = await rig();
@@ -777,48 +765,25 @@ describe("GridHub under the rights held now", () => {
     const presence = {
       type: "presence",
       channel: table,
+      tab: "tab-1",
       userId: "00000000-0000-4000-8000-0000000000d3",
       name: "Ada",
       viewId: "view",
       rowId: row,
       column: "secret",
     };
-    const lock = {
-      type: "lock",
-      channel: table,
-      rowId: row,
-      column: "secret",
-      acquired: true,
-    };
     deliver(channel, JSON.stringify(presence));
-    deliver(channel, JSON.stringify(lock));
     expect(heard(ruled.sent)).toEqual([
       {
         type: "presence",
         channel: table,
+        tab: "tab-1",
         userId: presence.userId,
         name: "Ada",
         viewId: "view",
       },
     ]);
-    expect(heard(full.sent)).toEqual([presence, lock]);
-  });
-
-  it("does not take a cell lock from a reader under a rule", async () => {
-    const { open, rights, published, touchedDb } = await rig();
-    rights.set("ruled", "changes");
-    const reader = open("ruled");
-    reader.socket.emit(
-      "message",
-      JSON.stringify({ type: "lock", channel: table, rowId: row, column: "c" }),
-    );
-    await settle();
-    expect(touchedDb()).toBe(false);
-    expect(published).toEqual([]);
-    expect(reader.sent.at(-1)).toEqual({
-      type: "error",
-      message: "Request rejected",
-    });
+    expect(heard(full.sent)).toEqual([presence]);
   });
 
   it("leaves a channel once its right is gone, and tells the page and the others", async () => {
@@ -828,6 +793,7 @@ describe("GridHub under the rights held now", () => {
     const kept = open("kept");
     const removed = open("removed");
     for (const { socket } of [kept, removed]) socket.emit("message", subscribe);
+    removed.socket.emit("message", here);
     await settle();
     rights.delete("removed");
     await grid.recheck();
@@ -1055,26 +1021,6 @@ describe("GridHub under the rights held now", () => {
     expect(reader.sent).toHaveLength(before);
   });
 
-  it("keeps a channel when only a lock is refused", async () => {
-    let decision: "ok" | "denied" = "ok";
-    const { open, rights, deliver } = await rig({
-      authorize: async () => decision,
-    });
-    rights.set("viewer", "rows");
-    const viewer = open("viewer");
-    viewer.socket.emit("message", subscribe);
-    await settle();
-    decision = "denied";
-    viewer.socket.emit(
-      "message",
-      JSON.stringify({ type: "lock", channel: table, rowId: row, column: "c" }),
-    );
-    await settle();
-    const message = { type: "catalog", channel: table };
-    deliver(channel, JSON.stringify(message));
-    expect(viewer.sent.at(-1)).toEqual(message);
-  });
-
   it("relays that the views of a table changed, and nothing it cannot read as that", async () => {
     const { open, rights, deliver } = await rig();
     rights.set("reader", "rows");
@@ -1151,6 +1097,51 @@ describe("GridHub under the rights held now", () => {
     first.socket.emit("close");
     await settle();
     expect(open("busy").closed).toEqual([]);
+  });
+
+  it("says that a tab left, and only that one of the person's", async () => {
+    const { open, rights, published } = await rig();
+    rights.set("ada", "rows");
+    const first = open("ada");
+    const second = open("ada");
+    for (const { socket } of [first, second]) {
+      socket.emit("message", subscribe);
+      socket.emit("message", here);
+    }
+    await settle();
+    const told = () =>
+      published.map(
+        (item) => JSON.parse(item.message) as { tab: string; gone?: boolean },
+      );
+    const [one, two] = told();
+    expect(one?.tab).not.toBe(two?.tab);
+    // Another table shown in the same tab: it is on this one no longer.
+    first.socket.emit(
+      "message",
+      JSON.stringify({ type: "unsubscribe", channel: table }),
+    );
+    await settle();
+    expect(told().slice(2)).toEqual([
+      expect.objectContaining({ tab: one?.tab, gone: true }),
+    ]);
+    // Said once: the tab closed after has nothing left to say.
+    first.socket.emit("close");
+    await settle();
+    expect(told()).toHaveLength(3);
+    second.socket.emit("close");
+    await settle();
+    expect(told().at(-1)).toMatchObject({ tab: two?.tab, gone: true });
+  });
+
+  it("says nothing of a tab that never told where it was", async () => {
+    const { open, rights, published } = await rig();
+    rights.set("ada", "rows");
+    const quiet = open("ada");
+    quiet.socket.emit("message", subscribe);
+    await settle();
+    quiet.socket.emit("close");
+    await settle();
+    expect(published).toEqual([]);
   });
 
   it("limits what one socket says of where it is, and lets it speak again", async () => {

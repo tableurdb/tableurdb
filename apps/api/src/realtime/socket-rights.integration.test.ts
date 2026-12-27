@@ -111,8 +111,7 @@ describe("what an open socket hears", () => {
   const hubOn = (bus: PgBus) =>
     new GridHub(
       bus,
-      db,
-      (userId, channel, action) => authorizeGrid(db, userId, channel, action),
+      (userId, channel) => authorizeGrid(db, userId, channel),
       () => undefined,
       (hashes) => sessionIdentities(db, hashes),
       (wanted) => gridChannelRights(db, wanted),
@@ -727,7 +726,7 @@ describe("what an open socket hears", () => {
     );
     for (const userId of [member.id, stranger.id]) {
       for (const channel of channels) {
-        const single = await authorizeGrid(db, userId, channel, "rows.read");
+        const single = await authorizeGrid(db, userId, channel);
         expect({
           userId,
           channel,
@@ -758,8 +757,8 @@ describe("what an open socket hears", () => {
     await giveOnTableOnly(db, adminId, onlyTable.id, holder.id, "viewer");
     const opened = async () => ({
       single: [
-        await authorizeGrid(db, holder.id, thrown, "rows.read"),
-        await authorizeGrid(db, holder.id, reached, "rows.read"),
+        await authorizeGrid(db, holder.id, thrown),
+        await authorizeGrid(db, holder.id, reached),
       ],
       many: [
         ...((
@@ -813,25 +812,22 @@ describe("what an open socket hears", () => {
     const nobody = "00000000-0000-4000-8000-00000000fffe";
     // Not an id, though one is in it: never a query, never a failure.
     const malformed = ["not-a-channel", `x${inOwnBase}`, `${inOwnBase}x`];
-    const answers = async (channel: string) => [
-      await authorizeGrid(db, holder.id, channel, "rows.read"),
-      await authorizeGrid(db, holder.id, channel, "rows.write"),
-    ];
-    // Their own channel carries their notifications: they listen, never send.
-    expect(await answers(holder.id)).toEqual(["ok", "denied"]);
-    // A base's channel says only that its catalog changed: read, never written.
-    expect(await answers(ownBase)).toEqual(["ok", "denied"]);
-    expect(await answers(viaTable)).toEqual(["ok", "denied"]);
-    expect(await answers(inOwnBase)).toEqual(["ok", "ok"]);
-    expect(await answers(tableOnly)).toEqual(["ok", "denied"]);
-    expect(await answers(baseId)).toEqual(["denied", "denied"]);
-    expect(await answers(tableId)).toEqual(["denied", "denied"]);
-    for (const channel of malformed) {
-      expect(await answers(channel)).toEqual(["denied", "denied"]);
+    const answer = (channel: string) => authorizeGrid(db, holder.id, channel);
+    // Their own channel carries their notifications; a base's says only
+    // that its catalog changed.
+    for (const channel of [
+      holder.id,
+      ownBase,
+      viaTable,
+      inOwnBase,
+      tableOnly,
+    ]) {
+      expect(await answer(channel)).toBe("ok");
     }
-    expect(await authorizeGrid(db, nobody, inOwnBase, "rows.read")).toBe(
-      "denied",
-    );
+    for (const channel of [baseId, tableId, ...malformed]) {
+      expect(await answer(channel)).toBe("denied");
+    }
+    expect(await authorizeGrid(db, nobody, inOwnBase)).toBe("denied");
 
     const rights = await gridChannelRights(
       db,
@@ -899,14 +895,10 @@ describe("what an open socket hears", () => {
           [withPassword.id, new Set([tableId])],
         ]),
       );
-      expect(await authorizeGrid(db, provided.id, tableId, "rows.read")).toBe(
-        "ok",
-      );
+      expect(await authorizeGrid(db, provided.id, tableId)).toBe("ok");
       expect(rights.get(provided.id)?.get(tableId)?.hearing).toBe("rows");
       // A password signs in without the provider: its factor is not theirs.
-      expect(
-        await authorizeGrid(db, withPassword.id, tableId, "rows.read"),
-      ).toBe("enroll");
+      expect(await authorizeGrid(db, withPassword.id, tableId)).toBe("enroll");
       expect(rights.get(withPassword.id)?.has(tableId) ?? false).toBe(false);
     } finally {
       await admin.call().admin.updateSettings({ ssoMfa: "local" });
@@ -927,9 +919,7 @@ describe("what an open socket hears", () => {
       db,
       new Map([[member.id, new Set([tableId])]]),
     );
-    expect(await authorizeGrid(db, member.id, tableId, "rows.read")).toBe(
-      "enroll",
-    );
+    expect(await authorizeGrid(db, member.id, tableId)).toBe("enroll");
     expect(rights.get(member.id)?.has(tableId) ?? false).toBe(false);
     await admin
       .call()

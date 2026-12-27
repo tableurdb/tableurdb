@@ -859,8 +859,7 @@ describe("every way in refuses whom its declared permission is missing", () => {
   it("refuses each message a page sends on its socket to whom lacks what it asks", async () => {
     const hub = new GridHub(
       recordingBus().bus,
-      db,
-      (userId, channel, action) => authorizeGrid(db, userId, channel, action),
+      (userId, channel) => authorizeGrid(db, userId, channel),
       () => undefined,
     );
     const missed: string[] = [];
@@ -869,15 +868,6 @@ describe("every way in refuses whom its declared permission is missing", () => {
     > = [
       ["subscribe", { type: "subscribe", channel: world.tableId }],
       ["presence", { type: "presence", channel: world.tableId }],
-      [
-        "lock",
-        {
-          type: "lock",
-          channel: world.tableId,
-          rowId: world.rowId,
-          column: "ref",
-        },
-      ],
     ];
     for (const [kind, message] of messages) {
       for (const permission of MESSAGE_ASKS[kind].asks ?? []) {
