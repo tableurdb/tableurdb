@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   barHoldsName,
   barTarget,
+  dayAcross,
   dayWidth,
   namesWidth,
   openingScroll,
@@ -9,6 +10,24 @@ import {
   timelinePeriod,
   timelineScale,
 } from "./timeline-period";
+
+describe("dayAcross", () => {
+  const november = timelinePeriod(new Date(2026, 10, 1), "day");
+
+  it("is the day under a point of the axis", () => {
+    expect(dayAcross(0, 40, november)).toEqual({ index: 0, day: "2026-11-01" });
+    expect(dayAcross(199, 40, november).day).toBe("2026-11-05");
+    expect(dayAcross(200, 40, november).day).toBe("2026-11-06");
+  });
+
+  it("stays among the days drawn", () => {
+    expect(dayAcross(-12, 40, november).day).toBe("2026-11-01");
+    expect(dayAcross(9_999, 40, november)).toEqual({
+      index: 29,
+      day: "2026-11-30",
+    });
+  });
+});
 
 describe("timelinePeriod", () => {
   it("shows the month, the quarter, or the year that holds the focus", () => {

@@ -95,8 +95,11 @@ others keep the filter and the fields you set.
 
 Save a view to open that arrangement of the table again. A calendar
 places each row on the day of a date field; give it a second date as its
-"End" and a row is on every day from one to the other. A calendar view
-can give you a private address that a calendar application reads.
+"End" and a row is on every day from one to the other. A row without a
+date is on no day: the bar of a calendar and of a timeline counts those,
+and lists them beside the days. Drop one on a day to give it that date.
+A calendar view can give you a private address that a calendar application
+reads.
 
 The command palette (Ctrl K, or ⌘ K on a Mac) opens a base or a table by
 its name, a view of the base you are in by its own, and finds a row by a

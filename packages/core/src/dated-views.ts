@@ -96,6 +96,14 @@ export function rowsAcross(
   };
 }
 
+/** The rows that have no start: no day of a calendar or a timeline is theirs. */
+export function rowsUndated(start: string): FilterGroup {
+  return {
+    conjunction: "and",
+    conditions: [{ column: start, op: "is_empty" }],
+  };
+}
+
 /** The weeks a month's page shows, whatever the month: its rows of days. */
 export const MONTH_PAGE_WEEKS = 6;
 

@@ -2033,6 +2033,139 @@ test("a form says which setting it refuses and keeps the others, and asks before
   ).toBeVisible();
 });
 
+// A row without a date is on no day: a calendar and a timeline say how many
+// there are, list them beside their days, and give one the day it is dropped
+// on.
+test("the rows without a date are listed, and dropped on a day", async ({
+  page,
+}) => {
+  const blocked = watchPolicy(page);
+  await signUpWithTable(page, "Undated Planner");
+  const tableId = tableIdOf(page);
+  for (const name of ["start", "due"]) {
+    await send(page, "catalog.addColumn", {
+      tableId,
+      name,
+      fieldType: "date",
+    });
+  }
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Harvest", start: "2026-11-16", due: "2026-11-27" },
+      { name: "Pruning" },
+      { name: "Tasting", due: "2026-11-20" },
+      { name: "Racking" },
+    ],
+  });
+  await page.clock.setFixedTime(new Date("2026-11-19T10:00:00"));
+  await page.reload();
+  await newView(page, "Calendar");
+  const day = (number: number) =>
+    page.getByRole("group", {
+      name: new RegExp(`\\b${String(number)} November 2026$`),
+    });
+  const list = page.getByRole("region", { name: "Rows without a date" });
+  const waiting = (name: string) => list.getByRole("button", { name });
+  const counted = (label: string) =>
+    page.getByRole("button", { name: label, exact: true });
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  await expect(day(16).getByRole("button", { name: "Harvest" })).toBeVisible();
+  await expect(list).toHaveCount(0);
+  await counted("3 without a date").click();
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(waiting("Harvest")).toHaveCount(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Dropped on a day, the row is on it and has left the list.
+  await carry(page, waiting("Pruning"), day(10), { x: 30, y: 60 });
+  await expect(day(10).getByRole("button", { name: "Pruning" })).toBeVisible();
+  await expect(waiting("Pruning")).toHaveCount(0);
+  await expect(counted("2 without a date")).toBeVisible();
+  // Undone, it waits for a date again.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(waiting("Pruning")).toBeVisible();
+  await expect(day(10).getByRole("button")).toHaveCount(0);
+  await expect(counted("3 without a date")).toBeVisible();
+
+  // Opened from the list and given a date there, it goes to its day too.
+  await waiting("Racking").click();
+  await expect(panel.getByRole("heading", { name: "Racking" })).toBeVisible();
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [
+      {
+        rowId: new URL(page.url()).searchParams.get("row"),
+        values: { start: "2026-11-12" },
+      },
+    ],
+  });
+  await expect(day(12).getByRole("button", { name: "Racking" })).toBeVisible();
+  await expect(waiting("Racking")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+
+  // The list follows the search, as the days do.
+  await page.getByLabel("Search this view").fill("prun");
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await page.getByLabel("Search this view").fill("harv");
+  await expect(list.getByText("No row without a date.")).toBeVisible();
+  await page.getByLabel("Search this view").fill("");
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+
+  // On a phone the list takes the place of the month, and gives it back.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(waiting("Pruning")).toBeInViewport({ ratio: 1 });
+  await expect(day(12)).toHaveCount(0);
+  // Its button stays on the line of the month, the feed's beside it.
+  const middle = async (name: string) => {
+    const box = await counted(name).boundingBox();
+    return box && Math.round(box.y + box.height / 2);
+  };
+  const line = await middle("Next month");
+  expect(await middle("2 without a date")).toBe(line);
+  expect(await middle("Subscribe")).toBe(line);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await counted("2 without a date").click();
+  await expect(day(12)).toBeVisible();
+  await expect(list).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // A timeline drops a row on the day under the pointer, and says which.
+  await newView(page, "Timeline");
+  await page
+    .getByRole("combobox", { name: "End", exact: true })
+    .selectOption({ label: "due" });
+  await page.getByRole("combobox", { name: "Scale" }).selectOption("day");
+  await counted("2 without a date").click();
+  // At the head of its line, then by its bar.
+  const bar = (name: string) =>
+    page.getByRole("button", { name, exact: true }).nth(1);
+  const harvest = await bar("Harvest").boundingBox();
+  const from = await waiting("Pruning").boundingBox();
+  if (!harvest || !from) throw new Error("no bar, or nothing to carry");
+  const first = { x: harvest.x + 10, y: harvest.y + 90 };
+  await page.mouse.move(from.x + 12, from.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 4, from.y + 24, { steps: 4 });
+  await page.mouse.move(first.x, first.y, { steps: 12 });
+  await expect(page.getByText("16/11/2026", { exact: true })).toBeVisible();
+  await page.mouse.up();
+  await expect(waiting("Pruning")).toHaveCount(0);
+  await expect
+    .poll(async () => (await bar("Pruning").boundingBox())?.x)
+    .toBeCloseTo(harvest.x, 0);
+  // A row that had an end keeps it: from its new start to that day.
+  await carry(page, waiting("Tasting"), bar("Harvest"), { x: 50, y: 90 });
+  await expect(list.getByText("No row without a date.")).toBeVisible();
+  await bar("Tasting").click();
+  for (const written of ["17/11/2026", "20/11/2026"]) {
+    await expect(panel.getByText(written, { exact: true })).toBeVisible();
+  }
+  expect(await accessibilityViolations(page)).toEqual([]);
+  expect(blocked).toEqual([]);
+});
+
 test("a calendar's address is cut only once it is confirmed", async ({
   page,
 }) => {

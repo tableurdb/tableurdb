@@ -10,6 +10,9 @@ first.
 
 ### Added
 
+- **A calendar and a timeline say how many rows have no date**, and list them
+  beside the days: drop one on a day to give it that date, or open it. They
+  were on no day, and nothing said they were there.
 - **A date counts in days in a formula**: `{Start} + 30` is thirty days later,
   and `{End} - {Start}` the days between the two. Both were blank.
 

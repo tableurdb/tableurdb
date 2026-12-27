@@ -1582,6 +1582,10 @@ msgstr "{total, plural, one {# sesión abierta} other {# sesiones abiertas}}"
 msgid "{total, plural, one {# row} other {# rows}}"
 msgstr "{total, plural, one {# fila} other {# filas}}"
 
+#: components/views/undated-rows.tsx
+msgid "{total, plural, one {# without a date} other {# without a date}}"
+msgstr "{total, plural, one {# sin fecha} other {# sin fecha}}"
+
 #: components/shell/home-page.tsx
 msgid "{total, plural, one {about # row} other {about # rows}}"
 msgstr "{total, plural, one {aprox. # fila} other {aprox. # filas}}"
@@ -6791,6 +6795,10 @@ msgstr "Suelte una copia de seguridad (.tableurdb.json o .tableurdb.zip) para im
 msgid "Drop a file or click to choose one"
 msgstr "Suelte un archivo o haga clic para elegir uno"
 
+#: components/views/undated-rows.tsx
+msgid "Drop a row on a day, or open it to give it a date."
+msgstr "Suelte una fila en un día, o ábrala para darle una fecha."
+
 #: components/shell/new-base-page.tsx
 msgid "Drop a workbook (.xlsx) to make a base of its sheets."
 msgstr "Suelte un libro (.xlsx) para crear una base con sus hojas."
@@ -11758,6 +11766,10 @@ msgstr "Ninguna fila cumple la condición ahora, así que se ha probado con esta
 msgid "No row to count."
 msgstr "Ninguna fila que contar."
 
+#: components/views/undated-rows.tsx
+msgid "No row without a date."
+msgstr "Ninguna fila sin fecha."
+
 #: components/views/timeline-view.tsx
 msgid "No rows in this period."
 msgstr "Ninguna fila en este periodo."
@@ -14882,6 +14894,10 @@ msgstr "Filas que rellenar debajo"
 msgid "Rows under"
 msgstr "Filas subordinadas a"
 
+#: components/views/undated-rows.tsx
+msgid "Rows without a date"
+msgstr "Filas sin fecha"
+
 #: components/admin/base-admin-page.tsx
 #: components/admin/bases-tab.tsx
 msgid "Rows, about"
@@ -17581,6 +17597,7 @@ msgstr "Los primeros {shown} de {total} lugares"
 #: components/settings/table-rules-panel.tsx
 #: components/views/calendar-view.tsx
 #: components/views/list-view.tsx
+#: components/views/undated-rows.tsx
 msgid "The first {shown} of {total} rows"
 msgstr "Las primeras {shown} de {total} filas"
 

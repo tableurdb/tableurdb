@@ -1582,6 +1582,10 @@ msgstr "{total, plural, one {# open session} other {# open sessions}}"
 msgid "{total, plural, one {# row} other {# rows}}"
 msgstr "{total, plural, one {# row} other {# rows}}"
 
+#: components/views/undated-rows.tsx
+msgid "{total, plural, one {# without a date} other {# without a date}}"
+msgstr "{total, plural, one {# without a date} other {# without a date}}"
+
 #: components/shell/home-page.tsx
 msgid "{total, plural, one {about # row} other {about # rows}}"
 msgstr "{total, plural, one {about # row} other {about # rows}}"
@@ -6791,6 +6795,10 @@ msgstr "Drop a backup (.tableurdb.json or .tableurdb.zip) to import a base."
 msgid "Drop a file or click to choose one"
 msgstr "Drop a file or click to choose one"
 
+#: components/views/undated-rows.tsx
+msgid "Drop a row on a day, or open it to give it a date."
+msgstr "Drop a row on a day, or open it to give it a date."
+
 #: components/shell/new-base-page.tsx
 msgid "Drop a workbook (.xlsx) to make a base of its sheets."
 msgstr "Drop a workbook (.xlsx) to make a base of its sheets."
@@ -11758,6 +11766,10 @@ msgstr "No row meets the condition now, so it was tried on this one:"
 msgid "No row to count."
 msgstr "No row to count."
 
+#: components/views/undated-rows.tsx
+msgid "No row without a date."
+msgstr "No row without a date."
+
 #: components/views/timeline-view.tsx
 msgid "No rows in this period."
 msgstr "No rows in this period."
@@ -14882,6 +14894,10 @@ msgstr "Rows to fill below"
 msgid "Rows under"
 msgstr "Rows under"
 
+#: components/views/undated-rows.tsx
+msgid "Rows without a date"
+msgstr "Rows without a date"
+
 #: components/admin/base-admin-page.tsx
 #: components/admin/bases-tab.tsx
 msgid "Rows, about"
@@ -17581,6 +17597,7 @@ msgstr "The first {shown} of {total} places"
 #: components/settings/table-rules-panel.tsx
 #: components/views/calendar-view.tsx
 #: components/views/list-view.tsx
+#: components/views/undated-rows.tsx
 msgid "The first {shown} of {total} rows"
 msgstr "The first {shown} of {total} rows"
 

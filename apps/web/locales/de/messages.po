@@ -1582,6 +1582,10 @@ msgstr "{total, plural, one {# offene Sitzung} other {# offene Sitzungen}}"
 msgid "{total, plural, one {# row} other {# rows}}"
 msgstr "{total, plural, one {# Zeile} other {# Zeilen}}"
 
+#: components/views/undated-rows.tsx
+msgid "{total, plural, one {# without a date} other {# without a date}}"
+msgstr "{total, plural, one {# ohne Datum} other {# ohne Datum}}"
+
 #: components/shell/home-page.tsx
 msgid "{total, plural, one {about # row} other {about # rows}}"
 msgstr "{total, plural, one {ungefähr # Zeile} other {ungefähr # Zeilen}}"
@@ -6791,6 +6795,10 @@ msgstr "Legen Sie eine Sicherung (.tableurdb.json oder .tableurdb.zip) ab, um ei
 msgid "Drop a file or click to choose one"
 msgstr "Datei hier ablegen oder zum Auswählen klicken"
 
+#: components/views/undated-rows.tsx
+msgid "Drop a row on a day, or open it to give it a date."
+msgstr "Ziehen Sie eine Zeile auf einen Tag, oder öffnen Sie sie, um ihr ein Datum zu geben."
+
 #: components/shell/new-base-page.tsx
 msgid "Drop a workbook (.xlsx) to make a base of its sheets."
 msgstr "Legen Sie eine Arbeitsmappe (.xlsx) ab, um aus ihren Blättern eine Basis zu erstellen."
@@ -11758,6 +11766,10 @@ msgstr "Derzeit erfüllt keine Zeile die Bedingung, daher wurde es mit dieser ve
 msgid "No row to count."
 msgstr "Keine Zeile zu zählen."
 
+#: components/views/undated-rows.tsx
+msgid "No row without a date."
+msgstr "Keine Zeile ohne Datum."
+
 #: components/views/timeline-view.tsx
 msgid "No rows in this period."
 msgstr "Keine Zeilen in diesem Zeitraum."
@@ -14882,6 +14894,10 @@ msgstr "Darunter auszufüllende Zeilen"
 msgid "Rows under"
 msgstr "Zeilen unter"
 
+#: components/views/undated-rows.tsx
+msgid "Rows without a date"
+msgstr "Zeilen ohne Datum"
+
 #: components/admin/base-admin-page.tsx
 #: components/admin/bases-tab.tsx
 msgid "Rows, about"
@@ -17581,6 +17597,7 @@ msgstr "Die ersten {shown} von {total} Orten"
 #: components/settings/table-rules-panel.tsx
 #: components/views/calendar-view.tsx
 #: components/views/list-view.tsx
+#: components/views/undated-rows.tsx
 msgid "The first {shown} of {total} rows"
 msgstr "Die ersten {shown} von {total} Zeilen"
 

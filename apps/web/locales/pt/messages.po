@@ -1582,6 +1582,10 @@ msgstr "{total, plural, one {# sessão aberta} other {# sessões abertas}}"
 msgid "{total, plural, one {# row} other {# rows}}"
 msgstr "{total, plural, one {# linha} other {# linhas}}"
 
+#: components/views/undated-rows.tsx
+msgid "{total, plural, one {# without a date} other {# without a date}}"
+msgstr "{total, plural, one {# sem data} other {# sem data}}"
+
 #: components/shell/home-page.tsx
 msgid "{total, plural, one {about # row} other {about # rows}}"
 msgstr "{total, plural, one {cerca de # linha} other {cerca de # linhas}}"
@@ -6791,6 +6795,10 @@ msgstr "Largue uma cópia de segurança (.tableurdb.json ou .tableurdb.zip) para
 msgid "Drop a file or click to choose one"
 msgstr "Largue um ficheiro ou clique para escolher um"
 
+#: components/views/undated-rows.tsx
+msgid "Drop a row on a day, or open it to give it a date."
+msgstr "Largue uma linha num dia, ou abra-a para lhe dar uma data."
+
 #: components/shell/new-base-page.tsx
 msgid "Drop a workbook (.xlsx) to make a base of its sheets."
 msgstr "Largue um livro (.xlsx) para fazer uma base com as suas folhas."
@@ -11758,6 +11766,10 @@ msgstr "Nenhuma linha cumpre a condição neste momento, por isso o ensaio usou 
 msgid "No row to count."
 msgstr "Nenhuma linha a contar."
 
+#: components/views/undated-rows.tsx
+msgid "No row without a date."
+msgstr "Nenhuma linha sem data."
+
 #: components/views/timeline-view.tsx
 msgid "No rows in this period."
 msgstr "Nenhuma linha neste período."
@@ -14882,6 +14894,10 @@ msgstr "Linhas a preencher abaixo"
 msgid "Rows under"
 msgstr "Linhas abaixo de"
 
+#: components/views/undated-rows.tsx
+msgid "Rows without a date"
+msgstr "Linhas sem data"
+
 #: components/admin/base-admin-page.tsx
 #: components/admin/bases-tab.tsx
 msgid "Rows, about"
@@ -17581,6 +17597,7 @@ msgstr "Os primeiros {shown} de {total} lugares"
 #: components/settings/table-rules-panel.tsx
 #: components/views/calendar-view.tsx
 #: components/views/list-view.tsx
+#: components/views/undated-rows.tsx
 msgid "The first {shown} of {total} rows"
 msgstr "As primeiras {shown} de {total} linhas"
 

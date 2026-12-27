@@ -3,6 +3,7 @@ import { Button, cn, Loading, Select, SkeletonRows } from "@tableurdb/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useRowDrop } from "../../lib/drag";
 import { useLocale, useWhen } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import type { CatalogColumn, RowItem } from "../../lib/types";
@@ -13,6 +14,7 @@ import { useTable, type CellValue } from "../table/table-context";
 import {
   barHoldsName,
   barTarget,
+  dayAcross,
   dayWidth,
   namesWidth,
   openingScroll,
@@ -28,7 +30,14 @@ import {
   draggedDays,
   type BarGrip,
 } from "./timeline-drag";
-import { thisMonth, type DayField } from "./view-days";
+import { LoadFailed } from "../shell/load-failed";
+import {
+  UndatedButton,
+  UndatedList,
+  useUndatedRows,
+  type UndatedRead,
+} from "./undated-rows";
+import { dayDate, dayValue, thisMonth, type DayField } from "./view-days";
 import {
   ColumnPicker,
   ViewChoices,
@@ -72,11 +81,15 @@ export function TimelineView(
     /** A month inside the period shown. */
     focus: Date;
     onFocus: (focus: Date) => void;
+    /** What reads the rows no bar stands for. */
+    undated: UndatedRead;
   },
 ) {
   const { t } = useLingui();
   const { locale } = useLocale();
   const table = useTable();
+  const undated = useUndatedRows(props.undated);
+  const narrow = useNarrowScreen();
   const dated = props.allColumns.filter(canDateBy);
   // The rows each row comes after, by a link the view chose (ROADMAP 10).
   const links = dependencyColumns(props.allColumns, table.table.id);
@@ -129,9 +142,22 @@ export function TimelineView(
           );
   const step = (direction: -1 | 1) =>
     props.onFocus(shiftPeriod(props.focus, scale, direction));
+  // A row without a date takes the day it is dropped on, and its start
+  // alone is written: an end it already has stays.
+  const written = props.canEdit ? writtenDate(startColumn) : undefined;
+  const datable = (row: RowItem) =>
+    written !== undefined && cellLets(row, startColumn, table.states);
+  function place(rowId: string, day: string) {
+    const row = undated.rows.find((item) => item.id === rowId);
+    if (!row || !written || !datable(row)) return;
+    void undated.place(row, {
+      [written.name]: dayValue(day, written.withTime, null),
+    });
+  }
+  const empty = !props.loading && props.total === 0;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-1.5">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-1.5 max-md:gap-2 max-md:px-3">
         <Button
           size="icon"
           variant="ghost"
@@ -198,27 +224,54 @@ export function TimelineView(
             </Select>
           </label>
         </ViewChoices>
+        <div className="ml-auto">
+          <UndatedButton undated={undated} />
+        </div>
       </div>
-      {props.loading ? (
-        <Loading className="flex-1 overflow-hidden p-3">
-          <SkeletonRows rows={8} columns={4} />
-        </Loading>
-      ) : props.total === 0 ? (
-        <p className="p-6 text-sm text-muted-foreground">
-          {table.search.trim() !== "" || filtered
-            ? t`No row matches this view's filters or search.`
-            : t`No rows in this period.`}
-        </p>
-      ) : (
-        <TimelineLines
-          {...props}
-          startColumn={startColumn}
-          endColumn={endColumn}
-          dependency={dependency}
-          scale={scale}
-          period={period}
-        />
-      )}
+      {undated.error && !undated.open ? (
+        <div className="border-b border-border px-4 py-2">
+          <LoadFailed error={undated.error} part />
+        </div>
+      ) : null}
+      <div className={cn(VIEW_BODY, "flex")}>
+        {/* A phone has room for the axis or for the list, not for both. */}
+        {narrow && undated.open ? null : (
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {props.loading ? (
+              <Loading className="flex-1 overflow-hidden p-3">
+                <SkeletonRows rows={8} columns={4} />
+              </Loading>
+            ) : null}
+            {empty ? (
+              <p className="p-6 text-sm text-muted-foreground">
+                {table.search.trim() !== "" || filtered
+                  ? t`No row matches this view's filters or search.`
+                  : t`No rows in this period.`}
+              </p>
+            ) : null}
+            {/* An axis without a bar still takes the rows that have no date. */}
+            {!props.loading && (!empty || (undated.open && written)) ? (
+              <TimelineLines
+                {...props}
+                startColumn={startColumn}
+                endColumn={endColumn}
+                dependency={dependency}
+                scale={scale}
+                period={period}
+                onPlace={undated.open && written ? place : undefined}
+              />
+            ) : null}
+          </div>
+        )}
+        {undated.open ? (
+          <UndatedList
+            undated={undated}
+            titleColumn={props.config.titleColumn}
+            movable={datable}
+            tintOf={props.tintOf}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -235,6 +288,8 @@ function TimelineLines(
     dependency: string | undefined;
     scale: TimelineScale;
     period: ReturnType<typeof timelinePeriod>;
+    /** A row of the list beside was dropped on a day of the axis. */
+    onPlace: ((rowId: string, day: string) => void) | undefined;
   },
 ) {
   const { locale } = useLocale();
@@ -282,6 +337,18 @@ function TimelineLines(
     estimateSize: () => ROW,
     overscan: 10,
   });
+  // The day a row carried from the list beside would take.
+  const when = useWhen();
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState<number | null>(null);
+  const { onPlace } = props;
+  const { dropProps } = useRowDrop(
+    sheetRef,
+    (rowId, _from, across) =>
+      onPlace?.(rowId, dayAcross(across, perDay, period).day),
+    { enabled: onPlace !== undefined, onOver: setOver },
+  );
+  const target = over === null ? null : dayAcross(over, perDay, period);
   const lines = virtualizer.getVirtualItems();
   const first = lines[0]?.index ?? 0;
   const last = lines.at(-1)?.index ?? 0;
@@ -373,7 +440,7 @@ function TimelineLines(
     ]);
   }
   return (
-    <div className={cn(VIEW_BODY, "flex overflow-hidden")}>
+    <div className="flex min-h-0 flex-1 overflow-hidden">
       <div
         ref={namesScrollRef}
         className="shrink-0 overflow-x-hidden overflow-y-auto border-r border-border bg-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -430,7 +497,12 @@ function TimelineLines(
           }
         }}
       >
-        <div className="relative" style={{ width, height }}>
+        <div
+          {...dropProps}
+          ref={sheetRef}
+          className="relative min-h-full"
+          style={{ width, height }}
+        >
           <div className="sticky top-0 z-sticky h-8 border-b border-border bg-muted">
             {ticks.map((tick) => (
               <span
@@ -471,6 +543,17 @@ function TimelineLines(
                 </g>
               ))}
             </svg>
+          ) : null}
+          {target ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute top-8 bottom-0 z-lifted bg-selection"
+              style={{ left: target.index * perDay, width: perDay }}
+            >
+              <span className="sticky top-10 z-mark inline-block rounded-sm border border-border bg-card px-1.5 py-0.5 text-xs whitespace-nowrap text-foreground shadow-sm">
+                {when.day(dayDate(target.day))}
+              </span>
+            </div>
           ) : null}
           {today >= min && today < max ? (
             <div

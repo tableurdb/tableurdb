@@ -73,6 +73,7 @@ export function RowViews(props: {
           onPickDay={read.setPickedDay}
           countsFailed={read.dayCountsFailed}
           countsError={read.dayCountsError}
+          undated={read.undated}
           {...(props.viewId ? { viewId: props.viewId } : {})}
         />
       );
@@ -84,6 +85,7 @@ export function RowViews(props: {
           loading={rows.loading}
           focus={read.timelineFocus}
           onFocus={read.setTimelineFocus}
+          undated={read.undated}
         />
       );
       break;
