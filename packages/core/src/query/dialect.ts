@@ -767,15 +767,16 @@ export const POSTGRES: SqlDialect = {
     const read = firstPostgresRead(ref, fieldType, physical);
     if (!readInItsZone(fieldType, physical)) return read;
     // A clock read in a zone may leave the years 1 to 9999, which no page
-    // reads back: it stops at the end, as on the other engines.
+    // reads back: it stops at the end, as on the other engines. An infinite
+    // one is in no zone and is read as it is.
     const { first, last } = zoneEnds(currentZone(physical.zone));
     const { early, late } = stopsAtTheEnds(-first, -last);
     const arms = [
       early
-        ? `when ${ref} < timestamp '${early.before}' then timestamptz '${early.at}+00' `
+        ? `when ${ref} < timestamp '${early.before}' and isfinite(${ref}) then timestamptz '${early.at}+00' `
         : "",
       late
-        ? `when ${ref} > timestamp '${late.after}' then timestamptz '${late.at}+00' `
+        ? `when ${ref} > timestamp '${late.after}' and isfinite(${ref}) then timestamptz '${late.at}+00' `
         : "",
     ].join("");
     return arms === "" ? read : `(case ${arms}else ${read} end)`;

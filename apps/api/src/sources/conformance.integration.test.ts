@@ -4464,6 +4464,30 @@ describe("conformance of formulas across engines", () => {
     240_000,
   );
 
+  it("reads PostgreSQL's infinite dates as they are, whatever zone the source is in", async () => {
+    const { catalog, field, rows } = await exposedTable("postgres", "forever", [
+      "create table forever (id int primary key, at timestamp, d date)",
+      "insert into forever values (1, '-infinity', '-infinity'), (2, '2026-07-01 12:00', '2026-07-01'), (3, 'infinity', 'infinity')",
+      "grant select on forever to conformance_reader",
+    ]);
+    for (const zone of ["UTC", "Europe/Paris", "America/New_York"]) {
+      const read = inZone(catalog, zone);
+      for (const column of [field("at"), field("d")]) {
+        const page = await rows({}, read);
+        expect(page[0]?.[column], zone).toBe("-infinity");
+        expect(page[2]?.[column], zone).toBe("infinity");
+        const later = await rows(
+          { filter: only(column, "is_after", "2026-12-31") },
+          read,
+        );
+        expect(
+          later.map((row) => row[field("id")]),
+          zone,
+        ).toEqual(["3"]);
+      }
+    }
+  }, 120_000);
+
   it("reads on Oracle the hour a clock skips, and the rows around it", async () => {
     const { catalog, field, rows } = await exposedTable("oracle", "skipped", [
       'create table "skipped" ("id" number(10) primary key, "at" timestamp(6), "day" date)',
