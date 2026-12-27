@@ -8,6 +8,14 @@ first.
 
 ## Unreleased
 
+### Changed
+
+- **Two rows of the same name can be told apart when one is linked**: under
+  each name the list shows the first three fields of its table that say
+  something in a few words (a city, a company, a date), and the search finds a
+  row by them too. Rows whose name matches still come first. A field hidden
+  from whoever picks is neither shown nor searched.
+
 ## 0.38.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to

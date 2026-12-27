@@ -73,7 +73,7 @@ import { loadEngine, type CatalogRows } from "../data/engine.js";
 import { eventView, newTableColumns } from "../data/import-options.js";
 import { keepStagedImport, loadStagedImport } from "../data/import-staging.js";
 import { assertColumnsAddable, insertTable } from "../data/schema-ops.js";
-import { linkCandidates } from "../data/relations.js";
+import { linkCandidates } from "../data/link-candidates.js";
 import { createView } from "../data/views.js";
 import {
   aggregateByField,
@@ -733,9 +733,8 @@ export const rowsRouter = t.router({
             ctx.db,
             engine,
             column,
-            input.search,
-            input.limit,
-            rulesOwner(access.user.id),
+            { userId: access.user.id, bindings: access.bindings },
+            input,
           ),
         };
       }),

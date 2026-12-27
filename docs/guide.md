@@ -60,6 +60,15 @@ with their count: it opens the row on its proposals. Data › Proposed changes
 lists the table's proposals that wait, the oldest first; open one to answer
 it.
 
+## Choose the row to link
+
+A link's list names each row by its table's primary field and shows three more
+under it: the first that say something in a few words, such as a city, a
+company or a date. Two rows of the same name are told apart by them, and typing
+one finds its row, after those whose name matches. To have a row say more
+wherever it is named, make a formula its table's primary field, such as
+`{Name} & ", " & {City}`.
+
 ## Open the rows a link names
 
 The arrow beside a link, in a row's panel, opens the rows it names in their
