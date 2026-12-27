@@ -24,6 +24,9 @@ import { ShortcutsDialog } from "./shortcuts-dialog";
 import { Sidebar } from "./sidebar";
 import { notebookFrame } from "./notebook-page";
 
+/** How long the first screen waits as a shape alone, before words say why. */
+const SAID_SLOW_MS = 8_000;
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useLingui();
   const session = useSession();
@@ -168,17 +171,33 @@ export function AppShell({ children }: { children: ReactNode }) {
  * shows nothing (`Loading`'s first moments).
  */
 function ShellWaiting() {
+  const { t } = useLingui();
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), SAID_SLOW_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
   return (
-    <Loading className="flex h-screen overflow-hidden">
-      <div className="hidden w-60 shrink-0 flex-col gap-3 border-r border-border px-3 py-3 md:flex">
-        <Skeleton className="h-5 w-32" />
-        <Skeleton className="h-7 w-full" />
-        <SkeletonText lines={5} className="mt-3" />
-      </div>
-      <div className={notebookFrame()}>
-        <Skeleton className="h-8 w-56" />
-        <SkeletonText lines={2} className="mt-2 max-w-xl" />
-      </div>
-    </Loading>
+    <>
+      <Loading className="flex h-screen overflow-hidden">
+        <div className="hidden w-60 shrink-0 flex-col gap-3 border-r border-border px-3 py-3 md:flex">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="h-7 w-full" />
+          <SkeletonText lines={5} className="mt-3" />
+        </div>
+        <div className={notebookFrame()}>
+          <Skeleton className="h-8 w-56" />
+          <SkeletonText lines={2} className="mt-2 max-w-xl" />
+        </div>
+      </Loading>
+      <p
+        role="status"
+        className="fixed inset-x-0 top-1/2 px-6 text-center text-sm md:left-60"
+      >
+        {slow
+          ? t`The server is slow to answer. This page opens as soon as it does.`
+          : null}
+      </p>
+    </>
   );
 }

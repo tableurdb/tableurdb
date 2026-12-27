@@ -1,5 +1,6 @@
 import { answeredWithin, type Database } from "@tableurdb/db";
 import { sql } from "kysely";
+import type { Patience } from "./patience.js";
 
 /** What a rate limit's store answers: the count so far, and when it ends. */
 type Count = { current: number; ttl: number };
@@ -8,37 +9,11 @@ type Answer = (error: Error | null, count?: Count) => void;
 /** How long a window's row is kept after it ends: two of them. */
 const KEPT_WINDOWS = 2;
 
-/**
- * How long a request waits for PostgreSQL's count. Past it the process
- * counts the request itself: a pool busy with long reads must not hold
- * every request behind it, the app's own pages included. A count the
- * server has and leaves unanswered that long is given up with its
- * connection: nobody waits for it any more, and it would hold the
- * connection the request itself is about to ask for.
- */
-export const COUNT_WAIT_MS = 2_000;
-
 /** How many addresses, each by kind of request, a process counts itself. */
 const COUNTED_HERE = 10_000;
 
 /** A failure to count is said at most once a minute: an outage says it once. */
 const SAID_EVERY_MS = 60_000;
-
-class CountTooSlow extends Error {
-  constructor() {
-    super("rate count too slow");
-    this.name = "CountTooSlow";
-  }
-}
-
-/** `promise`, or a refusal once it has been waited for `waitMs`. */
-export function within<T>(promise: Promise<T>, waitMs: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new CountTooSlow()), waitMs);
-  });
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
-}
 
 /**
  * Counts requests in this process alone, a window at a time (ADR 0161).
@@ -72,15 +47,19 @@ function countsHere(keys: number) {
  * key, shared by every process of the instance: a limit is the limit,
  * however many processes serve it. The window is the database's, so that
  * processes whose clocks differ count in the same one. A count that fails
- * or waits past `COUNT_WAIT_MS` is taken by this process alone, under the
- * same limits, and is said to `warn` once a minute at most: no request
- * goes uncounted, and none is refused for want of a count (ADR 0161).
+ * or does not come in time is taken by this process alone, under the same
+ * limits, and is said to `warn` once a minute at most: no request goes
+ * uncounted, and none is refused for want of a count (ADR 0161). A pool
+ * busy with long reads must not hold every request behind it, the app's
+ * own pages included. A count the server has and leaves unanswered that
+ * long is given up with its connection: nobody waits for it any more, and
+ * it would hold the connection the request itself is about to ask for.
  */
 export function rateStoreIn(
   db: Database,
   options: {
     warn: (error: unknown) => void;
-    waitMs?: number;
+    patience: Patience;
     countedHere?: number;
   },
 ) {
@@ -109,9 +88,8 @@ export function rateStoreIn(
     add: boolean,
     callback: Answer,
   ): void => {
-    const waitMs = options.waitMs ?? COUNT_WAIT_MS;
-    const counted = answeredWithin(waitMs, () => count(key, timeWindow, add));
-    within(counted, waitMs).then(
+    const { hear, waitMs } = options.patience;
+    hear(() => answeredWithin(waitMs, () => count(key, timeWindow, add))).then(
       ({ rows }) => {
         const [row] = rows;
         callback(null, { current: row?.hits ?? 0, ttl: row?.ttl ?? 0 });

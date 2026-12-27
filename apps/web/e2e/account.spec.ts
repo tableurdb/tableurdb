@@ -465,6 +465,32 @@ test("a sign-in past its address's rate is told to wait, not to check its connec
   expect(blocked).toEqual([]);
 });
 
+// The first screen is drawn as a shape. One that lasts says what it waits
+// for, and still opens by itself.
+test("a page the server is slow to answer says so, then opens", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Sam Slow");
+  const { pathname } = new URL(page.url());
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/trpc/**", async (route) => {
+    await answered;
+    await route.continue();
+  });
+  await page.goto(pathname);
+  const said = page.getByText("The server is slow to answer.");
+  await expect(page.getByRole("status", { name: "Loading" })).toBeVisible();
+  await expect(said).toHaveCount(0);
+  await expect(said).toBeVisible({ timeout: 15_000 });
+  expect(await accessibilityViolations(page)).toEqual([]);
+  answer();
+  await expect(page.getByRole("grid")).toBeVisible();
+  await expect(said).toHaveCount(0);
+});
+
 // A page reads its lists again by itself. That is no sign of its person.
 test("a page left open asks on its own and keeps no session", async ({
   page,

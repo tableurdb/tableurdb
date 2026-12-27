@@ -2,6 +2,7 @@ import type { LimitValues, SettableLimitId } from "@tableurdb/core";
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import { registry } from "./observability.js";
+import { patience } from "./patience.js";
 import {
   buildFile,
   countedAddress,
@@ -225,6 +226,7 @@ describe("a limit Administration set", () => {
     const app = Fastify();
     await registerRateLimit(app, {
       store: undefined,
+      patience: patience(),
       prune: async () => undefined,
       values,
     });

@@ -18258,6 +18258,10 @@ msgstr "O servidor não tem as tabelas de fusos horários: peça ao administrado
 msgid "The server is not of the chosen engine: MySQL and MariaDB differ"
 msgstr "O servidor não é do motor escolhido: MySQL e MariaDB são diferentes"
 
+#: components/shell/app-shell.tsx
+msgid "The server is slow to answer. This page opens as soon as it does."
+msgstr "O servidor está a demorar a responder. Esta página abre-se assim que responder."
+
 #: components/admin/source-page.tsx
 msgid "The server's internal certificate authority, or its self-signed certificate. Without one, the system's authorities are trusted."
 msgstr "A autoridade de certificação interna do servidor ou o seu certificado autoassinado. Sem ela, confia-se nas autoridades do sistema."

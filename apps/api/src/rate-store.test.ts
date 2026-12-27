@@ -3,6 +3,7 @@ import Fastify from "fastify";
 import { Kysely, PostgresDialect } from "kysely";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { postgresStandIn } from "./data/postgres-stand-in.test-helpers.js";
+import { patience } from "./patience.js";
 import { RATE_LIMITS, registerRateLimit } from "./rate-limit.js";
 import { rateStoreIn } from "./rate-store.js";
 import { unaskedDatabase } from "./unasked-database.test-helpers.js";
@@ -32,16 +33,17 @@ describe("requests PostgreSQL cannot count", () => {
     values: () => Promise<Record<string, never>> = () => Promise.resolve({}),
   ) {
     const app = Fastify();
+    const heard = patience(5);
     await registerRateLimit(app, {
       store: rateStoreIn(counting, {
         warn: (error) => {
           warned.push(error);
         },
-        waitMs: 5,
+        patience: heard,
       }),
       prune: () => Promise.resolve(),
       values,
-      waitMs: 5,
+      patience: heard,
     });
     app.post("/trpc/auth.login", () => ({ ok: true }));
     app.post("/api/client-errors", () => ({ ok: true }));
@@ -111,6 +113,38 @@ describe("requests PostgreSQL cannot count", () => {
   });
 });
 
+describe("limits set in Administration", () => {
+  it("stay as last read while they cannot be read", async () => {
+    const heard = patience();
+    let away = false;
+    const app = Fastify();
+    await registerRateLimit(app, {
+      store: rateStoreIn(unaskedDatabase(), {
+        warn: () => undefined,
+        patience: heard,
+      }),
+      prune: () => Promise.resolve(),
+      values: () =>
+        away
+          ? Promise.reject(new Error("away"))
+          : Promise.resolve({ "rate.auth": RATE_LIMITS.auth + 5 }),
+      patience: heard,
+    });
+    app.post("/trpc/auth.login", () => ({ ok: true }));
+    const limit = async () =>
+      (await app.inject({ method: "POST", url: "/trpc/auth.login" })).headers[
+        "x-ratelimit-limit"
+      ];
+    try {
+      expect(await limit()).toBe(String(RATE_LIMITS.auth + 5));
+      away = true;
+      expect(await limit()).toBe(String(RATE_LIMITS.auth + 5));
+    } finally {
+      await app.close();
+    }
+  });
+});
+
 describe("the counts a process takes itself", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -119,6 +153,7 @@ describe("the counts a process takes itself", () => {
   function counter(countedHere?: number) {
     const Store = rateStoreIn(unaskedDatabase(), {
       warn: () => undefined,
+      patience: patience(),
       ...(countedHere === undefined ? {} : { countedHere }),
     });
     const store = new Store();
@@ -176,7 +211,7 @@ describe("a count PostgreSQL takes and leaves unanswered", () => {
       warn: (error) => {
         warned.push(error);
       },
-      waitMs: 40,
+      patience: patience(40),
     });
     try {
       const count = await new Promise<{ current: number } | undefined>(

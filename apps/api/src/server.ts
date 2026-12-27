@@ -39,6 +39,7 @@ import { registerTextGuard } from "./text-guard.js";
 import { authorizeGrid, gridChannelRights } from "./auth/access.js";
 import { passkeysEligible } from "./auth/relying-party.js";
 import { rateBucket, registerRateLimit } from "./rate-limit.js";
+import { patience } from "./patience.js";
 import { pruneRateWindows, rateStoreIn } from "./rate-store.js";
 import { metricsBearer } from "./notify/metrics-token.js";
 import { registerWebsocketGauge, websocketRefused } from "./observability.js";
@@ -321,12 +322,16 @@ export async function createApp(deps: {
     await queue.stop();
   });
   await registerCompression(app);
+  // One wait for all that is asked of PostgreSQL ahead of a request.
+  const heard = patience();
   await registerRateLimit(app, {
     store: rateStoreIn(deps.db, {
       warn: (error) => {
         app.log.warn({ err: error }, "requests not counted");
       },
+      patience: heard,
     }),
+    patience: heard,
     prune: (timeWindow) => pruneRateWindows(deps.db, timeWindow),
     values: async () => (await readGateSettings(deps.db)).limits,
   });
@@ -778,7 +783,8 @@ export async function createApp(deps: {
 
   await registerWebApp(app, deps.webRoot, {
     shareEmbedOrigins: (token) => shareEmbedOriginsForToken(deps.db, token),
-    tileOrigin: async () => mapTileOrigin(await readGateSettings(deps.db)),
+    tileOrigin: async () =>
+      mapTileOrigin(await heard.hear(() => readGateSettings(deps.db))),
   });
 
   return app;
