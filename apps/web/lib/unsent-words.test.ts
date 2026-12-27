@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { UnsentWords } from "./unsent-words";
 
-const draft = { body: "Half a thought", replyTo: null };
+const draft = { body: "Half a thought", replyTo: null, field: "price" };
 
 describe("words not sent when a session ended", () => {
   it("gives a text back to who typed it, once", () => {
@@ -30,15 +30,15 @@ describe("words not sent when a session ended", () => {
     const words = new UnsentWords();
     words.signedIn("ada");
     words.keepComment("row", draft);
-    words.keepComment("other", { body: "", replyTo: "comment" });
+    words.keepComment("other", { body: "", replyTo: "comment", field: null });
     words.signedIn("ada");
     expect(words.commentsOf("ada")).toEqual({
       row: draft,
-      other: { body: "", replyTo: "comment" },
+      other: { body: "", replyTo: "comment", field: null },
     });
-    words.keepComment("row", { body: "", replyTo: null });
+    words.keepComment("row", { body: "", replyTo: null, field: null });
     expect(words.commentsOf("ada")).toEqual({
-      other: { body: "", replyTo: "comment" },
+      other: { body: "", replyTo: "comment", field: null },
     });
     expect(words.commentsOf(undefined)).toEqual({});
   });

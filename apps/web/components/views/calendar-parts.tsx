@@ -4,13 +4,17 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  Select,
 } from "@tableurdb/ui";
+import type { ShownDays } from "@tableurdb/core";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   useState,
   type ComponentProps,
+  type CSSProperties,
+  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
@@ -18,59 +22,121 @@ import {
 import { intlLocale } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
-import { isoDay, thisMonth, weekdayNames, type DayPart } from "./view-days";
+import {
+  calendarPeriod,
+  calendarScale,
+  holdsDay,
+  stepPeriod,
+  type CalendarScale,
+} from "./calendar-period";
+import { dayDate, weekdayNames, type DayPart } from "./view-days";
 
 /**
- * What a month's page is drawn with: the same for the calendar of a table,
+ * What a calendar's page is drawn with: the same for the calendar of a table,
  * where rows are carried from day to day, and for the calendar a public
- * link shows, which changes nothing.
+ * link shows, which changes nothing. A month's squares are here; the hours of
+ * a week or a day, in `hours-page.tsx`.
  */
 
 /** Rows a day names; the others are counted under them. */
 export const NAMED_ON_DAY = 6;
 
-/** The month shown, and the steps to the one before, the next, this one. */
-export function MonthSteps({
-  month,
-  onMonth,
+/** How a period is written over the calendar: a week, by its first and last days. */
+function usePeriodName(day: string, scale: CalendarScale): string {
+  const { locale } = useLocale();
+  const intl = intlLocale(locale);
+  const { own } = calendarPeriod(day, scale);
+  switch (scale) {
+    case "month":
+      return new Intl.DateTimeFormat(intl, {
+        month: "long",
+        year: "numeric",
+      }).format(dayDate(day));
+    case "week":
+      return new Intl.DateTimeFormat(intl, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }).formatRange(dayDate(own.from), dayDate(own.to));
+    case "day":
+      return new Intl.DateTimeFormat(intl, {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }).format(dayDate(day));
+  }
+}
+
+/** The period shown, and the steps to the one before, the next, today's. */
+export function PeriodSteps({
+  day,
+  scale,
+  onDay,
 }: {
-  month: Date;
-  onMonth: (month: Date) => void;
+  /** A day of the period shown. */
+  day: string;
+  scale: CalendarScale;
+  /** Opens the calendar on this day's period; on today's without one. */
+  onDay: (day: string | undefined) => void;
 }) {
   const { t } = useLingui();
-  const { locale } = useLocale();
+  const name = usePeriodName(day, scale);
+  const [before, after] = {
+    month: [t`Previous month`, t`Next month`],
+    week: [t`Previous week`, t`Next week`],
+    day: [t`Previous day`, t`Next day`],
+  }[scale];
   return (
     <>
       <Button
         size="icon"
         variant="ghost"
-        aria-label={t`Previous month`}
-        onClick={() =>
-          onMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))
-        }
+        aria-label={before}
+        onClick={() => onDay(stepPeriod(day, scale, -1))}
       >
         <ChevronLeft className="h-4 w-4" aria-hidden />
       </Button>
-      <span className="w-40 text-center text-sm font-medium whitespace-nowrap first-letter:uppercase max-md:w-auto max-md:min-w-32">
-        {new Intl.DateTimeFormat(intlLocale(locale), {
-          month: "long",
-          year: "numeric",
-        }).format(month)}
+      <span className="min-w-40 text-center text-sm font-medium whitespace-nowrap first-letter:uppercase max-md:min-w-32">
+        {name}
       </span>
       <Button
         size="icon"
         variant="ghost"
-        aria-label={t`Next month`}
-        onClick={() =>
-          onMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))
-        }
+        aria-label={after}
+        onClick={() => onDay(stepPeriod(day, scale, 1))}
       >
         <ChevronRight className="h-4 w-4" aria-hidden />
       </Button>
-      <Button size="xs" variant="outline" onClick={() => onMonth(thisMonth())}>
+      <Button size="xs" variant="outline" onClick={() => onDay(undefined)}>
         {t`Today`}
       </Button>
     </>
+  );
+}
+
+/** What the calendar shows at once: a month, a week or a day. */
+export function ScalePicker({
+  scale,
+  onScale,
+}: {
+  scale: CalendarScale;
+  onScale: (scale: CalendarScale) => void;
+}) {
+  const { t } = useLingui();
+  return (
+    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+      {t`Scale`}
+      <Select
+        className="h-7 w-24 text-xs"
+        value={scale}
+        onChange={(event) => onScale(calendarScale(event.target.value))}
+      >
+        <option value="month">{t`Month`}</option>
+        <option value="week">{t`Week`}</option>
+        <option value="day">{t`Day`}</option>
+      </Select>
+    </label>
   );
 }
 
@@ -94,10 +160,19 @@ export function Weekdays() {
 }
 
 /** The hour before a row's title, for a row that has one. */
-function Hour({ time }: { time: string }) {
+function Hour({ time, along }: { time: string; along?: boolean }) {
   if (!time) return null;
   // The space is read out, where a margin would join hour and title.
-  return <span className="font-medium tabular-nums">{`${time} `}</span>;
+  return (
+    <span
+      className={cn(
+        "font-medium tabular-nums",
+        // Along the hours its place says it: too narrow for both, an event
+        // keeps its width for its title.
+        along && "@max-[3.5rem]:sr-only",
+      )}
+    >{`${time} `}</span>
+  );
 }
 
 /**
@@ -109,6 +184,7 @@ export function EventChip({
   time,
   part,
   joined,
+  lines,
   tint,
   format,
   ...button
@@ -119,6 +195,8 @@ export function EventChip({
   part?: DayPart | undefined;
   /** Drawn in a day of the month: a row that goes on reaches the day's edge. */
   joined?: boolean;
+  /** Drawn along a day's hours: the lines of text its height has room for. */
+  lines?: number | undefined;
   tint?: string | undefined;
   format: string;
 } & Omit<
@@ -138,7 +216,12 @@ export function EventChip({
       {...button}
       aria-label={part ? t`${shown}, day ${nth} of ${count}` : undefined}
       className={cn(
-        "min-h-6 w-full shrink-0 truncate rounded bg-accent px-1.5 py-0.5 text-left text-xs text-accent-foreground",
+        "min-h-6 w-full shrink-0 rounded bg-accent px-1.5 py-0.5 text-left text-xs text-accent-foreground",
+        // Along the hours it fills its time, and its edge parts it from the
+        // rows beside it.
+        lines
+          ? "flex h-full items-start overflow-hidden border border-card px-1"
+          : "truncate",
         // A row that began the day before, or goes on the next, is cut
         // square on that side and reaches the day's edge: its days join.
         joined && part && part.day > 1 && "-ml-1 w-auto rounded-l-none pl-2.5",
@@ -147,8 +230,20 @@ export function EventChip({
         format,
       )}
     >
-      <Hour time={time} />
-      {label}
+      {lines ? (
+        <span
+          className="line-clamp-(--lines) min-w-0 break-words"
+          style={{ "--lines": lines } as CSSProperties}
+        >
+          <Hour time={time} along />
+          {label}
+        </span>
+      ) : (
+        <>
+          <Hour time={time} />
+          {label}
+        </>
+      )}
     </button>
   );
 }
@@ -169,30 +264,88 @@ export function DayCount({ total }: { total: number }) {
   );
 }
 
-/** How far an arrow key moves the chosen day. */
-const DAY_STEPS: Record<string, number> = {
+/** How far an arrow key moves the chosen day, on a month's page. */
+const MONTH_KEYS: Record<string, number> = {
   ArrowLeft: -1,
   ArrowRight: 1,
   ArrowUp: -7,
   ArrowDown: 7,
 };
 
+/** Along a week drawn by its hours, which the other two arrows scroll. */
+export const WEEK_KEYS: Record<string, number> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+};
+
 /**
- * The day `by` days from the one at `index` of a month's page, when the
- * month holds it: it takes the keyboard, and is the day to choose.
+ * The day `by` days from the one at `index` of the days drawn, when it is one
+ * of the period's own: it takes the keyboard, and is the day to choose.
  */
 export function stepToDay(
   page: HTMLElement | null,
-  days: readonly Date[],
-  month: Date,
+  days: readonly string[],
+  own: ShownDays,
   index: number,
   by: number,
 ): string | undefined {
   const next = days[index + by];
-  if (!next || next.getMonth() !== month.getMonth()) return undefined;
-  const key = isoDay(next);
-  page?.querySelector<HTMLElement>(`[data-day="${key}"]`)?.focus();
-  return key;
+  if (next === undefined || !holdsDay(own, next)) return undefined;
+  page?.querySelector<HTMLElement>(`[data-day="${next}"]`)?.focus();
+  return next;
+}
+
+/** A day of a calendar, as the keyboard and a screen reader find it. */
+export type DayStop = {
+  day: string;
+  /** The day in full, as it is read out: its events are heard under it. */
+  name: string;
+  today: boolean;
+  /** The period's one stop for the Tab key. */
+  tabStop: boolean;
+  /** Only a day that can be chosen takes the keyboard. */
+  onPick?: (() => void) | undefined;
+  onStep: (by: number) => void;
+  /** Enter or the space bar on the day itself. */
+  onEnter?: (() => void) | undefined;
+};
+
+/** What the element of a day takes to be that stop. */
+export function dayStop(
+  { day, name, today, tabStop, onPick, onStep, onEnter }: DayStop,
+  keys: Readonly<Record<string, number>>,
+) {
+  return {
+    role: "group",
+    "aria-label": name,
+    "aria-current": today ? ("date" as const) : undefined,
+    "data-day": day,
+    tabIndex: onPick ? (tabStop ? 0 : -1) : undefined,
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      if (event.target === event.currentTarget) onPick?.();
+    },
+    onClick: () => onPick?.(),
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      // What the day holds keeps its keys: Enter on an event opens it.
+      if (!onPick || event.target !== event.currentTarget) return;
+      const by = keys[event.key];
+      if (by !== undefined) {
+        event.preventDefault();
+        onStep(by);
+      } else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        onEnter?.();
+      }
+    },
+  };
+}
+
+/** A day's number, marked when it is today's. */
+export function dayMark(today: boolean): string {
+  return cn(
+    "rounded-full px-1.5 text-xs",
+    today && "bg-primary text-primary-foreground",
+  );
 }
 
 /** One day of a month's page, and what it holds. */
@@ -210,61 +363,25 @@ export function DayCell({
   onEnter,
   children,
   ...cell
-}: {
-  day: string;
-  /** The day in full, as it is read out: its events are heard under it. */
-  name: string;
+}: DayStop & {
   inMonth: boolean;
-  today: boolean;
   /** The day chosen: for "Add a row", or to list its rows on a phone. */
   picked: boolean;
-  /** The month's one stop for the Tab key. */
-  tabStop: boolean;
   /** A phone's day: its rows are counted, and listed under the month. */
   short?: boolean | undefined;
   /** Something carried is over it. */
   lit?: boolean | undefined;
-  /** Only a day that can be chosen takes the keyboard. */
-  onPick?: (() => void) | undefined;
-  onStep: (by: number) => void;
-  /** Enter or the space bar on the day itself. */
-  onEnter?: (() => void) | undefined;
 } & Omit<
-  ComponentProps<"div">,
-  | "role"
-  | "aria-label"
-  | "aria-current"
-  | "tabIndex"
-  | "onFocus"
-  | "onClick"
-  | "onKeyDown"
-  | "className"
->) {
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    // What the day holds keeps its keys: Enter on an event opens it.
-    if (!onPick || event.target !== event.currentTarget) return;
-    const by = DAY_STEPS[event.key];
-    if (by !== undefined) {
-      event.preventDefault();
-      onStep(by);
-    } else if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      onEnter?.();
-    }
-  }
+    ComponentProps<"div">,
+    keyof ReturnType<typeof dayStop> | "className"
+  >) {
   return (
     <div
       {...cell}
-      role="group"
-      aria-label={name}
-      aria-current={today ? "date" : undefined}
-      data-day={day}
-      tabIndex={onPick ? (tabStop ? 0 : -1) : undefined} // NOSONAR: arrows move between days; its events are buttons of their own
-      onFocus={(event) => {
-        if (event.target === event.currentTarget) onPick?.();
-      }}
-      onClick={() => onPick?.()}
-      onKeyDown={onKeyDown}
+      {...dayStop(
+        { day, name, today, tabStop, onPick, onStep, onEnter },
+        MONTH_KEYS,
+      )}
       className={cn(
         // A day is a square of the sheet, ruled as the grid is; a day of
         // another month takes the sheet's header colour.
@@ -275,12 +392,7 @@ export function DayCell({
         picked && "bg-selection/40",
       )}
     >
-      <span
-        className={cn(
-          "self-end rounded-full px-1.5 text-xs",
-          today && "bg-primary text-primary-foreground",
-        )}
-      >
+      <span className={cn("self-end", dayMark(today))}>
         {Number(day.slice(8, 10))}
       </span>
       {children}

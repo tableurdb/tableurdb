@@ -2307,6 +2307,220 @@ test.describe("a date and time field with a zone of its own", () => {
   });
 });
 
+// A week and a day are drawn by their hours, where the field keeps some: a
+// row stands at its own, and is carried to another by where it is dropped.
+test.describe("a calendar by the week and by the day", () => {
+  test.use({
+    timezoneId: "Europe/Paris",
+    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.104" },
+  });
+
+  /** An hour of July 2026 in Paris, as the API takes it. */
+  const at = (day: number, hour: number, minute = 0) =>
+    new Date(Date.UTC(2026, 6, day, hour - 2, minute)).toISOString();
+
+  test("draws rows at their hours, and moves them by the hour", async ({
+    page,
+  }) => {
+    const blocked = watchPolicy(page);
+    await signUpWithTable(page, "Wanda Week");
+    const tableId = tableIdOf(page);
+    for (const [name, label] of [
+      ["opens", "Opens"],
+      ["closes", "Closes"],
+    ]) {
+      await send(page, "catalog.addColumn", {
+        tableId,
+        name,
+        label,
+        fieldType: "datetime",
+        config: { date: { format: "eu" } },
+      });
+    }
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: [
+        { name: "Review", opens: at(1, 9), closes: at(1, 11) },
+        { name: "Interview", opens: at(1, 10), closes: at(1, 11, 30) },
+        { name: "Call", opens: at(1, 14) },
+        { name: "Night", opens: at(2, 22), closes: at(3, 6) },
+        { name: "Fair", opens: at(1, 8), closes: at(3, 18) },
+        { name: "Later", opens: at(8, 9) },
+        { name: "Loose" },
+      ],
+    });
+    await page.clock.setFixedTime(new Date(at(3, 11, 20)));
+    await page.reload();
+    await newView(page, "Calendar");
+    await page
+      .getByRole("combobox", { name: "End", exact: true })
+      .selectOption({ label: "Closes" });
+    const scale = page.getByRole("combobox", { name: "Scale" });
+    await expect(scale).toHaveValue("month");
+    await scale.selectOption("week");
+    await expect(page.getByText("29 Jun – 5 Jul 2026")).toBeVisible();
+
+    // Seven days, each with its rows: at their hours, side by side where they
+    // share a moment, over the hours for what lasts days.
+    const day = (number: number) =>
+      page.getByRole("group", {
+        name: new RegExp(`\\b${String(number)} (June|July) 2026$`),
+      });
+    const event = (number: number, name: string | RegExp) =>
+      day(number).getByRole("button", { name });
+    await expect(page.getByRole("group", { name: / 2026$/ })).toHaveCount(7);
+    await expect(event(1, "09:00–11:00 Review")).toHaveCount(0);
+    await expect(event(1, "09:00 Review")).toBeVisible();
+    await expect(event(1, "14:00 Call")).toBeVisible();
+    await expect(event(2, "Fair, day 2 of 3")).toBeVisible();
+    await expect(event(2, "22:00–06:00 Night, day 1 of 2")).toBeAttached();
+    await expect(event(3, "Night, day 2 of 2")).toBeAttached();
+    await expect(page.getByRole("button", { name: /Later/ })).toHaveCount(0);
+    const box = async (number: number, name: string | RegExp) => {
+      const found = await event(number, name).boundingBox();
+      if (!found) throw new Error("not drawn");
+      return found;
+    };
+    const review = await box(1, /Review/);
+    const interview = await box(1, /Interview/);
+    const call = await box(1, /Call/);
+    // Two hours are twice as tall as one, five hours further down from nine
+    // to two in the afternoon; the hour they share, they share its width.
+    const hour = review.height / 2;
+    expect(Math.round(interview.y - review.y)).toBe(Math.round(hour));
+    expect(Math.round(call.y - review.y)).toBe(Math.round(5 * hour));
+    expect(interview.x).toBeGreaterThanOrEqual(review.x + review.width - 1);
+    expect(call.width).toBeGreaterThan(1.8 * review.width);
+    expect(await accessibilityViolations(page)).toEqual([]);
+
+    // Carried by its middle to the next day, two hours later: it lands where
+    // its top is, and lasts as long.
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    const thursday = await day(2).boundingBox();
+    if (!thursday) throw new Error("no Thursday");
+    await page.mouse.move(review.x + 8, review.y + hour);
+    await page.mouse.down();
+    await page.mouse.move(review.x + 24, review.y + hour + 12, { steps: 4 });
+    await page.mouse.move(thursday.x + 40, review.y + 3 * hour, { steps: 12 });
+    await page.mouse.up();
+    await event(2, "11:00–13:00 Review").click();
+    await expect(panel.getByText("02/07/2026 11:00")).toBeVisible();
+    await expect(panel.getByText("02/07/2026 13:00")).toBeVisible();
+    await page.keyboard.press("Escape");
+    // Over the hours, it takes the day and keeps its hour.
+    const over = day(4).locator("> div").first();
+    await carry(page, event(1, /Call/), over, { x: 30, y: 12 });
+    await expect(event(4, "14:00 Call")).toBeVisible();
+
+    // A row without a date takes the hour it is dropped on.
+    await page.getByRole("button", { name: "1 without a date" }).click();
+    const beside = await box(4, /Call/);
+    const saturday = await day(4).boundingBox();
+    const loose = page
+      .getByRole("region", { name: "Rows without a date" })
+      .getByRole("button", { name: "Loose" });
+    await carry(page, loose, day(4), {
+      x: 30,
+      y: beside.y - (saturday?.y ?? 0) + 2 * hour,
+    });
+    await expect(event(4, "16:00 Loose")).toBeVisible();
+    await page.getByRole("button", { name: "0 without a date" }).click();
+
+    // Pressed twice, an hour takes a new row; so does a day, from the
+    // keyboard, at nine.
+    const friday = await day(3).boundingBox();
+    const lands = await box(4, /Call/);
+    if (!friday) throw new Error("no Friday");
+    await page.mouse.dblclick(friday.x + 60, lands.y + hour / 2 + 4);
+    await expect(panel.getByText("03/07/2026 14:30")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await day(4).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(day(5)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(panel.getByText("05/07/2026 09:00")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // The day chosen is the one a day's calendar opens on; the steps go day
+    // by day, and week by week.
+    await day(1).focus();
+    await scale.selectOption("day");
+    await expect(page.getByText("Wed, 1 Jul 2026")).toBeVisible();
+    await expect(page.getByRole("group", { name: / 2026$/ })).toHaveCount(1);
+    await expect(event(1, "10:00–11:30 Interview")).toBeVisible();
+    await page.getByRole("button", { name: "Next day" }).click();
+    await expect(event(2, "11:00–13:00 Review")).toBeVisible();
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await scale.selectOption("week");
+    await page.getByRole("button", { name: "Next week" }).click();
+    await expect(event(8, "09:00 Later")).toBeVisible();
+    // Kept by the view, which opens on today again.
+    await page.reload();
+    await expect(scale).toHaveValue("week");
+    await expect(event(4, "14:00 Call")).toBeVisible();
+
+    // A phone draws the week as seven days that count their rows, over the
+    // rows of the one chosen; a day keeps its hours.
+    await page.setViewportSize({ width: 320, height: 640 });
+    await day(1).click();
+    await expect(day(1).getByText("2 rows")).toBeAttached();
+    await expect(
+      page
+        .getByRole("region", { name: /\b1 July 2026$/ })
+        .getByRole("button", { name: "10:00 Interview" }),
+    ).toBeVisible();
+    expect(await accessibilityViolations(page)).toEqual([]);
+    expect(blocked).toEqual([]);
+  });
+
+  test("lists a week's rows whole for a field of days", async ({ page }) => {
+    await signUpWithTable(page, "Dora Days");
+    const tableId = tableIdOf(page);
+    await send(page, "catalog.addColumn", {
+      tableId,
+      name: "due",
+      label: "Due",
+      fieldType: "date",
+    });
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: Array.from({ length: 9 }, (_, index) => ({
+        name: `Task ${String(index + 1)}`,
+        due: "2026-07-01",
+      })),
+    });
+    await page.clock.setFixedTime(new Date(at(3, 11)));
+    await page.reload();
+    await newView(page, "Calendar");
+    await page.getByRole("combobox", { name: "Scale" }).selectOption("week");
+    const day = (name: string) =>
+      page.getByRole("group", { name: new RegExp(`\\b${name} 2026$`) });
+    // A month's day names six of them, and counts the others.
+    await expect(
+      day("1 July").getByRole("button", { name: /^Task/ }),
+    ).toHaveCount(9);
+    await carry(
+      page,
+      day("1 July").getByRole("button", { name: "Task 9" }),
+      day("30 June"),
+      { x: 40, y: 200 },
+    );
+    await expect(
+      day("30 June").getByRole("button", { name: "Task 9" }),
+    ).toBeVisible();
+    expect(await accessibilityViolations(page)).toEqual([]);
+
+    // Left open overnight, it is seen again on the new day.
+    await expect(day("3 July")).toHaveAttribute("aria-current", "date");
+    await page.clock.setFixedTime(new Date(at(4, 8)));
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(day("4 July")).toHaveAttribute("aria-current", "date");
+    await expect(day("3 July")).not.toHaveAttribute("aria-current");
+  });
+});
+
 test("a view's figures are of the rows it shows, column by column on a kanban", async ({
   page,
 }) => {

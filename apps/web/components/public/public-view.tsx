@@ -20,6 +20,7 @@ import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
+import { calendarScale } from "../views/calendar-period";
 import { formPrefill } from "../views/form-prefill";
 import { formRedirectAfterSubmit } from "../views/form-redirect";
 import { formFileUrl, sendFile } from "../../lib/send-file";
@@ -613,6 +614,7 @@ export function PublicView({ token }: { token: string }) {
                 access={access}
                 columns={columns}
                 calendar={data.view.calendar}
+                opensAt={calendarScale(config.calendarScale)}
                 allowCopy={data.allowCopy}
                 titleColumn={config.titleColumn}
               />
