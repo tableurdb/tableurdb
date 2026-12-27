@@ -565,6 +565,31 @@ describe("putting a value back", () => {
       undoActions([{ type: "call_webhook", url: call.url }]),
     ).rejects.toThrow("This cannot be put back");
 
+    // Nor what follows the `?` of its address, which may be a key: it is the
+    // automation's own too, or the change is not offered back.
+    const keyed = `${call.url}?token=k3y`;
+    await owner.call().automations.update({
+      automationId: calling.id,
+      name: "Calling",
+      enabled: false,
+      trigger: { type: "row_created" },
+      actions: [{ ...call, url: keyed, body: "third" }],
+    });
+    await undoActions([{ ...call, url: keyed, body: "fourth" }]);
+    expect(await actionsNow()).toEqual([
+      { ...call, url: keyed, body: "third" },
+    ]);
+    await expect(
+      undoActions([{ ...call, url: `${call.url}/elsewhere?token=k3y` }]),
+    ).rejects.toThrow("This cannot be put back");
+    const onTrail = await db
+      .selectFrom("auditEvents")
+      .select(["oldValue", "newValue"])
+      .where("catalogTable", "=", "automations")
+      .execute();
+    expect(JSON.stringify(onTrail)).not.toContain("k3y");
+    expect(JSON.stringify(onTrail)).toContain(`${call.url}?…`);
+
     const hook = await owner.call().catalog.createWebhook({
       tableId,
       kind: "http",
@@ -572,6 +597,38 @@ describe("putting a value back", () => {
       events: ["update"],
       name: "Outbound",
     });
+    const sentTo = async (target: string) => {
+      await owner.call().catalog.updateWebhook({ webhookId: hook.id, target });
+      const { events } = await owner
+        .call()
+        .catalog.earlier({ kind: "webhook", id: hook.id });
+      const change = events[0]?.changes[0];
+      const answer = await errorCode(
+        owner.call().catalog.revert({
+          kind: "webhook",
+          id: hook.id,
+          eventId: events[0]?.id ?? "",
+          field: "target",
+          seen: { target },
+        }),
+      );
+      return [change?.before, change?.canRevert, answer];
+    };
+    // An address the trail holds whole goes back; one with an end does not.
+    expect(await sentTo("https://1.1.1.1/new?key=k3y")).toEqual([
+      "https://1.1.1.1/hook",
+      true,
+      "ok",
+    ]);
+    await owner.call().catalog.updateWebhook({
+      webhookId: hook.id,
+      target: "https://1.1.1.1/new?key=k3y",
+    });
+    expect(await sentTo("https://1.1.1.1/newer")).toEqual([
+      "https://1.1.1.1/new?…",
+      false,
+      "revert_unavailable",
+    ]);
     await owner.call().catalog.updateWebhook({
       webhookId: hook.id,
       name: "Outbound 2",

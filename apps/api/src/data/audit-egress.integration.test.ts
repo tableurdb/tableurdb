@@ -251,14 +251,14 @@ describe("access given and data sent out, on the change trail", () => {
     const targetOf = (value: unknown) =>
       (value as { target?: string } | null)?.target;
 
-    // Made, then deleted: where it sends, without what follows "?".
+    // Made, then deleted: where it sends, and that something followed "?".
     const aboutHook = await eventsOf("webhooks");
     expect(aboutHook).toHaveLength(2);
     expect(targetOf(aboutHook[0]?.newValue)).toBe(
-      "https://hooks.example.com/path",
+      "https://hooks.example.com/path?…",
     );
     expect(targetOf(aboutHook[1]?.oldValue)).toBe(
-      "https://hooks.example.com/path",
+      "https://hooks.example.com/path?…",
     );
     for (const event of aboutHook) {
       expect(secretsIn(event.oldValue)).toBe(false);

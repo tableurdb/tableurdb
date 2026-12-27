@@ -11,7 +11,8 @@ import {
   renderBodyTemplate,
   renderTemplate,
   scriptTemplateValues,
-  restoreCallHeaders,
+  isTrailAddressCut,
+  restoreCalls,
   secretNames,
   slackEscaped,
   stepsOf,
@@ -1118,7 +1119,7 @@ describe("the secrets an automation keeps for its scripts", () => {
   });
 });
 
-describe("restoreCallHeaders", () => {
+describe("restoreCalls", () => {
   const url = "https://hooks.example.org/orders";
   const call = (headers?: Record<string, string>, to = url) =>
     ({
@@ -1137,7 +1138,7 @@ describe("restoreCallHeaders", () => {
       call(),
     ];
     expect(
-      restoreCallHeaders(earlier, [
+      restoreCalls(earlier, [
         call({ authorization: "Bearer {{secret.TOKEN}}" }),
       ]),
     ).toBe(true);
@@ -1153,8 +1154,39 @@ describe("restoreCallHeaders", () => {
       [call({ "X-Key": "a" }, "https://other.example.org/")],
       [call({ "X-Key": "a" }), call({ "X-Key": "b" })],
     ]) {
-      expect(restoreCallHeaders([call({ "X-Key": "" })], current)).toBe(false);
+      expect(restoreCalls([call({ "X-Key": "" })], current)).toBe(false);
     }
+  });
+
+  it("takes the end of an address the trail left out, with its headers", () => {
+    const whole = `${url}?token=k3y&row={{title}}`;
+    const earlier: AutomationAction[] = [
+      { ...call({ "X-Key": "" }, `${url}?…`), body: "earlier" },
+    ];
+    expect(isTrailAddressCut(`${url}?…`)).toBe(true);
+    expect(restoreCalls(earlier, [call({ "x-key": "a" }, whole)])).toBe(true);
+    expect(earlier).toEqual([
+      { ...call({ "X-Key": "a" }, whole), body: "earlier" },
+    ]);
+  });
+
+  it("refuses an address it cannot tell: gone, of another place, or of two", () => {
+    for (const current of [
+      [],
+      [call()],
+      [call(undefined, "https://other.example.org/?token=a")],
+      [call(undefined, `${url}?token=a`), call(undefined, `${url}?token=b`)],
+    ]) {
+      expect(restoreCalls([call(undefined, `${url}?…`)], current)).toBe(false);
+    }
+  });
+
+  it("leaves an address the trail holds whole as it is", () => {
+    const earlier: AutomationAction[] = [call()];
+    expect(isTrailAddressCut(url)).toBe(false);
+    expect(isTrailAddressCut(undefined)).toBe(false);
+    expect(restoreCalls(earlier, [])).toBe(true);
+    expect(earlier).toEqual([call()]);
   });
 });
 
