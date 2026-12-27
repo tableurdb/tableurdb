@@ -283,6 +283,44 @@ describe("a condition on a value of each kind", () => {
     expect(read(kind, op, value, left)).toBe(false);
   });
 
+  it.each<[string, unknown, string, string]>([
+    ["is_before", { mode: "now" }, "11:59:59Z", "12:00:00Z"],
+    ["is_after", { mode: "now" }, "12:00:01Z", "12:00:00Z"],
+    ["is_before", { mode: "hours_ago", hours: 2 }, "09:59:59Z", "10:00:00Z"],
+    [
+      "is_after",
+      { mode: "minutes_from_now", minutes: 5 },
+      "12:05:01Z",
+      "12:05:00Z",
+    ],
+    [
+      "is_within",
+      { mode: "past_minutes", minutes: 30 },
+      "11:30:00Z",
+      "11:29:59Z",
+    ],
+    ["is_within", { mode: "past_hours", hours: 1 }, "12:00:00Z", "12:00:01Z"],
+    ["is_within", { mode: "next_hours", hours: 1 }, "13:00:00Z", "11:59:59Z"],
+    // The same moment, as another zone writes it.
+    [
+      "is_within",
+      { mode: "next_minutes", minutes: 1 },
+      "14:00:30+02:00",
+      "14:01:30+02:00",
+    ],
+  ])("by the clock, %s %j keeps %s, not %s", (op, value, kept, left) => {
+    expect(read("datetime", op, value, `2026-03-09T${kept}`)).toBe(true);
+    expect(read("datetime", op, value, `2026-03-09T${left}`)).toBe(false);
+  });
+
+  it("reads a wall clock by the zone it hangs in, and an empty cell as none", () => {
+    const soon = { mode: "next_hours", hours: 1 };
+    expect(read("datetime", "is_within", soon, "2026-03-10T01:30")).toBe(true);
+    expect(read("datetime", "is_within", soon, "2026-03-10T02:30")).toBe(false);
+    expect(read("datetime", "is_within", soon, null)).toBe(false);
+    expect(read("datetime", "is_before", { mode: "now" }, "")).toBe(false);
+  });
+
   it("reads the checkboxes and the numbers a link's rows hold by their text", () => {
     expect(read("array", "has_any_of", ["true"], [false, true])).toBe(true);
     expect(read("array", "has_any_of", ["true"], [false, null])).toBe(false);
@@ -326,6 +364,9 @@ describe("a condition on a value of each kind", () => {
     ["date", "is", { mode: "exact" }],
     ["date", "is", { mode: "past_days", days: 3 }],
     ["date", "is_within", { mode: "today" }],
+    ["date", "is_before", { mode: "now" }],
+    ["datetime", "is", { mode: "now" }],
+    ["datetime", "is_within", { mode: "past_hours" }],
     ["date", "is_between", ["", ""]],
     ["user", "is", []],
     ["options", "has_any_of", ""],

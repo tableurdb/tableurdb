@@ -1500,6 +1500,86 @@ test("a public form translated by the browser still shows its fields and is sent
   expect(await rows.text()).toContain('"status":"Done"');
 });
 
+// A form's condition may count minutes from now: a field shown when the page
+// drew it is no longer asked for once they are over, by the page's clock or by
+// the server's. What was answered there is not lost without a word.
+test("a public form says when it stops asking for a field already answered", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Minnie Minutes");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  for (const [name, label, fieldType] of [
+    ["seen", "Seen", "datetime"],
+    ["detail", "Detail", "text"],
+  ]) {
+    await made("catalog.addColumn", { tableId, name, label, fieldType });
+  }
+  const view = await made("catalog.createView", {
+    tableId,
+    name: "Report",
+    viewType: "form",
+  });
+  const lately = {
+    conjunction: "and",
+    conditions: [
+      {
+        column: "seen",
+        op: "is_within",
+        value: { mode: "past_minutes", minutes: 30 },
+      },
+    ],
+  };
+  await made("catalog.updateView", {
+    viewId: view.id,
+    patch: {
+      form: {
+        fields: [
+          { column: "seen" },
+          { column: "detail", label: "What you saw", showIf: lately },
+        ],
+      },
+    },
+  });
+  const { token } = await made("catalog.createShare", { viewId: view.id });
+
+  const anonymous = await browser.newContext(from("198.51.100.78"));
+  const visitor = await anonymous.newPage();
+  const minutesAgo = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000);
+  const link = (seen: Date) =>
+    `/s/${token}?prefill_seen=${encodeURIComponent(seen.toISOString())}`;
+  const detail = visitor.getByLabel("What you saw");
+  const send = visitor.getByRole("button", { name: "Submit" });
+  const said = visitor.getByRole("alert");
+  const lost = "This form no longer asks for “What you saw”";
+
+  // The page's clock goes on: it says so before it sends anything.
+  await visitor.clock.setFixedTime(minutesAgo(0));
+  await visitor.goto(link(minutesAgo(20)));
+  await detail.fill("Smoke");
+  await visitor.clock.setFixedTime(minutesAgo(-15));
+  await send.click();
+  await expect(said).toContainText(lost);
+  await expect(detail).toHaveCount(0);
+  expect(await accessibilityViolations(visitor)).toEqual([]);
+
+  // A page whose clock is late hears it from the server, and then sends the
+  // rest.
+  await visitor.clock.setFixedTime(minutesAgo(15));
+  await visitor.goto(link(minutesAgo(40)));
+  await detail.fill("Smoke");
+  await send.click();
+  await expect(said).toContainText(lost);
+  await expect(detail).toHaveCount(0);
+  await send.click();
+  await expect(
+    visitor.getByText("Thank you, your response was saved."),
+  ).toBeVisible();
+  await anonymous.close();
+});
+
 // A link that names a site may be shown there in a frame (ADR 0067), and
 // nowhere else: the browser itself refuses any other site.
 test("a public form is embedded in the site its link names, and in no other", async ({

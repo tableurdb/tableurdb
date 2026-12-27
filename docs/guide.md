@@ -69,6 +69,11 @@ field's dialog, under **Time zone**: everyone then sees it and types it there,
 and filters, groups, charts, calendars and timelines count its days there.
 "Today" is today there too. Formulas keep to the reader's clock.
 
+A filter on a date and time also counts by the clock: "is within" the past 30
+minutes or the next 2 hours, "is before" now for what is overdue, "is before"
+N hours ago for what has waited too long. It counts from the moment the rows
+are read: an open view moves on when it is read again.
+
 ## Propose a change
 
 Someone who may comment on a row and not edit it can still say what it
@@ -188,7 +193,9 @@ calendar and of a timeline counts those, and lists them beside the days.
 Drop one on a day to give it that date. A calendar view can give you a
 private address that a calendar application reads. "Group", in the bar of a
 grid or a gallery, puts its rows under a header for each value of a field,
-folded and unfolded by a click. The figure chosen under a field of a grid, on
+folded and unfolded by a click. "+" in a header adds a row to its group, and a
+row dropped on the header, or beside a row of the group, joins it: its fields
+take the group's values. The figure chosen under a field of a grid, on
 its last line, is told of each group too. "Figures", in the bar of a kanban, puts a
 sum, an average or a count at the head of each column, of all its rows.
 

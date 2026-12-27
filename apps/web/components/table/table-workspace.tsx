@@ -550,6 +550,7 @@ function OpenTable({
     locale,
     search,
     updateCells: (updates) => writes.updateCells(updates),
+    carryRow: writes.carryRow,
     setLinks: (row, column, targetIds) =>
       writes.setLinks(row, column, targetIds),
     addOptions: rights.manage ? addOptions : undefined,
@@ -826,7 +827,7 @@ function OpenTable({
                   (peer) => peer.viewId === activeView?.id,
                 )}
                 onActiveCell={onActiveCell}
-                onAddRow={newRow.addInGrid}
+                onAddRow={newRow.addWith}
                 emptyHint={emptyHint}
                 onPasteCells={writes.pasteCells}
                 onDeleteRows={deleteRows}

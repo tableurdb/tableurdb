@@ -38,7 +38,11 @@ first.
   under that field, over all its rows, folded or not. On a phone the header
   lists them, and a print carries them. A median stays that of the whole view.
 
-<!-- #538 -->
+- **A row is added to a group, and carried to another**, in a grid and a
+  gallery: "+" in a group's header adds a row that holds the group's values,
+  and a row dropped on a header, or beside a row of another group, takes
+  theirs. Not where a group is made by a formula, a link, or a field you may
+  not change.
 
 - **A gallery groups its cards**, as a grid does its rows: up to five fields
   ("Group"), a header with its count for each value, folded and unfolded by a
@@ -57,7 +61,9 @@ first.
 - **A date and time field may keep a time zone of its own, chosen in its
   dialog.** Everyone then sees and types it there. Only the API could set it.
 
-<!-- #560 -->
+- **A filter on a date and time counts hours and minutes from now**: "is within
+  the past 30 minutes", "is before now", "is before 2 hours ago". It counted
+  days alone. The API takes `{"mode": "past_minutes", "minutes": 30}`.
 
 - **A long text can be drawn with its formatting**: choose "Formatted text
   (Markdown)" under "Display" in its field. An expanded row then draws titles,
@@ -84,7 +90,12 @@ first.
   before and of the first. Leave out, with a view's filter, the rows that left
   the path.
 
-<!-- #546 -->
+- **A dashboard's filters**: while editing it, "Filters" sets a field for
+  several tables at once, such as the due date of tasks and the date of orders.
+  Whoever reads the dashboard then chooses a period, options, people, linked
+  rows, a box or a text above the widgets, and every widget of those tables
+  follows. The choice is theirs alone, and stands in the page's address: send
+  it, and it shows the same. A widget that a choice does not reach says so.
 
 - **An automation calls another**: what several do alike is written once, in one
   that starts when "Another automation calls it". It runs about the same row, or
@@ -204,6 +215,12 @@ first.
   Podman, and a systemd service on Linux with no container engine. Using
   TableurDB still needs only a browser.
 
+- **A public form no longer drops an answer without a word.** A field may be
+  hidden by its condition between the moment it is answered and the moment the
+  form is sent: the form names it, and is sent again without it. A program that
+  sends answers to a form gets `form_field_hidden` for a value given to such a
+  field, and is taken as before when it gives none.
+
 ### Fixed
 
 - **A field that keeps its own time zone has its days counted there.** Its cell
@@ -227,7 +244,11 @@ first.
   lookup brings, the rows of a link), on a kanban and in the API's summary: it
   was refused as if the table had changed.
 
-<!-- #538 -->
+- **A grouped grid keeps its lines together when a row changes group**: a
+  header took the height of the row before it, and left a gap below.
+- **A card dropped in another column of a kanban is put back by one undo**, in
+  its column and at its place: two were needed, and it came back after the
+  cards it had stood before.
 
 <!-- kanban -->
 
@@ -257,7 +278,9 @@ first.
   changes proposed to it stayed in the database, and nobody could read or
   delete them.
 
-<!-- #546 -->
+- **A widget whose field was deleted for good says its field is gone**, even
+  once another field is made under the same name: it drew that one's values
+  under the title of the first.
 
 - **Every automation due at one time starts in that minute**: twenty at most
   did, and those left waited for the minutes after.

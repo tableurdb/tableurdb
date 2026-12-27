@@ -216,6 +216,50 @@ describe("the conditions a rule keeps rows by, compiled", () => {
     ).toBeNull();
   });
 
+  it("counts hours and minutes from now, on the instant itself", () => {
+    const at = (op: FilterCondition["op"], value: FilterCondition["value"]) =>
+      run({ column: "at", op, value });
+    expect(at("is_before", { mode: "now" })).toEqual({
+      sql: `(q."at" < now())`,
+      values: [],
+    });
+    expect(at("is_after", { mode: "now" }).sql).toBe(`(q."at" > now())`);
+    const past = at("is_within", { mode: "past_minutes", minutes: 30 });
+    expect(past.sql).toMatch(
+      /^\(q\."at" >= .*make_interval\(mins => \$2::int\).* and q\."at" <= now\(\)\)$/,
+    );
+    expect(past.values).toEqual([-30]);
+    const next = at("is_within", { mode: "next_hours", hours: 2 });
+    expect(next.sql).toMatch(
+      /^\(q\."at" >= now\(\) and q\."at" <= .*make_interval\(hours => \$2::int\)/,
+    );
+    expect(next.values).toEqual([2]);
+    expect(at("is_before", { mode: "hours_ago", hours: 2 }).values).toEqual([
+      -2,
+    ]);
+    // The reader's zone has no part in it: only days are read in one.
+    expect(past.sql).not.toContain("$1");
+  });
+
+  it("reads no clock where there is none, nor a window without its number", () => {
+    const none = (
+      column: string,
+      op: FilterCondition["op"],
+      value: FilterCondition["value"],
+    ) => run({ column, op, value }).sql;
+    expect(none("day", "is_before", { mode: "now" })).toBeNull();
+    expect(
+      none("day", "is_within", { mode: "past_hours", hours: 2 }),
+    ).toBeNull();
+    expect(none("at", "is", { mode: "now" })).toBeNull();
+    expect(none("at", "is_within", { mode: "now" })).toBeNull();
+    expect(none("at", "is_after", { mode: "past_hours", hours: 2 })).toBeNull();
+    expect(none("at", "is_within", { mode: "past_hours" })).toBeNull();
+    expect(
+      none("at", "is_within", { mode: "past_hours", minutes: 2 }),
+    ).toBeNull();
+  });
+
   it("asks for no day after the calendar's last", () => {
     const last = { mode: "exact", date: "9999-12-31" } as const;
     const sql = (op: string, value: unknown = last) =>

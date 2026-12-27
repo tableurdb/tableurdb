@@ -139,14 +139,16 @@ export function useRowDrop(
 export function useRowPlaceDrop(
   ref: RefObject<HTMLElement | null>,
   target: ListSlot & { rowId: string },
-  /** The row dropped, where it goes, and where it was when it came from this list. */
+  /** The row dropped, where it goes, and where it was among the view's rows. */
   onPlace: (rowId: string, place: RowPlace, from: number | undefined) => void,
   enabled: boolean,
 ) {
-  const origin = (rowId: string) =>
-    drag.row?.rowId === rowId && drag.row.list === target.list
-      ? drag.row.index
-      : undefined;
+  const placeFor = (from: ListSlot | null) =>
+    dropPlace(
+      from?.list === target.list ? from.index : undefined,
+      target.index,
+      target.rowId,
+    );
   const drop = useDrop({
     ref,
     isDisabled: !enabled,
@@ -159,22 +161,14 @@ export function useRowPlaceDrop(
         if (!isTextDropItem(item) || !item.types.has(ROW_TYPE)) continue;
         void item.getText(ROW_TYPE).then((rowId) => {
           if (rowId === target.rowId) return;
-          const index =
-            from?.rowId === rowId && from.list === target.list
-              ? from.index
-              : undefined;
-          onPlace(rowId, dropPlace(index, target.index, target.rowId), index);
+          const known = from?.rowId === rowId ? from : null;
+          onPlace(rowId, placeFor(known), known?.index);
         });
       }
     },
   });
   const side: "before" | "after" | null = drop.isDropTarget
-    ? "after" in
-      dropPlace(
-        drag.row ? origin(drag.row.rowId) : undefined,
-        target.index,
-        target.rowId,
-      )
+    ? "after" in placeFor(drag.row)
       ? "after"
       : "before"
     : null;

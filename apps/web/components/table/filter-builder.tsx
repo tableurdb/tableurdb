@@ -1,18 +1,18 @@
 import {
   ATTRIBUTE_OPERATORS,
   attributeOf,
-  DATE_MODES,
   COMPARING_OPERATORS,
   filterOperatorsFor,
   MAX_FILTER_CONDITIONS,
   MAX_FILTER_DAYS,
   MAX_FILTER_DEPTH,
+  periodsOf,
   REMOVED_FIELD,
-  WITHIN_MODES,
   type FilterCondition,
   type FilterGroup,
   type FilterOperator,
   type FilterValue,
+  type PeriodMode,
 } from "@tableurdb/core";
 import { Button, Checkbox, cn, Input, Select, Textarea } from "@tableurdb/ui";
 import { Plus, Trash2 } from "lucide-react";
@@ -30,13 +30,17 @@ import { raw } from "../../lib/known-text";
 import { useCatalog } from "../../lib/session";
 import {
   carriedValue,
+  countOf,
   filterNumberText,
+  leastCount,
   lookedUpOptions,
   namesPeople,
-  takenDays,
+  takenCount,
   typedAs,
   typedFilterNumber,
   typedLines,
+  withPeriod,
+  type PeriodUnit,
 } from "./filter-values";
 
 export const OPERATOR_LABELS: Record<FilterOperator, MessageDescriptor> = {
@@ -87,6 +91,15 @@ const DATE_MODE_LABELS: Record<string, MessageDescriptor> = {
   past_year: msg`the past year`,
   past_days: msg`the past N days`,
   next_days: msg`the next N days`,
+  now: msg`now`,
+  hours_ago: msg`N hours ago`,
+  hours_from_now: msg`in N hours`,
+  past_hours: msg`the past N hours`,
+  next_hours: msg`the next N hours`,
+  minutes_ago: msg`N minutes ago`,
+  minutes_from_now: msg`in N minutes`,
+  past_minutes: msg`the past N minutes`,
+  next_minutes: msg`the next N minutes`,
 };
 
 /**
@@ -99,7 +112,7 @@ const WITHIN_LABELS: Record<string, MessageDescriptor> = {
   next_year: msg`a year from today`,
 };
 
-/** A period of a condition, `N` standing for its days. */
+/** A period of a condition, `N` standing for what it counts. */
 export function periodLabel(
   mode: string,
   op: FilterOperator,
@@ -256,30 +269,50 @@ function NumberInput(props: {
   );
 }
 
-/** How many days from today a condition counts, and why not when it cannot. */
-function DaysInput(props: { days: number; onChange: (days: number) => void }) {
+/** How many a period counts from now, and why not when it cannot. */
+function CountInput(props: {
+  unit: PeriodUnit;
+  count: number;
+  onChange: (count: number) => void;
+}) {
+  const { unit, count } = props;
   const { t } = useLingui();
   const { locale } = useLocale();
   const noteId = useId();
-  const refused = !takenDays(props.days);
+  const refused = !takenCount(unit, count);
+  const max = formatNumber(MAX_FILTER_DAYS, locale);
+  const words = {
+    days: {
+      name: t`Days`,
+      wanted: t`Write a whole number of days, ${{ max }} at most.`,
+    },
+    hours: {
+      name: t`Hours`,
+      wanted: t`Write a whole number of hours, from 1 to ${{ max }}.`,
+    },
+    minutes: {
+      name: t`Minutes`,
+      wanted: t`Write a whole number of minutes, from 1 to ${{ max }}.`,
+    },
+  }[unit];
   return (
     <span className="inline-flex flex-col gap-1">
       <Input
         type="number"
-        min={0}
+        min={leastCount(unit)}
         max={MAX_FILTER_DAYS}
-        aria-label={t`Days`}
+        aria-label={words.name}
         aria-invalid={refused || undefined}
         aria-describedby={refused ? noteId : undefined}
         className="h-8 w-24"
-        value={props.days}
+        value={count}
         onChange={(event) =>
           props.onChange(Math.max(0, Number(event.target.value) || 0))
         }
       />
       {refused ? (
         <span id={noteId} className="max-w-60 text-xs text-danger">
-          {t`Write a whole number of days, ${{ max: formatNumber(MAX_FILTER_DAYS, locale) }} at most.`}
+          {words.wanted}
         </span>
       ) : null}
     </span>
@@ -430,7 +463,7 @@ function ValueInput({
       "mode" in value
         ? value
         : { mode: "today" as const };
-    const modes = op === "is_within" ? WITHIN_MODES : DATE_MODES;
+    const counted = countOf(spec);
     return (
       <div className="flex flex-wrap items-start gap-1">
         <Select
@@ -438,10 +471,10 @@ function ValueInput({
           className="h-8 w-44"
           value={spec.mode}
           onChange={(event) =>
-            onChange({ ...spec, mode: event.target.value as never })
+            onChange(withPeriod(spec, event.target.value as PeriodMode))
           }
         >
-          {modes.map((mode) => (
+          {periodsOf(column.kind, op).map((mode) => (
             <option key={mode} value={mode}>
               {t(periodLabel(mode, op))}
             </option>
@@ -458,12 +491,10 @@ function ValueInput({
             }
           />
         ) : null}
-        {spec.mode.endsWith("_days") ||
-        spec.mode === "days_ago" ||
-        spec.mode === "days_from_now" ? (
-          <DaysInput
-            days={spec.days ?? 0}
-            onChange={(days) => onChange({ ...spec, days })}
+        {counted ? (
+          <CountInput
+            {...counted}
+            onChange={(count) => onChange({ ...spec, [counted.unit]: count })}
           />
         ) : null}
       </div>

@@ -5,7 +5,7 @@ import {
   type FilterGroup,
 } from "@tableurdb/core";
 import type { CatalogColumn } from "../../lib/types";
-import { countApplied, namesPeople } from "./filter-values";
+import { countApplied, countOf, namesPeople } from "./filter-values";
 
 /**
  * What the bar under the toolbar shows of a view's filter: one chip per
@@ -86,7 +86,8 @@ export function chipValueText(
     // Only a rule names one (ADR 0142), and a rule is no chip.
     if ("attribute" in value) return value.attribute;
     if (value.mode === "exact") return value.date ?? "";
-    return words.period(value.mode, op).replace("N", String(value.days ?? 0));
+    const count = countOf(value)?.count ?? 0;
+    return words.period(value.mode, op).replace("N", String(count));
   }
   return named(String(value));
 }

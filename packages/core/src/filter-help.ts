@@ -14,6 +14,7 @@ import {
 
 const DAY =
   'a day as "2026-12-31", or {"mode": "today"}, or {"mode": "days_ago", "days": 7}; is_within takes {"mode": "past_days", "days": 7} or {"mode": "this_month"}; is_between takes [from, to], a blank end left open';
+const CLOCK = `${DAY}. By the clock, is_within takes {"mode": "past_hours", "hours": 2} or {"mode": "next_minutes", "minutes": 30}, and is_before and is_after take {"mode": "now"}, {"mode": "hours_ago", "hours": 2} or {"mode": "minutes_from_now", "minutes": 30}`;
 const NAMES = "a list of option names, written as the field has them";
 
 /** What a condition on a field of each kind compares with. */
@@ -23,7 +24,7 @@ const VALUES_BY_KIND: Record<FilterKind, string> = {
     'a number, or its digits as a text; is_between takes two texts, ["1", "10"], a blank end left open',
   boolean: "true or false",
   date: DAY,
-  datetime: DAY,
+  datetime: CLOCK,
   options: `${NAMES}; contains and not_contains take a text`,
   users: "a list of account ids; me is the caller",
   user: "an account id, or a list of them; me is the caller",

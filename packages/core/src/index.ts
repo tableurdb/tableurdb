@@ -242,6 +242,8 @@ export {
 
 export {
   ATTRIBUTE_OPERATORS,
+  CLOCK_MOMENTS,
+  CLOCK_WINDOWS,
   DATE_MODES,
   MAX_FILTER_CONDITIONS,
   MAX_FILTER_DAYS,
@@ -251,6 +253,7 @@ export {
   attributeKeySchema,
   attributeOf,
   awaitsValue,
+  countedIn,
   filterNumber,
   filterAttributes,
   filterColumnNames,
@@ -260,12 +263,15 @@ export {
   filterOperatorsFor,
   filterRenaming,
   isFilterGroup,
+  periodsOf,
   resolveAttributes,
+  type DateFilterValue,
   type FilterCondition,
   type FilterGroup,
   type FilterKind,
   type FilterOperator,
   type FilterValue,
+  type PeriodMode,
 } from "./filter";
 export { filterFault, filterKindNote, filterNote } from "./filter-help";
 export {
@@ -841,6 +847,7 @@ export {
 export {
   heldConditionFields,
   misplacedConditionFields,
+  saysSomething,
   visibleFormFields,
 } from "./form-visibility";
 
@@ -1244,6 +1251,7 @@ export {
   type SnapshotRole,
   type SnapshotTable,
   type SnapshotSelection,
+  dashboardFiltersOn,
 } from "./snapshot";
 
 export {
@@ -1277,6 +1285,7 @@ export {
   updateDashboardInputSchema,
   upsertWidgetInputSchema,
   widgetConfigOn,
+  forgetFieldInWidget,
   widgetConfigForReader,
   widgetDataInputSchema,
   widgetSettings,
@@ -1295,6 +1304,24 @@ export {
   WIDGET_SIDE,
   WIDGET_SIZES,
 } from "./dashboards";
+export {
+  chosenCondition,
+  DASHBOARD_PERIODS,
+  type DashboardChoice,
+  type DashboardChoices,
+  dashboardChoiceSchema,
+  type DashboardFilter,
+  dashboardFilterOn,
+  dashboardFiltersFor,
+  dashboardFiltersSchema,
+  type DashboardPeriod,
+  type FilteredField,
+  type FilterFamily,
+  forgetFieldInDashboard,
+  MAX_CHOSEN_VALUES,
+  MAX_DASHBOARD_FILTERS,
+  sharedFamily,
+} from "./dashboard-filters";
 
 export {
   EXTENSION_FILE,

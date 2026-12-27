@@ -1,11 +1,12 @@
 import {
   EXTENSION_ROWS,
   extensionFilePath,
+  type FilterGroup,
   type InstalledExtension,
 } from "@tableurdb/core";
 import { Button, Loading, Skeleton } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useErrorText } from "../../lib/errors";
@@ -64,6 +65,8 @@ export function ExtensionWidget(props: {
   /** The name the widget keeps, shown when the extension is not there. */
   extensionId: string;
   options: Readonly<Record<string, string>>;
+  /** What the reader chose for the whole dashboard, on this table. */
+  filter: FilterGroup | undefined;
   /** The dashboard is being arranged: the frame is drawn, and left alone. */
   arranging: boolean;
 }) {
@@ -87,6 +90,7 @@ function ExtensionFrame(props: {
   title: string;
   extension: InstalledExtension;
   options: Readonly<Record<string, string>>;
+  filter: FilterGroup | undefined;
   arranging: boolean;
 }) {
   const { t } = useLingui();
@@ -117,8 +121,11 @@ function ExtensionFrame(props: {
       limit: EXTENSION_ROWS,
       withGroups: "none",
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ...(props.filter ? { filter: props.filter } : {}),
     }),
     enabled: readsRows,
+    // Its page goes on with the rows it was told until others are read.
+    placeholderData: keepPreviousData,
   });
   // Its table's rows changed: they are read again, and told again.
   useTableChanges(readsRows ? tableId : undefined, () => void read.refetch());

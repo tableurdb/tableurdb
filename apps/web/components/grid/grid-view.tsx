@@ -1,5 +1,4 @@
-import { ownValue } from "@tableurdb/core";
-import type { AggregateFn } from "@tableurdb/core";
+import { type AggregateFn, ownValue } from "@tableurdb/core";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -28,7 +27,7 @@ import {
   useKeptPlace,
 } from "../../lib/kept-places";
 import { chooseOnceRead, goToFoundRow } from "./found-row";
-import { placeBetween, type RowPlace } from "../../lib/row-place";
+import { formerPlace, type RowPlace } from "../../lib/row-place";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn, RowItem } from "../../lib/types";
@@ -60,6 +59,7 @@ import { GRID_LIST, GridAddRow, GridDataRow, GridLimitRow } from "./grid-rows";
 import { GridSkeleton } from "./grid-skeleton";
 import {
   type GridItem,
+  type GroupLevel,
   groupLevels,
   hasStarts,
   positionOf,
@@ -68,6 +68,7 @@ import {
   rowFrom,
   viewItems,
 } from "./group-layout";
+import { useRegroup } from "./use-regroup";
 import { useGroupWords } from "./group-words";
 import { ADD_FIELD_WIDTH, gutterWidth } from "./margin-column";
 import { RowsError } from "./rows-error";
@@ -122,8 +123,11 @@ type GridProps = {
   groupFigures: Figures["groups"];
   presence: readonly Presence[];
   onActiveCell: (rowId: string | undefined, column: string | undefined) => void;
-  /** Adds a row and names it; nothing when it is filled apart first. */
-  onAddRow: () => Promise<string | undefined>;
+  /**
+   * Adds a row, holding what its group says, and names it; nothing when it
+   * is filled apart first.
+   */
+  onAddRow: (known?: Record<string, unknown>) => Promise<string | undefined>;
   onPasteCells: PasteCells;
   /** Both give the rows it was done to: a refusal midway leaves the others. */
   onDeleteRows: (rowIds: string[]) => Promise<string[]>;
@@ -133,8 +137,7 @@ type GridProps = {
   onInsertBeside?: (place: RowPlace) => Promise<string | undefined>;
   /**
    * Rows put beside another by hand, and where they were (`back`, for
-   * undo); unset while the view sorts or groups its rows, or where they
-   * cannot move.
+   * undo); unset while the view sorts its rows, or where they cannot move.
    */
   onMoveRows?: (
     rowIds: string[],
@@ -157,6 +160,8 @@ type GridProps = {
 
 /** Header labels measured once each, for the columns' default widths. */
 const measureLabel = createLabelMeasure();
+
+const NO_LEVELS: readonly GroupLevel[] = [];
 
 /** No rows read so far: one array, so the layout is not drawn again. */
 const NONE_READ: readonly RowItem[] = [];
@@ -199,6 +204,17 @@ export function GridView(props: GridProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const rowHeight = ROW_HEIGHTS[props.rowHeight];
   const grouped = props.groupBy.length > 0;
+  const levels = useMemo(
+    () => (grouped ? groupLevels(props.groupBy, props.allColumns) : NO_LEVELS),
+    [grouped, props.groupBy, props.allColumns],
+  );
+  const regroup = useRegroup({
+    levels,
+    columns: props.allColumns,
+    canEdit: props.canEdit,
+    rowAt: rows.rowAt,
+    ordered: props.onMoveRows !== undefined,
+  });
   const onMoveRows = grouped ? undefined : props.onMoveRows;
   const onInsertBeside = grouped ? undefined : props.onInsertBeside;
 
@@ -235,22 +251,13 @@ export function GridView(props: GridProps) {
     () =>
       viewItems({
         total: rows.total,
-        levels: grouped ? groupLevels(props.groupBy, props.allColumns) : [],
+        levels,
         groups: rows.groups,
         readSoFar,
         collapsed,
         canAdd,
       }),
-    [
-      rows.total,
-      rows.groups,
-      grouped,
-      readSoFar,
-      props.groupBy,
-      props.allColumns,
-      collapsed,
-      canAdd,
-    ],
+    [rows.total, rows.groups, levels, readSoFar, collapsed, canAdd],
   );
 
   // Collapsing the groups listed folds everything: inner groups of a
@@ -283,9 +290,11 @@ export function GridView(props: GridProps) {
     // the footer once the header's height is counted too.
     scrollPaddingEnd: HEADER + FOOTER,
   });
+  // The heights are kept by place: a row that goes from a group to another
+  // moves the headers between them, as many lines as before.
   useEffect(() => {
     rowVirtualizer.measure();
-  }, [rowHeight, items.length, rowVirtualizer]);
+  }, [rowHeight, items, rowVirtualizer]);
 
   const scrollable = columns.slice(frozenCount);
   const columnVirtualizer = useVirtualizer({
@@ -379,11 +388,7 @@ export function GridView(props: GridProps) {
     from: number | undefined,
   ) => {
     if (!onMoveRows) return;
-    const back =
-      from === undefined
-        ? null
-        : placeBetween(rows.rowAt(from - 1)?.id, rows.rowAt(from + 1)?.id);
-    void onMoveRows([rowId], place, back);
+    void onMoveRows([rowId], place, formerPlace(from, rows.rowAt));
   };
   /** Reads the rows shown from one place to another, folded ones aside. */
   const waitForPositions = (from: number, to: number) => {
@@ -713,8 +718,13 @@ export function GridView(props: GridProps) {
         onOpenProposals={() => {
           if (row) table.openRecord(row.id, { tab: "proposals" });
         }}
-        slot={onMoveRows ? { list: GRID_LIST, index: index } : undefined}
-        onPlace={moveRow}
+        slot={
+          onMoveRows || regroup.canTake
+            ? { list: GRID_LIST, index: index }
+            : undefined
+        }
+        beside={props.onMoveRows !== undefined}
+        onPlace={grouped ? regroup.drop : moveRow}
       >
         <GridRowCells
           layout={cellLayout}
@@ -900,6 +910,9 @@ export function GridView(props: GridProps) {
                     width: totalWidth,
                   };
                   if (item.type === "group") {
+                    // What a row added to the group holds: asked of the
+                    // groups that hold rows, not of those that hold groups.
+                    const known = canAdd ? regroup.valuesIn(item.values) : null;
                     return (
                       <GridGroupRow
                         key={`g-${item.key}`}
@@ -930,6 +943,27 @@ export function GridView(props: GridProps) {
                           setCollapsed(
                             allCollapsed ? new Set() : new Set(groupKeys),
                           )
+                        }
+                        onAdd={
+                          known
+                            ? () => {
+                                // Folded, the group opens on the row added.
+                                setCollapsed((current) => {
+                                  const next = new Set(current);
+                                  next.delete(item.key);
+                                  return next;
+                                });
+                                void addingRow.guard(() =>
+                                  goToAdded(() => props.onAddRow(known)),
+                                );
+                              }
+                            : undefined
+                        }
+                        adding={addingRow.busy}
+                        onTake={
+                          regroup.canTake
+                            ? (rowId) => regroup.take(rowId, item.values)
+                            : undefined
                         }
                       />
                     );

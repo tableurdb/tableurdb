@@ -212,6 +212,8 @@ export const FAMILY_OF = {
   "formula.computed_chars": "content",
   "chart.histogram_bins": "reads",
   "pivot.columns": "reads",
+  "dashboard.filters": "reads",
+  "dashboard.filter_values": "reads",
   "summary.figures": "reads",
   "print.rows": "reads",
   "logo.bytes": "files",

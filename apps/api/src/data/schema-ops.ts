@@ -48,7 +48,10 @@ import {
   filterGroupSchema,
   automationOptionsRenamed,
   type AutomationParts,
+  dashboardFiltersSchema,
   forgetFieldInAutomation,
+  forgetFieldInDashboard,
+  forgetFieldInWidget,
   viewConfigColumns,
   filterNamesGone,
   filterOptionsRenamed,
@@ -1034,9 +1037,9 @@ async function renameKeptOptions(
  * table through a link (the rows a link offers, those a lookup counts).
  * Every place an automation of the base names it does too: its trigger,
  * its conditions, the fields it writes, the texts it fills, and a script
- * that may read it (`forgetFieldInAutomation`). Removed, a condition would
- * keep fewer rows out; under its old name, a field made later would take
- * it up.
+ * that may read it (`forgetFieldInAutomation`). So does every widget and
+ * filter of a dashboard. Removed, a condition would keep fewer rows out;
+ * under its old name, a field made later would take it up.
  */
 async function forgetColumn(
   tx: AuditTx,
@@ -1048,6 +1051,7 @@ async function forgetColumn(
     filter: (filter) => filterRenaming(filter, name, REMOVED_FIELD),
     automation: (parts) => forgetFieldInAutomation(parts, tableId, name),
   });
+  await forgetFieldInDashboards(tx, tableId, name);
   await forgetFieldAccess(tx, tableId, (field) => field === name);
   await tx
     .updateTable("rowTemplates")
@@ -1069,6 +1073,54 @@ async function forgetColumn(
     .where("tableId", "=", tableId)
     .where(sqlTag<boolean>`field_values = '{}'::jsonb`)
     .execute();
+}
+
+/** The same for the dashboards of the base: their widgets, their filters. */
+async function forgetFieldInDashboards(
+  tx: AuditTx,
+  tableId: string,
+  name: string,
+): Promise<void> {
+  // Held until the end: the whole list is written back, and filters saved
+  // meanwhile would be lost under it.
+  const boards = await tx
+    .selectFrom("dashboards as d")
+    .innerJoin("dataTables as t", "t.baseId", "d.baseId")
+    .select(["d.id", "d.filters"])
+    .where("t.id", "=", tableId)
+    .orderBy("d.id")
+    .forUpdate("d")
+    .execute();
+  if (boards.length === 0) return;
+  for (const board of boards) {
+    const stored = dashboardFiltersSchema.safeParse(board.filters);
+    const filters =
+      stored.success && forgetFieldInDashboard(stored.data, tableId, name);
+    if (!filters) continue;
+    await tx
+      .updateTable("dashboards")
+      .set({ filters })
+      .where("id", "=", board.id)
+      .execute();
+  }
+  const widgets = await tx
+    .selectFrom("dashboardWidgets")
+    .select(["id", "config"])
+    .where(
+      "dashboardId",
+      "in",
+      boards.map((board) => board.id),
+    )
+    .execute();
+  for (const widget of widgets) {
+    const config = forgetFieldInWidget(widget.config, tableId, name);
+    if (!config) continue;
+    await tx
+      .updateTable("dashboardWidgets")
+      .set({ config })
+      .where("id", "=", widget.id)
+      .execute();
+  }
 }
 
 /**
@@ -1138,15 +1190,17 @@ export async function fieldIsRead(
     .executeTakeFirst();
   if (opened || sent) return true;
   const drawn = await tx
-    .selectFrom("dashboardWidgets as w")
-    .innerJoin("dashboards as d", "d.id", "w.dashboardId")
-    .select("w.config")
+    .selectFrom("dashboards as d")
+    .leftJoin("dashboardWidgets as w", "w.dashboardId", "d.id")
+    .select(["d.filters", "w.config"])
     .where("d.baseId", "=", table.baseId)
     .execute();
   // A widget names its table and its fields in one object, or beside each
   // other: any that holds the name is taken for one that reads it.
-  return drawn.some((widget) =>
-    JSON.stringify(widget.config).includes(JSON.stringify(name)),
+  return drawn.some((board) =>
+    JSON.stringify([board.filters, board.config]).includes(
+      JSON.stringify(name),
+    ),
   );
 }
 
