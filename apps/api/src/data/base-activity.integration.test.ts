@@ -5,11 +5,13 @@
  * keeps from them.
  */
 import { randomBytes } from "node:crypto";
+import type { ViewConfig } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadBindings } from "../auth/access.js";
 import { createTestDatabase } from "../test-database.js";
+import { setTableAcl } from "./acl.js";
 import { narrowOn } from "./rules.test-helpers.js";
 import { withAudit } from "./audit-context.js";
 import { baseActivity } from "./base-activity.js";
@@ -24,6 +26,7 @@ import {
   updateTable,
 } from "./schema-ops.js";
 import { restoreColumn, trashColumn } from "./trash.js";
+import { createView } from "./views.js";
 
 const suffix = randomBytes(6).toString("hex");
 
@@ -330,6 +333,62 @@ describe("a base's activity", () => {
     expect(new Set(events.map((event) => event.table))).toEqual(
       new Set(["Clients"]),
     );
+  });
+
+  it("tells a member who opens only some views what those show", async () => {
+    const { base, id, rows } = await sevenRows("Seen");
+    const table = await write(id);
+    await table.update(rows[1] ?? "", { cost: "12" });
+    await table.update(rows[2] ?? "", { name: "Row two", cost: "15" });
+    const { engine } = await loadEngine(db, id, () => true);
+    const view = async (name: string, config: ViewConfig) =>
+      (
+        await createView(db, engine, owner, {
+          tableId: id,
+          name,
+          viewType: "grid",
+          config,
+          ownerId: null,
+        })
+      ).id;
+    const noCost = await view("No cost", { hiddenFields: ["cost"] });
+    const first = await view("The first", {
+      hiddenFields: ["cost"],
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "name", op: "is", value: "Row 0" }],
+      },
+    });
+    /** What Ada is told of the rows, her role on the table opening those views. */
+    const toldThrough = async (...viewIds: string[]) => {
+      await setTableAcl(db, owner, {
+        tableId: id,
+        userId: ada,
+        rowFilter: null,
+        columns: [],
+        viewIds,
+      });
+      const { events } = await read(ada, undefined, 50, base);
+      return events
+        .filter((event) => event.kind === "row_changed")
+        .map((event) => event.fields);
+    };
+    await withAudit(db, { userId: owner }, (tx) =>
+      tx
+        .insertInto("attributions")
+        .values({ userId: ada, role: "viewer", scope: "table", scopeId: id })
+        .execute(),
+    );
+    // Every row, less a field: the edit of that field alone is not told.
+    expect(await toldThrough(noCost)).toEqual([["Name"]]);
+    // Some rows only: nothing, and nothing once that view is gone.
+    expect(await toldThrough(first)).toEqual([]);
+    expect(await toldThrough(noCost, first)).toEqual([["Name"]]);
+    await toldThrough(noCost);
+    await withAudit(db, { userId: owner }, (tx) =>
+      tx.deleteFrom("views").where("id", "=", noCost).execute(),
+    );
+    expect((await read(ada, undefined, 50, base)).events).toEqual([]);
   });
 
   it("reads page after page, none twice and none missed", async () => {
