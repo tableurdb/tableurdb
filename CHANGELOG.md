@@ -131,7 +131,10 @@ first.
 
 <!-- #561 -->
 
-<!-- #551 -->
+- **What was said of a deleted row goes once nothing can bring it back**: where
+  the change trail is kept for a time, the comments on such a row and the
+  changes proposed to it stayed in the database, and nobody could read or
+  delete them.
 
 <!-- #546 -->
 

@@ -553,7 +553,7 @@ function SecurityTab() {
           onChange={(auditRetentionDays) =>
             void save("section-10", { auditRetentionDays })
           }
-          hint={t`A year at least: the trash restores a deleted row from this trail. What a shorter choice deletes cannot be brought back; signatures are never deleted.`}
+          hint={t`A year at least: the trash restores a deleted row from this trail. What a shorter choice deletes cannot be brought back, and what was said of such a row goes with it; signatures are never deleted.`}
         />
         <Choice
           id="policy-trail-to-collector"
