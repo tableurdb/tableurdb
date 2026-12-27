@@ -3,11 +3,13 @@
 A formula field computes a value from other fields of the same row.
 
 A field is named in braces: `{Price}`, `{First name}`. Names ignore
-upper and lower case. Text is quoted with `"` or `'`. Arguments are
-separated by `,` or `;`.
+upper and lower case. Text is quoted with `"` or `'`; a quote inside it
+is written twice, or after a `\`. Arguments are separated by `,` or `;`.
 
 Operators: `+` `-` `*` `/` `%` `&` (joins text) `=` `==` `<>` `!=` `<`
-`>` `<=` `>=` `&&` `||`. A blank compared or used in arithmetic stays
+`>` `<=` `>=` `&&` `||`. A formula pasted from a document may carry `×`
+`÷` `≠` `≤` `≥` and curly quotes: they are read as the signs they stand
+for. A blank compared or used in arithmetic stays
 blank. Division by zero is blank.
 
 `{Stock} = BLANK()` asks what `IS_BLANK({Stock})` asks, and `<>` the

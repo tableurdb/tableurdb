@@ -8,6 +8,7 @@ import {
   checkFormula,
   FORMULA_FNS,
   formulaField,
+  formulaFunction,
   formulaLimits,
   formulaTokens,
   typeFormula,
@@ -29,7 +30,7 @@ import {
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { bracketMatching } from "@codemirror/language";
 import { linter, type Diagnostic } from "@codemirror/lint";
-import { EditorState, RangeSetBuilder } from "@codemirror/state";
+import { EditorState, Prec, RangeSetBuilder } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -53,6 +54,7 @@ import { useLingui } from "@lingui/react/macro";
 import { sendText, useTextFromPage } from "../../lib/editor-text";
 import { useErrorText } from "../../lib/errors";
 import { distinctLimits, useLimitText } from "../../lib/limits";
+import { completeField, completeFunction } from "./formula-completion";
 import { FORMULA_DOCS } from "./formula-docs";
 import { LimitNotice } from "./limit-notice";
 
@@ -147,17 +149,14 @@ const theme = EditorView.theme({
   },
 });
 
-/**
- * Inserts `text` over the completed word, and over the closing character
- * that closeBrackets typed ahead of the cursor, so `{N` + `}` becomes
- * `{Nom}`, not `{Nom}}`. The cursor lands `back` characters before the end.
- */
-function replaceWith(text: string, closing: string, back = 0) {
+/** Writes what a completion gives, and puts the cursor where it says. */
+function applying(complete: typeof completeField, text: string) {
   return (editor: EditorView, _: Completion, from: number, to: number) => {
-    const end = editor.state.sliceDoc(to, to + 1) === closing ? to + 1 : to;
+    const after = editor.state.sliceDoc(to);
+    const { to: end, insert, cursor } = complete(after, from, to, text);
     editor.dispatch({
-      changes: { from, to: end, insert: text },
-      selection: { anchor: from + text.length - back },
+      changes: { from, to: end, insert },
+      selection: { anchor: cursor },
     });
   };
 }
@@ -239,7 +238,7 @@ export default function FormulaEditor(props: {
               ...(text === `{${ref.name}}` && ref.label !== ref.name
                 ? { detail: ref.name }
                 : {}),
-              apply: replaceWith(text, "}"),
+              apply: applying(completeField, text),
             };
           }),
           validFor: /^\{[^{}]*$/,
@@ -257,8 +256,7 @@ export default function FormulaEditor(props: {
             type: "function",
             detail: say(doc.args),
             info: `${say(doc.summary)}\n${doc.example}`,
-            // `ROUND()`, the cursor between the parentheses.
-            apply: replaceWith(`${fn.toUpperCase()}()`, "(", 1),
+            apply: applying(completeFunction, fn.toUpperCase()),
           };
         }),
         validFor: /^[\p{L}_][\p{L}\p{N}_]*$/u,
@@ -273,6 +271,7 @@ export default function FormulaEditor(props: {
         typeContext,
         saved,
         limitText: say,
+        say: spell,
       } = current();
       let found = source.trim() === "" ? null : checkFormula(source, refs);
       let fromTyped: SourceLimit[] = [];
@@ -281,7 +280,21 @@ export default function FormulaEditor(props: {
         if ("kind" in typed) fromTyped = typed.limits;
         else found = typed;
       }
-      const message = found ? describe(found) : "";
+      // A function called wrongly is shown as it is called.
+      const called =
+        found?.code === "invalid_arguments" && found.detail !== undefined
+          ? formulaFunction(found.detail)
+          : undefined;
+      const message = found
+        ? describe(
+            called
+              ? {
+                  ...found,
+                  detail: `${called.toUpperCase()}${spell(FORMULA_DOCS[called].args)}`,
+                }
+              : found,
+          )
+        : "";
       setProblem(message);
       // What the engine computes differently, marked where it is written.
       const limited = engine ? formulaLimits(source, engine) : [];
@@ -326,18 +339,21 @@ export default function FormulaEditor(props: {
             ...historyKeymap,
             ...defaultKeymap,
           ]),
-          // Escape closes a completion list, not the dialog around it.
-          EditorView.domEventHandlers({
-            keydown(event, target) {
-              if (
-                event.key === "Escape" &&
-                completionStatus(target.state) !== null
-              ) {
-                event.stopPropagation();
-              }
-              return false;
-            },
-          }),
+          // Escape closes a completion list, not the dialog around it. Asked
+          // before the keymap, which has closed the list once it answers.
+          Prec.highest(
+            EditorView.domEventHandlers({
+              keydown(event, target) {
+                if (
+                  event.key === "Escape" &&
+                  completionStatus(target.state) !== null
+                ) {
+                  event.stopPropagation();
+                }
+                return false;
+              },
+            }),
+          ),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({
             ...(props.id ? { id: props.id } : {}),
@@ -347,6 +363,8 @@ export default function FormulaEditor(props: {
               .join(" "),
           }),
           placeholder(`{${t`Price`}} * {${t`Quantity`}}`),
+          // The name a screen reader gives the list of completions.
+          EditorState.phrases.of({ Completions: t`Completions` }),
           sendText(echoes, (text) => changed(text)),
           theme,
         ],

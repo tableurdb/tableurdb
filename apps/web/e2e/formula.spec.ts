@@ -99,6 +99,46 @@ test("a formula field written with completion computes in the grid", async ({
     await expect(editor).toHaveText(fast);
   }
 
+  // A function called wrongly is shown as it is called, and what stands
+  // where nothing reads it is named.
+  const write = async (text: string) => {
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.insertText(text);
+  };
+  await write("ROUND()");
+  await expect(status).toHaveText(
+    "Invalid arguments for: ROUND(number, [decimals])",
+  );
+  await write("{Name} {Name}");
+  await expect(status).toHaveText("Not expected here: {Name}");
+  // As a word processor writes it.
+  await write("{Name} & “ × ” & {Name}");
+  await expect(status).toHaveText("");
+
+  // A completion chosen before a parenthesis already open, and inside a
+  // field already closed, leaves a formula that reads.
+  await write("({Name})");
+  await page.keyboard.press("Home");
+  await page.keyboard.type("le");
+  await dialog.getByRole("option", { name: /^LEN/ }).click();
+  await expect(editor).toHaveText("LEN({Name})");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.type("n");
+  await dialog.getByRole("option", { name: "{Name}" }).click();
+  await expect(editor).toHaveText("LEN({Name})");
+
+  // Escape closes the list, and only the list: the dialog keeps the
+  // formula and asks nothing.
+  await write("");
+  await page.keyboard.type("le");
+  const list = dialog.getByRole("listbox", { name: "Completions" });
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(editor).toBeFocused();
+
   // Start again with completion: a function, then a field.
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("Backspace");

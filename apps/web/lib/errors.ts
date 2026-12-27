@@ -458,6 +458,7 @@ const WITH_DETAIL = msg`${{ message: "" }}: ${{ detail: "" }}`;
  * field that weighs most in it, the one to shorten or read another way.
  */
 const SAID_WITH: Partial<Record<ErrorCode, MessageDescriptor>> = {
+  invalid_formula: msg`Not expected here: ${{ detail: "" }}`,
   formula_too_large: msg`Formula too long once the fields it reads are written out in it, most of all ${{ detail: "" }}`,
   unknown_text_key: msg`A text puts in ${{ detail: "" }}, which nothing gives. Use the names listed under the actions.`,
   address_value: msg`The value of ${{ detail: "" }} cannot go in the address of a call: it is empty, or it would call another address.`,

@@ -273,6 +273,7 @@ export {
 
 export {
   checkFormula,
+  formulaFunction,
   formatFormula,
   formulaField,
   FORMULA_FNS,

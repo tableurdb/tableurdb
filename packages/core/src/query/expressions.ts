@@ -1953,7 +1953,7 @@ function normalizeUnit(raw: string): TimeUnit {
     raw.length > 2 && raw.endsWith("s") ? raw.slice(0, -1) : undefined;
   const value = unitNamed(raw) ?? (singular ? unitNamed(singular) : undefined);
   if (!value) {
-    throw new AppError("invalid_unit");
+    throw new AppError("invalid_unit", raw.slice(0, 40));
   }
   return value;
 }
