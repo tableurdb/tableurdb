@@ -20,6 +20,8 @@ first.
 
 ### Fixed
 
+- **Two linked rows of one name make two groups**, folded and counted apart, in
+  a grouped grid, a gallery and a print: they were taken for one.
 - **Rows grouped by a field their view hides are named as that field is
   shown**: a person by their name, where the header gave their identifier, a
   box by yes or no, an option with its colour.
