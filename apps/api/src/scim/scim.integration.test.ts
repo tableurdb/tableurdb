@@ -517,6 +517,10 @@ describe("SCIM 2.0", () => {
   });
 
   it("removes an account: disabled, out of its groups, gone from SCIM", async () => {
+    const { token: apiToken } = await createApiToken(db, eve, "sync");
+    const acts = async () =>
+      (await findApiToken(db, `Bearer ${apiToken}`)) !== null;
+    expect(await acts()).toBe(true);
     expect((await call("DELETE", `/Users/${eve}`)).status).toBe(204);
     expect((await call("GET", `/Users/${eve}`)).status).toBe(404);
     expect(await role(eve)).toBeNull();
@@ -527,12 +531,14 @@ describe("SCIM 2.0", () => {
       .executeTakeFirstOrThrow();
     expect(removed.disabledAt).not.toBeNull();
     expect(removed.deprovisionedAt).not.toBeNull();
-    // Created again, it comes back: active, without its old groups.
+    // Created again, it comes back: active, without its old groups, and
+    // without the tokens it held then.
     const back = await call("POST", "/Users", {
       schemas: [USER],
       userName: `eve-${suffix}@corp.example`,
     });
     expect(back.body).toMatchObject({ id: eve, active: true, groups: [] });
+    expect(await acts()).toBe(false);
   });
 
   it("does not list or change a local group", async () => {
