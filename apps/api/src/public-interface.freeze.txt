@@ -1142,6 +1142,7 @@ refusal source_side_denied 403
 refusal source_number_overflow 400
 refusal source_text_too_long 400
 refusal not_comparable 400
+refusal no_funnel_steps 400
 refusal control_plane_sort 400
 refusal control_plane_filter 400
 refusal control_plane_formula 400

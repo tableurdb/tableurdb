@@ -374,6 +374,31 @@ describe("what each widget may be set to", () => {
     expect(chart({ groupBy: "status", bins: 4 })).toEqual(["config.bins"]);
   });
 
+  it("adds up a funnel's steps, in their own order and with no series", () => {
+    const funnel = (config: Record<string, unknown>) =>
+      chart({ chartType: "funnel", groupBy: "stage", ...config });
+    expect(funnel({})).toEqual([]);
+    expect(funnel({ fn: "sum", column: "n" })).toEqual([]);
+    // Those at a step or past it have no mean the steps' means give.
+    expect(funnel({ fn: "avg", column: "n" })).toEqual(["config.fn"]);
+    expect(
+      funnel({
+        order: "value",
+        limit: 5,
+        sideBySide: true,
+        seriesBy: "owner",
+        period: "month",
+      }),
+    ).toEqual([
+      "config.order",
+      "config.limit",
+      "config.sideBySide",
+      "config.seriesBy",
+      "config.period",
+    ]);
+    expect(chart({ chartType: "funnel" })).toEqual(["config.groupBy"]);
+  });
+
   it("bins one field in a histogram, with no groups, series, dates or measure", () => {
     expect(chart({ chartType: "histogram", column: "n", bins: 4 })).toEqual([]);
     expect(chart({ chartType: "histogram" })).toEqual(["config.column"]);

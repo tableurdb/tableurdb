@@ -49,7 +49,11 @@ first.
   them or every field, and the same links told in words below. Open "Tables and
   links" from the base's page, its menu, or the search.
 
-<!-- #526 -->
+- **A funnel on a dashboard**: a chart's new style draws the options of a
+  single select, or the states of a circuit, as steps. Each says how many rows
+  reached it, or a field's sum over them, and what part that is of the step
+  before and of the first. Leave out, with a view's filter, the rows that left
+  the path.
 
 <!-- #546 -->
 
