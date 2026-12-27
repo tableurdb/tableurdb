@@ -137,6 +137,32 @@ describe("a backup", () => {
     expect(await readdir(join(folder, name))).toContain("rustfs_data.tar.gz");
   });
 
+  it("leaves out the room a store keeps for itself, which it alone reads", async () => {
+    const own = join(sources, "rustfs_data", ".rustfs.sys");
+    await mkdir(own, { recursive: true });
+    await writeFile(join(own, "format.json"), "{}");
+    await writeFile(join(own, "delete-reserve"), "room", { mode: 0o000 });
+    await make(shell("true"));
+    const { stdout } = await run("tar", [
+      "-tzf",
+      join(folder, name, "rustfs_data.tar.gz"),
+    ]);
+    expect(stdout.trim().split("\n").sort()).toEqual([
+      "./",
+      "./.rustfs.sys/",
+      "./.rustfs.sys/format.json",
+    ]);
+  });
+
+  it("stops on any other file it may not read", async () => {
+    await writeFile(join(sources, "files_data", "closed"), "a file", {
+      mode: 0o000,
+    });
+    const error = await stopped(make(shell("true")));
+    expect(error?.failure).toBe("files");
+    expect(await readdir(folder)).toEqual([]);
+  });
+
   it("is encrypted to the key given, each file under its .age name", async () => {
     const identity = await generateIdentity();
     const recipient = await identityToRecipient(identity);

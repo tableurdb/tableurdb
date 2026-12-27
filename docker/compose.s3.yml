@@ -38,7 +38,7 @@ services:
       ]
 
   rustfs:
-    image: docker.io/rustfs/rustfs:1.0.7
+    image: docker.io/rustfs/rustfs:1.1.0
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
