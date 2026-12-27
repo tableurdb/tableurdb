@@ -2313,6 +2313,20 @@ function clampInt(
   return ctx.d.toInt(ctx.d.clamp(sql, low, high));
 }
 
+/** Whether a value is blank: nothing, empty text, or an empty list. */
+function blankTest(d: SqlDialect, value: Typed): string {
+  switch (value.kind) {
+    case "text":
+      return `(${value.sql} is null or not ${d.textFilled(value.sql)})`;
+    case "array":
+      return `(coalesce(${d.listLength(value.sql)}, 0) = 0)`;
+    case "null":
+      return "(1 = 1)";
+    default:
+      return `(${value.sql} is null)`;
+  }
+}
+
 function compare(
   ctx: ExprContext,
   op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte",
@@ -2327,13 +2341,16 @@ function compare(
   const kinds = new Set([left.kind, right.kind]);
   if (kinds.has("null")) {
     const other = left.kind === "null" ? right : left;
-    if (op === "eq") {
-      return `(not ${asBool(other, ctx.d)})`;
+    if (op !== "eq" && op !== "neq") {
+      return ctx.d.cond(ctx.d.nullOf("boolean"));
     }
-    if (op === "neq") {
-      return asBool(other, ctx.d);
-    }
-    return ctx.d.cond(ctx.d.nullOf("boolean"));
+    // What IS_BLANK asks: a zero is a number like another. A box is blank
+    // until it is ticked, whether it was unticked or never touched.
+    const blank =
+      other.kind === "boolean"
+        ? `(not ${asBool(other, ctx.d)})`
+        : blankTest(ctx.d, other);
+    return op === "eq" ? blank : `(not ${blank})`;
   }
   if (left.kind === "number" && right.kind === "number") {
     return `(${left.sql} ${symbol} ${right.sql})`;
@@ -4203,15 +4220,7 @@ function compileCall(
     }
     case "is_blank":
     case "is_not_blank": {
-      const arg = lazy(0);
-      const empty =
-        arg.kind === "text"
-          ? `(${arg.sql} is null or not ${d.textFilled(arg.sql)})`
-          : arg.kind === "array"
-            ? `(coalesce(${d.listLength(arg.sql)}, 0) = 0)`
-            : arg.kind === "null"
-              ? "(1 = 1)"
-              : `(${arg.sql} is null)`;
+      const empty = blankTest(d, lazy(0));
       return bool(fn === "is_blank" ? empty : `(not ${empty})`);
     }
     case "today":
