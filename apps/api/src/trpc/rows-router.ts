@@ -545,7 +545,7 @@ export const rowsRouter = t.router({
               ...(row.links.length > 0 ? { links: row.links } : {}),
             },
           ],
-          { reason: input.reason, source: "web" },
+          { reason: input.reason, source: "web", timeZone: input.timeZone },
           input.place,
         );
         if (!id) throw new AppError("no_row");
@@ -567,7 +567,7 @@ export const rowsRouter = t.router({
               ...(row.links.length > 0 ? { links: row.links } : {}),
             };
           }),
-          { reason: input.reason, source: "web" },
+          { reason: input.reason, source: "web", timeZone: input.timeZone },
           input.place,
         );
         return { ids };

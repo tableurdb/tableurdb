@@ -1,4 +1,4 @@
-import { leavesEmpty, ownValue } from "@tableurdb/core";
+import { ownValue } from "@tableurdb/core";
 import { sendFile, tableFileUrl } from "../../lib/send-file";
 import {
   Button,
@@ -6,6 +6,7 @@ import {
   DialogContent,
   DialogDraft,
   DialogFooter,
+  getLocalTimeZone,
   Loading,
   SkeletonText,
   Spinner,
@@ -15,9 +16,15 @@ import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useEffect, useState, type SubmitEvent } from "react";
 import { useErrorText } from "../../lib/errors";
+import { useSession } from "../../lib/session";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
-import { answersHolding, isForwardLink, newRowFields } from "./new-row-fields";
+import {
+  answersHolding,
+  isForwardLink,
+  newRowDefaults,
+  newRowFields,
+} from "./new-row-fields";
 import { useTable } from "./table-context";
 import { AnswerFields } from "../views/answer-fields";
 import { useAnswers } from "../views/use-answers";
@@ -119,22 +126,35 @@ export function NewRowDialog(props: {
   columns: readonly CatalogColumn[];
   /** A client's table, whose database decides what a new row needs. */
   external: boolean;
-  /** Values a card, a day or a template already gives the row. */
+  /** Values the view, a card, a day or a template already gives the row. */
   initial?: Readonly<Record<string, unknown>>;
   onClose: () => void;
   onCreate: (values: Record<string, unknown>) => Promise<string | undefined>;
 }) {
   const { t } = useLingui();
   const { people, peopleFailed, locale, table } = useTable();
+  const me = useSession().data?.id;
+  // A client's database gives its own defaults, which it alone knows.
+  const defaults = newRowDefaults(props.external ? [] : props.columns, {
+    me: me !== undefined && people.has(me) ? me : null,
+    timeZone: getLocalTimeZone(),
+  });
   const asked = newRowFields(props.columns, props.external).map((column) => ({
     column,
     label: column.label,
-    // Left out, one that has a default takes it.
-    required: leavesEmpty(column, {}),
+    ...(defaults.later.has(column.name)
+      ? { description: t`Left empty, it takes the moment the row is added.` }
+      : {}),
+    required: column.required && !defaults.later.has(column.name),
   }));
+  const opens = answersHolding(
+    props.columns,
+    { ...defaults.shown, ...props.initial },
+    locale,
+  );
   const answers = useAnswers({
     given: {},
-    opens: answersHolding(props.columns, props.initial ?? {}, locale),
+    opens,
     locale,
     oneRow: isForwardLink,
   });
@@ -144,6 +164,12 @@ export function NewRowDialog(props: {
     event.preventDefault();
     const out = answers.read(asked);
     if (!out) return;
+    // Emptied by hand, a field stays empty: left out, it would take back
+    // the value the dialog opened it on.
+    for (const { column } of asked) {
+      if (Object.hasOwn(opens, column.name) && !Object.hasOwn(out, column.name))
+        out[column.name] = null;
+    }
     setBusy(true);
     try {
       const id = await props.onCreate(out);

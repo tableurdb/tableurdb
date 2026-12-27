@@ -8,6 +8,26 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **A field gives new rows a value**, set in its dialog under "Default value": a
+  text, a number, a ticked box, an option. A date takes the day the row is
+  added, a date and time the moment, a collaborator whoever adds the row
+  (ADR 0254). Every way of adding a row gives them: the grid, a form, an
+  import, the API, an automation. The window of a new row opens on them, and
+  on what the view's filter gives.
+
+### Changed
+
+- **A field added with a default leaves the rows already there as they are.**
+  They were all filled, without an entry in the change trail. **What to do:**
+  nothing in the app, where no dialog offered it. A program that adds a field
+  with a `defaultValue` and counts on the rows there holding it writes them
+  itself.
+- **A form no longer forces a required field that has a default** on whoever
+  answers it. Left empty or out of the form, it takes its default. Tick it as
+  required in the form to ask for it all the same.
+
 ## 0.38.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to

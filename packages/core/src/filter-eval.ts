@@ -19,7 +19,7 @@ import {
   type FilterValue,
 } from "./filter";
 import { compareDecimals, numberToDecimal } from "./decimal";
-import { isIsoDate } from "./iso-date";
+import { isIsoDate, localDay } from "./iso-date";
 import { readNumberText } from "./typed-text";
 
 export type FilterEvalContext = {
@@ -266,15 +266,6 @@ function dayOf(x: unknown, timeZone: string): string | null {
     return Number.isNaN(instant.getTime()) ? null : localDay(instant, timeZone);
   }
   return day;
-}
-
-function localDay(instant: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(instant);
 }
 
 function toUtc(day: string): Date {

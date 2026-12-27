@@ -8,7 +8,15 @@ import {
   RATING_ICONS,
   SINGLE_SELECT_APPEARANCES,
 } from "@tableurdb/core";
-import { Button, Checkbox, Input, Label, Select, Tooltip } from "@tableurdb/ui";
+import {
+  Button,
+  Checkbox,
+  Input,
+  Label,
+  Select,
+  Textarea,
+  Tooltip,
+} from "@tableurdb/ui";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
@@ -683,6 +691,73 @@ export function PeopleSettings({ draft, set }: SettingsProps) {
         />
         {t`Notify people when they are assigned`}
       </label>
+    </div>
+  );
+}
+
+/** What a new row takes in this field when nobody says anything (ADR 0254). */
+export function DefaultSettings({ draft, set, problems }: SettingsProps) {
+  const { t } = useLingui();
+  const id = DRAFT_SPOT_CONTROLS.defaultValue;
+  const { fieldType } = draft;
+  const wrong = problems?.has("defaultValue") === true;
+  const shared = {
+    id,
+    value: draft.defaultValue,
+    onChange: (event: { target: { value: string } }) =>
+      set({ defaultValue: event.target.value }),
+  };
+  const choices =
+    fieldType === "boolean"
+      ? [{ value: "true", label: t`Ticked` }]
+      : fieldType === "date"
+        ? [{ value: "today", label: t`The day the row is added` }]
+        : fieldType === "datetime"
+          ? [{ value: "now", label: t`The moment the row is added` }]
+          : fieldType === "user"
+            ? [{ value: "me", label: t`Whoever adds the row` }]
+            : draft.options
+                .filter((option) => option.id && option.name.trim())
+                .map(({ id: value, name }) => ({ value, label: name.trim() }));
+  return (
+    <div className="flex flex-col gap-1">
+      <Label htmlFor={id}>{t`Default value`}</Label>
+      {fieldType === "long_text" ? (
+        <Textarea className="min-h-14" maxLength={4_000} {...shared} />
+      ) : fieldType === "text" || fieldType === "number" ? (
+        <Input
+          {...shared}
+          {...(fieldType === "number"
+            ? { inputMode: "decimal" as const }
+            : { maxLength: 4_000 })}
+          placeholder={t`None`}
+          {...missingProps(id, wrong)}
+        />
+      ) : (
+        <Select {...shared}>
+          <option value="">
+            {fieldType === "boolean" ? t`Not ticked` : t`None`}
+          </option>
+          {choices.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </Select>
+      )}
+      {wrong ? (
+        <Missing
+          control={id}
+          text={
+            fieldType === "number"
+              ? t`Write a number the field takes, or leave it empty.`
+              : t`This text does not follow the field’s own rules.`
+          }
+        />
+      ) : null}
+      <p className="text-xs text-muted-foreground">
+        {t`Given to a new row when nothing else is said. Rows already in the table do not change.`}
+      </p>
     </div>
   );
 }

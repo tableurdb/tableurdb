@@ -54,13 +54,15 @@ function EarlierList(props: {
   /** What the whole-event button says. A row says it puts the row back. */
   allLabel?: string;
   tableId?: string | undefined;
+  /** The field whose settings these are, when they are one's. */
+  columnId?: string;
   onRevert: (eventId: string, field?: string) => Promise<void>;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
   const [busy, setBusy] = useState<string | null>(null);
   const label = useFieldLabel();
-  const words = useSettingWords(props.tableId);
+  const words = useSettingWords(props.tableId, props.columnId);
   // A creation has nothing before, and a removal nothing after.
   const said = (path: readonly string[], text: string) =>
     text === "" ? "" : words.value(path, text);
@@ -301,6 +303,7 @@ export function Earlier(props: {
       <EarlierList
         events={earlier.data?.events ?? []}
         tableId={props.tableId}
+        {...(props.kind === "column" ? { columnId: props.id } : {})}
         onRevert={onRevert}
       />
     </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn } from "../../lib/types";
-import { answersHolding, newRowFields } from "./new-row-fields";
+import { answersHolding, newRowDefaults, newRowFields } from "./new-row-fields";
 
 function column(name: string, more: Record<string, unknown>): CatalogColumn {
   return {
@@ -74,6 +74,47 @@ describe("answersHolding", () => {
   it("leaves out an empty value and a field that is not there", () => {
     expect(
       answersHolding(columns, { title: null, gone: "x", constructor: 1 }, "en"),
+    ).toEqual({});
+  });
+});
+
+describe("newRowDefaults", () => {
+  const maker = {
+    me: "0b0f8f0e-3a55-4c1e-9f0a-7f4c1a2b3c4d",
+    timeZone: "Asia/Tokyo",
+    now: new Date("2026-12-27T22:30:00.000Z"),
+  };
+  const given = (name: string, fieldType: string, defaultValue?: unknown) =>
+    column(name, {
+      fieldType,
+      config: defaultValue === undefined ? {} : { defaultValue },
+    });
+
+  it("shows what the row will take, and says which field waits for its moment", () => {
+    const { shown, later } = newRowDefaults(
+      [
+        given("note", "text", "n/a"),
+        given("ready", "boolean", true),
+        given("due", "date", "today"),
+        given("at", "datetime", "now"),
+        given("lead", "user", "me"),
+        given("plain", "date"),
+      ],
+      maker,
+    );
+    expect(shown).toEqual({
+      note: "n/a",
+      ready: true,
+      due: "2026-12-28",
+      lead: [maker.me],
+    });
+    expect([...later]).toEqual(["at"]);
+  });
+
+  it("names nobody the base does not know", () => {
+    expect(
+      newRowDefaults([given("lead", "user", "me")], { ...maker, me: null })
+        .shown,
     ).toEqual({});
   });
 });

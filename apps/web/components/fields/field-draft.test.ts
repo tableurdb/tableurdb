@@ -11,6 +11,7 @@ import {
   conversionAsksFirst,
   conversionTimeZone,
   convertsValues,
+  defaultForType,
   draftOf,
   draftProblems,
   fieldRequest,
@@ -413,17 +414,56 @@ describe("configOf", () => {
     ).toEqual({ durationFormat: "h:mm:ss" });
   });
 
-  it("keeps a text's default, and draws a code only where a field holds one", () => {
+  it("sends a text's default as typed, and draws a code only where a field holds one", () => {
     expect(
-      configOf(fresh({ fieldType: "text", appearance: "qr" }), {
-        defaultValue: "n/a",
-      }),
-    ).toEqual({ defaultValue: "n/a", appearance: "qr" });
+      configOf(
+        fresh({ fieldType: "text", appearance: "qr", defaultValue: " n/a" }),
+        {},
+      ),
+    ).toEqual({ defaultValue: " n/a", appearance: "qr" });
     expect(
       codeAppearance(fresh({ fieldType: "number", appearance: "qr" })),
     ).toBeNull();
     expect(configOf(fresh({ fieldType: "long_text" }), {})).toEqual({});
   });
+  it("sends the default of each type as the server keeps it", () => {
+    const sent = (
+      fieldType: string,
+      defaultValue: string,
+      stored: Record<string, unknown> = {},
+    ) =>
+      configOf(fresh({ fieldType, defaultValue }), stored).defaultValue as
+        string | number | boolean | undefined;
+    expect(sent("number", "1,5")).toBe(1.5);
+    expect(sent("number", "")).toBeUndefined();
+    expect(sent("number", "ten")).toBeUndefined();
+    expect(sent("boolean", "true")).toBe(true);
+    expect(sent("boolean", "")).toBeUndefined();
+    expect(sent("date", "today")).toBe("today");
+    expect(sent("datetime", "now")).toBe("now");
+    expect(sent("user", "me")).toBe("me");
+    // What another type was given is no rule of this one.
+    expect(sent("date", "now")).toBeUndefined();
+    expect(sent("rating", "3")).toBeUndefined();
+    // Two the API may keep, which an empty control does not take away.
+    expect(sent("text", "", { defaultValue: "" })).toBe("");
+    expect(sent("boolean", "", { defaultValue: false })).toBe(false);
+  });
+
+  it("sends a list's default under the name its option has now", () => {
+    const options = [
+      { id: "Open", name: " Opened ", color: "gray", original: "Open" },
+      { id: "x", name: "Done", color: "green" },
+    ];
+    const sent = (defaultValue: string) =>
+      configOf(fresh({ fieldType: "single_select", options, defaultValue }), {})
+        .defaultValue;
+    expect(sent("Open")).toBe("Opened");
+    expect(sent("x")).toBe("Done");
+    expect(sent("gone")).toBeUndefined();
+    expect(sent("")).toBeUndefined();
+  });
+
   it("sends no default a text does not hold, nor a length left blank", () => {
     expect(configOf(fresh({ fieldType: "text" }), {})).toStrictEqual({});
     expect(
@@ -457,6 +497,20 @@ describe("configOf", () => {
     expect(
       codeAppearance(fresh({ fieldType: "text", appearance: "" })),
     ).toBeNull();
+  });
+});
+
+describe("defaultForType", () => {
+  const editing = column({ fieldType: "text", config: { defaultValue: "-" } });
+  const opened = draftOf(editing, table, [table]);
+
+  it("goes from one kind of text to the other, and comes back with its type", () => {
+    const typed = { ...opened, defaultValue: "n/a" };
+    expect(defaultForType(typed, opened, "long_text")).toBe("n/a");
+    expect(defaultForType(typed, opened, "date")).toBe("");
+    const dated = { ...opened, fieldType: "date", defaultValue: "today" };
+    expect(defaultForType(dated, opened, "text")).toBe("-");
+    expect(defaultForType(dated, opened, "number")).toBe("");
   });
 });
 
@@ -1173,6 +1227,32 @@ describe("draftProblems", () => {
     expect(
       dated("datetime", "2026-06-01T00:00:00Z", "2026-01-01T00:00:00Z"),
     ).toEqual(["dateMax"]);
+  });
+
+  it("asks a default to be a value its field takes", () => {
+    const wrong = (change: Partial<FieldDraft>) =>
+      draftProblems(labelled(change), true);
+    const number = (defaultValue: string) =>
+      wrong({
+        fieldType: "number",
+        numberMin: "0",
+        numberMax: "",
+        defaultValue,
+      });
+    expect(number("")).toEqual([]);
+    expect(number("0")).toEqual([]);
+    expect(number("0,25")).toEqual([]);
+    expect(number("-1")).toEqual(["defaultValue"]);
+    expect(number("ten")).toEqual(["defaultValue"]);
+    // More digits than the setting keeps would be another number.
+    expect(number("12345678901234567890")).toEqual(["defaultValue"]);
+    const text = (defaultValue: string, textMask = "AA-#") =>
+      wrong({ fieldType: "text", textMask, textMaxLength: "4", defaultValue });
+    expect(text("FR-1")).toEqual([]);
+    expect(text("")).toEqual([]);
+    expect(text("FR1")).toEqual(["defaultValue"]);
+    expect(text("Paris", "")).toEqual(["defaultValue"]);
+    expect(text("FR-1", "AA\\")).toEqual(["textMask"]);
   });
 
   it("asks a short text's length and mask to be ones the field takes", () => {

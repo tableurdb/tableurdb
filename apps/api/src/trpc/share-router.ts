@@ -530,6 +530,7 @@ export const shareRouter = t.router({
             fixedReason: null,
             source: `form:${opened.share.id}`,
             stagedShareId: opened.share.id,
+            timeZone: input.timeZone,
           },
         );
         return { ok: true as const };

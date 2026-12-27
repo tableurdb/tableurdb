@@ -1,10 +1,12 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import type {
-  AutomationAction,
-  AutomationTrigger,
-  ViewConfig,
+import {
+  type AutomationAction,
+  type AutomationTrigger,
+  LIVE_DEFAULTS,
+  ownValue,
+  type ViewConfig,
 } from "@tableurdb/core";
 import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
 import { useCatalog } from "../../lib/session";
@@ -16,6 +18,8 @@ import { OPERATOR_LABELS } from "../table/filter-builder";
 type SettingNames = {
   fields: ReadonlyMap<string, string>;
   ids: ReadonlyMap<string, string>;
+  /** The type of the field whose settings are told, when they are a field's. */
+  fieldType?: string | undefined;
 };
 
 type KeysOf<T> = T extends unknown ? keyof T : never;
@@ -220,6 +224,16 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
   },
 };
 
+/** The rule a new row follows, by the type of its field: `LIVE_DEFAULTS`. */
+const DEFAULTS: Record<string, { rule: string; said: MessageDescriptor }> = {
+  date: { rule: LIVE_DEFAULTS.date, said: msg`The day the row is added` },
+  datetime: {
+    rule: LIVE_DEFAULTS.datetime,
+    said: msg`The moment the row is added`,
+  },
+  user: { rule: LIVE_DEFAULTS.user, said: msg`Whoever adds the row` },
+};
+
 /** Keys that hold what a person wrote: shown as written. */
 const WRITTEN = new Set([
   "values",
@@ -273,6 +287,11 @@ export function settingWords(
       const key = named.at(-1) ?? "";
       const above = named.at(-2) ?? "";
       if (WRITTEN.has(key) || WRITTEN.has(above)) return text;
+      if (key === "defaultValue") {
+        // In a field of another type, the same word is what someone typed.
+        const live = ownValue(DEFAULTS, names.fieldType ?? "");
+        if (live?.rule === text) return say(live.said);
+      }
       if (key === "type") return kind(text);
       const of = BY_FIELD.has(above) ? above : key;
       const choices = Object.hasOwn(CHOICES, of) ? CHOICES[of] : undefined;
@@ -317,13 +336,27 @@ export function settingNames(
   return { fields, ids };
 }
 
-/** The words of a table's settings, as the person reading may see them. */
-export function useSettingWords(tableId: string | undefined) {
+/**
+ * The words of a table's settings, or of one of its fields', as the person
+ * reading may see them.
+ */
+export function useSettingWords(
+  tableId: string | undefined,
+  columnId?: string,
+) {
   const { i18n } = useLingui();
   const labels = useLabels();
   const catalog = useCatalog();
+  const bases = catalog.data ?? [];
+  const fieldType =
+    columnId === undefined
+      ? undefined
+      : bases
+          .flatMap((base) => base.tables)
+          .find((table) => table.id === tableId)
+          ?.columns.find((column) => column.id === columnId)?.fieldType;
   return settingWords(
-    settingNames(catalog.data ?? [], tableId),
+    { ...settingNames(bases, tableId), fieldType },
     (word) => i18n._(word),
     (type) => {
       const step = labels.step(type);

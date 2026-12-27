@@ -370,3 +370,112 @@ test.describe("the field dialog", () => {
     expect(blocked).toEqual([]);
   });
 });
+
+test("a new row takes the values its fields give it", async ({ page }) => {
+  await signUpWithTable(page, "Dora Default");
+  const dialog = page.getByRole("dialog", { name: /field$/ });
+  const byDefault = dialog.getByLabel("Default value");
+  const newField = async (name: string, type?: string) => {
+    await page.getByRole("button", { name: "Add a field" }).click();
+    await dialog.getByLabel("Field name").fill(name);
+    if (type) await pickFieldType(page, dialog, type);
+  };
+  const create = async () => {
+    await dialog.getByRole("button", { name: "Create field" }).click();
+    await expect(dialog).toBeHidden();
+  };
+  const cell = (row: number, field: string) =>
+    cells(page, field.toLowerCase()).nth(row - 1);
+
+  // A default its field refuses is said under it, and typed again there.
+  await newField("Code");
+  await dialog.getByLabel("Pattern").fill("AA-##");
+  await byDefault.fill("none");
+  await dialog.getByRole("button", { name: "Create field" }).click();
+  await expect(byDefault).toBeFocused();
+  await expect(byDefault).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    dialog.getByText("This text does not follow the field’s own rules."),
+  ).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await byDefault.fill("FR-01");
+  await create();
+  await newField("Hours", "Number");
+  await byDefault.fill("7,5");
+  await create();
+  await newField("Due", "Date");
+  await byDefault.selectOption({ label: "The day the row is added" });
+  await create();
+  await newField("Seen", "Date and time");
+  await byDefault.selectOption({ label: "The moment the row is added" });
+  await create();
+  await newField("Lead", "Collaborator");
+  await byDefault.selectOption({ label: "Whoever adds the row" });
+  await create();
+  await newField("Step", "Single select");
+  const option = dialog.getByLabel("New option");
+  for (const name of ["Asked", "Done"]) {
+    await option.fill(name);
+    await option.press("Enter");
+  }
+  await byDefault.selectOption({ label: "Asked" });
+  // The default is the option, whatever it is called.
+  await dialog.getByLabel("Option name").first().fill("Asked for");
+  await expect(byDefault.locator("option:checked")).toHaveText("Asked for");
+  await create();
+
+  // A row added in one press holds them all.
+  const today = new Intl.DateTimeFormat("en-GB").format(new Date());
+  await page.getByRole("button", { name: "Add a row", exact: true }).click();
+  await expect(cell(1, "Code")).toHaveText("FR-01");
+  await expect(cell(1, "Hours")).toHaveText("7.5");
+  await expect(cell(1, "Due")).toHaveText(today);
+  await expect(cell(1, "Seen")).toContainText(today);
+  await expect(cell(1, "Lead")).toContainText("Dora Default");
+  await expect(cell(1, "Step")).toHaveText("Asked for");
+
+  // Filled before it is added, once a field must be: the window opens on
+  // the same values, and one emptied there stays empty.
+  await newField("Client");
+  await dialog.getByLabel("Require a value in every row").check();
+  await create();
+  await page.getByRole("button", { name: "Add a row", exact: true }).click();
+  const added = page.getByRole("dialog", { name: "New row" });
+  await expect(added.getByLabel(/^Code/)).toHaveValue("FR-01");
+  await expect(added.getByLabel(/^Hours/)).toHaveValue("7.5");
+  await expect(
+    added.getByText("Left empty, it takes the moment the row is added."),
+  ).toBeVisible();
+  await expect(added.getByLabel(/^Lead/).locator("option:checked")).toHaveText(
+    "Dora Default",
+  );
+  await expect(added.getByLabel(/^Step/).locator("option:checked")).toHaveText(
+    "Asked for",
+  );
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await added.getByLabel(/^Code/).fill("");
+  await added.getByLabel(/^Client/).fill("Lise");
+  await added.getByRole("button", { name: "Add the row" }).click();
+  await expect(added).toBeHidden();
+  await expect(cell(2, "Client")).toHaveText("Lise");
+  await expect(cell(2, "Code")).toHaveText("");
+  await expect(cell(2, "Due")).toHaveText(today);
+  await expect(cell(2, "Seen")).toContainText(today);
+
+  // Opened again, the window shows the default, and takes it away.
+  await page.getByRole("button", { name: "Lead field menu" }).click();
+  await page.getByRole("menuitem", { name: "Edit field" }).click();
+  await expect(byDefault.locator("option:checked")).toHaveText(
+    "Whoever adds the row",
+  );
+  await byDefault.selectOption({ label: "None" });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Lead field menu" }).click();
+  await page.getByRole("menuitem", { name: "Edit field" }).click();
+  await expect(byDefault).toHaveValue("");
+  // The field's history says the rule in words.
+  await expect(
+    dialog.getByRole("listitem").filter({ hasText: "Whoever adds the row" }),
+  ).not.toHaveCount(0);
+});

@@ -1577,7 +1577,13 @@ type Run = {
   /** Who a text it writes in a field of people may name. */
   byName: PeopleByName;
   /** What its writes say: the automation, its name, one level deeper. */
-  origin: { source: string; fixedReason: string; depth: number };
+  origin: {
+    source: string;
+    fixedReason: string;
+    depth: number;
+    /** The one its schedule is read in, when it has one. */
+    timeZone?: string;
+  };
   rowDeps: RowServiceDeps;
   /** The process its scripts share: started by the first of them. */
   scripts: ScriptRunner;
@@ -2005,6 +2011,9 @@ async function openRun(
         source: `automation:${automation.id}`,
         fixedReason: reason,
         depth: request.depth + 1,
+        ...(parsed.trigger.type === "schedule"
+          ? { timeZone: parsed.trigger.timeZone }
+          : {}),
       },
       rowDeps: { db: deps.db, bus: deps.bus, log: deps.log },
       scripts: new ScriptRunner(),
