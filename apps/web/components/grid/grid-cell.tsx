@@ -6,7 +6,7 @@ import { EyeOff } from "lucide-react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { cellDisplay } from "../../lib/format";
 import { rowStateWord } from "../fields/use-row-states";
-import type { Presence } from "../../lib/realtime";
+import type { Presence } from "../../lib/presence";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { ButtonCell } from "../fields/button-cell";
 import { CellEditor } from "../fields/cell-editor";
@@ -191,9 +191,15 @@ export function GridCell(props: {
       ) : null}
       {props.peer && !active ? (
         // A colleague's cell: the purple of the options' palette, its
-        // label at AA contrast in both themes.
+        // label at AA contrast in both themes. Over the cell; inside it on
+        // the first row, where the fields' names would cover it.
         <span className="pointer-events-none absolute inset-0 z-mark border-2 border-dashed border-[var(--tdb-series-7)]">
-          <span className="opt-purple absolute -top-4 left-0 rounded-sm px-1 text-micro leading-4 font-medium">
+          <span
+            className={cn(
+              "opt-purple absolute rounded-sm px-1 text-micro leading-4 font-medium",
+              position === 0 ? "top-0 right-0" : "-top-4 left-0",
+            )}
+          >
             {props.peer.name}
           </span>
         </span>

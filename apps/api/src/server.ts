@@ -270,9 +270,7 @@ export async function createApp(deps: {
   });
   const hub = new GridHub(
     deps.bus,
-    deps.db,
-    (userId, channel, action) =>
-      authorizeGrid(deps.db, userId, channel, action),
+    (userId, channel) => authorizeGrid(deps.db, userId, channel),
     (level, error, message) => {
       if (level === "warn") {
         app.log.warn(message);

@@ -44,6 +44,8 @@ export type ServerMessage =
   | {
       type: "presence";
       channel: string;
+      /** The tab it is said of: one person may have the table open in two. */
+      tab: string;
       userId: string;
       name: string;
       viewId?: string;
@@ -53,8 +55,7 @@ export type ServerMessage =
     }
   | { type: "subscribed"; channel: string; missed?: boolean }
   | {
-      type:
-        "patch" | "refresh" | "delete" | "lock" | "hello" | "beat" | "error";
+      type: "hello" | "beat" | "error";
       channel?: string;
     };
 
@@ -62,6 +63,8 @@ export type Subscriber = {
   message: (message: ServerMessage) => void;
   /** Re-read everything shown from this channel: messages may be lost. */
   resync: () => void;
+  /** The server follows the channel for this page, from now on: say to it. */
+  followed?: () => void;
 };
 
 type ConnectionSettings = {
@@ -315,6 +318,9 @@ export class Connection {
       if (channel.resyncOnAck || message.missed === true) {
         channel.resyncOnAck = false;
         for (const subscriber of [...channel.subscribers]) subscriber.resync();
+      }
+      for (const subscriber of [...channel.subscribers]) {
+        subscriber.followed?.();
       }
       return;
     }

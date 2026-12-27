@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { ENGINE_NAMES } from "../../lib/limits";
-import type { Presence } from "../../lib/realtime";
+import { peopleOf, type Presence } from "../../lib/presence";
 import { useCatalog } from "../../lib/session";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogTable, Grant, ViewItem } from "../../lib/types";
@@ -135,17 +135,19 @@ export function TableHeader({
         className="flex shrink-0 -space-x-1.5"
         aria-label={t`People here`}
       >
-        {presence.slice(0, 6).map((peer) => (
-          <Tooltip key={peer.userId} content={peer.name}>
-            <button
-              type="button"
-              aria-label={peer.name}
-              className="rounded-full ring-2 ring-card focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <Avatar name={peer.name} />
-            </button>
-          </Tooltip>
-        ))}
+        {peopleOf(presence)
+          .slice(0, 6)
+          .map((peer) => (
+            <Tooltip key={peer.userId} content={peer.name}>
+              <button
+                type="button"
+                aria-label={peer.name}
+                className="rounded-full ring-2 ring-card focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <Avatar name={peer.name} />
+              </button>
+            </Tooltip>
+          ))}
       </div>
     </header>
   );

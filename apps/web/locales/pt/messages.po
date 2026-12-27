@@ -13959,7 +13959,7 @@ msgstr "Remover o logótipo"
 
 #: components/settings/notification-preferences.tsx
 msgid "Remove the mute on {place}"
-msgstr "Deixar de silenciar {place}"
+msgstr "Remover o silêncio de {place}"
 
 #: components/settings/second-factor.tsx
 msgid "Remove the passkey"

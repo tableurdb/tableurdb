@@ -13959,7 +13959,7 @@ msgstr "Logo entfernen"
 
 #: components/settings/notification-preferences.tsx
 msgid "Remove the mute on {place}"
-msgstr "Stummschaltung von {place} aufheben"
+msgstr "Stummschaltung von {place} entfernen"
 
 #: components/settings/second-factor.tsx
 msgid "Remove the passkey"
@@ -13967,15 +13967,15 @@ msgstr "Passkey entfernen"
 
 #: components/reviews/review-lines.tsx
 msgid "Remove the role"
-msgstr "Rolle entziehen"
+msgstr "Rolle entfernen"
 
 #: components/reviews/review-lines.tsx
 msgid "Remove the role of {whose} on {where}"
-msgstr "Rolle entziehen: {whose}, {where}"
+msgstr "Rolle entfernen: {whose}, {where}"
 
 #: components/reviews/review-lines.tsx
 msgid "Remove the role of {whose} on {where}?"
-msgstr "Rolle entziehen: {whose}, {where}?"
+msgstr "Rolle entfernen: {whose}, {where}?"
 
 #: components/admin/integrations-tab.tsx
 msgid "Remove the saved collector"
