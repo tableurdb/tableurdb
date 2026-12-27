@@ -18,7 +18,11 @@ import type { TaskList } from "graphile-worker";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadBindings } from "../auth/access.js";
-import { saveAutomation, setAutomationEnabled } from "../automations.js";
+import {
+  callWebhookAutomation,
+  saveAutomation,
+  setAutomationEnabled,
+} from "../automations.js";
 import { narrowOn } from "../data/rules.test-helpers.js";
 import { withAudit } from "../data/audit-context.js";
 import { readPage } from "../data/rows.js";
@@ -121,6 +125,12 @@ describe("scripts in automations", () => {
     await pool.end();
     await close?.();
   });
+
+  /** A call to a webhook automation's address. */
+  const call = (token: string | undefined) =>
+    callWebhookAutomation(db, token ?? "", {}, () =>
+      Promise.reject(new Error("runs in the queue")),
+    );
 
   /** Runs every job waiting, and those they queue. */
   async function work(): Promise<void> {
@@ -304,8 +314,7 @@ describe("scripts in automations", () => {
         },
       },
     ]);
-    const { queueWebhookRun } = await import("../automations.js");
-    expect(await queueWebhookRun(db, saved.webhookToken ?? "", {})).toBe(true);
+    expect((await call(saved.webhookToken)).kind).toBe("queued");
     await work();
     const run = await lastRun(saved.id);
     expect(run?.status).toBe("success");
@@ -342,8 +351,7 @@ describe("scripts in automations", () => {
       script(`console.log("so far");\nthrow new Error("not today");`),
       { type: "create_record", tableId: logId, values: { note: "after" } },
     ]);
-    const { queueWebhookRun } = await import("../automations.js");
-    await queueWebhookRun(db, saved.webhookToken ?? "", {});
+    await call(saved.webhookToken);
     await work();
     const run = await lastRun(saved.id);
     expect(run?.status).toBe("failed");
@@ -384,8 +392,7 @@ describe("scripts in automations", () => {
         ],
       },
     ]);
-    const { queueWebhookRun } = await import("../automations.js");
-    await queueWebhookRun(db, saved.webhookToken ?? "", {});
+    await call(saved.webhookToken);
     await work();
     expect((await lastRun(saved.id))?.status).toBe("success");
     const notes = Object.fromEntries(
@@ -400,8 +407,7 @@ describe("scripts in automations", () => {
       script(`await records.create("Log", { note: "too late" });`),
     ]);
     await writeSettings(db, owner, { automationScripts: false });
-    const { queueWebhookRun } = await import("../automations.js");
-    await queueWebhookRun(db, saved.webhookToken ?? "", {});
+    await call(saved.webhookToken);
     await work();
     const run = await lastRun(saved.id);
     expect(run?.status).toBe("failed");

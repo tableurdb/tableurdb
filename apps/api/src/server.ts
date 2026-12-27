@@ -50,7 +50,7 @@ import { registerAdminApi } from "./admin-api.js";
 import { registerRestApi } from "./rest-api.js";
 import { calendarFeedDocument } from "./data/calendar-feeds.js";
 import { shareEmbedOriginsForToken } from "./data/sharing.js";
-import { queueWebhookRun } from "./automations.js";
+import { callWebhookAutomation } from "./automations.js";
 import { logUrl } from "./log-url.js";
 import { failureReporter } from "./notify/failure-reports.js";
 import { logDestination, processLog } from "./process-log.js";
@@ -85,7 +85,7 @@ import {
 import type { Context } from "./trpc/context.js";
 import { describeTRPCError, procedureStatus } from "./trpc/map-error.js";
 import { appRouter } from "./trpc/router.js";
-import { taskGroups } from "./queue/tasks.js";
+import { AUTOMATION_RUN_ASKS, taskGroups } from "./queue/tasks.js";
 import { startQueue } from "./queue/worker.js";
 import { HostAllowList } from "./sources/allow-list.js";
 import { setSourcePools, SourcePools } from "./sources/pools.js";
@@ -98,6 +98,8 @@ import { refuseRequest } from "./tls/refused-request.js";
 import { RENEW_MS, seatFor, SocketSeats } from "./socket-seats.js";
 import { readGateSettings } from "./settings.js";
 import { registerWebApp } from "./web-app.js";
+import { resolveSmtp } from "./integrations/smtp.js";
+import { sendCallAnswer } from "./call-answer.js";
 import { GridHub, type HeldMessage, SOCKET_OPTIONS } from "./ws.js";
 
 /** Messages a page may send before its session is looked up. */
@@ -435,25 +437,33 @@ export async function createApp(deps: {
   // A webhook automation's address: its token is its secret. A body of
   // 64 KiB at most, read as the app reads any (JSON, a form, text), whose
   // fields a run takes as `{{body_<field>}}`; any other answer is the same
-  // 404, whatever the body.
+  // 404, whatever the body. One that answers its caller runs in the request
+  // (ADR 0249).
   app.post<{ Params: { token: string } }>(
     "/hooks/automations/:token",
     {
-      ...declaredRoute({ exception: "inboundHook" }),
+      ...declaredRoute({ exception: "inboundHook", ...AUTOMATION_RUN_ASKS }),
       bodyLimit: 65_536,
       errorHandler: (error, _request, reply) => {
         refuseAsUnknownAddress(error, reply);
       },
     },
     async (request, reply) => {
-      const queued = await queueWebhookRun(
+      const answer = await callWebhookAutomation(
         deps.db,
         request.params.token,
         request.body,
+        async () => ({
+          db: deps.db,
+          bus: deps.bus,
+          smtp: (await resolveSmtp(deps.db, deps.env)).config,
+          webOrigin: deps.env.PUBLIC_URL,
+          log: (error, message) => logFault(request, error, message),
+          key: deps.env.AUTH_ENCRYPTION_KEY,
+          rowsFixed: deps.env,
+        }),
       );
-      return queued
-        ? reply.code(202).send({ queued: true })
-        : reply.code(404).header("cache-control", "no-store").send();
+      return sendCallAnswer(reply, answer);
     },
   );
 
