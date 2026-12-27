@@ -99,6 +99,32 @@ one finds its row, after those whose name matches. To have a row say more
 wherever it is named, make a formula its table's primary field, such as
 `{Name} & ", " & {City}`.
 
+## Write a formatted text
+
+A long text can be drawn with its formatting: edit its field and choose
+**Formatted text (Markdown)** under **Display**. In a row you open, the text
+then shows its titles, lists and links. A cell, a card and a printed page have
+no room for them, and show the text without its marks.
+
+| You type                       | A row you open shows   |
+| ------------------------------ | ---------------------- |
+| `# Title`, `## Smaller title`  | a title                |
+| `**bold**`, `*italic*`         | words in bold, slanted |
+| `~~gone~~`                     | words struck out       |
+| `- one`, `1. one`              | a list                 |
+| `- [ ] to do`, `- [x] done`    | a task, ticked or not  |
+| `> quoted`                     | a quote                |
+| `[words](https://example.org)` | a link                 |
+| `---` on a line of its own     | a rule                 |
+
+A line ends where you ended it. The text is kept as you typed it: that is what
+the editor, a copy, an export and the API give. HTML shows as the text it is,
+a picture as a link to it, and a link whose words hold the address of another
+site (`https://…` or `www.…`) than the one it opens as you typed it. A
+paragraph with more than 200 marks of bold, italics or struck words keeps them
+as typed, and so does the whole of a text past 20,000 characters, which only a
+column of your own database holds.
+
 ## Open the rows a link names
 
 The arrow beside a link, in a row's panel, opens the rows it names in their

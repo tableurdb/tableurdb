@@ -54,7 +54,13 @@ first.
 
 <!-- #560 -->
 
-<!-- #561 -->
+- **A long text can be drawn with its formatting**: choose "Formatted text
+  (Markdown)" under "Display" in its field. An expanded row then draws titles,
+  bold and italics, lists, tasks, quotes, tables, code and links; a cell, a
+  card and a printed page show the text without its marks. The text itself is
+  not changed: the editor, a copy, an export and the API give it as typed. HTML
+  is shown as text and a picture is never fetched. A rich text brought from
+  Airtable is formatted at once.
 
 - **A comment can be on one cell**: from the cell's menu, with Shift F2, or
   beside the field in the row's panel. The cell is marked while the thread is
@@ -230,7 +236,8 @@ first.
   it sent the translated word, which the field refused, and a field shown on
   that choice never appeared.
 
-<!-- #561 -->
+- **A row opened from a public link shows its long texts whole**, where it cut
+  them at the third line.
 
 - **What was said of a deleted row goes once nothing can bring it back**: where
   the change trail is kept for a time, the comments on such a row and the

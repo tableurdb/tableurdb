@@ -225,6 +225,13 @@ describe("each field Airtable gives", () => {
     expect(notes).toEqual(["Site:values_as_text"]);
   });
 
+  it("keeps the formatting of a rich text, and gives none to another", () => {
+    expect(field("richText", "**b**").column?.config).toEqual({
+      richText: true,
+    });
+    expect(field("multilineText", "**b**").column?.config).toBeUndefined();
+  });
+
   it("gives a line too long for a text field a long text one", () => {
     const line = field("singleLineText", "x".repeat(4_000));
     expect(line.column?.fieldType).toBe("text");

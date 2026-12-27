@@ -11,13 +11,14 @@ import {
 import { Avatar, cn, OptionBadge } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { Check, MapPin, Paperclip } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { lazy, type ReactElement, type ReactNode, Suspense } from "react";
 import {
   attachmentList,
   cellDisplay,
   isLinkArray,
   peopleNames,
 } from "../../lib/format";
+import { isFormatted, shownText } from "../../lib/formatted-text";
 import type { CatalogColumn, Collaborator } from "../../lib/types";
 import { CodeImage } from "./code-image";
 import {
@@ -29,6 +30,15 @@ import {
 import { drawingOf } from "./field-drawing";
 import { RatingControl } from "./rating-control";
 import { RowStateBadge } from "./row-state-badge";
+
+/** Loaded with the first text it draws. Without it, the text is as typed. */
+const FormattedText = lazy(() =>
+  import("./formatted-text").catch(() => ({ default: AsTyped })),
+);
+
+function AsTyped({ text }: { text: string }) {
+  return <span className="break-words whitespace-pre-wrap">{text}</span>;
+}
 
 type Option = { name: string; color: string };
 
@@ -62,6 +72,20 @@ function highlight(text: string, search: string): ReactNode {
   );
 }
 
+/** A ticked checkbox, drawn: nothing here changes it. */
+export function TickedBox() {
+  const { t } = useLingui();
+  return (
+    <span
+      role="img"
+      aria-label={t`checked`}
+      className="inline-flex h-4 w-4 items-center justify-center rounded bg-primary text-primary-foreground"
+    >
+      <Check className="h-3.5 w-3.5" aria-hidden />
+    </span>
+  );
+}
+
 /**
  * A checkbox drawn as a box, and not ticked: where a field is named
  * beside its value, so that a place left empty would say nothing.
@@ -88,6 +112,7 @@ export function CellValueView({
   inColumn = true,
   oneLine = false,
   codes = false,
+  formatted = false,
   unticked = false,
   error = null,
   onOpenLink,
@@ -114,6 +139,12 @@ export function CellValueView({
    * room for a scanner to read it (a row's panel), not in a grid's line.
    */
   codes?: boolean;
+  /**
+   * Draws a formatted text with its titles, lists and links: where it has
+   * the room of a page (a row's panel), and is not itself a title. Anywhere
+   * else it is read without its marks.
+   */
+  formatted?: boolean;
   /**
    * Draws a checkbox that is not ticked as an empty box: under the
    * field's name (a card, a line of a list), where an empty place says
@@ -189,17 +220,7 @@ export function CellValueView({
         </span>
       );
     }
-    return value === true ? (
-      <span
-        role="img"
-        aria-label={t`checked`}
-        className="inline-flex h-4 w-4 items-center justify-center rounded bg-primary text-primary-foreground"
-      >
-        <Check className="h-3.5 w-3.5" aria-hidden />
-      </span>
-    ) : unticked ? (
-      <UntickedBox />
-    ) : null;
+    return value === true ? <TickedBox /> : unticked ? <UntickedBox /> : null;
   }
   if (drawing === "options") {
     const options = optionsOf(column);
@@ -354,7 +375,15 @@ export function CellValueView({
       </span>
     );
   }
-  const text = cellDisplay(value, column, locale, people);
+  if (formatted && isFormatted(column)) {
+    const typed = cellDisplay(value, column, locale, people);
+    return (
+      <Suspense fallback={<AsTyped text={typed} />}>
+        <FormattedText text={typed} />
+      </Suspense>
+    );
+  }
+  const text = shownText(value, column, locale, people);
   // The code holds the value itself, not the way a number is written here.
   const appearance = codes ? textAppearance(column) : "text";
   const code =

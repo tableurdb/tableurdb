@@ -6,7 +6,7 @@ import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ErrorCode } from "@tableurdb/core";
 import { refusedAs } from "../../lib/errors";
-import { cellDisplay } from "../../lib/format";
+import { shownText } from "../../lib/formatted-text";
 import { useLocale } from "../../lib/i18n";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn, Collaborator } from "../../lib/types";
@@ -60,7 +60,7 @@ export function useRowNames(
     titleField,
     title: (row: LinkRow): string =>
       (titleField
-        ? cellDisplay(
+        ? shownText(
             ownValue(row, titleField.name),
             titleField,
             locale,
@@ -163,9 +163,12 @@ export function copyGuard(allowCopy: boolean) {
 export function RowFields({
   row,
   columns,
+  whole,
 }: {
   row: LinkRow;
   columns: readonly CatalogColumn[];
+  /** Each value to its end, a formatted text drawn: a row opened by itself. */
+  whole?: boolean;
 }) {
   const { locale } = useLocale();
   const drawn = drawnFields(row, columns);
@@ -189,6 +192,8 @@ export function RowFields({
               locale={locale}
               people={NO_PEOPLE}
               inColumn={false}
+              wrap={whole === true}
+              formatted={whole === true}
               unticked
             />
           </dd>
@@ -221,7 +226,7 @@ export function OpenedRow({
         {/* Drawn outside the page's box, whose rule on selecting it
             takes again; a copy from here still passes by the page. */}
         <div className={copyGuard(allowCopy).className}>
-          <RowFields row={row} columns={columns} />
+          <RowFields row={row} columns={columns} whole />
         </div>
       </DialogContent>
     </Dialog>
