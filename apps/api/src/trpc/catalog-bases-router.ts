@@ -34,6 +34,7 @@ import {
 import { z } from "zod";
 import {
   keyColumnNames,
+  linkMakers,
   readerAccess,
   readerEngines,
   readableTables,
@@ -164,6 +165,7 @@ export const catalogBaseProcedures = {
         { userId: user.id, bindings },
         rows.tables,
         keyColumnNames(rows.tables, rows.columns),
+        linkMakers(rows.columns),
       );
       // Client tables read from a copy (ADR 0034), and when it was made.
       const externalIds = rows.tables

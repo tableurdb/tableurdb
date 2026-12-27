@@ -8,6 +8,14 @@ first.
 
 ## Unreleased
 
+## 0.38.0 - 2026-12-27
+
+**Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to
+0015, quick. What answers otherwise, and what to do where it matters to you:
+some formulas over dates and zeros, a field added since on a public link, a
+name two people share, a link changed from its other side. Each is told below,
+with its **What to do**.
+
 ### Added
 
 - **A calendar and a timeline say how many rows have no date**, and list them
@@ -45,6 +53,11 @@ first.
 
 ### Fixed
 
+- **A link has the same rights on both of its sides**: whoever may write the
+  field that made it, by their role on its table and by its rules, changes it
+  from either table; for the others it is read-only from both. **What to do:**
+  where someone is to change a link from its other side, let them write the
+  field that made it too.
 - **A file long to send no longer takes away the ones added meanwhile**: sent
   to a cell while someone else put a file there, it replaced theirs. It joins
   what the cell holds once it has arrived.
