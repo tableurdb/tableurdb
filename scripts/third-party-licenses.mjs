@@ -8,14 +8,21 @@
  *
  * It reads what pnpm installed for what the product ships: the
  * dependencies of the API and of the web app, not the tools that build or
- * test them.
+ * test them, and not the public site, which an image install does not
+ * fetch.
  *
  * Usage: node scripts/third-party-licenses.mjs
  * It writes into `apps/web/public`, which the web build serves.
  */
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -36,7 +43,11 @@ export function licenseTexts(folder) {
   return names
     .filter((name) => LICENSE_FILE.test(name))
     .sort()
-    .map((name) => readFileSync(join(folder, name), "utf8").trim())
+    .flatMap((name) => {
+      const path = join(folder, name);
+      if (!statSync(path).isFile()) return [];
+      return [readFileSync(path, "utf8").trim()];
+    })
     .filter((text) => text.length > 0 && text.length <= LARGEST_TEXT);
 }
 
@@ -98,7 +109,17 @@ function main() {
   const folder = join(root, "apps/web/public");
   const printed = execFileSync(
     "pnpm", // NOSONAR: a check run with the developer's own tools
-    ["licenses", "list", "--recursive", "--prod", "--long", "--json"],
+    [
+      "licenses",
+      "list",
+      "--filter",
+      "@tableurdb/api...",
+      "--filter",
+      "@tableurdb/web...",
+      "--prod",
+      "--long",
+      "--json",
+    ],
     { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
   );
   let byLicense;

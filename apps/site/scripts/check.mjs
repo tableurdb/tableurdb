@@ -28,7 +28,7 @@ const pages = new Map(
 );
 
 const unescape = (text) =>
-  text.replaceAll("&amp;", "&").replaceAll("&#38;", "&");
+  text.replaceAll("&#38;", "&").replaceAll("&amp;", "&");
 const outside = new Map();
 let named = 0;
 
