@@ -272,7 +272,7 @@ describe("compileFormula", () => {
     }
     expect(() =>
       compile('DATETIME_DIFF("2024-03-01", "2024-01-01", "ms")'),
-    ).toThrow(expect.objectContaining({ code: "invalid_unit" }));
+    ).toThrow(expect.objectContaining({ code: "invalid_unit", detail: "ms" }));
     expect(() => compile('IS_SAME("2024-01-01", "2024-01-02", "ms")')).toThrow(
       expect.objectContaining({ code: "invalid_unit" }),
     );

@@ -5539,6 +5539,10 @@ msgstr "Companies, contacts, and deals, with a kanban pipeline."
 msgid "Compared with"
 msgstr "Compared with"
 
+#: components/fields/formula-editor.tsx
+msgid "Completions"
+msgstr "Completions"
+
 #: components/record/circuit-labels.ts
 msgid "Compliance"
 msgstr "Compliance"
@@ -11921,6 +11925,10 @@ msgstr "Not encrypted"
 #: components/dashboards/pivot-view.tsx
 msgid "Not every line and column is read: there may be more."
 msgstr "Not every line and column is read: there may be more."
+
+#: lib/errors.ts
+msgid "Not expected here: {detail}"
+msgstr "Not expected here: {detail}"
 
 #: lib/errors.ts
 msgid "Not found"
