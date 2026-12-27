@@ -509,6 +509,7 @@ export interface DelegatedAccesses {
     | "inbound_hook"
     | "link"
     | "scim_token";
+  knownFields: string[] | null;
   lastUsedAt: Timestamp | null;
   name: string;
   passwordFailures: number | null;

@@ -61,6 +61,8 @@ export function ShareDialog({
   const [refusal, setRefusal] = useState("");
   const when = useWhen();
   const creating = useSubmitGuard();
+  const showing = useSubmitGuard();
+  const [said, setSaid] = useState("");
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: api.catalog.shares.queryKey({ viewId: view.id }),
@@ -222,6 +224,9 @@ export function ShareDialog({
         {shares.data && shares.data.shares.length === 0 ? (
           <p className="mt-1 text-sm text-muted-foreground">{t`No link yet.`}</p>
         ) : null}
+        <p role="status" className="text-sm empty:hidden">
+          {said}
+        </p>
         <ul className="mt-1 divide-y divide-border text-sm">
           {(shares.data?.shares ?? []).map((share) => (
             <li key={share.id} className="flex items-center gap-2 py-1.5">
@@ -253,6 +258,37 @@ export function ShareDialog({
                   <span className="block break-words text-xs text-muted-foreground">
                     {t`Embedded in ${{ sites: share.embedOrigins.join(", ") }}`}
                   </span>
+                ) : null}
+                {share.waiting.length > 0 ? (
+                  <span className="mt-1 block break-words text-xs">
+                    {t`Added to the table since, and not on this link: ${{ fields: share.waiting.map((field) => field.label).join(", ") }}`}
+                  </span>
+                ) : null}
+                {share.waiting.length > 0 && shares.data?.mayShowFields ? (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    className="mt-1"
+                    aria-label={t`Show them on the link created by ${{ name: share.createdBy }}`}
+                    aria-disabled={showing.busy || undefined}
+                    onClick={() =>
+                      void showing.guard(async () => {
+                        setSaid("");
+                        try {
+                          await trpc.catalog.showFieldsOnShare.mutate({
+                            shareId: share.id,
+                            fields: share.waiting.map((field) => field.id),
+                          });
+                          await refresh();
+                          setSaid(t`The link now shows them.`);
+                        } catch (cause) {
+                          setSaid(errorText(cause));
+                        }
+                      })
+                    }
+                  >
+                    {t`Show them`}
+                  </Button>
                 ) : null}
               </span>
               {share.revoked ? (

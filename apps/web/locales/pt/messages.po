@@ -3420,6 +3420,10 @@ msgstr "Adicionar o webhook"
 msgid "Added to an invitation to a base, between the name of who invites and the link. The link and the day it expires are always there."
 msgstr "Acrescentada a um convite para uma base, entre o nome de quem convida e o link. O link e o dia em que expira estão sempre presentes."
 
+#: components/table/share-dialog.tsx
+msgid "Added to the table since, and not on this link: {fields}"
+msgstr "Adicionados à tabela desde então e ausentes deste link: {fields}"
+
 #: components/record/record-panel.tsx
 msgid "added: {rows}"
 msgstr "adicionadas: {rows}"
@@ -15811,6 +15815,14 @@ msgstr "Mostrar a lista"
 msgid "Show the table of values"
 msgstr "Mostrar a tabela dos valores"
 
+#: components/table/share-dialog.tsx
+msgid "Show them"
+msgstr "Mostrá-los"
+
+#: components/table/share-dialog.tsx
+msgid "Show them on the link created by {name}"
+msgstr "Mostrá-los no link criado por {name}"
+
 #: components/shell/shortcut-list.ts
 msgid "Show this help (or ?, outside a cell)"
 msgstr "Mostrar esta ajuda (ou ?, fora de uma célula)"
@@ -17834,6 +17846,10 @@ msgstr "A licença"
 #: components/table/share-dialog.tsx
 msgid "The link is shown only once. Existing links:"
 msgstr "O link só é mostrado uma vez. Links existentes:"
+
+#: components/table/share-dialog.tsx
+msgid "The link now shows them."
+msgstr "O link já os mostra."
 
 #: components/admin/account-actions.tsx
 msgid "The link sets a password once, within a day; their second factors stay. Email is not set up, so you get the link to pass on: only to them, as it opens their account."

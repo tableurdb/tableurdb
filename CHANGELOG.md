@@ -74,6 +74,11 @@ first.
   already open**, as its page says: the idle time counts from the change, and
   a session older than its lifetime ends. They kept the end they had, up to
   eight hours.
+- **A field added to a table is no longer shown at once by the public links
+  its views have.** A link shows the fields the table had when it was made; the
+  sharing dialog names those added since and has them shown. The links there
+  are keep what they show. **What to do:** after adding a field meant for a
+  link's readers, open "Share view" and choose "Show them".
 - **An account an identity provider removes (SCIM `DELETE`) loses its API
   tokens and its applications**, as one it deactivates does. They worked again
   if the provider created the account again.

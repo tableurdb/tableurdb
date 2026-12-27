@@ -161,6 +161,37 @@ describe("a view changed by a member who could not make its link", () => {
     };
   }
 
+  it("tells nothing of a field added since to whom a rule hides it, and lets them publish none", async () => {
+    const viewId = await viewOf(tableId, "grid", { hiddenFields: ["salary"] });
+    const link = await linked(viewId);
+    await owner.call().catalog.addColumn({
+      tableId,
+      column: { name: "bonus", label: "Bonus", fieldType: "text" },
+    });
+    const seenBy = async (who: TestBrowser) => {
+      const listed = await who.call().catalog.shares({ viewId });
+      return {
+        waiting: listed.shares.flatMap((share) => share.waiting),
+        mayShowFields: listed.mayShowFields,
+      };
+    };
+    const { waiting, mayShowFields } = await seenBy(owner);
+    expect(waiting.map((field) => field.label)).toEqual(["Bonus"]);
+    expect(mayShowFields).toBe(true);
+    expect(await seenBy(editor)).toEqual({ waiting: [], mayShowFields: false });
+    expect(
+      await errorCode(
+        editor.call().catalog.showFieldsOnShare({
+          shareId: link.id,
+          fields: waiting.map((field) => field.id),
+        }),
+      ),
+    ).toBe("view_linked");
+    expect(await link.opened()).not.toContain("bonus");
+    await owner.call().catalog.deleteColumn({ tableId, name: "bonus" });
+    await owner.call().catalog.revokeShare({ shareId: link.id });
+  });
+
   it("leaves what a view's link shows to those who could make that link", async () => {
     const byField = await viewOf(tableId, "grid", {
       filter: where("salary", "100"),
