@@ -95,7 +95,11 @@ first.
   it is shown among the rows around it, its cell still chosen. A search in
   which nothing was chosen leads back to where one was, as before.
 
-<!-- #559 -->
+- **Two rows of the same name can be told apart when one is linked**: under
+  each name the list shows the first three fields of its table that say
+  something in a few words (a city, a company, a date), and the search finds a
+  row by them too. Rows whose name matches still come first. A field hidden
+  from whoever picks is neither shown nor searched.
 
 <!-- #555 -->
 

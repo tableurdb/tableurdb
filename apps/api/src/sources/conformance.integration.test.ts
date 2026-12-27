@@ -44,6 +44,7 @@ import { type PivotConfig, type PivotTable, readPivot } from "../data/pivot.js";
 import { readAll } from "../data/data-ops.js";
 import { importIntoTable } from "../data/import-commit.js";
 import { rowsSource } from "../data/import-request.js";
+import { linkCandidates } from "../data/link-candidates.js";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import oracledb from "oracledb";
@@ -7444,6 +7445,7 @@ describe("conformance of formulas across engines", () => {
     const deps = { db, key, settings };
     const services = { db, bus: recordingBus().bus, log: () => undefined };
     const traces = new Map<Engine, unknown[]>();
+    const offers = new Map<Engine, Record<string, unknown[]>>();
     for (const [engine, { sourceId, schema }] of declared) {
       const base = await insertBase(db, actorId, { name: `Links ${engine}` });
       const {
@@ -7481,6 +7483,31 @@ describe("conformance of formulas across engines", () => {
       const inverse = teams.engine.table.columns.find(
         (column) => column.relation?.direction === "inverse",
       )?.name;
+      // The rows its link offers, told apart by the client's own columns,
+      // which a search reads after the names.
+      const team = ledger.engine.table.columns.find(
+        (column) => column.name === field("team"),
+      );
+      if (!team) throw new Error("no link");
+      const offered = async (search?: string) =>
+        (
+          await linkCandidates(
+            db,
+            ledger.engine,
+            team,
+            { userId: actorId, bindings },
+            { search, limit: 10 },
+          )
+        ).map(({ label, details, byDetail }) => [
+          label,
+          ...details.map(({ value }) => Number(value)),
+          ...(byDetail ? ["by detail"] : []),
+        ]);
+      offers.set(engine, {
+        all: await offered(),
+        named: await offered("alpha"),
+        detailed: await offered("1.5"),
+      });
       // The other table takes no writes yet: the link is refused.
       await setTableWrites(deps, actorId, {
         tableId: ledgerId,
@@ -7626,6 +7653,11 @@ describe("conformance of formulas across engines", () => {
       "sqlserver",
       "oracle",
     ] as const) {
+      expect(offers.get(engine), engine).toEqual({
+        all: [["Alpha", 1.5], ["Beta"], ["Gamma", 2]],
+        named: [["Alpha", 1.5]],
+        detailed: [["Alpha", 1.5, "by detail"]],
+      });
       expect(traces.get(engine), engine).toEqual([
         "external_table_read_only",
         "ok",

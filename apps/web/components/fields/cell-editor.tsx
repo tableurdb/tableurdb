@@ -80,7 +80,13 @@ import {
 import { RatingControl } from "./rating-control";
 import { editableText, editingOf, type Typing } from "./field-editing";
 import { AttachmentPreview } from "./attachment-preview";
-import { linkChoices, linkedRowDraft } from "./link-actions";
+import {
+  linkChoices,
+  linkDetailText,
+  linkedRowDraft,
+  type LinkItem,
+  linkTarget,
+} from "./link-actions";
 import {
   NOTE_GAP,
   notePlacement,
@@ -990,7 +996,7 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
   const api = useTRPC();
   const queryClient = useQueryClient();
   const errorText = useErrorText();
-  const { setLinks, table, tables } = useTable();
+  const { setLinks, table, tables, people } = useTable();
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [debounced, setDebounced] = useState("");
@@ -1043,7 +1049,7 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
   // What was typed and matched no row becomes a row of the other table.
   const draft = linkedRowDraft(column, tables, query, readingIn(locale));
   const found = candidates.data?.rows ?? [];
-  const { rows, isNew } = linkChoices({
+  const { named, others, isNew } = linkChoices({
     picked,
     found,
     typed: query,
@@ -1068,11 +1074,17 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
   const labels = new Map(
     [...picked, ...found].map((item) => [item.id, item.label]),
   );
-  const options: PickerOption[] = rows.map((item) => ({
-    id: item.id,
-    textValue: item.label || "—",
-    children: <span className="truncate">{item.label || "—"}</span>,
-  }));
+  const target = linkTarget(column, tables);
+  const optionOf = (item: LinkItem): PickerOption => {
+    const details = linkDetailText(item.details, target, { locale, people });
+    return {
+      id: item.id,
+      textValue: item.label || "—",
+      children: <span className="truncate">{item.label || "—"}</span>,
+      ...(details === "" ? {} : { description: details }),
+    };
+  };
+  const options = named.map(optionOf);
   if (draft && isNew) {
     options.push({
       id: CREATE,
@@ -1087,6 +1099,7 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
       ),
     });
   }
+  options.push(...others.map(optionOf));
   return (
     <ListPanel onClose={onDone} tabCloses>
       <ListPicker

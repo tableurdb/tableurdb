@@ -1146,6 +1146,7 @@ msgstr "{field} : « {date} » n’existe pas. Rien n’a été enregistré."
 msgid "{field}: “{date}” needs its year in four digits. Nothing was saved."
 msgstr "{field} : « {date} » doit avoir une année à quatre chiffres. Rien n’a été enregistré."
 
+#: components/fields/link-actions.ts
 #: components/grid/group-words.ts
 #: components/table/view-print.tsx
 msgid "{field}: {value}"
