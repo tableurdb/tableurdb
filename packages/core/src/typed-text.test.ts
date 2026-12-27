@@ -67,6 +67,58 @@ describe("readNumberText", () => {
     }
   });
 
+  it("reads an exponent beside either decimal mark, whatever the language", () => {
+    for (const mark of [".", ",", undefined] as const) {
+      expect(readNumberText("1,5E+03", mark)).toBe("1500");
+      expect(readNumberText("1,234E+03", mark)).toBe("1234");
+      expect(readNumberText("-1,23457E+11", mark)).toBe("-123457000000");
+      expect(readNumberText("2,5e-3", mark)).toBe("0.0025");
+      expect(readNumberText("1.5E+03", mark)).toBe("1500");
+    }
+    expect(isAmbiguousNumber("1,234E+03")).toBe(false);
+    for (const text of ["1,5E", "1,E3", "1,2,3E3", "1,5E+03,2", "E+03"]) {
+      expect(readNumberText(text, ","), text).toBeUndefined();
+    }
+  });
+
+  it("reads a loss as accounts write one, in brackets or its sign last", () => {
+    for (const [written, amount] of [
+      ["(1,234.50)", "-1234.5"],
+      ["(1 234,56)", "-1234.56"],
+      ["( 5 )", "-5"],
+      ["($1,234.50)", "-1234.5"],
+      ["$(1,234.50)", "-1234.5"],
+      ["(1 234,56 €)", "-1234.56"],
+      ["(1 234,56) €", "-1234.56"],
+      ["1 234,56-", "-1234.56"],
+      ["1.234,56 -", "-1234.56"],
+      ["12−", "-12"],
+      ["1 234,56- €", "-1234.56"],
+      ["(0)", "0"],
+    ] as const) {
+      expect(readNumberText(written), written).toBe(amount);
+    }
+  });
+
+  it("takes no loss with a sign of its own, or half its brackets", () => {
+    for (const text of [
+      "(-5)",
+      "-(5)",
+      "-5-",
+      "+5-",
+      "(5-)",
+      "(5",
+      "5)",
+      "()",
+      "((5))",
+      "(1) (2)",
+      "€ -",
+      "(one)",
+    ]) {
+      expect(readNumberText(text), text).toBeUndefined();
+    }
+  });
+
   it("takes no letters for a currency's that are not", () => {
     for (const text of [
       "REF 123",

@@ -8,6 +8,19 @@ first.
 
 ## Unreleased
 
+### Changed
+
+- **A range dragged on goes on with its dates and its numbered names**: two
+  Mondays with the next ones, 31 January and 28 February with 31 March, 9:00
+  and 9:30 with 10:00, `INV-009` and `INV-010` with `INV-011`. They were
+  repeated; numbers alone went on.
+
+### Fixed
+
+- **`1,5E+03` is read as a number**, as a spreadsheet in French or German
+  shows and copies a large one, and so are the losses accounts write
+  `(1,234.50)` or `1.234,50-`. They were refused.
+
 ## 0.38.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to

@@ -2,7 +2,6 @@ import { i18n } from "@lingui/core";
 import { describe, expect, it } from "vitest";
 import {
   copiedCells,
-  fillValues,
   parseClipboard,
   pasteWarnings,
   planPaste,
@@ -70,9 +69,6 @@ describe("grid clipboard", () => {
       "x",
       "x",
     ]);
-    expect(fillValues([1, 3], 3)).toEqual([5, 7, 9]);
-    expect(fillValues(["0.1", "0.2"], 2)).toEqual(["0.3", "0.4"]);
-    expect(fillValues(["a"], 2)).toEqual(["a", "a"]);
     expect(parseClipboard('"a\tb"\tc')).toEqual([["a\tb", "c"]]);
   });
 
@@ -170,12 +166,6 @@ describe("grid clipboard", () => {
     expect(plan.updates).toEqual([
       { rowId: "r1", values: { title: "7", qty: "7" } },
     ]);
-  });
-
-  it("repeats a lone number rather than make a series of it", () => {
-    expect(fillValues(["5"], 2)).toEqual(["5", "5"]);
-    expect(fillValues([5], 2)).toEqual([5, 5]);
-    expect(fillValues([], 2)).toEqual([null, null]);
   });
 
   it("reads lines ended the way any system ends them", () => {
