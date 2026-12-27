@@ -174,7 +174,15 @@ function lastQuoted(message: string | undefined): string | undefined {
   return names?.at(-1)?.slice(1, -1);
 }
 
-function oracle(error: unknown): Mapped | undefined {
+/** ORA-02091, "transaction rolled back": the rule's own number follows it. */
+const ROLLED_BACK = 2091;
+
+function oracle(raised: unknown): Mapped | undefined {
+  let error = raised;
+  if (oracleErrorNumber(raised) === ROLLED_BACK) {
+    const text = field(raised, "message") ?? "";
+    error = new Error(text.slice(text.lastIndexOf("ORA-")));
+  }
   const number = oracleErrorNumber(error);
   const message = said(error);
   // ORA-20000 to 20999: RAISE_APPLICATION_ERROR, a rule of the client's.
@@ -227,6 +235,23 @@ function oracle(error: unknown): Mapped | undefined {
     default:
       return undefined;
   }
+}
+
+/**
+ * Whether a commit that failed with this undid the write: the database
+ * answered it with a refusal, as it does for a rule asked then (a deferred
+ * constraint or trigger). Of any other failure, a lost link first, nothing
+ * says whether the write was kept.
+ */
+export function undoneAtCommit(
+  engine: "postgres" | "oracle",
+  error: unknown,
+): boolean {
+  if (engine === "oracle") return oracleErrorNumber(error) === ROLLED_BACK;
+  // Data, integrity, a transaction undone, a right, a rule of the client's.
+  // 40003 is the one that does not know.
+  const code = field(error, "code") ?? "";
+  return /^(?:22|23|40|42|44|P0)/.test(code) && code !== "40003";
 }
 
 /** The person's message for a refused write, or undefined for another error. */

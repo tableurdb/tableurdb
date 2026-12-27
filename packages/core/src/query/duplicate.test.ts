@@ -185,6 +185,13 @@ describe("copying the comments of a table's rows", () => {
     expect(statement.text).toContain(
       `left join source p on p."id" = c."parent_id"`,
     );
+    // One on a field is put on the copy's field of that name, or nowhere.
+    expect(statement.text).toContain(
+      `left join "data_columns" g on g."table_id" = $2::uuid and g."name" = f."name"`,
+    );
+    expect(statement.text).toContain(
+      `(c."column_id" is null or g."id" is not null)`,
+    );
   });
 
   it("refuses a name, a number, or a table id it cannot bind", () => {

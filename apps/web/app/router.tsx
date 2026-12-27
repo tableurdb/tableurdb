@@ -219,6 +219,11 @@ const BaseActivity = page(() =>
     (module) => module.BaseActivity,
   ),
 );
+const BaseDiagram = page(() =>
+  import("../components/shell/base-diagram").then(
+    (module) => module.BaseDiagram,
+  ),
+);
 const DashboardList = page(() =>
   import("../components/dashboards/dashboard-list").then(
     (module) => module.DashboardList,
@@ -830,6 +835,36 @@ const baseActivityRoute = createRoute({
   }),
 });
 
+const baseDiagramRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/b/$baseId/diagram",
+  validateSearch: z.object({
+    /** The table the diagram keeps to, with those it is linked to. */
+    table: z.uuid().optional().catch(undefined),
+  }),
+  component: drawing([BaseDiagram], function BaseDiagramPage() {
+    const { baseId } = baseDiagramRoute.useParams();
+    const { table } = baseDiagramRoute.useSearch();
+    const navigate = baseDiagramRoute.useNavigate();
+    return (
+      <InBase baseId={baseId}>
+        <div className="flex-1 overflow-y-auto">
+          <BaseDiagram
+            baseId={baseId}
+            about={table}
+            onAbout={(next) =>
+              void navigate({
+                search: next ? { table: next } : {},
+                replace: true,
+              })
+            }
+          />
+        </div>
+      </InBase>
+    );
+  }),
+});
+
 const dashboardsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/b/$baseId/dashboards",
@@ -1051,6 +1086,7 @@ const routeTree = rootRoute.addChildren([
     baseApiRoute,
     baseSettingsRoute,
     baseActivityRoute,
+    baseDiagramRoute,
     dashboardsRoute,
     dashboardRoute,
     newBaseRoute,

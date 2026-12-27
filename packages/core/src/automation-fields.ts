@@ -65,8 +65,11 @@ function stepTexts(step: AutomationStep): string[] {
       return [step.message, ...(step.title === undefined ? [] : [step.title])];
     case "notify":
       return [step.message];
+    case "answer":
+      return [step.body];
     case "delete_record":
     case "run_script":
+    case "call_automation":
       return [];
   }
 }
@@ -228,7 +231,10 @@ export function forgetFieldInAutomation(
         return codeNames(item.code, name) && !item.removed?.includes(name)
           ? { ...item, removed: [...(item.removed ?? []), name] }
           : item;
+      case "answer":
+        return { ...item, body: text(item.body) };
       case "delete_record":
+      case "call_automation":
         return item;
     }
   };

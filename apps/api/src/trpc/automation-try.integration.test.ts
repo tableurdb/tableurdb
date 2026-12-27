@@ -216,6 +216,8 @@ describe("a trial of an automation", () => {
       },
       run_script: "the scripts' tests below",
       import_file: "automation-import.integration.test.ts",
+      call_automation: "automation-calls.integration.test.ts",
+      answer: "automation-calls.integration.test.ts",
     };
     const played = Object.values(KINDS).filter(
       (step): step is object => typeof step === "object",

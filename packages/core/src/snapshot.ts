@@ -750,6 +750,11 @@ export const snapshotCommentSchema = z
     deletedAt: rowInstantSchema.nullable(),
     resolvedAt: rowInstantSchema.nullable(),
     resolvedBy: rowAuthorSchema,
+    /**
+     * The field it is about, by name, written only when it is about one, so
+     * that the version before reads the others.
+     */
+    field: columnNameSchema.optional(),
   })
   .strict();
 

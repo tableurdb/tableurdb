@@ -1,0 +1,8 @@
+---
+/** What it holds, its wide tables made to scroll by themselves. */
+import { scrollTables } from "../lib/pictures";
+
+const html = scrollTables(await Astro.slots.render("default"));
+---
+
+<Fragment set:html={html} />

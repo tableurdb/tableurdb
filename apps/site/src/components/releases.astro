@@ -1,0 +1,93 @@
+---
+import { getCollection } from "astro:content";
+import Base from "../layouts/base.astro";
+import { scrollTables } from "../lib/pictures";
+import { at, REPOSITORY, type Language } from "../lib/words";
+
+const { language } = Astro.props as { language: Language };
+const COPY = {
+  en: {
+    title: "Releases",
+    description:
+      "What changed in each version of TableurDB, beginning with what an operator has to do.",
+    lede: "What changed in each version, beginning with what an operator has to do.",
+    update: "How to update",
+    all: "Files and signatures on GitHub",
+    none: "The first version is on its way.",
+  },
+  fr: {
+    title: "Versions",
+    description:
+      "Ce qui a changé dans chaque version de TableurDB, en commençant par ce qu’un exploitant doit faire.",
+    lede: "Ce qui a changé dans chaque version, en commençant par ce qu’un exploitant doit faire. Les notes sont en anglais.",
+    update: "Comment mettre à jour (en anglais)",
+    all: "Fichiers et signatures sur GitHub",
+    none: "La première version arrive.",
+  },
+};
+const copy = COPY[language];
+const day = new Intl.DateTimeFormat(language === "fr" ? "fr-FR" : "en-GB", {
+  dateStyle: "long",
+  timeZone: "UTC",
+});
+const order = (tag: string) =>
+  tag
+    .slice(1)
+    .split(".")
+    .reduce((sum, part) => sum * 1000 + Number(part), 0);
+const versions = (await getCollection("releases")).sort(
+  (a, b) => order(b.data.tag) - order(a.data.tag),
+);
+// A note's headings go one level down, under its version's; its anchors are
+// left out, since two versions may give the same one.
+const under = (html: string) =>
+  scrollTables(
+    html
+      .replace(/<(\/?)h([2-5])([^>]*)>/g, (_, end, level) =>
+        end ? `</h${Number(level) + 1}>` : `<h${Number(level) + 1}>`,
+      )
+      .replace(/<(\/?)h1[^>]*>/g, "<$1h3>"),
+  );
+---
+
+<Base
+  {language}
+  path="/releases/"
+  name={copy.title}
+  description={copy.description}
+>
+  <header class="wrap page-head">
+    <h1>{copy.title}</h1>
+    <p class="lede">{copy.lede}</p>
+    <p class="actions">
+      <a class="button" href="/docs/operations/update-tableurdb/">
+        {copy.update}
+      </a>
+      <a class="button button-secondary" href={`${REPOSITORY}/releases`}>
+        {copy.all}
+      </a>
+    </p>
+  </header>
+  <div class="wrap">
+    <div class="sheet">
+      {versions.map(({ data, rendered }) => (
+        <section class="entry">
+          <h2>
+            {data.tag.slice(1)}
+            <span class="when">{day.format(new Date(data.date))}</span>
+          </h2>
+          <div
+            class="entry-body"
+            lang="en"
+            set:html={under(rendered?.html ?? "")}
+          />
+        </section>
+      ))}
+    </div>
+    {versions.length === 0 && (
+      <p>
+        {copy.none} <a href={at(language, "/")}>TableurDB</a>
+      </p>
+    )}
+  </div>
+</Base>

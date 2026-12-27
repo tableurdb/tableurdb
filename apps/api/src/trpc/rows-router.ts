@@ -27,6 +27,7 @@ import {
   rowsAggregateInputSchema,
   rowsFindInputSchema,
   rowsGetInputSchema,
+  rowPlaceInputSchema,
   rowsPrintInputSchema,
   rowsReadInputSchema,
   setLinksInputSchema,
@@ -55,6 +56,7 @@ import { granted } from "../access/declaration.js";
 import {
   addComment,
   commentPlace,
+  type CommentPlace,
   deleteComment,
   listComments,
   resolveComment,
@@ -83,10 +85,12 @@ import {
   assertRowsInScope,
   hiddenInPast,
   attachSignatures,
+  fieldsShownOnRow,
   listTrash,
   readAudit,
   readByIds,
   readPage,
+  rowPlace,
   rowsInScope,
   safeTimeZone,
   visibleFields,
@@ -94,6 +98,7 @@ import {
   type RowRecord,
 } from "../data/rows.js";
 import { revertRow } from "../services/revert-row.js";
+import { commentCounts, commentedField } from "../services/row-comments.js";
 import {
   acceptRowProposal,
   declineRowProposal,
@@ -176,9 +181,10 @@ async function engineFor(
 async function commentAccess(
   ctx: Context,
   commentId: string,
-): Promise<TableAccess> {
+): Promise<{ access: TableAccess; place: CommentPlace }> {
   const actor = await authorize(ctx);
   const place = await commentPlace(ctx.db, commentId);
+  if (!place) throw new AppError("no_row");
   const access = await tableAccess(
     ctx,
     actor,
@@ -188,7 +194,10 @@ async function commentAccess(
   );
   const { engine } = await engineFor(ctx, access);
   await assertRowsInScope(ctx.db, engine, [place.rowId], "rows.comment");
-  return access;
+  if (place.field !== null) {
+    await commentedField(ctx.db, engine, place.rowId, place.field);
+  }
+  return { access, place };
 }
 
 /**
@@ -460,6 +469,26 @@ export const rowsRouter = t.router({
           ctx.readBudget,
         );
         return { rows: await withSignatures(ctx, engine, rows) };
+      }),
+    ),
+  /** Where a row stands among those a read gives, to scroll to it. */
+  place: asking({ asks: ["rows.read"], also: ["data.export"] })
+    .input(rowPlaceInputSchema)
+    .query(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const access = await guardTableRows(ctx, input.tableId);
+        const { engine } = await engineFor(ctx, access);
+        if (!engine.table.external && !UUID.test(input.rowId)) {
+          return { before: null };
+        }
+        let spec: ReadSpec;
+        try {
+          spec = await readSpec(ctx, access, { ...input, limit: 1 }, engine);
+        } catch (error) {
+          if (!(error instanceof StoredFilterRefused)) throw error;
+          return { before: null };
+        }
+        return { before: await rowPlace(ctx.db, engine, spec, input.rowId) };
       }),
     ),
   aggregate: asking({ asks: ["rows.read"], also: ["data.export"] })
@@ -798,6 +827,10 @@ export const rowsRouter = t.router({
           input.recordId,
           views !== null,
         );
+        // When a field changed is told only to whoever is shown it.
+        if (input.field !== undefined && hidden(input.field)) {
+          throw new AppError("unknown_column");
+        }
         // A client's row: its latest events only, said when earlier exist.
         if (access.table.storage === "external") {
           const history = await readClientHistory(
@@ -806,6 +839,7 @@ export const rowsRouter = t.router({
             input.recordId,
             hidden,
             ctx.readBudget,
+            input.field,
           );
           return { ...history, next: null, linked: {} };
         }
@@ -818,7 +852,7 @@ export const rowsRouter = t.router({
           input.recordId,
           hidden,
           ctx.readBudget,
-          { cursor: input.cursor },
+          { cursor: input.cursor, field: input.field },
         );
         // A file by its name, as the row itself says it.
         await enrichAttachments(
@@ -998,8 +1032,14 @@ export const rowsRouter = t.router({
         // What was said of a row goes from sight with it, and comes back
         // with it from the trash.
         await assertRowExists(ctx.db, engine, input.rowId);
+        const shown = await fieldsShownOnRow(ctx.db, engine, input.rowId);
         return {
-          comments: await listComments(ctx.db, input.tableId, input.rowId),
+          comments: await listComments(
+            ctx.db,
+            input.tableId,
+            input.rowId,
+            shown.map((column) => column.name),
+          ),
         };
       }),
     ),
@@ -1016,8 +1056,7 @@ export const rowsRouter = t.router({
           input.rowIds,
           "rows.read",
         );
-        const { countComments } = await import("../data/comments.js");
-        return { counts: await countComments(ctx.db, input.tableId, shown) };
+        return commentCounts(ctx.db, engine, shown);
       }),
     ),
   addComment: asking({ asks: ["rows.comment"] })
@@ -1028,12 +1067,20 @@ export const rowsRouter = t.router({
         const { engine } = await engineFor(ctx, access);
         await assertRowsInScope(ctx.db, engine, [input.rowId], "rows.comment");
         await assertRowExists(ctx.db, engine, input.rowId);
+        // A reply is on the field of what it answers.
+        const field = input.parentId
+          ? (await commentPlace(ctx.db, input.parentId))?.field
+          : input.field;
+        const column = field
+          ? await commentedField(ctx.db, engine, input.rowId, field)
+          : undefined;
         const created = await addComment(ctx.db, {
           tableId: input.tableId,
           rowId: input.rowId,
           authorId: access.user.id,
           body: input.body,
           parentId: input.parentId,
+          columnId: column?.id,
         });
         await announceComments(ctx, input.tableId);
         await notify(
@@ -1042,6 +1089,7 @@ export const rowsRouter = t.router({
             tableId: input.tableId,
             rowId: input.rowId,
             commentId: created.id,
+            field: column?.name,
             authorId: access.user.id,
             mentioned: parseMentions(input.body),
             thread: input.parentId
@@ -1056,10 +1104,10 @@ export const rowsRouter = t.router({
     .input(updateCommentInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const access = await commentAccess(ctx, input.commentId);
+        const { access, place } = await commentAccess(ctx, input.commentId);
         const before = await ctx.db
           .selectFrom("comments")
-          .select(["body", "rowId"])
+          .select("body")
           .where("id", "=", input.commentId)
           .executeTakeFirst();
         await updateComment(
@@ -1074,8 +1122,9 @@ export const rowsRouter = t.router({
             await notifyDeps(ctx),
             commentNotifications({
               tableId: access.table.id,
-              rowId: before.rowId,
+              rowId: place.rowId,
               commentId: input.commentId,
+              field: place.field ?? undefined,
               authorId: access.user.id,
               mentioned: parseMentions(input.body),
               alreadyMentioned: parseMentions(before.body),
@@ -1093,7 +1142,7 @@ export const rowsRouter = t.router({
     .input(resolveCommentInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const access = await commentAccess(ctx, input.commentId);
+        const { access } = await commentAccess(ctx, input.commentId);
         await resolveComment(ctx.db, {
           commentId: input.commentId,
           userId: access.user.id,
@@ -1107,7 +1156,7 @@ export const rowsRouter = t.router({
     .input(deleteCommentInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const access = await commentAccess(ctx, input.commentId);
+        const { access } = await commentAccess(ctx, input.commentId);
         await deleteComment(
           ctx.db,
           input.commentId,

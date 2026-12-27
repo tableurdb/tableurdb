@@ -36,6 +36,7 @@ import {
   type CellValue,
   eachRecord,
   type EngineCatalog,
+  type EngineColumn,
   isTimeZone,
   isWritableType,
   describeColumns,
@@ -54,6 +55,7 @@ import {
   rowChecks,
   rowHidden,
   buildRowOrder,
+  buildRowPlace,
   rowCursor,
 } from "@tableurdb/core";
 import { type RawBuilder, sql } from "kysely";
@@ -105,6 +107,12 @@ const READ_TIMEOUT = "15s";
 
 /** The same for a whole table put in order: once, for all of its pages. */
 const ORDER_TIMEOUT = "60s";
+
+/**
+ * What a scroll to a row waits for its place: past it, it stays unknown. A
+ * client's live table is held to its source's own limit.
+ */
+const PLACE_TIMEOUT = "2s";
 
 export type RowRecord = Record<string, unknown> & { id: string };
 
@@ -438,6 +446,54 @@ export async function* idsInOrder(
   }
 }
 
+/**
+ * How many rows a read gives before one of them, or null: the read does not
+ * keep it, or finding out would take longer than a scroll waits. It numbers
+ * every row, which a client's database is not asked of a large table: one of
+ * unknown size (a view, a table never analyzed) is counted first.
+ */
+export async function rowPlace(
+  db: Database,
+  engine: EngineCatalog,
+  spec: ReadSpec,
+  rowId: string,
+): Promise<number | null> {
+  const { external } = engine.table;
+  const live = external !== undefined && !external.synced;
+  try {
+    const estimate = live ? await estimateRows(db, engine) : null;
+    if (estimate !== null && estimate > COUNTED_UP_TO) return null;
+    const kept = external
+      ? await applyControlPlaneReadSpec(
+          db,
+          engine,
+          spec,
+          shownAmong(db, engine),
+        )
+      : spec;
+    if (kept === null) return null;
+    return await guardingLongJoins(engine, (guarded) =>
+      readTransaction(
+        db,
+        guarded,
+        async (run) => {
+          if (live && estimate === null) {
+            const [all] = await run(buildCountRows(guarded, kept));
+            if (Number(all?.total ?? 0) > COUNTED_UP_TO) return null;
+          }
+          const [row] = await run(buildRowPlace(guarded, kept, rowId));
+          const before = row?.before ?? null;
+          return before === null ? null : Number(before);
+        },
+        PLACE_TIMEOUT,
+      ),
+    );
+  } catch (error) {
+    if (isReadTimeout(error) || isSourceTimeout(error)) return null;
+    throw error;
+  }
+}
+
 /** True when a read keeps every row of its table: no filter, search, or rule. */
 function readsEveryRow(engine: EngineCatalog, spec: ReadSpec): boolean {
   return (
@@ -607,6 +663,11 @@ function isReadTimeout(error: unknown): boolean {
   return error instanceof AppError && error.code === "read_timeout";
 }
 
+/** The same of a client's database, at its source's limit. */
+function isSourceTimeout(error: unknown): boolean {
+  return error instanceof AppError && error.code === "source_timeout";
+}
+
 /** PostgreSQL's 57014: the statement ran past its `statement_timeout`. */
 function isStatementTimeout(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -752,9 +813,7 @@ async function readExternalPage(
       groups,
     };
   } catch (error) {
-    if (!(error instanceof AppError) || error.code !== "source_timeout") {
-      throw error;
-    }
+    if (!isSourceTimeout(error)) throw error;
     return {
       rows: merged,
       total: likelyTotal(estimate, seen, merged.length),
@@ -1056,6 +1115,21 @@ export async function fieldsHiddenOnRow(
     if (!shown) for (const name of names) hidden.add(name);
   }
   return hidden;
+}
+
+/** The fields of one row that this engine's reader is shown. */
+export async function fieldsShownOnRow(
+  db: Database,
+  engine: EngineCatalog,
+  rowId: string,
+): Promise<EngineColumn[]> {
+  const visible = new Set(
+    visibleFields(engine) ?? engine.table.columns.map((column) => column.name),
+  );
+  const hidden = await fieldsHiddenOnRow(db, engine, rowId);
+  return engine.table.columns.filter(
+    (column) => visible.has(column.name) && !hidden.has(column.name),
+  );
 }
 
 /**
@@ -2774,6 +2848,20 @@ function beforePlace(cursor: string | undefined) {
 }
 
 /**
+ * Whether an event of a trail changed this field, whatever it did to the row:
+ * a row made with a value in it, deleted with one, or put back. Nothing and
+ * an empty value are the same. `event` keeps the row before and after in
+ * `old_value` and `new_value`.
+ */
+export function changedField(
+  event: RawBuilder<unknown>,
+  field: string | undefined,
+) {
+  if (field === undefined) return sql<boolean>`true`;
+  return sql<boolean>`(nullif(${event}.old_value -> ${field}, 'null'::jsonb) is distinct from nullif(${event}.new_value -> ${field}, 'null'::jsonb))`;
+}
+
+/**
  * A row's events before a place, in the history's order, `limit` at most.
  * The events are chosen first, by their columns alone, and only those are
  * joined to their authors and given what is computed: asked of the row's
@@ -2786,6 +2874,7 @@ function historyRows(
   recordId: string,
   cursor: string | undefined,
   limit: number,
+  field: string | undefined,
 ) {
   return db
     .selectFrom(
@@ -2806,6 +2895,7 @@ function historyRows(
         .where("e.tableId", "=", tableId)
         .where("e.recordId", "=", recordId)
         .where(beforePlace(cursor))
+        .where(changedField(sql.ref("e"), field))
         .orderBy("e.writeOrder", (order) => order.desc().nullsLast())
         .orderBy("e.occurredAt", "desc")
         .orderBy("e.id", "desc")
@@ -2860,7 +2950,12 @@ export async function readAudit(
   recordId: string,
   hidden: (column: string) => boolean = () => false,
   budget?: ReadBudget,
-  page: { cursor?: string | undefined; size?: number } = {},
+  page: {
+    cursor?: string | undefined;
+    size?: number;
+    /** Only the events that changed this field. */
+    field?: string | undefined;
+  } = {},
 ) {
   const size = page.size ?? HISTORY_PAGE;
   // One more than the page: whether an earlier event exists.
@@ -2869,7 +2964,7 @@ export async function readAudit(
   let from = page.cursor;
   for (;;) {
     const read = await rowsWithin(
-      historyRows(db, tableId, recordId, from, wanted),
+      historyRows(db, tableId, recordId, from, wanted, page.field),
       budget,
     );
     // The event that keeps a deleted row's links is the trash's own. Left

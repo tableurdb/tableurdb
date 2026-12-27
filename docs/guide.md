@@ -12,13 +12,18 @@ one, and a light or a dark theme, from the menu of your name.
 
 A base holds tables. Open a table and it is a grid: add a row, type in a
 cell, filter, sort, and group. Copy and paste with a spreadsheet, fill a
-value down a selection, and undo. A paste the table refuses says which row
+value down a selection, and undo. Drag the corner of two cells or more down,
+and the numbers, dates, or numbered names they begin go on. A paste the table refuses says which row
 is at fault, by its number in the view.
 
 Ctrl H (⌘ ⇧ H on a Mac) replaces a text by another in the cells you
 selected, in one field, or in every text field of the view. It shows what
 it is about to change first, counts the cells you may not change and
 leaves them, and is undone in one step.
+
+Tick rows by the box that takes the place of their number: with Shift, a box
+ticks every row from the last one ticked. **Change a field** then gives them
+all one value, or empties it, in one step to undo.
 
 Rows that start alike take a template: the menu beside **Add a row** lists
 those of the table, and a row's own menu makes one from it. Everyone who adds
@@ -60,6 +65,19 @@ with their count: it opens the row on its proposals. Data › Proposed changes
 lists the table's proposals that wait, the oldest first; open one to answer
 it.
 
+## Comment on a row, or on one of its cells
+
+Right-click a cell and choose "Comment on this cell", or press Shift F2: the
+row opens on what is said of that cell, ready for you to write. Type `@` to
+name someone, who is told. Over the comments, "About" chooses between one
+field and the whole row, where each comment says which field it is on.
+
+A cell keeps a marked corner while a thread on it is open. Resolve the thread
+once it is settled: the mark goes, the comments stay in the row.
+
+A comment on a field is read by those who may see that field, and by nobody
+else, even someone it names.
+
 ## Open the rows a link names
 
 The arrow beside a link, in a row's panel, opens the rows it names in their
@@ -74,6 +92,9 @@ tables.
 Open a row and its history. Each entry says who changed what, when, and
 through what: a person, the API, an import, or an automation, with the
 reason they gave.
+
+For one value alone, right-click its cell and choose "History of this cell",
+or choose the field in "About", over the row's history.
 
 A link that was taken away keeps the name of the row it led to, if you
 may read that row. Putting an earlier value back writes a new change. It
@@ -108,12 +129,26 @@ places each row on the day of a date field; give it a second date as its
 date is on no day: the bar of a calendar and of a timeline counts those,
 and lists them beside the days. Drop one on a day to give it that date.
 A calendar view can give you a private address that a calendar application
-reads. "Figures", in the bar of a kanban, puts a sum, an average or a count
+reads. "Group", in the bar of a grid or a gallery, puts its rows under a
+header for each value of a field, folded and unfolded by a click.
+"Figures", in the bar of a kanban, puts a sum, an average or a count
 at the head of each column, of all its rows.
 
 The command palette (Ctrl K, or ⌘ K on a Mac) opens a base or a table by
 its name, a view of the base you are in by its own, and finds a row by a
 word in it, in the tables you may read.
+
+## See how the tables are linked
+
+"Tables and links", on a base's page and in its menu, draws its tables and
+the links between them. A line starts at the field that makes the link: three
+strokes where it holds several rows, one where it holds a single row. Point at
+a table, and its links stand out; press its name to open it.
+
+A base of many tables is easier to read around one of them: choose it in
+"Show". The address keeps that choice. "Every field" lists the others beside
+those that link the tables. Below, each link is told in words. You see the
+tables and the fields you may read, as everywhere else.
 
 ## Gather bases in a workspace
 
@@ -199,7 +234,8 @@ of the table, where it is changed, paused, or deleted.
 An automation starts when something happens on a table, then does what
 its author asked: change a row, create or delete one, send mail, notify
 people, call an HTTPS address, post to Slack or to Teams, import a file
-from an address, take a branch, go through other rows, or run a script.
+from an address, take a branch, go through other rows, run a script, call
+another automation, or answer the program that called it.
 
 Open the table, then **Rules**, then **Automations**. Name it, choose
 when it starts, and what it does. A text can take a field of the row as
@@ -212,12 +248,27 @@ it writes, sends, and calls.
 
 It may start when a row is created, changed, deleted, or first meets a
 filter; when a form is submitted; when a button on a row is clicked;
-when a row takes a step of its circuit; on a schedule; or when another
-program posts to its own secret address. A row that meets the filter
+when a row takes a step of its circuit; on a schedule; when another
+automation calls it; or when another program posts to its own secret
+address. A row that meets the filter
 already, when the automation is saved or switched on, does not start it:
 it starts when a row comes to meet it. The secret address answers 202 to a
 JSON body, and 404 to what it cannot read, or to anything while the
 automation is switched off.
+
+What several automations do alike is written once. Make one that starts when
+**Another automation calls it**, and give the others the action **Call another
+automation**: it runs about the same row, or about each row of a loop, in its
+own turn and with the access of whoever made it. The one that calls goes on
+without waiting. It fails at that step once the other is deleted or switched
+off, and the list says so before.
+
+An automation that another program starts can answer it. **Answer the call** is
+its last action: a status, and a text such as
+`{"number":"{{script_number}}","for":"{{body_name}}"}`, sent as JSON when it is
+some. The program waits while the automation runs, 30 seconds at most. It gets
+500 when a step failed, 504 when the automation took longer, and 429, with when
+to ask again, when too many calls come at once.
 
 The list says how each automation fares: when it ran or failed last, and
 when a schedule runs next. Each run is listed under the automation: when, on
@@ -250,6 +301,13 @@ the person who runs that database: [`sources.md`](sources.md).
 A base has a REST API, and an OpenAPI document of its own, tried from the
 base's **API and documentation** page. The same page gives the address of
 the MCP server, for an assistant you run: [`mcp.md`](mcp.md).
+
+A creation whose answer never came back is sent again without fear when it
+was named: `Idempotency-Key: <a UUID>` on `POST …/records`. The same request
+under the same key, within a day, adds nothing and answers the rows of the
+first, with `Idempotency-Replayed: true`. The other writes need no key: sent
+again, a change writes the same values, records saved by a key field find
+their rows, and a deletion is refused.
 
 A file is sent apart, then put in a row. `POST /api/attachments?tableId=…`, a
 form (`multipart/form-data`) that holds one `file`, answers its `key`; a write

@@ -1704,6 +1704,25 @@ export function buildRowOrder(
   );
 }
 
+/**
+ * How many rows a read gives before one of them, in its order: where a view
+ * is scrolled to for the row to be in sight. Null for a row the read does
+ * not keep. It numbers every row the read keeps.
+ */
+export function buildRowPlace(
+  catalog: EngineCatalog,
+  spec: Omit<ReadSpec, "limit" | "offset" | "after" | "place">,
+  rowId: string,
+): ParameterizedSql {
+  const prepared = prepare(catalog, { ...spec, limit: 1 });
+  const numbered = `select q."id" as "id", row_number() over (${orderClause(prepared, spec).trim()}) as "rn" from ${prepared.derived}${prepared.where}`;
+  const wanted = prepared.params.bind(rowId);
+  return finish(
+    prepared,
+    `select ${prepared.d.count(`(min(p."rn") - 1)`)} as "before" from (${numbered}) p where p."id" = ${wanted}${catalog.table.external ? "" : "::uuid"}`,
+  );
+}
+
 /** The statements of a cursor over TableurDB's rows, in one transaction. */
 export function rowCursor(name: string): {
   open: (rows: ParameterizedSql) => ParameterizedSql;

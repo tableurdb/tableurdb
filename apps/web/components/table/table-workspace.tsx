@@ -27,7 +27,8 @@ import { useCircuitStates } from "../fields/use-row-states";
 import { GridTips } from "../grid/grid-tips";
 import { GridView } from "../grid/grid-view";
 import { LaterRowsError, RowsError } from "../grid/rows-error";
-import { type PanelAsk, RecordPanel } from "../record/record-panel";
+import { RecordPanel } from "../record/record-panel";
+import type { PanelAsk, PanelTab } from "../record/panel-tab";
 import { RowNotShown } from "../record/row-not-shown";
 import { LoadFailed } from "../shell/load-failed";
 import { NotShared } from "../shell/not-shared";
@@ -76,8 +77,9 @@ import { useViewPrint } from "./use-view-print";
 import { useViewRows } from "./use-view-rows";
 import { useViewSettings } from "./use-view-settings";
 import { PrintedView } from "./view-print";
-import { shownSettings } from "./view-read";
+import { groupsRows, shownSettings } from "./view-read";
 import { ViewToolbar, type ViewPatch } from "./view-toolbar";
+import { type SearchCourse, searchCourse } from "../../lib/kept-places";
 import { useKeptSearch } from "../../lib/kept-search";
 import { usePageTab } from "../../lib/page-tab";
 
@@ -249,7 +251,7 @@ function OpenTable({
   const allColumns = table?.columns ?? NO_COLUMNS;
   const ordered = orderColumns(allColumns, config.fieldOrder);
   const visible = visibleColumns(ordered, config.hiddenFields);
-  const groupBy = isGrid ? (config.groupBy ?? []) : [];
+  const groupBy = groupsRows(viewType) ? (config.groupBy ?? []) : [];
   // A field the view does not show still colours its rows: the rows hold it.
   const tintContext = rowContext(
     allColumns,
@@ -268,6 +270,19 @@ function OpenTable({
     columns: ordered,
   });
   const { rows } = read;
+  // What was searched on the way to these rows: once it is cleared, the grid
+  // goes to the row chosen in it, among those around it.
+  const [course, setCourse] = useState<SearchCourse>();
+  if (course?.reading !== rows.reading) {
+    setCourse(
+      searchCourse(course, {
+        view: activeView?.id,
+        reading: rows.reading,
+        searching: search.trim() !== "",
+        openRow: rowId,
+      }),
+    );
+  }
   // The tour takes the keyboard: it waits for a table that opens with rows,
   // where over the first row someone adds it took what they were typing.
   const [openedWithRows, setOpenedWithRows] = useState<boolean>();
@@ -292,16 +307,8 @@ function OpenTable({
   // A row asked for on one of its tabs: by a mark of the grid, or the list
   // of the changes proposed to the table's rows.
   const [panelAsk, setPanelAsk] = useState<PanelAsk | null>(null);
-  const openRecord = (rowId: string, on?: "proposals" | "propose") => {
-    setPanelAsk(
-      on
-        ? {
-            rowId,
-            tab: "proposals",
-            ...(on === "propose" ? { propose: true as const } : {}),
-          }
-        : null,
-    );
+  const openRecord = (rowId: string, on?: PanelTab) => {
+    setPanelAsk(on ? { ...on, rowId } : null);
     record.open(rowId);
   };
   // A notice or a mail names the row and its tab in the address: asked
@@ -460,7 +467,7 @@ function OpenTable({
   const [filterOpen, setFilterOpen] = useState(false);
   const fields = useFieldChanges({ tableId, refreshRows: rows.refresh });
   // A print and a file hold what the page shows.
-  const shown = shownSettings(config, settings.local, isGrid);
+  const shown = shownSettings(config, settings.local, viewType);
   const exportView = useViewExport({
     tableId,
     tableName: table?.name ?? "",
@@ -672,6 +679,7 @@ function OpenTable({
                 }
           }
           shape={isGrid ? "grid" : viewType === "form" ? "form" : "rows"}
+          groups={groupsRows(viewType)}
           filterOpen={filterOpen}
           onFilterOpen={setFilterOpen}
           localSettings={
@@ -783,12 +791,14 @@ function OpenTable({
                 tableId={table.external ? table.id : undefined}
               />
             ) : isGrid && narrow ? (
-              <RowCards {...viewProps} groupBy={groupBy} canAdd={canAdd} />
+              <RowCards {...viewProps} groupBy={groupBy} />
             ) : isGrid ? (
               <GridView
                 rows={rows}
                 viewId={activeView?.id}
+                searchCourse={course}
                 columns={visible}
+                allColumns={ordered}
                 widths={config.columnWidths ?? {}}
                 frozen={config.frozenColumns ?? DEFAULT_FROZEN}
                 rowHeight={config.rowHeight ?? "short"}
@@ -883,7 +893,7 @@ function OpenTable({
         dialog={dialog}
         onClose={() => setDialog(null)}
         onOpen={setDialog}
-        openRow={(rowId) => openRecord(rowId, "proposals")}
+        openRow={(rowId) => openRecord(rowId, { tab: "proposals" })}
         columns={ordered}
         table={table}
         tables={base.tables}
