@@ -105,9 +105,9 @@ export const USAGE = `Usage:
       role of its own cannot.
   tableurdb trail verify < <file>
       Compares what a collector kept of the change trail, one batch a line,
-      read on the standard input, with the database: a batch lost or changed, an event changed, deleted
-      outside a purge, given another author, or never sent. Exits 1 when
-      it finds one.
+      read on the standard input, with the database: a batch lost or
+      changed, an event changed, deleted outside a purge, given another
+      author, or never sent. Exits 1 when it finds one.
   tableurdb tls services --out <dir> [--postgres <name[:uid:gid]>] [--service <name[:uid:gid]>] [--application <name:uid:gid>]
       Issues the stack's services their certificates, from the instance's
       internal authority: <dir>/<name>/<name>_cert.pem and _key.pem, owned
@@ -166,6 +166,33 @@ A command exits 0 once it did what it was asked, 1 when it failed, was
 refused or found something wrong, and 2 when it was asked wrongly: a command
 or an option that is not one of these, or something it needs left out.
 `;
+
+/**
+ * What a command asked wrongly is answered under its fault: the usage of
+ * the command meant, or of those of its group, and not every command's,
+ * which would push the fault itself off the screen.
+ */
+export function usageFor(argv: readonly string[]): string {
+  const [commands = ""] = USAGE.split("\n\n");
+  const entries = commands.split(/^(?= {2}tableurdb )/m).slice(1);
+  const flag = argv.findIndex((word) => word.startsWith("-"));
+  const words = argv.slice(0, flag === -1 ? 2 : Math.min(flag, 2));
+  const of = (named: readonly string[]) =>
+    named.length === 0
+      ? []
+      : entries.filter((entry) =>
+          `${entry.trim().replaceAll("\n", " ")} `.startsWith(
+            `tableurdb ${named.join(" ")} `,
+          ),
+        );
+  const exact = of(words);
+  const meant = exact.length > 0 ? exact : of(words.slice(0, 1));
+  const usage =
+    meant.length > 0
+      ? `Usage:\n${meant.map((entry) => entry.trimEnd()).join("\n")}\n\n`
+      : "";
+  return `${usage}tableurdb --help lists every command.\n`;
+}
 
 class UsageError extends Error {}
 
@@ -912,7 +939,7 @@ export async function main(argv: string[]): Promise<number> {
     throw new UsageError(`Unknown command: ${argv.join(" ")}`);
   } catch (error) {
     if (error instanceof UsageError || parseError(error)) {
-      process.stderr.write(`${error.message}\n\n${USAGE}`);
+      process.stderr.write(`${error.message}\n\n${usageFor(argv)}`);
       return 2;
     }
     process.stderr.write(`${message(error)}\n`);

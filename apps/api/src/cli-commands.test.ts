@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { main } from "./cli-commands.js";
+import { main, usageFor } from "./cli-commands.js";
 
 describe("tableurdb database prepare", () => {
   afterEach(() => {
@@ -103,4 +103,53 @@ describe("tableurdb demo", () => {
       "DEMO_PASSWORD or DEMO_PASSWORD_FILE is required",
     );
   });
+});
+
+describe("a command asked wrongly", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** The commands an answer names, by their first line. */
+  const named = (usage: string) =>
+    [...usage.matchAll(/^ {2}(tableurdb [a-z-]+(?: [a-z-]+)?)/gm)].map(
+      (found) => found[1],
+    );
+
+  it("is answered its fault, then its own usage", async () => {
+    let said = "";
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      said += String(chunk);
+      return true;
+    });
+    expect(await main(["storage", "sweep", "--soon"])).toBe(2);
+    expect(said).toMatch(/^Unknown option '--soon'/);
+    expect(named(said)).toEqual(["tableurdb storage sweep"]);
+    expect(said).toContain("Deletes files older than a day");
+    expect(said).toMatch(/\ntableurdb --help lists every command\.\n$/);
+    expect(said.split("\n").length).toBeLessThan(15);
+  });
+
+  it.each([
+    [["storage"], ["tableurdb storage migrate", "tableurdb storage sweep"]],
+    [["keys", "turn"], 3],
+    [["admin", "recover"], ["tableurdb admin recover"]],
+    [["version", "--nope"], ["tableurdb version"]],
+    // The last command: what every exit code means is not of its usage.
+    [["demo", "now"], ["tableurdb demo"]],
+    [["install-token", "again"], ["tableurdb install-token"]],
+  ])("shows what %j may have meant", (argv, commands) => {
+    const usage = usageFor(argv);
+    if (typeof commands === "number") {
+      expect(named(usage)).toHaveLength(commands);
+    } else expect(named(usage)).toEqual(commands);
+    expect(usage).not.toContain("A command exits 0");
+  });
+
+  it.each([[["nope"]], [["--soon"]], [["stor"]]])(
+    "sends %j to the whole list",
+    (argv) => {
+      expect(usageFor(argv)).toBe("tableurdb --help lists every command.\n");
+    },
+  );
 });
