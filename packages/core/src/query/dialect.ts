@@ -192,6 +192,11 @@ export interface SqlDialect {
    * column's own type and overflow or drop the fraction.
    */
   summed?(sql: string, physical: PhysicalColumn): string;
+  /**
+   * Whether the engine works out every row of a subquery whose columns hold
+   * one of their own (a link, a lookup) before it keeps a page of them.
+   */
+  readsWholeBeforePaging?: boolean;
   /** Whether the engine holds this column as a large object it cannot compare. */
   holdsLargeObject?(physical: PhysicalColumn): boolean;
   /** A text as a large object, for a CASE with one among its results. */
@@ -1576,6 +1581,7 @@ function mysqlRead(
 function mysqlDialect(name: "mysql" | "mariadb"): SqlDialect {
   return {
     name,
+    readsWholeBeforePaging: true,
     boolLiteral: (value) => (value ? "true" : "false"),
     cond: (sql) => sql,
     boolValue: (condition) => condition,
