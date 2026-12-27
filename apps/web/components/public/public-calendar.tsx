@@ -24,7 +24,12 @@ import {
   stepToDay,
   Weekdays,
 } from "../views/calendar-parts";
-import { dayHours, dayRoom, endInstant } from "../views/calendar-hours";
+import {
+  dayHours,
+  dayRoom,
+  endAlongHours,
+  endInstant,
+} from "../views/calendar-hours";
 import {
   calendarPeriod,
   daysShown,
@@ -97,9 +102,13 @@ export function PublicCalendar({
     return column ? dayField(column) : { name, withTime: false };
   };
   const start = placedBy(calendar.start);
-  const end = calendar.end ? placedBy(calendar.end) : undefined;
   const todayKey = useToday(start);
   const [scale, setScale] = useState(opensAt);
+  // As on a table's calendar: a phone draws a week's days as squares, over
+  // the rows of the one chosen.
+  const squares = scale === "month" || (scale === "week" && narrow);
+  const endCell = calendar.end ? placedBy(calendar.end) : undefined;
+  const end = squares ? endCell : endAlongHours(start, endCell);
   // Unset while it shows today: it does again tomorrow.
   const [opensOn, setOpensOn] = useState<string>();
   const focus = opensOn ?? todayKey;
@@ -185,9 +194,6 @@ export function PublicCalendar({
       />
     );
   };
-  // As on a table's calendar: a phone draws a week's days as squares, over
-  // the rows of the one chosen.
-  const squares = scale === "month" || (scale === "week" && narrow);
   const hoursOf = (day: string) =>
     dayHours(
       rowsOf(day),

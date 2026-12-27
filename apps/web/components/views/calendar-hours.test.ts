@@ -3,6 +3,7 @@ import {
   dayHours,
   dayRoom,
   droppedAtMinute,
+  endAlongHours,
   HOUR_HEIGHT,
   instantAt,
   landingMinute,
@@ -10,6 +11,7 @@ import {
   openingHours,
   pressedMinute,
 } from "./calendar-hours";
+import { rowsByDay } from "./view-days";
 
 // Fields that keep a zone, so that the tests read alike on every machine.
 const zone = "Europe/Paris";
@@ -173,6 +175,53 @@ describe("dayHours", () => {
   });
 });
 
+describe("endAlongHours", () => {
+  // Each cell shows its own clock; the hours run by the start's.
+  const elsewhere = { ...end, zone: "America/New_York" };
+  const placed = (
+    rows: ReturnType<typeof row>[],
+    from: typeof start,
+    to: typeof end,
+  ) => {
+    const along = endAlongHours(from, to);
+    const shown = { from: "2026-07-01", to: "2026-07-04" };
+    return [...rowsByDay(rows, from, along, shown)].flatMap(([day, held]) =>
+      dayHours(held, day, from, along, dayRoom(7, true)).timed.map((item) => [
+        day,
+        item.row.id,
+        item.from,
+        item.until,
+      ]),
+    );
+  };
+
+  it("draws a row as long as it lasts when its end keeps another zone", () => {
+    const rows = [row("noon", at(2, 10), at(2, 11))];
+    expect(placed(rows, start, elsewhere)).toEqual([
+      ["2026-07-02", "noon", 600, 660],
+    ]);
+    // Nineteen to twenty in New York is over the next day in Paris.
+    const evening = [row("evening", at(3, 1), at(3, 2))];
+    expect(
+      placed(evening, { ...start, zone: "America/New_York" }, end),
+    ).toEqual([["2026-07-02", "evening", 19 * 60, 20 * 60]]);
+  });
+
+  it("draws a night on its morning, the day before where its end is read", () => {
+    const night = [row("night", at(2, 22), at(3, 5))];
+    expect(placed(night, start, elsewhere)).toEqual([
+      ["2026-07-02", "night", 22 * 60, 24 * 60],
+      ["2026-07-03", "night", 0, 5 * 60],
+    ]);
+  });
+
+  it("leaves an end that is a day, or is not there", () => {
+    const day = { name: "ends", withTime: false };
+    expect(endAlongHours(start, day)).toBe(day);
+    expect(endAlongHours(start, undefined)).toBeUndefined();
+  });
+});
+
 describe("landingMinute and pressedMinute", () => {
   it("stop at a quarter of an hour, inside the day", () => {
     expect(landingMinute(down(9, 5))).toBe(9 * 60);
@@ -253,6 +302,16 @@ describe("droppedAtMinute", () => {
         start,
       }),
     ).toBeNull();
+  });
+
+  it("changes nothing for one dropped where it was in an hour that came back", () => {
+    // Half past two in Paris, the second time that night.
+    const again = row("a", "2026-10-25T01:30:00.000Z");
+    const dropped = { row: again, down: down(2, 30), start };
+    expect(droppedAtMinute({ ...dropped, day: "2026-10-25" })).toBeNull();
+    expect(droppedAtMinute({ ...dropped, day: "2026-10-26" })).toEqual({
+      starts: "2026-10-26T01:30:00.000Z",
+    });
   });
 });
 

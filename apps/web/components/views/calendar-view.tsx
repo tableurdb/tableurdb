@@ -30,6 +30,7 @@ import {
   dayHours,
   dayRoom,
   droppedAtMinute,
+  endAlongHours,
   endInstant,
   instantAt,
   landingMinute,
@@ -480,7 +481,11 @@ export function CalendarView(
   // then on every day from its start to that one.
   const named = endField(props.config, props.allColumns);
   const end = named && named.name !== start.name ? named : undefined;
-  const endDay = end ? dayField(end) : undefined;
+  // A phone has no room for a week's hours: its days are squares there, as a
+  // month's, over the rows of the one chosen.
+  const squares = scale === "month" || (scale === "week" && narrow);
+  const endCell = end ? dayField(end) : undefined;
+  const endDay = squares ? endCell : endAlongHours(startDay, endCell);
   const editable = props.canEdit && writtenDate(start) !== undefined;
   // A row carried to another day keeps its length: its end moves with its
   // start, unless the table works that end out.
@@ -604,9 +609,6 @@ export function CalendarView(
       roomy,
     });
   const chosen = rowsOf(tabStop);
-  // A phone has no room for a week's hours: its days are squares there, as a
-  // month's, over the rows of the one chosen.
-  const squares = scale === "month" || (scale === "week" && narrow);
   const hoursOf = (day: string) =>
     dayHours(
       rowsOf(day),

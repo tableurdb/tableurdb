@@ -65,6 +65,17 @@ export function endInstant(
     : undefined;
 }
 
+/**
+ * A row's end as the hours place it: by the clock of its start, the one they
+ * run by, even where the end's own cell shows another zone's.
+ */
+export function endAlongHours(
+  start: DayField,
+  end: DayField | undefined,
+): DayField | undefined {
+  return start.withTime && end?.withTime ? { ...end, zone: start.zone } : end;
+}
+
 /** Minutes of a day, from the first drawn to the one it stops at. */
 export type HourSpan = { from: number; until: number };
 
@@ -243,12 +254,12 @@ export function droppedAtMinute(input: {
   const from = dayOf(value, start) ?? day;
   const later = takenOn !== undefined && takenOn > from ? takenOn : undefined;
   const top = later ? instantAt(later, 0, start) : value;
-  const lands = instantAt(
-    day,
-    landingMinute(down, minuteOf(top, start)),
-    start,
-  );
-  const by = Date.parse(lands) - Date.parse(top);
+  const had = minuteOf(top, start);
+  const minute = landingMinute(down, had);
+  // Compared by the clock: the night it goes back, an hour is on the page
+  // once and comes twice, and the row may be in the second.
+  if (minute === had && day === dayOf(top, start)) return null;
+  const by = Date.parse(instantAt(day, minute, start)) - Date.parse(top);
   if (by === 0) return null;
   const moved = (instant: string) =>
     new Date(Date.parse(instant) + by).toISOString();
