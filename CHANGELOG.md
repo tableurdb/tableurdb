@@ -164,7 +164,11 @@ first.
 - **Shift F2 comments on the cell**, where it opened the row: Space and Shift
   Enter still do.
 
-<!-- #553 -->
+- **A read nobody waits for any more stops in the database**, TableurDB's or a
+  client's: a tab closed, a search or a filter changed before its answer, a
+  call to the API given up. A count or a sort of a large table went on to its
+  end, up to its time limit, and held its connection from those who waited. A
+  write goes to its end as before.
 
 - **A large table of a client's database opens a row without reading all the
   others.** A row opened, read again after a change or named by a link was

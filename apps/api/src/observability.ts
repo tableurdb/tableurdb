@@ -776,7 +776,7 @@ export async function measureSource<T>(
   const labels = { source: source.id, engine: source.engine };
   const started = performance.now();
   sourceInFlight.inc(labels);
-  let outcome: "ok" | "error" | "timeout" = "ok";
+  let outcome: "ok" | "error" | "timeout" | "left" = "ok";
   try {
     return await traced(
       `source ${kind}`,
@@ -785,10 +785,13 @@ export async function measureSource<T>(
       { kind: SpanKind.CLIENT },
     );
   } catch (error) {
+    const code = error instanceof AppError ? error.code : undefined;
     outcome =
-      error instanceof AppError && error.code === "source_timeout"
+      code === "source_timeout"
         ? "timeout"
-        : "error";
+        : code === "request_closed"
+          ? "left"
+          : "error";
     throw error;
   } finally {
     const durationMs = performance.now() - started;
@@ -798,7 +801,8 @@ export async function measureSource<T>(
     void recordSourceLoad({
       sourceId: source.id,
       kind,
-      outcome,
+      // Stopped for a reader who left: no failure of the source.
+      outcome: outcome === "left" ? "ok" : outcome,
       durationMs,
     });
   }

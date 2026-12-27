@@ -110,7 +110,12 @@ async function run(
         .code(401)
         .send(errorBody(publicError(new AppError("unauthenticated"))));
     }
-    result = await body({ ...actor, readBudget: budgetFor(reply.raw) });
+    const readBudget = budgetFor(reply.raw);
+    const work = () => body({ ...actor, readBudget });
+    // A write goes to its end, whoever still waits for it.
+    result = await (request.method === "GET"
+      ? readBudget.during(work)
+      : work());
   } catch (error) {
     const { status, body: failed } = failure(error);
     if (status >= 500) logFault(request, error, "api request failed");
