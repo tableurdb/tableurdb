@@ -315,6 +315,21 @@ describe("comments counted and changed", () => {
     ).toMatchObject({ deleted: true, body: "" });
   });
 
+  it("shows a deleted row's comments to no one, and again once it is back", async () => {
+    const { id: rowId } = await owner
+      .call()
+      .rows.insert({ tableId, values: { ref: "discarded" } });
+    await author.call().rows.addComment({ tableId, rowId, body: "Broken" });
+    const read = (page: typeof viewer) =>
+      errorCode(page.call().rows.comments({ tableId, rowId }));
+    expect(await read(viewer)).toBe("ok");
+    await owner.call().rows.deleteMany({ tableId, rowIds: [rowId] });
+    expect(await read(viewer)).toBe("no_row");
+    expect(await read(owner)).toBe("no_row");
+    await owner.call().rows.restore({ tableId, rowIds: [rowId] });
+    expect((await thread(rowId)).map((item) => item.body)).toEqual(["Broken"]);
+  });
+
   it("answers only a first comment of the same row, still there", async () => {
     const opened = await author
       .call()

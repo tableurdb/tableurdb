@@ -20,7 +20,7 @@ const shapeSchema = z.object({
   headerLine: z.int().min(0),
   total: z.int().min(0),
   sheet: z.int().min(0).optional(),
-  encoding: z.literal("windows-1252").optional(),
+  encoding: z.enum(["windows-1252", "utf-16le", "utf-16be"]).optional(),
   until: z.iso.date().optional(),
 });
 

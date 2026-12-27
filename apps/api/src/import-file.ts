@@ -74,7 +74,13 @@ export type SheetRow = {
 };
 
 /** How a text file's bytes are read. */
-type TextEncoding = "utf-8" | "windows-1252";
+export const TEXT_ENCODINGS = [
+  "utf-8",
+  "windows-1252",
+  "utf-16le",
+  "utf-16be",
+] as const;
+type TextEncoding = (typeof TEXT_ENCODINGS)[number];
 
 /**
  * What the first pass found, kept with the staged file so the second
@@ -91,7 +97,7 @@ export type SheetShape = {
   /** A workbook's worksheet, by its place in the file: the first if none. */
   sheet?: number;
   /** A text file that is not UTF-8. */
-  encoding?: "windows-1252";
+  encoding?: Exclude<TextEncoding, "utf-8">;
   /** A calendar's: until when the events that repeat are read. */
   until?: string;
 };
@@ -394,28 +400,40 @@ class EncodingProbe {
 }
 
 /**
- * How a text file is encoded, read through once: UTF-8, or Windows-1252,
- * which the preview announces. UTF-16, and a file no single encoding
- * reads, are refused: nothing is replaced to make it fit.
+ * How a text file is encoded, read through once: UTF-8, UTF-16 where its
+ * mark says so, as a spreadsheet saves "Unicode text", or Windows-1252,
+ * which the preview announces. UTF-16 without its mark, and a file no single
+ * encoding reads, are refused: nothing is replaced to make it fit.
  */
 async function textEncoding(path: string): Promise<TextEncoding> {
   const stream = createReadStream(path, { highWaterMark: 1024 * 1024 });
   const probe = new EncodingProbe();
+  let marked: "utf-16le" | "utf-16be" | undefined;
+  let wide: TextDecoder | undefined;
   let first = true;
   try {
     for await (const chunk of stream as AsyncIterable<Buffer>) {
       if (first) {
         first = false;
         const mark = chunk.length >= 2 ? chunk.readUInt16BE(0) : 0;
-        if (mark === 0xfffe || mark === 0xfeff) {
-          throw new AppError("import_encoding");
-        }
+        if (mark === 0xfffe) marked = "utf-16le";
+        if (mark === 0xfeff) marked = "utf-16be";
+        if (marked) wide = new TextDecoder(marked, { fatal: true });
       }
-      probe.push(chunk);
+      if (wide) wide.decode(chunk, { stream: true });
+      else probe.push(chunk);
     }
+    wide?.decode();
+  } catch (error) {
+    // Half a character: the mark was not one.
+    if (error instanceof TypeError) {
+      throw new AppError("import_encoding", { cause: error });
+    }
+    throw error;
   } finally {
     stream.destroy();
   }
+  if (marked) return marked;
   const encoding = probe.result();
   if (!encoding) throw new AppError("import_encoding");
   return encoding;
@@ -973,9 +991,7 @@ function scanResult(
       ...(found.delimiter ? { delimiter: found.delimiter } : {}),
       headerLine: found.headerLine,
       total: found.total,
-      ...(found.encoding === "windows-1252"
-        ? { encoding: found.encoding }
-        : {}),
+      ...(found.encoding === "utf-8" ? {} : { encoding: found.encoding }),
     },
     preview: {
       headers,

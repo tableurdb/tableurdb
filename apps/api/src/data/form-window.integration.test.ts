@@ -116,6 +116,7 @@ describe("the time a form's public link takes answers", () => {
       until: { openUntil: at(-1_000) },
       // Ends before it starts: never open, and nothing of the form lost.
       inverted: { openFrom: at(HOUR), openUntil: at(-HOUR), title: "Kept" },
+      asked: { fields: [{ column: "title", required: true }] },
     };
     for (const [name, form] of Object.entries(windows)) {
       const view = await createView(db, engine, owner.id, {
@@ -222,6 +223,7 @@ describe("the time a form's public link takes answers", () => {
       over: "ended",
       until: "ended",
       inverted: "ended",
+      asked: "open",
     });
     // The page is told the times, to say them to its reader.
     const soon = await open("soon");
@@ -241,6 +243,22 @@ describe("the time a form's public link takes answers", () => {
       expect([name, (await file(name)).statusCode]).toEqual([name, 200]);
     }
     expect(await sent()).toBe(before + 3);
+  });
+
+  it("takes spaces for no answer to a field it requires", async () => {
+    const before = await sent();
+    const submit = (title: string) =>
+      errorCode(
+        anyone()
+          .call()
+          .share.submit({ token: links.asked ?? "", values: { title } }),
+      );
+    for (const blank of ["", "   ", "\u00A0\n"]) {
+      expect(await submit(blank), JSON.stringify(blank)).toBe("invalid_cell");
+    }
+    expect(await sent()).toBe(before);
+    expect(await submit(" Ada ")).toBe("ok");
+    expect(await sent()).toBe(before + 1);
   });
 
   it("refuses an answer and a file before and after it, and writes nothing", async () => {

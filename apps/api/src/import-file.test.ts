@@ -218,16 +218,30 @@ describe("the encoding of a text file", () => {
     expect(cellsOf(read.rows)).toEqual([["Hélène"], ["€ ’"]]);
   });
 
+  it("reads UTF-16 by its mark, both ways, as a spreadsheet's Unicode text", async () => {
+    const text = "\uFEFFnom\tville\r\nHélène 😀\tŁódź\r\n";
+    const little = Buffer.from(text, "utf16le");
+    for (const [bytes, encoding] of [
+      [little, "utf-16le"],
+      [Buffer.from(little).swap16(), "utf-16be"],
+    ] as const) {
+      const read = await readImport("tsv", bytes);
+      expect(read.preview.encoding).toBe(encoding);
+      expect(read.shape).toMatchObject({ encoding, headers: ["nom", "ville"] });
+      expect(cellsOf(read.rows)).toEqual([["Hélène 😀", "Łódź"]]);
+    }
+  });
+
   it("refuses what no encoding reads for sure", async () => {
     const refused = [
       // A byte Windows-1252 does not define.
       Buffer.from([0x6e, 0x6f, 0x6d, 0x0a, 0xe9, 0x81, 0x0a]),
       // UTF-8 and something else in the same file.
       Buffer.concat([Buffer.from("nom\nHélène\n"), Buffer.from([0xe9, 0x0a])]),
-      // UTF-16, both ways, and without its mark.
-      Buffer.from("\uFEFFnom,ville\nx,y\n", "utf16le"),
-      Buffer.from([0xfe, 0xff, 0x00, 0x6e, 0x00, 0x0a]),
+      // UTF-16 without its mark, or cut inside a character.
       Buffer.from("nom,ville\nx,y\n", "utf16le"),
+      Buffer.from("\uFEFFnom,ville\nx,y\n", "utf16le").subarray(0, -1),
+      Buffer.from("\uFEFFnom\n\uD83D\n", "utf16le"),
       // A workbook named .csv.
       await workbookBytes([["nom"], ["x"]]),
     ];
