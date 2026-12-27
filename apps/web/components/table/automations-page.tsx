@@ -86,10 +86,11 @@ import {
   type TriggerType,
   useLabels,
 } from "./automation-labels";
+import { ChangeEditor, changingFields } from "./automation-change";
 import { RunsList } from "./automation-runs";
+import { ScheduleEditor } from "./automation-schedule";
 import { type Trial, TrialResult } from "./automation-trial";
 import { useHeaderWords } from "./header-words";
-import { atMinute } from "./schedule-time";
 
 // CodeMirror and the JavaScript grammar load with the first script.
 const ScriptCodeEditor = lazy(() => import("./script-code-editor"));
@@ -181,6 +182,8 @@ function defaultTrigger(
       return { type };
     case "row_updated":
       return { type, columns: [] };
+    case "value_changed":
+      return { type, column: changingFields(columns)[0]?.name ?? "" };
     case "enters_filter":
       return { type, filter: { conjunction: "and", conditions: [] } };
     case "form_submitted":
@@ -1392,15 +1395,6 @@ function TriggerEditor(props: {
     enabled: props.trigger.type === "step_taken",
   });
   const { trigger } = props;
-  const days = [
-    t`Sunday`,
-    t`Monday`,
-    t`Tuesday`,
-    t`Wednesday`,
-    t`Thursday`,
-    t`Friday`,
-    t`Saturday`,
-  ];
   switch (trigger.type) {
     case "row_created":
       return null;
@@ -1433,47 +1427,72 @@ function TriggerEditor(props: {
       );
     case "row_updated":
       return (
-        <fieldset className="flex flex-wrap gap-3 text-xs">
-          <legend className="mb-1 text-xs text-muted-foreground">
-            {t`Watched fields (none: all)`}
-          </legend>
-          {table.columns.map((column) => (
-            <label key={column.name} className="flex items-center gap-1">
-              <Checkbox
-                checked={trigger.columns?.includes(column.name) ?? false}
-                onChange={(event) =>
-                  props.onChange({
-                    ...trigger,
-                    columns: event.target.checked
-                      ? [...(trigger.columns ?? []), column.name]
-                      : (trigger.columns ?? []).filter(
-                          (name) => name !== column.name,
-                        ),
-                  })
-                }
-              />
-              {column.label}
-            </label>
-          ))}
-          {(trigger.columns ?? [])
-            .filter((name) => !table.columns.some((c) => c.name === name))
-            .map((name) => (
-              <label key={name} className="flex items-center gap-1 text-danger">
+        <div className="flex flex-col gap-2 text-xs">
+          <fieldset className="flex flex-wrap gap-3">
+            <legend className="mb-1 text-xs text-muted-foreground">
+              {t`Watched fields (none: all)`}
+            </legend>
+            {table.columns.map((column) => (
+              <label key={column.name} className="flex items-center gap-1">
                 <Checkbox
-                  checked
-                  onChange={() =>
+                  checked={trigger.columns?.includes(column.name) ?? false}
+                  onChange={(event) =>
                     props.onChange({
                       ...trigger,
-                      columns: (trigger.columns ?? []).filter(
-                        (kept) => kept !== name,
-                      ),
+                      columns: event.target.checked
+                        ? [...(trigger.columns ?? []), column.name]
+                        : (trigger.columns ?? []).filter(
+                            (name) => name !== column.name,
+                          ),
                     })
                   }
                 />
-                {name === REMOVED_FIELD ? t`Deleted field` : name}
+                {column.label}
               </label>
             ))}
-        </fieldset>
+            {(trigger.columns ?? [])
+              .filter((name) => !table.columns.some((c) => c.name === name))
+              .map((name) => (
+                <label
+                  key={name}
+                  className="flex items-center gap-1 text-danger"
+                >
+                  <Checkbox
+                    checked
+                    onChange={() =>
+                      props.onChange({
+                        ...trigger,
+                        columns: (trigger.columns ?? []).filter(
+                          (kept) => kept !== name,
+                        ),
+                      })
+                    }
+                  />
+                  {name === REMOVED_FIELD ? t`Deleted field` : name}
+                </label>
+              ))}
+          </fieldset>
+          <label className="flex items-center gap-1">
+            <Checkbox
+              checked={trigger.created ?? false}
+              onChange={(event) =>
+                props.onChange({
+                  ...trigger,
+                  created: event.target.checked || undefined,
+                })
+              }
+            />
+            {t`Also when a row is created`}
+          </label>
+        </div>
+      );
+    case "value_changed":
+      return (
+        <ChangeEditor
+          trigger={trigger}
+          columns={table.columns}
+          onChange={props.onChange}
+        />
       );
     case "enters_filter":
       return (
@@ -1543,75 +1562,7 @@ function TriggerEditor(props: {
         </Select>
       );
     case "schedule":
-      return (
-        <div className="flex flex-wrap items-end gap-2 text-xs">
-          <Select
-            aria-label={t`Frequency`}
-            className="h-8 w-36 text-xs"
-            value={trigger.every}
-            onChange={(event) => {
-              const every = event.target.value as "hour" | "day" | "week";
-              props.onChange({
-                ...trigger,
-                every,
-                weekday: every === "week" ? (trigger.weekday ?? 1) : undefined,
-              });
-            }}
-          >
-            <option value="hour">{t`Every hour`}</option>
-            <option value="day">{t`Every day`}</option>
-            <option value="week">{t`Every week`}</option>
-          </Select>
-          {trigger.every === "week" ? (
-            <Select
-              aria-label={t`Day`}
-              className="h-8 w-32 text-xs"
-              value={String(trigger.weekday ?? 1)}
-              onChange={(event) =>
-                props.onChange({
-                  ...trigger,
-                  weekday: Number(event.target.value),
-                })
-              }
-            >
-              {days.map((day, index) => (
-                <option key={day} value={index}>
-                  {day}
-                </option>
-              ))}
-            </Select>
-          ) : null}
-          {trigger.every === "hour" ? (
-            <label className="flex items-center gap-1">
-              {t`at minute`}
-              <Input
-                type="number"
-                className="h-8 w-20 text-xs"
-                min={0}
-                max={59}
-                value={Number(trigger.at.slice(3))}
-                onChange={(event) =>
-                  props.onChange({
-                    ...trigger,
-                    at: atMinute(trigger.at, Number(event.target.value)),
-                  })
-                }
-              />
-            </label>
-          ) : (
-            <Input
-              aria-label={t`Time`}
-              type="time"
-              className="h-8 w-36 text-xs"
-              value={trigger.at}
-              onChange={(event) =>
-                props.onChange({ ...trigger, at: event.target.value })
-              }
-            />
-          )}
-          <span className="text-muted-foreground">{trigger.timeZone}</span>
-        </div>
-      );
+      return <ScheduleEditor trigger={trigger} onChange={props.onChange} />;
     case "button":
       return (
         <Select
@@ -1756,9 +1707,18 @@ function AutomationEditor(props: {
   const draft = JSON.stringify({ name, trigger, actions, secrets });
   const [kept, setKept] = useState(draft);
   const leave = useLeaveGuard(draft !== kept);
-  const hasButton = table.columns.some(
-    (column) => column.fieldType === "button",
-  );
+  /** The triggers this table's fields allow, and the one already chosen. */
+  const triggers = TRIGGERS.filter((type) => {
+    if (type === trigger.type) return true;
+    if (type === "button") {
+      return table.columns.some((column) => column.fieldType === type);
+    }
+    // The changes of a client's rows are not kept value by value.
+    return (
+      type !== "value_changed" ||
+      (!table.table.external && changingFields(table.columns).length > 0)
+    );
+  });
   const rowless = triggerRow(trigger.type) !== "row";
   const scripts = useScriptsOn();
   // Once a save or a trial was refused here, each part still missing says so; what
@@ -1928,13 +1888,11 @@ function AutomationEditor(props: {
                 setTrigger(next);
               }}
             >
-              {TRIGGERS.filter((type) => type !== "button" || hasButton).map(
-                (type) => (
-                  <option key={type} value={type}>
-                    {labels.trigger(type)}
-                  </option>
-                ),
-              )}
+              {triggers.map((type) => (
+                <option key={type} value={type}>
+                  {labels.trigger(type)}
+                </option>
+              ))}
             </Select>
             <TriggerEditor
               trigger={trigger}

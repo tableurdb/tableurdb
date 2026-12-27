@@ -11,6 +11,7 @@ import { runDeclared } from "../access/declaration.js";
 import { publicFailure } from "../data/pg-error.js";
 import {
   type Actor,
+  changeIdSchema,
   createRecords,
   deleteRecords,
   changesQuerySchema,
@@ -31,6 +32,7 @@ import {
   summaryQuerySchema,
   transitionBodySchema,
   transitionRecord,
+  undoChange,
   updateRecords,
   createBodySchema,
   updateBodySchema,
@@ -351,6 +353,30 @@ export function registerPublicApiTools(
           transition,
           reason,
         }),
+      ),
+  );
+
+  server.registerTool(
+    "undo_change",
+    {
+      title: "Undo a change",
+      description:
+        "Undo one write you made, whole or not at all: give the `change` that create_records, update_records, save_records or delete_records answered. Records it changed take their values back, those it created go to the trash, those it deleted come back. Refused (row_conflict, revert_stale) once someone has changed what it wrote: read the records, tell the person, and do not force it. A step of a circuit is not undone here.",
+      inputSchema: z.strictObject({
+        tableId: z.uuid(),
+        change: changeIdSchema,
+        reason: z.string().max(REASON_CHARS).optional(),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ tableId, change, reason }) =>
+      run("undoChange", (actor) =>
+        undoChange(deps, actor, tableId, change, reason),
       ),
   );
 

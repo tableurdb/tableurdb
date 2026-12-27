@@ -1,8 +1,9 @@
 # Makes TableurDB's database ready before the application starts, without a
 # container (docs/operations.md, "Without a container"): the migrations, and
-# what the application's role may do, as the role that owns the tables. It
-# runs as the account `tableurdb`, with the settings that account alone
-# reads (/etc/tableurdb/owner.env): the application never holds that role.
+# what the roles of the application and of the backup service may do, as the
+# role that owns the tables. It runs as the account `tableurdb`, with the
+# settings that account alone reads (/etc/tableurdb/owner.env): neither of
+# the others holds that role.
 
 [Unit]
 Description=TableurDB, its database made ready
@@ -15,10 +16,10 @@ User=tableurdb
 Group=tableurdb
 WorkingDirectory=/opt/tableurdb/apps/api
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/env node --env-file=/etc/tableurdb/owner.env --enable-source-maps dist/cli.js database prepare
+ExecStart=/usr/bin/env node --env-file=/etc/tableurdb/owner.env --enable-source-maps dist/cli.js database prepare --backup-role tableurdb_backup
 # A migration takes the time its tables ask.
 TimeoutStartSec=infinity
-UMask=0077
+UMask=0027
 
 # A process that crashes leaves no copy of its memory.
 LimitCORE=0

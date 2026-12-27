@@ -12,6 +12,7 @@ import {
   buildHistogram,
   buildReadRows,
   buildRowOrder,
+  buildRowPlace,
   rowCursor,
   describeColumns,
   fieldsHolding,
@@ -1633,6 +1634,32 @@ describe("count, groups, aggregates", () => {
     expect(counted?.text).not.toContain(`"start"`);
   });
 
+  it("numbers the rows in the order they are read, to place one of them", () => {
+    const spec = {
+      sort: [{ column: "due", direction: "desc" as const }],
+      search: "abc",
+    };
+    const id = "0190a1b2-0000-7000-8000-000000000001";
+    const page = buildReadRows(catalogFor(), { ...spec, limit: 100 });
+    const place = buildRowPlace(catalogFor(), spec, id);
+    const order = / (order by q\."due".*? asc) limit /.exec(page.text)?.[1];
+    expect(order).toBeDefined();
+    expect(place.text).toContain(`row_number() over (${order ?? ""}) as "rn"`);
+    expect(place.text).toMatch(
+      /^select \(min\(p\."rn"\) - 1\)::int as "before" from \(.*\) p where p\."id" = \$\d+::uuid$/s,
+    );
+    expect(place.values).toContain(id);
+    // Of the rows the read keeps, and no other.
+    expect(place.text).toContain(" where ");
+    expect(() =>
+      buildRowPlace(
+        catalogFor(),
+        { sort: [{ column: "nowhere", direction: "asc" }] },
+        id,
+      ),
+    ).toThrow("Unknown column: nowhere");
+  });
+
   it("places groups on every engine, ordered outside ROLLUP", () => {
     const input = {
       keys: 2,
@@ -1681,10 +1708,33 @@ describe("count, groups, aggregates", () => {
     });
     expect(summed).toMatch(digest);
     expect(summed).toMatch(/group by "g0", "g1"$/);
-    // MySQL compares the keys whole.
-    const whole = MYSQL.groupCounts({ ...input, starts: true });
-    expect(whole).toContain(`group by "k0", "k1" with rollup`);
-    expect(whole).not.toContain("sha2");
+  });
+
+  it("rolls several levels up by the bytes of their keys on MySQL, which sorts no JSON array", () => {
+    const input = {
+      source: "select 1",
+      limit: 2000,
+      bind: () => "$1",
+      starts: true,
+    };
+    const nested = MYSQL.groupCounts({ ...input, keys: 2 });
+    expect(nested).toMatch(
+      /select s\.\*, if\(char_length\(cast\("k0" as char\)\) > 240, sha2\("k0", 256\), cast\("k0" as binary\)\) as "g0", if\(.*\) as "g1" from \(select 1 limit 18446744073709551615\) s/,
+    );
+    expect(nested).toContain(`group by "g0", "g1" with rollup`);
+    expect(nested).toContain(
+      `(case when "g1" is not null then any_value("k1") end) as "k1"`,
+    );
+    // One level, or groups without a level above them, compare the keys whole.
+    const single = MYSQL.groupCounts({ ...input, keys: 1 });
+    expect(single).toContain(`group by "k0" with rollup`);
+    expect(single).not.toContain("sha2");
+    const summed = MYSQL.groupedRows({
+      keys: 2,
+      source: input.source,
+      figures: `count(*) as "a0"`,
+    });
+    expect(summed).toMatch(/group by "k0", "k1"$/);
   });
 
   it("sorts MySQL's and MariaDB's texts and lists by their start", () => {

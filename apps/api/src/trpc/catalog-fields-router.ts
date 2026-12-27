@@ -4,6 +4,7 @@
 import {
   addColumnInputSchema,
   addLookupInputSchema,
+  addOptionsInputSchema,
   addRelationInputSchema,
   addRollupInputSchema,
   AppError,
@@ -22,6 +23,7 @@ import { z } from "zod";
 import { loadBindings, readingBindings } from "../auth/access.js";
 import { insertComputed } from "../data/computed.js";
 import { duplicateColumn } from "../data/data-ops.js";
+import { addOptions } from "../data/field-options.js";
 import { addRelation } from "../data/relations.js";
 import {
   addColumn,
@@ -36,7 +38,7 @@ import { trashColumn } from "../data/trash.js";
 import { enqueueJob } from "../jobs.js";
 import { publishCatalog, publishViews } from "../realtime/channels.js";
 import type { Context } from "./context.js";
-import { readableTables } from "../data/acl.js";
+import { hiddenColumnNames, readableTables } from "../data/acl.js";
 import { guardTable, handle } from "./guard.js";
 import { queueDeps } from "./jobs-router.js";
 import { asking, requestNames } from "./init.js";
@@ -137,6 +139,31 @@ export const catalogFieldProcedures = {
           await publishViews(ctx.bus, table.baseId, table.id, logPublish(ctx));
         }
         return { ok: true as const, jobId: null };
+      }),
+    ),
+  /** A list's new options alone, from a cell or a paste. */
+  addOptions: asking({ asks: ["schema.manage"] })
+    .input(addOptionsInputSchema)
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const { user, bindings, table } = await guardTable(
+          ctx,
+          input.tableId,
+          "schema.manage",
+        );
+        // The answer names every option: a field hidden from them is one
+        // the table does not have.
+        const hidden = await hiddenColumnNames(
+          ctx.db,
+          { userId: user.id, bindings },
+          table,
+        );
+        if (hidden.has(input.name)) {
+          throw new AppError("unknown_column", input.name);
+        }
+        const options = await addOptions(ctx.db, user.id, table, input);
+        await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
+        return { options };
       }),
     ),
   duplicateColumn: asking({ asks: ["schema.manage"] })

@@ -1,0 +1,154 @@
+import { expect, test, type Page } from "./journey";
+import { accessibilityViolations, signUpWithTable } from "./setup.ts";
+
+/** Sends a change to the API with the page's session, as the app does. */
+async function send(
+  page: Page,
+  path: string,
+  data: unknown,
+): Promise<{ result: { data: unknown } }> {
+  const response = await page.request.post(`/trpc/${path}`, { data });
+  expect(response.ok(), await response.text()).toBe(true);
+  return (await response.json()) as { result: { data: unknown } };
+}
+
+const tableIdOf = (page: Page) =>
+  /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+
+async function newAutomation(page: Page, name: string) {
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("Name").fill(name);
+  return main;
+}
+
+/** Nothing to scroll sideways on a phone, and nothing a check complains of. */
+async function fitsAPhone(page: Page) {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const beyond = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(beyond).toBeLessThanOrEqual(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+}
+
+test("an automation starts on a field gone from one value to another", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Change Watcher");
+  const tableId = tableIdOf(page);
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Automations" }).click();
+  const main = await newAutomation(page, "Reopened");
+  await main
+    .getByLabel("When")
+    .selectOption({ label: "A field goes from one value to another" });
+  await expect(main.getByLabel("Field", { exact: true })).toHaveValue("status");
+  const before = main.getByRole("group", { name: "From (none: any value)" });
+  const after = main.getByRole("group", { name: "To (none: any value)" });
+  await before.getByLabel("Done").check();
+  await after.getByLabel("To do").check();
+  await after.getByLabel("No value").check();
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  await main.getByLabel("Value", { exact: true }).fill("Back: {{name}}");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await fitsAPhone(page);
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+
+  // Opened again, it says what was saved.
+  await page.reload();
+  await expect(before.getByLabel("Done")).toBeChecked();
+  await expect(after.getByLabel("To do")).toBeChecked();
+  await expect(after.getByLabel("No value")).toBeChecked();
+  await expect(after.getByLabel("In progress")).not.toBeChecked();
+
+  const made = async (name: string, status: string) => {
+    const answer = await send(page, "rows.insert", {
+      tableId,
+      values: { name, status },
+    });
+    const id = /[0-9a-f-]{36}/.exec(JSON.stringify(answer.result.data))?.[0];
+    if (!id) throw new Error("no row");
+    return id;
+  };
+  const put = (rowId: string, status: string | null) =>
+    send(page, "rows.updateMany", {
+      tableId,
+      updates: [{ rowId, values: { status } }],
+    });
+  const onward = await made("Onward", "To do");
+  const back = await made("Roof", "Done");
+  await put(onward, "Done");
+  await put(back, "To do");
+  await page
+    .getByRole("navigation", { name: "Bases" })
+    .getByRole("link", { name: "Samples" })
+    .click();
+  const notes = page.locator('[role="gridcell"][data-column="notes"]');
+  await expect(notes.filter({ hasText: "Back: Roof" })).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  await expect(notes.filter({ hasText: "Back: Onward" })).toHaveCount(0);
+});
+
+test("an automation runs at the pace chosen", async ({ page }) => {
+  await signUpWithTable(page, "Pace Setter");
+  const tableId = tableIdOf(page);
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Automations" }).click();
+  const main = await newAutomation(page, "Each month");
+  await main.getByLabel("When").selectOption({ label: "On a schedule" });
+  await main
+    .getByLabel("Action", { exact: true })
+    .selectOption({ label: "Create a row" });
+  await main.getByLabel("Field to fill").selectOption({ label: "Name" });
+  await main.getByLabel("Value", { exact: true }).fill("Made {{now}}");
+  const pace = main.getByLabel("Frequency");
+  const time = main.getByLabel("Time", { exact: true });
+
+  await pace.selectOption({ label: "Every 5 minutes" });
+  await expect(time).toBeHidden();
+  await pace.selectOption({ label: "Monday to Friday" });
+  await expect(time).toHaveValue("09:00");
+  await pace.selectOption({ label: "Every month" });
+  const day = main.getByLabel("Day of the month");
+  await expect(day).toHaveValue("1");
+  const short = main.getByText("A month without that day runs on its last.");
+  await day.selectOption("30");
+  await expect(short).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await fitsAPhone(page);
+  await day.selectOption({ label: "Last day" });
+  await expect(short).toBeHidden();
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await page.reload();
+  await expect(pace).toHaveValue("month");
+  await expect(day).toHaveValue("31");
+  const list = main.getByRole("region", { name: "Automations of Samples" });
+  await expect(list.getByText(/Next run/)).toBeVisible();
+
+  // A row made starts an automation that watches changes, when asked.
+  await newAutomation(page, "Any change");
+  await main.getByLabel("When").selectOption("row_updated");
+  await main.getByLabel("Also when a row is created").check();
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  await main.getByLabel("Value", { exact: true }).fill("Seen: {{name}}");
+  await main.getByLabel("Status", { exact: true }).check();
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await send(page, "rows.insert", { tableId, values: { name: "Bravo" } });
+  await page
+    .getByRole("navigation", { name: "Bases" })
+    .getByRole("link", { name: "Samples" })
+    .click();
+  await expect(
+    page
+      .locator('[role="gridcell"][data-column="notes"]')
+      .filter({ hasText: "Seen: Bravo" }),
+  ).toHaveCount(1, { timeout: 30_000 });
+});

@@ -82,6 +82,7 @@ rest GET /tables/{table}/records answers 409
 rest GET /tables/{table}/records answers 429
 rest GET /tables/{table}/records answers 431
 rest POST /tables/{table}/records header X-Reason?: string
+rest POST /tables/{table}/records header Idempotency-Key?: string
 rest POST /tables/{table}/records takes: object
 rest POST /tables/{table}/records takes.records: array
 rest POST /tables/{table}/records takes.records[]: object
@@ -98,11 +99,13 @@ rest POST /tables/{table}/records gives: object
 rest POST /tables/{table}/records gives.records: array
 rest POST /tables/{table}/records gives.records[]: object
 rest POST /tables/{table}/records gives.records[].id: string uuid
+rest POST /tables/{table}/records gives.change: string
 rest POST /tables/{table}/records answers 400
 rest POST /tables/{table}/records answers 401
 rest POST /tables/{table}/records answers 403
 rest POST /tables/{table}/records answers 404
 rest POST /tables/{table}/records answers 409
+rest POST /tables/{table}/records answers 422
 rest POST /tables/{table}/records answers 429
 rest POST /tables/{table}/records answers 431
 rest PATCH /tables/{table}/records header X-Reason?: string
@@ -127,6 +130,7 @@ rest PATCH /tables/{table}/records gives: object
 rest PATCH /tables/{table}/records gives.records: array
 rest PATCH /tables/{table}/records gives.records[]: object
 rest PATCH /tables/{table}/records gives.records[].id: string uuid
+rest PATCH /tables/{table}/records gives.change: string
 rest PATCH /tables/{table}/records answers 400
 rest PATCH /tables/{table}/records answers 401
 rest PATCH /tables/{table}/records answers 403
@@ -142,6 +146,7 @@ rest DELETE /tables/{table}/records gives.records: array
 rest DELETE /tables/{table}/records gives.records[]: object
 rest DELETE /tables/{table}/records gives.records[].id: string uuid
 rest DELETE /tables/{table}/records gives.records[].deleted: boolean
+rest DELETE /tables/{table}/records gives.change: string
 rest DELETE /tables/{table}/records answers 400
 rest DELETE /tables/{table}/records answers 401
 rest DELETE /tables/{table}/records answers 403
@@ -168,6 +173,7 @@ rest POST /tables/{table}/records/by-key gives.records: array
 rest POST /tables/{table}/records/by-key gives.records[]: object
 rest POST /tables/{table}/records/by-key gives.records[].id: string uuid
 rest POST /tables/{table}/records/by-key gives.records[].created: boolean
+rest POST /tables/{table}/records/by-key gives.change: string
 rest POST /tables/{table}/records/by-key answers 400
 rest POST /tables/{table}/records/by-key answers 401
 rest POST /tables/{table}/records/by-key answers 403
@@ -238,6 +244,26 @@ rest GET /tables/{table}/changes answers 409
 rest GET /tables/{table}/changes answers 410
 rest GET /tables/{table}/changes answers 429
 rest GET /tables/{table}/changes answers 431
+rest POST /tables/{table}/changes/{change}/undo path change: string
+rest POST /tables/{table}/changes/{change}/undo header X-Reason?: string
+rest POST /tables/{table}/changes/{change}/undo answers 200
+rest POST /tables/{table}/changes/{change}/undo gives: object
+rest POST /tables/{table}/changes/{change}/undo gives.records: array
+rest POST /tables/{table}/changes/{change}/undo gives.records[]: object
+rest POST /tables/{table}/changes/{change}/undo gives.records[].id: string uuid
+rest POST /tables/{table}/changes/{change}/undo gives.records[].result: string
+rest POST /tables/{table}/changes/{change}/undo gives.records[].result = changed_back
+rest POST /tables/{table}/changes/{change}/undo gives.records[].result = deleted
+rest POST /tables/{table}/changes/{change}/undo gives.records[].result = restored
+rest POST /tables/{table}/changes/{change}/undo gives.linksNotRestored: integer
+rest POST /tables/{table}/changes/{change}/undo gives.valuesCleared: integer
+rest POST /tables/{table}/changes/{change}/undo answers 400
+rest POST /tables/{table}/changes/{change}/undo answers 401
+rest POST /tables/{table}/changes/{change}/undo answers 403
+rest POST /tables/{table}/changes/{change}/undo answers 404
+rest POST /tables/{table}/changes/{change}/undo answers 409
+rest POST /tables/{table}/changes/{change}/undo answers 429
+rest POST /tables/{table}/changes/{change}/undo answers 431
 rest GET /tables/{table}/records/{recordId} path recordId: string uuid
 rest GET /tables/{table}/records/{recordId} query fieldKey?: string
 rest GET /tables/{table}/records/{recordId} query fieldKey? = name
@@ -722,6 +748,10 @@ tool transition_record.tableId: string uuid
 tool transition_record.recordId: string
 tool transition_record.transition: string
 tool transition_record.reason?: string
+tool undo_change: object
+tool undo_change.tableId: string uuid
+tool undo_change.change: string
+tool undo_change.reason?: string
 tool delete_records: object
 tool delete_records.tableId: string uuid
 tool delete_records.recordIds: array
@@ -862,6 +892,8 @@ refusal field_changed 409
 refusal primary_field_needed 400
 refusal invalid_default 400
 refusal invalid_option 400
+refusal options_closed 400
+refusal too_many_options 400
 refusal invalid_order 400
 refusal invalid_owner 400
 refusal unknown_role 404
@@ -955,6 +987,9 @@ refusal invalid_comment 400
 refusal invalid_status 400
 refusal invalid_row_id 400
 refusal invalid_record_id 400
+refusal invalid_idempotency_key 400
+refusal idempotency_key_reused 422
+refusal creation_unsettled 409
 refusal invalid_query 400
 refusal invalid_filter 400
 refusal invalid_group 400
@@ -1245,6 +1280,7 @@ command tableurdb version [--json]
 command tableurdb settings check
 command tableurdb database prepare
 command tableurdb database prepare [--role <name>]
+command tableurdb database prepare [--backup-role <name>]
 command tableurdb database indexes
 command tableurdb trail verify
 command tableurdb tls services

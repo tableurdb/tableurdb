@@ -61,10 +61,13 @@ export TURBO_TELEMETRY_DISABLED=1
 # Nothing asks a question, and nothing is taken that the lockfile does not name.
 export CI=true
 
-pnpm install --frozen-lockfile --filter '@tableurdb/api...' --filter '@tableurdb/web...'
+# This machine's binaries alone: pnpm-workspace.yaml asks for those of every
+# machine the product is developed on.
+own=(--os current --cpu current)
+pnpm install --frozen-lockfile "${own[@]}" --filter '@tableurdb/api...' --filter '@tableurdb/web...'
 pnpm --filter @tableurdb/api build
 pnpm --filter @tableurdb/web build
 # What built them goes: only what the server loads when it runs stays.
-pnpm install --frozen-lockfile --prod --filter @tableurdb/api
+pnpm install --frozen-lockfile "${own[@]}" --prod --filter @tableurdb/api
 
 printf 'Built TableurDB %s (commit %s).\n' "$version" "${commit:0:12}"

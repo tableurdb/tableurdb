@@ -31,6 +31,11 @@ export type AuditContext = {
    * that led to the write.
    */
   events?: { depth: number } | { summary: SummaryEvent };
+  /**
+   * Told, once it is kept, by what number the trail knows this transaction:
+   * the change its writer may ask to undo (ADR 0255).
+   */
+  changed?: ((change: string) => void) | undefined;
 };
 
 /** Runs SQL built by `@tableurdb/core` inside an audited transaction. */
@@ -39,6 +44,13 @@ export async function runRows(
   statement: ParameterizedSql,
 ): Promise<Record<string, unknown>[]> {
   return runStatement(tx, statement);
+}
+
+async function currentChange(tx: AuditTx): Promise<string> {
+  const { rows } = await sql<{
+    change: string;
+  }>`select pg_current_xact_id()::text as change`.execute(tx);
+  return rows[0]?.change ?? "";
 }
 
 /**
@@ -51,8 +63,9 @@ export async function withAudit<T>(
   context: AuditContext,
   fn: (tx: AuditTx) => Promise<T>,
 ): Promise<T> {
+  let change = "";
   try {
-    return await withTransactionRetry(() =>
+    const kept = await withTransactionRetry(() =>
       db.transaction().execute(async (tx) => {
         await sql`
           select
@@ -71,9 +84,12 @@ export async function withAudit<T>(
         } else if (context.events) {
           await queueTransactionEvents(tx, context.events.depth);
         }
+        if (context.changed) change = await currentChange(tx);
         return result;
       }),
     );
+    context.changed?.(change);
+    return kept;
   } catch (error) {
     rethrowAuditError(error);
   }

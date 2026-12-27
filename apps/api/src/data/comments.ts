@@ -1,6 +1,7 @@
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { AppError, ceilingOf } from "@tableurdb/core";
+import { sqlArray } from "../auth/delegated.js";
 
 /** Comments of a row listed at once: its latest, oldest first. */
 const MAX_COMMENTS_LISTED = ceilingOf("comments.listed");
@@ -8,15 +9,27 @@ const MAX_COMMENTS_LISTED = ceilingOf("comments.listed");
 /** People of a thread told of a reply: those who spoke last. */
 const MAX_PEOPLE_TOLD = ceilingOf("comments.people_told");
 
+/**
+ * Whether a comment is on its row alone, or on one of these fields: said of
+ * one the reader is not shown, or of one in the trash, it goes from sight
+ * with it. `f` is the comment's field.
+ */
+function onFields(fields: readonly string[]) {
+  return sql<boolean>`(c.column_id is null or f.name = any(${sqlArray(fields, "text")}))`;
+}
+
+/** A row's comments, those on a field among the `fields` its reader is shown. */
 export async function listComments(
   db: Database,
   tableId: string,
   rowId: string,
+  fields: readonly string[],
 ) {
   const rows = await db
     .selectFrom("comments as c")
     .innerJoin("users as u", "u.id", "c.authorId")
     .leftJoin("users as r", "r.id", "c.resolvedBy")
+    .leftJoin("dataColumns as f", "f.id", "c.columnId")
     .select([
       "c.id",
       "c.body",
@@ -28,9 +41,11 @@ export async function listComments(
       "c.resolvedAt",
       "u.displayName",
       "r.displayName as resolvedByName",
+      "f.name as field",
     ])
     .where("c.tableId", "=", tableId)
     .where("c.rowId", "=", rowId)
+    .where(onFields(fields))
     // The latest ones, when a row has more than are listed: the oldest
     // five hundred hid what was just said.
     .orderBy("c.createdAt", "desc")
@@ -41,6 +56,8 @@ export async function listComments(
     id: row.id,
     body: row.deletedAt ? "" : row.body,
     parentId: row.parentId,
+    /** The field it is about, by name; none, the row. */
+    field: row.field,
     authorId: row.authorId,
     displayName: row.displayName,
     createdAt: row.createdAt.toISOString(),
@@ -52,23 +69,45 @@ export async function listComments(
   }));
 }
 
+/** How many comments one row holds on one field, or on none of them. */
+export type CommentCount = {
+  rowId: string;
+  field: string | null;
+  count: number;
+  /** Of these, those of a thread nobody has resolved. */
+  open: number;
+};
+
+/** The comments of these rows, counted by row and by field. */
 export async function countComments(
   db: Database,
   tableId: string,
   rowIds: readonly string[],
-) {
-  if (rowIds.length === 0) {
-    return {};
-  }
-  const rows = await db
-    .selectFrom("comments")
-    .select(["rowId", sql<number>`count(*)::int`.as("count")])
-    .where("tableId", "=", tableId)
-    .where("rowId", "in", [...rowIds])
-    .where("deletedAt", "is", null)
-    .groupBy("rowId")
-    .execute();
-  return Object.fromEntries(rows.map((row) => [row.rowId, row.count]));
+  fields: readonly string[],
+): Promise<CommentCount[]> {
+  if (rowIds.length === 0) return [];
+  return (
+    db
+      .selectFrom("comments as c")
+      .leftJoin("dataColumns as f", "f.id", "c.columnId")
+      // A thread is resolved on its first comment. Once that one is deleted
+      // nobody can answer or resolve what is left, which asks for nothing.
+      .leftJoin("comments as p", "p.id", "c.parentId")
+      .select([
+        "c.rowId",
+        "f.name as field",
+        sql<number>`count(*)::int`.as("count"),
+        sql<number>`(count(*) filter (where (case when c.parent_id is null then c.resolved_at else coalesce(p.resolved_at, p.deleted_at) end) is null))::int`.as(
+          "open",
+        ),
+      ])
+      .where("c.tableId", "=", tableId)
+      .where("c.rowId", "in", [...rowIds])
+      .where("c.deletedAt", "is", null)
+      .where(onFields(fields))
+      .groupBy(["c.rowId", "f.name"])
+      .execute()
+  );
 }
 
 /**
@@ -93,20 +132,23 @@ export async function threadPeople(
   return rows.map((row) => ({ userId: row.authorId, began: row.began }));
 }
 
-/** The table and the row a comment is on. */
+/** Where a comment is: its table, its row, and the field it is about, if any. */
+export type CommentPlace = {
+  tableId: string;
+  rowId: string;
+  field: string | null;
+};
+
 export async function commentPlace(
   db: Database,
   commentId: string,
-): Promise<{ tableId: string; rowId: string }> {
-  const row = await db
-    .selectFrom("comments")
-    .select(["tableId", "rowId"])
-    .where("id", "=", commentId)
+): Promise<CommentPlace | undefined> {
+  return db
+    .selectFrom("comments as c")
+    .leftJoin("dataColumns as f", "f.id", "c.columnId")
+    .select(["c.tableId", "c.rowId", "f.name as field"])
+    .where("c.id", "=", commentId)
     .executeTakeFirst();
-  if (!row) {
-    throw new AppError("no_row");
-  }
-  return row;
 }
 
 /**
@@ -148,12 +190,15 @@ export async function addComment(
     authorId: string;
     body: string;
     parentId?: string;
+    /** The field it is about; a reply takes that of what it answers. */
+    columnId?: string;
   },
 ) {
+  let columnId = input.columnId ?? null;
   if (input.parentId) {
     const parent = await db
       .selectFrom("comments")
-      .select(["tableId", "rowId", "parentId", "deletedAt"])
+      .select(["tableId", "rowId", "parentId", "deletedAt", "columnId"])
       .where("id", "=", input.parentId)
       .executeTakeFirst();
     if (
@@ -165,6 +210,7 @@ export async function addComment(
     ) {
       throw new AppError("invalid_comment");
     }
+    columnId = parent.columnId;
   }
   const inserted = await db
     .insertInto("comments")
@@ -174,6 +220,7 @@ export async function addComment(
       authorId: input.authorId,
       body: input.body,
       parentId: input.parentId ?? null,
+      columnId,
     })
     .returning("id")
     .executeTakeFirst();

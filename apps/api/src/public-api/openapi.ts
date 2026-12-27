@@ -1,4 +1,5 @@
 import {
+  CHANGE_ID,
   apiReadSchema,
   apiValueNote,
   apiWriteSchema,
@@ -215,6 +216,11 @@ const RESPONSES: Record<string, Schema> = {
     description: "Unknown or unreadable table, or record",
     ...json(ref("ApiError")),
   },
+  KeyReused: {
+    description:
+      "The `Idempotency-Key` was already sent with another request (`idempotency_key_reused`): name this one otherwise",
+    ...json(ref("ApiError")),
+  },
   Conflict: {
     description:
       "Record locked or signed, changed since it was read, or a value already used",
@@ -222,7 +228,7 @@ const RESPONSES: Record<string, Schema> = {
   },
   ClientConflict: {
     description:
-      "Row changed since it was read, gone, held by another write, or a value already used",
+      "Row changed since it was read, gone, held by another write, or a value already used; or a creation of the same `Idempotency-Key` is being written, or its database has not said whether it was (`creation_unsettled`): send it again, or look in the table",
     ...json(ref("ApiError")),
   },
   RateLimited: {
@@ -250,6 +256,15 @@ const REASON: Schema = {
   schema: TEXT,
   description:
     "Why the change is made. A field that requires a reason refuses a write without one (400 `reason_required`). Percent-encode it to carry what a header cannot; its first 500 characters are kept.",
+};
+
+/** What a creation is named, so that it may be sent again (ADR 0247). */
+const IDEMPOTENCY_KEY: Schema = {
+  name: "Idempotency-Key",
+  in: "header",
+  schema: { type: "string", minLength: 1, maxLength: 255 },
+  description:
+    "A name you choose for this request, such as a UUID. Sent again under it by the same account within 24 hours, as when no answer came back, the same request creates nothing and is answered the records of the first, with `Idempotency-Replayed: true`. A refused creation wrote nothing: correct it, and keep the key.",
 };
 
 /** What describes the bases and their tables, and what records share. */
@@ -368,6 +383,21 @@ const CLIENT = {
 } as const;
 type Naming = typeof OWN | typeof CLIENT;
 
+/** What a write answers: on a table of TableurDB's own, its change too. */
+function written(
+  prefix: Naming["prefix"],
+  properties: Record<string, Schema>,
+): Schema {
+  if (prefix !== "") return answer(properties);
+  return answer({
+    ...properties,
+    change: {
+      ...TEXT,
+      description: "What to give `POST …/changes/{change}/undo` to undo it",
+    },
+  });
+}
+
 /** A link, and what the writes answer, for records named that way. */
 function sharedByRecords({ id, prefix }: Naming): Record<string, Schema> {
   return {
@@ -376,7 +406,7 @@ function sharedByRecords({ id, prefix }: Naming): Record<string, Schema> {
       label: { ...TEXT, description: "What its primary field reads as" },
     }),
     [`${prefix}WrittenRecord`]: answer({ id }),
-    [`${prefix}Written`]: answer({
+    [`${prefix}Written`]: written(prefix, {
       records: list(ref(`${prefix}WrittenRecord`)),
     }),
     ...(prefix === "Client"
@@ -389,10 +419,32 @@ function sharedByRecords({ id, prefix }: Naming): Record<string, Schema> {
               description: "Whether no record held the key's value before",
             },
           }),
-          Saved: answer({ records: list(ref("SavedRecord")) }),
+          Saved: written(prefix, { records: list(ref("SavedRecord")) }),
+          UndoneRecord: answer({
+            id,
+            result: {
+              type: "string",
+              enum: ["changed_back", "deleted", "restored"],
+              description:
+                "Its values are back, it is in the trash, or it came back from it",
+            },
+          }),
+          Undone: answer({
+            records: list(ref("UndoneRecord")),
+            linksNotRestored: {
+              type: "integer",
+              description:
+                "Links of records that came back whose other record is gone or closed",
+            },
+            valuesCleared: {
+              type: "integer",
+              description:
+                "Values of records that came back which their field, converted since, no longer takes",
+            },
+          }),
         }),
     [`${prefix}DeletedRecord`]: answer({ id, deleted: FLAG }),
-    [`${prefix}Deleted`]: answer({
+    [`${prefix}Deleted`]: written(prefix, {
       records: list(ref(`${prefix}DeletedRecord`)),
     }),
     [`${prefix}Step`]: answer({
@@ -740,12 +792,26 @@ function tablePaths(
               operationId: `create${name}Records`,
               summary: `Create ${table.name} records`,
               tags,
-              parameters: [reason],
+              parameters: [
+                reason,
+                { $ref: "#/components/parameters/idempotencyKey" },
+              ],
               requestBody: body(ref(`${name}Creation`)),
-              responses: answers(
-                "The new records' ids, in the order sent",
-                `${naming.prefix}Written`,
-              ),
+              responses: {
+                ...refusals,
+                "200": {
+                  description: "The new records' ids, in the order sent",
+                  headers: {
+                    "Idempotency-Replayed": {
+                      description:
+                        "`true` when these are the records an earlier request of the same key created",
+                      schema: { type: "string", enum: ["true"] },
+                    },
+                  },
+                  ...json(ref(`${naming.prefix}Written`)),
+                },
+                "422": response("KeyReused"),
+              },
             },
           }
         : {}),
@@ -827,6 +893,26 @@ function tablePaths(
                 ...answers("Changes", `${name}Changes`),
                 "410": response("ChangesLost"),
               },
+            },
+          },
+          [`/tables/${table.id}/changes/{change}/undo`]: {
+            post: {
+              operationId: `undo${name}Change`,
+              summary: `Undo a write to ${table.name}`,
+              description:
+                "Undoes one of the caller's own writes, whole or not at all: the records it changed take their values back, those it created go to the trash, those it deleted come back. Refused (409) once another write has touched what it wrote: `row_conflict` names the field, `revert_stale` says a record it created or deleted was written since. A step of a circuit is not undone.",
+              tags,
+              parameters: [
+                {
+                  name: "change",
+                  in: "path",
+                  required: true,
+                  schema: { ...TEXT, pattern: CHANGE_ID.source },
+                  description: "The `change` the write answered",
+                },
+                reason,
+              ],
+              responses: answers("What became of each record", "Undone"),
             },
           },
         }),
@@ -1096,6 +1182,7 @@ export function buildOpenApi(
           ),
         ),
         reason: REASON,
+        idempotencyKey: IDEMPOTENCY_KEY,
       } as Record<string, unknown>,
       responses: RESPONSES,
       schemas,

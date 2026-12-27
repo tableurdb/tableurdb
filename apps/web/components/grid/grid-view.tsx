@@ -22,7 +22,12 @@ import {
 import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
 import type { Presence } from "../../lib/presence";
-import { useKeptPlace } from "../../lib/kept-places";
+import {
+  type FoundRow,
+  type SearchCourse,
+  useKeptPlace,
+} from "../../lib/kept-places";
+import { chooseOnceRead, goToFoundRow } from "./found-row";
 import { placeBetween, type RowPlace } from "../../lib/row-place";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import { useTRPC } from "../../lib/trpc";
@@ -32,6 +37,7 @@ import { useScreenActions } from "../shell/screen-actions";
 import type { CellUpdate } from "../table/row-writes";
 import { useTable } from "../table/table-context";
 import { ChangeFieldDialog } from "./change-field-dialog";
+import { cellWidths, fittedWidth } from "./column-fit";
 import {
   COLUMN_WIDTH,
   createLabelMeasure,
@@ -45,6 +51,7 @@ import { GridHeader } from "./grid-header";
 import { GridMenuItems } from "./grid-menu";
 import { type CellLayout, GridRowCells } from "./grid-row-cells";
 import { isReplaceable } from "./grid-replace";
+import { NewOptionsDialog } from "./new-options-dialog";
 import { NumberPrompt } from "./number-prompt";
 import { ReplaceDialog } from "./replace-dialog";
 import {
@@ -94,6 +101,8 @@ type GridProps = {
   rows: RowsState;
   /** The view drawn, which keeps its place in the tab. */
   viewId: string | undefined;
+  /** What is searched, or was just before: the grid goes to its row chosen. */
+  searchCourse: SearchCourse | undefined;
   columns: readonly CatalogColumn[];
   widths: Readonly<Record<string, number>>;
   frozen: number;
@@ -319,6 +328,10 @@ export function GridView(props: GridProps) {
   });
   const counts: Readonly<Record<string, number>> =
     commentCounts.data?.counts ?? {};
+  // Of these, the open threads of each cell: a corner of it says so.
+  const commentedCells = commentCounts.data?.cells;
+  const commentsAt = (rowId: string, column: string) =>
+    ownValue(ownValue(commentedCells, rowId), column) ?? 0;
   // And the changes proposed to them that wait (ADR 0237), for the same
   // place: asked with the comments, in one request.
   const proposalCounts = useQuery({
@@ -390,11 +403,28 @@ export function GridView(props: GridProps) {
   });
   const tickedIds = () => ticks.held.map((row) => row.id);
 
+  /** Makes a cell active, if the row is still there and none is chosen. */
+  const choose = (index: number, { rowId, column }: FoundRow): boolean => {
+    const r = positionOfRow(index);
+    const c =
+      column === undefined
+        ? 0
+        : columns.findIndex((candidate) => candidate.name === column);
+    if (r < 0 || c < 0 || selection.getState().active) return false;
+    if (rows.rowAt(index)?.id !== rowId) return false;
+    selection.update({ active: { r, c }, anchor: null });
+    return true;
+  };
+
   // Each view keeps its place and the cell the keyboard was on, while they
   // hold the same row: another view drawn here starts from its own.
   const { noteCell } = useKeptPlace({
     at: props.viewId
-      ? { view: props.viewId, reading: rows.reading }
+      ? {
+          view: props.viewId,
+          reading: rows.reading,
+          cleared: props.searchCourse?.cleared,
+        }
       : undefined,
     scroller,
     topLine: () =>
@@ -410,19 +440,37 @@ export function GridView(props: GridProps) {
       } else rowVirtualizer.scrollToOffset(0);
       return true;
     },
-    onBack: (place, sameView) => {
+    onBack: (place, sameView, found) => {
       const cell = place?.cell;
-      if (selection.getState().active && (cell || !sameView)) {
+      // A cell stays at its place as the rows change under it. Among the rows
+      // a search finds, or after them, it would be on one nobody chose.
+      const course = props.searchCourse;
+      const searched =
+        course !== undefined &&
+        (course.searched.length > 0 || course.cleared !== undefined);
+      if (selection.getState().active && (cell || !sameView || searched)) {
         selection.update({ active: null, anchor: null });
       }
-      if (!cell) return;
-      void rows.waitFor(cell.line, cell.line).then(() => {
-        const r = positionOfRow(cell.line);
-        const c = columns.findIndex((column) => column.name === cell.column);
-        if (r < 0 || c < 0 || selection.getState().active) return;
-        if (rows.rowAt(cell.line)?.id === cell.rowId) {
-          selection.update({ active: { r, c }, anchor: null });
-        }
+      const chooseBefore = () => {
+        if (cell) void chooseOnceRead(cell.line, cell, { rows, choose });
+      };
+      if (!found) {
+        chooseBefore();
+        return;
+      }
+      void goToFoundRow(found, {
+        node: scroller.current,
+        rows,
+        show: (index) => {
+          if (positionOfRow(index) < 0) return false;
+          rowVirtualizer.scrollToIndex(lineOfRow(items, index), {
+            align: "center",
+          });
+          return true;
+        },
+        choose,
+      }).then((there) => {
+        if (!there) chooseBefore();
       });
     },
   });
@@ -493,6 +541,8 @@ export function GridView(props: GridProps) {
     copyRange,
     onCopy,
     onPaste,
+    newOptions,
+    answerNewOptions,
   } = useRangeEdits({
     selection,
     rows,
@@ -617,6 +667,7 @@ export function GridView(props: GridProps) {
     wrap: props.rowHeight !== "short",
     canEdit: props.canEdit,
     peerAt: (rowId, column) => presenceByCell.get(`${rowId}:${column}`),
+    commentsAt,
     onPointerDown: pointer.onPointerDown,
     onPointerEnter: pointer.onPointerEnter,
     onEdit: startEdit,
@@ -662,7 +713,7 @@ export function GridView(props: GridProps) {
           if (row) table.openRecord(row.id);
         }}
         onOpenProposals={() => {
-          if (row) table.openRecord(row.id, "proposals");
+          if (row) table.openRecord(row.id, { tab: "proposals" });
         }}
         slot={onMoveRows ? { list: GRID_LIST, index: index } : undefined}
         onPlace={moveRow}
@@ -827,6 +878,14 @@ export function GridView(props: GridProps) {
                 }}
                 onResize={props.onResize}
                 onReorder={reorderField}
+                fitOf={(column) =>
+                  fittedWidth(
+                    measureLabel(column.label),
+                    scroller.current
+                      ? cellWidths(scroller.current, column.name)
+                      : [],
+                  )
+                }
                 onAskWidth={askWidth}
                 onMenuClosed={menuClosed}
                 onAddField={() => props.onAddField()}
@@ -951,6 +1010,7 @@ export function GridView(props: GridProps) {
             selection={selection}
             rowAtPosition={rowAtPosition}
             columnAtPosition={(position) => columns[position]}
+            commentsAt={commentsAt}
             canAdd={canAdd}
             canDelete={canDelete}
             onInsertBeside={
@@ -1011,6 +1071,15 @@ export function GridView(props: GridProps) {
           }}
           onClose={() => {
             setSeriesRoomAsked(null);
+            backToGrid();
+          }}
+        />
+      ) : null}
+      {newOptions ? (
+        <NewOptionsDialog
+          asked={newOptions}
+          onAnswer={(answer) => {
+            answerNewOptions(answer);
             backToGrid();
           }}
         />

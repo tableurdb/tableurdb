@@ -12,6 +12,7 @@ export function ResizeHandle(props: {
   label: string;
   /** Focusable, moved by the arrows; off where the grid owns the keys. */
   keyboard?: boolean;
+  fit?: () => number;
   onResize: (width: number, phase: ResizePhase) => void;
 }) {
   const handle = useResizeHandle(props);

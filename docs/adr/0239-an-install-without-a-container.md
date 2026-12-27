@@ -1,6 +1,6 @@
 # 0239 — An install without a container
 
-- Status: Accepted (amends 0019: the image is no longer the only way to run it)
+- Status: Accepted (amends 0019: the image is no longer the only way to run it); amended by 0251
 - Date: 2026-12-25
 - Relates to: 0003 (PostgreSQL, and the application's own role), 0048 (what
   a release carries), 0099 (an automation's script in its own process), 0197

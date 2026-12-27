@@ -96,8 +96,9 @@ export function useShortcutList(): readonly ShortcutGroup[] {
         },
         {
           keys: [space],
-          label: t`Open the row (or ${shift} ${enter}, ${shift} F2)`,
+          label: t`Open the row (or ${shift} ${enter})`,
         },
+        { keys: [shift, "F2"], label: t`Comment on the cell` },
         {
           keys: [shift, "F10"],
           label: t`The cell's menu: insert, move, continue a series`,

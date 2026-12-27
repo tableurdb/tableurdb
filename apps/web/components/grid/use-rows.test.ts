@@ -2,9 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerMessage } from "../../lib/realtime-connection";
 import type { RowItem } from "../../lib/types";
 
-const { read, get } = vi.hoisted(() => ({ read: vi.fn(), get: vi.fn() }));
+const { read, get, place } = vi.hoisted(() => ({
+  read: vi.fn(),
+  get: vi.fn(),
+  place: vi.fn(),
+}));
 vi.mock("../../lib/trpc", () => ({
-  trpc: { rows: { read: { query: read }, get: { query: get } } },
+  trpc: {
+    rows: {
+      read: { query: read },
+      get: { query: get },
+      place: { query: place },
+    },
+  },
 }));
 vi.mock("../../lib/realtime", () => ({ useChannel: () => undefined }));
 
@@ -47,12 +57,30 @@ describe("rows store", () => {
   beforeEach(() => {
     read.mockReset();
     get.mockReset();
+    place.mockReset();
   });
 
   it("says where a row stands, and when it holds no such row", async () => {
     const store = await loaded();
     expect(store.indexOfRow("r1")).toBe(0);
     expect(store.indexOfRow("gone")).toBeUndefined();
+  });
+
+  it("asks where a row it does not hold stands, and tells nothing once closed", async () => {
+    const store = await loaded();
+    await expect(store.placeOf("r1")).resolves.toBe(0);
+    expect(place).not.toHaveBeenCalled();
+    place.mockResolvedValueOnce({ before: 375 });
+    await expect(store.placeOf("far")).resolves.toBe(375);
+    place.mockResolvedValueOnce({ before: null });
+    await expect(store.placeOf("left out")).resolves.toBeUndefined();
+    place.mockRejectedValueOnce(new Error("offline"));
+    await expect(store.placeOf("far")).resolves.toBeUndefined();
+    // Another search began: the place is one among rows no longer shown.
+    place.mockResolvedValueOnce({ before: 375 });
+    const asked = store.placeOf("far");
+    store.close();
+    await expect(asked).resolves.toBeUndefined();
   });
 
   it("says whether a row still exists, and nothing when it cannot tell", async () => {

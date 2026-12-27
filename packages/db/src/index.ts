@@ -36,6 +36,7 @@ export {
   PostgresTooOld,
   UpgradeRefused,
 } from "./migrate.js";
+export { grantBackupServiceRole } from "./backup-role.js";
 export { grantRuntimeRole } from "./runtime-role.js";
 export type * from "./types.generated.js";
 export type * from "./rows.js";

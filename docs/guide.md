@@ -16,6 +16,12 @@ value down a selection, and undo. Drag the corner of two cells or more down,
 and the numbers, dates, or numbered names they begin go on. A paste the table refuses says which row
 is at fault, by its number in the view.
 
+Whoever may change a table's fields adds an option to a list where they need
+it: type it in the cell and choose **Create**. A paste that holds options the
+list lacks names them first, and either makes them, pastes the rest without
+them, or, closed, does nothing. Anyone else is told which values the list does
+not have.
+
 Ctrl H (⌘ ⇧ H on a Mac) replaces a text by another in the cells you
 selected, in one field, or in every text field of the view. It shows what
 it is about to change first, counts the cells you may not change and
@@ -49,6 +55,12 @@ TableurDB's own tables. A rule can hold a text to a regular expression:
 `AB-1234` or nothing. Without `IS_BLANK`, an empty text is refused too: it
 does not match.
 
+A date and time is shown in the zone of whoever reads it. When it belongs to
+a place, a meeting in Tokyo or a store's hours, choose that place in the
+field's dialog, under **Time zone**: everyone then sees it and types it there,
+and filters, groups, charts, calendars and timelines count its days there.
+"Today" is today there too. Formulas keep to the reader's clock.
+
 ## Propose a change
 
 Someone who may comment on a row and not edit it can still say what it
@@ -65,6 +77,28 @@ with their count: it opens the row on its proposals. Data › Proposed changes
 lists the table's proposals that wait, the oldest first; open one to answer
 it.
 
+## Comment on a row, or on one of its cells
+
+Right-click a cell and choose "Comment on this cell", or press Shift F2: the
+row opens on what is said of that cell, ready for you to write. Type `@` to
+name someone, who is told. Over the comments, "About" chooses between one
+field and the whole row, where each comment says which field it is on.
+
+A cell keeps a marked corner while a thread on it is open. Resolve the thread
+once it is settled: the mark goes, the comments stay in the row.
+
+A comment on a field is read by those who may see that field, and by nobody
+else, even someone it names.
+
+## Choose the row to link
+
+A link's list names each row by its table's primary field and shows three more
+under it: the first that say something in a few words, such as a city, a
+company or a date. Two rows of the same name are told apart by them, and typing
+one finds its row, after those whose name matches. To have a row say more
+wherever it is named, make a formula its table's primary field, such as
+`{Name} & ", " & {City}`.
+
 ## Open the rows a link names
 
 The arrow beside a link, in a row's panel, opens the rows it names in their
@@ -79,6 +113,9 @@ tables.
 Open a row and its history. Each entry says who changed what, when, and
 through what: a person, the API, an import, or an automation, with the
 reason they gave.
+
+For one value alone, right-click its cell and choose "History of this cell",
+or choose the field in "About", over the row's history.
 
 A link that was taken away keeps the name of the row it led to, if you
 may read that row. Putting an earlier value back writes a new change. It
@@ -109,14 +146,16 @@ others keep the filter and the fields you set.
 
 Save a view to open that arrangement of the table again. A calendar
 places each row on the day of a date field; give it a second date as its
-"End" and a row is on every day from one to the other. A row without a
-date is on no day: the bar of a calendar and of a timeline counts those,
-and lists them beside the days. Drop one on a day to give it that date.
-A calendar view can give you a private address that a calendar application
-reads. "Group", in the bar of a grid or a gallery, puts its rows under a
-header for each value of a field, folded and unfolded by a click.
-"Figures", in the bar of a kanban, puts a sum, an average or a count
-at the head of each column, of all its rows.
+"End" and a row is on every day from one to the other. "Scale" shows a
+month, a week or a day. By the week or by the day, a date and time runs down
+the page by its hours: drop a row where it should start, or press an hour
+twice to add one there. A row without a date is on no day: the bar of a
+calendar and of a timeline counts those, and lists them beside the days.
+Drop one on a day to give it that date. A calendar view can give you a
+private address that a calendar application reads. "Group", in the bar of a
+grid or a gallery, puts its rows under a header for each value of a field,
+folded and unfolded by a click. "Figures", in the bar of a kanban, puts a
+sum, an average or a count at the head of each column, of all its rows.
 
 The command palette (Ctrl K, or ⌘ K on a Mac) opens a base or a table by
 its name, a view of the base you are in by its own, and finds a row by a
@@ -166,8 +205,8 @@ then changed only by someone who manages the table's members.
 A view, a form, or a whole base can also be opened by a link, with a
 password and a date it stops working. A shared form accepts new rows. A
 shared view and a shared base are read-only. A shared calendar is drawn
-as its calendar, month by month, as long as the view shows the date its
-rows are placed by; a shared kanban as its columns, as long as the view
+as its calendar, by the month, the week or the day, as long as the view
+shows the date its rows are placed by; a shared kanban as its columns, as long as the view
 shows the field it stacks by.
 
 A field you add to a table is not on the links its views already have: the
@@ -231,13 +270,17 @@ fail: nothing is written, sent, or called. **Run now** runs it once, for real:
 it writes, sends, and calls.
 
 It may start when a row is created, changed, deleted, or first meets a
-filter; when a form is submitted; when a button on a row is clicked;
-when a row takes a step of its circuit; on a schedule; when another
-automation calls it; or when another program posts to its own secret
-address. A row that meets the filter
+filter; when a single select goes from one of its options to another, such as
+back from "Done"; when a form is submitted; when a button on a row is clicked;
+when a row takes a step of its circuit; on a schedule, from every five minutes
+to one day of the month, or its last; when another automation calls it; or when
+another program posts to its own secret address. One that watches changes can
+start on a row created too. A row that meets the filter
 already, when the automation is saved or switched on, does not start it:
-it starts when a row comes to meet it. The secret address answers 202 to a
-JSON body, and 404 to what it cannot read, or to anything while the
+it starts when a row comes to meet it. A client's table does not offer the
+change from one option to another, whose values it does not keep: there, wait
+for a row changed, or for one that meets a filter. The secret address answers
+202 to a JSON body, and 404 to what it cannot read, or to anything while the
 automation is switched off.
 
 What several automations do alike is written once. Make one that starts when
@@ -286,6 +329,13 @@ A base has a REST API, and an OpenAPI document of its own, tried from the
 base's **API and documentation** page. The same page gives the address of
 the MCP server, for an assistant you run: [`mcp.md`](mcp.md).
 
+A creation whose answer never came back is sent again without fear when it
+was named: `Idempotency-Key: <a UUID>` on `POST …/records`. The same request
+under the same key, within a day, adds nothing and answers the rows of the
+first and its `change`, with `Idempotency-Replayed: true`. The other writes need no key: sent
+again, a change writes the same values, records saved by a key field find
+their rows, and a deletion is refused.
+
 A file is sent apart, then put in a row. `POST /api/attachments?tableId=…`, a
 form (`multipart/form-data`) that holds one `file`, answers its `key`; a write
 puts `["<key>"]` in a field of files. `GET /api/attachments/<key>` reads the
@@ -309,6 +359,13 @@ it comes back, for a year. `410 changes_lost` means the copy starts again: a
 field was added or changed, or the database was restored from a backup. A
 caller who reads some rows of the table only is refused, and so is a client's
 table, which changes in the client's database.
+
+A write answers `change`. Sent to
+`POST /api/v1/tables/{tableId}/changes/{change}/undo`, it takes that write back,
+whole or not at all: the rows it changed take their values back, those it
+created go to the trash, those it deleted come back. It is refused once someone
+has changed what the write left, and only the account that made a write may undo
+it.
 
 A webhook tells another program when rows change, as they do:
 [`integrations/webhooks.md`](integrations/webhooks.md). The other ways out

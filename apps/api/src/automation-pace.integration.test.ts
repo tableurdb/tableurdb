@@ -523,6 +523,24 @@ describe("an automation past its limit of runs", () => {
     }
   });
 
+  it("queues every schedule due at one time, however many", async () => {
+    const saved = [];
+    for (let made = 0; made < 45; made += 1) saved.push(await dueSchedule());
+    expect(await runDueSchedules(deps)).toBe(45);
+    expect(await waiting()).toBe(45);
+    expect(await runDueSchedules(deps)).toBe(0);
+    const { next } = await db
+      .selectFrom("automations")
+      .select((eb) => eb.fn.min("nextRunAt").as("next"))
+      .where(
+        "id",
+        "in",
+        saved.map(({ id }) => id),
+      )
+      .executeTakeFirstOrThrow();
+    expect(new Date(String(next)).getTime()).toBeGreaterThan(Date.now());
+  });
+
   it("tells a schedule's monitor of a run that failed without stopping the queue", async () => {
     const saved = await dueSchedule();
     const channel = await heartbeatOn(saved.id);

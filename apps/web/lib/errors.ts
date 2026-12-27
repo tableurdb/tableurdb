@@ -146,6 +146,8 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   primary_field_needed: msg`A table needs a field that can name its rows: create or choose another one first`,
   invalid_default: msg`Invalid default value`,
   invalid_option: msg`Invalid option`,
+  options_closed: msg`This list takes no new options`,
+  too_many_options: msg`This list has no room for more options`,
   invalid_order: msg`Invalid order`,
   invalid_owner: msg`A base must keep at least one owner whose account is not disabled`,
   unknown_role: msg`This role no longer exists`,
@@ -241,6 +243,9 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   invalid_status: msg`Status change refused`,
   invalid_row_id: msg`Invalid row identifier`,
   invalid_record_id: msg`Invalid record identifier`,
+  invalid_idempotency_key: msg`Idempotency-Key takes 1 to 255 visible ASCII characters`,
+  idempotency_key_reused: msg`Idempotency-Key already used for another request`,
+  creation_unsettled: msg`The same creation is being written, or its database has not said whether it was: try again, or look in the table`,
 
   invalid_query: msg`Invalid query`,
   invalid_filter: msg`Invalid filter`,

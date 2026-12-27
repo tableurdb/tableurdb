@@ -1,3 +1,4 @@
+import { rowHidden } from "@tableurdb/core";
 import { ContextMenuItem, ContextMenuSeparator } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -12,9 +13,11 @@ import {
   CopyPlus,
   Expand,
   GitPullRequestArrow,
+  History,
   LayoutTemplate,
   Link as LinkIcon,
   ListOrdered,
+  MessageSquare,
   Replace,
   Trash2,
 } from "lucide-react";
@@ -22,8 +25,9 @@ import { rowLink } from "../../lib/address-search";
 import { useCopy } from "../../lib/clipboard";
 import { placeBetween, type RowPlace } from "../../lib/row-place";
 import { tableAddress } from "../../lib/table-address";
-import type { CatalogColumn, RowItem } from "../../lib/types";
+import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
 import { linkTarget, namesRows } from "../fields/link-actions";
+import { keepsHistory } from "../record/field-notes";
 import { proposesOnly } from "../record/row-proposal-model";
 import { linkedAddress } from "../table/linked-scope";
 import { useTable } from "../table/table-context";
@@ -39,6 +43,8 @@ export function GridMenuItems(props: {
   rowAtPosition: (position: number) => RowItem | undefined;
   /** The field at a place of the row, as the selection counts them. */
   columnAtPosition: (position: number) => CatalogColumn | undefined;
+  /** How many comments of an open thread are on a cell. */
+  commentsAt: (rowId: string, column: string) => number;
   canAdd: boolean;
   canDelete: boolean;
   onInsertBeside: ((place: RowPlace) => void) | undefined;
@@ -69,6 +75,9 @@ export function GridMenuItems(props: {
   const field = active ? props.columnAtPosition(active.c) : undefined;
   const link = field && row && namesRows(row[field.name]) ? field : undefined;
   const target = link ? linkTarget(link, table.tables) : undefined;
+  // What is said of the cell, and what it held (ADR 0248).
+  const cell = field && row && !rowHidden(row, field.name) ? field : undefined;
+  const comments = cell && row ? props.commentsAt(row.id, cell.name) : 0;
   const above = active ? props.rowAtPosition(active.r - 1) : undefined;
   const below = active ? props.rowAtPosition(active.r + 1) : undefined;
   const back = placeBetween(above?.id, below?.id);
@@ -114,9 +123,35 @@ export function GridMenuItems(props: {
       ) : null}
       {row && proposesOnly(table.role, table.table) ? (
         // Who may not write a cell finds here how to ask for its change.
-        <ContextMenuItem onSelect={() => table.openRecord(row.id, "propose")}>
+        <ContextMenuItem
+          onSelect={() =>
+            table.openRecord(row.id, { tab: "proposals", propose: true })
+          }
+        >
           <GitPullRequestArrow className="h-4 w-4" aria-hidden />
           {t`Propose a change…`}
+        </ContextMenuItem>
+      ) : null}
+      {row && cell && (comments > 0 || grants(table.role, "rows.comment")) ? (
+        <ContextMenuItem
+          onSelect={() =>
+            table.openRecord(row.id, { tab: "comments", field: cell.name })
+          }
+        >
+          <MessageSquare className="h-4 w-4" aria-hidden />
+          {comments > 0
+            ? t`Comments on this cell (${{ count: comments }})`
+            : t`Comment on this cell…`}
+        </ContextMenuItem>
+      ) : null}
+      {row && cell && keepsHistory(cell) ? (
+        <ContextMenuItem
+          onSelect={() =>
+            table.openRecord(row.id, { tab: "history", field: cell.name })
+          }
+        >
+          <History className="h-4 w-4" aria-hidden />
+          {t`History of this cell`}
         </ContextMenuItem>
       ) : null}
       {row && (onInsertBeside || onMove) ? <ContextMenuSeparator /> : null}

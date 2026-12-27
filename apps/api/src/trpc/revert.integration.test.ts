@@ -222,6 +222,41 @@ describe("putting a value back", () => {
     expect((await row())[field.name]).toBe(before);
   });
 
+  it("puts a document back to the last digit of its numbers", async () => {
+    const field = await owner.call().catalog.addColumn({
+      tableId,
+      label: "Document",
+      fieldType: "json",
+    });
+    const write = (value: string) =>
+      owner.call().rows.updateMany({
+        tableId,
+        updates: [{ rowId, values: { [field.name]: value } }],
+      });
+    const stored = async () => {
+      const { rows } = await trailOwner.query<{ held: string }>(
+        `select new_value -> $2 #>> '{}' as held from audit_events
+          where record_id = $1 and action = 'update'
+          order by write_order desc limit 1`,
+        [rowId, field.name],
+      );
+      return rows[0]?.held;
+    };
+    await write('{"exact": 12345678901234567890.123}');
+    await write('{"exact": 1}');
+    const { events } = await owner
+      .call()
+      .rows.audit({ tableId, recordId: rowId });
+    await owner.call().rows.revert({
+      tableId,
+      recordId: rowId,
+      eventId: events[0]?.id ?? "",
+      field: field.name,
+      seen: await row(),
+    });
+    expect(await stored()).toBe('{"exact": 12345678901234567890.123}');
+  });
+
   it("refuses a hidden field and a locked row", async () => {
     const added = await owner.call().catalog.addColumn({
       tableId,
