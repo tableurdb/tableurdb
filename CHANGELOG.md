@@ -85,6 +85,14 @@ first.
   for a day to come with today's roles, in the CSV too.
 - **The trace collector's headers have a label of their own** in
   Administration: it led to the webhook channel's field, on the same page.
+- **A person with a table open in two tabs stays shown to the others when one
+  is closed**, and stops being shown on a cell as soon as they go to another
+  table. Someone who opens a table is shown at once, where it took up to
+  fifteen seconds.
+- **A double click on "Add a row" adds one row**, where it left an empty one
+  behind.
+- A long word no longer runs over the settings beside it, and a "Remove"
+  button is found by voice in every language.
 
 ## 0.37.0 - 2026-12-27
 
