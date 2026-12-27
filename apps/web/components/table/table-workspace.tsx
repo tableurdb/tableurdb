@@ -524,6 +524,7 @@ function OpenTable({
       writes.setLinks(row, column, targetIds),
     openRecord,
     rowsById,
+    rowNow: writes.rowNow,
     choicesFolded: narrow && !settingsOpen,
     saveStatus: writes.saveStatus,
     states,

@@ -35,10 +35,12 @@ first.
 
 ### Fixed
 
-- **An automation no longer fails on a long text that holds an emoji**: a
-  message, an error or a name kept shorter than it was written could be cut in
-  the middle of one, and the database refused it. The same cut names a copied
-  table, a sheet, an uploaded file or a line of an import's report.
+- **A file long to send no longer takes away the ones added meanwhile**: sent
+  to a cell while someone else put a file there, it replaced theirs. It joins
+  what the cell holds once it has arrived.
+- **Enter chooses the word being composed** in Japanese, Chinese or Korean, and
+  Escape drops it: they ended the edit of the cell, closed a list, or picked
+  the person offered in a comment.
 - **A state or a step given another name shows that name** everywhere, and a
   public link, a chart and a pivot table say a state by its name, in its
   circuit's order, where they gave its key.
@@ -100,6 +102,10 @@ first.
   behind.
 - A long word no longer runs over the settings beside it, and a "Remove"
   button is found by voice in every language.
+- **An automation no longer fails on a long text that holds an emoji**: a
+  message, an error or a name kept shorter than it was written could be cut in
+  the middle of one, and the database refused it. The same cut names a copied
+  table, a sheet, an uploaded file or a line of an import's report.
 
 ## 0.37.0 - 2026-12-27
 
