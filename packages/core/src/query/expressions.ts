@@ -1073,6 +1073,35 @@ export function linksMatchSql(
   };
 }
 
+/**
+ * The ids of the rows a link names on one row of `table`, as the page reads
+ * them: `isRow` keeps that row, on its alias. Null for a field that names
+ * none its reader may see. A row out of the reader's sight names none
+ * either, nor one on which the field is hidden from them.
+ */
+export function linkedIdsSql(
+  ctx: ExprContext,
+  table: EngineTable,
+  column: EngineColumn,
+  isRow: (id: string) => string,
+): string | null {
+  const target = linkedTable(ctx, column);
+  const relation = column.relation;
+  if (!target || !relation || isHidden(ctx, table, column)) return null;
+  const inner = nextAlias(ctx);
+  const own = nextAlias(ctx);
+  const id = idSql(target, inner, ctx.params);
+  const scope = scopeAnd(ctx, target, inner);
+  const shown = ctx.shown?.(table, column, own);
+  const row = [
+    isRow(idSql(table, own, ctx.params)),
+    ...(shown ? [shown] : []),
+  ].join(" and ");
+  const source = linkSource(relation, table, own, target, inner, [id, scope]);
+  const where = `${source.where}${scope} and ${row}${scopeAnd(ctx, table, own)}`;
+  return `select ${id} from ${readTableSql(table)} ${own} cross join ${source.from} where ${where}`;
+}
+
 /* ------------------------------------------------------------------ */
 /* Columns                                                             */
 /* ------------------------------------------------------------------ */

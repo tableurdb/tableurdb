@@ -9,6 +9,7 @@ import { useCatalog } from "../../lib/session";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogTable, Grant, ViewItem } from "../../lib/types";
 import { ENGINE_MARKS, EngineMark } from "../admin/engine-mark";
+import type { LinkedAddress } from "./linked-scope";
 import { canEditView } from "./table-rights";
 import { ViewTabs } from "./view-tabs";
 
@@ -22,6 +23,7 @@ export function TableHeader({
   seesEveryField,
   activeId,
   rowId,
+  linked,
   role,
   presence,
   onDuplicateView,
@@ -33,6 +35,8 @@ export function TableHeader({
   activeId: string | undefined;
   /** The row open beside the view. */
   rowId: string | undefined;
+  /** The linked rows the page is kept to (`LinkedAddress`). */
+  linked: LinkedAddress;
   role: Grant | null;
   presence: readonly Presence[];
   onDuplicateView: (viewId: string) => void;
@@ -114,6 +118,7 @@ export function TableHeader({
         seesEveryField={seesEveryField}
         activeId={activeId}
         rowId={rowId}
+        linked={linked}
         role={role}
         userCanEditView={(view) => canEditView(view, role, true)}
         onChanged={() =>
@@ -126,6 +131,7 @@ export function TableHeader({
           void navigate({
             to: "/b/$baseId/t/$tableId/{-$viewId}",
             params: { baseId: baseId, tableId: tableId, viewId: view.id },
+            search: linked,
           })
         }
         className="flex-1 self-stretch max-md:tall:order-last max-md:tall:h-9 max-md:tall:basis-full"

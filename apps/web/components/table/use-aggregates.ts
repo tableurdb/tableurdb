@@ -75,6 +75,7 @@ export function useAggregates(input: {
       search: query.search,
       filter: query.filter,
       ignoreViewFilter: query.ignoreViewFilter,
+      linkedFrom: query.linkedFrom,
       ...(stack ? { by: stack } : {}),
       items,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,

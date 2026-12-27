@@ -26,6 +26,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
+  ArrowUpRight,
   EyeOff,
   Check,
   ChevronDown,
@@ -45,7 +46,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   useCallback,
   useEffect,
@@ -69,7 +70,8 @@ import { grants, type CatalogColumn, type RowItem } from "../../lib/types";
 import { AttachmentPreview } from "../fields/attachment-preview";
 import { CellEditor } from "../fields/cell-editor";
 import { editingOf, opensPanel, takesLines } from "../fields/field-editing";
-import { linkTarget } from "../fields/link-actions";
+import { linkTarget, namesRows } from "../fields/link-actions";
+import { linkedAddress } from "../table/linked-scope";
 import { ButtonCell } from "../fields/button-cell";
 import { CellValueView, UntickedBox } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
@@ -208,6 +210,19 @@ function FieldRow({
       >
         <FieldIcon fieldType={column.fieldType} />
         <span className="break-words">{column.label}</span>
+        {target && namesRows(value) ? (
+          <Tooltip content={t`Open these rows in ${{ table: target.name }}`}>
+            <Link
+              to="/b/$baseId/t/$tableId/{-$viewId}"
+              params={tableAddress(table.baseId, target.id)}
+              search={linkedAddress(column, row.id)}
+              aria-label={t`Open the rows of ${{ field: column.label }} in ${{ table: target.name }}`}
+              className="-my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+            </Link>
+          </Tooltip>
+        ) : null}
       </div>
       <div // NOSONAR: keyboard edit is the button inside; click here is mouse-only
         {...(asTitle ? { role: "heading", "aria-level": 2 } : {})}

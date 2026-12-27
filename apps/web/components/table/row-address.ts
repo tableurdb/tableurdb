@@ -1,4 +1,5 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
+import type { LinkedAddress } from "./linked-scope";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -26,11 +27,14 @@ export function rowStep(
  * Has the address name the row the panel goes to, or none: the page drawn
  * again shows the same row, and its address leads to it.
  */
-export function useNameRow(params: {
-  baseId: string;
-  tableId: string;
-  viewId: string | undefined;
-}): (rowId: string | null, from: string | null) => void {
+export function useNameRow(
+  params: {
+    baseId: string;
+    tableId: string;
+    viewId: string | undefined;
+  },
+  linked: LinkedAddress,
+): (rowId: string | null, from: string | null) => void {
   const router = useRouter();
   const navigate = useNavigate();
   return (rowId, from) => {
@@ -43,7 +47,7 @@ export function useNameRow(params: {
     void navigate({
       to: "/b/$baseId/t/$tableId/{-$viewId}",
       params,
-      search: rowId === null ? {} : { row: rowId },
+      search: rowId === null ? linked : { row: rowId, ...linked },
       state: (now) => ({
         ...now,
         rowOpenedHere: step === "push" || openedHere,

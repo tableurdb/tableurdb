@@ -61,6 +61,13 @@ import { useFieldChanges } from "./use-field-changes";
 import { useNewRow } from "./use-new-row";
 import { useReason } from "./use-reason";
 import { useRecordPanel } from "./use-record-panel";
+import { LinkedBar } from "./linked-bar";
+import {
+  type LinkedAddress,
+  linkedFrom,
+  linkedPrefill,
+  linkedScope,
+} from "./linked-scope";
 import { useNameRow } from "./row-address";
 import { useRowWrites } from "./use-row-writes";
 import { useUndoKeys } from "./use-undo-keys";
@@ -101,6 +108,8 @@ type TableWorkspaceProps = {
   rowId?: string;
   /** The tab of its panel the address asks that row on. */
   rowTab?: "proposals" | undefined;
+  /** The rows a link names on one row, when the address asks for them. */
+  linked: LinkedAddress;
 };
 
 /**
@@ -119,6 +128,7 @@ function OpenTable({
   viewId,
   rowId,
   rowTab,
+  linked,
 }: TableWorkspaceProps) {
   const { t } = useLingui();
   const { locale } = useLocale();
@@ -129,6 +139,7 @@ function OpenTable({
   const catalog = useCatalog();
   const base = catalog.data?.find((item) => item.id === baseId);
   const table = base?.tables.find((item) => item.id === tableId);
+  const scope = linkedScope(base?.tables ?? [], tableId, linked);
   const role = table?.role ?? base?.role ?? null;
   const views = useQuery(api.catalog.views.queryOptions({ tableId }));
   const refreshTemplates = () =>
@@ -200,10 +211,10 @@ function OpenTable({
       void navigate({
         to: "/b/$baseId/t/$tableId/{-$viewId}",
         params: { baseId: baseId, tableId: tableId, viewId: activeView.id },
-        search: { row: rowId, ...(rowTab ? { on: rowTab } : {}) },
+        search: { row: rowId, ...(rowTab ? { on: rowTab } : {}), ...linked },
         replace: true,
       });
-  }, [viewId, activeView, navigate, baseId, tableId, rowId, rowTab]);
+  }, [viewId, activeView, navigate, baseId, tableId, rowId, rowTab, linked]);
 
   // The view: its settings, its fields in its order, and its rows.
   const settings = useViewSettings({ tableId, view: activeView, role });
@@ -253,6 +264,7 @@ function OpenTable({
     config,
     local: settings.local,
     search,
+    linkedFrom: linkedFrom(scope),
     columns: ordered,
   });
   const { rows } = read;
@@ -273,7 +285,7 @@ function OpenTable({
   const record = useRecordPanel({
     person: session.data?.id,
     rowId,
-    nameRow: useNameRow({ baseId, tableId, viewId }),
+    nameRow: useNameRow({ baseId, tableId, viewId }, linked),
     rowsById: loadedById,
     rows,
   });
@@ -341,6 +353,7 @@ function OpenTable({
     stacked: read.layout === "stacks",
     byHand,
     filter: config.filter,
+    linked: linkedPrefill(scope, allColumns),
     reason,
   });
   const { addRow, deleteRows, duplicateRow, duplicateRows, moveRows } = writes;
@@ -454,6 +467,7 @@ function OpenTable({
     viewId: activeView?.id,
     search,
     settings: shown,
+    linkedFrom: linkedFrom(scope),
   });
   const viewPrint = useViewPrint({
     tableId,
@@ -461,6 +475,7 @@ function OpenTable({
     viewName: activeView?.name,
     search,
     settings: shown,
+    linkedFrom: linkedFrom(scope),
   });
 
   function onHeaderAction(action: string, column: CatalogColumn) {
@@ -578,6 +593,7 @@ function OpenTable({
           seesEveryField={views.data.seesEveryField}
           activeId={activeView?.id}
           rowId={rowId}
+          linked={linked}
           role={role}
           presence={presence}
           onDuplicateView={duplicateView}
@@ -672,6 +688,14 @@ function OpenTable({
           savedAt={writes.savedAt}
           saveStatus={writes.saveStatus}
         />
+        {scope && viewType !== "form" ? (
+          <LinkedBar
+            baseId={baseId}
+            tableId={tableId}
+            viewId={activeView?.id}
+            scope={scope}
+          />
+        ) : null}
         {rows.viewFilterBroken ? (
           <div
             role="status"

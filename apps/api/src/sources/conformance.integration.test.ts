@@ -8304,6 +8304,36 @@ describe("conformance of formulas across engines", () => {
         );
         const { engine: catalog } = await loadEngine(db, tableId, () => true);
         await playEveryField(engine, catalog);
+        // The rows each one names, read in their own table and no other.
+        const { engine: there } = await loadEngine(
+          db,
+          link.relation?.targetTableId ?? "",
+          () => true,
+        );
+        const holders = await readPage(
+          db,
+          catalog,
+          { limit: 20, timeZone: "UTC" },
+          { total: false },
+        );
+        expect(holders.rows.length, engine).toBeGreaterThan(0);
+        for (const row of holders.rows) {
+          const cell = (row[link.name] ?? []) as Array<{ id: string }>;
+          const opened = await readPage(
+            db,
+            there,
+            {
+              limit: 1000,
+              timeZone: "UTC",
+              linkedFrom: { from: catalog, column: link.name, rowId: row.id },
+            },
+            { total: true },
+          );
+          expect(opened.rows.map(({ id }) => id).sort(), engine).toEqual(
+            cell.map(({ id }) => id).sort(),
+          );
+          expect(opened.total, engine).toBe(cell.length);
+        }
         const counted = (["count_empty", "count_filled"] as const).map(
           (fn) => ({ column: link.name, fn }),
         );

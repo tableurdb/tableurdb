@@ -3,6 +3,7 @@ import {
   assertCellValue,
   ceilingOf,
   type FilterGroup,
+  type LinkedFrom,
   type PageSettings,
   type ShownDays,
 } from "@tableurdb/core";
@@ -81,6 +82,8 @@ export function rowsQuery(input: {
   config: ViewConfig;
   local: ViewPatch;
   scope: FilterGroup | undefined;
+  /** The rows a link names on one row: the table opened on these alone. */
+  linkedFrom?: LinkedFrom | undefined;
 }): RowsQuery {
   const { config, local, scope } = input;
   const kept = keepsOwnRows(local);
@@ -101,6 +104,7 @@ export function rowsQuery(input: {
         }
       : {}),
     ...(filter ? { filter } : {}),
+    ...(input.linkedFrom ? { linkedFrom: input.linkedFrom } : {}),
   };
 }
 

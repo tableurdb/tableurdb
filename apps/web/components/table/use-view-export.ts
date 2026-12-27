@@ -1,4 +1,4 @@
-import type { PageSettings } from "@tableurdb/core";
+import type { LinkedFrom, PageSettings } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -21,8 +21,10 @@ export function useViewExport(input: {
   search: string;
   /** What the page holds of the view's settings (`withPageSettings`). */
   settings: PageSettings;
+  /** The rows a link names on one row, when the page shows these alone. */
+  linkedFrom: LinkedFrom | undefined;
 }) {
-  const { tableId, tableName, viewId, search, settings } = input;
+  const { tableId, tableName, viewId, search, settings, linkedFrom } = input;
   const { t } = useLingui();
   const errorText = useErrorText();
   const api = useTRPC();
@@ -50,6 +52,7 @@ export function useViewExport(input: {
         search: search || undefined,
         timeZone,
         settings,
+        linkedFrom,
       };
       let jobId: string;
       try {
@@ -70,6 +73,7 @@ export function useViewExport(input: {
     if (search) query.set("search", search);
     query.set("timeZone", timeZone);
     query.set("settings", JSON.stringify(settings));
+    if (linkedFrom) query.set("linkedFrom", JSON.stringify(linkedFrom));
     // The API answers with an attachment, so the page stays where it is.
     const link = document.createElement("a");
     link.href = `/api/export/${tableId}?${query.toString()}`;

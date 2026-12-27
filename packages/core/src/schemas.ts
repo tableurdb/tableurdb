@@ -333,6 +333,27 @@ export const rowsFindInputSchema = z.object({
   limit: z.int().min(1).max(FIND_HITS).default(FIND_HITS),
 });
 
+/**
+ * A row's id: TableurDB's uuid, or a client table's key as text (ADR
+ * 0006). A text that names no row of a table finds none.
+ */
+export const rowIdSchema = z
+  .string()
+  .min(1)
+  .max(1_000)
+  .regex(/^\P{Cc}+$/u);
+
+/**
+ * The rows a link names on one row, and no other: what "open in its table"
+ * asks for a field of links.
+ */
+export const linkedFromSchema = z.strictObject({
+  tableId: z.uuid(),
+  column: columnNameSchema,
+  rowId: rowIdSchema,
+});
+export type LinkedFrom = z.infer<typeof linkedFromSchema>;
+
 export const rowsReadInputSchema = z.object({
   tableId: z.uuid(),
   viewId: z.uuid().optional(),
@@ -353,6 +374,7 @@ export const rowsReadInputSchema = z.object({
   timeZone: timeZoneInputSchema.optional(),
   /** Ignore the view's own filter and sort, e.g. to show every row of a kanban stack. */
   ignoreViewFilter: z.boolean().optional(),
+  linkedFrom: linkedFromSchema.optional(),
   /** Count the rows: the first page does, the next ones need not. */
   withTotal: z.boolean().default(true),
   /**
@@ -367,16 +389,6 @@ export const rowsReadInputSchema = z.object({
    */
   exactTotal: z.boolean().optional(),
 });
-/**
- * A row's id: TableurDB's uuid, or a client table's key as text (ADR
- * 0006). A text that names no row of a table finds none.
- */
-export const rowIdSchema = z
-  .string()
-  .min(1)
-  .max(1_000)
-  .regex(/^\P{Cc}+$/u);
-
 export const rowsGetInputSchema = z.object({
   tableId: z.uuid(),
   rowIds: z.array(rowIdSchema).min(1).max(500),
@@ -396,6 +408,7 @@ export const rowsPrintInputSchema = z.object({
   search: z.string().trim().min(1).max(200).optional(),
   settings: pageSettingsSchema.optional(),
   timeZone: timeZoneInputSchema.optional(),
+  linkedFrom: linkedFromSchema.optional(),
 });
 
 export const rowsAggregateInputSchema = z.object({
@@ -406,6 +419,7 @@ export const rowsAggregateInputSchema = z.object({
   items: z.array(aggregateItemSchema).min(1).max(60),
   /** The page's own choice of rows takes the place of the view's. */
   ignoreViewFilter: z.boolean().optional(),
+  linkedFrom: linkedFromSchema.optional(),
   /** The figures of each value of a field too: a kanban's stacks. */
   by: columnNameSchema.optional(),
   timeZone: timeZoneInputSchema.optional(),

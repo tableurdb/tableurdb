@@ -60,6 +60,15 @@ with their count: it opens the row on its proposals. Data › Proposed changes
 lists the table's proposals that wait, the oldest first; open one to answer
 it.
 
+## Open the rows a link names
+
+The arrow beside a link, in a row's panel, opens the rows it names in their
+own table, and no others; so does "Open these rows in …" in the menu of a
+cell. The table's views, figures, files and prints are then of these rows. A
+bar above them says which row they are linked to, and gives the whole table
+back. The address keeps that choice: send it to someone who may read both
+tables.
+
 ## See who changed a value
 
 Open a row and its history. Each entry says who changed what, when, and
