@@ -271,6 +271,44 @@ describe("compileFormula", () => {
     }
   });
 
+  it("counts days and more on the reader's clock, hours and less as time", () => {
+    for (const d of [POSTGRES, MYSQL, MARIADB, SQLSERVER, ORACLE]) {
+      const clock = d.localTimestamp(`r."tableurdb_created_at"`, "$0::text");
+      const sql = (source: string) => compile(source, d).typed.sql;
+      for (const unit of ["years", "months", "weeks", "days"]) {
+        const of = `${d.name} ${unit}`;
+        expect(sql(`DATE_ADD({Created}, 1, "${unit}")`), of).toContain(clock);
+        expect(sql(`DATETIME_DIFF({Created}, NOW(), "${unit}")`), of).toContain(
+          clock,
+        );
+      }
+      for (const unit of ["hours", "minutes", "seconds"]) {
+        const of = `${d.name} ${unit}`;
+        expect(sql(`DATE_ADD({Created}, 1, "${unit}")`), of).not.toContain(
+          clock,
+        );
+        expect(
+          sql(`DATETIME_DIFF({Created}, NOW(), "${unit}")`),
+          of,
+        ).not.toContain(clock);
+      }
+    }
+  });
+
+  it("names a date it moves once, however many moves there are", () => {
+    const moved = (times: number, d: SqlDialect) =>
+      compile(
+        Array.from({ length: times }).reduce<string>(
+          (inner) => `DATE_ADD(${inner}, 1, "days")`,
+          "{Created}",
+        ),
+        d,
+      ).typed.sql.length;
+    for (const d of [POSTGRES, MYSQL, MARIADB, SQLSERVER, ORACLE]) {
+      expect(moved(6, d), d.name).toBeLessThan(8 * moved(1, d));
+    }
+  });
+
   it("reads a unit as it is written, and no plural of a single letter", () => {
     const added = (unit: string) =>
       compile(`DATE_ADD({Due}, 1, "${unit}")`).typed.sql;

@@ -381,6 +381,16 @@ const FORMULAS: string[] = [
   "{d} + 1.5",
   "{ts} + 1",
   "{d} + {i} * 300000",
+  // Months, years, weeks and days go by the reader's calendar and clock, not
+  // by UTC's: a month from the first of February to the first of March, a
+  // day from ten o'clock to ten o'clock across the night the clocks change.
+  'DATETIME_DIFF("2026-03-01", "2026-02-01", "months") & "|" & DATETIME_DIFF("2026-07-10", "1970-07-10", "years") & "|" & DATETIME_DIFF("2026-04-03", "2026-03-27", "weeks") & "|" & DATETIME_DIFF("2026-03-30 10:00", "2026-03-28 10:00", "days") & "|" & DATETIME_DIFF("2026-03-30 10:00", "2026-03-28 10:00", "hours")',
+  'DATETIME_FORMAT(DATE_ADD("2026-03-01 00:30", 1, "months"), "YYYY-MM-DD HH:mm") & "|" & DATETIME_FORMAT(DATE_ADD("2026-03-28 10:00", 1, "days"), "YYYY-MM-DD HH:mm") & "|" & DATETIME_FORMAT(DATE_ADD("2026-10-24 10:00", 1, "weeks"), "YYYY-MM-DD HH:mm") & "|" & DATETIME_FORMAT(DATE_ADD("2026-03-28 10:00", 24, "hours"), "YYYY-MM-DD HH:mm")',
+  // An hour the clocks skip is the one after it, whichever side it is reached
+  // from and whatever writes it; one they give twice is read as one of them.
+  'DATETIME_FORMAT(DATE_ADD("2026-03-28 02:30", 1, "days"), "YYYY-MM-DD HH") & "|" & DATETIME_FORMAT(DATE_ADD("2026-03-30 02:30", -1, "days"), "YYYY-MM-DD HH") & "|" & DATETIME_FORMAT("2026-03-29 02:30", "YYYY-MM-DD HH")',
+  'HOUR(CONCAT("2026-03-29 ", "02:30")) & "|" & HOUR(DATETIME_PARSE("29/03/2026 02:30", "DD/MM/YYYY HH:mm"))',
+  'DATETIME_FORMAT(DATE_ADD("2026-10-24 02:30", 1, "days"), "YYYY-MM-DD HH:mm") & "|" & DATETIME_FORMAT(DATE_ADD("2026-10-26 02:30", -1, "days"), "YYYY-MM-DD HH:mm")',
   "{d} - DATE_ADD({d}, -45, 'days')",
   "{ts} - {d}",
   "DATETIME_DIFF({ts}, {d}, 'hours')",
@@ -902,6 +912,28 @@ const PINNED: Record<string, unknown[]> = {
     null,
     "2025-01-01T23:59:59+00:00",
   ],
+  'DATETIME_DIFF("2026-03-01", "2026-02-01", "months") & "|" & DATETIME_DIFF("2026-07-10", "1970-07-10", "years") & "|" & DATETIME_DIFF("2026-04-03", "2026-03-27", "weeks") & "|" & DATETIME_DIFF("2026-03-30 10:00", "2026-03-28 10:00", "days") & "|" & DATETIME_DIFF("2026-03-30 10:00", "2026-03-28 10:00", "hours")':
+    ["1|56|1|2|47", "1|56|1|2|47", "1|56|1|2|47"],
+  'DATETIME_FORMAT(DATE_ADD("2026-03-01 00:30", 1, "months"), "YYYY-MM-DD HH:mm") & "|" & DATETIME_FORMAT(DATE_ADD("2026-03-28 10:00", 1, "days"), "YYYY-MM-DD HH:mm") & "|" & DATETIME_FORMAT(DATE_ADD("2026-10-24 10:00", 1, "weeks"), "YYYY-MM-DD HH:mm") & "|" & DATETIME_FORMAT(DATE_ADD("2026-03-28 10:00", 24, "hours"), "YYYY-MM-DD HH:mm")':
+    [
+      "2026-04-01 00:30|2026-03-29 10:00|2026-10-31 10:00|2026-03-29 11:00",
+      "2026-04-01 00:30|2026-03-29 10:00|2026-10-31 10:00|2026-03-29 11:00",
+      "2026-04-01 00:30|2026-03-29 10:00|2026-10-31 10:00|2026-03-29 11:00",
+    ],
+  'DATETIME_FORMAT(DATE_ADD("2026-03-28 02:30", 1, "days"), "YYYY-MM-DD HH") & "|" & DATETIME_FORMAT(DATE_ADD("2026-03-30 02:30", -1, "days"), "YYYY-MM-DD HH") & "|" & DATETIME_FORMAT("2026-03-29 02:30", "YYYY-MM-DD HH")':
+    [
+      "2026-03-29 03|2026-03-29 03|2026-03-29 03",
+      "2026-03-29 03|2026-03-29 03|2026-03-29 03",
+      "2026-03-29 03|2026-03-29 03|2026-03-29 03",
+    ],
+  'HOUR(CONCAT("2026-03-29 ", "02:30")) & "|" & HOUR(DATETIME_PARSE("29/03/2026 02:30", "DD/MM/YYYY HH:mm"))':
+    ["3|3", "3|3", "3|3"],
+  'DATETIME_FORMAT(DATE_ADD("2026-10-24 02:30", 1, "days"), "YYYY-MM-DD HH:mm") & "|" & DATETIME_FORMAT(DATE_ADD("2026-10-26 02:30", -1, "days"), "YYYY-MM-DD HH:mm")':
+    [
+      "2026-10-25 02:30|2026-10-25 02:30",
+      "2026-10-25 02:30|2026-10-25 02:30",
+      "2026-10-25 02:30|2026-10-25 02:30",
+    ],
   "{d} - DATE_ADD({d}, -45, 'days')": ["45", null, "45"],
   "{ts} - {d}": ["-48", null, "307"],
   "DATE_ADD({ts}, 90, 'minutes')": [
@@ -4259,6 +4291,44 @@ describe("conformance of formulas across engines", () => {
         ),
       ),
     ).toBe("ok");
+  }, 120_000);
+
+  it("reads on Oracle the hour a clock skips, and the rows around it", async () => {
+    const { catalog, field, rows } = await exposedTable("oracle", "skipped", [
+      'create table "skipped" ("id" number(10) primary key, "at" timestamp(6), "day" date)',
+      `insert into "skipped" values (1, '2026-03-29 01:59:59', '2026-03-29')`,
+      `insert into "skipped" values (2, '2026-03-29 02:30:00.25', '2026-03-29')`,
+      `insert into "skipped" values (3, '2026-03-29 03:00:00', '2026-03-29')`,
+      `insert into "skipped" values (4, null, null)`,
+      'grant select on "skipped" to reader',
+    ]);
+    // Its source read in Paris, whose clocks went from two to three.
+    const paris: EngineCatalog = {
+      ...catalog,
+      table: {
+        ...catalog.table,
+        columns: catalog.table.columns.map((column) =>
+          column.physical
+            ? {
+                ...column,
+                physical: { ...column.physical, zone: "Europe/Paris" },
+              }
+            : column,
+        ),
+      },
+    };
+    const at = field("at");
+    expect((await rows({}, paris)).map((row) => row[at])).toEqual([
+      "2026-03-29T00:59:59+00:00",
+      "2026-03-29T01:30:00.25+00:00",
+      "2026-03-29T01:00:00+00:00",
+      null,
+    ]);
+    const thatDay = await rows(
+      { filter: only(at, "is_between", ["2026-03-29", "2026-03-29"]) },
+      paris,
+    );
+    expect(thatDay.map((row) => row[field("id")])).toEqual(["1", "2", "3"]);
   }, 120_000);
 
   it("locks and signs rows holding a rowversion, a nul byte, or a nul in a text", async () => {

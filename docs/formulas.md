@@ -103,6 +103,13 @@ Times follow the reader's time zone, except `TODAY()`, which is the
 reader's date. Units for a duration are `years`, `months`, `weeks`,
 `days`, `hours`, `minutes`, and `seconds`.
 
+Years, months, weeks and days go by the reader's calendar and clock: from
+the first of February to the first of March is one month wherever they are,
+and a day after ten o'clock is ten o'clock, also on the night the clocks
+change. Hours, minutes and seconds are the time that went by: from ten to
+ten across that night, 23 or 25 hours. A time the clocks skip is read in
+the hour that follows it.
+
 | Function                                 | What it gives                                                                     | Example                                          |
 | ---------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------ |
 | `TODAY()`                                | Today's date, in the reader's time zone.                                          | `TODAY()`                                        |

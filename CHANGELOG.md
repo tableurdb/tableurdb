@@ -35,6 +35,15 @@ first.
 
 ### Fixed
 
+- **Months, years, weeks and days in a formula go by the reader's clock**,
+  where they went by UTC's: in Paris, the first of February to the first of
+  March gave no month, a month added near midnight could fall a day off, and a
+  day added across the night the clocks change moved the time by an hour.
+  **What to do:** nothing; a formula that counted
+  days between two times may give one more or one less around such a night.
+  For the time that went by, ask for `"hours"`.
+- **On an Oracle database, a time in the hour the clocks skip no longer stops
+  the whole page**: it is read in the hour that follows, as on the others.
 - **A state or a step given another name shows that name** everywhere, and a
   public link, a chart and a pivot table say a state by its name, in its
   circuit's order, where they gave its key.

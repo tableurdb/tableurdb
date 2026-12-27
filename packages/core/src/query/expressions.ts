@@ -2434,7 +2434,16 @@ function wallClock(ctx: ExprContext, typed: Typed): string {
     : ctx.d.localTimestamp(asDatetime(ctx, typed), ctx.tz, ctx.zone);
 }
 
-/** Whole units from `right` to `left`, truncated: DATETIME_DIFF. */
+/** Units a clock counts: the others are the reader's calendar's. */
+const isClockUnit = (unit: TimeUnit): boolean =>
+  unit === "hour" || unit === "minute" || unit === "second";
+
+/**
+ * Whole units from `right` to `left`, truncated: DATETIME_DIFF. Hours and
+ * less are the time that went by; days and more go by the reader's calendar
+ * and clock, whatever UTC's say: midnight in Paris is the day before there,
+ * and a month from the first of February to the first of March was none.
+ */
 function dateDiff(
   ctx: ExprContext,
   left: Typed,
@@ -2445,10 +2454,7 @@ function dateDiff(
   const number = (sql: string, digits?: Digits): Typed =>
     digits ? { sql, kind: "number", digits } : { sql, kind: "number" };
   if (unit === "month" || unit === "year") {
-    const months = d.monthsBetween(
-      asDatetime(ctx, left),
-      asDatetime(ctx, right),
-    );
+    const months = d.monthsBetween(wallClock(ctx, left), wallClock(ctx, right));
     if (d.name !== "postgres") {
       return number(
         unit === "month" ? months : d.truncate(`${months} / 12`, "0"),
@@ -2469,10 +2475,8 @@ function dateDiff(
     );
   }
   const seconds = UNIT_SECONDS[unit] ?? 86400;
-  const elapsed = d.secondsBetween(
-    asDatetime(ctx, left),
-    asDatetime(ctx, right),
-  );
+  const at = isClockUnit(unit) ? asDatetime : wallClock;
+  const elapsed = d.secondsBetween(at(ctx, left), at(ctx, right));
   return d.name === "postgres"
     ? number(`trunc(${elapsed} / ${String(seconds)})::numeric`)
     : wholeNumber(ctx, d.truncate(`${elapsed} / ${String(seconds)}`, "0"));
@@ -3751,7 +3755,11 @@ function dateArithmetic(
   return dateAdd(ctx, date, op === "sub" ? `(-${days.sql})` : days.sql, "day");
 }
 
-/** `date` moved by `amount` units, rounded to whole ones. */
+/**
+ * `date` moved by `amount` units, rounded to whole ones. Days and more move
+ * the reader's calendar and keep the hour their clock shows, on each side of
+ * the night it changes; hours and less move the instant.
+ */
 function dateAdd(
   ctx: ExprContext,
   date: Typed,
@@ -3759,13 +3767,26 @@ function dateAdd(
   unit: TimeUnit,
 ): Typed {
   const count = clampInt(ctx, amount, -1_000_000, 1_000_000);
-  const timed = unit === "hour" || unit === "minute" || unit === "second";
-  return date.kind === "date" && !timed
-    ? { sql: ctx.d.addUnit(date.sql, count, unit, true), kind: "date" }
-    : {
-        sql: ctx.d.addUnit(asDatetime(ctx, date), count, unit, false),
-        kind: "datetime",
-      };
+  if (isClockUnit(unit)) {
+    return {
+      sql: ctx.d.addUnit(asDatetime(ctx, date), count, unit, false),
+      kind: "datetime",
+    };
+  }
+  if (date.kind === "date") {
+    return { sql: ctx.d.addUnit(date.sql, count, unit, true), kind: "date" };
+  }
+  // Named once: `addUnit` reads its date several times over, and SQL Server
+  // counts each reading of a zone against what it compiles.
+  const row = ctx.d.boundRow(
+    [{ name: "v", sql: wallClock(ctx, date), type: "datetime(6)" }],
+    "ck",
+  );
+  const moved = ctx.d.addUnit("ck.v", count, unit, false);
+  return {
+    sql: `(select ${ctx.d.dateToInstant(moved, ctx.tz, ctx.zone)} from ${row})`,
+    kind: "datetime",
+  };
 }
 
 /** `a` modulo `b`: T-SQL types it by the smaller whole part. */
