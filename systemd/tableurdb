@@ -22,5 +22,10 @@ if [ -z "$settings" ]; then
       ;;
   esac
 fi
+# Where the service itself stands, whatever folder this was typed in: root's
+# own is one neither account may read, and a library looks for its settings
+# from the current folder up.
+case "$settings" in /*) ;; *) settings="$PWD/$settings" ;; esac
+cd "$home/apps/api"
 NODE_ENV=production exec node --env-file="$settings" --enable-source-maps \
-  "$home/apps/api/dist/cli.js" "$@"
+  dist/cli.js "$@"

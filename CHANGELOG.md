@@ -35,6 +35,12 @@ first.
 
 ### Fixed
 
+- **A file long to send no longer takes away the ones added meanwhile**: sent
+  to a cell while someone else put a file there, it replaced theirs. It joins
+  what the cell holds once it has arrived.
+- **Enter chooses the word being composed** in Japanese, Chinese or Korean, and
+  Escape drops it: they ended the edit of the cell, closed a list, or picked
+  the person offered in a comment.
 - **Months, years, weeks and days in a formula go by the reader's clock**,
   where they went by UTC's: in Paris, the first of February to the first of
   March gave no month, a month added near midnight could fall a day off, and a

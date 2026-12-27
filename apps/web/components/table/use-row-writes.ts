@@ -138,6 +138,14 @@ export function useRowWrites(input: {
       ]),
     [rowsById, rows],
   );
+  const latest = useRef(rowsNow);
+  useEffect(() => {
+    latest.current = rowsNow;
+  }, [rowsNow]);
+  const rowNow = useCallback(
+    (rowId: string): RowItem | undefined => latest.current().get(rowId),
+    [],
+  );
   const queryClient = useQueryClient();
   const api = useTRPC();
   // The saves of cells in flight: what a failed one puts back.
@@ -810,6 +818,7 @@ export function useRowWrites(input: {
   }, [redo, errorText]);
 
   return {
+    rowNow,
     updateCells,
     pasteCells,
     setLinks,

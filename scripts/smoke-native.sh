@@ -121,6 +121,9 @@ if sudo -u tableurdb cat /etc/tableurdb/env >/dev/null 2>&1 ||
 fi
 if tableurdb version >/dev/null 2>&1; then die "A command ran as root."; fi
 sudo -u tableurdb tableurdb database indexes >/dev/null
+# Typed where root's session opens, a folder the account may not read.
+(cd "$(mktemp -d)" && sudo -u tableurdb_app tableurdb version) >/dev/null ||
+  die "A command stops in a folder its account may not read."
 
 # The process holds no privilege, and its system calls are filtered.
 status="$(cat "/proc/$pid/status")"
