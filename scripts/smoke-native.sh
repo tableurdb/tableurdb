@@ -5,8 +5,8 @@
 # no table and can write nowhere but in its folders; a first account, a
 # table, an image; the update, a backup and its restore.
 #
-# It makes two system accounts, a database, /opt/tableurdb, /etc/tableurdb,
-# /backups and two units, and removes none of them: for a machine made for
+# It makes three system accounts, a database, /opt/tableurdb, /etc/tableurdb
+# and three units, and removes none of them: for a machine made for
 # it and thrown away, as CI's. It runs as root, with PostgreSQL started,
 # and Node.js and pnpm where root and systemd find them, and refuses unless
 # it is told so:
@@ -33,7 +33,7 @@ fi
 [[ "$(id -u)" == "0" ]] || die "Run it as root."
 # A folder every account may stand in: the checkout may be someone's own.
 cd /
-for taken in /opt/tableurdb /etc/tableurdb /etc/systemd/system/tableurdb.service; do
+for taken in /opt/tableurdb /etc/tableurdb /etc/systemd/system/tableurdb.service /etc/systemd/system/tableurdb-backup.service; do
   [[ ! -e "$taken" ]] || die "$taken is there already: this machine holds a TableurDB."
 done
 
@@ -61,8 +61,8 @@ failed() {
   status=$?
   if [[ "$status" -ne 0 ]]; then
     echo "TableurDB did not install or run as it should: what its units said." >&2
-    systemctl status tableurdb-prepare tableurdb --no-pager --lines 0 >&2 || true
-    journalctl -u tableurdb-prepare -u tableurdb --no-pager --output cat --lines 80 >&2 || true
+    systemctl status tableurdb-prepare tableurdb tableurdb-backup --no-pager --lines 0 >&2 || true
+    journalctl -u tableurdb-prepare -u tableurdb -u tableurdb-backup --no-pager --output cat --lines 80 >&2 || true
   fi
   exit "$status"
 }
@@ -96,6 +96,8 @@ play 2 "git clone https://github.com/tableurdb/tableurdb.git /opt/tableurdb" \
 sed -i "s|^AUTH_ENCRYPTION_KEY=.*|AUTH_ENCRYPTION_KEY=$(openssl rand -base64 32)|" /etc/tableurdb/env
 play 3 "systemctl daemon-reload" >/dev/null
 ready
+# The files exist once the application has started: bind them again.
+systemctl restart tableurdb-backup
 
 # It serves, and says which version it is.
 curl --fail --silent --show-error --cacert /var/lib/tableurdb/tls/authority.crt "$url/health"
@@ -116,8 +118,16 @@ owners="$(ask "select string_agg(distinct tableowner, ',') from pg_tables where 
 [[ "$(ask "select rolsuper or rolcreatedb or rolcreaterole from pg_roles where rolname = 'tableurdb_app'")" == "f" ]] ||
   die "The application's role holds more than its own sign-in."
 if sudo -u tableurdb cat /etc/tableurdb/env >/dev/null 2>&1 ||
-  sudo -u tableurdb_app cat /etc/tableurdb/owner.env >/dev/null 2>&1; then
-  die "An account reads the other's settings."
+  sudo -u tableurdb_app cat /etc/tableurdb/owner.env >/dev/null 2>&1 ||
+  sudo -u tableurdb_app cat /etc/tableurdb/backup.env >/dev/null 2>&1 ||
+  sudo -u tableurdb_backup cat /etc/tableurdb/env >/dev/null 2>&1; then
+  die "An account reads another's settings."
+fi
+backup_pid="$(systemctl show tableurdb-backup --property MainPID --value)"
+[[ "$(awk '$1 == "Uid:" { print $3 }' "/proc/$backup_pid/status")" == "$(id -u tableurdb_backup)" ]] ||
+  die "The backup service does not run as tableurdb_backup."
+if sudo -u tableurdb_app ls /var/lib/tableurdb/backups >/dev/null 2>&1; then
+  die "The application reads the folder backups are kept in."
 fi
 if tableurdb version >/dev/null 2>&1; then die "A command ran as root."; fi
 sudo -u tableurdb tableurdb database indexes >/dev/null
@@ -156,7 +166,7 @@ fi
 sudo -u tableurdb_app tableurdb scripts check
 
 # A first start leaves nothing to stop on: no warning, no error.
-said="$(journalctl -u tableurdb-prepare -u tableurdb --no-pager --output cat)"
+said="$(journalctl -u tableurdb-prepare -u tableurdb -u tableurdb-backup --no-pager --output cat)"
 if loud="$(grep -E '^\{"level":(40|50|60),' <<<"$said")" ||
   loud="$(grep -v '^{' <<<"$said" | grep -iE 'warn|error|fail|fatal|deprecat')"; then
   echo "The log of a first start holds a warning or an error:" >&2
@@ -179,22 +189,43 @@ ready
 
 # A backup, a row written after it, and the restore: the instance is as
 # the backup was, and was told of the backup once.
-install -d -m 700 /backups
 backup="$(block 5)"
 restore="$(block 6)"
-[[ "$backup" == "umask 077"* && "$restore" == "systemctl stop tableurdb"* ]] ||
+[[ "$backup" == "# Administration"* && "$restore" == "systemctl stop tableurdb-backup tableurdb"* ]] ||
   die "The guide's backup and restore are no longer its blocks 5 and 6."
 told() { ask "select count(*) filter (where succeeded) || ' ' || count(*) from backup_runs"; }
-export -f use ready die ask told
+heard() {
+  local _
+  for _ in $(seq 1 60); do
+    [[ "$(ask "select seen_at is not null from backup_service")" == "t" ]] && return 0
+    sleep 1
+  done
+  die "The backup service was not heard."
+}
+kept() {
+  local name
+  for _ in $(seq 1 90); do
+    name="$(find /var/lib/tableurdb/backups -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%f\n' | head -n 1)"
+    if [[ -n "$name" && "$(told)" == "1 1" ]]; then
+      printf '%s\n' "$name"
+      return 0
+    fi
+    sleep 1
+  done
+  die "The backup service made no backup."
+}
+export -f use ready die ask told heard kept
 export root url state password
-# One shell for both blocks: the restore reads the name the backup made.
-bash -euo pipefail -c "$backup
-[[ \"\$(told)\" == '1 1' ]] || die 'The instance was not told, once, of the backup.'
-use write 'Written after'
-[[ \"\$(use rows | wc -l)\" == 3 ]] || die 'The row written after the backup is not there.'
-$restore
+# Administration asks; the restore reads the folder the service made.
+heard
+ask "update backup_service set asked_at = now(), asked_by = (select id from users where id <> '00000000-0000-0000-0000-000000000000' order by created_at limit 1) where asked_at is null and running_since is null"
+name="$(kept)"
+bash -euo pipefail -c "$backup"
+[[ "$(told)" == "1 1" ]] || die "The instance was not told, once, of the backup."
+use write "Written after"
+[[ "$(use rows | wc -l)" == 3 ]] || die "The row written after the backup is not there."
+bash -euo pipefail -c "$(sed "s|tableurdb-YYYYMMDDTHHMMSSZ|${name}|" <<<"$restore")"
 ready
-"
 [[ "$(use rows | sort | tr '\n' ' ')" == "Alpha Bravo " ]] || die "The restore did not bring back what the backup held."
 # The account signs in anew, its password and its second factor read by
 # the restored instance.

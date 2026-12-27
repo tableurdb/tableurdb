@@ -27,6 +27,7 @@ import {
   createDb,
   DatabaseFromBefore,
   DatabaseNewer,
+  grantBackupServiceRole,
   grantRuntimeRole,
   PostgresTooOld,
 } from "@tableurdb/db";
@@ -151,7 +152,8 @@ export const USAGE = `Usage:
       so can a backup made by other means. <time> is ISO 8601.
   tableurdb backups serve
       Makes the backups Administration schedules or asks for, until it is
-      stopped: the stack's backup service runs it.
+      stopped: the stack's backup service runs it, and so does the unit
+      of an install without a container.
   tableurdb scripts check
       Runs one script as an automation would, apart from this process,
       and exits 0 when it answered: where the instance is installed lets
@@ -365,6 +367,7 @@ async function databasePrepare(args: string[]): Promise<number> {
       return 1;
     }
     await grantRuntimeRole(pool, values.role);
+    await grantBackupServiceRole(pool);
     process.stdout.write(`The database is ready for ${values.role}.\n`);
     return 0;
   } finally {

@@ -21,7 +21,7 @@ After=network-online.target postgresql.service tableurdb-prepare.service
 [Service]
 Type=exec
 User=tableurdb_app
-Group=tableurdb_app
+Group=tableurdb
 WorkingDirectory=/opt/tableurdb/apps/api
 Environment=NODE_ENV=production
 # Read by Node.js itself, as the command `tableurdb` reads it: one file,
@@ -32,10 +32,13 @@ RestartSec=5
 # A stop lets the process end what it runs: it gives itself twenty seconds.
 TimeoutStopSec=30
 StateDirectory=tableurdb
-StateDirectoryMode=0700
+StateDirectoryMode=0750
 CacheDirectory=tableurdb
 CacheDirectoryMode=0700
-UMask=0077
+# Group `tableurdb` reads the files and the certificates, so the backup
+# service can copy them; it writes nothing there. The cache stays this
+# account's alone.
+UMask=0027
 
 # A process that crashes leaves no copy of its memory, which holds the
 # instance's keys and what it was reading.

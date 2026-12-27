@@ -83,13 +83,18 @@ const HELD = [
 describe("the units of an install without a container", async () => {
   const application = unit(await read("systemd", "tableurdb.service"));
   const prepare = unit(await read("systemd", "tableurdb-prepare.service"));
+  const backup = unit(await read("systemd", "tableurdb-backup.service"));
   const settings = await read("systemd", "env.example");
   const owner = await read("systemd", "owner.env.example");
+  const backupSettings = await read("systemd", "backup.env.example");
   const command = await read("systemd", "tableurdb");
 
   it("run the application as an account that owns no table, after the owner's migrations", () => {
     assert.equal(one(application.Service, "User"), "tableurdb_app");
+    assert.equal(one(application.Service, "Group"), "tableurdb");
     assert.equal(one(prepare.Service, "User"), "tableurdb");
+    assert.equal(one(backup.Service, "User"), "tableurdb_backup");
+    assert.equal(one(backup.Service, "Group"), "tableurdb");
     assert.equal(one(prepare.Service, "Type"), "oneshot");
     assert.equal(
       one(application.Unit, "Requires"),
@@ -108,6 +113,10 @@ describe("the units of an install without a container", async () => {
       set(owner, "DATABASE_URL"),
       "postgres://tableurdb@/tableurdb?host=/var/run/postgresql",
     );
+    assert.equal(
+      set(backupSettings, "DATABASE_URL"),
+      "postgres://tableurdb_backup@/tableurdb?host=/var/run/postgresql",
+    );
   });
 
   it("start what the build makes, each with the settings its account reads", async () => {
@@ -121,7 +130,11 @@ describe("the units of an install without a container", async () => {
       one(prepare.Service, "ExecStart"),
       "/usr/bin/env node --env-file=/etc/tableurdb/owner.env --enable-source-maps dist/cli.js database prepare",
     );
-    for (const { Service } of [application, prepare]) {
+    assert.equal(
+      one(backup.Service, "ExecStart"),
+      "/usr/bin/env node --env-file=/etc/tableurdb/backup.env --enable-source-maps dist/cli.js backups serve",
+    );
+    for (const { Service } of [application, prepare, backup]) {
       assert.equal(one(Service, "WorkingDirectory"), "/opt/tableurdb/apps/api");
       assert.deepEqual(valuesOf(Service, "Environment"), [
         "NODE_ENV=production",
@@ -143,7 +156,12 @@ describe("the units of an install without a container", async () => {
       const asked = valuesOf(application.Service, name);
       assert.ok(asked.length > 0, `the application's unit lacks ${name}`);
       assert.deepEqual(valuesOf(prepare.Service, name), asked, name);
+      if (name !== "UMask") {
+        assert.deepEqual(valuesOf(backup.Service, name), asked, name);
+      }
     }
+    assert.equal(one(application.Service, "UMask"), "0027");
+    assert.equal(one(backup.Service, "UMask"), "0077");
     assert.equal(one(application.Service, "ProtectSystem"), "strict");
     assert.equal(one(application.Service, "NoNewPrivileges"), "yes");
     assert.equal(one(application.Service, "CapabilityBoundingSet"), "");
@@ -160,7 +178,18 @@ describe("the units of an install without a container", async () => {
     // nothing outside them.
     assert.equal(one(application.Service, "StateDirectory"), "tableurdb");
     assert.equal(one(application.Service, "CacheDirectory"), "tableurdb");
-    assert.equal(one(application.Service, "StateDirectoryMode"), "0700");
+    assert.equal(one(application.Service, "StateDirectoryMode"), "0750");
+    assert.equal(one(backup.Service, "StateDirectory"), "tableurdb/backups");
+    assert.equal(one(backup.Service, "StateDirectoryMode"), "0700");
+    assert.equal(
+      set(backupSettings, "BACKUP_FOLDER"),
+      "/var/lib/tableurdb/backups",
+    );
+    assert.equal(set(backupSettings, "BACKUP_SOURCES"), "/source");
+    assert.deepEqual(valuesOf(backup.Service, "BindReadOnlyPaths"), [
+      "-/var/lib/tableurdb/files:/source/files_data",
+      "-/var/lib/tableurdb/tls:/source/tls_data",
+    ]);
     assert.equal(set(settings, "STORAGE_PATH"), "/var/lib/tableurdb/files");
     assert.equal(set(settings, "TLS_DIR"), "/var/lib/tableurdb/tls");
     assert.equal(set(settings, "TMPDIR"), "/var/cache/tableurdb");
@@ -189,6 +218,15 @@ describe("the units of an install without a container", async () => {
       "DATABASE_URL",
       "TABLEURDB_ACCEPT_UPGRADE",
     ]);
+    assert.deepEqual([...new Set(settingsOf(backupSettings))].sort(), [
+      "BACKUP_AGE_RECIPIENT",
+      "BACKUP_FOLDER",
+      "BACKUP_KEEP_DAYS",
+      "BACKUP_SOURCES",
+      "BACKUP_STACK",
+      "DATABASE_URL",
+      "STORAGE_DRIVER",
+    ]);
   });
 
   it("are installed by the guide from files the release holds", async () => {
@@ -205,9 +243,11 @@ describe("the units of an install without a container", async () => {
       "scripts/build-native.sh",
       "systemd/env.example",
       "systemd/owner.env.example",
+      "systemd/backup.env.example",
       "systemd/tableurdb",
       "systemd/tableurdb.service",
       "systemd/tableurdb-prepare.service",
+      "systemd/tableurdb-backup.service",
     ]) {
       assert.ok(named.has(file), `the guide does not install ${file}`);
     }
@@ -216,6 +256,7 @@ describe("the units of an install without a container", async () => {
     for (const line of [
       "sudo -u postgres createuser tableurdb\n",
       "sudo -u postgres createuser tableurdb_app\n",
+      "sudo -u postgres createuser tableurdb_backup\n",
       "sudo -u postgres createdb --owner tableurdb tableurdb\n",
       "git clone https://github.com/tableurdb/tableurdb.git /opt/tableurdb\n",
     ]) {

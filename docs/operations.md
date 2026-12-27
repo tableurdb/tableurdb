@@ -253,23 +253,32 @@ a service, built from a release's sources (ADR 0239). It needs PostgreSQL
 pnpm (`npm install --global pnpm`), `git`, `openssl`, and the port 4000
 free. On Debian and Ubuntu, Node.js's own build also asks for `libatomic1`.
 
-Two accounts with no shell, which PostgreSQL knows by their names through
+Three accounts with no shell, which PostgreSQL knows by their names through
 its socket and asks no password: `tableurdb` owns the tables and runs the
 migrations, `tableurdb_app` runs the application and owns none
-([The application's database role](#the-applications-database-role)). As
-root:
+([The application's database role](#the-applications-database-role)),
+`tableurdb_backup` makes the backups and reads everything, as the stack's
+dump role does. The application and the backup service share the group
+`tableurdb`, so the service can read the files it copies; neither reads
+the other's settings. As root:
 
 ```sh
 useradd --system --no-create-home --shell /usr/sbin/nologin tableurdb
 useradd --system --no-create-home --shell /usr/sbin/nologin tableurdb_app
+useradd --system --no-create-home --shell /usr/sbin/nologin --gid tableurdb tableurdb_backup
+usermod --append --groups tableurdb tableurdb_app
 sudo -u postgres createuser tableurdb
 sudo -u postgres createuser tableurdb_app
+sudo -u postgres createuser tableurdb_backup
 sudo -u postgres createdb --owner tableurdb tableurdb
 sudo -u postgres psql -c 'GRANT tableurdb_app TO tableurdb WITH INHERIT FALSE, SET TRUE'
+sudo -u postgres psql -c 'ALTER ROLE tableurdb_backup LOGIN INHERIT BYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION'
+sudo -u postgres psql -d tableurdb -c 'GRANT pg_read_all_data TO tableurdb_backup'
 ```
 
 Then the release, built where it will run, its settings, the command and
-the two units:
+the units. `pg_dump` of this machine must be of a version the server
+accepts (the PostgreSQL packages install it):
 
 ```sh
 git clone https://github.com/tableurdb/tableurdb.git /opt/tableurdb
@@ -279,8 +288,9 @@ scripts/build-native.sh
 install -d /etc/tableurdb
 install -m 640 -g tableurdb_app systemd/env.example /etc/tableurdb/env
 install -m 640 -g tableurdb systemd/owner.env.example /etc/tableurdb/owner.env
+install -m 640 -g tableurdb_backup systemd/backup.env.example /etc/tableurdb/backup.env
 install -m 755 systemd/tableurdb /usr/local/bin/tableurdb
-install -m 644 systemd/tableurdb.service systemd/tableurdb-prepare.service /etc/systemd/system/
+install -m 644 systemd/tableurdb.service systemd/tableurdb-prepare.service systemd/tableurdb-backup.service /etc/systemd/system/
 ```
 
 In `/etc/tableurdb/env`, give `AUTH_ENCRYPTION_KEY` (`openssl rand -base64
@@ -290,7 +300,7 @@ makes the first account:
 
 ```sh
 systemctl daemon-reload
-systemctl enable --now tableurdb
+systemctl enable --now tableurdb tableurdb-backup
 sudo -u tableurdb_app tableurdb install-token
 ```
 
@@ -299,8 +309,10 @@ as the tables' owner, with `/etc/tableurdb/owner.env`, which the
 application cannot read), then starts the application, which holds no
 privilege, writes in `/var/lib/tableurdb` and `/var/cache/tableurdb` alone,
 and listens above 1024: a [reverse proxy](#behind-a-reverse-proxy) on the
-machine answers on 443. What you change in a unit goes in a drop-in
-(`systemctl edit tableurdb`), which an update leaves.
+machine answers on 443. The backup service starts beside it
+(`tableurdb-backup.service`), reads `/etc/tableurdb/backup.env`, and
+writes `/var/lib/tableurdb/backups` alone. What you change in a unit goes
+in a drop-in (`systemctl edit tableurdb`), which an update leaves.
 
 The rest of this guide is written for Compose. Here:
 
@@ -310,25 +322,28 @@ The rest of this guide is written for Compose. Here:
 | `docker compose up -d`, `docker compose stop` | `systemctl start tableurdb`, `systemctl stop tableurdb`   |
 | `docker compose exec app tableurdb …`         | `sudo -u tableurdb_app tableurdb …`                       |
 | `docker compose logs app`, `… logs prepare`   | `journalctl -u tableurdb`, `-u tableurdb-prepare`         |
+| `docker compose logs backup`                  | `journalctl -u tableurdb-backup`                          |
 | The volumes `files_data` and `tls_data`       | `/var/lib/tableurdb/files` and `/var/lib/tableurdb/tls`   |
+| The volume `backups_data`                     | `/var/lib/tableurdb/backups`                              |
+| `BACKUP_SERVICE_DIR`                          | A drop-in of `tableurdb-backup` that binds another disk   |
 | A file of the stack (`own-tls/`, `own-ca/`)   | A file `tableurdb_app` reads, named in the settings       |
 | The folder `extensions` of the stack          | A folder `tableurdb_app` reads, named by `EXTENSIONS_DIR` |
 | `TABLEURDB_ACCEPT_UPGRADE` in `.env`          | In `/etc/tableurdb/owner.env`                             |
 | `docker compose run --rm indexes`             | `sudo -u tableurdb tableurdb database indexes`            |
 
-**To update**, back up first, then, the service stopped while the new
+**To update**, back up first, then, the services stopped while the new
 version is built:
 
 ```sh
 cd /opt/tableurdb
 git fetch --tags
 git checkout "$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
-systemctl stop tableurdb
+systemctl stop tableurdb-backup tableurdb
 scripts/build-native.sh
 install -m 755 systemd/tableurdb /usr/local/bin/tableurdb
-install -m 644 systemd/tableurdb.service systemd/tableurdb-prepare.service /etc/systemd/system/
+install -m 644 systemd/tableurdb.service systemd/tableurdb-prepare.service systemd/tableurdb-backup.service /etc/systemd/system/
 systemctl daemon-reload
-sudo -u tableurdb_app tableurdb settings check && systemctl start tableurdb
+sudo -u tableurdb_app tableurdb settings check && systemctl start tableurdb tableurdb-backup
 ```
 
 The check names the line of the settings the new version refuses, before
@@ -336,31 +351,46 @@ anything has changed. An upgrade that stops says why in `journalctl -u
 tableurdb-prepare` ([when an upgrade stops](#from-the-sources-and-when-an-upgrade-stops)):
 to go back, check out the version before, build it and start it.
 
-**Backups** are yours to make here: no backup service runs beside the
-instance, and Health says so. The database as its owner, then the two
-folders, then the instance told, so that Health shows the run and the alert
-of a late backup holds:
+**Backups** are the instance's own, as with Compose ([Backups](#backups)):
+Administration sets the schedule, "Back up now", the days kept and an age
+key. They go to `/var/lib/tableurdb/backups`, on the same disk as the
+rest. Another disk, in a drop-in (`systemctl edit tableurdb-backup`):
 
-```sh
-umask 077
-stamp="$(date -u +%Y%m%dT%H%M%SZ)" started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-sudo -u tableurdb pg_dump --format=custom --no-subscriptions tableurdb >"/backups/tableurdb-$stamp.dump"
-tar -C /var/lib/tableurdb -czf "/backups/tableurdb-$stamp.tar.gz" files tls
-sudo -u tableurdb_app tableurdb backups record --name "tableurdb-$stamp" --started "$started"
+```
+[Service]
+BindPaths=/mnt/backups:/var/lib/tableurdb/backups
 ```
 
-`AUTH_ENCRYPTION_KEY` is in neither: keep `/etc/tableurdb/env` apart. To
-restore, on this machine or another installed as above:
+A PostgreSQL of a provider has no such service: its own means keep the
+database, and the files are copied apart. `tableurdb backups record`
+still tells the instance of a backup made by other means.
+
+`AUTH_ENCRYPTION_KEY` is in no backup: keep `/etc/tableurdb/env` apart.
+To ask for one now, and to restore a folder the service made, on this
+machine or another installed as above:
 
 ```sh
-systemctl stop tableurdb
+# Administration → Instance → Health, "Back up now", or wait for the hour set there.
+ls /var/lib/tableurdb/backups
+```
+
+```sh
+systemctl stop tableurdb-backup tableurdb
+backup=/var/lib/tableurdb/backups/tableurdb-YYYYMMDDTHHMMSSZ
 sudo -u postgres dropdb --if-exists tableurdb
 sudo -u postgres createdb --owner tableurdb --template template0 tableurdb
-sudo -u tableurdb pg_restore --exit-on-error --dbname tableurdb <"/backups/tableurdb-$stamp.dump"
+sudo -u tableurdb pg_restore --exit-on-error --dbname tableurdb "$backup/database.dump"
 rm -rf /var/lib/tableurdb/files /var/lib/tableurdb/tls
-tar -C /var/lib/tableurdb -xzf "/backups/tableurdb-$stamp.tar.gz"
-systemctl start tableurdb
+install -d -o tableurdb_app -g tableurdb -m 750 /var/lib/tableurdb/files /var/lib/tableurdb/tls
+tar -C /var/lib/tableurdb/files -xzf "$backup/files_data.tar.gz"
+tar -C /var/lib/tableurdb/tls -xzf "$backup/tls_data.tar.gz"
+chown -R tableurdb_app:tableurdb /var/lib/tableurdb/files /var/lib/tableurdb/tls
+systemctl start tableurdb tableurdb-backup
 ```
+
+An encrypted backup is first opened with `age --decrypt --identity`, each
+`.age` file to the name without that ending. After the restore, `database
+prepare` runs at the next start and gives the roles their rights again.
 
 ### What machine
 

@@ -1,0 +1,63 @@
+# Makes TableurDB's backups, without a container
+# (docs/operations.md, "Without a container"): the same service the stack
+# runs (ADR 0197), as the account `tableurdb_backup`. It reads the files
+# and the certificates, which it cannot write, and it alone writes the
+# folder backups go to. The application can neither read that folder nor
+# the settings this account reads (/etc/tableurdb/backup.env).
+#
+# Another disk: a drop-in (`systemctl edit tableurdb-backup`) with
+# BindPaths= of that disk onto the backup folder.
+
+[Unit]
+Description=TableurDB, its backups
+Documentation=https://github.com/tableurdb/tableurdb/blob/main/docs/operations.md
+Wants=network-online.target
+After=network-online.target postgresql.service tableurdb.service
+
+[Service]
+Type=exec
+User=tableurdb_backup
+Group=tableurdb
+WorkingDirectory=/opt/tableurdb/apps/api
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/env node --env-file=/etc/tableurdb/backup.env --enable-source-maps dist/cli.js backups serve
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+StateDirectory=tableurdb/backups
+StateDirectoryMode=0700
+UMask=0077
+
+# The files and the certificates, under the names a backup of the stack
+# holds. Missing until the application has made them, they are left out
+# and the next start binds them.
+BindReadOnlyPaths=-/var/lib/tableurdb/files:/source/files_data
+BindReadOnlyPaths=-/var/lib/tableurdb/tls:/source/tls_data
+
+LimitCORE=0
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

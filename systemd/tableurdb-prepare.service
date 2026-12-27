@@ -18,7 +18,7 @@ Environment=NODE_ENV=production
 ExecStart=/usr/bin/env node --env-file=/etc/tableurdb/owner.env --enable-source-maps dist/cli.js database prepare
 # A migration takes the time its tables ask.
 TimeoutStartSec=infinity
-UMask=0077
+UMask=0027
 
 # A process that crashes leaves no copy of its memory.
 LimitCORE=0
