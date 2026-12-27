@@ -22,6 +22,8 @@ import { join } from "node:path";
 import {
   apiReadSchema,
   apiWriteSchema,
+  CLOCK_MOMENTS,
+  CLOCK_WINDOWS,
   DATE_MODES,
   ERRORS,
   FIELD_TYPES,
@@ -296,6 +298,8 @@ function filterFacts(): string[] {
     ),
     ...DATE_MODES.map((mode) => `filter day ${mode}`),
     ...WITHIN_MODES.map((mode) => `filter is_within ${mode}`),
+    ...CLOCK_MOMENTS.map((mode) => `filter moment ${mode}`),
+    ...CLOCK_WINDOWS.map((mode) => `filter is_within ${mode}`),
   ];
 }
 

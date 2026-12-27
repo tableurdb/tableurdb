@@ -6239,10 +6239,6 @@ msgid "Days a calendar feed reaches back"
 msgstr "Tage, die ein Kalender-Feed zurückreicht"
 
 #: components/admin/limits-tab.tsx
-msgid "Days a filter counts from today"
-msgstr "Tage, die ein Filter ab heute zählt"
-
-#: components/admin/limits-tab.tsx
 msgid "Days an account counts as active"
 msgstr "Tage, die ein Konto als aktiv zählt"
 
@@ -6261,6 +6257,10 @@ msgstr "Tage eines Kalenders, die im Voraus importiert werden"
 #: components/admin/limits-tab.tsx
 msgid "Days of usage Health shows"
 msgstr "Tage der Nutzung, die „Zustand“ zeigt"
+
+#: components/admin/limits-tab.tsx
+msgid "Days, hours or minutes a filter counts from now"
+msgstr "Tage, Stunden oder Minuten, die ein Filter ab jetzt zählt"
 
 #: components/fields/field-settings.tsx
 msgid "Decimal"
@@ -8931,6 +8931,10 @@ msgstr "Stündliche Bereinigung"
 msgid "hours"
 msgstr "Stunden"
 
+#: components/table/filter-builder.tsx
+msgid "Hours"
+msgstr "Stunden"
+
 #: components/fields/field-meta.tsx
 msgid "Hours and minutes"
 msgstr "Stunden und Minuten"
@@ -9146,6 +9150,14 @@ msgstr "In MiB, bis {top}; 0, der Standardwert, bedeutet kein Kontingent."
 #: components/table/filter-builder.tsx
 msgid "in N days"
 msgstr "in N Tagen"
+
+#: components/table/filter-builder.tsx
+msgid "in N hours"
+msgstr "in N Stunden"
+
+#: components/table/filter-builder.tsx
+msgid "in N minutes"
+msgstr "in N Minuten"
 
 #: components/admin/people-file-dialog.tsx
 msgid "In order"
@@ -10777,6 +10789,10 @@ msgstr "Mindestlänge"
 msgid "minutes"
 msgstr "Minuten"
 
+#: components/table/filter-builder.tsx
+msgid "Minutes"
+msgstr "Minuten"
+
 #: lib/errors.ts
 msgid "Missing closing parenthesis"
 msgstr "Schließende Klammer fehlt"
@@ -11005,6 +11021,14 @@ msgstr "Stummgeschaltete Orte"
 #: components/table/filter-builder.tsx
 msgid "N days ago"
 msgstr "vor N Tagen"
+
+#: components/table/filter-builder.tsx
+msgid "N hours ago"
+msgstr "vor N Stunden"
+
+#: components/table/filter-builder.tsx
+msgid "N minutes ago"
+msgstr "vor N Minuten"
 
 #: components/admin/admin-settings.ts
 #: components/admin/group-page.tsx
@@ -12212,6 +12236,10 @@ msgstr "Personen benachrichtigen, wenn sie zugewiesen werden"
 #: components/history/setting-words.ts
 msgid "Notify them"
 msgstr "Sie benachrichtigen"
+
+#: components/table/filter-builder.tsx
+msgid "now"
+msgstr "jetzt"
 
 #: components/admin/limits-tab.tsx
 msgid "Now: at most {most} for one account; {past} at the limit."
@@ -18019,6 +18047,14 @@ msgstr "Die nächste gerade Zahl, von null weg."
 msgid "the next N days"
 msgstr "die nächsten N Tage"
 
+#: components/table/filter-builder.tsx
+msgid "the next N hours"
+msgstr "die nächsten N Stunden"
+
+#: components/table/filter-builder.tsx
+msgid "the next N minutes"
+msgstr "die nächsten N Minuten"
+
 #: components/fields/formula-docs.ts
 msgid "The next odd number, away from zero."
 msgstr "Die nächste ungerade Zahl, von null weg."
@@ -18062,6 +18098,14 @@ msgstr "seit einem Monat"
 #: components/table/filter-builder.tsx
 msgid "the past N days"
 msgstr "die letzten N Tage"
+
+#: components/table/filter-builder.tsx
+msgid "the past N hours"
+msgstr "die letzten N Stunden"
+
+#: components/table/filter-builder.tsx
+msgid "the past N minutes"
+msgstr "die letzten N Minuten"
 
 #: components/table/filter-builder.tsx
 msgid "the past year"
@@ -21188,6 +21232,14 @@ msgstr "Schreiben Sie eine Zahl, oder lassen Sie das Feld leer."
 #: components/table/filter-builder.tsx
 msgid "Write a whole number of days, {max} at most."
 msgstr "Geben Sie eine ganze Zahl von Tagen ein, höchstens {max}."
+
+#: components/table/filter-builder.tsx
+msgid "Write a whole number of hours, from 1 to {max}."
+msgstr "Geben Sie eine ganze Zahl von Stunden ein, von 1 bis {max}."
+
+#: components/table/filter-builder.tsx
+msgid "Write a whole number of minutes, from 1 to {max}."
+msgstr "Geben Sie eine ganze Zahl von Minuten ein, von 1 bis {max}."
 
 #: components/fields/field-settings.tsx
 msgid "Write an instant with its zone, as 2026-01-01T00:00:00Z, or leave it empty."

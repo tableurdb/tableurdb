@@ -12,6 +12,9 @@ first.
 
 - **A date and time field may keep a time zone of its own, chosen in its
   dialog.** Everyone then sees and types it there. Only the API could set it.
+- **A filter on a date and time counts hours and minutes from now**: "is within
+  the past 30 minutes", "is before now", "is before 2 hours ago". It counted
+  days alone. The API takes `{"mode": "past_minutes", "minutes": 30}`.
 
 ### Fixed
 

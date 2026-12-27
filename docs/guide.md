@@ -50,6 +50,11 @@ field's dialog, under **Time zone**: everyone then sees it and types it there,
 and filters, groups, charts, calendars and timelines count its days there.
 "Today" is today there too. Formulas keep to the reader's clock.
 
+A filter on a date and time also counts by the clock: "is within" the past 30
+minutes or the next 2 hours, "is before" now for what is overdue, "is before"
+N hours ago for what has waited too long. It counts from the moment the rows
+are read: an open view moves on when it is read again.
+
 ## Propose a change
 
 Someone who may comment on a row and not edit it can still say what it

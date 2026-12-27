@@ -10,8 +10,10 @@ import {
   OPERATORS_BY_KIND,
   attributeOf,
   calendarPeriod,
+  clockSpan,
   filterNumber,
   isFilterGroup,
+  type ClockSpan,
   type DateFilterValue,
   type FilterCondition,
   type FilterGroup,
@@ -20,7 +22,7 @@ import {
 } from "./filter";
 import { compareDecimals, numberToDecimal } from "./decimal";
 import { isIsoDate } from "./iso-date";
-import { readNumberText } from "./typed-text";
+import { readInstantText, readNumberText } from "./typed-text";
 
 export type FilterEvalContext = {
   /** The kind of each field the filter may name. */
@@ -104,7 +106,10 @@ function evaluateCondition(
       const zone =
         (kind === "datetime" && context.zones?.get(condition.column)) ||
         context.timeZone;
-      return dateCondition(op, dayOf(x, zone), value, zone, context.now);
+      const now = context.now ?? new Date();
+      const span = clockSpan(kind, op, value);
+      if (span) return clockCondition(op, x, span, zone, now);
+      return dateCondition(op, dayOf(x, zone), value, zone, now);
     }
     case "user": {
       const items = listValue(value, context.me);
@@ -277,6 +282,8 @@ function numberCondition(
 
 /* Dates: ISO days (`YYYY-MM-DD`), which compare as text. */
 
+const WITH_ZONE = /(Z|[+-]\d{2}:?\d{2})$/;
+
 /** The day of a date, or of an instant in the zone `timeZone`. */
 function dayOf(x: unknown, timeZone: string): string | null {
   if (typeof x !== "string" || x.length < 10) return null;
@@ -284,7 +291,7 @@ function dayOf(x: unknown, timeZone: string): string | null {
   if (!isIsoDate(day)) return null;
   // An instant with its zone (`Z`, `+02:00`) falls on its day in
   // `timeZone`; a wall-clock time (a form's input) is already there.
-  if (/(Z|[+-]\d{2}:?\d{2})$/.test(x)) {
+  if (WITH_ZONE.test(x)) {
     const instant = new Date(x);
     return Number.isNaN(instant.getTime())
       ? null
@@ -432,12 +439,30 @@ function dayRange(
   }
 }
 
+/** An instant beside now. A wall clock (a form's input) is read in its zone. */
+function clockCondition(
+  op: FilterCondition["op"],
+  x: unknown,
+  span: ClockSpan,
+  timeZone: string,
+  now: Date,
+): boolean {
+  if (typeof x !== "string") return false;
+  const instant = WITH_ZONE.test(x) ? x : readInstantText(x, { timeZone });
+  const away =
+    (Date.parse(instant ?? "") - now.getTime()) /
+    (span.unit === "hour" ? 3_600_000 : 60_000);
+  if (op === "is_before") return away < span.from;
+  if (op === "is_after") return away > span.from;
+  return away >= span.from && away <= span.to;
+}
+
 function dateCondition(
   op: FilterCondition["op"],
   day: string | null,
   value: FilterValue | undefined,
   timeZone: string,
-  now: Date = new Date(),
+  now: Date,
 ): boolean | null {
   if (op === "is_between") {
     if (!Array.isArray(value) || value.length !== 2) return null;
