@@ -8,6 +8,56 @@ first.
 
 ## Unreleased
 
+### Added
+
+<!-- #555 -->
+
+<!-- #557 -->
+
+<!-- #527 -->
+
+<!-- #529 -->
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+<!-- #525 -->
+
+<!-- #548 -->
+
+<!-- kanban -->
+
+<!-- #558 -->
+
+<!-- #554 -->
+
+<!-- #560 -->
+
+<!-- #561 -->
+
+<!-- #519 -->
+
+<!-- #521 -->
+
+<!-- #526 -->
+
+<!-- #546 -->
+
+<!-- #523 -->
+
+<!-- #543 -->
+
+<!-- #552 -->
+
+<!-- #556 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
+
+<!-- #550 -->
+
 ### Changed
 
 - **A range dragged on goes on with its dates and its numbered names**: two
@@ -15,11 +65,63 @@ first.
   and 9:30 with 10:00, `INV-009` and `INV-010` with `INV-011`. They were
   repeated; numbers alone went on.
 
+<!-- #544 -->
+
+<!-- #559 -->
+
+<!-- #555 -->
+
+<!-- #519 -->
+
+<!-- #553 -->
+
+<!-- #547 -->
+
+<!-- #549 -->
+
+<!-- #550 -->
+
+<!-- #534 -->
+
+<!-- #531 -->
+
 ### Fixed
+
+<!-- #554 -->
+
+<!-- #558 -->
+
+<!-- #525 -->
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+<!-- kanban -->
+
+<!-- #527 -->
 
 - **`1,5E+03` is read as a number**, as a spreadsheet in French or German
   shows and copies a large one, and so are the losses accounts write
   `(1,234.50)` or `1.234,50-`. They were refused.
+
+<!-- #544 -->
+
+<!-- #541 -->
+
+<!-- #561 -->
+
+<!-- #551 -->
+
+<!-- #546 -->
+
+<!-- #543 -->
+
+<!-- #552 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
 
 ## 0.38.0 - 2026-12-27
 
@@ -66,6 +168,10 @@ with its **What to do**.
 
 ### Fixed
 
+- **The image carries Node.js 26.15.1**, with the security corrections Node.js
+  published in 26.15.0, some of them in the HTTP/2 and TLS the instance serves
+  its pages with. It carried 26.13.1. Installed without a container: update
+  Node.js on the machine too.
 - **A link has the same rights on both of its sides**: whoever may write the
   field that made it, by their role on its table and by its rules, changes it
   from either table; for the others it is read-only from both. **What to do:**
