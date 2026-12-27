@@ -5588,7 +5588,7 @@ msgstr "Mitarbeiter"
 msgid "Collapse {name}"
 msgstr "{name} einklappen"
 
-#: components/grid/grid-rows.tsx
+#: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
 msgid "Collapse all"
@@ -7795,7 +7795,7 @@ msgstr "Vorhandene Zeilen"
 msgid "Expand {name}"
 msgstr "{name} ausklappen"
 
-#: components/grid/grid-rows.tsx
+#: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
 msgid "Expand all"
@@ -18821,7 +18821,7 @@ msgstr "Der Anfang liegt nach dem Ende."
 msgid "The states a row goes through and the steps between them: what each step asks, and who takes it."
 msgstr "Die Status, die eine Zeile durchläuft, und die Schritte dazwischen: was jeder Schritt verlangt und wer ihn ausführt."
 
-#: components/grid/grid-footer.tsx
+#: components/grid/grid-figure.tsx
 msgid "The summary could not be read."
 msgstr "Die Auswertung konnte nicht gelesen werden."
 

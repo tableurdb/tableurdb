@@ -65,7 +65,7 @@ export type ViewProps = {
   dayQuery?: (day: string) => RowsQuery;
   /** Where each group starts, for a view that reads its rows grouped. */
   groups?: Groups;
-  /** The figures of its rows, stack by stack, for a kanban. */
+  /** The figures of its rows: of a kanban's stacks, of a grid's groups. */
   figures?: Figures;
   /** Optional row tint from the view colour settings. */
   tintOf?: (row: RowItem) => string | undefined;

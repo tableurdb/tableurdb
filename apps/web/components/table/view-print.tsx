@@ -2,6 +2,7 @@ import { rowError, rowHidden } from "@tableurdb/core";
 import { cn } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { Fragment } from "react";
 import { createPortal } from "react-dom";
 import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
 import { cellDisplay, formatAggregate } from "../../lib/format";
@@ -14,7 +15,7 @@ import { formatClass } from "./cell-format";
 import { OPERATOR_LABELS, periodLabel } from "./filter-builder";
 import { shownFilterValue } from "./filter-values";
 import { useTable } from "./table-context";
-import { groupLevels } from "../grid/group-layout";
+import { groupLevels, groupPath } from "../grid/group-layout";
 import { type GroupValue, useGroupWords } from "../grid/group-words";
 import { filterSentence, oneLineColumns, printLines } from "./view-print-model";
 
@@ -83,7 +84,13 @@ export function PrintedView(props: {
         `${label(item.column)} (${item.direction === "desc" ? t`descending` : t`ascending`})`,
     )
     .join(", ");
-  const totals = new Map(printed.totals.map((item) => [item.column, item]));
+  const { items, groups } = printed.groupTotals;
+  const ofGroups = new Map(
+    groups.map(({ keys, values }) => [
+      groupPath(keys),
+      items.map((item, index) => ({ ...item, value: values[index] ?? null })),
+    ]),
+  );
   const width = columns.length + 1;
   return createPortal(
     <div data-print-root className="bg-white p-2 text-black">
@@ -130,20 +137,29 @@ export function PrintedView(props: {
         <tbody>
           {lines.map((line, index) =>
             line.kind === "group" ? (
-              <tr
-                key={`group-${String(index)}`}
-                className="border-b border-black/40"
-              >
-                <th
-                  scope="colgroup"
-                  colSpan={width}
-                  className="px-1 pt-2 pb-0.5 text-left font-semibold"
-                  style={{ paddingLeft: `${String(0.25 + line.depth)}rem` }}
+              <Fragment key={`group-${String(index)}`}>
+                <tr
+                  className={cn(
+                    "break-after-avoid",
+                    !ofGroups.has(line.path) && "border-b border-black/40",
+                  )}
                 >
-                  {heading(line)} ·{" "}
-                  {plural(line.count, { one: "# row", other: "# rows" })}
-                </th>
-              </tr>
+                  <th
+                    scope="colgroup"
+                    colSpan={width}
+                    className="px-1 pt-2 pb-0.5 text-left font-semibold"
+                    style={{ paddingLeft: `${String(0.25 + line.depth)}rem` }}
+                  >
+                    {heading(line)} ·{" "}
+                    {plural(line.count, { one: "# row", other: "# rows" })}
+                  </th>
+                </tr>
+                <TotalsLine
+                  className="break-after-avoid border-b border-black/40"
+                  columns={columns}
+                  totals={ofGroups.get(line.path)}
+                />
+              </Fragment>
             ) : (
               <tr
                 key={line.row.id}
@@ -171,27 +187,44 @@ export function PrintedView(props: {
               </tr>
             ),
           )}
-          {totals.size > 0 ? (
-            <tr className="border-t border-black align-top">
-              <td className="border-r-2 border-r-margin px-1 py-0.5" />
-              {columns.map((column) => {
-                const total = totals.get(column.name);
-                return (
-                  <td
-                    key={column.name}
-                    className="px-1 py-0.5 text-right font-medium whitespace-nowrap"
-                  >
-                    {total
-                      ? `${t(AGGREGATE_LABELS[total.fn] ?? raw(total.fn))} ${formatAggregate(total.value, total.fn, column, table.locale)}`
-                      : null}
-                  </td>
-                );
-              })}
-            </tr>
-          ) : null}
+          <TotalsLine
+            className="border-t border-black"
+            columns={columns}
+            totals={printed.totals}
+          />
         </tbody>
       </table>
     </div>,
     document.body,
+  );
+}
+
+/** A line of figures, each under the field it is of; none asked, no line. */
+function TotalsLine(props: {
+  columns: readonly CatalogColumn[];
+  totals: ViewPrint["totals"] | undefined;
+  className: string;
+}) {
+  const { t } = useLingui();
+  const { locale } = useTable();
+  const totals = new Map(props.totals?.map((item) => [item.column, item]));
+  if (totals.size === 0) return null;
+  return (
+    <tr className={cn("align-top", props.className)}>
+      <td className="border-r-2 border-r-margin px-1 py-0.5" />
+      {props.columns.map((column) => {
+        const total = totals.get(column.name);
+        return (
+          <td
+            key={column.name}
+            className="px-1 py-0.5 text-right font-medium whitespace-nowrap"
+          >
+            {total
+              ? `${t(AGGREGATE_LABELS[total.fn] ?? raw(total.fn))} ${formatAggregate(total.value, total.fn, column, locale)}`
+              : null}
+          </td>
+        );
+      })}
+    </tr>
   );
 }

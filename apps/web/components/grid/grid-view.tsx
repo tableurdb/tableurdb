@@ -36,6 +36,7 @@ import { DEFAULT_WIDTH } from "../fields/field-meta";
 import { useScreenActions } from "../shell/screen-actions";
 import type { CellUpdate } from "../table/row-writes";
 import { useTable } from "../table/table-context";
+import type { Figures } from "../table/use-aggregates";
 import { ChangeFieldDialog } from "./change-field-dialog";
 import { cellWidths, fittedWidth } from "./column-fit";
 import {
@@ -46,6 +47,7 @@ import {
 import { takesOneValue } from "./field-change";
 import { CheckedRowsBar } from "./grid-checked-bar";
 import { GridFooter } from "./grid-footer";
+import { GridGroupRow } from "./grid-group-row";
 import { sheetGeometry } from "./grid-geometry";
 import { GridHeader } from "./grid-header";
 import { GridMenuItems } from "./grid-menu";
@@ -54,13 +56,7 @@ import { isReplaceable } from "./grid-replace";
 import { NewOptionsDialog } from "./new-options-dialog";
 import { NumberPrompt } from "./number-prompt";
 import { ReplaceDialog } from "./replace-dialog";
-import {
-  GRID_LIST,
-  GridAddRow,
-  GridDataRow,
-  GridGroupRow,
-  GridLimitRow,
-} from "./grid-rows";
+import { GRID_LIST, GridAddRow, GridDataRow, GridLimitRow } from "./grid-rows";
 import { GridSkeleton } from "./grid-skeleton";
 import {
   type GridItem,
@@ -122,6 +118,8 @@ type GridProps = {
   aggregateValues: ReadonlyMap<string, unknown> | undefined;
   /** The summaries could not be read: the footer says so, rather than a dash. */
   aggregatesFailed?: boolean;
+  /** The same of each group, by its path, when the view groups its rows. */
+  groupFigures: Figures["groups"];
   presence: readonly Presence[];
   onActiveCell: (rowId: string | undefined, column: string | undefined) => void;
   /** Adds a row and names it; nothing when it is filled apart first. */
@@ -908,7 +906,16 @@ export function GridView(props: GridProps) {
                         item={item}
                         title={groupWords.title(item)}
                         line={line}
-                        span={columns.length + 1}
+                        columns={columns}
+                        widths={widths}
+                        offsets={offsets}
+                        gutter={gutter}
+                        frozenCount={frozenCount}
+                        virtualColumns={scrolled}
+                        padStart={padStart}
+                        asked={props.groupFigures.asked}
+                        values={props.groupFigures.values?.get(item.key)}
+                        failed={props.groupFigures.failed}
                         folded={collapsed.has(item.key)}
                         onFold={() =>
                           setCollapsed((current) => {

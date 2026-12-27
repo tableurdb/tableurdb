@@ -2446,9 +2446,12 @@ describe("buildChartGroups", () => {
     expect(() =>
       built(["status"], { item: { column: "total", fn: "median" } }),
     ).toThrow(expect.objectContaining({ code: "invalid_aggregate" }));
-    expect(() => built([])).toThrow(
-      expect.objectContaining({ code: "invalid_group" }),
-    );
+    // A chart has a group and a series, no more.
+    for (const groups of [[], ["status", "due", "total"]]) {
+      expect(() => built(groups)).toThrow(
+        expect.objectContaining({ code: "invalid_group" }),
+      );
+    }
     expect(() => built(["nothing"])).toThrow(
       expect.objectContaining({ code: "unknown_column" }),
     );
@@ -2503,6 +2506,12 @@ describe("buildSummary", () => {
     expect(text).not.toContain(`as "b0"`);
   });
 
+  it("goes as deep as a view groups its rows", () => {
+    const { text } = built({ groups: ["status", "due", "total"] });
+    expect(text).toContain(`as "k2"`);
+    expect(text).toContain(`min("s2") as "b2"`);
+  });
+
   it("binds its page, and refuses one past its bounds", () => {
     expect(built().values.slice(-2)).toEqual([10, 20]);
     for (const [more, code] of [
@@ -2510,7 +2519,8 @@ describe("buildSummary", () => {
       [{ limit: 0 }, "invalid_limit"],
       [{ offset: -1 }, "invalid_offset"],
       [{ groups: [] }, "invalid_group"],
-      [{ groups: ["status", "due", "total"] }, "invalid_group"],
+      // As deep as a view groups its rows, and no deeper.
+      [{ groups: Array.from({ length: 6 }, () => "status") }, "invalid_group"],
       [{ items: [] }, "invalid_aggregate"],
       [
         {

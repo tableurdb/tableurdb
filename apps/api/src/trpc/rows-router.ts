@@ -78,7 +78,7 @@ import { assertColumnsAddable, insertTable } from "../data/schema-ops.js";
 import { linkCandidates } from "../data/link-candidates.js";
 import { createView } from "../data/views.js";
 import {
-  aggregateByField,
+  aggregateByGroup,
   aggregateRows,
   assertFieldsWritable,
   assertRowExists,
@@ -506,7 +506,7 @@ export const rowsRouter = t.router({
           return { values: input.items.map(() => null), groups: [] };
         }
         if (input.by !== undefined) {
-          const groups = await aggregateByField(
+          const groups = await aggregateByGroup(
             ctx.db,
             engine,
             spec,
