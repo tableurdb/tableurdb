@@ -2,23 +2,32 @@ import { cellDisplay } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import type { CatalogColumn } from "../../lib/types";
 import { rowStateWord } from "../fields/use-row-states";
-import { useTable } from "../table/table-context";
+import { type TableContextValue, useTable } from "../table/table-context";
 
 /** A group, by the field it is of and the value its rows hold. */
 export type GroupValue = { column: string; value: unknown; label: string };
+
+type GroupWords = {
+  words: (group: GroupValue) => string;
+  /** The same where nothing says which field it is of: a box names its own. */
+  title: (group: GroupValue) => string;
+};
 
 /**
  * What a group's header says: its value as the cells of its field show it, a
  * person by their name, a duration in its format, a day written out, a box by
  * yes or no. Rows that hold nothing are named so.
  */
-export function useGroupWords(columns: readonly CatalogColumn[]): {
-  words: (group: GroupValue) => string;
-  /** The same where nothing says which field it is of: a box names its own. */
-  title: (group: GroupValue) => string;
-} {
+export function useGroupWords(columns: readonly CatalogColumn[]): GroupWords {
+  return useGroupWordsOf(columns, useTable());
+}
+
+/** The same outside a table's page, for a public link's. */
+export function useGroupWordsOf(
+  columns: readonly CatalogColumn[],
+  table: Pick<TableContextValue, "locale" | "people" | "states">,
+): GroupWords {
   const { t, i18n } = useLingui();
-  const table = useTable();
   const columnOf = (group: GroupValue) =>
     columns.find((column) => column.name === group.column);
   const words = (group: GroupValue) => {

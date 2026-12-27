@@ -8,6 +8,7 @@ import { lineOfRow, rowFrom } from "../grid/group-layout";
 import { useTable } from "../table/table-context";
 import { CardOpener } from "./card-opener";
 import { useRegroup } from "../grid/use-regroup";
+import { useGroupWords } from "../grid/group-words";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { StackFigures } from "./stack-figures";
 import {
@@ -38,6 +39,7 @@ export function RowCards(
   const fields = cardColumns({}, props.columns, []);
   const { rowAt } = props;
   const figures = props.figures?.groups;
+  const words = useGroupWords(props.allColumns);
   const { items, levels, collapsed, toggle, readOn } = useGroupedItems(
     props,
     props.groupBy,
@@ -135,7 +137,7 @@ export function RowCards(
                 <>
                   <GroupHeader
                     group={item}
-                    columns={props.allColumns}
+                    title={words.title(item)}
                     collapsed={collapsed.has(item.key)}
                     onToggle={() => toggle(item.key)}
                     onAdd={known ? () => add(known) : undefined}

@@ -3,6 +3,7 @@ import {
   type FieldType,
   leavesEmpty,
   stackField,
+  groupsRows,
 } from "@tableurdb/core";
 import { Button, Loading, Skeleton, SkeletonRows } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
@@ -76,7 +77,7 @@ import { useViewPrint } from "./use-view-print";
 import { useViewRows } from "./use-view-rows";
 import { useViewSettings } from "./use-view-settings";
 import { PrintedView } from "./view-print";
-import { groupsRows, shownSettings } from "./view-read";
+import { shownSettings } from "./view-read";
 import { ViewToolbar, type ViewPatch } from "./view-toolbar";
 import { useKeptSearch } from "../../lib/kept-search";
 import { usePageTab } from "../../lib/page-tab";

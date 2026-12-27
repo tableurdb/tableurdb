@@ -3,7 +3,8 @@
  * database. A calendar's says which dates its page places rows by, while
  * it shows them, and gives the rows of the days asked and no other. A
  * kanban's says which field its board stacks by, while it shows it, and
- * gives its rows stack after stack. Both under the view's own filter.
+ * gives its rows stack after stack. A grid's or a gallery's gives its rows
+ * group after group, by the fields it shows. All under the view's own filter.
  */
 import { randomBytes } from "node:crypto";
 import type { Database } from "@tableurdb/db";
@@ -42,7 +43,7 @@ describe("a public link drawn as its view", () => {
 
   /** A view of the table with these settings, and its link. */
   const linkOf = async (
-    viewType: "calendar" | "kanban",
+    viewType: "calendar" | "kanban" | "grid" | "gallery",
     name: string,
     config: Record<string, unknown>,
   ) => {
@@ -363,6 +364,75 @@ describe("a public link drawn as its view", () => {
       stacks: { Doing: ["Across"] },
       total: 1,
     });
+  });
+
+  it("gives a grid's rows group after group, and says where each starts", async () => {
+    const token = await linkOf("grid", "By stage", {
+      groupBy: [{ column: "stage", direction: "asc" }],
+      sort: [{ column: "title", direction: "desc" }],
+    });
+    const page = await visitor.call().share.rows({ token });
+    expect(page.groupBy).toEqual(["stage"]);
+    const told = page.groups.map(({ keys, count, start }) => ({
+      stage: keys[0],
+      rows: page.rows
+        .slice(start, (start ?? 0) + count)
+        .map((row) => row.title),
+    }));
+    // In the options' own order, the rows of none apart; the view's sort in
+    // each group.
+    expect(told).toHaveLength(4);
+    expect(told).toEqual(
+      expect.arrayContaining([
+        { stage: "Idea", rows: ["Before"] },
+        { stage: "Doing", rows: ["Inside", "Across"] },
+        { stage: "Done", rows: ["After"] },
+        { stage: null, rows: ["Undated", "Late"] },
+      ]),
+    );
+    // A visitor's order holds in each group; their search counts anew.
+    const sorted = await visitor.call().share.rows({
+      token,
+      sort: [{ column: "title", direction: "asc" }],
+      search: "a",
+    });
+    expect(sorted.groupBy).toEqual(["stage"]);
+    expect(sorted.groups.reduce((rows, group) => rows + group.count, 0)).toBe(
+      sorted.total,
+    );
+  });
+
+  it("groups by a moment's day where the visitor is", async () => {
+    const token = await linkOf("gallery", "By doors", {
+      groupBy: [{ column: "doors", direction: "asc" }],
+    });
+    const daysIn = async (timeZone: string) =>
+      (await visitor.call().share.rows({ token, timeZone })).groups.map(
+        (group) => group.keys[0],
+      );
+    expect(await daysIn("UTC")).toContain("2026-12-06");
+    expect(await daysIn("Europe/Paris")).toContain("2026-12-07");
+  });
+
+  it("tells no group of a field the link does not show, and keeps the others", async () => {
+    const token = await linkOf("grid", "Half shown", {
+      groupBy: [
+        { column: "stage", direction: "asc" },
+        { column: "starts", direction: "asc" },
+      ],
+      hiddenFields: ["stage"],
+    });
+    const page = await visitor.call().share.rows({ token });
+    expect(page.groupBy).toEqual(["starts"]);
+    expect(JSON.stringify(page)).not.toMatch(/stage|Doing/);
+    const alone = await linkOf("grid", "Not shown", {
+      groupBy: [{ column: "stage", direction: "asc" }],
+      hiddenFields: ["stage"],
+    });
+    const plain = await visitor.call().share.rows({ token: alone });
+    expect(plain.groupBy).toEqual([]);
+    expect(plain.groups).toEqual([]);
+    expect(plain.total).toBe(6);
   });
 
   it("refuses a stack's value longer than any it reads", async () => {

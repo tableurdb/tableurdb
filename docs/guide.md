@@ -154,7 +154,8 @@ password and a date it stops working. A shared form accepts new rows. A
 shared view and a shared base are read-only. A shared calendar is drawn
 as its calendar, month by month, as long as the view shows the date its
 rows are placed by; a shared kanban as its columns, as long as the view
-shows the field it stacks by.
+shows the field it stacks by; a shared grid or gallery under its groups,
+those whose field the view shows.
 
 A field you add to a table is not on the links its views already have: the
 sharing dialog names it and offers to show it. A form that names its own

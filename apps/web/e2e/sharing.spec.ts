@@ -1295,6 +1295,104 @@ test("a kanban's link shows its columns, each card in its own, and opens a row's
 
 // A public form takes files: each is sent as it is chosen, by someone with
 // no account, and the row the answer writes holds it.
+test("a grouped view's link tells its groups, each with its rows under it", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Gala Groups");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  await made("catalog.addColumn", {
+    tableId,
+    name: "due",
+    label: "Due",
+    fieldType: "date",
+  });
+  await made("rows.insertMany", {
+    tableId,
+    rows: [
+      // More rows in a group than a page reads at first.
+      ...Array.from({ length: 120 }, (_, index) => ({
+        name: `Task ${String(index + 1).padStart(3, "0")}`,
+        status: "To do",
+        due: index < 60 ? "2026-11-02" : "2026-11-03",
+      })),
+      { name: "Ship", status: "Done", due: "2026-11-02" },
+      { name: "Loose" },
+    ],
+  });
+  const linkTo = async (viewType: string, patch: object) => {
+    const view = await made("catalog.createView", {
+      tableId,
+      name: `Grouped ${viewType}`,
+      viewType,
+    });
+    await made("catalog.updateView", { viewId: view.id, patch });
+    return (await made("catalog.createShare", { viewId: view.id })).token;
+  };
+  const by = (...fields: string[]) => ({
+    groupBy: fields.map((column) => ({ column, direction: "asc" })),
+    sort: [{ column: "name", direction: "asc" }],
+  });
+  const grid = await linkTo("grid", by("status", "due"));
+  const gallery = await linkTo("gallery", by("status"));
+
+  const someone = await browser.newContext(from("198.51.100.68"));
+  const reader = await someone.newPage();
+  await reader.goto(`/s/${grid}`);
+  const table = reader.getByRole("table");
+  const group = (name: string) =>
+    reader.getByRole("button", { name, exact: true });
+  await expect(table.getByRole("row").nth(1)).toHaveText("To do120");
+  await expect(group("To do 120")).toHaveAttribute("aria-expanded", "true");
+  await expect(table.getByRole("row").nth(3)).toContainText("Task 001");
+  // A first page ends inside the group: what follows it is not told yet.
+  await expect(group("Done 1")).toHaveCount(0);
+  expect(await accessibilityViolations(reader)).toEqual([]);
+
+  // Folded, from the keyboard, a group leaves room for the next.
+  await group("To do 120").focus();
+  await reader.keyboard.press("Enter");
+  await expect(group("To do 120")).toHaveAttribute("aria-expanded", "false");
+  await expect(group("To do 120")).toBeFocused();
+  await expect(table.getByText("Task 001")).toHaveCount(0);
+  await expect(group("Done 1")).toBeVisible();
+  await reader.getByRole("button", { name: "Show more" }).click();
+  await expect(table.getByText("Ship")).toBeVisible();
+  await expect(table.getByText("Loose")).toBeVisible();
+
+  // An order holds in each group, and a search counts what it found.
+  await group("To do 120").press("Enter");
+  await reader.getByRole("button", { name: "Name" }).click();
+  await reader.getByRole("button", { name: "Name" }).click();
+  await expect(table.getByRole("row").nth(3)).toContainText("Task 060");
+  await reader.getByLabel("Search").fill("Task 11");
+  await expect(group("To do 10")).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(13);
+
+  // On a phone the rows are cards, under the same headers.
+  await reader.setViewportSize({ width: 320, height: 700 });
+  await reader.getByLabel("Search").fill("");
+  const cards = reader.getByRole("region", { name: "Rows" });
+  await expect(cards.getByRole("table")).toHaveCount(0);
+  await expect(group("To do 120")).toBeVisible();
+  expect(
+    await reader.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  expect(await accessibilityViolations(reader)).toEqual([]);
+  await reader.setViewportSize({ width: 1280, height: 720 });
+
+  // A gallery's link does the same with its cards.
+  await reader.goto(`/s/${gallery}`);
+  await group("To do 120").click();
+  await expect(group("Done 1")).toBeVisible();
+  await expect(cards.getByRole("table")).toHaveCount(0);
+  expect(await accessibilityViolations(reader)).toEqual([]);
+  await someone.close();
+});
+
 test("a public form takes a file, and the row it writes holds it", async ({
   page,
   browser,

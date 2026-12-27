@@ -7,6 +7,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   linkCalendar,
+  linkGroups,
   linkKanban,
   publicConfig,
   stackCounts,
@@ -316,6 +317,52 @@ describe("the field a link's board stacks its cards by", () => {
     expect(
       linkKanban("kanban", { stackColumn: "kept" }, columns, every),
     ).toEqual({ stack: "stage", hideEmpty: false });
+  });
+});
+
+describe("the fields a link's rows are grouped by", () => {
+  const columns = [
+    { name: "title", fieldType: "text" },
+    { name: "stage", fieldType: "single_select" },
+    { name: "due", fieldType: "date" },
+    { name: "state", fieldType: "row_state" },
+    { name: "owner", fieldType: "user", holds: "people" as const },
+    { name: "place", fieldType: "place", noGroup: true },
+    { name: "kept", fieldType: "single_select", controlPlane: true },
+  ];
+  const every = columns.map((column) => column.name);
+  const by = (...names: string[]) => ({
+    groupBy: names.map((column) => ({ column, direction: "desc" as const })),
+  });
+  const kept = (names: string[], fields = every, viewType = "grid") =>
+    linkGroups(viewType, by(...names), columns, fields).map(
+      (group) => group.column,
+    );
+
+  it("are the view's own, in its order and its directions", () => {
+    expect(linkGroups("grid", by("stage", "due"), columns, every)).toEqual([
+      { column: "stage", direction: "desc" },
+      { column: "due", direction: "desc" },
+    ]);
+    expect(kept(["due"], every, "gallery")).toEqual(["due"]);
+    expect(linkGroups("grid", {}, columns, every)).toEqual([]);
+  });
+
+  it("leave out a field the link does not show, and keep the others", () => {
+    expect(kept(["stage", "due"], ["title", "due"])).toEqual(["due"]);
+    expect(kept(["stage"], ["title"])).toEqual([]);
+  });
+
+  it("leave out the rows' state, people, and what the app does not group by", () => {
+    expect(kept(["state", "owner", "place", "kept", "gone", "stage"])).toEqual([
+      "stage",
+    ]);
+  });
+
+  it("are none for a view that draws no groups", () => {
+    for (const viewType of ["kanban", "calendar", "timeline", "map", "form"]) {
+      expect(kept(["stage"], every, viewType)).toEqual([]);
+    }
   });
 });
 

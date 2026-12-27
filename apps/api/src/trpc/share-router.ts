@@ -1,5 +1,6 @@
 import {
   linkCalendar,
+  linkGroups,
   linkKanban,
   publicConfig,
   stackCounts,
@@ -146,6 +147,16 @@ function calendarOf(opened: OpenedView) {
 /** The field an opened link's board stacks its cards by, or none. */
 function kanbanOf(opened: OpenedView) {
   return linkKanban(
+    opened.view.viewType,
+    opened.config,
+    publicColumns(opened.engine, opened.rows),
+    opened.fields,
+  );
+}
+
+/** The fields an opened link's rows are grouped by, the outermost first. */
+function groupsOf(opened: OpenedView) {
+  return linkGroups(
     opened.view.viewType,
     opened.config,
     publicColumns(opened.engine, opened.rows),
@@ -363,11 +374,13 @@ export const shareRouter = t.router({
         // and of no other link: they would count rows, or choose them, by
         // a field it keeps to itself.
         if (stacked && !kanban) throw new AppError("invalid_group");
+        const groupBy = groupsOf(opened);
         const page = await readPage(
           ctx.db,
           opened.engine,
           {
             ...scope,
+            ...(groupBy.length > 0 ? { groupBy } : {}),
             ...(input.days && calendar
               ? {
                   filter: andFilters(
@@ -400,7 +413,11 @@ export const shareRouter = t.router({
           },
           {
             total: true,
-            groups: input.stacks ? "counts" : "none",
+            groups: input.stacks
+              ? "counts"
+              : groupBy.length > 0
+                ? "starts"
+                : "none",
             budget: ctx.readBudget,
           },
         );
@@ -419,7 +436,11 @@ export const shareRouter = t.router({
           total: page.total ?? 0,
           // How many rows each stack holds, by its field's value: asked
           // with `stacks`, a board is laid out from them.
-          stacks: stackCounts(page.groups),
+          stacks: input.stacks ? stackCounts(page.groups) : [],
+          // The fields a grid's or a gallery's rows are grouped by, as they
+          // were read, and each group's rows: how many, and from which on.
+          groupBy: groupBy.map((group) => group.column),
+          groups: groupBy.length > 0 ? page.groups : [],
         };
       }),
     ),
