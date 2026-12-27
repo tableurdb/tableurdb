@@ -19137,6 +19137,14 @@ msgstr "Dieses Formular nimmt noch keine Antworten an."
 msgid "This form is closed."
 msgstr "Dieses Formular ist geschlossen."
 
+#: lib/errors.ts
+msgid "This form no longer asks for “{detail}”: your answer there would be lost. Look at the form again, then send it."
+msgstr "Dieses Formular fragt nicht mehr nach „{detail}“: Ihre Antwort dort ginge verloren. Sehen Sie sich das Formular noch einmal an und senden Sie es dann."
+
+#: lib/errors.ts
+msgid "This form no longer asks for one of your answers: it would be lost. Look at the form again, then send it."
+msgstr "Dieses Formular fragt nach einer Ihrer Antworten nicht mehr: Sie ginge verloren. Sehen Sie sich das Formular noch einmal an und senden Sie es dann."
+
 #: components/public/public-view.tsx
 msgid "This form takes answers from {when}."
 msgstr "Dieses Formular nimmt Antworten ab dem {when} an."

@@ -16,6 +16,14 @@ first.
   the past 30 minutes", "is before now", "is before 2 hours ago". It counted
   days alone. The API takes `{"mode": "past_minutes", "minutes": 30}`.
 
+### Changed
+
+- **A public form no longer drops an answer without a word.** A field may be
+  hidden by its condition between the moment it is answered and the moment the
+  form is sent: the form names it, and is sent again without it. A program that
+  sends answers to a form gets `form_field_hidden` for a value given to such a
+  field, and is taken as before when it gives none.
+
 ### Fixed
 
 - **A field that keeps its own time zone has its days counted there.** Its cell

@@ -27,7 +27,7 @@ import type { FormConfig } from "../views/form-view";
 import { editingOf } from "../fields/field-editing";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { useErrorText } from "../../lib/errors";
+import { reasonOf, useErrorText } from "../../lib/errors";
 import { InstanceMark } from "../brand/instance-mark";
 import { AboutButton } from "../shell/about-dialog";
 import { SortHeader } from "../sort-header";
@@ -50,7 +50,7 @@ import { intlLocale } from "../../lib/format";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { usePageTab } from "../../lib/page-tab";
 import { AnswerFields, AnswerSaved } from "../views/answer-fields";
-import { FORM_TIME_ZONE } from "../views/form-answers";
+import { answerLeftOut, FORM_TIME_ZONE } from "../views/form-answers";
 import { fieldsRead } from "../table/filter-values";
 import { useAnswers } from "../views/use-answers";
 
@@ -123,6 +123,10 @@ function PublicForm({
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // When the conditions are read, as one may count minutes from now, and the
+  // fields the server hides by its own clock: both until the next answer.
+  const [now, setNow] = useState(() => new Date());
+  const [hidden, setHidden] = useState<readonly string[]>([]);
   const fieldOf = (name: string) =>
     form.fields?.find((field) => field.column === name);
   const answers = useAnswers({
@@ -130,39 +134,59 @@ function PublicForm({
     hidden: prefill.hidden,
     locale,
     // What the last try said is old.
-    onAnswer: () => setError(""),
+    onAnswer: () => {
+      setError("");
+      setNow(new Date());
+      setHidden([]);
+    },
   });
   // Fields hidden by their condition are not shown, required, or sent;
   // the server decides the same way.
-  const visible = new Set(
-    visibleFormFields(
-      form.fields?.length
-        ? form.fields
-        : columns.map((column) => ({ column: column.name })),
-      answers.values,
-      { ...fieldsRead(columns), timeZone: FORM_TIME_ZONE },
-    ),
-  );
-  // Nobody's people are shown to a stranger: a link asks for none.
-  const usable = columns
-    .filter(
-      (column) =>
-        editingOf(column.fieldType).by !== "people" && visible.has(column.name),
-    )
-    .map((column) => {
-      const field = fieldOf(column.name);
-      return {
-        column,
-        label: field?.label || column.label,
-        description: field?.description || column.description,
-        required: field?.required === true,
-      };
-    });
+  const usableAt = (moment: Date) => {
+    const visible = new Set(
+      visibleFormFields(
+        form.fields?.length
+          ? form.fields.map((field) =>
+              hidden.includes(field.column)
+                ? { ...field, hidden: true }
+                : field,
+            )
+          : columns.map((column) => ({ column: column.name })),
+        answers.values,
+        { ...fieldsRead(columns), timeZone: FORM_TIME_ZONE, now: moment },
+      ),
+    );
+    // Nobody's people are shown to a stranger: a link asks for none.
+    return columns
+      .filter(
+        (column) =>
+          editingOf(column.fieldType).by !== "people" &&
+          visible.has(column.name),
+      )
+      .map((column) => {
+        const field = fieldOf(column.name);
+        return {
+          column,
+          label: field?.label || column.label,
+          description: field?.description || column.description,
+          required: field?.required === true,
+        };
+      });
+  };
+  const usable = usableAt(now);
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     setError("");
+    const sentAt = new Date();
+    setNow(sentAt);
+    const asked = usableAt(sentAt);
+    const left = answerLeftOut(usable, asked, answers.values);
+    if (left) {
+      setError(errorText({ code: "form_field_hidden", detail: left.label }));
+      return;
+    }
     // A field the link fills and hides is not drawn: it is said at the foot.
-    const out = answers.read(usable, setError);
+    const out = answers.read(asked, setError);
     if (!out) return;
     setBusy(true);
     try {
@@ -174,8 +198,14 @@ function PublicForm({
       });
       if (formRedirectAfterSubmit(form.redirectUrl)) return;
       setDone(true);
+      setHidden([]);
       answers.clear();
     } catch (cause) {
+      const { code, field } = reasonOf(cause);
+      if (code === "form_field_hidden" && field) {
+        setNow(new Date());
+        setHidden((current) => [...current, field]);
+      }
       setError(errorText(cause));
     } finally {
       setBusy(false);
