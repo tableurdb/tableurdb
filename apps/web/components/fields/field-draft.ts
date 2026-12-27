@@ -9,6 +9,7 @@ import {
   compareIsoDates,
   type FieldType,
   type FilterGroup,
+  fitsTextRules,
   isConvertible,
   isFieldType,
   isIsoDate,
@@ -16,7 +17,9 @@ import {
   isMask,
   isPrimaryType,
   nextMainField,
+  ownValue,
   isTimeZone,
+  LIVE_DEFAULTS,
   type LinkSelection,
   MULTI_SELECT_APPEARANCES,
   OPTION_COLORS,
@@ -24,7 +27,9 @@ import {
   SIDE_FIELD_TYPES,
   SINGLE_SELECT_APPEARANCES,
   TEXT_APPEARANCES,
+  numberToDecimal,
   toDecimalString,
+  withinBounds,
   isListType,
   type ListType,
 } from "@tableurdb/core";
@@ -71,6 +76,11 @@ export type FieldDraft = {
   unique: boolean;
   primary: boolean;
   options: FieldOption[];
+  /**
+   * What a new row takes: a text or a number as typed, an option by its id,
+   * "true" for a ticked box, or the rule its type knows; empty for nothing.
+   */
+  defaultValue: string;
   /** How its values are drawn, where the type has several ways. */
   appearance: string;
   /** A long text is read as Markdown and drawn with its formatting. */
@@ -173,6 +183,12 @@ export function draftOf(
     options: ((config.options as FieldOption[] | undefined) ?? []).map(
       (option) => ({ ...option, original: option.name, id: option.name }),
     ),
+    defaultValue:
+      typeof config.defaultValue === "string" ||
+      typeof config.defaultValue === "number" ||
+      config.defaultValue === true
+        ? String(config.defaultValue)
+        : "",
     appearance: (config.appearance as string | undefined) ?? "",
     formatted: config.richText === true,
     precision: number.precision === undefined ? "" : String(number.precision),
@@ -343,9 +359,16 @@ function whenBound(
   return typeof bound === "string" ? { [key]: bound } : {};
 }
 
-const dated: Settings = (draft) => {
+/** The rule a new row's day, instant or person follows, when it is asked. */
+const liveDefault: Settings = ({ fieldType, defaultValue }) =>
+  defaultValue !== "" && ownValue(LIVE_DEFAULTS, fieldType) === defaultValue
+    ? { defaultValue }
+    : {};
+
+const dated: Settings = (draft, stored) => {
   const kind = draft.fieldType === "datetime" ? "datetime" : "date";
   return {
+    ...liveDefault(draft, stored),
     date: {
       format: draft.dateFormat,
       ...(draft.dateZone ? { timeZone: draft.dateZone } : {}),
@@ -375,11 +398,34 @@ function boundOf(key: "min" | "max", text: string): Record<string, string> {
   return typeof bound === "string" ? { [key]: bound } : {};
 }
 
-/** A text's default, which another kind of text keeps when it becomes one. */
-const textDefault: Settings = (_draft, stored) =>
-  typeof stored.defaultValue === "string"
-    ? { defaultValue: stored.defaultValue }
-    : {};
+/** A text's default, spaces included. One kept empty by the API stays so. */
+const textDefault: Settings = ({ defaultValue }, stored) =>
+  defaultValue !== "" || stored.defaultValue === "" ? { defaultValue } : {};
+
+/**
+ * A number's default as typed: a number the server keeps as it is, `null`
+ * when the box is empty, undefined when it holds no number, or one with more
+ * digits than a default has.
+ */
+export function typedDefault(text: string): number | null | undefined {
+  const typed = typedBound(text);
+  if (typeof typed !== "string") return typed;
+  const value = Number(typed);
+  return numberToDecimal(value) === typed ? value : undefined;
+}
+
+function numberDefault(draft: FieldDraft): { defaultValue?: number } {
+  const value = typedDefault(draft.defaultValue);
+  return typeof value === "number" ? { defaultValue: value } : {};
+}
+
+/** The option a new row takes, under the name it has now. */
+function defaultOption(draft: FieldDraft): { defaultValue?: string } {
+  const name = draft.options
+    .find((option) => option.id === draft.defaultValue)
+    ?.name.trim();
+  return name ? { defaultValue: name } : {};
+}
 
 /**
  * The settings of each type, as the server keeps them: one entry per type,
@@ -408,12 +454,21 @@ const SETTINGS: Record<FieldType, Settings> = {
     },
     ...boundOf("min", draft.numberMin),
     ...boundOf("max", draft.numberMax),
+    ...numberDefault(draft),
   }),
-  boolean: (draft) => appearanceAmong(draft, BOOLEAN_APPEARANCES),
+  boolean: (draft, stored) => ({
+    ...appearanceAmong(draft, BOOLEAN_APPEARANCES),
+    ...(draft.defaultValue === "true"
+      ? { defaultValue: true }
+      : stored.defaultValue === false
+        ? { defaultValue: false }
+        : {}),
+  }),
   date: dated,
   datetime: dated,
   single_select: (draft) => ({
     options: optionsOf(draft),
+    ...defaultOption(draft),
     ...appearanceAmong(draft, SINGLE_SELECT_APPEARANCES),
   }),
   multi_select: (draft) => ({
@@ -432,7 +487,8 @@ const SETTINGS: Record<FieldType, Settings> = {
     ...(draft.ratingColor ? { ratingColor: draft.ratingColor } : {}),
   }),
   duration: (draft) => ({ durationFormat: draft.durationFormat }),
-  user: (draft) => ({
+  user: (draft, stored) => ({
+    ...liveDefault(draft, stored),
     multiple: draft.multiple,
     ...(draft.notify ? {} : { notify: false }),
   }),
@@ -475,6 +531,7 @@ export function configOf(
 /** The settings this dialog has a control for, and those inside a format. */
 const CONTROLLED: ReadonlySet<string> = new Set<keyof ColumnConfig>([
   "options",
+  "defaultValue",
   "appearance",
   "richText",
   "min",
@@ -507,9 +564,9 @@ function without(
 
 /**
  * What a field whose type stays sends: the settings the dialog shows, over
- * those it has no control for. A default or a clock of twelve hours given
- * through the API, the plain digits of a client's key, a list its database
- * closes: changing a label never takes them away.
+ * those it has no control for. A clock of twelve hours given through the API,
+ * the plain digits of a client's key, a list its database closes: changing a
+ * label never takes them away.
  */
 function editedConfigOf(
   draft: FieldDraft,
@@ -565,7 +622,32 @@ export function convertsValues(
   );
 }
 
-/** The types whose values are chosen among options. */
+/** The types whose new rows may take a value nobody typed. */
+export const DEFAULTED_TYPES: ReadonlySet<string> = new Set([
+  "text",
+  "long_text",
+  "number",
+  "boolean",
+  "single_select",
+  ...Object.keys(LIVE_DEFAULTS),
+]);
+
+const TEXT_TYPES: ReadonlySet<string> = new Set(["text", "long_text"]);
+
+/**
+ * The default a type chosen starts with: the one there was between two kinds
+ * of text, the field's own when its type comes back, none otherwise.
+ */
+export function defaultForType(
+  draft: FieldDraft,
+  opened: FieldDraft,
+  next: string,
+): string {
+  if (TEXT_TYPES.has(draft.fieldType) && TEXT_TYPES.has(next))
+    return draft.defaultValue;
+  return next === opened.fieldType ? opened.defaultValue : "";
+}
+
 /** New options of these names, each in the next colour. */
 export function optionsNamed(names: readonly string[]): FieldOption[] {
   return names.map((name, index) => ({
@@ -830,7 +912,8 @@ export type DraftSpot =
   | "dateMin"
   | "dateMax"
   | "textMaxLength"
-  | "textMask";
+  | "textMask"
+  | "defaultValue";
 
 /** The control each part is answered in, which takes the keyboard. */
 export const DRAFT_SPOT_CONTROLS: Record<DraftSpot, string> = {
@@ -847,6 +930,7 @@ export const DRAFT_SPOT_CONTROLS: Record<DraftSpot, string> = {
   dateMax: "date-max",
   textMaxLength: "text-max-length",
   textMask: "text-mask",
+  defaultValue: "field-default",
 };
 
 type Problems = (draft: FieldDraft, isNew: boolean) => DraftSpot[];
@@ -899,8 +983,28 @@ const boundsWrong: Problems = (draft) => {
       compareDecimals(min, max) > 0)
       ? (["numberMax"] as const)
       : []),
+    ...(defaultWithin(draft.defaultValue, min, max)
+      ? []
+      : (["defaultValue"] as const)),
   ];
 };
+
+/** Whether a number's default is one its bounds take, or there is none. */
+function defaultWithin(
+  text: string,
+  min: string | null | undefined,
+  max: string | null | undefined,
+): boolean {
+  const value = typedDefault(text);
+  if (value === undefined) return false;
+  return (
+    value === null ||
+    withinBounds(typedBound(text) ?? "0", {
+      ...(typeof min === "string" ? { min } : {}),
+      ...(typeof max === "string" ? { max } : {}),
+    })
+  );
+}
 
 /** A date's bounds: each a day or an instant, the latest not before the earliest. */
 const dateBoundsWrong: Problems = (draft) => {
@@ -922,6 +1026,17 @@ const dateBoundsWrong: Problems = (draft) => {
 /** A short text's length is a whole number the field may hold, its mask one it reads. */
 const textRulesWrong: Problems = (draft) => {
   const length = draft.textMaxLength.trim();
+  const wrong = textRulesMistyped(draft, length);
+  if (wrong.length > 0 || draft.defaultValue === "") return wrong;
+  return fitsTextRules(draft.defaultValue, {
+    ...(length === "" ? {} : { maxLength: Number(length) }),
+    ...(draft.textMask === "" ? {} : { mask: draft.textMask }),
+  }) === "ok"
+    ? []
+    : ["defaultValue"];
+};
+
+function textRulesMistyped(draft: FieldDraft, length: string): DraftSpot[] {
   return [
     ...(length !== "" &&
     !(/^\d+$/.test(length) && Number(length) >= 1 && Number(length) <= 4_000)
@@ -931,7 +1046,7 @@ const textRulesWrong: Problems = (draft) => {
       ? (["textMask"] as const)
       : []),
   ];
-};
+}
 
 /** What each type still needs before the server makes it: one entry each. */
 const PROBLEMS: Record<FieldType, Problems> = {

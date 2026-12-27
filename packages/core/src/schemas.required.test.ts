@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { AppError } from "./errors";
 import { canBeRequired } from "./field-types";
-import { assertRequiredValues, isBlankCell } from "./schemas";
+import { assertRequiredValues, isBlankCell, mustBeAnswered } from "./schemas";
 
 const columns = [
-  { name: "title", label: "Title", required: true },
-  { name: "notes", label: "Notes", required: false },
+  { name: "title", label: "Title", fieldType: "text", required: true },
+  { name: "notes", label: "Notes", fieldType: "text", required: false },
 ];
 
 function refusal(run: () => void): AppError | undefined {
@@ -49,7 +49,9 @@ describe("assertRequiredValues", () => {
   });
 
   it("refuses a change that takes the last person or file away", () => {
-    const people = [{ name: "owner", label: "Owner", required: true }];
+    const people = [
+      { name: "owner", label: "Owner", fieldType: "user", required: true },
+    ];
     expect(
       refusal(() => assertRequiredValues(people, [{ owner: [] }], "update"))
         ?.detail,
@@ -61,7 +63,12 @@ describe("assertRequiredValues", () => {
 
   it("asks the values for a field, whatever its name", () => {
     const maker = [
-      { name: "constructor", label: "Constructor", required: true },
+      {
+        name: "constructor",
+        label: "Constructor",
+        fieldType: "text",
+        required: true,
+      },
     ];
     expect(
       refusal(() => assertRequiredValues(maker, [{ title: "Car" }], "insert"))
@@ -80,6 +87,7 @@ describe("assertRequiredValues", () => {
       {
         name: "level",
         label: "Level",
+        fieldType: "number",
         required: true,
         config: { defaultValue: 0 },
       },
@@ -98,6 +106,7 @@ describe("assertRequiredValues", () => {
       {
         name: "code",
         label: "Code",
+        fieldType: "text",
         required: true,
         config: { defaultValue: " " },
       },
@@ -107,14 +116,48 @@ describe("assertRequiredValues", () => {
     ).toBe("Code");
   });
 
+  it("takes no rule told as the row is made for a value", () => {
+    const due = [
+      {
+        name: "due",
+        label: "Due",
+        fieldType: "date",
+        required: true,
+        config: { defaultValue: "today" },
+      },
+    ];
+    expect(
+      refusal(() => assertRequiredValues(due, [{}], "insert"))?.detail,
+    ).toBe("Due");
+    expect(() =>
+      assertRequiredValues(due, [{ due: "2026-12-27" }], "insert"),
+    ).not.toThrow();
+  });
+
   it("asks nothing of a table without required fields", () => {
     expect(() =>
       assertRequiredValues(
-        [{ name: "title", label: "Title", required: false }],
+        [{ name: "title", label: "Title", fieldType: "text", required: false }],
         [{}],
         "insert",
       ),
     ).not.toThrow();
+  });
+});
+
+describe("mustBeAnswered", () => {
+  it("asks a form for what the table requires and does not give", () => {
+    const asked = (fieldType: string, required: boolean, config?: object) =>
+      mustBeAnswered({ name: "f", fieldType, required, config });
+    expect(asked("text", true)).toBe(true);
+    expect(asked("text", true, { defaultValue: "" })).toBe(true);
+    expect(asked("text", true, { defaultValue: "n/a" })).toBe(false);
+    expect(asked("date", true, { defaultValue: "today" })).toBe(false);
+    // One its field refuses today is asked for, or no row could be made.
+    expect(
+      asked("date", true, { defaultValue: "today", max: "2020-12-31" }),
+    ).toBe(true);
+    expect(asked("text", false)).toBe(false);
   });
 });
 

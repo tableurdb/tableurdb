@@ -1,4 +1,5 @@
 import {
+  mustBeAnswered,
   type FilterGroup,
   formWindowNeverOpens,
   heldConditionFields,
@@ -83,11 +84,12 @@ export function FormView(props: ViewProps) {
   const candidates = props.allColumns.filter(
     (column) => isEditableColumn(column) && isAnswered(column.fieldType),
   );
-  // A field the table requires is on the form, required, unconditioned.
+  // A field the table requires is on the form, required, unconditioned,
+  // unless it takes a value by itself.
   const fields: FormFieldConfig[] = withRequiredFormFields(
     form.fields,
     candidates.map((column) => column.name),
-    candidates.filter((column) => column.required).map((column) => column.name),
+    candidates.filter(mustBeAnswered).map((column) => column.name),
   );
   // A link may fill fields of the form (`?prefill_<field>=`), and hide
   // the ones it fills (`?hide_<field>=true`); they are still sent.
@@ -288,7 +290,7 @@ export function FormView(props: ViewProps) {
               const field = fields.find((item) => item.column === column.name);
               const included = Boolean(field) && !field?.hidden;
               // The table requires it: the form cannot leave it out.
-              const byTable = column.required;
+              const byTable = mustBeAnswered(column);
               // A condition reads the fields placed before this one.
               const place = fields.findIndex(
                 (item) => item.column === column.name,

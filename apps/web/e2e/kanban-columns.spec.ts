@@ -282,3 +282,53 @@ test("a kanban has a column for each linked row, two of one name apart, and so d
   expect(await accessibilityViolations(reader)).toEqual([]);
   await someone.close();
 });
+
+test("a card added to the column without a value stays there, a default or not", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Stays Put");
+  const { tableId } = idsIn(page);
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "stage",
+    label: "Stage",
+    fieldType: "single_select",
+    options: ["Open", "Closed"],
+    defaultValue: "Open",
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Stages",
+    viewType: "kanban",
+    config: { stackColumn: "stage" },
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Stages", exact: true }).click();
+  const { column, card, names } = boardOf(page);
+  await expect.poll(names).toEqual(["No value", "Open", "Closed"]);
+
+  // Added at once.
+  const nobody = column("No value");
+  await nobody.getByRole("button", { name: "Add a card" }).click();
+  await expect(nobody.getByRole("button", { name: /^Move / })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+
+  // Filled first, as a required field asks.
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "code",
+    label: "Code",
+    fieldType: "text",
+    required: true,
+  });
+  await page.reload();
+  await nobody.getByRole("button", { name: "Add a card" }).click();
+  const filling = page.getByRole("dialog", { name: "New row" });
+  await expect(filling.getByLabel("Stage")).toHaveValue("");
+  await filling.getByLabel("Name").fill("Dogwood");
+  await filling.getByLabel(/^Code/).fill("D1");
+  await filling.getByRole("button", { name: "Add" }).click();
+  await expect(filling).toHaveCount(0);
+  await expect(card(nobody, "Dogwood")).toBeVisible();
+  await expect(card(column("Open"), "Dogwood")).toHaveCount(0);
+});

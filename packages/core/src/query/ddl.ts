@@ -96,10 +96,14 @@ export function buildCreateTable(input: {
   ];
 }
 
+/**
+ * Adds a field, empty on every row there is. Its default is set apart
+ * (`buildSetDefault`): given here, it would be written on rows nobody
+ * changed, with no trace of it (ADR 0254).
+ */
 export function buildAddColumn(input: {
   table: string;
   column: DdlColumn;
-  defaultValue?: string | number | boolean;
 }): ParameterizedSql {
   assertIdentifier(input.table, "table name");
   assertUserColumn(input.column.name);
@@ -111,7 +115,7 @@ export function buildAddColumn(input: {
     input.table,
     input.column.name,
     input.column.fieldType,
-    input.defaultValue === undefined ? null : defaultText(input.defaultValue),
+    null,
   );
 }
 

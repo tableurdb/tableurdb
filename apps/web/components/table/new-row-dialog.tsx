@@ -1,4 +1,4 @@
-import { isLinkArray, leavesEmpty, ownValue } from "@tableurdb/core";
+import { isLinkArray, ownValue } from "@tableurdb/core";
 import { sendFile, tableFileUrl } from "../../lib/send-file";
 import {
   Button,
@@ -6,13 +6,21 @@ import {
   DialogContent,
   DialogDraft,
   DialogFooter,
+  getLocalTimeZone,
   Spinner,
 } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useState, type SubmitEvent } from "react";
+import { useSession } from "../../lib/session";
 import type { CatalogColumn } from "../../lib/types";
 import { LinkInput } from "./link-input";
-import { answersHolding, isForwardLink, newRowFields } from "./new-row-fields";
+import {
+  answersHolding,
+  filledRow,
+  isForwardLink,
+  newRowDefaults,
+  newRowFields,
+} from "./new-row-fields";
 import { useTable } from "./table-context";
 import { AnswerFields } from "../views/answer-fields";
 import { useAnswers } from "../views/use-answers";
@@ -38,38 +46,47 @@ export function NewRowDialog(props: {
   columns: readonly CatalogColumn[];
   /** A client's table, whose database decides what a new row needs. */
   external: boolean;
-  /** Values a card, a day or a template already gives the row. */
+  /** Values the view, a card, a day or a template already gives the row. */
   initial?: Readonly<Record<string, unknown>>;
   onClose: () => void;
   onCreate: (values: Record<string, unknown>) => Promise<string | undefined>;
 }) {
   const { t } = useLingui();
   const { people, peopleFailed, locale, table } = useTable();
+  const me = useSession().data?.id;
+  // A client's database gives its own defaults, which it alone knows.
+  const defaults = newRowDefaults(props.external ? [] : props.columns, {
+    me: me !== undefined && people.has(me) ? me : null,
+    timeZone: getLocalTimeZone(),
+  });
   const asked = newRowFields(props.columns, props.external).map((column) => ({
     column,
     label: column.label,
-    // Left out, one that has a default takes it.
-    required: leavesEmpty(column, {}),
+    ...(defaults.later.has(column.name)
+      ? { description: t`Left empty, it takes the moment the row is added.` }
+      : {}),
+    required: column.required && !defaults.later.has(column.name),
   }));
   const answers = useAnswers({
     given: {},
-    opens: answersHolding(props.columns, props.initial ?? {}, locale),
+    opens: answersHolding(
+      props.columns,
+      { ...defaults.shown, ...props.initial },
+      locale,
+    ),
     locale,
     oneRow: isForwardLink,
   });
   const [busy, setBusy] = useState(false);
-  // What a card's column or a template says of a field the dialog does not
-  // ask, a link in a table of TableurDB's own: the row takes it all the same.
-  const names = new Set(asked.map(({ column }) => column.name));
-  const known = Object.fromEntries(
-    Object.entries(props.initial ?? {}).filter(([name]) => !names.has(name)),
-  );
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     const answered = answers.read(asked);
     if (!answered) return;
-    const out = { ...known, ...answered };
+    const out = filledRow(asked, answered, {
+      initial: props.initial ?? {},
+      emptied: answers.emptied,
+    });
     setBusy(true);
     try {
       const id = await props.onCreate(out);

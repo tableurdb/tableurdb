@@ -170,6 +170,8 @@ export {
   SINGLE_SELECT_APPEARANCES,
   TEXT_APPEARANCES,
   boundsText,
+  fitsTextRules,
+  withinBounds,
   isTimeZone,
   parseColumnConfig,
   withOptionDefault,
@@ -192,6 +194,15 @@ export {
   type SingleSelectAppearance,
   type TextAppearance,
 } from "./field-config";
+
+export {
+  givesLiveDefault,
+  hasLiveDefault,
+  LIVE_DEFAULTS,
+  liveDefaults,
+  type RowMaker,
+  storedDefault,
+} from "./field-default";
 
 export {
   isFieldType,
@@ -663,6 +674,7 @@ export {
   resolveChangeReason,
   assertRequiredValues,
   leavesEmpty,
+  mustBeAnswered,
   isBlankCell,
   resolveCommentInputSchema,
   restoreRowsInputSchema,
@@ -826,7 +838,6 @@ export {
 export { inViewOrder } from "./view-fields";
 
 export {
-  dayInZone,
   evaluateFilter,
   filterFields,
   type FilterEvalContext,
@@ -1046,6 +1057,7 @@ export {
 export {
   compareInstants,
   compareIsoDates,
+  dayInZone,
   isIsoDate,
   isIsoDateTime,
   zonedInstantSchema,

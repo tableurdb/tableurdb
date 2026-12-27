@@ -102,6 +102,21 @@ describe("settingWords", () => {
     expect(value(["trigger", "before", "1"], "title")).toBe("title");
   });
 
+  it("says a default's rule in the words of its field's type", () => {
+    const value = (fieldType: string | undefined, text: string) =>
+      settingWords(
+        { ...settingNames([base], TASKS), fieldType },
+        (word) => word.message ?? "",
+        (type) => type,
+      ).value(["config", "defaultValue"], text);
+    expect(value("date", "today")).toBe("The day the row is added");
+    expect(value("datetime", "now")).toBe("The moment the row is added");
+    expect(value("user", "me")).toBe("Whoever adds the row");
+    // The same words, typed in a field of text.
+    expect(value("text", "today")).toBe("today");
+    expect(value(undefined, "me")).toBe("me");
+  });
+
   it("leaves what it does not know as the trail kept it", () => {
     const { place, value } = words(undefined);
     expect(place(["constructor", "later_key"])).toBe("constructor › later_key");

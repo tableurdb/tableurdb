@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn } from "../../lib/types";
-import { answersHolding, newRowFields } from "./new-row-fields";
+import {
+  answersHolding,
+  filledRow,
+  newRowDefaults,
+  newRowFields,
+} from "./new-row-fields";
 
 function column(name: string, more: Record<string, unknown>): CatalogColumn {
   return {
@@ -81,5 +86,79 @@ describe("answersHolding", () => {
     expect(
       answersHolding(columns, { title: null, gone: "x", constructor: 1 }, "en"),
     ).toEqual({});
+  });
+});
+
+describe("newRowDefaults", () => {
+  const maker = {
+    me: "0b0f8f0e-3a55-4c1e-9f0a-7f4c1a2b3c4d",
+    timeZone: "Asia/Tokyo",
+    now: new Date("2026-12-27T22:30:00.000Z"),
+  };
+  const given = (name: string, fieldType: string, defaultValue?: unknown) =>
+    column(name, {
+      fieldType,
+      config: defaultValue === undefined ? {} : { defaultValue },
+    });
+
+  it("shows what the row will take, and says which field waits for its moment", () => {
+    const { shown, later } = newRowDefaults(
+      [
+        given("note", "text", "n/a"),
+        given("ready", "boolean", true),
+        given("due", "date", "today"),
+        given("at", "datetime", "now"),
+        given("lead", "user", "me"),
+        given("plain", "date"),
+      ],
+      maker,
+    );
+    expect(shown).toEqual({
+      note: "n/a",
+      ready: true,
+      due: "2026-12-28",
+      lead: [maker.me],
+    });
+    expect([...later]).toEqual(["at"]);
+  });
+
+  it("names nobody the base does not know", () => {
+    expect(
+      newRowDefaults([given("lead", "user", "me")], { ...maker, me: null })
+        .shown,
+    ).toEqual({});
+  });
+});
+
+describe("filledRow", () => {
+  const asked = [{ column: { name: "must" } }, { column: { name: "status" } }];
+  const kept = () => false;
+
+  it("keeps what is known of a field nobody was asked, and the answers over it", () => {
+    expect(
+      filledRow(
+        asked,
+        { must: "A" },
+        { initial: { must: "B", lnk: [{ id: "a1" }] }, emptied: kept },
+      ),
+    ).toEqual({ must: "A", lnk: [{ id: "a1" }] });
+  });
+
+  it("says a field is empty where its place is, or a hand emptied it", () => {
+    const initial = { status: null };
+    expect(filledRow(asked, { must: "A" }, { initial, emptied: kept })).toEqual(
+      { must: "A", status: null },
+    );
+    // Answered all the same, it is what was answered.
+    expect(
+      filledRow(asked, { status: "Done" }, { initial, emptied: kept }),
+    ).toEqual({ status: "Done" });
+    expect(
+      filledRow(asked, {}, { initial: {}, emptied: (it) => it === "status" }),
+    ).toEqual({ status: null });
+  });
+
+  it("leaves out a field nothing was said of: it takes its default", () => {
+    expect(filledRow(asked, {}, { initial: {}, emptied: kept })).toEqual({});
   });
 });
