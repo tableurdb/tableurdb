@@ -79,7 +79,12 @@ first.
   before and of the first. Leave out, with a view's filter, the rows that left
   the path.
 
-<!-- #546 -->
+- **A dashboard's filters**: while editing it, "Filters" sets a field for
+  several tables at once, such as the due date of tasks and the date of orders.
+  Whoever reads the dashboard then chooses a period, options, people, linked
+  rows, a box or a text above the widgets, and every widget of those tables
+  follows. The choice is theirs alone, and stands in the page's address: send
+  it, and it shows the same. A widget that a choice does not reach says so.
 
 - **An automation calls another**: what several do alike is written once, in one
   that starts when "Another automation calls it". It runs about the same row, or
@@ -244,7 +249,9 @@ first.
   changes proposed to it stayed in the database, and nobody could read or
   delete them.
 
-<!-- #546 -->
+- **A widget whose field was deleted for good says its field is gone**, even
+  once another field is made under the same name: it drew that one's values
+  under the title of the first.
 
 - **Every automation due at one time starts in that minute**: twenty at most
   did, and those left waited for the minutes after.

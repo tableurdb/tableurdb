@@ -1,3 +1,4 @@
+import type { DashboardFilter } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
 import { UndoStack } from "../../lib/undo-stack";
 import {
@@ -22,8 +23,10 @@ function metric(title: string, x = 0): WidgetBody {
 /** Widgets kept in memory, each create handing out a new id. */
 function memory(): {
   widgets: Map<string, WidgetBody>;
+  kept: DashboardFilter[];
   writes: DashboardWrites;
 } {
+  const kept: DashboardFilter[] = [];
   const widgets = new Map<string, WidgetBody>();
   let n = 0;
   const writes: DashboardWrites = {
@@ -57,11 +60,33 @@ function memory(): {
       return Promise.resolve();
     },
     rename: () => Promise.resolve(),
+    filters: (next) => {
+      kept.splice(0, kept.length, ...next);
+      return Promise.resolve();
+    },
   };
-  return { widgets, writes };
+  return { widgets, kept, writes };
 }
 
 describe("a dashboard's undo", () => {
+  it("puts its filters back, and sets them again", async () => {
+    const { kept, writes } = memory();
+    const stack = new UndoStack(() => undefined, { keepFailed: true });
+    const history = new DashboardHistory(stack);
+    history.setWrites(writes);
+    const when = {
+      id: "when",
+      label: "When",
+      fields: [{ tableId: "t", column: "due" }],
+    };
+    await history.filters([], [when], "Filters");
+    expect(kept).toEqual([when]);
+    await stack.undo();
+    expect(kept).toEqual([]);
+    await stack.redo();
+    expect(kept).toEqual([when]);
+  });
+
   it("undoes a create and an edit, then redoes them on the recreated widget", async () => {
     const { widgets, writes } = memory();
     const stack = new UndoStack(() => undefined, { keepFailed: true });

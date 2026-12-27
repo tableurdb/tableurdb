@@ -1232,6 +1232,7 @@ export {
   type SnapshotRole,
   type SnapshotTable,
   type SnapshotSelection,
+  dashboardFiltersOn,
 } from "./snapshot";
 
 export {
@@ -1265,6 +1266,7 @@ export {
   updateDashboardInputSchema,
   upsertWidgetInputSchema,
   widgetConfigOn,
+  forgetFieldInWidget,
   widgetConfigForReader,
   widgetDataInputSchema,
   widgetSettings,
@@ -1283,6 +1285,24 @@ export {
   WIDGET_SIDE,
   WIDGET_SIZES,
 } from "./dashboards";
+export {
+  chosenCondition,
+  DASHBOARD_PERIODS,
+  type DashboardChoice,
+  type DashboardChoices,
+  dashboardChoiceSchema,
+  type DashboardFilter,
+  dashboardFilterOn,
+  dashboardFiltersFor,
+  dashboardFiltersSchema,
+  type DashboardPeriod,
+  type FilteredField,
+  type FilterFamily,
+  forgetFieldInDashboard,
+  MAX_CHOSEN_VALUES,
+  MAX_DASHBOARD_FILTERS,
+  sharedFamily,
+} from "./dashboard-filters";
 
 export {
   EXTENSION_FILE,
