@@ -7,7 +7,7 @@
 import { randomBytes } from "node:crypto";
 import { keyRing } from "../auth/key-ring.js";
 import cookie from "@fastify/cookie";
-import { AppError } from "@tableurdb/core";
+import { AppError, peopleByName } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import Fastify, { type FastifyInstance } from "fastify";
 import { sql } from "kysely";
@@ -17,7 +17,12 @@ import { createApiToken } from "../auth/tokens.js";
 import { importIntoTable } from "../data/import-commit.js";
 import { type ImportSource } from "../data/import-request.js";
 import { withAudit } from "../data/audit-context.js";
-import { aggregateRows, readAudit, readPage } from "../data/rows.js";
+import {
+  aggregateRows,
+  listCollaborators,
+  readAudit,
+  readPage,
+} from "../data/rows.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { registerRestApi } from "../rest-api.js";
@@ -453,6 +458,75 @@ describe("a value is read exactly, or refused", () => {
     expect(await cell("told", "plain")).toBe("2026-04-03");
     // The field's own format wins over what the import said.
     expect(await cell("told", "us")).toBe("2026-03-04");
+  });
+
+  it("takes neither of two people who share a name, in a file or by typecast", async () => {
+    const base = await insertBase(db, owner, { name: `Shared ${suffix}` });
+    const { id } = await insertTable(db, owner, {
+      baseId: base.id,
+      name: "Visits",
+      columns: [
+        { name: "name", label: "Name", fieldType: "text" },
+        { name: "who", label: "Who", fieldType: "user" },
+      ],
+    });
+    const table = await findLiveTable(db, id);
+    if (!table) throw new Error("no table");
+    await letEditorIn(base.id);
+    const twins = await db
+      .insertInto("users")
+      .values(
+        [1, 2].map((n) => ({
+          email: `martin-${String(n)}-${suffix}@example.org`,
+          displayName: n === 1 ? "Jean Martin" : "JEAN MARTIN",
+        })),
+      )
+      .returning("id")
+      .execute();
+    await withAudit(db, { userId: owner, source: "web" }, (tx) =>
+      tx
+        .insertInto("attributions")
+        .values(
+          twins.map((twin) => ({
+            userId: twin.id,
+            role: "editor",
+            scope: "base" as const,
+            scopeId: base.id,
+          })),
+        )
+        .execute(),
+    );
+    const report = await importIntoTable(db, {
+      userId: owner,
+      table,
+      source: fileOf(
+        ["Name", "Who"],
+        [
+          ["shared", "Jean Martin"],
+          ["chosen", twins[1]?.id ?? ""],
+        ],
+      ),
+      mapping: ["name", "who"].map((column, source) => ({ source, column })),
+      addOptions: false,
+      canManage: true,
+      people: peopleByName(await listCollaborators(db, base.id)),
+      eventKey: `import:people-${suffix}`,
+    });
+    expect(report).toMatchObject({ inserted: 1, failed: 1 });
+    expect(report.errors).toMatchObject([
+      { line: 2, column: "Who", code: "ambiguous_person" },
+    ]);
+    const sent = await app.inject({
+      method: "POST",
+      url: `/api/v1/tables/${id}/records`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        typecast: true,
+        records: [{ fields: { name: "sent", who: "jean martin" } }],
+      },
+    });
+    expect(sent.statusCode, sent.body).toBe(400);
+    expect(sent.json<{ code: string }>().code).toBe("ambiguous_person");
   });
 
   it("refuses by typecast a date that reads two ways, naming the format", async () => {

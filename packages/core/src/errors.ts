@@ -63,6 +63,7 @@ export const ERRORS = {
   password_too_short: [BAD, "Password too short"],
   /** One of the most common passwords, or the account's address or the instance's name. */
   password_too_common: [BAD, "Password too common"],
+  password_unchanged: [BAD, "New password is the current one"],
   invalid_reset_link: [BAD, "Invalid reset link"],
   password_reset_disabled: [403, "Password reset disabled"],
   sso_account: [BAD, "Account signs in through single sign-on"],
@@ -326,6 +327,8 @@ export const ERRORS = {
     BAD,
     "Ambiguous date: write it YYYY-MM-DD or set the field's date format",
   ],
+  /** A name two people of the base share: the text says neither. */
+  ambiguous_person: [BAD, "Ambiguous person: two people share this name"],
   invalid_number: [BAD, "Invalid number"],
   /** A number past its field's bounds (ADR 0141): the detail says them. */
   value_out_of_range: [BAD, "Value out of the field's range"],

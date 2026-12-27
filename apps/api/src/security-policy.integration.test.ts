@@ -470,6 +470,14 @@ describe("the security policy", () => {
             password,
           ).toBe("password_too_common");
         }
+        expect(
+          await code(
+            person.page.call().auth.changePassword({
+              current: PASSWORD,
+              password: PASSWORD,
+            }),
+          ),
+        ).toBe("password_unchanged");
         // An administrator's link: the first password of an account made
         // in Administration, or by the command line, is set the same way.
         const { token } = await createResetLink(db, {

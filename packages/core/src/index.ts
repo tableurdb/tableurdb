@@ -106,6 +106,8 @@ export {
   isPlace,
   parseColor,
   parsePlace,
+  peopleByName,
+  type PeopleByName,
   type Place,
   readCellValue,
   readYesNo,

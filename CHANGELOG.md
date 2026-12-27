@@ -102,6 +102,13 @@ first.
   behind.
 - A long word no longer runs over the settings beside it, and a "Remove"
   button is found by voice in every language.
+- **A name two people share no longer stands for the first of them**, pasted in
+  a field of people, imported, sent by the API or written by an automation: the
+  value is refused and says why. **What to do:** choose the person in the list,
+  or send their identifier.
+- **An invitation is sent in nobody's name when that name holds a web address**,
+  which a mail reader would make a link of.
+- **A new password is another one**: the current one, given again, is refused.
 
 ## 0.37.0 - 2026-12-27
 

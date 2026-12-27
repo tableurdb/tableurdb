@@ -120,6 +120,10 @@ msgid "“{field}”: this number reads two ways. Write it without a thousands s
 msgstr "«{field}»: este número se puede leer de dos formas. Escríbalo sin separador de millares"
 
 #: lib/cell-reading.ts
+msgid "“{field}”: two people share this name. Choose the one you mean in the list"
+msgstr "«{field}»: dos personas tienen este nombre. Elija en la lista la que corresponda"
+
+#: lib/cell-reading.ts
 msgid "“{field}”: with a comma for decimals, a point here reads two ways. Write it 1234 or 1,234"
 msgstr "«{field}»: con la coma para los decimales, aquí un punto se puede leer de dos formas. Escríbalo como 1234 o 1,234"
 
@@ -19149,6 +19153,10 @@ msgstr "Esta no es la contraseña elegida al crear la cuenta."
 msgid "This is not your current password."
 msgstr "Esta no es su contraseña actual."
 
+#: lib/errors.ts
+msgid "This is the password you have now. Choose another."
+msgstr "Es su contraseña actual. Elija otra."
+
 #: components/admin/sessions-tab.tsx
 msgid "This is who is signed in on the instance. Who has a table open is shown as “People here” on that table, not here."
 msgstr "Esto muestra quién tiene una sesión iniciada en la instancia. Quién tiene abierta una tabla se muestra como «Personas presentes» en esa tabla, no aquí."
@@ -20079,6 +20087,10 @@ msgstr "¿Desactivar los enlaces públicos?"
 #: components/settings/webhooks-panel.tsx
 msgid "Turned off after {count} failures in a row."
 msgstr "Desactivado tras {count} fallos seguidos."
+
+#: lib/errors.ts
+msgid "Two people share this name: choose the one you mean in the list"
+msgstr "Dos personas tienen este nombre: elija en la lista la que corresponda"
 
 #: components/dashboards/widget-form.tsx
 #: components/fields/field-editor.tsx

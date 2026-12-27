@@ -322,7 +322,7 @@ const SCHEMAS: Record<string, Schema> = {
   Typecast: {
     type: "boolean",
     description:
-      'Read loose values as their field keeps them (text, numbers, dates, option names). Nothing is cut, rounded, or guessed: a value that cannot be read exactly, such as 1,234 whose comma could be a decimal or a thousands separator, is refused as invalid_cell; a date such as 03/04/2026 that reads two ways, on a field with no date format, is refused as ambiguous_date. Several options or people may be one text, split at its commas, semicolons and lines: an item that holds one, starts with a double quote, or starts or ends with a space is written in double quotes, a quote in it doubled, as a CSV or Excel export writes it: "a, b", Plain. A JSON field takes an object or a list as it is; one that holds an integer past 9007199254740991 is sent as a text, which keeps every digit',
+      'Read loose values as their field keeps them (text, numbers, dates, option names). Nothing is cut, rounded, or guessed: a value that cannot be read exactly, such as 1,234 whose comma could be a decimal or a thousands separator, is refused as invalid_cell; a date such as 03/04/2026 that reads two ways, on a field with no date format, is refused as ambiguous_date; a name two people share is refused as ambiguous_person: send the identifier. Several options or people may be one text, split at its commas, semicolons and lines: an item that holds one, starts with a double quote, or starts or ends with a space is written in double quotes, a quote in it doubled, as a CSV or Excel export writes it: "a, b", Plain. A JSON field takes an object or a list as it is; one that holds an integer past 9007199254740991 is sent as a text, which keeps every digit',
   },
 };
 

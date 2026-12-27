@@ -12,6 +12,7 @@ import {
   type ImportCommitInput,
   madeNames,
   roleGrants,
+  type PeopleByName,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
@@ -182,7 +183,7 @@ export async function importFollowed(
     action: ImportFileAction;
     /** What its writes say of themselves in the trail. */
     origin: { source: string; fixedReason: string; depth: number };
-    resolveUser: (text: string) => string | undefined;
+    people: PeopleByName;
     trial: boolean;
     /** Who waits for it, when a person started it and not the queue. */
     waiting?: string;
@@ -249,7 +250,7 @@ export async function importFollowed(
         ...(action.dayOrder ? { dayOrder: action.dayOrder } : {}),
         ...(action.timeZone ? { timeZone: action.timeZone } : {}),
         ...(action.stripTextGuard ? { stripTextGuard: true } : {}),
-        resolveUser: input.resolveUser,
+        people: input.people,
         onWritten: () => {
           written.any = true;
         },

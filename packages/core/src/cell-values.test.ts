@@ -7,6 +7,7 @@ import {
   MAX_CELL_FILES,
   readCellValue,
   refusalDetail,
+  peopleByName,
 } from "./cell-values";
 
 const select = {
@@ -317,11 +318,48 @@ describe("coerceCellValue", () => {
         { fieldType: "user", config: { multiple: true } },
         "Ada",
         {
-          resolveUser: (text) =>
-            text === "Ada" ? "11111111-1111-4111-8111-111111111111" : undefined,
+          people: peopleByName([
+            { id: "11111111-1111-4111-8111-111111111111", displayName: "Ada" },
+          ]),
         },
       ),
     ).toEqual(["11111111-1111-4111-8111-111111111111"]);
+  });
+});
+
+describe("a person named by a text", () => {
+  const [ada, first, second] = ["1", "2", "3"].map((digit) =>
+    "11111111-1111-4111-8111-111111111111".replaceAll("1", digit),
+  ) as [string, string, string];
+  const people = peopleByName([
+    { id: ada, displayName: "Ada Lovelace" },
+    { id: first, displayName: "Jean Martin" },
+    { id: second, displayName: "jean martin " },
+  ]);
+  const one = { fieldType: "user" as const, config: {} };
+  const several = { fieldType: "user" as const, config: { multiple: true } };
+
+  it("is the one who goes by the name, whatever its case", () => {
+    expect(readCellValue(one, " ada LOVELACE", { people })).toEqual({
+      value: [ada],
+    });
+    expect(readCellValue(one, second, { people })).toEqual({
+      value: [second],
+    });
+  });
+
+  it("is neither of two who share it, and the refusal says so", () => {
+    const refused = { refused: { code: "ambiguous_person" } };
+    expect(readCellValue(one, "Jean Martin", { people })).toEqual(refused);
+    expect(
+      readCellValue(several, "Ada Lovelace, Jean Martin", { people }),
+    ).toEqual(refused);
+    expect(readCellValue(several, ["Jean Martin"], { people })).toEqual(
+      refused,
+    );
+    expect(readCellValue(one, "Nobody", { people })).toEqual({
+      refused: { code: "invalid_cell" },
+    });
   });
 });
 

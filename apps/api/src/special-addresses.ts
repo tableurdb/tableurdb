@@ -16,8 +16,10 @@ RESERVED.addSubnet("192.88.99.0", 24, "ipv4"); // NOSONAR: a range no request ma
 RESERVED.addSubnet("198.18.0.0", 15, "ipv4"); // NOSONAR: a range no request may reach
 RESERVED.addSubnet("224.0.0.0", 4, "ipv4"); // NOSONAR: a range no request may reach
 RESERVED.addSubnet("240.0.0.0", 4, "ipv4"); // NOSONAR: a range no request may reach
-RESERVED.addAddress("::", "ipv6"); // NOSONAR: a range no request may reach
-RESERVED.addAddress("::1", "ipv6"); // NOSONAR: a range no request may reach
+// `::`, `::1`, and the older ways to write an IPv4 address inside an IPv6
+// one (`::a.b.c.d`, `::ffff:0:a.b.c.d`): no route leads there.
+RESERVED.addSubnet("::", 96, "ipv6"); // NOSONAR: a range no request may reach
+RESERVED.addSubnet("::ffff:0:0:0", 96, "ipv6"); // NOSONAR: a range no request may reach
 RESERVED.addSubnet("64:ff9b::", 96, "ipv6"); // NOSONAR: a range no request may reach
 RESERVED.addSubnet("64:ff9b:1::", 48, "ipv6"); // NOSONAR: a range no request may reach
 RESERVED.addSubnet("2001:0::", 32, "ipv6"); // NOSONAR: a range no request may reach

@@ -8,6 +8,7 @@ import {
   readCellValue,
   type CellRefusal,
   type Locale,
+  type PeopleByName,
 } from "@tableurdb/core";
 import { plural, t } from "@lingui/core/macro";
 import type { Reading } from "../../lib/cell-reading";
@@ -230,7 +231,7 @@ export function planPaste(input: {
   startRow: number;
   startColumn: number;
   range?: { rows: number; columns: number };
-  resolveUser: (text: string) => string | undefined;
+  people: PeopleByName;
   exact?: readonly (readonly CopiedCell[])[] | null;
   /** Whether rows past the last one may be added. */
   canInsert?: boolean;
@@ -309,7 +310,7 @@ export function planPaste(input: {
             : {}),
         },
         raw,
-        { resolveUser: input.resolveUser, ...input.reading },
+        { people: input.people, ...input.reading },
       );
       if ("refused" in reading) {
         refuse(column, r, raw, reading.refused);

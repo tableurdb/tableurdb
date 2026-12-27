@@ -1113,6 +1113,9 @@ export const authRouter = t.router({
         // none leaves it out.
         if (found === "missing") throw new AppError("sso_account");
         if (found !== "ok") throw new AppError("invalid_credentials");
+        if (input.password === input.current) {
+          throw new AppError("password_unchanged");
+        }
         assertPasswordPolicy(
           input.password,
           await readSettings(ctx.db),

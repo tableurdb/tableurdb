@@ -278,6 +278,24 @@ describe("invitationMail", () => {
     );
   });
 
+  it("invites in nobody's name when that name holds an address", () => {
+    const link = "https://grid.example.org/invite/abc";
+    const body = (inviterName: string) =>
+      invitationMailBody(EN, { inviterName, link, expiresAt: new Date(0) });
+    for (const name of [
+      "Win now https://prize.example",
+      "www.prize.example",
+      "Claim at prize.example",
+    ]) {
+      expect(body(name), name).not.toContain("prize");
+      expect(body(name), name).toMatch(/^You are invited to /);
+      expect(body(name), name).toContain(link);
+    }
+    for (const name of ["Ada Lovelace", "J. R. Smith", "Acme Inc."]) {
+      expect(body(name), name).toContain(`${name} invited you to`);
+    }
+  });
+
   it("builds a body with link and expiry", () => {
     const body = invitationMailBody(EN, {
       inviterName: "Ada",

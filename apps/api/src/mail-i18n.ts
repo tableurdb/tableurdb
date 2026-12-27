@@ -493,6 +493,15 @@ export function invitationMailSubject(
   return `${voice.name}${subjectSeparator(voice.locale)}${subject}`;
 }
 
+/**
+ * Whether a name holds an address a mail reader would make a link of: anyone
+ * may choose theirs, and an invitation goes to people who know neither them
+ * nor this instance.
+ */
+export function holdsAddress(name: string): boolean {
+  return /:\/\/|\bwww\.|[\p{L}\p{N}]\.\p{L}{2,}/iu.test(name);
+}
+
 export function invitationMailBody(
   voice: MailVoice,
   input: {
@@ -505,6 +514,15 @@ export function invitationMailBody(
   // link and its expiry are there whatever the note says.
   const note = voice.invitationNote ? `${voice.invitationNote}\n\n` : "";
   const expires = moment(voice.locale, input.expiresAt);
+  if (holdsAddress(input.inviterName)) {
+    return phrase(voice.locale, {
+      en: `You are invited to ${voice.name}.\n\n${note}${input.link}\n\nThe link expires on ${expires}.`,
+      fr: `Une invitation vous attend sur ${voice.name}.\n\n${note}${input.link}\n\nLe lien expire le ${expires}.`,
+      de: `Sie sind zu ${voice.name} eingeladen.\n\n${note}${input.link}\n\nDer Link läuft am ${expires} ab.`,
+      es: `Ha recibido una invitación a ${voice.name}.\n\n${note}${input.link}\n\nEl enlace caduca el ${expires}.`,
+      pt: `Recebeu um convite para ${voice.name}.\n\n${note}${input.link}\n\nO link expira em ${expires}.`,
+    });
+  }
   return phrase(voice.locale, {
     en: `${input.inviterName} invited you to ${voice.name}.\n\n${note}${input.link}\n\nThe link expires on ${expires}.`,
     fr: `${input.inviterName} vous invite sur ${voice.name}.\n\n${note}${input.link}\n\nLe lien expire le ${expires}.`,
