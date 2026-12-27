@@ -1,7 +1,6 @@
 import { holdsAnyInstanceRole, isAdminOf } from "./instance-roles.js";
 import { oidcFetch } from "../integrations/oidc.js";
 import { declaredRoute } from "../access/routes.js";
-import type { KeyRing } from "./key-ring.js";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { Database } from "@tableurdb/db";
 import { SAML, ValidateInResponseTo } from "@node-saml/node-saml";
@@ -154,16 +153,25 @@ function wantedPage(request: FastifyRequest): string {
   return returnPath((request.query as { next?: unknown }).next);
 }
 
+/**
+ * Keeps a sign-in under way: its secrets, the browser that starts it and
+ * the page the person was going to, sealed under the state the provider
+ * brings back.
+ */
 async function saveState(
-  db: Database,
-  key: KeyRing,
+  { db, env }: Deps,
   kind: SignOnProvider,
-  payload: { verifier: string; nonce: string; browser: string; next: string },
+  { request, reply }: { request: FastifyRequest; reply: FastifyReply },
+  secrets: { verifier: string; nonce: string },
 ): Promise<string> {
   const state = randomBytes(32).toString("base64url");
   const sealed = encryptSecret(
-    JSON.stringify({ ...payload, browser: hashSessionToken(payload.browser) }),
-    key,
+    JSON.stringify({
+      ...secrets,
+      browser: hashSessionToken(browserValue(request, reply, kind)),
+      next: wantedPage(request),
+    }),
+    env.AUTH_ENCRYPTION_KEY,
     "sso-state",
   );
   await db
@@ -185,8 +193,7 @@ async function saveState(
  * again from the right one by whoever holds it.
  */
 async function takeState(
-  db: Database,
-  key: KeyRing,
+  { db, env }: Deps,
   kind: SignOnProvider,
   state: string,
   request: FastifyRequest,
@@ -203,7 +210,12 @@ async function takeState(
     throw new AppError("challenge_expired");
   }
   const parsed = JSON.parse(
-    decryptSecret(row.verifierCiphertext, row.verifierNonce, key, "sso-state"),
+    decryptSecret(
+      row.verifierCiphertext,
+      row.verifierNonce,
+      env.AUTH_ENCRYPTION_KEY,
+      "sso-state",
+    ),
   ) as {
     verifier?: unknown;
     nonce?: unknown;
@@ -224,25 +236,43 @@ async function takeState(
   };
 }
 
+/** Where a sign-on under way leads: known once its state is taken. */
+type Trip = { next: string };
+
 /**
- * Where the person was going, when the provider brings back a refusal in
- * place of an answer: its state is spent like any other. Home, when it
- * brings none this browser started.
+ * What a provider brings back in the browser's address: its code, and the
+ * state of the sign-in it answers, spent. A refusal spends it too, for the
+ * page the person was going to; one that brings no state this browser
+ * started leads home.
  */
-async function pageOfRefused(
+async function answerBrought(
   deps: Deps,
   kind: SignOnProvider,
-  state: unknown,
   request: FastifyRequest,
-): Promise<string> {
-  if (typeof state !== "string") return "/";
-  try {
-    const key = deps.env.AUTH_ENCRYPTION_KEY;
-    return (await takeState(deps.db, key, kind, state, request)).next;
-  } catch (error) {
-    if (error instanceof AppError) return "/";
-    throw error;
+  trip: Trip,
+): Promise<{ code: string; state: string; verifier: string; nonce: string }> {
+  const { code, state, error } = request.query as {
+    code?: unknown;
+    state?: unknown;
+    error?: unknown;
+  };
+  const take = async (held: string) => {
+    const { next, ...secrets } = await takeState(deps, kind, held, request);
+    trip.next = next;
+    return secrets;
+  };
+  if (typeof error === "string") {
+    if (typeof state === "string") {
+      await take(state).catch((cause: unknown) => {
+        if (!(cause instanceof AppError)) throw cause;
+      });
+    }
+    throw oidcAnswered(error);
   }
+  if (typeof code !== "string" || typeof state !== "string") {
+    throw new AppError("challenge_expired");
+  }
+  return { code, state, ...(await take(state)) };
 }
 
 function samlClient(deps: Deps, config: SamlConfig, forceAuthn = false): SAML {
@@ -540,6 +570,28 @@ async function signInRefused(
   return signInPage({ refused: refusal }, page);
 }
 
+/**
+ * Where a sign-on ends, whichever the provider: `reach` checks its answer
+ * and says whom it names, and the browser goes back to the app, signed in or
+ * told why not.
+ */
+async function endSignOn(
+  deps: Deps,
+  kind: SignOnProvider,
+  { request, reply }: { request: FastifyRequest; reply: FastifyReply },
+  reach: (trip: Trip) => Promise<{ userId: string } & Vouched>,
+) {
+  const trip: Trip = { next: "/" };
+  let to: string;
+  try {
+    const { userId, ...vouched } = await reach(trip);
+    to = await finishSignIn(deps, request, reply, userId, vouched, trip.next);
+  } catch (error) {
+    to = await signInRefused(deps.db, request, kind, error, trip.next);
+  }
+  return reply.redirect(to);
+}
+
 export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
   app.get(
     "/auth/oidc/start",
@@ -567,15 +619,10 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
       const verifier = oidc.randomPKCECodeVerifier();
       const nonce = oidc.randomNonce();
       const state = await saveState(
-        deps.db,
-        deps.env.AUTH_ENCRYPTION_KEY,
+        deps,
         "oidc",
-        {
-          verifier,
-          nonce,
-          browser: browserValue(request, reply, "oidc"),
-          next: wantedPage(request),
-        },
+        { request, reply },
+        { verifier, nonce },
       );
       const authorize = oidc.buildAuthorizationUrl(config, {
         redirect_uri: oidcEnv.OIDC_REDIRECT_URL,
@@ -598,28 +645,8 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
       if (!oidcEnv) {
         return reply.code(404).send({ error: "Not found" });
       }
-      const query = request.query as {
-        code?: unknown;
-        state?: unknown;
-        error?: unknown;
-      };
-      let next = "/";
-      try {
-        if (typeof query.error === "string") {
-          next = await pageOfRefused(deps, "oidc", query.state, request);
-          throw oidcAnswered(query.error);
-        }
-        if (typeof query.code !== "string" || typeof query.state !== "string") {
-          throw new AppError("challenge_expired");
-        }
-        const saved = await takeState(
-          deps.db,
-          deps.env.AUTH_ENCRYPTION_KEY,
-          "oidc",
-          query.state,
-          request,
-        );
-        next = saved.next;
+      return endSignOn(deps, "oidc", { request, reply }, async (trip) => {
+        const brought = await answerBrought(deps, "oidc", request, trip);
         const config = await oidcConfig(deps, oidcEnv);
         // The callback as the provider called it: the registered redirect URL
         // with the query it appended (code, state, and maybe iss).
@@ -628,9 +655,9 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
         current.search = raw.includes("?") ? raw.slice(raw.indexOf("?")) : "";
         const tokens = await oidc
           .authorizationCodeGrant(config, current, {
-            pkceCodeVerifier: saved.verifier,
-            expectedNonce: saved.nonce,
-            expectedState: query.state,
+            pkceCodeVerifier: brought.verifier,
+            expectedNonce: brought.nonce,
+            expectedState: brought.state,
             idTokenExpected: true,
           })
           .catch((error: unknown) => {
@@ -658,29 +685,17 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
             onBound: tellOfBinding(deps, request),
           },
         );
-        next = await finishSignIn(
-          deps,
-          request,
-          reply,
-          reached.userId,
-          {
-            provider: "oidc",
-            proofFirst: reached.proofFirst,
-            binding: reached.binding,
-            sidHash:
-              typeof claims.sid === "string"
-                ? hashProviderSession(claims.iss, claims.sid)
-                : null,
-            oneFactor: oidcAnnouncesOneFactor(claims),
-            said: (name) => ownValue(claims, name),
-          },
-          next,
-        );
-      } catch (error) {
-        next = await signInRefused(deps.db, request, "oidc", error, next);
-      }
-      // Signed in or told why, the browser goes back to the app.
-      return reply.redirect(next);
+        return {
+          ...reached,
+          provider: "oidc",
+          sidHash:
+            typeof claims.sid === "string"
+              ? hashProviderSession(claims.iss, claims.sid)
+              : null,
+          oneFactor: oidcAnnouncesOneFactor(claims),
+          said: (name) => ownValue(claims, name),
+        };
+      });
     },
   );
 
@@ -731,14 +746,12 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
         return reply.code(404).send({ error: "Not found" });
       }
       const state = await saveState(
-        deps.db,
-        deps.env.AUTH_ENCRYPTION_KEY,
+        deps,
         "saml",
+        { request, reply },
         {
           verifier: randomBytes(16).toString("base64url"),
           nonce: randomBytes(16).toString("base64url"),
-          browser: browserValue(request, reply, "saml"),
-          next: wantedPage(request),
         },
       );
       const url = await samlClient(
@@ -782,22 +795,20 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
         );
         return reply.redirect("/auth/saml/start", 303);
       }
-      let next = "/";
-      try {
+      return endSignOn(deps, "saml", { request, reply }, async (trip) => {
         if (
           typeof body?.SAMLResponse !== "string" ||
           typeof body.RelayState !== "string"
         ) {
           throw new AppError("challenge_expired");
         }
-        const saved = await takeState(
-          deps.db,
-          deps.env.AUTH_ENCRYPTION_KEY,
+        const { next } = await takeState(
+          deps,
           "saml",
           body.RelayState,
           request,
         );
-        next = saved.next;
+        trip.next = next;
         const { profile } = await samlClient(deps, samlEnv)
           .validatePostResponseAsync({ SAMLResponse: body.SAMLResponse })
           .catch((error: unknown) => {
@@ -832,26 +843,14 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
             onBound: tellOfBinding(deps, request),
           },
         );
-        next = await finishSignIn(
-          deps,
-          request,
-          reply,
-          reached.userId,
-          {
-            provider: "saml",
-            proofFirst: reached.proofFirst,
-            binding: reached.binding,
-            mustEndAt,
-            oneFactor: samlAnnouncesOneFactor(assertion),
-            said: (name) => samlSaid(profile, name),
-          },
-          next,
-        );
-      } catch (error) {
-        next = await signInRefused(deps.db, request, "saml", error, next);
-      }
-      // Signed in or told why, the browser goes back to the app.
-      return reply.redirect(next);
+        return {
+          ...reached,
+          provider: "saml",
+          mustEndAt,
+          oneFactor: samlAnnouncesOneFactor(assertion),
+          said: (name) => samlSaid(profile, name),
+        };
+      });
     },
   );
 
@@ -865,15 +864,10 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
       }
       const verifier = oidc.randomPKCECodeVerifier();
       const state = await saveState(
-        deps.db,
-        deps.env.AUTH_ENCRYPTION_KEY,
+        deps,
         "github",
-        {
-          verifier,
-          nonce: oidc.randomNonce(),
-          browser: browserValue(request, reply, "github"),
-          next: wantedPage(request),
-        },
+        { request, reply },
+        { verifier, nonce: oidc.randomNonce() },
       );
       return reply.redirect(
         githubAuthorizeUrl(config, {
@@ -893,31 +887,11 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
       if (!config) {
         return reply.code(404).send({ error: "Not found" });
       }
-      const query = request.query as {
-        code?: unknown;
-        state?: unknown;
-        error?: unknown;
-      };
-      let next = "/";
-      try {
-        if (typeof query.error === "string") {
-          next = await pageOfRefused(deps, "github", query.state, request);
-          throw oidcAnswered(query.error);
-        }
-        if (typeof query.code !== "string" || typeof query.state !== "string") {
-          throw new AppError("challenge_expired");
-        }
-        const saved = await takeState(
-          deps.db,
-          deps.env.AUTH_ENCRYPTION_KEY,
-          "github",
-          query.state,
-          request,
-        );
-        next = saved.next;
+      return endSignOn(deps, "github", { request, reply }, async (trip) => {
+        const brought = await answerBrought(deps, "github", request, trip);
         const person = await githubPerson(
           config,
-          { code: query.code, verifier: saved.verifier },
+          brought,
           deps.githubTesting?.fetch,
         );
         const reached = await userForIdentity(
@@ -938,25 +912,13 @@ export function registerEnterpriseAuth(app: FastifyInstance, deps: Deps): void {
             ? new AppError("github_address_unverified")
             : error;
         });
-        next = await finishSignIn(
-          deps,
-          request,
-          reply,
-          reached.userId,
-          {
-            provider: "github",
-            proofFirst: reached.proofFirst,
-            binding: reached.binding,
-            oneFactor: person.oneFactor,
-            said: null,
-          },
-          next,
-        );
-      } catch (error) {
-        next = await signInRefused(deps.db, request, "github", error, next);
-      }
-      // Signed in or told why, the browser goes back to the app.
-      return reply.redirect(next);
+        return {
+          ...reached,
+          provider: "github",
+          oneFactor: person.oneFactor,
+          said: null,
+        };
+      });
     },
   );
 }
