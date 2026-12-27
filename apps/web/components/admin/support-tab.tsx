@@ -203,6 +203,7 @@ export function SupportTab() {
       </RuledSection>
 
       <RuledSection
+        id="support-mail"
         title={t`Message accounts`}
         description={t`Email a plain-text notice about maintenance, a policy change, or an incident. This is not a newsletter: it ignores each person's notification preference.`}
       >
@@ -335,7 +336,7 @@ export function SupportTab() {
         </div>
       </RuledSection>
 
-      <RuledSection title={t`Jobs`}>
+      <RuledSection id="support-jobs" title={t`Jobs`}>
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div className="flex flex-col gap-1">
             <Label htmlFor="support-job-status">{t`Status`}</Label>
@@ -443,7 +444,7 @@ export function SupportTab() {
         ) : null}
       </RuledSection>
 
-      <RuledSection title={t`Deliveries that failed`}>
+      <RuledSection id="support-deliveries" title={t`Deliveries that failed`}>
         <div className="flex flex-col gap-1">
           <Label htmlFor="support-delivery-origin">{t`Sent by`}</Label>
           <Select

@@ -25,6 +25,7 @@ import { sortRows } from "../../lib/sort-rows";
 import { useColumnSort } from "../sort-header";
 import { ConfirmDialog } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
+import { useEntityTab } from "./entity-tab";
 import { adminCell, AdminTableHead } from "./admin-list";
 import { BaseAdminMembers } from "./base-admin-members";
 import { OpenBase } from "./open-base";
@@ -50,6 +51,7 @@ export function BaseAdminPage({ baseId }: { baseId: string }) {
   const [trashing, setTrashing] = useState(false);
   const tableSort = useColumnSort<"name" | "rows" | "files" | "activity">();
   const detail = useQuery(api.admin.baseOverview.get.queryOptions({ baseId }));
+  useEntityTab(detail.data?.base.name);
   const back = <BackLink to="/admin/bases">{t`Bases`}</BackLink>;
   if (unreadable(detail)) {
     return (

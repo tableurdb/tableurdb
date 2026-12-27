@@ -9,7 +9,7 @@ import {
 import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, XCircle } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { intlLocale } from "../../lib/format";
 import { useFormatBytes } from "../../lib/format-bytes";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
@@ -171,7 +171,6 @@ function BackupChoices({
   onSave: (patch: InstanceSettingsPatch) => void;
 }) {
   const { t, i18n } = useLingui();
-  const ids = useId();
   const schedule = settings.backupSchedule;
   const change = (part: Partial<BackupSchedule>) => {
     onSave({
@@ -205,9 +204,9 @@ function BackupChoices({
   }
   return (
     <ul className="flex flex-col gap-2">
-      <Choice label={t`Back up`} htmlFor={`${ids}-every`}>
+      <Choice label={t`Back up`} htmlFor="backups-every">
         <Select
-          id={`${ids}-every`}
+          id="backups-every"
           className="w-44"
           value={schedule?.every ?? "never"}
           onChange={(event) => {
@@ -222,9 +221,9 @@ function BackupChoices({
         </Select>
       </Choice>
       {schedule?.every === "week" ? (
-        <Choice label={t`Day`} htmlFor={`${ids}-weekday`}>
+        <Choice label={t`Day`} htmlFor="backups-weekday">
           <Select
-            id={`${ids}-weekday`}
+            id="backups-weekday"
             className="w-44"
             value={schedule.weekday}
             onChange={(event) =>
@@ -240,10 +239,10 @@ function BackupChoices({
         </Choice>
       ) : null}
       {schedule ? (
-        <Choice label={t`Time`} htmlFor={`${ids}-at`} hint={schedule.timeZone}>
+        <Choice label={t`Time`} htmlFor="backups-at" hint={schedule.timeZone}>
           <Input
             key={schedule.at}
-            id={`${ids}-at`}
+            id="backups-at"
             type="time"
             required
             className="w-44"
@@ -257,7 +256,7 @@ function BackupChoices({
       ) : null}
       <Choice
         label={t`Keep each one for`}
-        htmlFor={`${ids}-keep`}
+        htmlFor="backups-keep"
         hint={
           service.fixedKeepDays === null
             ? undefined
@@ -265,7 +264,7 @@ function BackupChoices({
         }
       >
         <Select
-          id={`${ids}-keep`}
+          id="backups-keep"
           className="w-44"
           disabled={service.fixedKeepDays !== null}
           value={kept}
@@ -322,7 +321,6 @@ function RecipientChoice({
   onSave: (patch: InstanceSettingsPatch) => void;
 }) {
   const { t } = useLingui();
-  const ids = useId();
   const [typed, setTyped] = useState(recipient ?? "");
   const value = typed.trim();
   const wrong = value !== "" && !isAgeRecipient(value);
@@ -338,17 +336,17 @@ function RecipientChoice({
         }}
       >
         {leave.guard}
-        <label htmlFor={`${ids}-key`}>{t`Encrypt them to this age key`}</label>
+        <label htmlFor="backups-key">{t`Encrypt them to this age key`}</label>
         <div className="flex flex-wrap gap-2">
           <Input
-            id={`${ids}-key`}
+            id="backups-key"
             className="min-w-0 flex-1 font-mono text-xs"
             placeholder="age1…"
             autoComplete="off"
             spellCheck={false}
             disabled={fixed !== null}
             aria-invalid={wrong}
-            aria-describedby={`${ids}-hint`}
+            aria-describedby="backups-hint"
             value={fixed ?? typed}
             onChange={(event) => {
               setTyped(event.target.value);
@@ -359,7 +357,7 @@ function RecipientChoice({
           </Button>
         </div>
         <p
-          id={`${ids}-hint`}
+          id="backups-hint"
           className={
             wrong ? "text-xs text-danger" : "text-xs text-muted-foreground"
           }

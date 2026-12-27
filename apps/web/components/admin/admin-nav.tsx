@@ -4,6 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { findSettings } from "./admin-find";
 import type { AdminPage, AdminSection } from "./admin-sections";
+import { seekSetting } from "./seek-setting";
 
 /** "page" for the page shown, "true" for the page an address lies under. */
 function current(page: AdminPage, pathname: string, here: AdminPage | null) {
@@ -17,12 +18,35 @@ const EXACT = { exact: true, includeSearch: false } as const;
 const LINK =
   "flex min-h-8 items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring";
 
+/** The settings a search found on a page, each a link that lands on it. */
+function FoundSettings({ page }: { page: AdminPage }) {
+  if (!page.settings?.length) return null;
+  return (
+    <ul className="flex flex-col pb-1 pl-2">
+      {page.settings.map((setting) => (
+        <li key={setting.id}>
+          <Link
+            to={page.to}
+            hash={setting.id}
+            activeOptions={EXACT}
+            // Already there, its address does not change.
+            onClick={() => seekSetting(setting.id)}
+            className={cn(LINK, "min-h-7 text-xs text-foreground")}
+          >
+            {setting.name}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * Administration's pages in one rail (ADR 0190): each section's name over
  * its pages, a section of one page as a link of its own, so that every
  * page is one click from any other. "Find a setting" keeps the pages
- * whose name or keywords hold what is typed, and Enter opens the first
- * of them. Under 1280 px, where the rail would leave the page's tables
+ * whose name, keywords or settings hold what is typed, names the settings
+ * found, and Enter opens the first of them. Under 1280 px, where the rail would leave the page's tables
  * too little room beside the app's navigation, it becomes one list to
  * choose from, above the page; the command palette finds a page by the
  * same words.
@@ -61,12 +85,14 @@ export function AdminNav(props: {
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
           onKeyDown={(event) => {
-            // Enter opens the first page found.
+            // Enter opens the first page found, at the setting if one is.
             const first = found[0]?.pages[0];
             if (event.key === "Enter" && typed.trim() && first) {
               event.preventDefault();
               setTyped("");
-              void navigate({ to: first.to });
+              const setting = first.settings?.[0]?.id;
+              void navigate({ to: first.to, hash: setting });
+              if (setting) seekSetting(setting);
             }
           }}
           className="h-8 shrink-0"
@@ -97,6 +123,7 @@ export function AdminNav(props: {
                     <Icon className="h-4 w-4 shrink-0" aria-hidden />
                     {section.label}
                   </Link>
+                  <FoundSettings page={page} />
                 </li>
               );
             }
@@ -129,6 +156,7 @@ export function AdminNav(props: {
                           >
                             {page.label}
                           </Link>
+                          <FoundSettings page={page} />
                         </li>
                       );
                     })}

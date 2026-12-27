@@ -2765,6 +2765,7 @@ msgstr "Un token actúa con los derechos del administrador que lo creó y deja d
 msgid "A token acts with your rights, on the REST API and on MCP. It is shown once and lives the days you choose, {max} at most on this instance. A read-only token is enough to explore; one that writes deletes rows only if you allow it."
 msgstr "Un token actúa con los derechos de usted, en la API REST y en MCP. Se muestra una sola vez y dura los días que elija, {max} como máximo en esta instancia. Un token de solo lectura basta para explorar; uno que escribe solo elimina filas si usted lo permite."
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "A token, a link or a feed lives at most"
 msgstr "Un token, un enlace o una suscripción dura como máximo"
@@ -3539,6 +3540,7 @@ msgstr "Tras {value} días sin actividad"
 msgid "After a time without activity"
 msgstr "Tras un tiempo sin actividad"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "After single sign-on"
 msgstr "Tras el inicio de sesión único"
@@ -3583,6 +3585,7 @@ msgstr "Alerta: fuente inaccesible"
 msgid "Alert: storage nearly full"
 msgstr "Alerta: almacenamiento casi lleno"
 
+#: components/admin/admin-settings.ts
 #: components/admin/alerts-section.tsx
 msgid "Alerts"
 msgstr "Alertas"
@@ -3667,6 +3670,7 @@ msgstr "Permitir varias personas"
 msgid "Allowed"
 msgstr "Permitidos"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Allowed CIDR ranges"
 msgstr "Intervalos CIDR permitidos"
@@ -3932,6 +3936,7 @@ msgstr "y"
 msgid "And whoever the row names in"
 msgstr "Y las personas que la fila nombra en"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/settings-tab.tsx
 msgid "Announcement"
@@ -4345,6 +4350,7 @@ msgstr "Volver a los campos"
 msgid "Back to the starting points"
 msgstr "Volver a los puntos de partida"
 
+#: components/admin/admin-settings.ts
 #: components/admin/backups-section.tsx
 msgid "Back up"
 msgstr "Hacer copia de seguridad"
@@ -4403,6 +4409,7 @@ msgstr "Informe de copia de seguridad"
 msgid "Backup schedule"
 msgstr "Programación de las copias de seguridad"
 
+#: components/admin/admin-settings.ts
 #: components/admin/backups-section.tsx
 msgid "Backups"
 msgstr "Copias de seguridad"
@@ -4920,6 +4927,7 @@ msgstr "Modificar el webhook"
 msgid "Change Tracking is off on this table, or the account lacks VIEW CHANGE TRACKING"
 msgstr "Change Tracking está desactivado en esta tabla, o a la cuenta le falta VIEW CHANGE TRACKING"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Change trail"
 msgstr "Registro de cambios"
@@ -4990,6 +4998,7 @@ msgstr "Canal"
 msgid "Channels"
 msgstr "Canales"
 
+#: components/admin/admin-settings.ts
 #: components/admin/notifications-tab.tsx
 #: components/admin/notify-channels.tsx
 msgid "Channels and heartbeats"
@@ -6037,6 +6046,7 @@ msgstr "fecha de creación, fecha de modificación o número importados como val
 msgid "Creation"
 msgstr "Creación"
 
+#: components/admin/admin-settings.ts
 #: components/admin/settings-tab.tsx
 msgid "Credit shown on maps"
 msgstr "Créditos que se muestran en los mapas"
@@ -6261,6 +6271,7 @@ msgstr "Rechazado por {name} · {when}"
 msgid "Default"
 msgstr "Valor por defecto"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/settings-tab.tsx
 msgid "Default language"
@@ -6541,6 +6552,7 @@ msgstr "Eliminación"
 msgid "Deliveries are kept for 30 days. A failed delivery is retried three times."
 msgstr "Las entregas se conservan 30 días. Una entrega fallida se reintenta tres veces."
 
+#: components/admin/admin-settings.ts
 #: components/admin/support-tab.tsx
 msgid "Deliveries that failed"
 msgstr "Entregas fallidas"
@@ -6631,6 +6643,7 @@ msgstr "Desactivar"
 msgid "Disable {name}'s account?"
 msgstr "¿Desactivar la cuenta de {name}?"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/security-tab.tsx
 msgid "Disable accounts nobody uses"
@@ -6991,6 +7004,7 @@ msgstr "Editores"
 msgid "Email"
 msgstr "Correo"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/integrations-tab.tsx
 msgid "Email (SMTP)"
@@ -7121,6 +7135,7 @@ msgstr "Activada de nuevo"
 msgid "Encodes the text to put it in a web address."
 msgstr "Codifica el texto para incluirlo en una dirección web."
 
+#: components/admin/admin-settings.ts
 #: components/admin/backups-section.tsx
 msgid "Encrypt them to this age key"
 msgstr "Cifrarlas con esta clave age"
@@ -7129,6 +7144,7 @@ msgstr "Cifrarlas con esta clave age"
 msgid "encrypted"
 msgstr "cifrada"
 
+#: components/admin/admin-settings.ts
 #: components/admin/health-tab.tsx
 msgid "Encrypted connection (HTTPS)"
 msgstr "Conexión cifrada (HTTPS)"
@@ -7149,10 +7165,12 @@ msgctxt "keyboard key"
 msgid "End"
 msgstr "Fin"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "End a session after this long without activity"
 msgstr "Terminar una sesión tras este tiempo sin actividad"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "End it in any case after"
 msgstr "Terminarla en cualquier caso después de"
@@ -7709,6 +7727,7 @@ msgstr "Entregas fallidas antes de que un webhook se detenga"
 msgid "Failed jobs (24 h)"
 msgstr "Tareas con error (24 h)"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Failed sign-ins"
 msgstr "Inicios de sesión fallidos"
@@ -8122,6 +8141,7 @@ msgstr "Seguir {host}"
 msgid "Follow this address"
 msgstr "Seguir esta dirección"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "For"
 msgstr "Durante"
@@ -9084,10 +9104,12 @@ msgstr "En un texto largo, terminar la edición ({enter}: una línea nueva)"
 msgid "In a pattern, # is a digit, A a letter from A to Z, * either, \\ makes the next sign itself, and every other sign is itself. Checked on every change, wherever it comes from; values already in the table stay until they are changed."
 msgstr "En un patrón, # es una cifra, A una letra de la A a la Z, * cualquiera de las dos, \\ hace que el signo siguiente se tome tal cual, y cualquier otro signo se representa a sí mismo. Se comprueba en cada cambio, venga de donde venga; los valores que ya están en la tabla siguen ahí hasta que se cambien."
 
+#: components/admin/admin-settings.ts
 #: components/admin/emergency-section.tsx
 msgid "In an emergency"
 msgstr "En caso de emergencia"
 
+#: components/admin/admin-settings.ts
 #: components/admin/identity-tab.tsx
 msgid "In mail"
 msgstr "En el correo"
@@ -9715,6 +9737,7 @@ msgstr "Tarea no encontrada"
 msgid "jobs"
 msgstr "tareas"
 
+#: components/admin/admin-settings.ts
 #: components/admin/support-tab.tsx
 msgid "Jobs"
 msgstr "Tareas"
@@ -9735,6 +9758,7 @@ msgstr "Tareas en cola y en curso"
 msgid "jobs, failed deliveries, message accounts, help"
 msgstr "tareas, entregas fallidas, escribir a las cuentas, ayuda"
 
+#: components/admin/admin-settings.ts
 #: components/admin/alerts-section.tsx
 msgid "Jobs, webhooks, and automations failed in 24 hours"
 msgstr "Tareas, webhooks y automatizaciones con error en 24 horas"
@@ -9775,14 +9799,17 @@ msgstr "Mantener una copia al día"
 msgid "Keep at least one sheet."
 msgstr "Conserve al menos una hoja."
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Keep changes for"
 msgstr "Conservar los cambios durante"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Keep deleted items for"
 msgstr "Conservar los elementos eliminados durante"
 
+#: components/admin/admin-settings.ts
 #: components/admin/backups-section.tsx
 msgid "Keep each one for"
 msgstr "Conservar cada una durante"
@@ -9791,10 +9818,12 @@ msgstr "Conservar cada una durante"
 msgid "Keep editing"
 msgstr "Seguir escribiendo"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Keep events for"
 msgstr "Conservar los eventos durante"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Keep restore points for"
 msgstr "Conservar los puntos de restauración durante"
@@ -9880,6 +9909,7 @@ msgstr "Grande"
 msgid "Largest"
 msgstr "Valor más alto"
 
+#: components/admin/admin-settings.ts
 #: components/admin/settings-tab.tsx
 msgid "Largest attachment"
 msgstr "Adjunto más grande"
@@ -10249,6 +10279,7 @@ msgstr "En directo en {source}"
 msgid "Live in the client's database"
 msgstr "En directo en la base de datos del cliente"
 
+#: components/admin/admin-settings.ts
 #: components/admin/health-tab.tsx
 msgid "Load by source"
 msgstr "Carga por fuente"
@@ -10294,6 +10325,7 @@ msgctxt "an event of the change trail"
 msgid "Lock"
 msgstr "Bloqueo"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Lock an account after"
 msgstr "Bloquear una cuenta después de"
@@ -10435,6 +10467,7 @@ msgstr "Correo e inicio de sesión"
 msgid "Mail is not configured"
 msgstr "El correo no está configurado"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/settings-tab.tsx
 msgid "Maintenance"
@@ -10518,6 +10551,7 @@ msgstr "Mapa"
 msgid "Map at least one field to continue."
 msgstr "Haga corresponder al menos un campo para continuar."
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/settings-tab.tsx
 msgid "Map tiles"
@@ -10641,6 +10675,7 @@ msgstr "Mención en un comentario"
 msgid "Message"
 msgstr "Mensaje"
 
+#: components/admin/admin-settings.ts
 #: components/admin/support-tab.tsx
 msgid "Message accounts"
 msgstr "Escribir a las cuentas"
@@ -10700,6 +10735,7 @@ msgstr "Mín.: {min}"
 msgid "Minimum"
 msgstr "Mínimo"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Minimum length"
 msgstr "Longitud mínima"
@@ -10937,6 +10973,7 @@ msgstr "Elementos silenciados"
 msgid "N days ago"
 msgstr "hace N días"
 
+#: components/admin/admin-settings.ts
 #: components/admin/group-page.tsx
 #: components/admin/groups-tab.tsx
 #: components/admin/identity-tab.tsx
@@ -11349,6 +11386,7 @@ msgstr "Ninguna automatización en esta tabla."
 msgid "No backup code is left: make new ones, for the day you cannot use your second factor."
 msgstr "No queda ningún código de recuperación: cree otros nuevos, para el día en que no pueda usar su segundo factor."
 
+#: components/admin/admin-settings.ts
 #: components/admin/alerts-section.tsx
 msgid "No backup has succeeded for"
 msgstr "Sin ninguna copia de seguridad correcta desde hace"
@@ -11991,6 +12029,7 @@ msgstr "Sin vigilar"
 msgid "Note (optional)"
 msgstr "Nota (opcional)"
 
+#: components/admin/admin-settings.ts
 #: components/admin/identity-tab.tsx
 msgid "Note in invitations"
 msgstr "Nota en las invitaciones"
@@ -11999,6 +12038,7 @@ msgstr "Nota en las invitaciones"
 msgid "Note in invitations, in {language}"
 msgstr "Nota en las invitaciones, en {language}"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/identity-tab.tsx
 msgid "Note on the sign-in pages"
@@ -12229,6 +12269,7 @@ msgstr "En la base"
 msgid "On the rows that match"
 msgstr "En las filas que coinciden"
 
+#: components/admin/admin-settings.ts
 #: components/admin/identity-tab.tsx
 msgid "On the screens"
 msgstr "En pantalla"
@@ -12548,6 +12589,7 @@ msgstr "Apertura"
 msgid "Opened {opened}, ends {ends}"
 msgstr "Abierta el {opened}, termina el {ends}"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/integrations-tab.tsx
 msgid "OpenID Connect"
@@ -12863,6 +12905,7 @@ msgstr "Contraseña demasiado corta. Longitud mínima"
 msgid "Password, again"
 msgstr "Contraseña, otra vez"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Passwords"
 msgstr "Contraseñas"
@@ -13184,6 +13227,7 @@ msgstr "Impreso por {name} el {when}"
 msgid "Private authority"
 msgstr "Autoridad privada"
 
+#: components/admin/admin-settings.ts
 #: components/admin/notifications-tab.tsx
 msgid "Private networks"
 msgstr "Redes privadas"
@@ -13311,6 +13355,7 @@ msgstr "Los enlaces públicos están desactivados en esta instancia"
 msgid "Public links to a view, a form or a whole base."
 msgstr "Enlaces públicos a una vista, un formulario o una base completa."
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Public links to views and forms"
 msgstr "Enlaces públicos a vistas y formularios"
@@ -13678,6 +13723,7 @@ msgstr "actualizaciones"
 msgid "Refuse a row where this reads false"
 msgstr "Rechazar una fila donde esto dé falso"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/settings-tab.tsx
 msgid "Refused file extensions"
@@ -14875,6 +14921,7 @@ msgstr "s"
 msgid "Same as primary when empty"
 msgstr "Igual que la principal si está vacío"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/integrations-tab.tsx
 msgid "SAML"
@@ -15065,6 +15112,7 @@ msgstr "Los scripts están desactivados en esta instancia: un administrador los 
 msgid "Scripts are turned off on this instance: choose another action."
 msgstr "Los scripts están desactivados en esta instancia: elija otra acción."
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/security-tab.tsx
 msgid "Scripts in automations"
@@ -15393,10 +15441,12 @@ msgstr "Enviar a Slack"
 msgid "Send to Teams"
 msgstr "Enviar a Teams"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Send to the collectors"
 msgstr "Enviar a los recolectores"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/identity-tab.tsx
 msgid "Sender name"
@@ -15498,6 +15548,7 @@ msgstr "Duración de las sesiones"
 
 #: components/admin/account-page.tsx
 #: components/admin/admin-sections.ts
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 #: components/admin/sessions-tab.tsx
 msgid "Sessions"
@@ -15586,6 +15637,7 @@ msgstr "Ajuste cambiado"
 #: components/admin/admin-sections.ts
 #: components/admin/api-tokens-tab.tsx
 #: components/admin/limits-tab.tsx
+#: components/shell/palette-settings.tsx
 #: components/table/automations-page.tsx
 msgid "Settings"
 msgstr "Ajustes"
@@ -15763,6 +15815,7 @@ msgstr "Una junto a otra"
 msgid "Side schema"
 msgstr "Esquema auxiliar"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/integrations-tab.tsx
 msgid "SIEM webhook"
@@ -15843,6 +15896,7 @@ msgstr "Firme este paso en la aplicación: un token no puede firmar"
 msgid "Sign-in address"
 msgstr "Dirección de inicio de sesión"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/security-tab.tsx
 msgid "Sign-in addresses"
@@ -15864,6 +15918,7 @@ msgstr "Inicio de sesión rechazado"
 msgid "Sign-in refused: check the account and the password"
 msgstr "Inicio de sesión rechazado: compruebe la cuenta y la contraseña"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Sign-in trail"
 msgstr "Registro de inicios de sesión"
@@ -15913,6 +15968,7 @@ msgstr "Registro de usuario"
 msgid "Sign-up closed"
 msgstr "Registro de usuarios cerrado"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/settings-tab.tsx
 msgid "Sign-up domains"
@@ -15938,6 +15994,7 @@ msgstr "El registro no está abierto para esta dirección"
 msgid "Sign-up is open only to your organization's addresses"
 msgstr "El registro solo está abierto para las direcciones de su organización"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/settings-tab.tsx
 msgid "Sign-ups"
@@ -15947,6 +16004,7 @@ msgstr "Registro de usuarios"
 msgid "Sign-ups waiting at one address"
 msgstr "Registros de usuario pendientes para una dirección"
 
+#: components/admin/admin-settings.ts
 #: components/admin/change-labels.ts
 #: components/admin/identity-tab.tsx
 #: components/table/circuit-editor.tsx
@@ -16698,6 +16756,7 @@ msgstr "Tabla sincronizada"
 msgid "Synced tables still show their copies (oldest from {date}); refresh is paused."
 msgstr "Las tablas sincronizadas siguen mostrando sus copias (la más antigua, del {date}); la actualización está en pausa."
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/integrations-tab.tsx
 msgid "Syslog collector"
@@ -16951,6 +17010,7 @@ msgstr "Equipos"
 msgid "teams, members"
 msgstr "equipos, miembros"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/security-tab.tsx
 msgid "Tell administrators"
@@ -17244,6 +17304,7 @@ msgstr "Las automatizaciones del botón se han ejecutado"
 msgid "The cell's menu: insert, move, continue a series"
 msgstr "Menú de la celda: insertar, mover, continuar una serie"
 
+#: components/admin/admin-settings.ts
 #: components/admin/alerts-section.tsx
 msgid "The certificate expires within"
 msgstr "El certificado caduca en menos de"
@@ -18383,6 +18444,7 @@ msgstr "El orden de la vista"
 msgid "The volume the files are on is {percent}% full."
 msgstr "El volumen donde están los archivos está lleno al {percent} %."
 
+#: components/admin/admin-settings.ts
 #: components/admin/alerts-section.tsx
 msgid "The volume the files are on is full at"
 msgstr "El volumen donde están los archivos está lleno al"
@@ -19803,6 +19865,7 @@ msgstr "Las trazas se están enviando."
 msgid "Trails"
 msgstr "Registros"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 #: components/shell/sidebar.tsx
 msgid "Trash"
@@ -20245,6 +20308,7 @@ msgstr "URL"
 msgid "US (12/31/2026)"
 msgstr "Estadounidense (12/31/2026)"
 
+#: components/admin/admin-settings.ts
 #: components/admin/health-tab.tsx
 msgid "Usage"
 msgstr "Uso"
@@ -20809,16 +20873,19 @@ msgstr "Ya no se puede leer qué campos muestra esta vista o pide su formulario:
 msgid "While only administrators may, the tokens others made stop working, and work again if you change your mind."
 msgstr "Mientras solo puedan los administradores, los tokens que crearon otras personas dejan de funcionar, y vuelven a funcionar si cambia de opinión."
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/security-tab.tsx
 msgid "Who can create API tokens"
 msgstr "Quién puede crear tokens de API"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/security-tab.tsx
 msgid "Who can create bases"
 msgstr "Quién puede crear bases"
 
+#: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
 msgid "Who can start a password reset"
 msgstr "Quién puede iniciar un restablecimiento de contraseña"
@@ -20851,11 +20918,13 @@ msgstr "Quién puede crear qué, a quién pueden invitar los propietarios y qué
 msgid "Who may sign in"
 msgstr "Quién puede iniciar sesión"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/security-tab.tsx
 msgid "Who may sign in with a password"
 msgstr "Quién puede iniciar sesión con una contraseña"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/security-tab.tsx
 msgid "Who needs a second factor"
@@ -20881,6 +20950,7 @@ msgstr "Quien gestiona esta tabla define sus reglas: ninguna regla le restringe 
 msgid "Whole table"
 msgstr "Toda la tabla"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/security-tab.tsx
 msgid "Whom owners can invite"

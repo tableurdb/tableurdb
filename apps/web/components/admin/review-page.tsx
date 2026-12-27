@@ -28,6 +28,7 @@ import { lastDayOf } from "../settings/role-end";
 import { ConfirmDialog } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import { RuledSection } from "../shell/notebook-page";
+import { useEntityTab } from "./entity-tab";
 import { useReviewProgress } from "./reviews-tab";
 import { RepeatChoice } from "./review-repeat";
 import { Link } from "@tanstack/react-router";
@@ -49,6 +50,7 @@ export function ReviewAdminPage({ reviewId }: { reviewId: string }) {
   const pages = useLinePages();
   const [closing, setClosing] = useState(false);
   const review = useQuery(api.admin.reviews.get.queryOptions({ reviewId }));
+  useEntityTab(review.data?.name);
   const lines = useQuery({
     ...api.admin.reviews.lines.queryOptions({
       reviewId,

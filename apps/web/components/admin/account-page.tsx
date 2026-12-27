@@ -1,3 +1,4 @@
+import { useEntityTab } from "./entity-tab";
 import { AccountAttributes } from "./account-attributes";
 import {
   Button,
@@ -64,6 +65,7 @@ export function AccountAdminPage({ userId }: { userId: string }) {
   const labels = useAuthLabels();
   const [opening, setOpening] = useState(false);
   const detail = useQuery(api.admin.account.queryOptions({ userId }));
+  useEntityTab(detail.data?.displayName);
   const actions = useAccountActions({
     mails: detail.data?.smtpReady ?? false,
     onChanged: (action) => {

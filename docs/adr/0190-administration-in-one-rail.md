@@ -30,6 +30,12 @@ a setting was found only by knowing in which section it lay.
   Enter opens the first. Each page carries its keywords, in the reader's
   language, in the same list that names it (`useAdminSections`); the
   command palette matches the same words.
+- **A setting by its own name** (2026-12-27). Keywords missed most of what
+  the pages show: of 210 names, 169 found nothing. Each page also lists its
+  settings by the names it shows (`ADMIN_SETTINGS`); the rail names those
+  found under their page, and the link lands on the setting itself
+  (`/admin/security#policy-base-creation`). A test reads the pages and
+  names any setting left out.
 - **Notices are lines of the Overview**, among what needs action: a newer
   release (dismissed there, as before) and the channels paused after
   failing. No line stands above every page.
