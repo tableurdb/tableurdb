@@ -221,6 +221,57 @@ test("a row just added takes what is typed, and the arrows reach the line that a
     .toEqual(["alpha", "beta", "gamma"]);
 });
 
+test("the grid names its active cell as the keyboard moves", async ({
+  page,
+}) => {
+  const blocked = watchPolicy(page);
+  await signUpWithTable(page, "Announced Grid");
+  const grid = page.getByRole("grid");
+  const selected = grid.locator('[role="gridcell"][aria-selected="true"]');
+  const rowOf = () =>
+    grid.evaluate((sheet) => {
+      const id = sheet.getAttribute("aria-activedescendant");
+      const cell = id ? document.getElementById(id) : null;
+      return cell?.closest('[role="row"]')?.getAttribute("aria-rowindex");
+    });
+
+  await page.getByRole("button", { name: "Add a row", exact: true }).click();
+  await expect(grid).toBeFocused();
+  await page.keyboard.type("alpha");
+  await page.keyboard.press("Enter");
+  await expect(grid.getByRole("gridcell", { name: "alpha" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Add a row", exact: true }).click();
+  await expect(grid).toBeFocused();
+  await page.keyboard.type("beta");
+  await page.keyboard.press("Enter");
+  await expect(grid.getByRole("gridcell", { name: "beta" })).toBeVisible();
+
+  await page.locator('[role="gridcell"][data-column="name"]').first().click();
+  await expect(grid).toBeFocused();
+  await expect(selected).toHaveAccessibleName("Name: alpha");
+  await expect.poll(rowOf).toBe("2");
+
+  await page.keyboard.press("ArrowRight");
+  await expect(selected).toHaveAccessibleName(/^Notes:/);
+  await expect.poll(rowOf).toBe("2");
+
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toHaveAccessibleName(/^Notes:/);
+  await expect.poll(rowOf).toBe("3");
+
+  await page.keyboard.press("ArrowLeft");
+  await expect(selected).toHaveAccessibleName("Name: beta");
+  await expect.poll(rowOf).toBe("3");
+
+  await page.keyboard.press("ArrowUp");
+  await expect(selected).toHaveAccessibleName("Name: alpha");
+  await expect.poll(rowOf).toBe("2");
+
+  expect(await accessibilityViolations(page)).toEqual([]);
+  expect(blocked).toEqual([]);
+});
+
 test("signup, second factor, base, table, then a typed cell survives a reload", async ({
   page,
 }) => {
