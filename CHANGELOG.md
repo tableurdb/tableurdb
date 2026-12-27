@@ -10,13 +10,82 @@ first.
 
 ### Added
 
-- **A date and time field may keep a time zone of its own, chosen in its
-  dialog.** Everyone then sees and types it there. Only the API could set it.
+<!-- #555 -->
+
+<!-- #557 -->
+
+<!-- #527 -->
+
+<!-- #529 -->
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+<!-- #525 -->
+
+<!-- #548 -->
+
+<!-- kanban -->
+
 - **A calendar shows a week or a day as well as a month** ("Scale", in its bar;
   the view keeps it, and a visitor to its link may choose another). For a date
   and time, the hours run down the page: a row lasts from one to the other, rows
   of one moment stand side by side, and one dropped along the hours starts
   there and lasts as long. An hour pressed twice takes a new row.
+
+- **A date and time field may keep a time zone of its own, chosen in its
+  dialog.** Everyone then sees and types it there. Only the API could set it.
+
+<!-- #560 -->
+
+<!-- #561 -->
+
+<!-- #519 -->
+
+<!-- #521 -->
+
+<!-- #526 -->
+
+<!-- #546 -->
+
+<!-- #523 -->
+
+<!-- #543 -->
+
+<!-- #552 -->
+
+<!-- #556 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
+
+<!-- #550 -->
+
+### Changed
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+<!-- #559 -->
+
+<!-- #555 -->
+
+<!-- #519 -->
+
+<!-- #553 -->
+
+<!-- #547 -->
+
+<!-- #549 -->
+
+<!-- #550 -->
+
+<!-- #534 -->
+
+<!-- #531 -->
 
 ### Fixed
 
@@ -27,8 +96,39 @@ first.
   day off to make up for it.
 - **A timeline draws a date and time on the day it falls on**: its bar began at
   the hour of UTC, across two days.
+
 - **A calendar left open overnight shows the new day as today.** It went on
   marking the day before until the page was drawn again.
+
+<!-- #525 -->
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+<!-- kanban -->
+
+<!-- #527 -->
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+<!-- #541 -->
+
+<!-- #561 -->
+
+<!-- #551 -->
+
+<!-- #546 -->
+
+<!-- #543 -->
+
+<!-- #552 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
 
 ## 0.38.0 - 2026-12-27
 
