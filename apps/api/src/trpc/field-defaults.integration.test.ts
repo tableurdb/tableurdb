@@ -211,6 +211,32 @@ describe("what a new row takes where its writer says nothing", () => {
     ]);
   });
 
+  it("has a form ask for a required day its field no longer takes", async () => {
+    const tableId = await tasks("Past", { required: true, max: "2020-12-31" });
+    const owner = await session(ids.owner);
+    const form = await owner.catalog.createView({
+      tableId,
+      name: "Ask",
+      viewType: "form",
+      config: { form: { fields: [{ column: "title" }] } },
+    });
+    const { token } = await owner.catalog.createShare({ viewId: form.id });
+    const { view, columns } = await page.call().share.open({ token });
+    expect(columns.map(({ name }) => name)).toEqual(["title", "due"]);
+    expect(view?.config.form?.fields).toEqual([
+      { column: "title" },
+      { column: "due", required: true },
+    ]);
+    await page.call().share.submit({
+      token,
+      values: { title: "Chair", due: "2020-02-29" },
+      timeZone: WEST,
+    });
+    expect(await read(tableId)).toMatchObject([
+      { title: "Chair", due: "2020-02-29", lead: null },
+    ]);
+  });
+
   it("gives it to the records of the API, made or saved by their key", async () => {
     const tableId = await tasks("Synced");
     const { email } = await db

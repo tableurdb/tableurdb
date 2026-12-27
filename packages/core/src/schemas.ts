@@ -8,7 +8,7 @@ import {
   isAllowedCallHeader,
   MAX_CALL_HEADERS,
 } from "./http-header";
-import { hasLiveDefault, storedDefault } from "./field-default";
+import { givesLiveDefault, storedDefault } from "./field-default";
 import { FIELD_TYPES, type FieldType, IMPORTED_TYPES } from "./field-types";
 import { filterInputSchema } from "./filter";
 import { zonedInstantSchema } from "./iso-date";
@@ -881,14 +881,16 @@ export function leavesEmpty(
 }
 
 /**
- * Whether a form asks for a field whatever it says of it: the table requires
- * it, and gives it nothing by itself.
+ * Whether a form asks for a field whatever it says of it, and a new row is
+ * filled before it is added: the table requires it, and gives it nothing by
+ * itself now.
  */
 export function mustBeAnswered(column: AskedField): boolean {
   return (
     leavesEmpty(column, {}) &&
-    !hasLiveDefault({
-      fieldType: column.fieldType,
+    !givesLiveDefault({
+      name: column.name,
+      fieldType: column.fieldType as FieldType,
       config: column.config ?? {},
     })
   );

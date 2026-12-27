@@ -193,6 +193,7 @@ export {
 } from "./field-config";
 
 export {
+  givesLiveDefault,
   hasLiveDefault,
   LIVE_DEFAULTS,
   liveDefaults,

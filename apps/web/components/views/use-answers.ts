@@ -1,4 +1,4 @@
-import { sameDocument, type Locale } from "@tableurdb/core";
+import { isBlankCell, sameDocument, type Locale } from "@tableurdb/core";
 import { useState } from "react";
 import { readingIn } from "../../lib/cell-reading";
 import type { SentFile } from "../../lib/send-file";
@@ -75,6 +75,12 @@ export function useAnswers(options: {
     answer,
     /** Something was answered since it opened, or a file is on its way. */
     changed: sending.size > 0 || !sameDocument(values, opened),
+    /**
+     * Whether this field opened on a value that was taken away since. What it
+     * would open on now says nothing of that: a default may have come since.
+     */
+    emptied: (name: string) =>
+      Object.hasOwn(opened, name) && isBlankCell(values[name]),
     /** Files are on their way: the form is not sent before they arrive. */
     sending: sending.size > 0,
     /** Whether this field's files are on their way. */

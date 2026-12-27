@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { ColumnConfig } from "./field-config";
 import { parseColumnConfig } from "./field-config";
-import { hasLiveDefault, liveDefaults, storedDefault } from "./field-default";
+import {
+  givesLiveDefault,
+  hasLiveDefault,
+  liveDefaults,
+  storedDefault,
+} from "./field-default";
 import type { FieldType } from "./field-types";
 
 const ANNA = "0b0f8f0e-3a55-4c1e-9f0a-7f4c1a2b3c4d";
@@ -32,7 +37,7 @@ describe("liveDefaults", () => {
     });
   });
 
-  it("reads the day in the field's own zone, then in the maker's", () => {
+  it("reads a plain date's day in the maker's zone, whatever the field keeps", () => {
     const day = (config: ColumnConfig, timeZone: string) =>
       liveDefaults(
         [field("due", "date", { defaultValue: "today", ...config })],
@@ -40,7 +45,7 @@ describe("liveDefaults", () => {
       ).due;
     expect(day({}, "Asia/Tokyo")).toBe("2026-12-28");
     expect(day({}, "America/New_York")).toBe("2026-12-27");
-    expect(day({ date: { timeZone: "Asia/Tokyo" } }, "UTC")).toBe("2026-12-28");
+    expect(day({ date: { timeZone: "Asia/Tokyo" } }, "UTC")).toBe("2026-12-27");
   });
 
   it("leaves out a day its field refuses, and a person nobody names", () => {
@@ -67,6 +72,34 @@ describe("liveDefaults", () => {
     ];
     expect(liveDefaults(fields, maker)).toEqual({});
     expect(fields.map(hasLiveDefault)).toEqual([false, false, false]);
+  });
+});
+
+describe("givesLiveDefault", () => {
+  const gives = (fieldType: FieldType, config: ColumnConfig) =>
+    givesLiveDefault(field("f", fieldType, config), now);
+
+  it("gives a day, an instant and a person", () => {
+    expect(gives("date", { defaultValue: "today" })).toBe(true);
+    expect(gives("datetime", { defaultValue: "now" })).toBe(true);
+    expect(gives("user", { defaultValue: "me" })).toBe(true);
+    expect(gives("date", {})).toBe(false);
+    expect(gives("text", { defaultValue: "today" })).toBe(false);
+  });
+
+  it("gives nothing its field refuses, wherever the row is made", () => {
+    // It is the 27th in Honolulu, and the 28th in Auckland.
+    const until = (max: string) =>
+      gives("date", { defaultValue: "today", max });
+    expect(until("2026-12-26")).toBe(false);
+    expect(until("2026-12-27")).toBe(false);
+    expect(until("2026-12-28")).toBe(true);
+    expect(gives("date", { defaultValue: "today", min: "2026-12-28" })).toBe(
+      false,
+    );
+    expect(
+      gives("datetime", { defaultValue: "now", max: "2026-12-27T22:00:00Z" }),
+    ).toBe(false);
   });
 });
 

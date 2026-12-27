@@ -147,14 +147,13 @@ export function NewRowDialog(props: {
       : {}),
     required: column.required && !defaults.later.has(column.name),
   }));
-  const opens = answersHolding(
-    props.columns,
-    { ...defaults.shown, ...props.initial },
-    locale,
-  );
   const answers = useAnswers({
     given: {},
-    opens,
+    opens: answersHolding(
+      props.columns,
+      { ...defaults.shown, ...props.initial },
+      locale,
+    ),
     locale,
     oneRow: isForwardLink,
   });
@@ -167,8 +166,7 @@ export function NewRowDialog(props: {
     // Emptied by hand, a field stays empty: left out, it would take back
     // the value the dialog opened it on.
     for (const { column } of asked) {
-      if (Object.hasOwn(opens, column.name) && !Object.hasOwn(out, column.name))
-        out[column.name] = null;
+      if (answers.emptied(column.name)) out[column.name] = null;
     }
     setBusy(true);
     try {

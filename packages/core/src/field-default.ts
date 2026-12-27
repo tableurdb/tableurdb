@@ -1,6 +1,5 @@
 import {
   coerceCellValue,
-  fieldZone,
   type CellColumn,
   type CellValue,
 } from "./cell-values";
@@ -41,7 +40,8 @@ function liveValue(column: CellColumn, maker: RowMaker): unknown {
   const now = maker.now ?? new Date();
   switch (column.fieldType) {
     case "date":
-      return localDay(now, fieldZone(column.config, maker));
+      // A plain date is of no zone: today is the maker's, as in a filter.
+      return localDay(now, maker.timeZone);
     case "datetime":
       return now.toISOString();
     case "user":
@@ -59,6 +59,29 @@ export function hasLiveDefault(column: {
   return (
     column.config.defaultValue !== undefined &&
     ownValue(LIVE_DEFAULTS, column.fieldType) === column.config.defaultValue
+  );
+}
+
+/** Where a day begins first, and where it begins last. */
+const FIRST_AND_LAST_ZONES = ["Pacific/Kiritimati", "Etc/GMT+12"];
+
+/**
+ * Whether a field gives a new row a value whoever makes it, wherever they
+ * are: a day or an instant its field refuses now, past its latest, is none.
+ */
+export function givesLiveDefault(
+  column: CellColumn & { name: string },
+  now = new Date(),
+): boolean {
+  if (!hasLiveDefault(column)) return false;
+  return (
+    column.fieldType === "user" ||
+    FIRST_AND_LAST_ZONES.every((timeZone) =>
+      Object.hasOwn(
+        liveDefaults([column], { me: null, timeZone, now }),
+        column.name,
+      ),
+    )
   );
 }
 

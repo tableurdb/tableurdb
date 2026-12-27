@@ -28,9 +28,9 @@ trail said that those rows had changed, nor who had changed them.
 - **It is given only where nothing is said of the field.** A field said to be
   empty stays empty: a row duplicated, restored or brought in from a base's
   file keeps its blanks.
-- **The day is read in the field's own time zone when it has one,** else in the
-  writer's; in UTC for a caller that has none, the API and an automation with
-  no schedule.
+- **The day is read in the writer's time zone,** as a filter reads "today" on a
+  date without a time, whatever zone the field's settings name; in UTC for a
+  caller that has none, the API and an automation with no schedule.
 - **`me` is the account the row is made under,** the one its "Created by" shows:
   an automation's author for the rows it makes. The visitor of a public form is
   nobody of the base, and the field stays empty. So does it for an account that
@@ -39,7 +39,9 @@ trail said that those rows had changed, nor who had changed them.
   its writer may only read, or not see; a rule of rows is then asked of the row
   as it is, so that whoever sees their own rows alone may add one.
 - **A day its field refuses is not given** (one past its latest). The row is
-  made without it, or refused where the field is required.
+  made without it, or refused where the field is required: a form then asks for
+  that field, and the app fills the row before it is added, as for one that has
+  no default.
 - **A form no longer forces a required field that fills itself** on whoever
   answers it. It may still ask for it.
 - **A field added with a default leaves the rows there as they are.** Its

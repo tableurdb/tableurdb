@@ -153,6 +153,10 @@ describe("mustBeAnswered", () => {
     expect(asked("text", true, { defaultValue: "" })).toBe(true);
     expect(asked("text", true, { defaultValue: "n/a" })).toBe(false);
     expect(asked("date", true, { defaultValue: "today" })).toBe(false);
+    // One its field refuses today is asked for, or no row could be made.
+    expect(
+      asked("date", true, { defaultValue: "today", max: "2020-12-31" }),
+    ).toBe(true);
     expect(asked("text", false)).toBe(false);
   });
 });

@@ -25,8 +25,9 @@ first.
   with a `defaultValue` and counts on the rows there holding it writes them
   itself.
 - **A form no longer forces a required field that has a default** on whoever
-  answers it. Left empty or out of the form, it takes its default. Tick it as
-  required in the form to ask for it all the same.
+  answers it. Left empty or out of the form, it takes its default, unless that
+  is a day its own limits refuse. Tick it as required in the form to ask for it
+  all the same.
 
 ## 0.38.0 - 2026-12-27
 
