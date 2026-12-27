@@ -60,7 +60,14 @@ const COMMONJS_GLOBALS = {
 
 export default tseslint.config(
   {
-    ignores: ["**/node_modules/**", "**/dist/**", "**/.turbo/**"],
+    ignores: [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/.turbo/**",
+      "**/*.astro",
+      "apps/site/src/**",
+      "apps/site/.astro/**",
+    ],
   },
   eslint.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
@@ -198,6 +205,7 @@ export default tseslint.config(
       "scripts/**/*.mjs",
       "integrations/**/*.js",
       "apps/*/*.mjs",
+      "apps/site/scripts/*.mjs",
       "packages/*/*.mjs",
       "eslint.config.js",
     ],

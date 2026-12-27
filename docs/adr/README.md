@@ -56,6 +56,7 @@ record, whose number and file never change.
 | [0201](0201-a-release-carries-what-an-install-is-made-of.md) | One archive per release to install and update from                            | Accepted (amends 0048)                                                            |
 | [0222](0222-the-product-is-named-tableurdb.md)               | The product is named TableurDB, and its schema begins anew                    | Accepted (amends 0004, 0090, 0207)                                                |
 | [0239](0239-an-install-without-a-container.md)               | An install without a container, as a systemd service                          | Accepted (amends 0019); amended by 0251                                           |
+| [0252](0252-the-public-site-is-written-here.md)              | The public site is written in this repository, and published from the other   | Accepted                                                                          |
 
 ## Storage and data model
 
@@ -268,6 +269,7 @@ record, whose number and file never change.
 | [0040](0040-mcp-server.md)                             | MCP server over HTTP and an interactive API reference      | Accepted                        |
 | [0205](0205-the-apis-document-writes-programs.md)      | OpenAPI documents written for client generators            | Accepted                        |
 | [0221](0221-records-written-by-their-key.md)           | Records created or updated by a unique field, in one call  | Accepted                        |
+| [0247](0247-a-creation-sent-again.md)                  | A creation sent again under its key makes nothing twice    | Accepted                        |
 | [0208](0208-a-list-goes-on-from-its-last-record.md)    | Records listed page after page without missing any         | Accepted; amended by 0218       |
 | [0218](0218-a-list-counts-its-records-once.md)         | A list's total counted on its first page, not on each      | Accepted (amends 0208)          |
 | [0232](0232-what-changed-since.md)                     | What changed in a table since a place, for a kept copy     | Accepted                        |

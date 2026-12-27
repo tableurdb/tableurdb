@@ -12,6 +12,7 @@ import {
   buildHistogram,
   buildReadRows,
   buildRowOrder,
+  buildRowPlace,
   rowCursor,
   describeColumns,
   fieldsHolding,
@@ -1631,6 +1632,32 @@ describe("count, groups, aggregates", () => {
     const counted = buildGroupCounts(catalogFor(), { groupBy });
     expect(counted?.text).not.toContain("row_number");
     expect(counted?.text).not.toContain(`"start"`);
+  });
+
+  it("numbers the rows in the order they are read, to place one of them", () => {
+    const spec = {
+      sort: [{ column: "due", direction: "desc" as const }],
+      search: "abc",
+    };
+    const id = "0190a1b2-0000-7000-8000-000000000001";
+    const page = buildReadRows(catalogFor(), { ...spec, limit: 100 });
+    const place = buildRowPlace(catalogFor(), spec, id);
+    const order = / (order by q\."due".*? asc) limit /.exec(page.text)?.[1];
+    expect(order).toBeDefined();
+    expect(place.text).toContain(`row_number() over (${order ?? ""}) as "rn"`);
+    expect(place.text).toMatch(
+      /^select \(min\(p\."rn"\) - 1\)::int as "before" from \(.*\) p where p\."id" = \$\d+::uuid$/s,
+    );
+    expect(place.values).toContain(id);
+    // Of the rows the read keeps, and no other.
+    expect(place.text).toContain(" where ");
+    expect(() =>
+      buildRowPlace(
+        catalogFor(),
+        { sort: [{ column: "nowhere", direction: "asc" }] },
+        id,
+      ),
+    ).toThrow("Unknown column: nowhere");
   });
 
   it("places groups on every engine, ordered outside ROLLUP", () => {

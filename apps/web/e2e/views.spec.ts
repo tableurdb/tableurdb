@@ -803,6 +803,62 @@ test.describe("a page read while the server is away", () => {
 // the same cell, by the browser's button, after a search, or once the page
 // is drawn again.
 test.describe("the place kept in a view", () => {
+  test("is the row chosen in a search, once the search is cleared", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Found Reader");
+    await send(page, "rows.insertMany", {
+      tableId: tableIdOf(page),
+      rows: Array.from({ length: 400 }, (_, index) => ({
+        name: `Row ${String(index + 1)}`,
+      })),
+    });
+    await page.reload();
+    const grid = page.getByRole("grid");
+    const named = (number: number) =>
+      grid.getByRole("gridcell", {
+        name: `Name: Row ${String(number)}`,
+        exact: true,
+      });
+    const search = page.getByLabel("Search this view");
+    await expect(named(1)).toBeInViewport();
+
+    // Chosen among the eleven found: seen among its neighbours after.
+    await search.fill("Row 37");
+    await expect(named(1)).toHaveCount(0);
+    await named(375).click();
+    await search.fill("");
+    await expect(named(375)).toBeInViewport();
+    await expect(named(375)).toHaveAttribute("aria-selected", "true");
+    await expect(named(374)).toBeInViewport();
+    await expect(named(376)).toBeInViewport();
+    // The keyboard stays where the search was cleared.
+    await expect(search).toBeFocused();
+
+    // A search that chooses nothing leads back to where one was: no row it
+    // finds is taken for chosen, whatever cell was active before it.
+    await search.fill("Row 12");
+    await expect(named(12)).toBeInViewport();
+    await expect(grid).not.toHaveAttribute("aria-activedescendant", /./);
+    await search.fill("");
+    await expect(named(375)).toBeInViewport();
+
+    // A row opened from what was found counts as chosen.
+    await search.fill("Row 20");
+    await expect(named(20)).toBeInViewport();
+    await grid.getByRole("row", { name: /Row 205/ }).hover();
+    await grid
+      .getByRole("row", { name: /Row 205/ })
+      .getByRole("button", { name: "Expand row" })
+      .click();
+    await expect(
+      page.getByRole("complementary").getByText("Row 205").first(),
+    ).toBeVisible();
+    await search.fill("");
+    await expect(named(205)).toBeInViewport();
+    await expect(named(204)).toBeInViewport();
+  });
+
   test("is found again, whichever way one comes back", async ({ page }) => {
     await signUpWithTable(page, "Placed Reader");
     const tableId = tableIdOf(page);
@@ -2164,6 +2220,91 @@ test("the rows without a date are listed, and dropped on a day", async ({
   }
   expect(await accessibilityViolations(page)).toEqual([]);
   expect(blocked).toEqual([]);
+});
+
+// A field that keeps its own zone shows its days there, whoever reads: what
+// places, groups or moves its rows counts the same days. The reader is in
+// Paris, the field in New York.
+test.describe("a date and time field with a zone of its own", () => {
+  test.use({ timezoneId: "Europe/Paris" });
+
+  test("is drawn, grouped and moved by the days its cells show", async ({
+    page,
+  }) => {
+    const blocked = watchPolicy(page);
+    await signUpWithTable(page, "Zone Keeper");
+    const tableId = tableIdOf(page);
+    await send(page, "catalog.addColumn", {
+      tableId,
+      name: "opens",
+      label: "Opens",
+      fieldType: "datetime",
+      config: { date: { format: "eu" } },
+    });
+    await send(page, "rows.insertMany", {
+      tableId,
+      rows: [
+        { name: "Night", opens: "2026-07-01T03:30:00Z" },
+        { name: "Noon", opens: "2026-07-02T16:00:00Z" },
+      ],
+    });
+    await page.clock.setFixedTime(new Date("2026-07-05T10:00:00Z"));
+    await page.reload();
+    const cell = (text: string) => page.getByRole("gridcell", { name: text });
+    await expect(cell("01/07/2026 05:30")).toBeVisible();
+
+    // Chosen in the field's dialog.
+    await page.getByRole("button", { name: "Opens field menu" }).click();
+    await page
+      .getByRole("menuitem", { name: "Edit field", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Edit field" });
+    const zone = dialog.getByLabel("Time zone");
+    await expect(zone).toHaveValue("");
+    await zone.selectOption("America/New_York");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(cell("30/06/2026 23:30")).toBeVisible();
+
+    // Grouped, each row is under the day it shows.
+    await page.getByRole("button", { name: "Opens field menu" }).click();
+    await page.getByRole("menuitem", { name: "Group by this field" }).click();
+    for (const day of ["30/06/2026", "02/07/2026"]) {
+      await expect(page.getByText(day, { exact: true })).toBeVisible();
+    }
+
+    // On a calendar, at the hour it shows, and dropped with that hour.
+    await newView(page, "Calendar");
+    const day = (name: string) =>
+      page.getByRole("group", { name: new RegExp(`\\b${name} 2026$`) });
+    const night = (name: string) =>
+      day(name).getByRole("button", { name: /Night/ });
+    await expect(night("30 June")).toContainText("23:30");
+    await expect(night("1 July")).toHaveCount(0);
+    await carry(page, night("30 June"), day("2 July"), { x: 30, y: 60 });
+    await expect(night("2 July")).toContainText("23:30");
+
+    // On a timeline, both are on the 2nd, whole days.
+    await newView(page, "Timeline");
+    await page.getByRole("combobox", { name: "Scale" }).selectOption("day");
+    const bar = (name: string) =>
+      page.getByRole("button", { name, exact: true }).nth(1);
+    const drawn = async (name: string) => {
+      const box = await bar(name).boundingBox();
+      return box && { x: Math.round(box.x), width: Math.round(box.width) };
+    };
+    await expect(bar("Night")).toBeVisible();
+    expect(await drawn("Night")).toEqual(await drawn("Noon"));
+    await bar("Night").click();
+    await expect(
+      page
+        .getByRole("complementary", { name: "Row details" })
+        .getByText("02/07/2026 23:30"),
+    ).toBeVisible();
+    expect(await accessibilityViolations(page)).toEqual([]);
+    expect(blocked).toEqual([]);
+  });
 });
 
 test("a view's figures are of the rows it shows, column by column on a kanban", async ({

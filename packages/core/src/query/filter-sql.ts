@@ -11,6 +11,8 @@ import {
   type FilterKind,
   type FilterValue,
 } from "../filter";
+import { ownZone } from "../cell-values";
+import type { ColumnConfig } from "../field-config";
 import { isIsoDate } from "../iso-date";
 import { LAST_DAY } from "./calendar";
 import type { ScalarKind } from "./expressions";
@@ -30,6 +32,11 @@ export type ColumnRef = {
   elem?: ScalarKind;
   /** A computed field whose values are people's keys: "me" names one. */
   people?: true;
+  /**
+   * The zone a date and time field keeps for itself: its cells are shown
+   * and typed there, whoever reads. Left out, the reader's.
+   */
+  ownZone?: string;
   /** Held as a large object: a pattern reads it, an equality does not. */
   noCompare?: boolean;
   /** Option names in display order, for single and multi selects. */
@@ -280,9 +287,7 @@ function betweenSql(
     };
   } else if (ref.kind === "date" || ref.kind === "datetime") {
     subject =
-      ref.kind === "datetime"
-        ? d.localDate(x, ctx.tz, ctx.zone)
-        : (ref.stored ?? x);
+      ref.kind === "datetime" ? dayShown(ctx, ref, x) : (ref.stored ?? x);
     bound = (end) => {
       const day = end.slice(0, 10);
       return isIsoDate(day) ? dateParam(ctx, day) : undefined;
@@ -320,8 +325,50 @@ function betweenSql(
     : within(subject);
 }
 
+/** What reads an instant's day: the engine, and the reader's zone. */
+type ZoneContext = Pick<FilterContext, "d" | "params" | "tz" | "zone">;
+
+/**
+ * The zone a field's days are counted in, bound, and its name. A field's own
+ * is bound once a statement, whatever reads it: a group's key is written
+ * several times over, and must be the same expression each time.
+ */
+function zoneShown(
+  ctx: ZoneContext,
+  ref: Pick<ColumnRef, "kind" | "ownZone">,
+): { tz: string; zone: string | undefined } {
+  // A day is the same wherever it is read, and today is the reader's.
+  if (ref.kind !== "datetime" || ref.ownZone === undefined)
+    return { tz: ctx.tz, zone: ctx.zone };
+  const { d, params } = ctx;
+  return {
+    tz: d.textParam(params.bindRepeated(d.zone(ref.ownZone))),
+    zone: ref.ownZone,
+  };
+}
+
+/** The day an instant falls on as its field's cell shows it. */
+export function dayShown(
+  ctx: ZoneContext,
+  ref: Pick<ColumnRef, "kind" | "ownZone">,
+  instant: string,
+): string {
+  const { tz, zone } = zoneShown(ctx, ref);
+  return ctx.d.localDate(instant, tz, zone);
+}
+
+/** The own zone of a field's date settings, as a column of a read says it. */
+export function keptZone(
+  date: ColumnConfig["date"],
+): Pick<ColumnRef, "ownZone"> {
+  const own = ownZone(date);
+  return own === undefined ? {} : { ownZone: own };
+}
+
+/** The days a condition names; "today" is where the field's days are read. */
 function dateRange(
   ctx: FilterContext,
+  ref: ColumnRef,
   value: FilterValue | undefined,
   within: boolean,
 ): DateRange | undefined {
@@ -342,7 +389,7 @@ function dateRange(
     return undefined;
   }
   const d = ctx.d;
-  const today = (): string => d.today(ctx.tz);
+  const today = (): string => d.today(zoneShown(ctx, ref).tz);
   const days = (): string => d.intParam(ctx.params.bind(spec.days ?? 0));
   const plus = (base: string, amount: string): string =>
     d.addDays(base, amount);
@@ -565,14 +612,12 @@ export function compileCondition(
     }
     case "date":
     case "datetime": {
-      const range = dateRange(ctx, value, op === "is_within");
+      const range = dateRange(ctx, ref, value, op === "is_within");
       if (!range) {
         return unusable(ctx, condition);
       }
       const day =
-        ref.kind === "datetime"
-          ? d.localDate(x, ctx.tz, ctx.zone)
-          : (ref.stored ?? x);
+        ref.kind === "datetime" ? dayShown(ctx, ref, x) : (ref.stored ?? x);
       const inside = `(${day} >= ${range.start} and ${beforeEnd(day, range.end)})`;
       switch (op) {
         case "is":

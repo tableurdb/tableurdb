@@ -141,6 +141,18 @@ export class SqlParams {
     return placeholder;
   }
 
+  /**
+   * Forgets what was bound past the first `mark` values: what they were for
+   * is left out of the statement. A text kept for `bindRepeated` goes with
+   * them, or its placeholder would name another value.
+   */
+  forgetSince(mark: number): void {
+    this.values.length = mark;
+    for (const [text, placeholder] of this.repeated) {
+      if (Number(placeholder.slice(1)) > mark) this.repeated.delete(text);
+    }
+  }
+
   /** Binds a JS array as a JSON document and expands it to a Postgres array. */
   bindTextArray(items: readonly string[]): string {
     return `array(select jsonb_array_elements_text(${this.bind(JSON.stringify(items))}::text::jsonb))`;

@@ -60,6 +60,7 @@ import {
   aggregateRows,
   attachSignatures,
   readPage,
+  rowPlace,
   readSummary,
   readTransaction,
   visibleFields,
@@ -4464,6 +4465,126 @@ describe("conformance of formulas across engines", () => {
     240_000,
   );
 
+  it.each([
+    ["postgres", "timestamp", "conformance_reader"],
+    ["mysql", "datetime", "'reader'@'%'"],
+    ["mariadb", "datetime", "'reader'@'%'"],
+    ["sqlserver", "datetime2(3)", "reader"],
+    ["oracle", "timestamp(3)", "reader"],
+  ] as const)(
+    "counts on %s the days of a field that keeps its own zone where it shows them",
+    async (engine, instant, reader) => {
+      const quoted = (name: string) =>
+        engine === "oracle" ? `"${name}"` : name;
+      const zoned = quoted("zoned");
+      const { catalog, field, rows } = await exposedTable(engine, "zoned", [
+        `create table ${zoned} (${quoted("id")} int primary key, ${quoted("here")} ${instant}, ${quoted("there")} ${instant})`,
+        // In New York: 30 June 23:30, 1 July 00:30, then 31 December 23:30.
+        ...["2026-07-01 03:30:00", "2026-07-01 04:30:00", "2027-01-01 04:30:00"]
+          .map((at) => `'${at}'`)
+          .map(
+            (at, index) =>
+              `insert into ${zoned} values (${String(index + 1)}, ${at}, ${at})`,
+          ),
+        `grant select on ${zoned} to ${reader}`,
+      ]);
+      const [here, there] = [field("here"), field("there")];
+      const read: EngineCatalog = {
+        ...catalog,
+        table: {
+          ...catalog.table,
+          columns: catalog.table.columns.map((column) =>
+            column.name === there
+              ? {
+                  ...column,
+                  config: { date: { timeZone: "America/New_York" } },
+                }
+              : column,
+          ),
+        },
+      };
+      const timeZone = "Europe/Paris";
+      const found = async (column: string, op: string, value: unknown) =>
+        (await rows({ timeZone, filter: only(column, op, value) }, read)).map(
+          (row) => row[field("id")],
+        );
+      expect(await found(here, "is", "2026-07-01")).toEqual(["1", "2"]);
+      expect(await found(there, "is", "2026-07-01")).toEqual(["2"]);
+      expect(await found(there, "is", "2026-06-30")).toEqual(["1"]);
+      expect(await found(there, "is_not", "2026-06-30")).toEqual(["2", "3"]);
+      expect(
+        await found(there, "is_between", ["2026-07-01", "2026-12-31"]),
+      ).toEqual(["2", "3"]);
+      // Both zones in one statement.
+      const both = await rows(
+        {
+          timeZone,
+          filter: {
+            conjunction: "and",
+            conditions: [
+              ...only(here, "is", "2026-07-01").conditions,
+              ...only(there, "is", "2026-06-30").conditions,
+            ],
+          },
+        },
+        read,
+      );
+      expect(both.map((row) => row[field("id")])).toEqual(["1"]);
+      const { groups } = await readPage(
+        db,
+        read,
+        {
+          limit: 10,
+          timeZone,
+          groupBy: [
+            { column: there, direction: "asc" },
+            { column: here, direction: "asc" },
+          ],
+        },
+        { total: false, groups: "starts" },
+      );
+      expect(
+        groups.filter((group) => group.depth === 2).map((group) => group.keys),
+      ).toEqual([
+        ["2026-06-30", "2026-07-01"],
+        ["2026-07-01", "2026-07-01"],
+        ["2026-12-31", "2027-01-01"],
+      ]);
+      const months = async (column: string) => {
+        const { categories, series } = chartSeries(
+          read.table.columns,
+          { groupBy: column, fn: "count_all", byValue: false, limit: 40 },
+          await readTransaction(db, read, (run) =>
+            run(
+              buildChartGroups(
+                read,
+                { timeZone },
+                {
+                  groups: [column],
+                  item: { column, fn: "count_all" },
+                  spans: ["month"],
+                  byValue: false,
+                  limit: 40,
+                },
+              ),
+            ),
+          ),
+        );
+        return categories.map((key, at) => [key, series[0]?.values[at]]);
+      };
+      expect(await months(there)).toEqual([
+        ["2026-06-01", 1],
+        ["2026-07-01", 1],
+        ["2026-12-01", 1],
+      ]);
+      expect(await months(here)).toEqual([
+        ["2026-07-01", 2],
+        ["2027-01-01", 1],
+      ]);
+    },
+    240_000,
+  );
+
   it("reads PostgreSQL's infinite dates as they are, whatever zone the source is in", async () => {
     const { catalog, field, rows } = await exposedTable("postgres", "forever", [
       "create table forever (id int primary key, at timestamp, d date)",
@@ -7755,16 +7876,23 @@ describe("conformance of formulas across engines", () => {
       });
       const { engine: catalog } = await loadEngine(db, staffId, () => true);
       const levels = [columnOf(catalog, "dept"), columnOf(catalog, "name")];
-      const page = await readPage(
-        db,
-        catalog,
-        {
-          limit: 100,
-          timeZone: "UTC",
-          groupBy: levels.map((column) => ({ column, direction: "asc" })),
-        },
-        { total: false, groups: "starts" },
-      );
+      const spec: ReadSpec = {
+        limit: 100,
+        timeZone: "UTC",
+        groupBy: levels.map((column) => ({ column, direction: "asc" })),
+      };
+      const page = await readPage(db, catalog, spec, {
+        total: false,
+        groups: "starts",
+      });
+      // Each row is placed where the page gives it.
+      expect(page.rows.length, engine).toBeGreaterThan(3);
+      const places = [];
+      for (const row of page.rows) {
+        places.push(await rowPlace(db, catalog, spec, row.id));
+      }
+      expect(places, engine).toEqual([...page.rows.keys()]);
+      expect(await rowPlace(db, catalog, spec, "999"), engine).toBeNull();
       await outside(engine, "delete from staff where id = 6");
       const folded = (value: unknown) => String(value).toLowerCase();
       expect(page.groups.length, engine).toBeGreaterThan(0);

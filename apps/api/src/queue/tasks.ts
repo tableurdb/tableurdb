@@ -69,6 +69,7 @@ import {
 } from "./jobs.js";
 import { purgeAuthEvents } from "../auth/auth-events.js";
 import { purgeExpiredSignIns } from "../auth/expired.js";
+import { purgeCreationKeys } from "../public-api/creation-key.js";
 import { purgeSignInFailures } from "../auth/lockout.js";
 import { purgeOauthGrants } from "../oauth/flow.js";
 import { sweepInactiveAccounts } from "../auth/inactivity.js";
@@ -510,6 +511,7 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
             "purge of sign-ups": () => purgeSignupRequests(deps.db),
             "purge of invitations": () => purgeInvitations(deps.db),
             "purge of expired sign-ins": () => purgeExpiredSignIns(deps.db),
+            "purge of creation keys": () => purgeCreationKeys(deps.db),
             "purge of sign-in failures": () =>
               purgeSignInFailures(deps.db, settings),
             "purge of application grants": () => purgeOauthGrants(deps.db),

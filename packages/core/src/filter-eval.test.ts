@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DateMode, FilterKind, WithinMode } from "./filter";
-import { evaluateFilter } from "./filter-eval";
+import { evaluateFilter, filterFields } from "./filter-eval";
 import type { FilterCondition } from "./filter";
 
 const context = {
@@ -30,6 +30,41 @@ function shift(date: string, days: number): string {
   at.setUTCDate(at.getUTCDate() + days);
   return at.toISOString().slice(0, 10);
 }
+
+describe("an instant's day, read in the application", () => {
+  // 9 March, 00:30 in Paris; 8 March, 19:30 in New York.
+  const at = "2026-03-08T23:30:00Z";
+  const on = (
+    value: FilterCondition["value"],
+    zones?: ReadonlyMap<string, string>,
+  ) =>
+    evaluateFilter(
+      { conjunction: "and", conditions: [{ column: "at", op: "is", value }] },
+      { at },
+      {
+        ...filterFields([{ name: "at", kind: "datetime" }]),
+        timeZone: "Europe/Paris",
+        now: new Date("2026-03-09T02:00:00Z"),
+        ...(zones ? { zones } : {}),
+      },
+    );
+  const there = filterFields([
+    { name: "at", kind: "datetime", ownZone: "America/New_York" },
+  ]).zones;
+
+  it("is the reader's, unless the field keeps a zone", () => {
+    expect(on({ mode: "exact", date: "2026-03-09" })).toBe(true);
+    expect(on({ mode: "exact", date: "2026-03-09" }, there)).toBe(false);
+    expect(on({ mode: "exact", date: "2026-03-08" }, there)).toBe(true);
+  });
+
+  it("is compared with today as it is there", () => {
+    // 02:00 UTC on the 9th is still the 8th in New York.
+    expect(on({ mode: "today" }, there)).toBe(true);
+    expect(on({ mode: "today" })).toBe(true);
+    expect(on({ mode: "yesterday" }, there)).toBe(false);
+  });
+});
 
 describe("a date condition's calendar periods, read in the application", () => {
   it.each([

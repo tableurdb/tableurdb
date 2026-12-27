@@ -36,7 +36,8 @@ first.
 
 <!-- #558 -->
 
-<!-- #554 -->
+- **A date and time field may keep a time zone of its own, chosen in its
+  dialog.** Everyone then sees and types it there. Only the API could set it.
 
 <!-- #560 -->
 
@@ -64,13 +65,20 @@ first.
   and a text of your own ("Answer the call"): the program waits for it, 30
   seconds at most. An address without an answer says 202 as before.
 
-<!-- #543 -->
+- **An automation starts when a single select goes from one option to another**,
+  "Done" back to "To do" for one: each side takes one option, several, any, or
+  none at all. One that watches changes can start on a row created too. Not on a
+  client's table, whose changes are not kept value by value.
+- **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
+  once a month**, on a day of your choice or the last.
 
 <!-- #552 -->
 
 <!-- #556 -->
 
-<!-- #517 -->
+- **A program sends a creation again without making it twice**: named with an
+  `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
+  of the first time for a day, in a client's table as in TableurDB's own.
 
 <!-- #545 -->
 
@@ -83,7 +91,9 @@ first.
   and 9:30 with 10:00, `INV-009` and `INV-010` with `INV-011`. They were
   repeated; numbers alone went on.
 
-<!-- #544 -->
+- **A grid stays on the row chosen in a search once the search is cleared**:
+  it is shown among the rows around it, its cell still chosen. A search in
+  which nothing was chosen leads back to where one was, as before.
 
 <!-- #559 -->
 
@@ -116,7 +126,13 @@ first.
 
 ### Fixed
 
-<!-- #554 -->
+- **A field that keeps its own time zone has its days counted there.** Its cell
+  showed 30 June at 23:30 in New York while a filter on 30 June, a group, a
+  chart, a calendar, a rule of colour or a form's condition took it for 1 July
+  for a reader in Paris. **What to do:** nothing, unless a filter was written a
+  day off to make up for it.
+- **A timeline draws a date and time on the day it falls on**: its bar began at
+  the hour of UTC, across two days.
 
 <!-- #558 -->
 
@@ -137,7 +153,8 @@ first.
   shows and copies a large one, and so are the losses accounts write
   `(1,234.50)` or `1.234,50-`. They were refused.
 
-<!-- #544 -->
+- **A search in a grid begins with no cell chosen**: the one chosen before it
+  stayed at its place, on whichever row the search put there.
 
 - **A form read in a page the browser translates takes a choice of a list**:
   it sent the translated word, which the field refused, and a field shown on
@@ -152,11 +169,14 @@ first.
 
 <!-- #546 -->
 
-<!-- #543 -->
+- **Every automation due at one time starts in that minute**: twenty at most
+  did, and those left waited for the minutes after.
 
 <!-- #552 -->
 
-<!-- #517 -->
+- **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
+  deferred key for one, is told as refused, by its rule. It was left as a write
+  whose end nobody knew.
 
 <!-- #545 -->
 

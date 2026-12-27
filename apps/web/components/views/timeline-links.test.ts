@@ -93,8 +93,8 @@ describe("bars, and the arrows between them", () => {
   const span = (from: string, to?: string) =>
     barSpan(
       { id: "x", start: from, end: to ?? null } as unknown as RowItem,
-      "start",
-      "end",
+      { name: "start", withTime: false },
+      { name: "end", withTime: false },
     );
 
   it("spans a bar from its first day to the day after its last", () => {
@@ -108,7 +108,27 @@ describe("bars, and the arrows between them", () => {
       until: day("2026-03-03"),
     });
     expect(span("2026-03-02", "2026-02-01")?.until).toBe(day("2026-03-03"));
-    expect(barSpan({ id: "x" } as RowItem, "start", "end")).toBeNull();
+    expect(
+      barSpan(
+        { id: "x" } as RowItem,
+        { name: "start", withTime: false },
+        undefined,
+      ),
+    ).toBeNull();
+  });
+
+  it("draws a date and time on the whole day its cell shows", () => {
+    const row = { id: "x", at: "2026-03-03T03:30:00Z" } as unknown as RowItem;
+    const drawn = (zone: string) =>
+      barSpan(row, { name: "at", withTime: true, zone }, undefined);
+    expect(drawn("Europe/Paris")).toEqual({
+      from: day("2026-03-03"),
+      until: day("2026-03-04"),
+    });
+    expect(drawn("America/New_York")).toEqual({
+      from: day("2026-03-02"),
+      until: day("2026-03-03"),
+    });
   });
 
   it("says a row starts early when it starts before the row it comes after ends", () => {

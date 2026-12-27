@@ -1,12 +1,26 @@
-import { MAX_GROUPS, MONTH_PAGE_WEEKS, type ShownDays } from "@tableurdb/core";
+import {
+  dayInZone,
+  MAX_GROUPS,
+  MONTH_PAGE_WEEKS,
+  type ShownDays,
+} from "@tableurdb/core";
+import { getLocalTimeZone, parseAbsolute } from "@tableurdb/ui";
 
 /**
- * Days as the views that place rows by a date count them, where the
- * reader is: a calendar's month, a timeline's period.
+ * Days as the views that place rows by a date count them, where the field's
+ * cells show them: a calendar's month, a timeline's period.
  */
 
-/** A date field a view places rows by; one that keeps a time says so. */
-export type DayField = { name: string; withTime: boolean };
+/** How a date field keeps its days. */
+export type DayKept = {
+  /** It keeps a time beside the day. */
+  withTime: boolean;
+  /** The zone it keeps for itself; the reader's when it keeps none. */
+  zone?: string | undefined;
+};
+
+/** A date field a view places rows by. */
+export type DayField = DayKept & { name: string };
 
 /** A row as these views read it: its dates, under its fields' names. */
 type DatedRow = Readonly<Record<string, unknown>>;
@@ -16,10 +30,22 @@ export function isoDay(date: Date): string {
   return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-/** The day a date field's value falls on, where the reader is. */
-export function dayOf(value: unknown, withTime: boolean): string | null {
+/** The day a date field's value falls on, as its cell shows it. */
+export function dayOf(value: unknown, kept: DayKept): string | null {
   if (typeof value !== "string") return null;
-  return withTime ? isoDay(new Date(value)) : value.slice(0, 10);
+  return kept.withTime ? dayAt(new Date(value), kept.zone) : value.slice(0, 10);
+}
+
+/** An instant's day in `zone`, where the reader is without one. */
+function dayAt(instant: Date, zone: string | undefined): string {
+  return zone === undefined || Number.isNaN(instant.getTime())
+    ? isoDay(instant)
+    : dayInZone(instant, zone);
+}
+
+/** Today, as the field's days are counted. */
+export function todayOf(kept: DayKept, now: Date = new Date()): string {
+  return dayAt(now, kept.withTime ? kept.zone : undefined);
 }
 
 function dayParts(day: string): [number, number, number] {
@@ -56,9 +82,9 @@ export function daysOf(
   start: DayField,
   end: DayField | undefined,
 ): ShownDays | null {
-  const from = dayOf(row[start.name], start.withTime);
+  const from = dayOf(row[start.name], start);
   if (from === null) return null;
-  const to = end ? dayOf(row[end.name], end.withTime) : null;
+  const to = end ? dayOf(row[end.name], end) : null;
   return { from, to: to !== null && to > from ? to : from };
 }
 
@@ -80,21 +106,25 @@ export function partOn(
 /**
  * What a date field takes for a day: the day itself, or, for a field that
  * keeps a time, that day at the time the row already had, and at nine in
- * the morning for a row that had none.
+ * the morning for a row that had none, by the clock its cell shows.
  */
 export function dayValue(
   day: string,
-  withTime: boolean,
+  kept: DayKept,
   previous: unknown,
 ): string {
-  if (!withTime) return day;
+  if (!kept.withTime) return day;
+  const zone = kept.zone ?? getLocalTimeZone();
+  const [year, month, date] = dayParts(day);
+  const at = parseAbsolute(
+    typeof previous === "string" ? previous : `${day}T00:00:00Z`,
+    zone,
+  );
   const time =
     typeof previous === "string"
-      ? new Date(previous)
-      : new Date(`${day}T09:00:00`);
-  const [year, month, date] = day.split("-").map(Number);
-  time.setFullYear(year ?? 2000, (month ?? 1) - 1, date ?? 1);
-  return time.toISOString();
+      ? at
+      : at.set({ hour: 9, minute: 0, second: 0, millisecond: 0 });
+  return time.set({ year, month: month + 1, day: date }).toAbsoluteString();
 }
 
 /**
@@ -155,14 +185,13 @@ export function monthDays(month: Date): ShownDays {
  */
 export function dayToAdd(
   shown: ShownDays,
-  today: Date,
+  today: string,
   preferred?: string | null,
 ): string {
   if (preferred && preferred >= shown.from && preferred <= shown.to) {
     return preferred;
   }
-  const day = isoDay(today);
-  return day >= shown.from && day <= shown.to ? day : shown.from;
+  return today >= shown.from && today <= shown.to ? today : shown.from;
 }
 
 /**

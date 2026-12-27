@@ -42,3 +42,8 @@ docker/lab/certs/
 # and the libraries' licenses, as the app serves them.
 /apps/web/public/license.txt
 /apps/web/public/third-party-licenses.txt
+
+# The public site: Astro's cache, and the guides it takes from this tree
+# or from a release (apps/site/scripts/docs.mjs).
+/apps/site/.astro/
+/apps/site/src/generated/

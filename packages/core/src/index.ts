@@ -83,6 +83,7 @@ export {
   REVERT_KINDS,
   revertCatalogInputSchema,
   revertRowInputSchema,
+  canonicalJson,
   sameDocument,
   type EarlierChange,
   type EarlierPart,
@@ -104,6 +105,7 @@ export {
   isEmail,
   isHttpUrl,
   isPlace,
+  ownZone,
   parseColor,
   parsePlace,
   peopleByName,
@@ -384,7 +386,9 @@ export {
   automationsCalled,
   importsFile,
   trashesGoneRows,
+  isAwaitedChange,
   nextScheduleRun,
+  SCHEDULE_MINUTES,
   renderAddress,
   renderBodyTemplate,
   renderTemplate,
@@ -655,6 +659,7 @@ export {
   rowsPrintInputSchema,
   MAX_PRINT_ROWS,
   rowsGetInputSchema,
+  rowPlaceInputSchema,
   FIND_HITS,
   rowsFindInputSchema,
   rowsReadInputSchema,
@@ -803,7 +808,12 @@ export {
 
 export { inViewOrder } from "./view-fields";
 
-export { evaluateFilter, type FilterEvalContext } from "./filter-eval";
+export {
+  dayInZone,
+  evaluateFilter,
+  filterFields,
+  type FilterEvalContext,
+} from "./filter-eval";
 
 export {
   cellFormatter,
@@ -1080,6 +1090,7 @@ export {
   buildGroupCounts,
   buildReadRows,
   buildRowOrder,
+  buildRowPlace,
   rowAfter,
   rowCursor,
   checkFilter,

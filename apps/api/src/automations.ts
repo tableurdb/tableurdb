@@ -31,6 +31,7 @@ import {
   hasScript,
   importsFile,
   type ImportFileAction,
+  isAwaitedChange,
   isEmail,
   isWritableType,
   MAX_EVENT_DEPTH,
@@ -92,6 +93,7 @@ import { rowAddress } from "./data/row-address.js";
 import { MAX_COPY_ROWS, readAll } from "./data/data-ops.js";
 import { loadTableCircuit } from "./data/status-circuits.js";
 import {
+  hiddenInPast,
   listCollaborators,
   readPage,
   rowTitle,
@@ -330,6 +332,15 @@ export async function assertAutomation(
   if (
     trigger.type === "button" &&
     own.get(trigger.column)?.fieldType !== "button"
+  ) {
+    throw new AppError("invalid_automation");
+  }
+  // Told by what the trail kept of the change, which holds the changes of
+  // TableurDB's own rows alone: on a client's table it would never start.
+  if (
+    trigger.type === "value_changed" &&
+    (table.storage === "external" ||
+      own.get(trigger.column)?.fieldType !== "single_select")
   ) {
     throw new AppError("invalid_automation");
   }
@@ -1932,6 +1943,19 @@ async function executeRun(
   }
 }
 
+/** What a row meets to stand for one that starts the automation, if anything. */
+function conditionToTry(trigger: AutomationTrigger): FilterGroup | null {
+  if (trigger.type === "enters_filter") return trigger.filter;
+  if (trigger.type !== "value_changed" || !trigger.after?.length) return null;
+  // A field left empty is no option a condition names.
+  if (trigger.after.includes("")) return null;
+  const { column, after } = trigger;
+  return {
+    conjunction: "and",
+    conditions: [{ column, op: "is_any_of", value: after }],
+  };
+}
+
 /**
  * The row a trial is on: the table's first that would start it, or the
  * first of all when none meets its condition now.
@@ -1951,10 +1975,9 @@ async function rowToTry(
         { total: false },
       )
     ).rows[0] ?? null;
-  if (trigger.type !== "enters_filter") {
-    return { row: await first({}), meets: true };
-  }
-  const inside = await first({ filter: trigger.filter, filterCheck: "rule" });
+  const filter = conditionToTry(trigger);
+  if (!filter) return { row: await first({}), meets: true };
+  const inside = await first({ filter, filterCheck: "rule" });
   return inside
     ? { row: inside, meets: true }
     : { row: await first({}), meets: false };
@@ -3120,6 +3143,50 @@ async function rowMatches(
 }
 
 /**
+ * Whether a change is the one the automation waits for, told by what the
+ * trail kept of it: the row may have moved on since. Its author learns of
+ * it what they may know: a change of a row they read, in a field whose past
+ * their rules do not keep from them.
+ */
+async function changedAsAwaited(
+  deps: AutomationDeps,
+  automation: AutomationRow,
+  trigger: Extract<AutomationTrigger, { type: "value_changed" }>,
+  actions: readonly AutomationAction[],
+  event: RowEvent & { rowId: string },
+): Promise<boolean> {
+  const { createdBy, tableId } = automation;
+  if (!createdBy || !event.auditId) return false;
+  const entry = await deps.db
+    .selectFrom("auditEvents")
+    .select(["oldValue", "newValue"])
+    .where("id", "=", event.auditId)
+    .executeTakeFirst();
+  const held = (side: unknown) =>
+    side && typeof side === "object"
+      ? ownValue(side as Record<string, unknown>, trigger.column)
+      : null;
+  if (!isAwaitedChange(trigger, held(entry?.oldValue), held(entry?.newValue))) {
+    return false;
+  }
+  const engine = await conditionEngine(deps.db, {
+    createdBy,
+    tableId,
+    actions,
+  });
+  if (!engine) return false;
+  const page = await readPage(
+    deps.db,
+    engine,
+    { rowIds: [event.rowId], limit: 1, timeZone: "UTC", me: createdBy },
+    { total: false },
+  );
+  if (page.rows.length === 0) return false;
+  const hidden = await hiddenInPast(deps.db, engine, event.rowId);
+  return !hidden(trigger.column);
+}
+
+/**
  * Decides which automations a row event triggers, and queues one run for
  * each. The filter state and the queued runs commit together, so an event
  * handled twice never runs an automation twice.
@@ -3338,8 +3405,21 @@ async function matchAutomations(
         break;
       case "row_updated":
         fire =
+          (event.event === "insert" && trigger.created === true) ||
+          (event.event === "update" &&
+            touchesWatched(trigger.columns, event.columns));
+        break;
+      case "value_changed":
+        fire =
           event.event === "update" &&
-          touchesWatched(trigger.columns, event.columns);
+          touchesWatched([trigger.column], event.columns) &&
+          (await changedAsAwaited(
+            deps,
+            automation,
+            trigger,
+            parsed.actions,
+            event,
+          ));
         break;
       case "form_submitted": {
         if (event.event !== "insert" || !event.source?.startsWith("form:"))
@@ -3421,14 +3501,30 @@ async function matchAutomations(
   return fired;
 }
 
+/** How many due schedules one transaction claims. */
+const SCHEDULES_CLAIMED = 20;
+
 /**
- * Queues the runs of scheduled automations that are due. Each is claimed
+ * Queues the runs of every scheduled automation that is due, the longest
+ * awaited first: the hour many of them share is no queue of its own.
+ */
+export async function runDueSchedules(deps: AutomationDeps): Promise<number> {
+  let queued = 0;
+  for (;;) {
+    const claimed = await claimSchedules(deps);
+    queued += claimed;
+    if (claimed < SCHEDULES_CLAIMED) return queued;
+  }
+}
+
+/**
+ * Queues the runs of some scheduled automations that are due. Each is claimed
  * by moving its next run, and its run is queued in the same transaction:
  * a process that stops after the claim leaves the run in the queue, which
  * runs it or says it stopped (ADR 0170), and the run beats as every
  * queued run does.
  */
-export async function runDueSchedules(deps: AutomationDeps): Promise<number> {
+async function claimSchedules(deps: AutomationDeps): Promise<number> {
   const due = await deps.db.transaction().execute(async (tx) => {
     const rows = await tx
       .selectFrom("automations")
@@ -3445,7 +3541,8 @@ export async function runDueSchedules(deps: AutomationDeps): Promise<number> {
           .where(liveTable("t"))
           .where(liveBase("b")),
       )
-      .limit(20)
+      .orderBy("nextRunAt")
+      .limit(SCHEDULES_CLAIMED)
       .forUpdate()
       .skipLocked()
       .execute();
