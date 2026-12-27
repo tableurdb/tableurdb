@@ -218,6 +218,56 @@ describe("reading a client's table", () => {
     );
   });
 
+  it("reads by their ids the linked rows that no one column names", () => {
+    const from = { ...catalog, table: invoices };
+    const read = (key: string[]) => {
+      const target: EngineTable = {
+        ...customers,
+        external: {
+          sourceId: "s",
+          dialect: "postgres",
+          schema: "public",
+          name: "customers",
+          key,
+          contentSecret: "0".repeat(32),
+        },
+      };
+      const listed: EngineTable = {
+        ...invoices,
+        columns: invoices.columns.map((column) =>
+          column.relation
+            ? {
+                ...column,
+                relation: {
+                  ...column.relation,
+                  direction: "inverse" as const,
+                  fkColumn: "invoice_no",
+                },
+              }
+            : column,
+        ),
+      };
+      const tables = new Map([
+        ["i", listed],
+        ["c", target],
+      ]);
+      return buildReadRows(
+        { ...from, table: target, tables },
+        {
+          limit: 10,
+          linkedFrom: {
+            from: { ...from, table: listed, tables },
+            column: "customer",
+            rowId: "1001",
+          },
+        },
+      ).text;
+    };
+    expect(read(["id"])).toContain('where q."tableurdb_order_0" in (select ');
+    expect(read(["a", "b"])).toContain('where q."id" in (select ');
+    expect(read([])).toContain('where q."id" in (select ');
+  });
+
   it("reads its own table, names rows by their key, and joins on it", () => {
     const sql = buildReadRows(catalog, {
       rowIds: ["1001"],

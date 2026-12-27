@@ -1,6 +1,4 @@
 import {
-  decimalSeries,
-  isDecimalString,
   isIsoDateTime,
   listText,
   parseDelimited,
@@ -323,40 +321,6 @@ export function planPaste(input: {
     else inserts.push(values);
   }
   return { updates, inserts, refusals: [...refusals.values()], unplaced };
-}
-
-/** Values for a fill handle drag: repeats the source, or extends a numeric series. */
-export function fillValues(
-  source: readonly CellValue[],
-  count: number,
-): CellValue[] {
-  // Exact numbers come as decimal text: they extend exactly (ADR 0023).
-  const decimals = source.filter((value): value is string =>
-    isDecimalString(value),
-  );
-  if (source.length >= 2 && decimals.length === source.length) {
-    return decimalSeries(
-      decimals[decimals.length - 2] ?? "0",
-      decimals[decimals.length - 1] ?? "0",
-      count,
-    );
-  }
-  const numbers = source.filter(
-    (value): value is number => typeof value === "number",
-  );
-  if (source.length >= 2 && numbers.length === source.length) {
-    const step =
-      (numbers[numbers.length - 1] ?? 0) - (numbers[numbers.length - 2] ?? 0);
-    const last = numbers[numbers.length - 1] ?? 0;
-    return Array.from(
-      { length: count },
-      (_, index) => last + step * (index + 1),
-    );
-  }
-  return Array.from(
-    { length: count },
-    (_, index) => source[index % Math.max(source.length, 1)] ?? null,
-  );
 }
 
 /** How many reasons a notice gives; past them, it says how many more. */

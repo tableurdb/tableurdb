@@ -1141,7 +1141,8 @@ function rowNamedSql(
 /**
  * The rows a link names on one row of `table`, as the page reads them: the
  * row `rowId` names. Read as the ids of the rows linked or, in a client's
- * database, as their keys, which its indexes serve. Null for a field that
+ * table with a key of one column, as their keys, which its indexes serve: a
+ * list may hold rows whose key has several, or none. Null for a field that
  * names none its reader may see. A row out of the reader's sight names none
  * either, nor one on which the field is hidden from them.
  */
@@ -1156,8 +1157,10 @@ export function linkedRowsOfSql(
   if (!target || !relation || isHidden(ctx, table, column)) return null;
   const inner = nextAlias(ctx);
   const own = nextAlias(ctx);
-  const live = isLive(target);
-  const named = live ? keySql(target, inner) : idSql(target, inner, ctx.params);
+  const byKey = isLive(target) && target.external.key.length === 1;
+  const named = byKey
+    ? keySql(target, inner)
+    : idSql(target, inner, ctx.params);
   const scope = scopeAnd(ctx, target, inner);
   const shown = ctx.shown?.(table, column, own);
   const row = [
@@ -1172,7 +1175,7 @@ export function linkedRowsOfSql(
   ]);
   const where = `${source.where}${scope} and ${row}${scopeAnd(ctx, table, own)}`;
   return {
-    by: live ? "key" : "id",
+    by: byKey ? "key" : "id",
     sql: `select ${named} from ${readTableSql(table)} ${own} cross join ${source.from} where ${where}`,
   };
 }

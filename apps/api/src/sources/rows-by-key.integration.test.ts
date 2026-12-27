@@ -31,6 +31,9 @@ describe("the rows of a client's table found by their key", () => {
   let source: ClientSource;
   let teams: EngineCatalog;
   let cases: EngineCatalog;
+  let crews: EngineCatalog;
+  let pairs: EngineCatalog;
+  let notes: EngineCatalog;
   /** The case's link to its team, and the team's list of cases. */
   let team = "";
   let list = "";
@@ -46,24 +49,37 @@ describe("the rows of a client's table found by their key", () => {
         // The first hundred cases have no team, and the last team no case.
         `insert into cases select i, case when i > 100 then 1 + i % ${String(TEAMS - 1)} end, i % 2 = 0 from generate_series(1, ${String(CASES)}) i`,
         "create index on cases (team_id)",
+        // A crew's two lists: rows keyed by two columns, and by none.
+        "create table crews (id int primary key)",
+        "insert into crews values (8), (9)",
+        "create table pairs (a int, b varchar(10), crew_id int references crews, primary key (a, b))",
+        "insert into pairs values (1, '1', 8), (1, '2', 8), (2, '1', 9), (2, 'x', 8)",
+        "create table notes (crew_id int references crews, body text)",
+        "insert into notes values (8, 'one'), (8, 'two'), (9, 'three')",
         "analyze teams",
         "analyze cases",
-        `grant select on teams, cases to ${role}`,
+        `grant select on teams, cases, crews, pairs, notes to ${role}`,
       ],
     });
     const {
-      tableIds: [casesId = ""],
+      tableIds: [casesId = "", crewsId = "", pairsId = "", notesId = ""],
     } = await exposeTables(source.deps, source.actor, {
       sourceId: source.sourceId,
       baseId: source.baseId,
-      tables: [{ schema: "public", name: "cases" }],
+      tables: ["cases", "crews", "pairs", "notes"].map((name) => ({
+        schema: "public",
+        name,
+      })),
     });
-    teams = (await loadEngine(source.db, source.tableId, () => true)).engine;
-    cases = (await loadEngine(source.db, casesId, () => true)).engine;
-    const linkOf = ({ table }: EngineCatalog) =>
-      table.columns.find((column) => column.relation)?.name ?? "";
-    team = linkOf(cases);
-    list = linkOf(teams);
+    const engineOf = async (tableId: string) =>
+      (await loadEngine(source.db, tableId, () => true)).engine;
+    teams = await engineOf(source.tableId);
+    cases = await engineOf(casesId);
+    crews = await engineOf(crewsId);
+    pairs = await engineOf(pairsId);
+    notes = await engineOf(notesId);
+    team = linkTo(cases, teams);
+    list = linkTo(teams, cases);
     // The suites' server reads literals its own way (`postgresSkewedDefaults`).
     await source.client.query("set standard_conforming_strings = on");
   }, 120_000);
@@ -72,6 +88,10 @@ describe("the rows of a client's table found by their key", () => {
     await source.close();
   });
 
+  const linkTo = ({ table }: EngineCatalog, target: EngineCatalog) =>
+    table.columns.find(
+      ({ relation }) => relation?.targetTableId === target.table.id,
+    )?.name ?? "";
   const read = async (engine: EngineCatalog, spec: Partial<ReadSpec>) =>
     (
       await readPage(
@@ -138,6 +158,31 @@ describe("the rows of a client's table found by their key", () => {
     expect(await readWhole(teams, held)).toEqual([]);
     const none = { linkedFrom: { from: cases, column: team, rowId: "7" } };
     expect(await ids(teams, none)).toEqual([]);
+  });
+
+  it("opens a list whose rows have a key of two columns, or none", async () => {
+    for (const [listed, size] of [
+      [pairs, 3],
+      [notes, 2],
+    ] as const) {
+      const column = linkTo(crews, listed);
+      const [row] = await read(crews, { rowIds: ["8"] });
+      const cell = (row?.[column] ?? []) as Array<{ id: string }>;
+      expect(cell).toHaveLength(size);
+      const linkedFrom = { from: crews, column, rowId: "8" };
+      expect((await ids(listed, { linkedFrom })).sort()).toEqual(
+        cell.map(({ id }) => id).sort(),
+      );
+    }
+  });
+
+  it("opens rows by a key whose columns hold one value in two types", async () => {
+    const all = await ids(pairs, {});
+    expect(all).toEqual(['[1, "1"]', '[1, "2"]', '[2, "1"]', '[2, "x"]']);
+    expect(await ids(pairs, { rowIds: all })).toEqual(all);
+    for (const id of all) {
+      expect(await ids(pairs, { rowIds: [id] })).toEqual([id]);
+    }
   });
 
   it("finds the rows of a link by its foreign key", async () => {

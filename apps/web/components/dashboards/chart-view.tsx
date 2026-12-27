@@ -5,7 +5,7 @@
  * most 24 px with a rounded data end, 2 px lines, a 2 px surface gap
  * between stacked segments); every value is also in a table view.
  */
-import { aggregateAddsUp } from "@tableurdb/core";
+import { aggregateAddsUp, type ChartType } from "@tableurdb/core";
 import { TableScroll } from "@tableurdb/ui";
 import { BarChart, LineChart } from "echarts/charts";
 import {
@@ -24,6 +24,7 @@ import { SortHeader, useColumnSort } from "../sort-header";
 import { axisFormat, durationAxis } from "./axis-format";
 import type { DateSpan } from "./span-label";
 import { ChartLegend } from "./chart-legend";
+import { FunnelView } from "./funnel-view";
 import { SERIES_COLOURS } from "./series-colours";
 import { type RowStateName, useKeyLabel } from "./key-label";
 import { binLabels } from "./histogram-bins";
@@ -55,7 +56,7 @@ echarts.use([
 ]);
 
 type ChartData = {
-  chartType: "bar" | "bar_horizontal" | "line" | "area" | "pie" | "histogram";
+  chartType: ChartType;
   fn: string;
   /** The grouped fields' types: their keys read in the reader's language. */
   keyTypes: { category: string | null; series: string | null };
@@ -210,7 +211,28 @@ export function ChartView(props: ChartProps) {
       </p>
     );
   }
-  return <DrawnChart {...props} />;
+  return props.data.chartType === "funnel" ? (
+    <DrawnFunnel {...props} />
+  ) : (
+    <DrawnChart {...props} />
+  );
+}
+
+/** A funnel, its steps named as their reader reads them. */
+function DrawnFunnel({ data, title, measured, people }: ChartProps) {
+  const keyLabel = useKeyLabel(people, data.states);
+  return (
+    <FunnelView
+      names={data.categories.map((key) =>
+        keyLabel(key, data.keyTypes.category),
+      )}
+      figures={data.series[0]?.values ?? []}
+      omitted={data.omitted.categories}
+      fn={data.fn}
+      title={title}
+      measured={measured}
+    />
+  );
 }
 
 function DrawnChart(props: ChartProps) {
