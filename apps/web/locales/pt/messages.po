@@ -5181,6 +5181,10 @@ msgstr "Escolha pelo menos uma pessoa a notificar."
 msgid "Choose at least one schedule, or the monitor will never be pinged by a job."
 msgstr "Escolha pelo menos um agendamento; caso contrário, o monitor nunca será contactado por uma tarefa."
 
+#: components/public/draft-note.tsx
+msgid "Choose its files again: they were not kept."
+msgstr "Escolha novamente os ficheiros: não foram guardados."
+
 #: components/admin/reviews-tab.tsx
 msgid "Choose the bases it covers, or every base."
 msgstr "Escolha as bases abrangidas ou todas as bases."
@@ -7307,6 +7311,10 @@ msgstr "Ponto de entrada: um endereço completo, como https://idp.example.org/ss
 msgid "Environment"
 msgstr "Ambiente"
 
+#: components/public/draft-note.tsx
+msgid "Erase the answer"
+msgstr "Apagar a resposta"
+
 #: components/admin/health-tab.tsx
 #: components/admin/logs-tab.tsx
 #: components/admin/notify-channels.tsx
@@ -8166,6 +8174,10 @@ msgstr "Acompanhar este endereço"
 #: components/admin/security-tab.tsx
 msgid "For"
 msgstr "Durante"
+
+#: components/views/form-view.tsx
+msgid "For {days} days, or until it is sent. Leave it off where several people share a device: without it, the answer is kept in the visitor's tab alone."
+msgstr "Durante {days} dias ou até ser enviada. Deixe desmarcado se várias pessoas partilharem um dispositivo: sem esta opção, a resposta fica apenas no separador do visitante."
 
 #: components/admin/account-page.tsx
 msgid "For 30 minutes you see and do what they can. Every change is recorded under your name, as you acting as them. They are told."
@@ -9815,6 +9827,11 @@ msgstr "Manter"
 #: components/settings/api-docs.tsx
 msgid "Keep a copy in step"
 msgstr "Manter uma cópia em dia"
+
+#: components/history/setting-words.ts
+#: components/views/form-view.tsx
+msgid "Keep an answer begun on the visitor's device"
+msgstr "Guardar uma resposta iniciada no dispositivo do visitante"
 
 #: components/shell/new-base-page.tsx
 msgid "Keep at least one sheet."
@@ -16486,6 +16503,14 @@ msgstr "Partir de"
 msgid "Start or end of the row ({mod}: of the grid)"
 msgstr "Início ou fim da linha ({mod}: da grelha)"
 
+#: components/public/draft-note.tsx
+msgid "Start over"
+msgstr "Recomeçar"
+
+#: components/public/draft-note.tsx
+msgid "Start over?"
+msgstr "Recomeçar?"
+
 #: components/admin/attributes-tab.tsx
 msgid "Start the name with a letter from A to Z."
 msgstr "Comece o nome com uma letra de A a Z."
@@ -20863,6 +20888,18 @@ msgstr "O que foi feito em {base}, do mais recente para o mais antigo: nas tabel
 #: components/admin/relaxations-tab.tsx
 msgid "What was relaxed on this instance: by an administrator, each after confirming what it exposes, or by its operator in its environment. Everything not listed here is strict. Going back to strict holds from the next connection or call."
 msgstr "O que foi atenuado nesta instância: por um administrador, que confirmou em cada caso o que fica exposto, ou pelo operador, no ambiente da instância. Tudo o que não aparece aqui é estrito. O regresso ao modo estrito vale a partir da próxima ligação ou chamada."
+
+#: components/public/draft-note.tsx
+msgid "What you answer is kept in this browser for {days} days, or until you send it."
+msgstr "O que responder fica guardado neste navegador durante {days} dias ou até ao envio."
+
+#: components/public/draft-note.tsx
+msgid "What you answered here is erased."
+msgstr "O que respondeu aqui é apagado."
+
+#: components/public/draft-note.tsx
+msgid "What you answered on {when} is here again."
+msgstr "As suas respostas de {when} estão de volta."
 
 #: components/shell/leave-guard.tsx
 msgid "What you changed on this page is not saved, and is lost if you leave it."

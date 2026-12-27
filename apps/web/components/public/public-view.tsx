@@ -15,7 +15,7 @@ import {
   SkeletonRows,
 } from "@tableurdb/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
@@ -51,7 +51,10 @@ import { useNarrowScreen } from "../../lib/narrow-screen";
 import { usePageTab } from "../../lib/page-tab";
 import { AnswerFields, AnswerSaved } from "../views/answer-fields";
 import { FORM_TIME_ZONE, formKinds } from "../views/form-answers";
+import { focusFormField } from "../views/form-field";
 import { useAnswers } from "../views/use-answers";
+import { DraftNote } from "./draft-note";
+import { draftStore, dropDraft, keepDraft, openDraft } from "./form-draft";
 
 /**
  * What a form says in place of its fields outside the time it takes
@@ -124,13 +127,30 @@ function PublicForm({
   const [busy, setBusy] = useState(false);
   const fieldOf = (name: string) =>
     form.fields?.find((field) => field.column === name);
+  const onDevice = form.keepOnDevice === true;
+  const [draft, setDraft] = useState(() =>
+    openDraft({ token, locale, given: prefill.values, columns }, onDevice),
+  );
   const answers = useAnswers({
     given: prefill.values,
+    begun: draft?.answers,
     hidden: prefill.hidden,
     locale,
     // What the last try said is old.
     onAnswer: () => setError(""),
   });
+  const { values } = answers;
+  useEffect(() => {
+    keepDraft(
+      draftStore(onDevice),
+      { token, locale, given: prefill.values, columns },
+      values,
+    );
+  }, [values, onDevice, token, locale, prefill.values, columns]);
+  const forgetDraft = () => {
+    dropDraft(draftStore(onDevice), token);
+    setDraft(undefined);
+  };
   // Fields hidden by their condition are not shown, required, or sent;
   // the server decides the same way.
   const visible = new Set(
@@ -171,6 +191,7 @@ function PublicForm({
         values: out as never,
         timeZone: FORM_TIME_ZONE,
       });
+      forgetDraft();
       if (formRedirectAfterSubmit(form.redirectUrl)) return;
       setDone(true);
       answers.clear();
@@ -199,6 +220,19 @@ function PublicForm({
   }
   return (
     <form className="mt-6 flex flex-col gap-4" noValidate onSubmit={submit}>
+      <DraftNote
+        draft={draft}
+        onDevice={onDevice}
+        answered={answers.changed}
+        onStartOver={() => {
+          forgetDraft();
+          answers.clear();
+          setError("");
+          const first = drawn[0]?.column.name;
+          // Once the dialog has given the keyboard back.
+          if (first) setTimeout(() => focusFormField(first), 50);
+        }}
+      />
       <AnswerFields
         asked={drawn}
         answers={answers}

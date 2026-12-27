@@ -5181,6 +5181,10 @@ msgstr "Choose at least one person to notify."
 msgid "Choose at least one schedule, or the monitor will never be pinged by a job."
 msgstr "Choose at least one schedule, or the monitor will never be pinged by a job."
 
+#: components/public/draft-note.tsx
+msgid "Choose its files again: they were not kept."
+msgstr "Choose its files again: they were not kept."
+
 #: components/admin/reviews-tab.tsx
 msgid "Choose the bases it covers, or every base."
 msgstr "Choose the bases it covers, or every base."
@@ -7307,6 +7311,10 @@ msgstr "Entry point: a whole address, such as https://idp.example.org/sso"
 msgid "Environment"
 msgstr "Environment"
 
+#: components/public/draft-note.tsx
+msgid "Erase the answer"
+msgstr "Erase the answer"
+
 #: components/admin/health-tab.tsx
 #: components/admin/logs-tab.tsx
 #: components/admin/notify-channels.tsx
@@ -8166,6 +8174,10 @@ msgstr "Follow this address"
 #: components/admin/security-tab.tsx
 msgid "For"
 msgstr "For"
+
+#: components/views/form-view.tsx
+msgid "For {days} days, or until it is sent. Leave it off where several people share a device: without it, the answer is kept in the visitor's tab alone."
+msgstr "For {days} days, or until it is sent. Leave it off where several people share a device: without it, the answer is kept in the visitor's tab alone."
 
 #: components/admin/account-page.tsx
 msgid "For 30 minutes you see and do what they can. Every change is recorded under your name, as you acting as them. They are told."
@@ -9815,6 +9827,11 @@ msgstr "Keep"
 #: components/settings/api-docs.tsx
 msgid "Keep a copy in step"
 msgstr "Keep a copy in step"
+
+#: components/history/setting-words.ts
+#: components/views/form-view.tsx
+msgid "Keep an answer begun on the visitor's device"
+msgstr "Keep an answer begun on the visitor's device"
 
 #: components/shell/new-base-page.tsx
 msgid "Keep at least one sheet."
@@ -16486,6 +16503,14 @@ msgstr "Start from"
 msgid "Start or end of the row ({mod}: of the grid)"
 msgstr "Start or end of the row ({mod}: of the grid)"
 
+#: components/public/draft-note.tsx
+msgid "Start over"
+msgstr "Start over"
+
+#: components/public/draft-note.tsx
+msgid "Start over?"
+msgstr "Start over?"
+
 #: components/admin/attributes-tab.tsx
 msgid "Start the name with a letter from A to Z."
 msgstr "Start the name with a letter from A to Z."
@@ -20863,6 +20888,18 @@ msgstr "What was done in {base}, newest first: in the tables and fields you see,
 #: components/admin/relaxations-tab.tsx
 msgid "What was relaxed on this instance: by an administrator, each after confirming what it exposes, or by its operator in its environment. Everything not listed here is strict. Going back to strict holds from the next connection or call."
 msgstr "What was relaxed on this instance: by an administrator, each after confirming what it exposes, or by its operator in its environment. Everything not listed here is strict. Going back to strict holds from the next connection or call."
+
+#: components/public/draft-note.tsx
+msgid "What you answer is kept in this browser for {days} days, or until you send it."
+msgstr "What you answer is kept in this browser for {days} days, or until you send it."
+
+#: components/public/draft-note.tsx
+msgid "What you answered here is erased."
+msgstr "What you answered here is erased."
+
+#: components/public/draft-note.tsx
+msgid "What you answered on {when} is here again."
+msgstr "What you answered on {when} is here again."
 
 #: components/shell/leave-guard.tsx
 msgid "What you changed on this page is not saved, and is lost if you leave it."

@@ -1935,3 +1935,127 @@ test("a field added after a link was made waits to be shown on it", async ({
   await expect(heading("salary")).toBeVisible();
   await anonymous.close();
 });
+
+// What a visitor typed and did not send is there when they come back: in
+// their tab, or on their device when the form's maker says so (ADR 0256).
+test("a public form keeps an answer begun, in the tab or on the device", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Draft Keeper");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const added = await page.request.post("/trpc/catalog.addColumn", {
+    data: { tableId, name: "files", label: "Papers", fieldType: "attachment" },
+  });
+  expect(added.ok(), await added.text()).toBe(true);
+  await page.getByRole("button", { name: "New view" }).click();
+  await page.getByRole("menuitem", { name: "Form" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create", exact: true })
+    .click();
+  await expect(page.getByRole("group", { name: "Papers" })).toBeVisible();
+  await page.getByRole("button", { name: "View actions" }).click();
+  await page.getByRole("menuitem", { name: "Share view" }).click();
+  const sharing = page.getByRole("dialog");
+  await sharing.getByRole("button", { name: "Create a link" }).click();
+  const link = (await sharing.locator("code").textContent()) ?? "";
+  await page.keyboard.press("Escape");
+
+  const anonymous = await browser.newContext(from("198.51.100.64"));
+  const visitor = await anonymous.newPage();
+  const name = visitor.getByLabel("Name", { exact: true });
+  const back = visitor.getByText(/^What you answered on .+ is here again\./);
+  const again = visitor.getByRole("button", { name: "Start over" });
+  await visitor.goto(link);
+  await name.fill("Ada");
+  await visitor.getByLabel("Status").selectOption("In progress");
+  const chooser = visitor.waitForEvent("filechooser");
+  await visitor.getByRole("button", { name: "Add a file" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "lease.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Signed"),
+  });
+  await expect(visitor.getByText("lease.txt")).toBeVisible();
+  await expect(again).toHaveCount(0);
+
+  // Read again, the page has the answer back, and asks for its file.
+  await visitor.reload();
+  await expect(back).toContainText("Choose its files again");
+  await expect(name).toHaveValue("Ada");
+  await expect(visitor.getByLabel("Status")).toHaveValue("In progress");
+  await expect(visitor.getByText("lease.txt")).toHaveCount(0);
+  expect(await accessibilityViolations(visitor)).toEqual([]);
+  // Another tab of the same browser is another person's: it opens empty.
+  const second = await anonymous.newPage();
+  await second.goto(link);
+  await expect(second.getByLabel("Name", { exact: true })).toHaveValue("");
+  await expect(second.getByText("is here again")).toHaveCount(0);
+
+  // Erased on purpose, asked first; the keyboard is where one begins.
+  await again.click();
+  await visitor.getByRole("button", { name: "Cancel" }).click();
+  await expect(name).toHaveValue("Ada");
+  await again.click();
+  await visitor.getByRole("button", { name: "Erase the answer" }).click();
+  await expect(name).toHaveValue("");
+  await expect(name).toBeFocused();
+  await expect(back).toHaveCount(0);
+  await visitor.reload();
+  await expect(name).toHaveValue("");
+  await expect(back).toHaveCount(0);
+
+  // Kept on the device, once the form's maker says so: the visitor is told
+  // before they type, and another tab has it.
+  await page.getByLabel("Keep an answer begun on the visitor's device").check();
+  await expect
+    .poll(async () => {
+      await visitor.reload();
+      await name.waitFor();
+      return visitor.getByText("kept in this browser for 7 days").count();
+    })
+    .toBe(1);
+  await expect(again).toBeDisabled();
+  await name.fill("Grace");
+  await expect(again).toBeEnabled();
+  await visitor.close();
+  await second.reload();
+  const later = second.getByLabel("Name", { exact: true });
+  await expect(later).toHaveValue("Grace");
+  expect(await accessibilityViolations(second)).toEqual([]);
+
+  // Sent, it is erased.
+  await second.getByRole("button", { name: "Submit" }).click();
+  await expect(
+    second.getByText("Thank you, your response was saved."),
+  ).toBeVisible();
+  await second.reload();
+  await expect(later).toHaveValue("");
+  await expect(second.getByText("is here again")).toHaveCount(0);
+
+  // So it is when the form leads elsewhere once sent.
+  await page.getByLabel("Redirect after submit").fill("https://example.org/");
+  await page.getByLabel("Redirect after submit").blur();
+  await second.route("https://example.org/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Elsewhere</h1>" }),
+  );
+  await expect
+    .poll(async () => {
+      await second.goto(link);
+      await later.fill("Alan");
+      await second.getByRole("button", { name: "Submit" }).click();
+      await second
+        .getByRole("heading", { name: "Elsewhere" })
+        .or(second.getByText("Thank you, your response was saved."))
+        .waitFor();
+      return second.url();
+    })
+    .toBe("https://example.org/");
+  await second.goto(link);
+  await expect(later).toHaveValue("");
+  await expect(second.getByText("is here again")).toHaveCount(0);
+  await anonymous.close();
+});

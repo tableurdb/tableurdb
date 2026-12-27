@@ -73,6 +73,11 @@ const formConfigSchema = z
       .optional(),
     allowAnother: z.boolean().optional(),
     /**
+     * An answer begun is kept on the visitor's device for a few days, not in
+     * their tab alone (ADR 0256): the next person to use it could read it.
+     */
+    keepOnDevice: z.boolean().optional(),
+    /**
      * When its public link takes answers: from an instant, until another,
      * or both. Without either, always.
      */

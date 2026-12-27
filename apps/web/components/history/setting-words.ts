@@ -125,6 +125,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   successMessage: msg`Message after submit`,
   redirectUrl: msg`Redirect after submit`,
   allowAnother: msg`Offer to submit another response`,
+  keepOnDevice: msg`Keep an answer begun on the visitor's device`,
   openFrom: msg`Its link takes answers from`,
   openUntil: msg`Its link takes answers until`,
   // A widget.
