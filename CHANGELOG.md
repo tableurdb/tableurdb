@@ -14,7 +14,11 @@ first.
 
 <!-- #557 -->
 
-<!-- #527 -->
+- **Change a field in every ticked row**: "Change a field", over the grid,
+  gives them all one value, or empties it, in one step to undo. Rows that
+  cannot change are counted and left as they are.
+- **Shift ticks every row between two boxes**, in the grid's margin, those not
+  read yet included.
 
 <!-- #529 -->
 
@@ -110,7 +114,8 @@ first.
 
 <!-- kanban -->
 
-<!-- #527 -->
+- A ticked row that leaves the view (its value changed, someone deleted it) is
+  no longer counted, copied or deleted with the others.
 
 <!-- #539 -->
 

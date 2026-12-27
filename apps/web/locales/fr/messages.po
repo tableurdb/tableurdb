@@ -610,6 +610,11 @@ msgstr "{0, plural, one {# point} other {# points}}"
 msgid "{0, plural, one {# role of a group that has left the base or been deleted since, or of a role that changed, left out} other {# roles of groups that have left the base or been deleted since, or of roles that changed, left out}}"
 msgstr "{0, plural, one {# rôle d’un groupe sorti de la base ou supprimé depuis, ou d’un rôle qui a changé, laissé de côté} other {# rôles de groupes sortis de la base ou supprimés depuis, ou de rôles qui ont changé, laissés de côté}}"
 
+#. placeholder {0}: updates.length
+#: components/grid/grid-view.tsx
+msgid "{0, plural, one {# row changed} other {# rows changed}}"
+msgstr "{0, plural, one {# ligne modifiée} other {# lignes modifiées}}"
+
 #. placeholder {0}: deleted.length
 #: components/table/use-row-writes.ts
 msgid "{0, plural, one {# row deleted from the client's database} other {# rows deleted from the client's database}}"
@@ -749,6 +754,11 @@ msgstr "{0, plural, one {et # autre} other {et # autres}}"
 #: components/grid/grid-clipboard.ts
 msgid "{0, plural, one {and # other reason} other {and # other reasons}}"
 msgstr "{0, plural, one {et # autre raison} other {et # autres raisons}}"
+
+#. placeholder {0}: props.rows.length
+#: components/grid/change-field-dialog.tsx
+msgid "{0, plural, one {Change a field in # row} other {Change a field in # rows}}"
+msgstr "{0, plural, one {Modifier un champ dans # ligne} other {Modifier un champ dans # lignes}}"
 
 #. placeholder {0}: props.count
 #: components/grid/grid-menu.tsx
@@ -1024,6 +1034,14 @@ msgstr "{count, plural, one {# valeur ne convient plus à son champ, converti de
 msgid "{count, plural, one {A rule of the base {bases} names it: that condition keeps no row from then on. Its owners are told.} other {Rules of the bases {bases} name it: those conditions keep no row from then on. Their owners are told.}}"
 msgstr "{count, plural, one {Une règle de la base {bases} le nomme : cette condition ne garde plus aucune ligne. Ses propriétaires en sont avertis.} other {Des règles des bases {bases} le nomment : ces conditions ne gardent plus aucune ligne. Leurs propriétaires en sont avertis.}}"
 
+#: components/grid/change-field-dialog.tsx
+msgid "{count, plural, one {Change # row} other {Change # rows}}"
+msgstr "{count, plural, one {Modifier # ligne} other {Modifier # lignes}}"
+
+#: components/grid/change-field-dialog.tsx
+msgid "{count, plural, one {Empty the field in # row} other {Empty the field in # rows}}"
+msgstr "{count, plural, one {Vider le champ dans # ligne} other {Vider le champ dans # lignes}}"
+
 #: components/admin/sources-tab.tsx
 msgid "{count, plural, one {Expose # table} other {Expose # tables}}"
 msgstr "{count, plural, one {Exposer # table} other {Exposer # tables}}"
@@ -1210,6 +1228,10 @@ msgstr "{lines, plural, one {sur # rôle} other {sur # rôles}}"
 msgid "{locked, plural, one {# cell holds it and cannot be changed: it stays as it is.} other {# cells hold it and cannot be changed: they stay as they are.}}"
 msgstr "{locked, plural, one {# cellule le contient et ne peut pas changer : elle reste telle quelle.} other {# cellules le contiennent et ne peuvent pas changer : elles restent telles quelles.}}"
 
+#: components/grid/change-field-dialog.tsx
+msgid "{locked, plural, one {# row cannot change here: it stays as it is.} other {# rows cannot change here: they stay as they are.}}"
+msgstr "{locked, plural, one {# ligne ne peut pas changer ici : elle reste telle quelle.} other {# lignes ne peuvent pas changer ici : elles restent telles quelles.}}"
+
 #: components/admin/admin-overview.tsx
 msgid "{lockedCount, plural, one {locked account} other {locked accounts}}"
 msgstr "{lockedCount, plural, one {compte verrouillé} other {comptes verrouillés}}"
@@ -1221,6 +1243,10 @@ msgstr "{lost, plural, one {# valeur sur {total} ne pourra pas être convertie e
 #: components/grid/use-range-edits.ts
 msgid "{MAX_LINKS_WRITTEN, plural, one {“{field}” names more than # row here: change it in the cell} other {“{field}” names more than # rows here: change it in the cell}}"
 msgstr "{MAX_LINKS_WRITTEN, plural, one {« {field} » nomme ici plus de # ligne : modifiez-le dans la cellule} other {« {field} » nomme ici plus de # lignes : modifiez-le dans la cellule}}"
+
+#: components/grid/use-ticked-rows.ts
+msgid "{MAX_RANGE_ROWS, plural, one {Select # row at most at once.} other {Select # rows at most at once.}}"
+msgstr "{MAX_RANGE_ROWS, plural, one {Sélectionnez # ligne au plus à la fois.} other {Sélectionnez # lignes au plus à la fois.}}"
 
 #: components/grid/use-range-edits.ts
 msgid "{MAX_RANGE_ROWS, plural, one {Select # row at most. To take more out, export the view.} other {Select # rows at most. To take more out, export the view.}}"
@@ -4855,6 +4881,7 @@ msgstr "Revenu trop tard, ou d’un autre navigateur"
 #: components/admin/step-up.tsx
 #: components/admin/support-tab.tsx
 #: components/fields/field-editor.tsx
+#: components/grid/change-field-dialog.tsx
 #: components/grid/number-prompt.tsx
 #: components/grid/replace-dialog.tsx
 #: components/record/record-panel.tsx
@@ -4980,6 +5007,10 @@ msgstr "Changer"
 msgctxt "webhook event"
 msgid "Change"
 msgstr "Modification"
+
+#: components/grid/grid-checked-bar.tsx
+msgid "Change a field"
+msgstr "Modifier un champ"
 
 #: components/record/row-proposals.tsx
 msgid "Change at least one field: this proposes nothing yet."
@@ -5197,6 +5228,7 @@ msgstr "Choisir une colonne"
 msgid "Choose a day to come"
 msgstr "Choisissez un jour à venir"
 
+#: components/grid/change-field-dialog.tsx
 #: components/table/automations-page.tsx
 msgid "Choose a field"
 msgstr "Choisir un champ"
@@ -5302,7 +5334,7 @@ msgstr "Comptes choisis"
 msgid "Chosen fields"
 msgstr "Champs choisis"
 
-#: components/table/new-row-dialog.tsx
+#: components/table/link-input.tsx
 msgid "Chosen: {label}"
 msgstr "Choisie : {label}"
 
@@ -5974,6 +6006,7 @@ msgid "Could not load the rows"
 msgstr "Impossible de charger les lignes"
 
 #: components/grid/use-range-edits.ts
+#: components/grid/use-ticked-rows.ts
 msgid "Could not load the rows selected"
 msgstr "Impossible de charger les lignes sélectionnées"
 
@@ -7866,6 +7899,7 @@ msgstr "champ"
 
 #: components/admin/sources-tab.tsx
 #: components/admin/trails.tsx
+#: components/grid/change-field-dialog.tsx
 #: components/history/setting-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/view-tools.tsx
@@ -11360,6 +11394,10 @@ msgstr "Nouveau modèle"
 msgid "New token"
 msgstr "Nouveau jeton"
 
+#: components/grid/change-field-dialog.tsx
+msgid "New value"
+msgstr "Nouvelle valeur"
+
 #: components/table/view-tabs.tsx
 msgid "New view"
 msgstr "Nouvelle vue"
@@ -11756,7 +11794,7 @@ msgid "No mail relay answers at this host and port"
 msgstr "Aucun relais de courrier ne répond à cet hôte et sur ce port"
 
 #: components/fields/cell-editor.tsx
-#: components/table/new-row-dialog.tsx
+#: components/table/link-input.tsx
 msgid "No matching row"
 msgstr "Aucune ligne correspondante"
 
@@ -15335,7 +15373,7 @@ msgid "Search"
 msgstr "Rechercher"
 
 #: components/fields/cell-editor.tsx
-#: components/table/new-row-dialog.tsx
+#: components/table/link-input.tsx
 msgid "Search a linked row"
 msgstr "Rechercher une ligne liée"
 
@@ -16887,7 +16925,7 @@ msgstr "Réussie"
 msgid "Success address"
 msgstr "Adresse de succès"
 
-#: components/table/new-row-dialog.tsx
+#: components/table/link-input.tsx
 msgid "Suggested rows for {field}"
 msgstr "Lignes proposées pour {field}"
 
@@ -18832,6 +18870,10 @@ msgstr "Ces lignes ne sont plus conservées."
 #: components/grid/use-range-edits.ts
 msgid "These rows are ready now: copy them again."
 msgstr "Ces lignes sont prêtes : copiez-les à nouveau."
+
+#: components/grid/grid-view.tsx
+msgid "These rows hold this value already."
+msgstr "Ces lignes ont déjà cette valeur."
 
 #: components/grid/rows-error.tsx
 msgid "These rows may have changed since they were read. {reason}"
