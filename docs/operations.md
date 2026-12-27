@@ -351,6 +351,13 @@ anything has changed. An upgrade that stops says why in `journalctl -u
 tableurdb-prepare` ([when an upgrade stops](#from-the-sources-and-when-an-upgrade-stops)):
 to go back, check out the version before, build it and start it.
 
+An install made before it had a backup service lacks what this one runs
+under. Once, after the checkout and before the last line: the lines of the
+first block above that name `tableurdb_files` or `tableurdb_backup`, the one
+of the second that installs `/etc/tableurdb/backup.env`, then
+`chmod -R g+rX /var/lib/tableurdb`, for the group to read what is kept
+already. `systemctl enable tableurdb-backup` starts it with the machine.
+
 **Backups** are the instance's own, as with Compose ([Backups](#backups)):
 Administration sets the schedule, "Back up now", the days kept and an age
 key. They go to `/var/lib/tableurdb-backups`, on the same disk as the
@@ -360,6 +367,11 @@ rest. Another disk, in a drop-in (`systemctl edit tableurdb-backup`):
 [Service]
 BindPaths=/mnt/backups:/var/lib/tableurdb-backups
 ```
+
+That folder is the service's: `install -d -o tableurdb_backup -g
+tableurdb_backup -m 700 /mnt/backups`. The service alone sees it under the
+other name: in what follows, `/mnt/backups` takes the place of
+`/var/lib/tableurdb-backups`.
 
 A PostgreSQL of a provider has no such service: its own means keep the
 database, and the files are copied apart. `tableurdb backups record`
@@ -375,22 +387,33 @@ ls /var/lib/tableurdb-backups
 ```
 
 ```sh
-systemctl stop tableurdb-backup tableurdb
 backup=/var/lib/tableurdb-backups/tableurdb-YYYYMMDDTHHMMSSZ
-sudo -u postgres dropdb --if-exists tableurdb
-sudo -u postgres createdb --owner tableurdb --template template0 tableurdb
-sudo -u tableurdb pg_restore --exit-on-error --dbname tableurdb <"$backup/database.dump"
-rm -rf /var/lib/tableurdb/files /var/lib/tableurdb/tls
-install -d -o tableurdb_app -g tableurdb_files -m 2750 /var/lib/tableurdb/files /var/lib/tableurdb/tls
-tar -C /var/lib/tableurdb/files -xzf "$backup/files_data.tar.gz"
-tar -C /var/lib/tableurdb/tls -xzf "$backup/tls_data.tar.gz"
-chown -R tableurdb_app:tableurdb_files /var/lib/tableurdb/files /var/lib/tableurdb/tls
-systemctl start tableurdb tableurdb-backup
+(
+  set -e
+  (cd "$backup" && sha256sum --check SHA256SUMS)
+  pg_restore --list "$backup/database.dump" >/dev/null
+  tar -tzf "$backup/files_data.tar.gz" >/dev/null
+  tar -tzf "$backup/tls_data.tar.gz" >/dev/null
+  systemctl stop tableurdb-backup tableurdb
+  sudo -u postgres dropdb --if-exists tableurdb
+  sudo -u postgres createdb --owner tableurdb --template template0 tableurdb
+  sudo -u tableurdb pg_restore --exit-on-error --dbname tableurdb <"$backup/database.dump"
+  rm -rf /var/lib/tableurdb/files /var/lib/tableurdb/tls
+  install -d -o tableurdb_app -g tableurdb_files -m 2750 /var/lib/tableurdb/files /var/lib/tableurdb/tls
+  tar -C /var/lib/tableurdb/files -xzf "$backup/files_data.tar.gz"
+  tar -C /var/lib/tableurdb/tls -xzf "$backup/tls_data.tar.gz"
+  chown -R tableurdb_app:tableurdb_files /var/lib/tableurdb/files /var/lib/tableurdb/tls
+  chmod -R g+rX /var/lib/tableurdb/files /var/lib/tableurdb/tls
+  systemctl start tableurdb tableurdb-backup
+)
 ```
 
-An encrypted backup is first opened with `age --decrypt --identity`, each
-`.age` file to the name without that ending. After the restore, `database
-prepare` runs at the next start and gives the roles their rights again.
+It reads the whole backup before it stops anything, and ends at the first
+command that fails: what follows was not done. An encrypted backup is first
+opened with `age --decrypt --identity`, each `.age` file to the name without
+that ending, beside it: `SHA256SUMS` names the sealed ones. After the
+restore, `database prepare` runs at the next start and gives the roles their
+rights again.
 
 ### What machine
 

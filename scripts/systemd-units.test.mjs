@@ -134,7 +134,7 @@ describe("the units of an install without a container", async () => {
     );
     assert.equal(
       one(prepare.Service, "ExecStart"),
-      "/usr/bin/env node --env-file=/etc/tableurdb/owner.env --enable-source-maps dist/cli.js database prepare",
+      "/usr/bin/env node --env-file=/etc/tableurdb/owner.env --enable-source-maps dist/cli.js database prepare --backup-role tableurdb_backup",
     );
     assert.equal(
       one(backup.Service, "ExecStart"),

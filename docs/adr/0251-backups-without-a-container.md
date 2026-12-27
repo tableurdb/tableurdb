@@ -32,9 +32,11 @@ serve` as the account `tableurdb_backup`. It is held as the other units
   `BACKUP_DATABASE_PASSWORD`.
 - **The same role talks to the instance.** Peer authentication names one
   role: `tableurdb_backup` reads the schedule, writes the service's rows
-  and queues the job that says a backup ended. `database prepare` gives
-  those rights when the role is there. It still reads every table and
-  changes no table of a base.
+  and queues the job that says a backup ended. The unit runs
+  `database prepare --backup-role`, which gives those rights when the role is
+  there. It still reads every table and changes no table of a base. It passes
+  the queue's row security as it does to dump it, and no policy names it: a
+  dump would carry the policy, and need the role where it is restored.
 - **The application and the service share one group, `tableurdb_files`,**
   which holds the files to copy and nothing else. No account joins
   another's group: `tableurdb` reads the settings of the tables' owner,
@@ -53,9 +55,9 @@ serve` as the account `tableurdb_backup`. It is held as the other units
   new unit. The guide says how.
 - A backup made by other means is still told with `tableurdb backups
 record`.
-- The dump role of a Compose stack, which `prepare` now grants those few
-  writes when the role is there, still signs in with a password the
-  application does not hold.
+- The dump role of a Compose stack is given none of those writes, since its
+  service signs in as the application: it still changes nothing (0160), with
+  a password the application does not hold.
 
 ## Rejected
 

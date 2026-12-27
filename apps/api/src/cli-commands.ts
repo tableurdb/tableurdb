@@ -96,10 +96,12 @@ export const USAGE = `Usage:
       Reads the settings as a start of this version does, and exits 1 with
       the one it refuses. It reaches nothing and changes nothing: an
       update's first step, before the migrations.
-  tableurdb database prepare [--role <name>]
+  tableurdb database prepare [--role <name>] [--backup-role <name>]
       With the address of the role that owns the tables: runs the
       migrations, and gives <name> (tableurdb_app) what the application
-      needs and no table of its own.
+      needs and no table of its own. With --backup-role, for an install
+      without a container, also gives the role the backup service signs in
+      as what it writes.
   tableurdb database indexes
       With that same address: builds the indexes file fields, the change
       trail and sorted views of large tables lack, beside the writes. A
@@ -334,7 +336,10 @@ function databaseUrl(): string {
 async function databasePrepare(args: string[]): Promise<number> {
   const { values } = parseArgs({
     args,
-    options: { role: { type: "string", default: "tableurdb_app" } },
+    options: {
+      role: { type: "string", default: "tableurdb_app" },
+      "backup-role": { type: "string" },
+    },
     strict: true,
   });
   const url = databaseUrl();
@@ -367,7 +372,10 @@ async function databasePrepare(args: string[]): Promise<number> {
       return 1;
     }
     await grantRuntimeRole(pool, values.role);
-    await grantBackupServiceRole(pool);
+    const backupRole = values["backup-role"];
+    if (backupRole !== undefined) {
+      await grantBackupServiceRole(pool, backupRole);
+    }
     process.stdout.write(`The database is ready for ${values.role}.\n`);
     return 0;
   } finally {

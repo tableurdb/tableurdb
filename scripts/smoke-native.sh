@@ -191,7 +191,7 @@ ready
 # the backup was, and was told of the backup once.
 backup="$(block 5)"
 restore="$(block 6)"
-[[ "$backup" == "# Administration"* && "$restore" == "systemctl stop tableurdb-backup tableurdb"* ]] ||
+[[ "$backup" == "# Administration"* && "$restore" == "backup=/var/lib/tableurdb-backups/"* ]] ||
   die "The guide's backup and restore are no longer its blocks 5 and 6."
 told() { ask "select count(*) filter (where succeeded) || ' ' || count(*) from backup_runs"; }
 heard() {
