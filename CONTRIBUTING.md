@@ -346,7 +346,9 @@ packages it changes, and every test, none replayed from the cache, once it
 changes a file outside the packages: the workflows, `scripts/`, `docker/`,
 or the root's configuration (`scripts/ci-turbo.sh`). Trivy scans `docker/` for Dockerfile misconfig on every Security run, the
 lockfile for HIGH/CRITICAL advisories on each pull request, and the image's
-system and Node.js packages on `main` and daily. OpenSSF Scorecard runs on
+system and Node.js packages on `main` and daily; `scripts/node-security.mjs`
+fails there, and before a release, when the image's own Node.js lacks a
+security release. OpenSSF Scorecard runs on
 `main` (and weekly) and publishes its results. Secrets belong in GitHub
 Actions secrets or `docker/.env`, never in the tree.
 

@@ -22,6 +22,7 @@ import {
   Copy,
   EyeOff,
   Filter,
+  FoldHorizontal,
   Group,
   MoveHorizontal,
   Pencil,
@@ -77,6 +78,8 @@ export function GridHeader(props: {
   onToggleAll: (value: boolean) => void;
   onResize: (column: string, width: number) => void;
   onReorder: (from: string, to: string) => void;
+  /** The width that shows what a column holds on screen. */
+  fitOf: (column: CatalogColumn) => number;
   /** Asks for a width in figures: the handle is the pointer's. */
   onAskWidth: (column: CatalogColumn) => void;
   /** A field's menu has closed. */
@@ -95,6 +98,13 @@ export function GridHeader(props: {
   } | null>(null);
   const dragged = useRef<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+
+  /** Keeps a column's new width, when it is one. */
+  function resizeTo(column: CatalogColumn, index: number, width: number) {
+    if (width !== (props.widths[index] ?? 180)) {
+      props.onResize(column.name, width);
+    }
+  }
 
   function header(index: number) {
     const column = props.columns[index];
@@ -268,6 +278,12 @@ export function GridHeader(props: {
                 </DropdownMenuItem>
               </>
             )}
+            <DropdownMenuItem
+              onSelect={() => resizeTo(column, index, props.fitOf(column))}
+            >
+              <FoldHorizontal className="h-4 w-4" aria-hidden />
+              {t`Fit the width to the content`}
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => props.onAskWidth(column)}>
               <MoveHorizontal className="h-4 w-4" aria-hidden />
               {t`Set the width…`}
@@ -329,15 +345,14 @@ export function GridHeader(props: {
           width={width}
           bounds={COLUMN_WIDTH}
           label={t`Resize`}
+          fit={() => props.fitOf(column)}
           onResize={(next, phase) => {
             if (phase === "move") {
               setResizing({ name: column.name, width: next });
               return;
             }
             setResizing(null);
-            if (next !== (props.widths[index] ?? 180)) {
-              props.onResize(column.name, next);
-            }
+            resizeTo(column, index, next);
           }}
         />
       </div>

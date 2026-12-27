@@ -336,13 +336,19 @@ function isUsableZone(zone: string): boolean {
   return known;
 }
 
+/** The zone these date settings keep for their field, where they keep one. */
+export function ownZone(date: ColumnConfig["date"]): string | undefined {
+  const own = date?.timeZone;
+  return own !== undefined && isUsableZone(own) ? own : undefined;
+}
+
 /** The zone a date and time field keeps: its own, else the reader's, else UTC. */
 export function fieldZone(
   config: ColumnConfig,
   context: Pick<CoerceContext, "timeZone">,
 ): string {
-  const own = (config as { date?: { timeZone?: string } }).date?.timeZone;
-  if (own && isUsableZone(own)) return own;
+  const own = ownZone(config.date);
+  if (own !== undefined) return own;
   return context.timeZone && isUsableZone(context.timeZone)
     ? context.timeZone
     : "UTC";

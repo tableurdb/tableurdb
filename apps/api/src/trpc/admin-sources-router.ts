@@ -15,6 +15,8 @@ import {
   setTableWrites,
 } from "../sources/expose.js";
 import { setTableWatch, watchColumns } from "../sources/watch.js";
+import { indexAdvice } from "../sources/index-advice.js";
+import type { TableName } from "../sources/types.js";
 import { setTableSync, syncNow } from "../sources/sync.js";
 import { sourceImpact, sourceReachable } from "../sources/impact.js";
 import {
@@ -77,16 +79,42 @@ async function presentedTables(ctx: Context, id: string, search?: string) {
     .where("id", "=", id)
     .executeTakeFirst();
   if (!source) throw new AppError("unknown_source");
-  const [listing, exposed] = await Promise.all([
+  const [listing, exposed, keyed] = await Promise.all([
     listSourceTables(sourceDeps(ctx), id, {
       ...(search ? { scope: { search } } : {}),
     }),
     exposedIn(ctx.db, id),
+    ctx.db
+      .selectFrom("dataTables")
+      .select(["id", "externalKey"])
+      .where("sourceId", "=", id)
+      .where("deletedAt", "is", null)
+      .execute(),
   ]);
+  const keys = new Map(keyed.map((table) => [table.id, table.externalKey]));
+  const live = (table: TableName) =>
+    (exposed.get(`${table.schema}.${table.name}`) ?? []).filter(
+      (exposure) => !exposure.sync,
+    );
   return {
     truncated: listing.truncated,
-    tables: listing.tables.map((table) => ({
+    tables: listing.tables.map(({ indexes, partitioned, ...table }) => ({
       ...table,
+      // What its links are read without, where it is read live (a copy has
+      // its own indexes) beside the table whose primary key they hold.
+      indexAdvice: indexAdvice(
+        source.engine,
+        { ...table, indexes, partitioned },
+        ({ target, targetColumns: [column] }) =>
+          live(target).some(({ baseId, tableId }) => {
+            const key = keys.get(tableId);
+            return (
+              key?.length === 1 &&
+              key[0] === column &&
+              live(table).some((one) => one.baseId === baseId)
+            );
+          }),
+      ),
       changeTracking: table.changeTracking ?? false,
       // Columns that can tell changes made elsewhere (ADR 0031).
       watchColumns: watchColumns(source.engine, table),

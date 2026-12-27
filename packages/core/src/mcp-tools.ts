@@ -15,5 +15,6 @@ export const MCP_TOOLS = [
   "update_records",
   "save_records",
   "transition_record",
+  "undo_change",
   "delete_records",
 ] as const;

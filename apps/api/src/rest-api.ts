@@ -20,6 +20,7 @@ import { budgetFor } from "./read-budget.js";
 import type { Bus } from "./realtime/bus.js";
 import {
   type Actor,
+  changeIdSchema,
   createRecords,
   deleteRecords,
   getRecord,
@@ -37,6 +38,7 @@ import {
   readQuery,
   recordQuerySchema,
   transitionRecord,
+  undoChange,
   updateRecords,
 } from "./public-api/index.js";
 import { publicFailure } from "./data/pg-error.js";
@@ -226,7 +228,7 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
       run(request, reply, deps, async (actor) => {
         const { tableId } = read(tableParams, request.params);
         readQuery(noQuery, request.query);
-        const { records, replayed } = await createRecords(
+        const { replayed, ...made } = await createRecords(
           shared,
           actor,
           tableId,
@@ -236,7 +238,7 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
           readCreationKey(request.headers["idempotency-key"]),
         );
         if (replayed) void reply.header("Idempotency-Replayed", "true");
-        return { records };
+        return made;
       }),
   );
 
@@ -305,6 +307,22 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
         const ids = recordIds(raw);
         if (!ids) throw new AppError("invalid_record_id");
         return deleteRecords(shared, actor, tableId, ids, reasonOf(request));
+      }),
+  );
+
+  app.post(
+    "/api/v1/tables/:tableId/changes/:change/undo",
+    declaredRoute(OPERATION_ASKS.undoChange),
+    (request, reply) =>
+      run(request, reply, deps, async (actor) => {
+        const { tableId } = read(tableParams, request.params);
+        const { change } = read(
+          z.object({ change: changeIdSchema }),
+          request.params,
+          "not_found",
+        );
+        readQuery(noQuery, request.query);
+        return undoChange(shared, actor, tableId, change, reasonOf(request));
       }),
   );
 }

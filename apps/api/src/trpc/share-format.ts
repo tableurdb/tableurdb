@@ -2,6 +2,7 @@ import {
   cellFormatter,
   describeColumns,
   filterColumnNames,
+  filterFields,
   ROW_FORMAT,
   type EngineCatalog,
   type FormatRule,
@@ -27,9 +28,7 @@ export function paintedShareRows(
   );
   if (!told || told.length === 0) return rows;
   const formatOf = cellFormatter(told, {
-    kinds: new Map(
-      describeColumns(engine).map((column) => [column.name, column.kind]),
-    ),
+    ...filterFields(describeColumns(engine)),
     timeZone,
   });
   return rows.map((row) => {

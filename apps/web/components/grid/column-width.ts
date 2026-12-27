@@ -6,6 +6,11 @@ const FALLBACK = 180;
 /** How narrow and how wide a person can set a column. */
 export const COLUMN_WIDTH = { min: 60, max: 1200 } as const;
 
+/** The width that shows a header's name whole. */
+export function headerWidth(labelWidth: number): number {
+  return Math.ceil(labelWidth) + HEADER_CHROME;
+}
+
 /**
  * A column's width until someone sets one: its type's, or wider when its
  * name would not fit in the header otherwise.
@@ -16,7 +21,7 @@ export function defaultColumnWidth(
   byType: Readonly<Record<string, number>>,
 ): number {
   const typed = byType[fieldType] ?? FALLBACK;
-  const fit = Math.min(MAX_FROM_LABEL, Math.ceil(labelWidth) + HEADER_CHROME);
+  const fit = Math.min(MAX_FROM_LABEL, headerWidth(labelWidth));
   return Math.max(typed, fit);
 }
 
