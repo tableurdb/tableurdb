@@ -12,9 +12,11 @@ first.
 
 - **A grouped view's public link tells its groups**, a grid's and a gallery's:
   each header with how many rows it holds, folded and unfolded at a click. The
-  link gave the rows in a plain list. A level whose field the link does not
-  show is left out, as are people, whom a link never names, and the steps of a
-  status circuit.
+  link gave the rows in a plain list. A visitor who sorts by a field the rows
+  are grouped by turns its groups. A level whose field the link does not show
+  is left out, as are people, whom a link never names, and the steps of a
+  status circuit. Groups that take too long to count are left out too, and the
+  rows still come.
 - **A grouped grid tells the figures of each group**, at every level: the sum,
   the average or the count chosen under a field is also in each group's header,
   under that field, over all its rows, folded or not. On a phone the header

@@ -1366,6 +1366,11 @@ test("a grouped view's link tells its groups, each with its rows under it", asyn
   await reader.getByRole("button", { name: "Name" }).click();
   await reader.getByRole("button", { name: "Name" }).click();
   await expect(table.getByRole("row").nth(3)).toContainText("Task 060");
+  // Sorted by the field they are made by, the groups themselves turn.
+  await reader.getByRole("button", { name: "Status" }).click();
+  await expect(table.getByRole("row").nth(1)).toHaveText("To do120");
+  await reader.getByRole("button", { name: "Status" }).click();
+  await expect(table.getByRole("row").nth(1)).toHaveText("Done1");
   await reader.getByLabel("Search").fill("Task 11");
   await expect(group("To do 10")).toBeVisible();
   await expect(table.getByRole("row")).toHaveCount(13);

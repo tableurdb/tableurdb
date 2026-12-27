@@ -1,5 +1,6 @@
 import {
   linkCalendar,
+  type LinkGroup,
   linkGroups,
   linkKanban,
   publicConfig,
@@ -72,6 +73,19 @@ function shareSort<T extends { column: string }>(
 ): readonly T[] | undefined {
   const kept = asked?.filter((item) => fields.includes(item.column));
   return kept && kept.length > 0 ? kept : saved;
+}
+
+/**
+ * The groups a link's rows are read in: a level whose field its reader sorts
+ * by turns that way, the rows of each group keeping the view's order.
+ */
+function shareGroups(
+  groups: readonly LinkGroup[],
+  asked: readonly LinkGroup[] | undefined,
+): LinkGroup[] {
+  return groups.map(
+    (group) => asked?.find((item) => item.column === group.column) ?? group,
+  );
 }
 
 /**
@@ -374,7 +388,8 @@ export const shareRouter = t.router({
         // and of no other link: they would count rows, or choose them, by
         // a field it keeps to itself.
         if (stacked && !kanban) throw new AppError("invalid_group");
-        const groupBy = groupsOf(opened);
+        const groupBy = shareGroups(groupsOf(opened), input.sort);
+        const grouped = new Set(groupBy.map((group) => group.column));
         const page = await readPage(
           ctx.db,
           opened.engine,
@@ -404,7 +419,11 @@ export const shareRouter = t.router({
                   ],
                 }
               : {}),
-            sort: shareSort(opened.fields, input.sort, opened.config.sort),
+            sort: shareSort(
+              opened.fields.filter((name) => !grouped.has(name)),
+              input.sort,
+              opened.config.sort,
+            ),
             search: input.search,
             fields: opened.fields,
             offset: input.offset,
@@ -413,6 +432,7 @@ export const shareRouter = t.router({
           },
           {
             total: true,
+            groupsInTime: groupBy.length > 0,
             groups: input.stacks
               ? "counts"
               : groupBy.length > 0
@@ -421,6 +441,7 @@ export const shareRouter = t.router({
             budget: ctx.readBudget,
           },
         );
+        const groups = grouped.size > 0 ? page.groups : [];
         return {
           rows: publicRows(
             paintedShareRows(
@@ -439,8 +460,9 @@ export const shareRouter = t.router({
           stacks: input.stacks ? stackCounts(page.groups) : [],
           // The fields a grid's or a gallery's rows are grouped by, as they
           // were read, and each group's rows: how many, and from which on.
-          groupBy: groupBy.map((group) => group.column),
-          groups: groupBy.length > 0 ? page.groups : [],
+          // Neither where counting them took too long: the rows come alone.
+          groupBy: groups.length > 0 ? groupBy.map(({ column }) => column) : [],
+          groups,
         };
       }),
     ),
