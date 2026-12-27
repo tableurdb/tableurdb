@@ -83,7 +83,9 @@ first.
   and 9:30 with 10:00, `INV-009` and `INV-010` with `INV-011`. They were
   repeated; numbers alone went on.
 
-<!-- #544 -->
+- **A grid stays on the row chosen in a search once the search is cleared**:
+  it is shown among the rows around it, its cell still chosen. A search in
+  which nothing was chosen leads back to where one was, as before.
 
 <!-- #559 -->
 
@@ -128,7 +130,8 @@ first.
   shows and copies a large one, and so are the losses accounts write
   `(1,234.50)` or `1.234,50-`. They were refused.
 
-<!-- #544 -->
+- **A search in a grid begins with no cell chosen**: the one chosen before it
+  stayed at its place, on whichever row the search put there.
 
 - **A form read in a page the browser translates takes a choice of a list**:
   it sent the translated word, which the field refused, and a field shown on
