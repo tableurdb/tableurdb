@@ -23,6 +23,10 @@ first.
   files and prints are then of these rows, a row added there is linked to the
   same one, and the address can be shared.
 
+- **A gallery groups its cards**, as a grid does its rows: up to five fields
+  ("Group"), a header with its count for each value, folded and unfolded by a
+  click. A print and a file follow the same groups.
+
 ### Changed
 
 - **Under single sign-on alone, the sign-in page leads with the organization's
@@ -45,6 +49,9 @@ first.
 
 ### Fixed
 
+- **Rows grouped by a field their view hides are named as that field is
+  shown**: a person by their name, where the header gave their identifier, a
+  box by yes or no, an option with its colour.
 - **A file long to send no longer takes away the ones added meanwhile**: sent
   to a cell while someone else put a file there, it replaced theirs. It joins
   what the cell holds once it has arrived.

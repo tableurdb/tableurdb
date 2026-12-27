@@ -17625,7 +17625,7 @@ msgid "The filter of these views will no longer apply, and they will show no row
 msgstr "Der Filter dieser Ansichten gilt nicht mehr, und sie zeigen keine Zeilen, bis er korrigiert ist: {views}."
 
 #: components/grid/grid-rows.tsx
-#: components/views/row-cards.tsx
+#: components/views/grouped-items.tsx
 msgid "The first {limit} groups are shown: filter the view to see the others."
 msgstr "Die ersten {limit} Gruppen werden angezeigt: Filtern Sie die Ansicht, um die anderen zu sehen."
 
