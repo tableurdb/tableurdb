@@ -1,7 +1,7 @@
 /**
  * An answer to a public form, begun and not sent, kept in the visitor's own
- * browser (ADR 0256): in their tab, or, when the form says so, on their
- * device for a few days. The server is told of none of it.
+ * browser (ADR 0256): in their tab for some minutes, or, when the form says
+ * so, on their device for a few days. The server is told of none of it.
  */
 import { ceilingOf, ownValue, sameDocument as same } from "@tableurdb/core";
 import { z } from "zod";
@@ -13,8 +13,10 @@ import type { FormAnswer } from "../views/form-answers";
 
 type FormAnswers = Readonly<Record<string, FormAnswer>>;
 
-/** How many days an answer begun stays on a device. */
+/** How many days after its last change an answer comes back on a device. */
 export const DRAFT_DAYS = ceilingOf("retention.form_draft_days");
+/** How many minutes it does in a tab, where the next person may sit down. */
+export const TAB_DRAFT_MINUTES = ceilingOf("retention.form_draft_tab_minutes");
 
 const PREFIX = "tableurdb_form_";
 
@@ -75,8 +77,9 @@ function parsed(text: string | null) {
   }
 }
 
-const isPast = (at: number, now: number) =>
-  at > now || now - at > DRAFT_DAYS * 86_400_000;
+const isPast = (at: number, onDevice: boolean, now: number) =>
+  at > now ||
+  now - at > (onDevice ? DRAFT_DAYS * 86_400_000 : TAB_DRAFT_MINUTES * 60_000);
 
 const isFiles = (column: CatalogColumn) =>
   editingOf(column.fieldType).by === "files";
@@ -123,10 +126,12 @@ const begunHere = (held: Held, form: OpenedForm) =>
 export function readDraft(
   store: DraftStore | undefined,
   form: OpenedForm,
+  onDevice: boolean,
   now = Date.now(),
 ): FormDraft | undefined {
   const held = heldFor(store, form.token);
-  if (!held || isPast(held.at, now) || !begunHere(held, form)) return undefined;
+  if (!held || isPast(held.at, onDevice, now) || !begunHere(held, form))
+    return undefined;
   const answers: Record<string, FormAnswer> = {};
   for (const column of form.columns) {
     const kept = ownValue(held.answers, column.name);
@@ -149,19 +154,23 @@ export function keepDraft(
   values: FormAnswers,
   now = Date.now(),
 ): void {
+  const held = heldFor(store, form.token);
+  const ours = held !== undefined && begunHere(held, form);
   const answers: Record<string, { type: string; value: FormAnswer }> = {};
   let files = false;
   for (const column of form.columns) {
     const value = ownValue(values, column.name);
     const given = ownValue(form.given, column.name);
+    if (isFiles(column)) {
+      // Those of an answer taken up again are missing until chosen again.
+      files ||= value === undefined ? ours && held.files : !isBlank(value);
+      continue;
+    }
     if (value === undefined || value === UNREADABLE_DATE) continue;
-    if (isFiles(column)) files ||= !isBlank(value);
     // What the link filled and the visitor emptied is an answer too.
-    else if (given === undefined ? !isBlank(value) : !same(value, given))
+    if (given === undefined ? !isBlank(value) : !same(value, given))
       answers[column.name] = { type: column.fieldType, value };
   }
-  const held = heldFor(store, form.token);
-  const ours = held !== undefined && begunHere(held, form);
   if (!files && Object.keys(answers).length === 0) {
     // One begun from another link to the form waits for that link.
     if (ours) dropDraft(store, form.token);
@@ -183,7 +192,7 @@ export function keepDraft(
   }
 }
 
-export function dropDraft(store: DraftStore | undefined, token: string): void {
+function dropDraft(store: DraftStore | undefined, token: string): void {
   try {
     store?.removeItem(draftKey(token));
   } catch {
@@ -191,21 +200,41 @@ export function dropDraft(store: DraftStore | undefined, token: string): void {
   }
 }
 
-/** Drops from the device the drafts nobody came back to, of any form. */
+/** The browser's stores: the device's, or the tab's. */
+type DraftStores = (onDevice: boolean) => DraftStore | undefined;
+
+/**
+ * Erases a form's draft, sent or given up, wherever it is: the form may have
+ * been told to keep it elsewhere since it was opened.
+ */
+export function forgetDraft(
+  token: string,
+  stores: DraftStores = draftStore,
+): void {
+  dropDraft(stores(true), token);
+  dropDraft(stores(false), token);
+}
+
+/** Drops the drafts nobody came back to in time, of any form. */
 export function dropOldDrafts(
-  store: DraftStore | undefined,
+  stores: DraftStores = draftStore,
   now = Date.now(),
 ): void {
-  if (!store) return;
-  try {
-    const keys = Array.from({ length: store.length }, (_, at) => store.key(at));
-    for (const key of keys) {
-      if (!key?.startsWith(PREFIX)) continue;
-      const held = parsed(store.getItem(key));
-      if (!held || isPast(held.at, now)) store.removeItem(key);
+  for (const onDevice of [true, false]) {
+    const store = stores(onDevice);
+    if (!store) continue;
+    try {
+      const keys = Array.from({ length: store.length }, (_, at) =>
+        store.key(at),
+      );
+      for (const key of keys) {
+        if (!key?.startsWith(PREFIX)) continue;
+        const held = parsed(store.getItem(key));
+        if (!held || isPast(held.at, onDevice, now)) store.removeItem(key);
+      }
+    } catch {
+      // A store the browser refuses holds nothing.
     }
-  } catch {
-    // A store the browser refuses holds nothing.
   }
 }
 
@@ -216,10 +245,9 @@ export function dropOldDrafts(
 export function openDraft(
   form: OpenedForm,
   onDevice: boolean,
-  stores: (onDevice: boolean) => DraftStore | undefined = draftStore,
+  stores: DraftStores = draftStore,
 ): FormDraft | undefined {
-  const device = stores(true);
-  dropOldDrafts(device);
-  if (!onDevice) dropDraft(device, form.token);
-  return readDraft(stores(onDevice), form);
+  dropOldDrafts(stores);
+  if (!onDevice) dropDraft(stores(true), form.token);
+  return readDraft(stores(onDevice), form, onDevice);
 }

@@ -70,6 +70,7 @@ export const FAMILY_OF = {
   "retention.automation_runs_days": "kept",
   "retention.deliveries_days": "kept",
   "retention.digest_days": "kept",
+  "retention.form_draft_tab_minutes": "kept",
   "retention.form_draft_days": "kept",
   "retention.failed_tasks_days": "kept",
   "retention.source_load_days": "kept",

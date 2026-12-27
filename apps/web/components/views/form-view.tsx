@@ -53,7 +53,7 @@ import { formPrefill } from "./form-prefill";
 import type { ViewProps } from "./view-common";
 import { useLingui } from "@lingui/react/macro";
 import { AnswerFields, AnswerSaved } from "./answer-fields";
-import { DRAFT_DAYS } from "../public/form-draft";
+import { DRAFT_DAYS, TAB_DRAFT_MINUTES } from "../public/form-draft";
 import { FORM_TIME_ZONE, formKinds } from "./form-answers";
 import { useAnswers } from "./use-answers";
 
@@ -500,7 +500,7 @@ export function FormView(props: ViewProps) {
               id="form-keep-on-device"
               className="text-xs text-muted-foreground"
             >
-              {t`For ${{ days: DRAFT_DAYS }} days, or until it is sent. Leave it off where several people share a device: without it, the answer is kept in the visitor's tab alone.`}
+              {t`It comes back there for ${{ days: DRAFT_DAYS }} days, or until it is sent. Leave it off where several people share a device: without it, the answer comes back in the visitor's tab alone, for ${{ minutes: TAB_DRAFT_MINUTES }} minutes.`}
             </p>
             <p className="text-xs text-muted-foreground">
               {t`A link can fill fields: add ?prefill_field_name=value to its address, and &hide_field_name=true to hide a filled field.`}

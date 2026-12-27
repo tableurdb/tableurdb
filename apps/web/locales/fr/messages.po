@@ -3819,6 +3819,10 @@ msgid "An answer a script's call reads"
 msgstr "Réponse que lit l’appel d’un script"
 
 #: components/admin/limits-tab.tsx
+msgid "An answer begun on a public form, in its visitor's tab"
+msgstr "Une réponse commencée sur un formulaire public, dans l’onglet de son visiteur"
+
+#: components/admin/limits-tab.tsx
 msgid "An answer begun on a public form, on its visitor's device"
 msgstr "Une réponse commencée sur un formulaire public, sur l’appareil de son visiteur"
 
@@ -8179,10 +8183,6 @@ msgstr "Suivre cette adresse"
 msgid "For"
 msgstr "Pendant"
 
-#: components/views/form-view.tsx
-msgid "For {days} days, or until it is sent. Leave it off where several people share a device: without it, the answer is kept in the visitor's tab alone."
-msgstr "Pendant {days} jours, ou jusqu’à son envoi. Laissez cette case vide si plusieurs personnes partagent un appareil : sans elle, la réponse reste dans l’onglet du visiteur."
-
 #: components/admin/account-page.tsx
 msgid "For 30 minutes you see and do what they can. Every change is recorded under your name, as you acting as them. They are told."
 msgstr "Pendant 30 minutes, vous voyez et faites ce qu’elles peuvent. Chaque modification est enregistrée sous votre nom, en agissant en leur nom. Elles en sont informées."
@@ -9556,6 +9556,10 @@ msgstr "Elle modifie aussi des champs que vous ne voyez pas : une personne qui 
 #: components/table/automations-page.tsx
 msgid "It answers 202 to a JSON body, and the run is then queued. It answers 404 to anything it cannot read, and to everything while the automation is switched off."
 msgstr "Elle répond 202 à un corps JSON, et l’exécution est alors en file. Elle répond 404 à ce qu’elle ne peut pas lire, et à tout tant que l’automatisation est désactivée."
+
+#: components/views/form-view.tsx
+msgid "It comes back there for {days} days, or until it is sent. Leave it off where several people share a device: without it, the answer comes back in the visitor's tab alone, for {minutes} minutes."
+msgstr "Elle y est retrouvée pendant {days} jours, ou jusqu’à son envoi. Laissez cette case vide si plusieurs personnes partagent un appareil : sans elle, la réponse n’est retrouvée que dans l’onglet du visiteur, pendant {minutes} minutes."
 
 #: components/shell/about-dialog.tsx
 msgid "It comes with no warranty, to the extent the law allows."
@@ -20894,8 +20898,12 @@ msgid "What was relaxed on this instance: by an administrator, each after confir
 msgstr "Ce qui a été assoupli sur cette instance : par un administrateur, après confirmation de ce que cela expose, ou par son opérateur dans son environnement. Tout ce qui n’est pas listé ici est strict. Le retour au strict vaut dès la connexion ou l’appel suivant."
 
 #: components/public/draft-note.tsx
-msgid "What you answer is kept in this browser for {days} days, or until you send it."
-msgstr "Ce que vous répondez est gardé dans ce navigateur pendant {days} jours, ou jusqu’à l’envoi."
+msgid "What you answer stays in this browser until you send it. Come back within {days} days to go on."
+msgstr "Ce que vous répondez reste dans ce navigateur jusqu’à l’envoi. Revenez dans les {days} jours pour continuer."
+
+#: components/public/draft-note.tsx
+msgid "What you answer stays in this tab until you send it. Come back within {minutes} minutes to go on."
+msgstr "Ce que vous répondez reste dans cet onglet jusqu’à l’envoi. Revenez dans les {minutes} minutes pour continuer."
 
 #: components/public/draft-note.tsx
 msgid "What you answered here is erased."

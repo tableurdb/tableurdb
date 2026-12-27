@@ -6,13 +6,19 @@ import {
   DRAFT_DAYS,
   type DraftStore,
   dropOldDrafts,
+  forgetDraft,
   keepDraft,
   openDraft,
   type OpenedForm,
   readDraft,
+  TAB_DRAFT_MINUTES,
 } from "./form-draft";
 
 const DAY = 86_400_000;
+const MINUTE = 60_000;
+/** Where a draft is: on the device, or in the tab. */
+const DEVICE = true;
+const TAB = false;
 const NOW = Date.UTC(2026, 11, 27, 9);
 const TOKEN = "abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -72,7 +78,7 @@ describe("an answer begun and not sent", () => {
   it("is taken up again as it was, but for its files", () => {
     const store = memory();
     keepDraft(store, form, { ...answers, files: ["key-1"] }, NOW);
-    expect(readDraft(store, form, NOW + DAY)).toEqual({
+    expect(readDraft(store, form, DEVICE, NOW + DAY)).toEqual({
       at: new Date(NOW),
       answers,
       files: true,
@@ -97,9 +103,13 @@ describe("an answer begun and not sent", () => {
     const store = memory();
     keepDraft(store, form, answers, NOW);
     keepDraft(store, form, { ...answers }, NOW + DAY);
-    expect(readDraft(store, form, NOW + DAY)?.at).toEqual(new Date(NOW));
+    expect(readDraft(store, form, DEVICE, NOW + DAY)?.at).toEqual(
+      new Date(NOW),
+    );
     keepDraft(store, form, { ...answers, name: "Bo" }, NOW + DAY);
-    expect(readDraft(store, form, NOW + DAY)?.at).toEqual(new Date(NOW + DAY));
+    expect(readDraft(store, form, DEVICE, NOW + DAY)?.at).toEqual(
+      new Date(NOW + DAY),
+    );
   });
 
   it("belongs to the link it was begun from, and to its language", () => {
@@ -107,18 +117,24 @@ describe("an answer begun and not sent", () => {
     const first = { ...form, given: { name: "Customer A" } };
     const second = { ...form, given: { name: "Customer B" } };
     keepDraft(store, first, { name: "Customer A", size: "S" }, NOW);
-    expect(readDraft(store, second, NOW)).toBeUndefined();
-    expect(readDraft(store, { ...first, locale: "fr" }, NOW)).toBeUndefined();
+    expect(readDraft(store, second, DEVICE, NOW)).toBeUndefined();
+    expect(
+      readDraft(store, { ...first, locale: "fr" }, DEVICE, NOW),
+    ).toBeUndefined();
     // Opened and left as it was, the other link takes nothing away.
     keepDraft(store, second, second.given, NOW);
-    expect(readDraft(store, first, NOW)?.answers).toEqual({ size: "S" });
+    expect(readDraft(store, first, DEVICE, NOW)?.answers).toEqual({
+      size: "S",
+    });
   });
 
   it("holds what the link filled and the visitor emptied", () => {
     const store = memory();
     const filled = { ...form, given: { name: "Ada" } };
     keepDraft(store, filled, { name: "" }, NOW);
-    expect(readDraft(store, filled, NOW)?.answers).toEqual({ name: "" });
+    expect(readDraft(store, filled, DEVICE, NOW)?.answers).toEqual({
+      name: "",
+    });
   });
 
   it("leaves out what the form no longer asks or takes", () => {
@@ -130,13 +146,17 @@ describe("an answer begun and not sent", () => {
       column("size", "single_select", options("S", "L")),
       column("tags", "multi_select", options("blue")),
     ];
-    expect(readDraft(store, { ...form, columns: changed }, NOW)).toEqual({
+    expect(
+      readDraft(store, { ...form, columns: changed }, DEVICE, NOW),
+    ).toEqual({
       at: new Date(NOW),
       answers: { agreed: true, tags: ["blue"] },
       files: false,
     });
     const none = [column("size", "single_select", options("L"))];
-    expect(readDraft(store, { ...form, columns: none }, NOW)).toBeUndefined();
+    expect(
+      readDraft(store, { ...form, columns: none }, DEVICE, NOW),
+    ).toBeUndefined();
   });
 
   it("asks the answers for a field, whatever its name", () => {
@@ -145,58 +165,124 @@ describe("an answer begun and not sent", () => {
     keepDraft(store, odd, {}, NOW);
     expect(store.texts.size).toBe(0);
     keepDraft(store, form, answers, NOW);
-    expect(readDraft(store, odd, NOW)).toBeUndefined();
+    expect(readDraft(store, odd, DEVICE, NOW)).toBeUndefined();
   });
 
   it("goes after its days, and one from another time is not read", () => {
     const store = memory();
     keepDraft(store, form, answers, NOW);
-    expect(readDraft(store, form, NOW + DRAFT_DAYS * DAY)).toBeDefined();
-    expect(readDraft(store, form, NOW + DRAFT_DAYS * DAY + 1)).toBeUndefined();
-    expect(readDraft(store, form, NOW - 1)).toBeUndefined();
+    expect(
+      readDraft(store, form, DEVICE, NOW + DRAFT_DAYS * DAY),
+    ).toBeDefined();
+    expect(
+      readDraft(store, form, DEVICE, NOW + DRAFT_DAYS * DAY + 1),
+    ).toBeUndefined();
+    expect(readDraft(store, form, DEVICE, NOW - 1)).toBeUndefined();
+  });
+
+  it("comes back in a tab for some minutes after its last change", () => {
+    const store = memory();
+    const life = TAB_DRAFT_MINUTES * MINUTE;
+    keepDraft(store, form, answers, NOW);
+    expect(readDraft(store, form, TAB, NOW + life)).toBeDefined();
+    expect(readDraft(store, form, TAB, NOW + life + 1)).toBeUndefined();
+    keepDraft(store, form, { ...answers, name: "Bo" }, NOW + life);
+    expect(readDraft(store, form, TAB, NOW + 2 * life)).toBeDefined();
+  });
+
+  it("asks for its files again until they are chosen", () => {
+    const store = memory();
+    const missing = (at: number) => readDraft(store, form, TAB, at)?.files;
+    keepDraft(store, form, { name: "Ada", files: ["key-1"] }, NOW);
+    // Taken up again, as many times as its page is read.
+    const { answers: back } = readDraft(store, form, TAB, NOW) ?? {};
+    keepDraft(store, form, { ...back }, NOW + 1);
+    expect(readDraft(store, form, TAB, NOW + 1)).toEqual({
+      at: new Date(NOW),
+      answers: { name: "Ada" },
+      files: true,
+    });
+    keepDraft(store, form, { name: "Bo" }, NOW + 2);
+    expect(missing(NOW + 2)).toBe(true);
+    // Chosen, then taken away: there is none left to choose.
+    keepDraft(store, form, { name: "Bo", files: ["key-2"] }, NOW + 3);
+    keepDraft(store, form, { name: "Bo", files: [] }, NOW + 4);
+    expect(missing(NOW + 4)).toBe(false);
+    // Of files alone, it is an answer all the same.
+    keepDraft(store, form, { files: ["key-3"] }, NOW + 5);
+    keepDraft(store, form, {}, NOW + 6);
+    expect(missing(NOW + 6)).toBe(true);
   });
 
   it("is nothing when what is kept is not one", () => {
     const store = memory();
     for (const text of ["", "{", "null", "[]", '{"at":1}']) {
       store.setItem(draftKey(TOKEN), text);
-      expect(readDraft(store, form, NOW), text).toBeUndefined();
+      expect(readDraft(store, form, DEVICE, NOW), text).toBeUndefined();
     }
   });
 
   it("does without a store that refuses", () => {
     for (const store of [refusing, undefined]) {
       expect(() => keepDraft(store, form, answers, NOW)).not.toThrow();
-      expect(readDraft(store, form, NOW)).toBeUndefined();
-      expect(() => dropOldDrafts(store, NOW)).not.toThrow();
+      expect(readDraft(store, form, DEVICE, NOW)).toBeUndefined();
+      expect(() => dropOldDrafts(() => store, NOW)).not.toThrow();
+      expect(() => forgetDraft(TOKEN, () => store)).not.toThrow();
       expect(openDraft(form, true, () => store)).toBeUndefined();
     }
   });
 });
 
+/** A browser's two stores. */
+const stores = () => {
+  const tab = memory();
+  const device = memory();
+  return { tab, device, of: (on: boolean) => (on ? device : tab) };
+};
+
 describe("dropOldDrafts", () => {
   it("takes away the drafts of any form past their days, and no more", () => {
-    const store = memory();
+    const { device: store, of } = stores();
     const other = { ...form, token: "zyxwvutsrqponm" };
     keepDraft(store, other, answers, NOW - 8 * DAY);
     keepDraft(store, form, answers, NOW);
     store.setItem(draftKey("broken-token"), "{");
     store.setItem("tableurdb-theme", "dark");
-    dropOldDrafts(store, NOW);
+    dropOldDrafts(of, NOW);
     expect([...store.texts.keys()]).toEqual([
       draftKey(TOKEN),
       "tableurdb-theme",
     ]);
   });
+
+  it("takes a tab's away past its minutes", () => {
+    const { tab, device, of } = stores();
+    keepDraft(tab, form, answers, NOW);
+    keepDraft(device, form, answers, NOW);
+    dropOldDrafts(of, NOW + TAB_DRAFT_MINUTES * MINUTE);
+    expect(tab.texts.size).toBe(1);
+    dropOldDrafts(of, NOW + TAB_DRAFT_MINUTES * MINUTE + 1);
+    expect(tab.texts.size).toBe(0);
+    expect(device.texts.size).toBe(1);
+  });
+});
+
+describe("forgetDraft", () => {
+  it("erases a form's wherever it is, and no other", () => {
+    const { tab, device, of } = stores();
+    const other = { ...form, token: "zyxwvutsrqponm" };
+    for (const store of [tab, device]) {
+      keepDraft(store, form, answers, NOW);
+      keepDraft(store, other, answers, NOW);
+    }
+    forgetDraft(TOKEN, of);
+    for (const store of [tab, device]) {
+      expect([...store.texts.keys()]).toEqual([draftKey(other.token)]);
+    }
+  });
 });
 
 describe("openDraft", () => {
-  const stores = () => {
-    const tab = memory();
-    const device = memory();
-    return { tab, device, of: (on: boolean) => (on ? device : tab) };
-  };
-
   it("reads the tab's, or the device's when the form says so", () => {
     const kept = stores();
     keepDraft(kept.tab, form, { name: "In the tab" });

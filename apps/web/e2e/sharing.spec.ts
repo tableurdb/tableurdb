@@ -1968,7 +1968,14 @@ test("a public form keeps an answer begun, in the tab or on the device", async (
   const back = visitor.getByText(/^What you answered on .+ is here again\./);
   const again = visitor.getByRole("button", { name: "Start over" });
   await visitor.goto(link);
+  await expect(name).toBeVisible();
+  await expect(again).toHaveCount(0);
   await name.fill("Ada");
+  // The visitor is told as soon as there is something to keep, and to erase.
+  await expect(
+    visitor.getByText("Come back within 30 minutes to go on."),
+  ).toBeVisible();
+  await expect(again).toBeEnabled();
   await visitor.getByLabel("Status").selectOption("In progress");
   const chooser = visitor.waitForEvent("filechooser");
   await visitor.getByRole("button", { name: "Add a file" }).click();
@@ -1980,9 +1987,11 @@ test("a public form keeps an answer begun, in the tab or on the device", async (
     buffer: Buffer.from("Signed"),
   });
   await expect(visitor.getByText("lease.txt")).toBeVisible();
-  await expect(again).toHaveCount(0);
 
-  // Read again, the page has the answer back, and asks for its file.
+  // Read again, the page has the answer back, and asks for its file, however
+  // many times it is read.
+  await visitor.reload();
+  await expect(back).toContainText("Choose its files again");
   await visitor.reload();
   await expect(back).toContainText("Choose its files again");
   await expect(name).toHaveValue("Ada");
@@ -2015,7 +2024,7 @@ test("a public form keeps an answer begun, in the tab or on the device", async (
     .poll(async () => {
       await visitor.reload();
       await name.waitFor();
-      return visitor.getByText("kept in this browser for 7 days").count();
+      return visitor.getByText("Come back within 7 days to go on.").count();
     })
     .toBe(1);
   await expect(again).toBeDisabled();
@@ -2057,5 +2066,28 @@ test("a public form keeps an answer begun, in the tab or on the device", async (
   await second.goto(link);
   await expect(later).toHaveValue("");
   await expect(second.getByText("is here again")).toHaveCount(0);
+
+  // Nor does an answer begun outlive the form: it goes once it has closed.
+  const kept = () =>
+    second.evaluate(
+      () =>
+        [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter(
+          (key) => key.startsWith("tableurdb_form_"),
+        ).length,
+    );
+  await later.fill("Ida");
+  await expect.poll(kept).toBe(1);
+  const closed = await page.request.post("/trpc/catalog.updateView", {
+    data: {
+      viewId: /\/t\/[0-9a-f-]{36}\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "",
+      patch: {
+        form: { openUntil: new Date(Date.now() - 60_000).toISOString() },
+      },
+    },
+  });
+  expect(closed.ok(), await closed.text()).toBe(true);
+  await second.reload();
+  await expect(second.getByRole("status")).toContainText("It is closed.");
+  await expect.poll(kept).toBe(0);
   await anonymous.close();
 });

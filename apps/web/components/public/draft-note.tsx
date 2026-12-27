@@ -4,12 +4,13 @@ import { useState } from "react";
 import { intlLocale } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { ConfirmDialog } from "../shell/dialogs";
-import { DRAFT_DAYS, type FormDraft } from "./form-draft";
+import { DRAFT_DAYS, type FormDraft, TAB_DRAFT_MINUTES } from "./form-draft";
 
 /**
  * What a form says of an answer it keeps in the visitor's browser: that one
- * begun earlier is back, how long the device keeps it, and the way to erase
- * it.
+ * begun earlier is back, where it is kept and how long it comes back, and the
+ * way to erase it. Said once there is an answer, or before anything is typed
+ * where the device keeps it.
  */
 export function DraftNote(props: {
   /** The answer taken up again, if one was. */
@@ -22,8 +23,8 @@ export function DraftNote(props: {
   const { t } = useLingui();
   const { locale } = useLocale();
   const [asking, setAsking] = useState(false);
-  const { draft, onDevice } = props;
-  if (!draft && !onDevice) return null;
+  const { draft, onDevice, answered } = props;
+  if (!draft && !onDevice && !answered) return null;
   const when = draft?.at.toLocaleString(intlLocale(locale), {
     dateStyle: "long",
     timeStyle: "short",
@@ -39,16 +40,16 @@ export function DraftNote(props: {
             ) : null}
           </p>
         ) : null}
-        {onDevice ? (
-          <p className="text-muted-foreground">
-            {t`What you answer is kept in this browser for ${{ days: DRAFT_DAYS }} days, or until you send it.`}
-          </p>
-        ) : null}
+        <p className="text-muted-foreground">
+          {onDevice
+            ? t`What you answer stays in this browser until you send it. Come back within ${{ days: DRAFT_DAYS }} days to go on.`
+            : t`What you answer stays in this tab until you send it. Come back within ${{ minutes: TAB_DRAFT_MINUTES }} minutes to go on.`}
+        </p>
       </div>
       <Button
         size="sm"
         variant="outline"
-        disabled={!props.answered}
+        disabled={!answered}
         onClick={() => setAsking(true)}
       >
         {t`Start over`}

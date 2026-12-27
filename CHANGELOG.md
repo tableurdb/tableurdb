@@ -11,11 +11,11 @@ first.
 ### Added
 
 - **An answer begun on a public form is no longer lost** when its page is read
-  again or left by mistake: it waits in the visitor's tab until it is sent. The
-  form's settings can have it kept on their device for seven days instead ("Keep
-  an answer begun on the visitor's device"), off unless you tick it, as the next
-  person to use the device could read it. The visitor is told, and "Start over"
-  erases it. Files are chosen again (ADR 0256).
+  again or left by mistake: it waits in the visitor's tab, for 30 minutes after
+  its last change. The form's settings can have it kept on their device for seven
+  days instead ("Keep an answer begun on the visitor's device"), off unless you
+  tick it, as the next person to use the device could read it. The visitor is
+  told, and "Start over" erases it. Files are chosen again (ADR 0256).
 
 ## 0.38.0 - 2026-12-27
 

@@ -54,22 +54,34 @@ import { FORM_TIME_ZONE, formKinds } from "../views/form-answers";
 import { focusFormField } from "../views/form-field";
 import { useAnswers } from "../views/use-answers";
 import { DraftNote } from "./draft-note";
-import { draftStore, dropDraft, keepDraft, openDraft } from "./form-draft";
+import {
+  draftStore,
+  dropOldDrafts,
+  forgetDraft,
+  keepDraft,
+  openDraft,
+} from "./form-draft";
 
 /**
  * What a form says in place of its fields outside the time it takes
  * answers: when it opens, or that it has closed, in the reader's own
- * words for a date.
+ * words for a date. One that has closed takes no answer begun either.
  */
 function FormClosed({
+  token,
   window,
   form,
 }: {
+  token: string;
   window: "not_yet" | "ended";
   form: FormConfig;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
+  useEffect(() => {
+    dropOldDrafts();
+    if (window === "ended") forgetDraft(token);
+  }, [token, window]);
   const said = (instant: string | undefined) =>
     instant === undefined
       ? undefined
@@ -147,8 +159,8 @@ function PublicForm({
       values,
     );
   }, [values, onDevice, token, locale, prefill.values, columns]);
-  const forgetDraft = () => {
-    dropDraft(draftStore(onDevice), token);
+  const forget = () => {
+    forgetDraft(token);
     setDraft(undefined);
   };
   // Fields hidden by their condition are not shown, required, or sent;
@@ -191,7 +203,7 @@ function PublicForm({
         values: out as never,
         timeZone: FORM_TIME_ZONE,
       });
-      forgetDraft();
+      forget();
       if (formRedirectAfterSubmit(form.redirectUrl)) return;
       setDone(true);
       answers.clear();
@@ -218,21 +230,27 @@ function PublicForm({
       </p>
     );
   }
+  const note = (
+    <DraftNote
+      draft={draft}
+      onDevice={onDevice}
+      answered={answers.changed}
+      onStartOver={() => {
+        forget();
+        answers.clear();
+        setError("");
+        const first = drawn[0]?.column.name;
+        // Once the dialog has given the keyboard back.
+        if (first) setTimeout(() => focusFormField(first), 50);
+      }}
+    />
+  );
+  // One that comes with the first answer goes under the fields: above, it
+  // would push them away from whoever is filling them.
+  const noteFirst = draft !== undefined || onDevice;
   return (
     <form className="mt-6 flex flex-col gap-4" noValidate onSubmit={submit}>
-      <DraftNote
-        draft={draft}
-        onDevice={onDevice}
-        answered={answers.changed}
-        onStartOver={() => {
-          forgetDraft();
-          answers.clear();
-          setError("");
-          const first = drawn[0]?.column.name;
-          // Once the dialog has given the keyboard back.
-          if (first) setTimeout(() => focusFormField(first), 50);
-        }}
-      />
+      {noteFirst ? note : null}
       <AnswerFields
         asked={drawn}
         answers={answers}
@@ -246,6 +264,7 @@ function PublicForm({
           )
         }
       />
+      {noteFirst ? null : note}
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -633,6 +652,7 @@ export function PublicView({ token }: { token: string }) {
                     />
                   ) : (
                     <FormClosed
+                      token={token}
                       window={data.view.window}
                       form={config.form ?? {}}
                     />

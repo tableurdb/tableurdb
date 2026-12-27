@@ -92,6 +92,7 @@ function useLimitNames(): Record<LimitId, string> {
     "retention.automation_runs_days": t`An automation's run`,
     "retention.deliveries_days": t`A delivery of a webhook or a channel`,
     "retention.digest_days": t`A notice waiting for a digest`,
+    "retention.form_draft_tab_minutes": t`An answer begun on a public form, in its visitor's tab`,
     "retention.form_draft_days": t`An answer begun on a public form, on its visitor's device`,
     "retention.failed_tasks_days": t`A background task that failed for good`,
     "retention.source_load_days": t`A source's load, measured`,
