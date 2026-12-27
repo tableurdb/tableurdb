@@ -10,6 +10,8 @@ import {
   limitIn,
   mapTileOrigin,
   ceilingOf,
+  returnPath,
+  signInPage,
 } from "@tableurdb/core";
 import { TRPCError } from "@trpc/server";
 import { fastifyTRPCPlugin } from "@trpc/server/adapters/fastify";
@@ -548,7 +550,11 @@ export async function createApp(deps: {
       rateBucket(request.method, request.url) === "signOn" &&
       !request.url.startsWith("/auth/oidc/backchannel-logout")
     ) {
-      void reply.redirect("/login?refused=rate_limited", 303);
+      const { next } = request.query as { next?: unknown };
+      void reply.redirect(
+        signInPage({ refused: "rate_limited" }, returnPath(next)),
+        303,
+      );
       return;
     }
     reply.code(status).send(body);

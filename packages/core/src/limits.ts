@@ -444,6 +444,12 @@ export const LIMITS = {
     "session",
     "protocol",
   ),
+  "protocol.return_path_chars": fixed(
+    "characters",
+    2_000,
+    "session",
+    "protocol",
+  ),
   "protocol.sign_on_unasked_seconds": fixed(
     "seconds",
     60,

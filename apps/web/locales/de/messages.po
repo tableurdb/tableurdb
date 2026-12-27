@@ -3444,6 +3444,10 @@ msgstr "Adresse der API"
 msgid "Address of the file"
 msgstr "Adresse der Datei"
 
+#: components/admin/limits-tab.tsx
+msgid "Address of the page a sign-on comes back to"
+msgstr "Adresse der Seite, zu der eine Anmeldung zurückführt"
+
 #: components/admin/auth-labels.ts
 msgid "Address outside the sign-up domains"
 msgstr "Adresse außerhalb der Registrierungsdomains"

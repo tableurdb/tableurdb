@@ -168,5 +168,9 @@ describe("a request past its address's rate", () => {
     const past = await app.inject(request);
     expect(past.statusCode).toBe(303);
     expect(past.headers.location).toBe("/login?refused=rate_limited");
+    const going = await app.inject({ ...request, query: { next: "/t/abc" } });
+    expect(going.headers.location).toBe(
+      "/login?refused=rate_limited&next=%2Ft%2Fabc",
+    );
   });
 });
