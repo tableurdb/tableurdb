@@ -3,6 +3,8 @@ import type { FormulaExpr, FormulaFn } from "../formula";
 import { MARIADB, MYSQL } from "./dialect";
 import type { EngineCatalog, EngineTable } from "./engine";
 import {
+  aggregateOfNothing,
+  aggregatesByGroup,
   aggregatesOfField,
   buildAggregates,
   buildGroupAggregates,
@@ -1210,6 +1212,14 @@ describe("reading a client's table", () => {
         aggregatesOfField({ kind: "text", noCompare: true }),
       ).not.toContain("count_unique");
       expect(aggregatesOfField({ kind: "text" })).toContain("count_unique");
+    });
+
+    it("gives each group every figure but the median, and zero where none is counted", () => {
+      expect(aggregatesOfField({ kind: "number" })).toContain("median");
+      expect(aggregatesByGroup({ kind: "number" })).not.toContain("median");
+      expect(aggregatesByGroup({ kind: "number" })).toContain("sum");
+      expect(aggregateOfNothing("count_filled")).toBe(0);
+      expect(aggregateOfNothing("sum")).toBeNull();
     });
 
     it("reads what Oracle and SQL Server show as text, as text", () => {

@@ -99,7 +99,8 @@ places each row on the day of a date field; give it a second date as its
 date is on no day: the bar of a calendar and of a timeline counts those,
 and lists them beside the days. Drop one on a day to give it that date.
 A calendar view can give you a private address that a calendar application
-reads.
+reads. "Figures", in the bar of a kanban, puts a sum, an average or a count
+at the head of each column, of all its rows.
 
 The command palette (Ctrl K, or ⌘ K on a Mac) opens a base or a table by
 its name, a view of the base you are in by its own, and finds a row by a

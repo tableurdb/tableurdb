@@ -281,6 +281,9 @@ export function useViewRows(input: {
   return {
     rows,
     layout,
+    /** What the rows shown were asked with, and a kanban's stacks. */
+    query,
+    stack,
     undated: {
       tableId,
       query: undatedQuery,

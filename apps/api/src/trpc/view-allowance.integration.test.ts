@@ -375,6 +375,26 @@ describe("a member limited to some views", () => {
       items: [{ column: "name", fn: "count_filled" }],
     });
     expect(counted.values.map(Number)).toEqual([1]);
+    // Nor by setting its filter aside, stack by stack or not.
+    const aside = {
+      tableId,
+      viewId: south,
+      ignoreViewFilter: true,
+      items: [{ column: "name", fn: "count_filled" as const }],
+    };
+    const whole = await as(ninaToken).rows.aggregate(aside);
+    expect(whole.values.map(Number)).toEqual([2]);
+    const stacked = await as(ninaToken).rows.aggregate({
+      ...aside,
+      by: "name",
+    });
+    expect(stacked.groups.map(({ key }) => key).sort()).toEqual([
+      "Ada North",
+      "Bob",
+    ]);
+    // The field it hides reads empty, and its values make one group.
+    const hidden = await as(ninaToken).rows.aggregate({ ...aside, by: "team" });
+    expect(hidden.groups).toEqual([{ key: null, values: [2] }]);
 
     const bindings = await loadBindings(db, nina);
     const { engineOf } = await readerEngines(db, [tableId], {

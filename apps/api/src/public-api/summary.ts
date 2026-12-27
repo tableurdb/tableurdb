@@ -17,20 +17,13 @@ import {
   type SummaryOrder,
   trimEndRun,
 } from "@tableurdb/core";
+import { keepsShortValues } from "../data/rows.js";
 
 /** The figure told when none is asked: how many records a group holds. */
 export const COUNTS_RECORDS = "count_all";
 
 /** What the groups of a date's field cover: its days unless said. */
 const PERIODS = ["day", "week", "month", "quarter", "year"] as const;
-
-/** Kinds of values that stay short, however many a page holds. */
-const SHORT: ReadonlySet<string> = new Set([
-  "boolean",
-  "date",
-  "datetime",
-  "user",
-]);
 
 export type SummaryAsked = {
   /** Each field grouped by, under the key the answer gives its value. */
@@ -98,13 +91,9 @@ export function readSummaryQuery(
     groups,
     measures,
     order: terms(query.sort).map((term) => readOrder(term, groups, measures)),
-    short: groups.every(({ column }) =>
-      engine.table.columns.some(
-        ({ name, fieldType }) =>
-          name === column &&
-          (fieldType === "single_select" ||
-            SHORT.has(columns.get(name)?.kind ?? "")),
-      ),
+    short: keepsShortValues(
+      engine,
+      groups.map(({ column }) => column),
     ),
   };
 }

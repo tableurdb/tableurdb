@@ -20,6 +20,7 @@ import { drawnFields } from "./card-fields";
 import { EmptyState } from "../shell/notebook-page";
 import { formatClass } from "../table/cell-format";
 import { useTable } from "../table/table-context";
+import type { Figures } from "../table/use-aggregates";
 import type { ViewPatch } from "../table/view-toolbar";
 import type { Groups, RowsQuery } from "../grid/use-rows";
 import { useLingui } from "@lingui/react/macro";
@@ -64,6 +65,8 @@ export type ViewProps = {
   dayQuery?: (day: string) => RowsQuery;
   /** Where each group starts, for a view that reads its rows grouped. */
   groups?: Groups;
+  /** The figures of its rows, stack by stack, for a kanban. */
+  figures?: Figures;
   /** Optional row tint from the view colour settings. */
   tintOf?: (row: RowItem) => string | undefined;
   /**

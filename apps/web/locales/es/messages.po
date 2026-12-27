@@ -1220,6 +1220,10 @@ msgstr "{MAX_RANGE_ROWS, plural, one {Seleccione # fila como máximo. Para sacar
 msgid "{MAX_RANGE_ROWS, plural, one {This reads # row at most. Search or filter the view first, or select the cells.} other {This reads # rows at most. Search or filter the view first, or select the cells.}}"
 msgstr "{MAX_RANGE_ROWS, plural, one {Se lee # fila como máximo. Busque o filtre antes en la vista, o seleccione las celdas.} other {Se leen # filas como máximo. Busque o filtre antes en la vista, o seleccione las celdas.}}"
 
+#: components/views/stack-figures.tsx
+msgid "{MAX_SUMMARY_FIGURES, plural, one {# figure at most.} other {# figures at most.}}"
+msgstr "{MAX_SUMMARY_FIGURES, plural, one {# cifra como máximo.} other {# cifras como máximo.}}"
+
 #: lib/errors.ts
 msgid "{message}: {detail}"
 msgstr "{message}: {detail}"
@@ -7877,6 +7881,10 @@ msgstr "Campos de la tarjeta"
 msgid "Fields people add to this source's tables are kept there, one side table per exposed table (a database on MySQL and MariaDB, the account's own schema on Oracle). Left empty, TableurDB keeps them in its own database: they filter a view, but cannot sort or group it. The client's tables are never changed."
 msgstr "Los campos que las personas añaden a las tablas de esta fuente se guardan allí, en una tabla auxiliar por cada tabla expuesta (una base de datos en MySQL y MariaDB, el propio esquema de la cuenta en Oracle). Si se deja vacío, TableurDB los guarda en su propia base de datos: sirven para filtrar una vista, pero no para ordenarla ni agruparla. Las tablas del cliente nunca se modifican."
 
+#: components/views/stack-figures.tsx
+msgid "Figures"
+msgstr "Cifras"
+
 #: components/dashboards/dashboard-board.tsx
 msgid "Figures follow the copy of {date}"
 msgstr "Las cifras corresponden a la copia del {date}"
@@ -11940,6 +11948,7 @@ msgstr "Node.js, en marcha desde hace"
 #: components/fields/field-settings.tsx
 #: components/grid/grid-footer.tsx
 #: components/table/view-tools.tsx
+#: components/views/stack-figures.tsx
 #: components/views/view-common.tsx
 msgid "None"
 msgstr "Ninguno"
@@ -15827,6 +15836,10 @@ msgstr "Mostrarlos en el enlace creado por {name}"
 msgid "Show this help (or ?, outside a cell)"
 msgstr "Mostrar esta ayuda (o ?, fuera de una celda)"
 
+#: components/views/stack-figures.tsx
+msgid "Shown at the head of each column"
+msgstr "Se muestran al principio de cada columna"
+
 #: components/admin/settings-tab.tsx
 msgid "Shown at the top of the app to everyone signed in"
 msgstr "Se muestra en la parte superior de la aplicación a todos los que han iniciado sesión"
@@ -17523,6 +17536,10 @@ msgstr "Menú del campo: moverlo, definir su ancho, ordenar"
 #: components/admin/refresh-fields.tsx
 msgid "The fields were up to date"
 msgstr "Los campos ya estaban actualizados"
+
+#: components/views/stack-figures.tsx
+msgid "The figures could not be read."
+msgstr "No se pudieron leer las cifras."
 
 #: components/settings/api-docs.tsx
 msgid "The figures of every row that matches, computed by the database: no need to read them all. groupBy takes one or two fields, a date's with day, week, month, quarter or year after a colon; measures, up to ten figures: count_all, or sum, avg, min, max… of a field; sort, one of either. view, filter and search choose the rows, as they do to read them."

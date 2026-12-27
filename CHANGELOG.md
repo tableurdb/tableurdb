@@ -15,6 +15,9 @@ first.
   were on no day, and nothing said they were there.
 - **A date counts in days in a formula**: `{Start} + 30` is thirty days later,
   and `{End} - {Start}` the days between the two. Both were blank.
+- **A kanban tells figures at the head of each column**: a sum, an average or a
+  count of the fields you choose ("Figures"), over every row of the column and
+  not only the cards read, and kept with the view.
 
 ### Changed
 
@@ -56,6 +59,9 @@ first.
 - **A formula that writes several computed dates as text prepares faster on
   Oracle and SQL Server**: each date is written once in the statement, not once
   for each part of its format.
+- **The figures under a grid are those of the rows on the screen.** With a
+  filter of your own, on a view you may not change, they stayed those of the
+  view's filter.
 - **A state or a step given another name shows that name** everywhere, and a
   public link, a chart and a pivot table say a state by its name, in its
   circuit's order, where they gave its key.

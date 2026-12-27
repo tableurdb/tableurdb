@@ -2166,6 +2166,77 @@ test("the rows without a date are listed, and dropped on a day", async ({
   expect(blocked).toEqual([]);
 });
 
+test("a view's figures are of the rows it shows, column by column on a kanban", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Sigma Counter");
+  const tableId = tableIdOf(page);
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "amount",
+    label: "Amount",
+    fieldType: "number",
+  });
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Alpha", status: "To do", amount: "10.5" },
+      { name: "Bravo", status: "To do", amount: "20" },
+      { name: "Charlie", status: "Done", amount: "1000" },
+      { name: "Delta", status: "Done" },
+    ],
+  });
+  await page.reload();
+  const grid = page.getByRole("grid");
+  await grid.getByRole("button", { name: "Summary of Amount" }).click();
+  await page.getByRole("menuitem", { name: "Sum", exact: true }).click();
+  const sum = grid.getByRole("button", { name: /^Sum(?!mary)/ });
+  await expect(sum).toContainText("1,030.5");
+  // A filter that is not stored, as one of a reader who may not change the
+  // view never is: the figure is of the rows on the screen all the same.
+  await page.route("**/trpc/catalog.updateView**", (route) => route.abort());
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("button", { name: "Add a condition" }).click();
+  await page
+    .getByRole("combobox", { name: "Field" })
+    .selectOption({ label: "Amount" });
+  await page.getByLabel("Operator").selectOption({ label: "<" });
+  await page.getByLabel("Value").fill("100");
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(sum).toContainText("30.5");
+  await expect(sum).not.toContainText("1,030.5");
+  await page.unrouteAll();
+  await page.reload();
+
+  await newView(page, "Kanban");
+  const column = (name: string) =>
+    page.getByRole("region", { name, exact: true });
+  await expect(column("To do").getByText("Alpha")).toBeVisible();
+  await page.getByRole("button", { name: "Figures", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("combobox", { name: "Amount" })
+    .selectOption({ label: "Sum" });
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  // Under the column's name, before its cards' own fields.
+  const figure = (name: string) => column(name).getByRole("definition").first();
+  await expect(column("To do").getByText("Amount · Sum")).toBeVisible();
+  await expect(figure("To do")).toHaveText("30.5");
+  await expect(figure("Done")).toHaveText("1,000");
+  await expect(figure("In progress")).toHaveText("—");
+  // A card that changes column takes its amount with it.
+  await carry(page, column("To do").getByText("Bravo"), column("In progress"), {
+    x: 40,
+    y: 80,
+  });
+  await expect(figure("In progress")).toHaveText("20");
+  await expect(figure("To do")).toHaveText("10.5");
+  // Kept with the view.
+  await page.reload();
+  await expect(figure("In progress")).toHaveText("20");
+});
+
 test("a calendar's address is cut only once it is confirmed", async ({
   page,
 }) => {
