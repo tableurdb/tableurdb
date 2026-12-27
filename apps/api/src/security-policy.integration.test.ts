@@ -764,6 +764,40 @@ describe("the security policy", () => {
       }
     });
 
+    it("holds the sessions already open to a shorter window, and to a shorter life", async () => {
+      await policy({ sessionIdleMinutes: 480 });
+      const person = await account("Sasha");
+      const minutesLeft = async () => {
+        const { expiresAt } = await db
+          .selectFrom("sessions")
+          .select("expiresAt")
+          .where("userId", "=", person.id)
+          .executeTakeFirstOrThrow();
+        return Math.round((expiresAt.getTime() - Date.now()) / 60_000);
+      };
+      const signedIn = async () =>
+        (await person.page.call().session.current())?.id === person.id;
+      try {
+        expect(await minutesLeft()).toBe(480);
+        await policy({ sessionIdleMinutes: 5 });
+        expect(await minutesLeft()).toBe(5);
+        // A longer window is had by going on: none is stretched meanwhile.
+        await policy({ sessionIdleMinutes: 60 });
+        expect(await minutesLeft()).toBe(5);
+
+        await db
+          .updateTable("sessions")
+          .set({ createdAt: sql<Date>`now() - interval '2 hours'` })
+          .where("userId", "=", person.id)
+          .execute();
+        expect(await signedIn()).toBe(true);
+        await policy({ sessionMaxHours: 1 });
+        expect(await signedIn()).toBe(false);
+      } finally {
+        await policy({ sessionIdleMinutes: 15, sessionMaxHours: 12 });
+      }
+    });
+
     it("caps a token's lifetime, the ones made before included", async () => {
       const person = await account("Tom");
       expect(
