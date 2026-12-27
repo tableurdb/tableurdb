@@ -335,9 +335,12 @@ export async function assertAutomation(
   ) {
     throw new AppError("invalid_automation");
   }
+  // Told by what the trail kept of the change, which holds the changes of
+  // TableurDB's own rows alone: on a client's table it would never start.
   if (
     trigger.type === "value_changed" &&
-    own.get(trigger.column)?.fieldType !== "single_select"
+    (table.storage === "external" ||
+      own.get(trigger.column)?.fieldType !== "single_select")
   ) {
     throw new AppError("invalid_automation");
   }

@@ -18,7 +18,8 @@ first.
   seconds at most. An address without an answer says 202 as before.
 - **An automation starts when a single select goes from one option to another**,
   "Done" back to "To do" for one: each side takes one option, several, any, or
-  none at all. One that watches changes can start on a row created too.
+  none at all. One that watches changes can start on a row created too. Not on a
+  client's table, whose changes are not kept value by value.
 - **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
   once a month**, on a day of your choice or the last.
 
