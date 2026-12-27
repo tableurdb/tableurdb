@@ -2,6 +2,7 @@
  * The rows a link names on one row, read in their own table: what "open in
  * its table" shows, page, figures, file and print alike.
  */
+import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -219,6 +220,16 @@ describe("the rows a link names, in their own table", () => {
         .execute(),
     );
     expect(await errorCode(read())).toBe("access_denied");
+    // Nor is one that does not exist told from one kept from them.
+    expect(
+      await errorCode(
+        viewer().rows.read({
+          tableId: orders,
+          limit: 10,
+          ...of(ada, "orders", randomUUID()),
+        }),
+      ),
+    ).toBe("access_denied");
     await give(clients);
     expect(await read()).toEqual(["O1", "O2"]);
     const rule = (tableId: string, more: object) =>

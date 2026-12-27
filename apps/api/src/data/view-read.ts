@@ -43,7 +43,8 @@ export function viewColumns(
 /**
  * What keeps a read to the rows a link names on one row (`linkedFrom`): the
  * table that holds the link, as the same reader reads it. One they may not
- * read is not there for them.
+ * read and one that does not exist are refused alike: the answer does not
+ * tell which tables there are.
  */
 export async function linkedReading(
   db: Database,
@@ -51,7 +52,14 @@ export async function linkedReading(
   reader: Reader,
 ): Promise<Pick<ReadSpec, "linkedFrom">> {
   if (!asked) return {};
-  const { engine } = await readerEngine(db, asked.tableId, reader);
+  const { engine } = await readerEngine(db, asked.tableId, reader).catch(
+    (error: unknown) => {
+      if (error instanceof AppError && error.code === "unknown_table") {
+        throw new AppError("access_denied");
+      }
+      throw error;
+    },
+  );
   if (!engine.readable(asked.tableId)) throw new AppError("access_denied");
   const { column, rowId } = asked;
   return { linkedFrom: { from: engine, column, rowId } };
