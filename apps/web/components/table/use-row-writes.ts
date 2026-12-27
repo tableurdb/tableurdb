@@ -79,6 +79,8 @@ export function useRowWrites(input: {
   byHand: boolean;
   /** The view's filter: a new row takes the values it asks for. */
   filter: FilterGroup | undefined;
+  /** What makes it one of the linked rows the page is kept to. */
+  linked: Record<string, CellValue>;
   reason: Reason;
 }) {
   const { tableId, columns, rows, rowsById, external, stacked, byHand } = input;
@@ -772,6 +774,7 @@ export function useRowWrites(input: {
         [
           {
             ...prefillFromFilter(input.filter, columns),
+            ...input.linked,
             ...(values as Record<string, CellValue>),
           },
         ],
@@ -779,7 +782,7 @@ export function useRowWrites(input: {
       );
       return ids[0];
     },
-    [insertRows, input.filter, columns],
+    [insertRows, input.filter, input.linked, columns],
   );
 
   // Rows put beside another by hand; undone by putting them back beside

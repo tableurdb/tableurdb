@@ -2271,6 +2271,105 @@ test("a new row starts from a template, written by hand or made from a row", asy
   await expect(cells(page, "name")).toHaveCount(5);
 });
 
+test("the rows a link names open in their own table, alone", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Linked Opener");
+  const clients = tableIdOf(page);
+  const baseId = /\/b\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = async <Made>(path: string, data: unknown): Promise<Made> => {
+    const response = await page.request.post(`/trpc/${path}`, { data });
+    expect(response.ok(), await response.text()).toBe(true);
+    return ((await response.json()) as { result: { data: Made } }).result.data;
+  };
+  const { id: orders } = await made<{ id: string }>("catalog.createTable", {
+    baseId,
+    name: "Orders",
+    columns: [{ name: "name", label: "Name", fieldType: "text" }],
+  });
+  await send(page, "catalog.addRelation", {
+    tableId: clients,
+    name: "orders",
+    label: "Purchases",
+    kind: "many_to_many",
+    targetTableId: orders,
+    twoWay: true,
+    inverseLabel: "Client",
+  });
+  const { ids } = await made<{ ids: string[] }>("rows.insertMany", {
+    tableId: orders,
+    rows: [{ name: "O-1" }, { name: "O-2" }, { name: "O-3" }],
+  });
+  await send(page, "rows.insertMany", {
+    tableId: clients,
+    rows: [{ name: "Ada", orders: ids.slice(0, 2) }, { name: "Bob" }],
+  });
+  await page.reload();
+
+  // From a cell: a link that names no row offers nothing.
+  const names = cells(page, "name");
+  const kept = page.getByRole("group", { name: "Linked rows" });
+  const open = page.getByRole("menuitem", {
+    name: "Open these rows in Orders",
+  });
+  await cells(page, "orders").nth(1).click({ button: "right" });
+  await expect(
+    page.getByRole("menuitem", { name: "Copy row link" }),
+  ).toBeVisible();
+  await expect(open).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await cells(page, "orders").first().click({ button: "right" });
+  await open.click();
+  await expect(page).toHaveURL(new RegExp(orders));
+  await expect(kept).toContainText(
+    "Only the rows linked to Ada (Samples, Purchases)",
+  );
+  await expect(names).toHaveText(["O-1", "O-2"]);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // A row added there is linked to the same one, and the address says it all.
+  await page.getByRole("button", { name: "Add a row", exact: true }).click();
+  await expect(names).toHaveCount(3);
+  await page.reload();
+  await expect(names).toHaveCount(3);
+  // Its other views are kept to them too.
+  await page.getByRole("button", { name: "New view" }).click();
+  await page.getByRole("menuitem", { name: "Gallery" }).first().click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "O-2", exact: true }),
+  ).toBeVisible();
+  await expect(kept).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "O-3", exact: true }),
+  ).toHaveCount(0);
+
+  // The whole table again, then back to the row the link is on.
+  await kept.getByRole("link", { name: "Show every row" }).click();
+  await expect(
+    page.getByRole("button", { name: "O-3", exact: true }),
+  ).toBeVisible();
+  await expect(kept).toHaveCount(0);
+  await page.goBack();
+  await kept.getByRole("link", { name: "Ada" }).click();
+  const panel = page.getByRole("complementary", { name: "Row details" });
+  await expect(panel.getByRole("heading", { name: "Ada" })).toBeVisible();
+  // From the row's panel, the same rows.
+  await panel
+    .getByRole("link", { name: "Open the rows of Purchases in Orders" })
+    .click();
+  await expect(kept).toContainText(
+    "Only the rows linked to Ada (Samples, Purchases)",
+  );
+  await expect(panel).toBeHidden();
+  await page.goBack();
+  await expect(panel.getByRole("heading", { name: "Ada" })).toBeVisible();
+});
+
 test("two options that exchange their names keep their rows, and the view its own", async ({
   page,
 }) => {

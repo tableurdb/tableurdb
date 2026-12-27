@@ -1,4 +1,4 @@
-import type { PageSettings } from "@tableurdb/core";
+import type { LinkedFrom, PageSettings } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -22,8 +22,10 @@ export function useViewPrint(input: {
   search: string;
   /** What the page holds of the view's settings (`withPageSettings`). */
   settings: PageSettings;
+  /** The rows a link names on one row, when the page shows these alone. */
+  linkedFrom: LinkedFrom | undefined;
 }) {
-  const { tableId, viewId, viewName, search, settings } = input;
+  const { tableId, viewId, viewName, search, settings, linkedFrom } = input;
   const { t } = useLingui();
   const errorText = useErrorText();
   const [printed, setPrinted] = useState<{
@@ -50,6 +52,7 @@ export function useViewPrint(input: {
       viewId,
       search: search || undefined,
       settings,
+      linkedFrom,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     };
     const waiting = toast.loading(t`Preparing the print…`);

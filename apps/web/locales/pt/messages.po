@@ -10223,6 +10223,10 @@ msgstr "Ligação a outra tabela"
 msgid "Link to rows"
 msgstr "Ligação a linhas"
 
+#: components/table/linked-bar.tsx
+msgid "Linked rows"
+msgstr "Linhas ligadas"
+
 #: components/admin/limits-tab.tsx
 msgid "Linked rows a history keeps one by one"
 msgstr "Linhas ligadas que um histórico guarda uma a uma"
@@ -12466,6 +12470,16 @@ msgstr "Só são mostradas as primeiras 1000 linhas."
 msgid "Only the linked rows that match"
 msgstr "Só as linhas ligadas que correspondem"
 
+#. placeholder {0}: table.name
+#. placeholder {1}: column.label
+#: components/table/linked-bar.tsx
+msgid "Only the rows linked to <0>{name}</0> ({0}, {1})"
+msgstr "Apenas as linhas ligadas a <0>{name}</0> ({0}, {1})"
+
+#: components/table/linked-bar.tsx
+msgid "Only the rows linked to a row that cannot be found ({table}, {field})"
+msgstr "Apenas as linhas ligadas a uma linha que não foi encontrada ({table}, {field})"
+
 #: components/settings/table-rules-panel.tsx
 msgid "Only the rows that match"
 msgstr "Só as linhas que correspondem"
@@ -12574,10 +12588,19 @@ msgstr "Abrir a linha (ou {shift} {enter}, {shift} F2)"
 msgid "Open the row, with its comments and history. A right-click shows a cell's actions."
 msgstr "Abrir a linha, com os seus comentários e histórico. Um clique com o botão direito mostra as ações de uma célula."
 
+#: components/record/record-panel.tsx
+msgid "Open the rows of {field} in {table}"
+msgstr "Abrir as linhas de {field} em {table}"
+
 #: components/shell/jobs-menu.tsx
 #: components/table/import-page.tsx
 msgid "Open the table"
 msgstr "Abrir a tabela"
+
+#: components/grid/grid-menu.tsx
+#: components/record/record-panel.tsx
+msgid "Open these rows in {table}"
+msgstr "Abrir estas linhas em {table}"
 
 #: components/admin/open-base.tsx
 msgid "Open this base to read it?"
@@ -15793,6 +15816,10 @@ msgstr "Mostrar todas as contas"
 #: components/shell/notices.tsx
 msgid "Show every notice"
 msgstr "Mostrar todos os avisos"
+
+#: components/table/linked-bar.tsx
+msgid "Show every row"
+msgstr "Mostrar todas as linhas"
 
 #: components/public/public-kanban.tsx
 #: components/public/public-view.tsx
@@ -20325,6 +20352,7 @@ msgid "Until an administrator unlocks it"
 msgstr "Até que um administrador a desbloqueie"
 
 #: components/record/record-panel.tsx
+#: components/table/linked-bar.tsx
 msgid "Untitled"
 msgstr "Sem título"
 

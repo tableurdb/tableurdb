@@ -644,6 +644,8 @@ export {
   resolveCommentInputSchema,
   restoreRowsInputSchema,
   revokeApiTokenInputSchema,
+  linkedFromSchema,
+  type LinkedFrom,
   rowIdSchema,
   rowsAggregateInputSchema,
   rowsPrintInputSchema,

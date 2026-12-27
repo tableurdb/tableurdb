@@ -10,6 +10,7 @@ import {
   type EngineColumn,
   type RowSort,
   inViewOrder,
+  type LinkedFrom,
   normalizeViewConfig,
   type PageSettings,
   type ReadSpec,
@@ -17,6 +18,7 @@ import {
   withPageSettings,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
+import { type Reader, readerEngine } from "./acl.js";
 import { rulesOwner } from "./acting-context.js";
 import { safeTimeZone } from "./rows.js";
 import { appliedViewFilter, viewScope } from "./stored-filter.js";
@@ -36,6 +38,23 @@ export function viewColumns(
   return inViewOrder(columns, config.fieldOrder, primaryColumn).filter(
     (column) => !hidden.has(column.name),
   );
+}
+
+/**
+ * What keeps a read to the rows a link names on one row (`linkedFrom`): the
+ * table that holds the link, as the same reader reads it. One they may not
+ * read is not there for them.
+ */
+export async function linkedReading(
+  db: Database,
+  asked: LinkedFrom | undefined,
+  reader: Reader,
+): Promise<Pick<ReadSpec, "linkedFrom">> {
+  if (!asked) return {};
+  const { engine } = await readerEngine(db, asked.tableId, reader);
+  if (!engine.readable(asked.tableId)) throw new AppError("access_denied");
+  const { column, rowId } = asked;
+  return { linkedFrom: { from: engine, column, rowId } };
 }
 
 /**

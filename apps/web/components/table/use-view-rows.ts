@@ -1,4 +1,10 @@
-import { endField, rowsAcross, rowsUndated, startField } from "@tableurdb/core";
+import {
+  endField,
+  type LinkedFrom,
+  rowsAcross,
+  rowsUndated,
+  startField,
+} from "@tableurdb/core";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { KeptMonths } from "../../lib/kept-places";
@@ -44,11 +50,14 @@ export function useViewRows(input: {
   /** The settings not stored yet (`useViewSettings`). */
   local: ViewPatch;
   search: string;
+  /** The rows a link names on one row, and no other. */
+  linkedFrom: LinkedFrom | undefined;
   /** The table's fields, in the view's order. */
   columns: readonly CatalogColumn[];
 }) {
   const { baseId, tableId, view, ready, config, local, search, columns } =
     input;
+  const { linkedFrom } = input;
   const api = useTRPC();
   const viewType = view?.viewType ?? "grid";
   const grouped = viewType === "grid" && (config.groupBy?.length ?? 0) > 0;
@@ -113,8 +122,9 @@ export function useViewRows(input: {
     ],
   );
   const askedQuery = useMemo(
-    () => rowsQuery({ viewId: view?.id, search, config, local, scope }),
-    [view?.id, search, local, config, scope],
+    () =>
+      rowsQuery({ viewId: view?.id, search, config, local, scope, linkedFrom }),
+    [view?.id, search, local, config, scope, linkedFrom],
   );
   // A setting is read with its value kept locally, then saved: the rows
   // read then stay, and the view keeps its place, as long as what the
@@ -126,6 +136,7 @@ export function useViewRows(input: {
     sort: config.sort,
     groupBy: config.groupBy,
     scope,
+    linkedFrom,
   });
   const [kept, setKept] = useState({ key: asked, query: askedQuery });
   if (kept.key !== asked) setKept({ key: asked, query: askedQuery });

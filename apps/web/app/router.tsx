@@ -865,10 +865,13 @@ const tableRoute = createRoute({
     row: addressText.optional(),
     /** The tab of the panel that row opens on: a notice of a proposal. */
     on: z.enum(["proposals"]).optional().catch(undefined),
+    /** The rows a link names alone: its field, and the row that holds it. */
+    by: z.uuid().optional().catch(undefined),
+    of: addressText.optional(),
   }),
   component: drawing([TableWorkspace], function Table() {
     const { baseId, tableId, viewId } = tableRoute.useParams();
-    const { row, on } = tableRoute.useSearch();
+    const { row, on, by, of } = tableRoute.useSearch();
     return (
       <InBase baseId={baseId}>
         <TableWorkspace
@@ -878,6 +881,7 @@ const tableRoute = createRoute({
           viewId={viewId}
           rowId={row}
           rowTab={on}
+          linked={{ by, of }}
         />
       </InBase>
     );

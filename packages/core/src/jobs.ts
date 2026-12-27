@@ -4,6 +4,7 @@ import {
   EXPORT_FORMATS,
   importIdSchema,
   importMappingSchema,
+  linkedFromSchema,
   reasonSchema,
   updateColumnInputSchema,
 } from "./schemas";
@@ -97,6 +98,7 @@ export const exportJobInputSchema = z
      * (`withPageSettings`): the file holds what the page shows.
      */
     settings: pageSettingsSchema.optional(),
+    linkedFrom: linkedFromSchema.optional(),
   })
   .strict();
 

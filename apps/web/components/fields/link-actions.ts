@@ -23,6 +23,11 @@ export function linkTarget(
   return id ? tables.find((table) => table.id === id) : undefined;
 }
 
+/** Whether a link's cell names a row the reader sees. */
+export function namesRows(value: unknown): boolean {
+  return Array.isArray(value) && value.length > 0;
+}
+
 /**
  * The row a link picker creates from what was typed: the text goes into the
  * other table's primary field. Undefined when that table is a client's

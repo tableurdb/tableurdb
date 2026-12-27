@@ -1,9 +1,11 @@
 import { ContextMenuItem, ContextMenuSeparator } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpRight,
   BetweenHorizontalEnd,
   BetweenHorizontalStart,
   Copy,
@@ -19,8 +21,11 @@ import {
 import { rowLink } from "../../lib/address-search";
 import { useCopy } from "../../lib/clipboard";
 import { placeBetween, type RowPlace } from "../../lib/row-place";
-import type { RowItem } from "../../lib/types";
+import { tableAddress } from "../../lib/table-address";
+import type { CatalogColumn, RowItem } from "../../lib/types";
+import { linkTarget, namesRows } from "../fields/link-actions";
 import { proposesOnly } from "../record/row-proposal-model";
+import { linkedAddress } from "../table/linked-scope";
 import { useTable } from "../table/table-context";
 import { isFixed } from "./grid-rows";
 import { type GridSelection, useSelectionState } from "./selection";
@@ -32,6 +37,8 @@ import { type GridSelection, useSelectionState } from "./selection";
 export function GridMenuItems(props: {
   selection: GridSelection;
   rowAtPosition: (position: number) => RowItem | undefined;
+  /** The field at a place of the row, as the selection counts them. */
+  columnAtPosition: (position: number) => CatalogColumn | undefined;
   canAdd: boolean;
   canDelete: boolean;
   onInsertBeside: ((place: RowPlace) => void) | undefined;
@@ -55,8 +62,13 @@ export function GridMenuItems(props: {
   const { t } = useLingui();
   const copy = useCopy();
   const table = useTable();
+  const navigate = useNavigate();
   const { active } = useSelectionState(props.selection);
   const row = active ? props.rowAtPosition(active.r) : undefined;
+  // A cell of links that names a row at least, in a table the reader opens.
+  const field = active ? props.columnAtPosition(active.c) : undefined;
+  const link = field && row && namesRows(row[field.name]) ? field : undefined;
+  const target = link ? linkTarget(link, table.tables) : undefined;
   const above = active ? props.rowAtPosition(active.r - 1) : undefined;
   const below = active ? props.rowAtPosition(active.r + 1) : undefined;
   const back = placeBetween(above?.id, below?.id);
@@ -70,6 +82,20 @@ export function GridMenuItems(props: {
         <ContextMenuItem onSelect={() => table.openRecord(row.id)}>
           <Expand className="h-4 w-4" aria-hidden />
           {t`Expand row`}
+        </ContextMenuItem>
+      ) : null}
+      {row && link && target ? (
+        <ContextMenuItem
+          onSelect={() =>
+            void navigate({
+              to: "/b/$baseId/t/$tableId/{-$viewId}",
+              params: tableAddress(table.baseId, target.id),
+              search: linkedAddress(link, row.id),
+            })
+          }
+        >
+          <ArrowUpRight className="h-4 w-4" aria-hidden />
+          {t`Open these rows in ${{ table: target.name }}`}
         </ContextMenuItem>
       ) : null}
       <ContextMenuItem onSelect={props.onCopy}>
