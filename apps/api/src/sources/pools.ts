@@ -14,8 +14,15 @@ import {
   rewritePlaceholders,
   withExactFloats,
 } from "@tableurdb/core";
-import type { Database } from "@tableurdb/db";
+import {
+  type Database,
+  ReaderLeft,
+  readerLeaving,
+  STOP_MS,
+  stoppedOnceLeft,
+} from "@tableurdb/db";
 import mysql from "mysql2/promise";
+import type { PostgresPoolClient } from "kysely";
 import pg from "pg";
 import { decryptSecret } from "../auth/crypto.js";
 import { mysqlOptions, mysqlSession, mysqlSourceError } from "./mysql.js";
@@ -60,6 +67,31 @@ type Backend = {
   write<T>(body: WriteBody<T>, log: Log): Promise<T>;
   end(): Promise<void>;
 };
+
+/**
+ * A read's statements, each ended on its server once whoever asked has
+ * left: the client's database works for nobody otherwise, up to the
+ * source's time limit. A server that cannot be told ends it there.
+ */
+function whileAwaited(run: Run, stop: () => Promise<unknown>, log: Log): Run {
+  const left = readerLeaving();
+  if (left === undefined) return run;
+  const stopped = async () => {
+    try {
+      await stop();
+    } catch (error) {
+      log(error);
+    }
+  };
+  return (statement) =>
+    stoppedOnceLeft(left, () => run(statement), stopped).catch(
+      (error: unknown) => {
+        throw error instanceof ReaderLeft
+          ? new AppError("request_closed", { cause: error })
+          : error;
+      },
+    );
+}
 
 /** At most this long waiting for a row another write holds. */
 const LOCK_WAIT_MS = 10_000;
@@ -233,22 +265,41 @@ function postgresBackend(
   plaintext: boolean,
   log: Log,
 ): Backend {
-  const pool = new pg.Pool({
+  const access: pg.ClientConfig = {
     host: row.host,
     port: row.port,
     database: row.database,
     user: row.username,
     password: row.password,
     application_name: "TableurDB",
+    ssl: plaintext
+      ? false
+      : { rejectUnauthorized: true, ca: row.tlsCa ?? undefined },
+  };
+  const pool = new pg.Pool({
+    ...access,
     max: row.connectionLimit,
     idleTimeoutMillis: 60_000,
     // Both a new connection and the wait for a free one.
     connectionTimeoutMillis: 10_000,
     query_timeout: row.queryTimeoutMs + ANSWER_GRACE_MS,
-    ssl: plaintext
-      ? false
-      : { rejectUnauthorized: true, ca: row.tlsCa ?? undefined },
   });
+  /** On a connection of its own: the one it is about is busy. */
+  const stop = async ({ processID }: PostgresPoolClient) => {
+    const asking = new pg.Client({
+      ...access,
+      connectionTimeoutMillis: STOP_MS,
+      query_timeout: STOP_MS,
+    });
+    asking.on("error", log);
+    try {
+      await asking.connect();
+      await asking.query("select pg_cancel_backend($1)", [processID]);
+    } finally {
+      // Not waited for: a server that froze would not say goodbye.
+      void asking.end().catch(() => undefined);
+    }
+  };
   // A connection in use has no listener between two queries (pg-pool's is
   // for idle ones): a client's database that ends it, as when restarted or
   // dropped, would end the process. The next query on it fails instead.
@@ -269,6 +320,7 @@ function postgresBackend(
       watched.send(() => client.query(text, [...values]));
     return {
       query,
+      stop: () => stop(client),
       rollback: () => watched.rollback(() => client.query("rollback")),
       release: () => {
         client.release(watched.lost);
@@ -277,17 +329,21 @@ function postgresBackend(
   };
   return {
     async read(body, readLog) {
-      const { query, rollback, release } = await session((error) =>
+      const { query, stop, rollback, release } = await session((error) =>
         postgresReadError(error, readLog),
       );
       try {
         await query(postgresBegin(row, "read"));
         const result = await body(
-          async (statement) =>
-            (await query(statement.text, statement.values)).rows as Record<
-              string,
-              unknown
-            >[],
+          whileAwaited(
+            async (statement) =>
+              (await query(statement.text, statement.values)).rows as Record<
+                string,
+                unknown
+              >[],
+            stop,
+            log,
+          ),
         );
         await query("commit");
         return result;
@@ -427,6 +483,22 @@ function mysqlBackend(row: SourceRow, plaintext: boolean, log: Log): Backend {
         ? connection.destroy()
         : connection.end().catch(() => connection.destroy()),
   });
+  /** On a connection of its own: the one it is about is busy. */
+  const stop = async ({ threadId }: mysql.Connection) => {
+    const asking = await mysql.createConnection({
+      ...mysqlOptions(row, plaintext),
+      connectTimeout: STOP_MS,
+    });
+    asking.on("error", log);
+    try {
+      await asking.query({
+        sql: `kill query ${String(threadId)}`,
+        timeout: STOP_MS,
+      });
+    } finally {
+      asking.destroy();
+    }
+  };
   /** A connection of the queue, watched, and its statements. */
   const session = async (failed: (error: unknown) => AppError) => {
     let connection: mysql.Connection;
@@ -460,6 +532,7 @@ function mysqlBackend(row: SourceRow, plaintext: boolean, log: Log): Backend {
     return {
       query,
       execute,
+      stop: () => stop(connection),
       rollback: () =>
         watched.rollback(() => connection.query({ sql: "rollback", timeout })),
       release: () => {
@@ -470,17 +543,23 @@ function mysqlBackend(row: SourceRow, plaintext: boolean, log: Log): Backend {
   };
   return {
     async read(body, readLog) {
-      const { query, execute, rollback, release } = await session((error) =>
-        mysqlReadError(error, readLog),
+      const { query, execute, stop, rollback, release } = await session(
+        (error) => mysqlReadError(error, readLog),
       );
       try {
         await query("start transaction read only");
-        const result = await body(async (statement) => {
-          // A result row comes as one JSON object (see dialect.ts): JSON
-          // already on MySQL, its text on MariaDB.
-          const rows = (await execute(statement)) as mysql.RowDataPacket[];
-          return rows.map(unpacked);
-        });
+        const result = await body(
+          whileAwaited(
+            async (statement) => {
+              // A result row comes as one JSON object (see dialect.ts): JSON
+              // already on MySQL, its text on MariaDB.
+              const rows = (await execute(statement)) as mysql.RowDataPacket[];
+              return rows.map(unpacked);
+            },
+            stop,
+            log,
+          ),
+        );
         await query("commit");
         return result;
       } catch (error) {
@@ -626,15 +705,21 @@ function sqlServerBackend(
         // rights keep the read a read (ADR 0026). The driver's own
         // transaction: one begun in sp_executesql would not outlive it.
         await transaction(connection, "begin");
-        const result = await body(async (statement) => {
-          const { rows } = await sqlServerExecute(
-            connection,
-            toNamed(statement),
-            statement.values,
-          );
-          // A result row comes as one FOR JSON object (see the dialect).
-          return rows.map(unpacked);
-        });
+        const result = await body(
+          whileAwaited(
+            async (statement) => {
+              const { rows } = await sqlServerExecute(
+                connection,
+                toNamed(statement),
+                statement.values,
+              );
+              // A result row comes as one FOR JSON object (see the dialect).
+              return rows.map(unpacked);
+            },
+            () => Promise.resolve(connection.cancel()),
+            log,
+          ),
+        );
         await transaction(connection, "commit");
         return result;
       } catch (error) {
@@ -768,8 +853,11 @@ function oracleBackend(row: SourceRow, plaintext: boolean, log: Log): Backend {
         throw oracleReadError(error, readLog);
       }
       let broken = false;
-      const run = async (statement: Statement) =>
-        (await execute(connection, statement)).rows;
+      const run = whileAwaited(
+        async (statement) => (await execute(connection, statement)).rows,
+        () => connection.break(),
+        log,
+      );
       try {
         await connection.execute("set transaction read only");
         let result: Awaited<ReturnType<typeof body>>;
@@ -946,6 +1034,7 @@ export class SourcePools {
     body: (run: Run) => Promise<T>,
     options: { primary?: boolean } = {},
   ): Promise<T> {
+    if (readerLeaving()?.aborted) throw new AppError("request_closed");
     const { backend, replica, engine } = await this.entry(sourceId);
     const runRead = (target: Backend) =>
       measureSource({ id: sourceId, engine }, "read", () =>

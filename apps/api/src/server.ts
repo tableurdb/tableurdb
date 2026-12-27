@@ -463,12 +463,15 @@ export async function createApp(deps: {
     "/ical/:token",
     declaredRoute({ exception: "feed", asks: ["data.export"] }),
     async (request, reply) => {
-      const document = await calendarFeedDocument(
-        deps.db,
-        request.params.token.replace(/\.ics$/, ""),
-        deps.env.PUBLIC_URL,
-        new Date(),
-        budgetFor(reply.raw),
+      const budget = budgetFor(reply.raw);
+      const document = await budget.during(() =>
+        calendarFeedDocument(
+          deps.db,
+          request.params.token.replace(/\.ics$/, ""),
+          deps.env.PUBLIC_URL,
+          new Date(),
+          budget,
+        ),
       );
       if (!document) {
         return reply.code(404).header("cache-control", "no-store").send();

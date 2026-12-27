@@ -8,6 +8,14 @@ first.
 
 ## Unreleased
 
+### Changed
+
+- **A read nobody waits for any more stops in the database**, TableurDB's or a
+  client's: a tab closed, a search or a filter changed before its answer, a
+  call to the API given up. A count or a sort of a large table went on to its
+  end, up to its time limit, and held its connection from those who waited. A
+  write goes to its end as before.
+
 ## 0.38.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to

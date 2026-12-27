@@ -31,6 +31,7 @@ import { createTestDatabase } from "../test-database.js";
 import { exposeTables, setTableWrites } from "./expose.js";
 import { attachHome } from "./host-table.js";
 import { exerciseHostedBase } from "./host-table.test-helpers.js";
+import { leaveMidRead } from "./left-reader.test-helpers.js";
 import { setSourcePools, SourcePools } from "./pools.js";
 import { checkConnection, createSource } from "./sources.js";
 import { introspectSqlServer } from "./sqlserver-schema.js";
@@ -873,6 +874,26 @@ describe("SQL Server sources", () => {
       ]);
       expect(await first).toBe("failed");
       expect(waited).toEqual([{ two: 2 }]);
+    } finally {
+      await local.close();
+    }
+  });
+
+  it("ends a read whose reader has left on the client's server", async () => {
+    const local = new SourcePools({ db, key, settings, log: () => undefined });
+    try {
+      const { id } = await createSource({ db, key, settings }, admin, {
+        name: "Left sqlserver",
+        ...connection(),
+        connectionLimit: 1,
+        timeZone: "UTC",
+      });
+      await leaveMidRead(
+        local,
+        id,
+        "waitfor delay '00:00:12'; select 1 as one",
+        { text: "select 1 as one", values: [] },
+      );
     } finally {
       await local.close();
     }

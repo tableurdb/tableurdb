@@ -30,6 +30,7 @@ import { startStandIn } from "./mysql-stand-in.test-helpers.js";
 import { isAdministrator, mysqlTls } from "./mysql.js";
 import { introspectMysql } from "./mysql-schema.js";
 import { setSourcePools, SourcePools, toPositional } from "./pools.js";
+import { leaveMidRead } from "./left-reader.test-helpers.js";
 import { settledWithin, startRelay } from "./relay.test-helpers.js";
 import { checkConnection, createSource, listSourceTables } from "./sources.js";
 import type { SourceConnection, SourceSettings } from "./types.js";
@@ -1052,6 +1053,24 @@ describe.each(FLAVORS)("$engine sources", (flavor) => {
         return answer?.stdout.trim() ?? "";
       },
     });
+  });
+
+  it("ends a read whose reader has left on the client's server", async () => {
+    const local = new SourcePools({ db, key, settings, log: () => undefined });
+    try {
+      const { id } = await createSource({ db, key, settings }, admin, {
+        name: `Left ${flavor.engine}`,
+        ...connection(),
+        connectionLimit: 1,
+        timeZone: "UTC",
+      });
+      await leaveMidRead(local, id, "select sleep(12) as one", {
+        text: "select 1 as one",
+        values: [],
+      });
+    } finally {
+      await local.close();
+    }
   });
 
   it("stops at the source's limit what a lock holds, and what its server leaves unanswered", async () => {

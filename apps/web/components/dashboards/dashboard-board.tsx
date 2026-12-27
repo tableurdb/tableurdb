@@ -44,7 +44,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useCatalog } from "../../lib/session";
 import { LoadFailed } from "../shell/load-failed";
 import { BlockedSourcesBanner } from "../table/source-reach";
-import { trpc, useTRPC } from "../../lib/trpc";
+import { trpc, useTRPC, WHILE_SHOWN } from "../../lib/trpc";
 import { grants } from "../../lib/types";
 import { PromptDialog } from "../shell/dialogs";
 import { Earlier } from "../history/earlier";
@@ -691,11 +691,14 @@ function WidgetCard(props: {
   const tables = catalog.data?.find((item) => item.id === props.baseId)?.tables;
   const measured = measuredColumn(tables, props.widget.config);
   const data = useQuery(
-    api.dashboards.widgetData.queryOptions({
-      dashboardId: props.dashboardId,
-      widgetId: props.widget.id,
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    }),
+    api.dashboards.widgetData.queryOptions(
+      {
+        dashboardId: props.dashboardId,
+        widgetId: props.widget.id,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      },
+      WHILE_SHOWN,
+    ),
   );
   const fault = data.error ? widgetFault(reasonOf(data.error).code) : null;
   // Groups of people come as their accounts: the base's people name them.

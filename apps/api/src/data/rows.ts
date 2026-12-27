@@ -59,6 +59,7 @@ import {
 import { type RawBuilder, sql } from "kysely";
 import { reachersOf } from "./attributions.js";
 import {
+  ReaderLeft,
   readWithin,
   runStatement,
   type Database,
@@ -186,6 +187,9 @@ export async function readTransaction<T>(
     });
   }
   return readWithin(db, timeout, body).catch((error: unknown) => {
+    if (error instanceof ReaderLeft) {
+      throw new AppError("request_closed", { cause: error });
+    }
     // Stopped by its time limit: said as such, with a code a client can
     // act on, and not as a fault of the server.
     throw isStatementTimeout(error)

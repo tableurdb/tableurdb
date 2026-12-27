@@ -35,6 +35,7 @@ import { deleteRows, loadRowScope, updateRows } from "../services/rows.js";
 import { createTestDatabase } from "../test-database.js";
 import { issueAuthority, issueServer } from "../tls/certificate.js";
 import { exposeTables, setTableWrites } from "./expose.js";
+import { leaveMidRead } from "./left-reader.test-helpers.js";
 import { setSourcePools, SourcePools, toOracle } from "./pools.js";
 import { checkConnection, createSource } from "./sources.js";
 import { oracleSkewedDefaults } from "./source-defaults.test-helpers.js";
@@ -472,6 +473,29 @@ describe("Oracle sources", () => {
       ["2", "Bob", "10", false],
     ]);
   }, 180_000);
+
+  it("ends a read whose reader has left on the client's server", async () => {
+    const local = new SourcePools({ db, key, settings, log: () => undefined });
+    try {
+      const { id } = await createSource({ db, key, settings }, admin, {
+        name: "Left oracle",
+        ...connection(),
+        connectionLimit: 1,
+        timeZone: "UTC",
+      });
+      // Asked in the connection itself, which a session asleep does not
+      // read: a query at work does.
+      const many = "(select level as n from dual connect by level <= 20000)";
+      await leaveMidRead(
+        local,
+        id,
+        `select count(*) as one from ${many} a, ${many} b, ${many} c where mod(a.n + b.n + c.n, 7) = 3`,
+        { text: "select 1 as one from dual", values: [] },
+      );
+    } finally {
+      await local.close();
+    }
+  }, 60_000);
 
   it("reads a document as its text, and says a right the DBA took back", async () => {
     const deps = { db, key, settings };

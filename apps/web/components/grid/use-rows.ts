@@ -195,6 +195,8 @@ export class RowPages {
     apart: null,
   };
   private open = false;
+  /** Tells the reads under way that nobody waits for them any more. */
+  private left = new AbortController();
   /** The row open beside the view, whether a page holds it or not. */
   private kept: string | null = null;
   /**
@@ -307,6 +309,7 @@ export class RowPages {
   /** Starts loading; called again after a close, as Strict Mode does. */
   start() {
     this.open = true;
+    this.left = new AbortController();
     void this.fetchPage(0);
     void this.readApart();
   }
@@ -319,6 +322,10 @@ export class RowPages {
     this.rowsTimer = undefined;
     this.reloadAgain = false;
     this.changedRows.clear();
+    // What it was reading is given up, on the server too: a filter typed on
+    // a large table would leave a count behind it at each stop.
+    this.left.abort();
+    this.inflight.clear();
   }
 
   /** Read after an await: the store may have closed meanwhile. */
@@ -342,15 +349,18 @@ export class RowPages {
       // The first page counts the rows; the next ones need not.
       const result = await askedAgain(
         () =>
-          trpc.rows.read.query({
-            ...this.query,
-            tableId: this.tableId,
-            offset: page * this.pageSize,
-            limit: this.pageSize,
-            timeZone: TIME_ZONE,
-            withTotal: page === 0,
-            withGroups: page === 0 ? this.groups : "none",
-          }),
+          trpc.rows.read.query(
+            {
+              ...this.query,
+              tableId: this.tableId,
+              offset: page * this.pageSize,
+              limit: this.pageSize,
+              timeZone: TIME_ZONE,
+              withTotal: page === 0,
+              withGroups: page === 0 ? this.groups : "none",
+            },
+            { signal: this.left.signal },
+          ),
         () => this.closed() || superseded(),
       );
       if (this.closed() || superseded()) return;
@@ -657,16 +667,25 @@ export class RowPages {
   };
 
   readonly countExactly = async () => {
-    const result = await trpc.rows.read.query({
-      ...this.query,
-      tableId: this.tableId,
-      offset: 0,
-      limit: 1,
-      timeZone: TIME_ZONE,
-      exactTotal: true,
-      withGroups: "none",
-    });
-    if (this.closed() || result.total === null) return;
+    const result = await trpc.rows.read
+      .query(
+        {
+          ...this.query,
+          tableId: this.tableId,
+          offset: 0,
+          limit: 1,
+          timeZone: TIME_ZONE,
+          exactTotal: true,
+          withGroups: "none",
+        },
+        { signal: this.left.signal },
+      )
+      .catch((error: unknown) => {
+        // Given up with the rows it was to count: nobody is told.
+        if (this.closed()) return null;
+        throw error;
+      });
+    if (this.closed() || !result || result.total === null) return;
     this.publish({
       total: result.total,
       totalEstimated: result.totalEstimated,

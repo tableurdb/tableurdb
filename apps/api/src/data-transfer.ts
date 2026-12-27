@@ -90,6 +90,7 @@ import { readerEngine } from "./data/acl.js";
 import { recordExport } from "./data/export-audit.js";
 import type { FileStore } from "./files/index.js";
 import { errorBody, publicErrorBody, logFault } from "./http.js";
+import { budgetFor } from "./read-budget.js";
 import { importCeiling, type RowsFixed } from "./row-ceilings.js";
 import { type WrittenNumbers, writtenNumbers } from "./workbook-format.js";
 import { openTable } from "./access/open-table.js";
@@ -1124,12 +1125,16 @@ export function registerDataTransferRoutes(
       const path = join(folder.path, "export");
       let size: number;
       try {
-        const exported = await exportTable(
-          deps,
-          { userId: actor.user.id, bindings: actor.bindings },
-          table,
-          query.data,
-          { path, maxRows: MAX_COPY_ROWS },
+        // The file is written before any of it is sent: one given up is
+        // not read to its last row. What it holds is not counted.
+        const exported = await budgetFor(reply.raw).during(() =>
+          exportTable(
+            deps,
+            { userId: actor.user.id, bindings: actor.bindings },
+            table,
+            query.data,
+            { path, maxRows: MAX_COPY_ROWS },
+          ),
         );
         size = exported.size;
         await recordExport(deps.db, {

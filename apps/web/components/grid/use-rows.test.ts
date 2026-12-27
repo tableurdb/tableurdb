@@ -1193,6 +1193,49 @@ describe("rows store, page by page", () => {
     });
   });
 
+  describe("closed while it reads", () => {
+    /** A read that ends only when it is given up, as `fetch` does. */
+    const untilGivenUp = () =>
+      read.mockImplementationOnce(
+        (_input: unknown, { signal }: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener("abort", () => {
+              reject(new DOMException("Given up", "AbortError"));
+            });
+          }),
+      );
+
+    it("gives its reads up, says nothing of it, and reads again if it opens again", async () => {
+      untilGivenUp();
+      const store = new RowPages("key", "table", {}, 100);
+      store.start();
+      expect(read).toHaveBeenCalledTimes(1);
+      store.close();
+      // As Strict Mode does, before the read given up has ended.
+      read.mockResolvedValueOnce({
+        rows: [row(3)],
+        total: 1,
+        totalEstimated: false,
+        groups: [],
+      });
+      store.start();
+      expect(read).toHaveBeenCalledTimes(2);
+      await vi.waitFor(() => {
+        expect(store.rowAt(0)).toEqual({ id: "r1", score: 3 });
+      });
+      expect(store.getSnapshot().error).toBeNull();
+    });
+
+    it("gives up a count of every row, and tells nobody", async () => {
+      const store = await loaded();
+      untilGivenUp();
+      const counting = store.countExactly();
+      store.close();
+      await expect(counting).resolves.toBeUndefined();
+      expect(store.getSnapshot().total).toBe(1);
+    });
+  });
+
   describe("counting every row", () => {
     it("asks for the exact count alone, and takes it", async () => {
       table(25, { total: 1000, estimated: true });

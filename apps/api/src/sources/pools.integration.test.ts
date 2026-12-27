@@ -13,6 +13,7 @@ import { keyRing } from "../auth/key-ring.js";
 import { withAudit } from "../data/audit-context.js";
 import { createTestDatabase } from "../test-database.js";
 import { SourcePools } from "./pools.js";
+import { leaveMidRead } from "./left-reader.test-helpers.js";
 import { settledWithin, startRelay } from "./relay.test-helpers.js";
 import { createSource } from "./sources.js";
 
@@ -245,6 +246,14 @@ describe("source pools", () => {
       await limited.close();
     }
   }, 60_000);
+
+  it("ends a read whose reader has left on the client's server", async () => {
+    if (!pools) throw new Error("No pools");
+    await leaveMidRead(pools, sourceId, "select pg_sleep(12)", {
+      text: "select 1 as one",
+      values: [],
+    });
+  });
 
   it("leaves a replica that stops answering alone, and reads it again once it does", async () => {
     const url = new URL(inject("adminUrl"));

@@ -100,7 +100,11 @@ export const baseProcedure = t.procedure.use(
                 runDeclared(
                   path,
                   meta ?? {},
-                  () => next(),
+                  // A mutation goes to its end, whoever still waits for it.
+                  () =>
+                    type === "query" && ctx.readBudget
+                      ? ctx.readBudget.during(() => next())
+                      : next(),
                   (message) => {
                     ctx.req.log.warn(message);
                   },
