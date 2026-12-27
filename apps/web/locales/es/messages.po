@@ -751,6 +751,8 @@ msgid "{0, plural, one {A role on # table alone} other {A role on # tables alone
 msgstr "{0, plural, one {Un rol solo en # tabla} other {Un rol solo en # tablas}}"
 
 #. placeholder {0}: change.partsLeft
+#. placeholder {0}: names.length - SHOWN
+#: components/grid/new-options-dialog.tsx
 #: components/history/earlier.tsx
 msgid "{0, plural, one {and # more} other {and # more}}"
 msgstr "{0, plural, one {y # más} other {y # más}}"
@@ -1043,6 +1045,10 @@ msgstr "{count, plural, one {Una regla de la base {bases} lo nombra: esa condici
 msgid "{count, plural, one {Change # row} other {Change # rows}}"
 msgstr "{count, plural, one {Cambiar # fila} other {Cambiar # filas}}"
 
+#: components/grid/new-options-dialog.tsx
+msgid "{count, plural, one {Create # option and paste} other {Create # options and paste}}"
+msgstr "{count, plural, one {Crear # opción y pegar} other {Crear # opciones y pegar}}"
+
 #: components/grid/change-field-dialog.tsx
 msgid "{count, plural, one {Empty the field in # row} other {Empty the field in # rows}}"
 msgstr "{count, plural, one {Vaciar el campo en # fila} other {Vaciar el campo en # filas}}"
@@ -1146,6 +1152,7 @@ msgstr "{field}: «{date}» no existe. No se ha guardado nada."
 msgid "{field}: “{date}” needs its year in four digits. Nothing was saved."
 msgstr "{field}: «{date}» necesita un año de cuatro cifras. No se ha guardado nada."
 
+#: components/fields/link-actions.ts
 #: components/grid/group-words.ts
 #: components/table/view-print.tsx
 msgid "{field}: {value}"
@@ -6137,6 +6144,10 @@ msgstr "Crear la dirección"
 #: components/admin/account-actions.tsx
 msgid "Create the link"
 msgstr "Crear el enlace"
+
+#: components/grid/new-options-dialog.tsx
+msgid "Create the missing options?"
+msgstr "¿Crear las opciones que faltan?"
 
 #: components/shell/workspace-teams.tsx
 msgid "Create the team"
@@ -13255,6 +13266,10 @@ msgstr "Cuando hay más de diez bloqueos en una hora, una última alerta lo indi
 msgid "Paste the identity provider certificate"
 msgstr "Pegue el certificado del proveedor de identidad"
 
+#: components/grid/new-options-dialog.tsx
+msgid "Paste without them"
+msgstr "Pegar sin ellas"
+
 #: components/table/import-page.tsx
 msgid "Pasted data"
 msgstr "Datos pegados"
@@ -16579,6 +16594,10 @@ msgstr "Algunos vínculos se dejaron como estaban"
 msgid "Some members are limited to this view: only someone who manages the table's members can change its filter or its hidden fields, delete it or restore it"
 msgstr "Algunos miembros están limitados a esta vista: solo quien gestiona los miembros de la tabla puede cambiar su filtro o sus campos ocultos, eliminarla o restaurarla"
 
+#: components/grid/new-options-dialog.tsx
+msgid "Some of the pasted values are not options of their field yet."
+msgstr "Algunos de los valores pegados aún no son opciones de su campo."
+
 #: components/admin/effective-rights.tsx
 msgid "Some rows and fields only"
 msgstr "Solo algunas filas y algunos campos"
@@ -19646,8 +19665,16 @@ msgid "This link takes only one row"
 msgstr "Este vínculo solo admite una fila"
 
 #: lib/errors.ts
+msgid "This list has no room for more options"
+msgstr "Esta lista no tiene sitio para más opciones"
+
+#: lib/errors.ts
 msgid "This list leaves out the address you are saving it from, and would refuse your next sign-in. Add it, or check the trusted proxies if it is not yours"
 msgstr "Esta lista deja fuera la dirección desde la que la guarda, y rechazaría su próximo inicio de sesión. Añádala, o compruebe los proxies de confianza si no es la suya"
+
+#: lib/errors.ts
+msgid "This list takes no new options"
+msgstr "Esta lista no admite opciones nuevas"
 
 #: components/table/filter-builder.tsx
 msgid "this month"

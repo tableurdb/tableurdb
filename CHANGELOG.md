@@ -12,7 +12,11 @@ first.
 
 <!-- #555 -->
 
-<!-- #557 -->
+- **An option is added to a list from the cell that lacks it**: type it and
+  choose "Create". A paste that holds options the list does not have asks
+  first, then makes them all and pastes, or pastes the rest. For whoever may
+  change the table's fields. Two people who add one at the same time both keep
+  theirs.
 
 - **Change a field in every ticked row**: "Change a field", over the grid,
   gives them all one value, or empties it, in one step to undo. Rows that
@@ -97,7 +101,11 @@ first.
   it is shown among the rows around it, its cell still chosen. A search in
   which nothing was chosen leads back to where one was, as before.
 
-<!-- #559 -->
+- **Two rows of the same name can be told apart when one is linked**: under
+  each name the list shows the first three fields of its table that say
+  something in a few words (a city, a company, a date), and the search finds a
+  row by them too. Rows whose name matches still come first. A field hidden
+  from whoever picks is neither shown nor searched.
 
 <!-- #555 -->
 
@@ -105,7 +113,17 @@ first.
 
 <!-- #553 -->
 
-<!-- #547 -->
+- **A large table of a client's database opens a row without reading all the
+  others.** A row opened, read again after a change or named by a link was
+  looked for by the text of its key, which no index serves; it is looked for by
+  the key itself. On 500,000 rows of PostgreSQL, a row takes 0.2 ms where it
+  took 24, a hundred rows 0.6 ms where they took 315.
+- **Filtering, or searching, by a link no longer makes every row's list of
+  links first**: 0.3 ms where it took 900 on the same rows, for the rows linked
+  to one other. "Is empty" on a link is quicker too, on TableurDB's own tables
+  as on a client's. **What to do:** on PostgreSQL, SQL Server and Oracle, ask
+  for an index on the foreign keys of large tables (docs/sources.md, "How
+  TableurDB uses the database").
 
 <!-- #549 -->
 

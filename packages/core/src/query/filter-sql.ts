@@ -71,8 +71,9 @@ export type ColumnRef = {
    * read instead.
    */
   links?: {
+    any: () => string;
     labelLike: (pattern: string) => string;
-    idIn: (list: string) => string;
+    idIn: (ids: readonly string[]) => string;
   };
 };
 
@@ -566,10 +567,10 @@ export function compileCondition(
   const { op, value } = condition;
   const d = ctx.d;
   if (op === "is_empty") {
-    return emptySql(ref, d);
+    return ref.links ? `(not ${ref.links.any()})` : emptySql(ref, d);
   }
   if (op === "is_not_empty") {
-    return `(not ${emptySql(ref, d)})`;
+    return ref.links ? ref.links.any() : `(not ${emptySql(ref, d)})`;
   }
   if (op === "is_between") {
     return betweenSql(ctx, ref, condition);
@@ -695,8 +696,12 @@ export function compileCondition(
       }
       const items = listValue(value);
       if (!items) return unusable(ctx, condition);
-      const list = d.textList(items, (item) => ctx.params.bind(item));
-      const exists = ref.links ? ref.links.idIn(list) : d.linksIdIn(x, list);
+      const exists = ref.links
+        ? ref.links.idIn(items)
+        : d.linksIdIn(
+            x,
+            d.textList(items, (item) => ctx.params.bind(item)),
+          );
       return op === "has_any_of" ? exists : `(not ${exists})`;
     }
     case "options":

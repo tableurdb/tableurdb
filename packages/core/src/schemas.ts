@@ -1,7 +1,11 @@
 import { ceilingOf, MAX_TABLE_FIELDS } from "./limits";
 import { z } from "zod";
 import { cellValueSchema } from "./cell-values";
-import { OPTION_NAME_CHARS, rollupFnSchema } from "./field-config";
+import {
+  MAX_FIELD_OPTIONS,
+  OPTION_NAME_CHARS,
+  rollupFnSchema,
+} from "./field-config";
 import { formulaExprSchema } from "./formula";
 import {
   headerValueSchema,
@@ -291,6 +295,16 @@ export const updateColumnInputSchema = z.object({
   reason: reasonSchema.optional(),
   /** Where a day and an instant meet, for a conversion between them. */
   timeZone: timeZoneInputSchema.optional(),
+});
+
+/** Options a list does not have yet, by the names someone typed or pasted. */
+export const addOptionsInputSchema = z.object({
+  tableId: z.uuid(),
+  name: columnNameSchema,
+  options: z
+    .array(z.string().trim().min(1).max(OPTION_NAME_CHARS))
+    .min(1)
+    .max(MAX_FIELD_OPTIONS),
 });
 
 export const deleteColumnInputSchema = z.object({

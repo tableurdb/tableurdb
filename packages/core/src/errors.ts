@@ -174,6 +174,8 @@ export const ERRORS = {
   primary_field_needed: [BAD, "A table needs a field that can name its rows"],
   invalid_default: [BAD, "Invalid default"],
   invalid_option: [BAD, "Invalid option"],
+  options_closed: [BAD, "The field takes no new options"],
+  too_many_options: [BAD, "Too many options"],
   invalid_order: [BAD, "Invalid order"],
   invalid_owner: [BAD, "Invalid owner"],
   /** A made role (ADR 0128) that is not there. */

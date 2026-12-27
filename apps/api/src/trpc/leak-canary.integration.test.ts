@@ -154,6 +154,7 @@ type Aim = Record<string, string> & { column: string; link?: string };
 
 /** Procedures whose `name` names a field of the table. */
 const NAMES_A_FIELD = new Set([
+  "catalog.addOptions",
   "catalog.updateColumn",
   "catalog.duplicateColumn",
   "catalog.previewConversion",
