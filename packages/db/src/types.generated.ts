@@ -421,7 +421,7 @@ export interface Dashboards {
   baseId: string;
   createdAt: Generated<Timestamp>;
   description: string | null;
-  filters: Generated<unknown>;
+  filters: Generated<Json>;
   id: Generated<string>;
   name: string;
   position: Generated<number>;
