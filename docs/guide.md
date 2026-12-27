@@ -115,6 +115,18 @@ The command palette (Ctrl K, or ⌘ K on a Mac) opens a base or a table by
 its name, a view of the base you are in by its own, and finds a row by a
 word in it, in the tables you may read.
 
+## See how the tables are linked
+
+"Tables and links", on a base's page and in its menu, draws its tables and
+the links between them. A line starts at the field that makes the link: three
+strokes where it holds several rows, one where it holds a single row. Point at
+a table, and its links stand out; press its name to open it.
+
+A base of many tables is easier to read around one of them: choose it in
+"Show". The address keeps that choice. "Every field" lists the others beside
+those that link the tables. Below, each link is told in words. You see the
+tables and the fields you may read, as everywhere else.
+
 ## Gather bases in a workspace
 
 A workspace holds bases and teams, and the navigation lists your bases

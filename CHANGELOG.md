@@ -38,7 +38,10 @@ first.
 
 <!-- #519 -->
 
-<!-- #521 -->
+- **A base shows its tables and their links as a diagram**, a client's database
+  included: every table or one and those around it, with the fields that link
+  them or every field, and the same links told in words below. Open "Tables and
+  links" from the base's page, its menu, or the search.
 
 <!-- #526 -->
 
