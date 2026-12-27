@@ -81,8 +81,22 @@ describe("a formatted text", () => {
     // The words name a site, and the link opens another.
     "[https://bank.example](https://evil.example)",
     "[**www.bank.example**/in](https://evil.example)",
+    "[Go to https://bank.example.](https://evil.example)",
+    "[evil.example, once www.bank.example](https://evil.example)",
+    "[Our bank (https://bank.example)](https://evil.example)",
   ])("leaves %s as it was typed", (text) => {
     expect(drawn(text)).toBe(`<p>${text}</p>`);
+  });
+
+  it("follows a link whose words hold its own address, or none", () => {
+    const own = "[Go to https://example.org/a, now](https://example.org/b)";
+    expect(drawn(own)).toBe(
+      '<p><a href="https://example.org/b">Go to https://example.org/a, now</a></p>',
+    );
+    // A file's name reads as a site's: words that are no address say none.
+    expect(drawn("[report.zip](https://example.org/r)")).toBe(
+      '<p><a href="https://example.org/r">report.zip</a></p>',
+    );
   });
 
   it("names a picture and never fetches it", () => {
@@ -109,6 +123,30 @@ describe("a formatted text", () => {
     expect(drawn("[a]: note\n\n[a] [b][a]")).toBe(
       "<p>[a]: note</p><p>[a] [b][a]</p>",
     );
+  });
+
+  it("shows a character's reference, and an ampersand beside it, as typed", () => {
+    expect(drawn("R&#38;D, Tom & Jerry &#169; **A&#38;B**")).toBe(
+      "<p>R&amp;#38;D, Tom &amp; Jerry &amp;#169; <strong>A&amp;#38;B</strong></p>",
+    );
+  });
+
+  it("draws a text made to be slow as it was typed", () => {
+    // As long as a field keeps, each mark that opens met by all the others.
+    const hostile = ["*", "_", "**", "~~"].map((mark) => {
+      const piece = `${mark}a `;
+      return `${piece.repeat(Math.floor(19_990 / piece.length))}a${mark}`;
+    });
+    const started = performance.now();
+    for (const text of hostile) expect(drawn(text)).toBe(`<p>${text}</p>`);
+    // Some 20 ms for the four; read mark by mark, from one to five seconds each.
+    expect(performance.now() - started).toBeLessThan(1_000);
+    // One paragraph's marks take nothing from the others.
+    expect(drawn(`${hostile[0]}\n\n**b**`)).toContain("<strong>b</strong>");
+    expect(drawn("**a** ".repeat(60)).split("<strong>")).toHaveLength(61);
+    // A client's own column may hold more than a field keeps.
+    const endless = "**a** ".repeat(4_000);
+    expect(drawn(endless)).toBe(`<span>${endless}</span>`);
   });
 
   it("draws quotes without end as they were typed", () => {

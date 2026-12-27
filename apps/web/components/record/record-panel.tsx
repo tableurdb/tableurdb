@@ -61,7 +61,7 @@ import { rowLink } from "../../lib/address-search";
 import { useCopy } from "../../lib/clipboard";
 import { useGiveBack } from "../../lib/give-back";
 import { attachmentList, cellDisplay, formatInstant } from "../../lib/format";
-import { isFormatted } from "../../lib/formatted-text";
+import { isFormatted, shownText } from "../../lib/formatted-text";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useSession } from "../../lib/session";
@@ -1061,7 +1061,7 @@ export function RecordPanel({
   if (!row) return null;
   const primary = table.table.columns.find((column) => column.isPrimary);
   const title = primary
-    ? cellDisplay(
+    ? shownText(
         row[primary.name as keyof RowItem],
         primary,
         table.locale,
@@ -1343,7 +1343,7 @@ export function RecordPanel({
                         {column.label}
                       </dt>
                       <dd className="break-words whitespace-pre-wrap">
-                        {cellDisplay(
+                        {shownText(
                           row[column.name as keyof RowItem],
                           column,
                           table.locale,

@@ -13,7 +13,8 @@ export function isFormatted(
   );
 }
 
-const FENCE = /^ {0,3}(?:```|~~~)/;
+/** Backticks that close on the line they open are code in a line. */
+const FENCE = /^ {0,3}(?:```[^`]*$|~~~)/;
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const QUOTE = /^ {0,3}(?:>[ \t]?)+/;
 const HEADING = /^ {0,3}#{1,6}[ \t]+/;

@@ -1,8 +1,15 @@
-import { isEmail, isHttpUrl } from "@tableurdb/core";
+import { CELL_TEXT_LIMITS, isEmail, isHttpUrl } from "@tableurdb/core";
 import { cn } from "@tableurdb/ui";
 import { Marked, type Token, type Tokens } from "marked";
 import type { ReactNode } from "react";
 import { TickedBox, UntickedBox } from "./cell-value";
+
+/**
+ * The most marks of bold, italics or struck words read in one paragraph.
+ * Each one that opens is compared to all that follow it: a text of the most
+ * a field keeps, made of them alone, held the page for seconds.
+ */
+const MOST_MARKS = 200;
 
 /**
  * Reads the marks people type, and only those. What would hide a part of the
@@ -19,12 +26,20 @@ const reader = new Marked({
     html: () => undefined,
     lheading: () => undefined,
   },
+  hooks: {
+    emStrongMask: (paragraph) =>
+      (paragraph.match(/[*_~]+/g)?.length ?? 0) > MOST_MARKS
+        ? paragraph.replace(/[*_~]/g, " ")
+        : paragraph,
+  },
 });
 
 /** Quotes and lists held in one another past this are drawn as written. */
 const DEEPEST = 12;
 
 function blocksOf(text: string): Token[] | null {
+  // A client's own column may hold more than a field keeps.
+  if (text.length > CELL_TEXT_LIMITS.long_text) return null;
   try {
     return reader.lexer(text);
   } catch {
@@ -39,28 +54,39 @@ function wordsOf(tokens: readonly Token[]): string {
     .map((token) =>
       "tokens" in token && token.tokens
         ? wordsOf(token.tokens)
-        : "text" in token
-          ? String(token.text)
-          : "",
+        : token.type === "text"
+          ? token.raw
+          : "text" in token
+            ? String(token.text)
+            : "",
     )
     .join("");
 }
 
-function hostOf(address: string): string | null {
-  const whole = address.trim().replace(/^www\./i, "https://www.");
-  return isHttpUrl(whole) ? new URL(whole).host : null;
+/** The sites whose addresses the words hold. */
+function hostsIn(words: string): string[] {
+  const addresses =
+    words.match(/(?:https?:\/\/|\bwww\.)[^\s/?#"'()<>,;!]+/gi) ?? [];
+  return addresses
+    .map((address) =>
+      address.replace(/^www\./i, "https://www.").replace(/[.:]+$/, ""),
+    )
+    .filter(isHttpUrl)
+    .map((address) => new URL(address).host);
 }
 
 /**
  * Where a link leads, or null for one that is not followed: an address that
- * is neither the web's nor a mailbox, or words that name another site than
- * the one it opens.
+ * is neither the web's nor a mailbox, or words that hold the address of
+ * another site than the one it opens.
  */
 function followed({ href, tokens }: Tokens.Link | Tokens.Image): string | null {
   if (href.startsWith("mailto:")) return isEmail(href.slice(7)) ? href : null;
   if (!isHttpUrl(href)) return null;
-  const named = hostOf(wordsOf(tokens));
-  return named === null || named === new URL(href).host ? href : null;
+  const { host } = new URL(href);
+  return hostsIn(wordsOf(tokens)).every((named) => named === host)
+    ? href
+    : null;
 }
 
 function Address({
@@ -103,6 +129,8 @@ function Words({ token, depth }: { token: Token; depth: number }): ReactNode {
         : token.raw;
   switch (token.type) {
     case "text":
+      // As typed: `text` is ready for HTML where it holds a reference.
+      return "tokens" in token && token.tokens ? inside() : token.raw;
     case "escape":
       return inside();
     case "strong":

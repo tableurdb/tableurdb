@@ -420,6 +420,20 @@ test.describe("a formatted text", () => {
     await expect(panel.getByText("<b>now</b>")).toBeVisible();
     expect(await accessibilityViolations(page)).toEqual([]);
 
+    // On paper, its words alone. The print dialog is the browser's: it
+    // stands in.
+    await page.evaluate(() => {
+      window.print = () => undefined;
+    });
+    await panel.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Print the row" }).click();
+    const sheet = page.locator("[data-print-root]");
+    await expect(sheet).toContainText("☑ two");
+    await expect(sheet).not.toContainText("# Plan");
+    await expect(sheet).not.toContainText("**one**");
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await expect(sheet).toHaveCount(0);
+
     // The editor holds what was typed, and leaves it so.
     await panel.getByRole("button", { name: "Edit Notes" }).click();
     const editor = panel.getByRole("textbox", { name: "Notes" });

@@ -28,6 +28,9 @@ describe("a formatted text on a line", () => {
       "2 * 3 * 4, *not*, #tag, a - b, 5 > 3",
     ],
     ["** a ** and *", "** a ** and *"],
+    // Marks of code that close on their line open nothing.
+    ["```rm -rf``` first\n**then** restart", "rm -rf first\nthen restart"],
+    ["~~~\n**a**\n~~~\n**b**", "**a**\nb"],
   ])("reads %j as %j", (typed, read) => {
     expect(withoutMarks(typed)).toBe(read);
   });

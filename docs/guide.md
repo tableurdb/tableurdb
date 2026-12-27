@@ -80,8 +80,11 @@ no room for them, and show the text without its marks.
 
 A line ends where you ended it. The text is kept as you typed it: that is what
 the editor, a copy, an export and the API give. HTML shows as the text it is,
-a picture as a link to it, and a link whose words name another site than the
-one it opens as you typed it.
+a picture as a link to it, and a link whose words hold the address of another
+site (`https://…` or `www.…`) than the one it opens as you typed it. A
+paragraph with more than 200 marks of bold, italics or struck words keeps them
+as typed, and so does the whole of a text past 20,000 characters, which only a
+column of your own database holds.
 
 ## Open the rows a link names
 
