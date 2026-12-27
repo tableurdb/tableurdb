@@ -72,6 +72,7 @@ import { holdUntilSent } from "../../lib/unsent-changes";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { useTable, type CellValue } from "../table/table-context";
 import { optionsOf } from "./cell-value";
+import { lackingOptions } from "./new-options";
 import {
   multiSelectAppearance,
   ratingVisual,
@@ -775,6 +776,23 @@ function ListPanel({
   );
 }
 
+/** The choice that makes a row, or an option, of what was typed. */
+const CREATE = "\u0000create";
+
+/** What a picker lists last when what was typed can be made. */
+function creation(label: string, busy: boolean): PickerOption {
+  return {
+    id: CREATE,
+    textValue: label,
+    children: (
+      <>
+        {busy ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden />}
+        <span className="truncate">{label}</span>
+      </>
+    ),
+  };
+}
+
 function SelectEditor({
   column,
   row,
@@ -783,8 +801,9 @@ function SelectEditor({
   onDone,
 }: EditorProps & { multiple: boolean }) {
   const { t } = useLingui();
-  const { updateCells } = useTable();
+  const { updateCells, addOptions } = useTable();
   const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
   const current = row[column.name as keyof RowItem];
   const pickedOf = (value: typeof current) =>
     Array.isArray(value) ? value.map(String) : value ? [cellText(value)] : [];
@@ -807,6 +826,10 @@ function SelectEditor({
     textValue: option.name,
     children: <OptionBadge color={option.color}>{option.name}</OptionBadge>,
   }));
+  const typed = query.trim();
+  if (addOptions && lackingOptions(column, [typed]).length > 0) {
+    options.push(creation(t`Create “${{ text: typed }}”`, creating));
+  }
   async function toggle(name: string) {
     if (multiple) {
       const next = picked.includes(name)
@@ -824,6 +847,20 @@ function SelectEditor({
     await updateCells([
       { rowId: row.id, values: { [column.name]: kept ? null : name } },
     ]);
+  }
+  /** Makes an option of what was typed, and picks it. */
+  async function create() {
+    if (!addOptions) return;
+    setCreating(true);
+    const grown = await addOptions(column, [typed]);
+    setCreating(false);
+    // Another may have added it first, in another case.
+    const made = grown?.config.options?.find(
+      ({ name }) => name.toLowerCase() === typed.toLowerCase(),
+    );
+    if (!made) return;
+    setQuery("");
+    await toggle(made.name);
   }
   /** Ends on the option the arrows stopped at. */
   async function keepArrowed(move: Move | undefined) {
@@ -920,7 +957,11 @@ function SelectEditor({
         options={options}
         selectionMode={multiple ? "multiple" : "single"}
         selected={picked}
-        onToggle={(name) => void toggle(name)}
+        onToggle={(name) => {
+          // What is picked meanwhile would be written over.
+          if (creating) return;
+          void (name === CREATE ? create() : toggle(name));
+        }}
         empty={t`No options`}
       />
     </ListPanel>
@@ -986,9 +1027,6 @@ function UserEditor({ column, row, initialText, onDone }: EditorProps) {
     </ListPanel>
   );
 }
-
-/** The option that creates a row from what was typed. */
-const CREATE = "\u0000create";
 
 function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
   const { t } = useLingui();
@@ -1086,18 +1124,7 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
   };
   const options = named.map(optionOf);
   if (draft && isNew) {
-    options.push({
-      id: CREATE,
-      textValue: t`Create “${{ text: query.trim() }}”`,
-      children: (
-        <>
-          {creating ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden />}
-          <span className="truncate">
-            {t`Create “${{ text: query.trim() }}”`}
-          </span>
-        </>
-      ),
-    });
+    options.push(creation(t`Create “${{ text: query.trim() }}”`, creating));
   }
   options.push(...others.map(optionOf));
   return (

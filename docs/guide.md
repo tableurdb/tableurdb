@@ -16,6 +16,12 @@ value down a selection, and undo. Drag the corner of two cells or more down,
 and the numbers, dates, or numbered names they begin go on. A paste the table refuses says which row
 is at fault, by its number in the view.
 
+Whoever may change a table's fields adds an option to a list where they need
+it: type it in the cell and choose **Create**. A paste that holds options the
+list lacks names them first, and either makes them, pastes the rest without
+them, or, closed, does nothing. Anyone else is told which values the list does
+not have.
+
 Ctrl H (⌘ ⇧ H on a Mac) replaces a text by another in the cells you
 selected, in one field, or in every text field of the view. It shows what
 it is about to change first, counts the cells you may not change and

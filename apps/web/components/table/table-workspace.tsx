@@ -59,6 +59,7 @@ import { useAggregates } from "./use-aggregates";
 import { useDuplicateView } from "./use-duplicate-view";
 import { useFieldChanges } from "./use-field-changes";
 import { useNewRow } from "./use-new-row";
+import { useAddOptions } from "./use-add-options";
 import { useReason } from "./use-reason";
 import { useRecordPanel } from "./use-record-panel";
 import { LinkedBar } from "./linked-bar";
@@ -357,6 +358,7 @@ function OpenTable({
 
   // The changes the person makes.
   const reason = useReason(allColumns);
+  const addOptions = useAddOptions(tableId);
   const writes = useRowWrites({
     tableId,
     columns: allColumns,
@@ -551,6 +553,7 @@ function OpenTable({
     updateCells: (updates) => writes.updateCells(updates),
     setLinks: (row, column, targetIds) =>
       writes.setLinks(row, column, targetIds),
+    addOptions: rights.manage ? addOptions : undefined,
     openRecord,
     rowsById,
     rowNow: writes.rowNow,

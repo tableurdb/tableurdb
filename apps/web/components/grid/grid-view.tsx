@@ -50,6 +50,7 @@ import { GridHeader } from "./grid-header";
 import { GridMenuItems } from "./grid-menu";
 import { type CellLayout, GridRowCells } from "./grid-row-cells";
 import { isReplaceable } from "./grid-replace";
+import { NewOptionsDialog } from "./new-options-dialog";
 import { NumberPrompt } from "./number-prompt";
 import { ReplaceDialog } from "./replace-dialog";
 import {
@@ -535,6 +536,8 @@ export function GridView(props: GridProps) {
     copyRange,
     onCopy,
     onPaste,
+    newOptions,
+    answerNewOptions,
   } = useRangeEdits({
     selection,
     rows,
@@ -1053,6 +1056,15 @@ export function GridView(props: GridProps) {
           }}
           onClose={() => {
             setSeriesRoomAsked(null);
+            backToGrid();
+          }}
+        />
+      ) : null}
+      {newOptions ? (
+        <NewOptionsDialog
+          asked={newOptions}
+          onAnswer={(answer) => {
+            answerNewOptions(answer);
             backToGrid();
           }}
         />

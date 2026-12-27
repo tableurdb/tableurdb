@@ -1,6 +1,6 @@
 import {
   BOOLEAN_APPEARANCES,
-  ceilingOf,
+  MAX_FIELD_OPTIONS,
   MAX_MASK_LENGTH,
   MULTI_SELECT_APPEARANCES,
   OPTION_COLORS,
@@ -208,9 +208,6 @@ function OptionsEditor({
     </div>
   );
 }
-
-/** The most options a field's values make. */
-const MAX_FIELD_OPTIONS = ceilingOf("conversion.options_added");
 
 /**
  * Where the options of a field that becomes a list stand: being read from
