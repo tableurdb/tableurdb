@@ -473,8 +473,9 @@ changed.
 - **A read nobody waits for any more is stopped on the server**: its page was
   left, or its filter changed. On PostgreSQL, MySQL and MariaDB the server is
   told on one more connection of the same account, for that moment
-  (`pg_cancel_backend`, `KILL QUERY`); behind a pooler, or if that connection
-  is refused, the read goes on to the source's limit.
+  (`pg_cancel_backend`, `KILL QUERY`). If that connection is refused, or leads
+  to another server than the read's (replicas behind one address, some
+  proxies), nothing is stopped there: the read goes on to the source's limit.
 - **Every wait is bounded**: for a lock on a row or on a table's definition
   (an `ALTER TABLE`, a `LOCK TABLES`), the query's limit and 10 seconds at
   most; for a free connection, 10 seconds; for a server that stops

@@ -6,15 +6,20 @@
  */
 import { randomBytes } from "node:crypto";
 import { request } from "node:http";
-import type { Database } from "@tableurdb/db";
+import { join } from "node:path";
+import { type Database, readingUntil } from "@tableurdb/db";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadBindings } from "./auth/access.js";
 import { createApiToken } from "./auth/tokens.js";
+import { exportTable } from "./data-transfer.js";
 import { withAudit } from "./data/audit-context.js";
+import { createDashboard, upsertWidget } from "./data/dashboards.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import { readEnv } from "./env.js";
 import { createFileStore } from "./files/index.js";
+import { localFolder } from "./files/local-folder.js";
 import { processLog } from "./process-log.js";
 import { recordingBus } from "./realtime/recording-bus.test-helpers.js";
 import { createApp } from "./server.js";
@@ -29,6 +34,9 @@ describe("a request whose client leaves", () => {
   let token = "";
   let tableId = "";
   let physicalName = "";
+  let editorId = "";
+  let dashboardId = "";
+  let widgetId = "";
 
   beforeAll(async () => {
     const created = await createTestDatabase("reader_left_requests");
@@ -57,7 +65,19 @@ describe("a request whose client leaves", () => {
         .where("id", "=", tableId)
         .executeTakeFirstOrThrow()
     ).physicalName;
+    dashboardId = (
+      await createDashboard(db, maker.id, { baseId: base.id, name: "Board" })
+    ).id;
+    widgetId = (
+      await upsertWidget(db, maker.id, base.id, {
+        dashboardId,
+        kind: "pivot",
+        title: "By name",
+        config: { tableId, rowsBy: "name", fn: "count_all" },
+      })
+    ).id;
     const editor = await person("editor");
+    editorId = editor.id;
     await withAudit(db, { userId: maker.id, source: "web" }, (tx) =>
       tx
         .insertInto("attributions")
@@ -157,6 +177,14 @@ describe("a request whose client leaves", () => {
       () => send("GET", `/api/export/${tableId}?format=csv`),
     ],
     [
+      "a dashboard's pivot table",
+      () =>
+        send(
+          "GET",
+          `/trpc/dashboards.widgetData?input=${encodeURIComponent(JSON.stringify({ dashboardId, widgetId }))}`,
+        ),
+    ],
+    [
       "a tool that reads",
       () =>
         send("POST", "/mcp", {
@@ -175,6 +203,56 @@ describe("a request whose client leaves", () => {
       await expect.poll(waiting, { timeout: 5_000 }).toBe(0);
     });
     expect(processLog.list({ level: "error", limit: 1 }).total).toBe(errors);
+  });
+
+  it("is stopped in the database: a file whose rows are counted already", async () => {
+    const page = new AbortController();
+    const folder = await localFolder("export");
+    const table = await db
+      .selectFrom("dataTables")
+      .selectAll()
+      .where("id", "=", tableId)
+      .executeTakeFirstOrThrow();
+    const actor = {
+      userId: editorId,
+      bindings: await loadBindings(db, editorId),
+    };
+    let count: () => void = () => undefined;
+    let lock: () => void = () => undefined;
+    const counted = new Promise<void>((resolve) => (count = resolve));
+    const locked = new Promise<void>((resolve) => (lock = resolve));
+    const file = readingUntil(page.signal, () =>
+      exportTable(
+        { db },
+        actor,
+        table,
+        { format: "csv" },
+        {
+          path: join(folder.path, "file"),
+          maxRows: 100,
+          // Told first once the rows are counted, and before one is read.
+          onProgress: async () => {
+            count();
+            await locked;
+          },
+        },
+      ),
+    ).then(
+      () => "written",
+      (error: unknown) => error,
+    );
+    try {
+      await counted;
+      await holding(async () => {
+        lock();
+        await expect.poll(waiting, { timeout: 5_000 }).toBe(1);
+        page.abort();
+        await expect.poll(waiting, { timeout: 5_000 }).toBe(0);
+      });
+      expect(await file).toMatchObject({ code: "request_closed" });
+    } finally {
+      await folder.remove();
+    }
   });
 
   it("goes to its end when it writes", async () => {

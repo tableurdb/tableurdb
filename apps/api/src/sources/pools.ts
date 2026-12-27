@@ -16,13 +16,15 @@ import {
 } from "@tableurdb/core";
 import {
   type Database,
+  endStatement,
   ReaderLeft,
   readerLeaving,
+  type ServerSession,
+  SESSION_ASKED,
   STOP_MS,
   stoppedOnceLeft,
 } from "@tableurdb/db";
 import mysql from "mysql2/promise";
-import type { PostgresPoolClient } from "kysely";
 import pg from "pg";
 import { decryptSecret } from "../auth/crypto.js";
 import { mysqlOptions, mysqlSession, mysqlSourceError } from "./mysql.js";
@@ -284,22 +286,6 @@ function postgresBackend(
     connectionTimeoutMillis: 10_000,
     query_timeout: row.queryTimeoutMs + ANSWER_GRACE_MS,
   });
-  /** On a connection of its own: the one it is about is busy. */
-  const stop = async ({ processID }: PostgresPoolClient) => {
-    const asking = new pg.Client({
-      ...access,
-      connectionTimeoutMillis: STOP_MS,
-      query_timeout: STOP_MS,
-    });
-    asking.on("error", log);
-    try {
-      await asking.connect();
-      await asking.query("select pg_cancel_backend($1)", [processID]);
-    } finally {
-      // Not waited for: a server that froze would not say goodbye.
-      void asking.end().catch(() => undefined);
-    }
-  };
   // A connection in use has no listener between two queries (pg-pool's is
   // for idle ones): a client's database that ends it, as when restarted or
   // dropped, would end the process. The next query on it fails instead.
@@ -320,7 +306,13 @@ function postgresBackend(
       watched.send(() => client.query(text, [...values]));
     return {
       query,
-      stop: () => stop(client),
+      stop: (running: ServerSession) =>
+        endStatement(access, running, {
+          onError: log,
+          onUnanswered: () => {
+            watched.lost = true;
+          },
+        }),
       rollback: () => watched.rollback(() => client.query("rollback")),
       release: () => {
         client.release(watched.lost);
@@ -333,7 +325,11 @@ function postgresBackend(
         postgresReadError(error, readLog),
       );
       try {
-        await query(postgresBegin(row, "read"));
+        const begun = await query(
+          `${postgresBegin(row, "read")}; ${SESSION_ASKED}`,
+        );
+        // A list, an answer for each statement: the last says the session.
+        const running = [begun].flat().at(-1)?.rows[0] as ServerSession;
         const result = await body(
           whileAwaited(
             async (statement) =>
@@ -341,7 +337,7 @@ function postgresBackend(
                 string,
                 unknown
               >[],
-            stop,
+            () => stop(running),
             log,
           ),
         );
@@ -447,12 +443,33 @@ export function toOracle(statement: Statement): {
 
 type MysqlAnswer = mysql.RowDataPacket[] | mysql.ResultSetHeader;
 
+/**
+ * Which session this is, and on which server: one address may lead to
+ * several (replicas behind one name, a failover), which number their
+ * sessions alike. Replicas of one server each have an id of their own.
+ */
+const MYSQL_SESSION =
+  "select connection_id() as id, concat_ws(' ', @@hostname, @@port, @@server_id) as server";
+
+async function sessionOf(
+  connection: mysql.Connection,
+  timeout: number,
+): Promise<{ id: string; server: string }> {
+  const [[named]] = await connection.query<mysql.RowDataPacket[]>({
+    sql: MYSQL_SESSION,
+    timeout,
+  });
+  return { id: String(named?.id), server: String(named?.server) };
+}
+
 function mysqlBackend(row: SourceRow, plaintext: boolean, log: Log): Backend {
   const mariadb = row.engine === "mariadb";
   const timeout = row.queryTimeoutMs + ANSWER_GRACE_MS;
   const settings = mysqlSession(row, LOCK_WAIT_MS);
   // A connection the server ended, or one a statement left unanswered.
   const ended = new WeakSet<mysql.Connection>();
+  /** The server each connection leads to, where it can be told to stop. */
+  const servers = new WeakMap<mysql.Connection, string>();
   const queue = connectionQueue<mysql.Connection>(row.connectionLimit, {
     open: async () => {
       const connection = await mysql.createConnection(
@@ -471,6 +488,10 @@ function mysqlBackend(row: SourceRow, plaintext: boolean, log: Log): Backend {
       connection.on("end", end);
       try {
         await connection.query({ sql: settings, timeout });
+        const { id, server } = await sessionOf(connection, timeout);
+        // Another number than the server's own is a proxy's between them:
+        // the server would end another session by it.
+        if (id === String(connection.threadId)) servers.set(connection, server);
       } catch (error) {
         connection.destroy();
         throw error;
@@ -484,17 +505,25 @@ function mysqlBackend(row: SourceRow, plaintext: boolean, log: Log): Backend {
         : connection.end().catch(() => connection.destroy()),
   });
   /** On a connection of its own: the one it is about is busy. */
-  const stop = async ({ threadId }: mysql.Connection) => {
+  const stop = async (connection: mysql.Connection, watched: Watched) => {
+    const server = servers.get(connection);
+    if (server === undefined) return;
     const asking = await mysql.createConnection({
       ...mysqlOptions(row, plaintext),
       connectTimeout: STOP_MS,
     });
     asking.on("error", log);
     try {
-      await asking.query({
-        sql: `kill query ${String(threadId)}`,
-        timeout: STOP_MS,
-      });
+      if ((await sessionOf(asking, STOP_MS)).server !== server) return;
+      try {
+        await asking.query({
+          sql: `kill query ${String(connection.threadId)}`,
+          timeout: STOP_MS,
+        });
+      } catch (error) {
+        watched.lost = true;
+        throw error;
+      }
     } finally {
       asking.destroy();
     }
@@ -532,7 +561,7 @@ function mysqlBackend(row: SourceRow, plaintext: boolean, log: Log): Backend {
     return {
       query,
       execute,
-      stop: () => stop(connection),
+      stop: () => stop(connection, watched),
       rollback: () =>
         watched.rollback(() => connection.query({ sql: "rollback", timeout })),
       release: () => {

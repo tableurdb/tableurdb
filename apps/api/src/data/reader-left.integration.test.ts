@@ -3,7 +3,9 @@
  * and its connection serves the next one.
  */
 import {
+  createDb,
   type Database,
+  inSnapshot,
   ReaderLeft,
   readingUntil,
   readWithin,
@@ -11,7 +13,7 @@ import {
 } from "@tableurdb/db";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { settledWithin } from "../sources/relay.test-helpers.js";
+import { settledWithin, startRelay } from "../sources/relay.test-helpers.js";
 import { createTestDatabase } from "../test-database.js";
 
 const busy = { text: "select pg_sleep(20)", values: [] };
@@ -21,6 +23,7 @@ describe("a read whose reader has left", () => {
   let db: Database;
   let pool: pg.Pool;
   let owner: pg.Pool;
+  let url: URL;
   let close: (() => Promise<void>) | undefined;
 
   /** What this database's server is busy with, by the text it was sent. */
@@ -46,6 +49,7 @@ describe("a read whose reader has left", () => {
     db = created.db;
     pool = created.pool;
     owner = created.owner.pool;
+    url = new URL(created.url);
     close = created.close;
   });
 
@@ -136,6 +140,80 @@ describe("a read whose reader has left", () => {
     );
     expect(await running()).toEqual([]);
   });
+
+  it("is stopped too in a snapshot it shares, which begins no other", async () => {
+    const page = new AbortController();
+    let asked = 0;
+    const read = failure(
+      readingUntil(page.signal, () =>
+        inSnapshot(db, async (tx) => {
+          await readWithin(tx, "15s", (run) => run(one));
+          await readWithin(tx, "15s", (run) => run(busy)).catch(
+            () => undefined,
+          );
+          await readWithin(tx, "15s", (run) => {
+            asked += 1;
+            return run(one);
+          });
+        }),
+      ),
+    );
+    await begun(1);
+    page.abort();
+    expect(await settledWithin(read, 5_000)).toBeInstanceOf(ReaderLeft);
+    expect(asked).toBe(0);
+    expect(await running()).toEqual([]);
+    expect(pool.totalCount).toBe(pool.idleCount);
+    expect(await readWithin(db, "15s", (run) => run(one))).toEqual([
+      { one: 1 },
+    ]);
+  });
+
+  it("ends no later statement when the server is told late", async () => {
+    const relay = await startRelay({
+      host: url.hostname,
+      port: Number(url.port),
+    });
+    const through = new URL(url);
+    through.host = `127.0.0.1:${String(relay.port)}`;
+    const lost: unknown[] = [];
+    const single = createDb(through.href, {
+      max: 1,
+      onUnreachable: (error) => lost.push(error),
+    });
+    const sleeping = (seconds: number) => ({
+      text: `select pg_sleep(${String(seconds)}), 'late'`,
+      values: [],
+    });
+    const asleep = async () =>
+      (
+        await owner.query(
+          `select 1 from pg_stat_activity
+            where datname = current_database() and state = 'active' and query like '%''late''%' and pid <> pg_backend_pid()`,
+        )
+      ).rows;
+    try {
+      const page = new AbortController();
+      const read = failure(
+        readingUntil(page.signal, () =>
+          readWithin(single.db, "15s", (run) => run(sleeping(7))),
+        ),
+      );
+      await expect.poll(asleep).toHaveLength(1);
+      relay.keepBack("pg_cancel_backend");
+      page.abort();
+      expect(await settledWithin(read, 12_000)).toBeInstanceOf(ReaderLeft);
+      const after = failure(runStatement(single.db, sleeping(1)));
+      await expect.poll(asleep).toHaveLength(1);
+      relay.tellAtLast();
+      expect(await after).toBeNull();
+      // Closed by choice: the database was in reach all along.
+      expect(lost).toEqual([]);
+    } finally {
+      await single.close();
+      await relay.close();
+    }
+  }, 60_000);
 
   it("lets a transaction it is given go on: what is written ends", async () => {
     const kept = await readingUntil(AbortSignal.abort(), () =>

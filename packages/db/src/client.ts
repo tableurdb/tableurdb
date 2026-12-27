@@ -185,7 +185,8 @@ export function readerLeaving(): AbortSignal | undefined {
 /**
  * A statement whose reader may leave: `stop` then tells the server to end
  * it. The connection goes on to its next statement once that was said, so
- * that none but this one is ended.
+ * that none but this one is ended. One whose server did not answer `stop`
+ * has no next statement: it is closed (`endStatement`).
  */
 export async function stoppedOnceLeft<T>(
   left: AbortSignal,
@@ -216,10 +217,61 @@ export async function stoppedOnceLeft<T>(
 /** How long the server is given to be told to stop a statement. */
 export const STOP_MS = 5_000;
 
-type Stop = (processId: number) => Promise<void>;
+/** A session as its server knows it: its process, and the server's start. */
+export type ServerSession = { pid: number; started: string };
 
-/** The read under way on a connection, stopped once its reader has left. */
-const stoppable = new AsyncLocalStorage<AbortSignal>();
+/**
+ * Asks a PostgreSQL session which one it is, in the transaction that may be
+ * stopped: a pooler may give the next one another. The address alone does
+ * not say it: replicas behind one name, or a failover, lead to servers that
+ * number their processes alike, and none started at the same instant. The
+ * session writes its dates in ISO.
+ */
+export const SESSION_ASKED =
+  "select pg_backend_pid() as pid, pg_postmaster_start_time()::text as started";
+
+/**
+ * Tells a PostgreSQL server to end the statement a session runs, on a
+ * connection of its own: the session's is busy. Another server, reached by
+ * the same address, ends nothing. `onUnanswered` is told when the order was
+ * sent and not answered: the server may follow it yet, on whatever that
+ * session runs by then, so its connection must be closed.
+ */
+export async function endStatement(
+  access: pg.ClientConfig,
+  { pid, started }: ServerSession,
+  told: { onError: (error: Error) => void; onUnanswered: () => void },
+): Promise<void> {
+  const asking = new pg.Client({
+    ...access,
+    connectionTimeoutMillis: STOP_MS,
+    query_timeout: STOP_MS,
+  });
+  asking.on("error", told.onError);
+  try {
+    await asking.connect();
+    try {
+      await asking.query(
+        "select pg_cancel_backend($1) where pg_postmaster_start_time() = $2::timestamptz",
+        [pid, started],
+      );
+    } catch (error) {
+      told.onUnanswered();
+      throw error;
+    }
+  } finally {
+    // Not waited for: a server that froze would not say goodbye.
+    void asking.end().catch(() => undefined);
+  }
+}
+
+type Stop = (session: ServerSession, onUnanswered: () => void) => Promise<void>;
+
+/** The read under way in a session, stopped once its reader has left. */
+const stoppable = new AsyncLocalStorage<{
+  left: AbortSignal;
+  session: ServerSession;
+}>();
 
 /**
  * One of the pool's connections as the driver uses it, each statement
@@ -232,12 +284,17 @@ const stoppable = new AsyncLocalStorage<AbortSignal>();
  */
 function answering(client: pg.PoolClient, stop: Stop): PostgresPoolClient {
   const sent: PostgresPoolClient = client;
+  // Told to stop, and not known to have heard: the order may come yet.
+  let unsure = false;
   const whileRead = <T>(ask: () => Promise<T>): Promise<T> => {
-    const left = stoppable.getStore();
-    const { processID } = sent;
-    return left === undefined || processID == null
+    const read = stoppable.getStore();
+    return read === undefined
       ? ask()
-      : stoppedOnceLeft(left, ask, () => stop(processID));
+      : stoppedOnceLeft(read.left, ask, () =>
+          stop(read.session, () => {
+            unsure = true;
+          }),
+        );
   };
   const answered = <T>(ask: () => Promise<T>): Promise<T> =>
     whileRead(() => inTime(ask));
@@ -267,7 +324,11 @@ function answering(client: pg.PoolClient, stop: Stop): PostgresPoolClient {
     parameters: ReadonlyArray<unknown> = [],
   ): Promise<PostgresQueryResult<R>> | PostgresCursor<R> {
     if (typeof asked === "string") {
-      return answered(() => sent.query<R>(asked, parameters));
+      return answered(async () => {
+        const answer = await sent.query<R>(asked, parameters);
+        // Statements sent as one message are answered by a list: its last.
+        return [answer].flat().at(-1) ?? answer;
+      });
     }
     const cursor = sent.query(asked);
     return {
@@ -279,7 +340,7 @@ function answering(client: pg.PoolClient, stop: Stop): PostgresPoolClient {
   return {
     query,
     release: (destroy) => {
-      client.release(destroy);
+      client.release(destroy === true || unsure);
     },
     get processID() {
       return sent.processID;
@@ -509,22 +570,12 @@ export function createDb(
    * is when a read nobody waits for costs the most. A server that cannot be
    * told ends the statement at its own limit.
    */
-  const stop: Stop = async (processId) => {
-    const asking = new pg.Client({
-      connectionString,
-      application_name: APPLICATION_NAME,
-      connectionTimeoutMillis: STOP_MS,
-      query_timeout: STOP_MS,
-    });
-    asking.on("error", onError);
+  const stop: Stop = async (session, onUnanswered) => {
+    const access = { connectionString, application_name: APPLICATION_NAME };
     try {
-      await asking.connect();
-      await asking.query("select pg_cancel_backend($1)", [processId]);
+      await endStatement(access, session, { onError, onUnanswered });
     } catch (error) {
       onError(error instanceof Error ? error : new Error("not stopped"));
-    } finally {
-      // Not waited for: a server that froze would not say goodbye.
-      void asking.end().catch(() => undefined);
     }
   };
   // One for each connection, as long as it lives: the driver keeps what
@@ -655,13 +706,36 @@ export function statementsWithin<T>(
   });
 }
 
+/** The transactions that only read, which a reader who leaves may stop. */
+const snapshots = new WeakSet<Executor>();
+
+/**
+ * Runs the reads of `body` in one transaction, which sees the rows as they
+ * were when it began and may write nothing. They stop with their reader, as
+ * those of a transaction of their own do (`readWithin`).
+ */
+export function inSnapshot<T>(
+  db: Database,
+  body: (tx: Database) => Promise<T>,
+): Promise<T> {
+  return db
+    .transaction()
+    .setIsolationLevel("repeatable read")
+    .setAccessMode("read only")
+    .execute((tx) => {
+      snapshots.add(tx);
+      return body(tx);
+    });
+}
+
 /**
  * A read under a time limit, so one query cannot hold a connection. Given
  * a transaction, it reads in it: the pages of one long read then all see
  * the rows as they were when it began. Otherwise it opens its own, with
  * its limit in the message that begins it: every read of rows starts
  * here, and a second message for the limit was one more answer waited
- * for, each time.
+ * for, each time. A transaction that may write goes to its end, whether or
+ * not its reader has left: it would stop between two of its steps.
  */
 export async function readWithin<T>(
   db: Database,
@@ -672,30 +746,40 @@ export async function readWithin<T>(
   ) => Promise<T>,
 ): Promise<T> {
   const answerMs = milliseconds(timeout) + ANSWER_GRACE_MS;
-  const left = db.isTransaction ? undefined : reader.getStore();
+  const left =
+    db.isTransaction && !snapshots.has(db) ? undefined : reader.getStore();
   // Nothing is begun for a reader who has left.
   const wanted = () => {
     if (left?.aborted) throw new ReaderLeft();
   };
-  const read = (tx: Executor) =>
-    body(
-      (statement) => runStatement(tx, statement),
-      (statement, chunkSize) => streamStatement(tx, statement, chunkSize),
-    );
-  if (db.isTransaction) return statementsWithin(db, timeout, () => read(db));
+  const read = async (tx: Executor, opening: string) => {
+    const reading = () =>
+      body(
+        (statement) => runStatement(tx, statement),
+        (statement, chunkSize) => streamStatement(tx, statement, chunkSize),
+      );
+    if (left === undefined) {
+      await runStatement(tx, { text: opening, values: [] });
+      return reading();
+    }
+    const [session] = await runStatement<ServerSession>(tx, {
+      text: `${opening}; ${SESSION_ASKED}`,
+      values: [],
+    });
+    if (!session) throw new Error("The server did not name its session");
+    return stoppable.run({ left, session }, reading);
+  };
   // The session is in UTC (SESSION_OPTIONS): the reader's zone applies
   // where a formula asks for it.
-  const opening = `begin; set local statement_timeout = '${timeout}'`;
+  const limit = `set local statement_timeout = '${timeout}'`;
   wanted();
+  if (db.isTransaction) return answeredWithin(answerMs, () => read(db, limit));
   return answeredWithin(answerMs, () =>
     db.connection().execute(async (held) => {
       // It may have left while the pool had no connection to give.
       wanted();
       try {
-        await runStatement(held, { text: opening, values: [] });
-        const result = await (left
-          ? stoppable.run(left, () => read(held))
-          : read(held));
+        const result = await read(held, `begin; ${limit}`);
         await runStatement(held, { text: "commit", values: [] });
         return result;
       } catch (error) {
