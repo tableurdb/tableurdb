@@ -1,5 +1,5 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
-import type { Presence } from "../../lib/realtime";
+import type { Presence } from "../../lib/presence";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { type EditDirection, GridCell } from "./grid-cell";
 import { marginColumn } from "./margin-column";

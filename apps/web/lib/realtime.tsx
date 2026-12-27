@@ -18,6 +18,7 @@ import {
 import { passes } from "./errors";
 import { retryFailedReads } from "./failed-reads";
 import { oncePerBurst } from "./once-per-burst";
+import { peersAfter, peersStill, type Peers, type Presence } from "./presence";
 import { serverAnswers } from "./server-answers";
 import { socketUrl } from "./trpc";
 const ConnectionContext = createContext<Connection | null>(null);
@@ -153,8 +154,7 @@ function useChanges(
   }, [connection, channel, heard, delay]);
 }
 
-const rowsMoved = ({ type }: ServerMessage) =>
-  type === "rows" || type === "refresh" || type === "delete";
+const rowsMoved = ({ type }: ServerMessage) => type === "rows";
 const catalogMoved = ({ type }: ServerMessage) => type === "catalog";
 const commentsMoved = ({ type }: ServerMessage) => type === "comments";
 
@@ -217,43 +217,20 @@ export function useReconnect(): () => void {
   }, [connection]);
 }
 
-export type Presence = {
-  userId: string;
-  name: string;
-  viewId?: string;
-  rowId?: string;
-  column?: string;
-  seen: number;
-};
-
-/** Who else is on a table, refreshed by a heartbeat and expired after 40 s. */
+/** Who else is on a table, tab by tab, refreshed by a heartbeat. */
 export function usePresence(
   channel: string | undefined,
   selfId: string | undefined,
   mine: { viewId?: string; rowId?: string; column?: string },
 ): Presence[] {
   const send = useSocketSend();
-  const [peers, setPeers] = useState<Map<string, Presence>>(new Map());
+  const [peers, setPeers] = useState<Peers>(new Map());
   const { viewId, rowId, column } = mine;
   useChannel(channel, {
     message: (message) => {
       if (message.type !== "presence" || message.userId === selfId) return;
-      setPeers((current) => {
-        const next = new Map(current);
-        if (message.gone) {
-          next.delete(message.userId);
-        } else {
-          next.set(message.userId, {
-            userId: message.userId,
-            name: message.name,
-            viewId: message.viewId,
-            rowId: message.rowId,
-            column: message.column,
-            seen: Date.now(),
-          });
-        }
-        return next;
-      });
+      const now = Date.now();
+      setPeers((current) => peersAfter(current, message, now));
     },
     // Back after a gap: say where this person is now, not in 15 s.
     resync: () => {
@@ -270,13 +247,8 @@ export function usePresence(
   }, [channel, viewId, rowId, column, send]);
   useEffect(() => {
     const timer = setInterval(() => {
-      setPeers((current) => {
-        const cutoff = Date.now() - 40_000;
-        const next = new Map(
-          [...current].filter(([, peer]) => peer.seen > cutoff),
-        );
-        return next.size === current.size ? current : next;
-      });
+      const now = Date.now();
+      setPeers((current) => peersStill(current, now));
     }, 10_000);
     return () => clearInterval(timer);
   }, []);

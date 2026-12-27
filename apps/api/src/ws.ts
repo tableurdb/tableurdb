@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { JOB_KINDS, JOB_STATUSES, ceilingOf } from "@tableurdb/core";
-import type { Database } from "@tableurdb/db";
 import type { WebSocket } from "@fastify/websocket";
 import { z } from "zod";
 import { type Declaration, runDeclared } from "./access/declaration.js";
@@ -9,12 +8,10 @@ import { websocketRefused } from "./observability.js";
 import type { Bus } from "./realtime/bus.js";
 import {
   CELL_TOKEN,
-  cellLockKey,
   gridChannel,
   publishRightsChanged,
   RIGHTS_CHANNEL,
 } from "./realtime/channels.js";
-import { acquireLock } from "./realtime/locks.js";
 
 const MAX_MESSAGE_CHARS = ceilingOf("sockets.message_chars");
 /**
@@ -51,15 +48,7 @@ const PRESENCE_PER_SECOND = 5;
 const ASKED_BACK_MS = 120_000;
 /** The way from the page to here, and a read begun just before. */
 const HEARD_MARGIN_MS = 2_000;
-/** What a page holds no read of: who is where, a cell taken a moment. */
-const UNREAD_TYPES: ReadonlySet<string> = new Set(["presence", "lock"]);
 const token = z.string().regex(CELL_TOKEN);
-const cellValue = z.union([
-  z.string().max(4_000),
-  z.number(),
-  z.boolean(),
-  z.null(),
-]);
 
 const clientMessage = z.discriminatedUnion("type", [
   z.object({
@@ -76,35 +65,9 @@ const clientMessage = z.discriminatedUnion("type", [
     rowId: token.optional(),
     column: token.optional(),
   }),
-  z.object({
-    type: z.literal("lock"),
-    channel: token,
-    rowId: token,
-    column: token,
-  }),
 ]);
 
 const relayMessage = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("refresh"), channel: token }),
-  z.object({
-    type: z.literal("patch"),
-    channel: token,
-    rowId: token,
-    column: token,
-    value: cellValue,
-  }),
-  z.object({
-    type: z.literal("lock"),
-    channel: token,
-    rowId: token,
-    column: token,
-    acquired: z.boolean(),
-  }),
-  z.object({
-    type: z.literal("delete"),
-    channel: token,
-    rowId: token,
-  }),
   z.object({
     type: z.literal("rows"),
     channel: token,
@@ -115,6 +78,8 @@ const relayMessage = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("presence"),
     channel: token,
+    /** The tab it is said of: one person may have the table open in two. */
+    tab: token,
     userId: token,
     name: z.string().max(80),
     viewId: token.optional(),
@@ -149,7 +114,11 @@ type Followed = {
   since: number;
 };
 type SocketState = {
+  /** Names this link to the others, who hear nothing else of it. */
+  tab: string;
   channels: Map<string, Followed>;
+  /** The channels it said on where it is: it says there that it left. */
+  present: Set<string>;
   userId: string;
   name: string;
   /** SHA-256 of the session cookie that opened this socket. */
@@ -167,10 +136,10 @@ type SocketState = {
   presenceAt: number;
 };
 type GridDecision = "ok" | "denied" | "enroll";
+/** Whether an account may follow a channel. */
 type GridAuthorizer = (
   userId: string,
   channel: string,
-  permission: "rows.read" | "rows.write",
 ) => Promise<GridDecision>;
 /** Of these sessions, the live ones and whose rights each holds now. */
 type SessionIdentities = (
@@ -195,13 +164,12 @@ function closeForIdentity(
 
 /**
  * What each message a page sends asks: following a table's rows, telling
- * where one is, holding a cell while editing it. Leaving asks nothing.
+ * where one is. Leaving asks nothing.
  */
 export const MESSAGE_ASKS: Record<ClientMessage["type"], Declaration> = {
   subscribe: { asks: ["rows.read"] },
   unsubscribe: { exception: "socket" },
   presence: { asks: ["rows.read"] },
-  lock: { asks: ["rows.write"] },
 };
 
 /** The kind a message says it is, before the whole of it is read. */
@@ -258,25 +226,22 @@ function relayed(payload: string): RelayMessage | undefined {
 /**
  * A message as a reader under a row or field rule hears it: that something
  * moved, never which row or which field. Their page reads again with its
- * own rights. Undefined when there is nothing left to say.
+ * own rights.
  */
-function withoutRowOrField(message: RelayMessage): RelayMessage | undefined {
+function withoutRowOrField(message: RelayMessage): RelayMessage {
   switch (message.type) {
     case "rows":
-    case "patch":
-    case "delete":
       return {
         type: "rows",
         channel: message.channel,
         op: "refresh",
         rowIds: [],
       };
-    case "lock":
-      return undefined;
     case "presence":
       return {
         type: "presence",
         channel: message.channel,
+        tab: message.tab,
         userId: message.userId,
         name: message.name,
         ...(message.viewId === undefined ? {} : { viewId: message.viewId }),
@@ -290,7 +255,7 @@ function withoutRowOrField(message: RelayMessage): RelayMessage | undefined {
 /**
  * The WebSocket side of realtime. Each process keeps its own sockets and
  * the channels they subscribed to; messages from every process arrive on
- * the bus (ADR 0009). Cell locks live in `ephemeral_locks`.
+ * the bus (ADR 0009).
  */
 export class GridHub {
   private readonly sockets = new Map<WebSocket, SocketState>();
@@ -321,7 +286,6 @@ export class GridHub {
 
   constructor(
     private readonly bus: Bus,
-    private readonly db: Database,
     private readonly authorize: GridAuthorizer,
     private readonly log: (
       level: "warn" | "error",
@@ -341,14 +305,14 @@ export class GridHub {
       if (!message) {
         return;
       }
-      if (!UNREAD_TYPES.has(message.type)) this.changed(channel);
+      // Who is where is nothing a page reads.
+      if (message.type !== "presence") this.changed(channel);
       // Only the channel's own sockets: a busy table does not cost the
       // tabs open on every other one.
       const sockets = this.subscribers.get(channel);
       if (!sockets) return;
       const whole = JSON.stringify(message);
-      const narrowed = withoutRowOrField(message);
-      const reduced = narrowed && JSON.stringify(narrowed);
+      const reduced = JSON.stringify(withoutRowOrField(message));
       for (const socket of sockets) {
         const hearing = this.sockets.get(socket)?.channels.get(channel)
           ?.right.hearing;
@@ -443,7 +407,9 @@ export class GridHub {
     }
     this.perAccount.set(userId, open + 1);
     const state: SocketState = {
+      tab: randomBytes(9).toString("base64url"),
       channels: new Map(),
+      present: new Set(),
       userId,
       name: name.slice(0, 80),
       sessionTokenHash,
@@ -628,20 +594,32 @@ export class GridHub {
   private leave(socket: WebSocket, state: SocketState, channel: string): void {
     state.channels.delete(channel);
     this.unfollow(channel, socket);
-    const name = channel.slice("grid:".length);
     this.haveReadAgain(socket, channel);
-    this.bus
-      .publish(
+    void this.sayGone(state, channel);
+  }
+
+  /**
+   * Tells a channel's others that this tab left it, when it had told them
+   * where it was. The same person's other tabs stay where they are.
+   */
+  private async sayGone(state: SocketState, channel: string): Promise<void> {
+    if (!state.present.delete(channel)) return;
+    try {
+      await this.bus.publish(
         channel,
         JSON.stringify({
           type: "presence",
-          channel: name,
+          channel: channel.slice("grid:".length),
+          tab: state.tab,
           userId: state.userId,
           name: state.name,
           gone: true,
         }),
-      )
-      .catch((error: unknown) => this.log("error", error, "realtime failed"));
+      );
+    } catch (error) {
+      // The others stop showing it by themselves, a while after its last word.
+      this.log("error", error, "realtime failed");
+    }
   }
 
   /** This account's right to a channel now; undefined if it has none. */
@@ -743,19 +721,8 @@ export class GridHub {
     for (const channel of state.channels.keys()) {
       this.unfollow(channel, socket);
     }
-    for (const channel of state.channels.keys()) {
-      await this.bus
-        .publish(
-          channel,
-          JSON.stringify({
-            type: "presence",
-            channel: channel.slice("grid:".length),
-            userId: state.userId,
-            name: state.name,
-            gone: true,
-          }),
-        )
-        .catch((error: unknown) => this.log("error", error, "realtime failed"));
+    for (const channel of [...state.present]) {
+      await this.sayGone(state, channel);
     }
   }
 
@@ -798,6 +765,7 @@ export class GridHub {
       const left = gridChannel(parsed.channel);
       state.channels.delete(left);
       this.unfollow(left, socket);
+      await this.sayGone(state, left);
       return;
     }
     // Before anything is asked of the database: this one is a hint, and
@@ -825,11 +793,7 @@ export class GridHub {
     }
     let decision: GridDecision;
     try {
-      decision = await this.authorize(
-        state.userId,
-        parsed.channel,
-        parsed.type === "lock" ? "rows.write" : "rows.read",
-      );
+      decision = await this.authorize(state.userId, parsed.channel);
     } catch (error) {
       this.log("error", error, "realtime failed");
       this.reject(socket);
@@ -841,13 +805,10 @@ export class GridHub {
         undefined,
         decision === "enroll" ? "mfa enrollment required" : "access denied",
       );
-      // Refused a read: it no longer follows the channel either. A lock
-      // asks to write, which says nothing of what it may read.
-      if (parsed.type !== "lock") {
-        const followed = gridChannel(parsed.channel);
-        if (state.channels.has(followed)) {
-          this.leave(socket, state, followed);
-        }
+      // Refused a read: it no longer follows the channel either.
+      const followed = gridChannel(parsed.channel);
+      if (state.channels.has(followed)) {
+        this.leave(socket, state, followed);
       }
       this.reject(socket);
       return;
@@ -883,29 +844,18 @@ export class GridHub {
         if (heardBefore !== this.rightsHeard) void this.recheck();
         return;
       }
-      if (parsed.type === "presence") {
-        if (!state.channels.has(channel)) {
-          return;
-        }
-        await this.bus.publish(
-          channel,
-          JSON.stringify({ ...parsed, userId: state.userId, name: state.name }),
-        );
-        return;
-      }
-      // Every other message type returned above: this is a cell lock. It
-      // names a row and a field, which a rule may keep from this reader.
-      const right = await this.rightTo(state.userId, parsed.channel);
-      if (right?.hearing !== "rows") {
-        this.reject(socket);
-        return;
-      }
-      const acquired = await acquireLock(this.db, {
-        key: cellLockKey(parsed.channel, parsed.rowId, parsed.column),
-        owner: state.userId,
-        ttlSeconds: 30,
-      });
-      await this.bus.publish(channel, JSON.stringify({ ...parsed, acquired }));
+      // Every other message returned above: this one says where it is.
+      if (!state.channels.has(channel)) return;
+      state.present.add(channel);
+      await this.bus.publish(
+        channel,
+        JSON.stringify({
+          ...parsed,
+          tab: state.tab,
+          userId: state.userId,
+          name: state.name,
+        }),
+      );
     } catch (error) {
       this.log("error", error, "realtime failed");
       this.reject(socket);

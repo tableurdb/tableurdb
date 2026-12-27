@@ -6,7 +6,7 @@ import { EyeOff } from "lucide-react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { cellDisplay } from "../../lib/format";
 import { rowStateWord } from "../fields/use-row-states";
-import type { Presence } from "../../lib/realtime";
+import type { Presence } from "../../lib/presence";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { ButtonCell } from "../fields/button-cell";
 import { CellEditor } from "../fields/cell-editor";

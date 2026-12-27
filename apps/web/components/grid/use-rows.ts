@@ -715,14 +715,7 @@ export function readAfter(
   if (message.type === "rows" && message.op === "update") {
     return layout === "stacks" ? "pages" : message.rowIds;
   }
-  if (
-    message.type === "rows" ||
-    message.type === "refresh" ||
-    message.type === "delete"
-  ) {
-    return "pages";
-  }
-  return null;
+  return message.type === "rows" ? "pages" : null;
 }
 
 /**

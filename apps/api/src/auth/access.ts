@@ -252,7 +252,8 @@ function opensBase(
 }
 
 /**
- * Socket channels are table ids (rows) or base ids (catalog changes). A
+ * Whether an account may follow a socket's channel: a reading, always.
+ * Channels are table ids (rows) or base ids (catalog changes). A
  * table uses its effective role; a base admits anyone with a role on it or
  * on one of its tables (`liveBasesAmong`).
  */
@@ -260,7 +261,6 @@ export async function authorizeGrid(
   db: Database,
   userId: string,
   channel: string,
-  permission: "rows.read" | "rows.write",
 ): Promise<GridDecision> {
   const account = await db
     .selectFrom("users")
@@ -285,7 +285,7 @@ export async function authorizeGrid(
   }
   // A user's own channel carries their notifications; nobody else may listen.
   if (channel.toLowerCase() === userId.toLowerCase()) {
-    return permission === "rows.read" ? "ok" : "denied";
+    return "ok";
   }
   const table = await db
     .selectFrom("dataTables as t")
@@ -298,13 +298,10 @@ export async function authorizeGrid(
   if (table) {
     return granted(
       effectiveTableRole(bindings, table.id, table.baseId),
-      permission,
+      "rows.read",
     )
       ? "ok"
       : "denied";
-  }
-  if (permission !== "rows.read") {
-    return "denied";
   }
   const baseId = channel.toLowerCase();
   const bases = await liveBasesAmong(db, [baseId]);

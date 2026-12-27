@@ -44,6 +44,8 @@ export type ServerMessage =
   | {
       type: "presence";
       channel: string;
+      /** The tab it is said of: one person may have the table open in two. */
+      tab: string;
       userId: string;
       name: string;
       viewId?: string;
@@ -53,8 +55,7 @@ export type ServerMessage =
     }
   | { type: "subscribed"; channel: string; missed?: boolean }
   | {
-      type:
-        "patch" | "refresh" | "delete" | "lock" | "hello" | "beat" | "error";
+      type: "hello" | "beat" | "error";
       channel?: string;
     };
 
