@@ -181,12 +181,15 @@ export function PageTabs<T extends string>({
  * and admin settings.
  */
 export function RuledSection({
+  id,
   title,
   description,
   status,
   children,
   className,
 }: {
+  /** Where a link to the section lands. */
+  id?: string;
   title: string;
   description?: string;
   /** How the section's last change went (`SavedHere`), under its title. */
@@ -195,7 +198,10 @@ export function RuledSection({
   className?: string;
 }) {
   return (
-    <section className={cn("@container border-b border-rule py-7", className)}>
+    <section
+      id={id}
+      className={cn("@container border-b border-rule py-7", className)}
+    >
       <div className="grid gap-x-10 gap-y-3 @xl:grid-cols-[12rem_minmax(0,1fr)]">
         <div>
           <h2 className={sectionHeading()}>{title}</h2>

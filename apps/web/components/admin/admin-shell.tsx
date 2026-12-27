@@ -1,11 +1,14 @@
 import { ReadOnly } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { Navigate, Outlet, useRouterState } from "@tanstack/react-router";
+import { useState } from "react";
 import { useSession } from "../../lib/session";
 import { BackLink } from "../shell/back-link";
 import { NotebookPage } from "../shell/notebook-page";
 import { AdminNav } from "./admin-nav";
 import { locate, outsideOwnPart, useAdminSections } from "./admin-sections";
+import { EntityTab } from "./entity-tab";
+import { useSoughtSetting } from "./seek-setting";
 import { ProofGate } from "./step-up";
 
 /** Where support acts (ADR 0054): accounts, sessions, and the trails. */
@@ -35,6 +38,8 @@ export function AdminShell() {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
+  const [entity, setEntity] = useState<string>();
+  useSoughtSetting();
   if (!session.data) return null;
   if (session.data.actingAs) {
     return (
@@ -95,7 +100,7 @@ export function AdminShell() {
           <BackLink to="/admin">{t`Administration`}</BackLink>
         ) : undefined
       }
-      tab={[here?.page.label, t`Administration`]}
+      tab={[entity, here?.page.label, t`Administration`]}
       description={
         home && !outside
           ? t`People, security, connections, sources, trails, and the instance itself.`
@@ -123,9 +128,11 @@ export function AdminShell() {
               {t`This page of Administration is not part of your role. Yours are in the list: ask an administrator for this one.`}
             </p>
           ) : (
-            <ReadOnly when={reading}>
-              <Outlet />
-            </ReadOnly>
+            <EntityTab value={setEntity}>
+              <ReadOnly when={reading}>
+                <Outlet />
+              </ReadOnly>
+            </EntityTab>
           )}
         </div>
       </div>

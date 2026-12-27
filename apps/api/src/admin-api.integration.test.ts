@@ -611,12 +611,15 @@ describe("the administration API", () => {
       instanceName: read.instanceName,
     });
     // A key the product does not have, a value that is none: refused.
-    for (const payload of [{ color: "red" }, { maintenance: "yes" }, []]) {
+    for (const [payload, detail] of [
+      [{ color: "red" }, "color"],
+      [{ maintenance: "yes" }, "maintenance"],
+      [[], undefined],
+    ] as const) {
       const refused = await call("PATCH", "/settings", settings, payload);
-      expect([refused.statusCode, code(refused)]).toEqual([
-        400,
-        "invalid_input",
-      ]);
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json()).toMatchObject({ code: "invalid_input" });
+      expect(refused.json<{ detail?: string }>().detail).toBe(detail);
     }
     // What the instance's environment holds is its operator's.
     env.ATTACHMENT_MAX_BYTES = 1_000_000;

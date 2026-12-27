@@ -291,7 +291,8 @@ export async function endEmergencyAccess(
 }
 
 /**
- * Tells a base's owners that an administrator let themselves in: in the
+ * Tells a base's owners that an administrator let themselves in, or put it
+ * in the trash: in the
  * app, and by mail whatever they chose for notifications, since it is
  * about who reads their data. The administrator is not told. A failure
  * to tell is logged, never thrown: what it reports already happened.
@@ -323,14 +324,22 @@ export async function tellOwners(
     .execute();
   if (owners.length === 0) return 0;
   const { notice } = input;
-  const link = `${trimEndRun(deps.publicUrl, "/")}/b/${input.baseId}/settings`;
+  const home = trimEndRun(deps.publicUrl, "/");
+  // A base in the trash has no page: its owners restore it from the home's.
+  const link =
+    notice.mode === "trashed"
+      ? `${home}/`
+      : `${home}/b/${input.baseId}/settings`;
   const data: Record<string, string> = {
     baseId: input.baseId,
     base: notice.baseName,
-    reason: notice.reason,
+    ...(notice.mode === "trashed"
+      ? { trashedUntil: notice.until.toISOString() }
+      : { reason: notice.reason }),
     ...(notice.mode === "emergency"
       ? { until: notice.until.toISOString() }
-      : { role: notice.role }),
+      : {}),
+    ...(notice.mode === "role" ? { role: notice.role } : {}),
   };
   return deliverPersonNotices(
     {

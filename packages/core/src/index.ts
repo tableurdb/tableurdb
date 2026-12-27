@@ -35,6 +35,8 @@ export { firstPageInputSchema, mayRead } from "./first-page";
 
 export { isRedirectAddress, redirectAddresses } from "./oauth-redirect";
 
+export { onSignIn, returnPath, safeNext, signInPage } from "./return-path";
+
 export { OUTBOUND_FAILURES } from "./outbound-failures";
 
 export {
@@ -271,6 +273,7 @@ export {
 
 export {
   checkFormula,
+  formulaFunction,
   formatFormula,
   formulaField,
   FORMULA_FNS,

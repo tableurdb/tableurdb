@@ -164,6 +164,11 @@ export function publicColumns(
       /** Pre-v2 fields, kept until every client reads `config`. */
       formula: config.expr ?? null,
       options: isListType(column.fieldType) ? selectOptionNames(config) : null,
+      /** The states of its circuit, for the screens that read no circuit. */
+      states:
+        column.fieldType === "row_state"
+          ? (rows.states?.get(engine.table.id) ?? [])
+          : null,
       computed:
         (column.fieldType === "lookup" || column.fieldType === "rollup") &&
         config.relation !== undefined

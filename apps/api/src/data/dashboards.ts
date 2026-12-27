@@ -33,6 +33,7 @@ import {
 import type { Database, DashboardRow, WidgetRow } from "@tableurdb/db";
 import { readerAccess, readerEngine } from "./acl.js";
 import { withAudit } from "./audit-context.js";
+import type { RowState } from "./engine.js";
 import { liveTable, liveView } from "./live.js";
 import {
   appliedStoredFilter,
@@ -615,6 +616,7 @@ export async function widgetData(
        * day of that week, month, quarter, or year.
        */
       period: Exclude<ChartPeriod, "day"> | null;
+      states: readonly RowState[] | null;
     } & ReturnType<typeof chartSeries>)
   | ({
       kind: "pivot";
@@ -626,6 +628,7 @@ export async function widgetData(
         row: Exclude<ChartPeriod, "day"> | null;
         column: Exclude<ChartPeriod, "day"> | null;
       };
+      states: readonly RowState[] | null;
     } & PivotTable)
   | { kind: "view_embed"; tableId: string; viewId: string }
   | {
@@ -739,22 +742,27 @@ export async function widgetData(
       ? kind
       : column.fieldType;
   };
+  // Named as their circuit names them, when they are what it groups by.
+  const statesOf = (keyTypes: Record<string, string | null>) =>
+    Object.values(keyTypes).includes("row_state")
+      ? (catalog.states?.get(parsed.config.tableId) ?? [])
+      : null;
 
   if (parsed.kind === "pivot") {
     const pivot = parsed.config;
     const columns = await grouped(pivot.rowsBy, pivot.columnsBy);
     const past = (period: ChartPeriod | undefined) =>
       period === undefined || period === "day" ? null : period;
+    const keyTypes = {
+      row: typeOf(columns, pivot.rowsBy),
+      column:
+        pivot.columnsBy === undefined ? null : typeOf(columns, pivot.columnsBy),
+    };
     return {
       kind: "pivot",
       fn: pivot.fn,
-      keyTypes: {
-        row: typeOf(columns, pivot.rowsBy),
-        column:
-          pivot.columnsBy === undefined
-            ? null
-            : typeOf(columns, pivot.columnsBy),
-      },
+      keyTypes,
+      states: statesOf(keyTypes),
       periods: {
         row: past(pivot.rowsPeriod),
         column:
@@ -812,6 +820,7 @@ export async function widgetData(
         category: typeOf(engine.table.columns, column),
         series: null,
       },
+      states: null,
       bounds: found ? { lo: found.lo, hi: found.hi } : null,
       sideBySide: false,
       period: null,
@@ -861,14 +870,16 @@ export async function widgetData(
             );
           }),
         );
+  const keyTypes = {
+    category: typeOf(columns, groupBy),
+    series: groups.length > 1 ? typeOf(columns, config.seriesBy) : null,
+  };
   return {
     kind: "chart",
     chartType: config.chartType,
     fn: config.fn,
-    keyTypes: {
-      category: typeOf(columns, groupBy),
-      series: groups.length > 1 ? typeOf(columns, config.seriesBy) : null,
-    },
+    keyTypes,
+    states: statesOf(keyTypes),
     bounds: null,
     period: span ?? null,
     sideBySide: config.sideBySide === true,

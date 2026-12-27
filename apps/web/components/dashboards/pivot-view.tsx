@@ -15,13 +15,15 @@ import { useLocale } from "../../lib/i18n";
 import { sortRows, type SortValue } from "../../lib/sort-rows";
 import type { CatalogColumn, Collaborator } from "../../lib/types";
 import { SortHeader, useColumnSort } from "../sort-header";
-import { useKeyLabel } from "./key-label";
+import { type RowStateName, useKeyLabel } from "./key-label";
 import type { DateSpan } from "./span-label";
 
 type PivotData = {
   fn: string;
   keyTypes: { row: string | null; column: string | null };
   periods: { row: DateSpan | null; column: DateSpan | null };
+  /** The circuit's states, when it groups by them: their names. */
+  states?: readonly RowStateName[] | null;
   rows: Array<string | null>;
   columns: Array<string | null>;
   cells: unknown[][];
@@ -57,7 +59,7 @@ export function PivotView(props: {
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
-  const keyLabel = useKeyLabel(props.people);
+  const keyLabel = useKeyLabel(props.people, props.data.states);
   const { data } = props;
   const format = (value: unknown) =>
     formatAggregate(value, data.fn, props.measured, locale, 2);

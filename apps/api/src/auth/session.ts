@@ -1,6 +1,7 @@
 import type { SignOnProvider } from "./sign-on-provider.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { Database } from "@tableurdb/db";
+import { sql } from "kysely";
 import {
   AppError,
   type InstanceRole,
@@ -351,6 +352,25 @@ export async function renewSession(
     .where("expiresAt", "<", next)
     .executeTakeFirst();
   return renewed.numUpdatedRows > 0n ? next : null;
+}
+
+/**
+ * Brings the sessions already open within the windows set: each is left the
+ * idle time from now, and never past its lifetime. A session whose end comes
+ * sooner keeps it.
+ */
+export async function shortenSessions(db: Database): Promise<void> {
+  const { idleMs, maxMs } = sessionWindows(await readGateSettings(db));
+  const end = sql<Date>`least(
+    now() + ${idleMs} * interval '1 millisecond',
+    created_at + ${maxMs} * interval '1 millisecond'
+  )`;
+  await db
+    .updateTable("sessions")
+    .set({ expiresAt: end })
+    .where("expiresAt", ">", sql<Date>`now()`)
+    .where("expiresAt", ">", end)
+    .execute();
 }
 
 /**

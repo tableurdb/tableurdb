@@ -2,6 +2,7 @@ import { ceilingOf } from "./limits";
 import { z } from "zod";
 import { isDecimalString, numberToDecimal, toDecimalString } from "./decimal";
 import { AppError, type ErrorCode } from "./errors";
+import { ownValue } from "./own-value";
 
 /**
  * Formula language: an AST stored as JSON, a text syntax close to
@@ -133,6 +134,14 @@ const FN_ALIASES: Record<string, FormulaFn> = {
   textsplit: "text_split",
   arraysort: "array_sort",
   arrayslice: "array_slice",
+  arrayjoin: "array_join",
+  arrayunique: "array_unique",
+  arraycompact: "array_compact",
+  arrayflatten: "array_flatten",
+  regexmatch: "regex_match",
+  regexextract: "regex_extract",
+  regexreplace: "regex_replace",
+  trunc: "rounddown",
   length: "len",
   datetime_add: "date_add",
   dateadd: "date_add",
@@ -140,6 +149,7 @@ const FN_ALIASES: Record<string, FormulaFn> = {
   from_now: "fromnow",
   to_now: "tonow",
   encode_url: "encode_url_component",
+  encodeurl: "encode_url_component",
 };
 
 type BinaryOp =
@@ -394,6 +404,30 @@ const OPERATORS = [
   "&",
 ];
 
+/**
+ * What a word processor or a message puts in place of a sign, so that a
+ * formula pasted from one reads as it was meant. Written back plainly.
+ */
+const PASTED_OPERATORS: Readonly<Record<string, string>> = {
+  "\u00d7": "*", // multiplication sign
+  "\u00f7": "/", // division sign
+  "\u2212": "-", // minus sign
+  "\u2013": "-", // en dash
+  "\u2260": "!=",
+  "\u2264": "<=",
+  "\u2265": ">=",
+};
+
+/** The curly quotes that open a text, each with those that close it. */
+const PASTED_QUOTES: Readonly<Record<string, string>> = {
+  "\u201c": "\u201d\u201c",
+  "\u201d": "\u201d",
+  "\u201e": "\u201c\u201d",
+  "\u2018": "\u2019\u2018",
+  "\u2019": "\u2019",
+  "\u201a": "\u2018\u2019",
+};
+
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
   let index = 0;
@@ -419,11 +453,21 @@ function tokenize(source: string): Token[] {
       tokens.push({ type: "comma", from, to: index });
       continue;
     }
-    if (char === '"' || char === "'") {
-      const quote = char;
+    const pasted = ownValue(PASTED_QUOTES, char);
+    if (char === '"' || char === "'" || pasted) {
+      const closing = pasted ?? char;
+      const closes = () => closing.includes(source.charAt(index));
       index += 1;
       let value = "";
-      while (index < source.length && source[index] !== quote) {
+      while (index < source.length) {
+        if (closes()) {
+          // A quote written twice is one of the text's, as a spreadsheet
+          // writes it: `"12"" pipe"`.
+          if (pasted || source[index + 1] !== char) break;
+          value += char;
+          index += 2;
+          continue;
+        }
         if (source[index] === "\\" && index + 1 < source.length) {
           const next = source[index + 1] ?? "";
           // `\n`, `\t`, and a backslash or a quote escaped; before anything
@@ -442,7 +486,7 @@ function tokenize(source: string): Token[] {
         value += source.charAt(index);
         index += 1;
       }
-      if (source[index] !== quote) {
+      if (index >= source.length) {
         throw new FormulaError("unterminated_string", { from, to: index });
       }
       index += 1;
@@ -504,6 +548,12 @@ function tokenize(source: string): Token[] {
       const value = match?.[0] ?? char;
       index += value.length;
       tokens.push({ type: "ident", value, from, to: index });
+      continue;
+    }
+    const sign = ownValue(PASTED_OPERATORS, char);
+    if (sign) {
+      index += 1;
+      tokens.push({ type: "op", value: sign, from, to: index });
       continue;
     }
     const op = OPERATORS.find((candidate) =>
@@ -599,6 +649,19 @@ export function parseFormula(
       throw new FormulaError("unknown_field", shift(span), raw);
     }
     return { op: "col", name: match.name };
+  };
+  /** What stands where nothing reads it, named as it is written. */
+  const misplaced = (token: Token): FormulaError => {
+    const span = shift(token);
+    const written = source.slice(span.from, span.to);
+    return new FormulaError("invalid_formula", span, written.slice(0, 40));
+  };
+  /** Past a closing parenthesis; anything else that stands there is said. */
+  const close = (): void => {
+    const token = peek();
+    if (!token) throw new FormulaError("missing_closing_parenthesis", end);
+    if (token.type !== "rparen") throw misplaced(token);
+    index += 1;
   };
   const enter = (): void => {
     depth += 1;
@@ -716,10 +779,7 @@ export function parseFormula(
         enter();
         const inner = parseOr();
         depth -= 1;
-        if (peek()?.type !== "rparen") {
-          throw new FormulaError("missing_closing_parenthesis", spanAt(index));
-        }
-        index += 1;
+        close();
         return inner;
       }
       case "ident": {
@@ -735,13 +795,7 @@ export function parseFormula(
               args.push(parseOr());
             }
           }
-          if (peek()?.type !== "rparen") {
-            throw new FormulaError(
-              "missing_closing_parenthesis",
-              spanAt(index),
-            );
-          }
-          index += 1;
+          close();
           depth -= 1;
           const spec: FnSpec = FORMULA_FN_SPECS[fn];
           if (args.length < spec.min || args.length > spec.max) {
@@ -768,14 +822,13 @@ export function parseFormula(
         return resolveRef(token.value, token);
       }
       default:
-        throw new FormulaError("invalid_formula", shift(token));
+        throw misplaced(token);
     }
   }
 
   const expr = parseOr();
-  if (index !== tokens.length) {
-    throw new FormulaError("invalid_formula", spanAt(index));
-  }
+  const left = peek();
+  if (left) throw misplaced(left);
   assertFormulaShape(expr);
   if (formulaSize(expr) > MAX_FORMULA_SOURCE) {
     throw new AppError("invalid_formula");

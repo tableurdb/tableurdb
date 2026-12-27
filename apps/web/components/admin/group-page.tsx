@@ -29,6 +29,7 @@ import { RoleEnd, RoleEndText } from "../settings/role-end";
 import { RoleOptions } from "../settings/role-options";
 import { ConfirmDialog, Refusal } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
+import { useEntityTab } from "./entity-tab";
 import { AccountName, useAccountChoices } from "./account-choices";
 import { GiveRoleOnBase } from "./give-role";
 import { BackLink } from "../shell/back-link";
@@ -46,6 +47,7 @@ export function GroupAdminPage({ groupId }: { groupId: string }) {
   const isAdmin = useSession().data?.isAdmin === true;
   const roleLabel = useRoleLabel();
   const detail = useQuery(api.admin.groups.get.queryOptions({ groupId }));
+  useEntityTab(detail.data?.displayName);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");

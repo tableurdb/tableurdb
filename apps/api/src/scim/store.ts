@@ -341,18 +341,18 @@ async function saveAccount(
   // old address cannot be redirected, and a stolen token does not outlive
   // the change. A deactivated account is signed out the same way.
   if (next.email !== account.email || !next.active) {
-    await tx.deleteFrom("sessions").where("userId", "=", account.id).execute();
-    await dropAccountTokens(tx, account.id);
+    await signOut(tx, context, account.id);
+  }
+}
+
+/** Ends an account's sessions, its API tokens and its applications. */
+async function signOut(tx: AuditTx, context: ScimContext, userId: string) {
+  await tx.deleteFrom("sessions").where("userId", "=", userId).execute();
+  await dropAccountTokens(tx, userId);
+  for (const action of ["session_revoked", "tokens_revoked"] as const) {
     await recordAuthEvent(tx, {
-      action: "session_revoked",
-      userId: account.id,
-      actorId: context.actorId,
-      method: "scim",
-      detail: "scim",
-    });
-    await recordAuthEvent(tx, {
-      action: "tokens_revoked",
-      userId: account.id,
+      action,
+      userId,
       actorId: context.actorId,
       method: "scim",
       detail: "scim",
@@ -444,8 +444,8 @@ export async function patchScimUserById(
 /**
  * The provider removed the account: it is disabled, leaves its groups,
  * and is gone from SCIM. Its history, email, display name, and roles stay;
- * creating it again brings it back. This is not account erasure
- * (`eraseAccount`), which removes the person's identifiers.
+ * creating it again brings it back, without its API tokens. This is not
+ * account erasure (`eraseAccount`), which removes the person's identifiers.
  */
 export async function deleteScimUser(context: ScimContext, id: string) {
   await change(context, async (tx) => {
@@ -475,14 +475,7 @@ export async function deleteScimUser(context: ScimContext, id: string) {
         method: "scim",
       });
     }
-    await tx.deleteFrom("sessions").where("userId", "=", account.id).execute();
-    await recordAuthEvent(tx, {
-      action: "session_revoked",
-      userId: account.id,
-      actorId: context.actorId,
-      method: "scim",
-      detail: "scim",
-    });
+    await signOut(tx, context, account.id);
   });
 }
 

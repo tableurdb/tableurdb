@@ -133,6 +133,7 @@ function useLimitNames(): Record<LimitId, string> {
     "protocol.second_factor_ms": t`A second factor's challenge`,
     "protocol.email_code_ms": t`A code by email`,
     "protocol.email_code_gap_ms": t`Between two codes by email`,
+    "protocol.return_path_chars": t`Address of the page a sign-on comes back to`,
     "protocol.sign_on_state_ms": t`A single sign-on under way`,
     "protocol.provider_discovery_ms": t`An identity provider's settings, read again`,
     "protocol.erase_sign_in_ms": t`A sign-in recent enough to erase an account`,

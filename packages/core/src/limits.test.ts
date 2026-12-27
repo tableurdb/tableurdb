@@ -90,6 +90,7 @@ describe("the catalogue of limits", () => {
       "protocol.email_code_ms": 600_000,
       "protocol.email_code_gap_ms": 60_000,
       "protocol.sign_on_state_ms": 600_000,
+      "protocol.return_path_chars": 2_000,
       "protocol.provider_discovery_ms": 3_600_000,
       "protocol.erase_sign_in_ms": 600_000,
       "protocol.signature_sign_in_ms": 600_000,

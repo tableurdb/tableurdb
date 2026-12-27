@@ -1,3 +1,4 @@
+import { onSignIn, safeNext } from "@tableurdb/core";
 import { buttonVariants, Loading, Skeleton, SkeletonText } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
@@ -11,7 +12,6 @@ import { RealtimeProvider } from "../../lib/realtime";
 import { mayRead, useSession } from "../../lib/session";
 import { useSessionKept } from "../../lib/session-activity";
 import { unsentWords } from "../../lib/unsent-words";
-import { onSignIn, safeNext } from "../auth/auth-page";
 import { InstanceName } from "../brand/instance-mark";
 import { CommandPalette } from "./command-palette";
 import { ScreenActionsProvider } from "./screen-actions";

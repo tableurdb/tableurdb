@@ -68,6 +68,7 @@ export function NotificationsTab() {
       </RuledSection>
       <PrivateNetworks />
       <RuledSection
+        id="notifications-channels"
         title={t`Channels and heartbeats`}
         description={t`The last error is a short reason, never a secret. Send a test pings a heartbeat once, without waiting for its schedule.`}
       >
@@ -134,6 +135,7 @@ function PrivateNetworks() {
 
   return (
     <RuledSection
+      id="notifications-private"
       title={t`Private networks`}
       description={t`Off, a channel can only call a public HTTPS address. On, it may also call a private address, still over HTTPS. Loopback and cloud metadata stay blocked.`}
     >

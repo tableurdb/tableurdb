@@ -17,8 +17,12 @@ const people = new Map(
 );
 
 /** A group's key as its reader reads it. */
-function labelOf(key: string | null, fieldType: string | null): string {
-  const Label = () => useKeyLabel(people)(key, fieldType);
+function labelOf(
+  key: string | null,
+  fieldType: string | null,
+  states?: Parameters<typeof useKeyLabel>[1],
+): string {
+  const Label = () => useKeyLabel(people, states)(key, fieldType);
   return renderToStaticMarkup(
     createElement(I18nProvider, { i18n }, createElement(Label)),
   );
@@ -38,6 +42,22 @@ describe("a group's key", () => {
     expect(labelOf(null, "text")).toBe("No value");
     // A text that says the same as the server once did is a text.
     expect(labelOf("(vide)", "text")).toBe("(vide)");
+  });
+});
+
+describe("a group of rows in one state", () => {
+  it("is named as its circuit names it", () => {
+    const states = [
+      { key: "draft", label: "Received" },
+      { key: "new_state", label: "Priced by hand" },
+      { key: "locked", label: "Locked" },
+    ];
+    expect(labelOf("draft", "row_state", states)).toBe("Received");
+    expect(labelOf("new_state", "row_state", states)).toBe("Priced by hand");
+    expect(labelOf("locked", "row_state", states)).toBe("Locked");
+    // One the circuit no longer has, and the same key in a field of text.
+    expect(labelOf("gone", "row_state", states)).toBe("gone");
+    expect(labelOf("draft", "text", states)).toBe("draft");
   });
 });
 

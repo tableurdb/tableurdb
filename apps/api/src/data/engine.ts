@@ -20,6 +20,9 @@ import { liveColumn, liveTable } from "./live.js";
 
 export type { ColumnRow, TableRow };
 
+/** A state a row can be in: its key, and the name its circuit gives it. */
+export type RowState = { key: string; label: string };
+
 export type CatalogRows = {
   tables: TableRow[];
   columns: ColumnRow[];
@@ -49,10 +52,10 @@ export type CatalogRows = {
    */
   syncs?: ReadonlyMap<string, ReadonlyArray<{ name: string; type: string }>>;
   /**
-   * The keys of each table's states in its circuit's order, for the tables
-   * whose rows a field of their state reads (ADR 0133).
+   * Each table's states in its circuit's order, for the tables whose rows a
+   * field of their state reads (ADR 0133).
    */
-  states?: ReadonlyMap<string, readonly string[]>;
+  states?: ReadonlyMap<string, readonly RowState[]>;
 };
 
 /** Parses a stored config, falling back to empty for a corrupt one so reads keep working. */
@@ -310,7 +313,7 @@ function toEngineTable(
     columns: engineColumns,
     ...(primary ? { primaryColumn: primary.name } : {}),
     ...(rows.states?.has(table.id)
-      ? { states: rows.states.get(table.id) ?? [] }
+      ? { states: (rows.states.get(table.id) ?? []).map(({ key }) => key) }
       : {}),
     ...(serverVersion ? { serverVersion } : {}),
   };
@@ -416,26 +419,26 @@ const COMPUTED_TYPES: ReadonlySet<string> = new Set([
  * lookup of a lookup then finds its table, and a read of a table whose
  * neighbours compute nothing loads no more than it did.
  */
-/** The keys of each table's states, in its circuit's order. */
+/** Each table's states, in its circuit's order. */
 async function circuitOrder(
   db: Database,
   tableIds: readonly string[],
-): Promise<ReadonlyMap<string, readonly string[]>> {
+): Promise<ReadonlyMap<string, readonly RowState[]>> {
   if (tableIds.length === 0) return new Map();
   const rows = await db
     .selectFrom("statusStates as s")
     .innerJoin("statusCircuits as c", "c.id", "s.circuitId")
-    .select(["c.tableId", "s.key"])
+    .select(["c.tableId", "s.key", "s.label"])
     .where("c.tableId", "in", [...new Set(tableIds)])
     .orderBy("c.tableId")
     .orderBy("s.position")
     .execute();
-  const order = new Map<string, string[]>();
+  const order = new Map<string, RowState[]>();
   for (const row of rows) {
     if (row.tableId === null) continue;
-    const keys = order.get(row.tableId) ?? [];
-    keys.push(row.key);
-    order.set(row.tableId, keys);
+    const states = order.get(row.tableId) ?? [];
+    states.push({ key: row.key, label: row.label });
+    order.set(row.tableId, states);
   }
   return order;
 }

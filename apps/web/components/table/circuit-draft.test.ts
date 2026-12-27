@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   addState,
   addStep,
+  keepState,
   keyFrom,
   makeInitial,
   removeState,
@@ -62,6 +63,46 @@ describe("a circuit's draft", () => {
         { draft: 3, submitted: 2 },
       ),
     ).toEqual([{ key: "submitted", label: "Submitted", rows: 2 }]);
+  });
+
+  it("puts back a state whose rows are sealed, with the ways out of it", () => {
+    const step = (from: string, key: string, to: string) => ({
+      key,
+      label: key,
+      from,
+      to,
+      reason: false,
+      fields: [],
+      signature: "none" as const,
+      fourEyes: false,
+      roles: ["owner" as const],
+      madeRoles: [],
+    });
+    const saved = {
+      ...setStateRules(
+        addState(addState(addState(empty, "Draft"), "Locked"), "Signed"),
+        "locked",
+        { seal: true },
+      ),
+      steps: [
+        step("draft", "lock", "locked"),
+        step("locked", "sign", "signed"),
+        step("locked", "unlock", "draft"),
+      ],
+    };
+    const other = addState(addState(empty, "Draft"), "Approved");
+    const kept = keepState(other, saved, "locked");
+    expect(kept.states.map((state) => [state.key, state.initial])).toEqual([
+      ["draft", true],
+      ["approved", false],
+      ["locked", false],
+    ]);
+    expect(kept.states[2]).toMatchObject({ seal: true, writable: false });
+    // Neither the step that led to it, nor the one to a state that went.
+    expect(kept.steps.map((item) => item.key)).toEqual(["unlock"]);
+    // Already there, or never in the circuit in place: nothing to put back.
+    expect(keepState(kept, saved, "locked")).toBe(kept);
+    expect(keepState(other, saved, "elsewhere")).toBe(other);
   });
 
   it("keys a name by its words from the first letter, joined once, and kept short", () => {

@@ -33,9 +33,10 @@ and access was given person by person.
     the provider removed.
   - `active: false` disables the account and ends its sessions; its API
     tokens stop.
-  - DELETE disables the account, takes it out of its groups, and hides
-    it from SCIM: its history, its own roles, and what it wrote stay.
-    Creating it again brings it back.
+  - DELETE disables the account, ends its sessions and its API tokens,
+    takes it out of its groups, and hides it from SCIM: its history, its
+    own roles, and what it wrote stay. Creating it again brings it back,
+    without those tokens.
   - The last active administrator cannot be deactivated or removed.
   - SCIM never sets a password or the administrator flag. Provisioned
     people sign in through SSO.

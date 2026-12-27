@@ -13,9 +13,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useSession } from "../../lib/session";
+import { ADMIN_SETTINGS } from "./admin-settings";
 
 /** Every page of Administration that has an address of its own. */
-type AdminPath =
+export type AdminPath =
   | "/admin"
   | "/admin/people/accounts"
   | "/admin/people/groups"
@@ -51,7 +52,12 @@ export type AdminPage = {
    * language: "Find a setting" and the command palette match them.
    */
   keywords?: string;
+  /** The settings it holds, by the names it shows (`ADMIN_SETTINGS`). */
+  settings?: readonly FoundSetting[];
 };
+
+/** A setting as "Find a setting" shows it, and where its link lands. */
+export type FoundSetting = { id: string; name: string };
 
 export type AdminSection = {
   id: string;
@@ -71,7 +77,7 @@ export type AdminSection = {
  * (ADR 0071) sees every page, as an administrator does, and changes none.
  */
 export function useAdminSections(): AdminSection[] {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const session = useSession();
   // What an administrator reads, an auditor reads too.
   const seesAll =
@@ -184,7 +190,7 @@ export function useAdminSections(): AdminSection[] {
       ...(isSupport ? [trails] : []),
     ];
   }
-  return [
+  const all: AdminSection[] = [
     overview,
     people,
     {
@@ -300,6 +306,16 @@ export function useAdminSections(): AdminSection[] {
       ],
     },
   ];
+  return all.map((section) => ({
+    ...section,
+    pages: section.pages.map((page) => ({
+      ...page,
+      settings: (ADMIN_SETTINGS[page.to] ?? []).map(({ id, name, under }) => ({
+        id,
+        name: under ? `${i18n._(under)} · ${i18n._(name)}` : i18n._(name),
+      })),
+    })),
+  }));
 }
 
 /**

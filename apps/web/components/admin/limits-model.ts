@@ -112,6 +112,7 @@ export const FAMILY_OF = {
   "protocol.email_code_ms": "access",
   "protocol.email_code_gap_ms": "access",
   "protocol.sign_on_state_ms": "access",
+  "protocol.return_path_chars": "access",
   "protocol.provider_discovery_ms": "access",
   "protocol.erase_sign_in_ms": "access",
   "protocol.signature_sign_in_ms": "access",

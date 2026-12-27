@@ -135,10 +135,11 @@ describe("sign-in with a GitHub account", () => {
     return id;
   }
 
-  async function start(cookies: Record<string, string> = {}) {
+  async function start(cookies: Record<string, string> = {}, next = "/") {
     const response = await app.inject({
       method: "GET",
       url: "/auth/github/start",
+      query: { next },
       cookies,
     });
     expect(response.statusCode).toBe(302);
@@ -166,8 +167,8 @@ describe("sign-in with a GitHub account", () => {
     };
   }
 
-  async function signIn() {
-    const { state, browser } = await start();
+  async function signIn(next?: string) {
+    const { state, browser } = await start({}, next);
     return comeBack(state, browser?.value);
   }
 
@@ -263,7 +264,7 @@ describe("sign-in with a GitHub account", () => {
     github.state.addresses = [
       { email: "ada-new@example.org", primary: true, verified: false },
     ];
-    expect(await signIn()).toEqual(LET_IN);
+    expect(await signIn("/t/abc")).toEqual({ ...LET_IN, to: "/t/abc" });
     expect(await found("ada-new@example.org")).toBeUndefined();
     const sessions = await db
       .selectFrom("sessions")

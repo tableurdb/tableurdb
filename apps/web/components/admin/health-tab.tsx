@@ -423,7 +423,7 @@ function UsageSection({
   });
   const dayLabel = (day: string) => days.format(new Date(`${day}T00:00:00Z`));
   return (
-    <RuledSection title={t`Usage`} className="text-sm">
+    <RuledSection id="health-usage" title={t`Usage`} className="text-sm">
       <dl className="grid grid-cols-[16rem_1fr] gap-y-1">
         <dt className="text-muted-foreground">
           {t`Accounts active (30 days)`}
@@ -519,7 +519,11 @@ function SourceLoadSection({
     [30, t`30 days`],
   ] as const;
   return (
-    <RuledSection title={t`Load by source`} className="text-sm">
+    <RuledSection
+      id="health-sources"
+      title={t`Load by source`}
+      className="text-sm"
+    >
       <div className="mb-2 flex flex-wrap gap-1">
         {choices.map(([value, label]) => (
           <Button
@@ -609,7 +613,11 @@ function TlsCard() {
   const data = tls.data;
   if (!data) {
     return (
-      <RuledSection title={t`Encrypted connection (HTTPS)`} className="text-sm">
+      <RuledSection
+        id="health-https"
+        title={t`Encrypted connection (HTTPS)`}
+        className="text-sm"
+      >
         {tls.isError ? (
           <LoadFailed error={tls.error} part />
         ) : (
@@ -625,7 +633,11 @@ function TlsCard() {
       dateStyle: "long",
     });
   return (
-    <RuledSection title={t`Encrypted connection (HTTPS)`} className="text-sm">
+    <RuledSection
+      id="health-https"
+      title={t`Encrypted connection (HTTPS)`}
+      className="text-sm"
+    >
       {data.authority ? (
         <>
           <p>

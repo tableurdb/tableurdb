@@ -4,6 +4,7 @@
  * the table's circuit's order, follows a step, and takes no write.
  */
 import { randomBytes } from "node:crypto";
+import { definitionOf } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDatabase } from "../test-database.js";
@@ -14,7 +15,9 @@ const suffix = randomBytes(6).toString("hex");
 describe("a field of the row's state", () => {
   let db: Database;
   let close: (() => Promise<void>) | undefined;
-  const owner = plainBrowsers(() => db)();
+  const browser = plainBrowsers(() => db);
+  const owner = browser();
+  let baseId = "";
   let tableId = "";
   const rowIds: Record<string, string> = {};
 
@@ -28,8 +31,7 @@ describe("a field of the row's state", () => {
       password: "correct horse battery staple",
     });
     await enrollTotp(owner);
-    const baseId = (await owner.call().catalog.createBase({ name: "Ledger" }))
-      .id;
+    baseId = (await owner.call().catalog.createBase({ name: "Ledger" })).id;
     tableId = (
       await owner.call().catalog.createTable({
         baseId,
@@ -121,5 +123,69 @@ describe("a field of the row's state", () => {
       },
     });
     expect(rows[0]?.state).toBe("draft");
+  });
+
+  it("gives its circuit's names, in its order, where no circuit is read", async () => {
+    const drawn = definitionOf(
+      await owner.call().catalog.getCircuit({ tableId }),
+    );
+    // In this order the names, their keys and the shipped circuit disagree.
+    const named = [
+      { key: "submitted", label: "Weighed" },
+      { key: "draft", label: "Received" },
+    ];
+    await owner.call().catalog.saveCircuit({
+      tableId,
+      circuit: {
+        ...drawn,
+        states: named.flatMap(({ key, label }) =>
+          drawn.states
+            .filter((state) => state.key === key)
+            .map((state) => ({ ...state, label })),
+        ),
+        steps: drawn.steps.filter((step) => step.key === "submit"),
+      },
+    });
+
+    const view = await owner
+      .call()
+      .catalog.createView({ tableId, name: "All", viewType: "grid" });
+    const { token } = await owner
+      .call()
+      .catalog.createShare({ viewId: view.id });
+    const opened = await browser().call().share.open({ token });
+    expect(
+      opened.columns.map((column) => [column.name, column.states]),
+    ).toEqual([
+      ["title", null],
+      ["state", named],
+    ]);
+
+    const board = await owner
+      .call()
+      .dashboards.create({ baseId, name: "Samples" });
+    const chart = async (groupBy: string) => {
+      const { id } = await owner.call().dashboards.upsertWidget({
+        dashboardId: board.id,
+        title: groupBy,
+        kind: "chart",
+        config: {
+          tableId,
+          chartType: "bar",
+          groupBy,
+          column: groupBy,
+          fn: "count_all",
+        },
+      });
+      return owner
+        .call()
+        .dashboards.widgetData({ dashboardId: board.id, widgetId: id });
+    };
+    expect(await chart("state")).toMatchObject({
+      categories: ["submitted", "draft"],
+      states: named,
+    });
+    // By another field, its states are not told.
+    expect(await chart("title")).toMatchObject({ states: null });
   });
 });

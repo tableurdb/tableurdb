@@ -4,6 +4,7 @@ import {
   mayBeBackupCode,
   NAME_CHARS,
   PASSWORD_CHARS,
+  safeNext,
   type SignOnRefusal,
 } from "@tableurdb/core";
 import {
@@ -28,30 +29,6 @@ import { looksLikeAddress, useNeeds } from "../../lib/form-needs";
 import { LoadFailed } from "../shell/load-failed";
 import { AuthFrame } from "./auth-frame";
 import { usePageTab } from "../../lib/page-tab";
-
-/**
- * A path of this app to come back to. Anything else goes home: another
- * site (`//host`, or `/\host`, which browsers read as `//host`), text with
- * control characters, or the sign-in pages themselves, which would nest
- * `/login?next=/login?next=…` without end.
- */
-export function safeNext(value: string | undefined): string {
-  if (
-    !value ||
-    !value.startsWith("/") ||
-    value.startsWith("//") ||
-    /[\\\p{Cc}]/u.test(value)
-  ) {
-    return "/";
-  }
-  const path = value.split(/[?#]/, 1)[0] ?? "";
-  return onSignIn(path) ? "/" : value;
-}
-
-/** Whether a path is a sign-in page, where `next` never points. */
-export function onSignIn(pathname: string): boolean {
-  return pathname === "/login" || pathname === "/signup";
-}
 
 type SignupPolicy = "open" | "invite" | "closed";
 
@@ -117,6 +94,15 @@ export function signupNeedsMail(
   next: string,
 ): boolean {
   return instanceNeedsMail === true && invitationToken(next) === undefined;
+}
+
+/** Where a single sign-on starts, told the page the person was going to. */
+export function signOnStart(
+  provider: "oidc" | "saml" | "github",
+  next: string,
+): string {
+  const start = `/auth/${provider}/start`;
+  return next === "/" ? start : `${start}?next=${encodeURIComponent(next)}`;
 }
 
 export function AuthPage({
@@ -760,7 +746,7 @@ export function AuthPage({
           ) : null}
           {providers.data?.oidc ? (
             <Button variant="outline" asChild>
-              <a href={`/auth/oidc/start`}>
+              <a href={signOnStart("oidc", next)}>
                 {providers.data.saml
                   ? t`Sign in with OIDC`
                   : t`Sign in with your organization`}
@@ -769,7 +755,7 @@ export function AuthPage({
           ) : null}
           {providers.data?.saml ? (
             <Button variant="outline" asChild>
-              <a href={`/auth/saml/start`}>
+              <a href={signOnStart("saml", next)}>
                 {providers.data.oidc
                   ? t`Sign in with SAML`
                   : t`Sign in with your organization`}
@@ -778,7 +764,7 @@ export function AuthPage({
           ) : null}
           {providers.data?.github ? (
             <Button variant="outline" asChild>
-              <a href={`/auth/github/start`}>{t`Sign in with GitHub`}</a>
+              <a href={signOnStart("github", next)}>{t`Sign in with GitHub`}</a>
             </Button>
           ) : null}
           <p className="text-center text-sm text-muted-foreground">

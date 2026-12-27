@@ -63,6 +63,7 @@ export function EmergencySection() {
 
   return (
     <RuledSection
+      id="policy-emergency"
       title={t`In an emergency`}
       description={t`When an account, a link, or a token may be in the wrong hands: act on the whole instance at once.`}
     >

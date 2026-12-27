@@ -376,6 +376,14 @@ describe("what the formula language reads", () => {
       ["TextSplit", "text_split"],
       ["arraysort", "array_sort"],
       ["ArraySlice", "array_slice"],
+      ["ARRAYJOIN", "array_join"],
+      ["arrayunique", "array_unique"],
+      ["arraycompact", "array_compact"],
+      ["arrayflatten", "array_flatten"],
+      ["REGEXMATCH", "regex_match"],
+      ["regexextract", "regex_extract"],
+      ["regexreplace", "regex_replace"],
+      ["TRUNC", "rounddown"],
       ["LENGTH", "len"],
       ["datetime_add", "date_add"],
       ["DateAdd", "date_add"],
@@ -383,6 +391,7 @@ describe("what the formula language reads", () => {
       ["from_now", "fromnow"],
       ["to_now", "tonow"],
       ["encode_url", "encode_url_component"],
+      ["ENCODEURL", "encode_url_component"],
     ] as const) {
       expect(formulaFunction(alias), alias).toBe(fn);
     }
@@ -424,6 +433,52 @@ describe("what the formula language reads", () => {
     );
     expect(parseFormula("1 == 2", refs)).toMatchObject({ op: "eq" });
     expect(parseFormula("1 <> 2", refs)).toMatchObject({ op: "neq" });
+  });
+
+  it("reads the signs and quotes a word processor writes, and writes them back plainly", () => {
+    for (const [pasted, plain] of [
+      ["{Quantité} × 2 ÷ 3", "{Quantité} * 2 / 3"],
+      ["{Quantité} − 1 – 2", "{Quantité} - 1 - 2"],
+      ["−{Quantité}", "-{Quantité}"],
+      ["{Quantité} ≠ 2", "{Quantité} != 2"],
+      ["{Quantité} ≤ 2", "{Quantité} <= 2"],
+      ["{Quantité} ≥ 2", "{Quantité} >= 2"],
+      ["IF(done, “yes”, ‘no’)", 'IF(done, "yes", "no")'],
+      ["„ja“ & ‚nein‘ & ”si”", '"ja" & "nein" & "si"'],
+      ['“it\'s "ok"”', '"it\'s \\"ok\\""'],
+    ] as const) {
+      const read = parseFormula(pasted, refs);
+      expect(read, pasted).toEqual(parseFormula(plain, refs));
+      expect(formatFormula(read, refs), pasted).not.toMatch(/[“”„‘’‚×÷−–≠≤≥]/);
+    }
+    // Inside a text they are the text's own.
+    expect(parseFormula('"3 × “2” ≤ 7"', refs)).toEqual({
+      op: "str",
+      value: "3 × “2” ≤ 7",
+    });
+    expect(checkFormula("1 & “open", refs)).toMatchObject({
+      code: "unterminated_string",
+      from: 4,
+      to: 9,
+    });
+  });
+
+  it("reads a quote written twice in a text as one of its own", () => {
+    for (const [source, value] of [
+      ['"12"" pipe"', '12" pipe'],
+      ['""""', '"'],
+      ['""', ""],
+      ["'it''s'", "it's"],
+      ["\"it''s\"", "it''s"],
+    ] as const) {
+      expect(parseFormula(source, refs), source).toEqual({ op: "str", value });
+    }
+    expect(parseFormula('CONCAT("", "a")', refs)).toMatchObject({
+      args: [{ value: "" }, { value: "a" }],
+    });
+    expect(checkFormula('"a""', refs)).toMatchObject({
+      code: "unterminated_string",
+    });
   });
 
   it("reads a tab and either quote escaped in a text", () => {
@@ -559,6 +614,30 @@ describe("what the formula language reads", () => {
       cond: { op: "col", name: "done" },
       then: { op: "num", value: 1 },
       else: { op: "call", fn: "blank", args: [] },
+    });
+  });
+
+  it("names what stands where nothing reads it, as it is written", () => {
+    for (const [source, detail, from] of [
+      ["{Quantité} {Prix TTC}", "{Prix TTC}", 11],
+      ["SUM({Quantité} {Prix TTC})", "{Prix TTC}", 15],
+      ["(1 2)", "2", 3],
+      ["1, 2", ",", 1],
+      ["(1))", ")", 3],
+      ["= 1 + * 2", "*", 6],
+      [`1 "${"x".repeat(60)}"`, `"${"x".repeat(39)}`, 2],
+    ] as const) {
+      expect(checkFormula(source, refs), source).toMatchObject({
+        code: "invalid_formula",
+        detail,
+        from,
+      });
+    }
+    // Nothing stands there at the end: the parenthesis is what is missing.
+    expect(checkFormula("SUM({Quantité}", refs)).toEqual({
+      code: "missing_closing_parenthesis",
+      from: 14,
+      to: 14,
     });
   });
 

@@ -38,7 +38,7 @@ export function useCircuitStates(tableId: string): readonly RowStateChoice[] {
 
 /**
  * The states of the table in view. Outside a table's page (a dashboard, a
- * shared view) none is known, and nothing is asked.
+ * shared view) none is known: a field of the row's state carries its own.
  */
 export function useRowStates(): readonly RowStateChoice[] {
   return useContext(TableContext)?.states ?? [];
@@ -46,12 +46,13 @@ export function useRowStates(): readonly RowStateChoice[] {
 
 /** A state's word: its circuit's, else a shipped state's, else its key. */
 export function rowStateWord(
-  states: readonly RowStateChoice[],
+  states: readonly { key: string; label: string }[],
   key: string,
   i18n: I18n,
 ): string {
-  return (
-    states.find((state) => state.key === key)?.label ??
-    circuitWord(i18n, "state", { key })
+  return circuitWord(
+    i18n,
+    "state",
+    states.find((state) => state.key === key) ?? { key },
   );
 }

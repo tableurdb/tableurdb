@@ -37,6 +37,7 @@ import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import { ConfirmDialog, Refusal, useRefusal } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { LoadFailed } from "../shell/load-failed";
+import { useEntityTab } from "./entity-tab";
 import { EngineMark } from "./engine-mark";
 import { sourceNeeds } from "./source-needs";
 import { BackLink } from "../shell/back-link";
@@ -54,6 +55,8 @@ export function SourcePage(props: { sourceId: string | null }) {
     ...api.admin.sources.list.queryOptions(),
     enabled: props.sourceId !== null,
   });
+  const named = list.data?.find((item) => item.id === props.sourceId)?.name;
+  useEntityTab(props.sourceId === null ? t`Add a source` : named);
   const toList = () => void navigate({ to: "/admin/sources" });
   const back = <BackLink to="/admin/sources">{t`Sources`}</BackLink>;
 

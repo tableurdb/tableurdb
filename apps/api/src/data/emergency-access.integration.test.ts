@@ -317,4 +317,38 @@ describe("emergency access to a base", () => {
       .admin.setBaseRole({ userId: guestId, baseId, role: "viewer" });
     expect((await notices(ownerId)).slice(before)).toHaveLength(1);
   });
+
+  it("tells the owners when an administrator puts their base in the trash", async () => {
+    smtp.received.splice(0);
+    const before = (await notices(ownerId)).length;
+    const own = (await notices(adminId)).length;
+    await admin.call().admin.baseOverview.trash({ baseId });
+
+    const [told, ...more] = (await notices(ownerId)).slice(before);
+    expect(more).toEqual([]);
+    expect(told).toMatchObject({
+      actorId: adminId,
+      data: { baseId, base: "Ventes" },
+    });
+    const { trashedUntil } = told?.data as { trashedUntil: string };
+    const days = (Date.parse(trashedUntil) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(29);
+    expect(days).toBeLessThan(31);
+    expect(await notices(adminId)).toHaveLength(own);
+
+    const mail = mailText(
+      await smtp.next(at("co"), 5_000, mailHolding(/in the trash/)),
+    );
+    expect(mail).toMatch(
+      /^Subject: TableurDB: an administrator put "Ventes" in the trash/m,
+    );
+    expect(mail).toContain("You can restore it until");
+    // The base has no page there: the link is the home page's.
+    expect(mail).not.toContain(`/b/${baseId}`);
+
+    // Its owner takes it back, and is not told of what they do themselves.
+    await owner.call().catalog.restore({ kind: "base", id: baseId });
+    await owner.call().catalog.deleteBase({ baseId });
+    expect((await notices(ownerId)).slice(before)).toHaveLength(1);
+  });
 });

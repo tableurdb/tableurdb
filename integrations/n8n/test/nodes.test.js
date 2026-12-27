@@ -184,18 +184,66 @@ test("an instance URL with a path is refused before any call", async () => {
   assert.equal(calls.length, 0);
 });
 
-test("continue on fail keeps the refusal's code beside the item", async () => {
-  const refusal = Object.assign(
-    new Error("Request failed with status code 403"),
+/** A refusal as n8n hands it on: its own words, the answer under `cause`. */
+const refused = () =>
+  Object.assign(new Error("Bad request - please check your parameters"), {
+    description: "Request failed with status code 409",
+    cause: {
+      response: {
+        status: 409,
+        data: {
+          error: "Value already used in another row: Code",
+          code: "value_duplicate",
+          detail: "Code",
+          record: 0,
+        },
+      },
+    },
+  });
+
+test("a refusal is told in the instance's words, with its code", async () => {
+  await assert.rejects(
+    run({ operation: "create", table: TABLE, fields: { code: "a" } }, [
+      refused(),
+    ]),
     {
-      cause: { response: { data: { error: { code: "access_denied" } } } },
+      message: "Value already used in another row: Code",
+      description: "value_duplicate",
     },
   );
+});
+
+test("continue on fail gives the refusal and its code for the item", async () => {
+  const { out } = await run(
+    {
+      operation: "create",
+      table: TABLE,
+      fields: { code: "a" },
+      continueOnFail: true,
+    },
+    [refused()],
+  );
+  assert.deepEqual(out[0].json, {
+    error: "value_duplicate",
+    message: "Value already used in another row: Code",
+  });
+});
+
+test("an answer that is not the instance's keeps the error as it came", async () => {
+  const lost = Object.assign(new Error("Bad gateway"), {
+    cause: { response: { status: 502, data: "<html>" } },
+  });
   const { out } = await run(
     { operation: "get", table: TABLE, recordId: "r1", continueOnFail: true },
-    [refusal],
+    [lost],
   );
-  assert.deepEqual(out[0].json, { error: "access_denied" });
+  assert.deepEqual(out[0].json, { error: "Bad gateway" });
+  await assert.rejects(
+    run({ operation: "get", table: TABLE, recordId: "r1" }, [
+      new Error("connect ECONNREFUSED"),
+    ]),
+    /ECONNREFUSED/,
+  );
 });
 
 const KEY = randomBytes(32);
