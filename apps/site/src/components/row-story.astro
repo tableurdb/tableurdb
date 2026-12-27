@@ -1,0 +1,237 @@
+---
+/**
+ * The history of one row, as the product keeps it. With scripts it is the
+ * visitor who corrects, submits, and sees the row sealed; without, the same
+ * history is there to read.
+ */
+import type { Language } from "../lib/words";
+
+const { language } = Astro.props as { language: Language };
+const COPY = {
+  en: {
+    sample: "Sample",
+    field: "Nitrates",
+    fieldIs: "Nitrates:",
+    unit: "mg/L",
+    value: "87.6",
+    corrected: "37.6",
+    draft: "Draft",
+    submitted: "Submitted",
+    locked: "Locked",
+    signed: "Signed",
+    created: "created the row",
+    edited: "edited it",
+    didSubmit: "submitted it",
+    didLock: "locked it",
+    didSign: "signed it",
+    you: "You",
+    youEdited: "edited it",
+    youSubmitted: "submitted it",
+    reason: "Reason:",
+    why: "misread on the bench sheet",
+    whyShort: "Reason for the change",
+    meaning: "“Results approved”",
+    save: "Save",
+    submit: "Submit the row",
+    lock: "Lock it, as Grace",
+    sign: "Sign it, as Iris",
+    again: "Start over",
+    first: "87.6 looks wrong. Correct it, and say why.",
+    unchanged: "Change the value first.",
+    number: "Type a number, such as 37.6.",
+    needsReason: "This field asks for a reason: write one.",
+    saved: "Saved, and kept below. Now submit the row for review.",
+    toLock: "Someone else takes the next step.",
+    toSign: "Locked: the values no longer change. Iris signs.",
+    done: "Signed and sealed. Try to change the value again.",
+    refused: "Refused: a signed row does not change.",
+    refusedLocked: "Refused: a locked row does not change.",
+    caption:
+      "A made-up sample, played on this page alone: nothing you type leaves it.",
+    captionStill:
+      "What TableurDB keeps of one row, on made-up data. Signed, the row is sealed: a change to it is refused.",
+    dates: [
+      "14 Dec, 09:12",
+      "14 Dec, 11:40",
+      "14 Dec, 11:42",
+      "15 Dec, 15:05",
+      "16 Dec, 10:20",
+    ],
+  },
+  fr: {
+    sample: "Échantillon",
+    field: "Nitrates",
+    fieldIs: "Nitrates :",
+    unit: "mg/L",
+    value: "87,6",
+    corrected: "37,6",
+    draft: "Brouillon",
+    submitted: "Soumise",
+    locked: "Verrouillée",
+    signed: "Signée",
+    created: "a créé la ligne",
+    edited: "l’a modifiée",
+    didSubmit: "l’a soumise",
+    didLock: "l’a verrouillée",
+    didSign: "l’a signée",
+    you: "Vous",
+    youEdited: "l’avez modifiée",
+    youSubmitted: "l’avez soumise",
+    reason: "Motif :",
+    why: "mal lu sur la feuille de paillasse",
+    whyShort: "Motif de la correction",
+    meaning: "« Résultats approuvés »",
+    save: "Enregistrer",
+    submit: "Soumettre la ligne",
+    lock: "Verrouiller, en tant que Grace",
+    sign: "Signer, en tant qu’Iris",
+    again: "Recommencer",
+    first: "87,6 semble faux. Corrigez la valeur et dites pourquoi.",
+    unchanged: "Changez d’abord la valeur.",
+    number: "Écrivez un nombre, par exemple 37,6.",
+    needsReason: "Ce champ demande un motif : écrivez-en un.",
+    saved: "Enregistré, et gardé ci-dessous. Soumettez maintenant la ligne.",
+    toLock: "L’étape suivante revient à quelqu’un d’autre.",
+    toSign: "Verrouillée : les valeurs ne changent plus. Iris signe.",
+    done: "Signée et scellée. Essayez encore de changer la valeur.",
+    refused: "Refusé : une ligne signée ne change pas.",
+    refusedLocked: "Refusé : une ligne verrouillée ne change pas.",
+    caption:
+      "Un échantillon inventé, joué sur cette page seule : rien de ce que vous écrivez n’en sort.",
+    captionStill:
+      "Ce que TableurDB garde d’une ligne, sur des données inventées. Signée, la ligne est scellée : une modification est refusée.",
+    dates: [
+      "14 déc., 09:12",
+      "14 déc., 11:40",
+      "14 déc., 11:42",
+      "15 déc., 15:05",
+      "16 déc., 10:20",
+    ],
+  },
+};
+const copy = COPY[language];
+const still = [
+  { who: "Ada", did: copy.created, to: copy.value },
+  {
+    who: "Ada",
+    did: copy.edited,
+    from: copy.value,
+    to: copy.corrected,
+    why: copy.why,
+  },
+  { who: "Ada", did: copy.didSubmit },
+  { who: "Grace", did: copy.didLock },
+  { who: "Iris", did: copy.didSign, meaning: copy.meaning },
+];
+---
+
+<figure class="page story-still">
+  <div class="page-row">
+    <span class="page-date">{copy.sample}</span>
+    <p class="page-what">
+      <strong>W-0039</strong>
+      <span class="chip chip-signed">{copy.signed}</span>
+    </p>
+  </div>
+  <ol>
+    {still.map(({ who, did, from, to, why, meaning }, index) => (
+      <li class="page-row">
+        <span class="page-date">{copy.dates[index]}</span>
+        <p class="page-what">
+          <strong>{who}</strong> {did}
+          {to && (
+            <span class="change">
+              {copy.fieldIs}{" "}
+              {from && (
+                <>
+                  <del>{from}</del> →{" "}
+                </>
+              )}
+              <ins>
+                {to} {copy.unit}
+              </ins>
+            </span>
+          )}
+          {why && (
+            <span class="reason">
+              {copy.reason} {why}
+            </span>
+          )}
+          {meaning && <span class="reason">{meaning}</span>}
+        </p>
+      </li>
+    ))}
+  </ol>
+  <figcaption>{copy.captionStill}</figcaption>
+</figure>
+
+<figure
+  class="page story-live"
+  data-story
+  data-language={language}
+  data-copy={JSON.stringify(copy)}
+>
+  <div class="page-row">
+    <span class="page-date">{copy.sample}</span>
+    <p class="page-what">
+      <strong>W-0039</strong>
+      <span class="chip" data-state>
+        {copy.draft}
+      </span>
+    </p>
+  </div>
+  <form class="page-row" data-edit novalidate>
+    <label class="page-date" for="story-value">
+      {copy.field}
+    </label>
+    <div class="page-what story-fields">
+      <span class="story-value">
+        <input
+          id="story-value"
+          name="value"
+          value={copy.value}
+          inputmode="decimal"
+          autocomplete="off"
+          maxlength="8"
+        />
+        <span>{copy.unit}</span>
+      </span>
+      <input
+        name="reason"
+        aria-label={copy.whyShort}
+        placeholder={copy.whyShort}
+        autocomplete="off"
+        maxlength="80"
+      />
+      <button class="button">{copy.save}</button>
+    </div>
+  </form>
+  <ol data-history>
+    <li class="page-row">
+      <span class="page-date">{copy.dates[0]}</span>
+      <p class="page-what">
+        <strong>Ada</strong> {copy.created}
+        <span class="change">
+          {copy.fieldIs}{" "}
+          <ins>
+            {copy.value} {copy.unit}
+          </ins>
+        </span>
+      </p>
+    </li>
+  </ol>
+  <div class="page-row story-next">
+    <span class="page-date"></span>
+    <div class="page-what">
+      <p data-says role="status">
+        {copy.first}
+      </p>
+      <button class="button" type="button" data-step hidden></button>
+    </div>
+  </div>
+  <figcaption>{copy.caption}</figcaption>
+</figure>
+
+<script>
+  import "../scripts/story";
+</script>

@@ -39,6 +39,9 @@ export const EXCEPTIONS = new Map([
   // Browser support data that the build tools read, and that is never
   // shipped. CC-BY-4.0 is a license for data, which the OSI does not review.
   ["caniuse-lite", "CC-BY-4.0"],
+  // CSS data that Astro's build reads through css-tree, and that is never
+  // shipped. CC0-1.0 is a dedication of data, which the OSI does not review.
+  ["mdn-data", "CC0-1.0"],
 ]);
 
 /**

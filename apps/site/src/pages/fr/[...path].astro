@@ -1,0 +1,14 @@
+---
+import Prose from "../../components/prose.astro";
+import { pagesOf } from "../../lib/tree";
+
+export async function getStaticPaths() {
+  return (await pagesOf("fr")).map(({ slug, entry, children }) => ({
+    params: { path: slug },
+    props: { entry, children },
+  }));
+}
+const { entry, children } = Astro.props;
+---
+
+<Prose language="fr" path={`/${Astro.params.path}/`} {entry} {children} />

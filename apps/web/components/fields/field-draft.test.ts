@@ -965,6 +965,14 @@ describe("fieldRequest", () => {
         { dateFormat: "eu" },
       ),
     ).toEqual({ date: { format: "eu", timeZone: "Asia/Tokyo", hour12: true } });
+    // Its zone is chosen, or given back to each reader.
+    const zoned = { date: { format: "eu", timeZone: "Asia/Tokyo" } };
+    expect(sent("datetime", zoned, { dateZone: "Europe/Paris" })).toEqual({
+      date: { format: "eu", timeZone: "Europe/Paris" },
+    });
+    expect(sent("datetime", zoned, { dateZone: "" })).toEqual({
+      date: { format: "eu" },
+    });
     const options = [{ name: "Open", color: "gray" }];
     expect(
       sent("single_select", {
