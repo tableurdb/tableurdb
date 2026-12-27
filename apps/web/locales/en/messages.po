@@ -8456,6 +8456,10 @@ msgstr "First copy in progress: the table is read live until then"
 msgid "Fit"
 msgstr "Fit"
 
+#: components/grid/grid-header.tsx
+msgid "Fit every column to its content"
+msgstr "Fit every column to its content"
+
 #: components/shell/base-diagram.tsx
 msgid "Fit the width"
 msgstr "Fit the width"

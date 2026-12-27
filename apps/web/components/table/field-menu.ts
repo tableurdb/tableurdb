@@ -72,13 +72,12 @@ export function fieldMenuPatch(
   }
 }
 
-/** A field's column drawn at the width the person dragged it to. */
+/** The columns drawn at the widths a person gave them. */
 export function widthPatch(
   config: ViewConfig,
-  column: string,
-  width: number,
+  widths: Readonly<Record<string, number>>,
 ): ViewPatch {
-  return { columnWidths: { ...(config.columnWidths ?? {}), [column]: width } };
+  return { columnWidths: { ...(config.columnWidths ?? {}), ...widths } };
 }
 
 /**

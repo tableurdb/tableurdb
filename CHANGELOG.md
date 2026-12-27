@@ -26,7 +26,8 @@ first.
 
 - **A column takes the width of what it shows** with a double click on its
   edge, as in a spreadsheet, or by "Fit the width to the content" in its
-  field's menu. A long text is held to 600 pixels.
+  field's menu; "Fit every column to its content", under it, does so for the
+  whole grid. A long text is held to 600 pixels.
 
 - **A grouped grid tells the figures of each group**, at every level: the sum,
   the average or the count chosen under a field is also in each group's header,

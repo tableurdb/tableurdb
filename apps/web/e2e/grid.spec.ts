@@ -3317,6 +3317,38 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     // The view keeps them.
     await page.reload();
     await expect.poll(() => width("Name")).toBe(fitted);
+
+    // All at once, one far out of sight too, which nothing had drawn.
+    for (let n = 1; n <= 12; n += 1) {
+      const last = n === 12;
+      await call(page, "catalog.addColumn", {
+        tableId,
+        name: last ? "remark" : `figure_${n}`,
+        label: last ? "Remark" : `Figure ${n}`,
+        fieldType: last ? "text" : "number",
+      });
+    }
+    await call(page, "rows.insertMany", {
+      tableId,
+      rows: [{ name: "Noted", remark: long }],
+    });
+    await page.reload();
+    await expect(header("Figure 1")).toHaveCount(1);
+    await expect(header("Remark")).toHaveCount(0);
+    const figure = await width("Figure 1");
+    await header("Figure 1").getByRole("button").click();
+    await page
+      .getByRole("menuitem", { name: "Fit every column to its content" })
+      .click();
+    await expect.poll(() => width("Figure 1")).toBeLessThan(figure);
+    expect(await width("Name")).toBe(fitted);
+    await expect(header("Figure 1").getByRole("button")).toBeFocused();
+    await page.getByRole("grid").focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("End");
+    await expect(header("Remark")).toHaveCount(1);
+    await expect.poll(() => width("Remark")).toBeGreaterThan(300);
+    expect(await cut(/^Remark: A name long/)).toBe(false);
   });
 
   test("replaces a text in the view or the selection, shown first and undone at once", async ({
