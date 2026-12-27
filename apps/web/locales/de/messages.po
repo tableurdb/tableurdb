@@ -11600,6 +11600,10 @@ msgstr "Kein Host ist zugelassen: Der Betreiber legt TABLEURDB_SOURCES_ALLOWED_H
 msgid "No identity provider answers at this address. Check it, and that this instance may reach it."
 msgstr "Unter dieser Adresse antwortet kein Identitätsanbieter. Prüfen Sie sie und ob diese Instanz sie erreichen darf."
 
+#: components/admin/sources-tab.tsx
+msgid "No index on {columns}: finding the rows of a link reads this whole table. The database's administrator can run:"
+msgstr "Kein Index auf {columns}: Um die Zeilen einer Verknüpfung zu finden, wird diese ganze Tabelle gelesen. Der Administrator der Datenbank kann Folgendes ausführen:"
+
 #: components/admin/notify-channels.tsx
 msgid "No integration yet. Add one above and send a test."
 msgstr "Noch keine Integration. Fügen Sie oben eine hinzu und senden Sie einen Test."

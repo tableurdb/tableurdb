@@ -8,6 +8,7 @@
  * balancer would be, carries the link to it, with a certificate from a
  * test authority.
  */
+import { indexAdvice } from "./index-advice.js";
 import { giveInstanceRole } from "../auth/instance-roles.test-helpers.js";
 import { createPrivateKey, randomBytes, X509Certificate } from "node:crypto";
 import { once } from "node:events";
@@ -339,6 +340,58 @@ describe("Oracle sources", () => {
         .filter((column) => column.canUpdate)
         .map((column) => column.name),
     ).toEqual(["NAME", "ACTIVE"]);
+  }, 120_000);
+
+  it("reads the indexes that find a row by its key, and takes the one advised", async () => {
+    const owner = await oracledb.getConnection({
+      user: "sales",
+      password: "Sales_Owner_19",
+      connectString: `localhost:${String(port)}/FREEPDB1`,
+    });
+    const read = async () => {
+      const { tables } = await introspectOracle(
+        connection(),
+        { allowPlaintext: true },
+        { only: [{ schema: "SALES", name: "HOLDS" }] },
+      );
+      const [table] = tables;
+      if (!table) throw new Error("no table");
+      return {
+        indexes: table.indexes?.map((index) => index.join()).sort(),
+        advice: indexAdvice(
+          "oracle",
+          { ...table, estimatedRows: null },
+          () => true,
+        ),
+      };
+    };
+    try {
+      for (const statement of [
+        "create table holds (id number(10) primary key, a number(10) references customers (id), b number(10), c number(10), d varchar2(20), e number(10))",
+        "create index holds_one on holds (b, lower(d))",
+        "create index holds_unseen on holds (c) invisible",
+        "create index holds_off on holds (e) unusable",
+        "grant select on holds to grid",
+      ]) {
+        await owner.execute(statement);
+      }
+      const before = await read();
+      expect(before.indexes).toEqual([
+        expect.stringMatching(/^B,SYS_NC\d+\$$/),
+        "ID",
+      ]);
+      expect(before.advice.map((one) => one.columns)).toEqual([["A"]]);
+      // The driver takes a statement without its semicolon.
+      await owner.execute(
+        (before.advice[0]?.statement ?? "").replace(/;$/, ""),
+      );
+      const after = await read();
+      expect(after.indexes).toContain("A");
+      expect(after.advice).toEqual([]);
+    } finally {
+      await owner.execute("drop table if exists holds purge");
+      await owner.close();
+    }
   }, 120_000);
 
   it("names each row by its whole key, whatever its type, and writes the row it names", async () => {

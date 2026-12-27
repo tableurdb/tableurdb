@@ -11600,6 +11600,10 @@ msgstr "Aucun hôte n’est autorisé : l’opérateur renseigne TABLEURDB_SOUR
 msgid "No identity provider answers at this address. Check it, and that this instance may reach it."
 msgstr "Aucun fournisseur d’identité ne répond à cette adresse. Vérifiez-la, et que cette instance peut l’atteindre."
 
+#: components/admin/sources-tab.tsx
+msgid "No index on {columns}: finding the rows of a link reads this whole table. The database's administrator can run:"
+msgstr "Aucun index sur {columns} : trouver les lignes d’un lien lit toute cette table. L’administrateur de la base de données peut lancer :"
+
 #: components/admin/notify-channels.tsx
 msgid "No integration yet. Add one above and send a test."
 msgstr "Aucune intégration pour l’instant. Ajoutez-en une ci-dessus et envoyez un test."

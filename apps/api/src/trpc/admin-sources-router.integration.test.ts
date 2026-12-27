@@ -512,6 +512,59 @@ describe("a client database, as Administration declares it", () => {
     }
   });
 
+  it("names the index a link lacks, once both its tables are read live", async () => {
+    await client?.query(
+      [
+        "create table teams (id int primary key, name text)",
+        "create table members (id int primary key, team_id int references teams (id))",
+        "insert into teams select g, 'Team ' || g from generate_series(1, 10) g",
+        "insert into members select g, 1 + g % 10 from generate_series(1, 2000) g",
+        "analyze teams, members",
+        `grant select on teams, members to ${reader}`,
+      ].join("; "),
+    );
+    const { id: teamsBase } = await admin
+      .call()
+      .catalog.createBase({ name: "Teams" });
+    const expose = (...names: string[]) =>
+      callIn(admin).admin.sources.expose({
+        sourceId,
+        baseId: teamsBase,
+        tables: names.map((name) => ({ schema: "public", name })),
+      });
+    const advice = async () =>
+      (
+        await callIn(admin).admin.sources.tableListing({
+          id: sourceId,
+          search: "members",
+        })
+      ).tables.map((table) => table.indexAdvice);
+
+    expect(await advice()).toEqual([[]]);
+    await expose("members");
+    // Its key leads to a table that is not shown: it is no link yet.
+    expect(await advice()).toEqual([[]]);
+    await expose("teams");
+    const [asked] = await advice();
+    expect(asked).toMatchObject([{ columns: ["team_id"] }]);
+
+    // A copy is read in TableurDB, by its own indexes.
+    const members = await tableOf("members");
+    await callIn(admin).admin.sources.setSync({
+      tableId: members,
+      intervalMinutes: 60,
+    });
+    expect(await advice()).toEqual([[]]);
+    await callIn(admin).admin.sources.setSync({
+      tableId: members,
+      intervalMinutes: null,
+    });
+    expect(await advice()).toEqual([asked]);
+
+    await client?.query(asked?.[0]?.statement ?? "");
+    expect(await advice()).toEqual([[]]);
+  });
+
   it("brings a copied table's next refresh to now", async () => {
     await prove();
     await callIn(admin).admin.sources.setSync({

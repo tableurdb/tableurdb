@@ -8,6 +8,13 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **The page of a source's tables names the indexes its links lack**, with the
+  statement to hand to the database's administrator, on PostgreSQL, SQL Server
+  and Oracle: without one, finding the rows of a link reads the whole table.
+  TableurDB changes nothing in the client's database.
+
 ### Changed
 
 - **A large table of a client's database opens a row without reading all the
@@ -18,9 +25,8 @@ first.
 - **Filtering, or searching, by a link no longer makes every row's list of
   links first**: 0.3 ms where it took 900 on the same rows, for the rows linked
   to one other. "Is empty" on a link is quicker too, on TableurDB's own tables
-  as on a client's. **What to do:** on PostgreSQL, SQL Server and Oracle, ask
-  for an index on the foreign keys of large tables (docs/sources.md, "How
-  TableurDB uses the database").
+  as on a client's. **What to do:** on PostgreSQL, SQL Server and Oracle, have
+  the indexes made that Administration › Sources › Tables names.
 
 ## 0.38.0 - 2026-12-27
 
