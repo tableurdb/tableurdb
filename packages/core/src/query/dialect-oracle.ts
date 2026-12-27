@@ -216,6 +216,19 @@ const DIGIT = "[0-9]";
 const DATE = `${DIGIT}${DIGIT}${DIGIT}${DIGIT}-${DIGIT}${DIGIT}-${DIGIT}${DIGIT}`;
 const NUMERIC_TEXT = `'^[[:space:]]*[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]{1,4})?[[:space:]]*$'`;
 
+/**
+ * A clock's reading in `zone`, a timestamp, as an instant. FROM_TZ refuses
+ * the hour the clocks skip (ORA-01878), and the whole page with it: the same
+ * reading made from a text answers nothing there, and the offset of the day
+ * before moves it past the skipped hour, as the other engines do.
+ */
+function zonedInstant(clock: string, zone: string): string {
+  const instant = (value: string) =>
+    `cast(${value} at time zone 'UTC' as timestamp(6))`;
+  const read = `to_timestamp_tz(to_char(${clock}, 'YYYY-MM-DD HH24:MI:SS.FF6') || ' ' || ${zone} default null on conversion error, 'YYYY-MM-DD HH24:MI:SS.FF6 TZR')`;
+  return `coalesce(${instant(read)}, ${instant(`from_tz(${clock} - interval '1' day, ${zone})`)} + interval '1' day)`;
+}
+
 /** Wall-clock shapes matched without REGEXP when possible. */
 function wallClockInstant(
   sql: string,
@@ -236,7 +249,7 @@ function wallClockInstant(
         : "YYYY-MM-DD HH24:MI:SS";
   // A day the month lacks reads as nothing, as on the other engines.
   const local = `to_timestamp(${sql} default null on conversion error, '${format}')`;
-  return `(case when regexp_like(${sql}, '^${pattern}$') then cast(from_tz(${local}, ${tz}) at time zone 'UTC' as timestamp(6)) end)`;
+  return `(case when regexp_like(${sql}, '^${pattern}$') then ${zonedInstant(local, tz)} end)`;
 }
 
 /**
@@ -254,7 +267,7 @@ function isoInstant(text: string, tz: string): string {
   const local = `to_timestamp(${clock} default null on conversion error, 'YYYY-MM-DD HH24:MI:SS.FF')`;
   const zone = `(case when p.z is null then ${tz} when p.z = 'Z' then '+00:00' else substr(p.z, 1, 3) || ':' || nvl(substr(replace(p.z, ':'), 4, 2), '00') end)`;
   const offsetValid = `(p.z is null or p.z = 'Z' or (to_number(substr(p.z, 2, 2)) <= 23 and nvl(to_number(substr(replace(p.z, ':'), 4, 2)), 0) <= 59))`;
-  return `(select case when p.d is not null and ${offsetValid} then cast(from_tz(${local}, ${zone}) at time zone 'UTC' as timestamp(6)) end from (select ${part(1)} as d, ${part(2)} as t, ${part(4)} as f, ${part(5)} as z from (select trim(${text}) as v from dual) x) p)`;
+  return `(select case when p.d is not null and ${offsetValid} then ${zonedInstant(local, zone)} end from (select ${part(1)} as d, ${part(2)} as t, ${part(4)} as f, ${part(5)} as z from (select trim(${text}) as v from dual) x) p)`;
 }
 
 /** Tokens of a format, as TO_CHAR writes them: FM drops padding. */
@@ -392,7 +405,7 @@ function firstRead(
     return `cast(${ref} at time zone 'UTC' as timestamp(6))`;
   }
   if (physical.zone === "UTC") return `cast(${ref} as timestamp(6))`;
-  return `cast(from_tz(cast(${ref} as timestamp), ${zoneLiteral(physical.zone)}) at time zone 'UTC' as timestamp(6))`;
+  return zonedInstant(`cast(${ref} as timestamp)`, zoneLiteral(physical.zone));
 }
 
 /**
@@ -623,8 +636,7 @@ export const ORACLE: SqlDialect = {
     `(case when regexp_like(trim(${sql}), ${NUMERIC_TEXT}) then to_number(trim(${sql})) end)`,
   textToInstant: isoInstant,
   wallClockInstant,
-  dateToInstant: (sql, tz) =>
-    `cast(from_tz(cast(${sql} as timestamp), ${tz}) at time zone 'UTC' as timestamp(6))`,
+  dateToInstant: (sql, tz) => zonedInstant(`cast(${sql} as timestamp)`, tz),
   localTimestamp: local,
   dateTimestamp: (sql) => `cast(${sql} as timestamp(6))`,
   now: () => "cast(systimestamp at time zone 'UTC' as timestamp(6))",
