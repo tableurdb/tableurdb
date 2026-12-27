@@ -178,10 +178,12 @@ describe("single sign-on, end to end", () => {
   async function samlSignIn(
     input: Partial<AssertionInput> & { nameId: string },
     jar: Record<string, string> = {},
+    next = "/",
   ) {
     const started = await app.inject({
       method: "GET",
       url: "/auth/saml/start",
+      query: { next },
       cookies: jar,
     });
     const asked = samlRequestOf(String(started.headers.location));
@@ -544,10 +546,15 @@ describe("single sign-on, end to end", () => {
       });
       expect(opened(again.back)).toBeNull();
       expect(again.back.headers.location).toBe("/login?refused=sso_refused");
-      // A new assertion for the same person is taken.
-      expect(
-        opened((await samlSignIn({ nameId, email: person.email })).back),
-      ).not.toBeNull();
+      // A new assertion for the same person is taken, and leads where the
+      // person was going.
+      const { back } = await samlSignIn(
+        { nameId, email: person.email },
+        {},
+        "/t/abc",
+      );
+      expect(opened(back)).not.toBeNull();
+      expect(back.headers.location).toBe("/t/abc");
     });
 
     it("keeps out an address the instance does not list, and anyone but an administrator during maintenance", async () => {

@@ -151,10 +151,11 @@ describe("OIDC sign-in through openid-client", () => {
    * Starts a sign-in, in a browser that already holds `browser` if given,
    * and returns the state and nonce the app sent, and the browser's value.
    */
-  async function start(browser?: string) {
+  async function start(browser?: string, next?: string) {
     const response = await app.inject({
       method: "GET",
       url: "/auth/oidc/start",
+      ...(next === undefined ? {} : { query: { next } }),
       ...(browser ? { cookies: { [BROWSER]: browser } } : {}),
     });
     expect(response.statusCode).toBe(302);
@@ -209,6 +210,42 @@ describe("OIDC sign-in through openid-client", () => {
       .where("email", "=", `ada-${suffix}@example.com`)
       .executeTakeFirst();
     expect(user?.name).toBe("Ada");
+  });
+
+  it("goes back to the page asked for, signed in or refused, and never elsewhere", async () => {
+    const claims = { email: `ada-${suffix}@example.com`, email_verified: true };
+    const page = "/t/abc?row=1&x=2";
+    const signIn = async (next: string, verified = true) => {
+      const { state, nonce, browser } = await start(undefined, next);
+      provider.state.nonce = nonce;
+      provider.state.claims = verified
+        ? claims
+        : { ...claims, email_verified: false, sub: `page-${suffix}` };
+      return (await callback({ state, browser })).headers.location;
+    };
+    expect(await signIn(page)).toBe(page);
+    expect(await signIn(page, false)).toBe(
+      `/login?refused=sso_address_unproved&next=${encodeURIComponent(page)}`,
+    );
+    for (const elsewhere of ["//evil.example", "/.//evil.example", "/login"]) {
+      expect(await signIn(elsewhere), elsewhere).toBe("/");
+    }
+    // Cancelled at the provider: the state it brings back says the page,
+    // to the browser that started it alone.
+    const cancelled = async (own: boolean) => {
+      const { state, browser } = await start(undefined, page);
+      const response = await app.inject({
+        method: "GET",
+        url: "/auth/oidc/callback",
+        query: { error: "access_denied", state },
+        ...(own ? { cookies: { [BROWSER]: browser } } : {}),
+      });
+      return response.headers.location;
+    };
+    expect(await cancelled(true)).toBe(
+      `/login?refused=sso_cancelled&next=${encodeURIComponent(page)}`,
+    );
+    expect(await cancelled(false)).toBe("/login?refused=sso_cancelled");
   });
 
   it("does not attach an unverified address to an account that exists", async () => {
@@ -482,8 +519,8 @@ describe("OIDC sign-in through openid-client", () => {
   describe("with a second factor of TableurDB's own (ADR 0043)", () => {
     const email = `mfa-${suffix}@example.com`;
 
-    async function signIn() {
-      const { state, nonce, browser } = await start();
+    async function signIn(next?: string) {
+      const { state, nonce, browser } = await start(undefined, next);
       provider.state.nonce = nonce;
       provider.state.claims = { email, email_verified: true, name: "Mo" };
       return callback({ state, browser });
@@ -506,6 +543,8 @@ describe("OIDC sign-in through openid-client", () => {
         /__Host-tableurdb_mfa=[A-Za-z0-9_-]{43}/,
       );
       expect(session(response)).not.toMatch(/__Host-tableurdb_session=/);
+      const asked = await signIn("/t/abc");
+      expect(asked.headers.location).toBe("/login?mfa=1&next=%2Ft%2Fabc");
     });
 
     it("trusts the provider's when the instance says so", async () => {

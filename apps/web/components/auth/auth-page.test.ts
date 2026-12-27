@@ -2,30 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   invitationToken,
   offersSignup,
-  onSignIn,
-  safeNext,
   signupNeedsMail,
+  signOnStart,
   signupView,
   startingAddress,
 } from "./auth-page";
-
-describe("safeNext", () => {
-  it("keeps an in-app path", () => {
-    expect(safeNext("/b/abc")).toBe("/b/abc");
-    expect(safeNext("/settings?tab=1")).toBe("/settings?tab=1");
-  });
-
-  it("rejects open redirects and nested auth pages", () => {
-    expect(safeNext("//evil.example")).toBe("/");
-    expect(safeNext("https://evil.example")).toBe("/");
-    expect(safeNext("/\\evil.example")).toBe("/");
-    expect(safeNext("/login")).toBe("/");
-    expect(safeNext("/login?next=%2F")).toBe("/");
-    expect(safeNext("/login#top")).toBe("/");
-    expect(safeNext("/signup")).toBe("/");
-    expect(safeNext(undefined)).toBe("/");
-  });
-});
 
 describe("invitationToken", () => {
   it("reads the invitation a sign-up comes from", () => {
@@ -53,19 +34,6 @@ describe("signupNeedsMail", () => {
     expect(signupNeedsMail(true, `/invite/${token}`)).toBe(false);
     expect(signupNeedsMail(false, "/")).toBe(false);
     expect(signupNeedsMail(undefined, "/")).toBe(false);
-  });
-});
-
-describe("onSignIn", () => {
-  it("knows the sign-in pages, where a redirect must not start again", () => {
-    expect(onSignIn("/login")).toBe(true);
-    expect(onSignIn("/signup")).toBe(true);
-  });
-
-  it("leaves every other page, the deep ones included, to be returned to", () => {
-    expect(onSignIn("/admin/security")).toBe(false);
-    expect(onSignIn("/signup/abc")).toBe(false);
-    expect(onSignIn("/")).toBe(false);
   });
 });
 
@@ -121,5 +89,14 @@ describe("the address a form starts on", () => {
 
   it("is empty without an invitation", () => {
     expect(startingAddress(null, undefined)).toBe("");
+  });
+});
+
+describe("signOnStart", () => {
+  it("tells the provider's sign-in the page the person was going to", () => {
+    expect(signOnStart("oidc", "/")).toBe("/auth/oidc/start");
+    expect(signOnStart("saml", "/t/a?row=1&x=2")).toBe(
+      "/auth/saml/start?next=%2Ft%2Fa%3Frow%3D1%26x%3D2",
+    );
   });
 });

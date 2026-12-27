@@ -3444,6 +3444,10 @@ msgstr "Endereço da API"
 msgid "Address of the file"
 msgstr "Endereço do ficheiro"
 
+#: components/admin/limits-tab.tsx
+msgid "Address of the page a sign-on comes back to"
+msgstr "Endereço da página a que um início de sessão regressa"
+
 #: components/admin/auth-labels.ts
 msgid "Address outside the sign-up domains"
 msgstr "Endereço fora dos domínios de inscrição"
