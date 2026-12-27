@@ -4,6 +4,7 @@ import {
   cutTo,
   AppError,
   type AutomationAction,
+  type COMMENT_KEYS,
   automationActionSchema,
   type AutomationSecretInfo,
   type AutomationSecretInput,
@@ -138,6 +139,8 @@ import {
   type RowScope,
   type RowServiceDeps,
 } from "./services/rows.js";
+import { lastComments } from "./data/comments.js";
+import { commentTold, type ToldComment } from "./services/row-comments.js";
 
 export type AutomationDeps = {
   db: Database;
@@ -164,6 +167,7 @@ const RUN_RETENTION_DAYS = ceilingOf("retention.automation_runs_days");
 const ANSWER_MS = ceilingOf("automation.answer_ms");
 const MAX_EMAIL_RECIPIENTS = ceilingOf("automation.email_recipients");
 const MAX_TRIAL_STEPS = ceilingOf("automation.trial_steps");
+const MAX_COMMENTS_TRIED = ceilingOf("automation.trial_comments");
 const MAX_TRIAL_TEXT_CHARS = ceilingOf("automation.trial_text_chars");
 /**
  * The rows a condition may hold when its automation is saved and still
@@ -1742,6 +1746,8 @@ type RunRequest = {
   as?: string;
   /** A row deleted: it is not read; the trail's entry gives its values. */
   deleted?: { auditId?: string };
+  /** The comment it was started by, read again as it runs. */
+  comment?: RowEvent["comment"];
   /** Template values of their own: a webhook call's body. */
   extra?: Readonly<Record<string, string>>;
   /** Tells whoever waits for this run what its `answer` step gives. */
@@ -1940,6 +1946,22 @@ async function executeRun(
   }
 }
 
+/** The event a comment's trigger waits for. */
+function commentEvent(
+  trigger: Extract<AutomationTrigger, { type: "commented" }>,
+): "comment" | "comment_resolved" {
+  return trigger.on === "added" ? "comment" : "comment_resolved";
+}
+
+/** What a comment gives the texts (`COMMENT_KEYS`); empty where there is none. */
+function commentValues(told: ToldComment | null): Record<string, string> {
+  return {
+    comment_text: told?.text ?? "",
+    comment_by: told?.by ?? "",
+    comment_field: told?.field?.label ?? "",
+  } satisfies Record<(typeof COMMENT_KEYS)[number], string>;
+}
+
 /** What a row meets to stand for one that starts the automation, if anything. */
 function conditionToTry(trigger: AutomationTrigger): FilterGroup | null {
   if (trigger.type === "enters_filter") return trigger.filter;
@@ -1962,8 +1984,14 @@ async function rowToTry(
   engine: EngineCatalog,
   trigger: AutomationTrigger,
   me: string,
-): Promise<{ row: RowRecord | null; meets: boolean }> {
-  const first = async (only: Pick<ReadSpec, "filter" | "filterCheck">) =>
+): Promise<{
+  row: RowRecord | null;
+  meets: boolean;
+  comment?: RowEvent["comment"];
+}> {
+  const first = async (
+    only: Pick<ReadSpec, "filter" | "filterCheck" | "rowIds">,
+  ) =>
     (
       await readPage(
         db,
@@ -1973,6 +2001,24 @@ async function rowToTry(
       )
     ).rows[0] ?? null;
   const filter = conditionToTry(trigger);
+  if (trigger.type === "commented") {
+    for (const last of await lastComments(
+      db,
+      engine.table.id,
+      trigger.on,
+      MAX_COMMENTS_TRIED,
+    )) {
+      const comment = { id: last.id };
+      const told = await commentTold(db, engine, {
+        event: commentEvent(trigger),
+        rowId: last.rowId,
+        comment,
+      });
+      const row = told && (await first({ rowIds: [last.rowId] }));
+      if (row) return { row, meets: true, comment };
+    }
+    return { row: await first({}), meets: false };
+  }
   if (!filter) return { row: await first({}), meets: true };
   const inside = await first({ filter, filterCheck: "rule" });
   return inside
@@ -2138,6 +2184,7 @@ async function openRun(
   const noRow = { startedAt, refused: "skipped", error: "No row" } as const;
   let row: RowRecord | null = null;
   let tried: TriedRow | undefined;
+  let comment = request.comment;
   const about = triggerRow(parsed.trigger.type);
   if (request.trial && about !== "none") {
     const found = await rowToTry(
@@ -2147,6 +2194,7 @@ async function openRun(
       creatorId,
     );
     row = found.row;
+    comment = found.comment;
     if (!row) return { ...noRow, error: "No row to try on" };
     tried = {
       id: row.id,
@@ -2163,6 +2211,21 @@ async function openRun(
     row = page.rows[0] ?? null;
     if (!row) return noRow;
   }
+  const { trigger } = parsed;
+  const told =
+    trigger.type === "commented" && row
+      ? await commentTold(deps.db, readEngine, {
+          event: commentEvent(trigger),
+          rowId: row.id,
+          comment,
+        })
+      : null;
+  // Deleted, or its field hidden, since it started this run.
+  if (comment && !told) return noRow;
+  const extra = {
+    ...(trigger.type === "commented" ? commentValues(told) : {}),
+    ...(request.extra ?? {}),
+  };
   // A trial of a deletion takes a row still there as one just gone.
   const asGone = tried && about === "gone" ? row : null;
   if (asGone) row = null;
@@ -2195,7 +2258,7 @@ async function openRun(
     ...(deleted
       ? { record_id: rowId, ...deletedValues(readEngine, before) }
       : {}),
-    ...(request.extra ?? {}),
+    ...extra,
   };
   const style = {
     locale: (await readMailVoice(deps.db)).locale,
@@ -2205,7 +2268,7 @@ async function openRun(
   const shown = {
     ...messageValues(readEngine, row ?? before, people, style),
     ...(files ?? {}),
-    ...(request.extra ?? {}),
+    ...extra,
   };
   // No one asked in a language: the instance's default names it.
   const reason = cutTo(
@@ -3184,6 +3247,35 @@ async function changedAsAwaited(
 }
 
 /**
+ * Whether the automation's author may read the comment, on a row they read:
+ * of one they may not, nothing starts, and its history says nothing.
+ */
+async function commentAsAwaited(
+  deps: AutomationDeps,
+  automation: AutomationRow,
+  actions: readonly AutomationAction[],
+  event: RowEvent & { rowId: string },
+): Promise<boolean> {
+  const { createdBy, tableId } = automation;
+  if (!createdBy) return false;
+  const engine = await conditionEngine(deps.db, {
+    createdBy,
+    tableId,
+    actions,
+  });
+  if (!engine) return false;
+  const page = await readPage(
+    deps.db,
+    engine,
+    { rowIds: [event.rowId], limit: 1, timeZone: "UTC", me: createdBy },
+    { total: false },
+  );
+  return (
+    page.rows.length > 0 && (await commentTold(deps.db, engine, event)) !== null
+  );
+}
+
+/**
  * Decides which automations a row event triggers, and queues one run for
  * each. The filter state and the queued runs commit together, so an event
  * handled twice never runs an automation twice.
@@ -3237,6 +3329,9 @@ export async function runQueuedAutomation(
     ...(triggeredBy ? { triggeredBy } : {}),
     ...(parsed?.trigger.type === "row_deleted"
       ? { deleted: event?.auditId ? { auditId: event.auditId } : {} }
+      : {}),
+    ...(parsed?.trigger.type === "commented" && event?.comment
+      ? { comment: event.comment }
       : {}),
     ...(input.values ? { extra: input.values } : {}),
   };
@@ -3470,6 +3565,11 @@ async function matchAutomations(
       }
       case "row_deleted":
         fire = event.event === "delete";
+        break;
+      case "commented":
+        fire =
+          event.event === commentEvent(trigger) &&
+          (await commentAsAwaited(deps, automation, parsed.actions, event));
         break;
       case "step_taken": {
         if (event.event !== "status" || !event.status) break;

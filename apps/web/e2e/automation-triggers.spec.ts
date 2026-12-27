@@ -152,3 +152,67 @@ test("an automation runs at the pace chosen", async ({ page }) => {
       .filter({ hasText: "Seen: Bravo" }),
   ).toHaveCount(1, { timeout: 30_000 });
 });
+
+test("an automation starts on a comment, and on a thread resolved", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Comment Listener");
+  const tableId = tableIdOf(page);
+  const { result } = await send(page, "rows.insert", {
+    tableId,
+    values: { name: "Roof" },
+  });
+  const rowId = /[0-9a-f-]{36}/.exec(JSON.stringify(result.data))?.[0] ?? "";
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Automations" }).click();
+  const main = page.getByRole("main");
+  const starts = main.getByLabel("What starts it");
+  const text = "{{comment_by}} on {{comment_field}}: {{comment_text}}";
+  for (const [name, on, written] of [
+    ["Said", "added", text],
+    ["Settled", "resolved", `Settled, ${text}`],
+  ] as const) {
+    await newAutomation(page, name);
+    await main
+      .getByLabel("When")
+      .selectOption({ label: "A row is commented on, or a thread resolved" });
+    await expect(starts).toHaveValue("added");
+    await starts.selectOption(on);
+    await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+    await main.getByLabel("Value", { exact: true }).fill(written);
+    await expect(main.getByText("comment_text")).toBeVisible();
+    if (on === "added") {
+      // Nobody said anything yet: the trial says so.
+      await main.getByRole("button", { name: "Try" }).click();
+      await expect(
+        main.getByText("No comment to try on yet, so its texts are empty."),
+      ).toBeVisible();
+      await fitsAPhone(page);
+    }
+    await main.getByRole("button", { name: "Save" }).click();
+    await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  }
+  await page.reload();
+  await expect(starts).toHaveValue("resolved");
+
+  await page
+    .getByRole("navigation", { name: "Bases" })
+    .getByRole("link", { name: "Samples" })
+    .click();
+  const notes = page.locator('[role="gridcell"][data-column="notes"]');
+  const thread = await send(page, "rows.addComment", {
+    tableId,
+    rowId,
+    body: "Is it dry?",
+    field: "name",
+  });
+  await expect(
+    notes.filter({ hasText: "Comment Listener on Name: Is it dry?" }),
+  ).toHaveCount(1, { timeout: 30_000 });
+  const commentId =
+    /[0-9a-f-]{36}/.exec(JSON.stringify(thread.result.data))?.[0] ?? "";
+  await send(page, "rows.resolveComment", { commentId, resolved: true });
+  await expect(notes.filter({ hasText: /^Settled, Comment/ })).toHaveCount(1, {
+    timeout: 30_000,
+  });
+});

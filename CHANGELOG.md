@@ -19,6 +19,12 @@ first.
 - **An automation starts when a single select goes from one option to another**,
   "Done" back to "To do" for one: each side takes one option, several, any, or
   none at all. One that watches changes can start on a row created too.
+- **An automation starts when a row is commented on, or a thread resolved**, on
+  the row or on one of its cells. Its texts have what is said, who said it, and
+  the field: a message to a team's channel for one.
+- **A webhook hears comments too**: `comment` for one added, a reply included,
+  and `comment_resolved`. What is said goes only with the row's values, and
+  nothing goes of a field or a row its maker may not read.
 - **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
   once a month**, on a day of your choice or the last.
 - **A comment can be on one cell**: from the cell's menu, with Shift F2, or
@@ -37,6 +43,9 @@ first.
 
 ### Fixed
 
+- **An automation that waits for a condition and sends values out no longer
+  counts as an undeclared permission** in the log and the metrics: it ran, and
+  was reported each time.
 - **Every automation due at one time starts in that minute**: twenty at most
   did, and those left waited for the minutes after.
 - **A write that a client's PostgreSQL or Oracle refuses as it commits**, a

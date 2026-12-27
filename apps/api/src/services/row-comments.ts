@@ -7,9 +7,15 @@ import {
   AppError,
   type EngineCatalog,
   type EngineColumn,
+  plainMentions,
+  type RowEvent,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import { type CommentCount, countComments } from "../data/comments.js";
+import {
+  type CommentCount,
+  countComments,
+  storedComment,
+} from "../data/comments.js";
 import { fieldsShownOnRow, shownAmong, visibleFields } from "../data/rows.js";
 
 /** The field of a row a comment names, or a refusal: the reader's own. */
@@ -23,6 +29,50 @@ export async function commentedField(
   const column = shown.find((item) => item.name === field);
   if (!column) throw new AppError("unknown_column");
   return column;
+}
+
+/** A comment as those told of it outside the page read it. */
+export type ToldComment = {
+  id: string;
+  /** The first comment of its thread; none, it is that one. */
+  replyTo: string | null;
+  field: EngineColumn | null;
+  /** Its mentions as their names. */
+  text: string;
+  /** Who wrote it, or resolved its thread. */
+  by: string;
+};
+
+/**
+ * The comment an event is of, as this reader may be told of it: nothing of
+ * one on a field they are not shown on that row, of a field in the trash, or
+ * of one deleted since. The caller holds the row itself to their rules.
+ */
+export async function commentTold(
+  db: Database,
+  engine: EngineCatalog,
+  event: Pick<RowEvent, "event" | "comment"> & { rowId: string },
+): Promise<ToldComment | null> {
+  if (!event.comment) return null;
+  const found = await storedComment(db, event.comment.id);
+  if (found?.tableId !== engine.table.id || found.rowId !== event.rowId) {
+    return null;
+  }
+  let field: EngineColumn | null = null;
+  if (found.columnId !== null) {
+    const shown = await fieldsShownOnRow(db, engine, event.rowId);
+    field = shown.find((column) => column.id === found.columnId) ?? null;
+    if (!field) return null;
+  }
+  return {
+    id: found.id,
+    replyTo: found.parentId,
+    field,
+    text: plainMentions(found.body),
+    by:
+      (event.event === "comment_resolved" ? found.resolver : found.author) ??
+      "",
+  };
 }
 
 /** Of these counts, those on a field its reader is shown on that very row. */

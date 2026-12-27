@@ -126,6 +126,7 @@ describe("the catalogue of limits", () => {
       "automation.notified_people": 50,
       "automation.address_chars": 8_000,
       "automation.trial_steps": 50,
+      "automation.trial_comments": 20,
       "automation.trial_text_chars": 2_000,
       "automation.event_depth": 3,
       "automation.answer_ms": 30_000,

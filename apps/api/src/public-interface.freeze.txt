@@ -1166,6 +1166,8 @@ webhook event update
 webhook event delete
 webhook event status
 webhook event import
+webhook event comment
+webhook event comment_resolved
 webhook header webhook-id
 webhook header webhook-timestamp
 webhook header webhook-signature
@@ -1183,6 +1185,12 @@ webhook body.step
 webhook body.step.from
 webhook body.step.to
 webhook body.step.transition
+webhook body.comment
+webhook body.comment.id
+webhook body.comment.replyTo
+webhook body.comment.field
+webhook body.comment.text
+webhook body.comment.by
 webhook body.row
 webhook body.row.id
 webhook body.row.status

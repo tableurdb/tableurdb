@@ -1,7 +1,8 @@
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
-import { AppError, ceilingOf } from "@tableurdb/core";
+import { AppError, ceilingOf, type RowEvent } from "@tableurdb/core";
 import { sqlArray } from "../auth/delegated.js";
+import { addJob, type SqlExecutor, TASKS } from "../queue/jobs.js";
 
 /** Comments of a row listed at once: its latest, oldest first. */
 const MAX_COMMENTS_LISTED = ceilingOf("comments.listed");
@@ -162,23 +163,98 @@ export async function resolveComment(
 ): Promise<void> {
   const thread = await db
     .selectFrom("comments")
-    .select(["parentId", "deletedAt"])
+    .select(["parentId", "deletedAt", "tableId", "rowId"])
     .where("id", "=", input.commentId)
     .executeTakeFirst();
   if (!thread || thread.parentId !== null || thread.deletedAt !== null) {
     throw new AppError("invalid_comment");
   }
-  await db
-    .updateTable("comments")
-    .set(
-      input.resolved
-        ? { resolvedAt: new Date(), resolvedBy: input.userId }
-        : { resolvedAt: null, resolvedBy: null },
-    )
-    .where("id", "=", input.commentId)
+  const { tableId, rowId } = thread;
+  await db.transaction().execute(async (tx) => {
+    const changed = await tx
+      .updateTable("comments")
+      .set(
+        input.resolved
+          ? { resolvedAt: new Date(), resolvedBy: input.userId }
+          : { resolvedAt: null, resolvedBy: null },
+      )
+      .where("id", "=", input.commentId)
+      .where("deletedAt", "is", null)
+      .where("resolvedAt", input.resolved ? "is" : "is not", null)
+      .returning("id")
+      .execute();
+    if (input.resolved && changed.length > 0) {
+      await tellComment(tx, {
+        event: "comment_resolved",
+        tableId,
+        rowId,
+        actorId: input.userId,
+        comment: { id: input.commentId },
+      });
+    }
+  });
+}
+
+/**
+ * Tells the table's webhooks and automations of a comment, once it commits.
+ * The event names it and says nothing of what it holds: each reads it as its
+ * own author may (`commentTold`).
+ */
+async function tellComment(
+  tx: SqlExecutor,
+  event: Pick<RowEvent, "tableId" | "rowId" | "actorId" | "comment"> & {
+    event: "comment" | "comment_resolved";
+  },
+): Promise<void> {
+  await addJob(tx, TASKS.rowEvents, {
+    event: {
+      ...event,
+      source: "web",
+      at: new Date().toISOString(),
+    } satisfies RowEvent,
+  });
+}
+
+/** A comment by its id, whoever asks: `commentTold` says who may. */
+export async function storedComment(db: Database, commentId: string) {
+  return db
+    .selectFrom("comments as c")
+    .innerJoin("users as u", "u.id", "c.authorId")
+    .leftJoin("users as r", "r.id", "c.resolvedBy")
+    .select([
+      "c.id",
+      "c.tableId",
+      "c.rowId",
+      "c.body",
+      "c.parentId",
+      "c.columnId",
+      "u.displayName as author",
+      "r.displayName as resolver",
+    ])
+    .where("c.id", "=", commentId)
+    .where("c.deletedAt", "is", null)
+    .executeTakeFirst();
+}
+
+/** The last comments of a table, or the last threads resolved there. */
+export async function lastComments(
+  db: Database,
+  tableId: string,
+  on: "added" | "resolved",
+  limit: number,
+): Promise<Array<{ id: string; rowId: string }>> {
+  const list = db
+    .selectFrom("comments")
+    .select(["id", "rowId"])
+    .where("tableId", "=", tableId)
     .where("deletedAt", "is", null)
-    .where("resolvedAt", input.resolved ? "is" : "is not", null)
-    .execute();
+    .limit(limit);
+  return on === "added"
+    ? list.orderBy("createdAt", "desc").execute()
+    : list
+        .where("resolvedAt", "is not", null)
+        .orderBy("resolvedAt", "desc")
+        .execute();
 }
 
 export async function addComment(
@@ -211,31 +287,40 @@ export async function addComment(
     }
     columnId = parent.columnId;
   }
-  const inserted = await db
-    .insertInto("comments")
-    .values({
+  return db.transaction().execute(async (tx) => {
+    const inserted = await tx
+      .insertInto("comments")
+      .values({
+        tableId: input.tableId,
+        rowId: input.rowId,
+        authorId: input.authorId,
+        body: input.body,
+        parentId: input.parentId ?? null,
+        columnId,
+      })
+      .returning("id")
+      .executeTakeFirst();
+    if (!inserted) {
+      throw new AppError("no_row");
+    }
+    // Someone has more to say: a reply opens a resolved thread again.
+    if (input.parentId) {
+      await tx
+        .updateTable("comments")
+        .set({ resolvedAt: null, resolvedBy: null })
+        .where("id", "=", input.parentId)
+        .where("resolvedAt", "is not", null)
+        .execute();
+    }
+    await tellComment(tx, {
+      event: "comment",
       tableId: input.tableId,
       rowId: input.rowId,
-      authorId: input.authorId,
-      body: input.body,
-      parentId: input.parentId ?? null,
-      columnId,
-    })
-    .returning("id")
-    .executeTakeFirst();
-  if (!inserted) {
-    throw new AppError("no_row");
-  }
-  // Someone has more to say: a reply opens a resolved thread again.
-  if (input.parentId) {
-    await db
-      .updateTable("comments")
-      .set({ resolvedAt: null, resolvedBy: null })
-      .where("id", "=", input.parentId)
-      .where("resolvedAt", "is not", null)
-      .execute();
-  }
-  return { id: inserted.id };
+      actorId: input.authorId,
+      comment: { id: inserted.id },
+    });
+    return { id: inserted.id };
+  });
 }
 
 export async function updateComment(

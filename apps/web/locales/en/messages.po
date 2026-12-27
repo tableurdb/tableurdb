@@ -2041,6 +2041,11 @@ msgstr "A column of the key stays visible, because a row's id is that key. Show 
 msgid "A comma: 1,234 is one point two three four"
 msgstr "A comma: 1,234 is one point two three four"
 
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "A comment or a reply is added"
+msgstr "A comment or a reply is added"
+
 #: components/admin/limits-tab.tsx
 msgid "A connection"
 msgstr "A connection"
@@ -2491,6 +2496,10 @@ msgid "A row holds too much text or too many links for a base file or a restore 
 msgstr "A row holds too much text or too many links for a base file or a restore point (4 MiB at most)"
 
 #: components/table/automation-labels.ts
+msgid "A row is commented on, or a thread resolved"
+msgstr "A row is commented on, or a thread resolved"
+
+#: components/table/automation-labels.ts
 msgid "A row is created"
 msgstr "A row is created"
 
@@ -2802,6 +2811,11 @@ msgstr "A text puts in a name that nothing gives"
 #: components/admin/limits-tab.tsx
 msgid "A text the trial of an automation shows"
 msgstr "A text the trial of an automation shows"
+
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "A thread is resolved"
+msgstr "A thread is resolved"
 
 #: components/views/timeline-view.tsx
 msgid "A timeline needs a date field that the client's database holds."
@@ -5620,6 +5634,12 @@ msgstr "Command line"
 
 #: components/admin/permission-labels.ts
 #: components/record/row-comments.tsx
+msgid "Comment"
+msgstr "Comment"
+
+#: components/history/setting-words.ts
+#: components/settings/webhook-event-label.ts
+msgctxt "webhook event"
 msgid "Comment"
 msgstr "Comment"
 
@@ -9318,8 +9338,8 @@ msgid "Include {field}"
 msgstr "Include {field}"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Include the row's values, read with your access"
-msgstr "Include the row's values, read with your access"
+msgid "Include the row's values and what a comment says, read with your access"
+msgstr "Include the row's values and what a comment says, read with your access"
 
 #: lib/errors.ts
 msgid "Incomplete formula"
@@ -10130,6 +10150,10 @@ msgstr "Last batch sent {sent}, number {batch}."
 #: components/admin/health-tab.tsx
 msgid "Last checked {date}"
 msgstr "Last checked {date}"
+
+#: components/admin/limits-tab.tsx
+msgid "Last comments the trial of an automation looks through"
+msgstr "Last comments the trial of an automation looks through"
 
 #: components/admin/reviews-tab.tsx
 #: components/settings/role-end.tsx
@@ -11666,6 +11690,10 @@ msgstr "No collector is set: changes wait until one is, in Connections."
 msgid "No column of this table tells when a row changes (a date and time set on every change, or a rowversion): keep the full copy."
 msgstr "No column of this table tells when a row changes (a date and time set on every change, or a rowversion): keep the full copy."
 
+#: components/table/automation-trial.tsx
+msgid "No comment to try on yet, so its texts are empty. The row:"
+msgstr "No comment to try on yet, so its texts are empty. The row:"
+
 #: components/record/row-comments.tsx
 msgid "No comments"
 msgstr "No comments"
@@ -12482,6 +12510,10 @@ msgstr "On every row"
 #: components/admin/effective-rights.tsx
 msgid "On the base"
 msgstr "On the base"
+
+#: components/table/automations-page.tsx
+msgid "On the row or on one of its cells, those you may read. Texts read what the comment says, who wrote it or resolved the thread, and its field."
+msgstr "On the row or on one of its cells, those you may read. Texts read what the comment says, who wrote it or resolved the thread, and its field."
 
 #: components/settings/table-rules-panel.tsx
 msgid "On the rows that match"
@@ -14849,8 +14881,8 @@ msgid "Row and field rules"
 msgstr "Row and field rules"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Row condition (creations, updates, statuses)"
-msgstr "Row condition (creations, updates, statuses)"
+msgid "Row condition (creations, updates, statuses, comments)"
+msgstr "Row condition (creations, updates, statuses, comments)"
 
 #: components/dashboards/widget-form.tsx
 msgid "Row count"
@@ -19868,6 +19900,11 @@ msgstr "This workspace is not available."
 msgid "this year"
 msgstr "this year"
 
+#: components/history/setting-words.ts
+#: components/settings/webhook-event-label.ts
+msgid "Thread resolved"
+msgstr "Thread resolved"
+
 #: components/admin/base-admin-members.tsx
 msgid "Through {groups}"
 msgstr "Through {groups}"
@@ -21038,6 +21075,11 @@ msgstr "What people may open to scripts and to anyone with a link."
 #: components/table/import-page.tsx
 msgid "What separates the decimals in this file?"
 msgstr "What separates the decimals in this file?"
+
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "What starts it"
+msgstr "What starts it"
 
 #: components/admin/limits-tab.tsx
 msgid "What the browser keeps of a change once the page is left"

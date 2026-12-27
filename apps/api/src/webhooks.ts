@@ -42,6 +42,7 @@ import {
   type Destination,
 } from "./outbound/deliveries.js";
 import type { NotificationInput } from "./notifications.js";
+import { commentTold } from "./services/row-comments.js";
 
 export type HookDeps = {
   db: Database;
@@ -509,6 +510,14 @@ export type WebhookPayload = {
   count?: number;
   /** A step of the circuit: the states it moved between, and its key. */
   step?: { from: string; to: string; transition: string | null };
+  /** A comment, on the row or on a `field`; its words only with the values. */
+  comment?: {
+    id: string;
+    replyTo: string | null;
+    field: string | null;
+    text?: string;
+    by?: string;
+  };
   row: {
     id: string;
     status: string | null;
@@ -564,7 +573,13 @@ async function creatorEngine(
   return (await readerEngine(db, tableId, out)).engine;
 }
 
-const ROW_EVENTS = new Set(["insert", "update", "status"]);
+const ROW_EVENTS = new Set([
+  "insert",
+  "update",
+  "status",
+  "comment",
+  "comment_resolved",
+]);
 
 /**
  * A webhook's stored filter as its deliveries apply it, read on `engine`:
@@ -616,6 +631,9 @@ async function payloadFor(
 ): Promise<WebhookPayload | null> {
   let row: WebhookPayload["row"] = null;
   let changed = event.columns ?? null;
+  let comment: WebhookPayload["comment"];
+  // What was said is read by its maker's rights, and by nobody else's.
+  if (event.comment && !hook.createdBy) return null;
   if (hook.createdBy) {
     // Deletes and imports carry no values, but the creator must still
     // read the table, and the webhook's filter still read as written.
@@ -651,6 +669,19 @@ async function payloadFor(
         if (changed.length === 0) return null;
       }
       if (hook.includeValues) row = payloadRow(found, hidden);
+      if (event.comment) {
+        const told = await commentTold(deps.db, engine, {
+          ...event,
+          rowId: event.rowId,
+        });
+        if (!told) return null;
+        comment = {
+          id: told.id,
+          replyTo: told.replyTo,
+          field: told.field?.name ?? null,
+          ...(hook.includeValues ? { text: told.text, by: told.by } : {}),
+        };
+      }
     }
   }
   return {
@@ -675,6 +706,7 @@ async function payloadFor(
           },
         }
       : {}),
+    ...(comment ? { comment } : {}),
     row,
   };
 }
