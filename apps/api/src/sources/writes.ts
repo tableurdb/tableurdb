@@ -100,7 +100,10 @@ export type ExternalWriteContext = {
    * caller notes then, it can settle later by `writesOutcome` (ADR 0236).
    * A refusal here takes the rows back.
    */
-  committing?: (writeIds: readonly string[]) => Promise<void>;
+  committing?: (
+    writeIds: readonly string[],
+    rowIds: readonly string[],
+  ) => Promise<void>;
 };
 
 type ExternalUpdate = {
@@ -1040,7 +1043,10 @@ export async function insertExternalRows(
         })),
         read,
       );
-      await context.committing?.(planned.map((intent) => intent.id));
+      await context.committing?.(
+        planned.map((intent) => intent.id),
+        ids,
+      );
       return { ids, read, marks };
     },
   );

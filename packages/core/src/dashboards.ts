@@ -26,8 +26,9 @@ export const DASHBOARD_WIDGET_KINDS = [
 /**
  * Columns, bars, a line, an area, each group's share of the total
  * (`pie`, kept for saved charts: drawn as bars of shares, which compare
- * better than slices), or the rows counted in equal bins of a number
- * field (`histogram`).
+ * better than slices), the rows counted in equal bins of a number field
+ * (`histogram`), or the steps of a list with the rows that reached each
+ * (`funnel`).
  */
 const CHART_TYPES = [
   "bar",
@@ -36,6 +37,7 @@ const CHART_TYPES = [
   "area",
   "pie",
   "histogram",
+  "funnel",
 ] as const;
 export type ChartType = (typeof CHART_TYPES)[number];
 /** The bins of a histogram that does not say how many it has. */
@@ -188,18 +190,31 @@ const chartConfigSchema = z
     const refuse = (path: string, message: string) =>
       context.addIssue({ code: "custom", message, path: [path] });
     // Shares are drawn largest first, each of the whole: those left out are
-    // one more share, which only a figure that adds up has. Bins are in
-    // their order.
-    if (config.chartType === "pie" || config.chartType === "histogram") {
+    // one more share, which only a figure that adds up has. Bins and steps
+    // are in their order.
+    if (
+      config.chartType === "pie" ||
+      config.chartType === "histogram" ||
+      config.chartType === "funnel"
+    ) {
       if (config.order !== undefined)
         refuse("order", "This chart has its own order");
       if (
         config.limit !== undefined &&
-        (config.chartType === "histogram" || !aggregateAddsUp(config.fn))
+        (config.chartType !== "pie" || !aggregateAddsUp(config.fn))
       )
         refuse("limit", "This chart draws every category");
       if (config.sideBySide !== undefined)
         refuse("sideBySide", "This chart has no series to set apart");
+    }
+    // A step holds its own rows and those of the steps after it: a figure
+    // of them all is the sum of theirs, or it is none.
+    if (config.chartType === "funnel") {
+      if (config.seriesBy) refuse("seriesBy", "A funnel has no series");
+      if (config.period !== undefined)
+        refuse("period", "A funnel has no dates to group");
+      if (!aggregateAddsUp(config.fn))
+        refuse("fn", "A funnel counts or adds up");
     }
     if (config.chartType !== "histogram") {
       if (!config.groupBy) refuse("groupBy", "A chart groups by a field");

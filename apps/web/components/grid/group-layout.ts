@@ -8,7 +8,8 @@ import {
 } from "@tableurdb/core";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
-import { dayOf } from "../views/view-days";
+import { dayField } from "../table/field-roles";
+import { dayOf, type DayKept } from "../views/view-days";
 import type { Groups } from "./use-rows";
 
 /** What the grid draws, one line each. */
@@ -41,8 +42,8 @@ export type GroupLevel = {
   exactNumber?: boolean;
   /** A checkbox: one never checked is in the group of those unchecked. */
   checkbox?: boolean;
-  /** An instant, grouped by its day where the reader is. */
-  instant?: boolean;
+  /** An instant, grouped by the day its cell shows. */
+  instant?: DayKept;
 };
 
 const SEPARATOR = "\u0000";
@@ -81,7 +82,7 @@ export function groupLevels(
       column: group.column,
       ...(column?.kind === "number" ? { exactNumber: true } : {}),
       ...(column?.kind === "boolean" ? { checkbox: true } : {}),
-      ...(column?.kind === "datetime" ? { instant: true } : {}),
+      ...(column?.kind === "datetime" ? { instant: dayField(column) } : {}),
       ...(colored
         ? {
             colorOf: (label: string) =>
@@ -236,7 +237,7 @@ export function groupValuesOf(
   return levels.map((level) => {
     const held: unknown = row[level.column as keyof RowItem];
     if (level.checkbox) return held ?? false;
-    if (level.instant) return dayOf(held, true);
+    if (level.instant) return dayOf(held, level.instant);
     return level.exactNumber && isDecimalString(held)
       ? toDecimalString(held)
       : held;

@@ -1,0 +1,59 @@
+---
+import { at, REPOSITORY, WORDS, type Language } from "../lib/words";
+
+interface Props {
+  language: Language;
+  path: string;
+  translated: boolean;
+}
+const { language, path, translated } = Astro.props;
+const words = WORDS[language];
+const other: Language = language === "en" ? "fr" : "en";
+const entries = [
+  [words.features, "/features/"],
+  [words.uses, "/use-cases/"],
+  [words.docs, "/docs/"],
+  [words.security, "/security/"],
+  [words.install, "/install/"],
+  ["GitHub", REPOSITORY],
+] as const;
+const there = translated ? path : "/";
+---
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href={at(language, "/")}>
+      <img src="/icon.svg" width="28" height="28" alt="" />
+      TableurDB
+    </a>
+    <details class="menu">
+      <summary>{words.menu}</summary>
+      <nav aria-label={`${words.site}, ${words.menu}`}>
+        {entries.map(([text, to]) => (
+          <a
+            href={at(language, to)}
+            aria-current={path.startsWith(to) ? "true" : undefined}
+          >
+            {text}
+          </a>
+        ))}
+        <a href={at(other, there)} hreflang={other} lang={other}>
+          {words.otherLanguage}
+        </a>
+      </nav>
+    </details>
+    <nav class="bar" aria-label={words.site}>
+      {entries.map(([text, to]) => (
+        <a
+          href={at(language, to)}
+          aria-current={path.startsWith(to) ? "true" : undefined}
+        >
+          {text}
+        </a>
+      ))}
+      <a class="language" href={at(other, there)} hreflang={other} lang={other}>
+        {WORDS[other].language}
+      </a>
+    </nav>
+  </div>
+</header>

@@ -24,8 +24,73 @@ const placeSchema = z.object({
 
 export type Place = z.infer<typeof placeSchema>;
 
+/** A row chosen in a search, and the field its cell was of, if any. */
+export type FoundRow = { rowId: string; column?: string };
+
 /** A view, and what it reads now (`RowsState.reading`). */
-export type PlaceOf = { view: string; reading: string };
+export type PlaceOf = {
+  view: string;
+  reading: string;
+  /** The search just cleared, whose row chosen is gone to. */
+  cleared?: ClearedSearch | undefined;
+};
+
+/** A search cleared: what it read, the last first, and the row it opened. */
+export type ClearedSearch = {
+  readings: readonly string[];
+  openRow: string | undefined;
+};
+
+/** What a view shows, and what was searched in it on the way. */
+export type SearchCourse = {
+  view: string | undefined;
+  reading: string;
+  /** What has been read since the search began, the last first. */
+  searched: readonly string[];
+  /** The row that was open when it began: nothing the search found. */
+  openBefore: string | undefined;
+  /** The search cleared to read this. */
+  cleared: ClearedSearch | undefined;
+};
+
+/** Readings kept of one search: each pause in the typing makes one. */
+const MOST_READINGS = 20;
+
+/** The course of a view's search, once the view reads something else. */
+export function searchCourse(
+  before: SearchCourse | undefined,
+  now: {
+    view: string | undefined;
+    reading: string;
+    searching: boolean;
+    openRow: string | undefined;
+  },
+): SearchCourse {
+  const { view, reading, openRow } = now;
+  const searched = before?.view === view ? (before?.searched ?? []) : [];
+  if (now.searching) {
+    return {
+      view,
+      reading,
+      searched: [reading, ...searched].slice(0, MOST_READINGS),
+      openBefore: searched.length > 0 ? before?.openBefore : openRow,
+      cleared: undefined,
+    };
+  }
+  return {
+    view,
+    reading,
+    searched: [],
+    openBefore: undefined,
+    cleared:
+      searched.length > 0
+        ? {
+            readings: searched,
+            openRow: openRow === before?.openBefore ? undefined : openRow,
+          }
+        : undefined,
+  };
+}
 
 /**
  * The name of a view and what it reads. A search or a filter may hold
@@ -48,6 +113,8 @@ function nameOf({ view, reading }: PlaceOf): string {
  */
 export class KeptPlaces {
   private readonly places: Map<string, Place>;
+  /** The searches cleared whose row was given: each is gone to once. */
+  private readonly given = new WeakSet<ClearedSearch>();
 
   constructor(private readonly memory: SearchMemory) {
     this.places = new Map(this.stored());
@@ -65,6 +132,19 @@ export class KeptPlaces {
 
   of(at: PlaceOf): Place | null {
     return this.places.get(nameOf(at)) ?? null;
+  }
+
+  /** The row last chosen in the search just cleared, once. */
+  foundBy({ view, cleared }: PlaceOf): FoundRow | undefined {
+    if (!cleared || this.given.has(cleared)) return undefined;
+    this.given.add(cleared);
+    for (const reading of cleared.readings) {
+      const cell = this.of({ view, reading })?.cell;
+      if (cell) return { rowId: cell.rowId, column: cell.column };
+    }
+    return cleared.openRow === undefined
+      ? undefined
+      : { rowId: cleared.openRow };
   }
 
   note(at: PlaceOf, seen: Partial<Place>): void {
@@ -100,8 +180,8 @@ export class KeptPlaces {
 }
 
 /**
- * The month each table's calendar and timeline show, as long as the page
- * lasts. The current one is not noted: it is another once it has passed.
+ * The month each table's timeline shows, as long as the page lasts. The
+ * current one is not noted: it is another once it has passed.
  */
 export class KeptMonths {
   private readonly months = new Map<string, Date>();
@@ -145,9 +225,14 @@ export function useKeptPlace(input: {
   goTo: (line: number) => boolean;
   /**
    * Told once the view is where it was, or at its top (null), and whether
-   * it is the view shown before, which reads other rows.
+   * it is the view shown before, which reads other rows. `found` is the row
+   * chosen in the search that was just cleared.
    */
-  onBack?: (place: Place | null, sameView: boolean) => void;
+  onBack?: (
+    place: Place | null,
+    sameView: boolean,
+    found: FoundRow | undefined,
+  ) => void;
 }): { noteCell: (cell: Place["cell"]) => void } {
   const { at, scroller, topLine, goTo, onBack } = input;
   /** What has been given its place, and is followed since. */
@@ -164,7 +249,7 @@ export function useKeptPlace(input: {
     const sameView = followed.current?.view === at.view;
     followed.current = at;
     if (place || !sameView) node.scrollTo({ left: place?.left ?? 0 });
-    onBack?.(place, sameView);
+    onBack?.(place, sameView, places.foundBy(at));
   });
   useEffect(() => {
     const node = scroller.current;

@@ -8,7 +8,6 @@ import {
   isBlankCell,
   readCellValue,
   type CellRefusal,
-  type FilterKind,
   ownValue,
 } from "@tableurdb/core";
 import { readingGiven, type Reading } from "../../lib/cell-reading";
@@ -109,13 +108,6 @@ export function readFormAnswers(
 
 /** The browser's time zone: conditions on relative dates read in it. */
 export const FORM_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-/** Each column's filter kind, as the form's conditions read it. */
-export function formKinds(
-  columns: readonly CatalogColumn[],
-): Map<string, FilterKind> {
-  return new Map(columns.map((column) => [column.name, column.kind]));
-}
 
 /**
  * The attachment fields whose files are on their way, once `name` starts

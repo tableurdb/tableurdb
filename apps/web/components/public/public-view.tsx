@@ -20,6 +20,7 @@ import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
+import { calendarScale } from "../views/calendar-period";
 import { formPrefill } from "../views/form-prefill";
 import { formRedirectAfterSubmit } from "../views/form-redirect";
 import { formFileUrl, sendFile } from "../../lib/send-file";
@@ -50,7 +51,8 @@ import { intlLocale } from "../../lib/format";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { usePageTab } from "../../lib/page-tab";
 import { AnswerFields, AnswerSaved } from "../views/answer-fields";
-import { FORM_TIME_ZONE, formKinds } from "../views/form-answers";
+import { FORM_TIME_ZONE } from "../views/form-answers";
+import { fieldsRead } from "../table/filter-values";
 import { useAnswers } from "../views/use-answers";
 
 /**
@@ -139,7 +141,7 @@ function PublicForm({
         ? form.fields
         : columns.map((column) => ({ column: column.name })),
       answers.values,
-      { kinds: formKinds(columns), timeZone: FORM_TIME_ZONE },
+      { ...fieldsRead(columns), timeZone: FORM_TIME_ZONE },
     ),
   );
   // Nobody's people are shown to a stranger: a link asks for none.
@@ -612,6 +614,7 @@ export function PublicView({ token }: { token: string }) {
                 access={access}
                 columns={columns}
                 calendar={data.view.calendar}
+                opensAt={calendarScale(config.calendarScale)}
                 allowCopy={data.allowCopy}
                 titleColumn={config.titleColumn}
               />

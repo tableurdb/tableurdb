@@ -9,6 +9,7 @@ const column = (name: string, rest: Partial<CatalogColumn> = {}) =>
     label: name,
     kind: "text",
     fieldType: "text",
+    config: {},
     ...rest,
   }) as CatalogColumn;
 
@@ -65,6 +66,21 @@ describe("valuesForGroup", () => {
     expect(valuesForGroup(["2026-05-20"], levelsOf("due"), columns)).toEqual({
       due: "2026-05-20",
     });
+  });
+
+  it("keeps to the clock of a field that has its own zone", () => {
+    const config = { date: { timeZone: "Asia/Tokyo" } };
+    const kept = [
+      column("seen", { kind: "datetime", fieldType: "datetime", config }),
+    ];
+    const levels = groupLevels([{ column: "seen" }], kept);
+    // 01:20 on 4 May in Tokyo, still 3 May in most of the world.
+    const held = row({ seen: "2026-05-03T16:20:00.000Z" });
+    expect(valuesForGroup(["2026-05-20"], levels, kept, held)).toEqual({
+      seen: "2026-05-19T16:20:00.000Z",
+    });
+    // The group it is in already asks nothing of it.
+    expect(valuesToMove(held, ["2026-05-04"], levels, kept)).toEqual({});
   });
 
   it("refuses a group made by a field no hand can set", () => {

@@ -24,7 +24,7 @@ export function valuesForGroup(
     if (!level || !column || !isEditableColumn(column)) return null;
     values[column.name] =
       level.instant && typeof value === "string"
-        ? dayValue(value, true, row?.[column.name as keyof RowItem])
+        ? dayValue(value, level.instant, row?.[column.name as keyof RowItem])
         : // Said, even for none: a field left out would take its default.
           (value ?? null);
   }

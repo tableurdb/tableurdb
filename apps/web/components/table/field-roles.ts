@@ -1,5 +1,6 @@
-import { isWritableType } from "@tableurdb/core";
+import { isWritableType, ownZone } from "@tableurdb/core";
 import type { CatalogColumn } from "../../lib/types";
+import type { DayField } from "../views/view-days";
 
 /**
  * What a field can do on a screen beyond being shown, where only a screen
@@ -21,6 +22,26 @@ export function canDuplicate(
   );
 }
 
+/** The zone a date and time field keeps for itself, its target's included. */
+export function zoneKept(
+  column: Pick<CatalogColumn, "kind" | "config" | "dateFormat">,
+): string | undefined {
+  if (column.kind !== "datetime") return undefined;
+  const { date } = column.config as { date?: Parameters<typeof ownZone>[0] };
+  return ownZone(date ?? column.dateFormat ?? undefined);
+}
+
+/** A date field as a view that places rows by its days reads it. */
+export function dayField(
+  column: Pick<CatalogColumn, "name" | "kind" | "config" | "dateFormat">,
+): DayField {
+  return {
+    name: column.name,
+    withTime: column.kind === "datetime",
+    zone: zoneKept(column),
+  };
+}
+
 /**
  * A date a view may write when a row is carried to other days: one the
  * row holds, not one the table works out. A field that keeps a time says
@@ -28,9 +49,9 @@ export function canDuplicate(
  */
 export function writtenDate(
   column: CatalogColumn | undefined,
-): { name: string; withTime: boolean } | undefined {
+): DayField | undefined {
   if (column?.fieldType !== "date" && column?.fieldType !== "datetime") {
     return undefined;
   }
-  return { name: column.name, withTime: column.kind === "datetime" };
+  return dayField(column);
 }

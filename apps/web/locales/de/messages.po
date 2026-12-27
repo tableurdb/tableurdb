@@ -558,6 +558,11 @@ msgstr "{0, plural, one {# weitere Zeile wird nicht angezeigt.} other {# weitere
 msgid "{0, plural, one {# more series is not shown.} other {# more series are not shown.}}"
 msgstr "{0, plural, one {# weitere Datenreihe wird nicht angezeigt.} other {# weitere Datenreihen werden nicht angezeigt.}}"
 
+#. placeholder {0}: props.omitted
+#: components/dashboards/funnel-view.tsx
+msgid "{0, plural, one {# more step is not shown.} other {# more steps are not shown.}}"
+msgstr "{0, plural, one {# weiterer Schritt wird nicht angezeigt.} other {# weitere Schritte werden nicht angezeigt.}}"
+
 #. placeholder {0}: trial.more
 #: components/table/automation-trial.tsx
 msgid "{0, plural, one {# more step would succeed, not listed here.} other {# more steps would succeed, not listed here.}}"
@@ -746,6 +751,8 @@ msgid "{0, plural, one {A role on # table alone} other {A role on # tables alone
 msgstr "{0, plural, one {Eine Rolle nur in # Tabelle} other {Eine Rolle nur in # Tabellen}}"
 
 #. placeholder {0}: change.partsLeft
+#. placeholder {0}: names.length - SHOWN
+#: components/grid/new-options-dialog.tsx
 #: components/history/earlier.tsx
 msgid "{0, plural, one {and # more} other {and # more}}"
 msgstr "{0, plural, one {und # weitere} other {und # weitere}}"
@@ -1038,6 +1045,10 @@ msgstr "{count, plural, one {Eine Regel der Basis {bases} nennt es: Diese Beding
 msgid "{count, plural, one {Change # row} other {Change # rows}}"
 msgstr "{count, plural, one {# Zeile ändern} other {# Zeilen ändern}}"
 
+#: components/grid/new-options-dialog.tsx
+msgid "{count, plural, one {Create # option and paste} other {Create # options and paste}}"
+msgstr "{count, plural, one {# Option erstellen und einfügen} other {# Optionen erstellen und einfügen}}"
+
 #: components/grid/change-field-dialog.tsx
 msgid "{count, plural, one {Empty the field in # row} other {Empty the field in # rows}}"
 msgstr "{count, plural, one {Das Feld in # Zeile leeren} other {Das Feld in # Zeilen leeren}}"
@@ -1141,6 +1152,7 @@ msgstr "{field}: „{date}“ existiert nicht. Nichts wurde gespeichert."
 msgid "{field}: “{date}” needs its year in four digits. Nothing was saved."
 msgstr "{field}: „{date}“ braucht ein Jahr mit vier Ziffern. Nichts wurde gespeichert."
 
+#: components/fields/link-actions.ts
 #: components/grid/group-words.ts
 #: components/table/view-print.tsx
 msgid "{field}: {value}"
@@ -1804,8 +1816,8 @@ msgid "10 years"
 msgstr "10 Jahre"
 
 #: components/settings/api-docs.tsx
-msgid "100 rows per call. X-Reason header for fields that require a reason."
-msgstr "100 Zeilen pro Aufruf. Header X-Reason für Felder, die einen Grund verlangen."
+msgid "100 rows per call. X-Reason header for fields that require a reason. Idempotency-Key header, a name you choose, for a creation: sent again under it when no answer came back, it adds nothing and answers the same rows."
+msgstr "100 Zeilen pro Aufruf. Header X-Reason für Felder, die einen Grund verlangen. Header Idempotency-Key, ein Name Ihrer Wahl, für das Anlegen: Unter ihm erneut gesendet, wenn keine Antwort kam, fügt die Anfrage nichts hinzu und liefert dieselben Zeilen."
 
 #: components/admin/alerts-section.tsx
 msgid "12 hours"
@@ -2127,6 +2139,10 @@ msgstr "Ein Anzeigename hat höchstens 80 Zeichen, darunter einen Buchstaben ode
 msgid "A field already has this name"
 msgstr "Ein Feld hat bereits diesen Namen"
 
+#: components/table/automation-labels.ts
+msgid "A field goes from one value to another"
+msgstr "Ein Feld wechselt von einem Wert zu einem anderen"
+
 #: components/table/automations-page.tsx
 msgid "A field it names was deleted or is in the trash: it does not run until it is set again."
 msgstr "Ein darin genanntes Feld wurde gelöscht oder liegt im Papierkorb: Sie läuft nicht, bis es neu festgelegt wird."
@@ -2347,6 +2363,10 @@ msgstr "Pro Minute"
 #: components/table/filter-builder.tsx
 msgid "a month from today"
 msgstr "ein Monat ab heute"
+
+#: components/table/automation-schedule.tsx
+msgid "A month without that day runs on its last."
+msgstr "In einem Monat ohne diesen Tag läuft sie am letzten Tag."
 
 #: components/admin/security-tab.tsx
 msgid "A new link or feed lives this long unless a shorter time is chosen. A shorter choice also ends the tokens already made that are older."
@@ -2921,8 +2941,8 @@ msgid "A year"
 msgstr "Ein Jahr"
 
 #: components/admin/security-tab.tsx
-msgid "A year at least: the trash restores a deleted row from this trail. What a shorter choice deletes cannot be brought back; signatures are never deleted."
-msgstr "Mindestens ein Jahr: Der Papierkorb stellt gelöschte Zeilen aus diesem Protokoll wieder her. Was eine kürzere Wahl löscht, lässt sich nicht zurückholen; Signaturen werden nie gelöscht."
+msgid "A year at least: the trash restores a deleted row from this trail. What a shorter choice deletes cannot be brought back, and what was said of such a row goes with it; signatures are never deleted."
+msgstr "Mindestens ein Jahr: Der Papierkorb stellt gelöschte Zeilen aus diesem Protokoll wieder her. Was eine kürzere Wahl löscht, lässt sich nicht zurückholen, und was zu einer solchen Zeile gesagt wurde, geht mit ihr; Signaturen werden nie gelöscht."
 
 #: components/table/filter-builder.tsx
 msgid "a year from today"
@@ -3696,6 +3716,10 @@ msgstr "Alle aktiven Konten"
 msgid "All bases"
 msgstr "Alle Basen"
 
+#: components/views/hours-page.tsx
+msgid "All day"
+msgstr "Ganztägig"
+
 #: components/admin/logs-tab.tsx
 msgid "All kept lines"
 msgstr "Alle aufbewahrten Zeilen"
@@ -3780,6 +3804,11 @@ msgstr "Läuft bereits"
 #: components/fields/field-link-settings.tsx
 msgid "Also create the inverse field in the other table"
 msgstr "Auch das Gegenfeld in der anderen Tabelle erstellen"
+
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "Also when a row is created"
+msgstr "Auch wenn eine Zeile erstellt wird"
 
 #: lib/key-names.ts
 msgctxt "keyboard key"
@@ -4295,7 +4324,7 @@ msgstr "Mindestens {minLength} Zeichen und kein gängiges Passwort. Wenn Sie es 
 msgid "At least one passkey is registered."
 msgstr "Mindestens ein Passkey ist registriert."
 
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
 msgid "at minute"
 msgstr "zur Minute"
 
@@ -6125,6 +6154,10 @@ msgstr "Adresse erstellen"
 msgid "Create the link"
 msgstr "Link erstellen"
 
+#: components/grid/new-options-dialog.tsx
+msgid "Create the missing options?"
+msgstr "Fehlende Optionen erstellen?"
+
 #: components/shell/workspace-teams.tsx
 msgid "Create the team"
 msgstr "Team erstellen"
@@ -6332,9 +6365,15 @@ msgstr "Datumswerte der Zeilen gruppieren nach"
 #: components/admin/backups-section.tsx
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
+#: components/views/calendar-parts.tsx
 msgid "Day"
 msgstr "Tag"
+
+#: components/history/setting-words.ts
+#: components/table/automation-schedule.tsx
+msgid "Day of the month"
+msgstr "Tag des Monats"
 
 #: components/admin/limits-tab.tsx
 msgid "days"
@@ -6635,6 +6674,7 @@ msgid "Deleted bases, tables, fields, and views wait there with their data, and 
 msgstr "Gelöschte Basen, Tabellen, Felder und Ansichten warten dort mit ihren Daten, ebenso aus den Tabellen einer Quelle gelöschte Zeilen, bis sie endgültig entfernt werden."
 
 #: components/history/setting-words.ts
+#: components/table/automation-change.tsx
 #: components/table/automations-page.tsx
 #: components/table/filter-builder.tsx
 msgid "Deleted field"
@@ -7009,6 +7049,10 @@ msgstr "Jeder Code meldet Sie einmal an, wenn Sie Ihre Authentifizierungs-App od
 msgid "Each person receives this plain-text notice by email. The sign-in trail records that you sent it."
 msgstr "Jede Person erhält diesen reinen Texthinweis per E-Mail. Das Anmeldeprotokoll hält fest, dass Sie ihn gesendet haben."
 
+#: components/fields/field-settings.tsx
+msgid "Each reader's own"
+msgstr "Die der lesenden Person"
+
 #: components/auth/auth-frame.tsx
 msgid "Each row is a real row of your database. Each change is signed, dated, and can be undone."
 msgstr "Jede Zeile ist eine echte Zeile Ihrer Datenbank. Jede Änderung ist mit Name und Datum versehen und lässt sich rückgängig machen."
@@ -7020,6 +7064,10 @@ msgstr "Aus jedem Blatt, das Sie behalten, wird eine Tabelle; die erste nicht le
 #: components/admin/attributes-tab.tsx
 msgid "Each sign-in through your identity provider replaces the account's value with what this claim says, and takes the value away when the claim is missing."
 msgstr "Jede Anmeldung über Ihren Identitätsanbieter ersetzt den Wert des Kontos durch das, was dieser Claim sagt, und entfernt den Wert, wenn der Claim fehlt."
+
+#: components/dashboards/widget-form.tsx
+msgid "Each step counts the rows at it or past it, in the order of the list. Leave out, with a view's filter, those that left the path, such as lost deals."
+msgstr "Jeder Schritt zählt die Zeilen, die dort stehen oder schon weiter sind, in der Reihenfolge der Liste. Schließen Sie mit dem Filter einer Ansicht die Zeilen aus, die den Weg verlassen haben, etwa verlorene Geschäfte."
 
 #: components/dashboards/widget-form.tsx
 msgid "Each total is computed over its rows, not added up from the cells."
@@ -7496,6 +7544,10 @@ msgstr "Termine, die sich wiederholen, werden bis zum {day} gelesen."
 msgid "every"
 msgstr "alle"
 
+#: components/table/automation-schedule.tsx
+msgid "Every {minutes} minutes"
+msgstr "Alle {minutes} Minuten"
+
 #: components/admin/access-report.tsx
 msgid "Every account, its roles on bases and in Administration, when each ends, and its last sign-in, as a CSV file."
 msgstr "Alle Konten mit ihren Rollen in Basen und in der Administration, deren Ablaufdatum und der letzten Anmeldung, als CSV-Datei."
@@ -7530,10 +7582,14 @@ msgstr "Jede Spalte ist leer."
 
 #: components/admin/backups-section.tsx
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
 #: components/table/follow-address.tsx
 msgid "Every day"
 msgstr "Täglich"
+
+#: components/history/setting-words.ts
+msgid "Every few minutes"
+msgstr "Alle paar Minuten"
 
 #: components/public/public-view.tsx
 #: components/shell/base-diagram.tsx
@@ -7542,7 +7598,7 @@ msgstr "Alle Felder"
 
 #: components/admin/notify-common.tsx
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
 #: components/table/follow-address.tsx
 msgid "Every hour"
 msgstr "Stündlich"
@@ -7564,6 +7620,8 @@ msgid "Every link to a view or a form stops opening at once. They open again whe
 msgstr "Kein Link zu einer Ansicht oder einem Formular lässt sich mehr öffnen. Sie funktionieren wieder, sobald die Richtlinie unten sie erlaubt."
 
 #: components/admin/review-repeat.tsx
+#: components/history/setting-words.ts
+#: components/table/automation-schedule.tsx
 msgid "Every month"
 msgstr "Jeden Monat"
 
@@ -7626,7 +7684,7 @@ msgstr "Alle Tokens der Instanz"
 
 #: components/admin/backups-section.tsx
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
 #: components/table/follow-address.tsx
 msgid "Every week"
 msgstr "Wöchentlich"
@@ -7906,6 +7964,7 @@ msgstr "Feld"
 #: components/admin/trails.tsx
 #: components/grid/change-field-dialog.tsx
 #: components/history/setting-words.ts
+#: components/table/automation-change.tsx
 #: components/table/filter-builder.tsx
 #: components/table/view-tools.tsx
 msgid "Field"
@@ -8251,6 +8310,10 @@ msgstr "Anpassung"
 msgid "Fit the width"
 msgstr "An die Breite anpassen"
 
+#: components/grid/grid-header.tsx
+msgid "Fit the width to the content"
+msgstr "Breite an den Inhalt anpassen"
+
 #: components/fields/field-settings.tsx
 msgid "Flag"
 msgstr "Flagge"
@@ -8428,13 +8491,13 @@ msgid "Freeze up to here"
 msgstr "Bis hierher fixieren"
 
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
 #: components/table/follow-address.tsx
 msgid "Frequency"
 msgstr "Häufigkeit"
 
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
 msgid "Friday"
 msgstr "Freitag"
 
@@ -8447,6 +8510,10 @@ msgstr "Von"
 msgctxt "a step of a circuit"
 msgid "From"
 msgstr "Von"
+
+#: components/table/automation-change.tsx
+msgid "From (none: any value)"
+msgstr "Von (keiner: jeder Wert)"
 
 #: components/admin/limits-tab.tsx
 msgid "From {floor} to {top}; shipped with {shipped}."
@@ -8503,6 +8570,11 @@ msgstr "vollständiger Abgleich alle"
 #: components/admin/sources-tab.tsx
 msgid "Full reconcile every N refreshes"
 msgstr "Vollständiger Abgleich alle N Aktualisierungen"
+
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
+msgid "Funnel"
+msgstr "Trichter"
 
 #: components/table/view-kinds.ts
 msgid "Gallery"
@@ -9117,6 +9189,14 @@ msgstr "Ich habe die Codes gespeichert"
 #: components/fields/field-settings.tsx
 msgid "Icon"
 msgstr "Symbol"
+
+#: lib/errors.ts
+msgid "Idempotency-Key already used for another request"
+msgstr "Idempotency-Key wurde bereits für eine andere Anfrage verwendet"
+
+#: lib/errors.ts
+msgid "Idempotency-Key takes 1 to 255 visible ASCII characters"
+msgstr "Idempotency-Key nimmt 1 bis 255 sichtbare ASCII-Zeichen"
 
 #: components/admin/groups-tab.tsx
 msgid "Identity provider"
@@ -10117,6 +10197,7 @@ msgstr "Zuletzt geprüft am {date}"
 
 #: components/admin/reviews-tab.tsx
 #: components/settings/role-end.tsx
+#: components/table/automation-schedule.tsx
 msgid "Last day"
 msgstr "Letzter Tag"
 
@@ -10918,6 +10999,10 @@ msgstr "Mindestlänge"
 msgid "minutes"
 msgstr "Minuten"
 
+#: components/history/setting-words.ts
+msgid "Minutes between two runs"
+msgstr "Minuten zwischen zwei Ausführungen"
+
 #: lib/errors.ts
 msgid "Missing closing parenthesis"
 msgstr "Schließende Klammer fehlt"
@@ -10931,12 +11016,18 @@ msgid "Mode"
 msgstr "Modus"
 
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
 msgid "Monday"
 msgstr "Montag"
 
+#: components/history/setting-words.ts
+#: components/table/automation-schedule.tsx
+msgid "Monday to Friday"
+msgstr "Montag bis Freitag"
+
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
+#: components/views/calendar-parts.tsx
 #: components/views/timeline-view.tsx
 msgid "Month"
 msgstr "Monat"
@@ -11441,6 +11532,10 @@ msgstr "Nächste Sicherung: {when}."
 msgid "Next cell ({shift}: previous); at either end of the row, leaves the grid"
 msgstr "Nächste Zelle ({shift}: vorherige); an beiden Enden der Zeile wird das Raster verlassen"
 
+#: components/views/calendar-parts.tsx
+msgid "Next day"
+msgstr "Nächster Tag"
+
 #: components/fields/attachment-preview.tsx
 msgid "Next file"
 msgstr "Nächste Datei"
@@ -11468,6 +11563,10 @@ msgstr "Nächste Ausführung am {date}"
 #: components/table/filter-builder.tsx
 msgid "next week"
 msgstr "nächste Woche"
+
+#: components/views/calendar-parts.tsx
+msgid "Next week"
+msgstr "Nächste Woche"
 
 #: components/table/filter-builder.tsx
 msgid "next year"
@@ -11924,6 +12023,7 @@ msgid "No row meets the condition now, so it was tried on this one:"
 msgstr "Derzeit erfüllt keine Zeile die Bedingung, daher wurde es mit dieser versucht:"
 
 #: components/dashboards/chart-view.tsx
+#: components/dashboards/funnel-view.tsx
 #: components/dashboards/pivot-view.tsx
 msgid "No row to count."
 msgstr "Keine Zeile zu zählen."
@@ -12057,6 +12157,7 @@ msgstr "Keine ungelesenen Benachrichtigungen"
 #: components/grid/group-words.ts
 #: components/grid/replace-dialog.tsx
 #: components/record/record-panel.tsx
+#: components/table/automation-change.tsx
 #: components/views/kanban-parts.tsx
 msgid "No value"
 msgstr "Kein Wert"
@@ -12182,6 +12283,10 @@ msgstr "Nicht gesperrt"
 #: components/admin/health-tab.tsx
 msgid "Not measured for this file store"
 msgstr "Für diesen Dateispeicher nicht gemessen"
+
+#: components/dashboards/funnel-view.tsx
+msgid "Not reached yet: {missed}."
+msgstr "Noch nicht erreicht: {missed}."
 
 #: components/reviews/review-lines.tsx
 msgid "Not reviewed"
@@ -12411,6 +12516,14 @@ msgstr "OAuth, MCP, Clients, Einwilligung"
 #: components/admin/settings-tab.tsx
 msgid "Object storage (S3)"
 msgstr "Objektspeicher (S3)"
+
+#: components/dashboards/funnel-view.tsx
+msgid "Of first"
+msgstr "Vom ersten"
+
+#: components/dashboards/funnel-view.tsx
+msgid "Of previous"
+msgstr "Vom vorigen"
 
 #: components/admin/security-tab.tsx
 msgid "Off"
@@ -13148,6 +13261,10 @@ msgstr "Nach zehn Sperrungen innerhalb einer Stunde weist ein letzter Alarm dara
 msgid "Paste the identity provider certificate"
 msgstr "Zertifikat des Identitätsanbieters einfügen"
 
+#: components/grid/new-options-dialog.tsx
+msgid "Paste without them"
+msgstr "Ohne sie einfügen"
+
 #: components/table/import-page.tsx
 msgid "Pasted data"
 msgstr "Eingefügte Daten"
@@ -13412,6 +13529,10 @@ msgstr "Vorschau: {name}"
 msgid "Previous"
 msgstr "Zurück"
 
+#: components/views/calendar-parts.tsx
+msgid "Previous day"
+msgstr "Vorheriger Tag"
+
 #: components/fields/attachment-preview.tsx
 msgid "Previous file"
 msgstr "Vorherige Datei"
@@ -13427,6 +13548,10 @@ msgstr "Vorheriger Zeitraum"
 #: components/record/record-panel.tsx
 msgid "Previous row"
 msgstr "Vorherige Zeile"
+
+#: components/views/calendar-parts.tsx
+msgid "Previous week"
+msgstr "Vorherige Woche"
 
 #: components/fields/formula-editor.tsx
 msgid "Price"
@@ -15162,7 +15287,7 @@ msgid "SAML"
 msgstr "SAML"
 
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
 msgid "Saturday"
 msgstr "Samstag"
 
@@ -15285,6 +15410,7 @@ msgid "Say why you take these bases"
 msgstr "Geben Sie an, warum Sie diese Basen übernehmen"
 
 #: components/history/setting-words.ts
+#: components/views/calendar-parts.tsx
 #: components/views/timeline-view.tsx
 msgid "Scale"
 msgstr "Maßstab"
@@ -16472,6 +16598,10 @@ msgstr "Einige Verknüpfungen blieben unverändert"
 msgid "Some members are limited to this view: only someone who manages the table's members can change its filter or its hidden fields, delete it or restore it"
 msgstr "Einige Mitglieder sind auf diese Ansicht beschränkt: Nur wer die Mitglieder der Tabelle verwaltet, kann ihren Filter oder ihre ausgeblendeten Felder ändern, sie löschen oder wiederherstellen"
 
+#: components/grid/new-options-dialog.tsx
+msgid "Some of the pasted values are not options of their field yet."
+msgstr "Einige der eingefügten Werte sind noch keine Optionen ihres Felds."
+
 #: components/admin/effective-rights.tsx
 msgid "Some rows and fields only"
 msgstr "Nur einige Zeilen und Felder"
@@ -16757,6 +16887,7 @@ msgstr "Statusablauf"
 msgid "Stay in the table"
 msgstr "Bleiben in der Tabelle"
 
+#: components/dashboards/funnel-view.tsx
 #: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Step"
@@ -16766,6 +16897,7 @@ msgstr "Schritt"
 msgid "Step taken"
 msgstr "Schritt ausgeführt"
 
+#: components/dashboards/widget-form.tsx
 #: components/shell/welcome-page.tsx
 #: components/table/circuit-editor.tsx
 msgid "Steps"
@@ -16957,7 +17089,7 @@ msgid "Summary of {field}"
 msgstr "Auswertung von {field}"
 
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
 msgid "Sunday"
 msgstr "Sonntag"
 
@@ -18066,6 +18198,10 @@ msgstr "Die Aufgabe ist fehlgeschlagen"
 msgid "The job was interrupted by a restart. Start it again."
 msgstr "Die Aufgabe wurde durch einen Neustart unterbrochen. Starten Sie sie erneut."
 
+#: components/admin/limits-tab.tsx
+msgid "The key of a creation sent through the API"
+msgstr "Der Schlüssel eines über die API gesendeten Anlegens"
+
 #: components/fields/field-settings.tsx
 msgid "The largest value is below the smallest."
 msgstr "Der größte Wert liegt unter dem kleinsten."
@@ -18482,6 +18618,10 @@ msgstr "Die von Ihnen gelöschten Zeilen kommen als Entwürfe zurück, mit ihrer
 #: components/table/automation-runs.tsx
 msgid "The run stopped at this row:"
 msgstr "Der Lauf hat bei dieser Zeile angehalten:"
+
+#: lib/errors.ts
+msgid "The same creation is being written, or its database has not said whether it was: try again, or look in the table"
+msgstr "Dieselben Zeilen werden gerade angelegt, oder ihre Datenbank hat nicht gemeldet, ob sie es wurden: Versuchen Sie es erneut oder sehen Sie in der Tabelle nach"
 
 #: components/admin/integrations-tab.tsx
 msgid "The same events, as syslog over TLS, to a collector of your network."
@@ -19232,6 +19372,10 @@ msgid "This field has just changed type: nothing was written, read it again"
 msgstr "Dieses Feld hat gerade den Typ gewechselt: Nichts wurde geschrieben, laden Sie es neu"
 
 #: lib/errors.ts
+msgid "This field has no steps a funnel can draw: choose a single select, or the row state"
+msgstr "Dieses Feld hat keine Schritte, die ein Trichter zeichnen kann: Wählen Sie eine Einfachauswahl oder den Zeilenstatus"
+
+#: lib/errors.ts
 msgid "This field holds long text its database cannot sort, group, or compare"
 msgstr "Dieses Feld enthält langen Text, den seine Datenbank weder sortieren noch gruppieren noch vergleichen kann"
 
@@ -19501,8 +19645,16 @@ msgid "This link takes only one row"
 msgstr "Diese Verknüpfung nimmt nur eine Zeile an"
 
 #: lib/errors.ts
+msgid "This list has no room for more options"
+msgstr "Diese Liste hat keinen Platz für weitere Optionen"
+
+#: lib/errors.ts
 msgid "This list leaves out the address you are saving it from, and would refuse your next sign-in. Add it, or check the trusted proxies if it is not yours"
 msgstr "In dieser Liste fehlt die Adresse, von der aus Sie sie speichern; Ihre nächste Anmeldung würde abgelehnt. Fügen Sie sie hinzu oder prüfen Sie die vertrauenswürdigen Proxys, wenn es nicht Ihre ist"
+
+#: lib/errors.ts
+msgid "This list takes no new options"
+msgstr "Diese Liste nimmt keine neuen Optionen auf"
 
 #: components/table/filter-builder.tsx
 msgid "this month"
@@ -19718,6 +19870,10 @@ msgstr "Diese Tabelle hat keinen Primärschlüssel: TableurDB kann ihre Zeilen n
 msgid "This table has no row to try on"
 msgstr "Diese Tabelle hat keine Zeile für den Versuch"
 
+#: components/dashboards/widget-form.tsx
+msgid "This table has no single select, nor a row state, to take steps from."
+msgstr "Diese Tabelle hat weder eine Einfachauswahl noch einen Zeilenstatus, aus denen Schritte gebildet werden könnten."
+
 #: lib/errors.ts
 msgid "This table has over a million rows: read it live rather than from a copy"
 msgstr "Diese Tabelle hat über eine Million Zeilen: Lesen Sie sie live statt aus einer Kopie"
@@ -19896,7 +20052,7 @@ msgid "Thumb"
 msgstr "Daumen"
 
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
 msgid "Thursday"
 msgstr "Donnerstag"
 
@@ -19915,7 +20071,7 @@ msgstr "Tickets mit Schweregrad, zuständiger Person und einem Meldeformular."
 #: components/admin/backups-section.tsx
 #: components/admin/logs-tab.tsx
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
 msgid "Time"
 msgstr "Uhrzeit"
 
@@ -19932,6 +20088,7 @@ msgid "Time over"
 msgstr "Zeit abgelaufen"
 
 #: components/admin/source-page.tsx
+#: components/fields/field-settings.tsx
 #: components/history/setting-words.ts
 msgid "Time zone"
 msgstr "Zeitzone"
@@ -19977,6 +20134,10 @@ msgstr "Bis"
 msgctxt "a step of a circuit"
 msgid "To"
 msgstr "Nach"
+
+#: components/table/automation-change.tsx
+msgid "To (none: any value)"
+msgstr "Zu (keiner: jeder Wert)"
 
 #: components/reviews/review-lines.tsx
 msgid "To answer"
@@ -20310,7 +20471,7 @@ msgid "Try it"
 msgstr "Ausprobieren"
 
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
 msgid "Tuesday"
 msgstr "Dienstag"
 
@@ -20695,6 +20856,14 @@ msgstr "Prüfer"
 msgid "Value"
 msgstr "Wert"
 
+#: components/history/setting-words.ts
+msgid "Value after"
+msgstr "Wert danach"
+
+#: components/history/setting-words.ts
+msgid "Value before"
+msgstr "Wert davor"
+
 #: components/grid/field-marks.tsx
 msgid "Value required"
 msgstr "Wert erforderlich"
@@ -20905,12 +21074,13 @@ msgid "Webhooks and automations"
 msgstr "Webhooks und Automatisierungen"
 
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/automation-schedule.tsx
 msgid "Wednesday"
 msgstr "Mittwoch"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
+#: components/views/calendar-parts.tsx
 msgid "Week"
 msgstr "Woche"
 
@@ -21337,6 +21507,10 @@ msgstr "Mit einer Administrationsrolle ist der zweite Faktor eine Authentifizier
 #: components/admin/effective-rights.tsx
 msgid "with a rule"
 msgstr "mit einer Regel"
+
+#: components/fields/field-settings.tsx
+msgid "With a time zone, everyone sees, types, filters and groups its dates and times there. Choosing one changes no value."
+msgstr "Mit einer Zeitzone sehen, erfassen, filtern und gruppieren alle die Werte des Felds in dieser Zeitzone. Die Auswahl ändert keinen Wert."
 
 #: lib/limits.ts
 msgid "With an alternative (|) or a lazy repeat (*?), {engine} keeps the first match and PostgreSQL the longest: {fn} may find another text. This is a {engine} limit."

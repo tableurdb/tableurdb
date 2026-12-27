@@ -10,11 +10,9 @@ import {
   buildReadHolders,
   buildReadJunction,
   buildReadReferencing,
-  buildReadRows,
   buildReadStatus,
   buildRemoveLinks,
   buildSetLink,
-  cellText,
   deriveColumnName,
   type EngineCatalog,
   type EngineColumn,
@@ -36,15 +34,11 @@ import {
   type LinkWriter,
 } from "./row-links.js";
 import { closedStates } from "./status-circuits.js";
-import {
-  assertOwnRowsStayInRule,
-  guardingLongJoins,
-  readTransaction,
-} from "./rows.js";
+import { assertOwnRowsStayInRule } from "./rows.js";
 import { isForeignKeyViolation } from "./pg-error.js";
 import { isUniqueViolation } from "./schema-ops.js";
 import { rulesOwner } from "./acting-context.js";
-import { OtherSides, selectionFilter } from "./link-selection.js";
+import { OtherSides } from "./link-selection.js";
 
 function junctionName(): string {
   return `j_${randomBytes(16).toString("hex")}`;
@@ -648,48 +642,4 @@ export async function setLinks(
         ? [target.id]
         : [],
   };
-}
-
-/**
- * Rows of the linked table to pick from, searched by any text field, for
- * `me`, whoever picks.
- */
-export async function linkCandidates(
-  db: Database,
-  engine: EngineCatalog,
-  column: EngineColumn,
-  search: string | undefined,
-  limit: number,
-  me: string,
-): Promise<Array<{ id: string; label: string }>> {
-  const relation = column.relation;
-  if (!relation || !engine.readable(relation.targetTableId)) {
-    return [];
-  }
-  const target = engine.tables.get(relation.targetTableId);
-  if (!target) {
-    return [];
-  }
-  const targetEngine: EngineCatalog = { ...engine, table: target };
-  const primary = target.primaryColumn;
-  // Only the rows the field's selection keeps (a view, a filter).
-  const kept = await selectionFilter(db, column, targetEngine, me);
-  // In the client's database for a client's table, where the rows live.
-  const rows = await guardingLongJoins(targetEngine, (guarded) =>
-    readTransaction(db, guarded, (run) =>
-      run(
-        buildReadRows(guarded, {
-          limit,
-          search,
-          fields: primary ? [primary] : [],
-          ...kept,
-        }),
-      ),
-    ),
-  );
-  return rows.map((row) => {
-    const value = primary ? ownValue(row, primary) : null;
-    const text = cellText(value);
-    return { id: String(row.id), label: text === "" ? String(row.id) : text };
-  });
 }
