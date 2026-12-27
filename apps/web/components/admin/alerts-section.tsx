@@ -16,7 +16,6 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useId } from "react";
 import { useErrorText } from "../../lib/errors";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import { failedRead } from "../../lib/failed-read";
@@ -92,7 +91,6 @@ export function AlertsSection() {
   const settings = useQuery(api.admin.settings.queryOptions());
   const choices = useQuery(api.admin.alertChoices.get.queryOptions());
   const spared = new Set<AlertChoice>(choices.data?.spared ?? []);
-  const ids = useId();
   const when = (iso: string) =>
     new Date(iso).toLocaleString(intlLocale(i18n.locale), {
       dateStyle: "medium",
@@ -153,9 +151,9 @@ export function AlertsSection() {
     const value = settings.data?.[key] ?? 0;
     return (
       <li className="flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor={`${ids}-${key}`}>{label}</label>
+        <label htmlFor={`alert-${key}`}>{label}</label>
         <Select
-          id={`${ids}-${key}`}
+          id={`alert-${key}`}
           className="w-44"
           value={value}
           onChange={(event) => void save({ [key]: Number(event.target.value) })}

@@ -196,6 +196,7 @@ function SmtpSection() {
 
   return (
     <RuledSection
+      id="connection-smtp"
       status={<SavedHere saving={saving} at="email" />}
       title={t`Email (SMTP)`}
       description={sourceLabel(smtp.data.source)}
@@ -384,6 +385,7 @@ function OidcSection() {
 
   return (
     <RuledSection
+      id="connection-oidc"
       status={<SavedHere saving={saving} at="oidc" />}
       title={t`OpenID Connect`}
       description={sourceLabel(oidc.data.source)}
@@ -665,6 +667,7 @@ function SamlSection() {
 
   return (
     <RuledSection
+      id="connection-saml"
       status={<SavedHere saving={saving} at="saml" />}
       title={t`SAML`}
       description={sourceLabel(saml.data.source)}
@@ -918,6 +921,7 @@ function SyslogSection() {
 
   return (
     <RuledSection
+      id="connection-syslog"
       status={<SavedHere saving={saving} at="syslog" />}
       title={t`Syslog collector`}
       description={t`The same events, as syslog over TLS, to a collector of your network.`}
@@ -1063,6 +1067,7 @@ function SiemSection() {
 
   return (
     <RuledSection
+      id="connection-siem"
       status={<SavedHere saving={saving} at="siem" />}
       title={t`SIEM webhook`}
       description={t`Optional HTTPS endpoint that receives selected sign-in and administration events. The body never includes an email, password, or token. An address of a private network is refused unless private networks are allowed, under Notifications.`}

@@ -26,6 +26,7 @@ import { tableAddress } from "../../lib/table-address";
 import { useLingui } from "@lingui/react/macro";
 import { useAdminSections } from "../admin/admin-sections";
 import { PaletteResults } from "./palette-rows";
+import { PaletteSettings } from "./palette-settings";
 import { PaletteViews } from "./palette-views";
 import { useReadScreenActions } from "./screen-actions";
 import {
@@ -274,6 +275,7 @@ export function CommandPalette() {
                 )}
               </CommandGroup>
             ) : null}
+            <PaletteSettings sections={adminSections} go={go} />
           </PaletteResults>
         </Command>
       </DialogContent>

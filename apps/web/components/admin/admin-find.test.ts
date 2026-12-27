@@ -19,6 +19,10 @@ const sections: AdminSection[] = [
         to: "/admin/security",
         label: "Sécurité",
         keywords: "second facteur, mots de passe",
+        settings: [
+          { id: "policy-base-creation", name: "Qui peut créer des bases" },
+          { id: "policy-trash-days", name: "Corbeille · Garder les éléments" },
+        ],
       },
       {
         to: "/admin/security/relaxed",
@@ -62,6 +66,22 @@ describe("Find a setting", () => {
       ["/admin/security", "/admin/security/relaxed"],
       ["/admin/connections", "/admin/connections/api"],
     ]);
+  });
+
+  it("finds a setting by its own name, and names it", () => {
+    const settings = (typed: string) =>
+      findSettings(sections, typed).flatMap((section) =>
+        section.pages.flatMap((page) =>
+          (page.settings ?? []).map((setting) => setting.id),
+        ),
+      );
+    expect(found("qui peut creer")).toEqual([["/admin/security"]]);
+    expect(settings("qui peut creer")).toEqual(["policy-base-creation"]);
+    expect(settings("corbeille")).toEqual(["policy-trash-days"]);
+    // Found by its page's words alone, a page names none of its settings.
+    expect(found("second facteur")).toEqual([["/admin/security"]]);
+    expect(settings("second facteur")).toEqual([]);
+    expect(settings("")).toEqual([]);
   });
 
   it("finds nothing when a word is nowhere", () => {
