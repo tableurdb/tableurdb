@@ -14,6 +14,7 @@ import {
   type FilterGroup,
   MAX_PRINT_ROWS,
   type PageSettings,
+  type ReadSpec,
   type RowSort,
   viewConfigForReader,
 } from "@tableurdb/core";
@@ -57,6 +58,8 @@ export async function readViewPrint(
     search?: string | undefined;
     timeZone?: string | undefined;
     settings?: PageSettings | undefined;
+    /** The row whose linked rows are printed, and no other. */
+    linked?: Pick<ReadSpec, "linkedFrom">;
   },
   /** What the request may hold of the rows it reads (ADR 0110). */
   budget?: ReadBudget,
@@ -102,7 +105,7 @@ export async function readViewPrint(
     filterColumnNames(rule.filter).filter(seen),
   );
   const fields = [...new Set([...searched, ...painting])];
-  const read = { ...spec, searched };
+  const read = { ...spec, ...query.linked, searched };
   // Counted first, exactly, as it is read (a search looks in the fields
   // printed): a view too large is refused before a row of it is read. Out
   // of the snapshot: a count stopped by its time limit falls back to an

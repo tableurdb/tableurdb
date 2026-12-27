@@ -41,6 +41,7 @@ import {
   takingOut,
   ownValue,
   fieldsHolding,
+  type LinkedFrom,
 } from "@tableurdb/core";
 import {
   type FilterFault,
@@ -114,6 +115,7 @@ import { proveSigner } from "../auth/proofs.js";
 import { recordExport } from "../data/export-audit.js";
 import { historyTitles } from "../data/history-links.js";
 import { readViewPrint } from "../data/view-print.js";
+import { linkedReading } from "../data/view-read.js";
 import { publishCatalog, publishComments } from "../realtime/channels.js";
 import { enrichAttachments } from "../attachments.js";
 import {
@@ -287,6 +289,7 @@ async function readSpec(
     limit: number;
     timeZone?: string;
     ignoreViewFilter?: boolean;
+    linkedFrom?: LinkedFrom;
   },
   engine: EngineCatalog,
 ): Promise<ReadSpec> {
@@ -325,6 +328,10 @@ async function readSpec(
   const fields = visibleFields(engine, input.fields);
   return {
     ...kept,
+    ...(await linkedReading(ctx.db, input.linkedFrom, {
+      userId: access.user.id,
+      bindings: access.bindings,
+    })),
     filter: andFilters(kept.filter, input.filter),
     search: input.search ?? (input.viewId ? config.search : undefined),
     sort:
@@ -495,15 +502,18 @@ export const rowsRouter = t.router({
       handle(ctx, async () => {
         const access = await guardTable(ctx, input.tableId, "rows.read");
         assertGrants(access.role, "data.export");
-        const { engine } = await engineFor(ctx, {
-          ...access,
-          bindings: takingOut(access.bindings),
-        });
+        const bindings = takingOut(access.bindings);
+        const { engine } = await engineFor(ctx, { ...access, bindings });
+        const { linkedFrom, ...asked } = input;
+        const reader = { userId: access.user.id, bindings };
         const printed = await readViewPrint(
           ctx.db,
           engine,
           access.user.id,
-          input,
+          {
+            ...asked,
+            linked: await linkedReading(ctx.db, linkedFrom, reader),
+          },
           ctx.readBudget,
         );
         await recordExport(ctx.db, {

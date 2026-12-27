@@ -40,6 +40,7 @@ import { Earlier } from "../history/earlier";
 import { trpc } from "../../lib/trpc";
 import { grants, type Grant, type ViewItem } from "../../lib/types";
 import { ConfirmDialog, PromptDialog } from "../shell/dialogs";
+import type { LinkedAddress } from "./linked-scope";
 import { ShareDialog } from "./share-dialog";
 import { VIEW_ICONS, VIEW_LABELS, viewKind } from "./view-kinds";
 import { useScreenActions, type ScreenAction } from "../shell/screen-actions";
@@ -56,6 +57,8 @@ export function ViewTabs(props: {
   activeId: string | undefined;
   /** The row open beside the view: it stays open beside another. */
   rowId: string | undefined;
+  /** The linked rows the page is kept to: its other views are too. */
+  linked: LinkedAddress;
   role: Grant | null;
   userCanEditView: (view: ViewItem) => boolean;
   onChanged: () => Promise<unknown>;
@@ -166,7 +169,10 @@ export function ViewTabs(props: {
                 tableId: props.tableId,
                 viewId: view.id,
               }}
-              search={props.rowId ? { row: props.rowId } : {}}
+              search={{
+                ...(props.rowId ? { row: props.rowId } : {}),
+                ...props.linked,
+              }}
               className="flex items-center gap-1.5 py-2"
             >
               <Icon className="h-3.5 w-3.5" aria-hidden />

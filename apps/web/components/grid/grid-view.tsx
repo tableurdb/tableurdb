@@ -929,6 +929,7 @@ export function GridView(props: GridProps) {
           <GridMenuItems
             selection={selection}
             rowAtPosition={rowAtPosition}
+            columnAtPosition={(position) => columns[position]}
             canAdd={canAdd}
             canDelete={canDelete}
             onInsertBeside={

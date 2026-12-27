@@ -10235,6 +10235,10 @@ msgstr "Verknüpfung mit einer anderen Tabelle"
 msgid "Link to rows"
 msgstr "Verknüpfung mit Zeilen"
 
+#: components/table/linked-bar.tsx
+msgid "Linked rows"
+msgstr "Verknüpfte Zeilen"
+
 #: components/admin/limits-tab.tsx
 msgid "Linked rows a history keeps one by one"
 msgstr "Verknüpfte Zeilen, die ein Verlauf einzeln behält"
@@ -12478,6 +12482,16 @@ msgstr "Es werden nur die ersten 1.000 Zeilen angezeigt."
 msgid "Only the linked rows that match"
 msgstr "Nur die passenden verknüpften Zeilen"
 
+#. placeholder {0}: table.name
+#. placeholder {1}: column.label
+#: components/table/linked-bar.tsx
+msgid "Only the rows linked to <0>{name}</0> ({0}, {1})"
+msgstr "Nur die mit <0>{name}</0> verknüpften Zeilen ({0}, {1})"
+
+#: components/table/linked-bar.tsx
+msgid "Only the rows linked to a row that cannot be found ({table}, {field})"
+msgstr "Nur die Zeilen, die mit einer nicht auffindbaren Zeile verknüpft sind ({table}, {field})"
+
 #: components/settings/table-rules-panel.tsx
 msgid "Only the rows that match"
 msgstr "Nur die passenden Zeilen"
@@ -12586,10 +12600,19 @@ msgstr "Zeile öffnen (oder {shift} {enter}, {shift} F2)"
 msgid "Open the row, with its comments and history. A right-click shows a cell's actions."
 msgstr "Zeile mit ihren Kommentaren und ihrem Verlauf öffnen. Ein Rechtsklick zeigt die Aktionen einer Zelle."
 
+#: components/record/record-panel.tsx
+msgid "Open the rows of {field} in {table}"
+msgstr "Die Zeilen von {field} in {table} öffnen"
+
 #: components/shell/jobs-menu.tsx
 #: components/table/import-page.tsx
 msgid "Open the table"
 msgstr "Tabelle öffnen"
+
+#: components/grid/grid-menu.tsx
+#: components/record/record-panel.tsx
+msgid "Open these rows in {table}"
+msgstr "Diese Zeilen in {table} öffnen"
 
 #: components/admin/open-base.tsx
 msgid "Open this base to read it?"
@@ -15805,6 +15828,10 @@ msgstr "Alle Konten anzeigen"
 #: components/shell/notices.tsx
 msgid "Show every notice"
 msgstr "Alle Hinweise anzeigen"
+
+#: components/table/linked-bar.tsx
+msgid "Show every row"
+msgstr "Alle Zeilen anzeigen"
 
 #: components/public/public-kanban.tsx
 #: components/public/public-view.tsx
@@ -20357,6 +20384,7 @@ msgid "Until an administrator unlocks it"
 msgstr "Bis ein Administrator es entsperrt"
 
 #: components/record/record-panel.tsx
+#: components/table/linked-bar.tsx
 msgid "Untitled"
 msgstr "Ohne Titel"
 

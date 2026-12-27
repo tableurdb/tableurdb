@@ -10235,6 +10235,10 @@ msgstr "Link to another table"
 msgid "Link to rows"
 msgstr "Link to rows"
 
+#: components/table/linked-bar.tsx
+msgid "Linked rows"
+msgstr "Linked rows"
+
 #: components/admin/limits-tab.tsx
 msgid "Linked rows a history keeps one by one"
 msgstr "Linked rows a history keeps one by one"
@@ -12478,6 +12482,16 @@ msgstr "Only the first 1,000 rows are shown."
 msgid "Only the linked rows that match"
 msgstr "Only the linked rows that match"
 
+#. placeholder {0}: table.name
+#. placeholder {1}: column.label
+#: components/table/linked-bar.tsx
+msgid "Only the rows linked to <0>{name}</0> ({0}, {1})"
+msgstr "Only the rows linked to <0>{name}</0> ({0}, {1})"
+
+#: components/table/linked-bar.tsx
+msgid "Only the rows linked to a row that cannot be found ({table}, {field})"
+msgstr "Only the rows linked to a row that cannot be found ({table}, {field})"
+
 #: components/settings/table-rules-panel.tsx
 msgid "Only the rows that match"
 msgstr "Only the rows that match"
@@ -12586,10 +12600,19 @@ msgstr "Open the row (or {shift} {enter}, {shift} F2)"
 msgid "Open the row, with its comments and history. A right-click shows a cell's actions."
 msgstr "Open the row, with its comments and history. A right-click shows a cell's actions."
 
+#: components/record/record-panel.tsx
+msgid "Open the rows of {field} in {table}"
+msgstr "Open the rows of {field} in {table}"
+
 #: components/shell/jobs-menu.tsx
 #: components/table/import-page.tsx
 msgid "Open the table"
 msgstr "Open the table"
+
+#: components/grid/grid-menu.tsx
+#: components/record/record-panel.tsx
+msgid "Open these rows in {table}"
+msgstr "Open these rows in {table}"
 
 #: components/admin/open-base.tsx
 msgid "Open this base to read it?"
@@ -15805,6 +15828,10 @@ msgstr "Show every account"
 #: components/shell/notices.tsx
 msgid "Show every notice"
 msgstr "Show every notice"
+
+#: components/table/linked-bar.tsx
+msgid "Show every row"
+msgstr "Show every row"
 
 #: components/public/public-kanban.tsx
 #: components/public/public-view.tsx
@@ -20357,6 +20384,7 @@ msgid "Until an administrator unlocks it"
 msgstr "Until an administrator unlocks it"
 
 #: components/record/record-panel.tsx
+#: components/table/linked-bar.tsx
 msgid "Untitled"
 msgstr "Untitled"
 

@@ -18,6 +18,7 @@ import {
   type ExportJobInput,
   exportJobInputSchema,
   MAX_SNAPSHOT_ARCHIVE_BYTES,
+  linkedFromSchema,
   pageSettingsSchema,
   describeColumns,
   fieldsHolding,
@@ -66,7 +67,7 @@ import {
   stageImport,
 } from "./data/import-staging.js";
 import { listCollaborators, readPage, type RowRecord } from "./data/rows.js";
-import { viewReading } from "./data/view-read.js";
+import { linkedReading, viewReading } from "./data/view-read.js";
 import {
   detectImportFormat,
   IMPORT_LIMITS,
@@ -529,23 +530,24 @@ const jobFileResultSchema = z.object({
 /** An import's job tells its rows: its file is always this one. */
 const REFUSED_LINES = { format: "json", filename: "refused-lines.json" };
 /**
- * The direct download's query: the page's own settings come as JSON, the
- * one value a link's address cannot spell flat.
+ * The direct download's query: the page's own settings come as JSON, and the
+ * row its rows are linked from, which a link's address cannot spell flat.
  */
-export const exportQuery = exportJobInputSchema.omit({ tableId: true }).extend({
-  settings: z
+const fromJson = (parameter: string) =>
+  z
     .string()
     .max(16_384)
     .transform((text, check) => {
       try {
         return JSON.parse(text) as unknown;
       } catch {
-        check.addIssue({ code: "custom", message: "settings" });
+        check.addIssue({ code: "custom", message: parameter });
         return z.NEVER;
       }
-    })
-    .pipe(pageSettingsSchema)
-    .optional(),
+    });
+export const exportQuery = exportJobInputSchema.omit({ tableId: true }).extend({
+  settings: fromJson("settings").pipe(pageSettingsSchema).optional(),
+  linkedFrom: fromJson("linkedFrom").pipe(linkedFromSchema).optional(),
 });
 
 export const EXPORT_MIME = MIME;
@@ -567,16 +569,17 @@ export async function exportTable(
     onProgress?: (done: number, total: number | null) => Promise<void>;
   },
 ): Promise<{ rows: number; size: number }> {
-  const { engine } = await readerEngine(deps.db, table.id, {
+  const reader = {
     userId: actor.userId,
     bindings: takingOut(actor.bindings),
-  });
-  const { spec, columns, groupBy } = await viewReading(
-    deps.db,
-    engine,
-    actor.userId,
-    query,
-  );
+  };
+  const { engine } = await readerEngine(deps.db, table.id, reader);
+  const reading = await viewReading(deps.db, engine, actor.userId, query);
+  const { columns, groupBy } = reading;
+  const spec = {
+    ...reading.spec,
+    ...(await linkedReading(deps.db, query.linkedFrom, reader)),
+  };
   // Counted as it is read: a search looks in the fields the file holds.
   // Exactly, since the statistics of a table grown since its last analysis
   // say fewer rows than it holds; the read refuses past the ceiling still.

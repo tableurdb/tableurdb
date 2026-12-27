@@ -26,6 +26,7 @@ import {
   forgetLinkedSince,
   linkedRowsSql,
   linksJsonSql,
+  linkedIdsSql,
   linksMatchSql,
   ownLayersSql,
   ownShared,
@@ -121,6 +122,11 @@ export type ReadSpec = {
   /** Columns a search looks in. Defaults to those returned. */
   searched?: readonly string[];
   rowIds?: readonly string[];
+  /**
+   * Only the rows a link names on one row of another table, or of this one:
+   * `from` is that table as the same reader reads it, whose rules hold too.
+   */
+  linkedFrom?: { from: EngineCatalog; column: string; rowId: string };
   /**
    * Ids to skip (ADR 0046 control-plane blank / is_not): rows without a bag
    * still match emptiness; exclusion lists those that fail the condition.
@@ -718,25 +724,31 @@ function prepare(
   /** The time zone is bound on first use: Postgres rejects an unreferenced parameter. */
   const tz = (): string =>
     (zone ??= d.textParam(params.bind(d.zone(spec.timeZone ?? "UTC"))));
-  const access = catalog.access;
-  const ctx: ExprContext = {
-    catalog,
-    d,
-    params,
-    aliases: { next: 0 },
-    get tz() {
-      return tz();
-    },
-    zone: spec.timeZone ?? "UTC",
-    ...(access
-      ? {
-          scope: (table: EngineTable, alias: string) =>
-            rowScope(ctx, access, table, alias),
-          shown: (table: EngineTable, column: EngineColumn, alias: string) =>
-            fieldScope(ctx, access, table, column, alias),
-        }
-      : {}),
+  /** What compiles the fields of a table as its reader reads it. */
+  const contextOf = (of: EngineCatalog): ExprContext => {
+    const rules = of.access;
+    const made: ExprContext = {
+      catalog: of,
+      d,
+      params,
+      aliases: { next: 0 },
+      get tz() {
+        return tz();
+      },
+      zone: spec.timeZone ?? "UTC",
+      ...(rules
+        ? {
+            scope: (table: EngineTable, alias: string) =>
+              rowScope(made, rules, table, alias),
+            shown: (table: EngineTable, column: EngineColumn, alias: string) =>
+              fieldScope(made, rules, table, column, alias),
+          }
+        : {}),
+    };
+    return made;
   };
+  const access = catalog.access;
+  const ctx = contextOf(catalog);
   // What a row's fields share, and the rows a page links to, are
   // computed once on TableurDB's own tables (`OwnValues`, `LinkedRows`).
   const layered =
@@ -907,6 +919,25 @@ function prepare(
         ? d.inTexts(`q."id"`, list)
         : `q."id" = any(${list}::uuid[])`,
     );
+  }
+  if (spec.linkedFrom) {
+    const { from, column: name, rowId } = spec.linkedFrom;
+    const link = from.table.columns.find((column) => column.name === name);
+    if (link?.relation?.targetTableId !== table.id) {
+      throw new AppError("unknown_column", name);
+    }
+    const named =
+      from.table.external || UUID.test(rowId)
+        ? linkedIdsSql(contextOf(from), from.table, link, (id) =>
+            from.table.external
+              ? d.inTexts(
+                  id,
+                  d.textList([rowId], (value) => params.bind(value)),
+                )
+              : `${id} = ${params.bind(rowId)}::uuid`,
+          )
+        : null;
+    clauses.push(named ? `q."id" in (${named})` : NO_ROW_SQL);
   }
   if (spec.excludeRowIds && spec.excludeRowIds.length > 0) {
     if (spec.excludeRowIds.length > MAX_READ_LIMIT) {

@@ -18,6 +18,10 @@ first.
 - **A kanban tells figures at the head of each column**: a sum, an average or a
   count of the fields you choose ("Figures"), over every row of the column and
   not only the cards read, and kept with the view.
+- **The rows a link names open in their own table, alone**: from the arrow
+  beside the field in a row's panel, or a cell's menu. Its views, figures,
+  files and prints are then of these rows, a row added there is linked to the
+  same one, and the address can be shared.
 - **A program sends a creation again without making it twice**: named with an
   `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
   of the first time for a day, in a client's table as in TableurDB's own.
