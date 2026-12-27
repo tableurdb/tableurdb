@@ -22,6 +22,10 @@ first.
   beside the field in a row's panel, or a cell's menu. Its views, figures,
   files and prints are then of these rows, a row added there is linked to the
   same one, and the address can be shared.
+- **A base shows its tables and their links as a diagram**, a client's database
+  included: every table or one and those around it, with the fields that link
+  them or every field, and the same links told in words below. Open "Tables and
+  links" from the base's page, its menu, or the search.
 
 ### Changed
 
