@@ -7,6 +7,7 @@ import type { Database } from "@tableurdb/db";
 import Fastify, { type FastifyInstance } from "fastify";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { patience } from "./patience.js";
 import { RATE_LIMITS, registerRateLimit } from "./rate-limit.js";
 import { pruneRateWindows, rateStoreIn } from "./rate-store.js";
 import { createTestDatabase } from "./test-database.js";
@@ -22,8 +23,10 @@ describe("requests counted where every process sees them", () => {
     warn: (error: unknown) => void = () => undefined,
   ): Promise<FastifyInstance> {
     const server = Fastify();
+    const heard = patience();
     await registerRateLimit(server, {
-      store: rateStoreIn(counting, { warn }),
+      store: rateStoreIn(counting, { warn, patience: heard }),
+      patience: heard,
       prune: (timeWindow) => pruneRateWindows(counting, timeWindow),
       values: async () => ({}),
     });

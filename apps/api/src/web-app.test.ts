@@ -5,6 +5,7 @@ import { brotliCompressSync, brotliDecompressSync, gzipSync } from "node:zlib";
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import { applyApiSecurityHeaders } from "./http.js";
+import { Unheard } from "./patience.js";
 import {
   DOCUMENT_POLICY,
   PERMISSIONS_POLICY,
@@ -172,6 +173,25 @@ describe("the web app", () => {
       ],
     ).toBe(DOCUMENT_POLICY);
     expect(DOCUMENT_POLICY).toContain("img-src 'self' blob: data:;");
+  });
+
+  it("names the tile server last read while it cannot be read", async () => {
+    let away = true;
+    const app = await server(await build(), undefined, async () => {
+      if (away) throw new Unheard();
+      return "https://tiles.example.org";
+    });
+    const policy = async () => {
+      const page = await app.inject({ url: "/b/1/t/2" });
+      expect(page.statusCode).toBe(200);
+      return page.headers["content-security-policy"];
+    };
+    expect(await policy()).toBe(DOCUMENT_POLICY);
+    away = false;
+    const named = documentPolicy({ tileOrigin: "https://tiles.example.org" });
+    expect(await policy()).toBe(named);
+    away = true;
+    expect(await policy()).toBe(named);
   });
 
   it("keeps frame-ancestors none when the embed lookup fails", async () => {

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
 import { publicErrorBody, logFault } from "./http.js";
+import { Unheard } from "./patience.js";
 
 /** `apps/web/dist`, from the sources and from the bundle alike. */
 const DEFAULT_WEB_ROOT = fileURLToPath(
@@ -182,6 +183,7 @@ export async function registerWebApp(
     app.log.info({ root }, "no web build: serving the API only");
   }
 
+  let tiles: string | null = null;
   app.setNotFoundHandler(async (request, reply) => {
     const path = request.url.split("?", 1)[0] ?? "/";
     const isPage =
@@ -201,12 +203,16 @@ export async function registerWebApp(
             return null;
           })
         : null;
-    const tiles = tileOrigin
-      ? await tileOrigin().catch((error: unknown) => {
+    // The page itself says that the database is away: it does not wait
+    // for it to say so, and names the server of tiles last read.
+    if (tileOrigin) {
+      tiles = await tileOrigin().catch((error: unknown) => {
+        if (!(error instanceof Unheard)) {
           logFault(request, error, "map tile setting lookup failed");
-          return null;
-        })
-      : null;
+        }
+        return tiles;
+      });
+    }
     const policy = documentPolicy({ embedOrigins: origins, tileOrigin: tiles });
     // Browsers that know frame-ancestors ignore this header; the others
     // must not be told to refuse what the policy allows.

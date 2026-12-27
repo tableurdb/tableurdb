@@ -2,7 +2,7 @@ import rateLimit, { normalizeIP } from "@fastify/rate-limit";
 import type { FastifyInstance } from "fastify";
 import { publicErrorBody } from "./http.js";
 import { requestLimited, requestLimitsCounted } from "./observability.js";
-import { COUNT_WAIT_MS, within } from "./rate-store.js";
+import type { Patience } from "./patience.js";
 import {
   AppError,
   ceilingOf,
@@ -202,9 +202,10 @@ export async function registerRateLimit(
     /** What Administration set ("Limits and usage"), read through a cache. */
     values: () => Promise<LimitValues>;
     /** How long a request waits for them: as long as for its count. */
-    waitMs?: number;
+    patience: Patience;
   },
 ): Promise<void> {
+  let set: LimitValues = {};
   if (shared) {
     let pruning: ReturnType<typeof setInterval> | undefined;
     app.addHook("onReady", (done) => {
@@ -232,14 +233,11 @@ export async function registerRateLimit(
       const bucket = rateBucket(request.method, request.url);
       if (!shared) return RATE_LIMITS[bucket];
       // Settings that cannot be read, or not in the time a count is
-      // waited for, leave the limits as shipped: a database that says
-      // nothing would hold the request here for a statement's whole
-      // limit, before the wait its own work then meets.
-      const values = await within(
-        shared.values(),
-        shared.waitMs ?? COUNT_WAIT_MS,
-      ).catch(() => ({}));
-      return limitIn(BUCKET_LIMITS[bucket], values);
+      // waited for, leave the limits as last read, or as shipped: a
+      // database that says nothing would hold the request here for a
+      // statement's whole limit, before the wait its own work then meets.
+      set = await shared.patience.hear(shared.values).catch(() => set);
+      return limitIn(BUCKET_LIMITS[bucket], set);
     },
     // Counted, so that an operator sees whom a limit turns away before
     // anyone says so: many people behind one address, or a client run wild.
