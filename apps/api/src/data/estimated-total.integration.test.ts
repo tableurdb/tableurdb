@@ -12,6 +12,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadBindings } from "../auth/access.js";
 import { listRecords } from "../public-api/operations.js";
+import { ReadBudget, ReadMemory } from "../read-budget.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { createTestDatabase } from "../test-database.js";
 import { withAudit } from "./audit-context.js";
@@ -246,6 +247,66 @@ describe("the estimated total of a large table", () => {
       expect(counts).toBe(2);
     } finally {
       stopped.mockRestore();
+    }
+  });
+
+  it("keeps the page when its groups run past the time limit, for who does without them", async () => {
+    const { engine } = await loadEngine(db, tableId, () => true);
+    type Query = (this: pg.Client, ...sent: unknown[]) => unknown;
+    const query = Object.getOwnPropertyDescriptor(pg.Client.prototype, "query")
+      ?.value as Query;
+    // As above, for the groups' statement, read by a cursor under a budget.
+    const slowing: Query = function (...sent) {
+      const cursor = sent[0] as { text?: string; values?: unknown[] };
+      const text = typeof sent[0] === "string" ? sent[0] : cursor.text;
+      if (!/ group by /.test(text ?? "")) return query.apply(this, sent);
+      const limited = query.call(this, "set local statement_timeout = '20ms'");
+      if (typeof sent[0] === "string") {
+        return (limited as Promise<unknown>).then(() =>
+          query.call(this, "select pg_sleep(2)"),
+        );
+      }
+      cursor.text = "select pg_sleep(2)";
+      cursor.values = [];
+      return query.apply(this, sent);
+    };
+    const slow = vi
+      .spyOn(pg.Client.prototype, "query")
+      .mockImplementation(slowing);
+    const grouped = (within: Database, groupsInTime: boolean, budget?: true) =>
+      readPage(
+        within,
+        engine,
+        { limit: 100, groupBy: [{ column: "k", direction: "asc" }] },
+        {
+          total: true,
+          countUpTo: Infinity,
+          groups: "starts",
+          groupsInTime,
+          ...(budget
+            ? { budget: new ReadBudget(new ReadMemory(1e9), 1e9) }
+            : {}),
+        },
+      );
+    try {
+      for (const budget of [undefined, true] as const) {
+        const page = await grouped(db, true, budget);
+        expect(page.rows).toHaveLength(100);
+        expect(page.groups).toEqual([]);
+        // The count that follows still answers, and so does a transaction
+        // that holds other reads.
+        expect(page).toMatchObject({ total: 12_000, totalEstimated: false });
+        const shared = await inOneSnapshot(db, engine, (within) =>
+          grouped(within, true, budget),
+        );
+        expect(shared).toMatchObject({ total: 12_000, groups: [] });
+        // Asked for without that, they are owed.
+        await expect(grouped(db, false, budget)).rejects.toMatchObject({
+          code: "read_timeout",
+        });
+      }
+    } finally {
+      slow.mockRestore();
     }
   });
 

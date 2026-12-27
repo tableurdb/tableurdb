@@ -28,10 +28,12 @@ import {
   refusedPlace,
   touchedFields,
   typedText,
+  undoGesture,
   valuesBefore,
   valuesSeen,
   writeInParts,
   writeValues,
+  type Along,
   type CellUpdate,
   type HeldValue,
   type PartsWritten,
@@ -52,17 +54,6 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   });
   return { promise, resolve };
 }
-
-/** What a gesture does besides changing cells: one step, and one reason. */
-type Along = Record<
-  "save" | "undo" | "redo",
-  (reason: string | undefined) => Promise<void>
-> & {
-  /** Rows are added, whose every field may want a reason. */
-  adds?: boolean;
-  /** The rows changed go elsewhere in the view: its pages are read again. */
-  carries?: boolean;
-};
 
 /**
  * Every change a table's page makes to its rows: cells and links written,
@@ -320,8 +311,8 @@ export function useRowWrites(input: {
   /**
    * A change of cells written, with the reason given for it, kept as one
    * step to undo. `given` holds what the person saw, where an editor says.
-   * `along` is what the same gesture does once every cell is saved: undone
-   * first, and redone last.
+   * `along` is what the same gesture does once every cell is saved: redone
+   * last, and undone as `undoGesture` says.
    */
   const keepCells = useCallback(
     async (
@@ -340,13 +331,14 @@ export function useRowWrites(input: {
         label: t`Edit`,
         undo: async () => {
           const why = along?.adds ? await askForStep(everyField) : undefined;
-          await along?.undo(why);
-          await replayCells(
-            previous.slice(0, kept.rows),
-            updates.slice(0, kept.rows),
-            why,
-            along?.carries,
-          );
+          const values = () =>
+            replayCells(
+              previous.slice(0, kept.rows),
+              updates.slice(0, kept.rows),
+              why,
+              along?.carries,
+            );
+          await undoGesture(values, along, why);
         },
         redo: async () => {
           const why = along?.adds ? await askForStep(everyField) : undefined;

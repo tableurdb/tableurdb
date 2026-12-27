@@ -180,7 +180,16 @@ describe("the structure of a base", () => {
         .call()
         .share.rows({ token });
       expect(shown.rows).toHaveLength(3);
-      expect(JSON.stringify(shown)).not.toContain("25.5");
+      // By name: an amount may be read by chance in the instant a row was made.
+      for (const row of shown.rows) {
+        expect(Object.keys(row).sort()).toEqual([
+          "id",
+          "made",
+          "paid",
+          "tableurdb_seq",
+          "title",
+        ]);
+      }
     });
 
     it("is refused for a field that does not hold values of its own, or is not there", async () => {

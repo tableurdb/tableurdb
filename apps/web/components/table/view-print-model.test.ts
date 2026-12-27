@@ -7,6 +7,7 @@ import {
   type FilterWords,
 } from "./view-print-model";
 import type { CatalogColumn, RowItem } from "../../lib/types";
+import { groupPath } from "../grid/group-layout";
 
 const rows = [
   { id: "1", received: "2026-11-29T08:00:00Z", city: "Lille" },
@@ -38,6 +39,26 @@ describe("printLines", () => {
           : line.number,
       ),
     ).toEqual(["2026-11-29 (2)", 1, 2, "2026-11-30 (1)", 3]);
+  });
+
+  it("names each group as its figures are filed, two linked rows of one name apart", () => {
+    const clients = ["a1", "a2"].map((id) => [{ id, label: "Martin" }]);
+    const lines = printLines(
+      rows,
+      [{ column: "client" }],
+      clients.map((client, index) => ({
+        keys: [client],
+        depth: 1,
+        count: index + 1,
+        start: index,
+      })),
+    );
+    const headed = lines.filter((line) => line.kind === "group");
+    expect(headed.map(({ label }) => label)).toEqual(["Martin", "Martin"]);
+    expect(headed.map(({ path }) => path)).toEqual(
+      clients.map((client) => groupPath([client])),
+    );
+    expect(new Set(headed.map(({ path }) => path)).size).toBe(2);
   });
 
   it("prints every row past the groups one read counts, headed by their values", () => {

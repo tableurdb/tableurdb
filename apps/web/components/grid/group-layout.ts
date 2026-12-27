@@ -288,8 +288,8 @@ export function layoutFromRows(
   const items: GridItem[] = [];
   let previous: string[] = [];
   rows.forEach((row, index) => {
-    const keys = keysOf(row);
     const values = valuesOf(row);
+    const keys = values.map(identityOf);
     let hidden = false;
     for (let depth = 0; depth < keys.length; depth += 1) {
       const path = pathOf(keys.slice(0, depth + 1));

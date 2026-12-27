@@ -128,6 +128,9 @@ export function TrialResult(props: {
 function WouldDo({ kind, would }: { kind: string; would: Would }) {
   const { t } = useLingui();
   const lines: Array<{ label: string; value: ReactNode }> = [
+    ...(would.automation === undefined
+      ? []
+      : [{ label: t`Automation`, value: would.automation }]),
     ...(would.table === undefined
       ? []
       : [{ label: t`Table`, value: would.table }]),
@@ -157,7 +160,12 @@ function WouldDo({ kind, would }: { kind: string; would: Would }) {
       ? []
       : [
           {
-            label: kind === "call_webhook" ? t`Request body` : t`Message`,
+            label:
+              kind === "call_webhook"
+                ? t`Request body`
+                : kind === "answer"
+                  ? t`Answer`
+                  : t`Message`,
             value: would.text,
           },
         ]),
