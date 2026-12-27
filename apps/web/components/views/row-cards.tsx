@@ -7,7 +7,10 @@ import { useKeptPlace } from "../../lib/kept-places";
 import { lineOfRow, rowFrom } from "../grid/group-layout";
 import { useTable } from "../table/table-context";
 import { CardOpener } from "./card-opener";
+import { useRegroup } from "../grid/use-regroup";
+import { useGroupWords } from "../grid/group-words";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
+import { StackFigures } from "./stack-figures";
 import {
   CardFields,
   cardColumns,
@@ -35,10 +38,23 @@ export function RowCards(
   const titleFormat = useTitleFormat();
   const fields = cardColumns({}, props.columns, []);
   const { rowAt } = props;
-  const { items, collapsed, toggle, readOn } = useGroupedItems(
+  const figures = props.figures?.groups;
+  const words = useGroupWords(props.allColumns);
+  const { items, levels, collapsed, toggle, readOn } = useGroupedItems(
     props,
     props.groupBy,
   );
+  const regroup = useRegroup({
+    levels,
+    columns: props.allColumns,
+    canEdit: props.canEdit,
+    rowAt,
+    ordered: props.onMoveRows !== undefined,
+  });
+  const add = (values: Record<string, unknown>) =>
+    void props.onCreate(values).then((id) => {
+      if (id) table.openRecord(id);
+    });
   const scrollRef = useRef<HTMLDivElement>(null);
   // TanStack Virtual hands back a mutable instance, so the React Compiler
   // leaves this component as written; its manual memoization stays.
@@ -104,6 +120,10 @@ export function RowCards(
           const item = items[line.index];
           if (!item) return null;
           const row = item.type === "row" ? rowAt(item.index) : undefined;
+          const known =
+            item.type === "group" && props.canAdd
+              ? regroup.valuesIn(item.values)
+              : null;
           return (
             <div
               key={line.key}
@@ -114,22 +134,33 @@ export function RowCards(
               style={{ transform: `translateY(${String(line.start)}px)` }}
             >
               {item.type === "group" ? (
-                <GroupHeader
-                  group={item}
-                  columns={props.allColumns}
-                  collapsed={collapsed.has(item.key)}
-                  onToggle={() => toggle(item.key)}
-                />
+                <>
+                  <GroupHeader
+                    group={item}
+                    title={words.title(item)}
+                    collapsed={collapsed.has(item.key)}
+                    onToggle={() => toggle(item.key)}
+                    onAdd={known ? () => add(known) : undefined}
+                  />
+                  {figures &&
+                  (!figures.values || figures.values.has(item.key)) ? (
+                    <div style={{ paddingLeft: item.depth * 16 }}>
+                      <StackFigures
+                        columns={props.columns}
+                        asked={figures.asked}
+                        values={figures.values?.get(item.key)}
+                        read={figures.values !== undefined}
+                        failed={figures.failed}
+                      />
+                    </div>
+                  ) : null}
+                </>
               ) : item.type === "limit" ? (
                 <GroupLimit />
               ) : item.type === "add" ? (
                 <button
                   type="button"
-                  onClick={() =>
-                    void props.onCreate({}).then((id) => {
-                      if (id) table.openRecord(id);
-                    })
-                  }
+                  onClick={() => add({})}
                   className="flex min-h-12 w-full items-center justify-center gap-1 rounded-sm border border-dashed border-border text-sm text-muted-foreground hover:bg-muted"
                 >
                   <Plus className="h-4 w-4" aria-hidden />

@@ -1,10 +1,11 @@
 import { rowError, rowHidden } from "@tableurdb/core";
 import { formatClass } from "../table/cell-format";
 import { cn } from "@tableurdb/ui";
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { EyeOff } from "lucide-react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { cellDisplay } from "../../lib/format";
+import { shownText } from "../../lib/formatted-text";
 import { rowStateWord } from "../fields/use-row-states";
 import type { Presence } from "../../lib/presence";
 import type { CatalogColumn, RowItem } from "../../lib/types";
@@ -54,6 +55,8 @@ export function GridCell(props: {
   wrap: boolean;
   canEdit: boolean;
   peer: Presence | undefined;
+  /** How many comments of an open thread are on it. */
+  comments: number;
   onPointerDown: (event: ReactPointerEvent, cell: Cell) => void;
   onPointerEnter: (cell: Cell) => void;
   onEdit: (cell: Cell) => void;
@@ -102,8 +105,15 @@ export function GridCell(props: {
                     ? column.fieldType === "row_state" &&
                       typeof value === "string"
                       ? rowStateWord(table.states, value, i18n)
-                      : cellDisplay(value, column, table.locale, table.people)
+                      : shownText(value, column, table.locale, table.people)
                     : t`error, ${error}`
+              }${
+                props.comments > 0
+                  ? `, ${plural(props.comments, {
+                      one: "# comment",
+                      other: "# comments",
+                    })}`
+                  : ""
               }`
             : column.label
       }
@@ -170,6 +180,14 @@ export function GridCell(props: {
       ) : (
         <span className="h-3 w-2/3 animate-pulse rounded bg-muted" />
       )}
+      {props.comments > 0 && !editing ? (
+        // Its corner, turned as a sheet of paper's: something is said of it.
+        <span
+          data-commented
+          aria-hidden
+          className="pointer-events-none absolute top-0 right-0 h-2 w-2 bg-primary [clip-path:polygon(0_0,100%_0,100%_100%)]"
+        />
+      ) : null}
       {active ? (
         <span
           className={cn(

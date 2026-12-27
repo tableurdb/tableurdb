@@ -15,11 +15,12 @@ import {
   SkeletonRows,
 } from "@tableurdb/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
+import { calendarScale } from "../views/calendar-period";
 import { formPrefill } from "../views/form-prefill";
 import { formRedirectAfterSubmit } from "../views/form-redirect";
 import { formFileUrl, sendFile } from "../../lib/send-file";
@@ -27,13 +28,14 @@ import type { FormConfig } from "../views/form-view";
 import { editingOf } from "../fields/field-editing";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { useErrorText } from "../../lib/errors";
+import { reasonOf, useErrorText } from "../../lib/errors";
 import { InstanceMark } from "../brand/instance-mark";
 import { AboutButton } from "../shell/about-dialog";
 import { SortHeader } from "../sort-header";
 import { LoadFailed } from "../shell/load-failed";
 import {
   copyGuard,
+  type LinkRow,
   namedFields,
   NO_PEOPLE,
   RowFields,
@@ -42,6 +44,13 @@ import {
   titleFieldOf,
   useSearch,
 } from "./link-rows";
+import {
+  GroupHeader,
+  GroupLimit,
+  useGroupedItems,
+} from "../views/grouped-items";
+import { useGroupWordsOf } from "../grid/group-words";
+import { type GridItem, itemsRead } from "../grid/group-layout";
 import { PublicCalendar } from "./public-calendar";
 import { PublicKanban } from "./public-kanban";
 import { ShareOpened, useShareAccess } from "./share-access";
@@ -50,24 +59,39 @@ import { intlLocale } from "../../lib/format";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { usePageTab } from "../../lib/page-tab";
 import { AnswerFields, AnswerSaved } from "../views/answer-fields";
-import { FORM_TIME_ZONE } from "../views/form-answers";
+import { answerLeftOut, FORM_TIME_ZONE } from "../views/form-answers";
+import { focusFormField } from "../views/form-field";
 import { fieldsRead } from "../table/filter-values";
 import { useAnswers } from "../views/use-answers";
+import { DraftNote } from "./draft-note";
+import {
+  draftStore,
+  dropOldDrafts,
+  forgetDraft,
+  keepDraft,
+  openDraft,
+} from "./form-draft";
 
 /**
  * What a form says in place of its fields outside the time it takes
  * answers: when it opens, or that it has closed, in the reader's own
- * words for a date.
+ * words for a date. One that has closed takes no answer begun either.
  */
 function FormClosed({
+  token,
   window,
   form,
 }: {
+  token: string;
   window: "not_yet" | "ended";
   form: FormConfig;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
+  useEffect(() => {
+    dropOldDrafts();
+    if (window === "ended") forgetDraft(token);
+  }, [token, window]);
   const said = (instant: string | undefined) =>
     instant === undefined
       ? undefined
@@ -123,46 +147,87 @@ function PublicForm({
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // When the conditions are read, as one may count minutes from now, and the
+  // fields the server hides by its own clock: both until the next answer.
+  const [now, setNow] = useState(() => new Date());
+  const [hidden, setHidden] = useState<readonly string[]>([]);
   const fieldOf = (name: string) =>
     form.fields?.find((field) => field.column === name);
+  const onDevice = form.keepOnDevice === true;
+  const [draft, setDraft] = useState(() =>
+    openDraft({ token, locale, given: prefill.values, columns }, onDevice),
+  );
   const answers = useAnswers({
     given: prefill.values,
+    begun: draft?.answers,
     hidden: prefill.hidden,
     locale,
     // What the last try said is old.
-    onAnswer: () => setError(""),
+    onAnswer: () => {
+      setError("");
+      setNow(new Date());
+      setHidden([]);
+    },
   });
+  const { values } = answers;
+  useEffect(() => {
+    keepDraft(
+      draftStore(onDevice),
+      { token, locale, given: prefill.values, columns },
+      values,
+    );
+  }, [values, onDevice, token, locale, prefill.values, columns]);
+  const forget = () => {
+    forgetDraft(token);
+    setDraft(undefined);
+  };
   // Fields hidden by their condition are not shown, required, or sent;
   // the server decides the same way.
-  const visible = new Set(
-    visibleFormFields(
-      form.fields?.length
-        ? form.fields
-        : columns.map((column) => ({ column: column.name })),
-      answers.values,
-      { ...fieldsRead(columns), timeZone: FORM_TIME_ZONE },
-    ),
-  );
-  // Nobody's people are shown to a stranger: a link asks for none.
-  const usable = columns
-    .filter(
-      (column) =>
-        editingOf(column.fieldType).by !== "people" && visible.has(column.name),
-    )
-    .map((column) => {
-      const field = fieldOf(column.name);
-      return {
-        column,
-        label: field?.label || column.label,
-        description: field?.description || column.description,
-        required: field?.required === true,
-      };
-    });
+  const usableAt = (moment: Date) => {
+    const visible = new Set(
+      visibleFormFields(
+        form.fields?.length
+          ? form.fields.map((field) =>
+              hidden.includes(field.column)
+                ? { ...field, hidden: true }
+                : field,
+            )
+          : columns.map((column) => ({ column: column.name })),
+        answers.values,
+        { ...fieldsRead(columns), timeZone: FORM_TIME_ZONE, now: moment },
+      ),
+    );
+    // Nobody's people are shown to a stranger: a link asks for none.
+    return columns
+      .filter(
+        (column) =>
+          editingOf(column.fieldType).by !== "people" &&
+          visible.has(column.name),
+      )
+      .map((column) => {
+        const field = fieldOf(column.name);
+        return {
+          column,
+          label: field?.label || column.label,
+          description: field?.description || column.description,
+          required: field?.required === true,
+        };
+      });
+  };
+  const usable = usableAt(now);
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     setError("");
+    const sentAt = new Date();
+    setNow(sentAt);
+    const asked = usableAt(sentAt);
+    const left = answerLeftOut(usable, asked, answers.values);
+    if (left) {
+      setError(errorText({ code: "form_field_hidden", detail: left.label }));
+      return;
+    }
     // A field the link fills and hides is not drawn: it is said at the foot.
-    const out = answers.read(usable, setError);
+    const out = answers.read(asked, setError);
     if (!out) return;
     setBusy(true);
     try {
@@ -172,10 +237,17 @@ function PublicForm({
         values: out as never,
         timeZone: FORM_TIME_ZONE,
       });
+      forget();
       if (formRedirectAfterSubmit(form.redirectUrl)) return;
       setDone(true);
+      setHidden([]);
       answers.clear();
     } catch (cause) {
+      const { code, field } = reasonOf(cause);
+      if (code === "form_field_hidden" && field) {
+        setNow(new Date());
+        setHidden((current) => [...current, field]);
+      }
       setError(errorText(cause));
     } finally {
       setBusy(false);
@@ -198,8 +270,27 @@ function PublicForm({
       </p>
     );
   }
+  const note = (
+    <DraftNote
+      draft={draft}
+      onDevice={onDevice}
+      answered={answers.changed}
+      onStartOver={() => {
+        forget();
+        answers.clear();
+        setError("");
+        const first = drawn[0]?.column.name;
+        // Once the dialog has given the keyboard back.
+        if (first) setTimeout(() => focusFormField(first), 50);
+      }}
+    />
+  );
+  // One that comes with the first answer goes under the fields: above, it
+  // would push them away from whoever is filling them.
+  const noteFirst = draft !== undefined || onDevice;
   return (
     <form className="mt-6 flex flex-col gap-4" noValidate onSubmit={submit}>
+      {noteFirst ? note : null}
       <AnswerFields
         asked={drawn}
         answers={answers}
@@ -213,6 +304,7 @@ function PublicForm({
           )
         }
       />
+      {noteFirst ? null : note}
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -281,6 +373,11 @@ function CardsOrder(props: {
       ) : null}
     </div>
   );
+}
+
+/** A header's place among the lines drawn; a row is named by its id. */
+function itemKey(item: GridItem): string {
+  return item.type === "group" ? `group-${item.key}` : item.type;
 }
 
 /** No table: the disabled query of a view's link names none. */
@@ -359,6 +456,102 @@ export function PublicRows({
     ? 0
     : columns.length - (titleField ? 1 : 0) - CARD_FIELDS;
   const list = rows.data?.rows ?? [];
+  // A grid's or a gallery's rows are told group by group, as the view's
+  // maker sees them.
+  const { items, collapsed, toggle } = useGroupedItems(
+    {
+      rows: list,
+      rowAt: (index) => list[index],
+      total: list.length,
+      groups: viewRows.data?.groups ?? [],
+      allColumns: columns,
+      canAdd: false,
+    },
+    (viewRows.data?.groupBy ?? []).map((column) => ({ column })),
+  );
+  const drawn = itemsRead(items, list.length);
+  const words = useGroupWordsOf(columns, {
+    locale,
+    people: NO_PEOPLE,
+    states: [],
+  });
+  const header = (item: GridItem) =>
+    item.type === "group" ? (
+      <GroupHeader
+        group={item}
+        title={words.title(item)}
+        collapsed={collapsed.has(item.key)}
+        onToggle={() => toggle(item.key)}
+      />
+    ) : (
+      <GroupLimit searched />
+    );
+  const rowCard = (row: LinkRow | undefined) =>
+    row ? (
+      <li
+        key={String(row.id)}
+        className="rounded-sm border border-border bg-card p-3"
+      >
+        {titleField ? (
+          // On a phone a card's name goes on to a second line
+          // before it is cut.
+          <p
+            className={cn(
+              "font-medium",
+              narrow ? "line-clamp-2 break-words" : "truncate",
+              formatClass(rowFormat(row, titleField.name)),
+            )}
+          >
+            <CellValueView
+              value={ownValue(row, titleField.name)}
+              error={rowError(row, titleField.name)}
+              column={titleField}
+              locale={locale}
+              people={NO_PEOPLE}
+              wrap={narrow}
+            />
+          </p>
+        ) : null}
+        <RowFields row={row} columns={detailColumns} />
+      </li>
+    ) : null;
+  const rowLine = (row: LinkRow | undefined) =>
+    row ? (
+      <tr key={String(row.id)} className="hover:bg-muted/50">
+        {columns.map((column) => (
+          <td
+            key={column.name}
+            data-column={column.name}
+            className={cn(
+              "max-w-80 border-r border-b border-border px-3 py-1.5",
+              formatClass(rowFormat(row, column.name)),
+            )}
+          >
+            <div
+              className={cn(
+                "flex min-w-0",
+                column.kind === "number" && "justify-end",
+              )}
+            >
+              {rowHidden(row, column.name) ? (
+                <span className="text-xs text-muted-foreground">
+                  {t`Hidden`}
+                </span>
+              ) : (
+                <CellValueView
+                  value={ownValue(row, column.name)}
+                  error={rowError(row, column.name)}
+                  column={column}
+                  locale={locale}
+                  people={NO_PEOPLE}
+                  search={debounced}
+                />
+              )}
+            </div>
+          </td>
+        ))}
+      </tr>
+    ) : null;
   const guard = copyGuard(allowCopy);
   return (
     <div
@@ -402,38 +595,19 @@ export function PublicRows({
               list.length > 0 && "p-4",
             )}
           >
-            {list.map((row) => (
-              <li
-                key={String(row.id)}
-                className="rounded-sm border border-border bg-card p-3"
-              >
-                {titleField ? (
-                  // On a phone a card's name goes on to a second line
-                  // before it is cut.
-                  <p
-                    className={cn(
-                      "font-medium",
-                      narrow ? "line-clamp-2 break-words" : "truncate",
-                      formatClass(rowFormat(row, titleField.name)),
-                    )}
-                  >
-                    <CellValueView
-                      value={ownValue(row, titleField.name)}
-                      error={rowError(row, titleField.name)}
-                      column={titleField}
-                      locale={locale}
-                      people={NO_PEOPLE}
-                      wrap={narrow}
-                    />
-                  </p>
-                ) : null}
-                <RowFields row={row} columns={detailColumns} />
-              </li>
-            ))}
+            {drawn.map((item) =>
+              item.type === "row" ? (
+                rowCard(list[item.index])
+              ) : (
+                <li key={itemKey(item)} className="col-span-full">
+                  {header(item)}
+                </li>
+              ),
+            )}
           </ul>
         ) : (
           <table className="w-max min-w-full border-collapse text-sm">
-            <thead className="sticky top-0 bg-muted">
+            <thead className="sticky top-0 z-header bg-muted">
               <tr>
                 {columns.map((column) => (
                   <SortHeader
@@ -462,42 +636,23 @@ export function PublicRows({
               </tr>
             </thead>
             <tbody>
-              {list.map((row) => (
-                <tr key={String(row.id)} className="hover:bg-muted/50">
-                  {columns.map((column) => (
+              {drawn.map((item) =>
+                item.type === "row" ? (
+                  rowLine(list[item.index])
+                ) : (
+                  <tr key={itemKey(item)}>
                     <td
-                      key={column.name}
-                      data-column={column.name}
-                      className={cn(
-                        "max-w-80 border-r border-b border-border px-3 py-1.5",
-                        formatClass(rowFormat(row, column.name)),
-                      )}
+                      colSpan={columns.length}
+                      className="border-b border-border bg-muted/40 px-3"
                     >
-                      <div
-                        className={cn(
-                          "flex min-w-0",
-                          column.kind === "number" && "justify-end",
-                        )}
-                      >
-                        {rowHidden(row, column.name) ? (
-                          <span className="text-xs text-muted-foreground">
-                            {t`Hidden`}
-                          </span>
-                        ) : (
-                          <CellValueView
-                            value={ownValue(row, column.name)}
-                            error={rowError(row, column.name)}
-                            column={column}
-                            locale={locale}
-                            people={NO_PEOPLE}
-                            search={debounced}
-                          />
-                        )}
+                      {/* Kept in sight when the fields scroll sideways. */}
+                      <div className="sticky left-3 w-fit max-w-[calc(100vw-1.5rem)]">
+                        {header(item)}
                       </div>
                     </td>
-                  ))}
-                </tr>
-              ))}
+                  </tr>
+                ),
+              )}
             </tbody>
           </table>
         )}
@@ -600,6 +755,7 @@ export function PublicView({ token }: { token: string }) {
                     />
                   ) : (
                     <FormClosed
+                      token={token}
                       window={data.view.window}
                       form={config.form ?? {}}
                     />
@@ -613,6 +769,7 @@ export function PublicView({ token }: { token: string }) {
                 access={access}
                 columns={columns}
                 calendar={data.view.calendar}
+                opensAt={calendarScale(config.calendarScale)}
                 allowCopy={data.allowCopy}
                 titleColumn={config.titleColumn}
               />

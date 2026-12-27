@@ -73,6 +73,8 @@ export type FieldDraft = {
   options: FieldOption[];
   /** How its values are drawn, where the type has several ways. */
   appearance: string;
+  /** A long text is read as Markdown and drawn with its formatting. */
+  formatted: boolean;
   /** Decimals of a number; empty for as many as it holds. */
   precision: string;
   numberStyle: string;
@@ -172,6 +174,7 @@ export function draftOf(
       (option) => ({ ...option, original: option.name, id: option.name }),
     ),
     appearance: (config.appearance as string | undefined) ?? "",
+    formatted: config.richText === true,
     precision: number.precision === undefined ? "" : String(number.precision),
     numberStyle: number.style ?? "decimal",
     currency: number.currency ?? "EUR",
@@ -393,7 +396,10 @@ const SETTINGS: Record<FieldType, Settings> = {
       : {}),
     ...(draft.textMask ? { mask: draft.textMask } : {}),
   }),
-  long_text: textDefault,
+  long_text: (draft, stored) => ({
+    ...textDefault(draft, stored),
+    ...(draft.formatted ? { richText: true } : {}),
+  }),
   number: (draft) => ({
     number: {
       ...(draft.precision === "" ? {} : { precision: Number(draft.precision) }),
@@ -470,6 +476,7 @@ export function configOf(
 const CONTROLLED: ReadonlySet<string> = new Set<keyof ColumnConfig>([
   "options",
   "appearance",
+  "richText",
   "min",
   "max",
   "maxLength",

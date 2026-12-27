@@ -11,7 +11,7 @@ import {
 } from "@tableurdb/ui";
 import { LayoutList, Plus } from "lucide-react";
 import type { ReactNode } from "react";
-import { cellDisplay } from "../../lib/format";
+import { shownText } from "../../lib/formatted-text";
 import type { PlaceOf } from "../../lib/kept-places";
 import type { RowPlace } from "../../lib/row-place";
 import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
@@ -65,7 +65,7 @@ export type ViewProps = {
   dayQuery?: (day: string) => RowsQuery;
   /** Where each group starts, for a view that reads its rows grouped. */
   groups?: Groups;
-  /** The figures of its rows, stack by stack, for a kanban. */
+  /** The figures of its rows: of a kanban's stacks, of a grid's groups. */
   figures?: Figures;
   /** Optional row tint from the view colour settings. */
   tintOf?: (row: RowItem) => string | undefined;
@@ -134,7 +134,7 @@ export function useRowTitle(titleColumn?: string) {
   return (row: RowItem) => {
     if (!chosen) return `#${cellText(row.tableurdb_seq)}`;
     return (
-      cellDisplay(
+      shownText(
         row[chosen.name as keyof RowItem],
         chosen,
         table.locale,

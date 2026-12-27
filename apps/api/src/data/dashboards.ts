@@ -12,6 +12,9 @@ import {
   type ChartPeriod,
   type ChartType,
   type CreateDashboardInput,
+  type DashboardFilter,
+  dashboardFiltersFor,
+  dashboardFiltersSchema,
   dashboardWidgetConfigSchema,
   DEFAULT_HISTOGRAM_BINS,
   decimalToNumber,
@@ -19,6 +22,8 @@ import {
   type EngineCatalog,
   MAX_CHART_CATEGORIES,
   MAX_CHART_SERIES,
+  andFilters,
+  type FilterGroup,
   type MetricFn,
   normalizeViewConfig,
   type ReadSpec,
@@ -32,9 +37,9 @@ import {
 } from "@tableurdb/core";
 import type { Database, DashboardRow, WidgetRow } from "@tableurdb/db";
 import { readerAccess, readerEngine } from "./acl.js";
-import { withAudit } from "./audit-context.js";
+import { type AuditTx, withAudit } from "./audit-context.js";
 import type { RowState } from "./engine.js";
-import { liveTable, liveView } from "./live.js";
+import { liveColumn, liveTable, liveView } from "./live.js";
 import {
   appliedStoredFilter,
   limitedToView,
@@ -61,6 +66,7 @@ import {
 import { type PivotTable, readPivot } from "./pivot.js";
 import { isUniqueViolation } from "./schema-ops.js";
 import { placesMoved } from "./whole-order.js";
+
 export async function listDashboards(db: Database, baseId: string) {
   return db
     .selectFrom("dashboards")
@@ -144,6 +150,38 @@ export function widgetsForReader(
   });
 }
 
+/** A dashboard's filters, saying nothing of a field its reader is not shown. */
+export function filtersForReader(
+  reader: { userId: string; bindings: readonly Binding[] },
+  dashboard: DashboardRow,
+  keys: ReadonlyMap<string, ReadonlySet<string>>,
+): DashboardFilter[] {
+  const filters = storedFilters(dashboard);
+  const { baseId } = dashboard;
+  const access = readerAccess(
+    reader,
+    filterTables(filters).map((id) => ({ id, baseId })),
+    keys,
+  );
+  return dashboardFiltersFor(
+    filters,
+    (tableId, column) =>
+      roleGrants(
+        effectiveTableRole(reader.bindings, tableId, baseId),
+        "rows.read",
+      ) && access?.hidden(tableId, column) !== true,
+  );
+}
+
+/** The tables a dashboard's filters name a field of. */
+export function filterTables(filters: readonly DashboardFilter[]): string[] {
+  return [
+    ...new Set(
+      filters.flatMap(({ fields }) => fields.map(({ tableId }) => tableId)),
+    ),
+  ];
+}
+
 export async function loadDashboard(
   db: Database,
   dashboardId: string,
@@ -208,27 +246,76 @@ export async function updateDashboard(
     dashboardId: string;
     name?: string;
     description?: string | null;
+    filters?: readonly DashboardFilter[];
   },
   source = "web",
 ) {
   const updated = await named(
-    withAudit(db, { userId, source }, (tx) =>
-      tx
+    withAudit(db, { userId, source }, async (tx) => {
+      const { filters } = input;
+      if (filters) await assertFieldsFiltered(tx, input.dashboardId, filters);
+      return tx
         .updateTable("dashboards")
         .set({
           ...(input.name !== undefined ? { name: input.name } : {}),
           ...(input.description !== undefined
             ? { description: input.description }
             : {}),
+          ...(filters ? { filters: [...filters] } : {}),
           updatedAt: new Date(),
         })
         .where("id", "=", input.dashboardId)
-        .returningAll()
-        .executeTakeFirst(),
-    ),
+        .returning("id")
+        .executeTakeFirst();
+    }),
   );
   if (!updated) throw new AppError("unknown_dashboard");
   return updated;
+}
+
+/** The filters a dashboard keeps; none where they no longer read. */
+export function storedFilters(dashboard: { filters: unknown }) {
+  const read = dashboardFiltersSchema.safeParse(dashboard.filters);
+  return read.success ? read.data : [];
+}
+
+/**
+ * Refuses a filter on a field its table does not have, or on a table of
+ * another base. One the dashboard names already stays: a field in the trash
+ * comes back with its filter.
+ */
+async function assertFieldsFiltered(
+  tx: AuditTx,
+  dashboardId: string,
+  filters: readonly DashboardFilter[],
+): Promise<void> {
+  const board = await tx
+    .selectFrom("dashboards")
+    .select(["baseId", "filters"])
+    .where("id", "=", dashboardId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (!board) throw new AppError("unknown_dashboard");
+  if (filters.length === 0) return;
+  const fields = await tx
+    .selectFrom("dataColumns as c")
+    .innerJoin("dataTables as t", "t.id", "c.tableId")
+    .select(["c.tableId", "c.name as column"])
+    .where("t.baseId", "=", board.baseId)
+    .where("t.id", "in", filterTables(filters))
+    .where(liveTable("t"))
+    .where(liveColumn("c"))
+    .execute();
+  const known = new Set(
+    [...fields, ...storedFilters(board).flatMap((filter) => filter.fields)].map(
+      ({ tableId, column }) => `${tableId} ${column}`,
+    ),
+  );
+  for (const { tableId, column } of filters.flatMap((item) => item.fields)) {
+    if (!known.has(`${tableId} ${column}`)) {
+      throw new AppError("unknown_column", column);
+    }
+  }
 }
 
 export async function deleteDashboard(
@@ -493,16 +580,10 @@ async function widgetScope(
     viewId: string | undefined;
     userId: string;
     timeZone: string;
+    filter: FilterGroup | undefined;
   },
 ): Promise<ReadSpec | null> {
-  const spec = await viewFilterSpec(
-    db,
-    engine,
-    input.tableId,
-    input.viewId,
-    input.userId,
-    input.timeZone,
-  );
+  const spec = await viewFilterSpec(db, engine, input);
   const viewed: ReadSpec = {
     filter: spec.filter,
     ...(spec.within ? { within: spec.within } : {}),
@@ -519,12 +600,16 @@ async function widgetScope(
 async function viewFilterSpec(
   db: Database,
   engine: EngineCatalog,
-  tableId: string,
-  viewId: string | undefined,
-  userId: string,
-  timeZone: string,
-  extra?: Partial<ReadSpec>,
-): Promise<Omit<ReadSpec, "limit"> & { limit: number }> {
+  input: {
+    tableId: string;
+    viewId: string | undefined;
+    userId: string;
+    timeZone: string;
+    /** What the reader chose for the whole dashboard (ADR 0253). */
+    filter: FilterGroup | undefined;
+  },
+): Promise<ReadSpec> {
+  const { tableId, viewId, userId, timeZone } = input;
   let kept: ViewScope = {};
   let search: string | undefined;
   if (viewId) {
@@ -545,11 +630,11 @@ async function viewFilterSpec(
   }
   return {
     ...kept,
+    filter: andFilters(kept.filter, input.filter),
     search,
     timeZone,
     me: rulesOwner(userId),
     limit: 1,
-    ...extra,
   };
 }
 
@@ -597,6 +682,8 @@ export async function widgetData(
     canReadTable: (tableId: string) => boolean;
     /** The reader's, as their browser says it; UTC for one that cannot. */
     timeZone: string | undefined;
+    /** What the reader chose for the whole dashboard (ADR 0253). */
+    filter?: FilterGroup | undefined;
   },
 ): Promise<
   | { kind: "metric"; value: unknown; fn: MetricFn; column: string }
@@ -680,7 +767,13 @@ export async function widgetData(
     parsed.config.tableId,
     { userId: input.userId, bindings: input.bindings },
   );
-  const timeZone = safeTimeZone(input.timeZone);
+  const scope = {
+    tableId: parsed.config.tableId,
+    viewId: parsed.config.viewId,
+    userId: input.userId,
+    timeZone: safeTimeZone(input.timeZone),
+    filter: input.filter,
+  };
   const hiddenField = (name: string | undefined) =>
     name !== undefined &&
     engine.access?.hidden(parsed.config.tableId, name) === true;
@@ -688,14 +781,7 @@ export async function widgetData(
   if (parsed.kind === "metric") {
     const { column, fn, orderBy } = parsed.config;
     const shownColumn = hiddenField(column) ? "" : column;
-    const spec = await viewFilterSpec(
-      deps.db,
-      engine,
-      parsed.config.tableId,
-      parsed.config.viewId,
-      input.userId,
-      timeZone,
-    );
+    const spec = await viewFilterSpec(deps.db, engine, scope);
     if (fn !== "last") {
       const [value] = await aggregateRows(deps.db, engine, spec, [
         { column, fn },
@@ -707,12 +793,7 @@ export async function widgetData(
     return { kind: "metric", value, fn, column: shownColumn };
   }
 
-  const scoped = await widgetScope(deps.db, engine, {
-    tableId: parsed.config.tableId,
-    viewId: parsed.config.viewId,
-    userId: input.userId,
-    timeZone,
-  });
+  const scoped = await widgetScope(deps.db, engine, scope);
   const grouped = (...names: Array<string | undefined>) =>
     groupedColumns(
       deps.db,

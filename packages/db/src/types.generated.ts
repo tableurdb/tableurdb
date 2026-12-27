@@ -415,6 +415,7 @@ export interface Bases {
 export interface Comments {
   authorId: string;
   body: string;
+  columnId: string | null;
   createdAt: Generated<Timestamp>;
   deletedAt: Timestamp | null;
   id: Generated<string>;
@@ -430,6 +431,7 @@ export interface Dashboards {
   baseId: string;
   createdAt: Generated<Timestamp>;
   description: string | null;
+  filters: Generated<Json>;
   id: Generated<string>;
   name: string;
   position: Generated<number>;

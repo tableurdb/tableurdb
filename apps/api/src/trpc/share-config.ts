@@ -1,5 +1,6 @@
 import {
   endField,
+  groupsRows,
   isFilterGroup,
   REMOVED_FIELD,
   stackField,
@@ -21,6 +22,7 @@ const DISPLAY_KEYS = [
   "startColumn",
   "endColumn",
   "timelineScale",
+  "calendarScale",
   "form",
 ] as const;
 
@@ -177,6 +179,44 @@ export function linkKanban(
   return fields.includes(stack.name)
     ? { stack: stack.name, hideEmpty: config.hideEmptyStacks === true }
     : null;
+}
+
+/** A level of the groups a link's rows are read in, the outermost first. */
+export type LinkGroup = { column: string; direction: "asc" | "desc" };
+
+/**
+ * The fields a link's rows are grouped by: those its maker's view groups by,
+ * while the link shows them. A level the link does not show is left out: its
+ * headers would say what the field keeps. So is one by the rows' state, whose
+ * steps a link does not tell, and one by people, whom a link does not name:
+ * their groups would all be called alike.
+ */
+export function linkGroups(
+  viewType: string,
+  config: Pick<ViewConfig, "groupBy">,
+  columns: readonly {
+    name: string;
+    fieldType: string;
+    noGroup?: boolean;
+    controlPlane?: boolean;
+    holds?: "people" | "files" | null;
+  }[],
+  fields: readonly string[],
+): LinkGroup[] {
+  if (!groupsRows(viewType)) return [];
+  const taken = new Set(
+    columns
+      .filter(
+        (column) =>
+          fields.includes(column.name) &&
+          column.fieldType !== "row_state" &&
+          !column.noGroup &&
+          !column.controlPlane &&
+          !column.holds,
+      )
+      .map((column) => column.name),
+  );
+  return (config.groupBy ?? []).filter((group) => taken.has(group.column));
 }
 
 /**

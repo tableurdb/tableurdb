@@ -73,6 +73,11 @@ const formConfigSchema = z
       .optional(),
     allowAnother: z.boolean().optional(),
     /**
+     * An answer begun is kept on the visitor's device for a few days, not in
+     * their tab alone (ADR 0256): the next person to use it could read it.
+     */
+    keepOnDevice: z.boolean().optional(),
+    /**
      * When its public link takes answers: from an instant, until another,
      * or both. Without either, always.
      */
@@ -193,6 +198,8 @@ const shape = {
   endColumn: columnNameSchema,
   colorColumn: columnNameSchema,
   timelineScale: z.enum(["day", "week", "month"]),
+  /** What a calendar shows at once; a month when unset. */
+  calendarScale: z.enum(["month", "week", "day"]),
   /** Kanban stacks shown folded, by option name; "" for rows without one. */
   collapsedStacks: z.array(z.string().max(80)).max(201),
   /** What the view is for, shown above it. */
@@ -386,6 +393,11 @@ const isNarrowing = (key: string): key is NarrowingKey =>
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Whether a kind of view draws its rows group by group. */
+export function groupsRows(viewType: string): boolean {
+  return viewType === "grid" || viewType === "gallery";
 }
 
 /**
@@ -669,6 +681,7 @@ const FIELD_NAMING: {
   endColumn: oneField,
   colorColumn: oneField,
   timelineScale: null,
+  calendarScale: null,
   collapsedStacks: null,
   description: null,
   placeColumn: oneField,

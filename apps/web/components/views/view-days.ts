@@ -1,9 +1,4 @@
-import {
-  dayInZone,
-  MAX_GROUPS,
-  MONTH_PAGE_WEEKS,
-  type ShownDays,
-} from "@tableurdb/core";
+import { dayInZone, MAX_GROUPS, type ShownDays } from "@tableurdb/core";
 import { getLocalTimeZone, parseAbsolute } from "@tableurdb/ui";
 
 /**
@@ -145,37 +140,6 @@ export function undrawnOnDay(
 export function thisMonth(): Date {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), 1);
-}
-
-/** The six weeks a month's page shows, Monday first. */
-export function calendarDays(month: Date): Date[] {
-  const first = new Date(month);
-  first.setDate(1 - ((first.getDay() + 6) % 7));
-  return Array.from({ length: MONTH_PAGE_WEEKS * 7 }, (_, index) => {
-    const date = new Date(first);
-    date.setDate(first.getDate() + index);
-    return date;
-  });
-}
-
-/**
- * The first and last days of the six weeks a month's page shows: a
- * calendar reads a page of rows at most, so it asks for those of them.
- */
-export function calendarWeeks(month: Date): ShownDays {
-  const days = calendarDays(month);
-  return {
-    from: isoDay(days[0] ?? month),
-    to: isoDay(days.at(-1) ?? month),
-  };
-}
-
-/** The days of a month, from the first to the last. */
-export function monthDays(month: Date): ShownDays {
-  return {
-    from: isoDay(new Date(month.getFullYear(), month.getMonth(), 1)),
-    to: isoDay(new Date(month.getFullYear(), month.getMonth() + 1, 0)),
-  };
 }
 
 /**

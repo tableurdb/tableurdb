@@ -27,6 +27,7 @@ import {
   type EngineCatalog,
   type FilterGroup,
   type FilterOperator,
+  aggregatesByGroup,
   aggregatesOfField,
   COMPARING_OPERATORS,
   filterOperatorsFor,
@@ -58,6 +59,7 @@ import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 import { giveOnTableOnly } from "../data/sharing.test-helpers.js";
 import { loadEngine } from "../data/engine.js";
 import {
+  aggregateByGroup,
   aggregateRows,
   attachSignatures,
   readPage,
@@ -4683,6 +4685,92 @@ describe("conformance of formulas across engines", () => {
     240_000,
   );
 
+  it.each([
+    ["postgres", "timestamp", "timestamptz", "conformance_reader"],
+    ["mysql", "datetime", "timestamp", "'reader'@'%'"],
+    ["mariadb", "datetime", "timestamp", "'reader'@'%'"],
+    ["sqlserver", "datetime2(3)", "datetimeoffset(3)", "reader"],
+    ["oracle", "timestamp(3)", "timestamp(3) with time zone", "reader"],
+  ] as const)(
+    "counts on %s the hours and minutes of a condition from now",
+    async (engine, plain, zoned, reader) => {
+      const quoted = (name: string) =>
+        engine === "oracle" ? `"${name}"` : name;
+      const lately = quoted("lately");
+      const at = (minutes: number) =>
+        new Date(Date.now() + minutes * 60_000)
+          .toISOString()
+          .slice(0, 19)
+          .replace("T", " ");
+      const withZone = (text: string) =>
+        engine === "oracle"
+          ? `timestamp '${text} +00:00'`
+          : engine === "postgres" || engine === "sqlserver"
+            ? `'${text} +00:00'`
+            : `'${text}'`;
+      const { field, rows } = await exposedTable(engine, "lately", [
+        `create table ${lately} (${quoted("id")} int primary key, ${quoted("plain")} ${plain} null, ${quoted("zoned")} ${zoned} null)`,
+        // Three hours ago, twenty minutes ago, in twenty minutes, in three
+        // hours, and never: far enough from a bound for a slow machine.
+        ...[-180, -20, 20, 180]
+          .map(at)
+          .map(
+            (text, index) =>
+              `insert into ${lately} values (${String(index + 1)}, '${text}', ${withZone(text)})`,
+          ),
+        `insert into ${lately} values (5, null, null)`,
+        `grant select on ${lately} to ${reader}`,
+      ]);
+      for (const column of [field("plain"), field("zoned")]) {
+        // Whoever reads it: an hour ago is the same in every zone.
+        for (const timeZone of ["UTC", "Asia/Tokyo"]) {
+          const found = async (op: string, value: unknown) =>
+            (await rows({ timeZone, filter: only(column, op, value) })).map(
+              (row) => row[field("id")],
+            );
+          const said = `${column} ${timeZone}`;
+          expect(await found("is_before", { mode: "now" }), said).toEqual([
+            "1",
+            "2",
+          ]);
+          expect(await found("is_after", { mode: "now" }), said).toEqual([
+            "3",
+            "4",
+          ]);
+          expect(
+            await found("is_within", { mode: "past_minutes", minutes: 60 }),
+            said,
+          ).toEqual(["2"]);
+          expect(
+            await found("is_within", { mode: "past_hours", hours: 4 }),
+            said,
+          ).toEqual(["1", "2"]);
+          expect(
+            await found("is_within", { mode: "next_hours", hours: 1 }),
+            said,
+          ).toEqual(["3"]);
+          expect(
+            await found("is_before", { mode: "hours_ago", hours: 1 }),
+            said,
+          ).toEqual(["1"]);
+          expect(
+            await found("is_after", {
+              mode: "minutes_from_now",
+              minutes: 30,
+            }),
+            said,
+          ).toEqual(["4"]);
+          // As far as a condition counts.
+          expect(
+            await found("is_within", { mode: "past_hours", hours: 36_500 }),
+            said,
+          ).toEqual(["1", "2"]);
+        }
+      }
+    },
+    240_000,
+  );
+
   it("reads PostgreSQL's infinite dates as they are, whatever zone the source is in", async () => {
     const { catalog, field, rows } = await exposedTable("postgres", "forever", [
       "create table forever (id int primary key, at timestamp, d date)",
@@ -7995,6 +8083,11 @@ describe("conformance of formulas across engines", () => {
           ? "insert into staff values (6, N'Fay', N'Ops', 600.00)"
           : "insert into staff values (6, 'Fay', 'Ops', 600.00)",
       );
+      // Enough of them for a group given in pieces to show.
+      await outside(
+        engine,
+        `insert into staff values ${Array.from({ length: 40 }, (_, index) => `(${String(index + 10)}, 'P${String(index)}', '${index % 2 === 0 ? "ops" : "sales"}', 10.00)`).join(", ")}`,
+      );
       const base = await insertBase(db, actorId, { name: `Grouped ${engine}` });
       const {
         tableIds: [staffId = ""],
@@ -8022,7 +8115,37 @@ describe("conformance of formulas across engines", () => {
       }
       expect(places, engine).toEqual([...page.rows.keys()]);
       expect(await rowPlace(db, catalog, spec, "999"), engine).toBeNull();
+      const salary = columnOf(catalog, "salary");
+      const told = await aggregateByGroup(
+        db,
+        catalog,
+        { timeZone: "UTC" },
+        levels.map((column) => ({ column, direction: "asc" })),
+        [
+          { column: salary, fn: "sum" },
+          { column: salary, fn: "count_all" },
+        ],
+        undefined,
+      );
       await outside(engine, "delete from staff where id = 6");
+      // At every level, each group's figures are those of its own rows.
+      expect(told, engine).toHaveLength(page.groups.length);
+      for (const { keys, values } of told) {
+        const group = page.groups.find(
+          (item) =>
+            JSON.stringify(item.keys.slice(0, item.depth)) ===
+            JSON.stringify(keys),
+        );
+        expect(group, `${engine} ${JSON.stringify(keys)}`).toBeDefined();
+        const under = page.rows.slice(
+          group?.start ?? 0,
+          (group?.start ?? 0) + (group?.count ?? 0),
+        );
+        expect(values.map(Number), engine).toEqual([
+          under.reduce((sum, row) => sum + Number(row[salary] ?? 0), 0),
+          under.length,
+        ]);
+      }
       const folded = (value: unknown) => String(value).toLowerCase();
       expect(page.groups.length, engine).toBeGreaterThan(0);
       for (const group of page.groups) {
@@ -8043,6 +8166,12 @@ describe("conformance of formulas across engines", () => {
         top.reduce((sum, group) => sum + group.count, 0),
         engine,
       ).toBe(page.rows.length);
+      // A group is given once, with all its rows.
+      const named = page.groups.map(({ keys, depth }) =>
+        JSON.stringify(keys.slice(0, depth)),
+      );
+      expect(new Set(named).size, engine).toBe(named.length);
+      await outside(engine, "delete from staff where id >= 10");
       tops.set(
         engine,
         top.map((group) => group.keys[0]),
@@ -8483,9 +8612,32 @@ describe("conformance of formulas across engines", () => {
         );
       }
       if (!field.noGroup) {
-        await play(`group ${c}`, () =>
-          read({ groupBy: [{ column: c, direction: "asc" }] }),
-        );
+        await play(`group ${c}`, async () => {
+          const groupBy = [{ column: c, direction: "asc" as const }];
+          const { groups } = await read({ groupBy });
+          // Each group finds its figures: by the same key, over its rows.
+          const told = await aggregateByGroup(
+            db,
+            catalog,
+            { timeZone: "UTC" },
+            groupBy,
+            aggregatesByGroup(field).map((fn) => ({ column: c, fn })),
+            undefined,
+          );
+          const counted = aggregatesByGroup(field).indexOf("count_all");
+          expect(
+            told.map(({ keys, values }) => [
+              JSON.stringify(keys),
+              Number(values[counted]),
+            ]),
+            `${engine} ${c}`,
+          ).toEqual(
+            expect.arrayContaining(
+              groups.map(({ keys, count }) => [JSON.stringify(keys), count]),
+            ),
+          );
+          expect(told, `${engine} ${c}`).toHaveLength(groups.length);
+        });
       }
       for (const op of filterOperatorsFor(field.kind)) {
         if (field.noCompare && COMPARING_OPERATORS.has(op)) continue;

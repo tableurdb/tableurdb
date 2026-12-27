@@ -1,12 +1,5 @@
+import { cellText, ownValue, rowError, rowHidden } from "@tableurdb/core";
 import {
-  cellText,
-  ownValue,
-  readLongList,
-  rowError,
-  rowHidden,
-} from "@tableurdb/core";
-import {
-  Avatar,
   Button,
   cn,
   DropdownMenu,
@@ -15,26 +8,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   entityHeading,
-  Loading,
+  Label,
   Sheet,
-  SkeletonText,
+  Select,
   Tooltip,
 } from "@tableurdb/ui";
-import {
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   EyeOff,
-  Check,
   ChevronDown,
   ChevronUp,
   CopyPlus,
   Printer,
-  RotateCcw,
-  CornerDownRight,
   GitPullRequestArrow,
   Link as LinkIcon,
   History as HistoryIcon,
@@ -56,16 +42,15 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { rowLink } from "../../lib/address-search";
 import { useCopy } from "../../lib/clipboard";
 import { useGiveBack } from "../../lib/give-back";
-import { attachmentList, cellDisplay, formatInstant } from "../../lib/format";
-import { useLocale } from "../../lib/i18n";
+import { attachmentList } from "../../lib/format";
+import { isFormatted, shownText } from "../../lib/formatted-text";
+import { onceMenuGivesBack } from "../../lib/menu-focus";
 import { useNarrowScreen } from "../../lib/narrow-screen";
-import { useSession } from "../../lib/session";
-import { useSubmitGuard } from "../../lib/submit-guard";
-import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
+import { useTRPC } from "../../lib/trpc";
 import { grants, type CatalogColumn, type RowItem } from "../../lib/types";
 import { AttachmentPreview } from "../fields/attachment-preview";
 import { CellEditor } from "../fields/cell-editor";
@@ -77,16 +62,21 @@ import { CellValueView, UntickedBox } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
 import { booleanAppearance } from "../fields/field-appearance";
 import { FieldIcon } from "../fields/field-meta";
+import { FormattingHint } from "../fields/formatting-hint";
 import { cellLets } from "../table/cell-lets";
-import { ConfirmDialog } from "../shell/dialogs";
-import { LoadFailed } from "../shell/load-failed";
 import { useTable } from "../table/table-context";
 import type { CommentDraft } from "../../lib/unsent-words";
-import { CommentBody, MentionTextarea } from "./mention-input";
-import { linkedTitles } from "./history-links";
+import { draftOn, fieldAbout } from "./field-notes";
 import { usePanelFocus } from "./panel-focus";
+import {
+  type PanelAsk,
+  SIDE_TABS,
+  type SideTab,
+  sideTabBeside,
+} from "./panel-tab";
 import { panelDrawing } from "./panel-value";
-import { offersWholeRow } from "./put-back";
+import { RowComments } from "./row-comments";
+import { RowHistory } from "./row-history";
 import { proposesOnly } from "./row-proposal-model";
 import { ProposeDialog, RowProposals } from "./row-proposals";
 import type { ReasonAnswer } from "../table/use-reason";
@@ -95,33 +85,27 @@ import { RowStatus, useSubmitRow } from "./row-status";
 import { canSubmitRow } from "./row-status-model";
 import { useTableCircuit } from "./use-table-circuit";
 import { useLingui } from "@lingui/react/macro";
-import { sayAndReport, useAct } from "../../lib/act";
-import { useErrorText } from "../../lib/errors";
-import type { MessageDescriptor } from "@lingui/core";
-import { msg, plural } from "@lingui/core/macro";
-import { raw } from "../../lib/known-text";
+import { plural } from "@lingui/core/macro";
 import { tableAddress } from "../../lib/table-address";
-
-const SKIP = new Set([
-  "id",
-  "tableurdb_status",
-  "tableurdb_seq",
-  "tableurdb_position",
-  "tableurdb_created_at",
-  "tableurdb_updated_at",
-  "tableurdb_created_by",
-  "tableurdb_updated_by",
-]);
 
 function FieldRow({
   column,
   row,
   editable,
+  comments,
+  noted,
+  onComments,
   asTitle = false,
 }: {
   column: CatalogColumn;
   row: RowItem;
   editable: boolean;
+  /** How many comments of an open thread are on it. */
+  comments: number;
+  /** Whether something is said of it on this row, or may be. */
+  noted: boolean;
+  /** Shows what is said of the field, and where to say more. */
+  onComments: (field: string) => void;
   /** The primary field, written large as the panel's title. */
   asTitle?: boolean;
 }) {
@@ -205,7 +189,8 @@ function FieldRow({
       <div
         className={cn(
           "flex items-center gap-1.5 text-xs font-medium text-muted-foreground",
-          asTitle && "sr-only",
+          // The title has no line above it, but to say it has comments.
+          asTitle && comments === 0 && "sr-only",
         )}
       >
         <FieldIcon fieldType={column.fieldType} />
@@ -222,6 +207,13 @@ function FieldRow({
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
             </Link>
           </Tooltip>
+        ) : null}
+        {noted && (!asTitle || comments > 0) ? (
+          <CommentsButton
+            label={column.label}
+            comments={comments}
+            onPress={() => onComments(column.name)}
+          />
         ) : null}
       </div>
       <div // NOSONAR: keyboard edit is the button inside; click here is mouse-only
@@ -299,6 +291,7 @@ function FieldRow({
             people={table.people}
             wrap
             codes
+            formatted={!asTitle}
             error={rowError(row, column.name)}
             onOpenLink={openLink}
             onOpenFile={files.length > 0 ? setPreview : undefined}
@@ -327,632 +320,54 @@ function FieldRow({
       {column.description ? (
         <p className="text-xs text-muted-foreground">{column.description}</p>
       ) : null}
+      {editing && isFormatted(column) ? <FormattingHint /> : null}
     </div>
   );
 }
-
-function Comments({
-  rowId,
-  draft,
-  onDraft,
-}: {
-  rowId: string;
-  draft: CommentDraft;
-  onDraft: (draft: CommentDraft) => void;
-}) {
-  const { t } = useLingui();
-  const api = useTRPC();
-  const queryClient = useQueryClient();
-  const table = useTable();
-  const session = useSession();
-  const comments = useQuery(
-    api.rows.comments.queryOptions({ tableId: table.table.id, rowId }),
-  );
-  const { body, replyTo } = draft;
-  const setReplyTo = (id: string | null) => onDraft({ body, replyTo: id });
-  const boxId = useId();
-  const [editing, setEditing] = useState<{ id: string; body: string } | null>(
-    null,
-  );
-  const [deleting, setDeleting] = useState<{
-    id: string;
-    displayName: string;
-  } | null>(null);
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: api.rows.comments.queryKey({
-          tableId: table.table.id,
-          rowId,
-        }),
-      }),
-      // The grid's comment badges.
-      queryClient.invalidateQueries({
-        queryKey: api.rows.commentCounts.pathKey(),
-      }),
-    ]);
-  const sending = useSubmitGuard();
-  const { run } = useAct(refresh);
-  const list = comments.data?.comments ?? [];
-  const roots = list.filter((comment) => !comment.parentId);
-  const answered = roots.find((comment) => comment.id === replyTo);
-  // A resolved thread stays where it was, said so and written in the
-  // quieter ink: what was settled is still read, and anyone may open it
-  // again. Never by fading the whole of it: faded text is hard to read.
-  const render = (
-    comment: (typeof list)[number],
-    reply: boolean,
-    resolved: boolean,
-  ) => (
-    <li key={comment.id} className={cn("flex gap-2", reply && "ml-8")}>
-      <Avatar name={comment.displayName} />
-      <div className="min-w-0 flex-1">
-        <p className="text-xs">
-          <span className="font-medium">{comment.displayName}</span>{" "}
-          <span className="text-muted-foreground">
-            {formatInstant(comment.createdAt, table.locale)}
-            {comment.updatedAt ? ` · ${t`edited`}` : ""}
-            {!reply && comment.resolvedAt
-              ? ` · ${
-                  comment.resolvedByName
-                    ? t`resolved by ${{ name: comment.resolvedByName }}`
-                    : t`resolved`
-                }`
-              : ""}
-          </span>
-        </p>
-        {editing?.id === comment.id ? (
-          <form
-            className="mt-1 flex flex-col gap-1"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void run(async () => {
-                await trpc.rows.updateComment.mutate({
-                  commentId: comment.id,
-                  body: editing.body,
-                });
-                setEditing(null);
-              });
-            }}
-          >
-            <MentionTextarea
-              className="min-h-14"
-              people={table.people}
-              value={editing.body}
-              onValueChange={(body) => setEditing({ id: comment.id, body })}
-            />
-            <div className="flex gap-1">
-              <Button size="xs" type="submit">
-                {t`Save`}
-              </Button>
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => setEditing(null)}
-              >
-                {t`Cancel`}
-              </Button>
-            </div>
-          </form>
-        ) : (
-          <p
-            className={cn(
-              "text-sm break-words whitespace-pre-wrap",
-              comment.deleted && "text-muted-foreground italic",
-              resolved && "text-muted-foreground",
-            )}
-          >
-            {comment.deleted ? (
-              t`Comment deleted`
-            ) : (
-              <CommentBody body={comment.body} />
-            )}
-          </p>
-        )}
-        {!comment.deleted ? (
-          <div className="flex gap-2 text-xs text-muted-foreground">
-            {!reply && grants(table.role, "rows.comment") ? (
-              <button
-                type="button"
-                className="hover:text-foreground"
-                onClick={() => {
-                  setReplyTo(comment.id);
-                  // The box is under every comment, out of sight past some.
-                  document.getElementById(boxId)?.focus();
-                }}
-              >
-                {t`Reply`}
-              </button>
-            ) : null}
-            {!reply && grants(table.role, "rows.comment") ? (
-              <button
-                type="button"
-                className="hover:text-foreground"
-                onClick={() =>
-                  void run(() =>
-                    trpc.rows.resolveComment.mutate({
-                      commentId: comment.id,
-                      resolved: !comment.resolvedAt,
-                    }),
-                  )
-                }
-              >
-                {comment.resolvedAt ? (
-                  <>
-                    <RotateCcw className="inline h-3.5 w-3.5" aria-hidden />{" "}
-                    {t`Reopen`}
-                  </>
-                ) : (
-                  <>
-                    <Check className="inline h-3.5 w-3.5" aria-hidden />{" "}
-                    {t`Resolve`}
-                  </>
-                )}
-              </button>
-            ) : null}
-            {comment.authorId === session.data?.id ? (
-              <button
-                type="button"
-                className="hover:text-foreground"
-                onClick={() =>
-                  setEditing({ id: comment.id, body: comment.body })
-                }
-              >
-                <Pencil className="inline h-3.5 w-3.5" aria-hidden /> {t`Edit`}
-              </button>
-            ) : null}
-            {comment.authorId === session.data?.id ||
-            grants(table.role, "base.manage") ? (
-              <button
-                type="button"
-                className="hover:text-danger"
-                onClick={() =>
-                  setDeleting({
-                    id: comment.id,
-                    displayName: comment.displayName,
-                  })
-                }
-              >
-                <Trash2 className="inline h-3.5 w-3.5" aria-hidden />{" "}
-                {t`Delete`}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    </li>
-  );
-  return (
-    <div className="flex flex-col gap-3">
-      <ul className="flex flex-col gap-3">
-        {roots.map((comment) => {
-          const resolved = comment.resolvedAt !== null && !comment.deleted;
-          return [
-            render(comment, false, resolved),
-            ...list
-              .filter((reply) => reply.parentId === comment.id)
-              .map((reply) => render(reply, true, resolved)),
-          ];
-        })}
-        {comments.isPending ? (
-          <li>
-            <Loading>
-              <SkeletonText lines={2} />
-            </Loading>
-          </li>
-        ) : comments.isError && !comments.data ? (
-          <li>
-            <LoadFailed error={comments.error} part />
-          </li>
-        ) : list.length === 0 ? (
-          <li className="text-sm text-muted-foreground">{t`No comments`}</li>
-        ) : null}
-      </ul>
-      {grants(table.role, "rows.comment") ? (
-        <form
-          className="flex flex-col gap-1.5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!body.trim()) return;
-            void sending.guard(() =>
-              run(async () => {
-                await trpc.rows.addComment.mutate({
-                  tableId: table.table.id,
-                  rowId,
-                  body,
-                  parentId: replyTo ?? undefined,
-                });
-                onDraft({ body: "", replyTo: null });
-              }),
-            );
-          }}
-        >
-          {replyTo ? (
-            <p className="flex items-center gap-1 text-xs text-muted-foreground">
-              <CornerDownRight className="h-3.5 w-3.5" aria-hidden />
-              {answered
-                ? t`Reply to ${{ name: answered.displayName }}`
-                : t`Reply`}
-              <button
-                type="button"
-                aria-label={t`Cancel`}
-                onClick={() => setReplyTo(null)}
-              >
-                <X className="h-3 w-3" aria-hidden />
-              </button>
-            </p>
-          ) : null}
-          <MentionTextarea
-            id={boxId}
-            aria-label={t`Comment`}
-            className="min-h-16"
-            placeholder={t`Write a comment… (@ to mention)`}
-            people={table.people}
-            value={body}
-            onValueChange={(text) => onDraft({ body: text, replyTo })}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-                event.currentTarget.form?.requestSubmit();
-              }
-            }}
-          />
-          <Button
-            size="sm"
-            type="submit"
-            className="self-end"
-            disabled={!body.trim()}
-            aria-disabled={sending.busy || undefined}
-          >
-            {t`Comment`}
-          </Button>
-        </form>
-      ) : null}
-      {deleting ? (
-        <ConfirmDialog
-          open
-          danger
-          onOpenChange={(open) => !open && setDeleting(null)}
-          title={t`Delete this comment?`}
-          description={t`The comment by ${{ name: deleting.displayName }} is replaced by “Comment deleted” for everyone, and cannot be put back.`}
-          confirmLabel={t`Delete`}
-          onConfirm={async () => {
-            await trpc.rows.deleteComment.mutate({ commentId: deleting.id });
-            await refresh();
-          }}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-const ACTION_LABELS: Record<string, MessageDescriptor> = {
-  insert: msg`created the row`,
-  update: msg({ message: "edited", context: "what someone did" }),
-  delete: msg`deleted the row`,
-  submit: msg`submitted`,
-  lock: msg`locked`,
-  unlock: msg`unlocked`,
-  sign: msg`signed`,
-  changed: msg`found a change made outside TableurDB`,
-  restored: msg`found the sealed values back`,
-  resealed: msg`renewed the seal after an update, the values unchanged`,
-  remapped: msg`moved the row to another state when the table's circuit changed`,
-};
-
-const MOVED = msg`moved the row`;
-
-/** One change of a row's history, of TableurDB's own row or of a client's. */
-type HistoryEvent = RouterOutputs["rows"]["audit"]["events"][number];
-
-function History({ row }: { row: RowItem }) {
-  const { t } = useLingui();
-  const api = useTRPC();
-  const queryClient = useQueryClient();
-  const errorText = useErrorText();
-  const table = useTable();
-  const { locale } = useLocale();
-  // The latest changes first; each earlier page is asked for from where
-  // the one before it ended.
-  const audit = useInfiniteQuery(
-    api.rows.audit.infiniteQueryOptions(
-      { tableId: table.table.id, recordId: row.id },
-      { getNextPageParam: (page) => page.next ?? undefined },
-    ),
-  );
-  const events = (audit.data?.pages ?? []).flatMap<HistoryEvent>(
-    (page) => page.events,
-  );
-  async function putBack(eventId: string, field?: string) {
-    try {
-      await trpc.rows.revert.mutate({
-        tableId: table.table.id,
-        recordId: row.id,
-        eventId,
-        ...(field ? { field } : {}),
-        seen: row,
-      });
-      await queryClient.invalidateQueries({
-        queryKey: api.rows.audit.infiniteQueryKey({
-          tableId: table.table.id,
-          recordId: row.id,
-        }),
-      });
-    } catch (cause) {
-      sayAndReport(cause, errorText);
-      await audit.refetch();
-    }
-  }
-  const byName = new Map(
-    table.table.columns.map((column) => [column.name, column]),
-  );
-  const named = Object.assign(
-    {},
-    ...(audit.data?.pages ?? []).map((page) => page.linked),
-  ) as Record<string, string>;
-  // Linked rows as the history writes them: by their titles, those it cannot
-  // name counted, never by their ids. A client's rows are named while they
-  // are linked: nothing is asked of its database for the others.
-  const linkNames = (key: string, value: unknown) => {
-    const links = linkedTitles(value, row[key as keyof RowItem], named);
-    if (!links) return undefined;
-    const unnamed = table.table.external
-      ? plural(links.unnamed, {
-          one: "# row no longer linked",
-          other: "# rows no longer linked",
-        })
-      : plural(links.unnamed, {
-          one: "# row deleted or not shared with you",
-          other: "# rows deleted or not shared with you",
-        });
-    return [...links.titles, ...(links.unnamed > 0 ? [unnamed] : [])].join(
-      ", ",
-    );
-  };
-  // A list too long to be kept whole: its length, and what changed in it.
-  const linkText = (key: string, value: unknown) => {
-    const long = readLongList(value);
-    if (!long) return linkNames(key, value);
-    const removed = linkNames(key, long.removed);
-    const added = linkNames(key, long.added);
-    return [
-      plural(long.count, { one: "# linked row", other: "# linked rows" }),
-      ...(removed ? [t`removed: ${{ rows: removed }}`] : []),
-      ...(added ? [t`added: ${{ rows: added }}`] : []),
-    ].join(" · ");
-  };
-  const show = (key: string, value: unknown) => {
-    const column = byName.get(key);
-    if (!column) return JSON.stringify(value ?? null);
-    const links =
-      column.fieldType === "relation_one_to_many" ||
-      column.fieldType === "relation_many_to_many"
-        ? linkText(key, value)
-        : undefined;
-    const kept = column.fieldType === "attachment" ? attachmentList(value) : [];
-    const text =
-      links !== undefined
-        ? links || "∅"
-        : kept.length > 0
-          ? kept
-              .map(({ key: stored, filename }) =>
-                // Deleted for good since, its name with it.
-                filename === stored ? t`a file no longer kept` : filename,
-              )
-              .join(", ")
-          : cellDisplay(value, column, locale, table.people) || "∅";
-    return text.length > 280 ? `${text.slice(0, 280)}…` : text;
-  };
-  // Whether one field of a change can be put back alone.
-  const puttable = (key: string) => {
-    const column = byName.get(key);
-    return (
-      grants(table.role, "rows.write") &&
-      column !== undefined &&
-      column.access !== "read" &&
-      column.fieldType !== "formula" &&
-      column.fieldType !== "lookup" &&
-      column.fieldType !== "rollup" &&
-      column.fieldType !== "relation_many_to_many"
-    );
-  };
-  return (
-    <ul className="flex flex-col gap-3">
-      {audit.isPending ? (
-        <li>
-          <Loading>
-            <SkeletonText lines={3} />
-          </Loading>
-        </li>
-      ) : audit.isError && !audit.data ? (
-        <li>
-          <LoadFailed error={audit.error} part />
-        </li>
-      ) : events.length === 0 ? (
-        <li className="text-sm text-muted-foreground">{t`No changes yet.`}</li>
-      ) : null}
-      {events.map((event, index) => {
-        const before = (event.oldValue ?? {}) as Record<string, unknown>;
-        const after = (event.newValue ?? {}) as Record<string, unknown>;
-        const changed = [
-          ...new Set([...Object.keys(before), ...Object.keys(after)]),
-        ].filter(
-          (key) =>
-            !SKIP.has(key) &&
-            !key.startsWith("tableurdb_tmp_") &&
-            JSON.stringify(ownValue(before, key) ?? null) !==
-              JSON.stringify(ownValue(after, key) ?? null),
-        );
-        // Only its place changed: the row was moved, not edited.
-        const moved =
-          event.action === "update" &&
-          changed.length === 0 &&
-          JSON.stringify(before.tableurdb_position ?? null) !==
-            JSON.stringify(after.tableurdb_position ?? null);
-        const eventId =
-          "id" in event && typeof event.id === "string" ? event.id : null;
-        const rowPuttable =
-          eventId !== null &&
-          event.action === "update" &&
-          grants(table.role, "rows.write") &&
-          offersWholeRow({
-            changed,
-            typeOf: (key) => byName.get(key)?.fieldType,
-            puttable,
-          });
-        return (
-          <li key={index} className="flex gap-2 text-sm">
-            <Avatar name={event.displayName ?? "TableurDB"} />
-            <div className="min-w-0 flex-1">
-              <p className="text-xs">
-                <span className="font-medium">
-                  {event.actingName
-                    ? t`${event.displayName ?? "TableurDB"}, acting as ${event.actingName}`
-                    : (event.displayName ?? "TableurDB")}
-                </span>{" "}
-                {t(
-                  moved
-                    ? MOVED
-                    : (ACTION_LABELS[event.action] ?? raw(event.action)),
-                )}{" "}
-                <span className="text-muted-foreground">
-                  {formatInstant(event.occurredAt, locale)}
-                  {event.source === "revert"
-                    ? ` · ${t`put back`}`
-                    : event.source === "proposal"
-                      ? ` · ${t`a proposed change, accepted`}`
-                      : event.source &&
-                          event.source !== "web" &&
-                          event.source !== "check"
-                        ? ` · ${event.source}`
-                        : ""}
-                </span>
-              </p>
-              {event.state === "pending" || event.state === "unverified" ? (
-                <p className="text-xs text-muted-foreground">
-                  {event.state === "pending"
-                    ? t`Pending: the client's database has not confirmed this change yet.`
-                    : t`Unverified: the row has changed since, in the client's database.`}
-                </p>
-              ) : null}
-              {event.fingerprint ? (
-                <p
-                  className="font-mono text-micro text-muted-foreground"
-                  title={event.fingerprint}
-                >
-                  {t`SHA-256 fingerprint: ${{ short: event.fingerprint.slice(0, 16) }}…`}
-                </p>
-              ) : null}
-              {event.missing ? (
-                <p className="text-xs text-danger">
-                  {t`The row has disappeared from the client's database.`}
-                </p>
-              ) : null}
-              {event.reason ? (
-                <p className="text-xs text-muted-foreground">
-                  {t`Reason: ${{ reason: event.reason }}`}
-                </p>
-              ) : null}
-              {event.action === "update" || event.action === "changed" ? (
-                <ul className="mt-1 flex flex-col gap-1">
-                  {changed.map((key) => {
-                    const column = byName.get(key);
-                    const valuePuttable =
-                      eventId !== null &&
-                      event.action === "update" &&
-                      puttable(key);
-                    return (
-                      <li
-                        key={key}
-                        className="rounded bg-muted px-2 py-1 text-xs"
-                      >
-                        <span className="font-medium">
-                          {t`${{ field: column?.label ?? key }}:`}
-                        </span>{" "}
-                        <span className="text-danger line-through">
-                          {show(key, ownValue(before, key))}
-                        </span>{" "}
-                        →{" "}
-                        <span className="text-primary">
-                          {show(key, ownValue(after, key))}
-                        </span>
-                        {valuePuttable ? (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="ml-1 h-6 px-1 text-xs"
-                            onClick={() => void putBack(eventId, key)}
-                          >
-                            {t`Put this value back`}
-                          </Button>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
-              {rowPuttable ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="mt-1 h-6 px-1 text-xs"
-                  onClick={() => void putBack(eventId)}
-                >
-                  {t`Put the row back`}
-                </Button>
-              ) : null}
-            </div>
-          </li>
-        );
-      })}
-      {audit.isFetchNextPageError ? (
-        <li>
-          <LoadFailed error={audit.error} part />
-        </li>
-      ) : audit.hasNextPage ? (
-        <li>
-          <Button
-            reads
-            size="sm"
-            variant="outline"
-            disabled={audit.isFetchingNextPage}
-            onClick={() => void audit.fetchNextPage()}
-          >
-            {audit.isFetchingNextPage
-              ? t`Loading earlier changes…`
-              : t`Show earlier changes`}
-          </Button>
-        </li>
-      ) : audit.data?.pages.at(-1)?.cut ? (
-        <li className="text-xs text-muted-foreground">
-          {t`Earlier changes are kept, but not shown here.`}
-        </li>
-      ) : null}
-    </ul>
-  );
-}
-
-/** What the panel shows under a row's fields, a tab each. */
-const SIDE_TABS = ["comments", "proposals", "history"] as const;
-type SideTab = (typeof SIDE_TABS)[number];
 
 /**
- * A row opened on one of its tabs: a new one each time it is asked.
- * `propose` opens the form of a proposal with it.
+ * What leads from a field to what is said of it: its open comments counted,
+ * or, until there are some, shown when its line is pointed at or reached.
  */
-export type PanelAsk = { rowId: string; tab: SideTab; propose?: true };
+function CommentsButton(props: {
+  label: string;
+  comments: number;
+  onPress: () => void;
+}) {
+  const { t } = useLingui();
+  const { label: field, comments } = props;
+  const name =
+    comments > 0
+      ? plural(comments, {
+          one: `# comment on ${field}`,
+          other: `# comments on ${field}`,
+        })
+      : t`Comment on ${field}`;
+  return (
+    <Tooltip content={name}>
+      <button
+        type="button"
+        aria-label={name}
+        className={cn(
+          "-my-1 inline-flex h-6 min-w-6 shrink-0 items-center justify-center gap-0.5 rounded-md px-0.5 hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring",
+          comments > 0
+            ? "text-primary"
+            : "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100",
+        )}
+        onClick={props.onPress}
+      >
+        <MessageSquare className="h-3.5 w-3.5" aria-hidden />
+        {comments > 0 ? comments : null}
+      </button>
+    </Tooltip>
+  );
+}
+
 const SIDE_TAB_ICONS = {
   comments: MessageSquare,
   proposals: GitPullRequestArrow,
   history: HistoryIcon,
 } as const;
-
-/** The tab an arrow key goes to: the next or the one before, around. */
-function sideTabBeside(tab: SideTab, step: 1 | -1): SideTab {
-  const at = SIDE_TABS.indexOf(tab);
-  return (
-    SIDE_TABS[(at + step + SIDE_TABS.length) % SIDE_TABS.length] ?? "comments"
-  );
-}
 
 export function RecordPanel({
   row,
@@ -1004,14 +419,31 @@ export function RecordPanel({
   }, [printing]);
   const api = useTRPC();
   const [tab, setTab] = useState<SideTab>(asked?.tab ?? "comments");
+  // The field its comments and its history are shown of; none, all the row.
+  const fieldAsked =
+    asked && asked.tab !== "proposals" ? asked.field : undefined;
+  const [aboutName, setAbout] = useState<string | null>(
+    fieldAsked ?? commentDraft.field,
+  );
   // Asked again, for this row or another: the panel goes to that tab once,
   // and stays where the person puts it after.
   const [answered, setAnswered] = useState(asked);
-  const [proposing, setProposing] = useState(asked?.propose === true);
+  const proposalAsked = asked?.tab === "proposals" && asked.propose === true;
+  const [proposing, setProposing] = useState(proposalAsked);
   if (asked !== answered) {
     setAnswered(asked);
-    if (asked) setTab(asked.tab);
-    if (asked?.propose) setProposing(true);
+    if (asked) {
+      setTab(asked.tab);
+      setAbout(fieldAsked ?? null);
+    }
+    if (proposalAsked) setProposing(true);
+  }
+  // From one row to the next the field stays; a comment begun on a row is
+  // found again on the field it is about.
+  const [draftedRow, setDraftedRow] = useState(row?.id);
+  if (row && row.id !== draftedRow) {
+    setDraftedRow(row.id);
+    if (commentDraft.body && !asked) setAbout(commentDraft.field);
   }
   // The tabs sit under every field: a row asked for on one is shown there,
   // or it reads as if nothing had been asked. Once the row is drawn.
@@ -1054,10 +486,51 @@ export function RecordPanel({
   const [showHidden, setShowHidden] = useState(false);
   const narrow = useNarrowScreen();
   const panelRef = usePanelFocus(row?.id, !narrow);
+  // A cell's comment is asked for to be written: the keyboard goes to the
+  // box, once the panel has noted what opened it.
+  const boxId = useId();
+  const writes = asked?.tab === "comments";
+  useEffect(() => {
+    if (!asked || !writes || !drawn) return;
+    return onceMenuGivesBack(() => document.getElementById(boxId)?.focus());
+  }, [asked, writes, drawn, boxId]);
+  const said = useQuery({
+    ...api.rows.commentCounts.queryOptions({
+      tableId: table.table.id,
+      rowIds: row ? [row.id] : [],
+    }),
+    enabled: row !== undefined,
+  });
   if (!row) return null;
+  const field = fieldAbout(aboutName, table.table.columns, commentDraft);
+  const about = table.table.columns.find((column) => column.name === field);
+  const showAbout = (name: string | null) => {
+    setAbout(name);
+    if (commentDraft.body) {
+      onCommentDraft(row.id, draftOn(commentDraft, name));
+    }
+  };
+  const openOn = ownValue(said.data?.cells, row.id);
+  const mayComment = grants(table.role, "rows.comment");
+  const showNotes = (name: string) => {
+    flushSync(() => {
+      setTab("comments");
+      showAbout(name);
+    });
+    tabStrip.current?.scrollIntoView({ block: "start" });
+    document.getElementById(boxId)?.focus();
+  };
+  /** What a field's row tells of its comments. */
+  const notesOf = (column: CatalogColumn) => {
+    const comments = ownValue(openOn, column.name) ?? 0;
+    return {
+      comments,
+      noted: (mayComment || comments > 0) && !rowHidden(row, column.name),
+    };
+  };
   const primary = table.table.columns.find((column) => column.isPrimary);
   const title = primary
-    ? cellDisplay(
+    ? shownText(
         row[primary.name as keyof RowItem],
         primary,
         table.locale,
@@ -1196,6 +669,8 @@ export function RecordPanel({
             column={titleColumn}
             row={row}
             editable={editableField(titleColumn)}
+            {...notesOf(titleColumn)}
+            onComments={showNotes}
             asTitle
           />
         ) : (
@@ -1212,6 +687,8 @@ export function RecordPanel({
                 column={column}
                 row={row}
                 editable={editableField(column)}
+                {...notesOf(column)}
+                onComments={showNotes}
               />
             ))}
         </div>
@@ -1234,6 +711,8 @@ export function RecordPanel({
                     column={column}
                     row={row}
                     editable={editableField(column)}
+                    {...notesOf(column)}
+                    onComments={showNotes}
                   />
                 ))}
               </div>
@@ -1280,12 +759,39 @@ export function RecordPanel({
             })}
           </div>
           <div id={panelId(tab)} role="tabpanel" aria-labelledby={tabId(tab)}>
+            {tab === "proposals" ? null : (
+              <Label className="mb-3 flex items-center gap-2">
+                {t`About`}
+                <Select
+                  reads
+                  className="h-8 min-w-0 flex-1 text-sm font-normal text-foreground"
+                  value={field ?? ""}
+                  onChange={(event) => showAbout(event.target.value || null)}
+                >
+                  <option value="">{t`The whole row`}</option>
+                  {field !== null && !about ? (
+                    <option value={field}>{t`Unknown field`}</option>
+                  ) : null}
+                  {table.table.columns
+                    .filter((column) => !rowHidden(row, column.name))
+                    .map((column) => (
+                      <option key={column.name} value={column.name}>
+                        {column.label}
+                      </option>
+                    ))}
+                </Select>
+              </Label>
+            )}
             {tab === "comments" ? (
-              <Comments
+              <RowComments
                 key={row.id}
                 rowId={row.id}
+                field={field}
+                about={about}
+                boxId={boxId}
                 draft={commentDraft}
                 onDraft={(draft) => onCommentDraft(row.id, draft)}
+                onRead={showAsked}
               />
             ) : tab === "proposals" ? (
               <RowProposals
@@ -1301,7 +807,7 @@ export function RecordPanel({
                     {t`Only changes made in TableurDB show here: those of other applications stay in the client's database.`}
                   </p>
                 ) : null}
-                <History row={row} />
+                <RowHistory row={row} about={about} onRead={showAsked} />
               </>
             )}
           </div>
@@ -1339,7 +845,7 @@ export function RecordPanel({
                         {column.label}
                       </dt>
                       <dd className="break-words whitespace-pre-wrap">
-                        {cellDisplay(
+                        {shownText(
                           row[column.name as keyof RowItem],
                           column,
                           table.locale,

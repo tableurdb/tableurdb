@@ -1,9 +1,10 @@
 /**
  * `tableurdb backups serve`: the backup service, as the stack starts it
- * (docker/compose.yml). What it needs comes from its environment: the
- * instance's database as the application signs in to it, for what they
- * say to each other, and the password of the role that reads everything,
- * which the application is not given.
+ * (docker/compose.yml) and as an install without a container does
+ * (systemd/tableurdb-backup.service). What it needs comes from its
+ * environment: the instance's database, for what they say to each other,
+ * and, away from a local socket, the password of the role that reads
+ * everything, which the application is not given.
  */
 import { writeFileSync } from "node:fs";
 import { isAgeRecipient } from "@tableurdb/core";
@@ -16,12 +17,38 @@ import { BackupService, type ServiceOptions } from "./service.js";
 const BACKUP_ROLE = "tableurdb_backup";
 
 /**
- * pg_dump, told where the database is by its environment: an argument is
- * read by whoever lists the processes.
+ * A postgres URL the parser takes: `user@/database` is what the guide
+ * writes for a socket, and the URL parser refuses it.
  */
-export function dumpCommand(address: string, password: string): Command {
-  const url = new URL(address);
+function addressUrl(address: string): URL {
+  if (URL.canParse(address)) return new URL(address);
+  return new URL(
+    address.replace(
+      /^(postgres(?:ql)?:\/\/(?:[^@/?#]*@)?)(\/)/,
+      "$1localhost$2",
+    ),
+  );
+}
+
+/**
+ * The Unix socket a local PostgreSQL is reached by, when the address names
+ * one (`host=/var/run/postgresql`). Peer authentication then knows the
+ * account, and no password is asked.
+ */
+export function localSocket(address: string): string | undefined {
+  const host = addressUrl(address).searchParams.get("host") ?? "";
+  return host.startsWith("/") ? host : undefined;
+}
+
+/**
+ * pg_dump, told where the database is by its environment: an argument is
+ * read by whoever lists the processes. Without a password, the socket
+ * already said who asks.
+ */
+export function dumpCommand(address: string, password?: string): Command {
+  const url = addressUrl(address);
   const option = (name: string) => url.searchParams.get(name) ?? undefined;
+  const socket = localSocket(address);
   return {
     command: "pg_dump",
     // Never the superuser's rights, with which it would run what someone
@@ -29,11 +56,11 @@ export function dumpCommand(address: string, password: string): Command {
     args: ["--format=custom", "--no-subscriptions", "--no-password"],
     env: {
       PATH: process.env.PATH,
-      PGHOST: url.hostname,
+      PGHOST: socket ?? url.hostname,
       PGPORT: url.port || "5432",
       PGDATABASE: decodeURIComponent(url.pathname.slice(1)),
       PGUSER: BACKUP_ROLE,
-      PGPASSWORD: password,
+      ...(password ? { PGPASSWORD: password } : {}),
       PGSSLMODE: option("sslmode"),
       PGSSLROOTCERT: option("sslrootcert"),
       PGAPPNAME: "tableurdb-backups",
@@ -124,12 +151,17 @@ export async function serveBackups(source: NodeJS.ProcessEnv): Promise<number> {
     write(50, "the backup role's password could not be read", error);
   }
   const { db, close } = createDb(address, { max: 2 });
+  const dump = password
+    ? dumpCommand(address, password)
+    : localSocket(address)
+      ? dumpCommand(address)
+      : null;
   const service = new BackupService({
     db,
     folder: source.BACKUP_FOLDER || "/backups",
     sources: source.BACKUP_SOURCES || "/source",
     stack,
-    dump: password ? dumpCommand(address, password) : null,
+    dump,
     filesInStore: source.STORAGE_DRIVER === "s3",
     ...fixedSettings(source),
     heard: heardIn(source.BACKUP_HEARD_FILE, (message, error) => {

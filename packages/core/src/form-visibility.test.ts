@@ -4,6 +4,7 @@ import { evaluateFilter } from "./filter-eval";
 import {
   heldConditionFields,
   misplacedConditionFields,
+  saysSomething,
   visibleFormFields,
   type FormFieldRule,
 } from "./form-visibility";
@@ -199,5 +200,16 @@ describe("a form's condition that holds a group", () => {
       "reason",
       "due",
     ]);
+  });
+});
+
+describe("saysSomething", () => {
+  it("is what would be lost with its field", () => {
+    for (const answer of ["Smoke", 0, true, ["key"]]) {
+      expect(saysSomething(answer), JSON.stringify(answer)).toBe(true);
+    }
+    for (const answer of [undefined, null, "", "  ", [], false]) {
+      expect(saysSomething(answer), String(answer)).toBe(false);
+    }
   });
 });

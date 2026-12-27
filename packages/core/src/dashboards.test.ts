@@ -15,10 +15,12 @@ import {
   reorderDashboardsInputSchema,
   dashboardWidgetConfigSchema,
   upsertWidgetInputSchema,
+  forgetFieldInWidget,
   widgetConfigForReader,
   widgetConfigOn,
   widgetSettings,
 } from "./dashboards";
+import { REMOVED_FIELD } from "./view-config";
 
 const id = "0b5c4f3e-8a5e-4c43-9f61-2d4b8d1c7a10";
 
@@ -218,6 +220,17 @@ describe("dashboard schemas", () => {
       fn: "sum",
     });
     expect(widgetConfigForReader(config, () => false)).toEqual(config);
+  });
+
+  it("marks a field deleted for good, in the widgets of its table", () => {
+    const other = "7d2f4b1a-3c5e-4f6a-8b9c-0d1e2f3a4b5c";
+    const config = { tableId: id, groupBy: "team", column: "pay", fn: "sum" };
+    expect(forgetFieldInWidget(config, id, "team")).toEqual({
+      ...config,
+      groupBy: REMOVED_FIELD,
+    });
+    expect(forgetFieldInWidget(config, other, "team")).toBeNull();
+    expect(forgetFieldInWidget(config, id, "sum")).toBeNull();
   });
 
   it("refuses an upsert whose config does not match its kind", () => {

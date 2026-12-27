@@ -43,6 +43,7 @@ import { unreadable } from "../../lib/failed-reads";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import { raw } from "../../lib/known-text";
 import { FIELD_LABELS } from "../fields/field-meta";
+import { CodeSample } from "../shell/code-sample";
 import { ConfirmDialog } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import {
@@ -694,6 +695,9 @@ function SourceTables(props: { source: Source }) {
                   <RefreshFields tableId={exposure.tableId} />
                 </div>
               ) : null}
+              {table.indexAdvice.length > 0 ? (
+                <LinksWithoutIndex advice={table.indexAdvice} />
+              ) : null}
               {exposure ? (
                 <TableSync
                   exposure={exposure}
@@ -1161,6 +1165,23 @@ function TableWatch(props: {
           {t`No date and time column of the last change: changes other applications make show at the next read.`}
         </span>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * The foreign keys no index serves, and what the client's own administrator
+ * would run: TableurDB changes nothing in a database it reads.
+ */
+function LinksWithoutIndex(props: { advice: SourceTableItem["indexAdvice"] }) {
+  const { t } = useLingui();
+  const columns = props.advice.map((one) => one.columns.join(" + ")).join(", ");
+  return (
+    <div className="flex min-w-0 basis-full flex-col gap-1 pr-3 pb-2">
+      <p className="text-xs text-muted-foreground">
+        {t`No index on ${{ columns }}: finding the rows of a link reads this whole table. The database's administrator can run:`}
+      </p>
+      <CodeSample text={props.advice.map((one) => one.statement).join("\n")} />
     </div>
   );
 }

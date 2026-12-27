@@ -5,6 +5,7 @@ import type {
   AutomationAction,
   AutomationTrigger,
   ViewConfig,
+  WEBHOOK_EVENTS,
 } from "@tableurdb/core";
 import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
 import { useCatalog } from "../../lib/session";
@@ -50,6 +51,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   at: msg`Time`,
   timeZone: msg`Time zone`,
   transition: msg`Step`,
+  on: msg`What starts it`,
   values: msg`Values`,
   tableId: msg`Table`,
   to: msg`Recipients`,
@@ -108,6 +110,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   endColumn: msg`End`,
   colorColumn: msg`Colour`,
   timelineScale: msg`Scale`,
+  calendarScale: msg`Scale`,
   description: msg`Description`,
   placeColumn: msg`Place`,
   latitudeColumn: msg`Latitude`,
@@ -132,9 +135,11 @@ const KEYS: Record<Key, MessageDescriptor> &
   successMessage: msg`Message after submit`,
   redirectUrl: msg`Redirect after submit`,
   allowAnother: msg`Offer to submit another response`,
+  keepOnDevice: msg`Keep an answer begun on the visitor's device`,
   openFrom: msg`Its link takes answers from`,
   openUntil: msg`Its link takes answers until`,
-  // A widget.
+  // A dashboard, a widget.
+  filters: msg`Filters`,
   fn: msg`Measure`,
   orderBy: msg`Rows ordered by`,
   seriesBy: msg`Series by`,
@@ -157,6 +162,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   min: msg`Smallest`,
   max: msg`Largest`,
   appearance: msg`Appearance`,
+  richText: msg`Formatted text`,
   preventNewOptions: msg`No new options`,
   multiple: msg`Several people`,
   notify: msg`Notify them`,
@@ -190,10 +196,15 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     week: msg`Every week`,
     month: msg`Every month`,
   },
+  on: {
+    added: msg`A comment or a reply is added`,
+    resolved: msg`A thread is resolved`,
+  },
   period: PERIODS,
   rowsPeriod: PERIODS,
   columnsPeriod: PERIODS,
   timelineScale: PERIODS,
+  calendarScale: PERIODS,
   weekday: {
     0: msg`Sunday`,
     1: msg`Monday`,
@@ -228,7 +239,9 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     delete: msg({ message: "Deletion", context: "webhook event" }),
     status: msg`Status change`,
     import: msg`Import`,
-  },
+    comment: msg({ message: "Comment", context: "webhook event" }),
+    comment_resolved: msg`Thread resolved`,
+  } satisfies Record<(typeof WEBHOOK_EVENTS)[number], MessageDescriptor>,
 };
 
 /** Keys that hold what a person wrote: shown as written. */
@@ -302,15 +315,18 @@ export function settingWords(
 /**
  * The names a person may see, for the settings of a table: its own fields'
  * labels, then those that one other table of its base alone holds, and
- * tables and fields by their id.
+ * tables and fields by their id. A dashboard's are its base's.
  */
 export function settingNames(
-  bases: readonly Pick<CatalogBase, "tables">[],
+  bases: readonly Pick<CatalogBase, "id" | "tables">[],
   tableId: string | undefined,
+  baseId?: string,
 ): SettingNames {
   const tables =
-    bases.find((base) => base.tables.some((table) => table.id === tableId))
-      ?.tables ?? [];
+    bases.find(
+      (base) =>
+        base.id === baseId || base.tables.some((table) => table.id === tableId),
+    )?.tables ?? [];
   const ids = new Map<string, string>();
   const fields = new Map<string, string>();
   const twice = new Set<string>();
@@ -331,12 +347,12 @@ export function settingNames(
 }
 
 /** The words of a table's settings, as the person reading may see them. */
-export function useSettingWords(tableId: string | undefined) {
+export function useSettingWords(tableId: string | undefined, baseId?: string) {
   const { i18n } = useLingui();
   const labels = useLabels();
   const catalog = useCatalog();
   return settingWords(
-    settingNames(catalog.data ?? [], tableId),
+    settingNames(catalog.data ?? [], tableId, baseId),
     (word) => i18n._(word),
     (type) => {
       const step = labels.step(type);

@@ -201,10 +201,11 @@ for volume in "${volumes[@]}"; do
   # GNU tar ends with 1 when a file changes as it is read: one sent while
   # the files are copied, which the dump, made before, does not name yet.
   # The next backup keeps it whole; any other failure stops the run.
+  # The store's reserve is room on the disk, which it makes again.
   # shellcheck disable=SC2016 # run in the container, where it expands
   docker run --rm --network none -v "${project}_${volume}:/volume:ro" \
     docker.io/library/postgres:18 sh -c 'tar "$@"; code=$?; [ "$code" -le 1 ] || exit "$code"' tar \
-    -C /volume --exclude='./.tableurdb-restore-*' --warning=no-file-changed -czf - . |
+    -C /volume --exclude='./.tableurdb-restore-*' --exclude=./.rustfs.sys/delete-reserve --warning=no-file-changed -czf - . |
     keep "$out/${volume}.tar.gz"
   archives+=("${volume}.tar.gz$suffix")
 done

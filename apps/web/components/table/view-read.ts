@@ -3,6 +3,7 @@ import {
   assertCellValue,
   ceilingOf,
   type FilterGroup,
+  groupsRows,
   type LinkedFrom,
   type PageSettings,
   type ShownDays,
@@ -37,11 +38,6 @@ export function keepsOwnRows(local: ViewPatch): boolean {
     local.groupBy !== undefined ||
     local.filtersDisabled !== undefined
   );
-}
-
-/** Whether a kind of view draws its rows group by group: its bar offers it. */
-export function groupsRows(viewType: string): boolean {
-  return viewType === "grid" || viewType === "gallery";
 }
 
 /**

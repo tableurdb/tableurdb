@@ -145,7 +145,8 @@ const CRM: BaseUses = {
     {
       table: "Deals",
       row: "Annual audit",
-      thread: [{ by: "commenter", says: "Amount checked against the quote." }],
+      field: "amount",
+      thread: [{ by: "commenter", says: "Checked against the quote." }],
     },
   ],
   dashboards: [

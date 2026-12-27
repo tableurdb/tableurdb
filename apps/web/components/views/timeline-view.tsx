@@ -350,9 +350,12 @@ function TimelineLines(
   const { onPlace } = props;
   const { dropProps } = useRowDrop(
     sheetRef,
-    (rowId, _from, across) =>
-      onPlace?.(rowId, dayAcross(across, perDay, period).day),
-    { enabled: onPlace !== undefined, onOver: setOver },
+    (rowId, _from, at) =>
+      onPlace?.(rowId, dayAcross(at.across, perDay, period).day),
+    {
+      enabled: onPlace !== undefined,
+      onOver: (at) => setOver(at ? at.across : null),
+    },
   );
   const target = over === null ? null : dayAcross(over, perDay, period);
   const lines = virtualizer.getVirtualItems();

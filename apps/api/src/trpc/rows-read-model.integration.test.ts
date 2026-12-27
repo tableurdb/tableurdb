@@ -605,8 +605,8 @@ const FIGURES: ReadonlyArray<{ column: string; fn: AggregateFn }> =
     aggregateFunctionsFor(kind).map((fn) => ({ column, fn })),
   );
 
-/** Those a kanban's stacks may show: a median reads its rows twice. */
-const BY_STACK = FIGURES.filter(({ fn }) => fn !== "median");
+/** Those a group may show: a median reads its rows twice. */
+const BY_GROUP = FIGURES.filter(({ fn }) => fn !== "median");
 
 type Figure = number | string | null;
 
@@ -1526,20 +1526,25 @@ describe("reads, against a model of what they mean", () => {
               });
               figures.push(...(values as Figure[]));
             }
-            // And those of each stack, as a kanban asks them.
-            const stacks = new Map<unknown, Figure[]>();
-            for (let from = 0; from < BY_STACK.length; from += 10) {
+            // And those of each group, level by level, as a grouped grid and
+            // a kanban ask them.
+            const told = new Map<string, Figure[]>();
+            for (let from = 0; from < BY_GROUP.length; from += 30) {
               const { groups } = await owner.call().rows.aggregate({
                 tableId,
-                by: "stage",
-                items: BY_STACK.slice(from, from + 10),
+                by: [
+                  { column: "stage", direction: "asc" },
+                  { column: "done", direction: "desc" },
+                ],
+                items: BY_GROUP.slice(from, from + 30),
                 timeZone,
                 ...(filter === undefined ? {} : { filter }),
                 ...(search === undefined ? {} : { search }),
               });
-              for (const { key, values } of groups) {
-                stacks.set(key, [
-                  ...(stacks.get(key) ?? []),
+              for (const { keys, values } of groups) {
+                const name = JSON.stringify(keys);
+                told.set(name, [
+                  ...(told.get(name) ?? []),
                   ...(values as Figure[]),
                 ]);
               }
@@ -1564,13 +1569,20 @@ describe("reads, against a model of what they mean", () => {
             for (const [at, item] of FIGURES.entries()) {
               expectFigure(item, kept1, figures[at] ?? null);
             }
-            expect(new Set(stacks.keys())).toEqual(
-              new Set(kept1.map((item) => item.stage)),
+            // A box never checked is with those unchecked.
+            const pathsOf = (item: Kept) => [
+              JSON.stringify([item.stage]),
+              JSON.stringify([item.stage, item.done ?? false]),
+            ];
+            expect(new Set(told.keys())).toEqual(
+              new Set(kept1.flatMap(pathsOf)),
             );
-            for (const [stage, told] of stacks) {
-              const stacked = kept1.filter((item) => item.stage === stage);
-              for (const [at, item] of BY_STACK.entries()) {
-                expectFigure(item, stacked, told[at] ?? null);
+            for (const [name, figuresOf] of told) {
+              const within = kept1.filter((item) =>
+                pathsOf(item).includes(name),
+              );
+              for (const [at, item] of BY_GROUP.entries()) {
+                expectFigure(item, within, figuresOf[at] ?? null);
               }
             }
           }

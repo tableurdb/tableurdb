@@ -1,15 +1,19 @@
 import {
   cellText,
   isDecimalString,
+  isLinkArray,
   MAX_GROUPS,
   toDecimalString,
   isListType,
 } from "@tableurdb/core";
-import type { CatalogColumn, RowItem } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
 import { dayField } from "../table/field-roles";
 import { dayOf, type DayKept } from "../views/view-days";
 import type { Groups } from "./use-rows";
+
+/** A row as its groups read it: its fields' values, by their names. */
+export type HeldRow = Readonly<Record<string, unknown>>;
 
 /** What the grid draws, one line each. */
 export type GridItem =
@@ -18,6 +22,8 @@ export type GridItem =
       type: "group";
       /** The group's values from the top level down: what folding keeps. */
       key: string;
+      /** What its rows hold in the fields it is made by, outermost first. */
+      values: readonly unknown[];
       /** The field it is of, and what its rows hold there. */
       column: string;
       value: unknown;
@@ -50,6 +56,21 @@ function pathOf(labels: readonly string[]): string {
 }
 
 /**
+ * What tells a group's value from the others: its plain text, and for a link
+ * the rows it names, since two rows may bear one name.
+ */
+function identityOf(value: unknown): string {
+  return isLinkArray(value)
+    ? value.map((link) => link.id).join(", ")
+    : cellText(value);
+}
+
+/** What names a group in a view (`GridItem.key`), from its values. */
+export function groupPath(values: readonly unknown[]): string {
+  return pathOf(values.map(identityOf));
+}
+
+/**
  * The levels a view groups by, each read from its field; a choice field
  * colours its headers as its options are coloured.
  */
@@ -77,9 +98,9 @@ export function groupLevels(
 
 /** The rows read from the first one on, until the first not read yet. */
 export function readPrefix(
-  rowAt: (index: number) => RowItem | undefined,
-): RowItem[] {
-  const prefix: RowItem[] = [];
+  rowAt: (index: number) => HeldRow | undefined,
+): HeldRow[] {
+  const prefix: HeldRow[] = [];
   for (let row = rowAt(0); row; row = rowAt(prefix.length)) prefix.push(row);
   return prefix;
 }
@@ -95,7 +116,7 @@ export function viewItems(input: {
   total: number;
   levels: readonly GroupLevel[];
   groups: Groups;
-  readSoFar: readonly RowItem[];
+  readSoFar: readonly HeldRow[];
   collapsed: ReadonlySet<string>;
   canAdd: boolean;
 }): GridItem[] {
@@ -120,6 +141,17 @@ export function viewItems(input: {
   }
   if (input.canAdd) list.push({ type: "add" });
   return list;
+}
+
+/**
+ * The lines a page of the first `read` rows can draw: up to the first row it
+ * has not read. A header past the last row read is drawn, its rows to come.
+ */
+export function itemsRead(items: readonly GridItem[], read: number) {
+  const end = items.findIndex(
+    (item) => item.type === "row" && item.index >= read,
+  );
+  return end < 0 ? items : items.slice(0, end);
 }
 
 /** The row on a line, or on the first line after it that holds one. */
@@ -179,15 +211,14 @@ export function layoutFromStarts(
     const depth = group.depth - 1;
     const level = levels[depth];
     if (!level || start < hiddenUntil) continue;
-    const labels = group.keys
-      .slice(0, depth + 1)
-      .map((value) => cellText(value));
-    const label = labels[depth] ?? "";
-    const key = pathOf(labels);
+    const values = group.keys.slice(0, depth + 1);
+    const label = cellText(values[depth]);
+    const key = groupPath(values);
     const color = level.colorOf?.(label);
     items.push({
       type: "group",
       key,
+      values: group.keys.slice(0, depth + 1),
       column: level.column,
       value: group.keys[depth] ?? null,
       label,
@@ -209,35 +240,44 @@ export function layoutFromStarts(
 }
 
 /**
+ * What a row is grouped by, level after level, as a read's groups name it: a
+ * number in its canonical form, an instant by its day, a box never checked as
+ * one unchecked.
+ */
+export function groupValuesOf(
+  row: HeldRow,
+  levels: readonly GroupLevel[],
+): unknown[] {
+  return levels.map((level) => {
+    const held = row[level.column];
+    if (level.checkbox) return held ?? false;
+    if (level.instant) return dayOf(held, level.instant);
+    return level.exactNumber && isDecimalString(held)
+      ? toDecimalString(held)
+      : held;
+  });
+}
+
+/**
  * A grouped grid laid out from the rows read so far, in order: a header
  * wherever a value changes. For a read that could not say where its groups
  * start; a header counts the rows of its group as the read counted them,
  * or those read so far when its values cannot be matched.
  */
 export function layoutFromRows(
-  rows: readonly RowItem[],
+  rows: readonly HeldRow[],
   levels: readonly GroupLevel[],
   collapsed: ReadonlySet<string>,
   groups: Groups,
 ): GridItem[] {
   const counted = new Map(
     groups.map((group) => [
-      pathOf(group.keys.slice(0, group.depth).map((value) => cellText(value))),
+      groupPath(group.keys.slice(0, group.depth)),
       group.count,
     ]),
   );
-  const valuesOf = (row: RowItem) =>
-    levels.map((level) => {
-      const held: unknown = row[level.column as keyof RowItem];
-      if (level.checkbox) return held ?? false;
-      if (level.instant) return dayOf(held, level.instant);
-      return level.exactNumber && isDecimalString(held)
-        ? toDecimalString(held)
-        : held;
-    });
-  // A group's value as plain text: empty for none, a list's by their names.
-  const keysOf = (row: RowItem) =>
-    valuesOf(row).map((value) => cellText(value));
+  const valuesOf = (row: HeldRow) => groupValuesOf(row, levels);
+  const keysOf = (row: HeldRow) => valuesOf(row).map(identityOf);
   const seen = new Map<string, number>();
   for (const row of rows) {
     const keys = keysOf(row);
@@ -249,19 +289,21 @@ export function layoutFromRows(
   const items: GridItem[] = [];
   let previous: string[] = [];
   rows.forEach((row, index) => {
-    const keys = keysOf(row);
+    const values = valuesOf(row);
+    const keys = values.map(identityOf);
     let hidden = false;
     for (let depth = 0; depth < keys.length; depth += 1) {
       const path = pathOf(keys.slice(0, depth + 1));
       const changed = path !== pathOf(previous.slice(0, depth + 1));
       if (changed && !hidden) {
-        const label = keys[depth] ?? "";
+        const label = cellText(values[depth]);
         const color = levels[depth]?.colorOf?.(label);
         items.push({
           type: "group",
           key: path,
+          values: values.slice(0, depth + 1),
           column: levels[depth]?.column ?? "",
-          value: valuesOf(row)[depth] ?? null,
+          value: values[depth] ?? null,
           label,
           count: counted.get(path) ?? seen.get(path) ?? 0,
           depth,

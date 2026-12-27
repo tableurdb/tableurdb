@@ -63,9 +63,9 @@ function unguarded(cell: string): string {
 }
 
 /**
- * Selected cells as tab-separated text, as they are shown. In a block, a
- * cell with a tab, a line, or a quote is quoted; a lone cell only for a
- * tab or a line.
+ * Selected cells as tab-separated text, as they are shown; a formatted text
+ * as it was typed, so that a paste loses none of it. In a block, a cell with
+ * a tab, a line, or a quote is quoted; a lone cell only for a tab or a line.
  */
 export function toTsv(
   rows: readonly RowItem[],

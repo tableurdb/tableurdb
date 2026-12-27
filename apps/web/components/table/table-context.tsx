@@ -1,6 +1,7 @@
 import type { FormatStyle, Locale } from "@tableurdb/core";
 import { createContext, useContext } from "react";
 import type { LinkValue } from "../../lib/format";
+import type { CarriedPlace } from "../../lib/row-place";
 import type {
   CatalogColumn,
   CatalogTable,
@@ -10,6 +11,7 @@ import type {
   ViewItem,
 } from "../../lib/types";
 import type { RowStateChoice } from "../fields/use-row-states";
+import type { PanelTab } from "../record/panel-tab";
 
 export type CellValue = string | number | boolean | null | string[];
 
@@ -37,6 +39,15 @@ export type TableContextValue = {
       seen?: Record<string, CellValue>;
     }>,
   ) => Promise<boolean>;
+  /**
+   * Carries a row to another group or stack of the view, by the values that
+   * put it there, then beside a row where one is named: one step to undo.
+   */
+  carryRow: (
+    rowId: string,
+    values: Record<string, CellValue>,
+    to?: CarriedPlace,
+  ) => Promise<void>;
   /** Sets a link cell's rows. Resolves once the server took them. */
   setLinks: (
     rowId: string,
@@ -53,11 +64,8 @@ export type TableContextValue = {
         names: readonly string[],
       ) => Promise<CatalogColumn | null>)
     | undefined;
-  /**
-   * Opens a row's panel: on the changes proposed to it when asked so, or on
-   * the form that proposes one.
-   */
-  openRecord: (rowId: string, on?: "proposals" | "propose") => void;
+  /** Opens a row's panel, on one of its tabs when asked so. */
+  openRecord: (rowId: string, on?: PanelTab) => void;
   rowsById: ReadonlyMap<string, RowItem>;
   /**
    * A row as the page holds it at the moment asked, for what ends long after

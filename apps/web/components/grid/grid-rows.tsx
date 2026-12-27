@@ -4,8 +4,6 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import {
   AlertTriangle,
-  ChevronDown,
-  ChevronRight,
   Expand,
   Lock,
   GitPullRequestArrow,
@@ -24,7 +22,6 @@ import {
   useRowStates,
 } from "../fields/use-row-states";
 import { rowLets } from "../record/row-status-model";
-import type { GridItem } from "./group-layout";
 import { marginColumn } from "./margin-column";
 import { type GridSelection, useEditingRow } from "./selection";
 
@@ -40,76 +37,7 @@ export function isFixed(
 }
 
 /** Where a line of the grid is drawn, and how wide the sheet is. */
-type Line = { top: number; height: number; width: number };
-
-/**
- * A group's header: its value, how many rows it holds, and whether it is
- * folded. A group of the first level also folds or opens them all.
- */
-export function GridGroupRow(props: {
-  item: Extract<GridItem, { type: "group" }>;
-  /** What the header says of its value (`useGroupWords`). */
-  title: string;
-  line: Line;
-  /** How many columns the line spans: the fields and the row header. */
-  span: number;
-  folded: boolean;
-  onFold: () => void;
-  allFolded: boolean;
-  onFoldAll: () => void;
-}) {
-  const { t } = useLingui();
-  const { item, line, folded } = props;
-  return (
-    <div
-      role="row"
-      className="group/group absolute left-0 flex items-center gap-2 border-b border-rule bg-head px-2 text-sm font-medium"
-      style={{
-        top: line.top,
-        height: line.height,
-        width: line.width,
-        paddingLeft: 8 + item.depth * 20,
-      }}
-    >
-      <div role="gridcell" aria-colspan={props.span} className="contents">
-        {/* Named by what it shows; folded or not, it says. */}
-        <button
-          type="button"
-          aria-expanded={!folded}
-          className="sticky left-2 flex min-h-6 items-center gap-2"
-          onClick={props.onFold}
-        >
-          {folded ? (
-            <ChevronRight className="h-4 w-4" aria-hidden />
-          ) : (
-            <ChevronDown className="h-4 w-4" aria-hidden />
-          )}
-          {item.color ? (
-            <span
-              className={`opt-${item.color} contrast-edge rounded-full px-2 text-xs`}
-            >
-              {props.title}
-            </span>
-          ) : (
-            <span>{props.title}</span>
-          )}
-          <span className="text-xs font-normal text-muted-foreground">
-            {item.count}
-          </span>
-        </button>
-        {item.depth === 0 ? (
-          <button
-            type="button"
-            className="sticky right-2 ml-auto rounded-md px-2 text-xs font-normal text-muted-foreground opacity-100 hover:bg-card hover:text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/group:opacity-100 focus-visible:opacity-100"
-            onClick={props.onFoldAll}
-          >
-            {props.allFolded ? t`Expand all` : t`Collapse all`}
-          </button>
-        ) : null}
-      </div>
-    </div>
-  );
-}
+export type Line = { top: number; height: number; width: number };
 
 /** Says that the view has more groups than the grid shows. */
 export function GridLimitRow(props: { line: Line; span: number }) {
@@ -230,6 +158,8 @@ export function GridDataRow(props: {
   onOpenProposals: () => void;
   /** Where it stands among rows moved by hand; unset where they are not. */
   slot: ListSlot | undefined;
+  /** Whether a row dropped on it lands beside it, or only in its group. */
+  beside: boolean;
   onPlace: (rowId: string, place: RowPlace, from: number | undefined) => void;
   /** Its cells. */
   children: ReactNode;
@@ -260,7 +190,12 @@ export function GridDataRow(props: {
       }}
       drop={
         slot && row
-          ? { ...slot, rowId: row.id, onPlace: props.onPlace }
+          ? {
+              ...slot,
+              rowId: row.id,
+              beside: props.beside,
+              onPlace: props.onPlace,
+            }
           : undefined
       }
       // On its number: a cell's own press has made that cell active.
@@ -400,6 +335,7 @@ function EditingRow(props: {
   /** Where a row dropped on this one goes, when rows move by hand. */
   drop?: ListSlot & {
     rowId: string;
+    beside: boolean;
     onPlace: (rowId: string, place: RowPlace, from: number | undefined) => void;
   };
   children: ReactNode;
@@ -429,12 +365,18 @@ function EditingRow(props: {
     >
       {props.children}
       {side ? (
-        // Where the row dropped would land: a rule above or below this one.
+        // Where the row dropped would land: a rule above or below this one,
+        // or this one framed where the group alone is chosen.
         <span
           aria-hidden
           className={cn(
-            "pointer-events-none absolute right-0 left-0 z-frozen h-0.5 bg-primary",
-            side === "before" ? "top-0" : "bottom-0",
+            "pointer-events-none absolute right-0 left-0 z-frozen",
+            !drop?.beside
+              ? "inset-y-0 border-2 border-primary"
+              : cn(
+                  "h-0.5 bg-primary",
+                  side === "before" ? "top-0" : "bottom-0",
+                ),
           )}
         />
       ) : null}

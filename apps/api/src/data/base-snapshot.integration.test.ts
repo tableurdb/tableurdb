@@ -28,6 +28,8 @@ import {
   createDashboard,
   getDashboard,
   listDashboards,
+  storedFilters,
+  updateDashboard,
   upsertWidget,
   widgetData,
 } from "./dashboards.js";
@@ -1022,6 +1024,11 @@ describe("snapshots with files and people", () => {
       description: "The week",
     });
     await createDashboard(db, owner, { baseId: source, name: "Empty" });
+    const byName = { id: "name", label: "Name" };
+    await updateDashboard(db, owner, {
+      dashboardId: overview.id,
+      filters: [{ ...byName, fields: [{ tableId, column: "name" }] }],
+    });
     const widget = (
       title: string,
       kind: "metric" | "chart" | "view_embed",
@@ -1088,10 +1095,17 @@ describe("snapshots with files and people", () => {
       const viewName = new Map(views.map((view) => [view.id, view.name]));
       const boards = [];
       for (const listed of await listDashboards(db, ofBase)) {
-        const { widgets } = await getDashboard(db, listed.id);
+        const { dashboard, widgets } = await getDashboard(db, listed.id);
         boards.push({
           name: listed.name,
           description: listed.description,
+          filters: storedFilters(dashboard).map(({ fields, ...filter }) => ({
+            ...filter,
+            fields: fields.map((field) => ({
+              column: field.column,
+              ownTable: field.tableId === table.id,
+            })),
+          })),
           widgets: widgets.map((item) => {
             const { tableId: read, viewId, ...settings } = item.config;
             return {
@@ -1112,6 +1126,7 @@ describe("snapshots with files and people", () => {
       {
         name: "Overview",
         description: "The week",
+        filters: [{ ...byName, fields: [{ column: "name", ownTable: true }] }],
         widgets: [
           {
             title: "Large total",
@@ -1139,7 +1154,7 @@ describe("snapshots with files and people", () => {
           },
         ],
       },
-      { name: "Empty", description: null, widgets: [] },
+      { name: "Empty", description: null, filters: [], widgets: [] },
     ];
     const plain = (boards: Awaited<ReturnType<typeof boardsOf>>) =>
       boards.map(({ rows: _rows, ...board }) => board);
@@ -1152,6 +1167,7 @@ describe("snapshots with files and people", () => {
       {
         name: "Overview",
         description: "The week",
+        filters: [{ ...byName, fields: [{ table: "orders", column: "name" }] }],
         left: 1,
         widgets: [
           {

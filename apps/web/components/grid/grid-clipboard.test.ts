@@ -100,6 +100,19 @@ describe("grid clipboard", () => {
     expect(copied("@SUM(1)")).toBe("'@SUM(1)");
   });
 
+  it("takes a formatted text as it was typed, marks and all", () => {
+    expect(
+      toTsv(
+        [{ id: "r1", title: "**a** b" }] as never[],
+        [
+          { name: "title", fieldType: "long_text", config: { richText: true } },
+        ] as never[],
+        "en",
+        new Map(),
+      ),
+    ).toBe("**a** b");
+  });
+
   it("leaves numbers as numbers, signed or not", () => {
     expect(copied("-5")).toBe("-5");
     expect(copied("+33 6 12 34 56 78")).toBe("+33 6 12 34 56 78");

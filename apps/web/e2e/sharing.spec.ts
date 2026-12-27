@@ -964,6 +964,21 @@ test("a calendar's link shows its month, each row on its days, and opens a row's
   await reader.getByRole("button", { name: "Today" }).click();
   await expect(day(12).getByRole("button", { name: "Review" })).toBeVisible();
 
+  // A visitor may read it by the week: the rows of its days, whole.
+  const readBy = reader.getByRole("combobox", { name: "Scale" });
+  await expect(readBy).toHaveValue("month");
+  await day(12).getByRole("button", { name: "Review" }).waitFor();
+  await readBy.selectOption("week");
+  await expect(
+    reader.getByRole("group", {
+      name: new RegExp(` ${String(now.getFullYear())}$`),
+    }),
+  ).not.toHaveCount(42);
+  await expect(reader.getByRole("button", { name: "Next week" })).toBeVisible();
+  expect(await accessibilityViolations(reader)).toEqual([]);
+  await readBy.selectOption("month");
+  await expect(day(12).getByRole("button", { name: "Review" })).toBeVisible();
+
   // A search keeps the month, and the rows it finds on their days.
   await reader.getByLabel("Search").fill("Review");
   await expect(day(7).getByRole("button")).toHaveCount(0);
@@ -1295,6 +1310,109 @@ test("a kanban's link shows its columns, each card in its own, and opens a row's
 
 // A public form takes files: each is sent as it is chosen, by someone with
 // no account, and the row the answer writes holds it.
+test("a grouped view's link tells its groups, each with its rows under it", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Gala Groups");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  await made("catalog.addColumn", {
+    tableId,
+    name: "due",
+    label: "Due",
+    fieldType: "date",
+  });
+  await made("rows.insertMany", {
+    tableId,
+    rows: [
+      // More rows in a group than a page reads at first.
+      ...Array.from({ length: 120 }, (_, index) => ({
+        name: `Task ${String(index + 1).padStart(3, "0")}`,
+        status: "To do",
+        due: index < 60 ? "2026-11-02" : "2026-11-03",
+      })),
+      { name: "Ship", status: "Done", due: "2026-11-02" },
+      { name: "Loose" },
+    ],
+  });
+  const linkTo = async (viewType: string, patch: object) => {
+    const view = await made("catalog.createView", {
+      tableId,
+      name: `Grouped ${viewType}`,
+      viewType,
+    });
+    await made("catalog.updateView", { viewId: view.id, patch });
+    return (await made("catalog.createShare", { viewId: view.id })).token;
+  };
+  const by = (...fields: string[]) => ({
+    groupBy: fields.map((column) => ({ column, direction: "asc" })),
+    sort: [{ column: "name", direction: "asc" }],
+  });
+  const grid = await linkTo("grid", by("status", "due"));
+  const gallery = await linkTo("gallery", by("status"));
+
+  const someone = await browser.newContext(from("198.51.100.68"));
+  const reader = await someone.newPage();
+  await reader.goto(`/s/${grid}`);
+  const table = reader.getByRole("table");
+  const group = (name: string) =>
+    reader.getByRole("button", { name, exact: true });
+  await expect(table.getByRole("row").nth(1)).toHaveText("To do120");
+  await expect(group("To do 120")).toHaveAttribute("aria-expanded", "true");
+  await expect(table.getByRole("row").nth(3)).toContainText("Task 001");
+  // A first page ends inside the group: what follows it is not told yet.
+  await expect(group("Done 1")).toHaveCount(0);
+  expect(await accessibilityViolations(reader)).toEqual([]);
+
+  // Folded, from the keyboard, a group leaves room for the next.
+  await group("To do 120").focus();
+  await reader.keyboard.press("Enter");
+  await expect(group("To do 120")).toHaveAttribute("aria-expanded", "false");
+  await expect(group("To do 120")).toBeFocused();
+  await expect(table.getByText("Task 001")).toHaveCount(0);
+  await expect(group("Done 1")).toBeVisible();
+  await reader.getByRole("button", { name: "Show more" }).click();
+  await expect(table.getByText("Ship")).toBeVisible();
+  await expect(table.getByText("Loose")).toBeVisible();
+
+  // An order holds in each group, and a search counts what it found.
+  await group("To do 120").press("Enter");
+  await reader.getByRole("button", { name: "Name" }).click();
+  await reader.getByRole("button", { name: "Name" }).click();
+  await expect(table.getByRole("row").nth(3)).toContainText("Task 060");
+  // Sorted by the field they are made by, the groups themselves turn.
+  await reader.getByRole("button", { name: "Status" }).click();
+  await expect(table.getByRole("row").nth(1)).toHaveText("To do120");
+  await reader.getByRole("button", { name: "Status" }).click();
+  await expect(table.getByRole("row").nth(1)).toHaveText("Done1");
+  await reader.getByLabel("Search").fill("Task 11");
+  await expect(group("To do 10")).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(13);
+
+  // On a phone the rows are cards, under the same headers.
+  await reader.setViewportSize({ width: 320, height: 700 });
+  await reader.getByLabel("Search").fill("");
+  const cards = reader.getByRole("region", { name: "Rows" });
+  await expect(cards.getByRole("table")).toHaveCount(0);
+  await expect(group("To do 120")).toBeVisible();
+  expect(
+    await reader.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  expect(await accessibilityViolations(reader)).toEqual([]);
+  await reader.setViewportSize({ width: 1280, height: 720 });
+
+  // A gallery's link does the same with its cards.
+  await reader.goto(`/s/${gallery}`);
+  await group("To do 120").click();
+  await expect(group("Done 1")).toBeVisible();
+  await expect(cards.getByRole("table")).toHaveCount(0);
+  expect(await accessibilityViolations(reader)).toEqual([]);
+  await someone.close();
+});
+
 test("a public form takes a file, and the row it writes holds it", async ({
   page,
   browser,
@@ -1483,6 +1601,86 @@ test("a public form translated by the browser still shows its fields and is sent
     `/trpc/rows.read?input=${encodeURIComponent(JSON.stringify({ tableId, limit: 10 }))}`,
   );
   expect(await rows.text()).toContain('"status":"Done"');
+});
+
+// A form's condition may count minutes from now: a field shown when the page
+// drew it is no longer asked for once they are over, by the page's clock or by
+// the server's. What was answered there is not lost without a word.
+test("a public form says when it stops asking for a field already answered", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Minnie Minutes");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  for (const [name, label, fieldType] of [
+    ["seen", "Seen", "datetime"],
+    ["detail", "Detail", "text"],
+  ]) {
+    await made("catalog.addColumn", { tableId, name, label, fieldType });
+  }
+  const view = await made("catalog.createView", {
+    tableId,
+    name: "Report",
+    viewType: "form",
+  });
+  const lately = {
+    conjunction: "and",
+    conditions: [
+      {
+        column: "seen",
+        op: "is_within",
+        value: { mode: "past_minutes", minutes: 30 },
+      },
+    ],
+  };
+  await made("catalog.updateView", {
+    viewId: view.id,
+    patch: {
+      form: {
+        fields: [
+          { column: "seen" },
+          { column: "detail", label: "What you saw", showIf: lately },
+        ],
+      },
+    },
+  });
+  const { token } = await made("catalog.createShare", { viewId: view.id });
+
+  const anonymous = await browser.newContext(from("198.51.100.78"));
+  const visitor = await anonymous.newPage();
+  const minutesAgo = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000);
+  const link = (seen: Date) =>
+    `/s/${token}?prefill_seen=${encodeURIComponent(seen.toISOString())}`;
+  const detail = visitor.getByLabel("What you saw");
+  const send = visitor.getByRole("button", { name: "Submit" });
+  const said = visitor.getByRole("alert");
+  const lost = "This form no longer asks for “What you saw”";
+
+  // The page's clock goes on: it says so before it sends anything.
+  await visitor.clock.setFixedTime(minutesAgo(0));
+  await visitor.goto(link(minutesAgo(20)));
+  await detail.fill("Smoke");
+  await visitor.clock.setFixedTime(minutesAgo(-15));
+  await send.click();
+  await expect(said).toContainText(lost);
+  await expect(detail).toHaveCount(0);
+  expect(await accessibilityViolations(visitor)).toEqual([]);
+
+  // A page whose clock is late hears it from the server, and then sends the
+  // rest.
+  await visitor.clock.setFixedTime(minutesAgo(15));
+  await visitor.goto(link(minutesAgo(40)));
+  await detail.fill("Smoke");
+  await send.click();
+  await expect(said).toContainText(lost);
+  await expect(detail).toHaveCount(0);
+  await send.click();
+  await expect(
+    visitor.getByText("Thank you, your response was saved."),
+  ).toBeVisible();
+  await anonymous.close();
 });
 
 // A link that names a site may be shown there in a frame (ADR 0067), and
@@ -2001,5 +2199,161 @@ test("a field added after a link was made waits to be shown on it", async ({
   await expect(sharing).toBeHidden();
   await visitor.reload();
   await expect(heading("salary")).toBeVisible();
+  await anonymous.close();
+});
+
+// What a visitor typed and did not send is there when they come back: in
+// their tab, or on their device when the form's maker says so (ADR 0256).
+test("a public form keeps an answer begun, in the tab or on the device", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Draft Keeper");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const added = await page.request.post("/trpc/catalog.addColumn", {
+    data: { tableId, name: "files", label: "Papers", fieldType: "attachment" },
+  });
+  expect(added.ok(), await added.text()).toBe(true);
+  await page.getByRole("button", { name: "New view" }).click();
+  await page.getByRole("menuitem", { name: "Form" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create", exact: true })
+    .click();
+  await expect(page.getByRole("group", { name: "Papers" })).toBeVisible();
+  await page.getByRole("button", { name: "View actions" }).click();
+  await page.getByRole("menuitem", { name: "Share view" }).click();
+  const sharing = page.getByRole("dialog");
+  await sharing.getByRole("button", { name: "Create a link" }).click();
+  const link = (await sharing.locator("code").textContent()) ?? "";
+  await page.keyboard.press("Escape");
+
+  const anonymous = await browser.newContext(from("198.51.100.64"));
+  const visitor = await anonymous.newPage();
+  const name = visitor.getByLabel("Name", { exact: true });
+  const back = visitor.getByText(/^What you answered on .+ is here again\./);
+  const again = visitor.getByRole("button", { name: "Start over" });
+  await visitor.goto(link);
+  await expect(name).toBeVisible();
+  await expect(again).toHaveCount(0);
+  await name.fill("Ada");
+  // The visitor is told as soon as there is something to keep, and to erase.
+  await expect(
+    visitor.getByText("Come back within 30 minutes to go on."),
+  ).toBeVisible();
+  await expect(again).toBeEnabled();
+  await visitor.getByLabel("Status").selectOption("In progress");
+  const chooser = visitor.waitForEvent("filechooser");
+  await visitor.getByRole("button", { name: "Add a file" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "lease.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Signed"),
+  });
+  await expect(visitor.getByText("lease.txt")).toBeVisible();
+
+  // Read again, the page has the answer back, and asks for its file, however
+  // many times it is read.
+  await visitor.reload();
+  await expect(back).toContainText("Choose its files again");
+  await visitor.reload();
+  await expect(back).toContainText("Choose its files again");
+  await expect(name).toHaveValue("Ada");
+  await expect(visitor.getByLabel("Status")).toHaveValue("In progress");
+  await expect(visitor.getByText("lease.txt")).toHaveCount(0);
+  expect(await accessibilityViolations(visitor)).toEqual([]);
+  // Another tab of the same browser is another person's: it opens empty.
+  const second = await anonymous.newPage();
+  await second.goto(link);
+  await expect(second.getByLabel("Name", { exact: true })).toHaveValue("");
+  await expect(second.getByText("is here again")).toHaveCount(0);
+
+  // Erased on purpose, asked first; the keyboard is where one begins.
+  await again.click();
+  await visitor.getByRole("button", { name: "Cancel" }).click();
+  await expect(name).toHaveValue("Ada");
+  await again.click();
+  await visitor.getByRole("button", { name: "Erase the answer" }).click();
+  await expect(name).toHaveValue("");
+  await expect(name).toBeFocused();
+  await expect(back).toHaveCount(0);
+  await visitor.reload();
+  await expect(name).toHaveValue("");
+  await expect(back).toHaveCount(0);
+
+  // Kept on the device, once the form's maker says so: the visitor is told
+  // before they type, and another tab has it.
+  await page.getByLabel("Keep an answer begun on the visitor's device").check();
+  await expect
+    .poll(async () => {
+      await visitor.reload();
+      await name.waitFor();
+      return visitor.getByText("Come back within 7 days to go on.").count();
+    })
+    .toBe(1);
+  await expect(again).toBeDisabled();
+  await name.fill("Grace");
+  await expect(again).toBeEnabled();
+  await visitor.close();
+  await second.reload();
+  const later = second.getByLabel("Name", { exact: true });
+  await expect(later).toHaveValue("Grace");
+  expect(await accessibilityViolations(second)).toEqual([]);
+
+  // Sent, it is erased.
+  await second.getByRole("button", { name: "Submit" }).click();
+  await expect(
+    second.getByText("Thank you, your response was saved."),
+  ).toBeVisible();
+  await second.reload();
+  await expect(later).toHaveValue("");
+  await expect(second.getByText("is here again")).toHaveCount(0);
+
+  // So it is when the form leads elsewhere once sent.
+  await page.getByLabel("Redirect after submit").fill("https://example.org/");
+  await page.getByLabel("Redirect after submit").blur();
+  await second.route("https://example.org/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Elsewhere</h1>" }),
+  );
+  await expect
+    .poll(async () => {
+      await second.goto(link);
+      await later.fill("Alan");
+      await second.getByRole("button", { name: "Submit" }).click();
+      await second
+        .getByRole("heading", { name: "Elsewhere" })
+        .or(second.getByText("Thank you, your response was saved."))
+        .waitFor();
+      return second.url();
+    })
+    .toBe("https://example.org/");
+  await second.goto(link);
+  await expect(later).toHaveValue("");
+  await expect(second.getByText("is here again")).toHaveCount(0);
+
+  // Nor does an answer begun outlive the form: it goes once it has closed.
+  const kept = () =>
+    second.evaluate(
+      () =>
+        [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter(
+          (key) => key.startsWith("tableurdb_form_"),
+        ).length,
+    );
+  await later.fill("Ida");
+  await expect.poll(kept).toBe(1);
+  const closed = await page.request.post("/trpc/catalog.updateView", {
+    data: {
+      viewId: /\/t\/[0-9a-f-]{36}\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "",
+      patch: {
+        form: { openUntil: new Date(Date.now() - 60_000).toISOString() },
+      },
+    },
+  });
+  expect(closed.ok(), await closed.text()).toBe(true);
+  await second.reload();
+  await expect(second.getByRole("status")).toContainText("It is closed.");
+  await expect.poll(kept).toBe(0);
   await anonymous.close();
 });

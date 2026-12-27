@@ -394,15 +394,18 @@ describe("a member limited to some views", () => {
     expect(whole.values.map(Number)).toEqual([2]);
     const stacked = await as(ninaToken).rows.aggregate({
       ...aside,
-      by: "name",
+      by: [{ column: "name", direction: "asc" }],
     });
-    expect(stacked.groups.map(({ key }) => key).sort()).toEqual([
+    expect(stacked.groups.map(({ keys }) => keys[0]).sort()).toEqual([
       "Ada North",
       "Bob",
     ]);
     // The field it hides reads empty, and its values make one group.
-    const hidden = await as(ninaToken).rows.aggregate({ ...aside, by: "team" });
-    expect(hidden.groups).toEqual([{ key: null, values: [2] }]);
+    const hidden = await as(ninaToken).rows.aggregate({
+      ...aside,
+      by: [{ column: "team", direction: "asc" }],
+    });
+    expect(hidden.groups).toEqual([{ keys: [null], values: [2] }]);
 
     const bindings = await loadBindings(db, nina);
     const { engineOf } = await readerEngines(db, [tableId], {

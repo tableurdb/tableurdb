@@ -479,8 +479,13 @@ export function airtableToSnapshot(input: {
       case "singleLineText":
         return column({ fieldType: "text" }, text);
       case "multilineText":
-      case "richText":
         return column({ fieldType: "long_text" }, text);
+      case "richText":
+        // Its values come as Markdown.
+        return column(
+          { fieldType: "long_text", config: { richText: true } },
+          text,
+        );
       case "email":
         return column({ fieldType: "email" }, text);
       case "url":

@@ -65,6 +65,7 @@ import {
   snapshotRowsEntry,
   type SnapshotSelection,
   type SnapshotTable,
+  dashboardFiltersOn,
   widgetConfigOn,
   widgetSettings,
   writeSnapshotLine,
@@ -98,7 +99,13 @@ import {
   type RowState,
   startCircuitCopy,
 } from "./circuit-copy.js";
-import { createDashboard, listDashboards, upsertWidget } from "./dashboards.js";
+import {
+  createDashboard,
+  listDashboards,
+  storedFilters,
+  updateDashboard,
+  upsertWidget,
+} from "./dashboards.js";
 import { ERASED_USER_ID } from "./erasure.js";
 import { definitionOf, MAX_COPY_ROWS, toCell } from "./data-ops.js";
 import {
@@ -762,6 +769,14 @@ async function describeDashboards(
     .orderBy("createdAt", "asc")
     .orderBy("id", "asc")
     .execute();
+  const shared = await db
+    .selectFrom("dashboards")
+    .select(["id", "filters"])
+    .where("baseId", "=", baseId)
+    .execute();
+  const filtersOf = new Map(
+    shared.map((board) => [board.id, storedFilters(board)]),
+  );
   const widgetsOf = new Map<string, typeof widgets>();
   for (const widget of widgets) {
     const listed = widgetsOf.get(widget.dashboardId);
@@ -799,9 +814,23 @@ async function describeDashboards(
     if (kept.length > MAX_SNAPSHOT_WIDGETS) {
       throw new AppError("too_large_snapshot");
     }
+    // A filter goes with the fields of the tables that go, and not at all
+    // when none does: what it filtered is left out too.
+    const filters = (filtersOf.get(board.id) ?? []).flatMap(
+      ({ fields, ...filter }) => {
+        const held = fields.flatMap(({ tableId, column }) => {
+          const table = tables.get(tableId);
+          return table?.fields.has(column)
+            ? [{ table: table.key, column }]
+            : [];
+        });
+        return held.length > 0 ? [{ ...filter, fields: held }] : [];
+      },
+    );
     return {
       name: board.name,
       ...(board.description ? { description: board.description } : {}),
+      ...(filters.length > 0 ? { filters } : {}),
       widgets: kept,
       ...(left > 0 ? { left } : {}),
     };
@@ -968,7 +997,8 @@ async function hasComments(db: Database, tableId: string): Promise<boolean> {
  * A table's comments as the lines of its entry in an instance's own copy
  * (ADR 0122): row by row, each row's in the order they were written, so
  * that a reply follows what it answers. A comment on a row the copy does
- * not hold, one in the trash, stays behind.
+ * not hold, one in the trash, stays behind. One on a field names it (ADR
+ * 0248).
  */
 async function* commentLines(
   db: Database,
@@ -978,28 +1008,32 @@ async function* commentLines(
   let after: { rowId: string; at: string; id: string } | undefined;
   for (;;) {
     let query = db
-      .selectFrom("comments")
+      .selectFrom("comments as c")
+      .leftJoin("dataColumns as f", "f.id", "c.columnId")
       .select([
-        "id",
-        "rowId",
-        "parentId",
-        "authorId",
-        "body",
-        "resolvedBy",
-        exactInstant("createdAt").as("createdAt"),
-        exactInstant("updatedAt").as("updatedAt"),
-        exactInstant("deletedAt").as("deletedAt"),
-        exactInstant("resolvedAt").as("resolvedAt"),
+        "c.id",
+        "c.rowId",
+        "c.parentId",
+        "c.authorId",
+        "c.body",
+        "c.resolvedBy",
+        "f.name as field",
+        exactInstant("c.createdAt").as("createdAt"),
+        exactInstant("c.updatedAt").as("updatedAt"),
+        exactInstant("c.deletedAt").as("deletedAt"),
+        exactInstant("c.resolvedAt").as("resolvedAt"),
       ])
-      .where("tableId", "=", table.id)
-      .orderBy("rowId")
-      .orderBy("createdAt")
-      .orderBy("id")
+      .where("c.tableId", "=", table.id)
+      // One on a field in the trash stays behind with it.
+      .where("f.deletedAt", "is", null)
+      .orderBy("c.rowId")
+      .orderBy("c.createdAt")
+      .orderBy("c.id")
       .limit(SNAPSHOT_PAGE);
     if (after) {
       const { rowId, at, id } = after;
       query = query.where(
-        sql<boolean>`(row_id, created_at, id) > (${rowId}, ${at}::timestamptz, ${id}::uuid)`,
+        sql<boolean>`(c.row_id, c.created_at, c.id) > (${rowId}, ${at}::timestamptz, ${id}::uuid)`,
       );
     }
     const page = await query.execute();
@@ -1028,6 +1062,7 @@ async function* commentLines(
         deletedAt: comment.deletedAt,
         resolvedAt: comment.resolvedAt,
         resolvedBy: comment.resolvedBy,
+        ...(comment.field === null ? {} : { field: comment.field }),
       };
       count += 1;
       yield `${JSON.stringify(snapshotCommentSchema.parse(line))}\n`;
@@ -2016,6 +2051,15 @@ async function restoreComments(
   },
 ): Promise<void> {
   const given = new Map<string, string>();
+  const fields = new Map(
+    (
+      await db
+        .selectFrom("dataColumns")
+        .select(["id", "name"])
+        .where("tableId", "=", input.tableId)
+        .execute()
+    ).map((column) => [column.name, column.id]),
+  );
   let batch: SnapshotComment[] = [];
   let count = 0;
   const flush = async () => {
@@ -2057,6 +2101,9 @@ async function restoreComments(
       // A row added while the copy was written, after its rows were read:
       // its comment stays behind with it.
       if (!rowId) return [];
+      // Nor does one go on its row alone for want of its field.
+      const columnId = comment.field ? fields.get(comment.field) : null;
+      if (columnId === undefined) return [];
       const id = randomUUID();
       given.set(comment.id, id);
       return [
@@ -2077,6 +2124,7 @@ async function restoreComments(
             comment.resolvedBy && accounts.has(comment.resolvedBy)
               ? comment.resolvedBy
               : null,
+          columnId,
         },
       ];
     });
@@ -2855,6 +2903,18 @@ async function importDashboards(
           h: widget.h,
           config: widgetConfigOn(widget.config, tableId, viewId),
         },
+        "snapshot",
+      );
+    }
+    if (dashboard.filters) {
+      const filters = dashboardFiltersOn(dashboard.filters, (key) =>
+        run.ids.get(key),
+      );
+      if (!filters) throw new AppError("invalid_snapshot");
+      await updateDashboard(
+        db,
+        userId,
+        { dashboardId: board.id, filters },
         "snapshot",
       );
     }

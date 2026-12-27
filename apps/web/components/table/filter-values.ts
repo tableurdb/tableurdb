@@ -1,19 +1,21 @@
 import {
   attributeOf,
   awaitsValue,
-  DATE_MODES,
+  countedIn,
   filterFields,
   filterNumber,
   isFilterGroup,
   MAX_FILTER_DAYS,
+  periodsOf,
   readCellValue,
-  WITHIN_MODES,
+  type DateFilterValue,
   type FilterCondition,
   type FilterEvalContext,
   type FilterGroup,
   type FilterOperator,
   type FilterValue,
   type Locale,
+  type PeriodMode,
 } from "@tableurdb/core";
 import { editableNumber, readingIn } from "../../lib/cell-reading";
 import { durationFormatOf } from "../../lib/format";
@@ -116,14 +118,56 @@ export function shownFilterValue(
     : value;
 }
 
-/** Whether a condition's days are a number the filter takes. */
-export function takenDays(days: number): boolean {
-  return Number.isInteger(days) && days >= 0 && days <= MAX_FILTER_DAYS;
+/** What a period counts from now. */
+export type PeriodUnit = NonNullable<ReturnType<typeof countedIn>>;
+
+/** Where a period starts counting. No hour is no window; no day is today. */
+const FIRST_COUNT: Record<PeriodUnit, number> = {
+  days: 0,
+  hours: 24,
+  minutes: 30,
+};
+
+/** The least a period counts. */
+export function leastCount(unit: PeriodUnit): number {
+  return unit === "days" ? 0 : 1;
+}
+
+/** Whether what a period counts is a number the filter takes. */
+export function takenCount(unit: PeriodUnit, count: number): boolean {
+  return (
+    Number.isInteger(count) &&
+    count >= leastCount(unit) &&
+    count <= MAX_FILTER_DAYS
+  );
+}
+
+/** What a period counts, and how many. Undefined for one that has a name. */
+export function countOf(
+  value: DateFilterValue,
+): { unit: PeriodUnit; count: number } | undefined {
+  const unit = countedIn(value.mode);
+  return unit && { unit, count: value[unit] ?? 0 };
 }
 
 /**
- * The first condition whose number, or whose days, cannot be read: its
- * field's name.
+ * The value of a period just chosen: what the one before it said goes on
+ * where the new one reads it, and nothing else stays behind.
+ */
+export function withPeriod(
+  before: DateFilterValue,
+  mode: PeriodMode,
+): DateFilterValue {
+  if (mode === "exact") {
+    return before.date === undefined ? { mode } : { mode, date: before.date };
+  }
+  const unit = countedIn(mode);
+  return unit ? { mode, [unit]: before[unit] ?? FIRST_COUNT[unit] } : { mode };
+}
+
+/**
+ * The first condition whose number, or what its period counts, cannot be
+ * read: its field's name.
  */
 export function unreadValue(
   group: FilterGroup,
@@ -138,13 +182,11 @@ export function unreadValue(
     // "is empty" compares with nothing: there is no value to read.
     if (node.value === undefined || awaitsValue(node)) continue;
     const { value } = node;
-    if (
-      value !== null &&
-      typeof value === "object" &&
-      "days" in value &&
-      !takenDays(value.days ?? 0)
-    ) {
-      return node.column;
+    if (value !== null && typeof value === "object" && "mode" in value) {
+      const counted = countOf(value);
+      if (counted && !takenCount(counted.unit, counted.count)) {
+        return node.column;
+      }
     }
     const kind = columns.find((column) => column.name === node.column)?.kind;
     if (kind !== "number") continue;
@@ -250,9 +292,8 @@ export function carriedValue(
   if (typeof fresh === "object" && !Array.isArray(fresh)) {
     if (typeof value !== "object" || Array.isArray(value)) return undefined;
     if (!("mode" in value)) return undefined;
-    const modes: readonly string[] =
-      op === "is_within" ? WITHIN_MODES : DATE_MODES;
-    return modes.includes(value.mode) ? value : undefined;
+    const kind = column.kind === "datetime" ? "datetime" : "date";
+    return periodsOf(kind, op).includes(value.mode) ? value : undefined;
   }
   if (op === "is_between" || condition.op === "is_between") {
     return op === condition.op ? value : undefined;

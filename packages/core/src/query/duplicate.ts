@@ -34,7 +34,9 @@ const TABLE_ID =
 /**
  * The comments of a range of a table's rows, copied onto the rows of its
  * copy that took the same numbers: each thread as it was, a reply on the
- * copy of what it answers, with its authors and dates (ADR 0122).
+ * copy of what it answers, with its authors and dates (ADR 0122). One on a
+ * field goes on the field of that name (ADR 0248), and stays behind when the
+ * copy has none: one in the trash is not copied.
  */
 export function buildDuplicateComments(input: {
   from: string;
@@ -52,7 +54,7 @@ export function buildDuplicateComments(input: {
     throw new AppError("invalid_body");
   }
   return {
-    text: `with source as (select c.*, t."id" as "copy_row", gen_random_uuid() as "copy_id" from "comments" c join ${quoteIdent(input.from)} s on s."id"::text = c."row_id" join ${quoteIdent(input.to)} t on t."tableurdb_seq" = s."tableurdb_seq" where c."table_id" = $1::uuid and s."tableurdb_seq" > $3::bigint and s."tableurdb_seq" <= $4::bigint) insert into "comments" ("id", "table_id", "row_id", "author_id", "body", "parent_id", "created_at", "updated_at", "deleted_at", "resolved_at", "resolved_by") select c."copy_id", $2::uuid, c."copy_row"::text, c."author_id", c."body", p."copy_id", c."created_at", c."updated_at", c."deleted_at", c."resolved_at", c."resolved_by" from source c left join source p on p."id" = c."parent_id"`,
+    text: `with source as (select c.*, t."id" as "copy_row", gen_random_uuid() as "copy_id", g."id" as "copy_column" from "comments" c left join "data_columns" f on f."id" = c."column_id" left join "data_columns" g on g."table_id" = $2::uuid and g."name" = f."name" join ${quoteIdent(input.from)} s on s."id"::text = c."row_id" join ${quoteIdent(input.to)} t on t."tableurdb_seq" = s."tableurdb_seq" where c."table_id" = $1::uuid and s."tableurdb_seq" > $3::bigint and s."tableurdb_seq" <= $4::bigint and (c."column_id" is null or g."id" is not null)) insert into "comments" ("id", "table_id", "row_id", "author_id", "body", "parent_id", "created_at", "updated_at", "deleted_at", "resolved_at", "resolved_by", "column_id") select c."copy_id", $2::uuid, c."copy_row"::text, c."author_id", c."body", p."copy_id", c."created_at", c."updated_at", c."deleted_at", c."resolved_at", c."resolved_by", c."copy_column" from source c left join source p on p."id" = c."parent_id"`,
     values: [input.fromTableId, input.toTableId, input.after, input.upto],
   };
 }

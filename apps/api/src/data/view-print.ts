@@ -7,7 +7,10 @@
  * read as whole.
  */
 import {
+  type AggregateItem,
+  aggregatesByGroup,
   AppError,
+  describeColumns,
   type EngineCatalog,
   fieldsHolding,
   filterColumnNames,
@@ -23,7 +26,9 @@ import { enrichAttachments } from "../attachments.js";
 import { readAll } from "./data-ops.js";
 import type { ReadBudget } from "../read-budget.js";
 import {
+  aggregateByGroup,
   aggregateRows,
+  type GroupFigures,
   type GroupRow,
   inOneSnapshot,
   readPage,
@@ -45,6 +50,11 @@ export type ViewPrint = {
   rows: RowRecord[];
   /** The view's footer: each field's figure, over every row printed. */
   totals: Array<{ column: string; fn: string; value: unknown }>;
+  /** The same of each group, at every level, but what no group tells. */
+  groupTotals: {
+    items: AggregateItem[];
+    groups: GroupFigures[];
+  };
   /** When the rows were read. */
   readAt: string;
 };
@@ -151,6 +161,12 @@ export async function readViewPrint(
       totals.length > 0
         ? await aggregateRows(within, engine, { ...read, fields }, totals)
         : [];
+    const told = totals.filter(({ column, fn }) =>
+      describeColumns(engine).some(
+        (field) =>
+          field.name === column && aggregatesByGroup(field).includes(fn),
+      ),
+    );
     return {
       fields: names,
       filter: said.filter ?? null,
@@ -163,6 +179,20 @@ export async function readViewPrint(
         ...item,
         value: values[index] ?? null,
       })),
+      groupTotals: {
+        items: told,
+        groups:
+          told.length > 0
+            ? await aggregateByGroup(
+                within,
+                engine,
+                { ...read, fields },
+                groupBy,
+                told,
+                budget,
+              )
+            : [],
+      },
       readAt: new Date().toISOString(),
     };
   });

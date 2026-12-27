@@ -446,8 +446,11 @@ export const rowsAggregateInputSchema = z.object({
   /** The page's own choice of rows takes the place of the view's. */
   ignoreViewFilter: z.boolean().optional(),
   linkedFrom: linkedFromSchema.optional(),
-  /** The figures of each value of a field too: a kanban's stacks. */
-  by: columnNameSchema.optional(),
+  /**
+   * The figures of each group instead, at every level: of a kanban's stacks,
+   * by one field, or of a grouped grid, by those the view groups by.
+   */
+  by: z.array(groupSpecSchema).min(1).max(MAX_VIEW_GROUPS).optional(),
   timeZone: timeZoneInputSchema.optional(),
 });
 
@@ -720,6 +723,8 @@ export const auditReadInputSchema = z.object({
   recordId: rowIdSchema,
   /** The events before this place; without it, the latest. */
   cursor: historyCursorSchema.optional(),
+  /** One field's own history: the events that changed it alone. */
+  field: columnNameSchema.optional(),
 });
 
 /** The tables the home page lists: what each holds, and its last change. */
@@ -959,12 +964,17 @@ export const listCommentsInputSchema = z.object({
   rowId: rowIdSchema,
 });
 
-export const addCommentInputSchema = z.object({
-  tableId: z.uuid(),
-  rowId: rowIdSchema,
-  body: z.string().trim().min(1).max(4_000),
-  parentId: z.uuid().optional(),
-});
+export const addCommentInputSchema = z
+  .object({
+    tableId: z.uuid(),
+    rowId: rowIdSchema,
+    body: z.string().trim().min(1).max(4_000),
+    parentId: z.uuid().optional(),
+    /** The field of the row it is about; without it, the row. */
+    field: columnNameSchema.optional(),
+  })
+  // A reply is about what it answers.
+  .refine((input) => !(input.parentId && input.field));
 
 export const updateCommentInputSchema = z.object({
   commentId: z.uuid(),
@@ -1015,6 +1025,8 @@ export const WEBHOOK_EVENTS = [
   "delete",
   "status",
   "import",
+  "comment",
+  "comment_resolved",
 ] as const;
 
 const webhookEventSchema = z.enum(WEBHOOK_EVENTS);

@@ -22,6 +22,9 @@ export const rowEventSchema = z.object({
   at: z.string().max(40).optional(),
   /** The audit entry the event comes from, when it comes from one. */
   auditId: z.uuid().optional(),
+  /** The comment added, or the first of the thread resolved: its text is read
+   * when the event is told, by whoever it is told for. */
+  comment: z.object({ id: z.uuid() }).optional(),
   /** A step of the circuit: the state the row left and the one it took. */
   status: z
     .object({ from: z.string().max(64), to: z.string().max(64) })

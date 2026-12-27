@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn } from "../../lib/types";
-import { fieldsSending, readFormAnswers } from "./form-answers";
+import { answerLeftOut, fieldsSending, readFormAnswers } from "./form-answers";
 
 function column(
   name: string,
@@ -166,6 +166,33 @@ describe("readFormAnswers", () => {
         { reading, oneRow: (item) => item.name === "patient" },
       ).values,
     ).toEqual({ patient: ["row-1"] });
+  });
+});
+
+describe("answerLeftOut", () => {
+  const [when, detail, urgent] = ["when", "detail", "urgent"].map((name) => ({
+    column: { name },
+  })) as [Asked, Asked, Asked];
+  type Asked = { column: { name: string } };
+
+  it("names the field answered that the form no longer asks for", () => {
+    const values = { when: "2026-03-02T09:30", detail: "Smoke", urgent: true };
+    const drawn = [when, detail, urgent];
+    expect(answerLeftOut(drawn, [when, urgent], values)).toBe(detail);
+    expect(answerLeftOut(drawn, [when, detail], values)).toBe(urgent);
+  });
+
+  it("names none where nothing is lost", () => {
+    const values = { when: "2026-03-02T09:30", detail: "  ", urgent: false };
+    expect(answerLeftOut([when, detail, urgent], [when], values)).toBe(
+      undefined,
+    );
+    // Not one its condition had hidden already, whatever it holds.
+    const typed = { ...values, detail: "Smoke" };
+    expect(answerLeftOut([when], [when], typed)).toBe(undefined);
+    expect(answerLeftOut([when, detail], [when, detail], typed)).toBe(
+      undefined,
+    );
   });
 });
 

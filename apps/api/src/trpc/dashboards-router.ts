@@ -27,6 +27,9 @@ import {
   loadDashboard,
   updateDashboard,
   extensionDrawn,
+  filtersForReader,
+  filterTables,
+  storedFilters,
   upsertWidget,
   widgetData,
   widgetsForReader,
@@ -124,21 +127,25 @@ export const dashboardsRouter = t.router({
         const dashboard = await loadDashboard(ctx.db, input.dashboardId);
         await dashboardAccess(ctx, actor, dashboard);
         const board = await getDashboard(ctx.db, input.dashboardId);
-        const tableIds = [
-          ...new Set(
-            board.widgets.flatMap((widget) => {
-              const id = widget.config.tableId;
-              return typeof id === "string" ? [id] : [];
-            }),
-          ),
-        ];
+        const tableIds = new Set([
+          ...board.widgets.flatMap((widget) => {
+            const id = widget.config.tableId;
+            return typeof id === "string" ? [id] : [];
+          }),
+          ...filterTables(storedFilters(board.dashboard)),
+        ]);
+        const reader = { userId: actor.user.id, bindings: actor.bindings };
+        const keys = await loadKeyColumnNames(ctx.db, [...tableIds]);
         return {
-          dashboard: board.dashboard,
+          dashboard: {
+            ...board.dashboard,
+            filters: filtersForReader(reader, board.dashboard, keys),
+          },
           widgets: widgetsForReader(
-            { userId: actor.user.id, bindings: actor.bindings },
+            reader,
             dashboard.baseId,
             board.widgets,
-            await loadKeyColumnNames(ctx.db, tableIds),
+            keys,
           ),
         };
       }),
@@ -299,6 +306,7 @@ export const dashboardsRouter = t.router({
             userId: user.id,
             bindings: readingBindings(ctx.tokenScope, bindings),
             timeZone: input.timeZone,
+            filter: input.filter,
             canReadTable: (tableId) =>
               roleGrants(
                 effectiveTableRole(bindings, tableId, dashboard.baseId),
