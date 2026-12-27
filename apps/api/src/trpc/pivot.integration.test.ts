@@ -99,6 +99,7 @@ describe("a pivot table on a dashboard", () => {
       kind: "pivot",
       fn: "sum",
       keyTypes: { row: "single_select", column: "date" },
+      states: null,
       periods: { row: null, column: "month" },
       // The options' order, then the rows without a region.
       rows: ["South", "North", null],
@@ -130,6 +131,7 @@ describe("a pivot table on a dashboard", () => {
       kind: "pivot",
       fn: "sum",
       keyTypes: { row: "date", column: "single_select" },
+      states: null,
       periods: { row: "month", column: null },
       rows: ["2026-01-01", "2026-02-01", null],
       columns: ["South", "North", null],
