@@ -2087,6 +2087,10 @@ msgstr "Ein in TableurDB gespeichertes Feld kann die Zeilen einer Live-Tabelle d
 msgid "A field kept in TableurDB cannot place the rows of a live client table on a timeline."
 msgstr "Ein in TableurDB gespeichertes Feld kann die Zeilen einer Live-Tabelle des Kunden nicht auf einer Zeitachse anordnen."
 
+#: components/views/kanban-view.tsx
+msgid "A field of one person, or a link to one row, arranges them too."
+msgstr "Ein Feld mit einer einzigen Person oder eine Verknüpfung mit einer einzigen Zeile ordnet sie ebenfalls an."
+
 #: components/fields/field-meta.tsx
 msgid "A field of the linked rows"
 msgstr "Ein Feld der verknüpften Zeilen"
@@ -2223,9 +2227,17 @@ msgstr "Der Wert eines JSON-Dokuments an einem Pfad, etwa $.client.name oder $.l
 msgid "A JSON or calendar file imported"
 msgstr "Importierte JSON- oder Kalenderdatei"
 
+#: components/views/kanban-parts.tsx
+msgid "A kanban draws {limit} columns, those that hold cards first: filter the view to see the others."
+msgstr "Ein Kanban zeigt {limit} Spalten, zuerst die mit Karten: Filtern Sie die Ansicht, um die anderen zu sehen."
+
+#: components/views/kanban-parts.tsx
+msgid "A kanban draws {limit} columns, those that hold cards first: search to see the others."
+msgstr "Ein Kanban zeigt {limit} Spalten, zuerst die mit Karten: Suchen Sie, um die anderen zu sehen."
+
 #: components/views/kanban-view.tsx
-msgid "A kanban needs a single select field that the client's database holds."
-msgstr "Ein Kanban braucht ein Feld mit Einfachauswahl, das in der Kundendatenbank liegt."
+msgid "A kanban needs a single select field, or a link to one row, that the client's database holds."
+msgstr "Ein Kanban braucht ein Feld mit Einfachauswahl oder eine Verknüpfung mit einer einzigen Zeile, die in der Kundendatenbank liegen."
 
 #: components/views/map-view.tsx
 msgid "A latitude and a longitude"
@@ -5509,6 +5521,10 @@ msgstr "Spaltenbreiten"
 #: components/history/setting-words.ts
 msgid "Columns"
 msgstr "Spalten"
+
+#: components/admin/limits-tab.tsx
+msgid "Columns a kanban draws"
+msgstr "Spalten, die ein Kanban zeigt"
 
 #: components/history/setting-words.ts
 #: components/views/kanban-view.tsx
@@ -19030,6 +19046,7 @@ msgstr "Dieses Feld ist in TableurDB gespeichert: Es kann eine Live-Tabelle des 
 msgid "This field is kept in TableurDB: on a live client table it filters only a view, with conditions joined by AND"
 msgstr "Dieses Feld ist in TableurDB gespeichert: Bei einer Live-Tabelle des Kunden filtert es nur eine Ansicht, mit durch UND verbundenen Bedingungen"
 
+#: components/views/kanban-view.tsx
 #: lib/errors.ts
 msgid "This field is read-only"
 msgstr "Dieses Feld ist schreibgeschützt"

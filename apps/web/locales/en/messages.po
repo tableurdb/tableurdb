@@ -2087,6 +2087,10 @@ msgstr "A field kept in TableurDB cannot place the rows of a live client table o
 msgid "A field kept in TableurDB cannot place the rows of a live client table on a timeline."
 msgstr "A field kept in TableurDB cannot place the rows of a live client table on a timeline."
 
+#: components/views/kanban-view.tsx
+msgid "A field of one person, or a link to one row, arranges them too."
+msgstr "A field of one person, or a link to one row, arranges them too."
+
 #: components/fields/field-meta.tsx
 msgid "A field of the linked rows"
 msgstr "A field of the linked rows"
@@ -2223,9 +2227,17 @@ msgstr "A JSON document's value at a path, such as $.client.name or $.lines[0]."
 msgid "A JSON or calendar file imported"
 msgstr "A JSON or calendar file imported"
 
+#: components/views/kanban-parts.tsx
+msgid "A kanban draws {limit} columns, those that hold cards first: filter the view to see the others."
+msgstr "A kanban draws {limit} columns, those that hold cards first: filter the view to see the others."
+
+#: components/views/kanban-parts.tsx
+msgid "A kanban draws {limit} columns, those that hold cards first: search to see the others."
+msgstr "A kanban draws {limit} columns, those that hold cards first: search to see the others."
+
 #: components/views/kanban-view.tsx
-msgid "A kanban needs a single select field that the client's database holds."
-msgstr "A kanban needs a single select field that the client's database holds."
+msgid "A kanban needs a single select field, or a link to one row, that the client's database holds."
+msgstr "A kanban needs a single select field, or a link to one row, that the client's database holds."
 
 #: components/views/map-view.tsx
 msgid "A latitude and a longitude"
@@ -5509,6 +5521,10 @@ msgstr "Column widths"
 #: components/history/setting-words.ts
 msgid "Columns"
 msgstr "Columns"
+
+#: components/admin/limits-tab.tsx
+msgid "Columns a kanban draws"
+msgstr "Columns a kanban draws"
 
 #: components/history/setting-words.ts
 #: components/views/kanban-view.tsx
@@ -19030,6 +19046,7 @@ msgstr "This field is kept in TableurDB: it cannot sort or group a live client t
 msgid "This field is kept in TableurDB: on a live client table it filters only a view, with conditions joined by AND"
 msgstr "This field is kept in TableurDB: on a live client table it filters only a view, with conditions joined by AND"
 
+#: components/views/kanban-view.tsx
 #: lib/errors.ts
 msgid "This field is read-only"
 msgstr "This field is read-only"

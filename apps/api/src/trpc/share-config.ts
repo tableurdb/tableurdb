@@ -1,7 +1,10 @@
 import {
+  cellText,
   endField,
   groupsRows,
   isFilterGroup,
+  isLinkArray,
+  linksOneRow,
   REMOVED_FIELD,
   stackField,
   startField,
@@ -148,9 +151,21 @@ export function linkCalendar(
 
 /**
  * What a link's board is drawn from: the field it stacks its cards by,
- * and whether its view leaves out the stacks that hold no row.
+ * whether that field links each row to one of another table, and whether its
+ * view leaves out the stacks that hold no row.
  */
-export type LinkKanban = { stack: string; hideEmpty: boolean };
+export type LinkKanban = {
+  stack: string;
+  byLinkedRow: boolean;
+  hideEmpty: boolean;
+};
+
+/** What holds several things at once, or a yes or no, stacks no link's rows. */
+const NO_LINK_STACK: ReadonlySet<string> = new Set([
+  "options",
+  "array",
+  "boolean",
+]);
 
 /**
  * The field a link's kanban stacks its cards by: the one its maker's board
@@ -158,7 +173,7 @@ export type LinkKanban = { stack: string; hideEmpty: boolean };
  * the link shows it. A stack field the link does not show leaves no board:
  * its columns would say what that field keeps. Nor does a board stacked by
  * the rows' state: its columns are the steps of a circuit, which a link
- * does not tell.
+ * does not tell. Nor does one stacked by people: a link names no one.
  */
 export function linkKanban(
   viewType: string,
@@ -166,18 +181,33 @@ export function linkKanban(
   columns: readonly {
     name: string;
     fieldType: string;
+    kind?: string;
     controlPlane?: boolean;
     noCompare?: boolean;
     noGroup?: boolean;
+    holds?: "people" | "files" | null;
+    config?: { multiple?: boolean | undefined };
+    relation?: { kind: string; direction: string } | null;
   }[],
   fields: readonly string[],
 ): LinkKanban | null {
   if (viewType !== "kanban") return null;
   const stack = stackField(config, columns);
-  if (!stack || stack.fieldType === "row_state") return null;
-  return fields.includes(stack.name)
-    ? { stack: stack.name, hideEmpty: config.hideEmptyStacks === true }
-    : null;
+  if (!stack || !fields.includes(stack.name)) return null;
+  const byLinkedRow = linksOneRow(stack);
+  if (
+    stack.fieldType === "row_state" ||
+    stack.holds ||
+    NO_LINK_STACK.has(stack.kind ?? "") ||
+    (stack.relation && !byLinkedRow)
+  ) {
+    return null;
+  }
+  return {
+    stack: stack.name,
+    byLinkedRow,
+    hideEmpty: config.hideEmptyStacks === true,
+  };
 }
 
 /** A level of the groups a link's rows are read in, the outermost first. */
@@ -218,30 +248,37 @@ export function linkGroups(
   return (config.groupBy ?? []).filter((group) => taken.has(group.column));
 }
 
+/** A stack of a link's board: what `stackRows` reads it by, and its name. */
+type LinkStack = { value: string; label: string; count: number };
+
 /**
  * A link's board counted: how many rows each stack holds, by its field's
- * value. The rows whose field holds nothing, however it is kept empty,
- * are one stack, the one `stackRows` reads for the empty value.
+ * value, or by the row they are all linked to. The rows whose field holds
+ * nothing, however it is kept empty, are one stack, the one `stackRows` reads
+ * for the empty value.
  */
 export function stackCounts(
   groups: readonly { keys: readonly unknown[]; count: number }[],
-): { value: string; count: number }[] {
-  const counts = new Map<string, number>();
+): LinkStack[] {
+  const stacks = new Map<string, LinkStack>();
   for (const group of groups) {
     const key = group.keys[0];
-    const value = typeof key === "string" ? key : "";
-    counts.set(value, (counts.get(value) ?? 0) + group.count);
+    const label = cellText(key);
+    const value = isLinkArray(key) ? (key[0]?.id ?? "") : label;
+    const count = (stacks.get(value)?.count ?? 0) + group.count;
+    stacks.set(value, { value, label, count });
   }
-  return [...counts].map(([value, count]) => ({ value, count }));
+  return [...stacks.values()];
 }
 
 /**
  * The rows of one stack of a link's board, filtered in the database: those
- * whose stack field holds `value`, or nothing when it is empty. A value no
- * longer among the field's options still names the rows that hold it.
+ * whose stack field holds `value`, or is linked to that row, or holds nothing
+ * when it is empty. A value no longer among the field's options still names
+ * the rows that hold it.
  */
 export function stackRows(
-  kanban: Pick<LinkKanban, "stack">,
+  kanban: Pick<LinkKanban, "stack" | "byLinkedRow">,
   value: string,
 ): FilterGroup {
   return {
@@ -249,7 +286,9 @@ export function stackRows(
     conditions: [
       value === ""
         ? { column: kanban.stack, op: "is_empty" }
-        : { column: kanban.stack, op: "is", value },
+        : kanban.byLinkedRow
+          ? { column: kanban.stack, op: "has_any_of", value: [value] }
+          : { column: kanban.stack, op: "is", value },
     ],
   };
 }

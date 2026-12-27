@@ -22,6 +22,9 @@ import {
   type FormatRule,
 } from "./view-format";
 
+/** The columns a kanban draws, beside the one of the rows that hold nothing. */
+export const MAX_KANBAN_COLUMNS = ceilingOf("view.kanban_columns");
+
 /** The kinds of view, in the order a table offers them. */
 export const VIEW_TYPES = [
   "grid",
@@ -193,8 +196,12 @@ const shape = {
   endColumn: columnNameSchema,
   colorColumn: columnNameSchema,
   timelineScale: z.enum(["day", "week", "month"]),
-  /** Kanban stacks shown folded, by option name; "" for rows without one. */
-  collapsedStacks: z.array(z.string().max(80)).max(201),
+  /**
+   * Kanban stacks shown folded, each by what its rows hold: an option's name,
+   * an account's id, a linked row's, which a client's key may make long. ""
+   * is the one of the rows that hold nothing, beside those a board draws.
+   */
+  collapsedStacks: z.array(z.string().max(1_000)).max(MAX_KANBAN_COLUMNS + 1),
   /** What the view is for, shown above it. */
   description: z.string().trim().min(1).max(1_000),
   /** A map's place field; or two numbers, a latitude and a longitude. */

@@ -1,4 +1,4 @@
-import type { Locale } from "@tableurdb/core";
+import { isLinkArray, linksOneRow, type Locale } from "@tableurdb/core";
 import type { CatalogColumn } from "../../lib/types";
 import { editableText, editingOf, type Editing } from "../fields/field-editing";
 import { isComputedField, isLinkField } from "../fields/field-meta";
@@ -20,11 +20,7 @@ const INPUTS: ReadonlySet<Editing["by"]> = new Set([
 
 /** A link the new row holds itself: a client's own foreign key. */
 export function isForwardLink(column: CatalogColumn): boolean {
-  return (
-    isLinkField(column.fieldType) &&
-    column.relation?.kind === "one_to_many" &&
-    column.relation.direction === "forward"
-  );
+  return isLinkField(column.fieldType) && linksOneRow(column);
 }
 
 /**
@@ -64,7 +60,11 @@ export function answersHolding(
   for (const [name, value] of Object.entries(values)) {
     const fieldType = types.get(name);
     if (fieldType === undefined) continue;
-    if (
+    const [link] = isLinkArray(value) ? value : [];
+    if (link) {
+      // A link to one row, answered by that row.
+      answers[name] = link.id;
+    } else if (
       typeof value === "boolean" ||
       (Array.isArray(value) && value.every((item) => typeof item === "string"))
     ) {

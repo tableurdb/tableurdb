@@ -1,0 +1,284 @@
+import { expect, test, type Locator, type Page } from "./journey";
+import {
+  accessibilityViolations,
+  signUp,
+  signUpWithTable,
+  uniqueStamp,
+} from "./setup.ts";
+
+/** Sends a change to the API with the page's session, as the app does. */
+async function send<Answer = unknown>(
+  page: Page,
+  path: string,
+  data: unknown,
+): Promise<Answer> {
+  const response = await page.request.post(`/trpc/${path}`, { data });
+  expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { result: { data: Answer } }).result.data;
+}
+
+const from = (address: string) => ({
+  ignoreHTTPSErrors: true,
+  extraHTTPHeaders: { "x-forwarded-for": address },
+});
+
+/** Presses on one element, carries it over another, and lets go there. */
+async function carry(page: Page, card: Locator, onto: Locator): Promise<void> {
+  const start = await card.boundingBox();
+  const end = await onto.boundingBox();
+  if (!start || !end) throw new Error("nothing to carry, or nowhere");
+  await page.mouse.move(start.x + 30, start.y + 8);
+  await page.mouse.down();
+  // A drag starts once the pointer has moved, and a target takes it once
+  // it has moved over it.
+  await page.mouse.move(start.x + 40, start.y + 20, { steps: 4 });
+  await page.mouse.move(end.x + 60, end.y + end.height - 90, { steps: 12 });
+  await page.mouse.up();
+}
+
+/** The columns of a board, from the left, and the cards of one of them. */
+function boardOf(page: Page) {
+  const main = page.getByRole("main");
+  const columns = main.getByRole("region").filter({
+    has: page.getByRole("button", { name: /^Collapse column/ }),
+  });
+  return {
+    columns,
+    names: () =>
+      columns.evaluateAll((all) =>
+        all.map((column) => column.getAttribute("aria-label") ?? ""),
+      ),
+    column: (name: string, at = 0) =>
+      main.getByRole("region", { name, exact: true }).nth(at),
+    card: (scope: Locator, name: string) =>
+      scope.getByRole("button", { name, exact: true }),
+  };
+}
+
+const idsIn = (page: Page) => ({
+  baseId: /\/b\/([^/]+)/.exec(page.url())?.[1] ?? "",
+  tableId: /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "",
+});
+
+test("a kanban has a column for each person, and a card dropped in one is theirs", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Ada Board");
+  const { baseId, tableId } = idsIn(page);
+  const own = await browser.newContext(from("198.51.100.140"));
+  const guest = await own.newPage();
+  const stamp = uniqueStamp();
+  const email = `e2e-guest-${stamp}@example.com`;
+  await signUp(guest, {
+    email,
+    name: "Bo Guest",
+    password: "correct-horse-battery", // NOSONAR: a made-up account of a throwaway test database
+  });
+  await send(page, "catalog.invite", { baseId, email, role: "editor" });
+  await guest.goto("/");
+  await guest
+    .getByRole("region", { name: "Invitations" })
+    .getByRole("button", { name: "Accept" })
+    .click();
+  await expect(guest.getByText("You joined Lab")).toBeVisible();
+
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "owner",
+    label: "Owner",
+    fieldType: "user",
+  });
+  const session = await page.request.get("/trpc/session.current");
+  const ada = ((await session.json()) as { result: { data: { id: string } } })
+    .result.data.id;
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [{ name: "Ash", owner: [ada] }, { name: "Birch" }],
+  });
+  const view = await send<{ id: string }>(page, "catalog.createView", {
+    tableId,
+    name: "Team",
+    viewType: "kanban",
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Team", exact: true }).click();
+  const { column, card, names } = boardOf(page);
+  // Unsaid, a board is by the table's list, as before.
+  await expect
+    .poll(names)
+    .toEqual(["No value", "To do", "In progress", "Done"]);
+  await page
+    .getByRole("combobox", { name: "Columns by" })
+    .selectOption({ label: "Owner" });
+  await expect.poll(names).toEqual(["No value", "Ada Board", "Bo Guest"]);
+  await expect(card(column("Ada Board"), "Ash")).toBeVisible();
+  await expect(card(column("No value"), "Birch")).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Carried to someone who has no card yet, it is theirs; undone, it is not.
+  await carry(page, card(column("Ada Board"), "Ash"), column("Bo Guest"));
+  await expect(card(column("Bo Guest"), "Ash")).toBeVisible();
+  await expect(card(column("Ada Board"), "Ash")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(card(column("Ada Board"), "Ash")).toBeVisible();
+  // Off everyone's, from the keyboard.
+  await column("Ada Board").getByRole("button", { name: "Move Ash" }).focus();
+  await page.keyboard.press("Enter");
+  const nobody = column("No value");
+  for (let step = 0; step < 20; step += 1) {
+    if (await nobody.evaluate((it) => it === document.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(nobody).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(card(nobody, "Ash")).toBeVisible();
+
+  // A card added to a person's column is theirs from the start.
+  await column("Bo Guest").getByRole("button", { name: "Add a card" }).click();
+  const panel = page.getByRole("complementary", { name: "Row" });
+  await expect(panel.getByText("Bo Guest")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(
+    column("Bo Guest").getByRole("button", { name: /^Move / }),
+  ).toHaveCount(1);
+  await page.getByLabel("Hide empty columns").check();
+  await expect.poll(names).toEqual(["No value", "Bo Guest"]);
+
+  // On a public link no one is named: its rows are a list.
+  const { token } = await send<{ token: string }>(page, "catalog.createShare", {
+    viewId: view.id,
+  });
+  const someone = await browser.newContext(from("198.51.100.141"));
+  const reader = await someone.newPage();
+  await reader.goto(`/s/${token}`);
+  await expect(reader.getByText("Birch", { exact: true })).toBeVisible();
+  await expect(
+    reader.getByRole("button", { name: /^Collapse column/ }),
+  ).toHaveCount(0);
+  await expect(reader.getByText("Bo Guest")).toHaveCount(0);
+  await someone.close();
+  await own.close();
+});
+
+test("a kanban has a column for each linked row, two of one name apart, and so does its link", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Link Board");
+  const { baseId, tableId } = idsIn(page);
+  const clients = await send<{ id: string }>(page, "catalog.createTable", {
+    baseId,
+    name: "Clients",
+    columns: [{ name: "name", fieldType: "text" }],
+  });
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
+    tableId: clients.id,
+    rows: [{ name: "Acme" }, { name: "Martin" }, { name: "Martin" }],
+  });
+  const [acme, north, south] = ids;
+  await send(page, "catalog.addRelation", {
+    tableId,
+    name: "client",
+    label: "Client",
+    kind: "one_to_many",
+    targetTableId: clients.id,
+  });
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Ash", client: [north] },
+      { name: "Birch", client: [south] },
+      { name: "Cedar", client: [acme] },
+      { name: "Dogwood" },
+    ],
+  });
+  const view = await send<{ id: string }>(page, "catalog.createView", {
+    tableId,
+    name: "Clients' board",
+    viewType: "kanban",
+    config: { stackColumn: "client" },
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "By client",
+    viewType: "grid",
+    config: { groupBy: [{ column: "client", direction: "asc" }] },
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Clients' board" }).click();
+  const { column, card, names, columns } = boardOf(page);
+  await expect.poll(names).toEqual(["No value", "Acme", "Martin", "Martin"]);
+  const holding = (name: string) =>
+    columns.filter({ has: page.getByRole("button", { name, exact: true }) });
+  await expect(holding("Ash")).toHaveAttribute("aria-label", "Martin");
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // From one client to another of the same name: only the row tells them.
+  await carry(page, card(holding("Ash"), "Ash"), holding("Birch"));
+  await expect.poll(names).toEqual(["No value", "Acme", "Martin"]);
+  await expect(
+    holding("Birch").getByRole("button", { name: /^Move / }),
+  ).toHaveCount(2);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(names).toEqual(["No value", "Acme", "Martin", "Martin"]);
+  // One of them folded, the other stays open, and so after a reload.
+  await holding("Ash")
+    .getByRole("button", { name: "Collapse column Martin" })
+    .click();
+  await expect.poll(names).toEqual(["No value", "Acme", "Martin"]);
+  await expect(card(holding("Birch"), "Birch")).toBeVisible();
+  await page.reload();
+  await expect.poll(names).toEqual(["No value", "Acme", "Martin"]);
+  await page.getByRole("button", { name: "Martin", expanded: false }).click();
+  await expect.poll(names).toEqual(["No value", "Acme", "Martin", "Martin"]);
+
+  // A card added to a client's column is linked to it, one taken off is not.
+  await column("Acme").getByRole("button", { name: "Add a card" }).click();
+  const panel = page.getByRole("complementary", { name: "Row" });
+  await expect(panel.getByText("Acme")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await carry(page, card(column("Acme"), "Cedar"), column("No value"));
+  await expect(card(column("No value"), "Cedar")).toBeVisible();
+
+  // A grid grouped by the link takes a row to another group the same way.
+  await page.getByRole("link", { name: "By client", exact: true }).click();
+  const grid = page.getByRole("grid");
+  const line = (name: string) =>
+    grid
+      .getByRole("row")
+      .filter({ has: page.getByText(name, { exact: true }) });
+  const clientOf = (name: string) =>
+    line(name).locator('[data-column="client"]');
+  await expect(clientOf("Cedar")).toHaveText("");
+  const start = await line("Cedar").getByRole("rowheader").boundingBox();
+  const end = await line("Ash").boundingBox();
+  if (!start || !end) throw new Error("no line to carry");
+  await page.mouse.move(start.x + 10, start.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 20, start.y + 20, { steps: 4 });
+  await page.mouse.move(end.x + 60, end.y + end.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(clientOf("Cedar")).toHaveText("Martin");
+
+  // Its public link is the same board, each column read by its own row.
+  const { token } = await send<{ token: string }>(page, "catalog.createShare", {
+    viewId: view.id,
+  });
+  const someone = await browser.newContext(from("198.51.100.142"));
+  const reader = await someone.newPage();
+  await reader.goto(`/s/${token}`);
+  const shared = boardOf(reader);
+  await expect
+    .poll(shared.names)
+    .toEqual(["No value", "Acme", "Martin", "Martin"]);
+  const cardsOf = async (at: number) =>
+    shared.column("Martin", at).getByRole("listitem").count();
+  await expect
+    .poll(async () => [await cardsOf(0), await cardsOf(1)].toSorted())
+    .toEqual([1, 2]);
+  expect(await accessibilityViolations(reader)).toEqual([]);
+  await someone.close();
+});

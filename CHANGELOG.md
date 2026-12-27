@@ -25,11 +25,22 @@ first.
 - **A row is added to a group, and carried to another**, in a grid and a
   gallery: "+" in a group's header adds a row that holds the group's values,
   and a row dropped on a header, or beside a row of another group, takes
-  theirs. Not where a group is made by a formula, a link, or a field you may
-  not change.
+  theirs. Not where a group is made by a formula, a link to several rows, or a
+  field you may not change.
+- **A kanban's columns are people, or the rows of another table**: "Columns by"
+  takes a field of one person and a link to one row, where it took a single
+  select alone. A card dropped in a column is that person's, or is linked to
+  that row, and one added there is from the start. In a client's database, a
+  foreign key makes the columns. A public link draws the board of a link, and
+  lists the rows of a board of people, whom it never names. A kanban draws 200
+  columns, those that hold cards first.
 
 ### Fixed
 
+- **Two linked rows of one name make two groups**, folded and counted apart, in
+  a grouped grid, a gallery and a print: they were taken for one.
+- **A card added to the column without a value stays there**, where the field's
+  default put it in another.
 - **Rows grouped by a field their view hides are named as that field is
   shown**: a person by their name, where the header gave their identifier, a
   box by yes or no, an option with its colour.

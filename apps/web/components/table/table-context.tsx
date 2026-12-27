@@ -44,7 +44,7 @@ export type TableContextValue = {
    */
   carryRow: (
     rowId: string,
-    values: Record<string, CellValue>,
+    values: Record<string, CellValue | LinkValue[]>,
     to?: CarriedPlace,
   ) => Promise<void>;
   /** Sets a link cell's rows. Resolves once the server took them. */

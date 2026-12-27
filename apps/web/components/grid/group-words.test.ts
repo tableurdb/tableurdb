@@ -34,6 +34,7 @@ const columns = [
   field("spent", "duration", "number"),
   field("who", "user", "users", { holds: "people" }),
   field("state", "row_state", "text"),
+  field("client", "relation_one_to_many", "links"),
 ];
 
 const table = {
@@ -66,6 +67,13 @@ describe("a group's header", () => {
     ["state", "draft", "Being written"],
   ])("says the value of %s as its cells do", (column, value, said) => {
     expect(saidOf(column, value)).toEqual([said, said]);
+  });
+
+  it("names a linked row, and one that has no name as its cells do", () => {
+    const named = [{ id: "a1", label: "Martin" }];
+    expect(saidOf("client", named)).toEqual(["Martin", "Martin"]);
+    expect(saidOf("client", [{ id: "a2", label: "" }])).toEqual(["—", "—"]);
+    expect(saidOf("client", [])).toEqual(["No value", "No value"]);
   });
 
   it("writes a day as a date, and the day of an instant without a time", () => {

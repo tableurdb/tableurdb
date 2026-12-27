@@ -254,9 +254,10 @@ describe("the field a link's board stacks its cards by", () => {
   it("is the view's own, and its first list of one option when it names none", () => {
     expect(
       linkKanban("kanban", { stackColumn: "size" }, columns, every),
-    ).toEqual({ stack: "size", hideEmpty: false });
+    ).toEqual({ stack: "size", byLinkedRow: false, hideEmpty: false });
     expect(linkKanban("kanban", {}, columns, every)).toEqual({
       stack: "stage",
+      byLinkedRow: false,
       hideEmpty: false,
     });
   });
@@ -264,7 +265,7 @@ describe("the field a link's board stacks its cards by", () => {
   it("says that its view leaves the empty stacks out", () => {
     expect(
       linkKanban("kanban", { hideEmptyStacks: true }, columns, every),
-    ).toEqual({ stack: "stage", hideEmpty: true });
+    ).toEqual({ stack: "stage", byLinkedRow: false, hideEmpty: true });
   });
 
   it("is none for another kind of view, or a table without a list", () => {
@@ -313,10 +314,50 @@ describe("the field a link's board stacks its cards by", () => {
     ).toBeNull();
   });
 
+  it("is a link to one row, and nothing that names people or holds several", () => {
+    const more = [
+      { name: "title", fieldType: "text", kind: "text" },
+      {
+        name: "owner",
+        fieldType: "user",
+        kind: "users",
+        holds: "people" as const,
+      },
+      {
+        name: "client",
+        fieldType: "relation_one_to_many",
+        kind: "links",
+        relation: { kind: "one_to_many", direction: "forward" },
+      },
+      {
+        name: "parts",
+        fieldType: "relation_many_to_many",
+        kind: "links",
+        relation: { kind: "many_to_many", direction: "forward" },
+      },
+      { name: "tags", fieldType: "multi_select", kind: "options" },
+      { name: "sent", fieldType: "checkbox", kind: "boolean" },
+    ];
+    const all = more.map((column) => column.name);
+    const board = (stackColumn: string) =>
+      linkKanban("kanban", { stackColumn }, more, all);
+    expect(board("client")).toEqual({
+      stack: "client",
+      byLinkedRow: true,
+      hideEmpty: false,
+    });
+    expect(board("title")?.stack).toBe("title");
+    for (const name of ["owner", "parts", "tags", "sent"]) {
+      expect(board(name)).toBeNull();
+    }
+    // Unnamed, the app's board stacks these by the first of them, a person.
+    expect(linkKanban("kanban", {}, more, all)).toBeNull();
+  });
+
   it("takes no list kept beside a client's rows, as the app's board takes none", () => {
     expect(
       linkKanban("kanban", { stackColumn: "kept" }, columns, every),
-    ).toEqual({ stack: "stage", hideEmpty: false });
+    ).toEqual({ stack: "stage", byLinkedRow: false, hideEmpty: false });
   });
 });
 
@@ -374,8 +415,8 @@ describe("a link's board counted", () => {
         { keys: ["Done"], count: 1 },
       ]),
     ).toEqual([
-      { value: "Doing", count: 2 },
-      { value: "Done", count: 1 },
+      { value: "Doing", label: "Doing", count: 2 },
+      { value: "Done", label: "Done", count: 1 },
     ]);
     expect(stackCounts([])).toEqual([]);
   });
@@ -388,22 +429,47 @@ describe("a link's board counted", () => {
         { keys: ["Done"], count: 1 },
       ]),
     ).toEqual([
-      { value: "", count: 5 },
-      { value: "Done", count: 1 },
+      { value: "", label: "", count: 5 },
+      { value: "Done", label: "Done", count: 1 },
+    ]);
+  });
+});
+
+describe("a link's board stacked by a linked row", () => {
+  it("counts by the row, not by its name, and reads back by it", () => {
+    const north = [{ id: "a1", label: "Martin" }];
+    const south = [{ id: "a2", label: "Martin" }];
+    expect(
+      stackCounts([
+        { keys: [north], count: 2 },
+        { keys: [south], count: 1 },
+        { keys: [[]], count: 3 },
+      ]),
+    ).toEqual([
+      { value: "a1", label: "Martin", count: 2 },
+      { value: "a2", label: "Martin", count: 1 },
+      { value: "", label: "", count: 3 },
+    ]);
+    const kanban = { stack: "client", byLinkedRow: true };
+    expect(stackRows(kanban, "a2").conditions).toEqual([
+      { column: "client", op: "has_any_of", value: ["a2"] },
+    ]);
+    expect(stackRows(kanban, "").conditions).toEqual([
+      { column: "client", op: "is_empty" },
     ]);
   });
 });
 
 describe("the rows of one stack of a link's board", () => {
   it("are those that hold the stack's value", () => {
-    expect(stackRows({ stack: "stage" }, "Doing")).toEqual({
+    expect(stackRows({ stack: "stage", byLinkedRow: false }, "Doing")).toEqual({
       conjunction: "and",
       conditions: [{ column: "stage", op: "is", value: "Doing" }],
     });
   });
 
   it("are those whose field holds nothing, for the stack of no value", () => {
-    expect(stackRows({ stack: "stage" }, "")).toEqual({
+    expect(stackRows({ stack: "stage", byLinkedRow: false }, "")).toEqual({
       conjunction: "and",
       conditions: [{ column: "stage", op: "is_empty" }],
     });

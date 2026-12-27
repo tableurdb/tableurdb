@@ -1,4 +1,4 @@
-import { leavesEmpty, ownValue } from "@tableurdb/core";
+import { isLinkArray, leavesEmpty, ownValue } from "@tableurdb/core";
 import { sendFile, tableFileUrl } from "../../lib/send-file";
 import {
   Button,
@@ -26,6 +26,8 @@ import { useAnswers } from "../views/use-answers";
 function LinkInput(props: {
   column: CatalogColumn;
   value: string;
+  /** What the row it opens on is called; none when it opens on none. */
+  opensOn: string;
   onChange: (id: string) => void;
 }) {
   const { t } = useLingui();
@@ -34,7 +36,7 @@ function LinkInput(props: {
   const { table } = useTable();
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [label, setLabel] = useState("");
+  const [label, setLabel] = useState(props.opensOn);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 200);
     return () => clearTimeout(timer);
@@ -107,6 +109,15 @@ function LinkInput(props: {
   );
 }
 
+/** What a new row's first values call the row a link leads to, if any. */
+function nameOfLink(
+  initial: Readonly<Record<string, unknown>> | undefined,
+  name: string,
+): string {
+  const held = initial ? ownValue(initial, name) : undefined;
+  return (isLinkArray(held) && held[0]?.label) || "";
+}
+
 /**
  * A new row filled before it is sent: a client's database checks it as a
  * whole (a required value, a linked row), and a table of TableurDB's own
@@ -139,11 +150,18 @@ export function NewRowDialog(props: {
     oneRow: isForwardLink,
   });
   const [busy, setBusy] = useState(false);
+  // What a card's column or a template says of a field the dialog does not
+  // ask, a link in a table of TableurDB's own: the row takes it all the same.
+  const names = new Set(asked.map(({ column }) => column.name));
+  const known = Object.fromEntries(
+    Object.entries(props.initial ?? {}).filter(([name]) => !names.has(name)),
+  );
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    const out = answers.read(asked);
-    if (!out) return;
+    const answered = answers.read(asked);
+    if (!answered) return;
+    const out = { ...known, ...answered };
     setBusy(true);
     try {
       const id = await props.onCreate(out);
@@ -186,6 +204,7 @@ export function NewRowDialog(props: {
                 <LinkInput
                   column={column}
                   value={String(ownValue(answers.values, column.name) ?? "")}
+                  opensOn={nameOfLink(props.initial, column.name)}
                   onChange={(id) => answers.answer(column.name, id)}
                 />
               ) : null

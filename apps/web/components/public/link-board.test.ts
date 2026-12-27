@@ -8,13 +8,19 @@ const options = [
 ];
 
 describe("the stacks a link's board shows", () => {
+  const drawnOf = (
+    offered: Parameters<typeof boardStacks>[0],
+    counted: Parameters<typeof boardStacks>[1],
+    hideEmpty: boolean,
+  ) => boardStacks(offered, counted, hideEmpty, "en").stacks;
+
   it("are the field's options in their order, each with its rows' count", () => {
     expect(
-      boardStacks(
+      drawnOf(
         options,
         [
-          { value: "Done", count: 1 },
-          { value: "Idea", count: 2 },
+          { value: "Done", label: "Done", count: 1 },
+          { value: "Idea", label: "Idea", count: 2 },
         ],
         false,
       ),
@@ -26,11 +32,15 @@ describe("the stacks a link's board shows", () => {
   });
 
   it("show the rows of no value first, and only while there are some", () => {
-    const stacks = boardStacks(options, [{ value: "", count: 3 }], false);
+    const stacks = drawnOf(
+      options,
+      [{ value: "", label: "", count: 3 }],
+      false,
+    );
     expect(stacks[0]).toEqual({ id: "", label: "", count: 3 });
     expect(stacks).toHaveLength(4);
     expect(
-      boardStacks(options, [{ value: "", count: 0 }], false).map(
+      drawnOf(options, [{ value: "", label: "", count: 0 }], false).map(
         (stack) => stack.id,
       ),
     ).toEqual(["Idea", "Doing", "Done"]);
@@ -38,22 +48,49 @@ describe("the stacks a link's board shows", () => {
 
   it("leave out the empty ones when the view hides them", () => {
     expect(
-      boardStacks(options, [{ value: "Doing", count: 4 }], true).map(
-        (stack) => stack.id,
-      ),
+      drawnOf(
+        options,
+        [{ value: "Doing", label: "Doing", count: 4 }],
+        true,
+      ).map((stack) => stack.id),
     ).toEqual(["Doing"]);
-    expect(boardStacks(options, [], true)).toEqual([]);
+    expect(drawnOf(options, [], true)).toEqual([]);
   });
 
   it("keep a value no longer among the options, after them", () => {
-    expect(boardStacks(options, [{ value: "Parked", count: 1 }], true)).toEqual(
-      [{ id: "Parked", label: "Parked", count: 1 }],
-    );
     expect(
-      boardStacks(options, [{ value: "Parked", count: 1 }], false).map(
-        (stack) => stack.id,
-      ),
+      drawnOf(options, [{ value: "Parked", label: "Parked", count: 1 }], true),
+    ).toEqual([{ id: "Parked", label: "Parked", count: 1 }]);
+    expect(
+      drawnOf(
+        options,
+        [{ value: "Parked", label: "Parked", count: 1 }],
+        false,
+      ).map((stack) => stack.id),
     ).toEqual(["Idea", "Doing", "Done", "Parked"]);
+  });
+
+  it("are the rows its cards are linked to, by their names, those of one name apart", () => {
+    const { stacks, cut } = boardStacks(
+      [],
+      [
+        { value: "a1", label: "Martin", count: 2 },
+        { value: "a3", label: "", count: 1 },
+        { value: "a2", label: "Martin", count: 1 },
+        { value: "", label: "", count: 5 },
+        { value: "a4", label: "Éclair", count: 1 },
+      ],
+      false,
+      "fr",
+    );
+    expect(stacks).toEqual([
+      { id: "", label: "", count: 5 },
+      { id: "a3", label: "—", count: 1 },
+      { id: "a4", label: "Éclair", count: 1 },
+      { id: "a1", label: "Martin", count: 2 },
+      { id: "a2", label: "Martin", count: 1 },
+    ]);
+    expect(cut).toBe(false);
   });
 });
 

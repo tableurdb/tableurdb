@@ -7,14 +7,26 @@ import { toast } from "sonner";
 import { useRowDrag, useRowDrop, useRowPlaceDrop } from "../../lib/drag";
 import { useKeptPlace } from "../../lib/kept-places";
 import { formerPlace, type RowPlace } from "../../lib/row-place";
-import { grants, type CatalogColumn, type RowItem } from "../../lib/types";
+import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
+import { groupLevels, groupValuesOf } from "../grid/group-layout";
+import { valuesForGroup, valuesToMove } from "../grid/group-values";
+import { useGroupWords } from "../grid/group-words";
 import { cellLets } from "../table/cell-lets";
-import { useTable } from "../table/table-context";
-import { FoldedStack, OpenStack } from "./kanban-parts";
+import { type TableContextValue, useTable } from "../table/table-context";
+import { FoldedStack, OpenStack, StacksLeftOut } from "./kanban-parts";
 import { FiguresPicker, StackFigures } from "./stack-figures";
 import { aggregatePatch } from "../table/field-menu";
-import { kanbanStacks, stackPlaces, stateStacks } from "./kanban-stacks";
+import {
+  type KanbanStack,
+  kanbanStacks,
+  optionStacks,
+  peopleStacks,
+  stackId,
+  stackPlaces,
+  stacksDrawn,
+  stateStacks,
+} from "./kanban-stacks";
 import { allowedTransitions, rowLets } from "../record/row-status-model";
 import { useTakeStep } from "../record/take-step";
 import { useTableCircuit } from "../record/use-table-circuit";
@@ -283,9 +295,19 @@ function Stack({
   );
 }
 
+/** The stacks a board's field offers before any row is read. */
+function offeredStacks(
+  stack: CatalogColumn,
+  { people, locale }: Pick<TableContextValue, "people" | "locale">,
+): KanbanStack[] {
+  if (stack.fieldType === "user") return peopleStacks(people.values(), locale);
+  return optionStacks(optionsOf(stack));
+}
+
 export function KanbanView(props: ViewProps) {
   const { t, i18n } = useLingui();
   const table = useTable();
+  const groupWords = useGroupWords(props.allColumns);
   const circuitRead = useTableCircuit(table.table.id);
   const circuit = circuitRead.data;
   const steps = useTakeStep();
@@ -332,11 +354,12 @@ export function KanbanView(props: ViewProps) {
     ) ? (
       <ViewSetupPrompt
         title={t`A field kept in TableurDB cannot arrange the rows of a live client table in columns.`}
-        description={t`A kanban needs a single select field that the client's database holds.`}
+        description={t`A kanban needs a single select field, or a link to one row, that the client's database holds.`}
       />
     ) : (
       <ViewSetupPrompt
         title={t`Add a single select field to arrange cards in columns.`}
+        description={t`A field of one person, or a link to one row, arranges them too.`}
         onAddField={
           props.onOpenFieldEditor &&
           (() => props.onOpenFieldEditor?.("single_select"))
@@ -359,17 +382,28 @@ export function KanbanView(props: ViewProps) {
   }
   const mayStep = byState && grants(table.role, "rows.transition");
   const firstState = circuit?.states.find((state) => state.isInitial)?.key;
-  const options = optionsOf(stack);
   const placed = stackPlaces(props.groups);
   const stacks = byState
     ? stateStacks(table.states)
-    : kanbanStacks(options, placed);
+    : kanbanStacks(
+        offeredStacks(stack, table),
+        [...placed].map(([id, { value }]) => ({
+          id,
+          value,
+          label: groupWords.title({ column: stack.name, value, label: id }),
+        })),
+      );
   // An empty table keeps its columns: hiding every empty one would leave
   // nowhere to add the first card.
-  const visible = stacks.filter(
-    (item) =>
-      !hideEmpty || props.total === 0 || (placed.get(item.id)?.count ?? 0) > 0,
+  const { drawn: visible, cut } = stacksDrawn(
+    stacks,
+    (id) => placed.get(id)?.count ?? 0,
+    hideEmpty && props.total > 0,
   );
+  // A card's stack is a group of the view's rows by one field: what puts a
+  // row there is what puts it in that group.
+  const levels = groupLevels([{ column: stack.name }], props.allColumns);
+  const held = new Map(stacks.map(({ id, value }) => [id, value]));
   const allFolded =
     visible.length > 0 && visible.every((item) => folded.has(item.id));
   function setAllFolded(fold: boolean) {
@@ -398,16 +432,34 @@ export function KanbanView(props: ViewProps) {
   }
   /** The stack a row is in, by its id. */
   const stackOf = (row: RowItem) =>
-    byState ? row.tableurdb_status : (row[stack.name as keyof RowItem] ?? "");
+    byState ? row.tableurdb_status : stackId(groupValuesOf(row, levels)[0]);
+  /** What takes a row to a stack; says so where its field takes no value. */
+  function valuesTo(row: RowItem, target: string) {
+    const values = valuesToMove(
+      row,
+      [held.get(target)],
+      levels,
+      props.allColumns,
+    );
+    if (!values) toast.error(t`This field is read-only`);
+    return values;
+  }
   function move(rowId: string, target: string) {
-    if (!stack) return;
     const row = props.rows.find((item) => item.id === rowId);
     if (row && byState) {
       stepTo(row, target);
       return;
     }
     if (!row || stackOf(row) === target) return;
-    void table.carryRow(rowId, { [stack.name]: target || null });
+    const values = valuesTo(row, target);
+    if (values) void table.carryRow(rowId, values);
+  }
+  /** What a card added to a stack holds; none where it cannot be put there. */
+  function valuesIn(target: string) {
+    if (byState) return target === firstState ? {} : null;
+    const values = valuesForGroup([held.get(target)], levels, props.allColumns);
+    // A field nobody writes by hand is left to be empty on a new row.
+    return values ?? (target === "" ? {} : null);
   }
   const onMoveRows = props.onMoveRows;
   // A card dropped beside another: into that card's stack first, when it
@@ -418,7 +470,7 @@ export function KanbanView(props: ViewProps) {
     to: RowPlace,
     from: number | undefined,
   ) {
-    if (!stack || !onMoveRows) return;
+    if (!onMoveRows) return;
     const row = props.rows.find((item) => item.id === rowId);
     // Into another state's stack, the step is the move: its card takes the
     // place the database gives it there.
@@ -426,8 +478,10 @@ export function KanbanView(props: ViewProps) {
       stepTo(row, target);
       return;
     }
-    const moved = row !== undefined && stackOf(row) !== target;
-    void table.carryRow(rowId, moved ? { [stack.name]: target || null } : {}, {
+    const values =
+      row !== undefined && stackOf(row) !== target ? valuesTo(row, target) : {};
+    if (!values) return;
+    void table.carryRow(rowId, values, {
       place: to,
       back: formerPlace(
         from,
@@ -444,7 +498,10 @@ export function KanbanView(props: ViewProps) {
             label={t`Columns by`}
             value={stack.name}
             columns={stackable}
-            onChange={(value) => props.onPatch({ stackColumn: value })}
+            onChange={(value) =>
+              // The columns folded were the other field's.
+              props.onPatch({ stackColumn: value, collapsedStacks: null })
+            }
           />
           <ColumnPicker
             label={t`Card title`}
@@ -506,64 +563,66 @@ export function KanbanView(props: ViewProps) {
             {t`Every column is empty.`}
           </p>
         ) : null}
-        {visible.map((item) => (
-          <Stack
-            key={item.id || "__empty"}
-            id={item.id}
-            label={item.label}
-            color={item.color}
-            start={placed.get(item.id)?.start ?? 0}
-            count={placed.get(item.id)?.count ?? 0}
-            rowAt={props.rowAt}
-            ensure={props.ensure}
-            fields={fields}
-            canEdit={byState ? mayStep : props.canEdit}
-            // A sealed row's values stay; its state still moves by a step.
-            // Its place among the cards is the row's, not the field's.
-            movable={(row) =>
-              byState ||
-              cellLets(row, stack, table.states) ||
-              (onMoveRows !== undefined &&
-                rowLets(row, table.states, { fields: [] }))
-            }
-            collapsed={folded.has(item.id)}
-            titleColumn={titleName}
-            tintOf={props.tintOf}
-            figures={
-              <StackFigures
-                columns={measured}
-                asked={asked}
-                values={props.figures?.groups.values?.get(item.id)}
-                read={props.figures?.groups.values !== undefined}
-                failed={props.figures?.groups.failed === true}
-              />
-            }
-            onToggle={() => toggle(item.id)}
-            {...(props.canAdd && (!byState || item.id === firstState)
-              ? {
-                  onAdd: () =>
-                    void props
-                      .onCreate(
-                        item.id && !byState ? { [stack.name]: item.id } : {},
-                      )
-                      .then((id) => id && table.openRecord(id)),
-                }
-              : {})}
-            onMove={move}
-            {...(onMoveRows
-              ? {
-                  onPlace: (
-                    rowId: string,
-                    target: string,
-                    to: RowPlace,
-                    from: number | undefined,
-                  ) => {
-                    place(rowId, target, to, from);
-                  },
-                }
-              : {})}
-          />
-        ))}
+        {visible.map((item) => {
+          const added = props.canAdd ? valuesIn(item.id) : null;
+          return (
+            <Stack
+              key={item.id || "__empty"}
+              id={item.id}
+              label={item.label}
+              color={item.color}
+              start={placed.get(item.id)?.start ?? 0}
+              count={placed.get(item.id)?.count ?? 0}
+              rowAt={props.rowAt}
+              ensure={props.ensure}
+              fields={fields}
+              canEdit={byState ? mayStep : props.canEdit}
+              // A sealed row's values stay; its state still moves by a step.
+              // Its place among the cards is the row's, not the field's.
+              movable={(row) =>
+                byState ||
+                cellLets(row, stack, table.states) ||
+                (onMoveRows !== undefined &&
+                  rowLets(row, table.states, { fields: [] }))
+              }
+              collapsed={folded.has(item.id)}
+              titleColumn={titleName}
+              tintOf={props.tintOf}
+              figures={
+                <StackFigures
+                  columns={measured}
+                  asked={asked}
+                  values={props.figures?.groups.values?.get(item.id)}
+                  read={props.figures?.groups.values !== undefined}
+                  failed={props.figures?.groups.failed === true}
+                />
+              }
+              onToggle={() => toggle(item.id)}
+              {...(added
+                ? {
+                    onAdd: () =>
+                      void props
+                        .onCreate(added)
+                        .then((id) => id && table.openRecord(id)),
+                  }
+                : {})}
+              onMove={move}
+              {...(onMoveRows
+                ? {
+                    onPlace: (
+                      rowId: string,
+                      target: string,
+                      to: RowPlace,
+                      from: number | undefined,
+                    ) => {
+                      place(rowId, target, to, from);
+                    },
+                  }
+                : {})}
+            />
+          );
+        })}
+        {cut ? <StacksLeftOut /> : null}
       </div>
       {steps.dialogs}
     </div>

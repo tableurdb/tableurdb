@@ -1,4 +1,4 @@
-import { cellDisplay } from "@tableurdb/core";
+import { cellDisplay, isLinkArray } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import type { CatalogColumn } from "../../lib/types";
 import { rowStateWord } from "../fields/use-row-states";
@@ -37,6 +37,10 @@ export function useGroupWordsOf(
     if (column.kind === "boolean") return value === true ? t`Yes` : t`No`;
     if (column.fieldType === "row_state" && typeof value === "string") {
       return rowStateWord(table.states, value, i18n);
+    }
+    // A linked row nothing names is still a row.
+    if (isLinkArray(value) && value.length > 0) {
+      return value.map((link) => link.label || "—").join(", ");
     }
     // Instants are grouped by their day.
     const shown =

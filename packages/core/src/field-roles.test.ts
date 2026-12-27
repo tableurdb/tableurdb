@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { canGroupBy, canSortBy, canStackBy, stackField } from "./field-roles";
+import {
+  canGroupBy,
+  canSortBy,
+  canStackBy,
+  linksOneRow,
+  stackField,
+} from "./field-roles";
 
 function field(name: string, fieldType: string, controlPlane = false) {
   return { name, fieldType, controlPlane };
@@ -9,6 +15,12 @@ const name = field("name", "text");
 const files = field("files", "attachment");
 const stage = field("stage", "single_select");
 const tags = field("tags", "multi_select");
+const owner = field("owner", "user");
+const link = (name: string, kind: string, direction: string) => ({
+  ...field(name, `relation_${kind}`),
+  relation: { kind, direction },
+});
+const client = link("client", "one_to_many", "forward");
 // Kept in TableurDB beside a client's rows.
 const keptNote = field("kept_note", "text", true);
 const keptStage = field("kept_stage", "single_select", true);
@@ -41,6 +53,36 @@ describe("what a field can do for a view", () => {
     expect(canStackBy(tags)).toBe(false);
     expect(canStackBy(name)).toBe(false);
     expect(canStackBy(keptStage)).toBe(false);
+  });
+});
+
+describe("a kanban by a person or by a linked row", () => {
+  it("takes a field that names one person, not several", () => {
+    expect(canStackBy(owner)).toBe(true);
+    expect(canStackBy({ ...owner, config: { multiple: false } })).toBe(true);
+    expect(canStackBy({ ...owner, config: { multiple: true } })).toBe(false);
+    // Whoever wrote the row last is no field a card is carried by.
+    expect(canStackBy(field("by", "last_modified_by"))).toBe(false);
+  });
+
+  it("takes a link that names one row, where the engine groups by it", () => {
+    expect(linksOneRow(client)).toBe(true);
+    expect(canStackBy(client)).toBe(true);
+    expect(canStackBy({ ...client, noGroup: true })).toBe(false);
+    for (const several of [
+      link("tasks", "one_to_many", "inverse"),
+      link("tags", "many_to_many", "forward"),
+      { ...field("plain", "text"), relation: null },
+    ]) {
+      expect(linksOneRow(several)).toBe(false);
+      expect(canStackBy(several)).toBe(false);
+    }
+  });
+
+  it("stacks by a list first when the view names no field", () => {
+    expect(stackField({}, [owner, client, stage])).toBe(stage);
+    expect(stackField({}, [name, client, owner])).toBe(client);
+    expect(stackField({ stackColumn: "owner" }, [owner, stage])).toBe(owner);
   });
 });
 

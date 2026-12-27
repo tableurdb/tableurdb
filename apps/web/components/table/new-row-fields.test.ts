@@ -71,6 +71,12 @@ describe("answersHolding", () => {
     });
   });
 
+  it("answers a link to one row by the row a card's column is of", () => {
+    expect(
+      answersHolding([link], { lnk: [{ id: "a1", label: "Acme" }] }, "en"),
+    ).toEqual({ lnk: "a1" });
+  });
+
   it("leaves out an empty value and a field that is not there", () => {
     expect(
       answersHolding(columns, { title: null, gone: "x", constructor: 1 }, "en"),

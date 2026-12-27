@@ -1,3 +1,4 @@
+import { MAX_KANBAN_COLUMNS } from "@tableurdb/core";
 import { cn, OptionBadge } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -112,5 +113,19 @@ export function OpenStack({
       {figures}
       {children}
     </section>
+  );
+}
+
+/** Says that a board leaves stacks out, and how to see them. */
+export function StacksLeftOut({ searched }: { searched?: boolean }) {
+  const { t } = useLingui();
+  const { locale } = useLocale();
+  const limit = formatNumber(MAX_KANBAN_COLUMNS, locale);
+  return (
+    <p className="w-60 shrink-0 text-xs text-muted-foreground">
+      {searched
+        ? t`A kanban draws ${limit} columns, those that hold cards first: search to see the others.`
+        : t`A kanban draws ${limit} columns, those that hold cards first: filter the view to see the others.`}
+    </p>
   );
 }

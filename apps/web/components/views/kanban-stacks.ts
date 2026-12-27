@@ -1,13 +1,29 @@
+import { type Locale, MAX_KANBAN_COLUMNS } from "@tableurdb/core";
+import { byName } from "../../lib/format";
+import { groupPath } from "../grid/group-layout";
 import type { Groups } from "../grid/use-rows";
 
-type StackPlace = { start: number; count: number };
+/** Where a stack's rows start, how many there are, and what they hold. */
+type StackPlace = { start: number; count: number; value: unknown };
 
-type KanbanStack = { id: string; label: string; color?: string };
+export type KanbanStack = {
+  /** What tells it from the others: "" for the rows that hold nothing. */
+  id: string;
+  /** What a row holds to be in it. */
+  value: unknown;
+  /** Its name; none for the rows that hold nothing. */
+  label: string;
+  color?: string;
+};
+
+/** The id of the stack of the rows that hold `value` (`groupPath`). */
+export function stackId(value: unknown): string {
+  return groupPath([value]);
+}
 
 /**
  * Where each stack's rows start in the view's grouped order, and how many
- * there are, by the stack field's value ("" for none): the database
- * groups them.
+ * there are, by the stack's id: the database groups them.
  */
 export function stackPlaces(
   groups: Groups | undefined,
@@ -15,33 +31,56 @@ export function stackPlaces(
   const places = new Map<string, StackPlace>();
   for (const group of groups ?? []) {
     if (group.depth !== 1 || group.start === undefined) continue;
-    const key = group.keys[0];
-    places.set(typeof key === "string" ? key : "", {
+    const value = group.keys[0] ?? null;
+    places.set(stackId(value), {
       start: group.start,
       count: group.count,
+      value,
     });
   }
   return places;
 }
 
+/** A stack for each option of a list, in the list's order. */
+export function optionStacks(
+  options: ReadonlyArray<{ name: string; color?: string }>,
+): KanbanStack[] {
+  return options.map(({ name, color }) => ({
+    id: stackId(name),
+    value: name,
+    label: name,
+    ...(color ? { color } : {}),
+  }));
+}
+
+/** A stack for each person a field of people may name, by their names. */
+export function peopleStacks(
+  people: Iterable<{ id: string; displayName: string }>,
+  locale: Locale,
+): KanbanStack[] {
+  return [...people]
+    .map(({ id, displayName }) => ({
+      id: stackId([id]),
+      value: [id],
+      label: displayName,
+    }))
+    .toSorted((a, b) => byName(a.label, b.label, locale));
+}
+
 /**
- * The stacks a kanban shows: no value first, then each option in its
- * order, then each value no longer among the options, after them.
+ * The stacks a kanban shows: no value first, then those its field offers, in
+ * their order, then those of the rows that hold anything else: an option
+ * taken out of its list, a person who left, a linked row.
  */
 export function kanbanStacks(
-  options: ReadonlyArray<{ name: string; color?: string }>,
-  places: ReadonlyMap<string, unknown>,
+  offered: readonly KanbanStack[],
+  found: readonly KanbanStack[],
 ): KanbanStack[] {
+  const known = new Set(["", ...offered.map(({ id }) => id)]);
   return [
-    { id: "", label: "" },
-    ...options.map((option) => ({
-      id: option.name,
-      label: option.name,
-      ...(option.color ? { color: option.color } : {}),
-    })),
-    ...[...places.keys()]
-      .filter((key) => key && !options.some((option) => option.name === key))
-      .map((key) => ({ id: key, label: key })),
+    { id: "", value: null, label: "" },
+    ...offered,
+    ...found.filter(({ id }) => !known.has(id)),
   ];
 }
 
@@ -52,5 +91,29 @@ export function kanbanStacks(
 export function stateStacks(
   states: ReadonlyArray<{ key: string; label: string }>,
 ): KanbanStack[] {
-  return states.map((state) => ({ id: state.key, label: state.label }));
+  return states.map(({ key, label }) => ({ id: key, value: key, label }));
+}
+
+/**
+ * The stacks a board draws among those it has, in their order, and whether it
+ * leaves some out: the empty ones when its view hides them, and what is past
+ * the number it draws, where those that hold cards go first.
+ */
+export function stacksDrawn(
+  stacks: readonly KanbanStack[],
+  countOf: (id: string) => number,
+  hideEmpty: boolean,
+): { drawn: KanbanStack[]; cut: boolean } {
+  const most = MAX_KANBAN_COLUMNS + 1;
+  const held = new Set(
+    stacks.filter(({ id }) => countOf(id) > 0).map(({ id }) => id),
+  );
+  const empty = hideEmpty
+    ? []
+    : stacks.filter(({ id }) => !held.has(id)).map(({ id }) => id);
+  const kept = new Set([...held, ...empty].slice(0, most));
+  return {
+    drawn: stacks.filter(({ id }) => kept.has(id)),
+    cut: held.size + empty.length > most,
+  };
 }

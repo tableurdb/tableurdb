@@ -20,6 +20,17 @@ const columns = [
   column("due", { kind: "date", fieldType: "date" }),
   column("total", { fieldType: "formula" }),
   column("team", { fieldType: "relation_many_to_many" }),
+  column("client", {
+    kind: "links",
+    fieldType: "relation_one_to_many",
+    relation: {
+      kind: "one_to_many",
+      direction: "forward",
+      targetTableId: "t2",
+      inverseColumnId: null,
+    },
+    access: "write",
+  }),
   column("kept", { access: "read" }),
 ];
 const levelsOf = (...names: string[]) =>
@@ -53,6 +64,21 @@ describe("valuesForGroup", () => {
     });
   });
 
+  it("leaves a required field of a new row to its default", () => {
+    const strict = columns.map((item) =>
+      item.name === "status" ? { ...item, required: true } : item,
+    );
+    const levels = levelsOf("status");
+    expect(valuesForGroup([null], levels, strict)).toEqual({});
+    expect(valuesForGroup(["Done"], levels, strict)).toEqual({
+      status: "Done",
+    });
+    // A row there already says what it asks: the server refuses it.
+    expect(
+      valuesForGroup([null], levels, strict, row({ status: "Done" })),
+    ).toEqual({ status: null });
+  });
+
   it("puts an instant on the group's day, at the time the row had", () => {
     const levels = levelsOf("seen");
     const at = new Date(2026, 4, 3, 16, 20).toISOString();
@@ -65,6 +91,17 @@ describe("valuesForGroup", () => {
     expect(valuesForGroup(["2026-05-20"], levelsOf("due"), columns)).toEqual({
       due: "2026-05-20",
     });
+  });
+
+  it("links a row to the one its group is of, or to none", () => {
+    const levels = levelsOf("client");
+    const acme = [{ id: "a1", label: "Acme" }];
+    expect(valuesForGroup([acme], levels, columns)).toEqual({ client: acme });
+    expect(valuesForGroup([null], levels, columns)).toEqual({ client: [] });
+    const read = columns.map((item) =>
+      item.name === "client" ? { ...item, access: "read" as const } : item,
+    );
+    expect(valuesForGroup([acme], levels, read)).toBeNull();
   });
 
   it("refuses a group made by a field no hand can set", () => {
@@ -93,6 +130,23 @@ describe("valuesToMove", () => {
     expect(valuesToMove(held, ["Done"], levels, columns)).toEqual({
       status: "Done",
     });
+  });
+
+  it("takes a row to a linked row of the same name as its own", () => {
+    const held = row({ client: [{ id: "a1", label: "Martin" }] });
+    const other = [{ id: "a2", label: "Martin" }];
+    expect(valuesToMove(held, [other], levelsOf("client"), columns)).toEqual({
+      client: other,
+    });
+    // The one it is linked to, renamed since the row was read.
+    expect(
+      valuesToMove(
+        held,
+        [[{ id: "a1", label: "Martin & Co" }]],
+        levelsOf("client"),
+        columns,
+      ),
+    ).toEqual({});
   });
 
   it("writes nothing for a row already in the group", () => {

@@ -274,7 +274,11 @@ describe("a public link drawn as its view", () => {
 
   it("says which field its board stacks by, and gives its rows stack by stack", async () => {
     const token = await kanbanLink("Board", { stackColumn: "stage" });
-    expect(await kanbanOf(token)).toEqual({ stack: "stage", hideEmpty: false });
+    expect(await kanbanOf(token)).toEqual({
+      stack: "stage",
+      byLinkedRow: false,
+      hideEmpty: false,
+    });
     expect(await calendarOf(token)).toBeNull();
     expect(await board(token)).toEqual({
       stacks: {
@@ -294,9 +298,93 @@ describe("a public link drawn as its view", () => {
     expect(none).toMatchObject({ rows: [], total: 0 });
   });
 
+  it("stacks by a linked row, two of one name apart, and names no person", async () => {
+    const call = owner.call();
+    const { baseId } = await db
+      .selectFrom("dataTables")
+      .select("baseId")
+      .where("id", "=", tableId)
+      .executeTakeFirstOrThrow();
+    const [halls, visits] = await Promise.all(
+      ["Halls", "Visits"].map((name) =>
+        call.catalog.createTable({
+          baseId,
+          name,
+          columns: [{ name: "title", label: "Title", fieldType: "text" }],
+        }),
+      ),
+    );
+    if (!halls || !visits) throw new Error("no tables");
+    await call.catalog.addRelation({
+      tableId: visits.id,
+      name: "hall",
+      label: "Hall",
+      kind: "one_to_many",
+      targetTableId: halls.id,
+    });
+    await call.catalog.addColumn({
+      tableId: visits.id,
+      name: "host",
+      label: "Host",
+      fieldType: "user",
+    });
+    const { ids } = await call.rows.insertMany({
+      tableId: halls.id,
+      rows: [{ title: "North" }, { title: "North" }],
+    });
+    const [first = "", second = ""] = ids;
+    const me = (await call.session.current())?.id ?? "";
+    await call.rows.insertMany({
+      tableId: visits.id,
+      rows: [
+        { title: "Early", hall: [first], host: [me] },
+        { title: "Noon", hall: [first] },
+        { title: "Night", hall: [second] },
+        { title: "Lost" },
+      ],
+    });
+    const shared = async (stackColumn: string) => {
+      const view = await call.catalog.createView({
+        tableId: visits.id,
+        name: `By ${stackColumn}`,
+        viewType: "kanban",
+        config: { stackColumn },
+      });
+      return (await call.catalog.createShare({ viewId: view.id })).token;
+    };
+    const token = await shared("hall");
+    expect(await kanbanOf(token)).toEqual({
+      stack: "hall",
+      byLinkedRow: true,
+      hideEmpty: false,
+    });
+    expect(await board(token)).toEqual({
+      stacks: { [first]: ["Early", "Noon"], [second]: ["Night"], "": ["Lost"] },
+      total: 4,
+    });
+    const { stacks } = await visitor.call().share.rows({ token, stacks: true });
+    expect(stacks.map(({ label }) => label).sort()).toEqual([
+      "",
+      "North",
+      "North",
+    ]);
+    // By people, its columns would be named by accounts: it gives its rows.
+    const people = await shared("host");
+    expect(await kanbanOf(people)).toBeNull();
+    expect(
+      await errorCode(
+        visitor.call().share.rows({ token: people, stacks: true }),
+      ),
+    ).toBe("invalid_group");
+  });
+
   it("stacks by the first list of one option when its view names no field", async () => {
     const token = await kanbanLink("Unset", {});
-    expect(await kanbanOf(token)).toEqual({ stack: "stage", hideEmpty: false });
+    expect(await kanbanOf(token)).toEqual({
+      stack: "stage",
+      byLinkedRow: false,
+      hideEmpty: false,
+    });
   });
 
   it("is no board, and takes no stacks, when the link does not show the field", async () => {
