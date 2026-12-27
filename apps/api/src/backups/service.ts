@@ -38,7 +38,7 @@ export type ServiceOptions = {
   folder: string;
   sources: string;
   stack: string;
-  /** pg_dump, as the role that reads everything; null without its password. */
+  /** pg_dump, as the role that reads everything; null when it cannot sign in. */
   dump: Command | null;
   /** Whether the instance keeps its files in an object store. */
   filesInStore: boolean;

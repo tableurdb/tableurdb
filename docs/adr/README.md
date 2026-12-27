@@ -55,7 +55,7 @@ record, whose number and file never change.
 | [0200](0200-compatibility-and-deprecation-from-1-0.md)       | Compatibility and deprecation policy from 1.0                                 | Accepted (amends 0048)                                                            |
 | [0201](0201-a-release-carries-what-an-install-is-made-of.md) | One archive per release to install and update from                            | Accepted (amends 0048)                                                            |
 | [0222](0222-the-product-is-named-tableurdb.md)               | The product is named TableurDB, and its schema begins anew                    | Accepted (amends 0004, 0090, 0207)                                                |
-| [0239](0239-an-install-without-a-container.md)               | An install without a container, as a systemd service                          | Accepted (amends 0019)                                                            |
+| [0239](0239-an-install-without-a-container.md)               | An install without a container, as a systemd service                          | Accepted (amends 0019); amended by 0251                                           |
 | [0252](0252-the-public-site-is-written-here.md)              | The public site is written in this repository, and published from the other   | Accepted                                                                          |
 
 ## Storage and data model
@@ -326,7 +326,8 @@ record, whose number and file never change.
 | [0192](0192-a-share-link-is-read-as-its-file.md)             | Import from file-sharing links, workbooks included        | Accepted (amends 0078, 0188); amended by 0226, 0227       |
 | [0226](0226-a-calendar-is-read-as-rows.md)                   | Import from calendar files, a row per date                | Accepted (amends 0064, 0188, 0192)                        |
 | [0227](0227-a-table-follows-an-address.md)                   | Tables kept up to date from a URL by an automation        | Accepted (amends 0188, 0192)                              |
-| [0197](0197-the-instance-makes-its-own-backups.md)           | Built-in scheduled backups                                | Accepted (amends 0160)                                    |
+| [0197](0197-the-instance-makes-its-own-backups.md)           | Built-in scheduled backups                                | Accepted (amends 0160); amended by 0251                   |
+| [0251](0251-backups-without-a-container.md)                  | The backup service runs without a container               | Accepted (amends 0239, 0197)                              |
 | [0236](0236-an-import-into-a-clients-table-taken-up.md)      | Resumable imports into client tables                      | Accepted (amends 0149)                                    |
 
 ## Sharing

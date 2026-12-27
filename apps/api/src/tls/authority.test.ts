@@ -118,9 +118,11 @@ describe("the certificate TableurDB serves", () => {
       "utf8",
     );
     expect(sealed).not.toContain("PRIVATE KEY");
-    expect(
-      (await stat(join(options.TLS_DIR, "server.key.enc"))).mode & 0o777,
-    ).toBe(0o600);
+    // Read by the group that copies them, by nobody else.
+    for (const name of ["authority.key.enc", "server.key.enc"]) {
+      const { mode } = await stat(join(options.TLS_DIR, name));
+      expect(mode & 0o777).toBe(0o640);
+    }
 
     expect(first.authority?.names).toEqual([
       "grid.lan",
@@ -219,6 +221,9 @@ describe("the certificate TableurDB serves", () => {
     expect((await stat(join(out, "db", "db_key.pem"))).mode & 0o777).toBe(
       0o600,
     );
+    // The application holds the key that opens it, and must not read it.
+    const internal = join(options.TLS_DIR, "internal-authority.key.enc");
+    expect((await stat(internal)).mode & 0o777).toBe(0o600);
     expect(await readFile(join(out, "db", "pg_hba.conf"), "utf8")).toContain(
       "hostssl",
     );
