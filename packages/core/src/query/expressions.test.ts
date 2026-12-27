@@ -255,6 +255,22 @@ describe("compileFormula", () => {
     }
   });
 
+  it("counts a date in a sum in days, and any other sum in numbers", () => {
+    const sum = (source: string) => compile(source).typed;
+    expect(sum("{Due} + 3")).toEqual(sum("DATE_ADD({Due}, 3, 'days')"));
+    expect(sum("3 + {Due}")).toEqual(sum("{Due} + 3"));
+    expect(sum("{Due} - 3").kind).toBe("date");
+    expect(sum("NOW() + 1").kind).toBe("datetime");
+    expect(sum("TODAY() - {Due}")).toEqual(
+      sum("DATETIME_DIFF(TODAY(), {Due}, 'days')"),
+    );
+    expect(sum("{Due} - {Due} + 1").kind).toBe("number");
+    // No sum of two dates, no date taken from a number, no product.
+    for (const source of ["{Due} + {Due}", "3 - {Due}", "{Due} * 2"]) {
+      expect(sum(source).kind, source).toBe("number");
+    }
+  });
+
   it("reads a unit as it is written, and no plural of a single letter", () => {
     const added = (unit: string) =>
       compile(`DATE_ADD({Due}, 1, "${unit}")`).typed.sql;

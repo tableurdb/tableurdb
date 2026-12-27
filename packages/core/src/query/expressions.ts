@@ -3503,6 +3503,10 @@ function compileNode(
       switch (expr.op) {
         case "add":
         case "sub":
+          return (
+            dateArithmetic(ctx, expr.op, left, right) ??
+            arithmetic(ctx, expr.op, left, right)
+          );
         case "mul":
         case "div":
           return arithmetic(ctx, expr.op, left, right);
@@ -3722,6 +3726,46 @@ function arithmetic(
         : sql,
     ...result,
   });
+}
+
+const isDateKind = (typed: Typed): boolean =>
+  typed.kind === "date" || typed.kind === "datetime";
+
+/**
+ * A date in a sum, counted in days as a spreadsheet does: plus or minus a
+ * number it is DATE_ADD, minus another date it is DATETIME_DIFF. Undefined
+ * for anything else, which is a sum of numbers.
+ */
+function dateArithmetic(
+  ctx: ExprContext,
+  op: "add" | "sub",
+  left: Typed,
+  right: Typed,
+): Typed | undefined {
+  if (op === "sub" && isDateKind(left) && isDateKind(right)) {
+    return dateDiff(ctx, left, right, "day");
+  }
+  const [date, days] =
+    op === "add" && isDateKind(right) ? [right, left] : [left, right];
+  if (!isDateKind(date) || days.kind !== "number") return undefined;
+  return dateAdd(ctx, date, op === "sub" ? `(-${days.sql})` : days.sql, "day");
+}
+
+/** `date` moved by `amount` units, rounded to whole ones. */
+function dateAdd(
+  ctx: ExprContext,
+  date: Typed,
+  amount: string,
+  unit: TimeUnit,
+): Typed {
+  const count = clampInt(ctx, amount, -1_000_000, 1_000_000);
+  const timed = unit === "hour" || unit === "minute" || unit === "second";
+  return date.kind === "date" && !timed
+    ? { sql: ctx.d.addUnit(date.sql, count, unit, true), kind: "date" }
+    : {
+        sql: ctx.d.addUnit(asDatetime(ctx, date), count, unit, false),
+        kind: "datetime",
+      };
 }
 
 /** `a` modulo `b`: T-SQL types it by the smaller whole part. */
@@ -4245,23 +4289,13 @@ function compileCall(
         lazy(1),
         normalizeUnit(literalString(rawArgs[2], "days")),
       );
-    case "date_add": {
-      const base = lazy(0);
-      const amount = clampInt(ctx, num(1), -1_000_000, 1_000_000);
-      const unit = normalizeUnit(literalString(rawArgs[2], "days"));
-      if (
-        base.kind === "date" &&
-        unit !== "hour" &&
-        unit !== "minute" &&
-        unit !== "second"
-      ) {
-        return { sql: d.addUnit(base.sql, amount, unit, true), kind: "date" };
-      }
-      return {
-        sql: d.addUnit(asDatetime(ctx, base), amount, unit, false),
-        kind: "datetime",
-      };
-    }
+    case "date_add":
+      return dateAdd(
+        ctx,
+        lazy(0),
+        num(1),
+        normalizeUnit(literalString(rawArgs[2], "days")),
+      );
     case "datestr":
       return textResult(d.dateText(asDate(ctx, lazy(0))));
     // How far a date is from now, whichever side: DATETIME_DIFF's units,
