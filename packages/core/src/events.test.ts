@@ -69,6 +69,19 @@ describe("a row event, at its edges", () => {
     expect(takes({ status: { from: "k".repeat(65), to: "a" } })).toBe(false);
   });
 
+  it("takes a comment by its id, and nothing of what it says", () => {
+    const comment = { id: "22222222-2222-4222-8222-222222222222" };
+    expect(takes({ event: "comment", comment })).toBe(true);
+    expect(takes({ event: "comment", comment: { id: "first" } })).toBe(false);
+    expect(
+      rowEventSchema.parse({
+        ...event,
+        event: "comment_resolved",
+        comment: { ...comment, body: "Said" },
+      }).comment,
+    ).toEqual(comment);
+  });
+
   it("matches a change of several fields when one is watched", () => {
     expect(touchesWatched(["a"], ["a", "b"])).toBe(true);
   });

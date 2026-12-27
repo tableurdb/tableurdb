@@ -10,6 +10,8 @@ import {
   automationActionSchema,
   type AutomationAction,
   type AutomationTrigger,
+  type DashboardFilter,
+  dashboardFiltersSchema,
   dashboardWidgetConfigSchema,
   earlierChanges,
   type EarlierChange,
@@ -187,7 +189,11 @@ export async function locateRevert(
       if (!row) throw new AppError("unknown_dashboard");
       return blank({
         baseId: row.baseId,
-        current: { name: row.name, description: row.description },
+        current: {
+          name: row.name,
+          description: row.description,
+          filters: row.filters,
+        },
       });
     }
     case "widget": {
@@ -611,6 +617,9 @@ async function applyRevert(
           ...(fields.includes("description")
             ? { description: optionalText(value("description")) }
             : {}),
+          ...(fields.includes("filters")
+            ? { filters: earlierFilters(value("filters")) }
+            : {}),
         },
         SOURCE,
       );
@@ -753,6 +762,13 @@ function optionalText(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   if (typeof value === "string") return value;
   throw new AppError("revert_unavailable");
+}
+
+/** The filters a dashboard had; refused where they no longer read. */
+function earlierFilters(value: unknown): DashboardFilter[] {
+  const read = dashboardFiltersSchema.safeParse(value);
+  if (!read.success) throw new AppError("revert_unavailable");
+  return read.data;
 }
 
 function flag(value: unknown): boolean {

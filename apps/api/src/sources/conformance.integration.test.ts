@@ -4685,6 +4685,92 @@ describe("conformance of formulas across engines", () => {
     240_000,
   );
 
+  it.each([
+    ["postgres", "timestamp", "timestamptz", "conformance_reader"],
+    ["mysql", "datetime", "timestamp", "'reader'@'%'"],
+    ["mariadb", "datetime", "timestamp", "'reader'@'%'"],
+    ["sqlserver", "datetime2(3)", "datetimeoffset(3)", "reader"],
+    ["oracle", "timestamp(3)", "timestamp(3) with time zone", "reader"],
+  ] as const)(
+    "counts on %s the hours and minutes of a condition from now",
+    async (engine, plain, zoned, reader) => {
+      const quoted = (name: string) =>
+        engine === "oracle" ? `"${name}"` : name;
+      const lately = quoted("lately");
+      const at = (minutes: number) =>
+        new Date(Date.now() + minutes * 60_000)
+          .toISOString()
+          .slice(0, 19)
+          .replace("T", " ");
+      const withZone = (text: string) =>
+        engine === "oracle"
+          ? `timestamp '${text} +00:00'`
+          : engine === "postgres" || engine === "sqlserver"
+            ? `'${text} +00:00'`
+            : `'${text}'`;
+      const { field, rows } = await exposedTable(engine, "lately", [
+        `create table ${lately} (${quoted("id")} int primary key, ${quoted("plain")} ${plain} null, ${quoted("zoned")} ${zoned} null)`,
+        // Three hours ago, twenty minutes ago, in twenty minutes, in three
+        // hours, and never: far enough from a bound for a slow machine.
+        ...[-180, -20, 20, 180]
+          .map(at)
+          .map(
+            (text, index) =>
+              `insert into ${lately} values (${String(index + 1)}, '${text}', ${withZone(text)})`,
+          ),
+        `insert into ${lately} values (5, null, null)`,
+        `grant select on ${lately} to ${reader}`,
+      ]);
+      for (const column of [field("plain"), field("zoned")]) {
+        // Whoever reads it: an hour ago is the same in every zone.
+        for (const timeZone of ["UTC", "Asia/Tokyo"]) {
+          const found = async (op: string, value: unknown) =>
+            (await rows({ timeZone, filter: only(column, op, value) })).map(
+              (row) => row[field("id")],
+            );
+          const said = `${column} ${timeZone}`;
+          expect(await found("is_before", { mode: "now" }), said).toEqual([
+            "1",
+            "2",
+          ]);
+          expect(await found("is_after", { mode: "now" }), said).toEqual([
+            "3",
+            "4",
+          ]);
+          expect(
+            await found("is_within", { mode: "past_minutes", minutes: 60 }),
+            said,
+          ).toEqual(["2"]);
+          expect(
+            await found("is_within", { mode: "past_hours", hours: 4 }),
+            said,
+          ).toEqual(["1", "2"]);
+          expect(
+            await found("is_within", { mode: "next_hours", hours: 1 }),
+            said,
+          ).toEqual(["3"]);
+          expect(
+            await found("is_before", { mode: "hours_ago", hours: 1 }),
+            said,
+          ).toEqual(["1"]);
+          expect(
+            await found("is_after", {
+              mode: "minutes_from_now",
+              minutes: 30,
+            }),
+            said,
+          ).toEqual(["4"]);
+          // As far as a condition counts.
+          expect(
+            await found("is_within", { mode: "past_hours", hours: 36_500 }),
+            said,
+          ).toEqual(["1", "2"]);
+        }
+      }
+    },
+    240_000,
+  );
+
   it("reads PostgreSQL's infinite dates as they are, whatever zone the source is in", async () => {
     const { catalog, field, rows } = await exposedTable("postgres", "forever", [
       "create table forever (id int primary key, at timestamp, d date)",

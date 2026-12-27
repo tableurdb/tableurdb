@@ -70,8 +70,47 @@ export const WITHIN_MODES = [
   "this_year",
 ] as const;
 
+/** Moments counted from now, for is_before and is_after on a date and time. */
+export const CLOCK_MOMENTS = [
+  "now",
+  "minutes_ago",
+  "minutes_from_now",
+  "hours_ago",
+  "hours_from_now",
+] as const;
+
+/** Windows that begin or end now, for is_within on a date and time. */
+export const CLOCK_WINDOWS = [
+  "past_minutes",
+  "next_minutes",
+  "past_hours",
+  "next_hours",
+] as const;
+
 export type DateMode = (typeof DATE_MODES)[number];
 export type WithinMode = (typeof WITHIN_MODES)[number];
+type ClockMode =
+  (typeof CLOCK_MOMENTS)[number] | (typeof CLOCK_WINDOWS)[number];
+export type PeriodMode = DateMode | WithinMode | ClockMode;
+
+const BY_THE_CLOCK: ReadonlySet<PeriodMode> = new Set([
+  ...CLOCK_MOMENTS,
+  ...CLOCK_WINDOWS,
+]);
+
+/** What a condition of an operator names a date by, in the order offered. */
+export function periodsOf(
+  kind: "date" | "datetime",
+  op: FilterOperator,
+): readonly PeriodMode[] {
+  const clock = kind === "datetime";
+  if (op === "is_within") {
+    return clock ? [...WITHIN_MODES, ...CLOCK_WINDOWS] : WITHIN_MODES;
+  }
+  return clock && (op === "is_before" || op === "is_after")
+    ? [...DATE_MODES, ...CLOCK_MOMENTS]
+    : DATE_MODES;
+}
 
 type CalendarUnit = "week" | "month" | "year";
 
@@ -82,7 +121,7 @@ type CalendarUnit = "week" | "month" | "year";
  * take a name's meaning from here.
  */
 const CALENDAR_PERIODS: Partial<
-  Record<DateMode | WithinMode, readonly [CalendarUnit, number]>
+  Record<PeriodMode, readonly [CalendarUnit, number]>
 > = {
   this_week: ["week", 0],
   last_week: ["week", -1],
@@ -97,26 +136,96 @@ const CALENDAR_PERIODS: Partial<
 
 /** The calendar period `mode` names, when it names one. */
 export function calendarPeriod(
-  mode: DateMode | WithinMode,
+  mode: PeriodMode,
 ): readonly [CalendarUnit, number] | undefined {
   return CALENDAR_PERIODS[mode];
 }
 
-/** The most days a condition counts from today: a hundred years. */
+/** What a period counts, and which way from now the clock's go. */
+const COUNTED: Partial<
+  Record<PeriodMode, readonly ["days" | "hours" | "minutes", -1 | 1]>
+> = {
+  days_ago: ["days", -1],
+  days_from_now: ["days", 1],
+  past_days: ["days", -1],
+  next_days: ["days", 1],
+  hours_ago: ["hours", -1],
+  hours_from_now: ["hours", 1],
+  past_hours: ["hours", -1],
+  next_hours: ["hours", 1],
+  minutes_ago: ["minutes", -1],
+  minutes_from_now: ["minutes", 1],
+  past_minutes: ["minutes", -1],
+  next_minutes: ["minutes", 1],
+};
+
+/** What `mode` counts, when it counts: the key its number is under. */
+export function countedIn(
+  mode: PeriodMode,
+): "days" | "hours" | "minutes" | undefined {
+  return COUNTED[mode]?.[0];
+}
+
+/**
+ * The most a condition counts from now: a hundred years of days, four years
+ * of hours, twenty-five days of minutes.
+ */
 export const MAX_FILTER_DAYS = ceilingOf("filter.days");
 
 const dateFilterValueSchema = z
   .object({
-    mode: z.enum([...new Set([...DATE_MODES, ...WITHIN_MODES])] as [
-      DateMode | WithinMode,
-      ...(DateMode | WithinMode)[],
-    ]),
+    mode: z.enum([
+      ...new Set([
+        ...DATE_MODES,
+        ...WITHIN_MODES,
+        ...CLOCK_MOMENTS,
+        ...CLOCK_WINDOWS,
+      ]),
+    ] as [PeriodMode, ...PeriodMode[]]),
     days: z.int().min(0).max(MAX_FILTER_DAYS).optional(),
+    hours: z.int().min(1).max(MAX_FILTER_DAYS).optional(),
+    minutes: z.int().min(1).max(MAX_FILTER_DAYS).optional(),
     date: z.string().refine(isIsoDate).optional(),
   })
   .strict();
 
 export type DateFilterValue = z.infer<typeof dateFilterValueSchema>;
+
+/**
+ * What a condition counts from now by the clock: from one moment to
+ * another, both included, or a moment alone where they are the same. Read
+ * in two places, as a calendar's periods are.
+ */
+export type ClockSpan = { unit: "hour" | "minute"; from: number; to: number };
+
+/**
+ * The span of the clock a condition names. Undefined when it names days, and
+ * when the clock cannot be read there: a field of days has no hour, and "is"
+ * asks for a day.
+ */
+export function clockSpan(
+  kind: FilterKind,
+  op: FilterOperator,
+  value: FilterValue | undefined,
+): ClockSpan | undefined {
+  if (kind !== "datetime" || !value || typeof value !== "object") return;
+  if (Array.isArray(value) || !("mode" in value)) return;
+  const { mode } = value;
+  if (!BY_THE_CLOCK.has(mode) || !periodsOf(kind, op).includes(mode)) return;
+  if (mode === "now") return { unit: "minute", from: 0, to: 0 };
+  const counted = COUNTED[mode];
+  if (!counted) return;
+  const [unit, way] = counted;
+  const count = value[unit];
+  if (count === undefined) return;
+  const away = way * count;
+  const within = op === "is_within";
+  return {
+    unit: unit === "hours" ? "hour" : "minute",
+    from: within ? Math.min(away, 0) : away,
+    to: within ? Math.max(away, 0) : away,
+  };
+}
 
 /** An attribute's key (ADR 0142): what a catalogue of the instance names. */
 export const attributeKeySchema = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
@@ -335,7 +444,10 @@ export function awaitsValue(condition: FilterCondition): boolean {
   if (typeof value === "object") {
     // The reader's attribute is a value, which they may hold or not.
     if ("attribute" in value) return false;
-    return value.mode === "exact" && !value.date;
+    if (value.mode === "exact") return !value.date;
+    // Without a number, "the past hours" is no span; days count from none.
+    const unit = countedIn(value.mode);
+    return unit !== undefined && unit !== "days" && value[unit] === undefined;
   }
   return false;
 }

@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { isFormatted, shownText, withoutMarks } from "./formatted-text";
+import type { CatalogColumn } from "./types";
+
+const column = (config: object, fieldType = "long_text") =>
+  ({ fieldType, kind: "text", config }) as unknown as CatalogColumn;
+
+describe("a formatted text on a line", () => {
+  it.each([
+    ["# One\n## Two", "One\nTwo"],
+    [
+      "A **bold *both* word**, ~~gone~~, `a*b*c`",
+      "A bold both word, gone, a*b*c",
+    ],
+    ["***all*** __low__ _lines_ a_b_c", "all low lines a_b_c"],
+    ["- a\n  * b\n+ c\n1. d", "• a\n  • b\n• c\n1. d"],
+    ["- [ ] to do\n- [x] done\n1. [X] too", "☐ to do\n☑ done\n☑ too"],
+    ["> said\n> > twice", "said\ntwice"],
+    ["before\n\n---\n* * *\nafter", "before\n\nafter"],
+    ["```js\nlet a = **b**;\n```\nend", "let a = **b**;\nend"],
+    [
+      "[site](https://example.org/a) ![plan](https://example.org/p)",
+      "site plan",
+    ],
+    ['[a](https://example.org "its title") [b] (c)', "a [b] (c)"],
+    [
+      "2 * 3 * 4, \\*not\\*, #tag, a - b, 5 > 3",
+      "2 * 3 * 4, *not*, #tag, a - b, 5 > 3",
+    ],
+    ["** a ** and *", "** a ** and *"],
+    // Marks of code that close on their line open nothing.
+    ["```rm -rf``` first\n**then** restart", "rm -rf first\nthen restart"],
+    ["~~~\n**a**\n~~~\n**b**", "**a**\nb"],
+  ])("reads %j as %j", (typed, read) => {
+    expect(withoutMarks(typed)).toBe(read);
+  });
+
+  it("takes a text made to be slow in one go", () => {
+    // Past what a field keeps: a client's own column may hold more.
+    const size = 100_000;
+    const fill = (piece: string) =>
+      piece.repeat(Math.ceil(size / piece.length)).slice(0, size);
+    const hostile = [
+      ..."*_~`[]()>#-+ \t\\!".split(""),
+      "**a ",
+      "a** **",
+      "*a ",
+      "_a ",
+      "~~a ",
+      "`a",
+      "[a](",
+      "[a](b ",
+      '[a](b "',
+      "![",
+      "> ",
+      "- ",
+      "- [ ] ",
+      "\\*",
+      "a_",
+      "* ",
+    ].flatMap((piece) => [fill(piece), `a${fill(piece)}`]);
+    const started = performance.now();
+    for (const text of hostile) withoutMarks(text);
+    // Some 100 ms for them all; one read again from each mark takes seconds.
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it("is a long text whose field says so, and no other", () => {
+    expect(isFormatted(column({ richText: true }))).toBe(true);
+    expect(isFormatted(column({ richText: false }))).toBe(false);
+    expect(isFormatted(column({}))).toBe(false);
+    expect(isFormatted(column({ richText: true }, "text"))).toBe(false);
+  });
+
+  it("leaves the text of any other field as it is", () => {
+    const shown = (config: object) =>
+      shownText("**a**", column(config), "en", new Map());
+    expect(shown({ richText: true })).toBe("a");
+    expect(shown({})).toBe("**a**");
+  });
+});

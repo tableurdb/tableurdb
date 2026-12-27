@@ -1,4 +1,7 @@
 import {
+  type DashboardChoices,
+  type DashboardFilter,
+  dashboardFilterOn,
   NAME_CHARS,
   WIDGET_SIZES,
   firstFreeSpot,
@@ -18,7 +21,11 @@ import {
   Loading,
   Skeleton,
 } from "@tableurdb/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   ArrowDown,
   ArrowLeft,
@@ -29,17 +36,19 @@ import {
   ChevronsLeftRight,
   ChevronsRightLeft,
   ChevronsUpDown,
+  FilterX,
   Grid3x3,
   Hash,
   History,
   LayoutDashboard,
+  ListFilter,
   MoreHorizontal,
   Pencil,
   Plus,
   Table2,
   Trash2,
 } from "lucide-react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useCatalog } from "../../lib/session";
 import { LoadFailed } from "../shell/load-failed";
@@ -58,6 +67,9 @@ import {
   type WidgetStep,
   widgetCell,
 } from "./widget-layout";
+import { DashboardFilterBar } from "./dashboard-filter-bar";
+import { filteredField, withChoice } from "./dashboard-filter-model";
+import { DashboardFiltersForm } from "./dashboard-filters-form";
 import { ExtensionWidget } from "./extension-widget";
 import { ViewWidget } from "./view-widget";
 import { WidgetFaultNote } from "./widget-fault-note";
@@ -140,11 +152,20 @@ function placeOf(widget: WidgetModel) {
   };
 }
 
-export function DashboardBoard(props: { baseId: string; dashboardId: string }) {
+const NO_CHOICES: DashboardChoices = {};
+
+type BoardProps = {
+  baseId: string;
+  dashboardId: string;
+  /** What its reader chose in its filters, as the address keeps it. */
+  choices: DashboardChoices | undefined;
+};
+
+export function DashboardBoard(props: BoardProps) {
   return <DashboardEditor key={props.dashboardId} {...props} />;
 }
 
-function DashboardEditor(props: { baseId: string; dashboardId: string }) {
+function DashboardEditor(props: BoardProps) {
   const { t, i18n } = useLingui();
   const api = useTRPC();
   const queryClient = useQueryClient();
@@ -157,6 +178,17 @@ function DashboardEditor(props: { baseId: string; dashboardId: string }) {
   const errorText = useErrorText();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<OpenForm | null>(null);
+  const [filtering, setFiltering] = useState(false);
+  const navigate = useNavigate();
+  const choices = props.choices ?? NO_CHOICES;
+  /** In the address, in place of what it held: going back leaves the page. */
+  const choose = (filters: DashboardChoices | undefined) =>
+    void navigate({
+      to: "/b/$baseId/dashboards/$dashboardId",
+      params: { baseId: props.baseId, dashboardId: props.dashboardId },
+      search: { filters },
+      replace: true,
+    });
   // After a version was put back from the trail: the dashboard, the list
   // of dashboards (its name), and the widget's own figures.
   async function reread(widgetId?: string) {
@@ -265,6 +297,13 @@ function DashboardEditor(props: { baseId: string; dashboardId: string }) {
             queryKey: api.dashboards.list.queryKey({ baseId: props.baseId }),
           }),
         ]);
+      },
+      filters: async (filters) => {
+        await trpc.dashboards.update.mutate({
+          dashboardId: props.dashboardId,
+          filters: [...filters],
+        });
+        await refresh();
       },
     });
   }, [api, history, props.baseId, props.dashboardId, queryClient]);
@@ -466,6 +505,14 @@ function DashboardEditor(props: { baseId: string; dashboardId: string }) {
             <Button
               size="sm"
               variant="outline"
+              onClick={() => setFiltering(true)}
+            >
+              <ListFilter className="h-4 w-4" aria-hidden />
+              {t`Filters`}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
               onClick={() => setForm({ mode: "add" })}
             >
               <Plus className="h-4 w-4" aria-hidden />
@@ -483,6 +530,14 @@ function DashboardEditor(props: { baseId: string; dashboardId: string }) {
           </div>
         </div>
       ) : null}
+      <DashboardFilterBar
+        baseId={props.baseId}
+        filters={dashboard.filters}
+        choices={choices}
+        tables={base.tables}
+        onChoose={(id, choice) => choose(withChoice(choices, id, choice))}
+        onClear={() => choose(undefined)}
+      />
       <div className="@container">
         <div
           className="grid gap-3"
@@ -497,6 +552,8 @@ function DashboardEditor(props: { baseId: string; dashboardId: string }) {
               baseId={props.baseId}
               dashboardId={props.dashboardId}
               widget={widget}
+              filters={dashboard.filters}
+              choices={choices}
               editing={modifying}
               first={index === 0}
               last={index === ordered.length - 1}
@@ -574,6 +631,20 @@ function DashboardEditor(props: { baseId: string; dashboardId: string }) {
           ) : null}
         </DialogContent>
       </Dialog>
+      <Dialog open={filtering} onOpenChange={setFiltering}>
+        <DialogContent title={t`Filters of the dashboard`} wide fullOnPhone>
+          <DashboardFiltersForm
+            filters={dashboard.filters}
+            tables={base.tables}
+            read={widgetTables.map((table) => table.id)}
+            onSubmit={async (filters) => {
+              await history.filters(dashboard.filters, filters, t`Filters`);
+              setFiltering(false);
+            }}
+            onCancel={() => setFiltering(false)}
+          />
+        </DialogContent>
+      </Dialog>
       <PromptDialog
         open={renaming}
         onOpenChange={setRenaming}
@@ -593,7 +664,9 @@ function DashboardEditor(props: { baseId: string; dashboardId: string }) {
           seen={() => ({
             name: dashboard.name,
             description: dashboard.description,
+            filters: dashboard.filters,
           })}
+          baseId={props.baseId}
           onReverted={() => void reread()}
         />
       </PromptDialog>
@@ -677,6 +750,8 @@ function WidgetCard(props: {
   onDelete: () => void;
   onDropWidget: (draggedId: string) => void;
   widget: WidgetModel;
+  filters: readonly DashboardFilter[];
+  choices: DashboardChoices;
 }) {
   const { t } = useLingui();
   const errorText = useErrorText();
@@ -690,13 +765,28 @@ function WidgetCard(props: {
   // A sum or a mean is written as its field is: euros stay euros.
   const tables = catalog.data?.find((item) => item.id === props.baseId)?.tables;
   const measured = measuredColumn(tables, props.widget.config);
-  const data = useQuery(
-    api.dashboards.widgetData.queryOptions({
+  const readId = configString(props.widget.config, "tableId");
+  // What the dashboard's filters keep of its table's rows (ADR 0253), and
+  // those that say nothing of them.
+  const { filter, apart } = dashboardFilterOn(props.filters, props.choices, {
+    id: readId,
+    fields: (tables?.find((table) => table.id === readId)?.columns ?? []).map(
+      filteredField,
+    ),
+  });
+  // A view's rows and an extension's are read by what draws them.
+  const readsItself =
+    props.widget.kind === "view_embed" || props.widget.kind === "extension";
+  const data = useQuery({
+    ...api.dashboards.widgetData.queryOptions({
       dashboardId: props.dashboardId,
       widgetId: props.widget.id,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ...(filter && !readsItself ? { filter } : {}),
     }),
-  );
+    // Another choice: what was drawn stays, faded, until the new is there.
+    placeholderData: keepPreviousData,
+  });
   const fault = data.error ? widgetFault(reasonOf(data.error).code) : null;
   // Groups of people come as their accounts: the base's people name them.
   const named = groupsPeople(data.data);
@@ -714,9 +804,7 @@ function WidgetCard(props: {
   // A figure and a chart follow their table: once its rows change, they
   // are read again. A view's widget reads its own rows, and follows them.
   useTableChanges(
-    props.widget.kind === "view_embed" || props.widget.kind === "extension"
-      ? undefined
-      : configString(props.widget.config, "tableId") || undefined,
+    readsItself ? undefined : readId || undefined,
     () => void data.refetch(),
   );
   // And the fields of its base: a figure of a field that was removed is
@@ -820,7 +908,13 @@ function WidgetCard(props: {
             </DropdownMenu>
           ) : null}
         </header>
-        <div className="min-h-0 flex-1 p-3">
+        <div
+          className={cn(
+            "min-h-0 flex-1 p-3",
+            data.isPlaceholderData && "opacity-60",
+          )}
+          aria-busy={data.isPlaceholderData || undefined}
+        >
           {data.isLoading || (named && collaborators.isLoading) ? (
             <Loading className="h-full">
               <Skeleton className="h-full" />
@@ -867,6 +961,7 @@ function WidgetCard(props: {
               tableId={shown.tableId}
               viewId={shown.viewId}
               title={name}
+              filter={filter}
             />
           ) : shown?.kind === "extension" ? (
             <ExtensionWidget
@@ -876,6 +971,7 @@ function WidgetCard(props: {
               title={name}
               extension={shown.extension}
               extensionId={shown.extensionId}
+              filter={filter}
               options={shown.options}
               arranging={props.editing}
             />
@@ -896,6 +992,16 @@ function WidgetCard(props: {
             </div>
           )}
         </div>
+        {apart.length > 0 ? (
+          <p className="flex items-center gap-1.5 border-t border-border px-3 py-1 text-xs text-muted-foreground">
+            <FilterX className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 truncate">
+              {t`Not filtered by: ${{
+                filters: apart.map(({ label }) => label).join(", "),
+              }}`}
+            </span>
+          </p>
+        ) : null}
       </article>
       {earlier ? (
         <Dialog open onOpenChange={setEarlier}>
@@ -903,7 +1009,7 @@ function WidgetCard(props: {
             <Earlier
               kind="widget"
               id={props.widget.id}
-              tableId={configString(props.widget.config, "tableId")}
+              tableId={readId}
               seen={() => ({
                 title: props.widget.title,
                 kind: props.widget.kind,

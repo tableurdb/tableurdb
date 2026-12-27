@@ -7,6 +7,7 @@
 import {
   isBlankCell,
   readCellValue,
+  saysSomething,
   type CellRefusal,
   ownValue,
 } from "@tableurdb/core";
@@ -104,6 +105,22 @@ export function readFormAnswers(
     out[column.name] = reading.value;
   }
   return { values: out, problems };
+}
+
+/**
+ * The field answered on the page that the form no longer asks for, as its
+ * conditions stand when it is sent: one of them may count minutes from now.
+ */
+export function answerLeftOut<Asked extends { column: { name: string } }>(
+  drawn: readonly Asked[],
+  asked: readonly Asked[],
+  values: Readonly<Record<string, FormAnswer | undefined>>,
+): Asked | undefined {
+  const still = new Set(asked.map(({ column }) => column.name));
+  return drawn.find(
+    ({ column: { name } }) =>
+      !still.has(name) && saysSomething(ownValue(values, name)),
+  );
 }
 
 /** The browser's time zone: conditions on relative dates read in it. */

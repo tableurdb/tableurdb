@@ -46,7 +46,8 @@ import { createPortal, flushSync } from "react-dom";
 import { rowLink } from "../../lib/address-search";
 import { useCopy } from "../../lib/clipboard";
 import { useGiveBack } from "../../lib/give-back";
-import { attachmentList, cellDisplay } from "../../lib/format";
+import { attachmentList } from "../../lib/format";
+import { isFormatted, shownText } from "../../lib/formatted-text";
 import { onceMenuGivesBack } from "../../lib/menu-focus";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useTRPC } from "../../lib/trpc";
@@ -61,6 +62,7 @@ import { CellValueView, UntickedBox } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
 import { booleanAppearance } from "../fields/field-appearance";
 import { FieldIcon } from "../fields/field-meta";
+import { FormattingHint } from "../fields/formatting-hint";
 import { cellLets } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import type { CommentDraft } from "../../lib/unsent-words";
@@ -289,6 +291,7 @@ function FieldRow({
             people={table.people}
             wrap
             codes
+            formatted={!asTitle}
             error={rowError(row, column.name)}
             onOpenLink={openLink}
             onOpenFile={files.length > 0 ? setPreview : undefined}
@@ -317,6 +320,7 @@ function FieldRow({
       {column.description ? (
         <p className="text-xs text-muted-foreground">{column.description}</p>
       ) : null}
+      {editing && isFormatted(column) ? <FormattingHint /> : null}
     </div>
   );
 }
@@ -526,7 +530,7 @@ export function RecordPanel({
   };
   const primary = table.table.columns.find((column) => column.isPrimary);
   const title = primary
-    ? cellDisplay(
+    ? shownText(
         row[primary.name as keyof RowItem],
         primary,
         table.locale,
@@ -841,7 +845,7 @@ export function RecordPanel({
                         {column.label}
                       </dt>
                       <dd className="break-words whitespace-pre-wrap">
-                        {cellDisplay(
+                        {shownText(
                           row[column.name as keyof RowItem],
                           column,
                           table.locale,

@@ -118,6 +118,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   invalid_embed_origin: msg`A site that embeds a link is an address starting with https://, with no path and no wildcard: 20 at most`,
   unknown_share: msg`Share not found`,
   form_closed: msg`This form takes no answers at this time`,
+  form_field_hidden: msg`This form no longer asks for one of your answers: it would be lost. Look at the form again, then send it.`,
   unknown_template: msg`Unknown template`,
   table_already_exists: msg`A table already has this name`,
   column_already_exists: msg`A field already has this name`,
@@ -470,6 +471,7 @@ const WITH_DETAIL = msg`${{ message: "" }}: ${{ detail: "" }}`;
  * field that weighs most in it, the one to shorten or read another way.
  */
 const SAID_WITH: Partial<Record<ErrorCode, MessageDescriptor>> = {
+  form_field_hidden: msg`This form no longer asks for “${{ detail: "" }}”: your answer there would be lost. Look at the form again, then send it.`,
   invalid_formula: msg`Not expected here: ${{ detail: "" }}`,
   formula_too_large: msg`Formula too long once the fields it reads are written out in it, most of all ${{ detail: "" }}`,
   unknown_text_key: msg`A text puts in ${{ detail: "" }}, which nothing gives. Use the names listed under the actions.`,
@@ -505,6 +507,8 @@ type Reason = {
   detail?: string;
   /** The item of a batch it is about, by its place from 0. */
   record?: number;
+  /** The field whose value is refused, by its name. */
+  field?: string;
 };
 
 function asReason(value: unknown): Reason | undefined {
@@ -518,7 +522,11 @@ function asReason(value: unknown): Reason | undefined {
     "record" in value && typeof value.record === "number"
       ? value.record
       : undefined;
-  return { code: value.code, detail, record };
+  const field =
+    "field" in value && typeof value.field === "string"
+      ? value.field
+      : undefined;
+  return { code: value.code, detail, record, field };
 }
 
 /**

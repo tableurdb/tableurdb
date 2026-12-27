@@ -188,6 +188,31 @@ describe("CellValueView", () => {
     );
   });
 
+  it("reads a formatted text without its marks, but in its own panel", () => {
+    const drawn = (place: object, config: object = { richText: true }) =>
+      renderToStaticMarkup(
+        createElement(
+          I18nProvider,
+          { i18n },
+          createElement(CellValueView, {
+            value: "# Plan\n- **one**",
+            column: column({ fieldType: "long_text", config }),
+            locale: "en",
+            people,
+            ...place,
+          }),
+        ),
+      );
+    for (const place of [{}, { inColumn: false }, { wrap: true }]) {
+      expect(textIn(drawn(place))).toBe("Plan\n• one");
+    }
+    // Drawn by a piece of the app that comes later: as typed until then.
+    const panel = { wrap: true, formatted: true, search: "one" };
+    expect(textIn(drawn(panel))).toBe("# Plan\n- **one**");
+    // Any other long text is drawn as it always was, what is searched marked.
+    expect(drawn(panel, {})).toContain("# Plan\n- **<mark>one</mark>**");
+  });
+
   it("cuts a long text at three lines on a card, and never in a panel", () => {
     const notes = column({ fieldType: "long_text" });
     const drawn = (place: {
