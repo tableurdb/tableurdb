@@ -6902,6 +6902,10 @@ msgstr "Chacun vous connecte une fois si vous perdez votre application d’authe
 msgid "Each person receives this plain-text notice by email. The sign-in trail records that you sent it."
 msgstr "Chaque personne reçoit cet avis en texte brut par email. Le journal des connexions enregistre que vous l’avez envoyé."
 
+#: components/fields/field-settings.tsx
+msgid "Each reader's own"
+msgstr "Celui de qui lit"
+
 #: components/auth/auth-frame.tsx
 msgid "Each row is a real row of your database. Each change is signed, dated, and can be undone."
 msgstr "Chaque ligne est une vraie ligne de votre base de données. Chaque modification est signée, datée, et peut être annulée."
@@ -19735,6 +19739,7 @@ msgid "Time over"
 msgstr "Temps écoulé"
 
 #: components/admin/source-page.tsx
+#: components/fields/field-settings.tsx
 #: components/history/setting-words.ts
 msgid "Time zone"
 msgstr "Fuseau horaire"
@@ -21156,6 +21161,10 @@ msgstr "Avec un rôle dans l’Administration, le second facteur est une applica
 #: components/admin/effective-rights.tsx
 msgid "with a rule"
 msgstr "avec une règle"
+
+#: components/fields/field-settings.tsx
+msgid "With a time zone, everyone sees, types, filters and groups its dates and times there. Choosing one changes no value."
+msgstr "Avec un fuseau horaire, chacun voit, saisit, filtre et groupe ses dates et heures dans ce fuseau. En choisir un ne change aucune valeur."
 
 #: lib/limits.ts
 msgid "With an alternative (|) or a lazy repeat (*?), {engine} keeps the first match and PostgreSQL the longest: {fn} may find another text. This is a {engine} limit."

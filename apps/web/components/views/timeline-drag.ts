@@ -1,20 +1,21 @@
 /**
  * What a timeline's bar writes when the pointer drags it: by its middle,
  * both its dates move; by an edge, that date alone, never past the other.
- * Days are counted where the reader is, as the calendar counts them.
+ * Days are counted as the field's cells show them, as the calendar does.
  */
-import { addDays, dayDate, dayOf, daysBetween, dayValue } from "./view-days";
+import {
+  addDays,
+  dayOf,
+  daysBetween,
+  dayValue,
+  type DayField,
+} from "./view-days";
 
 /** The part of a bar the pointer took. */
 export type BarGrip = "move" | "start" | "end";
 
 /** A date field a bar is drawn from, and what the row holds in it. */
-export type BarDate = {
-  name: string;
-  /** The field keeps a time: a move keeps it. */
-  withTime: boolean;
-  value: string | null;
-};
+export type BarDate = DayField & { value: string | null };
 
 /** How far the pointer goes before a press is a drag, not a click. */
 export const DRAG_THRESHOLD = 4;
@@ -22,11 +23,6 @@ export const DRAG_THRESHOLD = 4;
 /** Days a pointer moved across a scale of `perDay` pixels a day. */
 export function draggedDays(pixels: number, perDay: number): number {
   return Math.round(pixels / perDay) || 0;
-}
-
-/** The day a date field's value falls on, as a date where the reader is. */
-export function dayShown(value: string, withTime: boolean): Date {
-  return withTime ? new Date(value) : dayDate(value.slice(0, 10));
 }
 
 /**
@@ -42,13 +38,13 @@ export function barDragValues(input: {
   end?: BarDate | undefined;
 }): Record<string, string> | null {
   const { grip, days, start, end } = input;
-  const startDay = dayOf(start.value, start.withTime);
+  const startDay = dayOf(start.value, start);
   if (days === 0 || startDay === null) return null;
-  const endDay = end ? dayOf(end.value, end.withTime) : null;
+  const endDay = end ? dayOf(end.value, end) : null;
   // A bar ending before it starts is drawn as its first day.
   const span = endDay === null ? 0 : Math.max(0, daysBetween(startDay, endDay));
   const moved = (field: BarDate, from: string, by: number) =>
-    dayValue(addDays(from, by), field.withTime, field.value);
+    dayValue(addDays(from, by), field, field.value);
   if (grip === "move" || (grip === "start" && endDay === null)) {
     const values = { [start.name]: moved(start, startDay, days) };
     if (end && endDay !== null) values[end.name] = moved(end, endDay, days);

@@ -304,6 +304,7 @@ describe("prefillForDays", () => {
       name: "due",
       fieldType: "date",
       kind: "date",
+      config: {},
       access: "write",
       ...patch,
     }) as unknown as CatalogColumn;

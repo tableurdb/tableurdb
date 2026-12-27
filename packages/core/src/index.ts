@@ -104,6 +104,7 @@ export {
   isEmail,
   isHttpUrl,
   isPlace,
+  ownZone,
   parseColor,
   parsePlace,
   peopleByName,
@@ -799,7 +800,12 @@ export {
 
 export { inViewOrder } from "./view-fields";
 
-export { evaluateFilter, type FilterEvalContext } from "./filter-eval";
+export {
+  dayInZone,
+  evaluateFilter,
+  filterFields,
+  type FilterEvalContext,
+} from "./filter-eval";
 
 export {
   cellFormatter,

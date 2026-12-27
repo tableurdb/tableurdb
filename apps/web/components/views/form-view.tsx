@@ -54,7 +54,8 @@ import type { ViewProps } from "./view-common";
 import { useLingui } from "@lingui/react/macro";
 import { AnswerFields, AnswerSaved } from "./answer-fields";
 import { DRAFT_DAYS, TAB_DRAFT_MINUTES } from "../public/form-draft";
-import { FORM_TIME_ZONE, formKinds } from "./form-answers";
+import { FORM_TIME_ZONE } from "./form-answers";
+import { fieldsRead } from "../table/filter-values";
 import { useAnswers } from "./use-answers";
 
 /** A form as its view keeps it, and one of the fields it asks. */
@@ -106,11 +107,11 @@ export function FormView(props: ViewProps) {
   });
   const session = useSession();
   const me = session.data?.id;
-  const kinds = useMemo(() => formKinds(props.allColumns), [props.allColumns]);
+  const read = useMemo(() => fieldsRead(props.allColumns), [props.allColumns]);
   // Fields hidden by their condition are not shown, required, or sent.
   const visible = new Set(
     visibleFormFields(fields, answers.values, {
-      kinds,
+      ...read,
       timeZone: FORM_TIME_ZONE,
       ...(me ? { me } : {}),
     }),
