@@ -90,13 +90,14 @@ export async function countComments(
     db
       .selectFrom("comments as c")
       .leftJoin("dataColumns as f", "f.id", "c.columnId")
-      // A thread is resolved on its first comment.
+      // A thread is resolved on its first comment. Once that one is deleted
+      // nobody can answer or resolve what is left, which asks for nothing.
       .leftJoin("comments as p", "p.id", "c.parentId")
       .select([
         "c.rowId",
         "f.name as field",
         sql<number>`count(*)::int`.as("count"),
-        sql<number>`(count(*) filter (where (case when c.parent_id is null then c.resolved_at else p.resolved_at end) is null))::int`.as(
+        sql<number>`(count(*) filter (where (case when c.parent_id is null then c.resolved_at else coalesce(p.resolved_at, p.deleted_at) end) is null))::int`.as(
           "open",
         ),
       ])

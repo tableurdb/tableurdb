@@ -111,9 +111,21 @@ test("a cell is commented from the keyboard, and from the row's panel", async ({
   await panel.getByRole("tab", { name: "History" }).click();
   await panel.getByText("Status", { exact: true }).first().hover();
   await panel.getByRole("button", { name: "Comment on Status" }).click();
+  const onStatus = panel.getByRole("textbox", { name: "Comment on Status" });
+  await expect(onStatus).toBeFocused();
+
+  // Words begun as a reply, taken to another field, answer that thread no more.
+  await panel.getByLabel("About").selectOption({ label: "Name" });
+  await panel.getByRole("button", { name: "Reply" }).click();
+  await page.keyboard.type("For its status");
+  await expect(panel.getByText(/^Reply to/)).toBeVisible();
+  await panel.getByLabel("About").selectOption({ label: "Status" });
+  await expect(onStatus).toHaveValue("For its status");
+  await expect(panel.getByText(/^Reply to/)).toHaveCount(0);
+  await panel.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(
-    panel.getByRole("textbox", { name: "Comment on Status" }),
-  ).toBeFocused();
+    panel.getByRole("button", { name: "1 comment on Status" }),
+  ).toBeVisible();
 });
 
 test("a cell's history holds what changed it alone, and puts a value back", async ({

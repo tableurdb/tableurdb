@@ -64,6 +64,7 @@ import { FieldIcon } from "../fields/field-meta";
 import { cellLets } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import type { CommentDraft } from "../../lib/unsent-words";
+import { draftOn, fieldAbout } from "./field-notes";
 import { usePanelFocus } from "./panel-focus";
 import {
   type PanelAsk,
@@ -497,11 +498,12 @@ export function RecordPanel({
     enabled: row !== undefined,
   });
   if (!row) return null;
-  const about = table.table.columns.find((column) => column.name === aboutName);
+  const field = fieldAbout(aboutName, table.table.columns, commentDraft);
+  const about = table.table.columns.find((column) => column.name === field);
   const showAbout = (name: string | null) => {
     setAbout(name);
     if (commentDraft.body) {
-      onCommentDraft(row.id, { ...commentDraft, field: name });
+      onCommentDraft(row.id, draftOn(commentDraft, name));
     }
   };
   const openOn = ownValue(said.data?.cells, row.id);
@@ -759,10 +761,13 @@ export function RecordPanel({
                 <Select
                   reads
                   className="h-8 min-w-0 flex-1 text-sm font-normal text-foreground"
-                  value={about?.name ?? ""}
+                  value={field ?? ""}
                   onChange={(event) => showAbout(event.target.value || null)}
                 >
                   <option value="">{t`The whole row`}</option>
+                  {field !== null && !about ? (
+                    <option value={field}>{t`Unknown field`}</option>
+                  ) : null}
                   {table.table.columns
                     .filter((column) => !rowHidden(row, column.name))
                     .map((column) => (
@@ -777,6 +782,7 @@ export function RecordPanel({
               <RowComments
                 key={row.id}
                 rowId={row.id}
+                field={field}
                 about={about}
                 boxId={boxId}
                 draft={commentDraft}

@@ -20316,6 +20316,7 @@ msgstr "Valeurs uniques"
 msgid "Unknown"
 msgstr "Inconnu"
 
+#: components/record/record-panel.tsx
 #: lib/errors.ts
 msgid "Unknown field"
 msgstr "Champ inconnu"

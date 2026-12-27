@@ -20,15 +20,16 @@ import type { CommentDraft } from "../../lib/unsent-words";
 import { ConfirmDialog } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import { useTable } from "../table/table-context";
-import { threadsAbout } from "./field-notes";
+import { draftOn, threadsAbout } from "./field-notes";
 import { CommentBody, MentionTextarea } from "./mention-input";
 
 /**
  * What is said of a row: every thread of it, or those on one of its fields
- * alone (`about`), which a comment written then is about too (ADR 0248).
+ * alone (`field`), which a comment written then is about too (ADR 0248).
  */
 export function RowComments({
   rowId,
+  field,
   about,
   boxId,
   draft,
@@ -36,6 +37,8 @@ export function RowComments({
   onRead,
 }: {
   rowId: string;
+  field: string | null;
+  /** That field, unless it is gone since. */
   about: CatalogColumn | undefined;
   /** The writing box's id: a reply, and a cell's own comment, go to it. */
   boxId: string;
@@ -52,8 +55,7 @@ export function RowComments({
   const comments = useQuery(
     api.rows.comments.queryOptions({ tableId: table.table.id, rowId }),
   );
-  const { body, replyTo } = draft;
-  const field = about?.name ?? null;
+  const { body, replyTo } = draftOn(draft, field);
   const setReplyTo = (id: string | null) =>
     onDraft({ body, replyTo: id, field });
   const read = comments.data !== undefined;
@@ -278,7 +280,9 @@ export function RowComments({
                   rowId,
                   body,
                   // A reply is on the field of what it answers.
-                  ...(replyTo ? { parentId: replyTo } : { field: about?.name }),
+                  ...(replyTo
+                    ? { parentId: replyTo }
+                    : { field: field ?? undefined }),
                 });
                 onDraft({ body: "", replyTo: null, field });
               }),
