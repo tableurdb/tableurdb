@@ -85,7 +85,9 @@ first.
 
 <!-- #534 -->
 
-<!-- #531 -->
+- **The operations guide names the three ways to install**: Compose,
+  Podman, and a systemd service on Linux with no container engine. Using
+  TableurDB still needs only a browser.
 
 ### Fixed
 
