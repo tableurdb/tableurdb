@@ -5,6 +5,7 @@ import {
   groupLevels,
   groupPath,
   hasStarts,
+  itemsRead,
   layoutFromRows,
   layoutFromStarts,
   lineOfRow,
@@ -31,11 +32,11 @@ const groups = [
   { keys: ["To do", "Ann"], depth: 2, count: 50, start: 200 },
 ];
 
-const headers = (items: GridItem[]) =>
+const headers = (items: readonly GridItem[]) =>
   items.flatMap((item) =>
     item.type === "group" ? [[item.depth, item.label, item.count]] : [],
   );
-const rowIndexes = (items: GridItem[]) =>
+const rowIndexes = (items: readonly GridItem[]) =>
   items.flatMap((item) => (item.type === "row" ? [item.index] : []));
 
 describe("a grouped grid laid out from where its groups start", () => {
@@ -415,12 +416,44 @@ describe("what a view of rows draws", () => {
 
   it("reads the rows from the first one until one is not read yet", () => {
     const rows = [{ id: "a" }, { id: "b" }, undefined, { id: "d" }];
-    expect(
-      readPrefix((index) => rows[index] as RowItem | undefined).map(
-        (row) => row.id,
-      ),
-    ).toEqual(["a", "b"]);
+    expect(readPrefix((index) => rows[index]).map((row) => row.id)).toEqual([
+      "a",
+      "b",
+    ]);
     expect(readPrefix(() => undefined)).toEqual([]);
+  });
+});
+
+describe("the lines a first page of rows can draw", () => {
+  const drawn = (read: number, collapsed: string[] = []) => {
+    const items = itemsRead(
+      layoutFromStarts(groups, levels, new Set(collapsed), 1_000),
+      read,
+    );
+    return { headers: headers(items), rows: rowIndexes(items).length };
+  };
+
+  it("stop at the first row not read, under the headers before it", () => {
+    expect(drawn(100)).toEqual({
+      headers: [
+        [0, "Done", 200],
+        [1, "Ann", 150],
+      ],
+      rows: 100,
+    });
+    expect(drawn(250).rows).toBe(250);
+    expect(drawn(250).headers).toHaveLength(5);
+  });
+
+  it("keep a folded group's header, and those of the group after it", () => {
+    expect(drawn(100, ["Done"])).toEqual({
+      headers: [
+        [0, "Done", 200],
+        [0, "To do", 50],
+        [1, "Ann", 50],
+      ],
+      rows: 0,
+    });
   });
 });
 

@@ -18249,6 +18249,10 @@ msgstr "Der Filter dieser Ansichten gilt nicht mehr, und sie zeigen keine Zeilen
 msgid "The first {limit} groups are shown: filter the view to see the others."
 msgstr "Die ersten {limit} Gruppen werden angezeigt: Filtern Sie die Ansicht, um die anderen zu sehen."
 
+#: components/views/grouped-items.tsx
+msgid "The first {limit} groups are shown: search to see the others."
+msgstr "Die ersten {limit} Gruppen werden angezeigt: Suchen Sie, um die anderen zu sehen."
+
 #: components/views/map-view.tsx
 msgid "The first {shown} of {total} places"
 msgstr "Die ersten {shown} von {total} Orten"

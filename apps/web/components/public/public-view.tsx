@@ -35,6 +35,7 @@ import { SortHeader } from "../sort-header";
 import { LoadFailed } from "../shell/load-failed";
 import {
   copyGuard,
+  type LinkRow,
   namedFields,
   NO_PEOPLE,
   RowFields,
@@ -43,6 +44,13 @@ import {
   titleFieldOf,
   useSearch,
 } from "./link-rows";
+import {
+  GroupHeader,
+  GroupLimit,
+  useGroupedItems,
+} from "../views/grouped-items";
+import { useGroupWordsOf } from "../grid/group-words";
+import { type GridItem, itemsRead } from "../grid/group-layout";
 import { PublicCalendar } from "./public-calendar";
 import { PublicKanban } from "./public-kanban";
 import { ShareOpened, useShareAccess } from "./share-access";
@@ -367,6 +375,11 @@ function CardsOrder(props: {
   );
 }
 
+/** A header's place among the lines drawn; a row is named by its id. */
+function itemKey(item: GridItem): string {
+  return item.type === "group" ? `group-${item.key}` : item.type;
+}
+
 /** No table: the disabled query of a view's link names none. */
 const NO_TABLE = "00000000-0000-0000-0000-000000000000";
 
@@ -443,6 +456,102 @@ export function PublicRows({
     ? 0
     : columns.length - (titleField ? 1 : 0) - CARD_FIELDS;
   const list = rows.data?.rows ?? [];
+  // A grid's or a gallery's rows are told group by group, as the view's
+  // maker sees them.
+  const { items, collapsed, toggle } = useGroupedItems(
+    {
+      rows: list,
+      rowAt: (index) => list[index],
+      total: list.length,
+      groups: viewRows.data?.groups ?? [],
+      allColumns: columns,
+      canAdd: false,
+    },
+    (viewRows.data?.groupBy ?? []).map((column) => ({ column })),
+  );
+  const drawn = itemsRead(items, list.length);
+  const words = useGroupWordsOf(columns, {
+    locale,
+    people: NO_PEOPLE,
+    states: [],
+  });
+  const header = (item: GridItem) =>
+    item.type === "group" ? (
+      <GroupHeader
+        group={item}
+        title={words.title(item)}
+        collapsed={collapsed.has(item.key)}
+        onToggle={() => toggle(item.key)}
+      />
+    ) : (
+      <GroupLimit searched />
+    );
+  const rowCard = (row: LinkRow | undefined) =>
+    row ? (
+      <li
+        key={String(row.id)}
+        className="rounded-sm border border-border bg-card p-3"
+      >
+        {titleField ? (
+          // On a phone a card's name goes on to a second line
+          // before it is cut.
+          <p
+            className={cn(
+              "font-medium",
+              narrow ? "line-clamp-2 break-words" : "truncate",
+              formatClass(rowFormat(row, titleField.name)),
+            )}
+          >
+            <CellValueView
+              value={ownValue(row, titleField.name)}
+              error={rowError(row, titleField.name)}
+              column={titleField}
+              locale={locale}
+              people={NO_PEOPLE}
+              wrap={narrow}
+            />
+          </p>
+        ) : null}
+        <RowFields row={row} columns={detailColumns} />
+      </li>
+    ) : null;
+  const rowLine = (row: LinkRow | undefined) =>
+    row ? (
+      <tr key={String(row.id)} className="hover:bg-muted/50">
+        {columns.map((column) => (
+          <td
+            key={column.name}
+            data-column={column.name}
+            className={cn(
+              "max-w-80 border-r border-b border-border px-3 py-1.5",
+              formatClass(rowFormat(row, column.name)),
+            )}
+          >
+            <div
+              className={cn(
+                "flex min-w-0",
+                column.kind === "number" && "justify-end",
+              )}
+            >
+              {rowHidden(row, column.name) ? (
+                <span className="text-xs text-muted-foreground">
+                  {t`Hidden`}
+                </span>
+              ) : (
+                <CellValueView
+                  value={ownValue(row, column.name)}
+                  error={rowError(row, column.name)}
+                  column={column}
+                  locale={locale}
+                  people={NO_PEOPLE}
+                  search={debounced}
+                />
+              )}
+            </div>
+          </td>
+        ))}
+      </tr>
+    ) : null;
   const guard = copyGuard(allowCopy);
   return (
     <div
@@ -486,38 +595,19 @@ export function PublicRows({
               list.length > 0 && "p-4",
             )}
           >
-            {list.map((row) => (
-              <li
-                key={String(row.id)}
-                className="rounded-sm border border-border bg-card p-3"
-              >
-                {titleField ? (
-                  // On a phone a card's name goes on to a second line
-                  // before it is cut.
-                  <p
-                    className={cn(
-                      "font-medium",
-                      narrow ? "line-clamp-2 break-words" : "truncate",
-                      formatClass(rowFormat(row, titleField.name)),
-                    )}
-                  >
-                    <CellValueView
-                      value={ownValue(row, titleField.name)}
-                      error={rowError(row, titleField.name)}
-                      column={titleField}
-                      locale={locale}
-                      people={NO_PEOPLE}
-                      wrap={narrow}
-                    />
-                  </p>
-                ) : null}
-                <RowFields row={row} columns={detailColumns} />
-              </li>
-            ))}
+            {drawn.map((item) =>
+              item.type === "row" ? (
+                rowCard(list[item.index])
+              ) : (
+                <li key={itemKey(item)} className="col-span-full">
+                  {header(item)}
+                </li>
+              ),
+            )}
           </ul>
         ) : (
           <table className="w-max min-w-full border-collapse text-sm">
-            <thead className="sticky top-0 bg-muted">
+            <thead className="sticky top-0 z-header bg-muted">
               <tr>
                 {columns.map((column) => (
                   <SortHeader
@@ -546,42 +636,23 @@ export function PublicRows({
               </tr>
             </thead>
             <tbody>
-              {list.map((row) => (
-                <tr key={String(row.id)} className="hover:bg-muted/50">
-                  {columns.map((column) => (
+              {drawn.map((item) =>
+                item.type === "row" ? (
+                  rowLine(list[item.index])
+                ) : (
+                  <tr key={itemKey(item)}>
                     <td
-                      key={column.name}
-                      data-column={column.name}
-                      className={cn(
-                        "max-w-80 border-r border-b border-border px-3 py-1.5",
-                        formatClass(rowFormat(row, column.name)),
-                      )}
+                      colSpan={columns.length}
+                      className="border-b border-border bg-muted/40 px-3"
                     >
-                      <div
-                        className={cn(
-                          "flex min-w-0",
-                          column.kind === "number" && "justify-end",
-                        )}
-                      >
-                        {rowHidden(row, column.name) ? (
-                          <span className="text-xs text-muted-foreground">
-                            {t`Hidden`}
-                          </span>
-                        ) : (
-                          <CellValueView
-                            value={ownValue(row, column.name)}
-                            error={rowError(row, column.name)}
-                            column={column}
-                            locale={locale}
-                            people={NO_PEOPLE}
-                            search={debounced}
-                          />
-                        )}
+                      {/* Kept in sight when the fields scroll sideways. */}
+                      <div className="sticky left-3 w-fit max-w-[calc(100vw-1.5rem)]">
+                        {header(item)}
                       </div>
                     </td>
-                  ))}
-                </tr>
-              ))}
+                  </tr>
+                ),
+              )}
             </tbody>
           </table>
         )}

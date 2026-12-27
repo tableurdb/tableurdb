@@ -1,5 +1,7 @@
 import {
   linkCalendar,
+  type LinkGroup,
+  linkGroups,
   linkKanban,
   publicConfig,
   stackCounts,
@@ -77,6 +79,19 @@ function shareSort<T extends { column: string }>(
 }
 
 /**
+ * The groups a link's rows are read in: a level whose field its reader sorts
+ * by turns that way, the rows of each group keeping the view's order.
+ */
+function shareGroups(
+  groups: readonly LinkGroup[],
+  asked: readonly LinkGroup[] | undefined,
+): LinkGroup[] {
+  return groups.map(
+    (group) => asked?.find((item) => item.column === group.column) ?? group,
+  );
+}
+
+/**
  * A page of rows as a link shows them: the fields it shows, the row's id
  * and number, and their formula errors. Public links have no file route:
  * the keys of `files`, the fields that hold some, stay behind.
@@ -149,6 +164,16 @@ function calendarOf(opened: OpenedView) {
 /** The field an opened link's board stacks its cards by, or none. */
 function kanbanOf(opened: OpenedView) {
   return linkKanban(
+    opened.view.viewType,
+    opened.config,
+    publicColumns(opened.engine, opened.rows),
+    opened.fields,
+  );
+}
+
+/** The fields an opened link's rows are grouped by, the outermost first. */
+function groupsOf(opened: OpenedView) {
+  return linkGroups(
     opened.view.viewType,
     opened.config,
     publicColumns(opened.engine, opened.rows),
@@ -366,11 +391,14 @@ export const shareRouter = t.router({
         // and of no other link: they would count rows, or choose them, by
         // a field it keeps to itself.
         if (stacked && !kanban) throw new AppError("invalid_group");
+        const groupBy = shareGroups(groupsOf(opened), input.sort);
+        const grouped = new Set(groupBy.map((group) => group.column));
         const page = await readPage(
           ctx.db,
           opened.engine,
           {
             ...scope,
+            ...(groupBy.length > 0 ? { groupBy } : {}),
             ...(input.days && calendar
               ? {
                   filter: andFilters(
@@ -394,7 +422,11 @@ export const shareRouter = t.router({
                   ],
                 }
               : {}),
-            sort: shareSort(opened.fields, input.sort, opened.config.sort),
+            sort: shareSort(
+              opened.fields.filter((name) => !grouped.has(name)),
+              input.sort,
+              opened.config.sort,
+            ),
             search: input.search,
             fields: opened.fields,
             offset: input.offset,
@@ -403,10 +435,16 @@ export const shareRouter = t.router({
           },
           {
             total: true,
-            groups: input.stacks ? "counts" : "none",
+            groupsInTime: groupBy.length > 0,
+            groups: input.stacks
+              ? "counts"
+              : groupBy.length > 0
+                ? "starts"
+                : "none",
             budget: ctx.readBudget,
           },
         );
+        const groups = grouped.size > 0 ? page.groups : [];
         return {
           rows: publicRows(
             paintedShareRows(
@@ -422,7 +460,12 @@ export const shareRouter = t.router({
           total: page.total ?? 0,
           // How many rows each stack holds, by its field's value: asked
           // with `stacks`, a board is laid out from them.
-          stacks: stackCounts(page.groups),
+          stacks: input.stacks ? stackCounts(page.groups) : [],
+          // The fields a grid's or a gallery's rows are grouped by, as they
+          // were read, and each group's rows: how many, and from which on.
+          // Neither where counting them took too long: the rows come alone.
+          groupBy: groups.length > 0 ? groupBy.map(({ column }) => column) : [],
+          groups,
         };
       }),
     ),

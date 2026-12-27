@@ -241,7 +241,8 @@ password and a date it stops working. A shared form accepts new rows. A
 shared view and a shared base are read-only. A shared calendar is drawn
 as its calendar, by the month, the week or the day, as long as the view
 shows the date its rows are placed by; a shared kanban as its columns, as long as the view
-shows the field it stacks by.
+shows the field it stacks by; a shared grid or gallery under its groups,
+those whose field the view shows.
 
 An answer begun on a shared form and not sent is kept in the visitor's tab: it
 is there when they read the page again or come back to it within 30 minutes. The

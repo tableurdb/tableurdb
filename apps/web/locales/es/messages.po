@@ -18249,6 +18249,10 @@ msgstr "El filtro de estas vistas dejará de aplicarse, y no mostrarán ninguna 
 msgid "The first {limit} groups are shown: filter the view to see the others."
 msgstr "Se muestran los primeros {limit} grupos: filtre la vista para ver los demás."
 
+#: components/views/grouped-items.tsx
+msgid "The first {limit} groups are shown: search to see the others."
+msgstr "Se muestran los primeros {limit} grupos: busque para ver los demás."
+
 #: components/views/map-view.tsx
 msgid "The first {shown} of {total} places"
 msgstr "Los primeros {shown} de {total} lugares"

@@ -43,7 +43,13 @@ first.
   ("Group"), a header with its count for each value, folded and unfolded by a
   click. A print and a file follow the same groups.
 
-<!-- #548 -->
+- **A grouped view's public link tells its groups**, a grid's and a gallery's:
+  each header with how many rows it holds, folded and unfolded at a click. The
+  link gave the rows in a plain list. A visitor who sorts by a field the rows
+  are grouped by turns its groups. A level whose field the link does not show
+  is left out, as are people, whom a link never names, and the steps of a
+  status circuit. Groups that take too long to count are left out too, and the
+  rows still come.
 
 <!-- kanban -->
 
