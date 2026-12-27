@@ -37,6 +37,7 @@ import { useScreenActions } from "../shell/screen-actions";
 import type { CellUpdate } from "../table/row-writes";
 import { useTable } from "../table/table-context";
 import { ChangeFieldDialog } from "./change-field-dialog";
+import { cellWidths, fittedWidth } from "./column-fit";
 import {
   COLUMN_WIDTH,
   createLabelMeasure,
@@ -327,6 +328,10 @@ export function GridView(props: GridProps) {
   });
   const counts: Readonly<Record<string, number>> =
     commentCounts.data?.counts ?? {};
+  // Of these, the open threads of each cell: a corner of it says so.
+  const commentedCells = commentCounts.data?.cells;
+  const commentsAt = (rowId: string, column: string) =>
+    ownValue(ownValue(commentedCells, rowId), column) ?? 0;
   // And the changes proposed to them that wait (ADR 0237), for the same
   // place: asked with the comments, in one request.
   const proposalCounts = useQuery({
@@ -662,6 +667,7 @@ export function GridView(props: GridProps) {
     wrap: props.rowHeight !== "short",
     canEdit: props.canEdit,
     peerAt: (rowId, column) => presenceByCell.get(`${rowId}:${column}`),
+    commentsAt,
     onPointerDown: pointer.onPointerDown,
     onPointerEnter: pointer.onPointerEnter,
     onEdit: startEdit,
@@ -707,7 +713,7 @@ export function GridView(props: GridProps) {
           if (row) table.openRecord(row.id);
         }}
         onOpenProposals={() => {
-          if (row) table.openRecord(row.id, "proposals");
+          if (row) table.openRecord(row.id, { tab: "proposals" });
         }}
         slot={onMoveRows ? { list: GRID_LIST, index: index } : undefined}
         onPlace={moveRow}
@@ -872,6 +878,14 @@ export function GridView(props: GridProps) {
                 }}
                 onResize={props.onResize}
                 onReorder={reorderField}
+                fitOf={(column) =>
+                  fittedWidth(
+                    measureLabel(column.label),
+                    scroller.current
+                      ? cellWidths(scroller.current, column.name)
+                      : [],
+                  )
+                }
                 onAskWidth={askWidth}
                 onMenuClosed={menuClosed}
                 onAddField={() => props.onAddField()}
@@ -996,6 +1010,7 @@ export function GridView(props: GridProps) {
             selection={selection}
             rowAtPosition={rowAtPosition}
             columnAtPosition={(position) => columns[position]}
+            commentsAt={commentsAt}
             canAdd={canAdd}
             canDelete={canDelete}
             onInsertBeside={

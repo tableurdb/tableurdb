@@ -3237,6 +3237,88 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     expect(await paid("name", "Moved")).toBe(3);
   });
 
+  test("fits a column to what it shows, by its edge or its menu", async ({
+    page,
+  }) => {
+    await signUpWithTable(page, "Fitted Width");
+    const tableId = tableOf(page);
+    for (const column of [
+      {
+        name: "stage",
+        label: "Stage",
+        fieldType: "multi_select",
+        options: ["Waiting for the customer", "Sent", "Paid in full"],
+      },
+      { name: "amount", label: "Amount", fieldType: "number" },
+    ]) {
+      await call(page, "catalog.addColumn", { tableId, ...column });
+    }
+    const long = "A name long enough that its column cuts it before the end";
+    await call(page, "rows.insertMany", {
+      tableId,
+      rows: [
+        { name: "Short", notes: "One line. ".repeat(60), amount: 7 },
+        {
+          name: long,
+          stage: ["Waiting for the customer", "Sent", "Paid in full"],
+          amount: 12,
+        },
+      ],
+    });
+    await page.reload();
+    const header = (label: string) =>
+      page.getByRole("columnheader").filter({ hasText: label });
+    const width = (label: string) =>
+      header(label).evaluate(
+        (element) => element.getBoundingClientRect().width,
+      );
+    const cut = (name: RegExp) =>
+      page
+        .getByRole("gridcell", { name })
+        .evaluate((cell) =>
+          [cell, ...cell.querySelectorAll("*")].some(
+            (part) =>
+              part.scrollWidth > part.clientWidth + 1 && part.clientWidth > 0,
+          ),
+        );
+    const edge = (label: string) => header(label).getByRole("separator");
+
+    await expect(page.getByRole("gridcell", { name: long })).toBeVisible();
+    expect(await cut(/^Name: A name long/)).toBe(true);
+    await edge("Name").dblclick();
+    await expect.poll(() => cut(/^Name: A name long/)).toBe(false);
+    // No wider than it has to be.
+    const fitted = await width("Name");
+    expect(fitted).toBeLessThan(480);
+
+    // Options side by side, and a long text held to a width of its own.
+    expect(await cut(/^Stage: Waiting/)).toBe(true);
+    await edge("Stage").dblclick();
+    await expect.poll(() => cut(/^Stage: Waiting/)).toBe(false);
+    await edge("Notes").dblclick();
+    await expect.poll(() => width("Notes")).toBe(600);
+
+    // A column wider than its figures is narrowed to its name, by its menu.
+    const before = await width("Amount");
+    await header("Amount").getByRole("button").click();
+    await page
+      .getByRole("menuitem", { name: "Fit the width to the content" })
+      .click();
+    await expect.poll(() => width("Amount")).toBeLessThan(before);
+    await expect(
+      header("Amount").getByText("Amount", { exact: true }),
+    ).toHaveJSProperty(
+      "scrollWidth",
+      await header("Amount")
+        .getByText("Amount", { exact: true })
+        .evaluate((element) => element.clientWidth),
+    );
+
+    // The view keeps them.
+    await page.reload();
+    await expect.poll(() => width("Name")).toBe(fitted);
+  });
+
   test("replaces a text in the view or the selection, shown first and undone at once", async ({
     page,
   }) => {

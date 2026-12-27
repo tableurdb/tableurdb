@@ -33,6 +33,11 @@ describe("a view's settings on a public link", () => {
     });
   });
 
+  it("opens a calendar and a timeline at the scale their maker chose", () => {
+    const config: ViewConfig = { calendarScale: "week", timelineScale: "day" };
+    expect(publicConfig(config, ["name"])).toEqual(config);
+  });
+
   it("does not give a link the format rules", () => {
     const given = publicConfig(
       {

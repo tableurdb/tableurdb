@@ -158,6 +158,15 @@ export function useGridKeys(input: {
         if (row) table.openRecord(row.id);
         return;
       }
+      case "comment": {
+        event.preventDefault();
+        const row = rowAt(active.r);
+        const column = columns[active.c];
+        if (row && column && !rowHidden(row, column.name)) {
+          table.openRecord(row.id, { tab: "comments", field: column.name });
+        }
+        return;
+      }
       case "deselect":
         selection.update({ anchor: null });
         return;

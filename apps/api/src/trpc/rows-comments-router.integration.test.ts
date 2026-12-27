@@ -122,16 +122,16 @@ describe("comments counted and changed", () => {
     const counted = await viewer
       .call()
       .rows.commentCounts({ tableId, rowIds: [first, second] });
-    expect(counted).toEqual({ counts: { [first]: 2 } });
+    expect(counted).toEqual({ counts: { [first]: 2 }, cells: {} });
     // A row of another table is counted on its own table only.
     expect(
       await viewer.call().rows.commentCounts({ tableId, rowIds: [otherRow] }),
-    ).toEqual({ counts: {} });
+    ).toEqual({ counts: {}, cells: {} });
     expect(
       await viewer
         .call()
         .rows.commentCounts({ tableId: otherTableId, rowIds: [otherRow] }),
-    ).toEqual({ counts: { [otherRow]: 1 } });
+    ).toEqual({ counts: { [otherRow]: 1 }, cells: {} });
   });
 
   it("counts nothing for someone who does not read the table", async () => {
