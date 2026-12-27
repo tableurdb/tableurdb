@@ -10,25 +10,122 @@ first.
 
 ### Added
 
+<!-- #555 -->
+
+<!-- #557 -->
+
+<!-- #527 -->
+
+<!-- #529 -->
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+<!-- #525 -->
+
+<!-- #548 -->
+
+<!-- kanban -->
+
+<!-- #558 -->
+
+<!-- #554 -->
+
+<!-- #560 -->
+
+<!-- #561 -->
+
 - **A comment can be on one cell**: from the cell's menu, with Shift F2, or
   beside the field in the row's panel. The cell is marked while the thread is
   open, and only those who may see the field read it.
 - **A cell has its history**, from its menu: what one field held, who changed
   it and when, without the row's other changes.
+
+<!-- #521 -->
+
+<!-- #526 -->
+
+<!-- #546 -->
+
+<!-- #523 -->
+
+<!-- #543 -->
+
+<!-- #552 -->
+
+<!-- #556 -->
+
 - **A program sends a creation again without making it twice**: named with an
   `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
   of the first time for a day, in a client's table as in TableurDB's own.
 
+<!-- #545 -->
+
+<!-- #550 -->
+
 ### Changed
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+<!-- #559 -->
+
+<!-- #555 -->
 
 - **Shift F2 comments on the cell**, where it opened the row: Space and Shift
   Enter still do.
 
+<!-- #553 -->
+
+<!-- #547 -->
+
+<!-- #549 -->
+
+<!-- #550 -->
+
+<!-- #534 -->
+
+<!-- #531 -->
+
 ### Fixed
+
+<!-- #554 -->
+
+<!-- #558 -->
+
+<!-- #525 -->
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+<!-- kanban -->
+
+<!-- #527 -->
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+<!-- #541 -->
+
+<!-- #561 -->
+
+<!-- #551 -->
+
+<!-- #546 -->
+
+<!-- #543 -->
+
+<!-- #552 -->
 
 - **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
   deferred key for one, is told as refused, by its rule. It was left as a write
   whose end nobody knew.
+
+<!-- #545 -->
 
 ## 0.38.0 - 2026-12-27
 
@@ -75,6 +172,10 @@ with its **What to do**.
 
 ### Fixed
 
+- **The image carries Node.js 26.15.1**, with the security corrections Node.js
+  published in 26.15.0, some of them in the HTTP/2 and TLS the instance serves
+  its pages with. It carried 26.13.1. Installed without a container: update
+  Node.js on the machine too.
 - **A link has the same rights on both of its sides**: whoever may write the
   field that made it, by their role on its table and by its rules, changes it
   from either table; for the others it is read-only from both. **What to do:**
