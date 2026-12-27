@@ -3711,6 +3711,10 @@ msgstr "All active accounts"
 msgid "All bases"
 msgstr "All bases"
 
+#: components/views/hours-page.tsx
+msgid "All day"
+msgstr "All day"
+
 #: components/admin/logs-tab.tsx
 msgid "All kept lines"
 msgstr "All kept lines"
@@ -6357,6 +6361,7 @@ msgstr "Dates of the lines grouped by"
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
+#: components/views/calendar-parts.tsx
 msgid "Day"
 msgstr "Day"
 
@@ -11017,6 +11022,7 @@ msgstr "Monday to Friday"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
+#: components/views/calendar-parts.tsx
 #: components/views/timeline-view.tsx
 msgid "Month"
 msgstr "Month"
@@ -11521,6 +11527,10 @@ msgstr "Next backup: {when}."
 msgid "Next cell ({shift}: previous); at either end of the row, leaves the grid"
 msgstr "Next cell ({shift}: previous); at either end of the row, leaves the grid"
 
+#: components/views/calendar-parts.tsx
+msgid "Next day"
+msgstr "Next day"
+
 #: components/fields/attachment-preview.tsx
 msgid "Next file"
 msgstr "Next file"
@@ -11548,6 +11558,10 @@ msgstr "Next run {date}"
 #: components/table/filter-builder.tsx
 msgid "next week"
 msgstr "next week"
+
+#: components/views/calendar-parts.tsx
+msgid "Next week"
+msgstr "Next week"
 
 #: components/table/filter-builder.tsx
 msgid "next year"
@@ -13510,6 +13524,10 @@ msgstr "Preview: {name}"
 msgid "Previous"
 msgstr "Previous"
 
+#: components/views/calendar-parts.tsx
+msgid "Previous day"
+msgstr "Previous day"
+
 #: components/fields/attachment-preview.tsx
 msgid "Previous file"
 msgstr "Previous file"
@@ -13525,6 +13543,10 @@ msgstr "Previous period"
 #: components/record/record-panel.tsx
 msgid "Previous row"
 msgstr "Previous row"
+
+#: components/views/calendar-parts.tsx
+msgid "Previous week"
+msgstr "Previous week"
 
 #: components/fields/formula-editor.tsx
 msgid "Price"
@@ -15383,6 +15405,7 @@ msgid "Say why you take these bases"
 msgstr "Say why you take these bases"
 
 #: components/history/setting-words.ts
+#: components/views/calendar-parts.tsx
 #: components/views/timeline-view.tsx
 msgid "Scale"
 msgstr "Scale"
@@ -21052,6 +21075,7 @@ msgstr "Wednesday"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
+#: components/views/calendar-parts.tsx
 msgid "Week"
 msgstr "Week"
 
