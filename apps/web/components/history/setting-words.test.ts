@@ -21,6 +21,7 @@ const table = (
   })),
 });
 const base = {
+  id: "shop",
   tables: [
     table(TASKS, "Tasks", [
       ["due_date", "Échéance"],
@@ -33,7 +34,7 @@ const base = {
       ["client", "Client", LINK],
     ]),
   ],
-} as unknown as Pick<CatalogBase, "tables">;
+} as unknown as Pick<CatalogBase, "id" | "tables">;
 
 const words = (tableId: string | undefined) =>
   settingWords(
@@ -49,6 +50,14 @@ describe("settingNames", () => {
     expect(fields.get("town")).toBe("Ville");
     expect(ids.get(CLIENTS)).toBe("Clients");
     expect(ids.get(LINK)).toBe("Client");
+  });
+
+  it("names the fields of a base's tables that one of them alone holds", () => {
+    const { fields, ids } = settingNames([base], undefined, "shop");
+    expect(fields.get("town")).toBe("Ville");
+    expect(fields.has("title")).toBe(false);
+    expect(ids.get(CLIENTS)).toBe("Clients");
+    expect(settingNames([base], undefined, "another").ids.size).toBe(0);
   });
 
   it("names nothing of a table the person does not see", () => {

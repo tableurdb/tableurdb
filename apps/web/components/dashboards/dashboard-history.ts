@@ -1,3 +1,4 @@
+import type { DashboardFilter } from "@tableurdb/core";
 import type { UndoEntry } from "../../lib/undo-stack";
 
 /** What a widget shows and where it sits, without the id the server gives it. */
@@ -30,6 +31,7 @@ export type DashboardWrites = {
   remove: (id: string) => Promise<void>;
   layout: (widgets: readonly WidgetPlace[]) => Promise<void>;
   rename: (name: string) => Promise<void>;
+  filters: (filters: readonly DashboardFilter[]) => Promise<void>;
 };
 
 /**
@@ -131,6 +133,19 @@ export class DashboardHistory {
       label,
       undo: () => this.writes().rename(before),
       redo: () => this.writes().rename(after),
+    });
+  }
+
+  async filters(
+    before: readonly DashboardFilter[],
+    after: readonly DashboardFilter[],
+    label: string,
+  ): Promise<void> {
+    await this.writes().filters(after);
+    this.stack.push({
+      label,
+      undo: () => this.writes().filters(before),
+      redo: () => this.writes().filters(after),
     });
   }
 

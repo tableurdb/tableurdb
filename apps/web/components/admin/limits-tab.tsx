@@ -227,6 +227,8 @@ function useLimitNames(): Record<LimitId, string> {
     "formula.computed_chars": t`Text a formula computes`,
     "chart.histogram_bins": t`Bars of a histogram`,
     "pivot.columns": t`Columns of a pivot table`,
+    "dashboard.filters": t`Filters of a dashboard`,
+    "dashboard.filter_values": t`Values chosen in a filter of a dashboard`,
     "summary.figures": t`Figures of each group a program asks for`,
     "print.rows": t`Rows of a printed view`,
     "logo.bytes": t`The instance's logo`,

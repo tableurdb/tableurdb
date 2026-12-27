@@ -18,6 +18,7 @@ import {
 import { useCallback } from "react";
 import { z } from "zod";
 import { accountsSearchSchema } from "../components/admin/accounts-search";
+import { dashboardSearchSchema } from "../components/dashboards/dashboard-filter-model";
 import {
   logsSearchSchema,
   parseLogsSearch,
@@ -847,11 +848,18 @@ const dashboardsRoute = createRoute({
 const dashboardRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/b/$baseId/dashboards/$dashboardId",
+  // What its reader chose in its filters, so that a link shows the same.
+  validateSearch: dashboardSearchSchema,
   component: drawing([DashboardBoard], function Dashboard() {
     const { baseId, dashboardId } = dashboardRoute.useParams();
+    const { filters } = dashboardRoute.useSearch();
     return (
       <InBase baseId={baseId}>
-        <DashboardBoard baseId={baseId} dashboardId={dashboardId} />
+        <DashboardBoard
+          baseId={baseId}
+          dashboardId={dashboardId}
+          choices={filters}
+        />
       </InBase>
     );
   }),

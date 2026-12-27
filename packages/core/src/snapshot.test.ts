@@ -1079,6 +1079,29 @@ describe("what a file given to import may name", () => {
     ).toBe(true);
   });
 
+  it("reads a dashboard's filters on the tables the file lists, one field each", () => {
+    const filtered = (...fields: Array<{ table: string; column: string }>) =>
+      takes({
+        ...minimal,
+        dashboards: [
+          {
+            name: "Overview",
+            filters: [{ id: "name", label: "Name", fields }],
+            widgets: [],
+          },
+        ],
+      });
+    expect(filtered({ table: "contacts", column: "nom" })).toBe(true);
+    expect(filtered({ table: "orders", column: "nom" })).toBe(false);
+    expect(filtered()).toBe(false);
+    expect(
+      filtered(
+        { table: "contacts", column: "nom" },
+        { table: "contacts", column: "email" },
+      ),
+    ).toBe(false);
+  });
+
   it("refuses a table in a folder it does not list, whichever table it is", () => {
     expect(
       takes({

@@ -10,11 +10,23 @@ first.
 
 ### Added
 
+- **A dashboard's filters**: while editing it, "Filters" sets a field for
+  several tables at once, such as the due date of tasks and the date of orders.
+  Whoever reads the dashboard then chooses a period, options, people, linked
+  rows, a box or a text above the widgets, and every widget of those tables
+  follows. The choice is theirs alone, and stands in the page's address: send
+  it, and it shows the same. A widget that a choice does not reach says so.
 - **A funnel on a dashboard**: a chart's new style draws the options of a
   single select, or the states of a circuit, as steps. Each says how many rows
   reached it, or a field's sum over them, and what part that is of the step
   before and of the first. Leave out, with a view's filter, the rows that left
   the path.
+
+### Fixed
+
+- **A widget whose field was deleted for good says its field is gone**, even
+  once another field is made under the same name: it drew that one's values
+  under the title of the first.
 
 ## 0.38.0 - 2026-12-27
 

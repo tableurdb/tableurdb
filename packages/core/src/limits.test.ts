@@ -185,6 +185,8 @@ describe("the catalogue of limits", () => {
       "formula.computed_chars": 100_000,
       "chart.histogram_bins": 40,
       "pivot.columns": 50,
+      "dashboard.filters": 10,
+      "dashboard.filter_values": 100,
       "summary.figures": 10,
       "print.rows": 5000,
       "logo.bytes": 262_144,
