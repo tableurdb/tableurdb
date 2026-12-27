@@ -8,6 +8,7 @@ import {
   Plus,
   Settings,
   Table2,
+  Workflow,
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -36,6 +37,11 @@ const DESTINATIONS = [
     to: "/b/$baseId/activity" as const,
     icon: History,
     label: "activity" as const,
+  },
+  {
+    to: "/b/$baseId/diagram" as const,
+    icon: Workflow,
+    label: "diagram" as const,
   },
   { to: "/b/$baseId/api" as const, icon: Code2, label: "api" as const },
   {
@@ -72,6 +78,7 @@ export function BaseHome({ baseId }: { baseId: string }) {
   const destination = {
     dashboards: t`Dashboards`,
     activity: t`Activity`,
+    diagram: t`Tables and links`,
     api: t`API and documentation`,
     settings: t`Settings and sharing`,
   };

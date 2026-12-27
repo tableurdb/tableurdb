@@ -544,6 +544,11 @@ export const ERRORS = {
   invalid_automation: [BAD, "Invalid automation"],
   /** A text of an automation puts in a name that nothing gives. */
   unknown_text_key: [BAD, "Unknown name in a text"],
+  /** The automation one calls is gone, or is not one another starts here. */
+  automation_not_callable: [BAD, "The automation it calls cannot be called"],
+  automation_switched_off: [BAD, "The automation it calls is switched off"],
+  /** The run took longer than its caller waits (`automation.answer_ms`). */
+  answer_too_late: [BAD, "The caller no longer waited for the answer"],
   /** An automation's call to an address that is not public HTTPS. */
   call_address_refused: [BAD, "Only a public HTTPS address can be called"],
   /** An automation's mail with no address, too many, or one that is none. */

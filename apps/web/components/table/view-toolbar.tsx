@@ -103,6 +103,8 @@ export function ViewToolbar(props: {
    * form, which draws no row, none of those that choose or arrange rows.
    */
   shape: "grid" | "rows" | "form";
+  /** Whether the view draws its rows group by group. */
+  groups: boolean;
   filterOpen: boolean;
   onFilterOpen: (open: boolean) => void;
   /** Whether the settings folded behind their button are shown. */
@@ -209,7 +211,7 @@ export function ViewToolbar(props: {
       onLevels={(sort) => onPatch({ sort })}
     />
   );
-  const groupControl = isGrid ? (
+  const groupControl = props.groups ? (
     <LevelsControl
       opened={opened("group")}
       icon={<Group className="h-3.5 w-3.5" aria-hidden />}
@@ -288,7 +290,7 @@ export function ViewToolbar(props: {
       run: () => openTool("sort"),
     });
     offer(
-      isGrid && {
+      props.groups && {
         id: "table.group",
         label: t`Group the rows`,
         icon: Group,

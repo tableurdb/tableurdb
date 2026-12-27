@@ -10,11 +10,138 @@ first.
 
 ### Added
 
+<!-- #555 -->
+
 - **An option is added to a list from the cell that lacks it**: type it and
   choose "Create". A paste that holds options the list does not have asks
   first, then makes them all and pastes, or pastes the rest. For whoever may
   change the table's fields. Two people who add one at the same time both keep
   theirs.
+
+- **Change a field in every ticked row**: "Change a field", over the grid,
+  gives them all one value, or empties it, in one step to undo. Rows that
+  cannot change are counted and left as they are.
+- **Shift ticks every row between two boxes**, in the grid's margin, those not
+  read yet included.
+
+<!-- #529 -->
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+- **A gallery groups its cards**, as a grid does its rows: up to five fields
+  ("Group"), a header with its count for each value, folded and unfolded by a
+  click. A print and a file follow the same groups.
+
+<!-- #548 -->
+
+<!-- kanban -->
+
+<!-- #558 -->
+
+<!-- #554 -->
+
+<!-- #560 -->
+
+<!-- #561 -->
+
+<!-- #519 -->
+
+- **A base shows its tables and their links as a diagram**, a client's database
+  included: every table or one and those around it, with the fields that link
+  them or every field, and the same links told in words below. Open "Tables and
+  links" from the base's page, its menu, or the search.
+
+<!-- #526 -->
+
+<!-- #546 -->
+
+- **An automation calls another**: what several do alike is written once, in one
+  that starts when "Another automation calls it". It runs about the same row, or
+  each row of a loop, with its own author's access.
+- **An automation answers the program that called its address**, with a status
+  and a text of your own ("Answer the call"): the program waits for it, 30
+  seconds at most. An address without an answer says 202 as before.
+
+<!-- #543 -->
+
+<!-- #552 -->
+
+<!-- #556 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
+
+<!-- #550 -->
+
+### Changed
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+<!-- #559 -->
+
+<!-- #555 -->
+
+<!-- #519 -->
+
+<!-- #553 -->
+
+<!-- #547 -->
+
+<!-- #549 -->
+
+<!-- #550 -->
+
+<!-- #534 -->
+
+- **The operations guide names the three ways to install**: Compose,
+  Podman, and a systemd service on Linux with no container engine. Using
+  TableurDB still needs only a browser.
+
+### Fixed
+
+<!-- #554 -->
+
+<!-- #558 -->
+
+- **Rows grouped by a field their view hides are named as that field is
+  shown**: a person by their name, where the header gave their identifier, a
+  box by yes or no, an option with its colour.
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+<!-- kanban -->
+
+- A ticked row that leaves the view (its value changed, someone deleted it) is
+  no longer counted, copied or deleted with the others.
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+- **A form read in a page the browser translates takes a choice of a list**:
+  it sent the translated word, which the field refused, and a field shown on
+  that choice never appeared.
+
+<!-- #561 -->
+
+<!-- #551 -->
+
+<!-- #546 -->
+
+<!-- #543 -->
+
+<!-- #552 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
 
 ## 0.38.0 - 2026-12-27
 

@@ -77,7 +77,7 @@ import { useViewPrint } from "./use-view-print";
 import { useViewRows } from "./use-view-rows";
 import { useViewSettings } from "./use-view-settings";
 import { PrintedView } from "./view-print";
-import { shownSettings } from "./view-read";
+import { groupsRows, shownSettings } from "./view-read";
 import { ViewToolbar, type ViewPatch } from "./view-toolbar";
 import { useKeptSearch } from "../../lib/kept-search";
 import { usePageTab } from "../../lib/page-tab";
@@ -250,7 +250,7 @@ function OpenTable({
   const allColumns = table?.columns ?? NO_COLUMNS;
   const ordered = orderColumns(allColumns, config.fieldOrder);
   const visible = visibleColumns(ordered, config.hiddenFields);
-  const groupBy = isGrid ? (config.groupBy ?? []) : [];
+  const groupBy = groupsRows(viewType) ? (config.groupBy ?? []) : [];
   // A field the view does not show still colours its rows: the rows hold it.
   const tintContext = rowContext(
     allColumns,
@@ -462,7 +462,7 @@ function OpenTable({
   const [filterOpen, setFilterOpen] = useState(false);
   const fields = useFieldChanges({ tableId, refreshRows: rows.refresh });
   // A print and a file hold what the page shows.
-  const shown = shownSettings(config, settings.local, isGrid);
+  const shown = shownSettings(config, settings.local, viewType);
   const exportView = useViewExport({
     tableId,
     tableName: table?.name ?? "",
@@ -675,6 +675,7 @@ function OpenTable({
                 }
           }
           shape={isGrid ? "grid" : viewType === "form" ? "form" : "rows"}
+          groups={groupsRows(viewType)}
           filterOpen={filterOpen}
           onFilterOpen={setFilterOpen}
           localSettings={
@@ -786,12 +787,13 @@ function OpenTable({
                 tableId={table.external ? table.id : undefined}
               />
             ) : isGrid && narrow ? (
-              <RowCards {...viewProps} groupBy={groupBy} canAdd={canAdd} />
+              <RowCards {...viewProps} groupBy={groupBy} />
             ) : isGrid ? (
               <GridView
                 rows={rows}
                 viewId={activeView?.id}
                 columns={visible}
+                allColumns={ordered}
                 widths={config.columnWidths ?? {}}
                 frozen={config.frozenColumns ?? DEFAULT_FROZEN}
                 rowHeight={config.rowHeight ?? "short"}

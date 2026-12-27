@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   type AutomationAction,
+  answerRefusal,
+  answersCall,
+  automationsCalled,
   createAutomationInputSchema,
   fillSecrets,
   hasScript,
@@ -504,6 +507,99 @@ describe("a notification to the people a row names", () => {
   });
 });
 
+describe("an automation that calls another, or answers its caller", () => {
+  const OTHER = "22222222-2222-4222-8222-222222222222";
+  const call = { type: "call_automation" as const, automationId: OTHER };
+  const answer = { type: "answer" as const, status: 200, body: "{}" };
+  const everyDay = {
+    type: "schedule",
+    every: "day",
+    at: "08:00",
+    timeZone: "UTC",
+  };
+  const saved = (trigger: object, actions: object[]) =>
+    createAutomationInputSchema.safeParse({
+      tableId: TABLE,
+      name: "Kept",
+      trigger,
+      actions,
+    }).success;
+  const loop = (action: object) => ({
+    type: "for_each",
+    tableId: OTHER,
+    limit: 5,
+    actions: [action],
+  });
+
+  it("calls about a row: the trigger's, or a loop's", () => {
+    expect(saved({ type: "row_created" }, [call])).toBe(true);
+    expect(saved({ type: "called" }, [call])).toBe(true);
+    for (const trigger of [
+      everyDay,
+      { type: "webhook" },
+      { type: "row_deleted" },
+    ]) {
+      expect(saved(trigger, [call])).toBe(false);
+      expect(saved(trigger, [loop(call)])).toBe(true);
+    }
+  });
+
+  it("says which are called, each about the rows of its table", () => {
+    const branch: AutomationAction = {
+      type: "branch",
+      when: { conjunction: "and", conditions: [] },
+      then: [call],
+      otherwise: [{ type: "delete_record" }],
+    };
+    expect(
+      automationsCalled(
+        [branch, loop(call) as AutomationAction, answer],
+        TABLE,
+      ),
+    ).toEqual([
+      { automationId: OTHER, tableId: TABLE },
+      { automationId: OTHER, tableId: OTHER },
+    ]);
+  });
+
+  it("answers a call alone, once, at the end, and never after a file", () => {
+    const webhook = { type: "webhook" };
+    const mail = { type: "send_email", to: "a@example.org", subject: "s" };
+    const file = {
+      type: "import_file",
+      url: "https://files.example.org/stock.csv",
+      fields: [{ header: "Ref", column: "ref" }],
+      key: "ref",
+    };
+    expect(saved(webhook, [{ ...mail, body: "" }, answer])).toBe(true);
+    expect(saved(everyDay, [answer])).toBe(false);
+    expect(saved(webhook, [answer, { ...mail, body: "" }])).toBe(false);
+    expect(saved(webhook, [answer, answer])).toBe(false);
+    expect(saved(webhook, [file, answer])).toBe(false);
+    expect(saved(webhook, [loop(answer)])).toBe(false);
+    const actions = [file, answer] as AutomationAction[];
+    expect(answerRefusal({ trigger: { type: "webhook" }, actions })).toBe(
+      "import",
+    );
+    expect(answersCall(actions)).toBe(true);
+    expect(answersCall([call])).toBe(false);
+  });
+
+  it("answers with a status that has a body, and is no redirection", () => {
+    const takes = (status: number) =>
+      saved({ type: "webhook" }, [{ ...answer, status }]);
+    expect([200, 201, 299, 400, 404, 599].filter(takes)).toHaveLength(6);
+    expect(
+      [100, 199, 204, 205, 301, 304, 399, 600, 200.5].filter(takes),
+    ).toEqual([]);
+  });
+
+  it("takes the values it answers out, and not those of the one it calls", () => {
+    expect(tablesTakenOut([answer], TABLE)).toEqual([TABLE]);
+    expect(tablesTakenOut([call], TABLE)).toEqual([]);
+  });
+});
+
 describe("what each trigger gives its actions of a row", () => {
   // One of each: a trigger added to the schema has its line here, or the
   // record does not compile.
@@ -517,6 +613,7 @@ describe("what each trigger gives its actions of a row", () => {
     row_deleted: {},
     step_taken: {},
     webhook: {},
+    called: {},
   };
   const saved = (trigger: object, action: object) =>
     createAutomationInputSchema.safeParse({
@@ -580,6 +677,7 @@ describe("what each trigger gives its actions of a row", () => {
       "form_submitted",
       "button",
       "step_taken",
+      "called",
     ]);
   });
 });
