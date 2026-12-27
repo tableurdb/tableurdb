@@ -5,19 +5,19 @@
  */
 export class RunSeats {
   readonly #held = new Map<string, number>();
-  #all = 0;
+  #taken = 0;
 
   constructor(
-    private readonly each: number,
-    private readonly all: number,
+    private readonly perHolder: number,
+    private readonly inAll: number,
   ) {}
 
   /** Takes a place for `holder`: what gives it back, or null when none is left. */
   enter(holder: string): (() => void) | null {
     const held = this.#held.get(holder) ?? 0;
-    if (held >= this.each || this.#all >= this.all) return null;
+    if (held >= this.perHolder || this.#taken >= this.inAll) return null;
     this.#held.set(holder, held + 1);
-    this.#all += 1;
+    this.#taken += 1;
     let given = false;
     return () => {
       if (given) return;
@@ -25,7 +25,7 @@ export class RunSeats {
       const left = (this.#held.get(holder) ?? 1) - 1;
       if (left > 0) this.#held.set(holder, left);
       else this.#held.delete(holder);
-      this.#all -= 1;
+      this.#taken -= 1;
     };
   }
 }
