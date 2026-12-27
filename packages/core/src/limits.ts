@@ -548,6 +548,12 @@ export const LIMITS = {
   "automation.trial_steps": display("items", 50),
   "automation.trial_text_chars": display("characters", 2_000),
   "automation.event_depth": fixed("levels", 3, "automation"),
+  // How long a call waits for the answer of the automation it starts.
+  "automation.answer_ms": fixed("milliseconds", 30_000, "automation"),
+  // The runs that answer a call and are under way in one process: they are
+  // made in the request, where the queue's own bound does not hold them.
+  "automation.answers_at_once": fixed("items", 5, "automation"),
+  "automation.answers_in_process": fixed("items", 20, "instance"),
   "automation.script_answer_bytes": fixed("bytes", 1_048_576, "automation"),
   // The last ceilings found outside the catalogue.
   // What the browser lets keepalive / sendBeacon carry in flight, together

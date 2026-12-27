@@ -2,9 +2,14 @@ import { expect, test, type Locator, type Page } from "./journey";
 import { accessibilityViolations, signUpWithTable } from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
-async function send(page: Page, path: string, data: unknown): Promise<void> {
+async function send<Answer>(
+  page: Page,
+  path: string,
+  data: unknown,
+): Promise<Answer> {
   const response = await page.request.post(`/trpc/${path}`, { data });
   expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { result: { data: Answer } }).result.data;
 }
 
 /** Presses on one element, carries it over another, and lets go there. */
@@ -32,7 +37,7 @@ test("a card carried to another column of a kanban is put back by one undo", asy
 }) => {
   await signUpWithTable(page, "Card Carrier");
   const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
-  await send(page, "rows.insertMany", {
+  const { ids } = await send<{ ids: string[] }>(page, "rows.insertMany", {
     tableId,
     rows: ["Ash", "Birch", "Cedar", "Dogwood"].map((name, index) => ({
       name,
@@ -49,10 +54,11 @@ test("a card carried to another column of a kanban is put back by one undo", asy
   await page.getByRole("link", { name: "Board", exact: true }).click();
   const card = (name: string) =>
     page.getByRole("button", { name, exact: true });
+  let names = ["Ash", "Birch", "Cedar", "Dogwood"];
   /** Each card's column, from the left, and its place in it, from the top. */
   const board = async () => {
     const boxes = await Promise.all(
-      ["Ash", "Birch", "Cedar", "Dogwood"].map(async (name) => ({
+      names.map(async (name) => ({
         name,
         box: await card(name).boundingBox(),
       })),
@@ -74,6 +80,14 @@ test("a card carried to another column of a kanban is put back by one undo", asy
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
   await page.getByRole("button", { name: "Redo" }).click();
   await expect.poll(board).toEqual(["Birch", "Cedar", "Ash", "Dogwood"]);
+  // The card it stood before is deleted: its column is given back all the same.
+  await send(page, "rows.deleteMany", { tableId, rowIds: [ids[1]] });
+  await expect(card("Birch")).toHaveCount(0);
+  names = names.filter((name) => name !== "Birch");
+  await expect.poll(board).toEqual(["Cedar", "Ash", "Dogwood"]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(board).toEqual(["Ash", "Cedar", "Dogwood"]);
+  await expect(page.getByText("Row not found")).toBeVisible();
 });
 
 test("a row is added to a group, and carried to another", async ({ page }) => {

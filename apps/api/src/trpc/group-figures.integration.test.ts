@@ -3,7 +3,8 @@
  * each found by the values its rows are grouped by, whatever their field.
  */
 import { MAX_GROUPS } from "@tableurdb/core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { baseWorld, type BaseWorld } from "./base-world.test-helpers.js";
 import { errorCode } from "./caller.test-helpers.js";
 
@@ -167,6 +168,46 @@ describe("the figures of each group", () => {
       expect(Number(values[0])).toBe(Number(keys[0]));
     }
   }, 120_000);
+
+  it("reads every level from the same rows, one written meanwhile left out", async () => {
+    type Query = (this: pg.Client, ...sent: unknown[]) => unknown;
+    const query = Object.getOwnPropertyDescriptor(pg.Client.prototype, "query")
+      ?.value as Query;
+    let written = false;
+    // A row is added once the first level is read, before the second.
+    const writing: Query = function (...sent) {
+      const [first] = sent;
+      const text =
+        typeof first === "string"
+          ? first
+          : ((first as { text?: string }).text ?? "");
+      if (written || !/ group by /.test(text)) return query.apply(this, sent);
+      written = true;
+      return (async () => {
+        const answer = await query.apply(this, sent);
+        await owner().rows.insertMany({ tableId, rows: [{ title: "O5" }] });
+        return answer;
+      })();
+    };
+    const between = vi
+      .spyOn(pg.Client.prototype, "query")
+      .mockImplementation(writing);
+    try {
+      const { groups } = await owner().rows.aggregate({
+        tableId,
+        by: by("stage", "done"),
+        items: count,
+      });
+      expect(written).toBe(true);
+      const rowsAt = (depth: number) =>
+        groups
+          .filter(({ keys }) => keys.length === depth)
+          .reduce((sum, { values }) => sum + Number(values[0]), 0);
+      expect([rowsAt(1), rowsAt(2)]).toEqual([4, 4]);
+    } finally {
+      between.mockRestore();
+    }
+  });
 
   it("refuses a median, a field that is not, and no group at all", async () => {
     const asked = { tableId, by: by("stage"), items: count };

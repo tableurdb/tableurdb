@@ -1410,7 +1410,8 @@ export type GroupFigures = { keys: unknown[]; values: unknown[] };
  * The figures of each group, at every level: as a kanban's stacks show them,
  * by one field, and a grouped grid's headers, by up to five. A level reads as
  * many groups as a grid lays out, in the order it shows them, and as many
- * figures at a time as one statement gives.
+ * figures at a time as one statement gives. The levels are read together
+ * (`inOneSnapshot`), so that one's figures add up to those of the one above.
  */
 export async function aggregateByGroup(
   db: Database,
@@ -1420,20 +1421,22 @@ export async function aggregateByGroup(
   items: readonly AggregateItem[],
   budget: ReadBudget | undefined,
 ): Promise<GroupFigures[]> {
-  const figures: GroupFigures[] = [];
-  for (const depth of by.keys()) {
-    figures.push(
-      ...(await figuresOfLevel(
-        db,
-        engine,
-        spec,
-        by.slice(0, depth + 1),
-        items,
-        budget,
-      )),
-    );
-  }
-  return figures;
+  return inOneSnapshot(db, engine, async (within) => {
+    const figures: GroupFigures[] = [];
+    for (const depth of by.keys()) {
+      figures.push(
+        ...(await figuresOfLevel(
+          within,
+          engine,
+          spec,
+          by.slice(0, depth + 1),
+          items,
+          budget,
+        )),
+      );
+    }
+    return figures;
+  });
 }
 
 /**

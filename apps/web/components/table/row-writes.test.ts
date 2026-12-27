@@ -8,6 +8,7 @@ import {
   rowCopies,
   touchedFields,
   typedText,
+  undoGesture,
   valuesBefore,
   valuesSeen,
   writeInParts,
@@ -236,6 +237,43 @@ describe("linkChange", () => {
       add: ["row-new"],
       remove: ["row-0"],
     });
+  });
+});
+
+describe("undoGesture", () => {
+  const gesture = (kind: "adds" | "carries", refused = false) => {
+    const done: string[] = [];
+    const undone = undoGesture(
+      () => {
+        done.push("values");
+        return Promise.resolve();
+      },
+      {
+        [kind]: true,
+        undo: () => {
+          if (refused) return Promise.reject(new Error("no_row"));
+          done.push("rows");
+          return Promise.resolve();
+        },
+      },
+      undefined,
+    );
+    return { done, undone };
+  };
+
+  it("takes away the rows a paste added before it puts values back", async () => {
+    const { done, undone } = gesture("adds");
+    await undone;
+    expect(done).toEqual(["rows", "values"]);
+  });
+
+  it("puts back a carried row's values, even where its former place is gone", async () => {
+    const placed = gesture("carries");
+    await placed.undone;
+    expect(placed.done).toEqual(["values", "rows"]);
+    const { done, undone } = gesture("carries", true);
+    await expect(undone).rejects.toThrow("no_row");
+    expect(done).toEqual(["values"]);
   });
 });
 

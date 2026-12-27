@@ -252,6 +252,40 @@ describe("a grouped grid laid out from the rows read so far", () => {
     ]);
   });
 
+  it("keeps apart the groups of two linked rows of one name", () => {
+    const north = [{ id: "a1", label: "Martin" }];
+    const south = [{ id: "a2", label: "Martin" }];
+    const placed = layoutFromStarts(
+      [
+        { keys: [north], depth: 1, count: 1, start: 0 },
+        { keys: [south], depth: 1, count: 1, start: 1 },
+      ],
+      [{ column: "client" }],
+      new Set(["a1"]),
+      10,
+    );
+    // One folded, the other keeps its row.
+    expect(placed).toMatchObject([
+      { key: "a1", label: "Martin" },
+      { key: "a2", label: "Martin" },
+      { type: "row", index: 1 },
+    ]);
+    const read = [
+      { id: "1", client: north },
+      { id: "2", client: south },
+    ] as unknown as RowItem[];
+    expect(
+      headers(
+        layoutFromRows(read, [{ column: "client" }], new Set(), [
+          { keys: [south], depth: 1, count: 7 },
+        ]),
+      ),
+    ).toEqual([
+      [0, "Martin", 1],
+      [0, "Martin", 7],
+    ]);
+  });
+
   it("hands each header the value its rows hold, as the read gave it", () => {
     const [first] = layoutFromStarts(
       [{ keys: [["u1", "u2"]], depth: 1, count: 1, start: 0 }],
