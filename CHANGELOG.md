@@ -6,6 +6,86 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): until
 1.0, a minor version may change what an operator must do, and says so
 first.
 
+## Unreleased
+
+### Added
+
+- **A date counts in days in a formula**: `{Start} + 30` is thirty days later,
+  and `{End} - {Start}` the days between the two. Both were blank.
+
+### Changed
+
+- **Under single sign-on alone, the sign-in page leads with the organization's
+  button.** Administrators unfold the password form from a link below it.
+- **Contributors submit, validators approve and reject**, in the circuits
+  shipped with the product: they could take no step until an owner named them.
+  A table keeps the circuit it has; name them there on its page ("Status
+  circuit"). Locking, signing and unlocking stay the owners'.
+- **A formula is read as it is pasted**: curly quotes, `×` `÷` `−` `≠` `≤`
+  `≥`, a quote written twice inside a text, and nine more names spreadsheets
+  use (`REGEXMATCH`, `TRUNC`, `ARRAYJOIN`, `ENCODEURL`…).
+- A formula refused says what is out of place, which unit is unknown, and how
+  the function is called.
+- **The change trail no longer keeps what follows the `?` in the address of an
+  automation's call**, as it already did not for a webhook: a key is often
+  there. Entries written before stay as they are.
+
+### Fixed
+
+- **A state or a step given another name shows that name** everywhere, and a
+  public link, a chart and a pivot table say a state by its name, in its
+  circuit's order, where they gave its key.
+- **Taking another circuit while rows are sealed** says that the circuit keeps
+  their state, and puts it back, where it offered a move that is always
+  refused.
+- In the formula editor, Escape closes the list of completions and no longer
+  asks to discard the field; a completion chosen before `(` or inside `{…}`
+  leaves a formula that reads.
+- **Putting back an earlier address of a webhook no longer takes its key
+  away.** The change trail keeps an address without what follows its `?`; it
+  now says so (`?…`), and such an address is shown, not offered back (ADR
+  0244).
+- **A formula no longer takes a zero for a blank**: `{Stock} = BLANK()` was
+  true of a stock of zero. It asks what `IS_BLANK({Stock})` asks. **What to
+  do:** where a formula, a rule of rows or a check compares a number to
+  `BLANK()` and meant zero too, write `OR({Stock} = BLANK(), {Stock} = 0)`.
+- **A shorter session, chosen in Administration, holds for the sessions
+  already open**, as its page says: the idle time counts from the change, and
+  a session older than its lifetime ends. They kept the end they had, up to
+  eight hours.
+- **An account an identity provider removes (SCIM `DELETE`) loses its API
+  tokens and its applications**, as one it deactivates does. They worked again
+  if the provider created the account again.
+- **Single sign-on brings a person back to the page they were going to**: the
+  link of a table, an invitation, an application's consent page. OpenID
+  Connect, SAML and GitHub all ended on the home page.
+- **An application whose request to authorize cannot be served is told at
+  once**: another response type than `code`, another challenge method than
+  S256 or a malformed challenge goes back to it with
+  `unsupported_response_type` or `invalid_request`, before anyone is asked to
+  allow it.
+- **The n8n node tells what the instance refused**, in its words and with its
+  code, in place of n8n's general sentence. When the workflow goes on after an
+  error, the item holds `error` (the code) and `message` (the sentence), and
+  goes to the node's error output when there is one.
+- **A refused request names its field in the Administration API too**, and a
+  key that is not taken is named everywhere (REST, Administration, MCP):
+  `detail` holds `displayname` where `displayName` was meant.
+- **A sender that is not one address is refused when the email settings are
+  saved**, with what to write. It was called verified, and every mail failed
+  or left from an address nobody holds. A name with a comma in it stays whole.
+- **The owners of a base an administrator puts in the trash are told**, in the
+  app and by mail: who did it, and until which day they can restore it.
+- **"Find a setting" finds a setting of Administration by its own name**,
+  there and in the command palette, and opens its page at the setting. Each
+  setting has an address that can be sent to someone.
+- **A browser tab open on one account, group, base, source or review says
+  which.**
+- Administration: "Rights at the end of this day" stops at today. It answered
+  for a day to come with today's roles, in the CSV too.
+- **The trace collector's headers have a label of their own** in
+  Administration: it led to the webhook channel's field, on the same page.
+
 ## 0.37.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.36.0.** One migration, quick.
