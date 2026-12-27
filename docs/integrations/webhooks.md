@@ -5,7 +5,7 @@ base adds one under the base's settings, Webhooks, which a table's **Rules**
 menu opens too: an HTTPS address, the events it hears, and, if only some rows
 matter, a filter. Its secret is shown once, when it is made.
 
-The filter chooses among creations, updates and steps. A deletion is told
+The filter chooses among creations, updates, steps and comments. A deletion is told
 whatever it says, since the row is no longer there to be held to it, and so is
 an import. A write that leaves every field as it was sends nothing.
 
@@ -44,18 +44,25 @@ A POST, its body in JSON:
 }
 ```
 
-| Key          | Holds                                                                                                         |
-| ------------ | ------------------------------------------------------------------------------------------------------------- |
-| `id`         | This delivery, the same at each attempt                                                                       |
-| `event`      | `insert`, `update`, `delete`, `status` (a step of the circuit), `import`, or `test`                           |
-| `occurredAt` | When the change was made, in UTC                                                                              |
-| `table`      | The table's id and name                                                                                       |
-| `rowId`      | The record's id, or a client table's key; null for an import                                                  |
-| `changed`    | The fields that changed, by name; `tableurdb_status` for a step; null when not told                           |
-| `source`     | What made the change: `web`, `api`, `import`, `automation:<id>`…                                              |
-| `row`        | The record as it is when the event is prepared, if the webhook sends values; null otherwise, and for a delete |
-| `count`      | For an import: how many records it brought                                                                    |
-| `step`       | For a step: the states it went `from` and `to`, and its `transition`, null when no step leads there           |
+| Key          | Holds                                                                                                           |
+| ------------ | --------------------------------------------------------------------------------------------------------------- |
+| `id`         | This delivery, the same at each attempt                                                                         |
+| `event`      | `insert`, `update`, `delete`, `status` (a step of the circuit), `import`, `comment`, `comment_resolved`, `test` |
+| `occurredAt` | When the change was made, in UTC                                                                                |
+| `table`      | The table's id and name                                                                                         |
+| `rowId`      | The record's id, or a client table's key; null for an import                                                    |
+| `changed`    | The fields that changed, by name; `tableurdb_status` for a step; null when not told                             |
+| `source`     | What made the change: `web`, `api`, `import`, `automation:<id>`…                                                |
+| `row`        | The record as it is when the event is prepared, if the webhook sends values; null otherwise, and for a delete   |
+| `count`      | For an import: how many records it brought                                                                      |
+| `step`       | For a step: the states it went `from` and `to`, and its `transition`, null when no step leads there             |
+| `comment`    | For a comment added, a reply included, or a thread resolved: see below                                          |
+
+A `comment` says its `id`, the `id` of the thread it answers (`replyTo`, null for
+the first one) and the `field` it is about (null when it is on the whole row).
+If the webhook sends values, it also has its `text` and `by`, the name of who
+wrote it or, for `comment_resolved`, of who resolved the thread. A comment on a
+row or a field its maker may not read is never told, nor one changed afterwards.
 
 `fields` holds the values the API gives under the same names
 (`/api/v1/bases/<base>/openapi.json` describes each). An empty field is `null`;

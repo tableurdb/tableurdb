@@ -615,6 +615,7 @@ describe("what each trigger gives its actions of a row", () => {
     button: { column: "go" },
     row_deleted: {},
     step_taken: {},
+    commented: { on: "added" },
     webhook: {},
     called: {},
   };
@@ -681,8 +682,10 @@ describe("what each trigger gives its actions of a row", () => {
       "form_submitted",
       "button",
       "step_taken",
+      "commented",
       "called",
     ]);
+    expect(saved({ type: "commented" }, { type: "delete_record" })).toBe(false);
   });
 });
 

@@ -172,6 +172,7 @@ function useLimitNames(): Record<LimitId, string> {
     "automation.notified_people": t`People one action of an automation notifies`,
     "automation.address_chars": t`Characters of an address an automation calls`,
     "automation.trial_steps": t`Steps the trial of an automation tells`,
+    "automation.trial_comments": t`Last comments the trial of an automation looks through`,
     "automation.trial_text_chars": t`A text the trial of an automation shows`,
     "automation.event_depth": t`Automations one change sets off in turn`,
     "automation.answer_ms": t`How long a call waits for the answer of the automation it starts`,

@@ -551,6 +551,8 @@ export const LIMITS = {
   "automation.address_chars": fixed("characters", 8_000, "automation"),
   // What a trial shows of what it would have done.
   "automation.trial_steps": display("items", 50),
+  // How far back a trial looks for a comment its author may read.
+  "automation.trial_comments": fixed("items", 20, "automation"),
   "automation.trial_text_chars": display("characters", 2_000),
   "automation.event_depth": fixed("levels", 3, "automation"),
   // How long a call waits for the answer of the automation it starts.

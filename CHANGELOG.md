@@ -89,7 +89,12 @@ first.
 - **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
   once a month**, on a day of your choice or the last.
 
-<!-- #552 -->
+- **An automation starts when a row is commented on, or a thread resolved**, on
+  the row or on one of its cells. Its texts have what is said, who said it, and
+  the field: a message to a team's channel for one.
+- **A webhook hears comments too**: `comment` for one added, a reply included,
+  and `comment_resolved`. What is said goes only with the row's values, and
+  nothing goes of a field or a row its maker may not read.
 
 - **An answer begun on a public form is no longer lost** when its page is read
   again or left by mistake: it waits in the visitor's tab, for 30 minutes after
@@ -237,7 +242,9 @@ first.
 - **Every automation due at one time starts in that minute**: twenty at most
   did, and those left waited for the minutes after.
 
-<!-- #552 -->
+- **An automation that waits for a condition and sends values out no longer
+  counts as an undeclared permission** in the log and the metrics: it ran, and
+  was reported each time.
 
 - **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
   deferred key for one, is told as refused, by its rule. It was left as a write

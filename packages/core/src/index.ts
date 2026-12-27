@@ -369,6 +369,7 @@ export {
   MAX_NOTIFIED_PEOPLE,
   MAX_NESTED_ACTIONS,
   MAX_SCRIPT_LENGTH,
+  COMMENT_KEYS,
   TEMPLATE_KEYS,
   automationActionSchema,
   automationTriggerSchema,

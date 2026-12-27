@@ -46,7 +46,9 @@ export function TrialResult(props: {
         <p>
           {trial.row.meets
             ? t`On this row:`
-            : t`No row meets the condition now, so it was tried on this one:`}{" "}
+            : trigger === "commented"
+              ? t`No comment to try on yet, so its texts are empty. The row:`
+              : t`No row meets the condition now, so it was tried on this one:`}{" "}
           <RowLink
             baseId={table.baseId}
             tableId={table.table.id}

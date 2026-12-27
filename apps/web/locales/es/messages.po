@@ -2091,6 +2091,11 @@ msgstr "Una columna de la clave permanece visible, porque el ID de una fila es e
 msgid "A comma: 1,234 is one point two three four"
 msgstr "Una coma: 1,234 es uno coma dos tres cuatro"
 
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "A comment or a reply is added"
+msgstr "Se añade un comentario o una respuesta"
+
 #: components/admin/limits-tab.tsx
 msgid "A connection"
 msgstr "Una conexión"
@@ -2541,6 +2546,10 @@ msgid "A row holds too much text or too many links for a base file or a restore 
 msgstr "Una fila contiene demasiado texto o demasiados vínculos para un archivo de base o un punto de restauración (4 MiB como máximo)"
 
 #: components/table/automation-labels.ts
+msgid "A row is commented on, or a thread resolved"
+msgstr "Se comenta una fila o se resuelve un hilo"
+
+#: components/table/automation-labels.ts
 msgid "A row is created"
 msgstr "Se crea una fila"
 
@@ -2852,6 +2861,11 @@ msgstr "Un texto incluye un nombre que nada proporciona"
 #: components/admin/limits-tab.tsx
 msgid "A text the trial of an automation shows"
 msgstr "Un texto que muestra la prueba de una automatización"
+
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "A thread is resolved"
+msgstr "Se resuelve un hilo"
 
 #: components/views/timeline-view.tsx
 msgid "A timeline needs a date field that the client's database holds."
@@ -5694,6 +5708,12 @@ msgstr "Línea de comandos"
 #: components/record/row-comments.tsx
 msgid "Comment"
 msgstr "Comentar"
+
+#: components/history/setting-words.ts
+#: components/settings/webhook-event-label.ts
+msgctxt "webhook event"
+msgid "Comment"
+msgstr "Comentario"
 
 #: components/record/row-comments.tsx
 msgid "Comment deleted"
@@ -9427,8 +9447,8 @@ msgid "Include {field}"
 msgstr "Incluir {field}"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Include the row's values, read with your access"
-msgstr "Incluir los valores de la fila, leídos con el acceso de usted"
+msgid "Include the row's values and what a comment says, read with your access"
+msgstr "Incluir los valores de la fila y lo que dice un comentario, leídos con el acceso de usted"
 
 #: lib/errors.ts
 msgid "Incomplete formula"
@@ -10248,6 +10268,10 @@ msgstr "Último lote enviado el {sent}, número {batch}."
 #: components/admin/health-tab.tsx
 msgid "Last checked {date}"
 msgstr "Última comprobación: {date}"
+
+#: components/admin/limits-tab.tsx
+msgid "Last comments the trial of an automation looks through"
+msgstr "Últimos comentarios que recorre la prueba de una automatización"
 
 #: components/admin/reviews-tab.tsx
 #: components/settings/role-end.tsx
@@ -11801,6 +11825,10 @@ msgstr "No hay ningún recolector definido: los cambios esperan hasta que se def
 msgid "No column of this table tells when a row changes (a date and time set on every change, or a rowversion): keep the full copy."
 msgstr "Ninguna columna de esta tabla indica cuándo cambia una fila (una fecha y hora definida en cada cambio, o un rowversion): mantenga la copia completa."
 
+#: components/table/automation-trial.tsx
+msgid "No comment to try on yet, so its texts are empty. The row:"
+msgstr "Aún no hay ningún comentario con el que probar, así que sus textos están vacíos. La fila:"
+
 #: components/record/row-comments.tsx
 msgid "No comments"
 msgstr "Ningún comentario"
@@ -12638,6 +12666,10 @@ msgstr "En todas las filas"
 #: components/admin/effective-rights.tsx
 msgid "On the base"
 msgstr "En la base"
+
+#: components/table/automations-page.tsx
+msgid "On the row or on one of its cells, those you may read. Texts read what the comment says, who wrote it or resolved the thread, and its field."
+msgstr "Sobre la fila o una de sus celdas, los que usted puede leer. Los textos tienen lo que dice el comentario, quién lo escribió o resolvió el hilo, y su campo."
 
 #: components/settings/table-rules-panel.tsx
 msgid "On the rows that match"
@@ -15021,8 +15053,8 @@ msgid "Row and field rules"
 msgstr "Reglas de filas y campos"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Row condition (creations, updates, statuses)"
-msgstr "Condición sobre la fila (creaciones, modificaciones, estados)"
+msgid "Row condition (creations, updates, statuses, comments)"
+msgstr "Condición sobre la fila (creaciones, modificaciones, estados, comentarios)"
 
 #: components/dashboards/widget-form.tsx
 msgid "Row count"
@@ -20102,6 +20134,11 @@ msgstr "Este espacio no está disponible."
 msgid "this year"
 msgstr "este año"
 
+#: components/history/setting-words.ts
+#: components/settings/webhook-event-label.ts
+msgid "Thread resolved"
+msgstr "Hilo resuelto"
+
 #: components/admin/base-admin-members.tsx
 msgid "Through {groups}"
 msgstr "A través de {groups}"
@@ -21275,6 +21312,11 @@ msgstr "Lo que las personas pueden abrir a scripts y a cualquiera que tenga un e
 #: components/table/import-page.tsx
 msgid "What separates the decimals in this file?"
 msgstr "¿Qué signo separa los decimales en este archivo?"
+
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "What starts it"
+msgstr "Qué la inicia"
 
 #: components/admin/limits-tab.tsx
 msgid "What the browser keeps of a change once the page is left"
