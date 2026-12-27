@@ -38,7 +38,7 @@ import { trashColumn } from "../data/trash.js";
 import { enqueueJob } from "../jobs.js";
 import { publishCatalog, publishViews } from "../realtime/channels.js";
 import type { Context } from "./context.js";
-import { readableTables } from "../data/acl.js";
+import { hiddenColumnNames, readableTables } from "../data/acl.js";
 import { guardTable, handle } from "./guard.js";
 import { queueDeps } from "./jobs-router.js";
 import { asking, requestNames } from "./init.js";
@@ -146,11 +146,21 @@ export const catalogFieldProcedures = {
     .input(addOptionsInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const { user, table } = await guardTable(
+        const { user, bindings, table } = await guardTable(
           ctx,
           input.tableId,
           "schema.manage",
         );
+        // The answer names every option: a field hidden from them is one
+        // the table does not have.
+        const hidden = await hiddenColumnNames(
+          ctx.db,
+          { userId: user.id, bindings },
+          table,
+        );
+        if (hidden.has(input.name)) {
+          throw new AppError("unknown_column", input.name);
+        }
         const options = await addOptions(ctx.db, user.id, table, input);
         await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
         return { options };

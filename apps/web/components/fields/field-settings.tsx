@@ -208,8 +208,6 @@ function OptionsEditor({
   );
 }
 
-/** The most options a field's values make. */
-
 /**
  * Where the options of a field that becomes a list stand: being read from
  * its values, read, or too many for a list.

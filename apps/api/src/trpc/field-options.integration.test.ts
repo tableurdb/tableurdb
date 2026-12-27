@@ -6,7 +6,10 @@ import { MAX_FIELD_OPTIONS, type SelectOption } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { setTableAcl } from "../data/acl.js";
 import { withAudit } from "../data/audit-context.js";
+import { createMadeRole } from "../data/made-roles.js";
+import { giveOnTableOnly } from "../data/sharing.test-helpers.js";
 import { baseWorld, type BaseWorld } from "./base-world.test-helpers.js";
 import { errorCode } from "./caller.test-helpers.js";
 
@@ -104,6 +107,55 @@ describe("options added to a list", () => {
     // None of them is added when one has no room.
     expect(await namesOf("closed")).toEqual(["Draft"]);
     expect(await namesOf("stage")).not.toContain("Mine");
+  });
+
+  it("tells nothing of a list hidden from who changes the fields", async () => {
+    // A base they hold no role on: a rule comes with a role on the table.
+    const base = await owner.call().catalog.createBase({ name: "Ruled" });
+    const { id } = await owner.call().catalog.createTable({
+      baseId: base.id,
+      name: "Ruled",
+      columns: [
+        { name: "title", label: "Title", fieldType: "text" },
+        list("shown", "single_select", {}),
+        list("secret", "single_select", {}),
+      ],
+    });
+    const { id: role } = await createMadeRole(db, world.ownerId, {
+      name: "Field keeper",
+      permissions: ["rows.read", "schema.manage"],
+    });
+    await giveOnTableOnly(db, world.ownerId, id, world.viewerId, "viewer");
+    await owner
+      .call()
+      .catalog.setTableRole({ tableId: id, userId: world.viewerId, role });
+    await setTableAcl(db, world.ownerId, {
+      tableId: id,
+      userId: world.viewerId,
+      rowFilter: null,
+      columns: [
+        { column: "title", access: "read" },
+        { column: "shown", access: "read" },
+        { column: "secret", access: "hide" },
+      ],
+    });
+    const asked = (name: string) =>
+      world.viewer
+        .call()
+        .catalog.addOptions({ tableId: id, name, options: ["New"] });
+
+    // Answered as a field the table does not have, and left as it was.
+    expect(await errorCode(asked("absent"))).toBe("unknown_column");
+    expect(await errorCode(asked("secret"))).toBe("unknown_column");
+    const { config } = await db
+      .selectFrom("dataColumns")
+      .select("config")
+      .where("tableId", "=", id)
+      .where("name", "=", "secret")
+      .executeTakeFirstOrThrow();
+    expect((config as { options: SelectOption[] }).options).toHaveLength(1);
+    const { options } = await asked("shown");
+    expect(options.map((option) => option.name)).toEqual(["Draft", "New"]);
   });
 
   it("keeps both of two added at once", async () => {
