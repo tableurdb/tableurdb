@@ -107,23 +107,115 @@ const catalog: EngineCatalog = {
 };
 
 describe("reading a client's table", () => {
-  it("matches a link on the cell read, not on the row found again by its id", () => {
-    // The id is made from the key: no index of the client's serves it.
-    for (const spec of [
-      { search: "acme" },
-      {
-        filter: {
-          conjunction: "and" as const,
-          conditions: [
-            { column: "customer", op: "has_any_of" as const, value: ["7"] },
-          ],
-        },
+  it("matches a link on the rows it leads to, from the key the row holds", () => {
+    const by = (
+      op: "has_any_of" | "has_none_of" | "is_empty" | "is_not_empty",
+      value?: string[],
+    ) => ({
+      filter: {
+        conjunction: "and" as const,
+        conditions: [{ column: "customer", op, value }],
       },
-    ]) {
-      const { text } = buildReadRows(catalog, { limit: 10, ...spec });
-      expect(text).toContain("jsonb_array_elements");
+    });
+    const where = (spec: Partial<ReadSpec>, from = catalog) => {
+      const { text } = buildReadRows(from, { limit: 10, ...spec });
+      // No row's list of links is made to be read back, and the table
+      // itself is read once.
+      expect(text).not.toContain("jsonb_array_elements(");
       expect(text.split(`from "sales"."invoices"`)).toHaveLength(2);
-    }
+      expect(text).toContain(`r."customer_id" as "tableurdb_l3"`);
+      return /\) q where (.*) order by .* limit /.exec(text)?.[1];
+    };
+    const leads = `exists \\(select 1 from "public"."customers" (t\\d+) where \\1."id" = q."tableurdb_l3"`;
+    expect(where(by("is_not_empty"))).toMatch(
+      new RegExp(`^\\(${leads}\\)\\)$`),
+    );
+    expect(where(by("is_empty"))).toMatch(
+      new RegExp(`^\\(\\(not ${leads}\\)\\)\\)$`),
+    );
+    expect(where({ search: "acme" })).toMatch(
+      new RegExp(`${leads} and .*"Full Name".* ilike `),
+    );
+    expect(where(by("has_any_of", ["7"]))).toMatch(new RegExp(leads));
+    expect(where(by("has_none_of", ["7"]))).toMatch(/^\(\(not /);
+  });
+
+  it("finds a link's rows by the foreign key, where its type is known", () => {
+    const typed: EngineCatalog = {
+      ...catalog,
+      table: {
+        ...invoices,
+        columns: invoices.columns.map((column) =>
+          column.name === "customer"
+            ? {
+                ...column,
+                physical: { name: "customer_id", type: "bigint", zone: "UTC" },
+              }
+            : column,
+        ),
+      },
+    };
+    const { text } = buildReadRows(typed, {
+      limit: 10,
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "customer", op: "has_any_of", value: ["7"] }],
+      },
+    });
+    expect(text).toMatch(/q\."tableurdb_l3" in \(\$\d+\) and exists/);
+  });
+
+  it("empties a link its rule hides on a row before matching it", () => {
+    const ruled: EngineCatalog = {
+      ...catalog,
+      access: {
+        hidden: () => false,
+        readOnly: () => false,
+        rowFilter: () => undefined,
+        shownOn: (table, column) =>
+          table === "i" && column === "customer"
+            ? {
+                conjunction: "and",
+                conditions: [{ column: "amount", op: "gt", value: 10 }],
+              }
+            : undefined,
+      },
+    };
+    const { text } = buildReadRows(ruled, { limit: 10, search: "acme" });
+    expect(text).toMatch(
+      /\(case when .* then r\."customer_id" end\) as "tableurdb_l3"/,
+    );
+  });
+
+  it("reads rows by their key, and the rows a link names on one of them", () => {
+    const numbered: EngineTable = {
+      ...invoices,
+      columns: [
+        ...invoices.columns,
+        {
+          id: "i5",
+          name: "number",
+          label: "Number",
+          fieldType: "number",
+          config: {},
+          physical: { name: "invoice_no", type: "integer", zone: "UTC" },
+        },
+      ],
+    };
+    const from = { ...catalog, table: numbered };
+    const named = buildReadRows(from, { limit: 10, rowIds: ["1001"] });
+    expect(named.text).toMatch(
+      /where \(q\."tableurdb_order_0" in \(\$\d+\) and q\."id" = any\(/,
+    );
+    const back = { ...catalog, table: customers };
+    const linked = buildReadRows(back, {
+      limit: 10,
+      linkedFrom: { from, column: "customer", rowId: "1001" },
+    }).text;
+    // The customers' own key is asked, not the text of it.
+    expect(linked).toMatch(
+      /where q\."tableurdb_order_0" in \(select (t\d+)\."id" from "sales"\."invoices" (t\d+) cross join "public"\."customers" \1 where \1\."id" = \2\."customer_id" and \(\2\."invoice_no" in \(\$\d+\) and /,
+    );
   });
 
   it("reads its own table, names rows by their key, and joins on it", () => {

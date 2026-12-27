@@ -25,8 +25,9 @@ import {
   heldIn,
   forgetLinkedSince,
   linkedRowsSql,
+  linkedRowsOfSql,
+  linkNearSql,
   linksJsonSql,
-  linkedIdsSql,
   linksMatchSql,
   ownLayersSql,
   ownShared,
@@ -65,6 +66,7 @@ import {
 } from "./dialect";
 import {
   idSql,
+  isLive,
   readTableSql,
   stableOrderSql,
   storedColumnSql,
@@ -74,6 +76,7 @@ import { AppError, type ErrorCode } from "../errors";
 import { numberToDecimal } from "../decimal";
 import { keyAfter } from "./external-write";
 import { groupKeyNames, rankedGroups } from "./group-rows";
+import { rowsNamedSql } from "./row-names";
 import type { SourceLimit } from "./limits";
 import { ceilingOf } from "../limits";
 
@@ -424,9 +427,9 @@ function projectColumn(
       kind: "links",
       column,
       sql: linksJsonSql(ctx, table, "r", column, []),
-      // A client's row is found again by an id made from its key, which no
-      // index of its database serves: each candidate would read the table.
-      ...(table.external && !table.external.synced
+      // On a client's table what `q` holds of the link says it (`prepare`):
+      // its row is not found again by its id for each candidate.
+      ...(isLive(table)
         ? {}
         : { links: linksMatchSql(ctx, table, "r", column, [], "q") }),
     };
@@ -785,6 +788,10 @@ function prepare(
   const stable = table.external
     ? stableOrderSql(table, "r", params)
     : [`r."tableurdb_position"`];
+  // On a client's table with a key, the key itself, column by column.
+  const orderRefs = stable.map(
+    (_, index) => `q."tableurdb_order_${String(index)}"`,
+  );
   const items: Array<readonly [string, string]> = [
     ['"id"', idSql(table, "r", params)],
     ['"tableurdb_status"', systemSql(table, "r", "tableurdb_status")],
@@ -851,6 +858,18 @@ function prepare(
       projected.storedNumber = `q.${storedNumberColumn(index)}`;
     }
   });
+  // A client's link is matched on the rows it leads to, from the key the
+  // row holds: its filters no longer make every row's list of links first.
+  [...columns.values()].forEach((projected, index) => {
+    const { column } = projected;
+    if (!isLive(table) || !column.relation?.fkColumn) return;
+    const held = asShown(column, linkNearSql(table, "r", column.relation));
+    if (held === undefined) return;
+    items.push([linkColumn(index), held]);
+    projected.links = linksMatchSql(ctx, table, "r", column, [], {
+      near: `q.${linkColumn(index)}`,
+    });
+  });
   // Which rows hide each field the reader sees on others: the page says
   // so, rather than drawing what reads empty as empty (ADR 0144).
   [...columns.values()].forEach((projected, index) => {
@@ -913,11 +932,15 @@ function prepare(
     const wanted = table.external
       ? spec.rowIds
       : spec.rowIds.filter((id) => UUID.test(id));
-    const list = d.textList(wanted, (value) => params.bind(value));
     clauses.push(
       table.external
-        ? d.inTexts(`q."id"`, list)
-        : `q."id" = any(${list}::uuid[])`,
+        ? rowsNamedSql(
+            table,
+            { id: `q."id"`, key: isLive(table) ? orderRefs : [] },
+            wanted,
+            params,
+          )
+        : `q."id" = any(${d.textList(wanted, (value) => params.bind(value))}::uuid[])`,
     );
   }
   if (spec.linkedFrom) {
@@ -928,16 +951,10 @@ function prepare(
     }
     const named =
       from.table.external || UUID.test(rowId)
-        ? linkedIdsSql(contextOf(from), from.table, link, (id) =>
-            from.table.external
-              ? d.inTexts(
-                  id,
-                  d.textList([rowId], (value) => params.bind(value)),
-                )
-              : `${id} = ${params.bind(rowId)}::uuid`,
-          )
+        ? linkedRowsOfSql(contextOf(from), from.table, link, rowId)
         : null;
-    clauses.push(named ? `q."id" in (${named})` : NO_ROW_SQL);
+    const ref = named?.by === "key" ? orderRefs[0] : `q."id"`;
+    clauses.push(named && ref ? `${ref} in (${named.sql})` : NO_ROW_SQL);
   }
   if (spec.excludeRowIds && spec.excludeRowIds.length > 0) {
     if (spec.excludeRowIds.length > MAX_READ_LIMIT) {
@@ -1448,6 +1465,11 @@ function hiddenColumn(index: number): string {
 
 function storedNumberColumn(index: number): string {
   return `"tableurdb_n${String(index)}"`;
+}
+
+/** The column of `q` that holds what the `index`th column's link compares. */
+function linkColumn(index: number): string {
+  return `"tableurdb_l${String(index)}"`;
 }
 
 function storedDayColumn(index: number): string {

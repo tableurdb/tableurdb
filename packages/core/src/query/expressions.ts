@@ -33,6 +33,8 @@ import {
 import {
   columnSql,
   idSql,
+  isLive,
+  keyColumns,
   keySql,
   stableOrderSql,
   storedColumnSql,
@@ -52,6 +54,7 @@ import { parseJsonPath } from "./json-path";
 import { compileFilter, type ColumnRef } from "./filter-sql";
 import { isFilterGroup, type FilterGroup, type FilterKind } from "../filter";
 import { portableRegex, regexReplacement } from "./regex";
+import { keyHeldSql, rowsNamedSql } from "./row-names";
 import { numberToDecimal } from "../decimal";
 import { awayFromTheEnds } from "./calendar";
 import { parseIsoInstant } from "./iso-instant";
@@ -909,8 +912,24 @@ function unify(ctx: ExprContext, branches: readonly Typed[]): Typed[] {
 /* ------------------------------------------------------------------ */
 
 /**
+ * What a one-to-many link compares on the row itself: its foreign key, or
+ * its own key where the other table holds the link.
+ */
+export function linkNearSql(
+  own: EngineTable,
+  alias: string,
+  relation: EngineRelation,
+): string {
+  if (!relation.fkColumn) throw new AppError("invalid_relation");
+  return relation.direction === "forward"
+    ? storedColumnSql(own, alias, relation.fkColumn)
+    : keySql(own, alias);
+}
+
+/**
  * FROM and WHERE that list the rows a link column points to. `reads` is the
- * rest of the SQL that reads them as `alias` (`readTableSql`).
+ * rest of the SQL that reads them as `alias` (`readTableSql`), and `heldAt`
+ * what holds the link on the row, where `ownAlias` does not read it.
  */
 function linkSource(
   relation: EngineRelation,
@@ -919,6 +938,7 @@ function linkSource(
   target: EngineTable,
   alias: string,
   reads: readonly string[],
+  heldAt?: string,
 ): { from: string; where: string } {
   const targetTable = (where = "") =>
     `${readTableSql(target, { alias, sql: [where, ...reads].join(" ") })} ${alias}`;
@@ -928,8 +948,8 @@ function linkSource(
     }
     const where =
       relation.direction === "forward"
-        ? `${keySql(target, alias)} = ${storedColumnSql(own, ownAlias, relation.fkColumn)}`
-        : `${storedColumnSql(target, alias, relation.fkColumn)} = ${keySql(own, ownAlias)}`;
+        ? `${keySql(target, alias)} = ${heldAt ?? linkNearSql(own, ownAlias, relation)}`
+        : `${storedColumnSql(target, alias, relation.fkColumn)} = ${heldAt ?? linkNearSql(own, ownAlias, relation)}`;
     return { from: targetTable(where), where };
   }
   // Junction tables hold TableurDB's own many-to-many links only.
@@ -1026,8 +1046,12 @@ export function linksJsonSql(
 }
 
 /**
- * Whether a link matches a label or an id, asked of the rows it points to.
+ * Whether a link leads anywhere, or matches a label or an id, asked of the
+ * rows it points to.
  * A field the reader does not see matches nothing, as its empty cell does.
+ * `row` says where the row is read: under `alias`, as a row of `q` found
+ * again by its id, or by what `q` itself holds of the link (`near`), empty
+ * on a row that hides the field.
  */
 export function linksMatchSql(
   ctx: ExprContext,
@@ -1035,10 +1059,11 @@ export function linksMatchSql(
   alias: string,
   column: EngineColumn,
   stack: readonly string[],
-  row: "alias" | "q" = "alias",
+  row: "alias" | "q" | { near: string } = "alias",
 ): NonNullable<ColumnRef["links"]> {
   // Not every engine takes a bare `false` for a condition.
   const none = {
+    any: () => "(1 = 0)",
     labelLike: () => "(1 = 0)",
     idIn: () => "(1 = 0)",
   };
@@ -1047,16 +1072,23 @@ export function linksMatchSql(
   if (!target || !relation || isHidden(ctx, table, column)) {
     return none;
   }
-  const match = (test: (inner: string) => string): string => {
+  const near = typeof row === "object" ? row.near : undefined;
+  const match = (test?: (inner: string) => string): string => {
     const inner = nextAlias(ctx);
     const own = row === "q" ? nextAlias(ctx) : alias;
     const scope = scopeAnd(ctx, target, inner);
-    const matches = test(inner);
-    const source = linkSource(relation, table, own, target, inner, [
-      scope,
-      matches,
-    ]);
-    const linked = `exists (select 1 from ${source.from} where ${source.where}${scope} and ${matches})`;
+    const matches = test ? ` and ${test(inner)}` : "";
+    const source = linkSource(
+      relation,
+      table,
+      own,
+      target,
+      inner,
+      [scope, matches],
+      near,
+    );
+    const linked = `exists (select 1 from ${source.from} where ${source.where}${scope}${matches})`;
+    if (near !== undefined) return linked;
     const shown = ctx.shown?.(table, column, own);
     const holds = shown ? `(${shown} and ${linked})` : linked;
     if (row !== "q") return holds;
@@ -1064,44 +1096,85 @@ export function linksMatchSql(
   };
   const labels = [...stack, `${table.id}:${column.name}`];
   return {
+    any: () => match(),
     labelLike: (pattern) =>
       match((inner) =>
         ctx.d.like(labelSql(ctx, target, inner, labels), pattern),
       ),
-    idIn: (list) =>
-      match((inner) =>
-        ctx.d.inTexts(ctx.d.keyText(idSql(target, inner, ctx.params)), list),
-      ),
+    idIn: (ids) => {
+      const linked = match((inner) =>
+        target.external
+          ? rowNamedSql(ctx, target, inner, ids)
+          : ctx.d.inTexts(
+              ctx.d.keyText(idSql(target, inner, ctx.params)),
+              ctx.d.textList(ids, (id) => ctx.params.bind(id)),
+            ),
+      );
+      // The foreign key itself, which the row holds and an index serves.
+      const held =
+        near !== undefined && relation.direction === "forward"
+          ? keyHeldSql(table, relation.fkColumn ?? "", near, ids, ctx.params)
+          : null;
+      return held ? `(${held} and ${linked})` : linked;
+    },
   };
 }
 
+/** True where `alias` reads one of the rows of a client's table `ids` name. */
+function rowNamedSql(
+  ctx: ExprContext,
+  table: EngineTable,
+  alias: string,
+  ids: readonly string[],
+): string {
+  return rowsNamedSql(
+    table,
+    {
+      id: idSql(table, alias, ctx.params),
+      key: isLive(table) ? keyColumns(table, alias).map(({ sql }) => sql) : [],
+    },
+    ids,
+    ctx.params,
+  );
+}
+
 /**
- * The ids of the rows a link names on one row of `table`, as the page reads
- * them: `isRow` keeps that row, on its alias. Null for a field that names
- * none its reader may see. A row out of the reader's sight names none
+ * The rows a link names on one row of `table`, as the page reads them: the
+ * row `rowId` names. Read as the ids of the rows linked or, in a client's
+ * database, as their keys, which its indexes serve. Null for a field that
+ * names none its reader may see. A row out of the reader's sight names none
  * either, nor one on which the field is hidden from them.
  */
-export function linkedIdsSql(
+export function linkedRowsOfSql(
   ctx: ExprContext,
   table: EngineTable,
   column: EngineColumn,
-  isRow: (id: string) => string,
-): string | null {
+  rowId: string,
+): { by: "id" | "key"; sql: string } | null {
   const target = linkedTable(ctx, column);
   const relation = column.relation;
   if (!target || !relation || isHidden(ctx, table, column)) return null;
   const inner = nextAlias(ctx);
   const own = nextAlias(ctx);
-  const id = idSql(target, inner, ctx.params);
+  const live = isLive(target);
+  const named = live ? keySql(target, inner) : idSql(target, inner, ctx.params);
   const scope = scopeAnd(ctx, target, inner);
   const shown = ctx.shown?.(table, column, own);
   const row = [
-    isRow(idSql(table, own, ctx.params)),
+    table.external
+      ? rowNamedSql(ctx, table, own, [rowId])
+      : `${idSql(table, own, ctx.params)} = ${ctx.params.bind(rowId)}::uuid`,
     ...(shown ? [shown] : []),
   ].join(" and ");
-  const source = linkSource(relation, table, own, target, inner, [id, scope]);
+  const source = linkSource(relation, table, own, target, inner, [
+    named,
+    scope,
+  ]);
   const where = `${source.where}${scope} and ${row}${scopeAnd(ctx, table, own)}`;
-  return `select ${id} from ${readTableSql(table)} ${own} cross join ${source.from} where ${where}`;
+  return {
+    by: live ? "key" : "id",
+    sql: `select ${named} from ${readTableSql(table)} ${own} cross join ${source.from} where ${where}`,
+  };
 }
 
 /* ------------------------------------------------------------------ */
