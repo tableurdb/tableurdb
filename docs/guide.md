@@ -16,6 +16,12 @@ value down a selection, and undo. Drag the corner of two cells or more down,
 and the numbers, dates, or numbered names they begin go on. A paste the table refuses says which row
 is at fault, by its number in the view.
 
+Whoever may change a table's fields adds an option to a list where they need
+it: type it in the cell and choose **Create**. A paste that holds options the
+list lacks names them first, and either makes them, pastes the rest without
+them, or, closed, does nothing. Anyone else is told which values the list does
+not have.
+
 Ctrl H (⌘ ⇧ H on a Mac) replaces a text by another in the cells you
 selected, in one field, or in every text field of the view. It shows what
 it is about to change first, counts the cells you may not change and
@@ -71,6 +77,15 @@ with their count: it opens the row on its proposals. Data › Proposed changes
 lists the table's proposals that wait, the oldest first; open one to answer
 it.
 
+## Choose the row to link
+
+A link's list names each row by its table's primary field and shows three more
+under it: the first that say something in a few words, such as a city, a
+company or a date. Two rows of the same name are told apart by them, and typing
+one finds its row, after those whose name matches. To have a row say more
+wherever it is named, make a formula its table's primary field, such as
+`{Name} & ", " & {City}`.
+
 ## Open the rows a link names
 
 The arrow beside a link, in a row's panel, opens the rows it names in their
@@ -115,15 +130,17 @@ others keep the filter and the fields you set.
 
 Save a view to open that arrangement of the table again. A calendar
 places each row on the day of a date field; give it a second date as its
-"End" and a row is on every day from one to the other. A row without a
-date is on no day: the bar of a calendar and of a timeline counts those,
-and lists them beside the days. Drop one on a day to give it that date.
-A calendar view can give you a private address that a calendar application
-reads. "Group", in the bar of a grid or a gallery, puts its rows under a
-header for each value of a field, folded and unfolded by a click. The figure
-chosen under a field of a grid, on its last line, is told of each group too.
-"Figures", in the bar of a kanban, puts a sum, an average or a count
-at the head of each column, of all its rows.
+"End" and a row is on every day from one to the other. "Scale" shows a
+month, a week or a day. By the week or by the day, a date and time runs down
+the page by its hours: drop a row where it should start, or press an hour
+twice to add one there. A row without a date is on no day: the bar of a
+calendar and of a timeline counts those, and lists them beside the days.
+Drop one on a day to give it that date. A calendar view can give you a
+private address that a calendar application reads. "Group", in the bar of a
+grid or a gallery, puts its rows under a header for each value of a field,
+folded and unfolded by a click. The figure chosen under a field of a grid, on
+its last line, is told of each group too. "Figures", in the bar of a kanban, puts a
+sum, an average or a count at the head of each column, of all its rows.
 
 The command palette (Ctrl K, or ⌘ K on a Mac) opens a base or a table by
 its name, a view of the base you are in by its own, and finds a row by a
@@ -173,8 +190,8 @@ then changed only by someone who manages the table's members.
 A view, a form, or a whole base can also be opened by a link, with a
 password and a date it stops working. A shared form accepts new rows. A
 shared view and a shared base are read-only. A shared calendar is drawn
-as its calendar, month by month, as long as the view shows the date its
-rows are placed by; a shared kanban as its columns, as long as the view
+as its calendar, by the month, the week or the day, as long as the view
+shows the date its rows are placed by; a shared kanban as its columns, as long as the view
 shows the field it stacks by.
 
 A field you add to a table is not on the links its views already have: the

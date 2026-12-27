@@ -38,6 +38,7 @@ import type { CellUpdate } from "../table/row-writes";
 import { useTable } from "../table/table-context";
 import type { Figures } from "../table/use-aggregates";
 import { ChangeFieldDialog } from "./change-field-dialog";
+import { cellWidths, fittedWidth } from "./column-fit";
 import {
   COLUMN_WIDTH,
   createLabelMeasure,
@@ -52,6 +53,7 @@ import { GridHeader } from "./grid-header";
 import { GridMenuItems } from "./grid-menu";
 import { type CellLayout, GridRowCells } from "./grid-row-cells";
 import { isReplaceable } from "./grid-replace";
+import { NewOptionsDialog } from "./new-options-dialog";
 import { NumberPrompt } from "./number-prompt";
 import { ReplaceDialog } from "./replace-dialog";
 import { GRID_LIST, GridAddRow, GridDataRow, GridLimitRow } from "./grid-rows";
@@ -533,6 +535,8 @@ export function GridView(props: GridProps) {
     copyRange,
     onCopy,
     onPaste,
+    newOptions,
+    answerNewOptions,
   } = useRangeEdits({
     selection,
     rows,
@@ -867,6 +871,14 @@ export function GridView(props: GridProps) {
                 }}
                 onResize={props.onResize}
                 onReorder={reorderField}
+                fitOf={(column) =>
+                  fittedWidth(
+                    measureLabel(column.label),
+                    scroller.current
+                      ? cellWidths(scroller.current, column.name)
+                      : [],
+                  )
+                }
                 onAskWidth={askWidth}
                 onMenuClosed={menuClosed}
                 onAddField={() => props.onAddField()}
@@ -1060,6 +1072,15 @@ export function GridView(props: GridProps) {
           }}
           onClose={() => {
             setSeriesRoomAsked(null);
+            backToGrid();
+          }}
+        />
+      ) : null}
+      {newOptions ? (
+        <NewOptionsDialog
+          asked={newOptions}
+          onAnswer={(answer) => {
+            answerNewOptions(answer);
             backToGrid();
           }}
         />

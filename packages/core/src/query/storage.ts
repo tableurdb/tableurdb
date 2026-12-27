@@ -13,17 +13,22 @@ import {
   type SqlDialect,
 } from "./dialect";
 import { holdsOf, readSqlType } from "./field-sql";
-import type { EngineColumn, EngineTable } from "./engine";
+import type { EngineColumn, EngineTable, ExternalRelation } from "./engine";
 import { quoteExternalIdent, quoteIdent, type SqlParams } from "./params";
+
+/** A client's table read where it lives, not from its copy (ADR 0034). */
+export function isLive(
+  table: EngineTable,
+): table is EngineTable & { external: ExternalRelation } {
+  return table.external !== undefined && !table.external.synced;
+}
 
 /**
  * The database a table's rows are read in: a client's, for a table read
  * live, or TableurDB's own, for its tables and the copies of synced ones.
  */
 export function storeOf(table: EngineTable): string {
-  return table.external && !table.external.synced
-    ? `source:${table.external.sourceId}`
-    : "tableurdb";
+  return isLive(table) ? `source:${table.external.sourceId}` : "tableurdb";
 }
 
 /** The table in a FROM clause. */

@@ -474,6 +474,17 @@ changed.
   (an `ALTER TABLE`, a `LOCK TABLES`), the query's limit and 10 seconds at
   most; for a free connection, 10 seconds; for a server that stops
   answering, the limit and 5 seconds more, then the connection is closed.
+- **Rows are found by their primary key, and links by their foreign key**, in
+  the columns' own types, so that the database's indexes serve them. MySQL and
+  MariaDB index a foreign key by themselves; PostgreSQL, SQL Server and Oracle
+  do not. There, ask the DBA for an index on each foreign key of a large
+  table: without one, showing the rows that point to a row reads the whole
+  table.
+
+  ```sql
+  create index cases_team_id on cases (team_id);
+  ```
+
 - **A date and time without a zone** is read in the source's, UTC unless the
   form says otherwise, whatever the year. On MySQL and MariaDB, outside 1970
   to 2037, its offsets come from the instance's own data (ADR 0187).

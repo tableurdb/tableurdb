@@ -751,6 +751,8 @@ msgid "{0, plural, one {A role on # table alone} other {A role on # tables alone
 msgstr "{0, plural, one {Un rol solo en # tabla} other {Un rol solo en # tablas}}"
 
 #. placeholder {0}: change.partsLeft
+#. placeholder {0}: names.length - SHOWN
+#: components/grid/new-options-dialog.tsx
 #: components/history/earlier.tsx
 msgid "{0, plural, one {and # more} other {and # more}}"
 msgstr "{0, plural, one {y # más} other {y # más}}"
@@ -1043,6 +1045,10 @@ msgstr "{count, plural, one {Una regla de la base {bases} lo nombra: esa condici
 msgid "{count, plural, one {Change # row} other {Change # rows}}"
 msgstr "{count, plural, one {Cambiar # fila} other {Cambiar # filas}}"
 
+#: components/grid/new-options-dialog.tsx
+msgid "{count, plural, one {Create # option and paste} other {Create # options and paste}}"
+msgstr "{count, plural, one {Crear # opción y pegar} other {Crear # opciones y pegar}}"
+
 #: components/grid/change-field-dialog.tsx
 msgid "{count, plural, one {Empty the field in # row} other {Empty the field in # rows}}"
 msgstr "{count, plural, one {Vaciar el campo en # fila} other {Vaciar el campo en # filas}}"
@@ -1146,6 +1152,7 @@ msgstr "{field}: «{date}» no existe. No se ha guardado nada."
 msgid "{field}: “{date}” needs its year in four digits. Nothing was saved."
 msgstr "{field}: «{date}» necesita un año de cuatro cifras. No se ha guardado nada."
 
+#: components/fields/link-actions.ts
 #: components/grid/group-words.ts
 #: components/table/view-print.tsx
 msgid "{field}: {value}"
@@ -3704,6 +3711,10 @@ msgstr "Todas las cuentas activas"
 msgid "All bases"
 msgstr "Todas las bases"
 
+#: components/views/hours-page.tsx
+msgid "All day"
+msgstr "Todo el día"
+
 #: components/admin/logs-tab.tsx
 msgid "All kept lines"
 msgstr "Todas las líneas conservadas"
@@ -6138,6 +6149,10 @@ msgstr "Crear la dirección"
 msgid "Create the link"
 msgstr "Crear el enlace"
 
+#: components/grid/new-options-dialog.tsx
+msgid "Create the missing options?"
+msgstr "¿Crear las opciones que faltan?"
+
 #: components/shell/workspace-teams.tsx
 msgid "Create the team"
 msgstr "Crear el equipo"
@@ -6346,6 +6361,7 @@ msgstr "Fechas de las filas agrupadas por"
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
+#: components/views/calendar-parts.tsx
 msgid "Day"
 msgstr "Día"
 
@@ -8288,6 +8304,10 @@ msgstr "Ajuste"
 #: components/shell/base-diagram.tsx
 msgid "Fit the width"
 msgstr "Ajustar al ancho"
+
+#: components/grid/grid-header.tsx
+msgid "Fit the width to the content"
+msgstr "Ajustar el ancho al contenido"
 
 #: components/fields/field-settings.tsx
 msgid "Flag"
@@ -11002,6 +11022,7 @@ msgstr "De lunes a viernes"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
+#: components/views/calendar-parts.tsx
 #: components/views/timeline-view.tsx
 msgid "Month"
 msgstr "Mes"
@@ -11506,6 +11527,10 @@ msgstr "Próxima copia de seguridad: {when}."
 msgid "Next cell ({shift}: previous); at either end of the row, leaves the grid"
 msgstr "Celda siguiente ({shift}: anterior); en cualquiera de los extremos de la fila, sale de la cuadrícula"
 
+#: components/views/calendar-parts.tsx
+msgid "Next day"
+msgstr "Día siguiente"
+
 #: components/fields/attachment-preview.tsx
 msgid "Next file"
 msgstr "Archivo siguiente"
@@ -11533,6 +11558,10 @@ msgstr "Próxima ejecución: {date}"
 #: components/table/filter-builder.tsx
 msgid "next week"
 msgstr "la semana que viene"
+
+#: components/views/calendar-parts.tsx
+msgid "Next week"
+msgstr "Semana siguiente"
 
 #: components/table/filter-builder.tsx
 msgid "next year"
@@ -13227,6 +13256,10 @@ msgstr "Cuando hay más de diez bloqueos en una hora, una última alerta lo indi
 msgid "Paste the identity provider certificate"
 msgstr "Pegue el certificado del proveedor de identidad"
 
+#: components/grid/new-options-dialog.tsx
+msgid "Paste without them"
+msgstr "Pegar sin ellas"
+
 #: components/table/import-page.tsx
 msgid "Pasted data"
 msgstr "Datos pegados"
@@ -13491,6 +13524,10 @@ msgstr "Vista previa: {name}"
 msgid "Previous"
 msgstr "Anterior"
 
+#: components/views/calendar-parts.tsx
+msgid "Previous day"
+msgstr "Día anterior"
+
 #: components/fields/attachment-preview.tsx
 msgid "Previous file"
 msgstr "Archivo anterior"
@@ -13506,6 +13543,10 @@ msgstr "Periodo anterior"
 #: components/record/record-panel.tsx
 msgid "Previous row"
 msgstr "Fila anterior"
+
+#: components/views/calendar-parts.tsx
+msgid "Previous week"
+msgstr "Semana anterior"
 
 #: components/fields/formula-editor.tsx
 msgid "Price"
@@ -15364,6 +15405,7 @@ msgid "Say why you take these bases"
 msgstr "Indique por qué se hace cargo de estas bases"
 
 #: components/history/setting-words.ts
+#: components/views/calendar-parts.tsx
 #: components/views/timeline-view.tsx
 msgid "Scale"
 msgstr "Escala"
@@ -16550,6 +16592,10 @@ msgstr "Algunos vínculos se dejaron como estaban"
 #: lib/errors.ts
 msgid "Some members are limited to this view: only someone who manages the table's members can change its filter or its hidden fields, delete it or restore it"
 msgstr "Algunos miembros están limitados a esta vista: solo quien gestiona los miembros de la tabla puede cambiar su filtro o sus campos ocultos, eliminarla o restaurarla"
+
+#: components/grid/new-options-dialog.tsx
+msgid "Some of the pasted values are not options of their field yet."
+msgstr "Algunos de los valores pegados aún no son opciones de su campo."
 
 #: components/admin/effective-rights.tsx
 msgid "Some rows and fields only"
@@ -19594,8 +19640,16 @@ msgid "This link takes only one row"
 msgstr "Este vínculo solo admite una fila"
 
 #: lib/errors.ts
+msgid "This list has no room for more options"
+msgstr "Esta lista no tiene sitio para más opciones"
+
+#: lib/errors.ts
 msgid "This list leaves out the address you are saving it from, and would refuse your next sign-in. Add it, or check the trusted proxies if it is not yours"
 msgstr "Esta lista deja fuera la dirección desde la que la guarda, y rechazaría su próximo inicio de sesión. Añádala, o compruebe los proxies de confianza si no es la suya"
+
+#: lib/errors.ts
+msgid "This list takes no new options"
+msgstr "Esta lista no admite opciones nuevas"
 
 #: components/table/filter-builder.tsx
 msgid "this month"
@@ -21021,6 +21075,7 @@ msgstr "Miércoles"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
+#: components/views/calendar-parts.tsx
 msgid "Week"
 msgstr "Semana"
 

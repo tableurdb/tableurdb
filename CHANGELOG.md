@@ -12,7 +12,11 @@ first.
 
 <!-- #555 -->
 
-<!-- #557 -->
+- **An option is added to a list from the cell that lacks it**: type it and
+  choose "Create". A paste that holds options the list does not have asks
+  first, then makes them all and pastes, or pastes the rest. For whoever may
+  change the table's fields. Two people who add one at the same time both keep
+  theirs.
 
 - **Change a field in every ticked row**: "Change a field", over the grid,
   gives them all one value, or empties it, in one step to undo. Rows that
@@ -20,7 +24,9 @@ first.
 - **Shift ticks every row between two boxes**, in the grid's margin, those not
   read yet included.
 
-<!-- #529 -->
+- **A column takes the width of what it shows** with a double click on its
+  edge, as in a spreadsheet, or by "Fit the width to the content" in its
+  field's menu. A long text is held to 600 pixels.
 
 - **A grouped grid tells the figures of each group**, at every level: the sum,
   the average or the count chosen under a field is also in each group's header,
@@ -37,7 +43,11 @@ first.
 
 <!-- kanban -->
 
-<!-- #558 -->
+- **A calendar shows a week or a day as well as a month** ("Scale", in its bar;
+  the view keeps it, and a visitor to its link may choose another). For a date
+  and time, the hours run down the page: a row lasts from one to the other, rows
+  of one moment stand side by side, and one dropped along the hours starts
+  there and lasts as long. An hour pressed twice takes a new row.
 
 - **A date and time field may keep a time zone of its own, chosen in its
   dialog.** Everyone then sees and types it there. Only the API could set it.
@@ -98,7 +108,11 @@ first.
   it is shown among the rows around it, its cell still chosen. A search in
   which nothing was chosen leads back to where one was, as before.
 
-<!-- #559 -->
+- **Two rows of the same name can be told apart when one is linked**: under
+  each name the list shows the first three fields of its table that say
+  something in a few words (a city, a company, a date), and the search finds a
+  row by them too. Rows whose name matches still come first. A field hidden
+  from whoever picks is neither shown nor searched.
 
 <!-- #555 -->
 
@@ -106,7 +120,17 @@ first.
 
 <!-- #553 -->
 
-<!-- #547 -->
+- **A large table of a client's database opens a row without reading all the
+  others.** A row opened, read again after a change or named by a link was
+  looked for by the text of its key, which no index serves; it is looked for by
+  the key itself. On 500,000 rows of PostgreSQL, a row takes 0.2 ms where it
+  took 24, a hundred rows 0.6 ms where they took 315.
+- **Filtering, or searching, by a link no longer makes every row's list of
+  links first**: 0.3 ms where it took 900 on the same rows, for the rows linked
+  to one other. "Is empty" on a link is quicker too, on TableurDB's own tables
+  as on a client's. **What to do:** on PostgreSQL, SQL Server and Oracle, ask
+  for an index on the foreign keys of large tables (docs/sources.md, "How
+  TableurDB uses the database").
 
 <!-- #549 -->
 
@@ -128,7 +152,8 @@ first.
 - **A timeline draws a date and time on the day it falls on**: its bar began at
   the hour of UTC, across two days.
 
-<!-- #558 -->
+- **A calendar left open overnight shows the new day as today.** It went on
+  marking the day before until the page was drawn again.
 
 - **Rows grouped by a field their view hides are named as that field is
   shown**: a person by their name, where the header gave their identifier, a
