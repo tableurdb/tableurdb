@@ -182,34 +182,26 @@ test("a row just added takes what is typed, and the arrows reach the line that a
       return cell?.closest('[role="row"]')?.getAttribute("aria-rowindex");
     });
 
-  // From the keyboard alone, a sheet without rows leads to it too.
+  // From the keyboard alone, in a sheet without rows as under the last one:
+  // down to the line, up to go back, then one more row and its name.
   await expect(page.getByText("No rows yet.")).toBeVisible();
   await grid.focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(add).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(grid).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
-  await expect(grid).toBeFocused();
-  await expect.poll(activeCell).toBe("2");
-  await page.keyboard.type("alpha");
-  await page.keyboard.press("Enter");
-  await expect(named("alpha")).toBeVisible();
-
-  // From the keyboard alone: down to the line, one more row, its name; and
-  // up from the line goes back to the rows.
-  await page.keyboard.press("ArrowDown");
-  await expect(add).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(grid).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
-  await expect(grid).toBeFocused();
-  await expect.poll(activeCell).toBe("3");
-  await page.keyboard.type("gamma");
-  await page.keyboard.press("Enter");
-  await expect(named("gamma")).toBeVisible();
+  for (const [name, at] of [
+    ["alpha", "2"],
+    ["gamma", "3"],
+  ] as const) {
+    await page.keyboard.press("ArrowDown");
+    await expect(add).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(grid).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(grid).toBeFocused();
+    await expect.poll(activeCell).toBe(at);
+    await page.keyboard.type(name);
+    await page.keyboard.press("Enter");
+    await expect(named(name)).toBeVisible();
+  }
 
   // A row put between two others takes the cursor where it lands.
   await named("gamma").click({ button: "right" });
