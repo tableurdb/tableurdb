@@ -14710,7 +14710,7 @@ msgstr "Les lignes ne se retrouvent que par un champ à valeurs uniques"
 
 #: components/table/circuit-editor.tsx
 msgid "Rows are sealed in “{state}” ({count}): the circuit keeps this state."
-msgstr "Des lignes sont scellées dans « {state} » ({count}) : le circuit garde cet état."
+msgstr "Des lignes sont scellées dans « {state} » ({count}) : le circuit garde cet état."
 
 #: components/table/circuit-editor.tsx
 msgid "Rows change"
