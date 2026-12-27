@@ -11,6 +11,7 @@ import type { FieldType } from "../field-types";
 import { PROPERTY_TIMEOUT, propertyRuns } from "../property.test-helpers";
 import type { EngineCatalog, EngineColumn, EngineTable } from "./engine";
 import { buildAggregates, buildReadRows, describeColumns } from "./read";
+import { HISTORY_ORIGIN } from "./zone-history";
 
 vi.setConfig({ testTimeout: PROPERTY_TIMEOUT });
 
@@ -132,16 +133,20 @@ const marked = fc
   })
   .map((text) => `${MARK}${text}`);
 
-/** Days and numbers no SQL text holds on its own. */
+/**
+ * Days and numbers no SQL text holds on its own: MySQL counts the changes of
+ * a zone's clock from a day of its own, in seconds of ten digits.
+ */
 const markedDay = fc
   .date({
     min: new Date("1001-01-01T00:00:00Z"),
     max: new Date("1899-12-31T00:00:00Z"),
     noInvalidDate: true,
   })
-  .map((day) => day.toISOString().slice(0, 10));
+  .map((day) => day.toISOString().slice(0, 10))
+  .filter((day) => !HISTORY_ORIGIN.startsWith(day));
 const markedNumber = fc
-  .integer({ min: 100_000_007, max: 999_999_999 })
+  .integer({ min: 100_000_000_007, max: 999_999_999_999 })
   .chain((whole) =>
     fc.constantFrom(whole, -whole, whole + 0.25, `${String(whole)}.125`),
   );
