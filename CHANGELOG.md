@@ -10,6 +10,30 @@ first.
 
 ### Added
 
+<!-- #555 -->
+
+<!-- #557 -->
+
+<!-- #527 -->
+
+<!-- #529 -->
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+<!-- #525 -->
+
+<!-- #548 -->
+
+<!-- kanban -->
+
+<!-- #558 -->
+
+<!-- #554 -->
+
+<!-- #560 -->
+
 - **A long text can be drawn with its formatting**: choose "Formatted text
   (Markdown)" under "Display" in its field. An expanded row then draws titles,
   bold and italics, lists, tasks, quotes, tables, code and links; a cell, a
@@ -18,10 +42,88 @@ first.
   is shown as text and a picture is never fetched. A rich text brought from
   Airtable is formatted at once.
 
+<!-- #519 -->
+
+<!-- #521 -->
+
+<!-- #526 -->
+
+<!-- #546 -->
+
+<!-- #523 -->
+
+<!-- #543 -->
+
+<!-- #552 -->
+
+<!-- #556 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
+
+<!-- #550 -->
+
+### Changed
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+<!-- #559 -->
+
+<!-- #555 -->
+
+<!-- #519 -->
+
+<!-- #553 -->
+
+<!-- #547 -->
+
+<!-- #549 -->
+
+<!-- #550 -->
+
+<!-- #534 -->
+
+<!-- #531 -->
+
 ### Fixed
+
+<!-- #554 -->
+
+<!-- #558 -->
+
+<!-- #525 -->
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+<!-- kanban -->
+
+<!-- #527 -->
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+<!-- #541 -->
 
 - **A row opened from a public link shows its long texts whole**, where it cut
   them at the third line.
+
+<!-- #551 -->
+
+<!-- #546 -->
+
+<!-- #543 -->
+
+<!-- #552 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
 
 ## 0.38.0 - 2026-12-27
 
