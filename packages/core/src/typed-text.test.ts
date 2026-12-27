@@ -81,23 +81,20 @@ describe("readNumberText", () => {
     }
   });
 
-  it("reads a loss as accounts write one, in brackets or its sign last", () => {
-    for (const [written, amount] of [
-      ["(1,234.50)", "-1234.5"],
-      ["(1 234,56)", "-1234.56"],
-      ["( 5 )", "-5"],
-      ["($1,234.50)", "-1234.5"],
-      ["$(1,234.50)", "-1234.5"],
-      ["(1 234,56 €)", "-1234.56"],
-      ["(1 234,56) €", "-1234.56"],
-      ["1 234,56-", "-1234.56"],
-      ["1.234,56 -", "-1234.56"],
-      ["12−", "-12"],
-      ["1 234,56- €", "-1234.56"],
-      ["(0)", "0"],
-    ] as const) {
-      expect(readNumberText(written), written).toBe(amount);
-    }
+  it.each([
+    ["(1,234.50)", "-1234.5"],
+    ["( 5 )", "-5"],
+    ["(0)", "0"],
+    ["($1,234.50)", "-1234.5"],
+    ["$(1,234.50)", "-1234.5"],
+    ["(1 234,56 €)", "-1234.56"],
+    ["(1 234,56) €", "-1234.56"],
+    ["1 234,56-", "-1234.56"],
+    ["1 234,56- €", "-1234.56"],
+    ["1.234,56 -", "-1234.56"],
+    ["12−", "-12"],
+  ])("reads the loss accounts write %s as %s", (written, amount) => {
+    expect(readNumberText(written)).toBe(amount);
   });
 
   it("takes no loss with a sign of its own, or half its brackets", () => {
