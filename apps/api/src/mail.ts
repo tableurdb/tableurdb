@@ -51,9 +51,27 @@ type MailIdentity = {
   signature: string | null;
 };
 
-/** The address of a sender that may already carry a name: "Name <a@b>". */
+/** One address and nothing beside it; a relay's own network may have no dot. */
+const ONE_ADDRESS = /^[^\s@<>,;"]+@[^\s@<>,;"]+$/;
+
+/**
+ * A sender read as it is written, an address alone or after a name
+ * ("Name <a@b>", the name in quotes or not); null when it is neither. The
+ * mail library makes an address out of anything: two of them, or a line
+ * end, left as one that nobody holds.
+ */
+export function senderOf(
+  from: string,
+): { name: string; address: string } | null {
+  const [, name = "", inside] = /^([^<>]*)<([^<>]*)>$/.exec(from.trim()) ?? [];
+  const address = (inside ?? from).trim();
+  if (/\p{Cc}/u.test(from.trim()) || !ONE_ADDRESS.test(address)) return null;
+  return { name: name.trim().replace(/^"(.*)"$/, "$1"), address };
+}
+
+/** The address of a sender that may already carry a name. */
 function addressOf(from: string): string {
-  return /<([^<>]+)>\s*$/.exec(from)?.[1] ?? from.trim();
+  return senderOf(from)?.address ?? from.trim();
 }
 
 /** The sender as the mailer takes it: it encodes the name for the header. */
@@ -61,9 +79,12 @@ export function mailFrom(
   from: string,
   identity: MailIdentity,
 ): string | { name: string; address: string } {
-  return identity.sender
-    ? { name: identity.sender, address: addressOf(from) }
-    : from;
+  if (identity.sender) {
+    return { name: identity.sender, address: addressOf(from) };
+  }
+  // Given apart, a name keeps the comma that would end it in a list.
+  const sender = senderOf(from);
+  return sender?.name ? sender : (sender?.address ?? from);
 }
 
 /** The text with the instance's signature under it, after "-- " alone. */

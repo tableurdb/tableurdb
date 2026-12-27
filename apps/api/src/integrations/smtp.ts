@@ -3,13 +3,13 @@
  * with AUTH_ENCRYPTION_KEY and never returned to the client.
  */
 import type { KeyRing } from "../auth/key-ring.js";
-import { hostSchema, pemCertificateSchema } from "@tableurdb/core";
+import { AppError, hostSchema, pemCertificateSchema } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { z } from "zod";
 import { decryptSecret, encryptSecret } from "../auth/crypto.js";
 import { recordAuthEvent } from "../auth/auth-events.js";
 import type { SmtpConfig } from "../mail.js";
-import { smtpReady, verifySmtp } from "../mail.js";
+import { senderOf, smtpReady, verifySmtp } from "../mail.js";
 import { assertCertificates } from "../tls/certificate.js";
 
 const CACHE_TTL_MS = 5_000;
@@ -190,6 +190,9 @@ export async function saveSmtp(
   options: { ip?: string } = {},
 ): Promise<PublicSmtp> {
   if (input.tlsCa) assertCertificates(input.tlsCa);
+  // The relay is not asked about it below: it would be told saved and
+  // verified, and refuse every mail, or send them from an address nobody has.
+  if (!senderOf(input.fromAddress)) throw new AppError("invalid_sender");
   const existing = await db
     .selectFrom("instanceSmtp")
     .selectAll()

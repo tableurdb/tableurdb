@@ -129,6 +129,26 @@ describe("operator SMTP", () => {
     expect(kept.port).toBe(smtp.port);
   });
 
+  it("saves no sender that is not one address", async () => {
+    const saving = (fromAddress: string) =>
+      errorCode(
+        admin.call().admin.smtp.update({
+          host: "127.0.0.1",
+          port: smtp.port,
+          fromAddress,
+        }),
+      );
+    expect(await saving("nobody")).toBe("invalid_sender");
+    expect(await saving("Ann <ann@example.org>, bob@example.org")).toBe(
+      "invalid_sender",
+    );
+    expect((await admin.call().admin.smtp.get()).fromAddress).toBe(
+      "grid@example.org",
+    );
+    expect(await saving("Orders <orders@example.org>")).toBe("ok");
+    expect(await saving("grid@example.org")).toBe("ok");
+  });
+
   it("drops the stored password with the username", async () => {
     const withAccount = await admin.call().admin.smtp.update({
       host: "127.0.0.1",

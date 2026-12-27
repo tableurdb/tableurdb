@@ -10475,6 +10475,10 @@ msgstr "Mail and sign-on"
 msgid "Mail is not configured"
 msgstr "Mail is not configured"
 
+#: lib/errors.ts
+msgid "Mail leaves from one address: write it alone, or after a name as in \"Orders <orders@example.org>\""
+msgstr "Mail leaves from one address: write it alone, or after a name as in \"Orders <orders@example.org>\""
+
 #: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/settings-tab.tsx

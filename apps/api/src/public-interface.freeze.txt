@@ -1015,6 +1015,7 @@ refusal file_too_large 413
 refusal smtp_not_configured 412
 refusal backup_service_away 412
 refusal invalid_smtp 400
+refusal invalid_sender 400
 refusal smtp_unreachable 400
 refusal smtp_tls 400
 refusal smtp_account 400

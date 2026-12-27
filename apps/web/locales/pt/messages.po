@@ -10475,6 +10475,10 @@ msgstr "E-mail e início de sessão"
 msgid "Mail is not configured"
 msgstr "O e-mail não está configurado"
 
+#: lib/errors.ts
+msgid "Mail leaves from one address: write it alone, or after a name as in \"Orders <orders@example.org>\""
+msgstr "Os e-mails saem de um único endereço: escreva-o sozinho ou depois de um nome, como em “Pedidos <orders@example.org>”"
+
 #: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
 #: components/admin/settings-tab.tsx
