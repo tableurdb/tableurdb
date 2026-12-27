@@ -27,6 +27,7 @@ import {
   buildReadFileHolders,
   buildFindLaterWrite,
   buildReadHeldCells,
+  buildReadHolders,
   buildReadWrites,
   buildRestoreRow,
   restoredCell,
@@ -38,6 +39,7 @@ import {
   type CellValue,
   eachRecord,
   type EngineCatalog,
+  type EngineColumn,
   isTimeZone,
   isWritableType,
   describeColumns,
@@ -91,6 +93,7 @@ import {
   detachLinks,
   hasLinks,
   isLinkMarker,
+  JUNCTIONS_KEPT,
   LinkLists,
   type LinkMap,
   linkMapOf,
@@ -1704,6 +1707,7 @@ async function assertUntouchedSince(
       tableId: context.tableId,
       rowIds,
       change: context.undoes,
+      note: JUNCTIONS_KEPT,
     }),
   );
   if (later.length > 0) throw new AppError("revert_stale");
@@ -2159,6 +2163,43 @@ async function assertAsSeen(
       throw new AppError("row_conflict", column.label);
     }
   });
+}
+
+/** Linked rows, and the row each must still point to, or none, in `column`. */
+export type KeysHeld = {
+  /** The field that lists them, shown from its other side. */
+  column: EngineColumn;
+  keys: ReadonlyMap<string, string | null>;
+};
+
+/**
+ * Refuses to take a linked row from where another write has put it since:
+ * the key is read on the rows locked, in the order of their ids.
+ */
+export async function assertKeysHeld(
+  tx: AuditTx,
+  engine: EngineCatalog,
+  held: KeysHeld,
+): Promise<void> {
+  const { fkColumn, targetTableId } = held.column.relation ?? {};
+  const target = engine.tables.get(targetTableId ?? "");
+  if (!fkColumn || !target) throw new AppError("invalid_relation");
+  const ids = [...held.keys.keys()].sort();
+  for (let index = 0; index < ids.length; index += MAX_READ_LIMIT) {
+    const chunk = ids.slice(index, index + MAX_READ_LIMIT);
+    const rows = await runRows(
+      tx,
+      buildReadHolders({
+        table: target.physicalName,
+        column: fkColumn,
+        ids: chunk,
+      }),
+    );
+    const now = new Map(rows.map((row) => [String(row.id), row.key]));
+    if (chunk.some((id) => now.get(id) !== held.keys.get(id))) {
+      throw new AppError("row_conflict", held.column.label);
+    }
+  }
 }
 
 /**

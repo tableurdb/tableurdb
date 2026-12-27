@@ -3,7 +3,7 @@
  * is put back whole, for every type of field and for links, and nothing is
  * once another write has touched it.
  */
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,6 +36,7 @@ import {
   restoreRows,
   updateRows,
 } from "./rows.js";
+import { changeThatMade } from "./undo-write.js";
 
 const suffix = randomBytes(6).toString("hex");
 const BY_HAND = { source: "web" };
@@ -45,6 +46,9 @@ type Fields = Record<string, unknown>;
 
 describe("undoing a write of the API", () => {
   let db: Database;
+  let trailOwner: Awaited<
+    ReturnType<typeof createTestDatabase>
+  >["owner"]["pool"];
   let close: (() => Promise<void>) | undefined;
   let deps: PublicApiDeps;
   let owner = "";
@@ -156,6 +160,7 @@ describe("undoing a write of the API", () => {
   beforeAll(async () => {
     const created = await createTestDatabase("undo_write");
     db = created.db;
+    trailOwner = created.owner.pool;
     close = created.close;
     deps = {
       db,
@@ -419,6 +424,33 @@ describe("undoing a write of the API", () => {
     expect(await read(things, id)).toBeUndefined();
   });
 
+  it.each([
+    ["the first one first", false],
+    ["the last one first", true],
+  ])("undoes deletions of linked rows, %s", async (_, lastFirst) => {
+    const [team = ""] = (await add(teams, { name: "Red" })).ids;
+    const [friend = ""] = (await add(things, { name: "Friend" })).ids;
+    const [id = ""] = (
+      await add(things, { name: "Gone", team: [team], friends: [friend] })
+    ).ids;
+    const was = await read(things, id);
+    const calls: Array<[string, string]> = [];
+    for (const [tableId, rowId] of [
+      [things, id],
+      [things, friend],
+      [teams, team],
+    ] as const) {
+      const made = await deleteRecords(deps, await as(owner), tableId, [rowId]);
+      calls.push([tableId, made.change ?? ""]);
+    }
+    // A row that comes back leaves a note on those still in the trash, for
+    // its links: nobody's work, and no reason to leave them there.
+    for (const [tableId, made] of lastFirst ? calls.reverse() : calls) {
+      expect(await code(undo(tableId, made))).toBe("ok");
+    }
+    expect(await read(things, id)).toEqual(was);
+  });
+
   it("undoes a write by key: what it created goes, what it changed comes back", async () => {
     const { ids } = await add(things, { name: "Old", code: "A", seat: "1" });
     const [old = ""] = ids;
@@ -534,6 +566,47 @@ describe("undoing a write of the API", () => {
     expect(named(await read(things, player), "team")).toEqual([red]);
   });
 
+  it("leaves a linked row where someone has put it since", async () => {
+    const shown = await shownFrom(teams, things);
+    const [player = ""] = (await add(things, { name: "Moved" })).ids;
+    const [red = "", blue = "", green = ""] = (
+      await add(teams, { name: "Red" }, { name: "Blue" }, { name: "Green" })
+    ).ids;
+    const scope = await scopeOf(things);
+    const putIn = (...targetIds: string[]) =>
+      updateRows(
+        deps,
+        scope,
+        [{ rowId: player, values: {}, links: [{ column: "team", targetIds }] }],
+        BY_HAND,
+      );
+    const teamOf = async () => named(await read(things, player), "team");
+    const calls = [
+      { left: [blue], fields: { [shown]: [player] }, id: blue },
+      { left: [], fields: { [shown]: [] }, id: red },
+    ];
+    for (const { left, ...record } of calls) {
+      await putIn(red);
+      const made = await change(teams, record);
+      expect(await teamOf()).toEqual(left);
+      await putIn(green);
+      await expect(undo(teams, made)).rejects.toMatchObject({
+        code: "row_conflict",
+        detail: "Things",
+      });
+      expect(await teamOf()).toEqual([green]);
+      // Where the call left it again, it is taken back.
+      await putIn(...left);
+      expect(await code(undo(teams, made))).toBe("ok");
+      expect(await teamOf()).toEqual([red]);
+    }
+    // From a team the call created, too.
+    const made = await add(teams, { name: "New", [shown]: [player] });
+    expect(await teamOf()).toEqual(made.ids);
+    expect(await code(undo(teams, made.change))).toBe("ok");
+    expect(await teamOf()).toEqual([red]);
+  });
+
   it("knows no other write than the caller's own, by the API, in this table", async () => {
     const { ids, change: made } = await add(things, { name: "Private" });
     const editing = await as(editor);
@@ -555,5 +628,46 @@ describe("undoing a write of the API", () => {
       .executeTakeFirstOrThrow();
     expect(await code(undo(things, latest.xactId ?? ""))).toBe("not_found");
     expect((await read(things, ids[0] ?? ""))?.name).toBe("By hand");
+  });
+
+  it("takes a number for its last write, once a restore has given it again", async () => {
+    const [old = ""] = (await add(things, { name: "Before" })).ids;
+    const made = await add(things, { name: "After" });
+    // Restored in a new cluster, the trail keeps the numbers of the first
+    // one, and the new one counts from its own.
+    const before = (rowId: string, xactId: string) =>
+      trailOwner.query(
+        `insert into audit_events
+           (occurred_at, user_id, action, table_id, record_id, new_value, source, xact_id, write_order)
+         values (now() - interval '1 day', $1, 'insert', $2, $3, '{}', 'api', $4::xid8, 1)`,
+        [owner, things, rowId, xactId],
+      );
+    await before(old, made.change);
+    const gone = randomUUID();
+    await before(gone, made.change);
+    const table = { id: things, storage: "native" };
+    expect(await changeThatMade(db, table, owner, [gone])).toBeUndefined();
+    expect(await changeThatMade(db, table, owner, made.ids)).toBe(made.change);
+    expect((await undo(things, made.change)).records).toEqual([
+      { id: made.ids[0], result: "deleted" },
+    ]);
+    expect((await read(things, old))?.name).toBe("Before");
+
+    // Given again to someone's write by hand, it is no longer the program's.
+    await updateRows(
+      deps,
+      await scopeOf(things),
+      [{ rowId: old, values: { name: "By hand" } }],
+      BY_HAND,
+    );
+    const latest = await db
+      .selectFrom("auditEvents")
+      .select("xactId")
+      .where("recordId", "=", old)
+      .orderBy("writeOrder", "desc")
+      .executeTakeFirstOrThrow();
+    await before(old, latest.xactId ?? "");
+    expect(await code(undo(things, latest.xactId ?? ""))).toBe("not_found");
+    expect((await read(things, old))?.name).toBe("By hand");
   });
 });

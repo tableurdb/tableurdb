@@ -12,7 +12,7 @@ import {
   readLongList,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import { readWrites, type TrailWrite } from "../data/rows.js";
+import { type KeysHeld, readWrites, type TrailWrite } from "../data/rows.js";
 import { assertFiles, pastCell } from "./revert-row.js";
 import {
   holdsOneKey,
@@ -21,6 +21,7 @@ import {
   type RowServiceDeps,
   type RowUpdate,
   updateAndDeleteRows,
+  writesOtherKey,
 } from "./rows.js";
 
 /** A row a call wrote, and what undoing the call made of it. */
@@ -78,7 +79,13 @@ export async function undoWrite(
   const added = rowsOf(writes, "insert");
   const updates = changesBack(scope, writes, new Set(added));
   for (const { values } of updates) await assertFiles(deps.db, scope, values);
-  await updateAndDeleteRows(deps, scope, { updates, deletes: added }, meta);
+  const held = keysLeft(scope, writes, updates);
+  await updateAndDeleteRows(
+    deps,
+    scope,
+    { updates, deletes: added, held },
+    meta,
+  );
   return {
     records: [
       ...added.map((id) => ({ id, result: "deleted" as const })),
@@ -95,7 +102,8 @@ export async function undoWrite(
 /**
  * The change by which someone made these rows in one call, for the program
  * that asks again what that call answered. None on a client's table, nor
- * once the trail no longer holds it.
+ * once the trail no longer holds it, or once a later write of the table has
+ * its number (`CHANGE_ID`).
  */
 export async function changeThatMade(
   db: Database,
@@ -106,14 +114,27 @@ export async function changeThatMade(
   const [first] = rowIds;
   if (first === undefined || table.storage === "external") return undefined;
   const made = await db
-    .selectFrom("auditEvents")
-    .select("xactId")
-    .where("tableId", "=", table.id)
-    .where("recordId", "=", first)
-    .where("userId", "=", userId)
-    .where("action", "=", "insert")
-    .where("source", "=", "api")
-    .where("writeOrder", "is not", null)
+    .selectFrom("auditEvents as made")
+    .select("made.xactId")
+    .where("made.tableId", "=", table.id)
+    .where("made.recordId", "=", first)
+    .where("made.userId", "=", userId)
+    .where("made.action", "=", "insert")
+    .where("made.source", "=", "api")
+    .where("made.writeOrder", "is not", null)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom("auditEvents as later")
+            .select("later.id")
+            .whereRef("later.tableId", "=", "made.tableId")
+            .whereRef("later.xactId", "=", "made.xactId")
+            .whereRef("later.writeOrder", ">", "made.writeOrder")
+            .whereRef("later.occurredAt", "<>", "made.occurredAt"),
+        ),
+      ),
+    )
     .executeTakeFirst();
   return made?.xactId ?? undefined;
 }
@@ -185,7 +206,7 @@ function rowBack(
         continue;
       }
       // What the call put in and took out, and no more: the links others
-      // made since stay.
+      // made since stay, and so do the rows they moved (`keysLeft`).
       const [had, has] = [linksIn(was), linksIn(left)];
       links.push({
         column: name,
@@ -200,6 +221,35 @@ function rowBack(
   }
   if (Object.keys(values).length + links.length === 0) return undefined;
   return { values, links, expected };
+}
+
+/**
+ * Where the call left the linked rows an undo takes back into a list. A row
+ * is in one list at most: it is in the one that gained it, or in none.
+ */
+function keysLeft(
+  scope: RowScope,
+  writes: readonly TrailWrite[],
+  updates: readonly RowUpdate[],
+): KeysHeld[] {
+  return scope.engine.table.columns.flatMap((column): KeysHeld[] => {
+    if (!writesOtherKey(column)) return [];
+    const taken = updates.flatMap(({ links }) =>
+      (links ?? []).flatMap((link) =>
+        link.column === column.name && "add" in link ? link.add : [],
+      ),
+    );
+    if (taken.length === 0) return [];
+    const gained = new Map<string, string>();
+    for (const { row, before, after } of writes) {
+      const had = new Set(linksIn(ownValue(before ?? {}, column.name)));
+      for (const id of linksIn(ownValue(after ?? {}, column.name))) {
+        if (!had.has(id)) gained.set(id, row);
+      }
+    }
+    const keys = new Map(taken.map((id) => [id, gained.get(id) ?? null]));
+    return [{ column, keys }];
+  });
 }
 
 function idsOf(value: unknown): string[] {

@@ -507,7 +507,11 @@ export function buildSetStatus(input: {
 /** A cell `c.v` of the trail, as JSON a reader takes without rounding it. */
 const HELD_CELL = `case jsonb_typeof(c.v) when 'number' then to_jsonb(c.v #>> '{}') when 'object' then to_jsonb(c.v::text) when 'array' then case when exists (select 1 from jsonb_array_elements(c.v) i where jsonb_typeof(i) <> 'string') then to_jsonb(c.v::text) else c.v end else c.v end`;
 
-/** A change as the trail numbers it: a transaction of the server's. */
+/**
+ * A change as the trail numbers it: a transaction of the server's. A store
+ * restored in another cluster keeps its numbers, and is given them again:
+ * one names the last transaction that had it.
+ */
 export const CHANGE_ID = /^[1-9]\d{0,18}$/;
 
 /**
@@ -545,14 +549,17 @@ export function buildReadWrites(input: {
     throw new AppError("not_found");
   }
   const params = new SqlParams();
+  const table = params.bind(input.tableId);
   const held = (payload: string) =>
     `(select jsonb_object_agg(c.k, ${HELD_CELL}) from jsonb_each(case when jsonb_typeof(${payload}) = 'object' then ${payload} end) c(k, v))`;
+  const ofChange = (change: string, userId: string) =>
+    `e."xact_id" = ${change}::xid8 and e."occurred_at" = (select l."occurred_at" from "audit_events" l where l."table_id" = ${table}::uuid and l."xact_id" = ${change}::xid8 order by l."write_order" desc nulls last limit 1) and e."user_id" = ${userId}::uuid and e."source" = 'api' and e."record_id" is not null and e."write_order" is not null`;
   const which =
     "event" in of
       ? `e."id" = ${params.bind(of.event)}::uuid and e."record_id" = ${params.bind(of.row)}::uuid`
-      : `e."xact_id" = ${params.bind(of.change)}::xid8 and e."user_id" = ${params.bind(of.userId)}::uuid and e."source" = 'api' and e."record_id" is not null and e."write_order" is not null`;
+      : ofChange(params.bind(of.change), params.bind(of.userId));
   return {
-    text: `select e."record_id" as "row", e."action"::text as "action", ${held('e."old_value"')} as "before", ${held('e."new_value"')} as "after" from "audit_events" e where e."table_id" = ${params.bind(input.tableId)}::uuid and ${which} order by e."write_order"`,
+    text: `select e."record_id" as "row", e."action"::text as "action", ${held('e."old_value"')} as "before", ${held('e."new_value"')} as "after" from "audit_events" e where e."table_id" = ${table}::uuid and ${which} order by e."write_order"`,
     values: params.values,
   };
 }
@@ -560,12 +567,15 @@ export function buildReadWrites(input: {
 /**
  * Whether another write has touched one of these rows since a change: one
  * line when it has. A row written by the change was locked until it was
- * kept, so whatever touched it since took a later place on the trail.
+ * kept, so whatever touched it since took a later place on the trail. An
+ * event whose old value holds `note` only keeps the links of a row in the
+ * trash, and wrote nothing of the row.
  */
 export function buildFindLaterWrite(input: {
   tableId: string;
   rowIds: readonly string[];
   change: string;
+  note: string;
 }): ParameterizedSql {
   assertIdList(input.rowIds);
   if (!CHANGE_ID.test(input.change)) throw new AppError("not_found");
@@ -574,7 +584,7 @@ export function buildFindLaterWrite(input: {
   const rows = params.bindTextArray(input.rowIds);
   const change = params.bind(input.change);
   return {
-    text: `select 1 as "later" from "audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = any(${rows}::uuid[]) and e."xact_id" <> pg_current_xact_id() and e."write_order" > (select max(w."write_order") from "audit_events" w where w."table_id" = ${table}::uuid and w."xact_id" = ${change}::xid8) limit 1`,
+    text: `select 1 as "later" from "audit_events" e where e."table_id" = ${table}::uuid and e."record_id" = any(${rows}::uuid[]) and e."xact_id" <> pg_current_xact_id() and e."write_order" > (select max(w."write_order") from "audit_events" w where w."table_id" = ${table}::uuid and w."xact_id" = ${change}::xid8) and jsonb_exists(e."old_value", ${params.bind(input.note)}) is not true limit 1`,
     values: params.values,
   };
 }

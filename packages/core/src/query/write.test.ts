@@ -798,9 +798,14 @@ describe("what a link is built on", () => {
         [id, other, "742"],
       ],
       [
-        buildFindLaterWrite({ tableId: other, rowIds: [id], change: "742" }),
+        buildFindLaterWrite({
+          tableId: other,
+          rowIds: [id],
+          change: "742",
+          note: "a_note",
+        }),
         "audit_events",
-        [id, other, "742"],
+        [id, other, "742", "a_note"],
       ],
       [buildCountLocked(t.table), t.table, []],
       [buildCountDuplicates(t), t.table, []],
@@ -966,11 +971,23 @@ describe("what a link is built on", () => {
         "not_found",
       ],
       [
-        () => buildFindLaterWrite({ tableId: id, rowIds: [id], change: "-1" }),
+        () =>
+          buildFindLaterWrite({
+            tableId: id,
+            rowIds: [id],
+            change: "-1",
+            note: "n",
+          }),
         "not_found",
       ],
       [
-        () => buildFindLaterWrite({ tableId: id, rowIds: [], change: "1" }),
+        () =>
+          buildFindLaterWrite({
+            tableId: id,
+            rowIds: [],
+            change: "1",
+            note: "n",
+          }),
         "invalid_limit",
       ],
       [() => buildCountLocked(hostile), "invalid_table_name"],

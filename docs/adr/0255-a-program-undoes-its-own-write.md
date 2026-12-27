@@ -26,6 +26,9 @@ already written in one transaction.
   deleting answer `change`, the number the trail knows the call's transaction
   by. Nothing is stored for it. A creation sent again under its key (ADR 0247)
   answers the number of the first time, whose answer may have been lost.
+  A store restored in another cluster is given again numbers its trail already
+  holds: one names the last write of the table that had it, and an earlier
+  write of that number is no longer undone.
 - **Whole, or not at all.** Records it changed take their values back, those it
   created go to the trash, those it deleted come back with their links. A write
   by key may have done the first two: they are undone in one transaction, the
@@ -34,8 +37,11 @@ already written in one transaction.
 - **Never over someone's work.** A field is put back only if it still holds what
   the call left there (`row_conflict`, which names it); a field the call did not
   write is not looked at. A record it created or deleted, only if nothing has
-  written it since (`revert_stale`). In a list of links, what the call put in
-  and took out is undone, and the links others made stay.
+  written it since (`revert_stale`); what a restore notes of the links of a row
+  still in the trash is not a write, so deletions are undone in any order. In a
+  list of links, what the call put in and took out is undone, and the links
+  others made stay. Where a row is in one list at most, it goes back to the one
+  it was taken from only from where the call left it (`row_conflict`).
 - **One's own writes alone, and by the API alone.** The number is not a secret:
   another account's, a change made in the application, an automation's, or one
   of another table is unknown (404).

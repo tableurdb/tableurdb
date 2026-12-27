@@ -56,12 +56,14 @@ import {
 import {
   assertFieldsInScope,
   assertFieldsWritable,
+  assertKeysHeld,
   assertRowsInScope,
   deleteRows as deleteRowRecords,
   deleteRowsIn,
   hasRules,
   insertRows,
   type KeyMatch,
+  type KeysHeld,
   matchKeys,
   moveRows as moveRowRecords,
   restoreRows as restoreRowRecords,
@@ -397,7 +399,7 @@ export function holdsOneKey(column: EngineColumn): boolean {
 }
 
 /** Whether writing a link writes the other table's foreign key. */
-function writesOtherKey(column: EngineColumn): boolean {
+export function writesOtherKey(column: EngineColumn): boolean {
   return (
     column.relation?.kind === "one_to_many" &&
     column.relation.direction === "inverse"
@@ -1646,17 +1648,27 @@ async function assertMayDelete(
 /**
  * Changes some rows of a table of TableurDB's own and deletes others in one
  * transaction, the deletions first: a value one of them held can then go
- * back to the row that had it.
+ * back to the row that had it. Nothing is written unless the linked rows of
+ * `held` are where it says.
  */
 export async function updateAndDeleteRows(
   deps: RowServiceDeps,
   scope: RowScope,
-  given: { updates: readonly RowUpdate[]; deletes: readonly string[] },
+  given: {
+    updates: readonly RowUpdate[];
+    deletes: readonly string[];
+    held: readonly KeysHeld[];
+  },
   meta: WriteMeta,
 ): Promise<void> {
   const { updates, deletes } = given;
+  const assertHeld = async (tx: AuditTx) => {
+    for (const held of given.held) await assertKeysHeld(tx, scope.engine, held);
+  };
   if (deletes.length === 0) {
-    if (updates.length > 0) await updateRows(deps, scope, updates, meta);
+    if (updates.length > 0) {
+      await updateRows(deps, scope, updates, meta, assertHeld);
+    }
     return;
   }
   if (updates.length === 0) {
@@ -1669,6 +1681,7 @@ export async function updateAndDeleteRows(
   const map = await linkMapOf(deps.db, scope.table.id);
   let touched: string[] = [];
   await updateRows(deps, scope, updates, meta, async (tx) => {
+    await assertHeld(tx);
     // The transaction may run again: what it touched is told once.
     touched = await deleteRowsIn(tx, context, map, deletes);
   });
