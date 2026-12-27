@@ -25,8 +25,9 @@ import {
   heldIn,
   forgetLinkedSince,
   linkedRowsSql,
+  linkedRowsOfSql,
+  linkNearSql,
   linksJsonSql,
-  linkedIdsSql,
   linksMatchSql,
   ownLayersSql,
   ownShared,
@@ -41,7 +42,9 @@ import {
 import {
   compileFilter,
   compileSearch,
+  dayShown,
   emptySql,
+  keptZone,
   refSql,
   type ColumnRef,
   type FilterCheck,
@@ -65,6 +68,7 @@ import {
 } from "./dialect";
 import {
   idSql,
+  isLive,
   readTableSql,
   stableOrderSql,
   storedColumnSql,
@@ -74,6 +78,7 @@ import { AppError, type ErrorCode } from "../errors";
 import { numberToDecimal } from "../decimal";
 import { keyAfter } from "./external-write";
 import { groupKeyNames, rankedGroups } from "./group-rows";
+import { rowsNamedSql } from "./row-names";
 import type { SourceLimit } from "./limits";
 import { ceilingOf } from "../limits";
 
@@ -424,9 +429,9 @@ function projectColumn(
       kind: "links",
       column,
       sql: linksJsonSql(ctx, table, "r", column, []),
-      // A client's row is found again by an id made from its key, which no
-      // index of its database serves: each candidate would read the table.
-      ...(table.external && !table.external.synced
+      // On a client's table what `q` holds of the link says it (`prepare`):
+      // its row is not found again by its id for each candidate.
+      ...(isLive(table)
         ? {}
         : { links: linksMatchSql(ctx, table, "r", column, [], "q") }),
     };
@@ -471,6 +476,7 @@ function projectColumn(
       ...(duration ? { duration } : {}),
       ...(numberFormat ? { numberFormat } : {}),
       ...(dateFormat ? { dateFormat } : {}),
+      ...keptZone(column.config.date ?? dateFormat),
       ...(linked && linked.reads > reads ? { linked: true as const } : {}),
       ...(typed.kind === "null" ? { blank: true as const } : {}),
       ...(isComputedType(column.fieldType) &&
@@ -480,7 +486,7 @@ function projectColumn(
     };
     return typed.kind === "array" ? { ...base, elem: typed.elem } : base;
   } catch (error) {
-    ctx.params.values.length = mark;
+    ctx.params.forgetSince(mark);
     if (linked) forgetLinkedSince(linked, stamp);
     return {
       name: column.name,
@@ -785,6 +791,10 @@ function prepare(
   const stable = table.external
     ? stableOrderSql(table, "r", params)
     : [`r."tableurdb_position"`];
+  // On a client's table with a key, the key itself, column by column.
+  const orderRefs = stable.map(
+    (_, index) => `q."tableurdb_order_${String(index)}"`,
+  );
   const items: Array<readonly [string, string]> = [
     ['"id"', idSql(table, "r", params)],
     ['"tableurdb_status"', systemSql(table, "r", "tableurdb_status")],
@@ -851,6 +861,18 @@ function prepare(
       projected.storedNumber = `q.${storedNumberColumn(index)}`;
     }
   });
+  // A client's link is matched on the rows it leads to, from the key the
+  // row holds: its filters no longer make every row's list of links first.
+  [...columns.values()].forEach((projected, index) => {
+    const { column } = projected;
+    if (!isLive(table) || !column.relation?.fkColumn) return;
+    const held = asShown(column, linkNearSql(table, "r", column.relation));
+    if (held === undefined) return;
+    items.push([linkColumn(index), held]);
+    projected.links = linksMatchSql(ctx, table, "r", column, [], {
+      near: `q.${linkColumn(index)}`,
+    });
+  });
   // Which rows hide each field the reader sees on others: the page says
   // so, rather than drawing what reads empty as empty (ADR 0144).
   [...columns.values()].forEach((projected, index) => {
@@ -913,11 +935,15 @@ function prepare(
     const wanted = table.external
       ? spec.rowIds
       : spec.rowIds.filter((id) => UUID.test(id));
-    const list = d.textList(wanted, (value) => params.bind(value));
     clauses.push(
       table.external
-        ? d.inTexts(`q."id"`, list)
-        : `q."id" = any(${list}::uuid[])`,
+        ? rowsNamedSql(
+            table,
+            { id: `q."id"`, key: isLive(table) ? orderRefs : [] },
+            wanted,
+            params,
+          )
+        : `q."id" = any(${d.textList(wanted, (value) => params.bind(value))}::uuid[])`,
     );
   }
   if (spec.linkedFrom) {
@@ -928,16 +954,10 @@ function prepare(
     }
     const named =
       from.table.external || UUID.test(rowId)
-        ? linkedIdsSql(contextOf(from), from.table, link, (id) =>
-            from.table.external
-              ? d.inTexts(
-                  id,
-                  d.textList([rowId], (value) => params.bind(value)),
-                )
-              : `${id} = ${params.bind(rowId)}::uuid`,
-          )
+        ? linkedRowsOfSql(contextOf(from), from.table, link, rowId)
         : null;
-    clauses.push(named ? `q."id" in (${named})` : NO_ROW_SQL);
+    const ref = named?.by === "key" ? orderRefs[0] : `q."id"`;
+    clauses.push(named && ref ? `${ref} in (${named.sql})` : NO_ROW_SQL);
   }
   if (spec.excludeRowIds && spec.excludeRowIds.length > 0) {
     if (spec.excludeRowIds.length > MAX_READ_LIMIT) {
@@ -1155,8 +1175,8 @@ function orderSql(prepared: Prepared, ref: ProjectedColumn): string {
 }
 
 /**
- * A group's key. A date groups by its day, an instant by its day where
- * the reader is; with a `span`, by the first day of that day's week,
+ * A group's key. A date groups by its day, an instant by the day its cell
+ * shows (`dayShown`); with a `span`, by the first day of that day's week,
  * month, quarter, or year. A span means nothing to another field.
  */
 /** The kinds that can hold an empty value, which is no value. */
@@ -1177,9 +1197,7 @@ function groupKeySql(
   const d = prepared.d;
   if (ref.kind === "datetime" || (ref.kind === "date" && span)) {
     const day =
-      ref.kind === "datetime"
-        ? d.localDate(x, prepared.filterContext.tz, prepared.filterContext.zone)
-        : x;
+      ref.kind === "datetime" ? dayShown(prepared.filterContext, ref, x) : x;
     return d.groupKey(span ? d.startOf(day, span) : day, "date");
   }
   // An exact number's key is its canonical text: as a JSON number, two
@@ -1450,6 +1468,11 @@ function storedNumberColumn(index: number): string {
   return `"tableurdb_n${String(index)}"`;
 }
 
+/** The column of `q` that holds what the `index`th column's link compares. */
+function linkColumn(index: number): string {
+  return `"tableurdb_l${String(index)}"`;
+}
+
 function storedDayColumn(index: number): string {
   return `"tableurdb_d${String(index)}"`;
 }
@@ -1701,6 +1724,25 @@ export function buildRowOrder(
   return finish(
     prepared,
     `select q."id" from ${prepared.derived}${prepared.where}${orderClause(prepared, spec)}`,
+  );
+}
+
+/**
+ * How many rows a read gives before one of them, in its order: where a view
+ * is scrolled to for the row to be in sight. Null for a row the read does
+ * not keep. It numbers every row the read keeps.
+ */
+export function buildRowPlace(
+  catalog: EngineCatalog,
+  spec: Omit<ReadSpec, "limit" | "offset" | "after" | "place">,
+  rowId: string,
+): ParameterizedSql {
+  const prepared = prepare(catalog, { ...spec, limit: 1 });
+  const numbered = `select q."id" as "id", row_number() over (${orderClause(prepared, spec).trim()}) as "rn" from ${prepared.derived}${prepared.where}`;
+  const wanted = prepared.params.bind(rowId);
+  return finish(
+    prepared,
+    `select ${prepared.d.count(`(min(p."rn") - 1)`)} as "before" from (${numbered}) p where p."id" = ${wanted}${catalog.table.external ? "" : "::uuid"}`,
   );
 }
 
@@ -2515,6 +2557,8 @@ export function describeColumns(catalog: EngineCatalog): Array<{
   numberFormat?: ColumnConfig["number"];
   /** The format of the dates a lookup or a rollup brings: its target's. */
   dateFormat?: ColumnConfig["date"];
+  /** The zone its dates and times are read in, when it keeps its own. */
+  ownZone?: string;
   /** Set when rows cannot be grouped by the field. */
   noGroup?: true;
   /** Set when its engine cannot sort it or compare its whole value. */
@@ -2531,6 +2575,7 @@ export function describeColumns(catalog: EngineCatalog): Array<{
     ...(ref.duration ? { duration: ref.duration } : {}),
     ...(ref.numberFormat ? { numberFormat: ref.numberFormat } : {}),
     ...(ref.dateFormat ? { dateFormat: ref.dateFormat } : {}),
+    ...(ref.ownZone === undefined ? {} : { ownZone: ref.ownZone }),
     ...(groupable(ref, prepared.d) && !ref.noCompare
       ? {}
       : { noGroup: true as const }),

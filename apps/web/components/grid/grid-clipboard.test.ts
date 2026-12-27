@@ -2,7 +2,6 @@ import { i18n } from "@lingui/core";
 import { describe, expect, it } from "vitest";
 import {
   copiedCells,
-  fillValues,
   parseClipboard,
   pasteWarnings,
   planPaste,
@@ -70,9 +69,6 @@ describe("grid clipboard", () => {
       "x",
       "x",
     ]);
-    expect(fillValues([1, 3], 3)).toEqual([5, 7, 9]);
-    expect(fillValues(["0.1", "0.2"], 2)).toEqual(["0.3", "0.4"]);
-    expect(fillValues(["a"], 2)).toEqual(["a", "a"]);
     expect(parseClipboard('"a\tb"\tc')).toEqual([["a\tb", "c"]]);
   });
 
@@ -170,12 +166,6 @@ describe("grid clipboard", () => {
     expect(plan.updates).toEqual([
       { rowId: "r1", values: { title: "7", qty: "7" } },
     ]);
-  });
-
-  it("repeats a lone number rather than make a series of it", () => {
-    expect(fillValues(["5"], 2)).toEqual(["5", "5"]);
-    expect(fillValues([5], 2)).toEqual([5, 5]);
-    expect(fillValues([], 2)).toEqual([null, null]);
   });
 
   it("reads lines ended the way any system ends them", () => {
@@ -574,6 +564,71 @@ describe("what a copy keeps of its cells", () => {
         [{ fieldType: "single_select", value: "Closed" }],
       ]),
     ).toBeUndefined();
+  });
+});
+
+describe("the options a paste would make", () => {
+  const list = (
+    name: string,
+    fieldType: string,
+    config: Record<string, unknown> = {},
+  ) => ({
+    name,
+    label: name,
+    fieldType,
+    config: { options: [{ name: "Open", color: "gray" }], ...config },
+    kind: "select",
+    error: null,
+  });
+  const plan = (text: string, given: object[], mayAddOptions = true) =>
+    planPaste({
+      matrix: parseClipboard(text),
+      rows: [{ id: "r1" }, { id: "r2" }, { id: "r3" }] as never[],
+      columns: given as never[],
+      startRow: 0,
+      startColumn: 0,
+      people: new Map(),
+      mayAddOptions,
+    });
+  const made = (text: string, given: object[], mayAddOptions?: boolean) =>
+    plan(text, given, mayAddOptions).newOptions.map(({ column, names }) => [
+      column.name,
+      names,
+    ]);
+
+  it("names each once, by field, beside the cells it refuses", () => {
+    const stage = list("stage", "single_select");
+    const tags = list("tags", "multi_select");
+    const pasted = "Late\tOpen, Red\nlate\tRed, Blue\nopen\tOpen";
+    expect(made(pasted, [stage, tags])).toEqual([
+      ["stage", ["Late"]],
+      ["tags", ["Red", "Blue"]],
+    ]);
+    // Left as they are until the options are made.
+    const { updates, refusals } = plan(pasted, [stage, tags]);
+    expect(updates).toEqual([
+      { rowId: "r3", values: { stage: "Open", tags: ["Open"] } },
+    ]);
+    expect(refusals.map(({ count }) => count)).toEqual([2, 2]);
+  });
+
+  it("names none to who may not make them, nor for a list that is closed", () => {
+    const stage = list("stage", "single_select");
+    expect(made("Late", [stage], false)).toEqual([]);
+    const closed = list("closed", "single_select", { preventNewOptions: true });
+    expect(made("Late", [closed])).toEqual([]);
+    // A number refused has no option to make.
+    expect(made("Late", [{ ...stage, fieldType: "number" }])).toEqual([]);
+  });
+
+  it("names none for a list they would overfill", () => {
+    const options = Array.from({ length: 198 }, (_, at) => ({
+      name: `Option ${at}`,
+      color: "gray",
+    }));
+    const full = list("full", "single_select", { options });
+    expect(made("Late\nPaid", [full])).toEqual([["full", ["Late", "Paid"]]]);
+    expect(made("Late\nPaid\nSent", [full])).toEqual([]);
   });
 });
 

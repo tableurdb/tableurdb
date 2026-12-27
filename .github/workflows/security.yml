@@ -9,6 +9,9 @@ name: Security
 # release meets it. Each day it also scans the image last published, which
 # only a new version changes: a fix that came since says that version is
 # to be made again.
+# Trivy does not judge the image's own Node, which comes with its base: both
+# images are asked theirs, against Node's list of versions
+# (scripts/node-security.mjs).
 on:
   push:
     branches: [main]
@@ -157,6 +160,13 @@ jobs:
           sarif_file: trivy-results.sarif
           category: trivy
 
+      - name: Its Node.js lacks no security release
+        if: ${{ !cancelled() }}
+        run: >-
+          docker run --rm --entrypoint node
+          -v "$PWD/scripts/node-security.mjs:/node-security.mjs:ro"
+          tableurdb:scan /node-security.mjs
+
   published:
     name: published
     if: github.event_name == 'schedule'
@@ -191,6 +201,13 @@ jobs:
         with:
           sarif_file: trivy-published.sarif
           category: trivy-published
+
+      - name: Its Node.js lacks no security release
+        if: ${{ !cancelled() }}
+        run: >-
+          docker run --rm --entrypoint node
+          -v "$PWD/scripts/node-security.mjs:/node-security.mjs:ro"
+          ghcr.io/tableurdb/tableurdb:latest /node-security.mjs
 
   dependency-review:
     name: dependency-review

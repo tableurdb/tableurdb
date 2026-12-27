@@ -57,6 +57,7 @@ import {
 import {
   addJobs,
   backupEndedPayloadSchema,
+  calledSchema,
   eventPayloadSchema,
   eventsPayloadSchema,
   purgeFailedTasks,
@@ -68,6 +69,7 @@ import {
 } from "./jobs.js";
 import { purgeAuthEvents } from "../auth/auth-events.js";
 import { purgeExpiredSignIns } from "../auth/expired.js";
+import { purgeCreationKeys } from "../public-api/creation-key.js";
 import { purgeSignInFailures } from "../auth/lockout.js";
 import { purgeOauthGrants } from "../oauth/flow.js";
 import { sweepInactiveAccounts } from "../auth/inactivity.js";
@@ -214,6 +216,8 @@ const deliveryPayloadSchema = z.object({ deliveryId: z.uuid() });
 const automationRunPayloadSchema = eventPayloadSchema.partial().extend({
   automationId: z.uuid(),
   values: z.record(z.string().max(63), z.string().max(10_000)).optional(),
+  // Another automation's call carries its row, and no event either.
+  called: calledSchema.optional(),
   // Set on a run that has had to wait for a minute of its own.
   queuedAt: z.iso.datetime().optional(),
 });
@@ -507,6 +511,7 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
             "purge of sign-ups": () => purgeSignupRequests(deps.db),
             "purge of invitations": () => purgeInvitations(deps.db),
             "purge of expired sign-ins": () => purgeExpiredSignIns(deps.db),
+            "purge of creation keys": () => purgeCreationKeys(deps.db),
             "purge of sign-in failures": () =>
               purgeSignInFailures(deps.db, settings),
             "purge of application grants": () => purgeOauthGrants(deps.db),
@@ -830,10 +835,17 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
 }
 
 /** An automation's run, whichever workers take it. */
-const AUTOMATION_RUN_ASKS: Declaration = {
+export const AUTOMATION_RUN_ASKS = {
   asks: ["rows.write"],
-  also: ["rows.read", "rows.delete", "data.import", "data.export"],
-};
+  also: [
+    "rows.read",
+    "rows.delete",
+    "data.import",
+    "data.export",
+    // It calls another (ADR 0249).
+    "automations.manage",
+  ],
+} as const satisfies Declaration;
 
 /**
  * What each task asks, of whose name it works in: a webhook's or an

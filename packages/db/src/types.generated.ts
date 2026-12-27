@@ -241,6 +241,15 @@ export interface AlertOptouts {
   userId: string;
 }
 
+export interface ApiCreations {
+  createdAt: Generated<Timestamp>;
+  keyHash: string;
+  requestHash: string;
+  rowIds: string[];
+  userId: string;
+  writeIds: string[] | null;
+}
+
 export interface Attachments {
   createdAt: Generated<Timestamp>;
   createdBy: string | null;
@@ -1392,6 +1401,7 @@ export interface DB {
   accessReviews: AccessReviews;
   accountAttributes: AccountAttributes;
   alertOptouts: AlertOptouts;
+  apiCreations: ApiCreations;
   attachments: Attachments;
   attributions: Attributions;
   auditEvents: AuditEvents;

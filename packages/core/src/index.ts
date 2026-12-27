@@ -83,6 +83,7 @@ export {
   REVERT_KINDS,
   revertCatalogInputSchema,
   revertRowInputSchema,
+  canonicalJson,
   sameDocument,
   type EarlierChange,
   type EarlierPart,
@@ -104,6 +105,7 @@ export {
   isEmail,
   isHttpUrl,
   isPlace,
+  ownZone,
   parseColor,
   parsePlace,
   peopleByName,
@@ -185,6 +187,7 @@ export {
   type OptionColor,
   type RollupFn,
   type SelectOption,
+  MAX_FIELD_OPTIONS,
   OPTION_NAME_CHARS,
   type SingleSelectAppearance,
   type TextAppearance,
@@ -378,9 +381,15 @@ export {
   ROW_ACTIONS,
   triggerKeys,
   triggerRow,
+  answerRefusal,
+  answersCall,
+  isAnswerStatus,
+  automationsCalled,
   importsFile,
   trashesGoneRows,
+  isAwaitedChange,
   nextScheduleRun,
+  SCHEDULE_MINUTES,
   renderAddress,
   renderBodyTemplate,
   renderTemplate,
@@ -613,6 +622,7 @@ export {
   createViewInputSchema,
   createWebhookInputSchema,
   deleteBaseInputSchema,
+  addOptionsInputSchema,
   deleteColumnInputSchema,
   deleteCommentInputSchema,
   deleteRowsInputSchema,
@@ -651,6 +661,7 @@ export {
   rowsPrintInputSchema,
   MAX_PRINT_ROWS,
   rowsGetInputSchema,
+  rowPlaceInputSchema,
   FIND_HITS,
   rowsFindInputSchema,
   rowsReadInputSchema,
@@ -799,7 +810,12 @@ export {
 
 export { inViewOrder } from "./view-fields";
 
-export { evaluateFilter, type FilterEvalContext } from "./filter-eval";
+export {
+  dayInZone,
+  evaluateFilter,
+  filterFields,
+  type FilterEvalContext,
+} from "./filter-eval";
 
 export {
   cellFormatter,
@@ -1076,6 +1092,7 @@ export {
   buildGroupCounts,
   buildReadRows,
   buildRowOrder,
+  buildRowPlace,
   rowAfter,
   rowCursor,
   checkFilter,
@@ -1330,6 +1347,8 @@ export {
   numberToDecimal,
   toDecimalString,
 } from "./decimal";
+
+export { seriesAfter } from "./series";
 
 export {
   DEFAULT_SOURCE_PORTS,
