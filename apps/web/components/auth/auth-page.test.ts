@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  hasProvider,
   invitationToken,
   offersSignup,
   signupNeedsMail,
@@ -98,5 +99,19 @@ describe("signOnStart", () => {
     expect(signOnStart("saml", "/t/a?row=1&x=2")).toBe(
       "/auth/saml/start?next=%2Ft%2Fa%3Frow%3D1%26x%3D2",
     );
+  });
+});
+
+describe("hasProvider", () => {
+  const none = { oidc: false, saml: false, github: false };
+
+  it("lets the organization lead when there is one to go to", () => {
+    expect(hasProvider({ ...none, saml: true })).toBe(true);
+    expect(hasProvider({ ...none, github: true })).toBe(true);
+  });
+
+  it("keeps the password form when none answers", () => {
+    expect(hasProvider(none)).toBe(false);
+    expect(hasProvider(undefined)).toBe(false);
   });
 });

@@ -3526,6 +3526,10 @@ msgstr "Administrador de la instancia"
 msgid "Administrator opened a base you own"
 msgstr "Administrador que ha abierto una base de su propiedad"
 
+#: components/auth/auth-page.tsx
+msgid "Administrator? Sign in with a password"
+msgstr "¿Administrador? Iniciar sesión con una contraseña"
+
 #: components/admin/accounts-tab.tsx
 msgid "Administrators"
 msgstr "Administradores"

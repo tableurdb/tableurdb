@@ -96,6 +96,13 @@ export function signupNeedsMail(
   return instanceNeedsMail === true && invitationToken(next) === undefined;
 }
 
+/** Whether the instance has any single sign-on to offer. */
+export function hasProvider(
+  offered: { oidc: boolean; saml: boolean; github: boolean } | undefined,
+): boolean {
+  return Boolean(offered?.oidc || offered?.saml || offered?.github);
+}
+
 /** Where a single sign-on starts, told the page the person was going to. */
 export function signOnStart(
   provider: "oidc" | "saml" | "github",
@@ -179,6 +186,8 @@ export function AuthPage({
   const needs = useNeeds();
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
+  /** Single sign-on alone: an administrator asked for the password form. */
+  const [passwordAsked, setPasswordAsked] = useState(false);
   const [sent, setSent] = useState(false);
   /** The address a sign-up's link was mailed to (ADR 0058). */
   const [awaiting, setAwaiting] = useState("");
@@ -207,6 +216,14 @@ export function AuthPage({
           needsMail,
         })
       : "form";
+
+  // Under single sign-on alone, everyone but administrators signs in through
+  // the organization: it comes first, and the password unfolds when asked.
+  // A provider list that cannot be read, or is empty, leaves the form.
+  const organizationLeads =
+    mode === "login" && ssoOnly && hasProvider(providers.data);
+  const passwordFolded =
+    organizationLeads && !passwordAsked && typedEmail === null && !password;
 
   useEffect(() => {
     if (session.data && !finishing.current) {
@@ -362,6 +379,36 @@ export function AuthPage({
       await finish();
     }, refusedField);
   }
+
+  const signOnVariant = organizationLeads ? "default" : "outline";
+  const signOn = (
+    <>
+      {providers.isError ? <LoadFailed error={providers.error} part /> : null}
+      {providers.data?.oidc ? (
+        <Button variant={signOnVariant} asChild>
+          <a href={signOnStart("oidc", next)}>
+            {providers.data.saml
+              ? t`Sign in with OIDC`
+              : t`Sign in with your organization`}
+          </a>
+        </Button>
+      ) : null}
+      {providers.data?.saml ? (
+        <Button variant={signOnVariant} asChild>
+          <a href={signOnStart("saml", next)}>
+            {providers.data.oidc
+              ? t`Sign in with SAML`
+              : t`Sign in with your organization`}
+          </a>
+        </Button>
+      ) : null}
+      {providers.data?.github ? (
+        <Button variant={signOnVariant} asChild>
+          <a href={signOnStart("github", next)}>{t`Sign in with GitHub`}</a>
+        </Button>
+      ) : null}
+    </>
+  );
 
   return (
     <AuthFrame>
@@ -632,7 +679,16 @@ export function AuthPage({
               ) : null}
             </p>
           ) : null}
-          {view === "wait" ? (
+          {organizationLeads ? signOn : null}
+          {passwordFolded ? (
+            <button
+              type="button"
+              className={textLink("text-center text-sm")}
+              onClick={() => setPasswordAsked(true)}
+            >
+              {t`Administrator? Sign in with a password`}
+            </button>
+          ) : view === "wait" ? (
             <Loading className="flex flex-col gap-3">
               <Skeleton className="h-3 w-24" />
               <Skeleton className="h-9" />
@@ -655,6 +711,7 @@ export function AuthPage({
                 id="email"
                 type="email"
                 autoComplete="email"
+                autoFocus={passwordAsked}
                 required
                 aria-invalid={needs.invalid("email")}
                 value={email}
@@ -736,37 +793,16 @@ export function AuthPage({
                   {t`Sign-up is by invitation: use the address that received it.`}
                 </p>
               ) : null}
-              <Button type="submit" disabled={busy}>
+              <Button
+                type="submit"
+                variant={organizationLeads ? "outline" : "default"}
+                disabled={busy}
+              >
                 {mode === "login" ? t`Sign in` : t`Create an account`}
               </Button>
             </>
           )}
-          {providers.isError ? (
-            <LoadFailed error={providers.error} part />
-          ) : null}
-          {providers.data?.oidc ? (
-            <Button variant="outline" asChild>
-              <a href={signOnStart("oidc", next)}>
-                {providers.data.saml
-                  ? t`Sign in with OIDC`
-                  : t`Sign in with your organization`}
-              </a>
-            </Button>
-          ) : null}
-          {providers.data?.saml ? (
-            <Button variant="outline" asChild>
-              <a href={signOnStart("saml", next)}>
-                {providers.data.oidc
-                  ? t`Sign in with SAML`
-                  : t`Sign in with your organization`}
-              </a>
-            </Button>
-          ) : null}
-          {providers.data?.github ? (
-            <Button variant="outline" asChild>
-              <a href={signOnStart("github", next)}>{t`Sign in with GitHub`}</a>
-            </Button>
-          ) : null}
+          {organizationLeads ? null : signOn}
           <p className="text-center text-sm text-muted-foreground">
             {mode === "login" &&
             !offersSignup({ policy, ssoOnly, needsMail }) ? null : mode ===
