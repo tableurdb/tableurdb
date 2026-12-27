@@ -72,6 +72,59 @@ export function keyColumnNames(
   return keys;
 }
 
+/** A field, by the table it is in and its name there. */
+type FieldPlace = { tableId: string; name: string };
+
+/**
+ * For each field that shows a link from its other side, the field that made
+ * the link: the two show one link, and a rule on the maker holds for both.
+ */
+export function linkMakers(
+  columns: readonly Pick<ColumnRow, "id" | "tableId" | "name" | "config">[],
+): Map<string, ReadonlyMap<string, FieldPlace>> {
+  const byId = new Map(columns.map((column) => [column.id, column]));
+  const makers = new Map<string, Map<string, FieldPlace>>();
+  for (const column of columns) {
+    const made = (column.config as { inverseOf?: unknown } | null)?.inverseOf;
+    const maker = typeof made === "string" ? byId.get(made) : undefined;
+    if (!maker) continue;
+    const held = makers.get(column.tableId) ?? new Map<string, FieldPlace>();
+    held.set(column.name, { tableId: maker.tableId, name: maker.name });
+    makers.set(column.tableId, held);
+  }
+  return makers;
+}
+
+/**
+ * The tables this reader's role only reads, whose links are shown in a table
+ * where it writes: it changes them from there no more than from their own.
+ */
+function onlyReadMakers(
+  reader: Reader,
+  tables: ReadonlyArray<{ id: string; baseId: string }>,
+  makers: ReadonlyMap<string, ReadonlyMap<string, FieldPlace>>,
+): ReadonlySet<string> {
+  if (makers.size === 0) return new Set();
+  const kept = new Set(
+    tables
+      .filter(
+        ({ id, baseId }) =>
+          !roleGrants(
+            effectiveTableRole(reader.bindings, id, baseId),
+            "rows.write",
+          ),
+      )
+      .map(({ id }) => id),
+  );
+  return new Set(
+    [...makers]
+      .filter(([tableId]) => !kept.has(tableId))
+      .flatMap(([, fields]) => [...fields.values()])
+      .map(({ tableId }) => tableId)
+      .filter((tableId) => kept.has(tableId)),
+  );
+}
+
 /**
  * Whether a field rule would hide a key column: by saying so, by showing
  * it on some rows only, or by naming other fields and leaving it out,
@@ -487,6 +540,8 @@ export function readerAccess(
   tables: ReadonlyArray<{ id: string; baseId: string }>,
   /** Columns of a client's key, which stay visible: the row's id is them. */
   keys: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
+  /** The fields that show a link from its other side (`linkMakers`). */
+  makers: ReadonlyMap<string, ReadonlyMap<string, FieldPlace>> = new Map(),
 ): EngineAccess | undefined {
   const rules = new Map<string, TableRules>();
   const limits = new Map<string, readonly string[] | null>();
@@ -499,16 +554,27 @@ export function readerAccess(
       viewAllowance(reader.bindings, table.id, table.baseId),
     );
   }
-  if (rules.size === 0) return undefined;
+  const onlyRead = onlyReadMakers(reader, tables, makers);
+  if (rules.size === 0 && onlyRead.size === 0) return undefined;
   const isKey = (tableId: string, column: string) =>
     keys.get(tableId)?.has(column) === true;
+  const closed = (tableId: string, column: string) => {
+    const access = rules.get(tableId)?.access(column);
+    return access === "hide" || access === "read";
+  };
   return {
     hidden: (tableId, column) =>
       !isKey(tableId, column) && rules.get(tableId)?.access(column) === "hide",
-    readOnly: (tableId, column) =>
-      (isKey(tableId, column) &&
-        rules.get(tableId)?.access(column) === "hide") ||
-      rules.get(tableId)?.access(column) === "read",
+    readOnly: (tableId, column) => {
+      const maker = makers.get(tableId)?.get(column);
+      return (
+        (isKey(tableId, column) &&
+          rules.get(tableId)?.access(column) === "hide") ||
+        rules.get(tableId)?.access(column) === "read" ||
+        (maker !== undefined &&
+          (onlyRead.has(maker.tableId) || closed(maker.tableId, maker.name)))
+      );
+    },
     rowFilter: (tableId, act = "rows.read") => rules.get(tableId)?.rows(act),
     shownOn: (tableId, column) =>
       isKey(tableId, column) ? undefined : rules.get(tableId)?.shownOn(column),
@@ -717,6 +783,7 @@ export async function readerEngine(
     reader,
     loaded.rows.tables,
     keyColumnNames(loaded.rows.tables, loaded.rows.columns),
+    linkMakers(loaded.rows.columns),
   );
   return {
     engine: {
@@ -750,6 +817,7 @@ export async function readerEngines(
     reader,
     rows.tables,
     keyColumnNames(rows.tables, rows.columns),
+    linkMakers(rows.columns),
   );
   const readable = readableTables(reader.bindings, baseOf);
   return {

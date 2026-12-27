@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { insideConvertedSpan, offsetAt, zoneHistory } from "./zone-history";
+import {
+  insideConvertedSpan,
+  offsetAt,
+  zoneEnds,
+  zoneHistory,
+  zoneReach,
+} from "./zone-history";
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -56,5 +62,36 @@ describe("a zone's offset where the span ends", () => {
     if (!apia) return;
     expect(offsetAt(apia, at("1969-07-01T00:00:00Z"))).toBe(-11 * 3600);
     expect(offsetAt(apia, at("2038-01-01T12:00:00Z"))).toBe(13 * 3600);
+  });
+});
+
+describe("a zone's offsets at the calendar's ends", () => {
+  it("are its local mean time in the year 1, and today's in 9999", () => {
+    expect(zoneEnds("Europe/Paris")).toEqual({ first: 561, last: 3600 });
+    expect(zoneEnds("America/New_York")).toEqual({
+      first: -17_762,
+      last: -5 * 3600,
+    });
+    expect(zoneEnds("UTC")).toEqual({ first: 0, last: 0 });
+    for (const zone of ["Pacific/Apia", "Asia/Kolkata", "America/Sao_Paulo"]) {
+      const history = zoneHistory(zone);
+      expect(zoneEnds(zone), zone).toEqual({
+        first: history?.first,
+        last: history?.shifts.at(-1)?.offset,
+      });
+    }
+  });
+
+  it("reach as far as the rules of late have taken it", () => {
+    expect(zoneReach("Europe/Paris")).toEqual({ west: 0, east: 3600 });
+    expect(zoneReach("America/New_York")).toEqual({
+      west: -5 * 3600,
+      east: 0,
+    });
+    // Samoa went from one side of the date line to the other in 2011.
+    expect(zoneReach("Pacific/Apia")).toEqual({
+      west: -11 * 3600,
+      east: 14 * 3600,
+    });
   });
 });

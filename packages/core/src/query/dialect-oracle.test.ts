@@ -49,7 +49,7 @@ describe("ORACLE dialect", () => {
 
   it("reads a clock by a conversion that refuses no hour", () => {
     // FROM_TZ of the value itself raises ORA-01878 in the hour skipped.
-    const zoned = ORACLE.dateToInstant("x", "'Europe/Paris'");
+    const zoned = ORACLE.dateToInstant("x", "'Europe/Paris'", "Europe/Paris");
     expect(zoned).toContain("default null on conversion error");
     expect(zoned).not.toContain("from_tz(cast(x as timestamp), ");
     const column = { name: "c", type: "timestamp(6)", zone: "Europe/Paris" };

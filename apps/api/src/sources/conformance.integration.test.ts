@@ -1578,18 +1578,19 @@ describe("conformance of formulas across engines", () => {
       // hundred in one query are more than SQL Server compiles (error 8632,
       // source_query_too_complex).
       const entries = [...columns];
+      const withOnly = (wanted: ReadonlySet<string>): EngineCatalog => ({
+        ...engine,
+        table: {
+          ...engine.table,
+          columns: engine.table.columns.filter(
+            (column) => column.physical || wanted.has(column.name),
+          ),
+        },
+      });
       const pageOf = (wanted: ReadonlySet<string>) =>
         readPage(
           db,
-          {
-            ...engine,
-            table: {
-              ...engine.table,
-              columns: engine.table.columns.filter(
-                (column) => column.physical || wanted.has(column.name),
-              ),
-            },
-          },
+          withOnly(wanted),
           {
             limit: 10,
             sort: [{ column: "f_id", direction: "asc" }],
@@ -1667,12 +1668,15 @@ describe("conformance of formulas across engines", () => {
           )
         ).map(Number),
       );
+      const firstForty = withOnly(
+        new Set(entries.slice(0, 40).map(([, column]) => column)),
+      );
       for (const [name, condition] of FILTERS) {
         await attempt(`filter ${name}`, async () =>
           (
             await readPage(
               db,
-              engine,
+              firstForty,
               {
                 limit: 10,
                 timeZone: "Europe/Paris",
@@ -3972,6 +3976,7 @@ describe("conformance of formulas across engines", () => {
       options: {
         filter?: FilterGroup;
         sort?: Array<{ column: string; direction: "asc" | "desc" }>;
+        timeZone?: string;
       } = {},
       read: EngineCatalog = catalog,
     ) =>
@@ -3981,7 +3986,7 @@ describe("conformance of formulas across engines", () => {
           read,
           {
             limit: 50,
-            timeZone: "UTC",
+            timeZone: options.timeZone ?? "UTC",
             sort: options.sort ?? [{ column: field("id"), direction: "asc" }],
             ...(options.filter ? { filter: options.filter } : {}),
           },
@@ -4293,6 +4298,196 @@ describe("conformance of formulas across engines", () => {
     ).toBe("ok");
   }, 120_000);
 
+  /** A catalog whose source is read in `zone`. */
+  const inZone = (catalog: EngineCatalog, zone: string): EngineCatalog => ({
+    ...catalog,
+    table: {
+      ...catalog.table,
+      columns: catalog.table.columns.map((column) =>
+        column.physical
+          ? { ...column, physical: { ...column.physical, zone } }
+          : column,
+      ),
+    },
+  });
+
+  it.each([
+    ["postgres", "timestamp", "conformance_reader"],
+    ["mysql", "datetime", "'reader'@'%'"],
+    ["mariadb", "datetime", "'reader'@'%'"],
+    ["sqlserver", "datetime2(3)", "reader"],
+    ["oracle", "timestamp(3)", "reader"],
+  ] as const)(
+    "reads on %s the calendar's first and last days, which stand for always and never",
+    async (engine, instant, reader) => {
+      const quoted = (name: string) =>
+        engine === "oracle" ? `"${name}"` : name;
+      const ENDS = [
+        ["0001-01-01", "00:00:00"],
+        ["2026-07-01", "12:00:00"],
+        ["9999-12-31", "00:00:00"],
+        ["9999-12-31", "23:59:59"],
+      ] as const;
+      const { catalog, tableId, field, rows } = await exposedTable(
+        engine,
+        "ends",
+        [
+          `create table ${quoted("ends")} (${quoted("id")} int primary key, ${quoted("at")} ${instant}, ${quoted("d")} date)`,
+          ...ENDS.map(
+            ([day, time], index) =>
+              `insert into ${quoted("ends")} values (${String(index + 1)}, '${day} ${time}', '${day}')`,
+          ),
+          `insert into ${quoted("ends")} values (5, null, null)`,
+          `grant select on ${quoted("ends")} to ${reader}`,
+        ],
+      );
+      const [at, day] = [field("at"), field("d")];
+      const values = async (
+        column: string,
+        read: EngineCatalog,
+        timeZone = "UTC",
+      ) => (await rows({ timeZone }, read)).map((row) => row[column]);
+      // One such row took the whole table with it where its source is east
+      // of UTC (the first day) or west of it (the last).
+      const paris = await values(at, inZone(catalog, "Europe/Paris"));
+      expect(paris).toEqual([
+        "0001-01-01T00:00:00+00:00",
+        "2026-07-01T10:00:00+00:00",
+        "9999-12-30T23:00:00+00:00",
+        "9999-12-31T22:59:59+00:00",
+        null,
+      ]);
+      const [first, , ...rest] = await values(
+        at,
+        inZone(catalog, "America/New_York"),
+      );
+      expect(first).toMatch(/^0001-01-01T0[45]:/);
+      expect(rest).toEqual([
+        "9999-12-31T05:00:00+00:00",
+        expect.stringMatching(/^9999-12-31T23:59:59\.9+\+00:00$/) as string,
+        null,
+      ]);
+      // "Never" is a day one looks for, and the last there is.
+      const found = async (column: string, op: string, value?: unknown) =>
+        (await rows({ filter: only(column, op, value) })).map(
+          (row) => row[field("id")],
+        );
+      for (const column of [at, day]) {
+        expect(await found(column, "is", "9999-12-31")).toEqual(["3", "4"]);
+        expect(await found(column, "is_not", "9999-12-31")).toEqual([
+          "1",
+          "2",
+          "5",
+        ]);
+        expect(await found(column, "is_after", "9999-12-31")).toEqual([]);
+        expect(await found(column, "is_on_or_before", "9999-12-31")).toEqual([
+          "1",
+          "2",
+          "3",
+          "4",
+        ]);
+        expect(
+          await found(column, "is_between", ["2026-01-01", "9999-12-31"]),
+        ).toEqual(["2", "3", "4"]);
+        expect(await found(column, "is", "0001-01-01")).toEqual(["1"]);
+      }
+      // What a formula makes of them, read on both sides of UTC.
+      const formulas: Record<string, string> = {};
+      for (const [label, formulaSource] of Object.entries({
+        before: "{d} - 1",
+        after: "{d} + 1",
+        month: 'DATE_ADD({d}, -1, "months")',
+        text: 'DATETIME_FORMAT({at}, "YYYY-MM-DD")',
+        moved: 'DATETIME_FORMAT({at} - 1, "YYYY-MM-DD")',
+        year: "YEAR({at})",
+        later: 'IF({at} > "2026-01-01", "yes", "no")',
+        since: 'IF({at} >= {d}, "yes", "no")',
+        gone: 'IF(DATETIME_DIFF({at}, {d}, "days") = 0, "same day", "other")',
+      })) {
+        const made = await addColumn(db, actorId, tableId, {
+          label,
+          fieldType: "formula",
+          formulaSource,
+        });
+        formulas[label] = made.name;
+      }
+      const { engine: withFormulas } = await loadEngine(
+        db,
+        tableId,
+        () => true,
+      );
+      for (const timeZone of ["UTC", "Europe/Paris", "America/New_York"]) {
+        const page = await rows({ timeZone }, withFormulas);
+        const read = (label: string) =>
+          page.map((row) => row[formulas[label] ?? ""] ?? null);
+        expect(read("before"), timeZone).toEqual([
+          null,
+          "2026-06-30",
+          "9999-12-30",
+          "9999-12-30",
+          null,
+        ]);
+        expect(read("after"), timeZone).toEqual([
+          "0001-01-02",
+          "2026-07-02",
+          null,
+          null,
+          null,
+        ]);
+        expect(read("month"), timeZone).toEqual([
+          null,
+          "2026-06-01",
+          "9999-11-30",
+          "9999-11-30",
+          null,
+        ]);
+        expect(read("later").slice(0, 3), timeZone).toEqual([
+          "no",
+          "yes",
+          "yes",
+        ]);
+        expect(read("text")[1], timeZone).toBe("2026-07-01");
+        expect(read("moved")[1], timeZone).toBe("2026-06-30");
+        expect(read("moved")[2], timeZone).toBe(
+          timeZone === "America/New_York" ? "9999-12-29" : "9999-12-30",
+        );
+        // PostgreSQL alone counts on past the end, into the year 10000.
+        if (engine !== "postgres") {
+          expect(read("text")[3], timeZone).toBe("9999-12-31");
+          expect(Number(read("year")[3]), timeZone).toBe(9999);
+          expect(read("gone")[3], timeZone).toBe("same day");
+          expect(read("later")[3], timeZone).toBe("yes");
+        }
+        expect(read("since")[1], timeZone).toBe("yes");
+      }
+    },
+    240_000,
+  );
+
+  it("reads PostgreSQL's infinite dates as they are, whatever zone the source is in", async () => {
+    const { catalog, field, rows } = await exposedTable("postgres", "forever", [
+      "create table forever (id int primary key, at timestamp, d date)",
+      "insert into forever values (1, '-infinity', '-infinity'), (2, '2026-07-01 12:00', '2026-07-01'), (3, 'infinity', 'infinity')",
+      "grant select on forever to conformance_reader",
+    ]);
+    for (const zone of ["UTC", "Europe/Paris", "America/New_York"]) {
+      const read = inZone(catalog, zone);
+      for (const column of [field("at"), field("d")]) {
+        const page = await rows({}, read);
+        expect(page[0]?.[column], zone).toBe("-infinity");
+        expect(page[2]?.[column], zone).toBe("infinity");
+        const later = await rows(
+          { filter: only(column, "is_after", "2026-12-31") },
+          read,
+        );
+        expect(
+          later.map((row) => row[field("id")]),
+          zone,
+        ).toEqual(["3"]);
+      }
+    }
+  }, 120_000);
+
   it("reads on Oracle the hour a clock skips, and the rows around it", async () => {
     const { catalog, field, rows } = await exposedTable("oracle", "skipped", [
       'create table "skipped" ("id" number(10) primary key, "at" timestamp(6), "day" date)',
@@ -4303,20 +4498,7 @@ describe("conformance of formulas across engines", () => {
       'grant select on "skipped" to reader',
     ]);
     // Its source read in Paris, whose clocks went from two to three.
-    const paris: EngineCatalog = {
-      ...catalog,
-      table: {
-        ...catalog.table,
-        columns: catalog.table.columns.map((column) =>
-          column.physical
-            ? {
-                ...column,
-                physical: { ...column.physical, zone: "Europe/Paris" },
-              }
-            : column,
-        ),
-      },
-    };
+    const paris = inZone(catalog, "Europe/Paris");
     const at = field("at");
     expect((await rows({}, paris)).map((row) => row[at])).toEqual([
       "2026-03-29T00:59:59+00:00",
