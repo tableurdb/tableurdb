@@ -10,6 +10,10 @@ Operators: `+` `-` `*` `/` `%` `&` (joins text) `=` `==` `<>` `!=` `<`
 `>` `<=` `>=` `&&` `||`. A blank compared or used in arithmetic stays
 blank. Division by zero is blank.
 
+`{Stock} = BLANK()` asks what `IS_BLANK({Stock})` asks, and `<>` the
+contrary: a zero is a number, not a blank. A box that is not ticked counts
+as blank there.
+
 Functions ignore upper and lower case. An argument in brackets is
 optional.
 
