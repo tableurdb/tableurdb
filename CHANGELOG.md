@@ -147,6 +147,10 @@ first.
 - **A search in a grid begins with no cell chosen**: the one chosen before it
   stayed at its place, on whichever row the search put there.
 
+- **A grid of a MySQL table grouped by two fields or more gives each group
+  once.** A group of the first field could come several times, each with a part
+  of its rows and of their count.
+
 - **A form read in a page the browser translates takes a choice of a list**:
   it sent the translated word, which the field refused, and a field shown on
   that choice never appeared.

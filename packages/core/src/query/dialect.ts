@@ -1040,7 +1040,9 @@ function mysqlKeyOrder(sql: string): string {
 const MYSQL_EVERY_ROW = "18446744073709551615";
 
 /**
- * What a statement groups its keys by. MySQL compares them whole, as JSON.
+ * What a statement groups its keys by. MySQL compares them whole, as JSON,
+ * and sorts no JSON array: `nested`, a ROLLUP of several levels would give a
+ * group of the first in pieces, so each key goes by its bytes there.
  * MariaDB has them as text: a long one is grouped by its digest, and the
  * key itself is read beside it, null where ROLLUP rolled it up. The cast
  * gives it a collation, which a key made of links does not have.
@@ -1049,22 +1051,25 @@ function mysqlGrouping(
   name: "mysql" | "mariadb",
   names: readonly string[],
   source: string,
+  nested = false,
 ): { by: string[]; keys: string[]; source: string } {
-  if (name === "mysql") return { by: [...names], keys: [...names], source };
+  const mysql = name === "mysql";
+  if (mysql && !nested) return { by: [...names], keys: [...names], source };
   const by = names.map((_, index) => `"g${String(index)}"`);
-  const marks = names.map(
-    (key, index) =>
-      `if(char_length(${key}) > ${String(MYSQL_KEY_CHARS)}, sha2(${key}, 256), ${key}) as ${by[index] ?? ""}`,
-  );
+  const marks = names.map((key, index) => {
+    const text = mysql ? `cast(${key} as char)` : key;
+    const whole = mysql ? `cast(${key} as binary)` : key;
+    return `if(char_length(${text}) > ${String(MYSQL_KEY_CHARS)}, sha2(${key}, 256), ${whole}) as ${by[index] ?? ""}`;
+  });
   return {
     by,
     keys: names.map(
       (key, index) =>
-        `(case when ${by[index] ?? ""} is not null then min(cast(${key} as char)) end) as ${key}`,
+        `(case when ${by[index] ?? ""} is not null then ${mysql ? `any_value(${key})` : `min(cast(${key} as char))`} end) as ${key}`,
     ),
-    // With a limit MariaDB keeps the rows apart, each key computed once. It
-    // would write the key in place of each of its names otherwise, and read
-    // a list of links as many times.
+    // With a limit the engine keeps the rows apart, each key computed once.
+    // It would write the key in place of each of its names otherwise, and
+    // read a list of links as many times.
     source: `select s.*, ${marks.join(", ")} from (${source} limit ${MYSQL_EVERY_ROW}) s`,
   };
 }
@@ -1689,7 +1694,7 @@ function mysqlDialect(name: "mysql" | "mariadb"): SqlDialect {
         { length: keys },
         (_, index) => `"k${String(index)}"`,
       );
-      const grouped = mysqlGrouping(name, names, source);
+      const grouped = mysqlGrouping(name, names, source, names.length > 1);
       const depth = grouped.by.map((by) => `(${by} is not null)`).join(" + ");
       const row = [
         ...names.map(
