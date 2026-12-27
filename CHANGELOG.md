@@ -10,6 +10,26 @@ first.
 
 ### Added
 
+- **A gallery groups its cards**, as a grid does its rows: up to five fields
+  ("Group"), a header with its count for each value, folded and unfolded by a
+  click. A print and a file follow the same groups.
+
+### Fixed
+
+- **Rows grouped by a field their view hides are named as that field is
+  shown**: a person by their name, where the header gave their identifier, a
+  box by yes or no, an option with its colour.
+
+## 0.38.0 - 2026-12-27
+
+**Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to
+0015, quick. What answers otherwise, and what to do where it matters to you:
+some formulas over dates and zeros, a field added since on a public link, a
+name two people share, a link changed from its other side. Each is told below,
+with its **What to do**.
+
+### Added
+
 - **A calendar and a timeline say how many rows have no date**, and list them
   beside the days: drop one on a day to give it that date, or open it. They
   were on no day, and nothing said they were there.
@@ -22,10 +42,6 @@ first.
   beside the field in a row's panel, or a cell's menu. Its views, figures,
   files and prints are then of these rows, a row added there is linked to the
   same one, and the address can be shared.
-
-- **A gallery groups its cards**, as a grid does its rows: up to five fields
-  ("Group"), a header with its count for each value, folded and unfolded by a
-  click. A print and a file follow the same groups.
 
 ### Changed
 
@@ -49,9 +65,11 @@ first.
 
 ### Fixed
 
-- **Rows grouped by a field their view hides are named as that field is
-  shown**: a person by their name, where the header gave their identifier, a
-  box by yes or no, an option with its colour.
+- **A link has the same rights on both of its sides**: whoever may write the
+  field that made it, by their role on its table and by its rules, changes it
+  from either table; for the others it is read-only from both. **What to do:**
+  where someone is to change a link from its other side, let them write the
+  field that made it too.
 - **A file long to send no longer takes away the ones added meanwhile**: sent
   to a cell while someone else put a file there, it replaced theirs. It joins
   what the cell holds once it has arrived.
