@@ -16,11 +16,17 @@ first.
   and the records take their values back, go to the trash or come back from it,
   all of them or none. Refused once someone has changed what the write left, and
   known to nobody but the account that made it. Not on a client's table.
+- **A program sends a creation again without making it twice**: named with an
+  `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
+  of the first time for a day, in a client's table as in TableurDB's own.
 
 ### Fixed
 
 - **A version put back from a row's history keeps every digit of a JSON
   document's numbers.** One of more than some fifteen digits came back rounded.
+- **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
+  deferred key for one, is told as refused, by its rule. It was left as a write
+  whose end nobody knew.
 
 ## 0.38.0 - 2026-12-27
 

@@ -11,6 +11,7 @@ import {
   ownValue,
   readLongList,
 } from "@tableurdb/core";
+import type { Database } from "@tableurdb/db";
 import { readWrites, type TrailWrite } from "../data/rows.js";
 import { assertFiles, pastCell } from "./revert-row.js";
 import {
@@ -89,6 +90,32 @@ export async function undoWrite(
     linksNotRestored: 0,
     valuesCleared: 0,
   };
+}
+
+/**
+ * The change by which someone made these rows in one call, for the program
+ * that asks again what that call answered. None on a client's table, nor
+ * once the trail no longer holds it.
+ */
+export async function changeThatMade(
+  db: Database,
+  table: { id: string; storage: string },
+  userId: string,
+  rowIds: readonly string[],
+): Promise<string | undefined> {
+  const [first] = rowIds;
+  if (first === undefined || table.storage === "external") return undefined;
+  const made = await db
+    .selectFrom("auditEvents")
+    .select("xactId")
+    .where("tableId", "=", table.id)
+    .where("recordId", "=", first)
+    .where("userId", "=", userId)
+    .where("action", "=", "insert")
+    .where("source", "=", "api")
+    .where("writeOrder", "is not", null)
+    .executeTakeFirst();
+  return made?.xactId ?? undefined;
 }
 
 const UNDONE = new Set(["insert", "update", "delete"]);

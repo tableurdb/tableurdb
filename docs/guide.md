@@ -251,6 +251,13 @@ A base has a REST API, and an OpenAPI document of its own, tried from the
 base's **API and documentation** page. The same page gives the address of
 the MCP server, for an assistant you run: [`mcp.md`](mcp.md).
 
+A creation whose answer never came back is sent again without fear when it
+was named: `Idempotency-Key: <a UUID>` on `POST …/records`. The same request
+under the same key, within a day, adds nothing and answers the rows of the
+first and its `change`, with `Idempotency-Replayed: true`. The other writes need no key: sent
+again, a change writes the same values, records saved by a key field find
+their rows, and a deletion is refused.
+
 A file is sent apart, then put in a row. `POST /api/attachments?tableId=…`, a
 form (`multipart/form-data`) that holds one `file`, answers its `key`; a write
 puts `["<key>"]` in a field of files. `GET /api/attachments/<key>` reads the

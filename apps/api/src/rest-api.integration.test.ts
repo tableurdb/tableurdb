@@ -370,6 +370,40 @@ describe("a request its caller got wrong", () => {
     expect(read.json<{ fields: { name: string } }>().fields.name).toBe("batch");
   });
 
+  it("refuses a deletion sent again, which leaves nothing to delete", async () => {
+    const id = await create("deleted once");
+    const remove = () =>
+      call("DELETE", `/tables/${tableId}/records?records=${id}`, {
+        headers: { "x-reason": "gone" },
+      });
+    expect((await remove()).statusCode).toBe(200);
+    expect((await remove()).statusCode).toBeGreaterThanOrEqual(400);
+  });
+
+  it("answers a creation sent again under its key, and says so", async () => {
+    const send = (name: string, key: string) =>
+      call("POST", `/tables/${tableId}/records`, {
+        body: { records: [{ fields: { name } }] },
+        headers: { "x-reason": "sent", "idempotency-key": key },
+      });
+    const first = await send("once", "9f1c");
+    expect(first.statusCode, first.body).toBe(200);
+    expect(first.headers["idempotency-replayed"]).toBeUndefined();
+    expect(first.json()).toMatchObject({ change: expect.any(String) });
+    const again = await send("once", "9f1c");
+    expect(again.statusCode).toBe(200);
+    expect(again.headers["idempotency-replayed"]).toBe("true");
+    expect(again.json()).toEqual(first.json());
+    expect(await refusal(send("twice", "9f1c"))).toEqual([
+      422,
+      "idempotency_key_reused",
+    ]);
+    expect(await refusal(send("once", "k".repeat(256)))).toEqual([
+      400,
+      "invalid_idempotency_key",
+    ]);
+  });
+
   it("creates or updates by a key field, and says which record it refuses", async () => {
     const byKey = async (
       records: ReadonlyArray<Record<string, unknown>>,

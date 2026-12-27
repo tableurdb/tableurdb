@@ -66,8 +66,10 @@ import {
   updateRows,
   type RowScope,
   type RowServiceDeps,
+  type WriteMeta,
 } from "../services/rows.js";
-import { undoWrite } from "../services/undo-write.js";
+import { changeThatMade, undoWrite } from "../services/undo-write.js";
+import { onceByKey } from "./creation-key.js";
 import { readFilter } from "./filter.js";
 import { plainFigure, readSummaryQuery } from "./summary.js";
 import {
@@ -1135,22 +1137,42 @@ export async function createRecords(
   bodyInput: unknown,
   reason?: string,
   origin?: WriteOrigin,
-) {
+  /** The caller's own name for this request, which it may send again. */
+  key?: string,
+): Promise<{
+  records: Array<{ id: string }>;
+  change?: string;
+  replayed?: true;
+}> {
   const body = createBodySchema.safeParse(bodyInput);
   if (!body.success) throw invalidInputFromZod(body.error, "invalid_body");
   const table = await tableFor(deps, actor, tableId, "rows.write");
-  const scope = await scopeFor(deps, actor, table);
-  const prepared = await prepareWrites(deps, scope.engine, table, body.data);
   const { meta, told } = writeOf(reason, origin);
-  const rows = prepared.map((record) => ({
-    values: record.values,
-    links: record.links.map((link) => ({
-      column: link.column,
-      targetIds: link.ids,
-    })),
-  }));
-  const ids = await createRows(serviceDeps(deps), scope, rows, meta);
-  return { records: ids.map((id) => ({ id })), ...told() };
+  const write = async (made?: WriteMeta["made"]) => {
+    const scope = await scopeFor(deps, actor, table);
+    const prepared = await prepareWrites(deps, scope.engine, table, body.data);
+    const rows = prepared.map((record) => ({
+      values: record.values,
+      links: record.links.map((link) => ({
+        column: link.column,
+        targetIds: link.ids,
+      })),
+    }));
+    return createRows(serviceDeps(deps), scope, rows, { ...meta, made });
+  };
+  if (key === undefined) {
+    return { records: (await write()).map((id) => ({ id })), ...told() };
+  }
+  const { rowIds, replayed } = await onceByKey(
+    deps.db,
+    { userId: actor.user.id, key, request: [table.id, body.data] },
+    write,
+  );
+  const records = rowIds.map((id) => ({ id }));
+  if (!replayed) return { records, ...told() };
+  // Its first answer may be the one that was lost, with the change's number.
+  const change = await changeThatMade(deps.db, table, actor.user.id, rowIds);
+  return { records, ...(change ? { change } : {}), replayed };
 }
 
 export async function updateRecords(

@@ -24,7 +24,8 @@ already written in one transaction.
 
 - **A write says what to undo it by.** Creating, updating, saving by key and
   deleting answer `change`, the number the trail knows the call's transaction
-  by. Nothing is stored for it.
+  by. Nothing is stored for it. A creation sent again under its key (ADR 0247)
+  answers the number of the first time, whose answer may have been lost.
 - **Whole, or not at all.** Records it changed take their values back, those it
   created go to the trash, those it deleted come back with their links. A write
   by key may have done the first two: they are undone in one transaction, the
