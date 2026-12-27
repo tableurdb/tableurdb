@@ -18,19 +18,20 @@ const RUNS_AT_START = ["=", "+", "-", "@", "\t", "\r"] as const;
 /** A plain decimal, which a spreadsheet reads as a number and runs nothing. */
 const PLAIN_DECIMAL = /^-?\d+(?:\.\d+)?$/;
 
+const startsAsRun = (cell: string) =>
+  RUNS_AT_START.some((start) => cell.startsWith(start));
+
 function wouldRun(cell: string): boolean {
-  return (
-    RUNS_AT_START.some((start) => cell.startsWith(start)) &&
-    !PLAIN_DECIMAL.test(cell)
-  );
+  return startsAsRun(cell) && !PLAIN_DECIMAL.test(cell);
 }
 
 /**
- * What an export guards: what would run, and what would once its
- * apostrophes are taken off, so that taking one off gives it back.
+ * What an export guards: what would run, and what reads as guarded already,
+ * a number behind an apostrophe included, so that taking one off gives it
+ * back.
  */
 function guards(cell: string): boolean {
-  return wouldRun(cell.replace(/^'+/, "")) && !PLAIN_DECIMAL.test(cell);
+  return startsAsRun(cell.replace(/^'+/, "")) && !PLAIN_DECIMAL.test(cell);
 }
 
 /**
