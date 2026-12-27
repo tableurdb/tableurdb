@@ -43,7 +43,11 @@ first.
 
 <!-- #561 -->
 
-<!-- #519 -->
+- **A comment can be on one cell**: from the cell's menu, with Shift F2, or
+  beside the field in the row's panel. The cell is marked while the thread is
+  open, and only those who may see the field read it.
+- **A cell has its history**, from its menu: what one field held, who changed
+  it and when, without the row's other changes.
 
 - **A base shows its tables and their links as a diagram**, a client's database
   included: every table or one and those around it, with the fields that link
@@ -99,7 +103,8 @@ first.
 
 <!-- #555 -->
 
-<!-- #519 -->
+- **Shift F2 comments on the cell**, where it opened the row: Space and Shift
+  Enter still do.
 
 <!-- #553 -->
 

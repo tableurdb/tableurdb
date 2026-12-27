@@ -24,6 +24,7 @@ import { loadEngine } from "./engine.js";
 import { makeRestorePoint, restoreFromPoint } from "./restore-points.js";
 import { insertRows } from "./rows.js";
 import { insertBase, insertTable } from "./schema-ops.js";
+import { trashColumn } from "./trash.js";
 import { snapshotOf } from "./snapshot.test-helpers.js";
 
 const suffix = randomBytes(6).toString("hex");
@@ -68,6 +69,7 @@ describe("the comments of a base's rows in its copies", () => {
     const { rows } = await sql<{
       row: string;
       body: string;
+      field: string | null;
       author: string;
       answers: string | null;
       createdAt: string;
@@ -75,13 +77,14 @@ describe("the comments of a base's rows in its copies", () => {
       deletedAt: string | null;
       resolvedAt: string | null;
       resolvedBy: string | null;
-    }>`select t."tableurdb_seq"::text as "row", c.body, c.author_id::text as "author",
+    }>`select t."tableurdb_seq"::text as "row", c.body, f.name as "field", c.author_id::text as "author",
         p.body as "answers", ${at("c.created_at")} as "createdAt",
         ${at("c.updated_at")} as "updatedAt", ${at("c.deleted_at")} as "deletedAt",
         ${at("c.resolved_at")} as "resolvedAt", c.resolved_by::text as "resolvedBy"
       from comments c
       join ${sql.table(physicalName)} t on t.id::text = c.row_id
       left join comments p on p.id = c.parent_id
+      left join data_columns f on f.id = c.column_id and f.table_id = c.table_id
       where c.table_id = ${tableId}
       order by t."tableurdb_seq", c.created_at, c.body`.execute(db);
     return rows;
@@ -108,7 +111,11 @@ describe("the comments of a base's rows in its copies", () => {
       await insertTable(db, owner, {
         baseId,
         name: "Notes",
-        columns: [{ name: "name", label: "Name", fieldType: "text" }],
+        columns: [
+          { name: "name", label: "Name", fieldType: "text" },
+          { name: "dose", label: "Dose", fieldType: "text" },
+          { name: "former", label: "Former", fieldType: "text" },
+        ],
       })
     ).id;
     const { engine } = await loadEngine(db, notes, () => true);
@@ -132,6 +139,13 @@ describe("the comments of a base's rows in its copies", () => {
     )) as [string, string, string];
     const day = (n: number) => `2026-11-0${String(n)}T10:00:00.000001Z`;
     const question = randomUUID();
+    // What is said of a dose is on its cell.
+    const { id: columnId } = await db
+      .selectFrom("dataColumns")
+      .select("id")
+      .where("tableId", "=", notes)
+      .where("name", "=", "dose")
+      .executeTakeFirstOrThrow();
     await db
       .insertInto("comments")
       .values([
@@ -141,6 +155,7 @@ describe("the comments of a base's rows in its copies", () => {
           rowId: first,
           authorId: ada,
           body: "Is the dose right?",
+          columnId,
           createdAt: day(1),
           resolvedAt: day(4),
           resolvedBy: owner,
@@ -151,6 +166,7 @@ describe("the comments of a base's rows in its copies", () => {
           authorId: owner,
           body: "Checked, it is.",
           parentId: question,
+          columnId,
           createdAt: day(2),
           updatedAt: day(3),
         },
@@ -179,7 +195,12 @@ describe("the comments of a base's rows in its copies", () => {
 
   it("brings each thread back on its row from a restore point", async () => {
     const before = await commentsOf(notes);
-    expect(before).toHaveLength(4);
+    expect(before.map((comment) => comment.field)).toEqual([
+      "dose",
+      "dose",
+      null,
+      null,
+    ]);
     const point = await makeRestorePoint(deps(), { userId: owner, baseId });
     const restored = await restoreFromPoint(restoreDeps(), {
       userId: owner,
@@ -242,6 +263,49 @@ describe("the comments of a base's rows in its copies", () => {
       withData: false,
     });
     expect(await commentsOf(empty.id)).toEqual([]);
+  }, 60_000);
+
+  it("leaves one on a field in the trash behind with it, never on its row", async () => {
+    const former = await db
+      .selectFrom("dataColumns")
+      .select("id")
+      .where("tableId", "=", notes)
+      .where("name", "=", "former")
+      .executeTakeFirstOrThrow();
+    const kept = await commentsOf(notes);
+    const { rowId } = await db
+      .selectFrom("comments")
+      .select("rowId")
+      .where("tableId", "=", notes)
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto("comments")
+      .values({
+        tableId: notes,
+        rowId,
+        authorId: ada,
+        body: "About what is gone.",
+        columnId: former.id,
+      })
+      .execute();
+    const source = await db
+      .selectFrom("dataTables")
+      .selectAll()
+      .where("id", "=", notes)
+      .executeTakeFirstOrThrow();
+    await trashColumn(db, owner, source, "former");
+    const point = await makeRestorePoint(deps(), { userId: owner, baseId });
+    const restored = await restoreFromPoint(restoreDeps(), {
+      userId: owner,
+      restorePointId: point.id,
+      name: "Ward (without the field)",
+    });
+    expect(await commentsOf(await tableOf(restored.baseId))).toEqual(kept);
+    const copy = await duplicateTable(db, owner, source, {
+      name: "Notes (without the field)",
+      withData: true,
+    });
+    expect(await commentsOf(copy.id)).toEqual(kept);
   }, 60_000);
 
   it("leaves them out of a file a person downloads, and of a base made of it", async () => {

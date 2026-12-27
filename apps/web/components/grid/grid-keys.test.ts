@@ -130,6 +130,9 @@ describe("gridKeyAction", () => {
       kind: "open",
     });
     expect(gridKeyAction(press(" "), sheet)).toEqual({ kind: "open" });
+    expect(gridKeyAction(press("F2", { shiftKey: true }), sheet)).toEqual({
+      kind: "comment",
+    });
     expect(gridKeyAction(press("Escape"), sheet)).toEqual({ kind: "deselect" });
     expect(gridKeyAction(press("Delete"), sheet)).toEqual({ kind: "clear" });
     expect(gridKeyAction(press("Backspace"), sheet)).toEqual({ kind: "clear" });

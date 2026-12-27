@@ -645,6 +645,8 @@ export function commentNotifications(input: {
   tableId: string;
   rowId: string;
   commentId: string;
+  /** The field it is about, if any: nobody it is hidden from is told. */
+  field?: string | undefined;
   authorId: string;
   mentioned: readonly string[];
   alreadyMentioned?: readonly string[];
@@ -655,6 +657,7 @@ export function commentNotifications(input: {
     tableId: input.tableId,
     rowId: input.rowId,
     commentId: input.commentId,
+    ...(input.field === undefined ? {} : { field: input.field }),
   };
   const fresh = input.mentioned.filter(
     (id) => !input.alreadyMentioned?.includes(id),
