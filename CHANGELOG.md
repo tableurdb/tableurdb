@@ -22,7 +22,9 @@ first.
 
 <!-- #538 -->
 
-<!-- #525 -->
+- **A gallery groups its cards**, as a grid does its rows: up to five fields
+  ("Group"), a header with its count for each value, folded and unfolded by a
+  click. A print and a file follow the same groups.
 
 <!-- #548 -->
 
@@ -91,7 +93,9 @@ first.
 
 <!-- #558 -->
 
-<!-- #525 -->
+- **Rows grouped by a field their view hides are named as that field is
+  shown**: a person by their name, where the header gave their identifier, a
+  box by yes or no, an option with its colour.
 
 <!-- #535 -->
 
