@@ -10,6 +10,36 @@ first.
 
 ### Added
 
+- **A comment can be on one cell**: from the cell's menu, with Shift F2, or
+  beside the field in the row's panel. The cell is marked while the thread is
+  open, and only those who may see the field read it.
+- **A cell has its history**, from its menu: what one field held, who changed
+  it and when, without the row's other changes.
+- **A program sends a creation again without making it twice**: named with an
+  `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
+  of the first time for a day, in a client's table as in TableurDB's own.
+
+### Changed
+
+- **Shift F2 comments on the cell**, where it opened the row: Space and Shift
+  Enter still do.
+
+### Fixed
+
+- **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
+  deferred key for one, is told as refused, by its rule. It was left as a write
+  whose end nobody knew.
+
+## 0.38.0 - 2026-12-27
+
+**Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to
+0015, quick. What answers otherwise, and what to do where it matters to you:
+some formulas over dates and zeros, a field added since on a public link, a
+name two people share, a link changed from its other side. Each is told below,
+with its **What to do**.
+
+### Added
+
 - **A calendar and a timeline say how many rows have no date**, and list them
   beside the days: drop one on a day to give it that date, or open it. They
   were on no day, and nothing said they were there.
@@ -22,14 +52,6 @@ first.
   beside the field in a row's panel, or a cell's menu. Its views, figures,
   files and prints are then of these rows, a row added there is linked to the
   same one, and the address can be shared.
-- **A comment can be on one cell**: from the cell's menu, with Shift F2, or
-  beside the field in the row's panel. The cell is marked while the thread is
-  open, and only those who may see the field read it.
-- **A cell has its history**, from its menu: what one field held, who changed
-  it and when, without the row's other changes.
-- **A program sends a creation again without making it twice**: named with an
-  `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
-  of the first time for a day, in a client's table as in TableurDB's own.
 
 ### Changed
 
@@ -50,11 +72,14 @@ first.
 - **A `tableurdb` command asked wrongly is answered its fault and its own
   usage**, where every command's followed; `database prepare` says whose address
   it needs when the role may not change the tables.
-- **Shift F2 comments on the cell**, where it opened the row: Space and Shift
-  Enter still do.
 
 ### Fixed
 
+- **A link has the same rights on both of its sides**: whoever may write the
+  field that made it, by their role on its table and by its rules, changes it
+  from either table; for the others it is read-only from both. **What to do:**
+  where someone is to change a link from its other side, let them write the
+  field that made it too.
 - **A file long to send no longer takes away the ones added meanwhile**: sent
   to a cell while someone else put a file there, it replaced theirs. It joins
   what the cell holds once it has arrived.
@@ -68,14 +93,18 @@ first.
   **What to do:** nothing; a formula that counted
   days between two times may give one more or one less around such a night.
   For the time that went by, ask for `"hours"`.
-- **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
-  deferred key for one, is told as refused, by its rule. It was left as a write
-  whose end nobody knew.
 - **A row refused for one of its links leaves nothing behind**: webhooks and
   automations heard of it, and it waited in the table's trash. A new row and its
   links are now written, and told, together.
 - **On an Oracle database, a time in the hour the clocks skip no longer stops
   the whole page**: it is read in the hour that follows, as on the others.
+- **A table of a client's database opens whatever dates it holds**: with a
+  source set to a time zone, one row dated `0001-01-01` or `9999-12-31`, which
+  many programs write for "none" and "never", stopped every page on SQL Server
+  or Oracle, and read as another year elsewhere. A time a zone would take out
+  of the years 1 to 9999 stops at their first or last instant. The filter "is
+  9999-12-31" finds its rows on every engine, and a formula that goes back
+  before the year 1 is blank on MySQL too.
 - **A formula that writes several computed dates as text prepares faster on
   Oracle and SQL Server**: each date is written once in the statement, not once
   for each part of its format.

@@ -53,6 +53,7 @@ import { compileFilter, type ColumnRef } from "./filter-sql";
 import { isFilterGroup, type FilterGroup, type FilterKind } from "../filter";
 import { portableRegex, regexReplacement } from "./regex";
 import { numberToDecimal } from "../decimal";
+import { awayFromTheEnds } from "./calendar";
 import { parseIsoInstant } from "./iso-instant";
 import {
   limitKey,
@@ -868,6 +869,7 @@ function textInstant(ctx: ExprContext, typed: Typed): string {
         ctx.d.textParam(ctx.params.bind(instant.timestamp)),
         instant.utc ? `'${ctx.d.zone("UTC")}'` : ctx.tz,
         instant.utc ? "UTC" : ctx.zone,
+        awayFromTheEnds(instant.timestamp),
       )
     : ctx.d.nullOf("datetime");
   // The text stays bound: PostgreSQL refuses a parameter nothing reads.

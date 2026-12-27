@@ -22,6 +22,7 @@ import {
   effectiveTableRole,
   type EngineCatalog,
   type EngineColumn,
+  type EngineTable,
   MAX_READ_LIMIT,
   type Permission,
   placeTarget,
@@ -390,10 +391,11 @@ function writesOtherKey(column: EngineColumn): boolean {
 }
 
 /**
- * A link may name only rows the actor can see on the other side. An
- * inverse one-to-many link writes the other table's foreign key, so it
- * also needs write access there, and that key must be writable; which of
- * its rows are written is asked apart (`assertKeysWritable`).
+ * A link may name only rows the actor can see on the other side. One shown
+ * from its other side is a field of that table, so it also needs write
+ * access there: an inverse one-to-many link writes its foreign key, which
+ * must be writable, and a link of many to many is the field that made it.
+ * Which rows are written is asked apart (`assertKeysWritable`).
  */
 async function assertLinkAllowed(
   deps: RowServiceDeps,
@@ -412,8 +414,10 @@ async function assertLinkAllowed(
         targetTable.baseId,
       )
     : undefined;
-  demand(role, writesOther ? "rows.write" : "rows.read");
   const target = scope.engine.tables.get(relation.targetTableId);
+  const madeThere =
+    target !== undefined && makerOf(column, target) !== undefined;
+  demand(role, writesOther || madeThere ? "rows.write" : "rows.read");
   if (target) {
     const targetEngine = { ...scope.engine, table: target };
     await assertRowsInScope(
@@ -757,10 +761,24 @@ function linksAsChanges<Row extends RowInput>(
   });
 }
 
+/** The field of `target` that made a link shown here from its other side. */
+function makerOf(
+  column: EngineColumn,
+  target: EngineTable,
+): string | undefined {
+  const { direction, junction } = column.relation ?? {};
+  if (direction !== "inverse" || !junction) return undefined;
+  return target.columns.find(
+    ({ relation }) =>
+      relation?.direction === "forward" && relation.junction === junction,
+  )?.name;
+}
+
 /**
- * An inverse one-to-many link writes the key of each row it adds or
- * removes: the actor may write that key on that row, as they would from the
- * row itself. A row the list keeps is not written, and is not asked.
+ * A link shown from its other side changes a field of each row it adds or
+ * removes, its key or the field that made the link: the actor may write that
+ * field on that row, as they would from the row itself. A row the list keeps
+ * is not written, and is not asked.
  */
 async function assertKeysWritable(
   deps: RowServiceDeps,
@@ -773,7 +791,9 @@ async function assertKeysWritable(
     const target = scope.engine.tables.get(
       column.relation?.targetTableId ?? "",
     );
-    if (!writesOtherKey(column) || !key || !target) continue;
+    if (!target) continue;
+    const field = writesOtherKey(column) ? key : makerOf(column, target);
+    if (!field) continue;
     const written = rows.flatMap((row) =>
       (row.links ?? []).flatMap((link) =>
         link.column === name ? namedTargets(link) : [],
@@ -782,7 +802,7 @@ async function assertKeysWritable(
     if (written.length === 0) continue;
     const engine = { ...scope.engine, table: target };
     await assertRowsInScope(deps.db, engine, written, "rows.write");
-    await assertFieldsInScope(deps.db, engine, written, [key]);
+    await assertFieldsInScope(deps.db, engine, written, [field]);
   }
 }
 
