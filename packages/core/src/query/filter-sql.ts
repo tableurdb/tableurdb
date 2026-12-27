@@ -3,8 +3,10 @@ import {
   attributeOf,
   awaitsValue,
   calendarPeriod,
+  clockSpan,
   filterNumber,
   isFilterGroup,
+  type ClockSpan,
   type DateFilterValue,
   type FilterCondition,
   type FilterGroup,
@@ -366,6 +368,30 @@ export function keptZone(
   return own === undefined ? {} : { ownZone: own };
 }
 
+/** What a condition compares with by the clock, the same wherever it is read. */
+function clockSql(
+  ctx: FilterContext,
+  condition: FilterCondition,
+  x: string,
+  span: ClockSpan,
+): string {
+  const { d, params } = ctx;
+  const at = (count: number): string =>
+    count === 0
+      ? d.now()
+      : d.addUnit(d.now(), d.intParam(params.bind(count)), span.unit, false);
+  switch (condition.op) {
+    case "is_within":
+      return `(${x} >= ${at(span.from)} and ${x} <= ${at(span.to)})`;
+    case "is_before":
+      return `(${x} < ${at(span.from)})`;
+    case "is_after":
+      return `(${x} > ${at(span.from)})`;
+    default:
+      throw new AppError("invalid_filter", condition.column);
+  }
+}
+
 /** The days a condition names; "today" is where the field's days are read. */
 function dateRange(
   ctx: FilterContext,
@@ -613,6 +639,8 @@ export function compileCondition(
     }
     case "date":
     case "datetime": {
+      const span = clockSpan(ref.kind, op, value);
+      if (span) return clockSql(ctx, condition, x, span);
       const range = dateRange(ctx, ref, value, op === "is_within");
       if (!range) {
         return unusable(ctx, condition);

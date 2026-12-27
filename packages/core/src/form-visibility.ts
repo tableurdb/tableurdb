@@ -1,8 +1,9 @@
 /**
  * Form fields shown only when earlier answers match a condition. The same
  * function decides in the browser, as the person answers, and in the API,
- * when the answers arrive: there, a field not shown is never required and
- * its value is not written, whoever calls.
+ * when the answers arrive: there, a field not shown is never required, and
+ * an answer to one its condition hides is refused rather than lost, whoever
+ * calls. The two may differ: a condition may count minutes from now.
  *
  * - A field left out of the form is never shown.
  * - A field without a condition is shown.
@@ -23,6 +24,7 @@ import {
   type FilterGroup,
 } from "./filter";
 import { evaluateFilter, type FilterEvalContext } from "./filter-eval";
+import { isBlankCell } from "./schemas";
 import { REMOVED_FIELD } from "./view-config";
 
 export type FormFieldRule = {
@@ -55,6 +57,14 @@ export function visibleFormFields(
     read[field.column] = ownValue(answers, field.column);
   }
   return shown;
+}
+
+/**
+ * Whether an answer says something, which is lost once its field is not
+ * shown: a box left unticked does not.
+ */
+export function saysSomething(answer: unknown): boolean {
+  return answer !== false && !isBlankCell(answer);
 }
 
 /**

@@ -1,6 +1,9 @@
 import { ceilingOf } from "./limits";
 import { z } from "zod";
+import { dashboardFiltersSchema } from "./dashboard-filters";
 import { extensionIdSchema, extensionOptionsSchema } from "./extensions";
+import { filterInputSchema } from "./filter";
+import { REMOVED_FIELD } from "./view-config";
 import { columnNameSchema, labelSchema } from "./names";
 import {
   aggregateAddsUp,
@@ -340,6 +343,7 @@ export const updateDashboardInputSchema = z
     dashboardId: z.uuid(),
     name: labelSchema.optional(),
     description: descriptionSchema.nullable().optional(),
+    filters: dashboardFiltersSchema.optional(),
   })
   .strict();
 
@@ -419,6 +423,26 @@ export function widgetConfigForReader(
   return next;
 }
 
+/**
+ * A widget's settings once `name`, a field of its table, is deleted for
+ * good: marked where they name it, so that the widget says its field is gone
+ * and a field made later under that name is not taken for it. Null when they
+ * do not name it.
+ */
+export function forgetFieldInWidget(
+  config: Record<string, unknown>,
+  tableId: string,
+  name: string,
+): Record<string, unknown> | null {
+  if (config.tableId !== tableId) return null;
+  const naming = WIDGET_FIELD_KEYS.filter((key) => config[key] === name);
+  if (naming.length === 0) return null;
+  return {
+    ...config,
+    ...Object.fromEntries(naming.map((key) => [key, REMOVED_FIELD])),
+  };
+}
+
 export const deleteWidgetInputSchema = z
   .object({
     dashboardId: z.uuid(),
@@ -442,6 +466,8 @@ export const widgetDataInputSchema = z
     widgetId: z.uuid(),
     /** The reader's: where a day of a time starts and ends. */
     timeZone: timeZoneInputSchema.optional(),
+    /** What the reader chose for the whole dashboard, on the widget's table. */
+    filter: filterInputSchema.optional(),
   })
   .strict();
 

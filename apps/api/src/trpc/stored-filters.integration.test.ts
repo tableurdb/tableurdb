@@ -1177,10 +1177,14 @@ describe("a stored filter whose field changed or went", () => {
       label: "Reason",
       fieldType: "text",
     });
-    await visitor.call().share.submit({
-      token,
-      values: { title: "Laptop", reason: "other", detail: "Sent anyway" },
-    });
+    const submit = (values: Record<string, string>) =>
+      visitor.call().share.submit({ token, values });
+    expect(
+      await errorCode(
+        submit({ title: "Laptop", reason: "other", detail: "Sent anyway" }),
+      ),
+    ).toBe("form_field_hidden");
+    await submit({ title: "Laptop", reason: "other" });
     const rows = (await owner.call().rows.read({ tableId: id, limit: 10 }))
       .rows;
     expect(rows.map((row) => [row.title, row.reason, row.detail])).toEqual([

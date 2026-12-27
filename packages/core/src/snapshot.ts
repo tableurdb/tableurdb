@@ -11,6 +11,11 @@ import {
   widgetPlace,
 } from "./dashboards";
 import {
+  type DashboardFilter,
+  dashboardFiltersSchema,
+  MAX_DASHBOARD_FILTERS,
+} from "./dashboard-filters";
+import {
   numberFormatSchema,
   rollupFnSchema,
   settingsFromBefore,
@@ -370,6 +375,29 @@ const snapshotDashboardSchema = z
   .object({
     name: labelSchema,
     description: descriptionSchema.optional(),
+    /**
+     * The filters it shares (ADR 0253), each field's table named by its
+     * key, as a widget's is. Written only for a dashboard that has some.
+     */
+    filters: z
+      .array(
+        z
+          .object({
+            id: z.string(),
+            label: labelSchema,
+            fields: z.array(
+              z
+                .object({
+                  table: z.string().min(1).max(63),
+                  column: columnNameSchema,
+                })
+                .strict(),
+            ),
+          })
+          .strict(),
+      )
+      .max(MAX_DASHBOARD_FILTERS)
+      .optional(),
     widgets: listOf(snapshotWidgetSchema, { max: MAX_SNAPSHOT_WIDGETS }),
     /**
      * The widgets the snapshot could not hold: those that read a table
@@ -381,6 +409,31 @@ const snapshotDashboardSchema = z
 
 /** An id that stands for the table or the view a widget will read. */
 const SOME_ID = "00000000-0000-4000-8000-000000000000";
+
+type SnapshotFilter = NonNullable<
+  z.infer<typeof snapshotDashboardSchema>["filters"]
+>[number];
+
+/**
+ * A dashboard's filters over the tables made from a snapshot, by the id each
+ * key was given; none when they do not read, or name a table it does not
+ * list.
+ */
+export function dashboardFiltersOn(
+  filters: readonly SnapshotFilter[],
+  idOf: (key: string) => string | undefined,
+): DashboardFilter[] | undefined {
+  const read = dashboardFiltersSchema.safeParse(
+    filters.map((filter) => ({
+      ...filter,
+      fields: filter.fields.map(({ table, column }) => ({
+        tableId: idOf(table),
+        column,
+      })),
+    })),
+  );
+  return read.success ? read.data : undefined;
+}
 
 /** A folder of tables: a name, and its place by its rank in the list. */
 const snapshotFolderSchema = z.object({ name: labelSchema }).strict();
@@ -521,24 +574,33 @@ export const baseSnapshotSchema = z
     const views = new Map(
       snapshot.tables.map((table) => [table.key, table.views.length]),
     );
-    const readable = dashboards.every((dashboard) =>
-      dashboard.widgets.every((widget) => {
-        const listed = views.get(widget.table);
-        return (
-          listed !== undefined &&
-          (widget.view === undefined || widget.view < listed) &&
-          !("tableId" in widget.config) &&
-          !("viewId" in widget.config) &&
-          dashboardWidgetConfigSchema.safeParse({
-            kind: widget.kind,
-            config: widgetConfigOn(
-              widget.config,
-              SOME_ID,
-              widget.view === undefined ? undefined : SOME_ID,
-            ),
-          }).success
-        );
-      }),
+    const ranks = new Map(
+      snapshot.tables.map((table, rank) => [
+        table.key,
+        `${SOME_ID.slice(0, -6)}${String(rank).padStart(6, "0")}`,
+      ]),
+    );
+    const readable = dashboards.every(
+      (dashboard) =>
+        dashboardFiltersOn(dashboard.filters ?? [], (key) => ranks.get(key)) !==
+          undefined &&
+        dashboard.widgets.every((widget) => {
+          const listed = views.get(widget.table);
+          return (
+            listed !== undefined &&
+            (widget.view === undefined || widget.view < listed) &&
+            !("tableId" in widget.config) &&
+            !("viewId" in widget.config) &&
+            dashboardWidgetConfigSchema.safeParse({
+              kind: widget.kind,
+              config: widgetConfigOn(
+                widget.config,
+                SOME_ID,
+                widget.view === undefined ? undefined : SOME_ID,
+              ),
+            }).success
+          );
+        }),
     );
     if (
       !readable ||

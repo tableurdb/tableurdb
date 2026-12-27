@@ -999,6 +999,17 @@ describe("fieldRequest", () => {
         number: { precision: 1 },
       }),
     ).toEqual({ number: { precision: 1 } });
+    // A long text begins to be drawn from its Markdown, and ends.
+    expect(sent("long_text", {}, { formatted: true })).toEqual({
+      richText: true,
+    });
+    expect(
+      sent(
+        "long_text",
+        { richText: true, defaultValue: "-" },
+        { formatted: false },
+      ),
+    ).toEqual({ defaultValue: "-" });
     // A setting it has a control for goes when its control is emptied.
     expect(
       sent(

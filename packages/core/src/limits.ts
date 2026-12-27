@@ -310,6 +310,9 @@ export const LIMITS = {
   "read.offset": fixed("rows", 10_000_000, "request"),
   "chart.histogram_bins": fixed("items", 40, "view", "code", "display"),
   "pivot.columns": fixed("items", 50, "view", "code", "display"),
+  // The filters a whole dashboard shares (ADR 0253).
+  "dashboard.filters": fixed("items", 10, "view"),
+  "dashboard.filter_values": fixed("items", 100, "request"),
   "summary.figures": fixed("items", 10, "request"),
   "print.rows": fixed("rows", 5000, "view"),
   "display.table_activity": fixed("items", 8, "view", "code", "display"),
@@ -552,6 +555,8 @@ export const LIMITS = {
   "automation.address_chars": fixed("characters", 8_000, "automation"),
   // What a trial shows of what it would have done.
   "automation.trial_steps": display("items", 50),
+  // How far back a trial looks for a comment its author may read.
+  "automation.trial_comments": fixed("items", 20, "automation"),
   "automation.trial_text_chars": display("characters", 2_000),
   "automation.event_depth": fixed("levels", 3, "automation"),
   // How long a call waits for the answer of the automation it starts.

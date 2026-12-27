@@ -5,7 +5,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { EyeOff } from "lucide-react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { cellDisplay } from "../../lib/format";
+import { shownText } from "../../lib/formatted-text";
 import { rowStateWord } from "../fields/use-row-states";
 import type { Presence } from "../../lib/presence";
 import type { CatalogColumn, RowItem } from "../../lib/types";
@@ -105,7 +105,7 @@ export function GridCell(props: {
                     ? column.fieldType === "row_state" &&
                       typeof value === "string"
                       ? rowStateWord(table.states, value, i18n)
-                      : cellDisplay(value, column, table.locale, table.people)
+                      : shownText(value, column, table.locale, table.people)
                     : t`error, ${error}`
               }${
                 props.comments > 0

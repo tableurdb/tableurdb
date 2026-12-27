@@ -51,13 +51,7 @@ first.
   status circuit. Groups that take too long to count are left out too, and the
   rows still come.
 
-- **A kanban's columns are people, or the rows of another table**: "Columns by"
-  takes a field of one person and a link to one row, where it took a single
-  select alone. A card dropped in a column is that person's, or is linked to
-  that row, and one added there is from the start. In a client's database, a
-  foreign key makes the columns. A public link draws the board of a link, and
-  lists the rows of a board of people, whom it never names. A kanban draws 200
-  columns, those that hold cards first.
+<!-- kanban -->
 
 - **A calendar shows a week or a day as well as a month** ("Scale", in its bar;
   the view keeps it, and a visitor to its link may choose another). For a date
@@ -68,9 +62,17 @@ first.
 - **A date and time field may keep a time zone of its own, chosen in its
   dialog.** Everyone then sees and types it there. Only the API could set it.
 
-<!-- #560 -->
+- **A filter on a date and time counts hours and minutes from now**: "is within
+  the past 30 minutes", "is before now", "is before 2 hours ago". It counted
+  days alone. The API takes `{"mode": "past_minutes", "minutes": 30}`.
 
-<!-- #561 -->
+- **A long text can be drawn with its formatting**: choose "Formatted text
+  (Markdown)" under "Display" in its field. An expanded row then draws titles,
+  bold and italics, lists, tasks, quotes, tables, code and links; a cell, a
+  card and a printed page show the text without its marks. The text itself is
+  not changed: the editor, a copy, an export and the API give it as typed. HTML
+  is shown as text and a picture is never fetched. A rich text brought from
+  Airtable is formatted at once.
 
 - **A comment can be on one cell**: from the cell's menu, with Shift F2, or
   beside the field in the row's panel. The cell is marked while the thread is
@@ -89,7 +91,12 @@ first.
   before and of the first. Leave out, with a view's filter, the rows that left
   the path.
 
-<!-- #546 -->
+- **A dashboard's filters**: while editing it, "Filters" sets a field for
+  several tables at once, such as the due date of tasks and the date of orders.
+  Whoever reads the dashboard then chooses a period, options, people, linked
+  rows, a box or a text above the widgets, and every widget of those tables
+  follows. The choice is theirs alone, and stands in the page's address: send
+  it, and it shows the same. A widget that a choice does not reach says so.
 
 - **An automation calls another**: what several do alike is written once, in one
   that starts when "Another automation calls it". It runs about the same row, or
@@ -105,7 +112,12 @@ first.
 - **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
   once a month**, on a day of your choice or the last.
 
-<!-- #552 -->
+- **An automation starts when a row is commented on, or a thread resolved**, on
+  the row or on one of its cells. Its texts have what is said, who said it, and
+  the field: a message to a team's channel for one.
+- **A webhook hears comments too**: `comment` for one added, a reply included,
+  and `comment_resolved`. What is said goes only with the row's values, and
+  nothing goes of a field or a row its maker may not read.
 
 - **An answer begun on a public form is no longer lost** when its page is read
   again or left by mistake: it waits in the visitor's tab, for 30 minutes after
@@ -129,6 +141,14 @@ first.
   statement to hand to the database's administrator, on PostgreSQL, SQL Server
   and Oracle: without one, finding the rows of a link reads the whole table.
   TableurDB changes nothing in the client's database.
+
+- **A kanban's columns are people, or the rows of another table**: "Columns by"
+  takes a field of one person and a link to one row, where it took a single
+  select alone. A card dropped in a column is that person's, or is linked to
+  that row, and one added there is from the start. In a client's database, a
+  foreign key makes the columns. A public link draws the board of a link, and
+  lists the rows of a board of people, whom it never names. A kanban draws 200
+  columns, those that hold cards first.
 
 ### Changed
 
@@ -196,6 +216,12 @@ first.
   Podman, and a systemd service on Linux with no container engine. Using
   TableurDB still needs only a browser.
 
+- **A public form no longer drops an answer without a word.** A field may be
+  hidden by its condition between the moment it is answered and the moment the
+  form is sent: the form names it, and is sent again without it. A program that
+  sends answers to a form gets `form_field_hidden` for a value given to such a
+  field, and is taken as before when it gives none.
+
 ### Fixed
 
 - **A field that keeps its own time zone has its days counted there.** Its cell
@@ -225,8 +251,7 @@ first.
   its column and at its place: two were needed, and it came back after the
   cards it had stood before.
 
-- **A card added to the column without a value stays there**, where the field's
-  default put it in another.
+<!-- kanban -->
 
 - A ticked row that leaves the view (its value changed, someone deleted it) is
   no longer counted, copied or deleted with the others.
@@ -246,19 +271,24 @@ first.
   it sent the translated word, which the field refused, and a field shown on
   that choice never appeared.
 
-<!-- #561 -->
+- **A row opened from a public link shows its long texts whole**, where it cut
+  them at the third line.
 
 - **What was said of a deleted row goes once nothing can bring it back**: where
   the change trail is kept for a time, the comments on such a row and the
   changes proposed to it stayed in the database, and nobody could read or
   delete them.
 
-<!-- #546 -->
+- **A widget whose field was deleted for good says its field is gone**, even
+  once another field is made under the same name: it drew that one's values
+  under the title of the first.
 
 - **Every automation due at one time starts in that minute**: twenty at most
   did, and those left waited for the minutes after.
 
-<!-- #552 -->
+- **An automation that waits for a condition and sends values out no longer
+  counts as an undeclared permission** in the log and the metrics: it ran, and
+  was reported each time.
 
 - **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
   deferred key for one, is told as refused, by its rule. It was left as a write
@@ -266,6 +296,9 @@ first.
 
 - **A version put back from a row's history keeps every digit of a JSON
   document's numbers.** One of more than some fifteen digits came back rounded.
+
+- **A card added to the column without a value stays there**, where the field's
+  default put it in another.
 
 ## 0.38.0 - 2026-12-27
 

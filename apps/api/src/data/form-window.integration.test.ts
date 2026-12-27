@@ -8,7 +8,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import cookie from "@fastify/cookie";
-import type { ViewConfig } from "@tableurdb/core";
+import type { CellValue, ViewConfig } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import Fastify, { type FastifyInstance } from "fastify";
 import { sql } from "kysely";
@@ -272,6 +272,105 @@ describe("the time a form's public link takes answers", () => {
     }
     expect(await sent()).toBe(before);
   });
+
+  it("refuses an answer to a field its condition has hidden since, and drops none", async () => {
+    // The page read the conditions a moment ago, by the visitor's clock.
+    const owner = await db
+      .selectFrom("users")
+      .select("id")
+      .where("email", "=", `owner-${suffix}@example.org`)
+      .executeTakeFirstOrThrow();
+    const { baseId } = await db
+      .selectFrom("dataTables")
+      .select("baseId")
+      .where("id", "=", tableId)
+      .executeTakeFirstOrThrow();
+    const incidents = await insertTable(db, owner.id, {
+      baseId,
+      name: "Incidents",
+      columns: [
+        { name: "seen", label: "Seen", fieldType: "datetime" },
+        { name: "detail", label: "Detail", fieldType: "text" },
+        { name: "urgent", label: "Urgent", fieldType: "boolean" },
+        { name: "internal", label: "Internal note", fieldType: "text" },
+      ],
+    });
+    const lately = {
+      conjunction: "and" as const,
+      conditions: [
+        {
+          column: "seen",
+          op: "is_within" as const,
+          value: { mode: "past_minutes" as const, minutes: 30 },
+        },
+      ],
+    };
+    const { engine } = await loadEngine(db, incidents.id, () => true);
+    const view = await createView(db, engine, owner.id, {
+      tableId: incidents.id,
+      name: "Report",
+      viewType: "form",
+      config: {
+        form: {
+          fields: [
+            { column: "seen" },
+            { column: "detail", label: "What you saw", showIf: lately },
+            { column: "urgent", showIf: lately },
+            { column: "internal", hidden: true },
+          ],
+        },
+      },
+      ownerId: null,
+    });
+    const { token } = await createShare(db, {
+      viewId: view.id,
+      createdBy: owner.id,
+      allowCopy: false,
+    });
+    const submit = (minutes: number, values: Record<string, CellValue>) =>
+      anyone()
+        .call()
+        .share.submit({
+          token,
+          values: { seen: at(-minutes * 60_000), ...values },
+        });
+    const written = async () => {
+      const { physicalName } = await db
+        .selectFrom("dataTables")
+        .select("physicalName")
+        .where("id", "=", incidents.id)
+        .executeTakeFirstOrThrow();
+      const { rows } = await sql<{ detail: string | null }>`
+        select detail, urgent, internal from ${sql.table(physicalName)} order by id
+      `.execute(db);
+      return rows;
+    };
+
+    // Just past the half-hour: said with the field, as the form names it.
+    await expect(submit(31, { detail: "Smoke" })).rejects.toMatchObject({
+      cause: {
+        code: "form_field_hidden",
+        field: "detail",
+        detail: "What you saw",
+      },
+    });
+    await expect(submit(31, { urgent: true })).rejects.toMatchObject({
+      cause: { code: "form_field_hidden", field: "urgent", detail: "Urgent" },
+    });
+    expect(await written()).toEqual([]);
+
+    // Sent with nothing in it, as a page or a script may, it loses nothing.
+    await submit(31, { detail: " ", urgent: false });
+    await submit(31, {});
+    // Nor is an answer to a field taken off the form one it asked for.
+    await submit(29, { detail: "Smoke", urgent: true, internal: "Mine" });
+    expect(await written()).toEqual([
+      { detail: null, urgent: null, internal: null },
+      { detail: null, urgent: null, internal: null },
+      { detail: "Smoke", urgent: true, internal: null },
+    ]);
+  });
+
   it("describes to the public what a form asks and no more, and every field the table requires", async () => {
     const owner = (
       await db

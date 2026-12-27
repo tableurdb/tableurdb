@@ -1,4 +1,4 @@
-import { DATE_MODES, WITHIN_MODES } from "@tableurdb/core";
+import { periodsOf } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn } from "../../lib/types";
 import {
@@ -76,7 +76,7 @@ describe("a condition on a field looked up", () => {
 });
 
 describe("periodLabel", () => {
-  const said = (mode: string, op: "is" | "is_within") =>
+  const said = (mode: string, op: "is" | "is_within" | "is_before") =>
     periodLabel(mode, op).message;
 
   it("tells a period of the calendar from one that starts today", () => {
@@ -89,11 +89,8 @@ describe("periodLabel", () => {
   });
 
   it("gives no two periods of one list the same name", () => {
-    for (const [op, modes] of [
-      ["is", DATE_MODES],
-      ["is_within", WITHIN_MODES],
-    ] as const) {
-      const names = modes.map((mode) => said(mode, op));
+    for (const op of ["is", "is_within", "is_before"] as const) {
+      const names = periodsOf("datetime", op).map((mode) => said(mode, op));
       expect(new Set(names).size).toBe(names.length);
     }
   });

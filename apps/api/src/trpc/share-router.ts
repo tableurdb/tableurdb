@@ -9,6 +9,7 @@ import {
 } from "./share-config.js";
 import { paintedShareRows } from "./share-format.js";
 import {
+  aboutField,
   andFilters,
   AppError,
   type CellValue,
@@ -27,6 +28,7 @@ import {
   rowsAcross,
   shownDaysSchema,
   type ViewConfig,
+  saysSomething,
   visibleFormFields,
   ownValue,
 } from "@tableurdb/core";
@@ -526,11 +528,30 @@ export const shareRouter = t.router({
           }),
         );
         const values: Record<string, CellValue> = {};
-        for (const column of columns.filter((item) => shown.has(item.name))) {
+        for (const column of columns) {
           const raw = ownValue(input.values, column.name);
           // A stranger is not shown the base's people: a person is never
           // asked of this answer, even one the form or the table requires.
           if (column.fieldType === "user") continue;
+          if (!shown.has(column.name)) {
+            // Its condition may have hidden it since the page read it, as the
+            // clock went on: the visitor is told, or the answer would be lost.
+            // One to a field taken off the form was never asked for.
+            const rule = opened.config.form?.fields?.find(
+              (field) => field.column === column.name,
+            );
+            if (rule && !rule.hidden && saysSomething(raw)) {
+              aboutField(column.name, () => {
+                throw new AppError(
+                  "form_field_hidden",
+                  rule.label ||
+                    opened.rows.columns.find(({ name }) => name === column.name)
+                      ?.label,
+                );
+              });
+            }
+            continue;
+          }
           if (isBlankCell(raw)) {
             if (required.has(column.name)) throw new AppError("invalid_cell");
             continue;

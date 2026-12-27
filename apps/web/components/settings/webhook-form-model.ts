@@ -3,18 +3,12 @@ import {
   filterInputSchema,
   type FilterCondition,
   type FilterGroup,
+  WEBHOOK_EVENTS,
 } from "@tableurdb/core";
 import type { RouterOutputs } from "../../lib/trpc";
 import { countConditions } from "../table/filter-builder";
 
-export const HOOK_EVENTS = [
-  "insert",
-  "update",
-  "delete",
-  "status",
-  "import",
-] as const;
-type HookEvent = (typeof HOOK_EVENTS)[number];
+type HookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 export type Hook = RouterOutputs["catalog"]["webhooks"]["webhooks"][number];
 
@@ -65,7 +59,7 @@ export function webhookDraft(
     kind: hook?.kind ?? "http",
     target: hook?.target ?? "",
     events: hook
-      ? HOOK_EVENTS.filter((event) => hook.events.includes(event))
+      ? WEBHOOK_EVENTS.filter((event) => hook.events.includes(event))
       : ["insert", "update", "delete"],
     watch: (hook?.watchColumns ?? []).filter((name) => fields.has(name)),
     filter: filter.success ? onLiveFields(filter.data, fields) : NO_CONDITION,

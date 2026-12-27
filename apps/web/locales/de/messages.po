@@ -388,6 +388,11 @@ msgstr "{0, plural, one {# Basis in einer Quelle} other {# Basen in einer Quelle
 msgid "{0, plural, one {# base} other {# bases}}"
 msgstr "{0, plural, one {# Basis} other {# Basen}}"
 
+#. placeholder {0}: values.length
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "{0, plural, one {# chosen} other {# chosen}}"
+msgstr "{0, plural, one {# ausgewählt} other {# ausgewählt}}"
+
 #. placeholder {0}: props.comments
 #: components/grid/grid-cell.tsx
 msgid "{0, plural, one {# comment} other {# comments}}"
@@ -1176,6 +1181,10 @@ msgstr "{file}: {0, plural, one {# Zeile gefunden} other {# Zeilen gefunden}}."
 msgid "{filterCount, plural, one {# filter} other {# filters}}"
 msgstr "{filterCount, plural, one {# Filter} other {# Filter}}"
 
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "{first} and {count} more"
+msgstr "{first} und {count} weitere"
+
 #: components/admin/admin-list.tsx
 msgid "{from}–{to} of {total}"
 msgstr "{from}–{to} von {total}"
@@ -1223,6 +1232,14 @@ msgstr "{label} ({percent} %)"
 #: components/fields/option-color.tsx
 msgid "{label}: {color}"
 msgstr "{label}: {color}"
+
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "{label}: from"
+msgstr "{label}: ab dem"
+
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "{label}: until"
+msgstr "{label}: bis zum"
 
 #: components/fields/button-cell.tsx
 msgid "{label}: your role does not let you run this automation"
@@ -2091,6 +2108,11 @@ msgstr "Eine Spalte des Schlüssels bleibt sichtbar, denn die ID einer Zeile ist
 msgid "A comma: 1,234 is one point two three four"
 msgstr "Ein Komma: 1,234 ist eins Komma zwei drei vier"
 
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "A comment or a reply is added"
+msgstr "Ein Kommentar oder eine Antwort kommt hinzu"
+
 #: components/admin/limits-tab.tsx
 msgid "A connection"
 msgstr "Verbindung"
@@ -2243,6 +2265,10 @@ msgstr "Zum Import gesendete, noch nicht importierte Datei"
 #: components/settings/base-settings.tsx
 msgid "A file to keep elsewhere: schema, views, dashboards, rows, members, and attachments, in a .zip archive. Import it again from “New base”: its rows come back as drafts, dated from the import. Comments, the history of changes, automations, webhooks, and public links stay with this base."
 msgstr "Eine Datei zum Aufbewahren an einem anderen Ort: Schema, Ansichten, Dashboards, Zeilen, Mitglieder und Anhänge in einem .zip-Archiv. Importieren Sie sie über „Neue Basis“ wieder: Die Zeilen kommen als Entwürfe mit dem Datum des Imports zurück. Kommentare, der Änderungsverlauf, Automatisierungen, Webhooks und öffentliche Links bleiben bei dieser Basis."
+
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "A filter stands above the widgets. What someone chooses in it applies to every widget whose table it reads, for them alone, and is kept in the page's address."
+msgstr "Ein Filter steht über den Widgets. Was jemand darin auswählt, gilt für alle Widgets, deren Tabelle er liest, nur für diese Person, und bleibt in der Adresse der Seite."
 
 #: components/admin/limits-tab.tsx
 msgid "A finished job kept"
@@ -2551,6 +2577,10 @@ msgstr "Eine Zeile kann nicht neben sich selbst platziert werden"
 #: lib/errors.ts
 msgid "A row holds too much text or too many links for a base file or a restore point (4 MiB at most)"
 msgstr "Eine Zeile enthält zu viel Text oder zu viele Verknüpfungen für eine Basisdatei oder einen Wiederherstellungspunkt (höchstens 4 MiB)"
+
+#: components/table/automation-labels.ts
+msgid "A row is commented on, or a thread resolved"
+msgstr "Eine Zeile wird kommentiert oder ein Thread erledigt"
 
 #: components/table/automation-labels.ts
 msgid "A row is created"
@@ -2864,6 +2894,11 @@ msgstr "Ein Text setzt einen Namen ein, der nirgends vorkommt"
 #: components/admin/limits-tab.tsx
 msgid "A text the trial of an automation shows"
 msgstr "Ein Text, den der Versuch einer Automatisierung zeigt"
+
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "A thread is resolved"
+msgstr "Ein Thread wird erledigt"
 
 #: components/views/timeline-view.tsx
 msgid "A timeline needs a date field that the client's database holds."
@@ -3306,6 +3341,10 @@ msgstr "Datei hinzufügen"
 msgid "Add a fill"
 msgstr "Füllung hinzufügen"
 
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "Add a filter"
+msgstr "Filter hinzufügen"
+
 #: components/table/empty-table-hint.tsx
 msgid "Add a first card, or bring the rows of a CSV, Excel, or JSON file."
 msgstr "Fügen Sie eine erste Karte hinzu oder übernehmen Sie die Zeilen einer CSV-, Excel- oder JSON-Datei."
@@ -3441,6 +3480,10 @@ msgstr "Fügen Sie eine Tabelle hinzu, um Zeilen zu erfassen."
 #: components/dashboards/dashboard-board.tsx
 msgid "Add a widget"
 msgstr "Widget hinzufügen"
+
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "Add a widget first: a filter reads the tables of the widgets."
+msgstr "Fügen Sie zuerst ein Widget hinzu: Ein Filter liest die Tabellen der Widgets."
 
 #: components/table/automations-page.tsx
 msgid "Add an action"
@@ -3728,6 +3771,11 @@ msgstr "Alarme"
 msgid "All"
 msgstr "Alle"
 
+#: components/dashboards/dashboard-filter-bar.tsx
+msgctxt "a dashboard"
+msgid "All"
+msgstr "Alle"
+
 #: components/admin/accounts-tab.tsx
 msgctxt "accounts"
 msgid "All"
@@ -3740,6 +3788,10 @@ msgstr "Alle aktiven Konten"
 #: components/settings/account-settings.tsx
 msgid "All bases"
 msgstr "Alle Basen"
+
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "All dates"
+msgstr "Alle Daten"
 
 #: components/views/hours-page.tsx
 msgid "All day"
@@ -4036,6 +4088,10 @@ msgstr "ein genaues Datum"
 #: components/fields/field-settings.tsx
 msgid "An expanded row draws this field's text as a code, for a scanner to read."
 msgstr "Eine geöffnete Zeile stellt den Text dieses Felds als Code dar, den ein Scanner lesen kann."
+
+#: components/fields/field-settings.tsx
+msgid "An expanded row draws titles, lists and links. A cell shows the text without its marks. The text itself stays as typed."
+msgstr "Eine geöffnete Zeile stellt Überschriften, Listen und Links dar. Eine Zelle zeigt den Text ohne seine Zeichen. Der Text selbst bleibt wie eingegeben."
 
 #: components/admin/limits-tab.tsx
 msgid "An export's file kept"
@@ -4761,6 +4817,10 @@ msgstr "Vor dem jährlichen Import"
 msgid "Between two codes by email"
 msgstr "Zwischen zwei Codes per E-Mail"
 
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "Between two days…"
+msgstr "Zwischen zwei Tagen…"
+
 #: components/admin/limits-tab.tsx
 msgid "Between two reports of the same failure to the error store"
 msgstr "Zwischen zwei Berichten desselben Fehlers an den Fehlerspeicher"
@@ -4947,6 +5007,7 @@ msgstr "Zu spät oder von einem anderen Browser zurückgekehrt"
 #: components/admin/source-page.tsx
 #: components/admin/step-up.tsx
 #: components/admin/support-tab.tsx
+#: components/dashboards/dashboard-filters-form.tsx
 #: components/fields/field-editor.tsx
 #: components/grid/change-field-dialog.tsx
 #: components/grid/number-prompt.tsx
@@ -5265,6 +5326,11 @@ msgstr "angekreuzt"
 msgid "Checked"
 msgstr "Geprüft"
 
+#: components/dashboards/dashboard-filter-bar.tsx
+msgctxt "a box"
+msgid "Checked"
+msgstr "Angekreuzt"
+
 #: lib/aggregate-labels.ts
 msgctxt "boxes of a column"
 msgid "Checked"
@@ -5299,6 +5365,10 @@ msgstr "Wählen Sie einen künftigen Tag"
 #: components/table/automations-page.tsx
 msgid "Choose a field"
 msgstr "Feld auswählen"
+
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "Choose a field for each filter."
+msgstr "Wählen Sie für jeden Filter ein Feld aus."
 
 #: components/table/automation-part.tsx
 msgid "Choose a field to fill."
@@ -5484,6 +5554,10 @@ msgstr "SIEM-Webhook löschen"
 #: components/admin/integrations-tab.tsx
 msgid "Clear SIEM webhook?"
 msgstr "SIEM-Webhook löschen?"
+
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "Clear the filters"
+msgstr "Filter zurücksetzen"
 
 #: components/shell/shortcut-list.ts
 msgid "Clear the selected cells"
@@ -5716,6 +5790,12 @@ msgstr "Befehlszeile"
 msgid "Comment"
 msgstr "Kommentieren"
 
+#: components/history/setting-words.ts
+#: components/settings/webhook-event-label.ts
+msgctxt "webhook event"
+msgid "Comment"
+msgstr "Kommentar"
+
 #: components/record/row-comments.tsx
 msgid "Comment deleted"
 msgstr "Kommentar gelöscht"
@@ -5909,6 +5989,10 @@ msgstr "Einpassen"
 #: components/table/filter-builder.tsx
 msgid "contains"
 msgstr "enthält"
+
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "Contains…"
+msgstr "Enthält…"
 
 #: components/table/import-page.tsx
 msgid "Continue in the background"
@@ -6451,10 +6535,6 @@ msgid "Days a calendar feed reaches back"
 msgstr "Tage, die ein Kalender-Feed zurückreicht"
 
 #: components/admin/limits-tab.tsx
-msgid "Days a filter counts from today"
-msgstr "Tage, die ein Filter ab heute zählt"
-
-#: components/admin/limits-tab.tsx
 msgid "Days an account counts as active"
 msgstr "Tage, die ein Konto als aktiv zählt"
 
@@ -6473,6 +6553,10 @@ msgstr "Tage eines Kalenders, die im Voraus importiert werden"
 #: components/admin/limits-tab.tsx
 msgid "Days of usage Health shows"
 msgstr "Tage der Nutzung, die „Zustand“ zeigt"
+
+#: components/admin/limits-tab.tsx
+msgid "Days, hours or minutes a filter counts from now"
+msgstr "Tage, Stunden oder Minuten, die ein Filter ab jetzt zählt"
 
 #: components/fields/field-settings.tsx
 msgid "Decimal"
@@ -6731,6 +6815,7 @@ msgstr "Gelöschte Basen"
 msgid "Deleted bases, tables, fields, and views wait there with their data, and so do rows deleted from a source's tables, until they are purged for good."
 msgstr "Gelöschte Basen, Tabellen, Felder und Ansichten warten dort mit ihren Daten, ebenso aus den Tabellen einer Quelle gelöschte Zeilen, bis sie endgültig entfernt werden."
 
+#: components/dashboards/dashboard-filters-form.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-change.tsx
 #: components/table/automations-page.tsx
@@ -8058,6 +8143,7 @@ msgstr "Feld in den Papierkorb verschoben"
 msgid "Field name"
 msgstr "Feldname"
 
+#: components/dashboards/dashboard-filters-form.tsx
 #: components/shell/trash-dialog.tsx
 msgid "Field of {table}"
 msgstr "Feld von {table}"
@@ -8276,6 +8362,10 @@ msgctxt "a setting of a webhook, an automation"
 msgid "Filter"
 msgstr "Filter"
 
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "Filter {place}"
+msgstr "Filter {place}"
+
 #: components/shell/product-tour.tsx
 msgid "Filter and search"
 msgstr "Filtern und suchen"
@@ -8295,6 +8385,20 @@ msgstr "Zeilen filtern"
 #: components/table/view-print.tsx
 msgid "Filter: {filter}"
 msgstr "Filter: {filter}"
+
+#: components/dashboards/dashboard-board.tsx
+#: components/history/setting-words.ts
+msgid "Filters"
+msgstr "Filter"
+
+#: components/admin/limits-tab.tsx
+msgid "Filters of a dashboard"
+msgstr "Filter eines Dashboards"
+
+#: components/dashboards/dashboard-board.tsx
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "Filters of the dashboard"
+msgstr "Filter des Dashboards"
 
 #: components/grid/replace-dialog.tsx
 msgid "Find"
@@ -8505,6 +8609,14 @@ msgstr "Formatregeln"
 #: components/admin/limits-tab.tsx
 msgid "Format rules of a view"
 msgstr "Formatregeln einer Ansicht"
+
+#: components/history/setting-words.ts
+msgid "Formatted text"
+msgstr "Formatierter Text"
+
+#: components/fields/field-settings.tsx
+msgid "Formatted text (Markdown)"
+msgstr "Formatierter Text (Markdown)"
 
 #: components/fields/field-formula-settings.tsx
 #: components/fields/field-meta.tsx
@@ -9194,6 +9306,10 @@ msgstr "Stündliche Bereinigung"
 msgid "hours"
 msgstr "Stunden"
 
+#: components/table/filter-builder.tsx
+msgid "Hours"
+msgstr "Stunden"
+
 #: components/fields/field-meta.tsx
 msgid "Hours and minutes"
 msgstr "Stunden und Minuten"
@@ -9422,6 +9538,14 @@ msgstr "In MiB, bis {top}; 0, der Standardwert, bedeutet kein Kontingent."
 msgid "in N days"
 msgstr "in N Tagen"
 
+#: components/table/filter-builder.tsx
+msgid "in N hours"
+msgstr "in N Stunden"
+
+#: components/table/filter-builder.tsx
+msgid "in N minutes"
+msgstr "in N Minuten"
+
 #: components/admin/people-file-dialog.tsx
 msgid "In order"
 msgstr "In Ordnung"
@@ -9448,8 +9572,8 @@ msgid "Include {field}"
 msgstr "{field} einbeziehen"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Include the row's values, read with your access"
-msgstr "Werte der Zeile einschließen, mit Ihrem Zugriff gelesen"
+msgid "Include the row's values and what a comment says, read with your access"
+msgstr "Werte der Zeile und Text eines Kommentars einschließen, mit Ihrem Zugriff gelesen"
 
 #: lib/errors.ts
 msgid "Incomplete formula"
@@ -10270,6 +10394,10 @@ msgstr "Letztes Paket gesendet am {sent}, Nummer {batch}."
 msgid "Last checked {date}"
 msgstr "Zuletzt geprüft am {date}"
 
+#: components/admin/limits-tab.tsx
+msgid "Last comments the trial of an automation looks through"
+msgstr "Letzte Kommentare, die der Versuch einer Automatisierung durchsieht"
+
 #: components/admin/reviews-tab.tsx
 #: components/settings/role-end.tsx
 #: components/table/automation-schedule.tsx
@@ -10928,6 +11056,7 @@ msgstr "Darf"
 msgid "MCP (AI)"
 msgstr "MCP (KI)"
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/table/filter-builder.tsx
 #: components/table/view-print.tsx
 #: components/table/view-tools.tsx
@@ -11072,6 +11201,10 @@ msgstr "Mindestlänge"
 
 #: components/admin/limits-tab.tsx
 msgid "minutes"
+msgstr "Minuten"
+
+#: components/table/filter-builder.tsx
+msgid "Minutes"
 msgstr "Minuten"
 
 #: components/history/setting-words.ts
@@ -11313,6 +11446,14 @@ msgstr "Stummgeschaltete Orte"
 msgid "N days ago"
 msgstr "vor N Tagen"
 
+#: components/table/filter-builder.tsx
+msgid "N hours ago"
+msgstr "vor N Stunden"
+
+#: components/table/filter-builder.tsx
+msgid "N minutes ago"
+msgstr "vor N Minuten"
+
 #: components/admin/admin-settings.ts
 #: components/admin/group-page.tsx
 #: components/admin/groups-tab.tsx
@@ -11328,6 +11469,7 @@ msgstr "vor N Tagen"
 #: components/admin/token-list.tsx
 #: components/admin/webhooks-tab.tsx
 #: components/dashboards/dashboard-board.tsx
+#: components/dashboards/dashboard-filters-form.tsx
 #: components/history/earlier.tsx
 #: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
@@ -11822,6 +11964,10 @@ msgstr "Kein Kollektor ist eingerichtet: Die Änderungen warten, bis unter „Ve
 msgid "No column of this table tells when a row changes (a date and time set on every change, or a rowversion): keep the full copy."
 msgstr "Keine Spalte dieser Tabelle zeigt, wann sich eine Zeile ändert (ein bei jeder Änderung gesetzter Zeitpunkt oder eine rowversion): Behalten Sie die vollständige Kopie bei."
 
+#: components/table/automation-trial.tsx
+msgid "No comment to try on yet, so its texts are empty. The row:"
+msgstr "Noch kein Kommentar zum Ausprobieren, daher sind seine Texte leer. Die Zeile:"
+
 #: components/record/row-comments.tsx
 msgid "No comments"
 msgstr "Keine Kommentare"
@@ -11976,6 +12122,7 @@ msgstr "Kein Rechner antwortet auf diesen Namen. Prüfen Sie die Schreibweise un
 msgid "No mail relay answers at this host and port"
 msgstr "Unter diesem Host und Port antwortet kein Mail-Relay"
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 #: components/table/link-input.tsx
 msgid "No matching row"
@@ -12005,6 +12152,7 @@ msgstr "Keine Benachrichtigungen"
 msgid "No one else owns these bases: {bases}. Name the active account that takes them."
 msgstr "Diese Basen haben keinen anderen Eigentümer: {bases}. Nennen Sie das aktive Konto, das sie übernimmt."
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 msgid "No one found"
 msgstr "Niemand gefunden"
@@ -12013,6 +12161,7 @@ msgstr "Niemand gefunden"
 msgid "No OpenID Connect or SAML provider is set up, so no claim is sent yet: set one up in <0>Mail and sign-on</0>."
 msgstr "Es ist kein OpenID-Connect- oder SAML-Anbieter eingerichtet, daher wird noch kein Claim gesendet: Richten Sie einen unter <0>E-Mail und Anmeldung</0> ein."
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 msgid "No options"
 msgstr "Keine Optionen"
@@ -12125,6 +12274,10 @@ msgstr "Keine Zeilen in dieser Ansicht."
 #: components/views/calendar-view.tsx
 msgid "No rows on this day."
 msgstr "Keine Zeilen an diesem Tag."
+
+#: components/dashboards/view-widget.tsx
+msgid "No rows with these filters."
+msgstr "Keine Zeilen mit diesen Filtern."
 
 #: components/table/empty-table-hint.tsx
 msgid "No rows yet."
@@ -12322,6 +12475,11 @@ msgstr "Keine Administratoren"
 msgid "Not an email address"
 msgstr "Keine E-Mail-Adresse"
 
+#: components/dashboards/dashboard-filter-bar.tsx
+msgctxt "a box"
+msgid "Not checked"
+msgstr "Nicht angekreuzt"
+
 #: components/admin/health-tab.tsx
 msgid "Not checked yet"
 msgstr "Noch nicht geprüft"
@@ -12342,6 +12500,14 @@ msgstr "Nicht alle Zeilen und Spalten werden gelesen: Es kann weitere geben."
 #: lib/errors.ts
 msgid "Not expected here: {detail}"
 msgstr "Hier nicht erwartet: {detail}"
+
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "Not filtered"
+msgstr "Nicht gefiltert"
+
+#: components/dashboards/dashboard-board.tsx
+msgid "Not filtered by: {filters}"
+msgstr "Nicht gefiltert nach: {filters}"
 
 #: lib/errors.ts
 msgid "Not found"
@@ -12554,6 +12720,10 @@ msgstr "Personen benachrichtigen, wenn sie zugewiesen werden"
 msgid "Notify them"
 msgstr "Sie benachrichtigen"
 
+#: components/table/filter-builder.tsx
+msgid "now"
+msgstr "jetzt"
+
 #: components/admin/limits-tab.tsx
 msgid "Now: at most {most} for one account; {past} at the limit."
 msgstr "Derzeit: höchstens {most} für ein Konto; {past} am Grenzwert."
@@ -12659,6 +12829,10 @@ msgstr "In allen Zeilen"
 #: components/admin/effective-rights.tsx
 msgid "On the base"
 msgstr "In der Basis"
+
+#: components/table/automations-page.tsx
+msgid "On the row or on one of its cells, those you may read. Texts read what the comment says, who wrote it or resolved the thread, and its field."
+msgstr "Zur Zeile oder zu einer ihrer Zellen, soweit Sie sie lesen dürfen. Texte enthalten, was der Kommentar sagt, wer ihn geschrieben oder den Thread erledigt hat, und sein Feld."
 
 #: components/settings/table-rules-panel.tsx
 msgid "On the rows that match"
@@ -14322,6 +14496,10 @@ msgstr "Bedingung entfernen"
 msgid "Remove filter"
 msgstr "Filter entfernen"
 
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "Remove filter {place}"
+msgstr "Filter {place} entfernen"
+
 #: components/admin/account-bases.tsx
 #: components/admin/group-page.tsx
 msgid "Remove from {base}"
@@ -15042,8 +15220,8 @@ msgid "Row and field rules"
 msgstr "Zeilen- und Feldregeln"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Row condition (creations, updates, statuses)"
-msgstr "Zeilenbedingung (Erstellung, Änderung, Status)"
+msgid "Row condition (creations, updates, statuses, comments)"
+msgstr "Zeilenbedingung (Erstellung, Änderung, Status, Kommentar)"
 
 #: components/dashboards/widget-form.tsx
 msgid "Row count"
@@ -15381,6 +15559,7 @@ msgstr "Samstag"
 #: components/admin/roles-tab.tsx
 #: components/admin/settings-tab.tsx
 #: components/admin/source-page.tsx
+#: components/dashboards/dashboard-filters-form.tsx
 #: components/dashboards/widget-form.tsx
 #: components/fields/field-editor.tsx
 #: components/record/row-comments.tsx
@@ -15586,11 +15765,13 @@ msgstr "Versiegelte Zeile anderswo geändert"
 msgid "Search"
 msgstr "Suchen"
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 #: components/table/link-input.tsx
 msgid "Search a linked row"
 msgstr "Verknüpfte Zeile suchen"
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 msgid "Search a person"
 msgstr "Person suchen"
@@ -15604,6 +15785,7 @@ msgstr "Typ suchen"
 msgid "Search accounts"
 msgstr "Konten suchen"
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 msgid "Search an option"
 msgstr "Option suchen"
@@ -18010,6 +18192,10 @@ msgstr "Das Feld und gegebenenfalls sein Gegenfeld kommen mit ihren Verknüpfung
 msgid "The field's menu: move it, set its width, sort"
 msgstr "Menü des Felds: verschieben, Breite festlegen, sortieren"
 
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "The fields of one filter are chosen alike: dates with dates, people with people."
+msgstr "Die Felder eines Filters werden gleich ausgewählt: Daten mit Daten, Personen mit Personen."
+
 #: components/admin/refresh-fields.tsx
 msgid "The fields were up to date"
 msgstr "Die Felder waren auf dem neuesten Stand"
@@ -18473,6 +18659,14 @@ msgstr "Die nächste gerade Zahl, von null weg."
 msgid "the next N days"
 msgstr "die nächsten N Tage"
 
+#: components/table/filter-builder.tsx
+msgid "the next N hours"
+msgstr "die nächsten N Stunden"
+
+#: components/table/filter-builder.tsx
+msgid "the next N minutes"
+msgstr "die nächsten N Minuten"
+
 #: components/fields/formula-docs.ts
 msgid "The next odd number, away from zero."
 msgstr "Die nächste ungerade Zahl, von null weg."
@@ -18518,9 +18712,18 @@ msgid "the past N days"
 msgstr "die letzten N Tage"
 
 #: components/table/filter-builder.tsx
+msgid "the past N hours"
+msgstr "die letzten N Stunden"
+
+#: components/table/filter-builder.tsx
+msgid "the past N minutes"
+msgstr "die letzten N Minuten"
+
+#: components/table/filter-builder.tsx
 msgid "the past year"
 msgstr "seit einem Jahr"
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 #: components/views/field-input.tsx
 msgid "The people of this base could not be read."
@@ -19564,6 +19767,14 @@ msgstr "Dieses Formular nimmt noch keine Antworten an."
 msgid "This form is closed."
 msgstr "Dieses Formular ist geschlossen."
 
+#: lib/errors.ts
+msgid "This form no longer asks for “{detail}”: your answer there would be lost. Look at the form again, then send it."
+msgstr "Dieses Formular fragt nicht mehr nach „{detail}“: Ihre Antwort dort ginge verloren. Sehen Sie sich das Formular noch einmal an und senden Sie es dann."
+
+#: lib/errors.ts
+msgid "This form no longer asks for one of your answers: it would be lost. Look at the form again, then send it."
+msgstr "Dieses Formular fragt nach einer Ihrer Antworten nicht mehr: Sie ginge verloren. Sehen Sie sich das Formular noch einmal an und senden Sie es dann."
+
 #: components/public/public-view.tsx
 msgid "This form takes answers from {when}."
 msgstr "Dieses Formular nimmt Antworten ab dem {when} an."
@@ -20128,6 +20339,11 @@ msgstr "Dieser Arbeitsbereich ist nicht verfügbar."
 msgid "this year"
 msgstr "dieses Jahr"
 
+#: components/history/setting-words.ts
+#: components/settings/webhook-event-label.ts
+msgid "Thread resolved"
+msgstr "Thread erledigt"
+
 #: components/admin/base-admin-members.tsx
 msgid "Through {groups}"
 msgstr "Über {groups}"
@@ -20637,6 +20853,10 @@ msgstr "Typ"
 msgid "Type {email} to confirm"
 msgstr "Geben Sie zur Bestätigung {email} ein"
 
+#: components/fields/formatting-hint.tsx
+msgid "Type **bold**, *italic*, # title, - list, - [ ] task, > quote, [words](https://…)."
+msgstr "Geben Sie **fett**, *kursiv*, # Überschrift, - Liste, - [ ] Aufgabe, > Zitat, [Wörter](https://…) ein."
+
 #: components/admin/account-handoff.tsx
 msgid "Type a name or an address"
 msgstr "Name oder Adresse eingeben"
@@ -20975,6 +21195,10 @@ msgstr "Wert erforderlich"
 msgid "Values"
 msgstr "Werte"
 
+#: components/admin/limits-tab.tsx
+msgid "Values chosen in a filter of a dashboard"
+msgstr "In einem Filter eines Dashboards ausgewählte Werte"
+
 #: components/table/automations-page.tsx
 msgid "Values of each row, for the texts below:"
 msgstr "Werte jeder Zeile, für die Texte unten:"
@@ -21301,6 +21525,11 @@ msgstr "Was Personen für Skripte und für alle mit einem Link öffnen dürfen."
 #: components/table/import-page.tsx
 msgid "What separates the decimals in this file?"
 msgstr "Was trennt in dieser Datei die Dezimalstellen ab?"
+
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "What starts it"
+msgstr "Was sie startet"
 
 #: components/admin/limits-tab.tsx
 msgid "What the browser keeps of a change once the page is left"
@@ -21705,6 +21934,14 @@ msgstr "Schreiben Sie eine Zahl, oder lassen Sie das Feld leer."
 #: components/table/filter-builder.tsx
 msgid "Write a whole number of days, {max} at most."
 msgstr "Geben Sie eine ganze Zahl von Tagen ein, höchstens {max}."
+
+#: components/table/filter-builder.tsx
+msgid "Write a whole number of hours, from 1 to {max}."
+msgstr "Geben Sie eine ganze Zahl von Stunden ein, von 1 bis {max}."
+
+#: components/table/filter-builder.tsx
+msgid "Write a whole number of minutes, from 1 to {max}."
+msgstr "Geben Sie eine ganze Zahl von Minuten ein, von 1 bis {max}."
 
 #: components/fields/field-settings.tsx
 msgid "Write an instant with its zone, as 2026-01-01T00:00:00Z, or leave it empty."

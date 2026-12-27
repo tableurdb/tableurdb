@@ -2592,6 +2592,83 @@ test("a view's figures are of the rows it shows, column by column on a kanban", 
   await expect(figure("In progress")).toHaveText("20");
 });
 
+test("a date and time is filtered by hours and minutes from now", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Minute Watcher");
+  const tableId = tableIdOf(page);
+  for (const [name, fieldType] of [
+    ["seen", "datetime"],
+    ["due", "date"],
+  ] as const) {
+    await send(page, "catalog.addColumn", {
+      tableId,
+      name,
+      label: name === "seen" ? "Seen" : "Due",
+      fieldType,
+    });
+  }
+  const at = (minutes: number) =>
+    new Date(Date.now() + minutes * 60_000).toISOString();
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Long ago", seen: at(-600) },
+      { name: "Lately", seen: at(-20) },
+      { name: "Soon", seen: at(20) },
+      { name: "Never" },
+    ],
+  });
+  await page.reload();
+  const names = page.locator('[role="gridcell"][data-column="name"]');
+  const shown = (...rows: string[]) => expect(names).toHaveText(rows);
+  await shown("Long ago", "Lately", "Soon", "Never");
+
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("button", { name: "Add a condition" }).click();
+  const field = page.getByRole("combobox", { name: "Field" });
+  const operator = page.getByLabel("Operator");
+  const period = page.getByLabel("Period");
+  const apply = page.getByRole("button", { name: "Apply", exact: true });
+  await field.selectOption({ label: "Seen" });
+  await operator.selectOption({ label: "is within" });
+  await period.selectOption({ label: "the past N hours" });
+  await expect(page.getByLabel("Hours")).toHaveValue("24");
+  // No hour is no window: it is said, and nothing is applied.
+  await page.getByLabel("Hours").fill("0");
+  await expect(
+    page.getByText("Write a whole number of hours, from 1 to 36,500."),
+  ).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.getByLabel("Hours").fill("2");
+  await apply.click();
+  await shown("Lately");
+  await expect(page.getByText("the past 2 hours")).toBeVisible();
+
+  // What the view keeps opens again as it was left.
+  await page.reload();
+  await shown("Lately");
+  await page.getByRole("button", { name: "1 filter" }).click();
+  await expect(page.getByLabel("Hours")).toHaveValue("2");
+  await period.selectOption({ label: "the next N minutes" });
+  await expect(page.getByLabel("Minutes")).toHaveValue("30");
+  await apply.click();
+  await shown("Soon");
+
+  await page.getByRole("button", { name: "1 filter" }).click();
+  await operator.selectOption({ label: "is before" });
+  await period.selectOption({ label: "now" });
+  await apply.click();
+  await shown("Long ago", "Lately");
+
+  // A field of days has no clock to offer.
+  await page.getByRole("button", { name: "1 filter" }).click();
+  await field.selectOption({ label: "Due" });
+  await operator.selectOption({ label: "is before" });
+  await expect(period.getByRole("option", { name: "today" })).toHaveCount(1);
+  await expect(period.getByRole("option", { name: "now" })).toHaveCount(0);
+});
+
 test("a calendar's address is cut only once it is confirmed", async ({
   page,
 }) => {

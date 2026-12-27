@@ -14,6 +14,7 @@ import {
   typedFilterNumber,
   typedLines,
   unreadValue,
+  withPeriod,
 } from "./filter-values";
 
 function column(
@@ -131,6 +132,48 @@ describe("unreadValue", () => {
     expect(inDays(36_500)).toBeUndefined();
     expect(inDays(0)).toBeUndefined();
     expect(inDays()).toBeUndefined();
+  });
+
+  it("names a time counted in no hour, or in too many", () => {
+    const inHours = (hours: number) =>
+      unreadValue(
+        group({
+          column: "seen",
+          op: "is_within",
+          value: { mode: "past_hours", hours },
+        }),
+        [column({ name: "seen", kind: "datetime" })],
+      );
+    expect(inHours(0)).toBe("seen");
+    expect(inHours(40_000)).toBe("seen");
+    expect(inHours(1)).toBeUndefined();
+  });
+
+  it("keeps of a period what the next one reads, and nothing it does not", () => {
+    expect(withPeriod({ mode: "today" }, "past_hours")).toEqual({
+      mode: "past_hours",
+      hours: 24,
+    });
+    expect(withPeriod({ mode: "past_hours", hours: 3 }, "next_hours")).toEqual({
+      mode: "next_hours",
+      hours: 3,
+    });
+    // A number refused for hours is not left behind, unseen.
+    expect(withPeriod({ mode: "past_hours", hours: 0 }, "past_week")).toEqual({
+      mode: "past_week",
+    });
+    expect(withPeriod({ mode: "days_ago", days: 3 }, "exact")).toEqual({
+      mode: "exact",
+    });
+  });
+
+  it("carries a moment to an operator that takes it, on a field that has one", () => {
+    const seen = column({ name: "seen", kind: "datetime" });
+    const now = { mode: "now" } as const;
+    const from = { column: "seen", op: "is_before", value: now } as const;
+    const today = { mode: "today" } as const;
+    expect(carriedValue(seen, from, "is_after", today)).toEqual(now);
+    expect(carriedValue(seen, from, "is", today)).toBeUndefined();
   });
 
   it("applies the conditions given a value, and no group left empty", () => {
