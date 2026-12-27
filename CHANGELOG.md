@@ -44,6 +44,9 @@ first.
   For the time that went by, ask for `"hours"`.
 - **On an Oracle database, a time in the hour the clocks skip no longer stops
   the whole page**: it is read in the hour that follows, as on the others.
+- **A formula that writes several computed dates as text prepares faster on
+  Oracle and SQL Server**: each date is written once in the statement, not once
+  for each part of its format.
 - **A state or a step given another name shows that name** everywhere, and a
   public link, a chart and a pivot table say a state by its name, in its
   circuit's order, where they gave its key.
