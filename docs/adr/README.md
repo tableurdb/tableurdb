@@ -274,6 +274,7 @@ record, whose number and file never change.
 | [0218](0218-a-list-counts-its-records-once.md)         | A list's total counted on its first page, not on each      | Accepted (amends 0208)          |
 | [0232](0232-what-changed-since.md)                     | What changed in a table since a place, for a kept copy     | Accepted                        |
 | [0243](0243-figures-by-group-for-a-program.md)         | Counts, sums and means by group, for a program             | Accepted                        |
+| [0255](0255-a-program-undoes-its-own-write.md)         | A write of the API undone by the change it answered        | Accepted                        |
 | [0079](0079-api-token-allow-delete.md)                 | API tokens with write access but no delete                 | Accepted                        |
 | [0094](0094-oauth-for-applications.md)                 | OAuth 2.0 applications: authorization code with PKCE       | Accepted; amended by 0098, 0212 |
 | [0098](0098-oauth-discovery-and-client-proof.md)       | OAuth metadata discovery and client authentication methods | Accepted (amends 0094)          |

@@ -56,11 +56,14 @@ import {
 import {
   assertFieldsInScope,
   assertFieldsWritable,
+  assertKeysHeld,
   assertRowsInScope,
   deleteRows as deleteRowRecords,
+  deleteRowsIn,
   hasRules,
   insertRows,
   type KeyMatch,
+  type KeysHeld,
   matchKeys,
   moveRows as moveRowRecords,
   restoreRows as restoreRowRecords,
@@ -149,6 +152,17 @@ export type WriteMeta = {
    */
   also?: (tx: AuditTx) => Promise<void>;
   /**
+   * Told by what number the trail knows the write once it is kept: the
+   * change its writer may ask to undo (ADR 0255). A client's table is
+   * written in its own database, and says none.
+   */
+  changed?: (change: string) => void;
+  /**
+   * The change that rows are deleted or put back to undo: refused when
+   * another write has touched one of them since.
+   */
+  undoes?: string;
+  /**
    * Notes the rows a creation makes, in the transaction that writes them. In
    * a client's table, just before its database commits, with the writes of
    * the trail that say later whether it did (ADR 0236). A refusal here takes
@@ -179,7 +193,7 @@ type RowInput = {
   links?: readonly LinkWrite[];
 };
 
-type RowUpdate = RowInput & {
+export type RowUpdate = RowInput & {
   rowId: string;
   /**
    * What the writer saw in the fields they change. The row is compared
@@ -277,6 +291,8 @@ function writeContext(
     reason,
     source: meta.source,
     depth: meta.depth ?? 0,
+    changed: meta.changed,
+    undoes: meta.undoes,
   };
 }
 
@@ -375,7 +391,7 @@ function relationColumn(scope: RowScope, name: string): EngineColumn {
 }
 
 /** Whether a link is kept as a key of the row that shows it: one row at most. */
-function holdsOneKey(column: EngineColumn): boolean {
+export function holdsOneKey(column: EngineColumn): boolean {
   return (
     column.relation?.kind === "one_to_many" &&
     column.relation.direction === "forward"
@@ -383,7 +399,7 @@ function holdsOneKey(column: EngineColumn): boolean {
 }
 
 /** Whether writing a link writes the other table's foreign key. */
-function writesOtherKey(column: EngineColumn): boolean {
+export function writesOtherKey(column: EngineColumn): boolean {
   return (
     column.relation?.kind === "one_to_many" &&
     column.relation.direction === "inverse"
@@ -1235,6 +1251,8 @@ export async function updateRows(
   scope: RowScope,
   given: readonly RowUpdate[],
   meta: WriteMeta,
+  /** What the same transaction writes before them (`WriteContext`). */
+  first?: (tx: AuditTx) => Promise<void>,
 ): Promise<string[]> {
   demandOnTable(scope, "rows.write");
   const { rows: updates, checked } = await prepare(
@@ -1273,6 +1291,7 @@ export async function updateRows(
     scope.engine,
     {
       ...writeContext(scope, reason, meta),
+      first,
       also: async (tx) => {
         await meta.also?.(tx);
         if (!map) return;
@@ -1612,19 +1631,70 @@ export async function moveRows(
   return ids;
 }
 
+async function assertMayDelete(
+  deps: RowServiceDeps,
+  scope: RowScope,
+  rowIds: readonly string[],
+): Promise<void> {
+  // Every door a token has (REST, MCP, the app's own API) deletes rows
+  // through here: one that did not refuse it first is refused here.
+  if (scope.noDelete) throw new AppError("token_cannot_delete");
+  // Whoever acts holds the right on the table: a role that may write and
+  // not delete deletes nothing, by hand or through an automation it made.
+  demandOnTable(scope, "rows.delete");
+  await assertRowsInScope(deps.db, scope.engine, rowIds, "rows.delete");
+}
+
+/**
+ * Changes some rows of a table of TableurDB's own and deletes others in one
+ * transaction, the deletions first: a value one of them held can then go
+ * back to the row that had it. Nothing is written unless the linked rows of
+ * `held` are where it says.
+ */
+export async function updateAndDeleteRows(
+  deps: RowServiceDeps,
+  scope: RowScope,
+  given: {
+    updates: readonly RowUpdate[];
+    deletes: readonly string[];
+    held: readonly KeysHeld[];
+  },
+  meta: WriteMeta,
+): Promise<void> {
+  const { updates, deletes } = given;
+  const assertHeld = async (tx: AuditTx) => {
+    for (const held of given.held) await assertKeysHeld(tx, scope.engine, held);
+  };
+  if (deletes.length === 0) {
+    if (updates.length > 0) {
+      await updateRows(deps, scope, updates, meta, assertHeld);
+    }
+    return;
+  }
+  if (updates.length === 0) {
+    await deleteRows(deps, scope, deletes, meta);
+    return;
+  }
+  if (isExternal(scope)) throw new AppError("revert_unavailable");
+  await assertMayDelete(deps, scope, deletes);
+  const context = writeContext(scope, resolveReason(scope, "all", meta), meta);
+  const map = await linkMapOf(deps.db, scope.table.id);
+  let touched: string[] = [];
+  await updateRows(deps, scope, updates, meta, async (tx) => {
+    await assertHeld(tx);
+    // The transaction may run again: what it touched is told once.
+    touched = await deleteRowsIn(tx, context, map, deletes);
+  });
+  await announceRows(deps, scope.table.id, "delete", deletes, touched);
+}
+
 export async function deleteRows(
   deps: RowServiceDeps,
   scope: RowScope,
   rowIds: readonly string[],
   meta: WriteMeta,
 ): Promise<string[]> {
-  // Every door a token has (REST, MCP, the app's own API) deletes rows
-  // through this function: one that did not refuse it first is refused here.
-  if (scope.noDelete) throw new AppError("token_cannot_delete");
-  // Whoever acts holds the right on the table: a role that may write and
-  // not delete deletes nothing, by hand or through an automation it made.
-  demandOnTable(scope, "rows.delete");
-  await assertRowsInScope(deps.db, scope.engine, rowIds, "rows.delete");
+  await assertMayDelete(deps, scope, rowIds);
   const reason = resolveReason(scope, "all", meta);
   if (isExternal(scope)) {
     const ids = await deleteExternalRows(

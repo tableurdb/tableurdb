@@ -90,7 +90,12 @@ first.
   `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
   of the first time for a day, in a client's table as in TableurDB's own.
 
-<!-- #545 -->
+- **REST API and MCP: a write can be undone** (ADR 0255). Creating, updating,
+  saving by key and deleting now answer `change`; send it to
+  `POST /tables/{table}/changes/{change}/undo`, or to the tool `undo_change`,
+  and the records take their values back, go to the trash or come back from it,
+  all of them or none. Refused once someone has changed what the write left, and
+  known to nobody but the account that made it. Not on a client's table.
 
 <!-- #550 -->
 
@@ -194,7 +199,8 @@ first.
   deferred key for one, is told as refused, by its rule. It was left as a write
   whose end nobody knew.
 
-<!-- #545 -->
+- **A version put back from a row's history keeps every digit of a JSON
+  document's numbers.** One of more than some fifteen digits came back rounded.
 
 ## 0.38.0 - 2026-12-27
 

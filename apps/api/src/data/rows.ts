@@ -25,7 +25,10 @@ import {
   buildLockForRowWrite,
   buildMatchKeys,
   buildReadFileHolders,
+  buildFindLaterWrite,
   buildReadHeldCells,
+  buildReadHolders,
+  buildReadWrites,
   buildRestoreRow,
   restoredCell,
   buildSetLink,
@@ -34,8 +37,10 @@ import {
   buildUpdate,
   cellText,
   type CellValue,
+  compareCodeUnits,
   eachRecord,
   type EngineCatalog,
+  type EngineColumn,
   isTimeZone,
   isWritableType,
   describeColumns,
@@ -90,7 +95,9 @@ import {
   detachLinks,
   hasLinks,
   isLinkMarker,
+  JUNCTIONS_KEPT,
   LinkLists,
+  type LinkMap,
   linkMapOf,
   linkMarker,
   linksForRestore,
@@ -154,6 +161,18 @@ export type WriteContext = {
   also?: (tx: AuditTx, rowIds: readonly string[]) => Promise<void>;
   /** The link fields `also` writes on new rows. */
   linked?: readonly string[];
+  /**
+   * What the transaction that updates rows does once they are locked and
+   * found as their writer saw them, before any is written.
+   */
+  first?: ((tx: AuditTx) => Promise<void>) | undefined;
+  /** Told by what number the trail knows the write (`AuditContext`). */
+  changed?: ((change: string) => void) | undefined;
+  /**
+   * The change these rows are deleted or put back to undo: refused when
+   * another write has touched one of them since.
+   */
+  undoes?: string | undefined;
 };
 
 export function writeColumns(engine: EngineCatalog): WriteColumn[] {
@@ -1727,7 +1746,51 @@ function auditContext(context: WriteContext): AuditContext {
     ...(context.events === false
       ? {}
       : { events: context.events ?? { depth: context.depth ?? 0 } }),
+    changed: context.changed,
   };
+}
+
+/**
+ * Refuses to undo what another write has touched since (ADR 0255): asked
+ * once the rows are this transaction's, so that none is still on its way.
+ */
+async function assertUntouchedSince(
+  tx: AuditTx,
+  context: WriteContext,
+  rowIds: readonly string[],
+): Promise<void> {
+  if (context.undoes === undefined || rowIds.length === 0) return;
+  const later = await runRows(
+    tx,
+    buildFindLaterWrite({
+      tableId: context.tableId,
+      rowIds,
+      change: context.undoes,
+      note: JUNCTIONS_KEPT,
+    }),
+  );
+  if (later.length > 0) throw new AppError("revert_stale");
+}
+
+/** A write as the trail holds it, each cell as `buildReadWrites` gives it. */
+export type TrailWrite = {
+  row: string;
+  action: string;
+  before: Readonly<Record<string, unknown>> | null;
+  after: Readonly<Record<string, unknown>> | null;
+};
+
+/** What `of` names of a table's writes, in the order they were made. */
+export async function readWrites(
+  db: Database,
+  tableId: string,
+  of: Parameters<typeof buildReadWrites>[0]["of"],
+): Promise<TrailWrite[]> {
+  const statement = buildReadWrites({
+    tableId,
+    of,
+  });
+  return runStatement<TrailWrite>(db, statement);
 }
 
 /**
@@ -1947,6 +2010,7 @@ export async function updateRows(
     await lockOpenRows(tx, context, updates);
     await assertStoredNow(tx, engine, context.physicalName, updates);
     await assertAsSeen(tx, engine, updates);
+    await context.first?.(tx);
     for (const item of statements) {
       readId(await runRows(tx, item.statement));
     }
@@ -2160,6 +2224,43 @@ async function assertAsSeen(
   });
 }
 
+/** Linked rows, and the row each must still point to, or none, in `column`. */
+export type KeysHeld = {
+  /** The field that lists them, shown from its other side. */
+  column: EngineColumn;
+  keys: ReadonlyMap<string, string | null>;
+};
+
+/**
+ * Refuses to take a linked row from where another write has put it since:
+ * the key is read on the rows locked, in the order of their ids.
+ */
+export async function assertKeysHeld(
+  tx: AuditTx,
+  engine: EngineCatalog,
+  held: KeysHeld,
+): Promise<void> {
+  const { fkColumn, targetTableId } = held.column.relation ?? {};
+  const target = engine.tables.get(targetTableId ?? "");
+  if (!fkColumn || !target) throw new AppError("invalid_relation");
+  const ids = [...held.keys.keys()].sort(compareCodeUnits);
+  for (let index = 0; index < ids.length; index += MAX_READ_LIMIT) {
+    const chunk = ids.slice(index, index + MAX_READ_LIMIT);
+    const rows = await runRows(
+      tx,
+      buildReadHolders({
+        table: target.physicalName,
+        column: fkColumn,
+        ids: chunk,
+      }),
+    );
+    const now = new Map(rows.map((row) => [String(row.id), row.key]));
+    if (chunk.some((id) => now.get(id) !== held.keys.get(id))) {
+      throw new AppError("row_conflict", held.column.label);
+    }
+  }
+}
+
 /**
  * Puts rows just before or just after another, keeping the order they had
  * among themselves. Only their place changes: the trail records the move,
@@ -2211,45 +2312,55 @@ export async function deleteRows(
   rowIds: readonly string[],
 ): Promise<{ ids: string[]; touchedTables: string[] }> {
   const map = await linkMapOf(db, context.tableId);
-  const touchedTables = await withAudit(
-    db,
-    auditContext(context),
-    async (tx) => {
-      const touched = new Set<string>();
-      const closed = await closedStates(tx, context.tableId, { delete: true });
-      // A row that many of these list loses them in one event.
-      const lists = new LinkLists();
-      for (const rowId of rowIds) {
-        assertOpen(await lockRow(tx, context.physicalName, rowId), closed);
-        const detached = await detachLinks(tx, context, map, rowId, lists);
-        for (const id of detached.touched) touched.add(id);
-        readId(
-          await runRows(
-            tx,
-            buildDelete({ table: context.physicalName, id: rowId }),
-          ),
-        );
-        // In the same transaction, so the event shares the delete's timestamp.
-        if (hasLinks(detached.kept)) {
-          await tx
-            .insertInto("auditEvents")
-            .values({
-              userId: context.userId,
-              action: "update",
-              tableId: context.tableId,
-              recordId: rowId,
-              ...linkMarker(detached.kept),
-              reason: context.reason,
-              source: context.source,
-            })
-            .execute();
-        }
-      }
-      await lists.write(tx);
-      return [...touched];
-    },
+  const touchedTables = await withAudit(db, auditContext(context), (tx) =>
+    deleteRowsIn(tx, context, map, rowIds),
   );
   return { ids: [...rowIds], touchedTables };
+}
+
+/**
+ * Deletes rows in a transaction another write opened, and answers the
+ * tables their links touched.
+ */
+export async function deleteRowsIn(
+  tx: AuditTx,
+  context: WriteContext,
+  map: LinkMap,
+  rowIds: readonly string[],
+): Promise<string[]> {
+  const touched = new Set<string>();
+  const closed = await closedStates(tx, context.tableId, { delete: true });
+  // A row that many of these list loses them in one event.
+  const lists = new LinkLists();
+  for (const rowId of rowIds) {
+    assertOpen(await lockRow(tx, context.physicalName, rowId), closed);
+    const detached = await detachLinks(tx, context, map, rowId, lists);
+    for (const id of detached.touched) touched.add(id);
+    readId(
+      await runRows(
+        tx,
+        buildDelete({ table: context.physicalName, id: rowId }),
+      ),
+    );
+    // In the same transaction, so the event shares the delete's timestamp.
+    if (hasLinks(detached.kept)) {
+      await tx
+        .insertInto("auditEvents")
+        .values({
+          userId: context.userId,
+          action: "update",
+          tableId: context.tableId,
+          recordId: rowId,
+          ...linkMarker(detached.kept),
+          reason: context.reason,
+          source: context.source,
+        })
+        .execute();
+    }
+  }
+  await lists.write(tx);
+  await assertUntouchedSince(tx, context, rowIds);
+  return [...touched];
 }
 
 type LastDelete = {
@@ -2600,11 +2711,9 @@ export async function restoreRows(
       // A row comes back inside the row rule of whoever restores it, its
       // links included (ADR 0112): theirs may have narrowed since. What it
       // holds is its own, as it was deleted.
-      await assertOwnRowsStayInRule(
-        tx,
-        engine,
-        snapshots.map((item) => item.recordId),
-      );
+      const returned = snapshots.map((item) => item.recordId);
+      await assertOwnRowsStayInRule(tx, engine, returned);
+      await assertUntouchedSince(tx, context, returned);
       return { refused, cleared, touched: [...touched] };
     },
   );
