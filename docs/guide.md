@@ -12,7 +12,8 @@ one, and a light or a dark theme, from the menu of your name.
 
 A base holds tables. Open a table and it is a grid: add a row, type in a
 cell, filter, sort, and group. Copy and paste with a spreadsheet, fill a
-value down a selection, and undo. A paste the table refuses says which row
+value down a selection, and undo. Drag the corner of two cells or more down,
+and the numbers, dates, or numbered names they begin go on. A paste the table refuses says which row
 is at fault, by its number in the view.
 
 Ctrl H (⌘ ⇧ H on a Mac) replaces a text by another in the cells you

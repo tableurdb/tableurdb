@@ -99,8 +99,20 @@ describe("a column of codes written in digits", () => {
       ["0.5", "-0.25", "+3"],
       ["0,5", "12,75"],
       ["1e5", "2E3"],
+      ["1,5E+03", "2,25E+04"],
+      ["(1,250.50)", "300"],
+      ["1.250,50-", "300,00"],
     ]) {
       expect(inferFieldType(numbers).fieldType, numbers.join()).toBe("number");
+    }
+    // Nothing here says a loss rather than a reference to a note.
+    for (const notes of [
+      ["(1)", "(2)", "(3)"],
+      ["1-", "2-"],
+    ]) {
+      expect(inferFieldType(notes), notes.join()).toEqual({
+        fieldType: "text",
+      });
     }
     expect(inferFieldType(["03.04.2026", "25.12.2026"], true).fieldType).toBe(
       "date",

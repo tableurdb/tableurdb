@@ -1,4 +1,5 @@
 import { MAX_LINKS_WRITTEN, peopleByName } from "@tableurdb/core";
+import { getLocalTimeZone } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useRef, type ClipboardEvent } from "react";
@@ -256,6 +257,7 @@ export function useRangeEdits(input: {
         selectedRows(),
         rowsBetween(range.r2 + 1, range.r2 + count),
         columnsOf(range),
+        getLocalTimeZone(),
         external,
       ),
     );

@@ -78,7 +78,10 @@ first.
 
 ### Changed
 
-<!-- #539 -->
+- **A range dragged on goes on with its dates and its numbered names**: two
+  Mondays with the next ones, 31 January and 28 February with 31 March, 9:00
+  and 9:30 with 10:00, `INV-009` and `INV-010` with `INV-011`. They were
+  repeated; numbers alone went on.
 
 <!-- #544 -->
 
@@ -121,7 +124,9 @@ first.
 - A ticked row that leaves the view (its value changed, someone deleted it) is
   no longer counted, copied or deleted with the others.
 
-<!-- #539 -->
+- **`1,5E+03` is read as a number**, as a spreadsheet in French or German
+  shows and copies a large one, and so are the losses accounts write
+  `(1,234.50)` or `1.234,50-`. They were refused.
 
 <!-- #544 -->
 

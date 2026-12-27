@@ -1335,6 +1335,8 @@ export {
   toDecimalString,
 } from "./decimal";
 
+export { seriesAfter } from "./series";
+
 export {
   DEFAULT_SOURCE_PORTS,
   SOURCE_ENGINES,
