@@ -54,14 +54,24 @@ test("refuses a list that says nothing of the version", () => {
 
 test("asks again when the server stumbles, and gives up in the end", async () => {
   let asked = 0;
+  let waits = [];
+  const wait = async (ms) => void waits.push({ after: asked, ms });
   const failing = (until) => async () => {
     asked += 1;
     if (asked < until) return { ok: false, status: 503 };
     return { ok: true, json: async () => INDEX };
   };
-  assert.equal(await readIndex(failing(3)), INDEX);
+  assert.equal(await readIndex(failing(3), wait), INDEX);
   assert.equal(asked, 3);
-  asked = 0;
-  await assert.rejects(readIndex(failing(9)), /answered 503/);
+  // Some seconds before each new try: a stumble outlives an instant.
+  assert.deepEqual(
+    waits.map((it) => it.after),
+    [1, 2],
+  );
+  assert.ok(waits.every((it) => it.ms >= 1000));
+  [asked, waits] = [0, []];
+  await assert.rejects(readIndex(failing(9), wait), /answered 503/);
   assert.equal(asked, 3);
+  // Nothing is waited for once it has given up.
+  assert.equal(waits.length, 2);
 });

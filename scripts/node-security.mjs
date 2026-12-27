@@ -12,11 +12,13 @@
  * weeks with every scan green. Node's own list of versions says which of
  * them correct a flaw; it is public, and asked without a token.
  */
+import { setTimeout } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const INDEX = "https://nodejs.org/dist/index.json";
 const ANSWER_MS = 20 * 1000;
 const TRIES = 3;
+const WAIT_MS = 10 * 1000;
 const VERSION = /^v(\d+)\.(\d+)\.(\d+)$/;
 
 /** A version's three numbers; undefined for a preview, `v27.0.0-alpha.1`. */
@@ -67,9 +69,9 @@ export function verdict(version, index) {
   };
 }
 
-/** Node's list of versions; a server that stumbles is asked again. */
-export async function readIndex(fetcher, tries = TRIES) {
-  for (let left = tries; ; left -= 1) {
+/** Node's list of versions; a server that stumbles is asked again, later. */
+export async function readIndex(fetcher, wait = setTimeout) {
+  for (let left = TRIES; ; left -= 1) {
     try {
       const answer = await fetcher(INDEX, {
         signal: AbortSignal.timeout(ANSWER_MS),
@@ -79,6 +81,7 @@ export async function readIndex(fetcher, tries = TRIES) {
     } catch (error) {
       if (left <= 1) throw error;
     }
+    await wait(WAIT_MS);
   }
 }
 
