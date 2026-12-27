@@ -83,6 +83,7 @@ export {
   REVERT_KINDS,
   revertCatalogInputSchema,
   revertRowInputSchema,
+  canonicalJson,
   sameDocument,
   type EarlierChange,
   type EarlierPart,

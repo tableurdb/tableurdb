@@ -1752,8 +1752,8 @@ msgid "10 years"
 msgstr "10 años"
 
 #: components/settings/api-docs.tsx
-msgid "100 rows per call. X-Reason header for fields that require a reason."
-msgstr "100 filas por llamada. Encabezado X-Reason para los campos que exigen un motivo."
+msgid "100 rows per call. X-Reason header for fields that require a reason. Idempotency-Key header, a name you choose, for a creation: sent again under it when no answer came back, it adds nothing and answers the same rows."
+msgstr "100 filas por llamada. Encabezado X-Reason para los campos que exigen un motivo. Encabezado Idempotency-Key, un nombre que usted elige, para una creación: enviada de nuevo con él cuando no llegó respuesta, no añade nada y responde las mismas filas."
 
 #: components/admin/alerts-section.tsx
 msgid "12 hours"
@@ -8984,6 +8984,14 @@ msgstr "He guardado los códigos"
 #: components/fields/field-settings.tsx
 msgid "Icon"
 msgstr "Icono"
+
+#: lib/errors.ts
+msgid "Idempotency-Key already used for another request"
+msgstr "Idempotency-Key ya usada para otra petición"
+
+#: lib/errors.ts
+msgid "Idempotency-Key takes 1 to 255 visible ASCII characters"
+msgstr "Idempotency-Key admite de 1 a 255 caracteres ASCII visibles"
 
 #: components/admin/groups-tab.tsx
 msgid "Identity provider"
@@ -17816,6 +17824,10 @@ msgstr "La tarea ha fallado"
 msgid "The job was interrupted by a restart. Start it again."
 msgstr "Un reinicio interrumpió la tarea. Iníciela de nuevo."
 
+#: components/admin/limits-tab.tsx
+msgid "The key of a creation sent through the API"
+msgstr "La clave de una creación enviada por la API"
+
 #: components/fields/field-settings.tsx
 msgid "The largest value is below the smallest."
 msgstr "El valor máximo es inferior al mínimo."
@@ -18232,6 +18244,10 @@ msgstr "Las filas que usted eliminó vuelven como borradores, con su número ori
 #: components/table/automation-runs.tsx
 msgid "The run stopped at this row:"
 msgstr "La ejecución se detuvo en esta fila:"
+
+#: lib/errors.ts
+msgid "The same creation is being written, or its database has not said whether it was: try again, or look in the table"
+msgstr "La misma creación se está escribiendo, o su base no ha dicho si se escribió: inténtelo de nuevo o mire en la tabla"
 
 #: components/admin/integrations-tab.tsx
 msgid "The same events, as syslog over TLS, to a collector of your network."

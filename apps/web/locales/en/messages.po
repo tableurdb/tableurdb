@@ -1752,8 +1752,8 @@ msgid "10 years"
 msgstr "10 years"
 
 #: components/settings/api-docs.tsx
-msgid "100 rows per call. X-Reason header for fields that require a reason."
-msgstr "100 rows per call. X-Reason header for fields that require a reason."
+msgid "100 rows per call. X-Reason header for fields that require a reason. Idempotency-Key header, a name you choose, for a creation: sent again under it when no answer came back, it adds nothing and answers the same rows."
+msgstr "100 rows per call. X-Reason header for fields that require a reason. Idempotency-Key header, a name you choose, for a creation: sent again under it when no answer came back, it adds nothing and answers the same rows."
 
 #: components/admin/alerts-section.tsx
 msgid "12 hours"
@@ -8984,6 +8984,14 @@ msgstr "I saved the codes"
 #: components/fields/field-settings.tsx
 msgid "Icon"
 msgstr "Icon"
+
+#: lib/errors.ts
+msgid "Idempotency-Key already used for another request"
+msgstr "Idempotency-Key already used for another request"
+
+#: lib/errors.ts
+msgid "Idempotency-Key takes 1 to 255 visible ASCII characters"
+msgstr "Idempotency-Key takes 1 to 255 visible ASCII characters"
 
 #: components/admin/groups-tab.tsx
 msgid "Identity provider"
@@ -17816,6 +17824,10 @@ msgstr "The job failed"
 msgid "The job was interrupted by a restart. Start it again."
 msgstr "The job was interrupted by a restart. Start it again."
 
+#: components/admin/limits-tab.tsx
+msgid "The key of a creation sent through the API"
+msgstr "The key of a creation sent through the API"
+
 #: components/fields/field-settings.tsx
 msgid "The largest value is below the smallest."
 msgstr "The largest value is below the smallest."
@@ -18232,6 +18244,10 @@ msgstr "The rows you deleted come back as drafts, with their original number. Ro
 #: components/table/automation-runs.tsx
 msgid "The run stopped at this row:"
 msgstr "The run stopped at this row:"
+
+#: lib/errors.ts
+msgid "The same creation is being written, or its database has not said whether it was: try again, or look in the table"
+msgstr "The same creation is being written, or its database has not said whether it was: try again, or look in the table"
 
 #: components/admin/integrations-tab.tsx
 msgid "The same events, as syslog over TLS, to a collector of your network."

@@ -1752,8 +1752,8 @@ msgid "10 years"
 msgstr "10 ans"
 
 #: components/settings/api-docs.tsx
-msgid "100 rows per call. X-Reason header for fields that require a reason."
-msgstr "100 lignes par appel. En-tête X-Reason pour les champs qui exigent un motif."
+msgid "100 rows per call. X-Reason header for fields that require a reason. Idempotency-Key header, a name you choose, for a creation: sent again under it when no answer came back, it adds nothing and answers the same rows."
+msgstr "100 lignes par appel. En-tête X-Reason pour les champs qui exigent un motif. En-tête Idempotency-Key, un nom de votre choix, pour une création : renvoyée sous ce nom quand aucune réponse n’est revenue, elle n’ajoute rien et répond les mêmes lignes."
 
 #: components/admin/alerts-section.tsx
 msgid "12 hours"
@@ -8984,6 +8984,14 @@ msgstr "J’ai copié les codes"
 #: components/fields/field-settings.tsx
 msgid "Icon"
 msgstr "Icône"
+
+#: lib/errors.ts
+msgid "Idempotency-Key already used for another request"
+msgstr "Idempotency-Key déjà utilisée pour une autre requête"
+
+#: lib/errors.ts
+msgid "Idempotency-Key takes 1 to 255 visible ASCII characters"
+msgstr "Idempotency-Key prend de 1 à 255 caractères ASCII visibles"
 
 #: components/admin/groups-tab.tsx
 msgid "Identity provider"
@@ -17816,6 +17824,10 @@ msgstr "Échec de la tâche"
 msgid "The job was interrupted by a restart. Start it again."
 msgstr "La tâche a été interrompue par un redémarrage. Relancez-la."
 
+#: components/admin/limits-tab.tsx
+msgid "The key of a creation sent through the API"
+msgstr "La clé d’une création envoyée par l’API"
+
 #: components/fields/field-settings.tsx
 msgid "The largest value is below the smallest."
 msgstr "La plus grande valeur est sous la plus petite."
@@ -18232,6 +18244,10 @@ msgstr "Les lignes que vous avez supprimées reviennent en brouillon, avec leur 
 #: components/table/automation-runs.tsx
 msgid "The run stopped at this row:"
 msgstr "L’exécution s’est arrêtée à cette ligne :"
+
+#: lib/errors.ts
+msgid "The same creation is being written, or its database has not said whether it was: try again, or look in the table"
+msgstr "La même création est en cours d’écriture, ou sa base n’a pas dit si elle l’a été : réessayez, ou regardez dans la table"
 
 #: components/admin/integrations-tab.tsx
 msgid "The same events, as syslog over TLS, to a collector of your network."

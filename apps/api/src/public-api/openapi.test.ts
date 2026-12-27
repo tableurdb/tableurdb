@@ -621,6 +621,14 @@ describe("buildOpenApi", () => {
           .find((parameter) => parameter.in === "header")?.name,
       ).toBe("X-Reason");
     }
+    // A creation alone may be named, so that it is sent again without fear.
+    expect(
+      Object.entries(records)
+        .filter(([, { parameters }]) =>
+          parameters.map(meant).some(({ name }) => name === "Idempotency-Key"),
+        )
+        .map(([method]) => method),
+    ).toEqual(["post"]);
     expect(schemaOf(document, "DealsCreation").properties.records).toEqual({
       type: "array",
       items: { $ref: "#/components/schemas/DealsNew" },

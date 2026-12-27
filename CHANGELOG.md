@@ -18,6 +18,9 @@ first.
 - **A kanban tells figures at the head of each column**: a sum, an average or a
   count of the fields you choose ("Figures"), over every row of the column and
   not only the cards read, and kept with the view.
+- **A program sends a creation again without making it twice**: named with an
+  `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
+  of the first time for a day, in a client's table as in TableurDB's own.
 
 ### Changed
 
@@ -54,6 +57,9 @@ first.
   **What to do:** nothing; a formula that counted
   days between two times may give one more or one less around such a night.
   For the time that went by, ask for `"hours"`.
+- **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
+  deferred key for one, is told as refused, by its rule. It was left as a write
+  whose end nobody knew.
 - **A row refused for one of its links leaves nothing behind**: webhooks and
   automations heard of it, and it waited in the table's trash. A new row and its
   links are now written, and told, together.
