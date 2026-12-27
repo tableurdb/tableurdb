@@ -135,7 +135,8 @@ const KEYS: Record<Key, MessageDescriptor> &
   allowAnother: msg`Offer to submit another response`,
   openFrom: msg`Its link takes answers from`,
   openUntil: msg`Its link takes answers until`,
-  // A widget.
+  // A dashboard, a widget.
+  filters: msg`Filters`,
   fn: msg`Measure`,
   orderBy: msg`Rows ordered by`,
   seriesBy: msg`Series by`,
@@ -304,15 +305,18 @@ export function settingWords(
 /**
  * The names a person may see, for the settings of a table: its own fields'
  * labels, then those that one other table of its base alone holds, and
- * tables and fields by their id.
+ * tables and fields by their id. A dashboard's are its base's.
  */
 export function settingNames(
-  bases: readonly Pick<CatalogBase, "tables">[],
+  bases: readonly Pick<CatalogBase, "id" | "tables">[],
   tableId: string | undefined,
+  baseId?: string,
 ): SettingNames {
   const tables =
-    bases.find((base) => base.tables.some((table) => table.id === tableId))
-      ?.tables ?? [];
+    bases.find(
+      (base) =>
+        base.id === baseId || base.tables.some((table) => table.id === tableId),
+    )?.tables ?? [];
   const ids = new Map<string, string>();
   const fields = new Map<string, string>();
   const twice = new Set<string>();
@@ -333,12 +337,12 @@ export function settingNames(
 }
 
 /** The words of a table's settings, as the person reading may see them. */
-export function useSettingWords(tableId: string | undefined) {
+export function useSettingWords(tableId: string | undefined, baseId?: string) {
   const { i18n } = useLingui();
   const labels = useLabels();
   const catalog = useCatalog();
   return settingWords(
-    settingNames(catalog.data ?? [], tableId),
+    settingNames(catalog.data ?? [], tableId, baseId),
     (word) => i18n._(word),
     (type) => {
       const step = labels.step(type);

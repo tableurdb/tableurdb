@@ -65,6 +65,7 @@ import {
   snapshotRowsEntry,
   type SnapshotSelection,
   type SnapshotTable,
+  dashboardFiltersOn,
   widgetConfigOn,
   widgetSettings,
   writeSnapshotLine,
@@ -98,7 +99,13 @@ import {
   type RowState,
   startCircuitCopy,
 } from "./circuit-copy.js";
-import { createDashboard, listDashboards, upsertWidget } from "./dashboards.js";
+import {
+  createDashboard,
+  listDashboards,
+  storedFilters,
+  updateDashboard,
+  upsertWidget,
+} from "./dashboards.js";
 import { ERASED_USER_ID } from "./erasure.js";
 import { definitionOf, MAX_COPY_ROWS, toCell } from "./data-ops.js";
 import {
@@ -762,6 +769,14 @@ async function describeDashboards(
     .orderBy("createdAt", "asc")
     .orderBy("id", "asc")
     .execute();
+  const shared = await db
+    .selectFrom("dashboards")
+    .select(["id", "filters"])
+    .where("baseId", "=", baseId)
+    .execute();
+  const filtersOf = new Map(
+    shared.map((board) => [board.id, storedFilters(board)]),
+  );
   const widgetsOf = new Map<string, typeof widgets>();
   for (const widget of widgets) {
     const listed = widgetsOf.get(widget.dashboardId);
@@ -799,9 +814,23 @@ async function describeDashboards(
     if (kept.length > MAX_SNAPSHOT_WIDGETS) {
       throw new AppError("too_large_snapshot");
     }
+    // A filter goes with the fields of the tables that go, and not at all
+    // when none does: what it filtered is left out too.
+    const filters = (filtersOf.get(board.id) ?? []).flatMap(
+      ({ fields, ...filter }) => {
+        const held = fields.flatMap(({ tableId, column }) => {
+          const table = tables.get(tableId);
+          return table?.fields.has(column)
+            ? [{ table: table.key, column }]
+            : [];
+        });
+        return held.length > 0 ? [{ ...filter, fields: held }] : [];
+      },
+    );
     return {
       name: board.name,
       ...(board.description ? { description: board.description } : {}),
+      ...(filters.length > 0 ? { filters } : {}),
       widgets: kept,
       ...(left > 0 ? { left } : {}),
     };
@@ -2874,6 +2903,18 @@ async function importDashboards(
           h: widget.h,
           config: widgetConfigOn(widget.config, tableId, viewId),
         },
+        "snapshot",
+      );
+    }
+    if (dashboard.filters) {
+      const filters = dashboardFiltersOn(dashboard.filters, (key) =>
+        run.ids.get(key),
+      );
+      if (!filters) throw new AppError("invalid_snapshot");
+      await updateDashboard(
+        db,
+        userId,
+        { dashboardId: board.id, filters },
         "snapshot",
       );
     }

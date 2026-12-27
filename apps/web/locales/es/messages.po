@@ -388,6 +388,11 @@ msgstr "{0, plural, one {# base alojada en una fuente} other {# bases alojadas e
 msgid "{0, plural, one {# base} other {# bases}}"
 msgstr "{0, plural, one {# base} other {# bases}}"
 
+#. placeholder {0}: values.length
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "{0, plural, one {# chosen} other {# chosen}}"
+msgstr "{0, plural, one {# elegido} other {# elegidos}}"
+
 #. placeholder {0}: props.comments
 #: components/grid/grid-cell.tsx
 msgid "{0, plural, one {# comment} other {# comments}}"
@@ -1176,6 +1181,10 @@ msgstr "{file}: {0, plural, one {# fila encontrada} other {# filas encontradas}}
 msgid "{filterCount, plural, one {# filter} other {# filters}}"
 msgstr "{filterCount, plural, one {# filtro} other {# filtros}}"
 
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "{first} and {count} more"
+msgstr "{first} y {count} más"
+
 #: components/admin/admin-list.tsx
 msgid "{from}–{to} of {total}"
 msgstr "{from}–{to} de {total}"
@@ -1223,6 +1232,14 @@ msgstr "{label} ({percent} %)"
 #: components/fields/option-color.tsx
 msgid "{label}: {color}"
 msgstr "{label}: {color}"
+
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "{label}: from"
+msgstr "{label}: desde"
+
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "{label}: until"
+msgstr "{label}: hasta"
 
 #: components/fields/button-cell.tsx
 msgid "{label}: your role does not let you run this automation"
@@ -2239,6 +2256,10 @@ msgstr "Archivo enviado para importar, todavía sin importar"
 #: components/settings/base-settings.tsx
 msgid "A file to keep elsewhere: schema, views, dashboards, rows, members, and attachments, in a .zip archive. Import it again from “New base”: its rows come back as drafts, dated from the import. Comments, the history of changes, automations, webhooks, and public links stay with this base."
 msgstr "Un archivo para guardar en otro lugar: esquema, vistas, paneles, filas, miembros y adjuntos, en un archivo .zip. Impórtelo de nuevo desde «Nueva base»: sus filas vuelven como borradores, con la fecha de la importación. Los comentarios, el historial de cambios, las automatizaciones, los webhooks y los enlaces públicos se quedan con esta base."
+
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "A filter stands above the widgets. What someone chooses in it applies to every widget whose table it reads, for them alone, and is kept in the page's address."
+msgstr "Un filtro se sitúa encima de los widgets. Lo que una persona elige en él se aplica a todos los widgets cuya tabla lee, solo para ella, y queda en la dirección de la página."
 
 #: components/admin/limits-tab.tsx
 msgid "A finished job kept"
@@ -3294,6 +3315,10 @@ msgstr "Añadir un archivo"
 msgid "Add a fill"
 msgstr "Añadir un fondo"
 
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "Add a filter"
+msgstr "Añadir un filtro"
+
 #: components/table/empty-table-hint.tsx
 msgid "Add a first card, or bring the rows of a CSV, Excel, or JSON file."
 msgstr "Añada una primera tarjeta, o traiga las filas de un archivo CSV, Excel o JSON."
@@ -3424,6 +3449,10 @@ msgstr "Añada una tabla para empezar a guardar filas."
 #: components/dashboards/dashboard-board.tsx
 msgid "Add a widget"
 msgstr "Añadir un widget"
+
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "Add a widget first: a filter reads the tables of the widgets."
+msgstr "Añada primero un widget: un filtro lee las tablas de los widgets."
 
 #: components/table/automations-page.tsx
 msgid "Add an action"
@@ -3711,6 +3740,11 @@ msgstr "Alertas"
 msgid "All"
 msgstr "Todo"
 
+#: components/dashboards/dashboard-filter-bar.tsx
+msgctxt "a dashboard"
+msgid "All"
+msgstr "Todo"
+
 #: components/admin/accounts-tab.tsx
 msgctxt "accounts"
 msgid "All"
@@ -3723,6 +3757,10 @@ msgstr "Todas las cuentas activas"
 #: components/settings/account-settings.tsx
 msgid "All bases"
 msgstr "Todas las bases"
+
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "All dates"
+msgstr "Todas las fechas"
 
 #: components/views/hours-page.tsx
 msgid "All day"
@@ -4736,6 +4774,10 @@ msgstr "Antes de la importación anual"
 msgid "Between two codes by email"
 msgstr "Entre dos códigos por correo"
 
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "Between two days…"
+msgstr "Entre dos días…"
+
 #: components/admin/limits-tab.tsx
 msgid "Between two reports of the same failure to the error store"
 msgstr "Entre dos informes del mismo fallo al almacén de errores"
@@ -4922,6 +4964,7 @@ msgstr "Volvió demasiado tarde o desde otro navegador"
 #: components/admin/source-page.tsx
 #: components/admin/step-up.tsx
 #: components/admin/support-tab.tsx
+#: components/dashboards/dashboard-filters-form.tsx
 #: components/fields/field-editor.tsx
 #: components/grid/change-field-dialog.tsx
 #: components/grid/number-prompt.tsx
@@ -5240,6 +5283,11 @@ msgstr "marcada"
 msgid "Checked"
 msgstr "Comprobada"
 
+#: components/dashboards/dashboard-filter-bar.tsx
+msgctxt "a box"
+msgid "Checked"
+msgstr "Marcado"
+
 #: lib/aggregate-labels.ts
 msgctxt "boxes of a column"
 msgid "Checked"
@@ -5274,6 +5322,10 @@ msgstr "Elija un día futuro"
 #: components/table/automations-page.tsx
 msgid "Choose a field"
 msgstr "Elegir un campo"
+
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "Choose a field for each filter."
+msgstr "Elija un campo para cada filtro."
 
 #: components/table/automation-part.tsx
 msgid "Choose a field to fill."
@@ -5455,6 +5507,10 @@ msgstr "Borrar el webhook SIEM"
 #: components/admin/integrations-tab.tsx
 msgid "Clear SIEM webhook?"
 msgstr "¿Borrar el webhook SIEM?"
+
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "Clear the filters"
+msgstr "Borrar los filtros"
 
 #: components/shell/shortcut-list.ts
 msgid "Clear the selected cells"
@@ -5876,6 +5932,10 @@ msgstr "Contener"
 #: components/table/filter-builder.tsx
 msgid "contains"
 msgstr "contiene"
+
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "Contains…"
+msgstr "Contiene…"
 
 #: components/table/import-page.tsx
 msgid "Continue in the background"
@@ -6698,6 +6758,7 @@ msgstr "Bases eliminadas"
 msgid "Deleted bases, tables, fields, and views wait there with their data, and so do rows deleted from a source's tables, until they are purged for good."
 msgstr "Las bases, las tablas, los campos y las vistas eliminados esperan allí con sus datos, al igual que las filas eliminadas de las tablas de una fuente, hasta que se purgan definitivamente."
 
+#: components/dashboards/dashboard-filters-form.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-change.tsx
 #: components/table/automations-page.tsx
@@ -8021,6 +8082,7 @@ msgstr "Campo movido a la papelera"
 msgid "Field name"
 msgstr "Nombre del campo"
 
+#: components/dashboards/dashboard-filters-form.tsx
 #: components/shell/trash-dialog.tsx
 msgid "Field of {table}"
 msgstr "Campo de {table}"
@@ -8239,6 +8301,10 @@ msgctxt "a setting of a webhook, an automation"
 msgid "Filter"
 msgstr "Filtro"
 
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "Filter {place}"
+msgstr "Filtro {place}"
+
 #: components/shell/product-tour.tsx
 msgid "Filter and search"
 msgstr "Filtrar y buscar"
@@ -8258,6 +8324,20 @@ msgstr "Filtrar las filas"
 #: components/table/view-print.tsx
 msgid "Filter: {filter}"
 msgstr "Filtro: {filter}"
+
+#: components/dashboards/dashboard-board.tsx
+#: components/history/setting-words.ts
+msgid "Filters"
+msgstr "Filtros"
+
+#: components/admin/limits-tab.tsx
+msgid "Filters of a dashboard"
+msgstr "Filtros de un panel"
+
+#: components/dashboards/dashboard-board.tsx
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "Filters of the dashboard"
+msgstr "Filtros del panel"
 
 #: components/grid/replace-dialog.tsx
 msgid "Find"
@@ -10882,6 +10962,7 @@ msgstr "Puede"
 msgid "MCP (AI)"
 msgstr "MCP (IA)"
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/table/filter-builder.tsx
 #: components/table/view-print.tsx
 #: components/table/view-tools.tsx
@@ -11282,6 +11363,7 @@ msgstr "hace N días"
 #: components/admin/token-list.tsx
 #: components/admin/webhooks-tab.tsx
 #: components/dashboards/dashboard-board.tsx
+#: components/dashboards/dashboard-filters-form.tsx
 #: components/history/earlier.tsx
 #: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
@@ -11930,6 +12012,7 @@ msgstr "Ningún equipo responde a este nombre. Compruebe cómo está escrito y q
 msgid "No mail relay answers at this host and port"
 msgstr "Ningún servidor de correo responde en este host y este puerto"
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 #: components/table/link-input.tsx
 msgid "No matching row"
@@ -11959,6 +12042,7 @@ msgstr "Ninguna notificación"
 msgid "No one else owns these bases: {bases}. Name the active account that takes them."
 msgstr "Nadie más es propietario de estas bases: {bases}. Indique la cuenta activa que las recibe."
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 msgid "No one found"
 msgstr "No se ha encontrado a nadie"
@@ -11967,6 +12051,7 @@ msgstr "No se ha encontrado a nadie"
 msgid "No OpenID Connect or SAML provider is set up, so no claim is sent yet: set one up in <0>Mail and sign-on</0>."
 msgstr "No hay ningún proveedor OpenID Connect o SAML configurado, así que todavía no se envía ningún claim: configure uno en <0>Correo e inicio de sesión</0>."
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 msgid "No options"
 msgstr "Ninguna opción"
@@ -12079,6 +12164,10 @@ msgstr "Ninguna fila en esta vista."
 #: components/views/calendar-view.tsx
 msgid "No rows on this day."
 msgstr "Ninguna fila en este día."
+
+#: components/dashboards/view-widget.tsx
+msgid "No rows with these filters."
+msgstr "Ninguna fila con estos filtros."
 
 #: components/table/empty-table-hint.tsx
 msgid "No rows yet."
@@ -12276,6 +12365,11 @@ msgstr "No administradores"
 msgid "Not an email address"
 msgstr "No es una dirección de correo"
 
+#: components/dashboards/dashboard-filter-bar.tsx
+msgctxt "a box"
+msgid "Not checked"
+msgstr "Sin marcar"
+
 #: components/admin/health-tab.tsx
 msgid "Not checked yet"
 msgstr "Todavía sin comprobar"
@@ -12296,6 +12390,14 @@ msgstr "No se leen todas las líneas y columnas: puede haber más."
 #: lib/errors.ts
 msgid "Not expected here: {detail}"
 msgstr "No se espera aquí: {detail}"
+
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "Not filtered"
+msgstr "Sin filtrar"
+
+#: components/dashboards/dashboard-board.tsx
+msgid "Not filtered by: {filters}"
+msgstr "Sin filtrar por: {filters}"
 
 #: lib/errors.ts
 msgid "Not found"
@@ -14276,6 +14378,10 @@ msgstr "Quitar la condición"
 msgid "Remove filter"
 msgstr "Quitar el filtro"
 
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "Remove filter {place}"
+msgstr "Quitar el filtro {place}"
+
 #: components/admin/account-bases.tsx
 #: components/admin/group-page.tsx
 msgid "Remove from {base}"
@@ -15335,6 +15441,7 @@ msgstr "Sábado"
 #: components/admin/roles-tab.tsx
 #: components/admin/settings-tab.tsx
 #: components/admin/source-page.tsx
+#: components/dashboards/dashboard-filters-form.tsx
 #: components/dashboards/widget-form.tsx
 #: components/fields/field-editor.tsx
 #: components/record/row-comments.tsx
@@ -15540,11 +15647,13 @@ msgstr "Fila sellada cambiada fuera"
 msgid "Search"
 msgstr "Buscar"
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 #: components/table/link-input.tsx
 msgid "Search a linked row"
 msgstr "Buscar una fila vinculada"
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 msgid "Search a person"
 msgstr "Buscar una persona"
@@ -15558,6 +15667,7 @@ msgstr "Buscar un tipo"
 msgid "Search accounts"
 msgstr "Buscar cuentas"
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 msgid "Search an option"
 msgstr "Buscar una opción"
@@ -17956,6 +18066,10 @@ msgstr "El campo, y su campo inverso si lo hay, van a la papelera de la base dur
 msgid "The field's menu: move it, set its width, sort"
 msgstr "Menú del campo: moverlo, definir su ancho, ordenar"
 
+#: components/dashboards/dashboard-filters-form.tsx
+msgid "The fields of one filter are chosen alike: dates with dates, people with people."
+msgstr "Los campos de un mismo filtro se eligen igual: fechas con fechas, personas con personas."
+
 #: components/admin/refresh-fields.tsx
 msgid "The fields were up to date"
 msgstr "Los campos ya estaban actualizados"
@@ -18463,6 +18577,7 @@ msgstr "los últimos N días"
 msgid "the past year"
 msgstr "el último año"
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
 #: components/views/field-input.tsx
 msgid "The people of this base could not be read."
@@ -20915,6 +21030,10 @@ msgstr "Valor obligatorio"
 #: components/history/setting-words.ts
 msgid "Values"
 msgstr "Valores"
+
+#: components/admin/limits-tab.tsx
+msgid "Values chosen in a filter of a dashboard"
+msgstr "Valores elegidos en un filtro de un panel"
 
 #: components/table/automations-page.tsx
 msgid "Values of each row, for the texts below:"

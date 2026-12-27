@@ -1,4 +1,4 @@
-import { cellFormatter, cellText } from "@tableurdb/core";
+import { cellFormatter, cellText, type FilterGroup } from "@tableurdb/core";
 import {
   Button,
   cn,
@@ -9,7 +9,7 @@ import {
 } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { reasonOf, useErrorText } from "../../lib/errors";
 import { unreadable } from "../../lib/failed-reads";
@@ -40,6 +40,8 @@ export function ViewWidget(props: {
   viewId: string;
   /** The widget's title, which names its table of rows. */
   title: string;
+  /** What the reader chose for the whole dashboard, on this table. */
+  filter: FilterGroup | undefined;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
@@ -56,15 +58,17 @@ export function ViewWidget(props: {
     api.catalog.collaborators.queryOptions({ baseId: props.baseId }),
   );
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const read = useQuery(
-    api.rows.read.queryOptions({
+  const read = useQuery({
+    ...api.rows.read.queryOptions({
       tableId: props.tableId,
       viewId: props.viewId,
       limit: WIDGET_ROWS,
       withGroups: "none",
       timeZone,
+      ...(props.filter ? { filter: props.filter } : {}),
     }),
-  );
+    placeholderData: keepPreviousData,
+  });
   // Its table's rows changed: the view's first rows are read again.
   useTableChanges(props.tableId, () => void read.refetch());
   const view = views.data?.views.find((item) => item.id === props.viewId);
@@ -142,7 +146,13 @@ export function ViewWidget(props: {
   const shown = formatNumber(rows.length, locale);
   const total = formatNumber(read.data?.total ?? rows.length, locale);
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2">
+    <div
+      className={cn(
+        "flex h-full min-h-0 flex-col gap-2",
+        read.isPlaceholderData && "opacity-60",
+      )}
+      aria-busy={read.isPlaceholderData || undefined}
+    >
       {peopleFailed ? (
         <p className="text-xs text-muted-foreground" role="status">
           {t`People could not be read: their names are missing.`}
@@ -150,7 +160,9 @@ export function ViewWidget(props: {
       ) : null}
       {rows.length === 0 ? (
         <p className="flex-1 text-sm text-muted-foreground">
-          {t`No rows in this view.`}
+          {props.filter
+            ? t`No rows with these filters.`
+            : t`No rows in this view.`}
         </p>
       ) : (
         <TableScroll label={props.title} both className="min-h-0 flex-1">
