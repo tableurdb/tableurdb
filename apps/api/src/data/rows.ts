@@ -8,6 +8,7 @@ import {
   isBlankCell,
   transitionKeyForStatus,
   buildAggregates,
+  aggregateOfNothing,
   buildSummary,
   buildCountRows,
   buildDelete,
@@ -37,6 +38,7 @@ import {
   type EngineCatalog,
   isTimeZone,
   isWritableType,
+  describeColumns,
   MAX_READ_LIMIT,
   type ParameterizedSql,
   readsComputedText,
@@ -1310,7 +1312,7 @@ export async function aggregateRows(
 ): Promise<unknown[]> {
   const withoutLimit = await summedSpec(db, engine, spec);
   if (withoutLimit === null) {
-    return items.map(({ fn }) => (COUNTS.has(fn) ? 0 : null));
+    return items.map(({ fn }) => aggregateOfNothing(fn));
   }
   const read = (asked: readonly AggregateItem[]) =>
     guardingLongJoins(engine, (guarded) => {
@@ -1339,15 +1341,83 @@ export async function aggregateRows(
   return figures;
 }
 
-/** The figures that count, which read zero where there is no row. */
-const COUNTS: ReadonlySet<string> = new Set([
-  "count_all",
-  "count_empty",
-  "count_filled",
-  "count_unique",
-  "checked",
-  "unchecked",
+/** Kinds of values that stay short, however many a page holds. */
+const SHORT: ReadonlySet<string> = new Set([
+  "boolean",
+  "date",
+  "datetime",
+  "user",
 ]);
+
+/** Whether no value of these fields can be long (`readSummary`). */
+export function keepsShortValues(
+  engine: EngineCatalog,
+  names: readonly string[],
+): boolean {
+  const kinds = new Map(
+    describeColumns(engine).map(({ name, kind }) => [name, kind]),
+  );
+  return names.every((name) =>
+    engine.table.columns.some(
+      (column) =>
+        column.name === name &&
+        (column.fieldType === "single_select" ||
+          SHORT.has(kinds.get(name) ?? "")),
+    ),
+  );
+}
+
+/**
+ * The figures of each value of a field, as a kanban's stacks show them. One
+ * past what the engine computes reads empty, as in `aggregateRows`, and the
+ * others stay.
+ */
+export async function aggregateByField(
+  db: Database,
+  engine: EngineCatalog,
+  spec: Omit<ReadSpec, "limit">,
+  by: string,
+  items: readonly AggregateItem[],
+  budget: ReadBudget | undefined,
+): Promise<{ key: unknown; values: unknown[] }[]> {
+  const read = async (asked: readonly AggregateItem[]) => {
+    const { rows } = await readSummary(
+      db,
+      engine,
+      spec,
+      {
+        groups: [by],
+        items: asked,
+        order: [],
+        limit: MAX_READ_LIMIT,
+        offset: 0,
+      },
+      { short: keepsShortValues(engine, [by]), budget },
+    );
+    return rows.map((row) => ({
+      key: row.k0 ?? null,
+      values: asked.map((_, index) => row[`a${String(index)}`] ?? null),
+    }));
+  };
+  try {
+    return await read(items);
+  } catch (error) {
+    if (!isNumberOverflow(error)) throw error;
+  }
+  const groups = new Map<unknown, unknown[]>();
+  for (const [index, item] of items.entries()) {
+    try {
+      for (const { key, values } of await read([item])) {
+        const figures = groups.get(key) ?? items.map(() => null);
+        figures[index] = values[0];
+        groups.set(key, figures);
+      }
+    } catch (error) {
+      if (!isNumberOverflow(error)) throw error;
+    }
+  }
+  return [...groups].map(([key, values]) => ({ key, values }));
+}
 
 /**
  * A page of a summary's groups (`buildSummary`), and how many groups there

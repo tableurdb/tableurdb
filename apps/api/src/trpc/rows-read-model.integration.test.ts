@@ -605,6 +605,9 @@ const FIGURES: ReadonlyArray<{ column: string; fn: AggregateFn }> =
     aggregateFunctionsFor(kind).map((fn) => ({ column, fn })),
   );
 
+/** Those a kanban's stacks may show: a median reads its rows twice. */
+const BY_STACK = FIGURES.filter(({ fn }) => fn !== "median");
+
 type Figure = number | string | null;
 
 function atScale(value: Decimal, scale: number): bigint {
@@ -1523,6 +1526,24 @@ describe("reads, against a model of what they mean", () => {
               });
               figures.push(...(values as Figure[]));
             }
+            // And those of each stack, as a kanban asks them.
+            const stacks = new Map<unknown, Figure[]>();
+            for (let from = 0; from < BY_STACK.length; from += 10) {
+              const { groups } = await owner.call().rows.aggregate({
+                tableId,
+                by: "stage",
+                items: BY_STACK.slice(from, from + 10),
+                timeZone,
+                ...(filter === undefined ? {} : { filter }),
+                ...(search === undefined ? {} : { search }),
+              });
+              for (const { key, values } of groups) {
+                stacks.set(key, [
+                  ...(stacks.get(key) ?? []),
+                  ...(values as Figure[]),
+                ]);
+              }
+            }
             // A question asked over midnight where the reader is reads two days.
             if (todayIn(timeZone) !== before) continue;
             const reader = { timeZone, today: before };
@@ -1542,6 +1563,15 @@ describe("reads, against a model of what they mean", () => {
             );
             for (const [at, item] of FIGURES.entries()) {
               expectFigure(item, kept1, figures[at] ?? null);
+            }
+            expect(new Set(stacks.keys())).toEqual(
+              new Set(kept1.map((item) => item.stage)),
+            );
+            for (const [stage, told] of stacks) {
+              const stacked = kept1.filter((item) => item.stage === stage);
+              for (const [at, item] of BY_STACK.entries()) {
+                expectFigure(item, stacked, told[at] ?? null);
+              }
             }
           }
         }),

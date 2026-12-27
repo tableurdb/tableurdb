@@ -69,6 +69,7 @@ export function FoldedStack({
 
 /** An open stack: its name, its count and what folds it, over its cards. */
 export function OpenStack({
+  figures,
   label,
   color,
   count,
@@ -76,7 +77,7 @@ export function OpenStack({
   className,
   children,
   ...section
-}: StackProps & { children: ReactNode }) {
+}: StackProps & { figures?: ReactNode; children: ReactNode }) {
   const { t } = useLingui();
   const { locale } = useLocale();
   const name = label || t`No value`;
@@ -108,6 +109,7 @@ export function OpenStack({
           <ChevronLeft className="h-4 w-4" aria-hidden />
         </button>
       </header>
+      {figures}
       {children}
     </section>
   );

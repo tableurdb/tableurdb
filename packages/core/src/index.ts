@@ -1054,6 +1054,8 @@ export {
   MAX_GROUPS,
   MAX_READ_LIMIT,
   aggregateFunctionsFor,
+  aggregateOfNothing,
+  aggregatesByGroup,
   aggregatesOfField,
   buildAggregates,
   aggregateAddsUp,

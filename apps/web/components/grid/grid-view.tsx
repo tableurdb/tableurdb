@@ -101,8 +101,8 @@ type GridProps = {
   canDelete?: boolean;
   canManage: boolean;
   tableKeepsValues: boolean;
-  aggregations: Readonly<Record<string, string>>;
-  aggregateValues: ReadonlyArray<unknown> | undefined;
+  aggregations: ReadonlyMap<string, AggregateFn>;
+  aggregateValues: ReadonlyMap<string, unknown> | undefined;
   /** The summaries could not be read: the footer says so, rather than a dash. */
   aggregatesFailed?: boolean;
   presence: readonly Presence[];
