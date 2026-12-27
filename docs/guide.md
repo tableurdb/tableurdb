@@ -151,6 +151,11 @@ as its calendar, month by month, as long as the view shows the date its
 rows are placed by; a shared kanban as its columns, as long as the view
 shows the field it stacks by.
 
+A field you add to a table is not on the links its views already have: the
+sharing dialog names it and offers to show it. A form that names its own
+fields, and a field the table requires, need no such step. A link to a whole
+base shows the base as it is.
+
 ## Import and export
 
 Bring rows in from a CSV, a TSV, a JSON file, an Excel workbook, or a

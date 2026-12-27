@@ -21,9 +21,10 @@ import {
   takingOut,
 } from "@tableurdb/core";
 import { granted } from "../access/declaration.js";
-import type { Database } from "@tableurdb/db";
+import type { Database, ViewRow } from "@tableurdb/db";
 import { reachOf } from "../auth/access.js";
-import { readerEngine } from "./acl.js";
+import { readerEngine, type Reader } from "./acl.js";
+import type { CatalogRows } from "./engine.js";
 import { liveTable } from "./live.js";
 import { writeColumns } from "./rows.js";
 import { resolveBaseShare, resolveShare } from "./sharing.js";
@@ -68,6 +69,113 @@ function givenFields(engine: EngineCatalog): string[] {
     .map((column) => column.name);
 }
 
+/**
+ * A view as a link opens it for `engine`'s reader: its settings, and the
+ * fields it shows, or its form asks. A field that is not among `known` is
+ * left out: it came to the table after the link was made, and nobody said
+ * that the link shows it (ADR 0245). A form that names its fields, and the
+ * table that requires one, say it. `null` knows them all.
+ */
+function linkedView(
+  { engine, rows }: { engine: EngineCatalog; rows: CatalogRows },
+  view: Pick<ViewRow, "config" | "viewType">,
+  known: ReadonlySet<string> | null,
+): { config: ViewConfig; unreadable: boolean; fields: string[] } {
+  const form = view.viewType === "form";
+  const normalized = normalizeViewConfig(view.config, view.viewType);
+  const own = rows.columns.filter(
+    (column) => column.tableId === engine.table.id,
+  );
+  // A field the table requires is on every form, required, unconditioned.
+  const required = own
+    .filter((column) => column.required)
+    .map((column) => column.name);
+  const listed = (normalized.form?.fields?.length ?? 0) > 0;
+  const unknown = new Set(
+    own
+      .filter(
+        (column) =>
+          known !== null &&
+          !known.has(column.id) &&
+          !(form && (listed || column.required)),
+      )
+      .map((column) => column.name),
+  );
+  // A form asks what an answer can give, and what its creator may write:
+  // a formula, a link or a field they only read is no question, and was
+  // drawn as a label with nothing under it.
+  const taken = new Set(
+    writeColumns(engine)
+      .filter(
+        (column) => !engine.access?.readOnly(engine.table.id, column.name),
+      )
+      .map((column) => column.name),
+  );
+  const names = givenFields(engine).filter(
+    (name) => !unknown.has(name) && (!form || taken.has(name)),
+  );
+  // A view's settings read as on its page: an order or a field set on a
+  // field in the trash is left out, its filter kept whole.
+  const config = !form
+    ? settingsToRead(engine, normalized)
+    : required.length > 0
+      ? {
+          ...normalized,
+          form: {
+            ...normalized.form,
+            fields: withRequiredFormFields(
+              normalized.form?.fields,
+              names,
+              required,
+            ),
+          },
+        }
+      : normalized;
+  return {
+    config,
+    unreadable:
+      normalized.unreadable?.[form ? "form" : "hiddenFields"] !== undefined,
+    fields: visibleFields(
+      config,
+      view.viewType,
+      names,
+      engine.table.primaryColumn,
+    ),
+  };
+}
+
+/**
+ * What a view's links would show besides, were they to know every field of
+ * its table: for each link, by the fields it knows, those `reader` sees that
+ * wait to be shown.
+ */
+export async function fieldsWaiting(
+  db: Database,
+  reader: Reader,
+  view: Pick<ViewRow, "tableId" | "config" | "viewType">,
+): Promise<(known: readonly string[]) => { id: string; label: string }[]> {
+  const loaded = await readerEngine(db, view.tableId, {
+    ...reader,
+    bindings:
+      view.viewType === "form" ? reader.bindings : takingOut(reader.bindings),
+  });
+  const every = linkedView(loaded, view, null).fields;
+  const columns = new Map(
+    loaded.rows.columns
+      .filter((column) => column.tableId === loaded.engine.table.id)
+      .map((column) => [column.name, column]),
+  );
+  return (known) => {
+    const shown = new Set(linkedView(loaded, view, new Set(known)).fields);
+    return every.flatMap((name) => {
+      const column = columns.get(name);
+      return column && !shown.has(name)
+        ? [{ id: column.id, label: column.label }]
+        : [];
+    });
+  };
+}
+
 export async function openShare(
   deps: { db: Database; encryptionKey: KeyRing },
   input: { token: string; password?: string; access?: string },
@@ -99,59 +207,14 @@ export async function openShare(
     bindings: kind === "form" ? bindings : takingOut(bindings),
   });
   const engine = loaded.engine;
-  const given = givenFields(engine);
-  // A form asks what an answer can give, and what its creator may write:
-  // a formula, a link or a field they only read is no question, and was
-  // drawn as a label with nothing under it.
-  const taken = new Set(
-    writeColumns(engine)
-      .filter(
-        (column) => !engine.access?.readOnly(engine.table.id, column.name),
-      )
-      .map((column) => column.name),
-  );
-  const names =
-    kind === "form" ? given.filter((name) => taken.has(name)) : given;
-  const normalized = normalizeViewConfig(
-    resolved.view.config,
-    resolved.view.viewType,
+  const { config, unreadable, fields } = linkedView(
+    loaded,
+    resolved.view,
+    new Set(resolved.share.knownFields),
   );
   // What fields a link shows, or a form takes, is never guessed: settings
   // that say it and no longer read close the link until they are set again.
-  if (
-    normalized.unreadable?.[kind === "form" ? "form" : "hiddenFields"] !==
-    undefined
-  ) {
-    throw new AppError("invalid_view");
-  }
-  // A field the table requires is on every form, required, unconditioned.
-  const required = loaded.rows.columns
-    .filter((column) => column.tableId === engine.table.id && column.required)
-    .map((column) => column.name);
-  // A view's settings read as on its page: an order or a field set on a
-  // field in the trash is left out, its filter kept whole.
-  const config =
-    kind === "view"
-      ? settingsToRead(engine, normalized)
-      : required.length > 0
-        ? {
-            ...normalized,
-            form: {
-              ...normalized.form,
-              fields: withRequiredFormFields(
-                normalized.form?.fields,
-                names,
-                required,
-              ),
-            },
-          }
-        : normalized;
-  const fields = visibleFields(
-    config,
-    resolved.view.viewType,
-    names,
-    engine.table.primaryColumn,
-  );
+  if (unreadable) throw new AppError("invalid_view");
   return { ...resolved, engine, rows: loaded.rows, config, fields };
 }
 

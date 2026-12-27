@@ -47,7 +47,6 @@ function frameTraffic(site: Page): { refused: string[]; asked: string[] } {
 }
 
 test.use({
-  extraHTTPHeaders: { "x-forwarded-for": "198.51.100.60" },
   // The last journey answers for two sites that frame a link. Chromium
   // takes them for public sites asking for a page of this machine, and
   // refuses that before any policy is read: a real site and its instance
@@ -1879,4 +1878,60 @@ test("a commenter proposes a change to a row, and its owner accepts it", async (
     }),
   ).toBeVisible();
   await own.close();
+});
+
+test("a field added after a link was made waits to be shown on it", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Nora Newfield");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  await page.getByRole("button", { name: "View actions" }).click();
+  await page.getByRole("menuitem", { name: "Share view" }).click();
+  const sharing = page.getByRole("dialog");
+  await sharing.getByRole("button", { name: "Create a link" }).click();
+  const link = (await sharing.locator("code").first().textContent()) ?? "";
+  expect(link).toMatch(/\/s\/[A-Za-z0-9_-]{32,64}$/);
+  await expect(sharing.getByText("Created by Nora Newfield")).toBeVisible();
+  await expect(sharing.getByRole("button", { name: /^Show them/ })).toHaveCount(
+    0,
+  );
+  await page.keyboard.press("Escape");
+  await expect(sharing).toBeHidden();
+
+  const added = await page.request.post("/trpc/catalog.addColumn", {
+    data: {
+      tableId,
+      column: { name: "salary", label: "Salary", fieldType: "text" },
+    },
+  });
+  expect(added.ok(), await added.text()).toBe(true);
+  const anonymous = await browser.newContext(from("198.51.100.68"));
+  const visitor = await anonymous.newPage();
+  await visitor.goto(link);
+  const heading = (name: string) =>
+    visitor.getByRole("columnheader", { name: new RegExp(name, "i") });
+  await expect(heading("status")).toBeVisible();
+  await expect(heading("salary")).toHaveCount(0);
+
+  await page.reload();
+  await page.getByRole("button", { name: "View actions" }).click();
+  await page.getByRole("menuitem", { name: "Share view" }).click();
+  await expect(
+    sharing.getByText("Added to the table since, and not on this link: Salary"),
+  ).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await sharing.getByRole("button", { name: /^Show them/ }).click();
+  await expect(sharing.getByRole("status")).toHaveText(
+    "The link now shows them.",
+  );
+  await expect(sharing.getByRole("button", { name: /^Show them/ })).toHaveCount(
+    0,
+  );
+  // The button that held the keyboard is gone: the dialog still hears it.
+  await page.keyboard.press("Escape");
+  await expect(sharing).toBeHidden();
+  await visitor.reload();
+  await expect(heading("salary")).toBeVisible();
+  await anonymous.close();
 });

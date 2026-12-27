@@ -953,7 +953,9 @@ away a role, an invitation, and the members' list ask a person.
 | A table copied with its rows                                          | `schema.manage`, `data.export`, and no field or row rule there          |
 | A base copied, or a restore point read back as a new base             | `base.manage`, `data.export`                                            |
 
-A view's public link shows the view as it is now, with its maker's rights.
+A view's public link shows the view as it is now, with its maker's rights,
+but for the fields its table gained since: those wait until someone who could
+have made the link shows them (ADR 0245).
 Its filter, its hidden fields and its form are therefore changed only by
 someone who could have made that link: `publish` (and `data.export` for
 rows), and no field or row rule on the table (ADR 0198). Anyone who may

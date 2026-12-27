@@ -15,7 +15,7 @@ import {
 import type { Database, TableRow, ViewRow } from "@tableurdb/db";
 import { sql } from "kysely";
 import { hashPassword, verifyPassword } from "../auth/argon2.js";
-import { accessEnd } from "../auth/delegated.js";
+import { accessEnd, sqlArray } from "../auth/delegated.js";
 import { endOfChanged, liveAttribution } from "./attributions.js";
 import { withAudit } from "./audit-context.js";
 import { ERASED_USER_ID } from "./erasure.js";
@@ -687,6 +687,8 @@ export type ShareRow = {
   passwordHash: string | null;
   passwordFailures: number;
   passwordLockedUntil: Date | null;
+  /** The fields a view's link may show: none added since, until accepted. */
+  knownFields: string[];
 };
 
 const LINK_COLUMNS = [
@@ -702,6 +704,7 @@ const LINK_COLUMNS = [
   "a.passwordHash",
   "a.passwordFailures",
   "a.passwordLockedUntil",
+  "a.knownFields",
 ] as const;
 
 /** The link a row of `LINK_COLUMNS` is. */
@@ -718,6 +721,7 @@ function linkOf(row: {
   passwordHash: string | null;
   passwordFailures: number | null;
   passwordLockedUntil: Date | null;
+  knownFields: string[] | null;
 }): ShareRow {
   return {
     id: row.id,
@@ -732,7 +736,19 @@ function linkOf(row: {
     passwordHash: row.passwordHash,
     passwordFailures: row.passwordFailures ?? 0,
     passwordLockedUntil: row.passwordLockedUntil,
+    knownFields: row.knownFields ?? [],
   };
+}
+
+/** The fields a table has now, by id: those in the trash are not of them. */
+async function fieldIds(db: Database, tableId: string): Promise<string[]> {
+  const fields = await db
+    .selectFrom("dataColumns")
+    .select("id")
+    .where("tableId", "=", tableId)
+    .where("deletedAt", "is", null)
+    .execute();
+  return fields.map((field) => field.id);
 }
 
 /** A link by its secret, revoked or not. */
@@ -782,7 +798,7 @@ export async function createShare(
   const row = await withAudit(
     db,
     { userId: input.createdBy, tableId: view.tableId, source: "web" },
-    (tx) =>
+    async (tx) =>
       tx
         .insertInto("delegatedAccesses")
         .values({
@@ -796,6 +812,7 @@ export async function createShare(
           authorId: input.createdBy,
           endsAt,
           embedOrigins,
+          knownFields: sqlArray(await fieldIds(tx, view.tableId), "uuid"),
         })
         .returning("id")
         .executeTakeFirst(),
@@ -837,6 +854,7 @@ export async function listShares(db: Database, viewId: string) {
       "a.passwordHash",
       "a.allowCopy",
       "a.embedOrigins",
+      "a.knownFields",
       "u.displayName as createdBy",
     ])
     .where("a.kind", "=", "link")
@@ -852,7 +870,48 @@ export async function listShares(db: Database, viewId: string) {
     allowCopy: row.allowCopy ?? false,
     embedOrigins: storedEmbedOrigins(row.embedOrigins) ?? [],
     createdBy: row.createdBy,
+    knownFields: row.knownFields ?? [],
   }));
+}
+
+/**
+ * Lets a view's link show fields its table gained since it was made: those
+ * named, and no other one added meanwhile (ADR 0245).
+ */
+export async function showFieldsOnShare(
+  db: Database,
+  actorId: string,
+  input: { shareId: string; tableId: string; fields: readonly string[] },
+): Promise<void> {
+  const shown = await withAudit(
+    db,
+    { userId: actorId, tableId: input.tableId, source: "web" },
+    async (tx) => {
+      const there = new Set(await fieldIds(tx, input.tableId));
+      if (input.fields.some((id) => !there.has(id))) {
+        throw new AppError("unknown_column");
+      }
+      const link = await tx
+        .selectFrom("delegatedAccesses")
+        .select("knownFields")
+        .where("kind", "=", "link")
+        .where("id", "=", input.shareId)
+        .where("revokedAt", "is", null)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!link?.knownFields) return false;
+      const known = new Set(link.knownFields);
+      const added = input.fields.filter((id) => !known.has(id));
+      if (added.length === 0) return true;
+      await tx
+        .updateTable("delegatedAccesses")
+        .set({ knownFields: sqlArray([...known, ...added], "uuid") })
+        .where("id", "=", input.shareId)
+        .execute();
+      return true;
+    },
+  );
+  if (!shown) throw new AppError("no_row");
 }
 
 export async function revokeShare(

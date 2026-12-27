@@ -39,6 +39,9 @@ first.
 - **The change trail no longer keeps what follows the `?` in the address of an
   automation's call**, as it already did not for a webhook: a key is often
   there. Entries written before stay as they are.
+- **A `tableurdb` command asked wrongly is answered its fault and its own
+  usage**, where every command's followed; `database prepare` says whose address
+  it needs when the role may not change the tables.
 
 ### Fixed
 
@@ -84,6 +87,11 @@ first.
   already open**, as its page says: the idle time counts from the change, and
   a session older than its lifetime ends. They kept the end they had, up to
   eight hours.
+- **A field added to a table is no longer shown at once by the public links
+  its views have.** A link shows the fields the table had when it was made; the
+  sharing dialog names those added since and has them shown. The links there
+  are keep what they show. **What to do:** after adding a field meant for a
+  link's readers, open "Share view" and choose "Show them".
 - **An account an identity provider removes (SCIM `DELETE`) loses its API
   tokens and its applications**, as one it deactivates does. They worked again
   if the provider created the account again.
@@ -132,12 +140,23 @@ first.
 - **A new password is another one**: the current one, given again, is refused.
 - **The trace collector's headers have a label of their own** in
   Administration: it led to the webhook channel's field, on the same page.
+- **The app's pages come at once while the database says nothing**, where each
+  waited more than thirty seconds; the limits set in Administration hold
+  meanwhile, and `/metrics` answers within four seconds. A page opened then
+  says that the server is slow to answer.
+- **Without a container, a `tableurdb` command runs from any folder**, root's
+  own included, where it stopped on an error. Copy `systemd/tableurdb` to
+  `/usr/local/bin` again, as the guide's update does.
 - **A person with a table open in two tabs stays shown to the others when one
   is closed**, and stops being shown on a cell as soon as they go to another
   table. Someone who opens a table is shown at once, where it took up to
   fifteen seconds.
 - **A double click on "Add a row" adds one row**, where it left an empty one
   behind.
+- **From the keyboard**: Down in a table without rows goes to the line that
+  adds one; a table added from the sidebar no longer leaves the keyboard on a
+  button out of sight; each menu of the sidebar says of which base, folder or
+  table it is.
 - A long word no longer runs over the settings beside it, and a "Remove"
   button is found by voice in every language.
 - **An automation no longer fails on a long text that holds an emoji**: a
