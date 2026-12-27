@@ -3,7 +3,7 @@
  * browser (ADR 0256): in their tab, or, when the form says so, on their
  * device for a few days. The server is told of none of it.
  */
-import { ownValue, sameDocument as same } from "@tableurdb/core";
+import { ceilingOf, ownValue, sameDocument as same } from "@tableurdb/core";
 import { z } from "zod";
 import { UNREADABLE_DATE } from "../../lib/typed-date";
 import type { CatalogColumn } from "../../lib/types";
@@ -14,7 +14,7 @@ import type { FormAnswer } from "../views/form-answers";
 type FormAnswers = Readonly<Record<string, FormAnswer>>;
 
 /** How many days an answer begun stays on a device. */
-export const DRAFT_DAYS = 7;
+export const DRAFT_DAYS = ceilingOf("retention.form_draft_days");
 
 const PREFIX = "tableurdb_form_";
 

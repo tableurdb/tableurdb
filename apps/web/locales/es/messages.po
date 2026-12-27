@@ -3819,6 +3819,10 @@ msgid "An answer a script's call reads"
 msgstr "Respuesta que lee la llamada de un script"
 
 #: components/admin/limits-tab.tsx
+msgid "An answer begun on a public form, on its visitor's device"
+msgstr "Una respuesta empezada en un formulario público, en el dispositivo de su visitante"
+
+#: components/admin/limits-tab.tsx
 msgid "An answer of an import from another product"
 msgstr "Respuesta de una importación desde otro producto"
 
