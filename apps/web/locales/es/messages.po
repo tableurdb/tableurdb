@@ -6890,6 +6890,10 @@ msgstr "Cada uno le permite iniciar sesión una vez si pierde su aplicación de 
 msgid "Each person receives this plain-text notice by email. The sign-in trail records that you sent it."
 msgstr "Cada persona recibe por correo este aviso en texto simple. El registro de inicios de sesión anota que usted lo ha enviado."
 
+#: components/fields/field-settings.tsx
+msgid "Each reader's own"
+msgstr "La de quien lee"
+
 #: components/auth/auth-frame.tsx
 msgid "Each row is a real row of your database. Each change is signed, dated, and can be undone."
 msgstr "Cada fila es una fila real de su base de datos. Cada cambio queda firmado y fechado, y se puede deshacer."
@@ -19702,6 +19706,7 @@ msgid "Time over"
 msgstr "Tiempo agotado"
 
 #: components/admin/source-page.tsx
+#: components/fields/field-settings.tsx
 #: components/history/setting-words.ts
 msgid "Time zone"
 msgstr "Zona horaria"
@@ -21107,6 +21112,10 @@ msgstr "Con un rol de Administración, el segundo factor es una aplicación de a
 #: components/admin/effective-rights.tsx
 msgid "with a rule"
 msgstr "con una regla"
+
+#: components/fields/field-settings.tsx
+msgid "With a time zone, everyone sees, types, filters and groups its dates and times there. Choosing one changes no value."
+msgstr "Con una zona horaria, todos ven, escriben, filtran y agrupan sus fechas y horas en ella. Elegir una no cambia ningún valor."
 
 #: lib/limits.ts
 msgid "With an alternative (|) or a lazy repeat (*?), {engine} keeps the first match and PostgreSQL the longest: {fn} may find another text. This is a {engine} limit."

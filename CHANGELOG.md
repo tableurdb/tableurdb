@@ -8,6 +8,21 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **A date and time field may keep a time zone of its own, chosen in its
+  dialog.** Everyone then sees and types it there. Only the API could set it.
+
+### Fixed
+
+- **A field that keeps its own time zone has its days counted there.** Its cell
+  showed 30 June at 23:30 in New York while a filter on 30 June, a group, a
+  chart, a calendar, a rule of colour or a form's condition took it for 1 July
+  for a reader in Paris. **What to do:** nothing, unless a filter was written a
+  day off to make up for it.
+- **A timeline draws a date and time on the day it falls on**: its bar began at
+  the hour of UTC, across two days.
+
 ## 0.38.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to

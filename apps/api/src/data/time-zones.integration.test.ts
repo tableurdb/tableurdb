@@ -5,7 +5,12 @@
  * does not know, or takes for an abbreviation with no summer time.
  */
 import { randomBytes } from "node:crypto";
-import { currentZone, formerZones, isTimeZone } from "@tableurdb/core";
+import {
+  currentZone,
+  formerZones,
+  isTimeZone,
+  type FilterCondition,
+} from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -39,6 +44,12 @@ describe("the reader's time zone, as PostgreSQL reads it", () => {
         columns: [
           { name: "k", label: "K", fieldType: "text" },
           { name: "at", label: "At", fieldType: "datetime" },
+          {
+            name: "there",
+            label: "There",
+            fieldType: "datetime",
+            config: { date: { timeZone: "America/New_York" } },
+          },
         ],
       })
     ).id;
@@ -52,7 +63,7 @@ describe("the reader's time zone, as PostgreSQL reads it", () => {
     await withAudit(db, { userId: owner, tableId, source: "web" }, (tx) =>
       sql
         .raw(
-          `insert into "${physicalName}" (k, at) values ('night', '2026-06-30T22:30:00Z')`,
+          `insert into "${physicalName}" (k, at, there) values ('night', '2026-06-30T22:30:00Z', '2026-07-01T03:30:00Z')`,
         )
         .execute(tx),
     );
@@ -98,5 +109,51 @@ describe("the reader's time zone, as PostgreSQL reads it", () => {
       expect(await on(zone, "2026-06-30"), zone).toBe(0);
     }
     expect(await on("America/Buenos_Aires", "2026-06-30")).toBe(1);
+  });
+
+  /*
+   * `there` is shown and typed in New York, whoever reads: 30 June, 23:30.
+   * In Brussels that instant is 1 July.
+   */
+  describe("a field that keeps its own zone", () => {
+    const night = { limit: 10, timeZone: "Europe/Brussels" };
+    const held = async (value: unknown, op = "is") => {
+      const { engine } = await loadEngine(db, tableId, () => true);
+      const page = await readPage(
+        db,
+        engine,
+        {
+          ...night,
+          filter: {
+            conjunction: "and",
+            conditions: [{ column: "there", op, value } as FilterCondition],
+          },
+        },
+        { total: false },
+      );
+      return page.rows.length;
+    };
+
+    it("is filtered by the day it shows", async () => {
+      expect(await held({ mode: "exact", date: "2026-06-30" })).toBe(1);
+      expect(await held({ mode: "exact", date: "2026-07-01" })).toBe(0);
+      expect(await held(["2026-06-30", "2026-06-30"], "is_between")).toBe(1);
+      expect(await held(["2026-07-01", ""], "is_between")).toBe(0);
+    });
+
+    it("is grouped by the day it shows, beside one read where the reader is", async () => {
+      const { engine } = await loadEngine(db, tableId, () => true);
+      const keys = async (column: string) => {
+        const { groups } = await readPage(
+          db,
+          engine,
+          { ...night, groupBy: [{ column, direction: "asc" }] },
+          { total: false },
+        );
+        return groups.map((group) => group.keys);
+      };
+      expect(await keys("there")).toEqual([["2026-06-30"]]);
+      expect(await keys("at")).toEqual([["2026-07-01"]]);
+    });
   });
 });

@@ -10,7 +10,7 @@ import { useTRPC } from "../../lib/trpc";
 import type { RowsQuery } from "../grid/use-rows";
 import { LoadFailed } from "../shell/load-failed";
 import type { RowItem } from "../../lib/types";
-import { writtenDate } from "../table/field-roles";
+import { dayField, writtenDate } from "../table/field-roles";
 import { cellLets } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import {
@@ -56,6 +56,7 @@ import {
   monthDays,
   partOn,
   rowsByDay,
+  todayOf,
   undrawnOnDay,
   type DayPart,
 } from "./view-days";
@@ -375,15 +376,12 @@ export function CalendarView(
       />
     );
   }
-  const withTime = start.kind === "datetime";
-  const startDay = { name: start.name, withTime };
+  const startDay = dayField(start);
   // Where a row ends, when the view names another date for it: the row is
   // then on every day from its start to that one.
   const named = endField(props.config, props.allColumns);
   const end = named && named.name !== start.name ? named : undefined;
-  const endDay = end
-    ? { name: end.name, withTime: end.kind === "datetime" }
-    : undefined;
+  const endDay = end ? dayField(end) : undefined;
   const editable = props.canEdit && writtenDate(start) !== undefined;
   // A row carried to another day keeps its length: its end moves with its
   // start, unless the table works that end out.
@@ -411,9 +409,9 @@ export function CalendarView(
   const rowsOf = (day: string) => inOrder(byDay.get(day) ?? []);
   const partOf = (row: RowItem, day: string) =>
     partOn(daysOf(row, startDay, endDay), day);
-  const todayKey = isoDay(new Date());
+  const todayKey = todayOf(startDay);
   // The day "Add a row" would take is where the keyboard enters the month.
-  const tabStop = dayToAdd(monthDays(month), new Date(), props.pickedDay);
+  const tabStop = dayToAdd(monthDays(month), todayKey, props.pickedDay);
   function stepDay(index: number, by: number) {
     const key = stepToDay(monthRef.current, days, month, index, by);
     if (key) props.onPickDay(key);
@@ -424,7 +422,7 @@ export function CalendarView(
       const waiting = undated.rows.find((item) => item.id === rowId);
       if (waiting && start && datable(waiting)) {
         void undated.place(waiting, {
-          [start.name]: dayValue(day, withTime, null),
+          [start.name]: dayValue(day, startDay, null),
         });
       }
       return;
@@ -445,14 +443,17 @@ export function CalendarView(
     addable
       ? () =>
           void props
-            .onCreate({ [start.name]: dayValue(day, withTime, null) })
+            .onCreate({ [start.name]: dayValue(day, startDay, null) })
             .then((id) => id && table.openRecord(id))
       : undefined;
-  const hour = new Intl.DateTimeFormat(intl, { timeStyle: "short" });
+  const hour = new Intl.DateTimeFormat(intl, {
+    timeStyle: "short",
+    timeZone: startDay.zone,
+  });
   // The hour a row starts at is said on the day it starts.
   const timeOf = (row: RowItem, day: string) => {
     const value = row[start.name as keyof RowItem];
-    return withTime &&
+    return startDay.withTime &&
       typeof value === "string" &&
       (partOf(row, day)?.day ?? 1) === 1
       ? hour.format(new Date(value))

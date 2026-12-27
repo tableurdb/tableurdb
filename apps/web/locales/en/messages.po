@@ -6890,6 +6890,10 @@ msgstr "Each one signs you in once if you lose your authenticator app or your pa
 msgid "Each person receives this plain-text notice by email. The sign-in trail records that you sent it."
 msgstr "Each person receives this plain-text notice by email. The sign-in trail records that you sent it."
 
+#: components/fields/field-settings.tsx
+msgid "Each reader's own"
+msgstr "Each reader's own"
+
 #: components/auth/auth-frame.tsx
 msgid "Each row is a real row of your database. Each change is signed, dated, and can be undone."
 msgstr "Each row is a real row of your database. Each change is signed, dated, and can be undone."
@@ -19702,6 +19706,7 @@ msgid "Time over"
 msgstr "Time over"
 
 #: components/admin/source-page.tsx
+#: components/fields/field-settings.tsx
 #: components/history/setting-words.ts
 msgid "Time zone"
 msgstr "Time zone"
@@ -21107,6 +21112,10 @@ msgstr "With a role of Administration, the second factor is an authenticator app
 #: components/admin/effective-rights.tsx
 msgid "with a rule"
 msgstr "with a rule"
+
+#: components/fields/field-settings.tsx
+msgid "With a time zone, everyone sees, types, filters and groups its dates and times there. Choosing one changes no value."
+msgstr "With a time zone, everyone sees, types, filters and groups its dates and times there. Choosing one changes no value."
 
 #: lib/limits.ts
 msgid "With an alternative (|) or a lazy repeat (*?), {engine} keeps the first match and PostgreSQL the longest: {fn} may find another text. This is a {engine} limit."

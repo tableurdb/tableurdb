@@ -8,6 +8,28 @@ import {
   withoutUnreadValues,
 } from "./params";
 
+describe("a text bound again", () => {
+  it("keeps the placeholder it has", () => {
+    const params = new SqlParams();
+    params.bind("first");
+    expect(params.bindRepeated("Asia/Tokyo")).toBe("$2");
+    expect(params.bindRepeated("Asia/Tokyo")).toBe("$2");
+    expect(params.values).toEqual(["first", "Asia/Tokyo"]);
+  });
+
+  it("is bound anew once what bound it was left out of the statement", () => {
+    const params = new SqlParams();
+    params.bindRepeated("UTC");
+    const mark = params.values.length;
+    params.bindRepeated("Asia/Tokyo");
+    params.forgetSince(mark);
+    params.bind("another");
+    expect(params.bindRepeated("UTC")).toBe("$1");
+    expect(params.bindRepeated("Asia/Tokyo")).toBe("$3");
+    expect(params.values).toEqual(["UTC", "another", "Asia/Tokyo"]);
+  });
+});
+
 describe("withoutUnreadValues", () => {
   it("leaves a statement that reads every value as it is", () => {
     const statement = { text: "select $1, $2, $1", values: ["a", "b"] };
