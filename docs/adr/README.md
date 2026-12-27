@@ -56,6 +56,7 @@ record, whose number and file never change.
 | [0201](0201-a-release-carries-what-an-install-is-made-of.md) | One archive per release to install and update from                            | Accepted (amends 0048)                                                            |
 | [0222](0222-the-product-is-named-tableurdb.md)               | The product is named TableurDB, and its schema begins anew                    | Accepted (amends 0004, 0090, 0207)                                                |
 | [0239](0239-an-install-without-a-container.md)               | An install without a container, as a systemd service                          | Accepted (amends 0019)                                                            |
+| [0252](0252-the-public-site-is-written-here.md)              | The public site is written in this repository, and published from the other   | Accepted                                                                          |
 
 ## Storage and data model
 

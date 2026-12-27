@@ -38,7 +38,7 @@
     "check:licenses": "node scripts/check-licenses.mjs",
     "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
     "test:integrations": "node --test \"integrations/**/*.test.js\"",
-    "lint:scripts": "eslint scripts integrations eslint.config.js \"apps/*/*.mjs\" \"packages/*/*.mjs\"",
+    "lint:scripts": "eslint scripts integrations eslint.config.js \"apps/*/*.mjs\" \"apps/site/scripts/*.mjs\" \"packages/*/*.mjs\"",
     "check": "pnpm format:check && pnpm check:conventions && pnpm check:licenses && pnpm lint:scripts && pnpm test:scripts && pnpm test:integrations && turbo run lint typecheck test",
     "test:integration": "turbo test:integration",
     "test:integration:coverage": "turbo test:integration:app:coverage test:integration:engines:coverage --concurrency=1",
@@ -63,11 +63,13 @@
     "husky": "9.1.7",
     "lint-staged": "17.7.0",
     "prettier": "3.10.3",
+    "prettier-plugin-astro": "1.1.2",
     "turbo": "2.11.15",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0"
   },
   "lint-staged": {
-    "*.{js,cjs,mjs,ts,tsx,json,css,md,yml,yaml}": "prettier --write"
+    "*.{js,cjs,mjs,ts,tsx,json,css,md,yml,yaml}": "prettier --write",
+    "*.astro": "prettier --write"
   }
 }

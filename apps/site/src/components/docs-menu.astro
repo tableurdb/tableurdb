@@ -1,0 +1,28 @@
+---
+import { addressOf, shelf } from "../lib/shelf";
+
+const { path, field } = Astro.props as { path: string; field: string };
+const groups = await shelf();
+---
+
+<form class="docs-search" action="/docs/search/" role="search">
+  <label for={field}>Search the documentation</label>
+  <input id={field} name="q" type="search" autocomplete="off" />
+</form>
+{groups.map(({ key, name, docs }) => (
+  <details open={key !== "operate" || path.startsWith("/docs/operations/")}>
+    <summary>{name}</summary>
+    <ul>
+      {docs.map((doc) => (
+        <li class={`depth-${doc.data.depth}`}>
+          <a
+            href={addressOf(doc)}
+            aria-current={addressOf(doc) === path ? "page" : undefined}
+          >
+            {doc.data.title}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </details>
+))}

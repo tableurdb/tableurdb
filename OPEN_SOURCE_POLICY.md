@@ -73,11 +73,14 @@ desktop product as a **requirement**. Documented alternatives are fine.
 
 The optional S3 driver talks to RustFS or any S3 service with `@aws-sdk/client-s3`. It does not ship a MinIO server. Spreadsheets go through `exceljs` (MIT). Do not add SheetJS Community Edition, a MinIO client, or an error tracker's SDK: an instance tells a tracker of its failures only once an administrator adds one as a notification channel, in a plain HTTPS request that names the kind of failure and nothing else (`docs/integrations/errors.md`).
 
-One package of the build tools is not under an OSI-approved license:
+Two packages of the build tools are not under an OSI-approved license:
 `caniuse-lite`, the browser support data that Babel reads through
 `browserslist`, is under CC-BY-4.0, a license for data, which the OSI does
-not review. It is read when the app is built and is in nothing TableurDB
-ships. `scripts/check-licenses.mjs` names it as its only exception.
+not review; `mdn-data`, the CSS data that Astro reads through `css-tree`
+when the public site is built, is under CC0-1.0, a dedication of data,
+which the OSI does not review either. Each is read at build time and is
+in nothing TableurDB ships. `scripts/check-licenses.mjs` names them as
+its exceptions.
 
 Two older rules were based on facts that changed:
 

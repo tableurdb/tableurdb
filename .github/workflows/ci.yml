@@ -19,6 +19,7 @@ concurrency:
 
 env:
   TURBO_TELEMETRY_DISABLED: "1"
+  ASTRO_TELEMETRY_DISABLED: "1"
 
 jobs:
   unit:
@@ -63,6 +64,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: scripts/ci-turbo.sh lint typecheck test:coverage
 
       - name: Coverage of the unit tests
@@ -372,6 +374,44 @@ jobs:
           GITHUB_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
         run: node scripts/open-issues.mjs
 
+  # The public site, built from this tree's guides so a broken link in a
+  # guide fails the pull request that changes it. Publication still takes
+  # the documentation of the latest release.
+  site:
+    name: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Types
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm --filter @tableurdb/site typecheck
+
+      - name: Build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm --filter @tableurdb/site build
+
+      - name: Every page holds together
+        run: pnpm --filter @tableurdb/site check:pages
+
   # The one check the ruleset needs from this workflow: it passes only when
   # every job above passed, so a new job never means a new required check.
   ci-ok:
@@ -388,6 +428,7 @@ jobs:
         guards,
         workflows,
         issues,
+        site,
       ]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -397,7 +438,7 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           set -eu
-          echo "unit integration engines e2e image native guards workflows issues: $RESULTS"
+          echo "unit integration engines e2e image native guards workflows issues site: $RESULTS"
           for result in $RESULTS; do
             if [ "$result" != "success" ]; then
               echo "a job ended $result" >&2

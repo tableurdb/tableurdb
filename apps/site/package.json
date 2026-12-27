@@ -1,0 +1,26 @@
+{
+  "name": "@tableurdb/site",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "content": "node scripts/docs.mjs",
+    "dev": "node scripts/docs.mjs && astro dev",
+    "build": "node scripts/docs.mjs && astro build && pagefind --site dist",
+    "lint": "eslint scripts",
+    "typecheck": "node scripts/docs.mjs && astro check",
+    "test": "node --test \"scripts/**/*.test.mjs\"",
+    "check:pages": "node scripts/check.mjs"
+  },
+  "dependencies": {
+    "astro": "7.5.2",
+    "github-slugger": "2.0.0",
+    "pagefind": "1.6.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@types/node": "26.6.12",
+    "typescript": "6.0.3"
+  }
+}

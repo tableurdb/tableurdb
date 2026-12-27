@@ -6,6 +6,8 @@ Edit SQL tables like a spreadsheet, and keep every change: who made it, when and
 
 Open source, **MIT**, self-hosted, with no paid feature. On TableurDB's own PostgreSQL, or on the database you already run: PostgreSQL, MySQL, MariaDB, SQL Server, or Oracle.
 
+The site is at <https://tableurdb.github.io>.
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/tableurdb/tableurdb?sort=semver)](https://github.com/tableurdb/tableurdb/releases/latest)
 [![CI](https://github.com/tableurdb/tableurdb/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tableurdb/tableurdb/actions/workflows/ci.yml?query=branch%3Amain)

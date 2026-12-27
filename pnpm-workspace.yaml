@@ -15,6 +15,17 @@ allowBuilds:
 
 engineStrict: true
 
+# Prettier formats Astro files with a native binding of the machine that
+# runs it. Fetch Linux and macOS, on both processor families, so a tree
+# installed on one can still be formatted on the other.
+supportedArchitectures:
+  os:
+    - linux
+    - darwin
+  cpu:
+    - arm64
+    - x64
+
 # `pnpm add` pins the exact version (CONTRIBUTING.md); no ^ or ~ ranges.
 savePrefix: ""
 
