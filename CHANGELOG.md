@@ -10,12 +10,56 @@ first.
 
 ### Added
 
+<!-- #555 -->
+
+<!-- #557 -->
+
+- **Change a field in every ticked row**: "Change a field", over the grid,
+  gives them all one value, or empties it, in one step to undo. Rows that
+  cannot change are counted and left as they are.
+- **Shift ticks every row between two boxes**, in the grid's margin, those not
+  read yet included.
+
+<!-- #529 -->
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+- **A gallery groups its cards**, as a grid does its rows: up to five fields
+  ("Group"), a header with its count for each value, folded and unfolded by a
+  click. A print and a file follow the same groups.
+
+<!-- #548 -->
+
+<!-- kanban -->
+
+<!-- #558 -->
+
+<!-- #554 -->
+
+<!-- #560 -->
+
+<!-- #561 -->
+
+<!-- #519 -->
+
+- **A base shows its tables and their links as a diagram**, a client's database
+  included: every table or one and those around it, with the fields that link
+  them or every field, and the same links told in words below. Open "Tables and
+  links" from the base's page, its menu, or the search.
+
+<!-- #526 -->
+
+<!-- #546 -->
+
 - **An automation calls another**: what several do alike is written once, in one
   that starts when "Another automation calls it". It runs about the same row, or
   each row of a loop, with its own author's access.
 - **An automation answers the program that called its address**, with a status
   and a text of your own ("Answer the call"): the program waits for it, 30
   seconds at most. An address without an answer says 202 as before.
+
 - **An automation starts when a single select goes from one option to another**,
   "Done" back to "To do" for one: each side takes one option, several, any, or
   none at all. One that watches changes can start on a row created too. Not on a
@@ -23,10 +67,83 @@ first.
 - **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
   once a month**, on a day of your choice or the last.
 
+<!-- #552 -->
+
+<!-- #556 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
+
+<!-- #550 -->
+
+### Changed
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+<!-- #559 -->
+
+<!-- #555 -->
+
+<!-- #519 -->
+
+<!-- #553 -->
+
+<!-- #547 -->
+
+<!-- #549 -->
+
+<!-- #550 -->
+
+<!-- #534 -->
+
+- **The operations guide names the three ways to install**: Compose,
+  Podman, and a systemd service on Linux with no container engine. Using
+  TableurDB still needs only a browser.
+
 ### Fixed
+
+<!-- #554 -->
+
+<!-- #558 -->
+
+- **Rows grouped by a field their view hides are named as that field is
+  shown**: a person by their name, where the header gave their identifier, a
+  box by yes or no, an option with its colour.
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+<!-- kanban -->
+
+- A ticked row that leaves the view (its value changed, someone deleted it) is
+  no longer counted, copied or deleted with the others.
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+- **A form read in a page the browser translates takes a choice of a list**:
+  it sent the translated word, which the field refused, and a field shown on
+  that choice never appeared.
+
+<!-- #561 -->
+
+<!-- #551 -->
+
+<!-- #546 -->
 
 - **Every automation due at one time starts in that minute**: twenty at most
   did, and those left waited for the minutes after.
+
+<!-- #552 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
 
 ## 0.38.0 - 2026-12-27
 
@@ -73,6 +190,10 @@ with its **What to do**.
 
 ### Fixed
 
+- **The image carries Node.js 26.15.1**, with the security corrections Node.js
+  published in 26.15.0, some of them in the HTTP/2 and TLS the instance serves
+  its pages with. It carried 26.13.1. Installed without a container: update
+  Node.js on the machine too.
 - **A link has the same rights on both of its sides**: whoever may write the
   field that made it, by their role on its table and by its rules, changes it
   from either table; for the others it is read-only from both. **What to do:**

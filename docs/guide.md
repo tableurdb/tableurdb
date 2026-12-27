@@ -20,6 +20,10 @@ selected, in one field, or in every text field of the view. It shows what
 it is about to change first, counts the cells you may not change and
 leaves them, and is undone in one step.
 
+Tick rows by the box that takes the place of their number: with Shift, a box
+ticks every row from the last one ticked. **Change a field** then gives them
+all one value, or empties it, in one step to undo.
+
 Rows that start alike take a template: the menu beside **Add a row** lists
 those of the table, and a row's own menu makes one from it. Everyone who adds
 rows can use it.
@@ -108,12 +112,26 @@ places each row on the day of a date field; give it a second date as its
 date is on no day: the bar of a calendar and of a timeline counts those,
 and lists them beside the days. Drop one on a day to give it that date.
 A calendar view can give you a private address that a calendar application
-reads. "Figures", in the bar of a kanban, puts a sum, an average or a count
+reads. "Group", in the bar of a grid or a gallery, puts its rows under a
+header for each value of a field, folded and unfolded by a click.
+"Figures", in the bar of a kanban, puts a sum, an average or a count
 at the head of each column, of all its rows.
 
 The command palette (Ctrl K, or ⌘ K on a Mac) opens a base or a table by
 its name, a view of the base you are in by its own, and finds a row by a
 word in it, in the tables you may read.
+
+## See how the tables are linked
+
+"Tables and links", on a base's page and in its menu, draws its tables and
+the links between them. A line starts at the field that makes the link: three
+strokes where it holds several rows, one where it holds a single row. Point at
+a table, and its links stand out; press its name to open it.
+
+A base of many tables is easier to read around one of them: choose it in
+"Show". The address keeps that choice. "Every field" lists the others beside
+those that link the tables. Below, each link is told in words. You see the
+tables and the fields you may read, as everywhere else.
 
 ## Gather bases in a workspace
 

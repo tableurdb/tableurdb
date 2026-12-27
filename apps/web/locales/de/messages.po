@@ -610,6 +610,11 @@ msgstr "{0, plural, one {# Punkt} other {# Punkte}}"
 msgid "{0, plural, one {# role of a group that has left the base or been deleted since, or of a role that changed, left out} other {# roles of groups that have left the base or been deleted since, or of roles that changed, left out}}"
 msgstr "{0, plural, one {# Rolle einer Gruppe, die die Basis seither verlassen hat oder gelöscht wurde, oder einer geänderten Rolle, ausgelassen} other {# Rollen von Gruppen, die die Basis seither verlassen haben oder gelöscht wurden, oder von geänderten Rollen, ausgelassen}}"
 
+#. placeholder {0}: updates.length
+#: components/grid/grid-view.tsx
+msgid "{0, plural, one {# row changed} other {# rows changed}}"
+msgstr "{0, plural, one {# Zeile geändert} other {# Zeilen geändert}}"
+
 #. placeholder {0}: deleted.length
 #: components/table/use-row-writes.ts
 msgid "{0, plural, one {# row deleted from the client's database} other {# rows deleted from the client's database}}"
@@ -749,6 +754,11 @@ msgstr "{0, plural, one {und # weitere} other {und # weitere}}"
 #: components/grid/grid-clipboard.ts
 msgid "{0, plural, one {and # other reason} other {and # other reasons}}"
 msgstr "{0, plural, one {und # weiterer Grund} other {und # weitere Gründe}}"
+
+#. placeholder {0}: props.rows.length
+#: components/grid/change-field-dialog.tsx
+msgid "{0, plural, one {Change a field in # row} other {Change a field in # rows}}"
+msgstr "{0, plural, one {Ein Feld in # Zeile ändern} other {Ein Feld in # Zeilen ändern}}"
 
 #. placeholder {0}: props.count
 #: components/grid/grid-menu.tsx
@@ -1024,6 +1034,14 @@ msgstr "{count, plural, one {# Wert passt nicht mehr zu seinem inzwischen umgewa
 msgid "{count, plural, one {A rule of the base {bases} names it: that condition keeps no row from then on. Its owners are told.} other {Rules of the bases {bases} name it: those conditions keep no row from then on. Their owners are told.}}"
 msgstr "{count, plural, one {Eine Regel der Basis {bases} nennt es: Diese Bedingung lässt ab dann keine Zeile mehr durch. Ihre Eigentümer werden benachrichtigt.} other {Regeln der Basen {bases} nennen es: Diese Bedingungen lassen ab dann keine Zeile mehr durch. Deren Eigentümer werden benachrichtigt.}}"
 
+#: components/grid/change-field-dialog.tsx
+msgid "{count, plural, one {Change # row} other {Change # rows}}"
+msgstr "{count, plural, one {# Zeile ändern} other {# Zeilen ändern}}"
+
+#: components/grid/change-field-dialog.tsx
+msgid "{count, plural, one {Empty the field in # row} other {Empty the field in # rows}}"
+msgstr "{count, plural, one {Das Feld in # Zeile leeren} other {Das Feld in # Zeilen leeren}}"
+
 #: components/admin/sources-tab.tsx
 msgid "{count, plural, one {Expose # table} other {Expose # tables}}"
 msgstr "{count, plural, one {# Tabelle einbinden} other {# Tabellen einbinden}}"
@@ -1210,6 +1228,10 @@ msgstr "{lines, plural, one {von # Rolle} other {von # Rollen}}"
 msgid "{locked, plural, one {# cell holds it and cannot be changed: it stays as it is.} other {# cells hold it and cannot be changed: they stay as they are.}}"
 msgstr "{locked, plural, one {# Zelle enthält ihn und kann nicht geändert werden: Sie bleibt, wie sie ist.} other {# Zellen enthalten ihn und können nicht geändert werden: Sie bleiben, wie sie sind.}}"
 
+#: components/grid/change-field-dialog.tsx
+msgid "{locked, plural, one {# row cannot change here: it stays as it is.} other {# rows cannot change here: they stay as they are.}}"
+msgstr "{locked, plural, one {# Zeile lässt sich hier nicht ändern: Sie bleibt, wie sie ist.} other {# Zeilen lassen sich hier nicht ändern: Sie bleiben, wie sie sind.}}"
+
 #: components/admin/admin-overview.tsx
 msgid "{lockedCount, plural, one {locked account} other {locked accounts}}"
 msgstr "{lockedCount, plural, one {gesperrtes Konto} other {gesperrte Konten}}"
@@ -1221,6 +1243,10 @@ msgstr "{lost, plural, one {# von {total} Werten kann nicht umgewandelt werden u
 #: components/grid/use-range-edits.ts
 msgid "{MAX_LINKS_WRITTEN, plural, one {“{field}” names more than # row here: change it in the cell} other {“{field}” names more than # rows here: change it in the cell}}"
 msgstr "{MAX_LINKS_WRITTEN, plural, one {„{field}“ nennt hier mehr als # Zeile: Ändern Sie das Feld in der Zelle} other {„{field}“ nennt hier mehr als # Zeilen: Ändern Sie das Feld in der Zelle}}"
+
+#: components/grid/use-ticked-rows.ts
+msgid "{MAX_RANGE_ROWS, plural, one {Select # row at most at once.} other {Select # rows at most at once.}}"
+msgstr "{MAX_RANGE_ROWS, plural, one {Wählen Sie höchstens # Zeile auf einmal aus.} other {Wählen Sie höchstens # Zeilen auf einmal aus.}}"
 
 #: components/grid/use-range-edits.ts
 msgid "{MAX_RANGE_ROWS, plural, one {Select # row at most. To take more out, export the view.} other {Select # rows at most. To take more out, export the view.}}"
@@ -1242,6 +1268,10 @@ msgstr "{message}: {detail}"
 msgid "{minutes, plural, one {# minute} other {# minutes}}"
 msgstr "{minutes, plural, one {# Minute} other {# Minuten}}"
 
+#: components/shell/base-diagram.tsx
+msgid "{more, plural, one {# field} other {# fields}}"
+msgstr "{more, plural, one {# Feld} other {# Felder}}"
+
 #: components/shell/home-page.tsx
 msgid "{more, plural, one {# more in your notifications} other {# more in your notifications}}"
 msgstr "{more, plural, one {# weitere in Ihren Benachrichtigungen} other {# weitere in Ihren Benachrichtigungen}}"
@@ -1249,6 +1279,10 @@ msgstr "{more, plural, one {# weitere in Ihren Benachrichtigungen} other {# weit
 #: components/shell/base-line.tsx
 msgid "{more, plural, one {# more table} other {# more tables}}"
 msgstr "{more, plural, one {# weitere Tabelle} other {# weitere Tabellen}}"
+
+#: components/shell/base-diagram.tsx
+msgid "{more, plural, one {# other field} other {# other fields}}"
+msgstr "{more, plural, one {# weiteres Feld} other {# weitere Felder}}"
 
 #: components/admin/attributes-tab.tsx
 msgid "{more, plural, one {# other} other {# others}}"
@@ -1578,6 +1612,10 @@ msgstr "{size} MiB"
 #: lib/format-bytes.ts
 msgid "{size} TiB"
 msgstr "{size} TiB"
+
+#: components/shell/base-diagram.tsx
+msgid "{table} and what it is linked to"
+msgstr "{table} und was damit verknüpft ist"
 
 #: components/dashboards/widget-form.tsx
 msgid "{table} by {field}"
@@ -4856,6 +4894,7 @@ msgstr "Zu spät oder von einem anderen Browser zurückgekehrt"
 #: components/admin/step-up.tsx
 #: components/admin/support-tab.tsx
 #: components/fields/field-editor.tsx
+#: components/grid/change-field-dialog.tsx
 #: components/grid/number-prompt.tsx
 #: components/grid/replace-dialog.tsx
 #: components/record/record-panel.tsx
@@ -4981,6 +5020,10 @@ msgstr "Ändern"
 msgctxt "webhook event"
 msgid "Change"
 msgstr "Änderung"
+
+#: components/grid/grid-checked-bar.tsx
+msgid "Change a field"
+msgstr "Ein Feld ändern"
 
 #: components/record/row-proposals.tsx
 msgid "Change at least one field: this proposes nothing yet."
@@ -5198,6 +5241,7 @@ msgstr "Spalte auswählen"
 msgid "Choose a day to come"
 msgstr "Wählen Sie einen künftigen Tag"
 
+#: components/grid/change-field-dialog.tsx
 #: components/table/automations-page.tsx
 msgid "Choose a field"
 msgstr "Feld auswählen"
@@ -5303,7 +5347,7 @@ msgstr "Ausgewählte Konten"
 msgid "Chosen fields"
 msgstr "Gewählte Felder"
 
-#: components/table/new-row-dialog.tsx
+#: components/table/link-input.tsx
 msgid "Chosen: {label}"
 msgstr "Ausgewählt: {label}"
 
@@ -5975,6 +6019,7 @@ msgid "Could not load the rows"
 msgstr "Die Zeilen konnten nicht geladen werden"
 
 #: components/grid/use-range-edits.ts
+#: components/grid/use-ticked-rows.ts
 msgid "Could not load the rows selected"
 msgstr "Die ausgewählten Zeilen konnten nicht geladen werden"
 
@@ -6737,6 +6782,10 @@ msgstr "Ziel von {name}"
 #: components/admin/notify-common.tsx
 msgid "Destination URLs"
 msgstr "Ziel-URLs"
+
+#: components/shell/base-diagram.tsx
+msgid "Diagram"
+msgstr "Schaubild"
 
 #: components/admin/account-actions.tsx
 #: components/admin/accounts-tab.tsx
@@ -7509,6 +7558,7 @@ msgid "Every few minutes"
 msgstr "Alle paar Minuten"
 
 #: components/public/public-view.tsx
+#: components/shell/base-diagram.tsx
 msgid "Every field"
 msgstr "Alle Felder"
 
@@ -7878,6 +7928,7 @@ msgstr "Feld"
 
 #: components/admin/sources-tab.tsx
 #: components/admin/trails.tsx
+#: components/grid/change-field-dialog.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-change.tsx
 #: components/table/filter-builder.tsx
@@ -8220,6 +8271,10 @@ msgstr "Erste Kopie läuft: Bis dahin wird die Tabelle live gelesen"
 #: components/views/gallery-view.tsx
 msgid "Fit"
 msgstr "Anpassung"
+
+#: components/shell/base-diagram.tsx
+msgid "Fit the width"
+msgstr "An die Breite anpassen"
 
 #: components/fields/field-settings.tsx
 msgid "Flag"
@@ -10355,6 +10410,10 @@ msgstr "Verknüpfte Zeilen, die ein Verlauf einzeln behält"
 msgid "Linked table"
 msgstr "Verknüpfte Tabelle"
 
+#: components/shell/base-diagram.tsx
+msgid "Links"
+msgstr "Verknüpfungen"
+
 #: components/admin/limits-tab.tsx
 msgid "Links a lookup follows"
 msgstr "Verknüpfungen, denen ein Nachschlagefeld folgt"
@@ -11379,6 +11438,10 @@ msgstr "Neue Vorlage"
 msgid "New token"
 msgstr "Neues Token"
 
+#: components/grid/change-field-dialog.tsx
+msgid "New value"
+msgstr "Neuer Wert"
+
 #: components/table/view-tabs.tsx
 msgid "New view"
 msgstr "Neue Ansicht"
@@ -11775,7 +11838,7 @@ msgid "No mail relay answers at this host and port"
 msgstr "Unter diesem Host und Port antwortet kein Mail-Relay"
 
 #: components/fields/cell-editor.tsx
-#: components/table/new-row-dialog.tsx
+#: components/table/link-input.tsx
 msgid "No matching row"
 msgstr "Keine passende Zeile"
 
@@ -11979,6 +12042,10 @@ msgstr "Noch keine Quelle. Fügen Sie eine hinzu, um ihre Tabellen in einer Basi
 #: components/views/kanban-view.tsx
 msgid "No step you may take leads from {from} to {to}."
 msgstr "Kein Schritt, den Sie ausführen dürfen, führt von {from} zu {to}."
+
+#: components/shell/base-diagram.tsx
+msgid "No table here is linked to another yet. A field “Link to rows” joins the rows of two tables."
+msgstr "Hier ist noch keine Tabelle mit einer anderen verknüpft. Ein Feld „Verknüpfung mit Zeilen“ verbindet die Zeilen zweier Tabellen."
 
 #: components/admin/effective-rights.tsx
 msgid "No table in this base."
@@ -12526,6 +12593,10 @@ msgstr "Eine pro Zeile (zum Beispiel .exe). Leer: Alle Erweiterungen werden ange
 #: components/admin/oauth-clients-tab.tsx
 msgid "One per line, as the application sends it. HTTPS, or http on 127.0.0.1 / localhost for development."
 msgstr "Eine pro Zeile, so wie die Anwendung sie sendet. HTTPS oder, für die Entwicklung, http auf 127.0.0.1 / localhost."
+
+#: components/shell/base-diagram.tsx
+msgid "one row"
+msgstr "eine Zeile"
 
 #: components/table/automations-page.tsx
 msgid "One row read, created, changed, or deleted."
@@ -15347,7 +15418,7 @@ msgid "Search"
 msgstr "Suchen"
 
 #: components/fields/cell-editor.tsx
-#: components/table/new-row-dialog.tsx
+#: components/table/link-input.tsx
 msgid "Search a linked row"
 msgstr "Verknüpfte Zeile suchen"
 
@@ -15874,6 +15945,10 @@ msgstr "Mehrere Optionen aus einer Liste"
 msgid "Several people"
 msgstr "Mehrere Personen"
 
+#: components/shell/base-diagram.tsx
+msgid "several rows"
+msgstr "mehrere Zeilen"
+
 #: lib/errors.ts
 msgid "Several rows hold this value: none was changed"
 msgstr "Mehrere Zeilen enthalten diesen Wert: Keine wurde geändert"
@@ -15931,6 +16006,7 @@ msgid "Shorter"
 msgstr "Niedriger"
 
 #: components/admin/logs-tab.tsx
+#: components/shell/base-diagram.tsx
 msgid "Show"
 msgstr "Anzeigen"
 
@@ -16028,6 +16104,10 @@ msgstr "Auf Karten angezeigt"
 #: components/admin/identity-tab.tsx
 msgid "Shown on the sign-in pages, at the top of the app, in the browser's tab, and in mail. Empty: {PRODUCT_NAME}."
 msgstr "Erscheint auf den Anmeldeseiten, oben in der App, im Browser-Tab und in E-Mails. Leer: {PRODUCT_NAME}."
+
+#: components/shell/base-diagram.tsx
+msgid "shown there in {field}"
+msgstr "dort in {field} gezeigt"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
@@ -16374,6 +16454,10 @@ msgstr "Größe einer Datei einer Erweiterung"
 #: components/table/format-rules-editor.tsx
 msgid "Size of rule {number}"
 msgstr "Größe der Regel {number}"
+
+#: components/shell/base-diagram.tsx
+msgid "Size of the diagram"
+msgstr "Größe des Schaubilds"
 
 #: components/shell/product-tour.tsx
 #: components/table/import-page.tsx
@@ -16886,7 +16970,7 @@ msgstr "Erfolgreich"
 msgid "Success address"
 msgstr "Adresse bei Erfolg"
 
-#: components/table/new-row-dialog.tsx
+#: components/table/link-input.tsx
 msgid "Suggested rows for {field}"
 msgstr "Vorgeschlagene Zeilen für {field}"
 
@@ -17063,6 +17147,7 @@ msgstr "Tabelle, Ansicht, Basis, Zeile oder Aktion"
 #: components/admin/bases-tab.tsx
 #: components/admin/sources-tab.tsx
 #: components/public/public-base.tsx
+#: components/shell/base-diagram.tsx
 #: components/shell/base-home.tsx
 #: components/shell/command-palette.tsx
 msgid "Tables"
@@ -17075,6 +17160,16 @@ msgstr "Tabellen, die die Aktivität einer Basis nennt"
 #: components/admin/permission-labels.ts
 msgid "Tables and fields"
 msgstr "Tabellen und Felder"
+
+#: components/shell/base-home.tsx
+#: components/shell/sidebar.tsx
+msgid "Tables and links"
+msgstr "Tabellen und Verknüpfungen"
+
+#: components/shell/base-diagram.tsx
+#: components/shell/command-palette.tsx
+msgid "Tables and links of {name}"
+msgstr "Tabellen und Verknüpfungen von {name}"
 
 #: components/admin/limits-tab.tsx
 msgid "Tables listed of a client's database"
@@ -17793,7 +17888,7 @@ msgid "The filter of these views will no longer apply, and they will show no row
 msgstr "Der Filter dieser Ansichten gilt nicht mehr, und sie zeigen keine Zeilen, bis er korrigiert ist: {views}."
 
 #: components/grid/grid-rows.tsx
-#: components/views/row-cards.tsx
+#: components/views/grouped-items.tsx
 msgid "The first {limit} groups are shown: filter the view to see the others."
 msgstr "Die ersten {limit} Gruppen werden angezeigt: Filtern Sie die Ansicht, um die anderen zu sehen."
 
@@ -18705,6 +18800,7 @@ msgstr "Das Volume mit den Dateien ist voll ab"
 
 #: components/admin/base-admin-page.tsx
 #: components/oauth/consent-page.tsx
+#: components/shell/base-diagram.tsx
 msgid "The whole base"
 msgstr "Die ganze Basis"
 
@@ -18819,6 +18915,10 @@ msgstr "Diese Zeilen werden nicht mehr aufbewahrt."
 #: components/grid/use-range-edits.ts
 msgid "These rows are ready now: copy them again."
 msgstr "Diese Zeilen sind jetzt bereit: Kopieren Sie sie noch einmal."
+
+#: components/grid/grid-view.tsx
+msgid "These rows hold this value already."
+msgstr "Diese Zeilen haben diesen Wert bereits."
 
 #: components/grid/rows-error.tsx
 msgid "These rows may have changed since they were read. {reason}"
@@ -19011,6 +19111,7 @@ msgstr "Diese Basis hat keine Tabelle: ein Widget liest eine."
 msgid "This base has no table: the API has nothing to read yet."
 msgstr "Diese Basis hat keine Tabelle: die API hat noch nichts zu lesen."
 
+#: components/shell/base-diagram.tsx
 #: components/shell/base-home.tsx
 msgid "This base has no tables yet."
 msgstr "Diese Basis hat noch keine Tabellen."
@@ -19019,6 +19120,7 @@ msgstr "Diese Basis hat noch keine Tabellen."
 msgid "This base has tables whose source host is not allowed."
 msgstr "Diese Basis hat Tabellen, deren Quellhost nicht zugelassen ist."
 
+#: components/shell/base-diagram.tsx
 #: components/shell/base-home.tsx
 msgid "This base is empty."
 msgstr "Diese Basis ist leer."
@@ -21701,10 +21803,12 @@ msgstr "Ihre SQL-Tabellen, gelesen und beschrieben wie eine Seite in einem Notiz
 msgid "Z → A"
 msgstr "Z → A"
 
+#: components/shell/base-diagram.tsx
 #: components/views/map-view.tsx
 msgid "Zoom in"
 msgstr "Vergrößern"
 
+#: components/shell/base-diagram.tsx
 #: components/views/map-view.tsx
 msgid "Zoom out"
 msgstr "Verkleinern"

@@ -610,6 +610,11 @@ msgstr "{0, plural, one {# punto} other {# puntos}}"
 msgid "{0, plural, one {# role of a group that has left the base or been deleted since, or of a role that changed, left out} other {# roles of groups that have left the base or been deleted since, or of roles that changed, left out}}"
 msgstr "{0, plural, one {# rol de un grupo que ha dejado la base o se ha eliminado desde entonces, o de un rol que ha cambiado, no incluido} other {# roles de grupos que han dejado la base o se han eliminado desde entonces, o de roles que han cambiado, no incluidos}}"
 
+#. placeholder {0}: updates.length
+#: components/grid/grid-view.tsx
+msgid "{0, plural, one {# row changed} other {# rows changed}}"
+msgstr "{0, plural, one {# fila cambiada} other {# filas cambiadas}}"
+
 #. placeholder {0}: deleted.length
 #: components/table/use-row-writes.ts
 msgid "{0, plural, one {# row deleted from the client's database} other {# rows deleted from the client's database}}"
@@ -749,6 +754,11 @@ msgstr "{0, plural, one {y # más} other {y # más}}"
 #: components/grid/grid-clipboard.ts
 msgid "{0, plural, one {and # other reason} other {and # other reasons}}"
 msgstr "{0, plural, one {y # motivo más} other {y # motivos más}}"
+
+#. placeholder {0}: props.rows.length
+#: components/grid/change-field-dialog.tsx
+msgid "{0, plural, one {Change a field in # row} other {Change a field in # rows}}"
+msgstr "{0, plural, one {Cambiar un campo en # fila} other {Cambiar un campo en # filas}}"
 
 #. placeholder {0}: props.count
 #: components/grid/grid-menu.tsx
@@ -1024,6 +1034,14 @@ msgstr "{count, plural, one {# valor ya no encaja en su campo, convertido desde 
 msgid "{count, plural, one {A rule of the base {bases} names it: that condition keeps no row from then on. Its owners are told.} other {Rules of the bases {bases} name it: those conditions keep no row from then on. Their owners are told.}}"
 msgstr "{count, plural, one {Una regla de la base {bases} lo nombra: esa condición no conserva ninguna fila a partir de entonces. Se informa a sus propietarios.} other {Hay reglas de las bases {bases} que lo nombran: esas condiciones no conservan ninguna fila a partir de entonces. Se informa a sus propietarios.}}"
 
+#: components/grid/change-field-dialog.tsx
+msgid "{count, plural, one {Change # row} other {Change # rows}}"
+msgstr "{count, plural, one {Cambiar # fila} other {Cambiar # filas}}"
+
+#: components/grid/change-field-dialog.tsx
+msgid "{count, plural, one {Empty the field in # row} other {Empty the field in # rows}}"
+msgstr "{count, plural, one {Vaciar el campo en # fila} other {Vaciar el campo en # filas}}"
+
 #: components/admin/sources-tab.tsx
 msgid "{count, plural, one {Expose # table} other {Expose # tables}}"
 msgstr "{count, plural, one {Exponer # tabla} other {Exponer # tablas}}"
@@ -1210,6 +1228,10 @@ msgstr "{lines, plural, one {de # rol} other {de # roles}}"
 msgid "{locked, plural, one {# cell holds it and cannot be changed: it stays as it is.} other {# cells hold it and cannot be changed: they stay as they are.}}"
 msgstr "{locked, plural, one {# celda lo contiene y no se puede cambiar: se queda como está.} other {# celdas lo contienen y no se pueden cambiar: se quedan como están.}}"
 
+#: components/grid/change-field-dialog.tsx
+msgid "{locked, plural, one {# row cannot change here: it stays as it is.} other {# rows cannot change here: they stay as they are.}}"
+msgstr "{locked, plural, one {# fila no puede cambiar aquí: se queda como está.} other {# filas no pueden cambiar aquí: se quedan como están.}}"
+
 #: components/admin/admin-overview.tsx
 msgid "{lockedCount, plural, one {locked account} other {locked accounts}}"
 msgstr "{lockedCount, plural, one {cuenta bloqueada} other {cuentas bloqueadas}}"
@@ -1221,6 +1243,10 @@ msgstr "{lost, plural, one {# valor de {total} no se puede convertir y se borrar
 #: components/grid/use-range-edits.ts
 msgid "{MAX_LINKS_WRITTEN, plural, one {“{field}” names more than # row here: change it in the cell} other {“{field}” names more than # rows here: change it in the cell}}"
 msgstr "{MAX_LINKS_WRITTEN, plural, one {«{field}» nombra aquí más de # fila: cámbielo en la celda} other {«{field}» nombra aquí más de # filas: cámbielo en la celda}}"
+
+#: components/grid/use-ticked-rows.ts
+msgid "{MAX_RANGE_ROWS, plural, one {Select # row at most at once.} other {Select # rows at most at once.}}"
+msgstr "{MAX_RANGE_ROWS, plural, one {Seleccione # fila como máximo a la vez.} other {Seleccione # filas como máximo a la vez.}}"
 
 #: components/grid/use-range-edits.ts
 msgid "{MAX_RANGE_ROWS, plural, one {Select # row at most. To take more out, export the view.} other {Select # rows at most. To take more out, export the view.}}"
@@ -1242,6 +1268,10 @@ msgstr "{message}: {detail}"
 msgid "{minutes, plural, one {# minute} other {# minutes}}"
 msgstr "{minutes, plural, one {# minuto} other {# minutos}}"
 
+#: components/shell/base-diagram.tsx
+msgid "{more, plural, one {# field} other {# fields}}"
+msgstr "{more, plural, one {# campo} other {# campos}}"
+
 #: components/shell/home-page.tsx
 msgid "{more, plural, one {# more in your notifications} other {# more in your notifications}}"
 msgstr "{more, plural, one {# más en sus notificaciones} other {# más en sus notificaciones}}"
@@ -1249,6 +1279,10 @@ msgstr "{more, plural, one {# más en sus notificaciones} other {# más en sus n
 #: components/shell/base-line.tsx
 msgid "{more, plural, one {# more table} other {# more tables}}"
 msgstr "{more, plural, one {# tabla más} other {# tablas más}}"
+
+#: components/shell/base-diagram.tsx
+msgid "{more, plural, one {# other field} other {# other fields}}"
+msgstr "{more, plural, one {# campo más} other {# campos más}}"
 
 #: components/admin/attributes-tab.tsx
 msgid "{more, plural, one {# other} other {# others}}"
@@ -1578,6 +1612,10 @@ msgstr "{size} MiB"
 #: lib/format-bytes.ts
 msgid "{size} TiB"
 msgstr "{size} TiB"
+
+#: components/shell/base-diagram.tsx
+msgid "{table} and what it is linked to"
+msgstr "{table} y lo que tiene vinculado"
 
 #: components/dashboards/widget-form.tsx
 msgid "{table} by {field}"
@@ -4856,6 +4894,7 @@ msgstr "Volvió demasiado tarde o desde otro navegador"
 #: components/admin/step-up.tsx
 #: components/admin/support-tab.tsx
 #: components/fields/field-editor.tsx
+#: components/grid/change-field-dialog.tsx
 #: components/grid/number-prompt.tsx
 #: components/grid/replace-dialog.tsx
 #: components/record/record-panel.tsx
@@ -4981,6 +5020,10 @@ msgstr "Cambiar"
 msgctxt "webhook event"
 msgid "Change"
 msgstr "Modificación"
+
+#: components/grid/grid-checked-bar.tsx
+msgid "Change a field"
+msgstr "Cambiar un campo"
 
 #: components/record/row-proposals.tsx
 msgid "Change at least one field: this proposes nothing yet."
@@ -5198,6 +5241,7 @@ msgstr "Elegir una columna"
 msgid "Choose a day to come"
 msgstr "Elija un día futuro"
 
+#: components/grid/change-field-dialog.tsx
 #: components/table/automations-page.tsx
 msgid "Choose a field"
 msgstr "Elegir un campo"
@@ -5303,7 +5347,7 @@ msgstr "Cuentas elegidas"
 msgid "Chosen fields"
 msgstr "Campos elegidos"
 
-#: components/table/new-row-dialog.tsx
+#: components/table/link-input.tsx
 msgid "Chosen: {label}"
 msgstr "Elegida: {label}"
 
@@ -5975,6 +6019,7 @@ msgid "Could not load the rows"
 msgstr "No se pudieron cargar las filas"
 
 #: components/grid/use-range-edits.ts
+#: components/grid/use-ticked-rows.ts
 msgid "Could not load the rows selected"
 msgstr "No se pudieron cargar las filas seleccionadas"
 
@@ -6737,6 +6782,10 @@ msgstr "Destino de {name}"
 #: components/admin/notify-common.tsx
 msgid "Destination URLs"
 msgstr "URL de destino"
+
+#: components/shell/base-diagram.tsx
+msgid "Diagram"
+msgstr "Diagrama"
 
 #: components/admin/account-actions.tsx
 #: components/admin/accounts-tab.tsx
@@ -7509,6 +7558,7 @@ msgid "Every few minutes"
 msgstr "Cada pocos minutos"
 
 #: components/public/public-view.tsx
+#: components/shell/base-diagram.tsx
 msgid "Every field"
 msgstr "Todos los campos"
 
@@ -7878,6 +7928,7 @@ msgstr "campo"
 
 #: components/admin/sources-tab.tsx
 #: components/admin/trails.tsx
+#: components/grid/change-field-dialog.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-change.tsx
 #: components/table/filter-builder.tsx
@@ -8220,6 +8271,10 @@ msgstr "Primera copia en curso: hasta entonces, la tabla se lee en directo"
 #: components/views/gallery-view.tsx
 msgid "Fit"
 msgstr "Ajuste"
+
+#: components/shell/base-diagram.tsx
+msgid "Fit the width"
+msgstr "Ajustar al ancho"
 
 #: components/fields/field-settings.tsx
 msgid "Flag"
@@ -10355,6 +10410,10 @@ msgstr "Filas vinculadas que un historial guarda una a una"
 msgid "Linked table"
 msgstr "Tabla vinculada"
 
+#: components/shell/base-diagram.tsx
+msgid "Links"
+msgstr "Vínculos"
+
 #: components/admin/limits-tab.tsx
 msgid "Links a lookup follows"
 msgstr "Vínculos que sigue una búsqueda"
@@ -11379,6 +11438,10 @@ msgstr "Nueva plantilla"
 msgid "New token"
 msgstr "Nuevo token"
 
+#: components/grid/change-field-dialog.tsx
+msgid "New value"
+msgstr "Nuevo valor"
+
 #: components/table/view-tabs.tsx
 msgid "New view"
 msgstr "Nueva vista"
@@ -11775,7 +11838,7 @@ msgid "No mail relay answers at this host and port"
 msgstr "Ningún servidor de correo responde en este host y este puerto"
 
 #: components/fields/cell-editor.tsx
-#: components/table/new-row-dialog.tsx
+#: components/table/link-input.tsx
 msgid "No matching row"
 msgstr "Ninguna fila coincide"
 
@@ -11979,6 +12042,10 @@ msgstr "Todavía no hay ninguna fuente. Añada una para mostrar sus tablas en un
 #: components/views/kanban-view.tsx
 msgid "No step you may take leads from {from} to {to}."
 msgstr "Ningún paso que usted pueda dar lleva de {from} a {to}."
+
+#: components/shell/base-diagram.tsx
+msgid "No table here is linked to another yet. A field “Link to rows” joins the rows of two tables."
+msgstr "Aquí todavía no hay ninguna tabla vinculada a otra. Un campo «Vínculo a varias filas» une las filas de dos tablas."
 
 #: components/admin/effective-rights.tsx
 msgid "No table in this base."
@@ -12526,6 +12593,10 @@ msgstr "Una por línea (por ejemplo, .exe). Vacío: se aceptan todas las extensi
 #: components/admin/oauth-clients-tab.tsx
 msgid "One per line, as the application sends it. HTTPS, or http on 127.0.0.1 / localhost for development."
 msgstr "Una por línea, tal como la envía la aplicación. HTTPS, o http en 127.0.0.1 / localhost para desarrollo."
+
+#: components/shell/base-diagram.tsx
+msgid "one row"
+msgstr "una fila"
 
 #: components/table/automations-page.tsx
 msgid "One row read, created, changed, or deleted."
@@ -15347,7 +15418,7 @@ msgid "Search"
 msgstr "Buscar"
 
 #: components/fields/cell-editor.tsx
-#: components/table/new-row-dialog.tsx
+#: components/table/link-input.tsx
 msgid "Search a linked row"
 msgstr "Buscar una fila vinculada"
 
@@ -15874,6 +15945,10 @@ msgstr "Varias opciones de una lista"
 msgid "Several people"
 msgstr "Varias personas"
 
+#: components/shell/base-diagram.tsx
+msgid "several rows"
+msgstr "varias filas"
+
 #: lib/errors.ts
 msgid "Several rows hold this value: none was changed"
 msgstr "Varias filas tienen este valor: no se ha modificado ninguna"
@@ -15931,6 +16006,7 @@ msgid "Shorter"
 msgstr "Más bajo"
 
 #: components/admin/logs-tab.tsx
+#: components/shell/base-diagram.tsx
 msgid "Show"
 msgstr "Mostrar"
 
@@ -16028,6 +16104,10 @@ msgstr "Se muestran en las tarjetas"
 #: components/admin/identity-tab.tsx
 msgid "Shown on the sign-in pages, at the top of the app, in the browser's tab, and in mail. Empty: {PRODUCT_NAME}."
 msgstr "Se muestra en las páginas de inicio de sesión, en la parte superior de la aplicación, en la pestaña del navegador y en el correo. Vacío: {PRODUCT_NAME}."
+
+#: components/shell/base-diagram.tsx
+msgid "shown there in {field}"
+msgstr "mostrado allí en {field}"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
@@ -16374,6 +16454,10 @@ msgstr "Tamaño de un archivo de una extensión"
 #: components/table/format-rules-editor.tsx
 msgid "Size of rule {number}"
 msgstr "Tamaño de la regla {number}"
+
+#: components/shell/base-diagram.tsx
+msgid "Size of the diagram"
+msgstr "Tamaño del diagrama"
 
 #: components/shell/product-tour.tsx
 #: components/table/import-page.tsx
@@ -16886,7 +16970,7 @@ msgstr "Correcta"
 msgid "Success address"
 msgstr "Dirección en caso de éxito"
 
-#: components/table/new-row-dialog.tsx
+#: components/table/link-input.tsx
 msgid "Suggested rows for {field}"
 msgstr "Filas propuestas para {field}"
 
@@ -17063,6 +17147,7 @@ msgstr "Tabla, vista, base, fila o acción"
 #: components/admin/bases-tab.tsx
 #: components/admin/sources-tab.tsx
 #: components/public/public-base.tsx
+#: components/shell/base-diagram.tsx
 #: components/shell/base-home.tsx
 #: components/shell/command-palette.tsx
 msgid "Tables"
@@ -17075,6 +17160,16 @@ msgstr "Tablas que nombra la actividad de una base"
 #: components/admin/permission-labels.ts
 msgid "Tables and fields"
 msgstr "Tablas y campos"
+
+#: components/shell/base-home.tsx
+#: components/shell/sidebar.tsx
+msgid "Tables and links"
+msgstr "Tablas y vínculos"
+
+#: components/shell/base-diagram.tsx
+#: components/shell/command-palette.tsx
+msgid "Tables and links of {name}"
+msgstr "Tablas y vínculos de {name}"
 
 #: components/admin/limits-tab.tsx
 msgid "Tables listed of a client's database"
@@ -17793,7 +17888,7 @@ msgid "The filter of these views will no longer apply, and they will show no row
 msgstr "El filtro de estas vistas dejará de aplicarse, y no mostrarán ninguna fila hasta que se corrija: {views}."
 
 #: components/grid/grid-rows.tsx
-#: components/views/row-cards.tsx
+#: components/views/grouped-items.tsx
 msgid "The first {limit} groups are shown: filter the view to see the others."
 msgstr "Se muestran los primeros {limit} grupos: filtre la vista para ver los demás."
 
@@ -18705,6 +18800,7 @@ msgstr "El volumen donde están los archivos está lleno al"
 
 #: components/admin/base-admin-page.tsx
 #: components/oauth/consent-page.tsx
+#: components/shell/base-diagram.tsx
 msgid "The whole base"
 msgstr "Toda la base"
 
@@ -18819,6 +18915,10 @@ msgstr "Estas filas ya no se conservan."
 #: components/grid/use-range-edits.ts
 msgid "These rows are ready now: copy them again."
 msgstr "Estas filas ya están listas: cópielas de nuevo."
+
+#: components/grid/grid-view.tsx
+msgid "These rows hold this value already."
+msgstr "Estas filas ya tienen este valor."
 
 #: components/grid/rows-error.tsx
 msgid "These rows may have changed since they were read. {reason}"
@@ -19011,6 +19111,7 @@ msgstr "Esta base no tiene ninguna tabla: un widget lee una."
 msgid "This base has no table: the API has nothing to read yet."
 msgstr "Esta base no tiene ninguna tabla: la API todavía no tiene nada que leer."
 
+#: components/shell/base-diagram.tsx
 #: components/shell/base-home.tsx
 msgid "This base has no tables yet."
 msgstr "Esta base todavía no tiene ninguna tabla."
@@ -19019,6 +19120,7 @@ msgstr "Esta base todavía no tiene ninguna tabla."
 msgid "This base has tables whose source host is not allowed."
 msgstr "Esta base tiene tablas cuyo host de la fuente no está permitido."
 
+#: components/shell/base-diagram.tsx
 #: components/shell/base-home.tsx
 msgid "This base is empty."
 msgstr "Esta base está vacía."
@@ -21701,10 +21803,12 @@ msgstr "Sus tablas SQL, leídas y escritas como la página de un cuaderno."
 msgid "Z → A"
 msgstr "Z → A"
 
+#: components/shell/base-diagram.tsx
 #: components/views/map-view.tsx
 msgid "Zoom in"
 msgstr "Acercar"
 
+#: components/shell/base-diagram.tsx
 #: components/views/map-view.tsx
 msgid "Zoom out"
 msgstr "Alejar"
