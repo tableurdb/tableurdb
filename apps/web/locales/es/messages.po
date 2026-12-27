@@ -11881,6 +11881,10 @@ msgstr "No hay ningún host permitido: el operador define TABLEURDB_SOURCES_ALLO
 msgid "No identity provider answers at this address. Check it, and that this instance may reach it."
 msgstr "Ningún proveedor de identidad responde en esta dirección. Compruébela, y que esta instancia pueda acceder a ella."
 
+#: components/admin/sources-tab.tsx
+msgid "No index on {columns}: finding the rows of a link reads this whole table. The database's administrator can run:"
+msgstr "No hay índice en {columns}: encontrar las filas de un vínculo lee toda esta tabla. El administrador de la base de datos puede ejecutar:"
+
 #: components/admin/notify-channels.tsx
 msgid "No integration yet. Add one above and send a test."
 msgstr "Todavía no hay ninguna integración. Añada una arriba y envíe una prueba."

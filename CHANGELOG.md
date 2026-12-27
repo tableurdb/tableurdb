@@ -101,7 +101,10 @@ first.
   all of them or none. Refused once someone has changed what the write left, and
   known to nobody but the account that made it. Not on a client's table.
 
-<!-- #550 -->
+- **The page of a source's tables names the indexes its links lack**, with the
+  statement to hand to the database's administrator, on PostgreSQL, SQL Server
+  and Oracle: without one, finding the rows of a link reads the whole table.
+  TableurDB changes nothing in the client's database.
 
 ### Changed
 
@@ -143,7 +146,11 @@ first.
   whole table**: 2 ms where it took 294 on 200,000 rows, and 9 where a page
   far down took 354. A sort by the link itself still reads them all.
 
-<!-- #550 -->
+- **Filtering, or searching, by a link no longer makes every row's list of
+  links first**: 0.3 ms where it took 900 on the same rows, for the rows linked
+  to one other. "Is empty" on a link is quicker too, on TableurDB's own tables
+  as on a client's. **What to do:** on PostgreSQL, SQL Server and Oracle, have
+  the indexes made that Administration › Sources › Tables names.
 
 - **An install without a container makes its own backups**, as a Compose
   stack does: the unit `tableurdb-backup`, the account `tableurdb_backup`,

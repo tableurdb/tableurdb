@@ -477,13 +477,12 @@ changed.
 - **Rows are found by their primary key, and links by their foreign key**, in
   the columns' own types, so that the database's indexes serve them. MySQL and
   MariaDB index a foreign key by themselves; PostgreSQL, SQL Server and Oracle
-  do not. There, ask the DBA for an index on each foreign key of a large
-  table: without one, showing the rows that point to a row reads the whole
-  table.
-
-  ```sql
-  create index cases_team_id on cases (team_id);
-  ```
+  do not. Without an index on it, finding the rows that point to a row reads
+  the whole table. **Administration › Sources › Tables** names each such key of
+  a table of 1,000 rows or more, with the statement the DBA would run.
+  TableurDB never runs it. PostgreSQL makes the index while the table is
+  written to; SQL Server and Oracle hold the writes until it is made, so choose
+  a quiet hour, or add their `online` option where the edition has it.
 
 - **A date and time without a zone** is read in the source's, UTC unless the
   form says otherwise, whatever the year. On MySQL and MariaDB, outside 1970

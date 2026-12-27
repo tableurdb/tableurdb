@@ -11881,6 +11881,10 @@ msgstr "No host is allowed: the operator sets TABLEURDB_SOURCES_ALLOWED_HOSTS. N
 msgid "No identity provider answers at this address. Check it, and that this instance may reach it."
 msgstr "No identity provider answers at this address. Check it, and that this instance may reach it."
 
+#: components/admin/sources-tab.tsx
+msgid "No index on {columns}: finding the rows of a link reads this whole table. The database's administrator can run:"
+msgstr "No index on {columns}: finding the rows of a link reads this whole table. The database's administrator can run:"
+
 #: components/admin/notify-channels.tsx
 msgid "No integration yet. Add one above and send a test."
 msgstr "No integration yet. Add one above and send a test."

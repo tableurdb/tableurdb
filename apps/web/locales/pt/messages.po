@@ -11881,6 +11881,10 @@ msgstr "Nenhum anfitrião é permitido: é o operador que define TABLEURDB_SOURC
 msgid "No identity provider answers at this address. Check it, and that this instance may reach it."
 msgstr "Nenhum fornecedor de identidade responde neste endereço. Verifique-o e confirme que esta instância lhe pode aceder."
 
+#: components/admin/sources-tab.tsx
+msgid "No index on {columns}: finding the rows of a link reads this whole table. The database's administrator can run:"
+msgstr "Sem índice em {columns}: encontrar as linhas de uma ligação lê toda esta tabela. O administrador da base de dados pode executar:"
+
 #: components/admin/notify-channels.tsx
 msgid "No integration yet. Add one above and send a test."
 msgstr "Ainda não há integrações. Adicione uma acima e envie um teste."
