@@ -66,11 +66,11 @@ function wordsOf(tokens: readonly Token[]): string {
 /** The sites whose addresses the words hold. */
 function hostsIn(words: string): string[] {
   const addresses =
-    words.match(/(?:https?:\/\/|\bwww\.)[^\s/?#"'()<>,;!]+/gi) ?? [];
+    words.match(
+      /(?:https?:\/\/|\bwww\.)[^\s/?#"'()<>,;!]*[^\s/?#"'()<>,;!.:]/gi,
+    ) ?? [];
   return addresses
-    .map((address) =>
-      address.replace(/^www\./i, "https://www.").replace(/[.:]+$/, ""),
-    )
+    .map((address) => address.replace(/^www\./i, "https://www."))
     .filter(isHttpUrl)
     .map((address) => new URL(address).host);
 }

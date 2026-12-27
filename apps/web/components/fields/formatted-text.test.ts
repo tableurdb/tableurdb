@@ -93,6 +93,10 @@ describe("a formatted text", () => {
     expect(drawn(own)).toBe(
       '<p><a href="https://example.org/b">Go to https://example.org/a, now</a></p>',
     );
+    // The point that ends a sentence is not of the address.
+    expect(drawn("[See https://example.org.](https://example.org/b)")).toBe(
+      '<p><a href="https://example.org/b">See https://example.org.</a></p>',
+    );
     // A file's name reads as a site's: words that are no address say none.
     expect(drawn("[report.zip](https://example.org/r)")).toBe(
       '<p><a href="https://example.org/r">report.zip</a></p>',
