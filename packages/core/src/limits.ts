@@ -237,6 +237,10 @@ export const LIMITS = {
   "retention.automation_runs_days": enforce("days", 30, "instance"),
   "retention.deliveries_days": enforce("days", 30, "instance"),
   "retention.digest_days": enforce("days", 30, "instance"),
+  // In the visitor's own browser (ADR 0256): in their tab, or on their device
+  // for a form that says so.
+  "retention.form_draft_tab_minutes": fixed("minutes", 30, "view"),
+  "retention.form_draft_days": fixed("days", 7, "view"),
   "retention.failed_tasks_days": enforce("days", 30, "instance"),
   "retention.source_load_days": enforce("days", 30, "instance"),
   // Set in Settings and Security, between their bounds.

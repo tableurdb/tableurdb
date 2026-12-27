@@ -107,7 +107,12 @@ first.
 
 <!-- #552 -->
 
-<!-- #556 -->
+- **An answer begun on a public form is no longer lost** when its page is read
+  again or left by mistake: it waits in the visitor's tab, for 30 minutes after
+  its last change. The form's settings can have it kept on their device for seven
+  days instead ("Keep an answer begun on the visitor's device"), off unless you
+  tick it, as the next person to use the device could read it. The visitor is
+  told, and "Start over" erases it. Files are chosen again (ADR 0256).
 
 - **A program sends a creation again without making it twice**: named with an
   `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
@@ -181,6 +186,11 @@ first.
   both units. A `pg_dump` of your own, then
   `tableurdb backups record`, still tells the instance of a backup made
   by other means.
+
+- **The object store the stack can run is RustFS 1.1.0.** It keeps files as
+  1.0.7 did. **What to do:** nothing with the stack's own composition. If yours
+  names RustFS 1.1.0 already, update TableurDB: the backups of an earlier
+  version stop on a file this one keeps for itself.
 
 - **The operations guide names the three ways to install**: Compose,
   Podman, and a systemd service on Linux with no container engine. Using

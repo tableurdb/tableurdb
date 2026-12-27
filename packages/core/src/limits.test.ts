@@ -277,6 +277,8 @@ describe("the catalogue of limits", () => {
       "retention.automation_runs_days": 30,
       "retention.deliveries_days": 30,
       "retention.digest_days": 30,
+      "retention.form_draft_days": 7,
+      "retention.form_draft_tab_minutes": 30,
       "retention.failed_tasks_days": 30,
       "retention.notifications_read_days": 90,
       "retention.notifications_unread_days": 180,
