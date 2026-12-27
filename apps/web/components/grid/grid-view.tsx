@@ -20,7 +20,12 @@ import {
 } from "react";
 import { useErrorText } from "../../lib/errors";
 import type { Presence } from "../../lib/presence";
-import { useKeptPlace } from "../../lib/kept-places";
+import {
+  type FoundRow,
+  type SearchCourse,
+  useKeptPlace,
+} from "../../lib/kept-places";
+import { goToFoundRow } from "./found-row";
 import { placeBetween, type RowPlace } from "../../lib/row-place";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import { useTRPC } from "../../lib/trpc";
@@ -88,6 +93,8 @@ type GridProps = {
   rows: RowsState;
   /** The view drawn, which keeps its place in the tab. */
   viewId: string | undefined;
+  /** What is searched, or was just before: the grid goes to its row chosen. */
+  searchCourse: SearchCourse | undefined;
   columns: readonly CatalogColumn[];
   widths: Readonly<Record<string, number>>;
   frozen: number;
@@ -383,11 +390,28 @@ export function GridView(props: GridProps) {
       : rows.waitFor(first, last);
   };
 
+  /** Makes a cell active, if the row is still there and none is chosen. */
+  const choose = (index: number, { rowId, column }: FoundRow): boolean => {
+    const r = positionOfRow(index);
+    const c =
+      column === undefined
+        ? 0
+        : columns.findIndex((candidate) => candidate.name === column);
+    if (r < 0 || c < 0 || selection.getState().active) return false;
+    if (rows.rowAt(index)?.id !== rowId) return false;
+    selection.update({ active: { r, c }, anchor: null });
+    return true;
+  };
+
   // Each view keeps its place and the cell the keyboard was on, while they
   // hold the same row: another view drawn here starts from its own.
   const { noteCell } = useKeptPlace({
     at: props.viewId
-      ? { view: props.viewId, reading: rows.reading }
+      ? {
+          view: props.viewId,
+          reading: rows.reading,
+          cleared: props.searchCourse?.cleared,
+        }
       : undefined,
     scroller,
     topLine: () =>
@@ -403,19 +427,40 @@ export function GridView(props: GridProps) {
       } else rowVirtualizer.scrollToOffset(0);
       return true;
     },
-    onBack: (place, sameView) => {
+    onBack: (place, sameView, found) => {
       const cell = place?.cell;
-      if (selection.getState().active && (cell || !sameView)) {
+      // A cell stays at its place as the rows change under it. Among the rows
+      // a search finds, or after them, it would be on one nobody chose.
+      const course = props.searchCourse;
+      const searched =
+        course !== undefined &&
+        (course.searched.length > 0 || course.cleared !== undefined);
+      if (selection.getState().active && (cell || !sameView || searched)) {
         selection.update({ active: null, anchor: null });
       }
-      if (!cell) return;
-      void rows.waitFor(cell.line, cell.line).then(() => {
-        const r = positionOfRow(cell.line);
-        const c = columns.findIndex((column) => column.name === cell.column);
-        if (r < 0 || c < 0 || selection.getState().active) return;
-        if (rows.rowAt(cell.line)?.id === cell.rowId) {
-          selection.update({ active: { r, c }, anchor: null });
-        }
+      const chooseBefore = () => {
+        if (!cell) return;
+        void rows
+          .waitFor(cell.line, cell.line)
+          .then(() => choose(cell.line, cell));
+      };
+      if (!found) {
+        chooseBefore();
+        return;
+      }
+      void goToFoundRow(found, {
+        node: scroller.current,
+        rows,
+        show: (index) => {
+          if (positionOfRow(index) < 0) return false;
+          rowVirtualizer.scrollToIndex(lineOfRow(items, index), {
+            align: "center",
+          });
+          return true;
+        },
+        choose,
+      }).then((there) => {
+        if (!there) chooseBefore();
       });
     },
   });

@@ -8,6 +8,17 @@ first.
 
 ## Unreleased
 
+### Changed
+
+- **A grid stays on the row chosen in a search once the search is cleared**:
+  it is shown among the rows around it, its cell still chosen. A search in
+  which nothing was chosen leads back to where one was, as before.
+
+### Fixed
+
+- **A search in a grid begins with no cell chosen**: the one chosen before it
+  stayed at its place, on whichever row the search put there.
+
 ## 0.38.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to

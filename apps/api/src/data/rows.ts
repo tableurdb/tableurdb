@@ -54,6 +54,7 @@ import {
   rowChecks,
   rowHidden,
   buildRowOrder,
+  buildRowPlace,
   rowCursor,
 } from "@tableurdb/core";
 import { type RawBuilder, sql } from "kysely";
@@ -105,6 +106,9 @@ const READ_TIMEOUT = "15s";
 
 /** The same for a whole table put in order: once, for all of its pages. */
 const ORDER_TIMEOUT = "60s";
+
+/** What a scroll to a row waits for its place: past it, it stays unknown. */
+const PLACE_TIMEOUT = "2s";
 
 export type RowRecord = Record<string, unknown> & { id: string };
 
@@ -435,6 +439,43 @@ export async function* idsInOrder(
   } finally {
     // After a failure the transaction ends, and its cursor with it.
     await ask(cursor.close).catch(() => undefined);
+  }
+}
+
+/**
+ * How many rows a read gives before one of them, or null: the read does not
+ * keep it, or finding out would take longer than a scroll waits. It numbers
+ * every row, which a client's database is not asked of a large table.
+ */
+export async function rowPlace(
+  db: Database,
+  engine: EngineCatalog,
+  spec: ReadSpec,
+  rowId: string,
+): Promise<number | null> {
+  const { external } = engine.table;
+  if (external && !external.synced) {
+    const rows = await estimateRows(db, engine);
+    if (rows !== null && rows > COUNTED_UP_TO) return null;
+  }
+  const kept = external
+    ? await applyControlPlaneReadSpec(db, engine, spec, shownAmong(db, engine))
+    : spec;
+  if (kept === null) return null;
+  try {
+    const [row] = await guardingLongJoins(engine, (guarded) =>
+      readTransaction(
+        db,
+        guarded,
+        (run) => run(buildRowPlace(guarded, kept, rowId)),
+        PLACE_TIMEOUT,
+      ),
+    );
+    const before = row?.before ?? null;
+    return before === null ? null : Number(before);
+  } catch (error) {
+    if (!isReadTimeout(error)) throw error;
+    return null;
   }
 }
 
