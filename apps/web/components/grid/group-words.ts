@@ -1,5 +1,5 @@
-import { cellDisplay } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
+import { shownText } from "../../lib/formatted-text";
 import type { CatalogColumn } from "../../lib/types";
 import { rowStateWord } from "../fields/use-row-states";
 import { useTable } from "../table/table-context";
@@ -32,7 +32,7 @@ export function useGroupWords(columns: readonly CatalogColumn[]): {
     // Instants are grouped by their day.
     const shown =
       column.kind === "datetime" ? { ...column, kind: "date" } : column;
-    return cellDisplay(value, shown, table.locale, table.people) || t`No value`;
+    return shownText(value, shown, table.locale, table.people) || t`No value`;
   };
   return {
     words,

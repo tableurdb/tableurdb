@@ -72,7 +72,7 @@ describe("the files an operator runs, with either engine", () => {
 
   it("tells an image named with its registry from one that is not", () => {
     assert.match("docker.io/library/postgres:18", FULL);
-    for (const image of ["postgres:18", "rustfs/rustfs:1.0.7"])
+    for (const image of ["postgres:18", "rustfs/rustfs:1.1.0"])
       assert.doesNotMatch(image, FULL);
   });
 

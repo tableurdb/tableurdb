@@ -1,0 +1,175 @@
+import type { AggregateFn } from "@tableurdb/core";
+import { cn, Tooltip } from "@tableurdb/ui";
+import { useLingui } from "@lingui/react/macro";
+import {
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+} from "lucide-react";
+import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
+import { formatNumber } from "../../lib/format";
+import { useLocale } from "../../lib/i18n";
+import { raw } from "../../lib/known-text";
+import type { CatalogColumn } from "../../lib/types";
+import { GridFigure } from "./grid-figure";
+import { groupTitleRoom } from "./grid-geometry";
+import type { Line } from "./grid-rows";
+import type { GridItem } from "./group-layout";
+
+/**
+ * A group's header: its value, how many rows it holds, whether it is folded,
+ * and its figures, each under the field it is of, as the grid's last line
+ * gives them for every row. A group of the first level also folds or opens
+ * them all.
+ */
+export function GridGroupRow(props: {
+  item: Extract<GridItem, { type: "group" }>;
+  /** What the header says of its value (`useGroupWords`). */
+  title: string;
+  line: Line;
+  columns: readonly CatalogColumn[];
+  widths: readonly number[];
+  offsets: readonly number[];
+  /** The row gutter's width (`gutterWidth`). */
+  gutter: number;
+  frozenCount: number;
+  virtualColumns: readonly number[];
+  padStart: number;
+  /** The figure under each field, by its name. */
+  asked: ReadonlyMap<string, AggregateFn>;
+  /** This group's; none before they are read, or past the groups read. */
+  values: ReadonlyMap<string, unknown> | undefined;
+  failed: boolean;
+  folded: boolean;
+  onFold: () => void;
+  allFolded: boolean;
+  onFoldAll: () => void;
+}) {
+  const { t } = useLingui();
+  const { locale } = useLocale();
+  const { item, line, folded, columns, asked } = props;
+  const first = columns.findIndex((column) => asked.has(column.name));
+  const Arrow = folded ? ChevronRight : ChevronDown;
+  const FoldAll = props.allFolded ? ChevronsUpDown : ChevronsDownUp;
+  const foldAll = props.allFolded ? t`Expand all` : t`Collapse all`;
+  function figure(index: number) {
+    const column = columns[index];
+    if (!column) return null;
+    const fn = asked.get(column.name);
+    const frozen = index < props.frozenCount;
+    const place = {
+      width: props.widths[index],
+      left: frozen ? props.offsets[index] : undefined,
+    };
+    const kept = frozen && "sticky z-gutter bg-head";
+    if (!fn) {
+      return (
+        <div
+          key={column.name}
+          aria-hidden
+          className={cn("shrink-0", kept)}
+          style={place}
+        />
+      );
+    }
+    return (
+      <div
+        key={column.name}
+        role="gridcell"
+        aria-colindex={index + 2}
+        className={cn(
+          "flex shrink-0 items-center justify-end px-2 text-xs",
+          kept,
+        )}
+        style={place}
+      >
+        <span className="sr-only">{t(AGGREGATE_LABELS[fn] ?? raw(fn))}</span>
+        {props.values || props.failed ? (
+          <GridFigure
+            column={column}
+            fn={fn}
+            value={props.values?.get(column.name)}
+            failed={props.failed}
+          />
+        ) : null}
+      </div>
+    );
+  }
+  return (
+    <div
+      role="row"
+      className="group/group absolute left-0 flex border-b border-rule bg-head text-sm font-medium"
+      style={{ top: line.top, height: line.height, width: line.width }}
+    >
+      {/* Over the line rather than in it: the figures keep their fields'
+          places, and slide under the title as the sheet scrolls. */}
+      <div
+        role="gridcell"
+        aria-colindex={1}
+        aria-colspan={(first < 0 ? columns.length : first) + 1}
+        className="sticky left-0 z-frozen w-0 shrink-0"
+      >
+        <div
+          className="absolute inset-y-0 left-0 flex w-max items-center bg-head pr-1"
+          style={{
+            paddingLeft: 8 + item.depth * 20,
+            maxWidth: groupTitleRoom(props.offsets, props.widths, first),
+          }}
+        >
+          {/* Named by what it shows; folded or not, it says. */}
+          <button
+            type="button"
+            aria-expanded={!folded}
+            className="flex h-full min-w-0 items-center gap-2 pr-1"
+            onClick={props.onFold}
+          >
+            <Arrow className="h-4 w-4 shrink-0" aria-hidden />
+            <span
+              className={cn(
+                "min-w-0 truncate",
+                item.color &&
+                  `opt-${item.color} contrast-edge rounded-full px-2 text-xs`,
+              )}
+            >
+              {props.title}
+            </span>
+            <span className="shrink-0 text-xs font-normal text-muted-foreground">
+              {formatNumber(item.count, locale)}
+            </span>
+          </button>
+          {item.depth === 0 ? (
+            <Tooltip content={foldAll}>
+              <button
+                type="button"
+                aria-label={foldAll}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-100 hover:bg-card hover:text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/group:opacity-100 focus-visible:opacity-100"
+                onClick={props.onFoldAll}
+              >
+                <FoldAll className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            </Tooltip>
+          ) : null}
+        </div>
+      </div>
+      {first < 0 ? null : (
+        <>
+          <div
+            aria-hidden
+            className="shrink-0"
+            style={{ width: props.gutter }}
+          />
+          {Array.from({ length: props.frozenCount }, (_, index) =>
+            figure(index),
+          )}
+          <div
+            aria-hidden
+            className="shrink-0"
+            style={{ width: props.padStart }}
+          />
+          {props.virtualColumns.map((index) => figure(index))}
+        </>
+      )}
+    </div>
+  );
+}

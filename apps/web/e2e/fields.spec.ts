@@ -371,6 +371,88 @@ test.describe("the field dialog", () => {
   });
 });
 
+// A long text drawn from its Markdown: titles and lists in the row's panel,
+// its words alone in a cell, and what was typed in the editor.
+test.describe("a formatted text", () => {
+  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.141" } });
+
+  test("is drawn in the panel, read in a cell, and kept as typed", async ({
+    page,
+  }) => {
+    const blocked = watchPolicy(page);
+    await signUpWithTable(page, "Fay Formatted");
+    const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+    const typed =
+      "# Plan\n- **one**\n- [x] two\n\nSee [the site](https://example.org/a) <b>now</b>";
+    await send(page, "rows.insert", {
+      tableId,
+      values: { name: "First", notes: typed },
+    });
+    await page.reload();
+    const cell = cells(page, "notes").first();
+    await expect(cell).toContainText("# Plan");
+
+    const dialog = page.getByRole("dialog");
+    await page
+      .getByRole("button", { name: "Notes field menu", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Edit field" }).click();
+    await dialog.getByLabel("Display").selectOption("formatted");
+    await expect(dialog.getByText("Type **bold**")).toBeVisible();
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(cell).toHaveText(
+      "Plan\n• one\n☑ two\n\nSee the site <b>now</b>",
+      { useInnerText: false },
+    );
+
+    await page.getByRole("button", { name: "Expand row" }).first().click();
+    const panel = page.getByRole("complementary", { name: "Row details" });
+    await expect(
+      panel.getByRole("heading", { name: "Plan", level: 3 }),
+    ).toBeVisible();
+    await expect(panel.getByRole("listitem").first()).toHaveText("one");
+    await expect(panel.getByRole("img", { name: "checked" })).toBeVisible();
+    const link = panel.getByRole("link", { name: "the site" });
+    await expect(link).toHaveAttribute("href", "https://example.org/a");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(panel.getByText("<b>now</b>")).toBeVisible();
+    expect(await accessibilityViolations(page)).toEqual([]);
+
+    // On paper, its words alone. The print dialog is the browser's: it
+    // stands in.
+    await page.evaluate(() => {
+      window.print = () => undefined;
+    });
+    await panel.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Print the row" }).click();
+    const sheet = page.locator("[data-print-root]");
+    await expect(sheet).toContainText("☑ two");
+    await expect(sheet).not.toContainText("# Plan");
+    await expect(sheet).not.toContainText("**one**");
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await expect(sheet).toHaveCount(0);
+
+    // The editor holds what was typed, and leaves it so.
+    await panel.getByRole("button", { name: "Edit Notes" }).click();
+    const editor = panel.getByRole("textbox", { name: "Notes" });
+    await expect(editor).toHaveValue(typed);
+    await expect(panel.getByText("Type **bold**")).toBeVisible();
+    await editor.fill("## Next\n1. three");
+    const saved = page.waitForResponse((response) =>
+      response.url().includes("rows.update"),
+    );
+    await page.keyboard.press("Control+Enter");
+    expect((await saved).ok()).toBe(true);
+    await expect(
+      panel.getByRole("heading", { name: "Next", level: 4 }),
+    ).toBeVisible();
+    await expect(cell).toHaveText("Next\n1. three");
+    expect(blocked).toEqual([]);
+  });
+});
+
 test("a new row takes the values its fields give it", async ({ page }) => {
   await signUpWithTable(page, "Dora Default");
   const dialog = page.getByRole("dialog", { name: /field$/ });

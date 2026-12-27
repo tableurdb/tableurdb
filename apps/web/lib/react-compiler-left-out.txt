@@ -39,7 +39,6 @@ components/history/earlier.tsx Earlier
 components/history/earlier.tsx EarlierList
 components/public/public-view.tsx PublicForm
 components/record/record-panel.tsx FieldRow
-components/record/record-panel.tsx History
 components/settings/api-console.tsx ApiConsole
 components/settings/base-links.tsx BaseLinks
 components/settings/base-settings.tsx BaseSettings

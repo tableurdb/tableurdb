@@ -197,6 +197,7 @@ const WEBHOOK_BODY: Required<WebhookPayload> = {
   source: "",
   count: 1,
   step: { from: "", to: "", transition: "" },
+  comment: { id: "", replyTo: "", field: "", text: "", by: "" },
   row: { id: "", status: "", fields: {} },
 };
 

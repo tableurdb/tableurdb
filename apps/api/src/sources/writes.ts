@@ -54,7 +54,7 @@ import {
   type SummaryEvent,
   TASKS,
 } from "../queue/jobs.js";
-import { assertRowsStayInRule, readByIds } from "../data/rows.js";
+import { assertRowsStayInRule, changedField, readByIds } from "../data/rows.js";
 import { chunks } from "../chunks.js";
 import { lostToCodePage } from "./kept-text.js";
 import { rowsWithin, type ReadBudget } from "../read-budget.js";
@@ -1409,6 +1409,8 @@ export async function readExternalAudit(
   rowId: string,
   hidden: (column: string) => boolean = () => false,
   budget?: ReadBudget,
+  /** Only the writes that changed this field. */
+  field?: string,
 ) {
   const trail = db
     .selectFrom("externalWrites as w")
@@ -1435,6 +1437,7 @@ export async function readExternalAudit(
         eb(sql<string>`a.detail ->> 'rowId'`, "=", rowId),
       ]),
     )
+    .where(changedField(sql.ref("w"), field))
     // An abandoned write changed nothing: left out here, where it takes no
     // place among those read.
     .where((eb) =>

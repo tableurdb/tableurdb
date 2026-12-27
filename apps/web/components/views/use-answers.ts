@@ -41,6 +41,8 @@ export function useAnswers(options: {
   given: Readonly<Record<string, FormAnswer>>;
   /** What its fields open on besides, written in the reader's language. */
   opens?: Readonly<Record<string, FormAnswer>>;
+  /** What the person had answered already, and comes back to. */
+  begun?: Readonly<Record<string, FormAnswer>> | undefined;
   /** The fields a link fills and hides: sent, and not drawn. */
   hidden?: ReadonlySet<string>;
   locale: Locale;
@@ -53,7 +55,10 @@ export function useAnswers(options: {
   const hidden = options.hidden ?? NONE;
   const start = { ...given, ...options.opens };
   const [opened, setOpened] = useState(start);
-  const [values, setValues] = useState<Record<string, FormAnswer>>(start);
+  const [values, setValues] = useState<Record<string, FormAnswer>>({
+    ...start,
+    ...options.begun,
+  });
   // The files each attachment field sent, shown by name; the answer names
   // their keys.
   const [files, setFiles] = useState<Record<string, SentFile[]>>({});
@@ -123,11 +128,12 @@ export function useAnswers(options: {
       if (drawn[0]) focusFormField(drawn[0].column);
       return read.problems.length > 0 ? undefined : read.values;
     },
-    /** Back to what it opened with, once it is sent. */
+    /** Back to what it opened with, less what was begun, once it is sent. */
     clear: () => {
       setOpened(start);
       setValues(start);
       setFiles({});
+      setProblems({});
     },
   };
 }

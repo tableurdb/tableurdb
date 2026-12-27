@@ -23,7 +23,7 @@ import {
   purgeCreationKeys,
   readCreationKey,
 } from "./creation-key.js";
-import { createRecords } from "./operations.js";
+import { createRecords, updateRecords } from "./operations.js";
 import type { Actor, PublicApiDeps } from "./types.js";
 
 const settings = { allows: () => true, allowedHosts: [], allowPlaintext: true };
@@ -172,8 +172,23 @@ describe("a creation sent again under its key", () => {
     expect(first.replayed).toBeUndefined();
     // The same request, whatever the order its fields are written in.
     const again = await create(own, "part-1", { note: "one", code: "A" });
-    expect(again).toEqual({ records: first.records, replayed: true });
+    // The number the first answer gave, which may be the one that was lost.
+    expect(first.change).toMatch(/^\d+$/);
+    expect(again).toEqual({ ...first, replayed: true });
     expect(await ownRows("A")).toBe(1);
+  });
+
+  it("answers the change that made the row, whatever changed it since", async () => {
+    const asked = { code: "told", note: "one" };
+    const first = await create(own, "told-again", asked);
+    // Written again by the same account, through the API as well.
+    await updateRecords(deps, owner, own, {
+      records: [{ id: first.records[0]?.id, fields: { note: "two" } }],
+    });
+    expect(await create(own, "told-again", asked)).toEqual({
+      ...first,
+      replayed: true,
+    });
   });
 
   it("makes one row of a request sent five times at once", async () => {

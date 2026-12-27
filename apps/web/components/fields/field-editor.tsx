@@ -64,6 +64,7 @@ import {
   DateSettings,
   DefaultSettings,
   DurationSettings,
+  LongTextSettings,
   Missing,
   missingProps,
   NumberSettings,
@@ -416,6 +417,9 @@ export function FieldEditor({
               ) : null}
               {CODE_FIELD_TYPES.has(fieldType) ? (
                 <CodeSettings {...settings} />
+              ) : null}
+              {fieldType === "long_text" ? (
+                <LongTextSettings {...settings} />
               ) : null}
               {fieldType === "boolean" ? (
                 <CheckboxSettings {...settings} />

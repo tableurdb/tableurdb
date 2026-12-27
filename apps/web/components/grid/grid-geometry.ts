@@ -9,6 +9,28 @@ const END_ROOM = 120;
  */
 export const SCROLL_ROOM = 240;
 
+/** What a figure under the first field keeps beside a group's title. */
+const FIGURE_ROOM = 96;
+/** What the title keeps, however narrow that field. */
+const TITLE_ROOM = 96;
+
+/**
+ * How far a group's title may reach before the first figure of its line,
+ * `first` being the place of the field that figure is of (-1 for none). Under
+ * the first field of all, the title and the figure share its width.
+ */
+export function groupTitleRoom(
+  offsets: readonly number[],
+  widths: readonly number[],
+  first: number,
+): number | undefined {
+  if (first < 0) return undefined;
+  const start = offsets[first] ?? 0;
+  return first > 0
+    ? start
+    : Math.max(TITLE_ROOM, start + (widths[0] ?? 0) - FIGURE_ROOM);
+}
+
 /**
  * Where a grid's columns stand, from their widths. The sheet starts after
  * the row gutter (`gutterWidth`) and ends after its last field and the

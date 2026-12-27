@@ -13,7 +13,7 @@ import {
   textLink,
   Tooltip,
 } from "@tableurdb/ui";
-import { isEmail } from "@tableurdb/core";
+import { isEmail, WEBHOOK_EVENTS } from "@tableurdb/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
@@ -42,7 +42,6 @@ import { useEventLabel } from "./webhook-event-label";
 import {
   draftHeaderRefusal,
   draftHeaders,
-  HOOK_EVENTS,
   type Hook,
   webhookChanges,
   webhookDraft,
@@ -313,7 +312,7 @@ function WebhookForm(props: {
       {
         missing: draft.events.length === 0,
         say: t`Tick at least one event.`,
-        field: id(`event-${HOOK_EVENTS[0]}`),
+        field: id(`event-${WEBHOOK_EVENTS[0]}`),
       },
       {
         missing: draft.kind === "smtp" && mailMissing,
@@ -401,7 +400,7 @@ function WebhookForm(props: {
         <legend className="mb-1 text-xs font-medium text-muted-foreground">
           {t`Events`}
         </legend>
-        {HOOK_EVENTS.map((item) => (
+        {WEBHOOK_EVENTS.map((item) => (
           <label key={item} className="flex items-center gap-1">
             <Checkbox
               id={id(`event-${item}`)}
@@ -442,7 +441,7 @@ function WebhookForm(props: {
       ) : null}
       <div className="flex flex-col gap-1">
         <span className="text-xs font-medium text-muted-foreground">
-          {t`Row condition (creations, updates, statuses)`}
+          {t`Row condition (creations, updates, statuses, comments)`}
         </span>
         {hook?.filterBroken ? (
           <p className="text-xs text-danger">
@@ -461,7 +460,7 @@ function WebhookForm(props: {
           checked={draft.includeValues}
           onChange={(event) => change({ includeValues: event.target.checked })}
         />
-        {t`Include the row's values, read with your access`}
+        {t`Include the row's values and what a comment says, read with your access`}
       </label>
       {hook?.hasHeaders ? (
         <label className="flex items-center gap-2 text-xs">

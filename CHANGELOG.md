@@ -29,9 +29,14 @@ first.
 - **Shift ticks every row between two boxes**, in the grid's margin, those not
   read yet included.
 
-<!-- #529 -->
+- **A column takes the width of what it shows** with a double click on its
+  edge, as in a spreadsheet, or by "Fit the width to the content" in its
+  field's menu. A long text is held to 600 pixels.
 
-<!-- #535 -->
+- **A grouped grid tells the figures of each group**, at every level: the sum,
+  the average or the count chosen under a field is also in each group's header,
+  under that field, over all its rows, folded or not. On a phone the header
+  lists them, and a print carries them. A median stays that of the whole view.
 
 <!-- #538 -->
 
@@ -43,16 +48,30 @@ first.
 
 <!-- kanban -->
 
-<!-- #558 -->
+- **A calendar shows a week or a day as well as a month** ("Scale", in its bar;
+  the view keeps it, and a visitor to its link may choose another). For a date
+  and time, the hours run down the page: a row lasts from one to the other, rows
+  of one moment stand side by side, and one dropped along the hours starts
+  there and lasts as long. An hour pressed twice takes a new row.
 
 - **A date and time field may keep a time zone of its own, chosen in its
   dialog.** Everyone then sees and types it there. Only the API could set it.
 
 <!-- #560 -->
 
-<!-- #561 -->
+- **A long text can be drawn with its formatting**: choose "Formatted text
+  (Markdown)" under "Display" in its field. An expanded row then draws titles,
+  bold and italics, lists, tasks, quotes, tables, code and links; a cell, a
+  card and a printed page show the text without its marks. The text itself is
+  not changed: the editor, a copy, an export and the API give it as typed. HTML
+  is shown as text and a picture is never fetched. A rich text brought from
+  Airtable is formatted at once.
 
-<!-- #519 -->
+- **A comment can be on one cell**: from the cell's menu, with Shift F2, or
+  beside the field in the row's panel. The cell is marked while the thread is
+  open, and only those who may see the field read it.
+- **A cell has its history**, from its menu: what one field held, who changed
+  it and when, without the row's other changes.
 
 - **A base shows its tables and their links as a diagram**, a client's database
   included: every table or one and those around it, with the fields that link
@@ -81,17 +100,35 @@ first.
 - **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
   once a month**, on a day of your choice or the last.
 
-<!-- #552 -->
+- **An automation starts when a row is commented on, or a thread resolved**, on
+  the row or on one of its cells. Its texts have what is said, who said it, and
+  the field: a message to a team's channel for one.
+- **A webhook hears comments too**: `comment` for one added, a reply included,
+  and `comment_resolved`. What is said goes only with the row's values, and
+  nothing goes of a field or a row its maker may not read.
 
-<!-- #556 -->
+- **An answer begun on a public form is no longer lost** when its page is read
+  again or left by mistake: it waits in the visitor's tab, for 30 minutes after
+  its last change. The form's settings can have it kept on their device for seven
+  days instead ("Keep an answer begun on the visitor's device"), off unless you
+  tick it, as the next person to use the device could read it. The visitor is
+  told, and "Start over" erases it. Files are chosen again (ADR 0256).
 
 - **A program sends a creation again without making it twice**: named with an
   `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
   of the first time for a day, in a client's table as in TableurDB's own.
 
-<!-- #545 -->
+- **REST API and MCP: a write can be undone** (ADR 0255). Creating, updating,
+  saving by key and deleting now answer `change`; send it to
+  `POST /tables/{table}/changes/{change}/undo`, or to the tool `undo_change`,
+  and the records take their values back, go to the trash or come back from it,
+  all of them or none. Refused once someone has changed what the write left, and
+  known to nobody but the account that made it. Not on a client's table.
 
-<!-- #550 -->
+- **The page of a source's tables names the indexes its links lack**, with the
+  statement to hand to the database's administrator, on PostgreSQL, SQL Server
+  and Oracle: without one, finding the rows of a link reads the whole table.
+  TableurDB changes nothing in the client's database.
 
 ### Changed
 
@@ -120,7 +157,8 @@ first.
   is a day its own limits refuse. Tick it as required in the form to ask for it
   all the same.
 
-<!-- #519 -->
+- **Shift F2 comments on the cell**, where it opened the row: Space and Shift
+  Enter still do.
 
 <!-- #553 -->
 
@@ -136,11 +174,31 @@ first.
   for an index on the foreign keys of large tables (docs/sources.md, "How
   TableurDB uses the database").
 
-<!-- #549 -->
+- **A page of a MySQL table with links, lookups or rollups no longer reads the
+  whole table**: 2 ms where it took 294 on 200,000 rows, and 9 where a page
+  far down took 354. A sort by the link itself still reads them all.
 
-<!-- #550 -->
+- **Filtering, or searching, by a link no longer makes every row's list of
+  links first**: 0.3 ms where it took 900 on the same rows, for the rows linked
+  to one other. "Is empty" on a link is quicker too, on TableurDB's own tables
+  as on a client's. **What to do:** on PostgreSQL, SQL Server and Oracle, have
+  the indexes made that Administration › Sources › Tables names.
 
-<!-- #534 -->
+- **An install without a container makes its own backups**, as a Compose
+  stack does: the unit `tableurdb-backup`, the account `tableurdb_backup`,
+  Administration's schedule and "Back up now". **What to do** when you
+  update such an install, once its new units are in place: make the group
+  `tableurdb_files`, the account and the role as the guide ("Without a
+  container") now says, install `systemd/backup.env.example`, let the group
+  read what is kept already (`chmod -R g+rX /var/lib/tableurdb`), and start
+  both units. A `pg_dump` of your own, then
+  `tableurdb backups record`, still tells the instance of a backup made
+  by other means.
+
+- **The object store the stack can run is RustFS 1.1.0.** It keeps files as
+  1.0.7 did. **What to do:** nothing with the stack's own composition. If yours
+  names RustFS 1.1.0 already, update TableurDB: the backups of an earlier
+  version stop on a file this one keeps for itself.
 
 - **The operations guide names the three ways to install**: Compose,
   Podman, and a systemd service on Linux with no container engine. Using
@@ -156,13 +214,18 @@ first.
 - **A timeline draws a date and time on the day it falls on**: its bar began at
   the hour of UTC, across two days.
 
-<!-- #558 -->
+- **A calendar left open overnight shows the new day as today.** It went on
+  marking the day before until the page was drawn again.
 
 - **Rows grouped by a field their view hides are named as that field is
   shown**: a person by their name, where the header gave their identifier, a
   box by yes or no, an option with its colour.
 
-<!-- #535 -->
+- **Two linked rows of one name make two groups**, folded and counted apart, in
+  a grouped grid, a gallery and a print: they were taken for one.
+- **A figure of each group over a list field answers on a MySQL table** (what a
+  lookup brings, the rows of a link), on a kanban and in the API's summary: it
+  was refused as if the table had changed.
 
 <!-- #538 -->
 
@@ -178,11 +241,16 @@ first.
 - **A search in a grid begins with no cell chosen**: the one chosen before it
   stayed at its place, on whichever row the search put there.
 
+- **A grid of a MySQL table grouped by two fields or more gives each group
+  once.** A group of the first field could come several times, each with a part
+  of its rows and of their count.
+
 - **A form read in a page the browser translates takes a choice of a list**:
   it sent the translated word, which the field refused, and a field shown on
   that choice never appeared.
 
-<!-- #561 -->
+- **A row opened from a public link shows its long texts whole**, where it cut
+  them at the third line.
 
 - **What was said of a deleted row goes once nothing can bring it back**: where
   the change trail is kept for a time, the comments on such a row and the
@@ -194,13 +262,16 @@ first.
 - **Every automation due at one time starts in that minute**: twenty at most
   did, and those left waited for the minutes after.
 
-<!-- #552 -->
+- **An automation that waits for a condition and sends values out no longer
+  counts as an undeclared permission** in the log and the metrics: it ran, and
+  was reported each time.
 
 - **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
   deferred key for one, is told as refused, by its rule. It was left as a write
   whose end nobody knew.
 
-<!-- #545 -->
+- **A version put back from a row's history keeps every digit of a JSON
+  document's numbers.** One of more than some fifteen digits came back rounded.
 
 ## 0.38.0 - 2026-12-27
 

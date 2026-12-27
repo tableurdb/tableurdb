@@ -388,6 +388,11 @@ msgstr "{0, plural, one {# Basis in einer Quelle} other {# Basen in einer Quelle
 msgid "{0, plural, one {# base} other {# bases}}"
 msgstr "{0, plural, one {# Basis} other {# Basen}}"
 
+#. placeholder {0}: props.comments
+#: components/grid/grid-cell.tsx
+msgid "{0, plural, one {# comment} other {# comments}}"
+msgstr "{0, plural, one {# Kommentar} other {# Kommentare}}"
+
 #. placeholder {0}: preview.ambiguousDates
 #: components/table/import-page.tsx
 msgid "{0, plural, one {# date can be read in two ways, such as 03/04/2026. A field with its own date format follows it.} other {# dates can be read in two ways, such as 03/04/2026. A field with its own date format follows it.}}"
@@ -503,7 +508,7 @@ msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# Zeile} other {# Zeilen}}"
 
 #. placeholder {0}: long.count
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "{0, plural, one {# linked row} other {# linked rows}}"
 msgstr "{0, plural, one {# verknüpfte Zeile} other {# verknüpfte Zeilen}}"
 
@@ -626,7 +631,7 @@ msgid "{0, plural, one {# row deleted from the client's database} other {# rows 
 msgstr "{0, plural, one {# Zeile aus der Kundendatenbank gelöscht} other {# Zeilen aus der Kundendatenbank gelöscht}}"
 
 #. placeholder {0}: links.unnamed
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "{0, plural, one {# row deleted or not shared with you} other {# rows deleted or not shared with you}}"
 msgstr "{0, plural, one {# Zeile, gelöscht oder nicht mit Ihnen geteilt} other {# Zeilen, gelöscht oder nicht mit Ihnen geteilt}}"
 
@@ -636,7 +641,7 @@ msgid "{0, plural, one {# row deleted} other {# rows deleted}}"
 msgstr "{0, plural, one {# Zeile gelöscht} other {# Zeilen gelöscht}}"
 
 #. placeholder {0}: links.unnamed
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "{0, plural, one {# row no longer linked} other {# rows no longer linked}}"
 msgstr "{0, plural, one {# Zeile nicht mehr verknüpft} other {# Zeilen nicht mehr verknüpft}}"
 
@@ -848,7 +853,7 @@ msgstr "{0} von {STEP_COUNT}"
 #. placeholder {1}: event.actingName
 #: components/admin/trails.tsx
 #: components/history/earlier.tsx
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "{0}, acting as {1}"
 msgstr "{0}, handelnd als {1}"
 
@@ -999,6 +1004,10 @@ msgstr "{chosenCount, plural, one {# Konto deaktivieren?} other {# Konten deakti
 msgid "{chosenCount, plural, one {Disable # account} other {Disable # accounts}}"
 msgstr "{chosenCount, plural, one {# Konto deaktivieren} other {# Konten deaktivieren}}"
 
+#: components/record/record-panel.tsx
+msgid "{comments, plural, one {# comment on {field}} other {# comments on {field}}}"
+msgstr "{comments, plural, one {# Kommentar zu {field}} other {# Kommentare zu {field}}}"
+
 #: components/admin/emergency-section.tsx
 msgid "{count, plural, one {# API token revoked} other {# API tokens revoked}}"
 msgstr "{count, plural, one {# API-Token widerrufen} other {# API-Tokens widerrufen}}"
@@ -1139,7 +1148,7 @@ msgid "{failures, plural, one {failure in the last 24 hours} other {failures in 
 msgstr "{failures, plural, one {Fehler in den letzten 24 Stunden} other {Fehler in den letzten 24 Stunden}}"
 
 #: components/history/earlier.tsx
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 #: components/record/row-proposals.tsx
 msgid "{field}:"
 msgstr "{field}:"
@@ -2082,6 +2091,11 @@ msgstr "Eine Spalte des Schlüssels bleibt sichtbar, denn die ID einer Zeile ist
 msgid "A comma: 1,234 is one point two three four"
 msgstr "Ein Komma: 1,234 ist eins Komma zwei drei vier"
 
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "A comment or a reply is added"
+msgstr "Ein Kommentar oder eine Antwort kommt hinzu"
+
 #: components/admin/limits-tab.tsx
 msgid "A connection"
 msgstr "Verbindung"
@@ -2203,7 +2217,7 @@ msgstr "Eine Datei wird nach Zeitplan importiert oder wenn die Adresse der Autom
 msgid "A file is sent first. The answer gives its key, which a write puts in a field of files. A row read gives the key of each of its files."
 msgstr "Eine Datei wird zuerst gesendet. Die Antwort gibt ihren Schlüssel, den ein Schreibvorgang in ein Dateifeld einträgt. Eine gelesene Zeile gibt den Schlüssel jeder ihrer Dateien."
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "a file no longer kept"
 msgstr "eine nicht mehr vorhandene Datei"
 
@@ -2439,7 +2453,7 @@ msgstr "Ein Punkt: 1,234 ist eintausendzweihundertvierunddreißig"
 msgid "A private address for your calendar application (Outlook, Google Calendar, Apple Calendar…). It shows what you can read of this view, from six months back to two years ahead. Keep it to yourself: whoever has it reads these rows."
 msgstr "Eine private Adresse für Ihre Kalenderanwendung (Outlook, Google Calendar, Apple Kalender…). Sie zeigt, was Sie in dieser Ansicht lesen dürfen, von sechs Monaten zurück bis zwei Jahre voraus. Behalten Sie sie für sich: Wer sie hat, liest diese Zeilen."
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "a proposed change, accepted"
 msgstr "eine vorgeschlagene Änderung, angenommen"
 
@@ -2530,6 +2544,10 @@ msgstr "Eine Zeile kann nicht neben sich selbst platziert werden"
 #: lib/errors.ts
 msgid "A row holds too much text or too many links for a base file or a restore point (4 MiB at most)"
 msgstr "Eine Zeile enthält zu viel Text oder zu viele Verknüpfungen für eine Basisdatei oder einen Wiederherstellungspunkt (höchstens 4 MiB)"
+
+#: components/table/automation-labels.ts
+msgid "A row is commented on, or a thread resolved"
+msgstr "Eine Zeile wird kommentiert oder ein Thread erledigt"
 
 #: components/table/automation-labels.ts
 msgid "A row is created"
@@ -2844,6 +2862,11 @@ msgstr "Ein Text setzt einen Namen ein, der nirgends vorkommt"
 msgid "A text the trial of an automation shows"
 msgstr "Ein Text, den der Versuch einer Automatisierung zeigt"
 
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "A thread is resolved"
+msgstr "Ein Thread wird erledigt"
+
 #: components/views/timeline-view.tsx
 msgid "A timeline needs a date field that the client's database holds."
 msgstr "Eine Zeitachse braucht ein Datumsfeld, das in der Kundendatenbank liegt."
@@ -2947,6 +2970,10 @@ msgstr "Mindestens ein Jahr: Der Papierkorb stellt gelöschte Zeilen aus diesem 
 #: components/table/filter-builder.tsx
 msgid "a year from today"
 msgstr "ein Jahr ab heute"
+
+#: components/record/record-panel.tsx
+msgid "About"
+msgstr "Betrifft"
 
 #: components/auth/auth-frame.tsx
 #: components/shell/about-dialog.tsx
@@ -3504,7 +3531,7 @@ msgstr "Wird einer Einladung zu einer Basis hinzugefügt, zwischen dem Namen der
 msgid "Added to the table since, and not on this link: {fields}"
 msgstr "Seitdem zur Tabelle hinzugefügt und nicht in diesem Link: {fields}"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "added: {rows}"
 msgstr "hinzugefügt: {rows}"
 
@@ -3711,6 +3738,10 @@ msgstr "Alle aktiven Konten"
 msgid "All bases"
 msgstr "Alle Basen"
 
+#: components/views/hours-page.tsx
+msgid "All day"
+msgstr "Ganztägig"
+
 #: components/admin/logs-tab.tsx
 msgid "All kept lines"
 msgstr "Alle aufbewahrten Zeilen"
@@ -3900,6 +3931,14 @@ msgid "An answer a script's call reads"
 msgstr "Antwort, die der Aufruf eines Skripts liest"
 
 #: components/admin/limits-tab.tsx
+msgid "An answer begun on a public form, in its visitor's tab"
+msgstr "Eine begonnene Antwort auf ein öffentliches Formular, im Tab des Besuchers"
+
+#: components/admin/limits-tab.tsx
+msgid "An answer begun on a public form, on its visitor's device"
+msgstr "Eine begonnene Antwort auf ein öffentliches Formular, auf dem Gerät des Besuchers"
+
+#: components/admin/limits-tab.tsx
 msgid "An answer of an import from another product"
 msgstr "Antwort eines Imports aus einem anderen Produkt"
 
@@ -3994,6 +4033,10 @@ msgstr "ein genaues Datum"
 #: components/fields/field-settings.tsx
 msgid "An expanded row draws this field's text as a code, for a scanner to read."
 msgstr "Eine geöffnete Zeile stellt den Text dieses Felds als Code dar, den ein Scanner lesen kann."
+
+#: components/fields/field-settings.tsx
+msgid "An expanded row draws titles, lists and links. A cell shows the text without its marks. The text itself stays as typed."
+msgstr "Eine geöffnete Zeile stellt Überschriften, Listen und Links dar. Eine Zelle zeigt den Text ohne seine Zeichen. Der Text selbst bleibt wie eingegeben."
 
 #: components/admin/limits-tab.tsx
 msgid "An export's file kept"
@@ -4909,7 +4952,7 @@ msgstr "Zu spät oder von einem anderen Browser zurückgekehrt"
 #: components/grid/change-field-dialog.tsx
 #: components/grid/number-prompt.tsx
 #: components/grid/replace-dialog.tsx
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 #: components/record/row-proposals.tsx
 #: components/record/take-step.tsx
 #: components/settings/role-end.tsx
@@ -5311,6 +5354,10 @@ msgstr "Wählen Sie mindestens eine zu benachrichtigende Person."
 msgid "Choose at least one schedule, or the monitor will never be pinged by a job."
 msgstr "Wählen Sie mindestens einen Zeitplan, sonst wird der Monitor nie von einem Auftrag angepingt."
 
+#: components/public/draft-note.tsx
+msgid "Choose its files again: they were not kept."
+msgstr "Wählen Sie die Dateien erneut aus: Sie wurden nicht aufbewahrt."
+
 #: components/table/automation-part.tsx
 msgid "Choose the automation to call."
 msgstr "Wählen Sie die aufzurufende Automatisierung."
@@ -5559,7 +5606,7 @@ msgstr "Mitarbeiter"
 msgid "Collapse {name}"
 msgstr "{name} einklappen"
 
-#: components/grid/grid-rows.tsx
+#: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
 msgid "Collapse all"
@@ -5662,17 +5709,36 @@ msgid "Command line"
 msgstr "Befehlszeile"
 
 #: components/admin/permission-labels.ts
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 msgid "Comment"
 msgstr "Kommentieren"
 
-#: components/record/record-panel.tsx
+#: components/history/setting-words.ts
+#: components/settings/webhook-event-label.ts
+msgctxt "webhook event"
+msgid "Comment"
+msgstr "Kommentar"
+
+#: components/record/row-comments.tsx
 msgid "Comment deleted"
 msgstr "Kommentar gelöscht"
+
+#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
+msgid "Comment on {field}"
+msgstr "{field} kommentieren"
 
 #: components/admin/permission-labels.ts
 msgid "Comment on rows and answer comments."
 msgstr "Zeilen kommentieren und auf Kommentare antworten."
+
+#: components/shell/shortcut-list.ts
+msgid "Comment on the cell"
+msgstr "Die Zelle kommentieren"
+
+#: components/grid/grid-menu.tsx
+msgid "Comment on this cell…"
+msgstr "Diese Zelle kommentieren…"
 
 #: components/settings/role-label.ts
 msgid "Commenter"
@@ -5690,6 +5756,10 @@ msgstr "Kommentare, die eine Zeile zeigt"
 #: components/admin/limits-tab.tsx
 msgid "Comments of a snapshot"
 msgstr "Kommentare eines Snapshots"
+
+#: components/grid/grid-menu.tsx
+msgid "Comments on this cell ({count})"
+msgstr "Kommentare zu dieser Zelle ({count})"
 
 #: components/admin/health-tab.tsx
 msgid "commit not recorded"
@@ -6188,7 +6258,7 @@ msgstr "erstellt von {name}"
 msgid "Created by {name} on {date}"
 msgstr "Erstellt von {name} am {date}"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "created the row"
 msgstr "hat die Zeile erstellt"
 
@@ -6357,6 +6427,7 @@ msgstr "Datumswerte der Zeilen gruppieren nach"
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
+#: components/views/calendar-parts.tsx
 msgid "Day"
 msgstr "Tag"
 
@@ -6463,7 +6534,7 @@ msgstr "Löschen"
 #: components/dashboards/dashboard-list.tsx
 #: components/fields/field-settings.tsx
 #: components/grid/grid-checked-bar.tsx
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 #: components/settings/account-settings.tsx
 #: components/settings/restore-points.tsx
 #: components/settings/webhooks-panel.tsx
@@ -6635,7 +6706,7 @@ msgstr "Arbeitsbereich löschen"
 msgid "Delete this base"
 msgstr "Diese Basis löschen"
 
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 msgid "Delete this comment?"
 msgstr "Diesen Kommentar löschen?"
 
@@ -6693,7 +6764,7 @@ msgstr "Gelöschte Zeile"
 msgid "Deleted rows come back as drafts, with their original number."
 msgstr "Gelöschte Zeilen kommen als Entwürfe zurück, mit ihrer ursprünglichen Nummer."
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "deleted the row"
 msgstr "hat die Zeile gelöscht"
 
@@ -7069,7 +7140,7 @@ msgstr "Jeder Gesamtwert wird über seine Zeilen berechnet, nicht aus den Zellen
 msgid "Earlier"
 msgstr "Frühere Versionen"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "Earlier changes are kept, but not shown here."
 msgstr "Frühere Änderungen werden aufbewahrt, aber hier nicht angezeigt."
 
@@ -7092,7 +7163,7 @@ msgstr "Frühestes Datum"
 #: components/admin/notify-channels.tsx
 #: components/admin/sources-tab.tsx
 #: components/dashboards/dashboard-board.tsx
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 #: components/table/use-row-writes.ts
 msgid "Edit"
 msgstr "Bearbeiten"
@@ -7153,12 +7224,12 @@ msgstr "Vorlage bearbeiten"
 msgid "Edit the widget"
 msgstr "Widget bearbeiten"
 
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 msgid "edited"
 msgstr "bearbeitet"
 
 #: components/history/earlier.tsx
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgctxt "what someone did"
 msgid "edited"
 msgstr "hat dies bearbeitet"
@@ -7465,6 +7536,10 @@ msgstr "Einstiegspunkt: eine vollständige Adresse, etwa https://idp.example.org
 msgid "Environment"
 msgstr "Umgebung"
 
+#: components/public/draft-note.tsx
+msgid "Erase the answer"
+msgstr "Antwort löschen"
+
 #: components/admin/health-tab.tsx
 #: components/admin/logs-tab.tsx
 #: components/admin/notify-channels.tsx
@@ -7745,7 +7820,7 @@ msgstr "Vorhandene Zeilen"
 msgid "Expand {name}"
 msgstr "{name} ausklappen"
 
-#: components/grid/grid-rows.tsx
+#: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
 msgid "Expand all"
@@ -8301,6 +8376,10 @@ msgstr "Anpassung"
 msgid "Fit the width"
 msgstr "An die Breite anpassen"
 
+#: components/grid/grid-header.tsx
+msgid "Fit the width to the content"
+msgstr "Breite an den Inhalt anpassen"
+
 #: components/fields/field-settings.tsx
 msgid "Flag"
 msgstr "Flagge"
@@ -8431,6 +8510,14 @@ msgstr "Formatregeln"
 msgid "Format rules of a view"
 msgstr "Formatregeln einer Ansicht"
 
+#: components/history/setting-words.ts
+msgid "Formatted text"
+msgstr "Formatierter Text"
+
+#: components/fields/field-settings.tsx
+msgid "Formatted text (Markdown)"
+msgstr "Formatierter Text (Markdown)"
+
 #: components/fields/field-formula-settings.tsx
 #: components/fields/field-meta.tsx
 #: components/history/setting-words.ts
@@ -8453,7 +8540,7 @@ msgstr "Formel zu lang"
 msgid "Formula too long once the fields it reads are written out in it, most of all {detail}"
 msgstr "Formel zu lang, sobald die Felder, die sie liest, darin ausgeschrieben sind, vor allem {detail}"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "found a change made outside TableurDB"
 msgstr "hat eine Änderung außerhalb von TableurDB festgestellt"
 
@@ -8461,7 +8548,7 @@ msgstr "hat eine Änderung außerhalb von TableurDB festgestellt"
 msgid "Found on {date}. Take it back out of this state, check it, then seal it again."
 msgstr "Festgestellt am {date}. Holen Sie die Zeile aus diesem Status zurück, prüfen Sie sie und versiegeln Sie sie dann erneut."
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "found the sealed values back"
 msgstr "hat die versiegelten Werte wieder vorgefunden"
 
@@ -9080,6 +9167,10 @@ msgstr "Histogramm"
 msgid "History"
 msgstr "Verlauf"
 
+#: components/grid/grid-menu.tsx
+msgid "History of this cell"
+msgstr "Verlauf dieser Zelle"
+
 #: components/admin/account-actions.tsx
 msgid "Holds a role of Administration: administrators only"
 msgstr "Hat eine Administrationsrolle: nur für Administratoren"
@@ -9373,8 +9464,8 @@ msgid "Include {field}"
 msgstr "{field} einbeziehen"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Include the row's values, read with your access"
-msgstr "Werte der Zeile einschließen, mit Ihrem Zugriff gelesen"
+msgid "Include the row's values and what a comment says, read with your access"
+msgstr "Werte der Zeile und Text eines Kommentars einschließen, mit Ihrem Zugriff gelesen"
 
 #: lib/errors.ts
 msgid "Incomplete formula"
@@ -9745,6 +9836,10 @@ msgstr "Sie ändert auch Felder, die Sie nicht sehen: Jemand, der alle sieht, be
 msgid "It answers 202 to a JSON body, and the run is then queued. It answers 404 to anything it cannot read, and to everything while the automation is switched off."
 msgstr "Sie antwortet mit 202 auf einen JSON-Inhalt, und der Lauf kommt dann in die Warteschlange. Sie antwortet mit 404 auf alles, was sie nicht lesen kann, und auf jeden Aufruf, solange die Automatisierung ausgeschaltet ist."
 
+#: components/views/form-view.tsx
+msgid "It comes back there for {days} days, or until it is sent. Leave it off where several people share a device: without it, the answer comes back in the visitor's tab alone, for {minutes} minutes."
+msgstr "Dort ist sie {days} Tage lang oder bis zum Absenden wieder da. Lassen Sie dies ausgeschaltet, wenn mehrere Personen ein Gerät teilen: Ohne diese Option ist die Antwort nur im Tab des Besuchers wieder da, {minutes} Minuten lang."
+
 #: components/shell/about-dialog.tsx
 msgid "It comes with no warranty, to the extent the law allows."
 msgstr "Sie wird ohne Gewährleistung bereitgestellt, soweit gesetzlich zulässig."
@@ -10028,6 +10123,11 @@ msgstr "Beibehalten"
 msgid "Keep a copy in step"
 msgstr "Eine Kopie aktuell halten"
 
+#: components/history/setting-words.ts
+#: components/views/form-view.tsx
+msgid "Keep an answer begun on the visitor's device"
+msgstr "Eine begonnene Antwort auf dem Gerät des Besuchers aufbewahren"
+
 #: components/shell/new-base-page.tsx
 msgid "Keep at least one sheet."
 msgstr "Behalten Sie mindestens ein Blatt."
@@ -10185,6 +10285,10 @@ msgstr "Letztes Paket gesendet am {sent}, Nummer {batch}."
 #: components/admin/health-tab.tsx
 msgid "Last checked {date}"
 msgstr "Zuletzt geprüft am {date}"
+
+#: components/admin/limits-tab.tsx
+msgid "Last comments the trial of an automation looks through"
+msgstr "Letzte Kommentare, die der Versuch einer Automatisierung durchsieht"
 
 #: components/admin/reviews-tab.tsx
 #: components/settings/role-end.tsx
@@ -10538,7 +10642,7 @@ msgstr "Last nach Quelle"
 msgid "Loading"
 msgstr "Wird geladen"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "Loading earlier changes…"
 msgstr "Frühere Änderungen werden geladen…"
 
@@ -10592,7 +10696,7 @@ msgstr "Ansicht sperren"
 msgid "Lock, sign and unlock rows, and take the steps a status circuit gives owners."
 msgstr "Zeilen sperren, signieren und entsperren und die Schritte ausführen, die ein Statusablauf Eigentümern gibt."
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "locked"
 msgstr "hat die Zeile gesperrt"
 
@@ -11022,6 +11126,7 @@ msgstr "Montag bis Freitag"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
+#: components/views/calendar-parts.tsx
 #: components/views/timeline-view.tsx
 msgid "Month"
 msgstr "Monat"
@@ -11196,11 +11301,11 @@ msgstr "15 Zeilen nach oben oder unten gehen"
 msgid "Move west"
 msgstr "Nach Westen verschieben"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "moved the row"
 msgstr "hat die Zeile verschoben"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "moved the row to another state when the table's circuit changed"
 msgstr "hat die Zeile in einen anderen Status verschoben, als der Ablauf der Tabelle geändert wurde"
 
@@ -11526,6 +11631,10 @@ msgstr "Nächste Sicherung: {when}."
 msgid "Next cell ({shift}: previous); at either end of the row, leaves the grid"
 msgstr "Nächste Zelle ({shift}: vorherige); an beiden Enden der Zeile wird das Raster verlassen"
 
+#: components/views/calendar-parts.tsx
+msgid "Next day"
+msgstr "Nächster Tag"
+
 #: components/fields/attachment-preview.tsx
 msgid "Next file"
 msgstr "Nächste Datei"
@@ -11553,6 +11662,10 @@ msgstr "Nächste Ausführung am {date}"
 #: components/table/filter-builder.tsx
 msgid "next week"
 msgstr "nächste Woche"
+
+#: components/views/calendar-parts.tsx
+msgid "Next week"
+msgstr "Nächste Woche"
 
 #: components/table/filter-builder.tsx
 msgid "next year"
@@ -11721,7 +11834,7 @@ msgstr "Keine Kamera zur Hand? Geben Sie stattdessen diesen Schlüssel in der Ap
 msgid "No change proposed"
 msgstr "Keine Änderung vorgeschlagen"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "No changes yet."
 msgstr "Noch keine Änderungen."
 
@@ -11733,7 +11846,11 @@ msgstr "Kein Kollektor ist eingerichtet: Die Änderungen warten, bis unter „Ve
 msgid "No column of this table tells when a row changes (a date and time set on every change, or a rowversion): keep the full copy."
 msgstr "Keine Spalte dieser Tabelle zeigt, wann sich eine Zeile ändert (ein bei jeder Änderung gesetzter Zeitpunkt oder eine rowversion): Behalten Sie die vollständige Kopie bei."
 
-#: components/record/record-panel.tsx
+#: components/table/automation-trial.tsx
+msgid "No comment to try on yet, so its texts are empty. The row:"
+msgstr "Noch kein Kommentar zum Ausprobieren, daher sind seine Texte leer. Die Zeile:"
+
+#: components/record/row-comments.tsx
 msgid "No comments"
 msgstr "Keine Kommentare"
 
@@ -11837,6 +11954,10 @@ msgstr "Kein Host ist zugelassen: Der Betreiber legt TABLEURDB_SOURCES_ALLOWED_H
 #: lib/errors.ts
 msgid "No identity provider answers at this address. Check it, and that this instance may reach it."
 msgstr "Unter dieser Adresse antwortet kein Identitätsanbieter. Prüfen Sie sie und ob diese Instanz sie erreichen darf."
+
+#: components/admin/sources-tab.tsx
+msgid "No index on {columns}: finding the rows of a link reads this whole table. The database's administrator can run:"
+msgstr "Kein Index auf {columns}: Um die Zeilen einer Verknüpfung zu finden, wird diese ganze Tabelle gelesen. Der Administrator der Datenbank kann Folgendes ausführen:"
 
 #: components/admin/notify-channels.tsx
 msgid "No integration yet. Add one above and send a test."
@@ -12551,6 +12672,10 @@ msgstr "Ein"
 msgid "On {again}, by itself: the same name, the same bases, as many days to answer. This one is closed then, if it is still open."
 msgstr "Am {again}, von selbst: derselbe Name, dieselben Basen, ebenso viele Tage zum Antworten. Diese wird dann abgeschlossen, falls sie noch offen ist."
 
+#: components/record/row-comments.tsx
+msgid "On {field}"
+msgstr "Zu {field}"
+
 #: components/table/automation-labels.ts
 msgid "On a schedule"
 msgstr "Nach Zeitplan"
@@ -12566,6 +12691,10 @@ msgstr "In allen Zeilen"
 #: components/admin/effective-rights.tsx
 msgid "On the base"
 msgstr "In der Basis"
+
+#: components/table/automations-page.tsx
+msgid "On the row or on one of its cells, those you may read. Texts read what the comment says, who wrote it or resolved the thread, and its field."
+msgstr "Zur Zeile oder zu einer ihrer Zellen, soweit Sie sie lesen dürfen. Texte enthalten, was der Kommentar sagt, wer ihn geschrieben oder den Thread erledigt hat, und sein Feld."
 
 #: components/settings/table-rules-panel.tsx
 msgid "On the rows that match"
@@ -12861,8 +12990,8 @@ msgid "Open the navigation, then Search, to jump to a base or a table. Press ? f
 msgstr "Öffnen Sie die Navigation, dann „Suchen“, um zu einer Basis oder Tabelle zu springen. Drücken Sie ? für alle Tastenkürzel."
 
 #: components/shell/shortcut-list.ts
-msgid "Open the row (or {shift} {enter}, {shift} F2)"
-msgstr "Zeile öffnen (oder {shift} {enter}, {shift} F2)"
+msgid "Open the row (or {shift} {enter})"
+msgstr "Zeile öffnen (oder {shift} {enter})"
 
 #: components/grid/grid-tips.tsx
 msgid "Open the row, with its comments and history. A right-click shows a cell's actions."
@@ -13272,7 +13401,7 @@ msgstr "Ausstehende Zustellungen"
 msgid "Pending invitations"
 msgstr "Offene Einladungen"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "Pending: the client's database has not confirmed this change yet."
 msgstr "Ausstehend: Die Kundendatenbank hat diese Änderung noch nicht bestätigt."
 
@@ -13519,6 +13648,10 @@ msgstr "Vorschau: {name}"
 msgid "Previous"
 msgstr "Zurück"
 
+#: components/views/calendar-parts.tsx
+msgid "Previous day"
+msgstr "Vorheriger Tag"
+
 #: components/fields/attachment-preview.tsx
 msgid "Previous file"
 msgstr "Vorherige Datei"
@@ -13534,6 +13667,10 @@ msgstr "Vorheriger Zeitraum"
 #: components/record/record-panel.tsx
 msgid "Previous row"
 msgstr "Vorherige Zeile"
+
+#: components/views/calendar-parts.tsx
+msgid "Previous week"
+msgstr "Vorherige Woche"
 
 #: components/fields/formula-editor.tsx
 msgid "Price"
@@ -13736,7 +13873,7 @@ msgid "Push address"
 msgstr "Push-Adresse"
 
 #: components/history/earlier.tsx
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "put back"
 msgstr "wiederhergestellt"
 
@@ -13744,7 +13881,7 @@ msgstr "wiederhergestellt"
 msgid "Put it back"
 msgstr "Wieder einsetzen"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "Put the row back"
 msgstr "Zeile wiederherstellen"
 
@@ -13757,7 +13894,7 @@ msgid "Put this back"
 msgstr "Dies wiederherstellen"
 
 #: components/history/earlier.tsx
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "Put this value back"
 msgstr "Diesen Wert wiederherstellen"
 
@@ -13949,7 +14086,7 @@ msgstr "Begründung der Änderung"
 msgid "Reason required"
 msgstr "Begründung erforderlich"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "Reason: {reason}"
 msgstr "Begründung: {reason}"
 
@@ -14343,7 +14480,7 @@ msgstr "Entzogen von {by} am {day}"
 msgid "Removed by the identity provider"
 msgstr "Vom Identitätsanbieter entfernt"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "removed: {rows}"
 msgstr "entfernt: {rows}"
 
@@ -14390,11 +14527,11 @@ msgstr "Arbeitsbereich umbenennen"
 msgid "Rename view"
 msgstr "Ansicht umbenennen"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "renewed the seal after an update, the values unchanged"
 msgstr "hat die Versiegelung nach einer Aktualisierung erneuert, die Werte sind unverändert"
 
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 msgid "Reopen"
 msgstr "Wieder öffnen"
 
@@ -14470,11 +14607,11 @@ msgstr "Port des Replikats"
 msgid "Replica port: a whole number from 1 to 65535"
 msgstr "Port des Replikats: eine ganze Zahl von 1 bis 65535"
 
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 msgid "Reply"
 msgstr "Antworten"
 
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 msgid "Reply to {name}"
 msgstr "{name} antworten"
 
@@ -14579,15 +14716,15 @@ msgstr "Größe ändern"
 msgid "Resize the sidebar"
 msgstr "Breite der Seitenleiste ändern"
 
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 msgid "Resolve"
 msgstr "Erledigen"
 
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 msgid "resolved"
 msgstr "erledigt"
 
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 msgid "resolved by {name}"
 msgstr "erledigt von {name}"
 
@@ -14941,8 +15078,8 @@ msgid "Row and field rules"
 msgstr "Zeilen- und Feldregeln"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Row condition (creations, updates, statuses)"
-msgstr "Zeilenbedingung (Erstellung, Änderung, Status)"
+msgid "Row condition (creations, updates, statuses, comments)"
+msgstr "Zeilenbedingung (Erstellung, Änderung, Status, Kommentar)"
 
 #: components/dashboards/widget-form.tsx
 msgid "Row count"
@@ -15282,7 +15419,7 @@ msgstr "Samstag"
 #: components/admin/source-page.tsx
 #: components/dashboards/widget-form.tsx
 #: components/fields/field-editor.tsx
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 #: components/settings/base-settings.tsx
 #: components/settings/profile-form.tsx
 #: components/settings/role-end.tsx
@@ -15392,6 +15529,7 @@ msgid "Say why you take these bases"
 msgstr "Geben Sie an, warum Sie diese Basen übernehmen"
 
 #: components/history/setting-words.ts
+#: components/views/calendar-parts.tsx
 #: components/views/timeline-view.tsx
 msgid "Scale"
 msgstr "Maßstab"
@@ -16020,7 +16158,7 @@ msgstr "mehrere Zeilen"
 msgid "Several rows hold this value: none was changed"
 msgstr "Mehrere Zeilen enthalten diesen Wert: Keine wurde geändert"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "SHA-256 fingerprint: {short}…"
 msgstr "SHA-256-Fingerabdruck: {short}…"
 
@@ -16098,7 +16236,7 @@ msgstr "Alle einblenden"
 msgid "Show earlier"
 msgstr "Frühere anzeigen"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "Show earlier changes"
 msgstr "Frühere Änderungen anzeigen"
 
@@ -16385,7 +16523,7 @@ msgstr "Signatur"
 msgid "Signature, in {language}"
 msgstr "Signatur, auf {language}"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "signed"
 msgstr "hat die Zeile signiert"
 
@@ -16787,6 +16925,14 @@ msgstr "Ausgangspunkt"
 msgid "Start or end of the row ({mod}: of the grid)"
 msgstr "Anfang oder Ende der Zeile ({mod}: des Rasters)"
 
+#: components/public/draft-note.tsx
+msgid "Start over"
+msgstr "Neu beginnen"
+
+#: components/public/draft-note.tsx
+msgid "Start over?"
+msgstr "Neu beginnen?"
+
 #: components/admin/attributes-tab.tsx
 msgid "Start the name with a letter from A to Z."
 msgstr "Beginnen Sie den Namen mit einem Buchstaben von A bis Z."
@@ -17015,7 +17161,7 @@ msgstr "Beschriftung der Schaltfläche zum Absenden"
 msgid "Submit the row for review"
 msgstr "Zeile zur Prüfung einreichen"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "submitted"
 msgstr "hat die Zeile eingereicht"
 
@@ -17321,6 +17467,10 @@ msgstr "TableurDB signiert sein Zertifikat mit einer eigenen Zertifizierungsstel
 #: components/shell/welcome-page.tsx
 msgid "TableurDB works on real SQL tables: the ones it keeps for you in PostgreSQL, and the ones of a database an administrator connected."
 msgstr "TableurDB arbeitet mit echten SQL-Tabellen: denen, die es für Sie in PostgreSQL speichert, und denen einer Datenbank, die ein Administrator verbunden hat."
+
+#: components/record/row-history.tsx
+msgid "TableurDB works this field out: it keeps no history of its own."
+msgstr "TableurDB berechnet dieses Feld: Es hat keinen eigenen Verlauf."
 
 #: components/table/circuit-editor.tsx
 msgid "TableurDB writes none of its rows: “Rows change” and “Rows are deleted” hold nothing back here."
@@ -17790,7 +17940,7 @@ msgstr "Der Code konnte nicht gesendet werden: Versuchen Sie es in einer Minute 
 msgid "The collectors of the sign-in trail (Connections) also get each change's id, time and authors, and a digest of what it holds under this instance's key. What they keep is out of this database's reach: tableurdb trail verify compares it with this trail and names what was rewritten here."
 msgstr "Die Kollektoren des Anmeldeprotokolls (Verbindungen) erhalten auch ID, Zeitpunkt und Urheber jeder Änderung sowie einen Hashwert ihres Inhalts unter dem Schlüssel dieser Instanz. Was sie aufbewahren, liegt außerhalb der Reichweite dieser Datenbank: tableurdb trail verify vergleicht es mit diesem Protokoll und nennt, was hier umgeschrieben wurde."
 
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
 msgid "The comment by {name} is replaced by “Comment deleted” for everyone, and cannot be put back."
 msgstr "Der Kommentar von {name} wird für alle durch „Kommentar gelöscht“ ersetzt und lässt sich nicht wiederherstellen."
 
@@ -18534,7 +18684,7 @@ msgstr "Die Zeile kehrt in einen bearbeitbaren Status zurück und kann wieder ge
 msgid "The row goes back to a writable state and can be changed again. Its signature stays in the history."
 msgstr "Die Zeile kehrt in einen bearbeitbaren Status zurück und kann wieder geändert werden. Ihre Signatur bleibt im Verlauf."
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "The row has disappeared from the client's database."
 msgstr "Die Zeile ist aus der Kundendatenbank verschwunden."
 
@@ -18738,7 +18888,7 @@ msgstr "Der Anfang liegt nach dem Ende."
 msgid "The states a row goes through and the steps between them: what each step asks, and who takes it."
 msgstr "Die Status, die eine Zeile durchläuft, und die Schritte dazwischen: was jeder Schritt verlangt und wer ihn ausführt."
 
-#: components/grid/grid-footer.tsx
+#: components/grid/grid-figure.tsx
 msgid "The summary could not be read."
 msgstr "Die Auswertung konnte nicht gelesen werden."
 
@@ -18915,6 +19065,7 @@ msgstr "Die nächstniedrigere ganze Zahl, wie bei INT."
 msgid "The whole number just below: INT(-1.5) is -2."
 msgstr "Die nächstniedrigere ganze Zahl: INT(-1.5) ist -2."
 
+#: components/record/record-panel.tsx
 #: components/table/format-rules-editor.tsx
 msgid "The whole row"
 msgstr "Die ganze Zeile"
@@ -20022,6 +20173,11 @@ msgstr "Dieser Arbeitsbereich ist nicht verfügbar."
 msgid "this year"
 msgstr "dieses Jahr"
 
+#: components/history/setting-words.ts
+#: components/settings/webhook-event-label.ts
+msgid "Thread resolved"
+msgstr "Thread erledigt"
+
 #: components/admin/base-admin-members.tsx
 msgid "Through {groups}"
 msgstr "Über {groups}"
@@ -20535,6 +20691,10 @@ msgstr "Typ"
 msgid "Type {email} to confirm"
 msgstr "Geben Sie zur Bestätigung {email} ein"
 
+#: components/fields/formatting-hint.tsx
+msgid "Type **bold**, *italic*, # title, - list, - [ ] task, > quote, [words](https://…)."
+msgstr "Geben Sie **fett**, *kursiv*, # Überschrift, - Liste, - [ ] Aufgabe, > Zitat, [Wörter](https://…) ein."
+
 #: components/admin/account-handoff.tsx
 msgid "Type a name or an address"
 msgstr "Name oder Adresse eingeben"
@@ -20647,6 +20807,7 @@ msgstr "Eindeutige Werte"
 msgid "Unknown"
 msgstr "Unbekannt"
 
+#: components/record/record-panel.tsx
 #: lib/errors.ts
 msgid "Unknown field"
 msgstr "Unbekanntes Feld"
@@ -20705,7 +20866,7 @@ msgstr "Konto von {name} entsperren?"
 msgid "Unlock view"
 msgstr "Ansicht entsperren"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "unlocked"
 msgstr "hat die Zeile entsperrt"
 
@@ -20762,7 +20923,7 @@ msgstr "Bis ein Administrator es entsperrt"
 msgid "Untitled"
 msgstr "Ohne Titel"
 
-#: components/record/record-panel.tsx
+#: components/record/row-history.tsx
 msgid "Unverified: the row has changed since, in the client's database."
 msgstr "Nicht verifiziert: Die Zeile wurde seither in der Kundendatenbank geändert."
 
@@ -21079,6 +21240,7 @@ msgstr "Mittwoch"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
+#: components/views/calendar-parts.tsx
 msgid "Week"
 msgstr "Woche"
 
@@ -21198,6 +21360,11 @@ msgstr "Was Personen für Skripte und für alle mit einem Link öffnen dürfen."
 msgid "What separates the decimals in this file?"
 msgstr "Was trennt in dieser Datei die Dezimalstellen ab?"
 
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "What starts it"
+msgstr "Was sie startet"
+
 #: components/admin/limits-tab.tsx
 msgid "What the browser keeps of a change once the page is left"
 msgstr "Was der Browser von einer Änderung behält, nachdem die Seite verlassen wurde"
@@ -21261,6 +21428,22 @@ msgstr "Was in {base} getan wurde, das Neueste zuerst: in den Tabellen und Felde
 #: components/admin/relaxations-tab.tsx
 msgid "What was relaxed on this instance: by an administrator, each after confirming what it exposes, or by its operator in its environment. Everything not listed here is strict. Going back to strict holds from the next connection or call."
 msgstr "Was auf dieser Instanz gelockert wurde: von einem Administrator, jeweils nach Bestätigung des damit verbundenen Risikos, oder vom Betreiber in der Umgebung. Alles, was hier nicht aufgeführt ist, ist strikt. Die Rückkehr zu strikt gilt ab der nächsten Verbindung oder dem nächsten Aufruf."
+
+#: components/public/draft-note.tsx
+msgid "What you answer stays in this browser until you send it. Come back within {days} days to go on."
+msgstr "Ihre Antworten bleiben bis zum Absenden in diesem Browser. Kommen Sie innerhalb von {days} Tagen zurück, um fortzufahren."
+
+#: components/public/draft-note.tsx
+msgid "What you answer stays in this tab until you send it. Come back within {minutes} minutes to go on."
+msgstr "Ihre Antworten bleiben bis zum Absenden in diesem Tab. Kommen Sie innerhalb von {minutes} Minuten zurück, um fortzufahren."
+
+#: components/public/draft-note.tsx
+msgid "What you answered here is erased."
+msgstr "Ihre Antworten hier werden gelöscht."
+
+#: components/public/draft-note.tsx
+msgid "What you answered on {when} is here again."
+msgstr "Ihre Antworten vom {when} sind wieder da."
 
 #: components/shell/leave-guard.tsx
 msgid "What you changed on this page is not saved, and is lost if you leave it."
@@ -21571,7 +21754,11 @@ msgstr "Arbeitsbereich nicht gefunden"
 msgid "Write"
 msgstr "Schreiben"
 
-#: components/record/record-panel.tsx
+#: components/record/row-comments.tsx
+msgid "Write a comment on {field}… (@ to mention)"
+msgstr "Kommentar zu {field} schreiben… (@ zum Erwähnen)"
+
+#: components/record/row-comments.tsx
 msgid "Write a comment… (@ to mention)"
 msgstr "Kommentar schreiben… (@ zum Erwähnen)"
 

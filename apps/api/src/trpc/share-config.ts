@@ -21,6 +21,7 @@ const DISPLAY_KEYS = [
   "startColumn",
   "endColumn",
   "timelineScale",
+  "calendarScale",
   "form",
 ] as const;
 

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { rulesOwner } from "../data/acting-context.js";
 import {
+  CHANGE_ID,
   type Binding,
   type Permission,
   aboutField,
@@ -67,6 +68,7 @@ import {
   type RowServiceDeps,
   type WriteMeta,
 } from "../services/rows.js";
+import { changeThatMade, undoWrite } from "../services/undo-write.js";
 import { onceByKey } from "./creation-key.js";
 import { readFilter } from "./filter.js";
 import { plainFigure, readSummaryQuery } from "./summary.js";
@@ -205,6 +207,7 @@ export const OPERATION_ASKS = {
   saveRecords: { asks: ["rows.read", "rows.write"] },
   transitionRecord: { asks: ["rows.read", "rows.transition"] },
   deleteRecords: { asks: ["rows.read", "rows.delete"] },
+  undoChange: { asks: ["rows.read", "rows.write"], also: ["rows.delete"] },
 } as const satisfies Record<string, Declaration>;
 export type Operation = keyof typeof OPERATION_ASKS;
 
@@ -1109,6 +1112,24 @@ async function scopeFor(
   );
 }
 
+/**
+ * How a write is recorded, and what its answer says of it: the change a
+ * caller may ask to undo. A script's writes are its automation's.
+ */
+function writeOf(reason: string | undefined, origin?: WriteOrigin) {
+  let change: string | undefined;
+  return {
+    meta: origin ?? {
+      reason,
+      source: "api",
+      changed: (made: string) => {
+        change = made;
+      },
+    },
+    told: () => (change === undefined ? {} : { change }),
+  };
+}
+
 export async function createRecords(
   deps: PublicApiDeps,
   actor: Actor,
@@ -1118,14 +1139,18 @@ export async function createRecords(
   origin?: WriteOrigin,
   /** The caller's own name for this request, which it may send again. */
   key?: string,
-): Promise<{ records: Array<{ id: string }>; replayed?: true }> {
+): Promise<{
+  records: Array<{ id: string }>;
+  change?: string;
+  replayed?: true;
+}> {
   const body = createBodySchema.safeParse(bodyInput);
   if (!body.success) throw invalidInputFromZod(body.error, "invalid_body");
   const table = await tableFor(deps, actor, tableId, "rows.write");
+  const { meta, told } = writeOf(reason, origin);
   const write = async (made?: WriteMeta["made"]) => {
     const scope = await scopeFor(deps, actor, table);
     const prepared = await prepareWrites(deps, scope.engine, table, body.data);
-    const meta = origin ?? { reason, source: "api" as const };
     const rows = prepared.map((record) => ({
       values: record.values,
       links: record.links.map((link) => ({
@@ -1135,18 +1160,19 @@ export async function createRecords(
     }));
     return createRows(serviceDeps(deps), scope, rows, { ...meta, made });
   };
-  const { rowIds, replayed } =
-    key === undefined
-      ? { rowIds: await write(), replayed: false }
-      : await onceByKey(
-          deps.db,
-          { userId: actor.user.id, key, request: [table.id, body.data] },
-          write,
-        );
-  return {
-    records: rowIds.map((id) => ({ id })),
-    ...(replayed ? { replayed } : {}),
-  };
+  if (key === undefined) {
+    return { records: (await write()).map((id) => ({ id })), ...told() };
+  }
+  const { rowIds, replayed } = await onceByKey(
+    deps.db,
+    { userId: actor.user.id, key, request: [table.id, body.data] },
+    write,
+  );
+  const records = rowIds.map((id) => ({ id }));
+  if (!replayed) return { records, ...told() };
+  // Its first answer may be the one that was lost, with the change's number.
+  const change = await changeThatMade(deps.db, table, actor.user.id, rowIds);
+  return { records, ...(change ? { change } : {}), replayed };
 }
 
 export async function updateRecords(
@@ -1162,7 +1188,7 @@ export async function updateRecords(
   const table = await tableFor(deps, actor, tableId, "rows.write");
   const scope = await scopeFor(deps, actor, table);
   const prepared = await prepareWrites(deps, scope.engine, table, body.data);
-  const meta = origin ?? { reason, source: "api" as const };
+  const { meta, told } = writeOf(reason, origin);
   const rows = prepared.map((record) => ({
     values: record.values,
     links: record.links.map((link) => ({
@@ -1176,7 +1202,10 @@ export async function updateRecords(
     return { ...row, rowId: record.id, expected: record.expected };
   });
   await updateRows(serviceDeps(deps), scope, updates, meta);
-  return { records: updates.map((update) => ({ id: update.rowId })) };
+  return {
+    records: updates.map((update) => ({ id: update.rowId })),
+    ...told(),
+  };
 }
 
 /**
@@ -1205,11 +1234,15 @@ export async function saveRecords(
       targetIds: link.ids,
     })),
   }));
-  const records = await saveRowsByKey(serviceDeps(deps), scope, key, rows, {
-    reason,
-    source: "api",
-  });
-  return { records };
+  const { meta, told } = writeOf(reason);
+  const records = await saveRowsByKey(
+    serviceDeps(deps),
+    scope,
+    key,
+    rows,
+    meta,
+  );
+  return { records, ...told() };
 }
 
 /** A step of a record's circuit, as the API and MCP take it. */
@@ -1319,11 +1352,36 @@ export async function deleteRecords(
     throw new AppError("token_cannot_delete");
   }
   const table = await tableFor(deps, actor, tableId, "rows.delete");
+  const { meta, told } = writeOf(reason, origin);
   const deleted = await deleteRows(
     serviceDeps(deps),
     await scopeFor(deps, actor, table),
     ids,
-    origin ?? { reason, source: "api" },
+    meta,
   );
-  return { records: deleted.map((id) => ({ id, deleted: true })) };
+  return { records: deleted.map((id) => ({ id, deleted: true })), ...told() };
+}
+
+/** A change as a write of the API answered it. */
+export const changeIdSchema = z
+  .string()
+  .regex(CHANGE_ID)
+  .describe("The `change` a write answered");
+
+/**
+ * Undoes one of the caller's own writes, whole or not at all: refused once
+ * another write has touched what it wrote (ADR 0255).
+ */
+export async function undoChange(
+  deps: PublicApiDeps,
+  actor: Actor,
+  tableId: string,
+  change: string,
+  reason?: string,
+) {
+  const table = await tableFor(deps, actor, tableId, "rows.write");
+  return undoWrite(serviceDeps(deps), await scopeFor(deps, actor, table), {
+    change,
+    reason,
+  });
 }

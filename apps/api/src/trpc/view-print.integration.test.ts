@@ -98,6 +98,17 @@ describe("a view printed", () => {
     ]);
     expect(printed.totals).toHaveLength(1);
     expect(Number(printed.totals[0]?.value)).toBe(194_050);
+    // Each group's own, over its rows.
+    expect(printed.groupTotals.items).toEqual([{ column: FIELD, fn: "sum" }]);
+    const ofGroups = printed.groupTotals.groups.map(({ keys, values }) => {
+      const rows = printed.rows.filter((row) => row.team === keys[0]);
+      const sum = rows.reduce((all, row) => all + Number(row[FIELD] ?? 0), 0);
+      return [keys[0], Number(values[0]) - sum];
+    });
+    expect(ofGroups).toEqual([
+      ["North", 0],
+      ["South", 0],
+    ]);
     expect(printed.sort).toEqual([{ column: "title", direction: "desc" }]);
     expect(printed.filter).toBeNull();
     expect(await exportsOf()).toEqual([
@@ -140,6 +151,7 @@ describe("a view printed", () => {
     });
     expect(printed.fields).toEqual(["team", "title"]);
     expect(printed.totals).toEqual([]);
+    expect(printed.groupTotals).toEqual({ items: [], groups: [] });
     // The page holds no group: its rows are in its own order alone.
     expect(printed.groupBy).toEqual([]);
     expect(printed.rows.map((row) => row.title)).toEqual(["Cy"]);

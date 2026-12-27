@@ -303,6 +303,18 @@ test("an administrator shows a client's tables in a base, read where they live",
     const invoices = dialog
       .getByRole("listitem")
       .filter({ hasText: "public.invoices" });
+    // Its key has no index in the client's database: the page writes what
+    // the DBA would run, and leaves it at that.
+    await expect(
+      invoices.getByText(/^No index on customer_id: /),
+    ).toBeVisible();
+    await expect(
+      invoices.getByText(
+        'create index concurrently "IX_invoices_customer_id" on "public"."invoices" ("customer_id");',
+      ),
+    ).toBeVisible();
+    await expect(dialog.getByText(/^No index on /)).toHaveCount(1);
+    expect(await accessibilityViolations(page)).toEqual([]);
     // The account may not add rows: that switch stays off.
     await expect(invoices.getByLabel("Add rows")).toBeDisabled();
     const enabled = page.waitForResponse(

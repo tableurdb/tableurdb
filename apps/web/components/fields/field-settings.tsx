@@ -33,6 +33,7 @@ import {
   typedBound,
   typedWhen,
 } from "./field-draft";
+import { FormattingHint } from "./formatting-hint";
 import { OPTION_COLOR_NAMES, OptionColorButton } from "./option-color";
 
 /** A section of the field dialog: it reads the draft and changes it. */
@@ -318,6 +319,34 @@ export function CodeSettings({ draft, set }: SettingsProps) {
         <p className="text-xs text-muted-foreground">
           {t`An expanded row draws this field's text as a code, for a scanner to read.`}
         </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** A long text shown as it is typed, or drawn from its Markdown. */
+export function LongTextSettings({ draft, set }: SettingsProps) {
+  const { t } = useLingui();
+  return (
+    <div className="flex flex-col gap-1">
+      <Label htmlFor="field-appearance">{t`Display`}</Label>
+      <Select
+        id="field-appearance"
+        value={draft.formatted ? "formatted" : "text"}
+        onChange={(event) =>
+          set({ formatted: event.target.value === "formatted" })
+        }
+      >
+        <option value="text">{t`Plain text`}</option>
+        <option value="formatted">{t`Formatted text (Markdown)`}</option>
+      </Select>
+      {draft.formatted ? (
+        <>
+          <p className="text-xs text-muted-foreground">
+            {t`An expanded row draws titles, lists and links. A cell shows the text without its marks. The text itself stays as typed.`}
+          </p>
+          <FormattingHint />
+        </>
       ) : null}
     </div>
   );

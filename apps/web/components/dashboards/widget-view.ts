@@ -6,7 +6,7 @@ import {
   type Locale,
   ceilingOf,
 } from "@tableurdb/core";
-import { cellDisplay } from "../../lib/format";
+import { shownText } from "../../lib/formatted-text";
 import type { CatalogColumn, Collaborator } from "../../lib/types";
 
 const NO_PEOPLE: ReadonlyMap<string, Collaborator> = new Map();
@@ -179,9 +179,7 @@ export function lastValueText(
   locale: Locale,
 ): string {
   if (value === null || value === undefined || value === "") return "—";
-  return column
-    ? cellDisplay(value, column, locale, NO_PEOPLE)
-    : cellText(value);
+  return column ? shownText(value, column, locale, NO_PEOPLE) : cellText(value);
 }
 
 /** Rows a view's widget shows: a glance, the view itself is a click away. */

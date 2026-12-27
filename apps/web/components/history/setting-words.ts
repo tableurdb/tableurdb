@@ -7,6 +7,7 @@ import {
   LIVE_DEFAULTS,
   ownValue,
   type ViewConfig,
+  type WEBHOOK_EVENTS,
 } from "@tableurdb/core";
 import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
 import { useCatalog } from "../../lib/session";
@@ -54,6 +55,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   at: msg`Time`,
   timeZone: msg`Time zone`,
   transition: msg`Step`,
+  on: msg`What starts it`,
   values: msg`Values`,
   tableId: msg`Table`,
   to: msg`Recipients`,
@@ -112,6 +114,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   endColumn: msg`End`,
   colorColumn: msg`Colour`,
   timelineScale: msg`Scale`,
+  calendarScale: msg`Scale`,
   description: msg`Description`,
   placeColumn: msg`Place`,
   latitudeColumn: msg`Latitude`,
@@ -136,6 +139,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   successMessage: msg`Message after submit`,
   redirectUrl: msg`Redirect after submit`,
   allowAnother: msg`Offer to submit another response`,
+  keepOnDevice: msg`Keep an answer begun on the visitor's device`,
   openFrom: msg`Its link takes answers from`,
   openUntil: msg`Its link takes answers until`,
   // A widget.
@@ -161,6 +165,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   min: msg`Smallest`,
   max: msg`Largest`,
   appearance: msg`Appearance`,
+  richText: msg`Formatted text`,
   preventNewOptions: msg`No new options`,
   multiple: msg`Several people`,
   notify: msg`Notify them`,
@@ -194,10 +199,15 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     week: msg`Every week`,
     month: msg`Every month`,
   },
+  on: {
+    added: msg`A comment or a reply is added`,
+    resolved: msg`A thread is resolved`,
+  },
   period: PERIODS,
   rowsPeriod: PERIODS,
   columnsPeriod: PERIODS,
   timelineScale: PERIODS,
+  calendarScale: PERIODS,
   weekday: {
     0: msg`Sunday`,
     1: msg`Monday`,
@@ -232,7 +242,9 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     delete: msg({ message: "Deletion", context: "webhook event" }),
     status: msg`Status change`,
     import: msg`Import`,
-  },
+    comment: msg({ message: "Comment", context: "webhook event" }),
+    comment_resolved: msg`Thread resolved`,
+  } satisfies Record<(typeof WEBHOOK_EVENTS)[number], MessageDescriptor>,
 };
 
 /** The rule a new row follows, by the type of its field: `LIVE_DEFAULTS`. */

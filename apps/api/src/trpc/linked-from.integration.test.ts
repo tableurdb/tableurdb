@@ -124,11 +124,16 @@ describe("the rows a link names, in their own table", () => {
     const items = [{ column: "amount", fn: "sum" as const }];
     const asked = { tableId: orders, items, ...of(ada) };
     expect(Number((await owner().rows.aggregate(asked)).values[0])).toBe(30.5);
-    const { groups } = await owner().rows.aggregate({ ...asked, by: "stage" });
-    expect(groups.map(({ key, values }) => [key, Number(values[0])])).toEqual([
-      ["Open", 10.5],
-      ["Paid", 20],
-    ]);
+    const { groups } = await owner().rows.aggregate({
+      ...asked,
+      by: [{ column: "stage", direction: "asc" }],
+    });
+    expect(groups.map(({ keys, values }) => [keys, Number(values[0])])).toEqual(
+      [
+        [["Open"], 10.5],
+        [["Paid"], 20],
+      ],
+    );
   });
 
   it("follows a link of one row, and the list it is read back in", async () => {

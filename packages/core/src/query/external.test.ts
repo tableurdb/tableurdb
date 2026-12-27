@@ -298,6 +298,105 @@ describe("reading a client's table", () => {
     );
   });
 
+  describe("a page of an engine that reads the whole table for its links", () => {
+    const on = (
+      dialect: "mysql" | "mariadb" | "sqlserver" | "oracle",
+      key: string[] = ["invoice_no"],
+      columns = invoices.columns,
+    ): EngineCatalog => {
+      const of = (table: EngineTable): EngineTable => {
+        if (!table.external) throw new Error("external table expected");
+        return { ...table, external: { ...table.external, dialect } };
+      };
+      const table = of({ ...invoices, columns });
+      if (table.external) {
+        table.external.key = key;
+        table.external.contentSecret = "a".repeat(32);
+      }
+      return {
+        ...catalog,
+        table,
+        tables: new Map([
+          ["i", table],
+          ["c", of(customers)],
+        ]),
+      };
+    };
+    const page = (from: EngineCatalog, spec: Partial<ReadSpec> = {}) => {
+      const { text, values } = buildReadRows(from, { limit: 10, ...spec });
+      const [, first, then] =
+        /^with "tableurdb_page" as \((.*?)\) (select json_object\(.*)$/.exec(
+          text,
+        ) ?? [];
+      return { text, values, first, then };
+    };
+
+    it("finds the page's keys first, then reads the links of its rows", () => {
+      for (const dialect of ["mysql", "mariadb"] as const) {
+        const { first, then } = page(on(dialect), {
+          offset: 20,
+          sort: [{ column: "amount", direction: "desc" }],
+          filter: {
+            conjunction: "and",
+            conditions: [{ column: "amount", op: "gt", value: 5 }],
+          },
+        });
+        // Only what the page is found by, and no list of links.
+        expect(first).toMatch(
+          /^select q\."tableurdb_order_0" from \(select .* from "sales"\."invoices" r\) q where .* order by .* limit /,
+        );
+        expect(first).toContain(`r."amount"`);
+        expect(first).not.toContain("customers");
+        expect(first).not.toContain(`r."status"`);
+        expect(then).toContain(
+          `from "tableurdb_page" p join "sales"."invoices" r on r."invoice_no" = p."tableurdb_order_0") q order by `,
+        );
+        expect(then).toContain(`"public"."customers"`);
+        expect(then).not.toContain(" limit ");
+      }
+    });
+
+    it("goes by every column of the key", () => {
+      expect(page(on("mysql", ["year", "no"])).then).toContain(
+        `on r."year" = p."tableurdb_order_0" and r."no" = p."tableurdb_order_1") q`,
+      );
+    });
+
+    it("reads as one statement where that would spare nothing", () => {
+      const plain = invoices.columns.filter((column) => !column.relation);
+      const one = (from: EngineCatalog, spec?: Partial<ReadSpec>) =>
+        expect(page(from, spec).text).toMatch(/^select /);
+      one(on("mysql", ["invoice_no"], plain));
+      one(on("mysql"), { fields: ["amount"] });
+      // The link is read to sort the rows: nothing is left to put off.
+      one(on("mysql"), { sort: [{ column: "customer", direction: "asc" }] });
+      one(on("mysql", []));
+      one(on("sqlserver"));
+      one(on("oracle"));
+      one(catalog);
+    });
+
+    it("keeps the reader's rows in the page's own search", () => {
+      const ruled: EngineCatalog = {
+        ...on("mysql"),
+        access: {
+          hidden: () => false,
+          readOnly: () => false,
+          rowFilter: (table) =>
+            table === "i"
+              ? {
+                  conjunction: "and",
+                  conditions: [{ column: "status", op: "is", value: "paid" }],
+                }
+              : undefined,
+        },
+      };
+      const { first, values } = page(ruled);
+      expect(first).toMatch(/from "sales"\."invoices" r where .*"status"/);
+      expect(values).toContain("paid");
+    });
+  });
+
   it("refuses to filter or sort a field kept in TableurDB inside the client query", () => {
     const kept: EngineCatalog = {
       ...catalog,

@@ -93,7 +93,7 @@ export function FiguresPicker({
   );
 }
 
-/** The figures of one stack, over all its rows, read or not. */
+/** The figures of one stack, or of one group, over all its rows, read or not. */
 export function StackFigures({
   columns,
   asked,

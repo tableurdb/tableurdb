@@ -334,8 +334,10 @@ async function ruleReader(filling: Filling, uses: BaseUses): Promise<void> {
 
 async function discuss(filling: Filling, uses: BaseUses): Promise<void> {
   const { db, owner } = filling;
-  for (const { table, row, thread, resolved } of uses.comments ?? []) {
+  for (const { table, row, field, thread, resolved } of uses.comments ?? []) {
     const rowId = rowNamed(await rowsOf(filling, table), row);
+    const { engine } = await loadEngine(db, filling.table(table), every);
+    const about = engine.table.columns.find((column) => column.name === field);
     let first: string | undefined;
     for (const { by, to, says } of thread) {
       const mention = to
@@ -346,7 +348,7 @@ async function discuss(filling: Filling, uses: BaseUses): Promise<void> {
         rowId,
         authorId: filling.person(by),
         body: mention + says,
-        ...(first ? { parentId: first } : {}),
+        ...(first ? { parentId: first } : { columnId: about?.id }),
       });
       first ??= id;
     }
