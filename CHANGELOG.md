@@ -129,6 +129,11 @@ first.
 
 <!-- #534 -->
 
+- **The object store the stack can run is RustFS 1.1.0.** It keeps files as
+  1.0.7 did. **What to do:** nothing with the stack's own composition. If yours
+  names RustFS 1.1.0 already, update TableurDB: the backups of an earlier
+  version stop on a file this one keeps for itself.
+
 - **The operations guide names the three ways to install**: Compose,
   Podman, and a systemd service on Linux with no container engine. Using
   TableurDB still needs only a browser.
