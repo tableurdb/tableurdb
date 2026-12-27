@@ -6514,10 +6514,6 @@ msgid "Days a calendar feed reaches back"
 msgstr "Days a calendar feed reaches back"
 
 #: components/admin/limits-tab.tsx
-msgid "Days a filter counts from today"
-msgstr "Days a filter counts from today"
-
-#: components/admin/limits-tab.tsx
 msgid "Days an account counts as active"
 msgstr "Days an account counts as active"
 
@@ -6536,6 +6532,10 @@ msgstr "Days of a calendar imported ahead"
 #: components/admin/limits-tab.tsx
 msgid "Days of usage Health shows"
 msgstr "Days of usage Health shows"
+
+#: components/admin/limits-tab.tsx
+msgid "Days, hours or minutes a filter counts from now"
+msgstr "Days, hours or minutes a filter counts from now"
 
 #: components/fields/field-settings.tsx
 msgid "Decimal"
@@ -9285,6 +9285,10 @@ msgstr "Hourly purge"
 msgid "hours"
 msgstr "hours"
 
+#: components/table/filter-builder.tsx
+msgid "Hours"
+msgstr "Hours"
+
 #: components/fields/field-meta.tsx
 msgid "Hours and minutes"
 msgstr "Hours and minutes"
@@ -9512,6 +9516,14 @@ msgstr "In MiB, up to {top}; 0, as shipped, is no quota."
 #: components/table/filter-builder.tsx
 msgid "in N days"
 msgstr "in N days"
+
+#: components/table/filter-builder.tsx
+msgid "in N hours"
+msgstr "in N hours"
+
+#: components/table/filter-builder.tsx
+msgid "in N minutes"
+msgstr "in N minutes"
 
 #: components/admin/people-file-dialog.tsx
 msgid "In order"
@@ -11170,6 +11182,10 @@ msgstr "Minimum length"
 msgid "minutes"
 msgstr "minutes"
 
+#: components/table/filter-builder.tsx
+msgid "Minutes"
+msgstr "Minutes"
+
 #: components/history/setting-words.ts
 msgid "Minutes between two runs"
 msgstr "Minutes between two runs"
@@ -11408,6 +11424,14 @@ msgstr "Muted places"
 #: components/table/filter-builder.tsx
 msgid "N days ago"
 msgstr "N days ago"
+
+#: components/table/filter-builder.tsx
+msgid "N hours ago"
+msgstr "N hours ago"
+
+#: components/table/filter-builder.tsx
+msgid "N minutes ago"
+msgstr "N minutes ago"
 
 #: components/admin/admin-settings.ts
 #: components/admin/group-page.tsx
@@ -12674,6 +12698,10 @@ msgstr "Notify people when they are assigned"
 #: components/history/setting-words.ts
 msgid "Notify them"
 msgstr "Notify them"
+
+#: components/table/filter-builder.tsx
+msgid "now"
+msgstr "now"
 
 #: components/admin/limits-tab.tsx
 msgid "Now: at most {most} for one account; {past} at the limit."
@@ -18606,6 +18634,14 @@ msgstr "The next even number, away from zero."
 msgid "the next N days"
 msgstr "the next N days"
 
+#: components/table/filter-builder.tsx
+msgid "the next N hours"
+msgstr "the next N hours"
+
+#: components/table/filter-builder.tsx
+msgid "the next N minutes"
+msgstr "the next N minutes"
+
 #: components/fields/formula-docs.ts
 msgid "The next odd number, away from zero."
 msgstr "The next odd number, away from zero."
@@ -18649,6 +18685,14 @@ msgstr "the past month"
 #: components/table/filter-builder.tsx
 msgid "the past N days"
 msgstr "the past N days"
+
+#: components/table/filter-builder.tsx
+msgid "the past N hours"
+msgstr "the past N hours"
+
+#: components/table/filter-builder.tsx
+msgid "the past N minutes"
+msgstr "the past N minutes"
 
 #: components/table/filter-builder.tsx
 msgid "the past year"
@@ -19696,6 +19740,14 @@ msgstr "This form does not take answers yet."
 #: components/public/public-view.tsx
 msgid "This form is closed."
 msgstr "This form is closed."
+
+#: lib/errors.ts
+msgid "This form no longer asks for “{detail}”: your answer there would be lost. Look at the form again, then send it."
+msgstr "This form no longer asks for “{detail}”: your answer there would be lost. Look at the form again, then send it."
+
+#: lib/errors.ts
+msgid "This form no longer asks for one of your answers: it would be lost. Look at the form again, then send it."
+msgstr "This form no longer asks for one of your answers: it would be lost. Look at the form again, then send it."
 
 #: components/public/public-view.tsx
 msgid "This form takes answers from {when}."
@@ -21856,6 +21908,14 @@ msgstr "Write a number, or leave it empty."
 #: components/table/filter-builder.tsx
 msgid "Write a whole number of days, {max} at most."
 msgstr "Write a whole number of days, {max} at most."
+
+#: components/table/filter-builder.tsx
+msgid "Write a whole number of hours, from 1 to {max}."
+msgstr "Write a whole number of hours, from 1 to {max}."
+
+#: components/table/filter-builder.tsx
+msgid "Write a whole number of minutes, from 1 to {max}."
+msgstr "Write a whole number of minutes, from 1 to {max}."
 
 #: components/fields/field-settings.tsx
 msgid "Write an instant with its zone, as 2026-01-01T00:00:00Z, or leave it empty."

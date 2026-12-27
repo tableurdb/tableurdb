@@ -6514,10 +6514,6 @@ msgid "Days a calendar feed reaches back"
 msgstr "Jours qu’un flux de calendrier remonte"
 
 #: components/admin/limits-tab.tsx
-msgid "Days a filter counts from today"
-msgstr "Jours qu’un filtre compte à partir d’aujourd’hui"
-
-#: components/admin/limits-tab.tsx
 msgid "Days an account counts as active"
 msgstr "Jours où un compte compte comme actif"
 
@@ -6536,6 +6532,10 @@ msgstr "Jours d’un calendrier importés à l’avance"
 #: components/admin/limits-tab.tsx
 msgid "Days of usage Health shows"
 msgstr "Jours d’usage que montre l’état de santé"
+
+#: components/admin/limits-tab.tsx
+msgid "Days, hours or minutes a filter counts from now"
+msgstr "Jours, heures ou minutes qu’un filtre compte à partir de maintenant"
 
 #: components/fields/field-settings.tsx
 msgid "Decimal"
@@ -9285,6 +9285,10 @@ msgstr "Purge horaire"
 msgid "hours"
 msgstr "heures"
 
+#: components/table/filter-builder.tsx
+msgid "Hours"
+msgstr "Heures"
+
 #: components/fields/field-meta.tsx
 msgid "Hours and minutes"
 msgstr "Heures et minutes"
@@ -9512,6 +9516,14 @@ msgstr "En Mio, jusqu’à {top} ; 0, comme à la livraison, veut dire aucun qu
 #: components/table/filter-builder.tsx
 msgid "in N days"
 msgstr "dans N jours"
+
+#: components/table/filter-builder.tsx
+msgid "in N hours"
+msgstr "dans N heures"
+
+#: components/table/filter-builder.tsx
+msgid "in N minutes"
+msgstr "dans N minutes"
 
 #: components/admin/people-file-dialog.tsx
 msgid "In order"
@@ -11170,6 +11182,10 @@ msgstr "Longueur minimale"
 msgid "minutes"
 msgstr "minutes"
 
+#: components/table/filter-builder.tsx
+msgid "Minutes"
+msgstr "Minutes"
+
 #: components/history/setting-words.ts
 msgid "Minutes between two runs"
 msgstr "Minutes entre deux exécutions"
@@ -11408,6 +11424,14 @@ msgstr "Lieux coupés"
 #: components/table/filter-builder.tsx
 msgid "N days ago"
 msgstr "il y a N jours"
+
+#: components/table/filter-builder.tsx
+msgid "N hours ago"
+msgstr "il y a N heures"
+
+#: components/table/filter-builder.tsx
+msgid "N minutes ago"
+msgstr "il y a N minutes"
 
 #: components/admin/admin-settings.ts
 #: components/admin/group-page.tsx
@@ -12674,6 +12698,10 @@ msgstr "Prévenir les personnes lorsqu’elles sont assignées"
 #: components/history/setting-words.ts
 msgid "Notify them"
 msgstr "Les notifier"
+
+#: components/table/filter-builder.tsx
+msgid "now"
+msgstr "maintenant"
 
 #: components/admin/limits-tab.tsx
 msgid "Now: at most {most} for one account; {past} at the limit."
@@ -18606,6 +18634,14 @@ msgstr "Le nombre pair suivant, en s’éloignant de zéro."
 msgid "the next N days"
 msgstr "les N prochains jours"
 
+#: components/table/filter-builder.tsx
+msgid "the next N hours"
+msgstr "les N prochaines heures"
+
+#: components/table/filter-builder.tsx
+msgid "the next N minutes"
+msgstr "les N prochaines minutes"
+
 #: components/fields/formula-docs.ts
 msgid "The next odd number, away from zero."
 msgstr "Le nombre impair suivant, en s’éloignant de zéro."
@@ -18649,6 +18685,14 @@ msgstr "le dernier mois"
 #: components/table/filter-builder.tsx
 msgid "the past N days"
 msgstr "les N derniers jours"
+
+#: components/table/filter-builder.tsx
+msgid "the past N hours"
+msgstr "les N dernières heures"
+
+#: components/table/filter-builder.tsx
+msgid "the past N minutes"
+msgstr "les N dernières minutes"
 
 #: components/table/filter-builder.tsx
 msgid "the past year"
@@ -19696,6 +19740,14 @@ msgstr "Ce formulaire ne prend pas encore de réponses."
 #: components/public/public-view.tsx
 msgid "This form is closed."
 msgstr "Ce formulaire est fermé."
+
+#: lib/errors.ts
+msgid "This form no longer asks for “{detail}”: your answer there would be lost. Look at the form again, then send it."
+msgstr "Ce formulaire ne demande plus « {detail} » : votre réponse à cet endroit serait perdue. Relisez le formulaire, puis envoyez-le."
+
+#: lib/errors.ts
+msgid "This form no longer asks for one of your answers: it would be lost. Look at the form again, then send it."
+msgstr "Ce formulaire ne demande plus l’une de vos réponses : elle serait perdue. Relisez le formulaire, puis envoyez-le."
 
 #: components/public/public-view.tsx
 msgid "This form takes answers from {when}."
@@ -21856,6 +21908,14 @@ msgstr "Écrivez un nombre, ou laissez vide."
 #: components/table/filter-builder.tsx
 msgid "Write a whole number of days, {max} at most."
 msgstr "Écrivez un nombre entier de jours, {max} au plus."
+
+#: components/table/filter-builder.tsx
+msgid "Write a whole number of hours, from 1 to {max}."
+msgstr "Écrivez un nombre entier d’heures, de 1 à {max}."
+
+#: components/table/filter-builder.tsx
+msgid "Write a whole number of minutes, from 1 to {max}."
+msgstr "Écrivez un nombre entier de minutes, de 1 à {max}."
 
 #: components/fields/field-settings.tsx
 msgid "Write an instant with its zone, as 2026-01-01T00:00:00Z, or leave it empty."

@@ -222,7 +222,7 @@ function useLimitNames(): Record<LimitId, string> {
     "link.embed_origins": t`Sites a link may be shown in`,
     "filter.depth": t`Levels of a filter`,
     "filter.conditions": t`Conditions of a filter`,
-    "filter.days": t`Days a filter counts from today`,
+    "filter.days": t`Days, hours or minutes a filter counts from now`,
     "formula.nodes": t`Parts of a formula`,
     "formula.depth": t`Levels of a formula`,
     "formula.source_chars": t`A formula, without its spaces, each field counted once`,

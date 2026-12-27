@@ -128,6 +128,8 @@ export const ERRORS = {
   unknown_share: [BAD, "Unknown share"],
   /** A form's public link, before or after the time it takes answers. */
   form_closed: [403, "The form takes no answers at this time"],
+  /** An answer to a field its condition hides, by the server's clock: it would be lost. */
+  form_field_hidden: [BAD, "The form does not ask for this answer"],
   share_locked: [429, "Share locked"],
   public_links_disabled: [403, "Public links disabled"],
   share_password_required: [BAD, "Share password required"],

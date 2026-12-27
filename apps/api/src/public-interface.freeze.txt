@@ -663,6 +663,15 @@ filter is_within next_days
 filter is_within this_week
 filter is_within this_month
 filter is_within this_year
+filter moment now
+filter moment minutes_ago
+filter moment minutes_from_now
+filter moment hours_ago
+filter moment hours_from_now
+filter is_within past_minutes
+filter is_within next_minutes
+filter is_within past_hours
+filter is_within next_hours
 tool list_bases: object
 tool list_tables: object
 tool list_tables.baseId: string uuid
@@ -851,6 +860,7 @@ refusal unknown_widget 400
 refusal unknown_extension 400
 refusal unknown_share 400
 refusal form_closed 403
+refusal form_field_hidden 400
 refusal share_locked 429
 refusal public_links_disabled 403
 refusal share_password_required 400

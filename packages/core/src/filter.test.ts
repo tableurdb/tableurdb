@@ -13,6 +13,7 @@ import {
   filterKeeping,
   filterRenaming,
   resolveAttributes,
+  type FilterCondition,
   type FilterGroup,
 } from "./filter";
 
@@ -238,6 +239,12 @@ describe("what a filter holds", () => {
 
   it("waits for no value on `is not empty`, nor on a reader's attribute", () => {
     expect(awaitsValue({ column: "region", op: "is_not_empty" })).toBe(false);
+    // Hours are waited for; no number of days is none, which is today.
+    const within = (value: FilterCondition["value"]) =>
+      awaitsValue({ column: "at", op: "is_within", value });
+    expect(within({ mode: "past_hours" })).toBe(true);
+    expect(within({ mode: "past_hours", hours: 1 })).toBe(false);
+    expect(within({ mode: "past_days" })).toBe(false);
     expect(
       awaitsValue({ column: "region", op: "is", value: { attribute: "team" } }),
     ).toBe(false);

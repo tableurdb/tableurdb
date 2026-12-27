@@ -231,6 +231,8 @@ export {
 
 export {
   ATTRIBUTE_OPERATORS,
+  CLOCK_MOMENTS,
+  CLOCK_WINDOWS,
   DATE_MODES,
   MAX_FILTER_CONDITIONS,
   MAX_FILTER_DAYS,
@@ -240,6 +242,7 @@ export {
   attributeKeySchema,
   attributeOf,
   awaitsValue,
+  countedIn,
   filterNumber,
   filterAttributes,
   filterColumnNames,
@@ -249,12 +252,15 @@ export {
   filterOperatorsFor,
   filterRenaming,
   isFilterGroup,
+  periodsOf,
   resolveAttributes,
+  type DateFilterValue,
   type FilterCondition,
   type FilterGroup,
   type FilterKind,
   type FilterOperator,
   type FilterValue,
+  type PeriodMode,
 } from "./filter";
 export { filterFault, filterKindNote, filterNote } from "./filter-help";
 export {
@@ -830,6 +836,7 @@ export {
 export {
   heldConditionFields,
   misplacedConditionFields,
+  saysSomething,
   visibleFormFields,
 } from "./form-visibility";
 

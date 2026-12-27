@@ -52,7 +52,9 @@ first.
 - **A date and time field may keep a time zone of its own, chosen in its
   dialog.** Everyone then sees and types it there. Only the API could set it.
 
-<!-- #560 -->
+- **A filter on a date and time counts hours and minutes from now**: "is within
+  the past 30 minutes", "is before now", "is before 2 hours ago". It counted
+  days alone. The API takes `{"mode": "past_minutes", "minutes": 30}`.
 
 - **A long text can be drawn with its formatting**: choose "Formatted text
   (Markdown)" under "Display" in its field. An expanded row then draws titles,
@@ -195,6 +197,12 @@ first.
 - **The operations guide names the three ways to install**: Compose,
   Podman, and a systemd service on Linux with no container engine. Using
   TableurDB still needs only a browser.
+
+- **A public form no longer drops an answer without a word.** A field may be
+  hidden by its condition between the moment it is answered and the moment the
+  form is sent: the form names it, and is sent again without it. A program that
+  sends answers to a form gets `form_field_hidden` for a value given to such a
+  field, and is taken as before when it gives none.
 
 ### Fixed
 
