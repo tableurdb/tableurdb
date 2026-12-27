@@ -10,7 +10,6 @@ import {
   canKeepValue,
   ceilingOf,
   type EngineCatalog,
-  type EngineColumn,
   type ProposalValues,
   proposalValuesSchema,
 } from "@tableurdb/core";
@@ -28,7 +27,7 @@ import {
 import {
   assertFieldsInScope,
   assertFieldsWritable,
-  fieldsHiddenOnRow,
+  fieldsShownOnRow,
   readByIds,
   rowTitles,
   visibleFields,
@@ -48,21 +47,6 @@ const MAX_PROPOSALS_LISTED = ceilingOf("proposals.listed");
  * rows deleted since, a part may give fewer than it read.
  */
 const WAITING_PARTS = 5;
-
-/** The fields of one row that this engine's reader is shown. */
-async function fieldsShownOnRow(
-  db: Database,
-  engine: EngineCatalog,
-  rowId: string,
-): Promise<EngineColumn[]> {
-  const visible = new Set(
-    visibleFields(engine) ?? engine.table.columns.map((column) => column.name),
-  );
-  const hidden = await fieldsHiddenOnRow(db, engine, rowId);
-  return engine.table.columns.filter(
-    (column) => visible.has(column.name) && !hidden.has(column.name),
-  );
-}
 
 /**
  * The fields a proposal can name that this engine's reader is shown in the

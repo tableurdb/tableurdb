@@ -406,6 +406,7 @@ export interface Bases {
 export interface Comments {
   authorId: string;
   body: string;
+  columnId: string | null;
   createdAt: Generated<Timestamp>;
   deletedAt: Timestamp | null;
   id: Generated<string>;

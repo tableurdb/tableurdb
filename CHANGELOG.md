@@ -22,6 +22,11 @@ first.
   beside the field in a row's panel, or a cell's menu. Its views, figures,
   files and prints are then of these rows, a row added there is linked to the
   same one, and the address can be shared.
+- **A comment can be on one cell**: from the cell's menu, with Shift F2, or
+  beside the field in the row's panel. The cell is marked while the thread is
+  open, and only those who may see the field read it.
+- **A cell has its history**, from its menu: what one field held, who changed
+  it and when, without the row's other changes.
 
 ### Changed
 
@@ -42,6 +47,8 @@ first.
 - **A `tableurdb` command asked wrongly is answered its fault and its own
   usage**, where every command's followed; `database prepare` says whose address
   it needs when the role may not change the tables.
+- **Shift F2 comments on the cell**, where it opened the row: Space and Shift
+  Enter still do.
 
 ### Fixed
 

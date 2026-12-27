@@ -54,6 +54,20 @@ describe("commentNotifications", () => {
   });
 });
 
+describe("a comment on a field", () => {
+  it("names its field in every notice, so that who is not shown it is not told", () => {
+    const told = (field?: string) =>
+      commentNotifications({
+        ...base,
+        field,
+        mentioned: [BOB],
+        thread: [{ userId: EVE, began: true }],
+      }).map((item) => item.field);
+    expect(told("price")).toEqual(["price", "price"]);
+    expect(told()).toEqual([undefined, undefined]);
+  });
+});
+
 describe("addedPeople", () => {
   it("returns ids present after and not before", () => {
     expect(addedPeople([ADA], [ADA, BOB, BOB])).toEqual([BOB]);
