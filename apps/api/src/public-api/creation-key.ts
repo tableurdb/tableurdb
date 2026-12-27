@@ -103,7 +103,11 @@ export async function onceByKey(
     if (meanwhile && "rowIds" in meanwhile) {
       return { ...meanwhile, replayed: true };
     }
-    throw error === taken && meanwhile ? meanwhile.refusal : error;
+    // Nor is it told as refused while nobody knows what became of the first.
+    const unsettled = meanwhile?.refusal.code === taken.code;
+    throw meanwhile && (unsettled || error === taken)
+      ? meanwhile.refusal
+      : error;
   }
 }
 
