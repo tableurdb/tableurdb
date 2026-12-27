@@ -18,7 +18,11 @@ import { setSourcePools, SourcePools } from "../sources/pools.js";
 import { createSource } from "../sources/sources.js";
 import { createTestDatabase } from "../test-database.js";
 import { accountActor, quietDeps } from "./callers.test-helpers.js";
-import { purgeCreationKeys, readCreationKey } from "./creation-key.js";
+import {
+  onceByKey,
+  purgeCreationKeys,
+  readCreationKey,
+} from "./creation-key.js";
 import { createRecords, updateRecords } from "./operations.js";
 import type { Actor, PublicApiDeps } from "./types.js";
 
@@ -275,6 +279,24 @@ describe("a creation sent again under its key", () => {
       "creation_unsettled",
     );
     expect(await theirRows("four")).toBe(1);
+  });
+
+  it("says the first is unsettled, whatever stopped the one sent meanwhile", async () => {
+    const asked = { userId: owner.user.id, key: "order-5", request: "five" };
+    // The first ends while the second writes: nothing tells yet whether the
+    // client's database kept it, and the second meets the row it left.
+    const second = (request: string) =>
+      onceByKey(db, { ...asked, request }, async () => {
+        await onceByKey(db, asked, async (made) => {
+          await made(db, { rowIds: ["5"], writeIds: [randomUUID()] });
+          return ["5"];
+        });
+        throw new AppError("source_value_duplicate");
+      });
+    expect(await code(second("five"))).toBe("creation_unsettled");
+    // Another request, stopped by a fault of its own, is told that fault.
+    await db.deleteFrom("apiCreations").execute();
+    expect(await code(second("six"))).toBe("source_value_duplicate");
   });
 
   const lastOrder = async () =>
