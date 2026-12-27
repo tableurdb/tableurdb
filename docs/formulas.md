@@ -9,8 +9,12 @@ is written twice, or after a `\`. Arguments are separated by `,` or `;`.
 Operators: `+` `-` `*` `/` `%` `&` (joins text) `=` `==` `<>` `!=` `<`
 `>` `<=` `>=` `&&` `||`. A formula pasted from a document may carry `×`
 `÷` `≠` `≤` `≥` and curly quotes: they are read as the signs they stand
-for. A blank compared or used in arithmetic stays
-blank. Division by zero is blank.
+for. A blank compared or used in arithmetic stays blank. Division by
+zero is blank.
+
+A date counts in days: `{Start} + 30` is thirty days later, and
+`{End} - {Start}` the days between the two. For another unit, use
+`DATE_ADD` and `DATETIME_DIFF`.
 
 `{Stock} = BLANK()` asks what `IS_BLANK({Stock})` asks, and `<>` the
 contrary: a zero is a number, not a blank. A box that is not ticked counts
