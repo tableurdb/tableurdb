@@ -5,6 +5,7 @@
  */
 import { AppError } from "@tableurdb/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { assertAutomation } from "../automations.js";
 import { addColumn, updateColumn } from "../data/schema-ops.js";
 import {
   type ClientSource,
@@ -105,5 +106,33 @@ describe("a field of a client's table", () => {
       }),
     ).toBe("external_option_kept");
     expect((await said(name)).config).toMatchObject({ options });
+  });
+
+  it("starts no automation by the options it goes between, which nothing keeps", async () => {
+    const { name } = await addColumn(source.db, source.actor, source.tableId, {
+      label: "Stage",
+      fieldType: "single_select",
+      config: { options: [{ name: "Open", color: "gray" }] },
+    });
+    const starting = async (
+      trigger: Parameters<typeof assertAutomation>[2]["trigger"],
+    ) =>
+      assertAutomation(
+        source.db,
+        await table(),
+        { trigger, actions: [] },
+        source.actor,
+      ).then(
+        () => "taken",
+        (error: unknown) =>
+          error instanceof AppError ? error.code : String(error),
+      );
+    expect(await starting({ type: "value_changed", column: name })).toBe(
+      "invalid_automation",
+    );
+    // A change of the field, whatever it held, is told there as anywhere.
+    expect(await starting({ type: "row_updated", columns: [name] })).toBe(
+      "taken",
+    );
   });
 });

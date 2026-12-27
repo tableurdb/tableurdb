@@ -45,6 +45,20 @@ const tables = (
 };
 
 describe("forgetFieldInAutomation", () => {
+  it("marks the field whose change it waits for, in its own table alone", () => {
+    const waits = parts(
+      { type: "value_changed", column: "state", before: ["Done"] },
+      [],
+    );
+    expect(forgetFieldInAutomation(waits, OWN, "state")?.trigger).toEqual({
+      type: "value_changed",
+      column: "tableurdb_removed",
+      before: ["Done"],
+    });
+    expect(forgetFieldInAutomation(waits, LOG, "state")).toBeNull();
+    expect(forgetFieldInAutomation(waits, OWN, "title")).toBeNull();
+  });
+
   it("marks every place an automation names a field of its table", () => {
     const next = forgetFieldInAutomation(
       parts({ type: "row_updated", columns: ["owner", "title"] }, [
@@ -542,6 +556,12 @@ describe("automationFieldsGone, step by step", () => {
       automationFieldsGone(parts({ type: "row_updated" }, []), trashedPrice)
         .fields,
     ).toBe(false);
+    expect(
+      automationFieldsGone(
+        parts({ type: "value_changed", column: "price" }, []),
+        trashedPrice,
+      ).fields,
+    ).toBe(true);
   });
 
   it("holds a notification to the people of a field in the trash, on its own rows", () => {

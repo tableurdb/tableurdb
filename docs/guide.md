@@ -231,13 +231,17 @@ fail: nothing is written, sent, or called. **Run now** runs it once, for real:
 it writes, sends, and calls.
 
 It may start when a row is created, changed, deleted, or first meets a
-filter; when a form is submitted; when a button on a row is clicked;
-when a row takes a step of its circuit; on a schedule; when another
-automation calls it; or when another program posts to its own secret
-address. A row that meets the filter
+filter; when a single select goes from one of its options to another, such as
+back from "Done"; when a form is submitted; when a button on a row is clicked;
+when a row takes a step of its circuit; on a schedule, from every five minutes
+to one day of the month, or its last; when another automation calls it; or when
+another program posts to its own secret address. One that watches changes can
+start on a row created too. A row that meets the filter
 already, when the automation is saved or switched on, does not start it:
-it starts when a row comes to meet it. The secret address answers 202 to a
-JSON body, and 404 to what it cannot read, or to anything while the
+it starts when a row comes to meet it. A client's table does not offer the
+change from one option to another, whose values it does not keep: there, wait
+for a row changed, or for one that meets a filter. The secret address answers
+202 to a JSON body, and 404 to what it cannot read, or to anything while the
 automation is switched off.
 
 What several automations do alike is written once. Make one that starts when
