@@ -1,5 +1,6 @@
 import { declaredRoute } from "./access/routes.js";
 import {
+  cutTo,
   AppError,
   invalidInputFromZod,
   namedRefusal,
@@ -130,7 +131,7 @@ function reasonOf(request: FastifyRequest): string | undefined {
   } catch (error) {
     if (!(error instanceof URIError)) throw error;
   }
-  return reason.slice(0, REASON_CHARS);
+  return cutTo(reason, REASON_CHARS);
 }
 
 export function registerRestApi(app: FastifyInstance, deps: Deps): void {

@@ -1,4 +1,5 @@
 import {
+  cutTo,
   ceilingOf,
   type ColumnDefinition,
   EVENT_COLUMNS,
@@ -112,7 +113,7 @@ export class OptionFinder {
             this.multiple,
           );
     for (const name of names) {
-      const clipped = name.slice(0, 80);
+      const clipped = cutTo(name, 80);
       // Its row is refused; an option holding it could not be saved.
       if (holdsUnwritableText(clipped)) continue;
       if (this.known.has(clipped.toLowerCase())) continue;

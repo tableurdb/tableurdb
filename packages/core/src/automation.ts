@@ -11,6 +11,7 @@ import { AppError } from "./errors";
 import { ceilingOf } from "./limits";
 import { LOCALES } from "./locales";
 import { ownValue } from "./own-value";
+import { cutTo } from "./plain-text";
 
 export { MAX_CALL_HEADERS };
 
@@ -596,7 +597,7 @@ export function renderBodyTemplate(
  */
 export function webhookTemplateValues(body: unknown): Record<string, string> {
   const values: Record<string, string> = {
-    body: JSON.stringify(body ?? null).slice(0, 10_000),
+    body: cutTo(JSON.stringify(body ?? null), 10_000),
   };
   const key = (name: string) => name.replace(/[^A-Za-z0-9_]/g, "_");
   const text = (value: unknown): string => {
@@ -610,12 +611,12 @@ export function webhookTemplateValues(body: unknown): Record<string, string> {
     const fields = Object.entries(body as Record<string, unknown>);
     for (const [name, value] of fields.slice(0, 100)) {
       const outer = `body_${key(name)}`.slice(0, 63);
-      values[outer] = text(value).slice(0, 4_000);
+      values[outer] = cutTo(text(value), 4_000);
       if (value && typeof value === "object" && !Array.isArray(value)) {
         const inside = Object.entries(value as Record<string, unknown>);
         for (const [inner, nested] of inside.slice(0, 50)) {
-          values[`${outer}_${key(inner)}`.slice(0, 63)] = text(nested).slice(
-            0,
+          values[`${outer}_${key(inner)}`.slice(0, 63)] = cutTo(
+            text(nested),
             4_000,
           );
         }
@@ -764,12 +765,12 @@ export function scriptTemplateValues(output: unknown): Record<string, string> {
   };
   if (output === null || output === undefined) return {};
   if (typeof output !== "object" || Array.isArray(output)) {
-    return { script_result: text(output).slice(0, 4_000) };
+    return { script_result: cutTo(text(output), 4_000) };
   }
   const values: Record<string, string> = {};
   for (const [name, value] of Object.entries(output).slice(0, 50)) {
     const key = `script_${name.replace(/[^A-Za-z0-9_]/g, "_")}`.slice(0, 63);
-    values[key] = text(value).slice(0, 4_000);
+    values[key] = cutTo(text(value), 4_000);
   }
   return values;
 }
@@ -1009,7 +1010,7 @@ export function teamsEscaped(value: string): string {
 
 /** The body Slack's incoming webhooks take: the text, and nothing else. */
 export function writeSlackMessage(message: string): string {
-  return JSON.stringify({ text: message.slice(0, CHAT_TEXT_MAX) });
+  return JSON.stringify({ text: cutTo(message, CHAT_TEXT_MAX) });
 }
 
 /**
@@ -1034,7 +1035,7 @@ export function writeTeamsMessage(message: string, title?: string): string {
               ? [
                   {
                     type: "TextBlock",
-                    text: heading.slice(0, 200),
+                    text: cutTo(heading, 200),
                     weight: "Bolder",
                     wrap: true,
                   },
@@ -1042,7 +1043,7 @@ export function writeTeamsMessage(message: string, title?: string): string {
               : []),
             {
               type: "TextBlock",
-              text: message.slice(0, CHAT_TEXT_MAX),
+              text: cutTo(message, CHAT_TEXT_MAX),
               wrap: true,
             },
           ],

@@ -6,6 +6,7 @@
  */
 import { createReadStream, createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
+import { cutTo } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { deleteFiles, type FileStore } from "../files/index.js";
@@ -56,7 +57,7 @@ export async function stageUploadFile(
     .values({
       userId: input.userId,
       kind: input.kind,
-      filename: input.filename.slice(0, 255),
+      filename: cutTo(input.filename, 255),
       fileKey: key,
       size: input.size,
       meta: input.meta ?? null,

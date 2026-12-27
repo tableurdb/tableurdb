@@ -2,7 +2,7 @@ import { z } from "zod";
 import { RESERVED_COLUMN_NAMES } from "./field-types";
 import { AppError } from "./errors";
 import { ceilingOf } from "./limits";
-import { trimRuns } from "./plain-text";
+import { cutTo, trimRuns } from "./plain-text";
 
 export const COLUMN_NAME = /^[a-z_][a-z0-9_]*$/;
 
@@ -53,7 +53,7 @@ export function onOneLine(text: string): string {
  * be left.
  */
 export function tidyLabel(text: string): string {
-  return onOneLine(text).slice(0, NAME_CHARS).trim();
+  return cutTo(onOneLine(text), NAME_CHARS).trim();
 }
 
 /** The longest label of a field, as typed on a screen or sent. */

@@ -19,6 +19,7 @@ import {
 } from "./field-config";
 import { parseFormula } from "./formula";
 import type { ViewType } from "./view-config";
+import { cutTo } from "./plain-text";
 
 type AirtableField = {
   id: string;
@@ -94,7 +95,7 @@ function fieldLabel(name: string, fallback: string): string {
     .replace(/[\p{Cc}{}]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return (clean || fallback).slice(0, 100);
+  return cutTo(clean || fallback, 100);
 }
 
 /** Base, table, and view names, as a name may hold them. */
@@ -107,7 +108,7 @@ function unique(label: string, taken: Set<string>, max: number): string {
   let candidate = label;
   for (let index = 2; taken.has(candidate.toLowerCase()); index += 1) {
     const suffix = ` ${String(index)}`;
-    candidate = `${label.slice(0, max - suffix.length)}${suffix}`;
+    candidate = `${cutTo(label, max - suffix.length)}${suffix}`;
   }
   taken.add(candidate.toLowerCase());
   return candidate;
@@ -265,14 +266,6 @@ function takes(column: ColumnPlan["column"], cell: Cell): boolean {
   }
 }
 
-/** A text as long as a long text field holds, no character cut in two. */
-function cutText(value: string): string {
-  if (value.length <= CELL_TEXT_LIMITS.long_text) return value;
-  const last = value.charCodeAt(CELL_TEXT_LIMITS.long_text - 1);
-  const half = last >= 0xd800 && last <= 0xdbff;
-  return value.slice(0, CELL_TEXT_LIMITS.long_text - (half ? 1 : 0));
-}
-
 /**
  * A column that takes every value the field has. Airtable keeps whatever is
  * typed in a link, an address or a phone number, and longer texts: one
@@ -318,7 +311,9 @@ function fitting(
   const wide = fieldType === "long_text" || longest > CELL_TEXT_LIMITS.text;
   return {
     plan: as(wide ? "long_text" : "text", (value) =>
-      isNothing(value) ? null : cutText(String(text(value))),
+      isNothing(value)
+        ? null
+        : cutTo(String(text(value)), CELL_TEXT_LIMITS.long_text),
     ),
     ...(longest > CELL_TEXT_LIMITS.long_text
       ? { note: "text_cut" as const }
@@ -475,7 +470,7 @@ export function airtableToSnapshot(input: {
         label,
         ...definition,
         ...(field.description
-          ? { description: field.description.slice(0, 1_000) }
+          ? { description: cutTo(field.description, 1_000) }
           : {}),
       },
       cell,
@@ -803,7 +798,7 @@ export function airtableToSnapshot(input: {
       key,
       name: tableLabel.get(table.id) ?? key,
       ...(table.description
-        ? { description: table.description.slice(0, 1_000) }
+        ? { description: cutTo(table.description, 1_000) }
         : {}),
       columns,
       ...(primary ? { primary } : {}),

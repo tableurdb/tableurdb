@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  cutTo,
   AppError,
   heartbeatSecretsSchema,
   NOTIFY_DEDUPE_MS,
@@ -339,7 +340,7 @@ async function sendToChannel(
     if (failure === "Network error") {
       deps.log(error, "notification delivery failed");
     }
-    return { status: null, failure: failure.slice(0, 200) };
+    return { status: null, failure: cutTo(failure, 200) };
   }
   return response.status < 200 || response.status >= 300
     ? { status: response.status, failure: `HTTP ${String(response.status)}` }
@@ -535,7 +536,7 @@ export async function testIntegration(
   } catch (error) {
     failure = notifyFailureText(error);
   }
-  const errorText = failure?.slice(0, 200) ?? null;
+  const errorText = failure ? cutTo(failure, 200) : null;
   await noteDelivery(deps.db, {
     integrationId: row.id,
     eventId: event.id,

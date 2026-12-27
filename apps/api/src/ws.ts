@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { JOB_KINDS, JOB_STATUSES, ceilingOf } from "@tableurdb/core";
+import { cutTo, JOB_KINDS, JOB_STATUSES, ceilingOf } from "@tableurdb/core";
 import type { WebSocket } from "@fastify/websocket";
 import { z } from "zod";
 import { type Declaration, runDeclared } from "./access/declaration.js";
@@ -411,7 +411,7 @@ export class GridHub {
       channels: new Map(),
       present: new Set(),
       userId,
-      name: name.slice(0, 80),
+      name: cutTo(name, 80),
       sessionTokenHash,
       queue: Promise.resolve(),
       queued: 0,
