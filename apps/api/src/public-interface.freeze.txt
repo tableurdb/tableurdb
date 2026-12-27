@@ -862,6 +862,8 @@ refusal field_changed 409
 refusal primary_field_needed 400
 refusal invalid_default 400
 refusal invalid_option 400
+refusal options_closed 400
+refusal too_many_options 400
 refusal invalid_order 400
 refusal invalid_owner 400
 refusal unknown_role 404

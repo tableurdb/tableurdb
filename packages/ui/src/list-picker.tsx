@@ -89,7 +89,9 @@ export function ListPicker(props: ListPickerProps) {
     <Autocomplete
       inputValue={props.inputValue}
       onInputChange={props.onInputChange}
-      filter={props.filter ? contains : undefined}
+      filter={
+        props.filter ? (text, typed) => contains(text, typed.trim()) : undefined
+      }
     >
       {/* An option brought into view stops under the search, not behind it. */}
       <div

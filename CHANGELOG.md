@@ -8,6 +8,14 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **An option is added to a list from the cell that lacks it**: type it and
+  choose "Create". A paste that holds options the list does not have asks
+  first, then makes them all and pastes, or pastes the rest. For whoever may
+  change the table's fields. Two people who add one at the same time both keep
+  theirs.
+
 ## 0.38.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to

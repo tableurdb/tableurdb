@@ -4,6 +4,7 @@
 import {
   addColumnInputSchema,
   addLookupInputSchema,
+  addOptionsInputSchema,
   addRelationInputSchema,
   addRollupInputSchema,
   AppError,
@@ -22,6 +23,7 @@ import { z } from "zod";
 import { loadBindings, readingBindings } from "../auth/access.js";
 import { insertComputed } from "../data/computed.js";
 import { duplicateColumn } from "../data/data-ops.js";
+import { addOptions } from "../data/field-options.js";
 import { addRelation } from "../data/relations.js";
 import {
   addColumn,
@@ -137,6 +139,21 @@ export const catalogFieldProcedures = {
           await publishViews(ctx.bus, table.baseId, table.id, logPublish(ctx));
         }
         return { ok: true as const, jobId: null };
+      }),
+    ),
+  /** A list's new options alone, from a cell or a paste. */
+  addOptions: asking({ asks: ["schema.manage"] })
+    .input(addOptionsInputSchema)
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const { user, table } = await guardTable(
+          ctx,
+          input.tableId,
+          "schema.manage",
+        );
+        const options = await addOptions(ctx.db, user.id, table, input);
+        await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
+        return { options };
       }),
     ),
   duplicateColumn: asking({ asks: ["schema.manage"] })

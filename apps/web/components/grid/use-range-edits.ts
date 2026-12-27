@@ -1,12 +1,13 @@
 import { MAX_LINKS_WRITTEN, peopleByName } from "@tableurdb/core";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { useRef, type ClipboardEvent } from "react";
+import { useRef, useState, type ClipboardEvent } from "react";
 import { toast } from "sonner";
 import { readingIn, useRefusedText } from "../../lib/cell-reading";
 import { copyText } from "../../lib/clipboard";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { isComputedField } from "../fields/field-meta";
+import type { NewOptions } from "../fields/new-options";
 import { sentValues, type CellUpdate } from "../table/row-writes";
 import { useTable, type CellValue } from "../table/table-context";
 import { copyBuffer } from "./copy-buffer";
@@ -28,6 +29,7 @@ import {
 } from "./grid-edits";
 import { isReplaceable } from "./grid-replace";
 import { isSharedLink, type LinkRefusal } from "./grid-links";
+import type { NewOptionsAnswer } from "./new-options-dialog";
 import type { GridSelection, Range } from "./selection";
 import type { RowsToReplace } from "./replace-dialog";
 import type { RowsState } from "./use-rows";
@@ -83,6 +85,11 @@ export function useRangeEdits(input: {
   const refusedText = useRefusedText();
   /** The notice of the values a paste refused, which stays until closed. */
   const refusalShown = useRef<string | number | null>(null);
+  /** The options a paste would make, while it waits to be told. */
+  const [asked, setAsked] = useState<{
+    newOptions: readonly NewOptions[];
+    resolve: (answer: NewOptionsAnswer) => void;
+  } | null>(null);
   const { selection, columns, rowCount, rowAt, waitFor, canEdit } = input;
   const external = table.table.external !== null;
 
@@ -363,21 +370,40 @@ export function useRangeEdits(input: {
       toast.error(t`Could not load the rows to paste into`);
       return;
     }
-    const plan = planPaste({
-      matrix,
-      exact,
-      reading: readingIn(table.locale),
-      canInsert: input.canInsert,
-      external,
-      rows: loadedRows,
-      columns,
-      startRow: 0,
-      startColumn: start.c,
-      range: range
-        ? { rows: range.r2 - range.r1 + 1, columns: range.c2 - range.c1 + 1 }
-        : undefined,
-      people: peopleByName([...table.people.values()]),
-    });
+    const planOn = (fields: readonly CatalogColumn[]) =>
+      planPaste({
+        matrix,
+        exact,
+        reading: readingIn(table.locale),
+        canInsert: input.canInsert,
+        external,
+        rows: loadedRows,
+        columns: fields,
+        startRow: 0,
+        startColumn: start.c,
+        range: range
+          ? { rows: range.r2 - range.r1 + 1, columns: range.c2 - range.c1 + 1 }
+          : undefined,
+        people: peopleByName([...table.people.values()]),
+        mayAddOptions: table.addOptions !== undefined,
+      });
+    let plan = planOn(columns);
+    if (table.addOptions && plan.newOptions.length > 0) {
+      const { newOptions } = plan;
+      const answer = await new Promise<NewOptionsAnswer>((resolve) => {
+        setAsked({ newOptions, resolve });
+      });
+      if (answer === null) return;
+      if (answer === "create") {
+        const grown = new Map<string, CatalogColumn>();
+        for (const { column, names } of newOptions) {
+          const made = await table.addOptions(column, names);
+          if (!made) return;
+          grown.set(column.name, made);
+        }
+        plan = planOn(columns.map((item) => grown.get(item.name) ?? item));
+      }
+    }
     // One step, however many rows: undone at once, and asked for one
     // reason. Refused, or its reason not given, it adds no row below.
     const saved = await input.onPasteCells(
@@ -422,5 +448,10 @@ export function useRangeEdits(input: {
     copyRange,
     onCopy,
     onPaste,
+    newOptions: asked?.newOptions ?? null,
+    answerNewOptions: (answer: NewOptionsAnswer) => {
+      asked?.resolve(answer);
+      setAsked(null);
+    },
   };
 }

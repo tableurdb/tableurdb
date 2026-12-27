@@ -15,6 +15,11 @@ import type { Reading } from "../../lib/cell-reading";
 import { cellDisplay } from "../../lib/format";
 import type { CatalogColumn, Collaborator, RowItem } from "../../lib/types";
 import { isComputedField, isLinkField } from "../fields/field-meta";
+import {
+  lackingOptions,
+  type NewOptions,
+  optionsTyped,
+} from "../fields/new-options";
 import type { HeldValue } from "../table/row-writes";
 import type { CellValue } from "../table/table-context";
 import type { CopiedCell } from "./copy-buffer";
@@ -214,6 +219,8 @@ export type PastePlan = {
   refusals: PasteRefusal[];
   /** Values with no cell to land in: past the last field or the last row. */
   unplaced: number;
+  /** The options the lists lack for the values refused, when asked for. */
+  newOptions: NewOptions[];
 };
 
 /**
@@ -239,6 +246,8 @@ export function planPaste(input: {
   external?: boolean;
   /** The reader's language and time zone: what the pasted text means. */
   reading?: Reading;
+  /** Whether the reader may give a list the options it lacks. */
+  mayAddOptions?: boolean;
 }): PastePlan {
   const { matrix, rows, columns, startRow, startColumn, exact } = input;
   const canInsert = input.canInsert ?? true;
@@ -264,6 +273,7 @@ export function planPaste(input: {
     if (said) said.count += 1;
     else refusals.set(key, { column, refused, link, count: 1, line, raw });
   };
+  const lacking = new Map<CatalogColumn, string[]>();
   let unplaced = 0;
   for (let r = 0; r < height; r += 1) {
     const source = single ? matrix[0] : matrix[r];
@@ -314,6 +324,12 @@ export function planPaste(input: {
       );
       if ("refused" in reading) {
         refuse(column, r, raw, reading.refused);
+        if (input.mayAddOptions) {
+          const names = lackingOptions(column, optionsTyped(column, raw));
+          const met = lacking.get(column);
+          if (met) met.push(...names);
+          else lacking.set(column, names);
+        }
         continue;
       }
       values[column.name] = reading.value;
@@ -322,7 +338,18 @@ export function planPaste(input: {
     if (target) updates.push({ rowId: target.id, values });
     else inserts.push(values);
   }
-  return { updates, inserts, refusals: [...refusals.values()], unplaced };
+  return {
+    updates,
+    inserts,
+    refusals: [...refusals.values()],
+    unplaced,
+    newOptions: [...lacking]
+      .map(([column, names]) => ({
+        column,
+        names: lackingOptions(column, names),
+      }))
+      .filter(({ names }) => names.length > 0),
+  };
 }
 
 /** Values for a fill handle drag: repeats the source, or extends a numeric series. */
@@ -375,7 +402,7 @@ function quoted(raw: string): string {
  * the paste's first row.
  */
 export function pasteWarnings(
-  plan: PastePlan,
+  plan: Pick<PastePlan, "refusals" | "unplaced">,
   firstRow: number,
   why: (refusal: PasteRefusal) => string,
 ): Array<{ said: string; reasons: string[]; stays: boolean }> {

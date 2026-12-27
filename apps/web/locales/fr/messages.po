@@ -731,6 +731,8 @@ msgid "{0, plural, one {A role on # table alone} other {A role on # tables alone
 msgstr "{0, plural, one {Un rôle sur # table seulement} other {Un rôle sur # tables seulement}}"
 
 #. placeholder {0}: change.partsLeft
+#. placeholder {0}: names.length - SHOWN
+#: components/grid/new-options-dialog.tsx
 #: components/history/earlier.tsx
 msgid "{0, plural, one {and # more} other {and # more}}"
 msgstr "{0, plural, one {et # autre} other {et # autres}}"
@@ -1013,6 +1015,10 @@ msgstr "{count, plural, one {# valeur ne convient plus à son champ, converti de
 #: components/admin/attributes-tab.tsx
 msgid "{count, plural, one {A rule of the base {bases} names it: that condition keeps no row from then on. Its owners are told.} other {Rules of the bases {bases} name it: those conditions keep no row from then on. Their owners are told.}}"
 msgstr "{count, plural, one {Une règle de la base {bases} le nomme : cette condition ne garde plus aucune ligne. Ses propriétaires en sont avertis.} other {Des règles des bases {bases} le nomment : ces conditions ne gardent plus aucune ligne. Leurs propriétaires en sont avertis.}}"
+
+#: components/grid/new-options-dialog.tsx
+msgid "{count, plural, one {Create # option and paste} other {Create # options and paste}}"
+msgstr "{count, plural, one {Créer # option et coller} other {Créer # options et coller}}"
 
 #: components/admin/sources-tab.tsx
 msgid "{count, plural, one {Expose # table} other {Expose # tables}}"
@@ -6009,6 +6015,10 @@ msgstr "Créer l’adresse"
 #: components/admin/account-actions.tsx
 msgid "Create the link"
 msgstr "Créer le lien"
+
+#: components/grid/new-options-dialog.tsx
+msgid "Create the missing options?"
+msgstr "Créer les options qui manquent ?"
 
 #: components/shell/workspace-teams.tsx
 msgid "Create the team"
@@ -12975,6 +12985,10 @@ msgstr "Au-delà de dix verrouillages en une heure, une dernière alerte le sign
 msgid "Paste the identity provider certificate"
 msgstr "Collez le certificat du fournisseur d’identité"
 
+#: components/grid/new-options-dialog.tsx
+msgid "Paste without them"
+msgstr "Coller sans elles"
+
 #: components/table/import-page.tsx
 msgid "Pasted data"
 msgstr "Données collées"
@@ -16282,6 +16296,10 @@ msgstr "Des liens sont restés tels quels"
 msgid "Some members are limited to this view: only someone who manages the table's members can change its filter or its hidden fields, delete it or restore it"
 msgstr "Des membres sont limités à cette vue : seule une personne qui gère les membres de la table peut changer son filtre ou ses champs masqués, la supprimer ou la restaurer"
 
+#: components/grid/new-options-dialog.tsx
+msgid "Some of the pasted values are not options of their field yet."
+msgstr "Certaines valeurs collées ne sont pas encore des options de leur champ."
+
 #: components/admin/effective-rights.tsx
 msgid "Some rows and fields only"
 msgstr "Certaines lignes et certains champs seulement"
@@ -19271,8 +19289,16 @@ msgid "This link takes only one row"
 msgstr "Ce lien n’accepte qu’une ligne"
 
 #: lib/errors.ts
+msgid "This list has no room for more options"
+msgstr "Cette liste n’a plus de place pour d’autres options"
+
+#: lib/errors.ts
 msgid "This list leaves out the address you are saving it from, and would refuse your next sign-in. Add it, or check the trusted proxies if it is not yours"
 msgstr "Cette liste exclut l’adresse depuis laquelle vous l’enregistrez, et refuserait votre prochaine connexion. Ajoutez-la, ou vérifiez les proxys de confiance si ce n’est pas la vôtre"
+
+#: lib/errors.ts
+msgid "This list takes no new options"
+msgstr "Cette liste ne prend pas de nouvelle option"
 
 #: components/table/filter-builder.tsx
 msgid "this month"
