@@ -127,13 +127,15 @@ describe("the units of an install without a container", async () => {
         "NODE_ENV=production",
       ]);
     }
-    // The command reads the same two files, by the account that runs it.
+    // The command reads the same two files, by the account that runs it, from
+    // the same folder.
     assert.match(command, /tableurdb_app\) settings=\/etc\/tableurdb\/env ;;/);
     assert.match(
       command,
       /tableurdb\) settings=\/etc\/tableurdb\/owner\.env ;;/,
     );
-    assert.match(command, /"\$home\/apps\/api\/dist\/cli\.js" "\$@"$/m);
+    assert.match(command, /^cd "\$home\/apps\/api"$/m);
+    assert.match(command, /^ {2}dist\/cli\.js "\$@"$/m);
   });
 
   it("keep both processes from the machine alike, and write in the service's folders alone", () => {
