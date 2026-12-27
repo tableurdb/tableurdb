@@ -6,8 +6,11 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
+  Plus,
 } from "lucide-react";
+import { useRef } from "react";
 import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
+import { useRowDrop } from "../../lib/drag";
 import { formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { raw } from "../../lib/known-text";
@@ -16,6 +19,10 @@ import { GridFigure } from "./grid-figure";
 import { groupTitleRoom } from "./grid-geometry";
 import type { Line } from "./grid-rows";
 import type { GridItem } from "./group-layout";
+
+/** A header's own buttons: shown under the pointer, always on a touch screen. */
+const HEADER_BUTTON =
+  "flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-100 hover:bg-card hover:text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/group:opacity-100 focus-visible:opacity-100";
 
 /**
  * A group's header: its value, how many rows it holds, whether it is folded,
@@ -45,14 +52,27 @@ export function GridGroupRow(props: {
   onFold: () => void;
   allFolded: boolean;
   onFoldAll: () => void;
+  /** Adds a row to the group; unset where none can be. */
+  onAdd: (() => void) | undefined;
+  /** A row is being added: another press waits for it. */
+  adding: boolean;
+  /** Takes a row dropped on the header to the group; unset where none goes. */
+  onTake: ((rowId: string) => void) | undefined;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
-  const { item, line, folded, columns, asked } = props;
+  const { item, line, folded, columns, asked, onAdd, onTake } = props;
+  const ref = useRef<HTMLDivElement>(null);
+  const { dropProps, isDropTarget } = useRowDrop(
+    ref,
+    (rowId) => onTake?.(rowId),
+    { enabled: onTake !== undefined },
+  );
   const first = columns.findIndex((column) => asked.has(column.name));
   const Arrow = folded ? ChevronRight : ChevronDown;
   const FoldAll = props.allFolded ? ChevronsUpDown : ChevronsDownUp;
   const foldAll = props.allFolded ? t`Expand all` : t`Collapse all`;
+  const add = t`Add a row to ${{ group: props.title }}`;
   function figure(index: number) {
     const column = columns[index];
     if (!column) return null;
@@ -98,6 +118,8 @@ export function GridGroupRow(props: {
   }
   return (
     <div
+      {...(onTake ? dropProps : {})}
+      ref={ref}
       role="row"
       className="group/group absolute left-0 flex border-b border-rule bg-head text-sm font-medium"
       style={{ top: line.top, height: line.height, width: line.width }}
@@ -138,12 +160,25 @@ export function GridGroupRow(props: {
               {formatNumber(item.count, locale)}
             </span>
           </button>
+          {onAdd ? (
+            <Tooltip content={add}>
+              <button
+                type="button"
+                aria-label={add}
+                aria-disabled={props.adding || undefined}
+                className={HEADER_BUTTON}
+                onClick={onAdd}
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            </Tooltip>
+          ) : null}
           {item.depth === 0 ? (
             <Tooltip content={foldAll}>
               <button
                 type="button"
                 aria-label={foldAll}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-100 hover:bg-card hover:text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/group:opacity-100 focus-visible:opacity-100"
+                className={HEADER_BUTTON}
                 onClick={props.onFoldAll}
               >
                 <FoldAll className="h-3.5 w-3.5" aria-hidden />
@@ -170,6 +205,12 @@ export function GridGroupRow(props: {
           {props.virtualColumns.map((index) => figure(index))}
         </>
       )}
+      {isDropTarget ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-mark border-2 border-primary"
+        />
+      ) : null}
     </div>
   );
 }

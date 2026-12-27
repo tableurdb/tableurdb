@@ -35,6 +35,7 @@ describe("groupedLines", () => {
   const header = (label: string, depth = 0): GridItem => ({
     type: "group",
     key: label,
+    values: [label],
     column: "stage",
     value: label,
     label,

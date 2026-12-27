@@ -3418,6 +3418,11 @@ msgstr "Adicionar uma linha e abri-la"
 msgid "Add a row from a template"
 msgstr "Adicionar uma linha a partir de um modelo"
 
+#: components/grid/grid-group-row.tsx
+#: components/views/grouped-items.tsx
+msgid "Add a row to {group}"
+msgstr "Adicionar uma linha a «{group}»"
+
 #: components/table/automations-page.tsx
 msgid "Add a secret"
 msgstr "Adicionar um segredo"

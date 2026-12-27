@@ -185,7 +185,9 @@ calendar and of a timeline counts those, and lists them beside the days.
 Drop one on a day to give it that date. A calendar view can give you a
 private address that a calendar application reads. "Group", in the bar of a
 grid or a gallery, puts its rows under a header for each value of a field,
-folded and unfolded by a click. The figure chosen under a field of a grid, on
+folded and unfolded by a click. "+" in a header adds a row to its group, and a
+row dropped on the header, or beside a row of the group, joins it: its fields
+take the group's values. The figure chosen under a field of a grid, on
 its last line, is told of each group too. "Figures", in the bar of a kanban, puts a
 sum, an average or a count at the head of each column, of all its rows.
 

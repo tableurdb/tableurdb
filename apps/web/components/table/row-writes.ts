@@ -24,6 +24,33 @@ export type CellUpdate = {
   seen?: Record<string, CellValue>;
 };
 
+/** What a gesture does besides changing cells: one step, and one reason. */
+export type Along = Record<
+  "save" | "undo" | "redo",
+  (reason: string | undefined) => Promise<void>
+> & {
+  /** Rows are added, whose every field may want a reason. */
+  adds?: boolean;
+  /** The rows changed go elsewhere in the view: its pages are read again. */
+  carries?: boolean;
+};
+
+/**
+ * Undoes a gesture, `values` putting back what its cells held. The rows it
+ * added go first: one may hold a value put back, which its field gives to one
+ * row alone. A row it carried takes its values back first: they are, even
+ * where the row it stood beside is gone.
+ */
+export async function undoGesture(
+  values: () => Promise<void>,
+  along: Pick<Along, "undo" | "carries"> | undefined,
+  reason: string | undefined,
+): Promise<void> {
+  if (!along?.carries) await along?.undo(reason);
+  await values();
+  if (along?.carries) await along.undo(reason);
+}
+
 /** Each value as its field's type writes it. */
 export function writeValues(
   updates: readonly CellUpdate[],

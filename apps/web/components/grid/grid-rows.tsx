@@ -158,6 +158,8 @@ export function GridDataRow(props: {
   onOpenProposals: () => void;
   /** Where it stands among rows moved by hand; unset where they are not. */
   slot: ListSlot | undefined;
+  /** Whether a row dropped on it lands beside it, or only in its group. */
+  beside: boolean;
   onPlace: (rowId: string, place: RowPlace, from: number | undefined) => void;
   /** Its cells. */
   children: ReactNode;
@@ -188,7 +190,12 @@ export function GridDataRow(props: {
       }}
       drop={
         slot && row
-          ? { ...slot, rowId: row.id, onPlace: props.onPlace }
+          ? {
+              ...slot,
+              rowId: row.id,
+              beside: props.beside,
+              onPlace: props.onPlace,
+            }
           : undefined
       }
       // On its number: a cell's own press has made that cell active.
@@ -328,6 +335,7 @@ function EditingRow(props: {
   /** Where a row dropped on this one goes, when rows move by hand. */
   drop?: ListSlot & {
     rowId: string;
+    beside: boolean;
     onPlace: (rowId: string, place: RowPlace, from: number | undefined) => void;
   };
   children: ReactNode;
@@ -357,12 +365,18 @@ function EditingRow(props: {
     >
       {props.children}
       {side ? (
-        // Where the row dropped would land: a rule above or below this one.
+        // Where the row dropped would land: a rule above or below this one,
+        // or this one framed where the group alone is chosen.
         <span
           aria-hidden
           className={cn(
-            "pointer-events-none absolute right-0 left-0 z-frozen h-0.5 bg-primary",
-            side === "before" ? "top-0" : "bottom-0",
+            "pointer-events-none absolute right-0 left-0 z-frozen",
+            !drop?.beside
+              ? "inset-y-0 border-2 border-primary"
+              : cn(
+                  "h-0.5 bg-primary",
+                  side === "before" ? "top-0" : "bottom-0",
+                ),
           )}
         />
       ) : null}

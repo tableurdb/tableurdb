@@ -3418,6 +3418,11 @@ msgstr "Zeile hinzufügen und öffnen"
 msgid "Add a row from a template"
 msgstr "Zeile aus einer Vorlage hinzufügen"
 
+#: components/grid/grid-group-row.tsx
+#: components/views/grouped-items.tsx
+msgid "Add a row to {group}"
+msgstr "Zeile zu „{group}“ hinzufügen"
+
 #: components/table/automations-page.tsx
 msgid "Add a secret"
 msgstr "Geheimnis hinzufügen"

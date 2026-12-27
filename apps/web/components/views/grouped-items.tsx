@@ -1,13 +1,15 @@
 /** What the views that draw their rows as cards share of a view's groups. */
 import { MAX_GROUPS } from "@tableurdb/core";
-import { cn } from "@tableurdb/ui";
+import { cn, Tooltip } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
-import { ChevronDown, ChevronRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { useRowDrop } from "../../lib/drag";
 import { formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import {
   type GridItem,
+  type GroupLevel,
   groupLevels,
   hasStarts,
   readPrefix,
@@ -18,6 +20,7 @@ import type { ViewProps } from "./view-common";
 
 const NONE_READ: never[] = [];
 const NO_GROUPS: never[] = [];
+const NO_LEVELS: never[] = [];
 
 /**
  * The rows and the headers a view draws, in order, and the groups folded.
@@ -33,6 +36,7 @@ export function useGroupedItems(
   groupBy: ReadonlyArray<{ column: string }>,
 ): {
   items: GridItem[];
+  levels: readonly GroupLevel[];
   collapsed: ReadonlySet<string>;
   toggle: (key: string) => void;
   readOn: number | undefined;
@@ -49,20 +53,25 @@ export function useGroupedItems(
       grouped && !placed && rows.length > 0 ? readPrefix(rowAt) : NONE_READ,
     [grouped, placed, rowAt, rows],
   );
+  const levels = useMemo(
+    () => (grouped ? groupLevels(groupBy, allColumns) : NO_LEVELS),
+    [grouped, groupBy, allColumns],
+  );
   const items = useMemo(
     () =>
       viewItems({
         total,
-        levels: grouped ? groupLevels(groupBy, allColumns) : [],
+        levels,
         groups,
         readSoFar,
         collapsed,
         canAdd,
       }),
-    [total, groupBy, allColumns, canAdd, grouped, groups, readSoFar, collapsed],
+    [total, levels, canAdd, groups, readSoFar, collapsed],
   );
   return {
     items,
+    levels,
     collapsed,
     toggle: (key) =>
       setCollapsed((current) => {
@@ -77,39 +86,77 @@ export function useGroupedItems(
   };
 }
 
-/** A group's header, which folds and unfolds its rows. */
+/**
+ * A group's header, which folds and unfolds its rows. It adds a row to the
+ * group and takes one dropped on it, where the group's fields can be set.
+ */
 export function GroupHeader(props: {
   group: Extract<GridItem, { type: "group" }>;
   columns: ViewProps["allColumns"];
   collapsed: boolean;
   onToggle: () => void;
+  onAdd?: (() => void) | undefined;
+  onTake?: ((rowId: string) => void) | undefined;
 }) {
-  const { group } = props;
+  const { t } = useLingui();
+  const { group, onAdd, onTake } = props;
   const { locale } = useLocale();
   const words = useGroupWords(props.columns);
   const Arrow = props.collapsed ? ChevronRight : ChevronDown;
+  const title = words.title(group);
+  const add = t`Add a row to ${{ group: title }}`;
+  const ref = useRef<HTMLDivElement>(null);
+  const { dropProps, isDropTarget } = useRowDrop(
+    ref,
+    (rowId) => onTake?.(rowId),
+    { enabled: onTake !== undefined },
+  );
   return (
-    <button
-      type="button"
-      aria-expanded={!props.collapsed}
-      onClick={props.onToggle}
-      className="flex min-h-8 w-full items-center gap-2 rounded-sm text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring"
+    <div
+      ref={ref}
+      // A place to drop a card, reached with Tab while one is carried.
+      {...(onTake
+        ? { ...dropProps, role: "group", "aria-label": title, tabIndex: -1 }
+        : {})}
+      className={cn(
+        "flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-ring",
+        isDropTarget && "outline-2 outline-primary",
+      )}
       style={{ paddingLeft: group.depth * 16 }}
     >
-      <Arrow className="h-4 w-4 shrink-0" aria-hidden />
-      <span
-        className={cn(
-          "min-w-0 truncate",
-          group.color &&
-            `opt-${group.color} contrast-edge rounded-full px-2 text-xs`,
-        )}
+      <button
+        type="button"
+        aria-expanded={!props.collapsed}
+        onClick={props.onToggle}
+        className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-sm text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring"
       >
-        {words.title(group)}
-      </span>
-      <span className="text-xs font-normal text-muted-foreground">
-        {formatNumber(group.count, locale)}
-      </span>
-    </button>
+        <Arrow className="h-4 w-4 shrink-0" aria-hidden />
+        <span
+          className={cn(
+            "min-w-0 truncate",
+            group.color &&
+              `opt-${group.color} contrast-edge rounded-full px-2 text-xs`,
+          )}
+        >
+          {title}
+        </span>
+        <span className="text-xs font-normal text-muted-foreground">
+          {formatNumber(group.count, locale)}
+        </span>
+      </button>
+      {onAdd ? (
+        <Tooltip content={add}>
+          <button
+            type="button"
+            aria-label={add}
+            onClick={onAdd}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Plus className="h-4 w-4" aria-hidden />
+          </button>
+        </Tooltip>
+      ) : null}
+    </div>
   );
 }
 

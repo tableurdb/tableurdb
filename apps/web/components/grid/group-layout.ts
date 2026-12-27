@@ -19,6 +19,8 @@ export type GridItem =
       type: "group";
       /** The group's values from the top level down: what folding keeps. */
       key: string;
+      /** What its rows hold in the fields it is made by, outermost first. */
+      values: readonly unknown[];
       /** The field it is of, and what its rows hold there. */
       column: string;
       value: unknown;
@@ -202,6 +204,7 @@ export function layoutFromStarts(
     items.push({
       type: "group",
       key,
+      values: group.keys.slice(0, depth + 1),
       column: level.column,
       value: group.keys[depth] ?? null,
       label,
@@ -223,6 +226,25 @@ export function layoutFromStarts(
 }
 
 /**
+ * What a row is grouped by, level after level, as a read's groups name it: a
+ * number in its canonical form, an instant by its day, a box never checked as
+ * one unchecked.
+ */
+export function groupValuesOf(
+  row: RowItem,
+  levels: readonly GroupLevel[],
+): unknown[] {
+  return levels.map((level) => {
+    const held: unknown = row[level.column as keyof RowItem];
+    if (level.checkbox) return held ?? false;
+    if (level.instant) return dayOf(held, level.instant);
+    return level.exactNumber && isDecimalString(held)
+      ? toDecimalString(held)
+      : held;
+  });
+}
+
+/**
  * A grouped grid laid out from the rows read so far, in order: a header
  * wherever a value changes. For a read that could not say where its groups
  * start; a header counts the rows of its group as the read counted them,
@@ -240,15 +262,7 @@ export function layoutFromRows(
       group.count,
     ]),
   );
-  const valuesOf = (row: RowItem) =>
-    levels.map((level) => {
-      const held: unknown = row[level.column as keyof RowItem];
-      if (level.checkbox) return held ?? false;
-      if (level.instant) return dayOf(held, level.instant);
-      return level.exactNumber && isDecimalString(held)
-        ? toDecimalString(held)
-        : held;
-    });
+  const valuesOf = (row: RowItem) => groupValuesOf(row, levels);
   const keysOf = (row: RowItem) => valuesOf(row).map(identityOf);
   const seen = new Map<string, number>();
   for (const row of rows) {
@@ -273,6 +287,7 @@ export function layoutFromRows(
         items.push({
           type: "group",
           key: path,
+          values: values.slice(0, depth + 1),
           column: levels[depth]?.column ?? "",
           value: values[depth] ?? null,
           label,
