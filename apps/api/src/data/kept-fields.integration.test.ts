@@ -62,6 +62,8 @@ const FIELDS = {
 >;
 type Kept = keyof typeof FIELDS;
 const TYPES = Object.keys(FIELDS) as Kept[];
+/** Half past eleven at night on 29 February in New York, 1 March in Paris. */
+const LATE_THERE = "2020-03-01T04:30:00.000Z";
 const COUNT = Math.max(...TYPES.map((type) => FIELDS[type].cells.length));
 
 describe("a field kept beside a client's rows", () => {
@@ -85,6 +87,12 @@ describe("a field kept beside a client's rows", () => {
             fieldType: type,
             ...(type.endsWith("_select") ? { config: { options } } : {}),
           })),
+          {
+            name: "f_there",
+            label: "there",
+            fieldType: "datetime",
+            config: { date: { timeZone: "America/New_York" } },
+          },
         ],
       })
     ).id;
@@ -95,14 +103,17 @@ describe("a field kept beside a client's rows", () => {
     for (let at = 0; at < COUNT; at += 1) {
       await rows.insert({
         tableId,
-        values: Object.fromEntries(
-          TYPES.flatMap((type) => {
-            const value = cell(type, at);
-            return value === undefined || value === null
-              ? []
-              : [[`f_${type}`, value]];
-          }),
-        ) as never,
+        values: {
+          ...Object.fromEntries(
+            TYPES.flatMap((type) => {
+              const value = cell(type, at);
+              return value === undefined || value === null
+                ? []
+                : [[`f_${type}`, value]];
+            }),
+          ),
+          ...(at === 0 ? { f_there: LATE_THERE } : {}),
+        },
       });
     }
     // One whose cells were never written: a client's row with nothing kept.
@@ -198,6 +209,32 @@ describe("a field kept beside a client's rows", () => {
       }
     }
     expect(compared).toBeGreaterThan(0);
+  });
+
+  it("counts the days of a field that keeps its own zone there", async () => {
+    const on = (op: FilterOperator, date: string) => ({
+      column: "f_there",
+      op,
+      value: { mode: "exact" as const, date },
+    });
+    expect(await kept(on("is", "2020-02-29"))).toHaveLength(1);
+    expect(await kept(on("is", "2020-03-01"))).toEqual([]);
+    for (const op of filterOperatorsFor("datetime")) {
+      for (const value of valuesFor(op, [
+        { mode: "exact", date: "2020-02-29" },
+        { mode: "exact", date: "2020-03-01" },
+        { mode: "today" },
+      ])) {
+        const condition = {
+          column: "f_there",
+          op,
+          ...(value === undefined ? {} : { value }),
+        };
+        expect(await kept(condition), JSON.stringify(condition)).toEqual(
+          await own(condition),
+        );
+      }
+    }
   });
 
   it("refuses what the field does not compare by", () => {

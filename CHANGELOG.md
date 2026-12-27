@@ -10,13 +10,80 @@ first.
 
 ### Added
 
+<!-- #555 -->
+
+<!-- #557 -->
+
+<!-- #527 -->
+
+<!-- #529 -->
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+<!-- #525 -->
+
+<!-- #548 -->
+
+<!-- kanban -->
+
+<!-- #558 -->
+
 - **A date and time field may keep a time zone of its own, chosen in its
   dialog.** Everyone then sees and types it there. Only the API could set it.
+
 - **A filter on a date and time counts hours and minutes from now**: "is within
   the past 30 minutes", "is before now", "is before 2 hours ago". It counted
   days alone. The API takes `{"mode": "past_minutes", "minutes": 30}`.
 
+<!-- #561 -->
+
+<!-- #519 -->
+
+<!-- #521 -->
+
+<!-- #526 -->
+
+<!-- #546 -->
+
+<!-- #523 -->
+
+<!-- #543 -->
+
+<!-- #552 -->
+
+<!-- #556 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
+
+<!-- #550 -->
+
 ### Changed
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+<!-- #559 -->
+
+<!-- #555 -->
+
+<!-- #519 -->
+
+<!-- #553 -->
+
+<!-- #547 -->
+
+<!-- #549 -->
+
+<!-- #550 -->
+
+<!-- #534 -->
+
+<!-- #531 -->
 
 - **A public form no longer drops an answer without a word.** A field may be
   hidden by its condition between the moment it is answered and the moment the
@@ -33,6 +100,38 @@ first.
   day off to make up for it.
 - **A timeline draws a date and time on the day it falls on**: its bar began at
   the hour of UTC, across two days.
+
+<!-- #558 -->
+
+<!-- #525 -->
+
+<!-- #535 -->
+
+<!-- #538 -->
+
+<!-- kanban -->
+
+<!-- #527 -->
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+<!-- #541 -->
+
+<!-- #561 -->
+
+<!-- #551 -->
+
+<!-- #546 -->
+
+<!-- #543 -->
+
+<!-- #552 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
 
 ## 0.38.0 - 2026-12-27
 
