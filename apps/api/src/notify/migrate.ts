@@ -7,19 +7,28 @@ import {
   type NotifyRuntime,
 } from "./dispatch.js";
 
+/** PostgreSQL's refusal of what a role was not granted. */
+const INSUFFICIENT_PRIVILEGE = "42501";
+
 /**
  * What the start prints of a migration that did not run. An upgrade
  * refused before it changed anything is no fault to look into: its
  * message is what the migration's check wrote for the operator, said as
  * it is, alone (ADR 0106). A migration that failed as it ran is named,
  * with what the upgrade kept before it; what PostgreSQL said stays in
- * PostgreSQL's log, since it may quote a value. Any other failure is
- * logged as an error is.
+ * PostgreSQL's log, since it may quote a value. A role that may not change
+ * the tables is told whose address to give. Any other failure is logged as
+ * an error is.
  */
 export function migrationFailureLine(error: unknown): unknown[] {
   if (error instanceof UpgradeRefused) return [error.message];
   if (error instanceof MigrationFailed) {
     return [failedSentence(error), loggedError(error.cause)];
+  }
+  if (loggedError(error).code === INSUFFICIENT_PRIVILEGE) {
+    return [
+      "PostgreSQL does not let this role change the tables: run it again with the address of the role that owns them.",
+    ];
   }
   return ["database migration failed", loggedError(error)];
 }

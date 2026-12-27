@@ -44,6 +44,15 @@ describe("migrationFailureLine", () => {
     );
   });
 
+  it("tells a role that may not change the tables whose address to give", () => {
+    const refused = Object.assign(new Error("must be owner of table bases"), {
+      code: "42501",
+    });
+    expect(migrationFailureLine(refused)).toEqual([
+      "PostgreSQL does not let this role change the tables: run it again with the address of the role that owns them.",
+    ]);
+  });
+
   it("logs any other failure without its message", () => {
     const failed = new Error("Migration 0002_fewer failed", {
       cause: new Error("duplicate key value (ada@example.org)"),
