@@ -10,6 +10,7 @@ import {
   ownValue,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
+import { patience, Unheard } from "../patience.js";
 import { type Reader, readerEngine } from "./acl.js";
 import { rulesOwner } from "./acting-context.js";
 import { selectionFilter } from "./link-selection.js";
@@ -33,8 +34,12 @@ const TELLING_TYPES: ReadonlySet<FieldType> = new Set<FieldType>([
 /** How many of them stand under a row's name. */
 const TELLING_FIELDS = 3;
 
-/** How long the rows found by name wait for those found by a detail. */
-const DETAILS_TIMEOUT = "5s";
+/**
+ * How long the rows found by name wait for those found by a detail. The
+ * search ends then in TableurDB's own database; in a client's, it ends at
+ * its source's limit, and what it finds after this is left aside.
+ */
+const DETAILS_WAIT_MS = 5_000;
 
 /** The most a detail says of a text. */
 const DETAIL_CHARS = 120;
@@ -105,11 +110,12 @@ export function tellingFields(engine: EngineCatalog): string[] {
  */
 export async function unlessTooLong<T>(read: () => Promise<T[]>): Promise<T[]> {
   try {
-    return await read();
+    return await patience(DETAILS_WAIT_MS, 0).hear(read);
   } catch (error) {
     if (
-      error instanceof AppError &&
-      (error.code === "read_timeout" || error.code === "source_timeout")
+      error instanceof Unheard ||
+      (error instanceof AppError &&
+        (error.code === "read_timeout" || error.code === "source_timeout"))
     ) {
       return [];
     }
@@ -191,7 +197,11 @@ export async function linkCandidates(
   const known = new Set(byName.map((row) => String(row.id)));
   const byDetail =
     search && room > 0 && telling.length > 0
-      ? (await unlessTooLong(() => read(telling, DETAILS_TIMEOUT)))
+      ? (
+          await unlessTooLong(() =>
+            read(telling, `${String(DETAILS_WAIT_MS)}ms`),
+          )
+        )
           .filter((row) => !known.has(String(row.id)))
           .slice(0, room)
       : [];
