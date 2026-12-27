@@ -24,14 +24,15 @@ redistribute those servers. Full policy:
 
 ## Where to change what
 
-| Path            | Owns                                                                 | Typical work                    |
-| --------------- | -------------------------------------------------------------------- | ------------------------------- |
-| `apps/web`      | Vite SPA: grid, views, record panel, forms, settings, admin          | UI, routes, grid behaviour      |
-| `apps/api`      | Fastify: tRPC, REST `/api/v1`, MCP `/mcp`, WebSocket, files, workers | HTTP, auth, jobs, sources       |
-| `packages/core` | Field types, bound SQL, formulas, filters, RBAC, Zod, error codes    | Read/write SQL, schemas, errors |
-| `packages/db`   | Kysely client, SQL migrations, generated types                       | New migration, regenerate types |
-| `packages/ui`   | Tailwind tokens, React Aria components                               | Shared controls and overlays    |
-| `docker/`       | Official install path                                                | Compose, image, operations      |
+| Path            | Owns                                                                 | Typical work                     |
+| --------------- | -------------------------------------------------------------------- | -------------------------------- |
+| `apps/web`      | Vite SPA: grid, views, record panel, forms, settings, admin          | UI, routes, grid behaviour       |
+| `apps/site`     | Public site at tableurdb.github.io: pages in English and French      | A page of the site, its pictures |
+| `apps/api`      | Fastify: tRPC, REST `/api/v1`, MCP `/mcp`, WebSocket, files, workers | HTTP, auth, jobs, sources        |
+| `packages/core` | Field types, bound SQL, formulas, filters, RBAC, Zod, error codes    | Read/write SQL, schemas, errors  |
+| `packages/db`   | Kysely client, SQL migrations, generated types                       | New migration, regenerate types  |
+| `packages/ui`   | Tailwind tokens, React Aria components                               | Shared controls and overlays     |
+| `docker/`       | Official install path                                                | Compose, image, operations       |
 
 **Open first**
 
@@ -78,6 +79,14 @@ cp .env.example .env                 # DATABASE_URL to that database on 127.0.0.
 cd docker && docker compose -p tableurdb-dev -f compose.yml -f compose.dev.yml up -d db mail && cd ..
 pnpm install && pnpm dev             # http://localhost:3000
 ```
+
+The public site is `pnpm --filter @tableurdb/site dev`. A page of it
+changes in both languages at once. A fact about the product is corrected
+in the guide that holds it; the site takes the guides of this tree when
+it is checked, and those of the latest release when it is published. Its
+own pages are published from `main`, without waiting for a release: one
+that tells of what no release has yet, or links to a section a guide has
+just gained, is merged after the release that brings it (ADR 0252).
 
 The first account you create administers the instance, and takes a
 token: `pnpm --filter @tableurdb/api cli install-token` prints it. To send

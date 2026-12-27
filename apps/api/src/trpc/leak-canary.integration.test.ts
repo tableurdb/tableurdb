@@ -956,6 +956,7 @@ describe("no way in gives a caller what is hidden from them", () => {
     "catalog.views",
     "rows.read",
     "rows.get",
+    "rows.place",
     "rows.aggregate",
     "rows.audit",
     "rows.comments",

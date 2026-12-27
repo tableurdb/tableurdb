@@ -38,7 +38,7 @@ grow, and phase 7 has the source compute their aggregates.
   - Grids are hairlines, and there is a single value axis.
   - Sums and counts stack; means and extremes stand side by side.
 - **Forms.** The forms are columns, horizontal bars, a line, an area,
-  each group's share of the total, and a histogram. Shares are drawn as
+  each group's share of the total, a histogram, and a funnel. Shares are drawn as
   sorted bars, which compare better than slices. Saved pie charts read
   that way.
 - **A histogram counts rows in equal bins of a number field.** It has
@@ -50,6 +50,23 @@ grow, and phase 7 has the source compute their aggregates.
     greatest is in the last. Rows without a value are in none.
   - The reader's page names each bin by its two bounds, in the reader's
     language. Bins touch, since each ends where the next starts.
+- **A funnel counts the rows that reached each step.** Its steps are a
+  single select's options, or the states of the rows' circuit, in their
+  order.
+  - A row is at one step now, and passed those before it. A step's figure
+    is therefore its own rows' and those of the steps after it: counted
+    where they stand, more could be at a step than at the one before, and
+    no rate would be one.
+  - A step no row stands at is drawn when rows are past it. The last ones
+    no row reached are named under the drawing.
+  - Such a figure is a sum: a funnel counts or adds up, and has no mean,
+    no series, and no other order.
+  - Rows without a step, or on an option the list no longer has, are in
+    none. Rows that left the path (a deal lost) are left out by the
+    widget's view: nothing says how far they had gone.
+  - It is drawn as a table whose lines hold bars from one side, each over
+    the bar of the step before. Centred shapes hide by how much a step is
+    shorter than the last.
 - **Every value is reachable without colour or hover.**
   - A legend appears from two series.
   - Values are labelled sparingly.

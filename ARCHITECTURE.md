@@ -5,7 +5,10 @@ changes this page with it. The ADR numbers are
 [decision records](docs/adr/README.md), which say why; where an older one says
 otherwise, this page is right.
 
-The product is a Turborepo / pnpm workspace.
+The product is a Turborepo / pnpm workspace. The public site (`apps/site`,
+Astro) is built from this tree and published at
+<https://tableurdb.github.io>; it is not in the image an instance runs
+(ADR 0252).
 
 ## Shape
 

@@ -202,12 +202,14 @@ export const chart = (
   table: string,
   chartType: ChartType,
   config: Record<string, unknown>,
+  view?: string,
 ): Widget => ({
   title,
   kind: "chart",
   table,
   size: [6, 4],
   config: { ...config, chartType },
+  ...(view ? { view } : {}),
 });
 
 export const pivot = (

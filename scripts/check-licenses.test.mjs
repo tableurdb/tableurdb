@@ -41,6 +41,7 @@ describe("refusals", () => {
         MIT: packages("left", "right"),
         "(MIT OR GPL-3.0-or-later)": packages("either"),
         "CC-BY-4.0": packages("caniuse-lite"),
+        "CC0-1.0": packages("mdn-data"),
       }),
       [],
     );
@@ -75,6 +76,9 @@ describe("refusals", () => {
     ]);
     assert.deepEqual(refusals({ "CC-BY-NC-4.0": packages("caniuse-lite") }), [
       "caniuse-lite: CC-BY-NC-4.0 is not a license the project takes",
+    ]);
+    assert.deepEqual(refusals({ "CC0-1.0": packages("other-data") }), [
+      "other-data: CC0-1.0 is not a license the project takes",
     ]);
   });
 });

@@ -379,6 +379,10 @@ export {
   ROW_ACTIONS,
   triggerKeys,
   triggerRow,
+  answerRefusal,
+  answersCall,
+  isAnswerStatus,
+  automationsCalled,
   importsFile,
   trashesGoneRows,
   nextScheduleRun,
@@ -652,6 +656,7 @@ export {
   rowsPrintInputSchema,
   MAX_PRINT_ROWS,
   rowsGetInputSchema,
+  rowPlaceInputSchema,
   FIND_HITS,
   rowsFindInputSchema,
   rowsReadInputSchema,
@@ -1077,6 +1082,7 @@ export {
   buildGroupCounts,
   buildReadRows,
   buildRowOrder,
+  buildRowPlace,
   rowAfter,
   rowCursor,
   checkFilter,
@@ -1331,6 +1337,8 @@ export {
   numberToDecimal,
   toDecimalString,
 } from "./decimal";
+
+export { seriesAfter } from "./series";
 
 export {
   DEFAULT_SOURCE_PORTS,

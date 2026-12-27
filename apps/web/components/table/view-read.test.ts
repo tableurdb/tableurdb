@@ -156,6 +156,9 @@ describe("kanbanStack", () => {
 describe("rowsLayout", () => {
   it("reads a grid by pages, and with its groups' starts once grouped", () => {
     expect(
+      rowsLayout({ viewType: "gallery", grouped: true, stacked: false }),
+    ).toBe("grouped");
+    expect(
       rowsLayout({ viewType: "grid", grouped: false, stacked: false }),
     ).toBe("pages");
     expect(
@@ -170,8 +173,9 @@ describe("rowsLayout", () => {
     expect(
       rowsLayout({ viewType: "gallery", grouped: false, stacked: false }),
     ).toBe("pages");
+    // A calendar draws no group, whatever its settings kept.
     expect(
-      rowsLayout({ viewType: "calendar", grouped: false, stacked: false }),
+      rowsLayout({ viewType: "calendar", grouped: true, stacked: false }),
     ).toBe("onePage");
     // A kanban with no field to stack by reads one page, as a list does.
     expect(
@@ -362,7 +366,7 @@ describe("shownSettings", () => {
   } as unknown as ViewConfig;
 
   it("prints the fields and figures shown, and the view's own rows as stored", () => {
-    expect(shownSettings(config, {}, true)).toEqual({
+    expect(shownSettings(config, {}, "grid")).toEqual({
       layout: {
         fieldOrder: ["stage", "name"],
         hiddenFields: ["tags"],
@@ -377,7 +381,7 @@ describe("shownSettings", () => {
     expect(keepsOwnRows({ rowHeight: "tall" })).toBe(false);
     expect(keepsOwnRows({ filtersDisabled: false })).toBe(true);
     expect(keepsOwnRows({ groupBy: null })).toBe(true);
-    expect(shownSettings(config, { sort: [] }, true).rows).toEqual({
+    expect(shownSettings(config, { sort: [] }, "grid").rows).toEqual({
       filter: config.filter,
       filtersDisabled: true,
       sort: config.sort,
@@ -394,16 +398,21 @@ describe("shownSettings", () => {
       },
     ] as NonNullable<ViewConfig["format"]>;
     const painted = { ...config, format };
-    expect(shownSettings(painted, {}, true).paint).toBeUndefined();
-    expect(shownSettings(painted, { format }, true).paint).toEqual({ format });
+    expect(shownSettings(painted, {}, "grid").paint).toBeUndefined();
+    expect(shownSettings(painted, { format }, "grid").paint).toEqual({
+      format,
+    });
     // Taken away on the page alone: the stored ones are not asked for.
-    expect(shownSettings(config, { format: null }, true).paint).toEqual({});
+    expect(shownSettings(config, { format: null }, "grid").paint).toEqual({});
   });
 
-  it("totals and groups only a grid's rows", () => {
-    const shown = shownSettings(config, { sort: [] }, false);
+  it("totals only a grid's rows, and groups a gallery's as well", () => {
+    const shown = shownSettings(config, { sort: [] }, "calendar");
     expect(shown.layout?.aggregations).toBeUndefined();
     expect(shown.rows?.groupBy).toBeUndefined();
     expect(shown.rows?.sort).toEqual(config.sort);
+    const gallery = shownSettings(config, { sort: [] }, "gallery");
+    expect(gallery.layout?.aggregations).toBeUndefined();
+    expect(gallery.rows?.groupBy).toEqual(config.groupBy);
   });
 });

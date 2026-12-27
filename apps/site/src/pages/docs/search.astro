@@ -1,0 +1,27 @@
+---
+import Docs from "../../layouts/docs.astro";
+---
+
+<Docs
+  path="/docs/search/"
+  name="Search the documentation"
+  description="Search the guides of TableurDB."
+  search
+  indexed={false}
+>
+  <article class="docs-page">
+    <h1>Search the documentation</h1>
+    <form data-search class="search-page">
+      <label for="q">Words to find</label>
+      <input id="q" name="q" type="search" autocomplete="off" />
+    </form>
+    <p data-count role="status"></p>
+    <ol class="search-found" data-found></ol>
+    <noscript>
+      <p>The search needs JavaScript. The menu lists every page.</p>
+    </noscript>
+  </article>
+</Docs>
+<script>
+  import "../../scripts/search";
+</script>

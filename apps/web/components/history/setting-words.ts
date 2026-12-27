@@ -56,6 +56,8 @@ const KEYS: Record<Key, MessageDescriptor> &
   message: msg`Message`,
   users: msg`People to notify`,
   code: msg`Script`,
+  automationId: msg`Automation`,
+  status: msg`Status`,
   when: msg`If the row matches`,
   otherwise: msg`Otherwise`,
   limit: msg`At most`,
@@ -206,6 +208,7 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     area: msg`Area`,
     pie: msg`Shares of the total`,
     histogram: msg`Histogram`,
+    funnel: msg`Funnel`,
   },
   order: {
     field: msg`As the field orders them`,
