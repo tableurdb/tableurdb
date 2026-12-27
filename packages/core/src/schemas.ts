@@ -404,6 +404,10 @@ export const rowsAggregateInputSchema = z.object({
   filter: filterInputSchema.optional(),
   search: z.string().trim().min(1).max(200).optional(),
   items: z.array(aggregateItemSchema).min(1).max(60),
+  /** The page's own choice of rows takes the place of the view's. */
+  ignoreViewFilter: z.boolean().optional(),
+  /** The figures of each value of a field too: a kanban's stacks. */
+  by: columnNameSchema.optional(),
   timeZone: timeZoneInputSchema.optional(),
 });
 

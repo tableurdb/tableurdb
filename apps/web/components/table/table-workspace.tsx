@@ -307,11 +307,11 @@ function OpenTable({
   const states = useCircuitStates(tableId);
   const aggregates = useAggregates({
     tableId,
-    viewId: activeView?.id,
-    search,
+    query: read.query,
     config,
-    columns: allColumns,
-    enabled: isGrid,
+    columns: visible,
+    stack: read.stack,
+    enabled: isGrid || read.stack !== undefined,
     version: rows.version,
   });
 
@@ -556,6 +556,7 @@ function OpenTable({
     tintOf,
     ...(byHand ? { onMoveRows: moveRows } : {}),
     groups: rows.groups,
+    figures: aggregates,
     ...(read.counts ? { counts: read.counts } : {}),
     ...(read.dayQuery ? { dayQuery: read.dayQuery } : {}),
     ...(rights.manage && !external
@@ -774,7 +775,7 @@ function OpenTable({
                 canDelete={canDelete}
                 canManage={rights.manage}
                 tableKeepsValues={!external || external.enrichable}
-                aggregations={aggregates.aggregations}
+                aggregations={aggregates.asked}
                 aggregateValues={aggregates.values}
                 aggregatesFailed={aggregates.failed}
                 presence={presence.filter(

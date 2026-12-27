@@ -1,4 +1,4 @@
-import { type AggregateFn, aggregatesOfField, ownValue } from "@tableurdb/core";
+import { type AggregateFn, aggregatesOfField } from "@tableurdb/core";
 import {
   cn,
   DropdownMenu,
@@ -31,19 +31,18 @@ export function GridFooter(props: {
   total: number;
   /** The total is a large client table's estimate: it may be counted. */
   estimated?: { onCount: () => void };
-  aggregations: Readonly<Record<string, string>>;
-  values: ReadonlyArray<unknown> | undefined;
+  /** The figure under each field, by its name, and what it reads. */
+  aggregations: ReadonlyMap<string, AggregateFn>;
+  values: ReadonlyMap<string, unknown> | undefined;
   failed?: boolean;
   onAggregate: (column: string, fn: AggregateFn | null) => void;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
-  const names = Object.keys(props.aggregations);
   function cell(index: number) {
     const column = props.columns[index];
     if (!column) return null;
-    const fn = ownValue(props.aggregations, column.name);
-    const valueIndex = fn ? names.indexOf(column.name) : -1;
+    const fn = props.aggregations.get(column.name);
     const frozen = index < props.frozenCount;
     return (
       <div
@@ -85,7 +84,7 @@ export function GridFooter(props: {
                 ) : (
                   <span className="font-medium text-foreground tabular-nums">
                     {formatAggregate(
-                      props.values?.[valueIndex],
+                      props.values?.get(column.name),
                       fn,
                       column,
                       locale,

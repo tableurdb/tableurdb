@@ -2234,6 +2234,31 @@ export function aggregatesOfField(field: {
     : all;
 }
 
+/** The figures that count, which read zero where there is no row. */
+const COUNTS: ReadonlySet<string> = new Set<AggregateFn>([
+  "count_all",
+  "count_empty",
+  "count_filled",
+  "count_unique",
+  "checked",
+  "unchecked",
+]);
+
+/** What a figure reads where there is no row: none counted, or nothing. */
+export function aggregateOfNothing(fn: string): 0 | null {
+  return COUNTS.has(fn) ? 0 : null;
+}
+
+/**
+ * The figures a field offers group by group: the median reads each group's
+ * rows again, and is not one of them.
+ */
+export function aggregatesByGroup(
+  field: Parameters<typeof aggregatesOfField>[0],
+): readonly AggregateFn[] {
+  return aggregatesOfField(field).filter((fn) => fn !== "median");
+}
+
 export const aggregateItemSchema = z.object({
   column: columnNameSchema,
   fn: z.enum(AGGREGATE_FNS),

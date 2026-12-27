@@ -2,7 +2,7 @@ import { canStackBy, stackField } from "@tableurdb/core";
 import { Checkbox, cn, DragHandle, Loading, SkeletonRows } from "@tableurdb/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronsDownUp, ChevronsUpDown, Plus } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useRowDrag, useRowDrop, useRowPlaceDrop } from "../../lib/drag";
 import { useKeptPlace } from "../../lib/kept-places";
@@ -12,6 +12,8 @@ import { optionsOf } from "../fields/cell-value";
 import { cellLets } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import { FoldedStack, OpenStack } from "./kanban-parts";
+import { FiguresPicker, StackFigures } from "./stack-figures";
+import { aggregatePatch } from "../table/field-menu";
 import { kanbanStacks, stackPlaces, stateStacks } from "./kanban-stacks";
 import { allowedTransitions, rowLets } from "../record/row-status-model";
 import { useTakeStep } from "../record/take-step";
@@ -137,6 +139,7 @@ function Stack({
   collapsed,
   titleColumn,
   tintOf,
+  figures,
   onToggle,
   onAdd,
   onMove,
@@ -159,6 +162,8 @@ function Stack({
   collapsed: boolean;
   titleColumn?: string;
   tintOf?: (row: RowItem) => string | undefined;
+  /** What the stack's rows add up to, under its name. */
+  figures: ReactNode;
   onToggle: () => void;
   /** Adds a card to this stack; unset where none can be added. */
   onAdd?: () => void;
@@ -216,7 +221,7 @@ function Stack({
   };
   if (collapsed) return <FoldedStack {...place} />;
   return (
-    <OpenStack {...place}>
+    <OpenStack {...place} figures={figures}>
       <div ref={listRef} className="min-h-12 flex-1 overflow-y-auto">
         <div
           className="relative w-full"
@@ -315,6 +320,16 @@ export function KanbanView(props: ViewProps) {
   const titleName = props.config.titleColumn;
   const titleChoices = props.columns.filter(
     (column) => column.fieldType !== "attachment",
+  );
+  // A field the view hides tells no figure either, as in a grid.
+  const measured = props.columns.filter(
+    (column) => !exclude.includes(column.name),
+  );
+  const asked = new Map(
+    measured.flatMap(({ name }) => {
+      const fn = props.figures?.asked.get(name);
+      return fn ? [[name, fn] as const] : [];
+    }),
   );
   const hideEmpty = props.config.hideEmptyStacks === true;
   const folded = new Set(props.config.collapsedStacks);
@@ -470,6 +485,13 @@ export function KanbanView(props: ViewProps) {
             value={cardFields}
             onChange={(next) => props.onPatch({ cardFields: next })}
           />
+          <FiguresPicker
+            columns={measured}
+            asked={asked}
+            onChange={(column, fn) =>
+              props.onPatch(aggregatePatch(props.config, column, fn))
+            }
+          />
         </ViewChoices>
         {visible.length > 1 ? (
           // Every stack folded to its name and count, or opened again:
@@ -520,6 +542,15 @@ export function KanbanView(props: ViewProps) {
             collapsed={folded.has(item.id)}
             titleColumn={titleName}
             tintOf={props.tintOf}
+            figures={
+              <StackFigures
+                columns={measured}
+                asked={asked}
+                values={props.figures?.ofStacks?.get(item.id)}
+                read={props.figures?.ofStacks !== undefined}
+                failed={props.figures?.failed === true}
+              />
+            }
             onToggle={() => toggle(item.id)}
             {...(props.canAdd && (!byState || item.id === firstState)
               ? {

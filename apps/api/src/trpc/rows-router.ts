@@ -75,6 +75,7 @@ import { assertColumnsAddable, insertTable } from "../data/schema-ops.js";
 import { linkCandidates } from "../data/relations.js";
 import { createView } from "../data/views.js";
 import {
+  aggregateByField,
   aggregateRows,
   assertFieldsWritable,
   assertRowExists,
@@ -466,10 +467,21 @@ export const rowsRouter = t.router({
           spec = await readSpec(ctx, access, asked, engine);
         } catch (error) {
           if (!(error instanceof StoredFilterRefused)) throw error;
-          return { values: input.items.map(() => null) };
+          return { values: input.items.map(() => null), groups: [] };
+        }
+        if (input.by !== undefined) {
+          const groups = await aggregateByField(
+            ctx.db,
+            engine,
+            spec,
+            input.by,
+            input.items,
+            ctx.readBudget,
+          );
+          return { values: [], groups };
         }
         const values = await aggregateRows(ctx.db, engine, spec, input.items);
-        return { values };
+        return { values, groups: [] };
       }),
     ),
   /**
