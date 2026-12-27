@@ -108,6 +108,9 @@ export function useChannel(
   const onResync = useEffectEvent(() => {
     handlers.resync();
   });
+  const onFollowed = useEffectEvent(() => {
+    handlers.followed?.();
+  });
   useEffect(() => {
     if (!connection || !channel) return;
     return connection.subscribe(channel, {
@@ -116,6 +119,9 @@ export function useChannel(
       },
       resync: () => {
         onResync();
+      },
+      followed: () => {
+        onFollowed();
       },
     });
   }, [connection, channel]);
@@ -232,8 +238,10 @@ export function usePresence(
       const now = Date.now();
       setPeers((current) => peersAfter(current, message, now));
     },
-    // Back after a gap: say where this person is now, not in 15 s.
-    resync: () => {
+    resync: () => undefined,
+    // A page just opened, or back after a gap: what it said before was not
+    // heard, and is said now rather than in 15 s.
+    followed: () => {
       if (channel) send({ type: "presence", channel, viewId, rowId, column });
     },
   });

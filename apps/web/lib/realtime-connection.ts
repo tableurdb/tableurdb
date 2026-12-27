@@ -63,6 +63,8 @@ export type Subscriber = {
   message: (message: ServerMessage) => void;
   /** Re-read everything shown from this channel: messages may be lost. */
   resync: () => void;
+  /** The server follows the channel for this page, from now on: say to it. */
+  followed?: () => void;
 };
 
 type ConnectionSettings = {
@@ -316,6 +318,9 @@ export class Connection {
       if (channel.resyncOnAck || message.missed === true) {
         channel.resyncOnAck = false;
         for (const subscriber of [...channel.subscribers]) subscriber.resync();
+      }
+      for (const subscriber of [...channel.subscribers]) {
+        subscriber.followed?.();
       }
       return;
     }
