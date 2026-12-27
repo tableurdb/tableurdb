@@ -6,6 +6,7 @@
  * every row of its sheet fits.
  */
 import {
+  cutTo,
   AppError,
   IMPORTED_TYPES,
   type ImportCommitInput,
@@ -168,9 +169,8 @@ export function workbookBaseName(filename: string): string {
   const name = filename
     .replace(/\.xlsx$/i, "")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 100);
-  return name || filename.trim().slice(0, 100);
+    .trim();
+  return cutTo(name || filename.trim(), 100);
 }
 
 /** What came of one sheet: its rows written, and those refused. */

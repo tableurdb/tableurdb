@@ -8,6 +8,7 @@ import {
   type ComponentProps,
 } from "react";
 import { useLingui } from "@lingui/react/macro";
+import { composing } from "../../lib/composing";
 import type { Collaborator } from "../../lib/types";
 import { mentionedComment, mentionQuery, typedComment } from "./mention-model";
 
@@ -79,7 +80,7 @@ export function MentionTextarea({
         value={plainMentions(value)}
         onChange={(event) => type(event.target)}
         onKeyDown={(event) => {
-          if (matches.length > 0) {
+          if (matches.length > 0 && !composing(event)) {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
               const step = event.key === "ArrowDown" ? 1 : -1;

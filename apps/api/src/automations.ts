@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
+  cutTo,
   AppError,
   type AutomationAction,
   automationActionSchema,
@@ -1407,15 +1408,15 @@ export type Step = {
 /** Short, displayable reason for a failed step. */
 export function stepError(error: unknown): string {
   // A script's own error, or the ceiling it reached, in its own words.
-  if (error instanceof ScriptFailure) return error.message.slice(0, 300);
+  if (error instanceof ScriptFailure) return cutTo(error.message, 300);
   // A public error keeps its words, which the app translates from its code:
   // a client's database refusing a value, a locked row, a missing field.
   if (error instanceof AppError && error.code !== "internal_error") {
-    return error.message.slice(0, 200);
+    return cutTo(error.message, 200);
   }
   if (error instanceof Error) {
     if (/^(Unknown column|Invalid value): /.test(error.message))
-      return error.message.slice(0, 120);
+      return cutTo(error.message, 120);
     if (
       [
         "Row locked",
@@ -1809,7 +1810,7 @@ async function tellFailure(
     if (!first) return;
     await tellAuthor(deps, automation, {
       code: "failed",
-      ...(error === undefined ? {} : { error: error.slice(0, 300) }),
+      ...(error === undefined ? {} : { error: cutTo(error, 300) }),
     });
   } catch (cause) {
     deps.log(cause, "failed automation notice failed");
@@ -1973,9 +1974,10 @@ async function openRun(
     ...(request.extra ?? {}),
   };
   // No one asked in a language: the instance's default names it.
-  const reason = (await madeNamesFor(deps.db))
-    .automation(automation.name)
-    .slice(0, 500);
+  const reason = cutTo(
+    (await madeNamesFor(deps.db)).automation(automation.name),
+    500,
+  );
   return {
     startedAt,
     run: {
@@ -2265,7 +2267,7 @@ async function runStep(
 /** A text as a trial shows it: cut where nobody reads on. */
 function clipped(text: string): string {
   return text.length > MAX_TRIAL_TEXT_CHARS
-    ? `${text.slice(0, MAX_TRIAL_TEXT_CHARS)}…`
+    ? `${cutTo(text, MAX_TRIAL_TEXT_CHARS)}…`
     : text;
 }
 
@@ -2457,9 +2459,10 @@ async function sendEmailStep(
     .split(/[,;\s]+/)
     .map((item) => item.trim())
     .filter(Boolean);
-  const subject = message(action.subject, frame)
-    .replace(/[\r\n]+/g, " ")
-    .slice(0, 200);
+  const subject = cutTo(
+    message(action.subject, frame).replace(/[\r\n]+/g, " "),
+    200,
+  );
   const text = message(action.body, frame);
   if (run.request.trial) {
     said.would = {
@@ -2585,7 +2588,7 @@ async function notifyStep(
   if (told.length > MAX_NOTIFIED_PEOPLE) {
     throw new AppError("too_many_notified");
   }
-  const text = message(action.message, frame).slice(0, 300);
+  const text = cutTo(message(action.message, frame), 300);
   if (run.request.trial) {
     said.would = { to: await namesTold(deps.db, frame, told), text };
   }

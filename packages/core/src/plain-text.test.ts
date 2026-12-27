@@ -3,6 +3,7 @@ import { mysqlEnumValues } from "./source-types";
 import {
   cutAt,
   cutAtSpace,
+  cutTo,
   holdsUnwritableText,
   trimEndRun,
   trimRuns,
@@ -24,6 +25,16 @@ const TYPES = [
 ];
 
 describe("plain-text edits", () => {
+  it("cut a text at a length, never inside a character", () => {
+    expect(cutTo("abc", 3)).toBe("abc");
+    expect(cutTo("abcd", 3)).toBe("abc");
+    expect(cutTo("ab\u{1F600}", 4)).toBe("ab\u{1F600}");
+    expect(cutTo("ab\u{1F600}c", 4)).toBe("ab\u{1F600}");
+    expect(cutTo("ab\u{1F600}c", 3)).toBe("ab");
+    expect(cutTo("\u{1F600}", 1)).toBe("");
+    expect(cutTo("abc", 0)).toBe("");
+  });
+
   it("say what the patterns they replace said", () => {
     for (const text of TYPES) {
       expect(withoutGroups(text), text).toBe(text.replace(/\([^)]*\)/g, ""));

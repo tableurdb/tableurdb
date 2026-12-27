@@ -2,6 +2,7 @@
  * Tables, and the folders they are kept in.
  */
 import {
+  cutTo,
   AppError,
   createTableInputSchema,
   deleteTableInputSchema,
@@ -117,7 +118,7 @@ export const catalogTableProcedures = {
             tableId: table.id,
             name:
               input.name ??
-              (await requestNames(ctx)).copy(table.name).slice(0, 100),
+              cutTo((await requestNames(ctx)).copy(table.name), 100),
             withData: input.withData,
           },
         });

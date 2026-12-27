@@ -1,4 +1,5 @@
 import {
+  cutTo,
   AppError,
   type Binding,
   effectiveTableRole,
@@ -996,9 +997,9 @@ export async function duplicateColumn(
     }
   }
   const labels = new Set(own.map((item) => item.label));
-  let label = names.copy(column.label).slice(0, 100);
+  let label = cutTo(names.copy(column.label), 100);
   for (let index = 2; labels.has(label); index += 1) {
-    label = names.copy(column.label, index).slice(0, 100);
+    label = cutTo(names.copy(column.label, index), 100);
   }
   const definition = definitionOf(column);
   const created = await addColumn(
