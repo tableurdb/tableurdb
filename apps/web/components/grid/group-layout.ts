@@ -1,6 +1,7 @@
 import {
   cellText,
   isDecimalString,
+  isLinkArray,
   MAX_GROUPS,
   toDecimalString,
   isListType,
@@ -50,9 +51,19 @@ function pathOf(labels: readonly string[]): string {
   return labels.join(SEPARATOR);
 }
 
+/**
+ * What tells a group's value from the others: its plain text, and for a link
+ * the rows it names, since two rows may bear one name.
+ */
+function identityOf(value: unknown): string {
+  return isLinkArray(value)
+    ? value.map((link) => link.id).join(", ")
+    : cellText(value);
+}
+
 /** What names a group in a view (`GridItem.key`), from its values. */
 export function groupPath(values: readonly unknown[]): string {
-  return pathOf(values.map((value) => cellText(value)));
+  return pathOf(values.map(identityOf));
 }
 
 /**
@@ -185,11 +196,9 @@ export function layoutFromStarts(
     const depth = group.depth - 1;
     const level = levels[depth];
     if (!level || start < hiddenUntil) continue;
-    const labels = group.keys
-      .slice(0, depth + 1)
-      .map((value) => cellText(value));
-    const label = labels[depth] ?? "";
-    const key = pathOf(labels);
+    const values = group.keys.slice(0, depth + 1);
+    const label = cellText(values[depth]);
+    const key = groupPath(values);
     const color = level.colorOf?.(label);
     items.push({
       type: "group",
@@ -253,9 +262,7 @@ export function layoutFromRows(
     ]),
   );
   const valuesOf = (row: RowItem) => groupValuesOf(row, levels);
-  // A group's value as plain text: empty for none, a list's by their names.
-  const keysOf = (row: RowItem) =>
-    valuesOf(row).map((value) => cellText(value));
+  const keysOf = (row: RowItem) => valuesOf(row).map(identityOf);
   const seen = new Map<string, number>();
   for (const row of rows) {
     const keys = keysOf(row);
@@ -267,14 +274,14 @@ export function layoutFromRows(
   const items: GridItem[] = [];
   let previous: string[] = [];
   rows.forEach((row, index) => {
-    const keys = keysOf(row);
     const values = valuesOf(row);
+    const keys = values.map(identityOf);
     let hidden = false;
     for (let depth = 0; depth < keys.length; depth += 1) {
       const path = pathOf(keys.slice(0, depth + 1));
       const changed = path !== pathOf(previous.slice(0, depth + 1));
       if (changed && !hidden) {
-        const label = keys[depth] ?? "";
+        const label = cellText(values[depth]);
         const color = levels[depth]?.colorOf?.(label);
         items.push({
           type: "group",

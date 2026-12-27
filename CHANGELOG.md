@@ -10,32 +10,149 @@ first.
 
 ### Added
 
+<!-- #555 -->
+
+<!-- #557 -->
+
+- **Change a field in every ticked row**: "Change a field", over the grid,
+  gives them all one value, or empties it, in one step to undo. Rows that
+  cannot change are counted and left as they are.
+- **Shift ticks every row between two boxes**, in the grid's margin, those not
+  read yet included.
+
+<!-- #529 -->
+
 - **A grouped grid tells the figures of each group**, at every level: the sum,
   the average or the count chosen under a field is also in each group's header,
   under that field, over all its rows, folded or not. On a phone the header
   lists them, and a print carries them. A median stays that of the whole view.
-- **A gallery groups its cards**, as a grid does its rows: up to five fields
-  ("Group"), a header with its count for each value, folded and unfolded by a
-  click. A print and a file follow the same groups.
+
 - **A row is added to a group, and carried to another**, in a grid and a
   gallery: "+" in a group's header adds a row that holds the group's values,
   and a row dropped on a header, or beside a row of another group, takes
   theirs. Not where a group is made by a formula, a link, or a field you may
   not change.
 
+- **A gallery groups its cards**, as a grid does its rows: up to five fields
+  ("Group"), a header with its count for each value, folded and unfolded by a
+  click. A print and a file follow the same groups.
+
+<!-- #548 -->
+
+<!-- kanban -->
+
+<!-- #558 -->
+
+<!-- #554 -->
+
+<!-- #560 -->
+
+<!-- #561 -->
+
+<!-- #519 -->
+
+- **A base shows its tables and their links as a diagram**, a client's database
+  included: every table or one and those around it, with the fields that link
+  them or every field, and the same links told in words below. Open "Tables and
+  links" from the base's page, its menu, or the search.
+
+<!-- #526 -->
+
+<!-- #546 -->
+
+- **An automation calls another**: what several do alike is written once, in one
+  that starts when "Another automation calls it". It runs about the same row, or
+  each row of a loop, with its own author's access.
+- **An automation answers the program that called its address**, with a status
+  and a text of your own ("Answer the call"): the program waits for it, 30
+  seconds at most. An address without an answer says 202 as before.
+
+<!-- #543 -->
+
+<!-- #552 -->
+
+<!-- #556 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
+
+<!-- #550 -->
+
+### Changed
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+<!-- #559 -->
+
+<!-- #555 -->
+
+<!-- #519 -->
+
+<!-- #553 -->
+
+<!-- #547 -->
+
+<!-- #549 -->
+
+<!-- #550 -->
+
+<!-- #534 -->
+
+- **The operations guide names the three ways to install**: Compose,
+  Podman, and a systemd service on Linux with no container engine. Using
+  TableurDB still needs only a browser.
+
 ### Fixed
+
+<!-- #554 -->
+
+<!-- #558 -->
 
 - **Rows grouped by a field their view hides are named as that field is
   shown**: a person by their name, where the header gave their identifier, a
   box by yes or no, an option with its colour.
+
+- **Two linked rows of one name make two groups**, folded and counted apart, in
+  a grouped grid, a gallery and a print: they were taken for one.
 - **A figure of each group over a list field answers on a MySQL table** (what a
   lookup brings, the rows of a link), on a kanban and in the API's summary: it
   was refused as if the table had changed.
+
 - **A grouped grid keeps its lines together when a row changes group**: a
   header took the height of the row before it, and left a gap below.
 - **A card dropped in another column of a kanban is put back by one undo**, in
   its column and at its place: two were needed, and it came back after the
   cards it had stood before.
+
+<!-- kanban -->
+
+- A ticked row that leaves the view (its value changed, someone deleted it) is
+  no longer counted, copied or deleted with the others.
+
+<!-- #539 -->
+
+<!-- #544 -->
+
+- **A form read in a page the browser translates takes a choice of a list**:
+  it sent the translated word, which the field refused, and a field shown on
+  that choice never appeared.
+
+<!-- #561 -->
+
+<!-- #551 -->
+
+<!-- #546 -->
+
+<!-- #543 -->
+
+<!-- #552 -->
+
+<!-- #517 -->
+
+<!-- #545 -->
 
 ## 0.38.0 - 2026-12-27
 
@@ -82,6 +199,10 @@ with its **What to do**.
 
 ### Fixed
 
+- **The image carries Node.js 26.15.1**, with the security corrections Node.js
+  published in 26.15.0, some of them in the HTTP/2 and TLS the instance serves
+  its pages with. It carried 26.13.1. Installed without a container: update
+  Node.js on the machine too.
 - **A link has the same rights on both of its sides**: whoever may write the
   field that made it, by their role on its table and by its rules, changes it
   from either table; for the others it is read-only from both. **What to do:**

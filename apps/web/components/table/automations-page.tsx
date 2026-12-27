@@ -9,6 +9,7 @@ import {
   TEMPLATE_KEYS,
   WRITABLE_TYPES,
   filterGap,
+  answersCall,
   hasScript,
   ROW_ACTIONS,
   triggerKeys,
@@ -45,15 +46,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import {
-  createContext,
-  lazy,
-  Suspense,
-  use,
-  useId,
-  useState,
-  type ReactNode,
-} from "react";
+import { lazy, Suspense, useId, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
@@ -81,11 +74,13 @@ import {
   type AutomationPart,
   type SecretDraft,
 } from "./automation-problems";
+import { AnswerEditor, CallEditor, Editing } from "./automation-calls";
+import { PartMissing, Problems, usePart } from "./automation-part";
 import { circuitWord } from "../record/circuit-labels";
 import {
   ACTIONS,
   type ActionType,
-  STEPS,
+  HELD_STEPS,
   type StepType,
   TRIGGERS,
   type TriggerType,
@@ -99,6 +94,15 @@ import { atMinute } from "./schedule-time";
 // CodeMirror and the JavaScript grammar load with the first script.
 const ScriptCodeEditor = lazy(() => import("./script-code-editor"));
 
+/** What the trigger or the order of the actions rules out: said at once. */
+const BY_TRIGGER: ReadonlySet<AutomationPart> = new Set<AutomationPart>([
+  "row",
+  "clock",
+  "caller",
+  "last",
+  "slow",
+]);
+
 type Automation = RouterOutputs["automations"]["list"]["automations"][number];
 
 /** What a new script starts as: its row's id, handed to the actions after it. */
@@ -108,67 +112,9 @@ return { id: row ? row.id : "" };
 `;
 const EMPTY_FILTER: FilterGroup = { conjunction: "and", conditions: [] };
 
-/** The parts still missing, by `problemKey`, once a save was refused here. */
-const Problems = createContext<ReadonlySet<string>>(new Set());
-
 /** Names a text may hold, written as it holds them. */
 function Keys(props: { names: readonly string[] }) {
   return <code>{props.names.map((name) => `{{${name}}}`).join(" ")}</code>;
-}
-
-/**
- * What a control of part `part` at `at` carries: its id, and, while the
- * part is missing, that it is invalid and why.
- */
-function usePart(at: string, part: AutomationPart) {
-  const missing = use(Problems).has(problemKey(at, part));
-  const id = partControl(at, part);
-  return {
-    id,
-    missing,
-    props: missing
-      ? {
-          id,
-          "aria-invalid": true as const,
-          "aria-describedby": `${id}-problem`,
-        }
-      : { id },
-  };
-}
-
-/** What a part still needs, under its control. */
-function PartMissing(props: {
-  at: string;
-  part: Exclude<AutomationPart, "condition" | "header">;
-  /** What is wrong with what is there, when something is. */
-  wrong?: string | undefined;
-}) {
-  const { t } = useLingui();
-  const { id, missing } = usePart(props.at, props.part);
-  if (!missing) return null;
-  const text: Record<typeof props.part, string> = {
-    name: t`Give the automation a name.`,
-    values: t`Choose a field to fill.`,
-    to: t`Give at least one recipient.`,
-    subject: t`Give a subject.`,
-    url: t`Give an address that starts with https://.`,
-    message: t`Write the message.`,
-    users: t`Choose at least one person to notify.`,
-    code: t`Scripts are turned off on this instance: choose another action.`,
-    clock: t`A file is imported on a schedule, or when the automation's address is called: choose one of these triggers, or another action.`,
-    fileUrl: t`Give the file's address: it starts with https://.`,
-    columns: t`Name each column of the file once, as its first row does, and the field it fills.`,
-    key: t`Choose the field that finds each row again: it must be one of the fields filled.`,
-    row: t`This action needs a row, and this trigger gives none: choose another action, or another trigger.`,
-    secretName: t`A secret's name starts with a letter, holds only letters, digits and _, and is given once.`,
-    secretHost: t`Give the host alone, such as api.example.com.`,
-    secretValue: t`Give the secret's value.`,
-  };
-  return (
-    <p id={`${id}-problem`} className="text-xs text-danger">
-      {props.wrong ?? text[props.part]}
-    </p>
-  );
 }
 
 /**
@@ -255,6 +201,7 @@ function defaultTrigger(
     case "row_deleted":
     case "webhook":
     case "step_taken":
+    case "called":
       return { type };
   }
 }
@@ -308,6 +255,10 @@ function defaultStep(type: StepType, tableId: string): AutomationStep {
       return { type, users: [], message: "" };
     case "run_script":
       return { type, code: FIRST_SCRIPT };
+    case "call_automation":
+      return { type, automationId: "" };
+    case "answer":
+      return { type, status: 200, body: "" };
   }
 }
 
@@ -396,7 +347,11 @@ function ActionPicker<Type extends ActionType>(props: {
   const script = usePart(props.at, "code");
   const row = usePart(props.at, "row");
   const clock = usePart(props.at, "clock");
-  const wrong = [row, clock].find((part) => part.missing) ?? script;
+  const caller = usePart(props.at, "caller");
+  const last = usePart(props.at, "last");
+  const slow = usePart(props.at, "slow");
+  const wrong =
+    [row, clock, caller, last, slow].find((part) => part.missing) ?? script;
   return (
     <Select
       aria-label={t`Action`}
@@ -433,7 +388,7 @@ function StepsEditor(props: {
             <div className="flex items-center gap-2">
               <ActionPicker
                 at={at}
-                types={STEPS}
+                types={HELD_STEPS}
                 value={step.type}
                 className="h-8 w-56 text-xs"
                 onChange={(type) =>
@@ -462,6 +417,7 @@ function StepsEditor(props: {
               at={at}
               action={step}
               columns={props.columns}
+              rowsOf={props.tableId}
               onChange={(next) =>
                 props.onChange(
                   props.steps.map((item, place) =>
@@ -499,6 +455,8 @@ function ActionEditor(props: {
   action: AutomationAction;
   /** The fields of the rows the action is about: a loop's, or the table's. */
   columns?: readonly CatalogColumn[];
+  /** The table of those rows, when it is a loop's. */
+  rowsOf?: string;
   /** Whether no row started the run: none names anyone to notify. */
   rowless?: boolean;
   onChange: (action: AutomationAction) => void;
@@ -526,6 +484,17 @@ function ActionEditor(props: {
       return (
         <ImportFileEditor at={at} action={action} onChange={props.onChange} />
       );
+    case "call_automation":
+      return (
+        <CallEditor
+          at={at}
+          action={action}
+          tableId={props.rowsOf ?? table.table.id}
+          onChange={props.onChange}
+        />
+      );
+    case "answer":
+      return <AnswerEditor at={at} action={action} onChange={props.onChange} />;
     case "delete_record":
       return (
         <p className="text-xs text-muted-foreground">
@@ -1384,9 +1353,19 @@ function SecretsEditor(props: {
   );
 }
 
-/** What an automation's own address answers to whoever calls it. */
-function AddressAnswers() {
+/**
+ * What an automation's own address answers to whoever calls it: its own
+ * answer, when it gives one, or that its run is queued.
+ */
+function AddressAnswers({ own }: { own: boolean }) {
   const { t } = useLingui();
+  if (own) {
+    return (
+      <p>
+        {t`It runs while its caller waits, and answers what its last action says. It answers 500 when a step fails, 504 past 30 seconds, 429 when too many calls come at once, and 404 to anything it cannot read, or while the automation is switched off.`}
+      </p>
+    );
+  }
   return (
     <p>
       {t`It answers 202 to a JSON body, and the run is then queued. It answers 404 to anything it cannot read, and to everything while the automation is switched off.`}
@@ -1396,6 +1375,10 @@ function AddressAnswers() {
 
 function TriggerEditor(props: {
   trigger: AutomationTrigger;
+  /** Whether its last action answers the call that starts it. */
+  answers: boolean;
+  /** How many automations call it. */
+  calledBy: number;
   onChange: (trigger: AutomationTrigger) => void;
 }) {
   const { t, i18n } = useLingui();
@@ -1433,8 +1416,20 @@ function TriggerEditor(props: {
           <p>
             {t`A secret address is created when you save. A JSON POST (64 KiB at most) triggers it; each field of the body becomes a variable, listed below.`}
           </p>
-          <AddressAnswers />
+          <AddressAnswers own={props.answers} />
         </div>
+      );
+    case "called":
+      return (
+        <p className="text-xs text-muted-foreground">
+          {t`Another automation starts it, about a row of this table, with the action “Call another automation”. It runs with your access, not with that of whoever made the other one.`}{" "}
+          {props.calledBy > 0
+            ? plural(props.calledBy, {
+                one: "# automation calls it.",
+                other: "# automations call it.",
+              })
+            : null}
+        </p>
       );
     case "row_updated":
       return (
@@ -1681,6 +1676,17 @@ function Health({ automation }: { automation: Automation }) {
   ));
 }
 
+/** That an automation it calls would not run: gone, or switched off. */
+function CallsStoppedNotice(props: { automation: Automation }) {
+  const { t } = useLingui();
+  if (!props.automation.callsStopped) return null;
+  return (
+    <p className="text-xs text-danger">
+      {t`An automation it calls was deleted or is switched off: that step fails.`}
+    </p>
+  );
+}
+
 /** Why an automation does not run while a field it names is gone. */
 function FieldsGoneNotice(props: { automation: Automation }) {
   const { t } = useLingui();
@@ -1764,10 +1770,7 @@ function AutomationEditor(props: {
   );
   const problems = new Set(
     found
-      .filter(
-        (problem) =>
-          refused || problem.part === "row" || problem.part === "clock",
-      )
+      .filter((problem) => refused || BY_TRIGGER.has(problem.part))
       .map((problem) => problemKey(problem.at, problem.part)),
   );
 
@@ -1877,7 +1880,7 @@ function AutomationEditor(props: {
             <Copy className="h-4 w-4" aria-hidden />
           </Button>
         </div>
-        <AddressAnswers />
+        <AddressAnswers own={answersCall(actions)} />
         <CodeSample
           text={`curl -X POST -H "Content-Type: application/json" \\\n  "${address.url}" \\\n  -d '{"name":"Ana"}'`}
         />
@@ -1901,198 +1904,223 @@ function AutomationEditor(props: {
 
   return (
     <Problems value={problems}>
-      {leave.guard}
-      <div className="flex flex-col gap-3 text-sm">
-        <NameField name={name} onChange={setName} />
-        {props.initial ? <FieldsGoneNotice automation={props.initial} /> : null}
-        <section className="flex flex-col gap-2 rounded-sm border border-border p-3">
-          <Label htmlFor="automation-trigger">{t`When`}</Label>
-          <Select
-            id="automation-trigger"
-            className="w-full max-w-sm"
-            value={trigger.type}
-            onChange={(event) => {
-              const next = defaultTrigger(
-                event.target.value as TriggerType,
-                table.columns,
-              );
-              setTrigger(next);
-            }}
-          >
-            {TRIGGERS.filter((type) => type !== "button" || hasButton).map(
-              (type) => (
-                <option key={type} value={type}>
-                  {labels.trigger(type)}
-                </option>
-              ),
-            )}
-          </Select>
-          <TriggerEditor trigger={trigger} onChange={setTrigger} />
-          {trigger.type === "webhook" &&
-          props.initial?.trigger.type === "webhook" ? (
-            <Button
-              size="xs"
-              variant="outline"
-              className="self-start"
-              onClick={() => void renew()}
-            >
-              {t`New address (the old one stops working)`}
-            </Button>
+      <Editing value={props.initial?.id}>
+        {leave.guard}
+        <div className="flex flex-col gap-3 text-sm">
+          <NameField name={name} onChange={setName} />
+          {props.initial ? (
+            <>
+              <FieldsGoneNotice automation={props.initial} />
+              <CallsStoppedNotice automation={props.initial} />
+            </>
           ) : null}
-        </section>
-        {actions.map((action, index) => (
-          <section
-            key={index}
-            className="flex flex-col gap-2 rounded-sm border border-border p-3"
-          >
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-muted-foreground">
-                {t`Then (${{ index: index + 1 }})`}
-              </span>
-              <ActionPicker
+          <section className="flex flex-col gap-2 rounded-sm border border-border p-3">
+            <Label htmlFor="automation-trigger">{t`When`}</Label>
+            <Select
+              id="automation-trigger"
+              className="w-full max-w-sm"
+              value={trigger.type}
+              onChange={(event) => {
+                const next = defaultTrigger(
+                  event.target.value as TriggerType,
+                  table.columns,
+                );
+                setTrigger(next);
+              }}
+            >
+              {TRIGGERS.filter((type) => type !== "button" || hasButton).map(
+                (type) => (
+                  <option key={type} value={type}>
+                    {labels.trigger(type)}
+                  </option>
+                ),
+              )}
+            </Select>
+            <TriggerEditor
+              trigger={trigger}
+              answers={answersCall(actions)}
+              calledBy={props.initial?.calledBy ?? 0}
+              onChange={setTrigger}
+            />
+            {trigger.type === "webhook" &&
+            props.initial?.trigger.type === "webhook" ? (
+              <Button
+                size="xs"
+                variant="outline"
+                className="self-start"
+                onClick={() => void renew()}
+              >
+                {t`New address (the old one stops working)`}
+              </Button>
+            ) : null}
+          </section>
+          {actions.map((action, index) => (
+            <section
+              key={index}
+              className="flex flex-col gap-2 rounded-sm border border-border p-3"
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  {t`Then (${{ index: index + 1 }})`}
+                </span>
+                <ActionPicker
+                  at={`a${String(index)}`}
+                  types={ACTIONS.filter(
+                    (type) =>
+                      type === action.type ||
+                      (type === "answer"
+                        ? trigger.type === "webhook" &&
+                          index === actions.length - 1
+                        : !rowless || !ROW_ACTIONS.has(type)),
+                  )}
+                  value={action.type}
+                  className="h-8 w-60 text-xs"
+                  onChange={(type) =>
+                    setActions((current) =>
+                      current.map((item, at) =>
+                        at === index
+                          ? defaultAction(type, table.table.id)
+                          : item,
+                      ),
+                    )
+                  }
+                />
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="ml-auto"
+                  aria-label={t`Remove action`}
+                  disabled={actions.length === 1}
+                  onClick={() =>
+                    setActions((current) =>
+                      current.filter((_, at) => at !== index),
+                    )
+                  }
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden />
+                </Button>
+              </div>
+              <PartMissing at={`a${String(index)}`} part="code" />
+              <PartMissing at={`a${String(index)}`} part="row" />
+              <PartMissing at={`a${String(index)}`} part="clock" />
+              <PartMissing at={`a${String(index)}`} part="caller" />
+              <PartMissing at={`a${String(index)}`} part="last" />
+              <PartMissing at={`a${String(index)}`} part="slow" />
+              <ActionEditor
                 at={`a${String(index)}`}
-                types={ACTIONS.filter(
-                  (type) =>
-                    type === action.type || !rowless || !ROW_ACTIONS.has(type),
-                )}
-                value={action.type}
-                className="h-8 w-60 text-xs"
-                onChange={(type) =>
+                action={action}
+                rowless={triggerRow(trigger.type) === "none"}
+                onChange={(next) =>
                   setActions((current) =>
-                    current.map((item, at) =>
-                      at === index ? defaultAction(type, table.table.id) : item,
-                    ),
+                    current.map((item, at) => (at === index ? next : item)),
                   )
                 }
               />
+            </section>
+          ))}
+          {hasScript(actions) || hasCall(actions) || secrets.length > 0 ? (
+            <SecretsEditor secrets={secrets} onChange={setSecrets} />
+          ) : null}
+          {actions.length < MAX_AUTOMATION_ACTIONS ? (
+            <div>
               <Button
-                size="icon"
+                size="sm"
                 variant="ghost"
-                className="ml-auto"
-                aria-label={t`Remove action`}
-                disabled={actions.length === 1}
                 onClick={() =>
-                  setActions((current) =>
-                    current.filter((_, at) => at !== index),
-                  )
+                  setActions((current) => {
+                    const added = defaultAction(
+                      rowless ? "send_email" : "update_record",
+                      table.table.id,
+                    );
+                    // An answer stays the last.
+                    const end = current.at(-1);
+                    return end?.type === "answer"
+                      ? [...current.slice(0, -1), added, end]
+                      : [...current, added];
+                  })
                 }
               >
-                <Trash2 className="h-4 w-4" aria-hidden />
+                <Plus className="h-4 w-4" aria-hidden />
+                {t`Add an action`}
               </Button>
             </div>
-            <PartMissing at={`a${String(index)}`} part="code" />
-            <PartMissing at={`a${String(index)}`} part="row" />
-            <PartMissing at={`a${String(index)}`} part="clock" />
-            <ActionEditor
-              at={`a${String(index)}`}
-              action={action}
-              rowless={triggerRow(trigger.type) === "none"}
-              onChange={(next) =>
-                setActions((current) =>
-                  current.map((item, at) => (at === index ? next : item)),
-                )
-              }
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            {t`Values you can use in texts:`}{" "}
+            <Keys
+              names={[
+                ...triggerKeys(trigger.type),
+                ...(triggerRow(trigger.type) === "none"
+                  ? []
+                  : table.columns.map((column) => column.name)),
+                ...(trigger.type === "webhook"
+                  ? ["body", `body_<${t`field`}>`]
+                  : []),
+                ...(hasScript(actions) ? [`script_<${t`key`}>`] : []),
+              ]}
             />
-          </section>
-        ))}
-        {hasScript(actions) || hasCall(actions) || secrets.length > 0 ? (
-          <SecretsEditor secrets={secrets} onChange={setSecrets} />
-        ) : null}
-        {actions.length < MAX_AUTOMATION_ACTIONS ? (
-          <div>
+            .{" "}
+            {t`The automation acts with your access; every write is recorded in the audit trail.`}
+          </p>
+          <Refusal text={refusal.text} />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <SaveState
+              status={busy === "save" ? "saving" : savedAt ? "saved" : "idle"}
+              savedAt={savedAt}
+            />
             <Button
-              size="sm"
               variant="ghost"
-              onClick={() =>
-                setActions((current) => [
-                  ...current,
-                  defaultAction(
-                    rowless ? "send_email" : "update_record",
-                    table.table.id,
-                  ),
-                ])
-              }
+              onClick={() => {
+                // Cancel leaves what was changed on purpose: nothing to ask.
+                leave.release();
+                props.onCancel();
+              }}
             >
-              <Plus className="h-4 w-4" aria-hidden />
-              {t`Add an action`}
+              {t`Cancel`}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => send(tryIt)}
+              disabled={busy !== null}
+            >
+              {busy === "try" ? (
+                <Spinner />
+              ) : (
+                <FlaskConical className="h-4 w-4" aria-hidden />
+              )}
+              {t`Try`}
+            </Button>
+            <Button onClick={() => send(save)} disabled={busy !== null}>
+              {busy === "save" ? <Spinner /> : null}
+              {t`Save`}
             </Button>
           </div>
-        ) : null}
-        <p className="text-xs text-muted-foreground">
-          {t`Values you can use in texts:`}{" "}
-          <Keys
-            names={[
-              ...triggerKeys(trigger.type),
-              ...(triggerRow(trigger.type) === "none"
-                ? []
-                : table.columns.map((column) => column.name)),
-              ...(trigger.type === "webhook"
-                ? ["body", `body_<${t`field`}>`]
-                : []),
-              ...(hasScript(actions) ? [`script_<${t`key`}>`] : []),
-            ]}
-          />
-          .{" "}
-          {t`The automation acts with your access; every write is recorded in the audit trail.`}
-        </p>
-        <Refusal text={refusal.text} />
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <SaveState
-            status={busy === "save" ? "saving" : savedAt ? "saved" : "idle"}
-            savedAt={savedAt}
-          />
-          <Button
-            variant="ghost"
-            onClick={() => {
-              // Cancel leaves what was changed on purpose: nothing to ask.
-              leave.release();
-              props.onCancel();
-            }}
-          >
-            {t`Cancel`}
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => send(tryIt)}
-            disabled={busy !== null}
-          >
-            {busy === "try" ? (
-              <Spinner />
-            ) : (
-              <FlaskConical className="h-4 w-4" aria-hidden />
-            )}
-            {t`Try`}
-          </Button>
-          <Button onClick={() => send(save)} disabled={busy !== null}>
-            {busy === "save" ? <Spinner /> : null}
-            {t`Save`}
-          </Button>
-        </div>
-        <div role="status">
-          {trial ? (
-            <TrialResult
-              key={trial.count}
-              trial={trial.result}
-              trigger={trial.trigger}
-              changed={trial.draft !== draft}
+          <div role="status">
+            {trial ? (
+              <TrialResult
+                key={trial.count}
+                trial={trial.result}
+                trigger={trial.trigger}
+                changed={trial.draft !== draft}
+              />
+            ) : null}
+          </div>
+          {props.initial && props.earlier ? (
+            <Earlier
+              kind="automation"
+              id={props.initial.id}
+              tableId={table.table.id}
+              seen={() => ({
+                name: props.initial?.name,
+                enabled: props.initial?.enabled,
+                trigger: props.initial?.trigger,
+                actions: props.initial?.actions,
+              })}
+              onReverted={props.onReverted}
             />
           ) : null}
         </div>
-        {props.initial && props.earlier ? (
-          <Earlier
-            kind="automation"
-            id={props.initial.id}
-            tableId={table.table.id}
-            seen={() => ({
-              name: props.initial?.name,
-              enabled: props.initial?.enabled,
-              trigger: props.initial?.trigger,
-              actions: props.initial?.actions,
-            })}
-            onReverted={props.onReverted}
-          />
-        ) : null}
-      </div>
+      </Editing>
     </Problems>
   );
 }
@@ -2317,6 +2345,7 @@ export function AutomationsPage(props: {
                     {labels.trigger(automation.trigger.type)}
                   </p>
                   <FieldsGoneNotice automation={automation} />
+                  <CallsStoppedNotice automation={automation} />
                 </div>
                 {/* Run by hand: what waits for no row. */}
                 {triggerRow(automation.trigger.type) === "none" ? (
@@ -2407,7 +2436,17 @@ export function AutomationsPage(props: {
           danger
           onOpenChange={(open) => !open && setRemoving(null)}
           title={t`Delete the automation “${{ name: removing.name }}”?`}
-          description={t`It stops at once. Its steps, the secrets it keeps, and the record of its runs go with it: a deleted automation cannot be brought back.`}
+          description={[
+            t`It stops at once. Its steps, the secrets it keeps, and the record of its runs go with it: a deleted automation cannot be brought back.`,
+            ...(removing.calledBy > 0
+              ? [
+                  plural(removing.calledBy, {
+                    one: "# automation calls it, and will fail at that step.",
+                    other: "# automations call it, and will fail at that step.",
+                  }),
+                ]
+              : []),
+          ].join(" ")}
           confirmLabel={t`Delete`}
           onConfirm={async () => {
             await trpc.automations.delete.mutate({

@@ -22,7 +22,7 @@ import { loadBindings } from "./auth/access.js";
 import { keyRing } from "./auth/key-ring.js";
 import {
   assertAutomation,
-  queueWebhookRun,
+  callWebhookAutomation,
   renewAutomationWebhook,
   listAutomations,
   saveAutomation,
@@ -75,6 +75,14 @@ vi.mock("./outbound/index.js", async (original) => {
     },
   };
 });
+
+/** Whether a call to a webhook automation's address queues a run. */
+const queued = async (db: Database, token: string, body: unknown) =>
+  (
+    await callWebhookAutomation(db, token, body, () =>
+      Promise.reject(new Error("runs in the queue")),
+    )
+  ).kind === "queued";
 
 const suffix = randomBytes(6).toString("hex");
 const key = randomBytes(32);
@@ -696,13 +704,11 @@ describe("automations run by the queue", () => {
     expect(stored.secretHash).toMatch(/^[0-9a-f]{64}$/);
     expect(stored.secretHash).not.toContain(token);
 
-    expect(await queueWebhookRun(db, `tdbhook_${"x".repeat(43)}`, {})).toBe(
-      false,
+    expect(await queued(db, `tdbhook_${"x".repeat(43)}`, {})).toBe(false);
+    expect(await queued(db, "not-a-token", {})).toBe(false);
+    expect(await queued(db, token, { who: "Ada", order: { id: 42 } })).toBe(
+      true,
     );
-    expect(await queueWebhookRun(db, "not-a-token", {})).toBe(false);
-    expect(
-      await queueWebhookRun(db, token, { who: "Ada", order: { id: 42 } }),
-    ).toBe(true);
     await work();
     const notes = Object.fromEntries(
       (await rowsOf(tasksId)).map((row) => [row.name, row.note]),
@@ -730,11 +736,11 @@ describe("automations run by the queue", () => {
     });
     expect(again.webhookToken).toBeUndefined();
     const renewed = await renewAutomationWebhook(db, owner, saved.id);
-    expect(await queueWebhookRun(db, token, {})).toBe(false);
-    expect(await queueWebhookRun(db, renewed, {})).toBe(true);
+    expect(await queued(db, token, {})).toBe(false);
+    expect(await queued(db, renewed, {})).toBe(true);
     // A disabled automation answers as an unknown address does.
     await setAutomationEnabled(db, owner, saved.id, false);
-    expect(await queueWebhookRun(db, renewed, {})).toBe(false);
+    expect(await queued(db, renewed, {})).toBe(false);
   });
 
   it("refuses a condition without the value its field takes, and one kept before acts on no row", async () => {
@@ -794,9 +800,7 @@ describe("automations run by the queue", () => {
       meta,
     );
     await work();
-    expect(await queueWebhookRun(db, looping.webhookToken ?? "", {})).toBe(
-      true,
-    );
+    expect(await queued(db, looping.webhookToken ?? "", {})).toBe(true);
     await work();
     expect((await rowsOf(tasksId)).filter((row) => row.note === "all")).toEqual(
       [],
