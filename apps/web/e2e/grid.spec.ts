@@ -3067,8 +3067,15 @@ test("a table takes another status circuit, and a row moves along it", async ({
   await expect(savedHere(editor)).toBeVisible();
 
   await page.goto(`${base}/t/${tableId}`);
-  await page.getByRole("button", { name: "Add a row and open it" }).click();
+  // Pressed twice, as many do: one row is asked for, and opened.
+  let asked = 0;
+  page.on("request", (request) => {
+    asked += request.url().split("rows.insert").length - 1;
+  });
+  await page.getByRole("button", { name: "Add a row and open it" }).dblclick();
   const panel = page.getByRole("complementary", { name: "Row details" });
+  await expect(panel).toBeVisible();
+  expect(asked).toBe(1);
   await panel.getByRole("button", { name: "More actions" }).click();
   await page
     .getByRole("menuitem", { name: "Submit the row for review" })

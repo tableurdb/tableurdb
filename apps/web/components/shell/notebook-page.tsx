@@ -203,7 +203,9 @@ export function RuledSection({
       className={cn("@container border-b border-rule py-7", className)}
     >
       <div className="grid gap-x-10 gap-y-3 @xl:grid-cols-[12rem_minmax(0,1fr)]">
-        <div>
+        {/* Twelve rem, and words of some languages longer than that: they
+            break as their language does. */}
+        <div className="hyphens-auto wrap-break-word">
           <h2 className={sectionHeading()}>{title}</h2>
           {description ? (
             <p className="mt-1 text-sm text-muted-foreground">{description}</p>

@@ -430,7 +430,10 @@ export function ViewToolbar(props: {
             {/* Same verb as the grid's last row; this one opens the new row. */}
             <Tooltip content={t`Add a row and open it`}>
               <ToolButton
-                onClick={props.onNewRow}
+                onClick={(event) => {
+                  // The second press of a double click adds no second row.
+                  if (event.detail < 2) props.onNewRow?.();
+                }}
                 className="text-primary"
                 aria-label={t`Add a row and open it`}
               >

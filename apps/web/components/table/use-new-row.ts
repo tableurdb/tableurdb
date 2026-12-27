@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import type { RowPlace } from "../../lib/row-place";
+import { SubmitGuard } from "../../lib/submit-guard";
 
 /**
  * How a new row starts. A client's table checks a new row as a whole, and
@@ -24,6 +25,9 @@ export function useNewRow(input: {
   const [values, setValues] = useState<Record<string, unknown> | null>(null);
   // Where it goes, when it was asked for above or below another.
   const [place, setPlace] = useState<RowPlace | undefined>();
+  // One row to open at a time: a second press, before the first row is
+  // there, asks for no other.
+  const [opening] = useState(() => new SubmitGuard());
 
   /**
    * A new row that starts from a template, opened in its panel. What the
@@ -37,11 +41,12 @@ export function useNewRow(input: {
         setValues(known);
         return;
       }
-      void addRow(known).then((id) => {
+      void opening.run(async () => {
+        const id = await addRow(known);
         if (id) openRecord(id);
       });
     },
-    [fillFirst, addRow, openRecord, start],
+    [fillFirst, addRow, openRecord, start, opening],
   );
 
   /** A new row, opened in its panel: the toolbar's button. */
