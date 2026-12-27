@@ -20,7 +20,6 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -44,9 +43,14 @@ export function licenseTexts(folder) {
     .filter((name) => LICENSE_FILE.test(name))
     .sort()
     .flatMap((name) => {
-      const path = join(folder, name);
-      if (!statSync(path).isFile()) return [];
-      return [readFileSync(path, "utf8").trim()];
+      try {
+        return [readFileSync(join(folder, name), "utf8").trim()];
+      } catch (error) {
+        if (error && typeof error === "object" && "code" in error) {
+          if (error.code === "EISDIR") return [];
+        }
+        throw error;
+      }
     })
     .filter((text) => text.length > 0 && text.length <= LARGEST_TEXT);
 }
