@@ -37,6 +37,7 @@ import {
   buildUpdate,
   cellText,
   type CellValue,
+  compareCodeUnits,
   eachRecord,
   type EngineCatalog,
   type EngineColumn,
@@ -2242,7 +2243,7 @@ export async function assertKeysHeld(
   const { fkColumn, targetTableId } = held.column.relation ?? {};
   const target = engine.tables.get(targetTableId ?? "");
   if (!fkColumn || !target) throw new AppError("invalid_relation");
-  const ids = [...held.keys.keys()].sort();
+  const ids = [...held.keys.keys()].sort(compareCodeUnits);
   for (let index = 0; index < ids.length; index += MAX_READ_LIMIT) {
     const chunk = ids.slice(index, index + MAX_READ_LIMIT);
     const rows = await runRows(
