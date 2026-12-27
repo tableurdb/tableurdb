@@ -9747,7 +9747,7 @@ msgstr "Elle répond 202 à un corps JSON, et l’exécution est alors en file. 
 
 #: components/views/form-view.tsx
 msgid "It comes back there for {days} days, or until it is sent. Leave it off where several people share a device: without it, the answer comes back in the visitor's tab alone, for {minutes} minutes."
-msgstr "Elle y est retrouvée pendant {days} jours, ou jusqu’à son envoi. Laissez cette case vide si plusieurs personnes partagent un appareil : sans elle, la réponse n’est retrouvée que dans l’onglet du visiteur, pendant {minutes} minutes."
+msgstr "Elle y est retrouvée pendant {days} jours, ou jusqu’à son envoi. Laissez cette case vide si plusieurs personnes partagent un appareil : sans elle, la réponse n’est retrouvée que dans l’onglet du visiteur, pendant {minutes} minutes."
 
 #: components/shell/about-dialog.tsx
 msgid "It comes with no warranty, to the extent the law allows."
