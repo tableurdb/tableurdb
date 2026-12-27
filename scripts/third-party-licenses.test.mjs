@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -13,6 +13,8 @@ describe("licenseTexts", () => {
       writeFileSync(join(folder, "NOTICE"), "A notice\n");
       writeFileSync(join(folder, "index.js"), "export {};\n");
       writeFileSync(join(folder, "licenses.json"), "{}\n");
+      mkdirSync(join(folder, "LICENSE"));
+      writeFileSync(join(folder, "LICENSE", "MIT.txt"), "not this\n");
       assert.deepEqual(licenseTexts(folder), ["MIT text", "A notice"]);
     } finally {
       rmSync(folder, { recursive: true, force: true });

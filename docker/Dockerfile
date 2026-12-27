@@ -26,13 +26,17 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
 COPY patches patches
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
+COPY apps/site/package.json apps/site/package.json
 COPY packages/db/package.json packages/db/package.json
 COPY packages/core/package.json packages/core/package.json
 COPY packages/ui/package.json packages/ui/package.json
 COPY packages/tsconfig packages/tsconfig
 
 FROM base AS build
-RUN pnpm install --frozen-lockfile --filter @tableurdb/api... --filter @tableurdb/web...
+# This system and this processor alone: pnpm-workspace.yaml asks for the
+# binaries of every machine the product is developed on.
+RUN pnpm install --frozen-lockfile --os current --cpu current \
+      --filter @tableurdb/api... --filter @tableurdb/web...
 COPY apps/api apps/api
 COPY apps/web apps/web
 COPY packages/db packages/db
@@ -54,7 +58,8 @@ RUN pnpm --filter @tableurdb/api build && pnpm --filter @tableurdb/web build
 FROM base AS production-dependencies
 # TypeScript comes along as a peer of two libraries that only read it for
 # types or a config file written in it: nothing here runs it.
-RUN pnpm install --frozen-lockfile --prod --filter @tableurdb/api \
+RUN pnpm install --frozen-lockfile --os current --cpu current \
+      --prod --filter @tableurdb/api \
     && rm -rf node_modules/.pnpm/typescript@* \
     && find node_modules apps/api/node_modules \( -type l -name typescript \
          -o -path '*/.bin/tsc' -o -path '*/.bin/tsserver' \) -delete
