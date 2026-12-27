@@ -1809,8 +1809,8 @@ msgid "10 years"
 msgstr "10 Jahre"
 
 #: components/settings/api-docs.tsx
-msgid "100 rows per call. X-Reason header for fields that require a reason."
-msgstr "100 Zeilen pro Aufruf. Header X-Reason für Felder, die einen Grund verlangen."
+msgid "100 rows per call. X-Reason header for fields that require a reason. Idempotency-Key header, a name you choose, for a creation: sent again under it when no answer came back, it adds nothing and answers the same rows."
+msgstr "100 Zeilen pro Aufruf. Header X-Reason für Felder, die einen Grund verlangen. Header Idempotency-Key, ein Name Ihrer Wahl, für das Anlegen: Unter ihm erneut gesendet, wenn keine Antwort kam, fügt die Anfrage nichts hinzu und liefert dieselben Zeilen."
 
 #: components/admin/alerts-section.tsx
 msgid "12 hours"
@@ -9126,6 +9126,14 @@ msgstr "Ich habe die Codes gespeichert"
 #: components/fields/field-settings.tsx
 msgid "Icon"
 msgstr "Symbol"
+
+#: lib/errors.ts
+msgid "Idempotency-Key already used for another request"
+msgstr "Idempotency-Key wurde bereits für eine andere Anfrage verwendet"
+
+#: lib/errors.ts
+msgid "Idempotency-Key takes 1 to 255 visible ASCII characters"
+msgstr "Idempotency-Key nimmt 1 bis 255 sichtbare ASCII-Zeichen"
 
 #: components/admin/groups-tab.tsx
 msgid "Identity provider"
@@ -18090,6 +18098,10 @@ msgstr "Die Aufgabe ist fehlgeschlagen"
 msgid "The job was interrupted by a restart. Start it again."
 msgstr "Die Aufgabe wurde durch einen Neustart unterbrochen. Starten Sie sie erneut."
 
+#: components/admin/limits-tab.tsx
+msgid "The key of a creation sent through the API"
+msgstr "Der Schlüssel eines über die API gesendeten Anlegens"
+
 #: components/fields/field-settings.tsx
 msgid "The largest value is below the smallest."
 msgstr "Der größte Wert liegt unter dem kleinsten."
@@ -18506,6 +18518,10 @@ msgstr "Die von Ihnen gelöschten Zeilen kommen als Entwürfe zurück, mit ihrer
 #: components/table/automation-runs.tsx
 msgid "The run stopped at this row:"
 msgstr "Der Lauf hat bei dieser Zeile angehalten:"
+
+#: lib/errors.ts
+msgid "The same creation is being written, or its database has not said whether it was: try again, or look in the table"
+msgstr "Dieselben Zeilen werden gerade angelegt, oder ihre Datenbank hat nicht gemeldet, ob sie es wurden: Versuchen Sie es erneut oder sehen Sie in der Tabelle nach"
 
 #: components/admin/integrations-tab.tsx
 msgid "The same events, as syslog over TLS, to a collector of your network."

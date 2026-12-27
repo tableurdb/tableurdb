@@ -117,6 +117,7 @@ describe("the catalogue of limits", () => {
       "protocol.admin_lock_minutes": 60,
       "alerts.reminder_hours": 24,
       "retention.staged_file_hours": 24,
+      "retention.creation_key_hours": 24,
       "trail.table_open_hours": 1,
       "automation.script_log_lines": 50,
       "automation.script_log_chars": 500,

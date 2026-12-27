@@ -70,7 +70,9 @@ first.
 
 <!-- #556 -->
 
-<!-- #517 -->
+- **A program sends a creation again without making it twice**: named with an
+  `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
+  of the first time for a day, in a client's table as in TableurDB's own.
 
 <!-- #545 -->
 
@@ -150,7 +152,9 @@ first.
 
 <!-- #552 -->
 
-<!-- #517 -->
+- **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
+  deferred key for one, is told as refused, by its rule. It was left as a write
+  whose end nobody knew.
 
 <!-- #545 -->
 
