@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { RowItem } from "../../lib/types";
 import {
   addDays,
-  calendarDays,
-  calendarWeeks,
   countsAcross,
   dayOf,
   daysBetween,
@@ -12,14 +10,13 @@ import {
   dayValue,
   inDayOrder,
   isoDay,
-  monthDays,
   partOn,
   rowsByDay,
   todayOf,
   undrawnOnDay,
   weekdayNames,
 } from "./view-days";
-import { MAX_GROUPS, shownDaysSchema } from "@tableurdb/core";
+import { MAX_GROUPS } from "@tableurdb/core";
 
 describe("isoDay", () => {
   it("writes the day where the reader is, not the day in UTC", () => {
@@ -84,19 +81,6 @@ describe("a field that keeps its own zone", () => {
     const days = { withTime: false, zone: "America/New_York" };
     expect(dayOf("2026-07-01", days)).toBe("2026-07-01");
     expect(todayOf(days, new Date(2026, 6, 1, 12))).toBe("2026-07-01");
-  });
-});
-
-describe("monthDays", () => {
-  it("runs from the first day of the month to its last", () => {
-    expect(monthDays(new Date(2026, 1, 1))).toEqual({
-      from: "2026-02-01",
-      to: "2026-02-28",
-    });
-    expect(monthDays(new Date(2028, 1, 17))).toEqual({
-      from: "2028-02-01",
-      to: "2028-02-29",
-    });
   });
 });
 
@@ -427,28 +411,6 @@ describe("countsAcross", () => {
     expect(countsAcross(full.slice(1), true, shown)?.get("2026-03-04")).toBe(
       MAX_GROUPS - 1,
     );
-  });
-});
-
-describe("calendarDays and calendarWeeks", () => {
-  it("show six weeks from the Monday on or before the first of the month", () => {
-    // November 2026 begins on a Sunday: its page opens on Monday 26 October.
-    const days = calendarDays(new Date(2026, 10, 1));
-    expect(days).toHaveLength(42);
-    expect(isoDay(days[0] ?? new Date(0))).toBe("2026-10-26");
-    expect(isoDay(days.at(-1) ?? new Date(0))).toBe("2026-12-06");
-    // June 2026 begins on a Monday: its page opens on that day.
-    expect(calendarWeeks(new Date(2026, 5, 1))).toEqual({
-      from: "2026-06-01",
-      to: "2026-07-12",
-    });
-  });
-
-  it("ask a link for days it takes, whatever the month", () => {
-    for (let month = 0; month < 24; month += 1) {
-      const weeks = calendarWeeks(new Date(2026, month, 1));
-      expect(shownDaysSchema.safeParse(weeks).success).toBe(true);
-    }
   });
 });
 

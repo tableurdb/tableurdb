@@ -12,14 +12,12 @@ import { useChannel, useTableChanges } from "../../lib/realtime";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn, ViewConfig, ViewItem } from "../../lib/types";
 import { useRows } from "../grid/use-rows";
+import { calendarPeriod, calendarScale } from "../views/calendar-period";
 import { placeColumns, placeFilter } from "../views/map-places";
 import { timelinePeriod, timelineScale } from "../views/timeline-period";
-import {
-  calendarWeeks,
-  countsAcross,
-  monthDays,
-  thisMonth,
-} from "../views/view-days";
+import { useToday } from "../views/use-clock";
+import { countsAcross, thisMonth } from "../views/view-days";
+import { dayField } from "./field-roles";
 import { readKey } from "./view-patch";
 import {
   kanbanStack,
@@ -30,12 +28,14 @@ import {
 } from "./view-read";
 import type { ViewPatch } from "./view-toolbar";
 
-/** What a table's calendars and timelines show is found again. */
+/** What a table's timelines show is found again. */
 const months = new KeptMonths(thisMonth);
+/** By calendar, the day it was opened on; none for one that shows today. */
+const calendarDays = new Map<string, string>();
 
 /**
  * The rows a view shows, read as its kind of view needs them: a grid page
- * after page, a calendar the six weeks it shows, a timeline the period it
+ * after page, a calendar the days it shows, a timeline the period it
  * shows, a map the rows that have a place, a kanban stack by stack. A
  * setting changed locally and then stored asks for the same rows: they
  * are not read again, and the view keeps its place.
@@ -62,16 +62,25 @@ export function useViewRows(input: {
   const viewType = view?.viewType ?? "grid";
   const grouped = viewType === "grid" && (config.groupBy?.length ?? 0) > 0;
 
-  // A calendar reads the rows of the six weeks it shows, not a first page.
+  // A calendar reads the rows of the days it shows, not a first page.
   const calendarName = `calendar:${tableId}`;
-  const [calendarMonth, setCalendarMonth] = useState(() =>
-    months.of(calendarName),
+  const [calendarDay, setCalendarDay] = useState(() =>
+    calendarDays.get(calendarName),
   );
   // A day chosen on the calendar (pointer or keyboard) for "Add a row".
   const [pickedDay, setPickedDay] = useState<string | null>(null);
   const calendarField =
     viewType === "calendar" ? startField(config, columns) : undefined;
   const calendarStart = calendarField?.name;
+  const today = useToday(
+    calendarField ? dayField(calendarField) : { withTime: false },
+  );
+  const calendarFocus = calendarDay ?? today;
+  const calendarAt = calendarScale(config.calendarScale);
+  const calendarShown = useMemo(
+    () => calendarPeriod(calendarFocus, calendarAt),
+    [calendarFocus, calendarAt],
+  );
   // Where its rows end, when the view names another date for it: a row is
   // then on every day from its start to that one.
   const calendarNamedEnd = calendarStart
@@ -100,7 +109,7 @@ export function useViewRows(input: {
   const scope = useMemo(
     () =>
       calendarStart
-        ? rowsAcross(calendarStart, calendarEnd, calendarWeeks(calendarMonth))
+        ? rowsAcross(calendarStart, calendarEnd, calendarShown.drawn)
         : timelineStart
           ? rowsAcross(
               timelineStart,
@@ -111,7 +120,7 @@ export function useViewRows(input: {
     [
       calendarStart,
       calendarEnd,
-      calendarMonth,
+      calendarShown,
       timelineStart,
       timelineEnd,
       timelineFocus,
@@ -158,13 +167,13 @@ export function useViewRows(input: {
   const rows = useRows(tableId, readQuery, asked, layout, ready);
 
   // A calendar shows a page of rows. While the page holds every row of
-  // its six weeks, a day counts those it has: what a row carried to
+  // its days, a day counts those it has: what a row carried to
   // another day leaves is right at once. Past the page, its days count
   // every row as the database groups them: by the day they start and,
   // when the view names an end, by the day they end, so that a row counts
   // on each day it covers. A field that keeps a time is grouped by the
   // day where the reader is, as the calendar places its rows.
-  const dayField = pastOnePage(rows.total, rows.totalEstimated)
+  const countedBy = pastOnePage(rows.total, rows.totalEstimated)
     ? calendarStart
     : undefined;
   const dayCounts = useQuery({
@@ -175,30 +184,30 @@ export function useViewRows(input: {
       limit: 1,
       withTotal: false,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      groupBy: [dayField ?? "", ...(calendarEnd ? [calendarEnd] : [])].map(
+      groupBy: [countedBy ?? "", ...(calendarEnd ? [calendarEnd] : [])].map(
         (column) => ({ column, direction: "asc" as const }),
       ),
     }),
-    enabled: dayField !== undefined,
+    enabled: countedBy !== undefined,
   });
   const counts = useMemo(
     () =>
-      dayField && dayCounts.data
+      countedBy && dayCounts.data
         ? countsAcross(
             dayCounts.data.groups,
             calendarEnd !== undefined,
-            calendarWeeks(calendarMonth),
+            calendarShown.drawn,
           )
         : undefined,
-    [dayField, calendarEnd, calendarMonth, dayCounts.data],
+    [countedBy, calendarEnd, calendarShown, dayCounts.data],
   );
   // The counts are a figure of the table: read again once its rows have
   // changed, or a day went on counting a row that had left it.
   const countAgain = dayCounts.refetch;
-  useTableChanges(dayField ? tableId : undefined, () => void countAgain());
+  useTableChanges(countedBy ? tableId : undefined, () => void countAgain());
   // So they are once someone else filters the view: the query names the view
   // alone, and does not say it.
-  const counted = dayField !== undefined;
+  const counted = countedBy !== undefined;
   useEffect(() => {
     if (counted) void countAgain({ cancelRefetch: false });
   }, [counted, asked, countAgain]);
@@ -209,21 +218,22 @@ export function useViewRows(input: {
   const shownDays = useMemo(
     () =>
       calendarField
-        ? monthDays(calendarMonth)
+        ? calendarShown.own
         : timelineField
           ? timelinePeriod(timelineFocus, timelineAt)
           : undefined,
-    [calendarField, calendarMonth, timelineField, timelineFocus, timelineAt],
+    [calendarField, calendarShown, timelineField, timelineFocus, timelineAt],
   );
   const newRowValues = useCallback(
     () => prefillForDays(placedBy, shownDays, new Date(), pickedDay),
     [placedBy, shownDays, pickedDay],
   );
-  const onMonth = useCallback(
-    (month: Date) => {
-      setCalendarMonth(month);
+  const onCalendarFocus = useCallback(
+    (day: string | undefined) => {
+      setCalendarDay(day);
       setPickedDay(null);
-      months.note(calendarName, month);
+      if (day === undefined) calendarDays.delete(calendarName);
+      else calendarDays.set(calendarName, day);
     },
     [calendarName],
   );
@@ -305,11 +315,12 @@ export function useViewRows(input: {
     },
     counts,
     /** The days' counts could not be read: a day then counts only the rows drawn. */
-    dayCountsFailed: dayField !== undefined && dayCounts.isError,
+    dayCountsFailed: countedBy !== undefined && dayCounts.isError,
     dayCountsError: dayCounts.error,
     dayQuery,
-    calendarMonth,
-    setCalendarMonth: onMonth,
+    today,
+    calendarFocus,
+    setCalendarFocus: onCalendarFocus,
     pickedDay,
     setPickedDay,
     timelineFocus,

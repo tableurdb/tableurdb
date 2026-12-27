@@ -100,8 +100,8 @@ export class KeptPlaces {
 }
 
 /**
- * The month each table's calendar and timeline show, as long as the page
- * lasts. The current one is not noted: it is another once it has passed.
+ * The month each table's timeline shows, as long as the page lasts. The
+ * current one is not noted: it is another once it has passed.
  */
 export class KeptMonths {
   private readonly months = new Map<string, Date>();

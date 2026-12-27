@@ -964,6 +964,21 @@ test("a calendar's link shows its month, each row on its days, and opens a row's
   await reader.getByRole("button", { name: "Today" }).click();
   await expect(day(12).getByRole("button", { name: "Review" })).toBeVisible();
 
+  // A visitor may read it by the week: the rows of its days, whole.
+  const readBy = reader.getByRole("combobox", { name: "Scale" });
+  await expect(readBy).toHaveValue("month");
+  await day(12).getByRole("button", { name: "Review" }).waitFor();
+  await readBy.selectOption("week");
+  await expect(
+    reader.getByRole("group", {
+      name: new RegExp(` ${String(now.getFullYear())}$`),
+    }),
+  ).not.toHaveCount(42);
+  await expect(reader.getByRole("button", { name: "Next week" })).toBeVisible();
+  expect(await accessibilityViolations(reader)).toEqual([]);
+  await readBy.selectOption("month");
+  await expect(day(12).getByRole("button", { name: "Review" })).toBeVisible();
+
   // A search keeps the month, and the rows it finds on their days.
   await reader.getByLabel("Search").fill("Review");
   await expect(day(7).getByRole("button")).toHaveCount(0);
