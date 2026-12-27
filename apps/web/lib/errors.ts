@@ -299,6 +299,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   smtp_not_configured: msg`Email is not set up on this instance`,
   backup_service_away: msg`The backup service does not answer: no backup was asked for`,
   invalid_smtp: msg`Invalid email settings: check the host, port, and password`,
+  invalid_sender: msg`Mail leaves from one address: write it alone, or after a name as in "Orders <orders@example.org>"`,
   smtp_unreachable: msg`No mail relay answers at this host and port`,
   smtp_tls: msg`The connection to the mail relay cannot be encrypted and verified: 465 for TLS from the start, or 587 with STARTTLS, and a certificate this instance trusts (paste its authority under Connections if it is private)`,
   smtp_account: msg`The mail relay refused the username or the password`,

@@ -7,6 +7,7 @@ import {
   AppError,
   asPayload,
   auditValue,
+  automationActionSchema,
   type AutomationAction,
   type AutomationTrigger,
   dashboardWidgetConfigSchema,
@@ -15,7 +16,8 @@ import {
   type FilterGroup,
   filterGroupSchema,
   normalizeViewConfig,
-  restoreCallHeaders,
+  isTrailAddressCut,
+  restoreCalls,
   REVERT_CATALOG_TABLE,
   type RevertKind,
   sameDocument,
@@ -373,6 +375,20 @@ function eventGates(
     if (then !== undefined && then !== current.kind) {
       return { closed: true, blocked };
     }
+    // The end of the address is not on the trail: without it, the webhook
+    // would call without its key.
+    if (isTrailAddressCut(auditValue(old, "target"))) blocked.add("target");
+  }
+  if (kind === "automation" && old !== null) {
+    const then = automationActionSchema
+      .array()
+      .safeParse(auditValue(old, "actions"));
+    if (
+      !then.success ||
+      !restoreCalls(then.data, current.actions as AutomationAction[])
+    ) {
+      blocked.add("actions");
+    }
   }
   if (kind === "widget") {
     const then = auditValue(old, "kind");
@@ -659,7 +675,7 @@ async function applyRevert(
       if (!parsed.success) throw new AppError("revert_unavailable");
       if (
         fields.includes("actions") &&
-        !restoreCallHeaders(
+        !restoreCalls(
           parsed.data.actions,
           loaded.current.actions as AutomationAction[],
         )

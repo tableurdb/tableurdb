@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   mailFrom,
+  senderOf,
   refusedForGood,
   sendMail,
   signedText,
@@ -24,6 +25,13 @@ describe("mailFrom", () => {
     ).toEqual({ name: "Registre", address: "no-reply@example.org" });
   });
 
+  it("keeps a name whole, its comma included", () => {
+    expect(mailFrom("Mill, Ltd <no-reply@example.org>", NOBODY)).toEqual({
+      name: "Mill, Ltd",
+      address: "no-reply@example.org",
+    });
+  });
+
   it("replaces a name the address already carried", () => {
     expect(
       mailFrom("Old name <no-reply@example.org>", {
@@ -31,6 +39,37 @@ describe("mailFrom", () => {
         signature: null,
       }),
     ).toEqual({ name: "Registre", address: "no-reply@example.org" });
+  });
+});
+
+describe("senderOf", () => {
+  it("reads an address alone or after a name", () => {
+    const address = "no-reply@example.org";
+    expect(senderOf(` ${address} `)).toEqual({ name: "", address });
+    expect(senderOf(`Orders <${address}>`)).toEqual({
+      name: "Orders",
+      address,
+    });
+    expect(senderOf(`"Mill, Ltd" <${address}>`)).toEqual({
+      name: "Mill, Ltd",
+      address,
+    });
+    expect(senderOf("grid@intranet")?.address).toBe("grid@intranet");
+  });
+
+  it("refuses what is neither", () => {
+    for (const from of [
+      "nobody",
+      "Orders no-reply@example.org",
+      "Orders <no-reply>",
+      "Orders <>",
+      "Ann <ann@example.org>, bob@example.org",
+      "ann@example.org, bob@example.org",
+      "ann@example.org\r\nBcc: bob@example.org",
+      "Ann\r\nBcc: bob@example.org <ann@example.org>",
+    ]) {
+      expect(senderOf(from), from).toBeNull();
+    }
   });
 });
 

@@ -3526,6 +3526,10 @@ msgstr "Administrator of the instance"
 msgid "Administrator opened a base you own"
 msgstr "Administrator opened a base you own"
 
+#: components/auth/auth-page.tsx
+msgid "Administrator? Sign in with a password"
+msgstr "Administrator? Sign in with a password"
+
 #: components/admin/accounts-tab.tsx
 msgid "Administrators"
 msgstr "Administrators"
@@ -10474,6 +10478,10 @@ msgstr "Mail and sign-on"
 #: lib/known-text.ts
 msgid "Mail is not configured"
 msgstr "Mail is not configured"
+
+#: lib/errors.ts
+msgid "Mail leaves from one address: write it alone, or after a name as in \"Orders <orders@example.org>\""
+msgstr "Mail leaves from one address: write it alone, or after a name as in \"Orders <orders@example.org>\""
 
 #: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts

@@ -3526,6 +3526,10 @@ msgstr "Administrador da instância"
 msgid "Administrator opened a base you own"
 msgstr "Um administrador abriu uma base que lhe pertence"
 
+#: components/auth/auth-page.tsx
+msgid "Administrator? Sign in with a password"
+msgstr "Administrador? Iniciar sessão com uma palavra-passe"
+
 #: components/admin/accounts-tab.tsx
 msgid "Administrators"
 msgstr "Administradores"
@@ -10474,6 +10478,10 @@ msgstr "E-mail e início de sessão"
 #: lib/known-text.ts
 msgid "Mail is not configured"
 msgstr "O e-mail não está configurado"
+
+#: lib/errors.ts
+msgid "Mail leaves from one address: write it alone, or after a name as in \"Orders <orders@example.org>\""
+msgstr "Os e-mails saem de um único endereço: escreva-o sozinho ou depois de um nome, como em “Pedidos <orders@example.org>”"
 
 #: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts

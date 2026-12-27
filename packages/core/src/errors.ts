@@ -466,6 +466,8 @@ export const ERRORS = {
   smtp_not_configured: [412, "SMTP not configured"],
   backup_service_away: [412, "No backup service answers"],
   invalid_smtp: [BAD, "Invalid email settings"],
+  /** A sender that is neither an address nor a name and one address. */
+  invalid_sender: [BAD, "Invalid sender address"],
   smtp_unreachable: [BAD, "Mail relay unreachable"],
   smtp_tls: [BAD, "Mail relay connection not verified"],
   smtp_account: [BAD, "Mail relay refused the account"],

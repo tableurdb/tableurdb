@@ -3526,6 +3526,10 @@ msgstr "Administrador de la instancia"
 msgid "Administrator opened a base you own"
 msgstr "Administrador que ha abierto una base de su propiedad"
 
+#: components/auth/auth-page.tsx
+msgid "Administrator? Sign in with a password"
+msgstr "¿Administrador? Iniciar sesión con una contraseña"
+
 #: components/admin/accounts-tab.tsx
 msgid "Administrators"
 msgstr "Administradores"
@@ -10474,6 +10478,10 @@ msgstr "Correo e inicio de sesión"
 #: lib/known-text.ts
 msgid "Mail is not configured"
 msgstr "El correo no está configurado"
+
+#: lib/errors.ts
+msgid "Mail leaves from one address: write it alone, or after a name as in \"Orders <orders@example.org>\""
+msgstr "Los correos salen de una sola dirección: escríbala sola, o después de un nombre, como en «Pedidos <orders@example.org>»"
 
 #: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
