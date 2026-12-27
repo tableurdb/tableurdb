@@ -88,6 +88,8 @@ export type FieldDraft = {
   /** A short text's mask (`#` a digit, `A` a letter, `*` either). */
   textMask: string;
   dateFormat: string;
+  /** The zone its dates and times keep; empty for each reader's own. */
+  dateZone: string;
   ratingMax: string;
   ratingIcon: string;
   ratingColor: string;
@@ -144,7 +146,7 @@ export function draftOf(
     style?: string;
     currency?: string;
   };
-  const date = (config.date ?? {}) as { format?: string };
+  const date = (config.date ?? {}) as { format?: string; timeZone?: string };
   const button = (config.button ?? {}) as {
     label?: string;
     action?: string;
@@ -195,6 +197,7 @@ export function draftOf(
       typeof config.maxLength === "number" ? String(config.maxLength) : "",
     textMask: typeof config.mask === "string" ? config.mask : "",
     dateFormat: date.format ?? "eu",
+    dateZone: date.timeZone ?? "",
     ratingMax: String((config.ratingMax as number | undefined) ?? 5),
     ratingIcon: (config.ratingIcon as string | undefined) ?? "star",
     ratingColor: (config.ratingColor as string | undefined) ?? "",
@@ -340,7 +343,10 @@ function whenBound(
 const dated: Settings = (draft) => {
   const kind = draft.fieldType === "datetime" ? "datetime" : "date";
   return {
-    date: { format: draft.dateFormat },
+    date: {
+      format: draft.dateFormat,
+      ...(draft.dateZone ? { timeZone: draft.dateZone } : {}),
+    },
     ...whenBound("min", draft.dateMin, kind),
     ...whenBound("max", draft.dateMax, kind),
   };
@@ -478,7 +484,7 @@ const CONTROLLED: ReadonlySet<string> = new Set<keyof ColumnConfig>([
 ]);
 const CONTROLLED_IN: Record<"number" | "date", ReadonlySet<string>> = {
   number: new Set(["precision", "style", "currency"]),
-  date: new Set(["format"]),
+  date: new Set(["format", "timeZone"]),
 };
 
 function without(
@@ -494,9 +500,9 @@ function without(
 
 /**
  * What a field whose type stays sends: the settings the dialog shows, over
- * those it has no control for. A default or a date's own zone given through
- * the API, the plain digits of a client's key, a list its database closes:
- * changing a label never takes them away.
+ * those it has no control for. A default or a clock of twelve hours given
+ * through the API, the plain digits of a client's key, a list its database
+ * closes: changing a label never takes them away.
  */
 function editedConfigOf(
   draft: FieldDraft,

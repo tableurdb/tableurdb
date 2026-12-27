@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useErrorText } from "../../lib/errors";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
+import { linkDetailText, linkTarget } from "../fields/link-actions";
 import { useTable } from "./table-context";
 
 /** One linked row, looked up by its label. */
@@ -17,7 +18,8 @@ export function LinkInput(props: {
   const { t } = useLingui();
   const errorText = useErrorText();
   const api = useTRPC();
-  const { table } = useTable();
+  const { table, tables, people, locale } = useTable();
+  const target = linkTarget(props.column, tables);
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [label, setLabel] = useState("");
@@ -84,7 +86,12 @@ export function LinkInput(props: {
                 );
               }}
             >
-              <span className="truncate">{item.label || "—"}</span>
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate">{item.label || "—"}</span>
+                <span className="truncate text-xs text-muted-foreground">
+                  {linkDetailText(item.details, target, { locale, people })}
+                </span>
+              </span>
               {item.id === props.value ? (
                 <Check className="ml-auto h-4 w-4 text-primary" aria-hidden />
               ) : null}

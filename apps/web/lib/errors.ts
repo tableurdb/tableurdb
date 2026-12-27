@@ -146,6 +146,8 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   primary_field_needed: msg`A table needs a field that can name its rows: create or choose another one first`,
   invalid_default: msg`Invalid default value`,
   invalid_option: msg`Invalid option`,
+  options_closed: msg`This list takes no new options`,
+  too_many_options: msg`This list has no room for more options`,
   invalid_order: msg`Invalid order`,
   invalid_owner: msg`A base must keep at least one owner whose account is not disabled`,
   unknown_role: msg`This role no longer exists`,

@@ -16,6 +16,12 @@ value down a selection, and undo. Drag the corner of two cells or more down,
 and the numbers, dates, or numbered names they begin go on. A paste the table refuses says which row
 is at fault, by its number in the view.
 
+Whoever may change a table's fields adds an option to a list where they need
+it: type it in the cell and choose **Create**. A paste that holds options the
+list lacks names them first, and either makes them, pastes the rest without
+them, or, closed, does nothing. Anyone else is told which values the list does
+not have.
+
 Ctrl H (⌘ ⇧ H on a Mac) replaces a text by another in the cells you
 selected, in one field, or in every text field of the view. It shows what
 it is about to change first, counts the cells you may not change and
@@ -49,6 +55,12 @@ TableurDB's own tables. A rule can hold a text to a regular expression:
 `AB-1234` or nothing. Without `IS_BLANK`, an empty text is refused too: it
 does not match.
 
+A date and time is shown in the zone of whoever reads it. When it belongs to
+a place, a meeting in Tokyo or a store's hours, choose that place in the
+field's dialog, under **Time zone**: everyone then sees it and types it there,
+and filters, groups, charts, calendars and timelines count its days there.
+"Today" is today there too. Formulas keep to the reader's clock.
+
 ## Propose a change
 
 Someone who may comment on a row and not edit it can still say what it
@@ -77,6 +89,15 @@ once it is settled: the mark goes, the comments stay in the row.
 
 A comment on a field is read by those who may see that field, and by nobody
 else, even someone it names.
+
+## Choose the row to link
+
+A link's list names each row by its table's primary field and shows three more
+under it: the first that say something in a few words, such as a city, a
+company or a date. Two rows of the same name are told apart by them, and typing
+one finds its row, after those whose name matches. To have a row say more
+wherever it is named, make a formula its table's primary field, such as
+`{Name} & ", " & {City}`.
 
 ## Open the rows a link names
 
@@ -247,13 +268,17 @@ fail: nothing is written, sent, or called. **Run now** runs it once, for real:
 it writes, sends, and calls.
 
 It may start when a row is created, changed, deleted, or first meets a
-filter; when a form is submitted; when a button on a row is clicked;
-when a row takes a step of its circuit; on a schedule; when another
-automation calls it; or when another program posts to its own secret
-address. A row that meets the filter
+filter; when a single select goes from one of its options to another, such as
+back from "Done"; when a form is submitted; when a button on a row is clicked;
+when a row takes a step of its circuit; on a schedule, from every five minutes
+to one day of the month, or its last; when another automation calls it; or when
+another program posts to its own secret address. One that watches changes can
+start on a row created too. A row that meets the filter
 already, when the automation is saved or switched on, does not start it:
-it starts when a row comes to meet it. The secret address answers 202 to a
-JSON body, and 404 to what it cannot read, or to anything while the
+it starts when a row comes to meet it. A client's table does not offer the
+change from one option to another, whose values it does not keep: there, wait
+for a row changed, or for one that meets a filter. The secret address answers
+202 to a JSON body, and 404 to what it cannot read, or to anything while the
 automation is switched off.
 
 What several automations do alike is written once. Make one that starts when

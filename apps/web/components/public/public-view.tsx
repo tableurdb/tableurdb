@@ -50,7 +50,8 @@ import { intlLocale } from "../../lib/format";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { usePageTab } from "../../lib/page-tab";
 import { AnswerFields, AnswerSaved } from "../views/answer-fields";
-import { FORM_TIME_ZONE, formKinds } from "../views/form-answers";
+import { FORM_TIME_ZONE } from "../views/form-answers";
+import { fieldsRead } from "../table/filter-values";
 import { useAnswers } from "../views/use-answers";
 
 /**
@@ -139,7 +140,7 @@ function PublicForm({
         ? form.fields
         : columns.map((column) => ({ column: column.name })),
       answers.values,
-      { kinds: formKinds(columns), timeZone: FORM_TIME_ZONE },
+      { ...fieldsRead(columns), timeZone: FORM_TIME_ZONE },
     ),
   );
   // Nobody's people are shown to a stranger: a link asks for none.

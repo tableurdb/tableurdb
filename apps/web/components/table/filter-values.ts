@@ -2,6 +2,7 @@ import {
   attributeOf,
   awaitsValue,
   DATE_MODES,
+  filterFields,
   filterNumber,
   isFilterGroup,
   MAX_FILTER_DAYS,
@@ -18,6 +19,7 @@ import { editableNumber, readingIn } from "../../lib/cell-reading";
 import { durationFormatOf } from "../../lib/format";
 import type { CatalogColumn } from "../../lib/types";
 import { durationText } from "../fields/field-editing";
+import { zoneKept } from "./field-roles";
 
 /** Whether a field's values are people: "me", among them, is the reader. */
 export function namesPeople(
@@ -30,14 +32,33 @@ export function namesPeople(
   );
 }
 
+/** What a condition read on this page takes of the fields it may name. */
+export function fieldsRead(
+  columns: readonly Pick<
+    CatalogColumn,
+    "name" | "kind" | "config" | "dateFormat"
+  >[],
+): Pick<FilterEvalContext, "kinds" | "zones"> {
+  return filterFields(
+    columns.map((column) => ({
+      name: column.name,
+      kind: column.kind,
+      ownZone: zoneKept(column),
+    })),
+  );
+}
+
 /** What a view's rules of colour read the rows of `columns` with. */
 export function rowContext(
-  columns: readonly Pick<CatalogColumn, "name" | "kind" | "holds">[],
+  columns: readonly Pick<
+    CatalogColumn,
+    "name" | "kind" | "holds" | "config" | "dateFormat"
+  >[],
   timeZone: string,
   me: string | undefined,
 ): FilterEvalContext {
   return {
-    kinds: new Map(columns.map((column) => [column.name, column.kind])),
+    ...fieldsRead(columns),
     people: new Set(columns.filter(namesPeople).map((column) => column.name)),
     timeZone,
     me,

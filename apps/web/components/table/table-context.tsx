@@ -44,6 +44,16 @@ export type TableContextValue = {
     column: string,
     targetIds: string[],
   ) => Promise<void>;
+  /**
+   * Adds options to a list and gives the field with those it then has, null
+   * once a refusal was said. Absent for who may not change the fields.
+   */
+  addOptions?:
+    | ((
+        column: CatalogColumn,
+        names: readonly string[],
+      ) => Promise<CatalogColumn | null>)
+    | undefined;
   /** Opens a row's panel, on one of its tabs when asked so. */
   openRecord: (rowId: string, on?: PanelTab) => void;
   rowsById: ReadonlyMap<string, RowItem>;

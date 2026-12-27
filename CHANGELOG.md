@@ -12,7 +12,11 @@ first.
 
 <!-- #555 -->
 
-<!-- #557 -->
+- **An option is added to a list from the cell that lacks it**: type it and
+  choose "Create". A paste that holds options the list does not have asks
+  first, then makes them all and pastes, or pastes the rest. For whoever may
+  change the table's fields. Two people who add one at the same time both keep
+  theirs.
 
 - **Change a field in every ticked row**: "Change a field", over the grid,
   gives them all one value, or empties it, in one step to undo. Rows that
@@ -36,7 +40,8 @@ first.
 
 <!-- #558 -->
 
-<!-- #554 -->
+- **A date and time field may keep a time zone of its own, chosen in its
+  dialog.** Everyone then sees and types it there. Only the API could set it.
 
 <!-- #560 -->
 
@@ -68,7 +73,12 @@ first.
   and a text of your own ("Answer the call"): the program waits for it, 30
   seconds at most. An address without an answer says 202 as before.
 
-<!-- #543 -->
+- **An automation starts when a single select goes from one option to another**,
+  "Done" back to "To do" for one: each side takes one option, several, any, or
+  none at all. One that watches changes can start on a row created too. Not on a
+  client's table, whose changes are not kept value by value.
+- **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
+  once a month**, on a day of your choice or the last.
 
 <!-- #552 -->
 
@@ -93,7 +103,11 @@ first.
   it is shown among the rows around it, its cell still chosen. A search in
   which nothing was chosen leads back to where one was, as before.
 
-<!-- #559 -->
+- **Two rows of the same name can be told apart when one is linked**: under
+  each name the list shows the first three fields of its table that say
+  something in a few words (a city, a company, a date), and the search finds a
+  row by them too. Rows whose name matches still come first. A field hidden
+  from whoever picks is neither shown nor searched.
 
 <!-- #555 -->
 
@@ -102,7 +116,17 @@ first.
 
 <!-- #553 -->
 
-<!-- #547 -->
+- **A large table of a client's database opens a row without reading all the
+  others.** A row opened, read again after a change or named by a link was
+  looked for by the text of its key, which no index serves; it is looked for by
+  the key itself. On 500,000 rows of PostgreSQL, a row takes 0.2 ms where it
+  took 24, a hundred rows 0.6 ms where they took 315.
+- **Filtering, or searching, by a link no longer makes every row's list of
+  links first**: 0.3 ms where it took 900 on the same rows, for the rows linked
+  to one other. "Is empty" on a link is quicker too, on TableurDB's own tables
+  as on a client's. **What to do:** on PostgreSQL, SQL Server and Oracle, ask
+  for an index on the foreign keys of large tables (docs/sources.md, "How
+  TableurDB uses the database").
 
 <!-- #549 -->
 
@@ -116,7 +140,13 @@ first.
 
 ### Fixed
 
-<!-- #554 -->
+- **A field that keeps its own time zone has its days counted there.** Its cell
+  showed 30 June at 23:30 in New York while a filter on 30 June, a group, a
+  chart, a calendar, a rule of colour or a form's condition took it for 1 July
+  for a reader in Paris. **What to do:** nothing, unless a filter was written a
+  day off to make up for it.
+- **A timeline draws a date and time on the day it falls on**: its bar began at
+  the hour of UTC, across two days.
 
 <!-- #558 -->
 
@@ -153,7 +183,8 @@ first.
 
 <!-- #546 -->
 
-<!-- #543 -->
+- **Every automation due at one time starts in that minute**: twenty at most
+  did, and those left waited for the minutes after.
 
 <!-- #552 -->
 
