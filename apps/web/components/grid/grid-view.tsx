@@ -37,6 +37,7 @@ import { useScreenActions } from "../shell/screen-actions";
 import type { CellUpdate } from "../table/row-writes";
 import { useTable } from "../table/table-context";
 import { ChangeFieldDialog } from "./change-field-dialog";
+import { cellWidths, fittedWidth } from "./column-fit";
 import {
   COLUMN_WIDTH,
   createLabelMeasure,
@@ -872,6 +873,14 @@ export function GridView(props: GridProps) {
                 }}
                 onResize={props.onResize}
                 onReorder={reorderField}
+                fitOf={(column) =>
+                  fittedWidth(
+                    measureLabel(column.label),
+                    scroller.current
+                      ? cellWidths(scroller.current, column.name)
+                      : [],
+                  )
+                }
                 onAskWidth={askWidth}
                 onMenuClosed={menuClosed}
                 onAddField={() => props.onAddField()}

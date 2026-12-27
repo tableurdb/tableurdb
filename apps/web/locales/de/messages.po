@@ -8300,6 +8300,10 @@ msgstr "Anpassung"
 msgid "Fit the width"
 msgstr "An die Breite anpassen"
 
+#: components/grid/grid-header.tsx
+msgid "Fit the width to the content"
+msgstr "Breite an den Inhalt anpassen"
+
 #: components/fields/field-settings.tsx
 msgid "Flag"
 msgstr "Flagge"

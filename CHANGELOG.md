@@ -24,7 +24,9 @@ first.
 - **Shift ticks every row between two boxes**, in the grid's margin, those not
   read yet included.
 
-<!-- #529 -->
+- **A column takes the width of what it shows** with a double click on its
+  edge, as in a spreadsheet, or by "Fit the width to the content" in its
+  field's menu. A long text is held to 600 pixels.
 
 <!-- #535 -->
 
