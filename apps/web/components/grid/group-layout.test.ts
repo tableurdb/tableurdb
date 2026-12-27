@@ -217,7 +217,7 @@ describe("a grouped grid laid out from the rows read so far", () => {
     ] as unknown as RowItem[];
     const items = layoutFromRows(
       rows,
-      [{ column: "sent", instant: true }],
+      [{ column: "sent", instant: { withTime: true } }],
       new Set(),
       [{ keys: ["2027-01-31"], depth: 1, count: 40 }],
     );

@@ -7028,6 +7028,10 @@ msgstr "Jeder Code meldet Sie einmal an, wenn Sie Ihre Authentifizierungs-App od
 msgid "Each person receives this plain-text notice by email. The sign-in trail records that you sent it."
 msgstr "Jede Person erhält diesen reinen Texthinweis per E-Mail. Das Anmeldeprotokoll hält fest, dass Sie ihn gesendet haben."
 
+#: components/fields/field-settings.tsx
+msgid "Each reader's own"
+msgstr "Die der lesenden Person"
+
 #: components/auth/auth-frame.tsx
 msgid "Each row is a real row of your database. Each change is signed, dated, and can be undone."
 msgstr "Jede Zeile ist eine echte Zeile Ihrer Datenbank. Jede Änderung ist mit Name und Datum versehen und lässt sich rückgängig machen."
@@ -20025,6 +20029,7 @@ msgid "Time over"
 msgstr "Zeit abgelaufen"
 
 #: components/admin/source-page.tsx
+#: components/fields/field-settings.tsx
 #: components/history/setting-words.ts
 msgid "Time zone"
 msgstr "Zeitzone"
@@ -21442,6 +21447,10 @@ msgstr "Mit einer Administrationsrolle ist der zweite Faktor eine Authentifizier
 #: components/admin/effective-rights.tsx
 msgid "with a rule"
 msgstr "mit einer Regel"
+
+#: components/fields/field-settings.tsx
+msgid "With a time zone, everyone sees, types, filters and groups its dates and times there. Choosing one changes no value."
+msgstr "Mit einer Zeitzone sehen, erfassen, filtern und gruppieren alle die Werte des Felds in dieser Zeitzone. Die Auswahl ändert keinen Wert."
 
 #: lib/limits.ts
 msgid "With an alternative (|) or a lazy repeat (*?), {engine} keeps the first match and PostgreSQL the longest: {fn} may find another text. This is a {engine} limit."

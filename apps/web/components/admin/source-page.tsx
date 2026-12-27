@@ -33,6 +33,7 @@ import { unreadable } from "../../lib/failed-reads";
 import { useNeeds } from "../../lib/form-needs";
 import { ENGINE_NAMES } from "../../lib/limits";
 import { useSession } from "../../lib/session";
+import { TIME_ZONES } from "../../lib/time-zones";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import { ConfirmDialog, Refusal, useRefusal } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
@@ -43,8 +44,6 @@ import { sourceNeeds } from "./source-needs";
 import { BackLink } from "../shell/back-link";
 
 type Source = RouterOutputs["admin"]["sources"]["list"][number];
-
-const TIME_ZONES = ["UTC", ...Intl.supportedValuesOf("timeZone")];
 
 export function SourcePage(props: { sourceId: string | null }) {
   const { t } = useLingui();

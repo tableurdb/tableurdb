@@ -49,6 +49,12 @@ TableurDB's own tables. A rule can hold a text to a regular expression:
 `AB-1234` or nothing. Without `IS_BLANK`, an empty text is refused too: it
 does not match.
 
+A date and time is shown in the zone of whoever reads it. When it belongs to
+a place, a meeting in Tokyo or a store's hours, choose that place in the
+field's dialog, under **Time zone**: everyone then sees it and types it there,
+and filters, groups, charts, calendars and timelines count its days there.
+"Today" is today there too. Formulas keep to the reader's clock.
+
 ## Propose a change
 
 Someone who may comment on a row and not edit it can still say what it
