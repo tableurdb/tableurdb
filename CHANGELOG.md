@@ -45,6 +45,11 @@ first.
 
 ### Fixed
 
+- **A link has the same rights on both of its sides**: whoever may write the
+  field that made it, by their role on its table and by its rules, changes it
+  from either table; for the others it is read-only from both. **What to do:**
+  where someone is to change a link from its other side, let them write the
+  field that made it too.
 - **A file long to send no longer takes away the ones added meanwhile**: sent
   to a cell while someone else put a file there, it replaced theirs. It joins
   what the cell holds once it has arrived.
