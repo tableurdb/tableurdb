@@ -756,6 +756,12 @@ describe("every way in refuses whom its declared permission is missing", () => {
           `${records}?records=${world.rowId}`,
           undefined,
         ],
+        [
+          "undoChange",
+          "POST",
+          `/api/v1/tables/${world.tableId}/changes/1/undo`,
+          undefined,
+        ],
       ];
       const tools: Record<string, [string, Record<string, unknown>]> = {
         listRecords: ["list_records", { tableId: world.tableId }],
@@ -802,6 +808,7 @@ describe("every way in refuses whom its declared permission is missing", () => {
             recordIds: [world.rowId],
           },
         ],
+        undoChange: ["undo_change", { tableId: world.tableId, change: "1" }],
       };
       const missed: string[] = [];
       let walked = 0;
@@ -850,7 +857,7 @@ describe("every way in refuses whom its declared permission is missing", () => {
         }
       }
       expect(missed).toEqual([]);
-      expect(walked).toBe(14);
+      expect(walked).toBe(16);
     } finally {
       await app.close();
     }

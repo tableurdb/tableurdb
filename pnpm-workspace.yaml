@@ -69,6 +69,9 @@ minimumReleaseAge: 10080
 #   domutils 4, and 4.1.2 holds the December advisories
 #   (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr). There is no fix on the
 #   3.x line that css-select 6 asks for.
+# - css-what 7 asked by svgo, for the same pictures: 8.1.0 holds three
+#   advisories (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942,
+#   GHSA-9j36-46c5-8qff), and css-select above already takes it.
 # Older lines outside the advisories (minimatch 3 and 5) stay.
 overrides:
   "glob@>=9.0.0 <14.0.6": "14.0.6"
@@ -84,6 +87,7 @@ overrides:
   "semver@>=6.0.0 <6.3.2": "6.3.2"
   "semver@>=7.0.0 <7.8.6": "7.8.6"
   "css-select@6.0.0": "7.0.0"
+  "css-what@<8.1.0": "8.1.0"
   "domutils@<4.1.0": "4.1.2"
 
 # exceljs reads an XLSX import as a stream: unzipper ends it before the last

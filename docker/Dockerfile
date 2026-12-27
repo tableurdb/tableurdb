@@ -66,7 +66,7 @@ RUN pnpm install --frozen-lockfile --os current --cpu current \
 
 # Where pg_dump comes from, for the backup service (ADR 0197): the same
 # PostgreSQL as docker/compose.yml runs, which no older pg_dump reads.
-FROM postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35 AS postgres
+FROM postgres:18-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0 AS postgres
 
 FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 ENV NODE_ENV=production

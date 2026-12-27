@@ -1,6 +1,6 @@
 # 0197 — The instance makes its own backups
 
-- Status: Accepted (amends 0160)
+- Status: Accepted (amends 0160); amended by 0251
 - Date: 2026-12-12
 
 ## Context

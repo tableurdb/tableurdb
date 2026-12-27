@@ -27,7 +27,7 @@ import { runRows, type AuditTx } from "./audit-context.js";
 import { closedStates, type ClosedStates } from "./status-circuits.js";
 
 /** Marker of a post-delete event: the many-to-many links of the row. */
-const JUNCTIONS_KEPT = "__tableurdb_m2m";
+export const JUNCTIONS_KEPT = "__tableurdb_m2m";
 /** In the same marker: the rows whose key pointed to it. */
 const HOLDERS_KEPT = "__tableurdb_fk";
 /** A marker written after the delete names the delete it completes. */

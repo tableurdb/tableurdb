@@ -1,8 +1,8 @@
 import { canDateBy, endField, startField } from "@tableurdb/core";
-import { Button, Loading, SkeletonText } from "@tableurdb/ui";
+import { Button, cn, Loading, SkeletonText } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useRowDrag, useRowDrop } from "../../lib/drag";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
@@ -18,6 +18,7 @@ import {
   ViewChoices,
   useRowTitle,
   useTitleFormat,
+  VIEW_BODY,
   ViewSetupPrompt,
   type ViewProps,
 } from "./view-common";
@@ -26,18 +27,47 @@ import { CalendarFeedButton } from "./calendar-feed";
 import { formatNumber, intlLocale } from "../../lib/format";
 import { droppedOnDay } from "./calendar-drop";
 import {
+  dayHours,
+  dayRoom,
+  droppedAtMinute,
+  endAlongHours,
+  endInstant,
+  instantAt,
+  landingMinute,
+  pressedMinute,
+} from "./calendar-hours";
+import {
   ChosenDay,
   DayCell,
   DayCount,
   DayRowNames,
   EventChip,
   MonthPage,
-  MonthSteps,
   MoreOfDay,
   NAMED_ON_DAY,
+  PeriodSteps,
+  ScalePicker,
   stepToDay,
   Weekdays,
+  type DayStop,
 } from "./calendar-parts";
+import {
+  calendarPeriod,
+  calendarScale,
+  daysShown,
+  holdsDay,
+  openedOn,
+  type CalendarScale,
+} from "./calendar-period";
+import {
+  eventRoom,
+  hourPlace,
+  HoursDay,
+  HoursPage,
+  hoursSaid,
+  LandingLine,
+  NowLine,
+} from "./hours-page";
 import { withPlaced } from "./undated-rows-model";
 import {
   UndatedButton,
@@ -46,17 +76,13 @@ import {
   type UndatedRead,
 } from "./undated-rows";
 import {
-  calendarDays,
-  calendarWeeks,
+  dayDate,
   daysOf,
   dayToAdd,
   dayValue,
   inDayOrder,
-  isoDay,
-  monthDays,
   partOn,
   rowsByDay,
-  todayOf,
   undrawnOnDay,
   type DayPart,
 } from "./view-days";
@@ -173,6 +199,7 @@ function Event({
   day,
   part,
   joined,
+  lines,
 }: {
   row: RowItem;
   label: string;
@@ -186,20 +213,26 @@ function Event({
   part?: DayPart | undefined;
   /** Drawn in a day of the month: a row that goes on reaches the day's edge. */
   joined?: boolean;
+  /** Drawn along the hours, with room for as many lines. */
+  lines?: number;
 }) {
   const table = useTable();
   // By mouse or touch; from the keyboard, the date is edited in the record.
+  const ref = useRef<HTMLButtonElement>(null);
   const { dragProps, isDragging } = useRowDrag(row.id, label, draggable, {
     list: day,
     index: 0,
+    byTopOf: lines === undefined ? undefined : ref,
   });
   return (
     <EventChip
+      ref={ref}
       {...dragProps}
       label={label}
       time={time}
       part={part}
       joined={joined}
+      lines={lines}
       tint={tint}
       format={format}
       style={isDragging ? { opacity: 0.5 } : undefined}
@@ -280,29 +313,22 @@ function ChosenRows(props: {
   );
 }
 
+/** An event was dropped on a day: row `rowId`, taken on `from`. */
+type OnMove = (rowId: string, day: string, from: string | undefined) => void;
+
 /** A day of the month's page: it takes the rows carried to it. */
 function Day({
   onCreate,
   onMove,
   children,
   ...cell
-}: {
-  day: string;
-  /** The day in full, as it is read out: its events are heard under it. */
-  name: string;
+}: Omit<DayStop, "onEnter"> & {
   inMonth: boolean;
-  today: boolean;
   /** The day chosen for "Add a row" from the toolbar. */
   picked: boolean;
-  /** The month's one stop for the Tab key. */
-  tabStop: boolean;
   children: React.ReactNode;
   onCreate?: (() => void) | undefined;
-  /** An event was dropped here: move row `rowId`, taken on `from`, to `day`. */
-  onMove: (rowId: string, day: string, from: string | undefined) => void;
-  /** Only a day of the month, for someone who may add a row, is chosen. */
-  onPick?: () => void;
-  onStep: (by: number) => void;
+  onMove: OnMove;
   /** A phone's day: its rows are counted, and listed under the month. */
   short?: boolean;
 }) {
@@ -324,12 +350,86 @@ function Day({
   );
 }
 
+/**
+ * A day drawn by its hours: a row dropped over them keeps its own, one
+ * dropped along them starts where it is dropped.
+ */
+function HoursColumn({
+  onCreate,
+  onCreateAt,
+  onMove,
+  onMoveTo,
+  hours,
+  ...day
+}: Omit<
+  React.ComponentProps<typeof HoursDay>,
+  "onEnter" | "lit" | "top" | "hours"
+> & {
+  onCreate?: (() => void) | undefined;
+  onCreateAt?: ((minute: number) => void) | undefined;
+  onMove: OnMove;
+  /**
+   * An event was dropped `down` pixels from midnight; `from` is the day it was
+   * taken on when it was carried from along its hours.
+   */
+  onMoveTo: (
+    rowId: string,
+    day: string,
+    down: number,
+    from: string | undefined,
+  ) => void;
+  hours: boolean;
+}) {
+  const topRef = useRef<HTMLDivElement>(null);
+  const hoursRef = useRef<HTMLDivElement>(null);
+  const [landing, setLanding] = useState<number | null>(null);
+  const top = useRowDrop(topRef, (rowId, from) => onMove(rowId, day.day, from));
+  const along = useRowDrop(
+    hoursRef,
+    (rowId, from, at) =>
+      onMoveTo(rowId, day.day, at.down, at.byTop ? from : undefined),
+    {
+      enabled: hours,
+      onOver: (at) => setLanding(at ? landingMinute(at.down) : null),
+    },
+  );
+  return (
+    <HoursDay
+      {...day}
+      onEnter={onCreate}
+      lit={top.isDropTarget}
+      top={{ ...top.dropProps, ref: topRef, onDoubleClick: onCreate }}
+      hours={
+        hours
+          ? {
+              ...along.dropProps,
+              ref: hoursRef,
+              onDoubleClick: (event) => {
+                // On an event, both clicks were its own.
+                if ((event.target as Element).closest("button")) return;
+                const { top } = event.currentTarget.getBoundingClientRect();
+                onCreateAt?.(pressedMinute(event.clientY - top));
+              },
+            }
+          : undefined
+      }
+    >
+      {day.children}
+      {landing === null ? null : <LandingLine minute={landing} />}
+    </HoursDay>
+  );
+}
+
 export function CalendarView(
   props: ViewProps & {
-    /** The month's rows are being read: its days wait for them. */
+    /** The period's rows are being read: its days wait for them. */
     loading: boolean;
-    month: Date;
-    onMonth: (month: Date) => void;
+    /** Today, as the field that places the rows counts its days. */
+    today: string;
+    /** A day of the period shown. */
+    focus: string;
+    /** Opens the calendar on a day's period; on today's without one. */
+    onFocus: (day: string | undefined) => void;
     /** Day chosen for the toolbar's "Add a row", as a date field keeps it. */
     pickedDay: string | null;
     onPickDay: (day: string) => void;
@@ -346,7 +446,7 @@ export function CalendarView(
   const { locale } = useLocale();
   const table = useTable();
   const undated = useUndatedRows(props.undated);
-  const monthRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   // A phone's day is too narrow to name its rows: it counts them, and the
   // chosen day lists them under the month.
   const narrow = useNarrowScreen();
@@ -355,8 +455,8 @@ export function CalendarView(
   const titleFormat = useTitleFormat(titleColumn);
   const dated = props.allColumns.filter(canDateBy);
   const start = startField(props.config, props.allColumns);
-  const month = props.month;
-  const setMonth = props.onMonth;
+  const scale = calendarScale(props.config.calendarScale);
+  const period = calendarPeriod(props.focus, scale);
   if (!start) {
     // A date is there, kept in TableurDB beside a client's rows: it
     // cannot choose the rows of a month, and another one would not either.
@@ -381,7 +481,11 @@ export function CalendarView(
   // then on every day from its start to that one.
   const named = endField(props.config, props.allColumns);
   const end = named && named.name !== start.name ? named : undefined;
-  const endDay = end ? dayField(end) : undefined;
+  // A phone has no room for a week's hours: its days are squares there, as a
+  // month's, over the rows of the one chosen.
+  const squares = scale === "month" || (scale === "week" && narrow);
+  const endCell = end ? dayField(end) : undefined;
+  const endDay = squares ? endCell : endAlongHours(startDay, endCell);
   const editable = props.canEdit && writtenDate(start) !== undefined;
   // A row carried to another day keeps its length: its end moves with its
   // start, unless the table works that end out.
@@ -392,7 +496,7 @@ export function CalendarView(
     cellLets(row, start, table.states) &&
     (!end || !endMoves || cellLets(row, end, table.states));
   const addable = props.canAdd && writtenDate(start) !== undefined;
-  const days = calendarDays(month);
+  const days = daysShown(period.drawn);
   // A row without a date takes the day it is dropped on, and its start alone
   // is written: an end it already has stays.
   const datable = (row: RowItem) =>
@@ -401,7 +505,7 @@ export function CalendarView(
     withPlaced(props.rows, undated.placing),
     startDay,
     endDay,
-    calendarWeeks(month),
+    period.drawn,
   );
   const ordered = (props.config.sort?.length ?? 0) > 0;
   const inOrder = (read: readonly RowItem[]) =>
@@ -409,12 +513,19 @@ export function CalendarView(
   const rowsOf = (day: string) => inOrder(byDay.get(day) ?? []);
   const partOf = (row: RowItem, day: string) =>
     partOn(daysOf(row, startDay, endDay), day);
-  const todayKey = todayOf(startDay);
-  // The day "Add a row" would take is where the keyboard enters the month.
-  const tabStop = dayToAdd(monthDays(month), todayKey, props.pickedDay);
+  const todayKey = props.today;
+  // The day "Add a row" would take is where the keyboard enters the page.
+  const tabStop = dayToAdd(period.own, todayKey, props.pickedDay);
   function stepDay(index: number, by: number) {
-    const key = stepToDay(monthRef.current, days, month, index, by);
+    const key = stepToDay(pageRef.current, days, period.own, index, by);
     if (key) props.onPickDay(key);
+  }
+  /** Another scale opens on the day chosen, on today or on the first shown. */
+  function onScale(next: CalendarScale) {
+    const picked = props.pickedDay === tabStop;
+    props.onPatch({ calendarScale: next });
+    props.onFocus(openedOn(tabStop, next, todayKey));
+    if (picked) props.onPickDay(tabStop);
   }
   function move(rowId: string, day: string, from: string | undefined) {
     const row = props.rows.find((item) => item.id === rowId);
@@ -437,14 +548,45 @@ export function CalendarView(
     });
     if (values) void table.updateCells([{ rowId: row.id, values }]);
   }
+  function moveTo(
+    rowId: string,
+    day: string,
+    down: number,
+    takenOn: string | undefined,
+  ) {
+    const row = props.rows.find((item) => item.id === rowId);
+    const waiting = undated.rows.find((item) => item.id === rowId);
+    if (row) {
+      const values = droppedAtMinute({
+        row,
+        day,
+        takenOn,
+        down,
+        start: startDay,
+        end: endMoves ? endDay : undefined,
+      });
+      if (values) void table.updateCells([{ rowId: row.id, values }]);
+    } else if (waiting && datable(waiting)) {
+      const values = droppedAtMinute({
+        row: waiting,
+        day,
+        down,
+        start: startDay,
+      });
+      if (values) void undated.place(waiting, values);
+    }
+  }
   const intl = intlLocale(locale);
   const dayName = new Intl.DateTimeFormat(intl, { dateStyle: "full" });
+  const createWith = (value: string) =>
+    void props
+      .onCreate({ [start.name]: value })
+      .then((id) => id && table.openRecord(id));
   const createOn = (day: string) =>
+    addable ? () => createWith(dayValue(day, startDay, null)) : undefined;
+  const createAt = (day: string) =>
     addable
-      ? () =>
-          void props
-            .onCreate({ [start.name]: dayValue(day, startDay, null) })
-            .then((id) => id && table.openRecord(id))
+      ? (minute: number) => createWith(instantAt(day, minute, startDay))
       : undefined;
   const hour = new Intl.DateTimeFormat(intl, {
     timeStyle: "short",
@@ -459,12 +601,67 @@ export function CalendarView(
       ? hour.format(new Date(value))
       : "";
   };
+  const hoursText = (row: RowItem, roomy: boolean) =>
+    hoursSaid({
+      hour,
+      starts: String(row[start.name as keyof RowItem]),
+      ends: endInstant(row, startDay, endDay),
+      roomy,
+    });
   const chosen = rowsOf(tabStop);
+  const hoursOf = (day: string) =>
+    dayHours(
+      rowsOf(day),
+      day,
+      startDay,
+      endDay,
+      dayRoom(days.length, startDay.withTime),
+    );
+  /** What the keyboard and a screen reader find a day by. */
+  const stopOf = (day: string, index: number) => ({
+    day,
+    name: dayName.format(dayDate(day)),
+    today: day === todayKey,
+    tabStop: day === tabStop,
+    onStep: (by: number) => stepDay(index, by),
+  });
+  /** A row's event on a day, wherever that day draws it. */
+  const eventOf = (row: RowItem, day: string) => ({
+    row,
+    label: title(row),
+    time: timeOf(row, day),
+    draggable: movable(row),
+    tint: props.tintOf?.(row),
+    format: titleFormat(row),
+    day,
+    part: partOf(row, day),
+  });
+  /** The rows of a day it does not draw, given how many of those read it does. */
+  const moreOf = (day: string, drawn: number | null) => (
+    <MoreRows
+      more={
+        drawn === null
+          ? 0
+          : undrawnOnDay(props.counts?.get(day), rowsOf(day).length, drawn)
+      }
+      tableId={table.table.id}
+      query={props.dayQuery?.(day)}
+      dayName={dayName.format(dayDate(day))}
+      title={title}
+      timeOf={(row) => timeOf(row, day)}
+      inOrder={inOrder}
+    />
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-1.5 max-md:gap-2 max-md:px-3">
-        <MonthSteps month={month} onMonth={setMonth} />
+        <PeriodSteps
+          day={props.focus}
+          scale={scale}
+          onDay={(day) => props.onFocus(day && openedOn(day, scale, todayKey))}
+        />
         <ViewChoices>
+          <ScalePicker scale={scale} onScale={onScale} />
           <ColumnPicker
             label={t`Date`}
             value={start.name}
@@ -483,8 +680,8 @@ export function CalendarView(
           ) : null}
         </ViewChoices>
         {props.total > props.rows.length ? (
-          // The page read does not hold every row of these weeks: a day
-          // says how many more it has, and opens them.
+          // The page read does not hold every row of these days: each says
+          // how many more it has, and opens them.
           <span className="text-xs text-muted-foreground">
             {t`The first ${{ shown: formatNumber(props.rows.length, locale) }} of ${{ total: formatNumber(props.total, locale) }} rows`}
           </span>
@@ -509,76 +706,108 @@ export function CalendarView(
           <LoadFailed error={undated.error} part />
         </div>
       ) : null}
-      <div className="flex min-h-0 flex-1">
+      <div className={cn("flex", squares ? "min-h-0 flex-1" : VIEW_BODY)}>
         {/* A phone has room for the month or for the list, not for both. */}
         {narrow && undated.open ? null : (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <Weekdays />
-            <MonthPage ref={monthRef} busy={props.loading} short={narrow}>
-              {days.map((date, index) => {
-                const key = isoDay(date);
-                const inMonth = date.getMonth() === month.getMonth();
-                const read = rowsOf(key);
-                return (
-                  <Day
-                    key={key}
-                    day={key}
-                    name={dayName.format(date)}
-                    inMonth={inMonth}
-                    today={key === todayKey}
-                    // On a phone the chosen day is the one listed, picked or not.
-                    picked={narrow ? key === tabStop : props.pickedDay === key}
-                    tabStop={key === tabStop}
-                    short={narrow}
-                    // On a phone anyone picks a day, to read its rows.
-                    {...((editable || narrow) && inMonth
-                      ? { onPick: () => props.onPickDay(key) }
-                      : {})}
-                    onStep={(by) => stepDay(index, by)}
-                    onMove={move}
-                    onCreate={createOn(key)}
-                  >
-                    {narrow ? (
-                      <DayCount total={props.counts?.get(key) ?? read.length} />
-                    ) : null}
-                    {(narrow ? [] : read.slice(0, NAMED_ON_DAY)).map((row) => (
-                      <Event
-                        key={row.id}
-                        row={row}
-                        label={title(row)}
-                        time={timeOf(row, key)}
-                        draggable={movable(row)}
-                        tint={props.tintOf?.(row)}
-                        format={titleFormat(row)}
-                        day={key}
-                        part={partOf(row, key)}
-                        joined
-                      />
-                    ))}
-                    <MoreRows
-                      more={
-                        narrow
-                          ? 0
-                          : undrawnOnDay(
-                              props.counts?.get(key),
-                              read.length,
-                              NAMED_ON_DAY,
-                            )
+            {squares ? (
+              <>
+                <Weekdays />
+                <MonthPage ref={pageRef} busy={props.loading} short={narrow}>
+                  {days.map((key, index) => {
+                    const inMonth = holdsDay(period.own, key);
+                    const read = rowsOf(key);
+                    return (
+                      <Day
+                        {...stopOf(key, index)}
+                        key={key}
+                        inMonth={inMonth}
+                        // On a phone the chosen day is the one listed, picked
+                        // or not.
+                        picked={
+                          narrow ? key === tabStop : props.pickedDay === key
+                        }
+                        short={narrow}
+                        // On a phone anyone picks a day, to read its rows.
+                        {...((editable || narrow) && inMonth
+                          ? { onPick: () => props.onPickDay(key) }
+                          : {})}
+                        onMove={move}
+                        onCreate={createOn(key)}
+                      >
+                        {narrow ? (
+                          <DayCount
+                            total={props.counts?.get(key) ?? read.length}
+                          />
+                        ) : null}
+                        {(narrow ? [] : read.slice(0, NAMED_ON_DAY)).map(
+                          (row) => (
+                            <Event key={row.id} {...eventOf(row, key)} joined />
+                          ),
+                        )}
+                        {moreOf(key, narrow ? null : NAMED_ON_DAY)}
+                      </Day>
+                    );
+                  })}
+                </MonthPage>
+              </>
+            ) : (
+              <HoursPage
+                scroller={pageRef}
+                busy={props.loading}
+                days={days.length}
+                hours={startDay.withTime}
+                firsts={days.flatMap((key) => hoursOf(key).firsts)}
+              >
+                {days.map((key, index) => {
+                  const { whole, timed, drawn } = hoursOf(key);
+                  return (
+                    <HoursColumn
+                      {...stopOf(key, index)}
+                      key={key}
+                      head={days.length > 1}
+                      picked={props.pickedDay === key}
+                      onPick={() => props.onPickDay(key)}
+                      hours={startDay.withTime}
+                      onMove={move}
+                      onMoveTo={moveTo}
+                      onCreate={createOn(key)}
+                      onCreateAt={createAt(key)}
+                      whole={
+                        <>
+                          {whole.map((row) => (
+                            <Event key={row.id} {...eventOf(row, key)} joined />
+                          ))}
+                          {moreOf(key, drawn)}
+                        </>
                       }
-                      tableId={table.table.id}
-                      query={props.dayQuery?.(key)}
-                      dayName={dayName.format(date)}
-                      title={title}
-                      timeOf={(row) => timeOf(row, key)}
-                      inOrder={inOrder}
-                    />
-                  </Day>
-                );
-              })}
-            </MonthPage>
-            {narrow ? (
+                    >
+                      {timed.map(({ row, ...placed }) => {
+                        const { lines, roomy } = eventRoom(placed, days.length);
+                        const event = eventOf(row, key);
+                        return (
+                          <div
+                            key={row.id}
+                            className="@container absolute"
+                            style={hourPlace(placed)}
+                          >
+                            <Event
+                              {...event}
+                              lines={lines}
+                              time={event.time && hoursText(row, roomy)}
+                            />
+                          </div>
+                        );
+                      })}
+                      {key === todayKey ? <NowLine kept={startDay} /> : null}
+                    </HoursColumn>
+                  );
+                })}
+              </HoursPage>
+            )}
+            {narrow && squares ? (
               <ChosenRows
-                name={dayName.format(new Date(`${tabStop}T00:00:00`))}
+                name={dayName.format(dayDate(tabStop))}
                 day={tabStop}
                 rows={chosen}
                 more={undrawnOnDay(
