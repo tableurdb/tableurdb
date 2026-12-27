@@ -5,7 +5,7 @@
 
 # The base is pinned by digest: what is built is what was tested, and a
 # moved tag cannot change it. The weekly dependency update moves the pin.
-FROM node:26-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS base
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS base
 ENV TURBO_TELEMETRY_DISABLED=1
 # Node 25 and later ship without Corepack: pnpm is its release's archive
 # from npm's registry, held to its SHA-256, so a build stops when what is
@@ -63,7 +63,7 @@ RUN pnpm install --frozen-lockfile --prod --filter @tableurdb/api \
 # PostgreSQL as docker/compose.yml runs, which no older pg_dump reads.
 FROM postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35 AS postgres
 
-FROM node:26-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 ENV NODE_ENV=production
 COPY --from=postgres /usr/local/share/keyrings/postgres.gpg.asc /usr/local/share/keyrings/postgres.gpg.asc
 COPY --from=postgres /etc/apt/sources.list.d/pgdg.list /etc/apt/sources.list.d/pgdg.list
