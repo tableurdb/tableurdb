@@ -130,7 +130,8 @@ test("a formula field written with completion computes in the grid", async ({
 
   // Escape closes the list, and only the list: the dialog keeps the
   // formula and asks nothing.
-  await write("");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
   await page.keyboard.type("le");
   const list = dialog.getByRole("listbox", { name: "Completions" });
   await expect(list).toBeVisible();
