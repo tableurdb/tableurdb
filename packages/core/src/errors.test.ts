@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   AppError,
   ERROR_CODES,
@@ -110,6 +111,22 @@ describe("invalidInputFromZod", () => {
         Object.assign(new Error("refused"), { issues: [{ path: [] }] }),
       ).detail,
     ).toBeUndefined();
+  });
+
+  it("names a key the input does not take", () => {
+    const schema = z.strictObject({
+      name: z.string(),
+      items: z.array(z.strictObject({ fn: z.string() })).optional(),
+    });
+    const refused = (value: unknown) =>
+      invalidInputFromZod(schema.safeParse(value).error).detail;
+    expect(refused({ name: "a", Name: "b" })).toBe("Name");
+    expect(refused({ name: "a", items: [{ fn: "sum", as: 1 }] })).toBe(
+      "items.0.as",
+    );
+    // What is missing comes first, and text that is no key is not said back.
+    expect(refused({ Name: "b" })).toBe("name");
+    expect(refused({ name: "a", "my secret": 1 })).toBeUndefined();
   });
 
   it("stops before a step that is the caller's own text", () => {

@@ -9,6 +9,7 @@
  */
 import { declaredRoute } from "./access/routes.js";
 import {
+  invalidInputFromZod,
   API_SETTING_KEYS,
   apiSettingsPatchSchema,
   AppError,
@@ -89,7 +90,7 @@ function read<Schema extends z.ZodType>(
   value: unknown,
 ): z.infer<Schema> {
   const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new AppError("invalid_input");
+  if (!parsed.success) throw invalidInputFromZod(parsed.error);
   return parsed.data;
 }
 

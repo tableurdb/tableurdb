@@ -769,9 +769,10 @@ const PATH_STEP = /^[A-Za-z0-9_]{1,64}$/;
 /**
  * What a Zod (or Zod-shaped) refusal becomes when it names no product
  * code: `invalid_input`, or the code given, with the first issue's path as
- * detail so a client can say which field was wrong. A record's key is the
+ * detail so a client can say which field was wrong. A key the input does not
+ * take ends that path: `displayname` for `displayName`. A record's key is the
  * caller's own text: the path stops before any step that is not a plain
- * key or an index, so nothing it typed is said back or logged.
+ * key or an index, so nothing else it typed is said back or logged.
  */
 export function invalidInputFromZod(
   error: unknown,
@@ -779,12 +780,18 @@ export function invalidInputFromZod(
 ): AppError {
   const issues =
     error instanceof Error ? (error as { issues?: unknown }).issues : undefined;
-  const path = Array.isArray(issues)
-    ? (issues[0] as { path?: unknown } | undefined)?.path
+  const first = Array.isArray(issues)
+    ? (issues[0] as
+        { path?: unknown; code?: unknown; keys?: unknown } | undefined)
     : undefined;
-  if (!Array.isArray(path)) return new AppError(code);
+  if (!Array.isArray(first?.path)) return new AppError(code);
+  const path: unknown[] = first.path;
+  const unknownKeys: unknown[] =
+    first.code === "unrecognized_keys" && Array.isArray(first.keys)
+      ? first.keys.slice(0, 1)
+      : [];
   const steps: string[] = [];
-  for (const step of path) {
+  for (const step of path.concat(unknownKeys)) {
     const text =
       typeof step === "number" || typeof step === "string" ? String(step) : "";
     if (!PATH_STEP.test(text)) break;

@@ -121,7 +121,7 @@ export function TokenList<Token extends ListedToken>({
                   {token.createdBy}
                   {token.active ? null : (
                     <span className="ml-1 text-xs text-danger">
-                      {t`(inactive: no longer an administrator)`}
+                      {t`(inactive: disabled, or no longer an administrator)`}
                     </span>
                   )}
                 </td>

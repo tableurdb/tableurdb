@@ -209,8 +209,8 @@ msgid "(expired)"
 msgstr "(expired)"
 
 #: components/admin/token-list.tsx
-msgid "(inactive: no longer an administrator)"
-msgstr "(inactive: no longer an administrator)"
+msgid "(inactive: disabled, or no longer an administrator)"
+msgstr "(inactive: disabled, or no longer an administrator)"
 
 #: components/fields/formula-docs.ts
 msgid "(json, \"path\")"
