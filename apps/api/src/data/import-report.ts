@@ -1,4 +1,4 @@
-import { type AppError, ceilingOf } from "@tableurdb/core";
+import { cutTo, type AppError, ceilingOf } from "@tableurdb/core";
 import type { SheetRow } from "../import-file.js";
 
 const MAX_ERRORS = ceilingOf("import.errors_listed");
@@ -131,7 +131,7 @@ export class ImportReport {
       : undefined;
     this.refuse(line, {
       column: error.detail ?? "",
-      value: row ? this.cellOf(row, error.detail ?? "").slice(0, 80) : "",
+      value: row ? cutTo(this.cellOf(row, error.detail ?? ""), 80) : "",
       message: "Refused",
       code: error.code,
       ...(error.detail ? { detail: error.detail } : {}),
@@ -157,7 +157,7 @@ export class ImportReport {
           this.replacedLines.push({
             line: over,
             by: line,
-            key: reportedText(key.slice(0, 80)),
+            key: reportedText(cutTo(key, 80)),
           });
         }
       }

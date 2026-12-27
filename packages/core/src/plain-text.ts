@@ -19,6 +19,17 @@ export function trimRuns(text: string, char: string): string {
   return trimEndRun(text.slice(start), char);
 }
 
+/**
+ * At most `length` code units of `text`, never half a character: one past
+ * the first 65,536 (an emoji) takes two, and a JSON column refuses a text
+ * that ends on the first.
+ */
+export function cutTo(text: string, length: number): string {
+  if (text.length <= length) return text;
+  const last = text.charCodeAt(length - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? length - 1 : length);
+}
+
 /** `text` up to the first `char`, or whole: `decimal(10,2)` → `decimal`. */
 export function cutAt(text: string, char: string): string {
   const at = text.indexOf(char);

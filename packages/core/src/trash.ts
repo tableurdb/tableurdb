@@ -2,6 +2,7 @@ import { ceilingOf } from "./limits";
 import { z } from "zod";
 import { AppError } from "./errors";
 import { isHomeSchemaName } from "./query/home";
+import { cutTo } from "./plain-text";
 
 /**
  * Deleted bases, tables, fields, and views wait in the trash this long,
@@ -76,7 +77,7 @@ export function restoredName(
   if (!used.has(name.trim().toLowerCase())) return name;
   for (let index = 2; index < 1_000; index += 1) {
     const suffix = ` (${index})`;
-    const candidate = `${name.slice(0, max - suffix.length)}${suffix}`;
+    const candidate = `${cutTo(name, max - suffix.length)}${suffix}`;
     if (!used.has(candidate.toLowerCase())) return candidate;
   }
   throw new AppError("invalid_restore");

@@ -8,6 +8,7 @@ import { createReadStream } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type { Readable } from "node:stream";
 import {
+  cutTo,
   AppError,
   DelimitedReader,
   detectDelimiter,
@@ -270,17 +271,10 @@ export function maxImportBytes(format: ImportFormat): number {
 const KEPT_CELL = IMPORT_LIMITS.maxCell + 1;
 
 function clip(text: string): string {
-  return text.length > KEPT_CELL ? text.slice(0, KEPT_CELL) : text;
+  return cutTo(text, KEPT_CELL);
 }
 
 const MAX_HEADER = ceilingOf("import.field_name_chars");
-
-/** At most `length` code units, never half a character. */
-function cutName(text: string, length: number): string {
-  if (text.length <= length) return text;
-  const code = text.charCodeAt(length - 1);
-  return text.slice(0, code >= 0xd800 && code <= 0xdbff ? length - 1 : length);
-}
 
 /**
  * Blank headers get a name and their position, the name in the language of
@@ -290,12 +284,12 @@ export function cleanHeaders(raw: readonly string[], blank: string): string[] {
   const taken = new Set<string>();
   return raw.map((value, index) => {
     const base =
-      cutName(value.replace(/\s+/g, " ").trim(), MAX_HEADER) ||
-      cutName(`${blank} ${index + 1}`, MAX_HEADER);
+      cutTo(value.replace(/\s+/g, " ").trim(), MAX_HEADER) ||
+      cutTo(`${blank} ${index + 1}`, MAX_HEADER);
     let name = base;
     for (let count = 2; taken.has(name.toLowerCase()); count += 1) {
       const suffix = ` (${count})`;
-      name = `${cutName(base, MAX_HEADER - suffix.length).trimEnd()}${suffix}`;
+      name = `${cutTo(base, MAX_HEADER - suffix.length).trimEnd()}${suffix}`;
     }
     taken.add(name.toLowerCase());
     return name;
@@ -1343,7 +1337,7 @@ export async function scanWorkbook(
         const { shape, preview } = scanResult("xlsx", found, blank);
         sheets.push({
           sheet: index,
-          name: about.name.trim().slice(0, 100) || `#${index + 1}`,
+          name: cutTo(about.name.trim(), 100) || `#${index + 1}`,
           hidden: about.hidden,
           formulas: found.formulas,
           emptyFormulas: found.emptyFormulas,

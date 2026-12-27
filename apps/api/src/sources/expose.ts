@@ -5,6 +5,7 @@
  * names, and its foreign keys as links, both ways, between exposed tables.
  */
 import {
+  cutTo,
   AppError,
   columnLabelSchema,
   deriveColumnName,
@@ -137,9 +138,9 @@ function optionsConfig(
 ): Record<string, unknown> {
   return {
     options: options.map((name, at) => ({
-      name: name.slice(0, 80),
+      name: cutTo(name, 80),
       color:
-        previous.find((option) => option.name === name.slice(0, 80))?.color ??
+        previous.find((option) => option.name === cutTo(name, 80))?.color ??
         OPTION_COLORS[at % OPTION_COLORS.length] ??
         "gray",
     })),

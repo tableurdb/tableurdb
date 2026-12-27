@@ -1,4 +1,5 @@
 import {
+  cutTo,
   AppError,
   type Binding,
   fillSecrets,
@@ -260,7 +261,7 @@ export function scriptHost(
       (UUID.test(named)
         ? list.find((item) => item.id === named.toLowerCase())
         : undefined) ?? list.find((item) => item.name === named);
-    if (!table) throw new AppError("unknown_table", named.slice(0, 100));
+    if (!table) throw new AppError("unknown_table", cutTo(named, 100));
     return {
       tableId: table.id,
       actor: {

@@ -124,6 +124,11 @@ function send(message: Outgoing): void {
   process.send?.(message);
 }
 
+/** At most `length` of `text`, no character cut in two: the core's `cutTo`. */
+function cut(text: string, length: number): string {
+  return text.slice(0, length).replace(/[\uD800-\uDBFF]$/, "");
+}
+
 /** A thrown value of the interpreter, as words for the script's author. */
 function describe(context: QuickJSContext, error: QuickJSHandle): string {
   const dumped: unknown = context.dump(error);
@@ -136,9 +141,9 @@ function describe(context: QuickJSContext, error: QuickJSHandle): string {
     const said = `${typeof name === "string" ? name : "Error"}: ${
       typeof message === "string" ? message : ""
     }`;
-    return (line ? `${said} (line ${line})` : said).slice(0, MAX_ERROR_LENGTH);
+    return cut(line ? `${said} (line ${line})` : said, MAX_ERROR_LENGTH);
   }
-  return String(dumped).slice(0, MAX_ERROR_LENGTH);
+  return cut(String(dumped), MAX_ERROR_LENGTH);
 }
 
 type Failure = { kind: "error" | "timeout" | "memory"; message: string };
@@ -200,7 +205,7 @@ class Run {
     );
     const hostLog = context.newFunction("log", (text) => {
       if (this.logs.length < MAX_LOG_LINES) {
-        this.logs.push(context.getString(text).slice(0, MAX_LOG_LENGTH));
+        this.logs.push(cut(context.getString(text), MAX_LOG_LENGTH));
       }
     });
     const input = context.newString(this.task.input);

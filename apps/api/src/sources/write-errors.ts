@@ -4,7 +4,7 @@
  * of its rules, a right the account lacks, a row another write holds.
  * Undefined for anything else: the read's mapping applies then.
  */
-import { AppError, type ErrorCode } from "@tableurdb/core";
+import { cutTo, AppError, type ErrorCode } from "@tableurdb/core";
 import { oracleErrorNumber } from "./oracle.js";
 import { firstSqlServerError } from "./sqlserver.js";
 
@@ -21,7 +21,7 @@ function field(error: unknown, name: string): string | undefined {
 /** A message the client's own rule raised: kept short, on one line. */
 function said(error: unknown): string | undefined {
   const text = field(error, "message")?.replace(/\s+/g, " ").trim();
-  return text ? text.slice(0, 200) : undefined;
+  return text ? cutTo(text, 200) : undefined;
 }
 
 /** A name a message quotes: `column 'total'`, `"total"`. */

@@ -12,6 +12,7 @@ import { numberToDecimal, toDecimalString } from "./decimal";
 import { isListType } from "./field-types";
 import { columnNameSchema } from "./names";
 import { REASON_CHARS, rowIdSchema } from "./schemas";
+import { cutTo } from "./plain-text";
 
 export const REVERT_KINDS = [
   "base",
@@ -110,7 +111,7 @@ export function previewValue(value: unknown): string {
       : typeof value === "number" || typeof value === "boolean"
         ? String(value)
         : canonical(value);
-  return text.length > PREVIEW ? `${text.slice(0, PREVIEW)}…` : text;
+  return text.length > PREVIEW ? `${cutTo(text, PREVIEW)}…` : text;
 }
 
 function canonical(value: unknown): string {

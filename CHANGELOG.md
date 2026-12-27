@@ -102,6 +102,10 @@ first.
   behind.
 - A long word no longer runs over the settings beside it, and a "Remove"
   button is found by voice in every language.
+- **An automation no longer fails on a long text that holds an emoji**: a
+  message, an error or a name kept shorter than it was written could be cut in
+  the middle of one, and the database refused it. The same cut names a copied
+  table, a sheet, an uploaded file or a line of an import's report.
 
 ## 0.37.0 - 2026-12-27
 
