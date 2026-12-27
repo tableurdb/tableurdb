@@ -1,0 +1,58 @@
+---
+import { render } from "astro:content";
+import Scrolling from "../../components/scrolling.astro";
+import Docs from "../../layouts/docs.astro";
+import { addressOf, shelf } from "../../lib/shelf";
+
+export async function getStaticPaths() {
+  const all = (await shelf()).flatMap(({ docs }) => docs);
+  return all.map((doc, index) => ({
+    params: { path: doc.data.path },
+    props: { doc, before: all[index - 1], after: all[index + 1] },
+  }));
+}
+const { doc, before, after } = Astro.props;
+const { Content, headings } = await render(doc);
+const inside = headings.filter(({ depth }) => depth === 2);
+---
+
+<Docs
+  path={addressOf(doc)}
+  name={doc.data.title}
+  description={doc.data.description}
+>
+  <article class="docs-page" data-pagefind-body>
+    <h1>{doc.data.title}</h1>
+    {inside.length > 2 && (
+      <nav class="docs-inside" aria-label="On this page" data-pagefind-ignore>
+        <ul>
+          {inside.map(({ slug, text }) => (
+            <li>
+              <a href={`#${slug}`}>{text}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    )}
+    <Scrolling>
+      <Content />
+    </Scrolling>
+    <footer class="docs-end" data-pagefind-ignore>
+      <p>
+        <a href={doc.data.source}>See or correct the source of this page</a>
+      </p>
+      <nav aria-label="Previous and next">
+        {before && (
+          <a href={addressOf(before)} rel="prev">
+            {before.data.title}
+          </a>
+        )}
+        {after && (
+          <a href={addressOf(after)} rel="next">
+            {after.data.title}
+          </a>
+        )}
+      </nav>
+    </footer>
+  </article>
+</Docs>

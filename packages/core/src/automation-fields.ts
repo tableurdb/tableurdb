@@ -65,8 +65,11 @@ function stepTexts(step: AutomationStep): string[] {
       return [step.message, ...(step.title === undefined ? [] : [step.title])];
     case "notify":
       return [step.message];
+    case "answer":
+      return [step.body];
     case "delete_record":
     case "run_script":
+    case "call_automation":
       return [];
   }
 }
@@ -151,7 +154,11 @@ export function forgetFieldInAutomation(
     trigger = { ...trigger, columns: forgetInNames(trigger.columns, name) };
   } else if (trigger.type === "enters_filter") {
     trigger = { ...trigger, filter: filter(trigger.filter, own) };
-  } else if (own && trigger.type === "button" && trigger.column === name) {
+  } else if (
+    own &&
+    (trigger.type === "button" || trigger.type === "value_changed") &&
+    trigger.column === name
+  ) {
     trigger = { ...trigger, column: REMOVED_FIELD };
   }
   /**
@@ -228,7 +235,10 @@ export function forgetFieldInAutomation(
         return codeNames(item.code, name) && !item.removed?.includes(name)
           ? { ...item, removed: [...(item.removed ?? []), name] }
           : item;
+      case "answer":
+        return { ...item, body: text(item.body) };
       case "delete_record":
+      case "call_automation":
         return item;
     }
   };
@@ -331,7 +341,9 @@ export function automationFieldsGone(
   const { trigger } = parts;
   if (trigger.type === "row_updated") lacks(own, trigger.columns ?? []);
   if (trigger.type === "enters_filter") filter(own, trigger.filter);
-  if (trigger.type === "button") lacks(own, [trigger.column]);
+  if (trigger.type === "button" || trigger.type === "value_changed") {
+    lacks(own, [trigger.column]);
+  }
   for (const action of parts.actions) {
     if (action.type === "branch") {
       filter(own, action.when);

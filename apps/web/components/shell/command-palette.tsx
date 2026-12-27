@@ -16,6 +16,7 @@ import {
   Settings,
   Sun,
   Table2,
+  Workflow,
 } from "lucide-react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -196,6 +197,22 @@ export function CommandPalette() {
                 >
                   <LayoutDashboard className="h-4 w-4 opacity-70" aria-hidden />
                   {t`Dashboards of ${{ name: base.name }}`}
+                </CommandItem>
+              ) : null}
+              {base ? (
+                <CommandItem
+                  value={`diagram diagramme schéma tables links liens ${base.name}`}
+                  onSelect={() =>
+                    go(() =>
+                      navigate({
+                        to: "/b/$baseId/diagram",
+                        params: { baseId: base.id },
+                      }),
+                    )
+                  }
+                >
+                  <Workflow className="h-4 w-4 opacity-70" aria-hidden />
+                  {t`Tables and links of ${{ name: base.name }}`}
                 </CommandItem>
               ) : null}
               {/* As the navigation's menu of a base, to all its readers. */}

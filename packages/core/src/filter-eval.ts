@@ -2,8 +2,8 @@
  * A filter read in the application: over a form's answers, which are not
  * rows yet, and over the rows a page holds, for a view's colour rules. It
  * means what the compiled filter means (`query/filter-sql.ts`): the same
- * operators, a blank value leaving a condition out, `me`, and relative
- * dates in the reader's time zone.
+ * operators, a blank value leaving a condition out, `me`, and days where
+ * the field's cells show them: its own time zone, else the reader's.
  */
 import { ownValue } from "./own-value";
 import {
@@ -19,7 +19,7 @@ import {
   type FilterValue,
 } from "./filter";
 import { compareDecimals, numberToDecimal } from "./decimal";
-import { isIsoDate, localDay } from "./iso-date";
+import { dayInZone, isIsoDate } from "./iso-date";
 import { readNumberText } from "./typed-text";
 
 export type FilterEvalContext = {
@@ -27,6 +27,8 @@ export type FilterEvalContext = {
   kinds: ReadonlyMap<string, FilterKind>;
   /** The reader's time zone, for relative dates and a time's day. */
   timeZone: string;
+  /** The zone of each date and time field that keeps its own. */
+  zones?: ReadonlyMap<string, string>;
   /** The reader's id, for `me` on a field of people. */
   me?: string;
   /** The computed fields among them whose values are people's keys. */
@@ -34,6 +36,23 @@ export type FilterEvalContext = {
   /** Now, for tests; the clock otherwise. */
   now?: Date;
 };
+
+/** What an evaluation reads of the fields: their kinds, and their own zones. */
+export function filterFields(
+  columns: Iterable<{
+    name: string;
+    kind: FilterKind;
+    ownZone?: string | undefined;
+  }>,
+): Pick<Required<FilterEvalContext>, "kinds" | "zones"> {
+  const kinds = new Map<string, FilterKind>();
+  const zones = new Map<string, string>();
+  for (const { name, kind, ownZone } of columns) {
+    kinds.set(name, kind);
+    if (ownZone !== undefined) zones.set(name, ownZone);
+  }
+  return { kinds, zones };
+}
 
 /**
  * Whether `values` pass `group`: null when no condition applies (each is
@@ -81,8 +100,12 @@ function evaluateCondition(
     case "number":
       return numberCondition(op, numberOf(x), value);
     case "date":
-    case "datetime":
-      return dateCondition(op, dayOf(x, context.timeZone), value, context);
+    case "datetime": {
+      const zone =
+        (kind === "datetime" && context.zones?.get(condition.column)) ||
+        context.timeZone;
+      return dateCondition(op, dayOf(x, zone), value, zone, context.now);
+    }
     case "user": {
       const items = listValue(value, context.me);
       if (!items) return null;
@@ -259,11 +282,13 @@ function dayOf(x: unknown, timeZone: string): string | null {
   if (typeof x !== "string" || x.length < 10) return null;
   const day = x.slice(0, 10);
   if (!isIsoDate(day)) return null;
-  // An instant with its zone (`Z`, `+02:00`) falls on its day in the
-  // reader's zone; a wall-clock time (a form's input) is already there.
+  // An instant with its zone (`Z`, `+02:00`) falls on its day in
+  // `timeZone`; a wall-clock time (a form's input) is already there.
   if (/(Z|[+-]\d{2}:?\d{2})$/.test(x)) {
     const instant = new Date(x);
-    return Number.isNaN(instant.getTime()) ? null : localDay(instant, timeZone);
+    return Number.isNaN(instant.getTime())
+      ? null
+      : dayInZone(instant, timeZone);
   }
   return day;
 }
@@ -392,7 +417,8 @@ function dateCondition(
   op: FilterCondition["op"],
   day: string | null,
   value: FilterValue | undefined,
-  context: FilterEvalContext,
+  timeZone: string,
+  now: Date = new Date(),
 ): boolean | null {
   if (op === "is_between") {
     if (!Array.isArray(value) || value.length !== 2) return null;
@@ -404,7 +430,7 @@ function dateCondition(
     if (!from && !to) return null;
     return day !== null && (!from || day >= from) && (!to || day <= to);
   }
-  const today = localDay(context.now ?? new Date(), context.timeZone);
+  const today = dayInZone(now, timeZone);
   const range = dayRange(value, op === "is_within", today);
   if (!range) return null;
   const inside = day !== null && day >= range.start && day < range.end;

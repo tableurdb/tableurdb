@@ -1,0 +1,24 @@
+---
+import Base from "../layouts/base.astro";
+---
+
+<Base
+  language="en"
+  path="/404/"
+  name="Page not found"
+  description="This page is not on the site of TableurDB."
+  translated={false}
+  indexed={false}
+>
+  <header class="wrap page-head">
+    <h1>There is no page here</h1>
+    <p class="lede">
+      The address may have changed. Start from <a href="/">the home page</a>, or
+      look in <a href="/docs/">the documentation</a>.
+    </p>
+    <p class="lede" lang="fr">
+      Il n’y a pas de page ici. L’adresse a peut-être changé : repartez de{" "}
+      <a href="/fr/">l’accueil en français</a>.
+    </p>
+  </header>
+</Base>

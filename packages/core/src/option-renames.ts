@@ -302,6 +302,34 @@ function textRenamed(
 }
 
 /**
+ * A change waited for, between the options as they are now named. Each side
+ * is followed as a condition on its options is: where one cannot be, the
+ * trigger names no field any more, and waits for someone to save it.
+ */
+function changeRenamed(
+  trigger: Extract<AutomationParts["trigger"], { type: "value_changed" }>,
+  renamed: RenamedOptions,
+): AutomationParts["trigger"] {
+  const { before, after, column } = trigger;
+  const side = (options: readonly string[]) =>
+    conditionRenamed({ column, op: "is_any_of", value: [...options] }, renamed);
+  const sides = [before, after].map((options) =>
+    options?.length ? side(options) : undefined,
+  );
+  if (sides.some((next) => next?.column === REMOVED_FIELD)) {
+    return { ...trigger, column: REMOVED_FIELD };
+  }
+  const [left, taken] = sides.map((next) =>
+    Array.isArray(next?.value) ? next.value : undefined,
+  );
+  return {
+    ...trigger,
+    ...(left ? { before: left } : {}),
+    ...(taken ? { after: taken } : {}),
+  };
+}
+
+/**
  * An automation that follows the options of the field `name` of `tableId`,
  * or null when it names none: its filters, and the values it writes. A
  * script's code is a text of its own, left as written.
@@ -331,10 +359,16 @@ export function automationOptionsRenamed(
       }
       return step;
     });
-  const trigger =
-    parts.trigger.type === "enters_filter"
-      ? { ...parts.trigger, filter: on(parts.trigger.filter, parts.tableId) }
-      : parts.trigger;
+  let { trigger } = parts;
+  if (trigger.type === "enters_filter") {
+    trigger = { ...trigger, filter: on(trigger.filter, parts.tableId) };
+  } else if (
+    trigger.type === "value_changed" &&
+    parts.tableId === tableId &&
+    trigger.column === name
+  ) {
+    trigger = changeRenamed(trigger, renamed);
+  }
   const actions = parts.actions.flatMap((action): AutomationAction[] => {
     if (action.type === "branch") {
       const { otherwise } = action;

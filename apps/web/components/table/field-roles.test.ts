@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn } from "../../lib/types";
-import { canDuplicate, writtenDate } from "./field-roles";
+import { canDuplicate, dayField, writtenDate, zoneKept } from "./field-roles";
 
 function field(name: string, fieldType: string, kind: string): CatalogColumn {
-  return { name, fieldType, kind } as unknown as CatalogColumn;
+  return { name, fieldType, kind, config: {} } as unknown as CatalogColumn;
 }
 
 const name = field("name", "text", "text");
@@ -19,6 +19,36 @@ describe("what a field can do for a view", () => {
     expect(canDuplicate(field("made", "created_at", "datetime"), true)).toBe(
       false,
     );
+  });
+});
+
+describe("zoneKept", () => {
+  const tokyo = { date: { timeZone: "Asia/Tokyo" } };
+
+  it("is the zone the field keeps, or the one its target keeps", () => {
+    expect(zoneKept({ ...moment, config: tokyo })).toBe("Asia/Tokyo");
+    expect(zoneKept({ ...moment, dateFormat: tokyo.date })).toBe("Asia/Tokyo");
+    // Its own settings come before its target's.
+    expect(
+      zoneKept({
+        ...moment,
+        config: { date: { format: "iso" } },
+        dateFormat: tokyo.date,
+      }),
+    ).toBeUndefined();
+    expect(dayField({ ...moment, config: tokyo })).toEqual({
+      name: "moment",
+      withTime: true,
+      zone: "Asia/Tokyo",
+    });
+  });
+
+  it("is none for a field of days, nor for a zone that is none", () => {
+    expect(zoneKept(moment)).toBeUndefined();
+    expect(zoneKept({ ...day, config: tokyo })).toBeUndefined();
+    expect(
+      zoneKept({ ...moment, config: { date: { timeZone: "Mars/Olympus" } } }),
+    ).toBeUndefined();
   });
 });
 

@@ -13,6 +13,7 @@ import {
 } from "./iso-date";
 import { type FieldType } from "./field-types";
 import { AppError } from "./errors";
+import { ceilingOf } from "./limits";
 import { fitsMask, isMask } from "./text-mask";
 import { isFormerZone } from "./time-zones";
 import {
@@ -85,11 +86,14 @@ const selectOptionSchema = z
 
 export type SelectOption = z.infer<typeof selectOptionSchema>;
 
+/** How many choices one select field may have. */
+export const MAX_FIELD_OPTIONS = ceilingOf("conversion.options_added");
+
 /** The choices one select field may have. */
 export const selectOptionsSchema = z
   .array(selectOptionSchema)
   .min(1)
-  .max(200)
+  .max(MAX_FIELD_OPTIONS)
   .superRefine((options, context) => {
     const names = options.map((option) => option.name);
     if (new Set(names).size !== names.length) {

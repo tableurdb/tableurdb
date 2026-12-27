@@ -27,6 +27,7 @@ import {
   rowsAggregateInputSchema,
   rowsFindInputSchema,
   rowsGetInputSchema,
+  rowPlaceInputSchema,
   rowsPrintInputSchema,
   rowsReadInputSchema,
   setLinksInputSchema,
@@ -73,7 +74,7 @@ import { loadEngine, type CatalogRows } from "../data/engine.js";
 import { eventView, newTableColumns } from "../data/import-options.js";
 import { keepStagedImport, loadStagedImport } from "../data/import-staging.js";
 import { assertColumnsAddable, insertTable } from "../data/schema-ops.js";
-import { linkCandidates } from "../data/relations.js";
+import { linkCandidates } from "../data/link-candidates.js";
 import { createView } from "../data/views.js";
 import {
   aggregateByField,
@@ -87,6 +88,7 @@ import {
   readAudit,
   readByIds,
   readPage,
+  rowPlace,
   rowsInScope,
   safeTimeZone,
   visibleFields,
@@ -462,6 +464,26 @@ export const rowsRouter = t.router({
         return { rows: await withSignatures(ctx, engine, rows) };
       }),
     ),
+  /** Where a row stands among those a read gives, to scroll to it. */
+  place: asking({ asks: ["rows.read"], also: ["data.export"] })
+    .input(rowPlaceInputSchema)
+    .query(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const access = await guardTableRows(ctx, input.tableId);
+        const { engine } = await engineFor(ctx, access);
+        if (!engine.table.external && !UUID.test(input.rowId)) {
+          return { before: null };
+        }
+        let spec: ReadSpec;
+        try {
+          spec = await readSpec(ctx, access, { ...input, limit: 1 }, engine);
+        } catch (error) {
+          if (!(error instanceof StoredFilterRefused)) throw error;
+          return { before: null };
+        }
+        return { before: await rowPlace(ctx.db, engine, spec, input.rowId) };
+      }),
+    ),
   aggregate: asking({ asks: ["rows.read"], also: ["data.export"] })
     .input(rowsAggregateInputSchema)
     .query(({ ctx, input }) =>
@@ -733,9 +755,8 @@ export const rowsRouter = t.router({
             ctx.db,
             engine,
             column,
-            input.search,
-            input.limit,
-            rulesOwner(access.user.id),
+            { userId: access.user.id, bindings: access.bindings },
+            input,
           ),
         };
       }),

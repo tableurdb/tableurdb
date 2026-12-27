@@ -215,6 +215,11 @@ const RESPONSES: Record<string, Schema> = {
     description: "Unknown or unreadable table, or record",
     ...json(ref("ApiError")),
   },
+  KeyReused: {
+    description:
+      "The `Idempotency-Key` was already sent with another request (`idempotency_key_reused`): name this one otherwise",
+    ...json(ref("ApiError")),
+  },
   Conflict: {
     description:
       "Record locked or signed, changed since it was read, or a value already used",
@@ -222,7 +227,7 @@ const RESPONSES: Record<string, Schema> = {
   },
   ClientConflict: {
     description:
-      "Row changed since it was read, gone, held by another write, or a value already used",
+      "Row changed since it was read, gone, held by another write, or a value already used; or a creation of the same `Idempotency-Key` is being written, or its database has not said whether it was (`creation_unsettled`): send it again, or look in the table",
     ...json(ref("ApiError")),
   },
   RateLimited: {
@@ -250,6 +255,15 @@ const REASON: Schema = {
   schema: TEXT,
   description:
     "Why the change is made. A field that requires a reason refuses a write without one (400 `reason_required`). Percent-encode it to carry what a header cannot; its first 500 characters are kept.",
+};
+
+/** What a creation is named, so that it may be sent again (ADR 0247). */
+const IDEMPOTENCY_KEY: Schema = {
+  name: "Idempotency-Key",
+  in: "header",
+  schema: { type: "string", minLength: 1, maxLength: 255 },
+  description:
+    "A name you choose for this request, such as a UUID. Sent again under it by the same account within 24 hours, as when no answer came back, the same request creates nothing and is answered the records of the first, with `Idempotency-Replayed: true`. A refused creation wrote nothing: correct it, and keep the key.",
 };
 
 /** What describes the bases and their tables, and what records share. */
@@ -740,12 +754,26 @@ function tablePaths(
               operationId: `create${name}Records`,
               summary: `Create ${table.name} records`,
               tags,
-              parameters: [reason],
+              parameters: [
+                reason,
+                { $ref: "#/components/parameters/idempotencyKey" },
+              ],
               requestBody: body(ref(`${name}Creation`)),
-              responses: answers(
-                "The new records' ids, in the order sent",
-                `${naming.prefix}Written`,
-              ),
+              responses: {
+                ...refusals,
+                "200": {
+                  description: "The new records' ids, in the order sent",
+                  headers: {
+                    "Idempotency-Replayed": {
+                      description:
+                        "`true` when these are the records an earlier request of the same key created",
+                      schema: { type: "string", enum: ["true"] },
+                    },
+                  },
+                  ...json(ref(`${naming.prefix}Written`)),
+                },
+                "422": response("KeyReused"),
+              },
             },
           }
         : {}),
@@ -1096,6 +1124,7 @@ export function buildOpenApi(
           ),
         ),
         reason: REASON,
+        idempotencyKey: IDEMPOTENCY_KEY,
       } as Record<string, unknown>,
       responses: RESPONSES,
       schemas,

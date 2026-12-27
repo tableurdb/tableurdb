@@ -5,7 +5,7 @@ import {
 } from "./cell-values";
 import type { ColumnConfig } from "./field-config";
 import type { FieldType } from "./field-types";
-import { localDay } from "./iso-date";
+import { dayInZone } from "./iso-date";
 import { ownValue } from "./own-value";
 
 /**
@@ -41,7 +41,7 @@ function liveValue(column: CellColumn, maker: RowMaker): unknown {
   switch (column.fieldType) {
     case "date":
       // A plain date is of no zone: today is the maker's, as in a filter.
-      return localDay(now, maker.timeZone);
+      return dayInZone(now, maker.timeZone);
     case "datetime":
       return now.toISOString();
     case "user":

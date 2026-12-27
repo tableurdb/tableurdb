@@ -151,6 +151,16 @@ export type WriteMeta = {
    * database, where nothing of this runs.
    */
   also?: (tx: AuditTx) => Promise<void>;
+  /**
+   * Notes the rows a creation makes, in the transaction that writes them. In
+   * a client's table, just before its database commits, with the writes of
+   * the trail that say later whether it did (ADR 0236). A refusal here takes
+   * the rows back.
+   */
+  made?: (
+    executor: Pick<Database, "insertInto">,
+    rows: { rowIds: readonly string[]; writeIds?: readonly string[] },
+  ) => Promise<void>;
 };
 
 /** A link cell's whole list, or what changes in it. */
@@ -1133,7 +1143,11 @@ export async function createRows(
     await assertKeyTargetsUnsealed(deps, scope, rows);
     const ids = await insertExternalRows(
       deps.db,
-      externalContext(scope, reason, meta),
+      {
+        ...externalContext(scope, reason, meta),
+        committing: async (writeIds, rowIds) =>
+          meta.made?.(deps.db, { rowIds, writeIds }),
+      },
       rows.map((row) => withLinks(scope, row)),
     );
     await announceRows(
@@ -1157,6 +1171,7 @@ export async function createRows(
         (row.links ?? []).map(({ column }) => column),
       ),
       also: async (tx, rowIds) => {
+        await meta.made?.(tx, { rowIds });
         if (!map) return;
         // The transaction may run again: what it touched is told once.
         extra = await writeLinksOf(

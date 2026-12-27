@@ -244,6 +244,41 @@ describe("automationOptionsRenamed", () => {
     ).toEqual(automation("Open", "Done, Open"));
   });
 
+  it("follows the values a change is waited between", () => {
+    const waits = (column: string, before?: string[], after?: string[]) => ({
+      trigger: {
+        type: "value_changed" as const,
+        column,
+        ...(before ? { before } : {}),
+        ...(after ? { after } : {}),
+      },
+      actions: [],
+    });
+    const renamedIn = (
+      parts: ReturnType<typeof waits>,
+      renamed: RenamedOptions = plain,
+    ) =>
+      automationOptionsRenamed(
+        { tableId: OWN, ...parts },
+        OWN,
+        "state",
+        renamed,
+      );
+    expect(renamedIn(waits("state", ["Done", ""], ["To do"]))).toEqual(
+      waits("state", ["Done", ""], ["Open"]),
+    );
+    expect(renamedIn(waits("state", ["To do"]))).toEqual(
+      waits("state", ["Open"]),
+    );
+    expect(renamedIn(waits("other", ["To do"]))).toBeNull();
+    expect(renamedIn(waits("state"))).toBeNull();
+    // Another option takes the name of the one it waited for: it is held.
+    const taken = changed(["A", "B", "C"], ["B", "A"], ["A", "B"], ["C", "A"]);
+    expect(renamedIn(waits("state", ["A"]), taken)).toEqual(
+      waits("tableurdb_removed", ["A"]),
+    );
+  });
+
   it("is nothing when it names no option renamed", () => {
     expect(
       automationOptionsRenamed(

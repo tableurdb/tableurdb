@@ -56,6 +56,7 @@ record, whose number and file never change.
 | [0201](0201-a-release-carries-what-an-install-is-made-of.md) | One archive per release to install and update from                            | Accepted (amends 0048)                                                            |
 | [0222](0222-the-product-is-named-tableurdb.md)               | The product is named TableurDB, and its schema begins anew                    | Accepted (amends 0004, 0090, 0207)                                                |
 | [0239](0239-an-install-without-a-container.md)               | An install without a container, as a systemd service                          | Accepted (amends 0019)                                                            |
+| [0252](0252-the-public-site-is-written-here.md)              | The public site is written in this repository, and published from the other   | Accepted                                                                          |
 
 ## Storage and data model
 
@@ -269,6 +270,7 @@ record, whose number and file never change.
 | [0040](0040-mcp-server.md)                             | MCP server over HTTP and an interactive API reference      | Accepted                        |
 | [0205](0205-the-apis-document-writes-programs.md)      | OpenAPI documents written for client generators            | Accepted                        |
 | [0221](0221-records-written-by-their-key.md)           | Records created or updated by a unique field, in one call  | Accepted                        |
+| [0247](0247-a-creation-sent-again.md)                  | A creation sent again under its key makes nothing twice    | Accepted                        |
 | [0208](0208-a-list-goes-on-from-its-last-record.md)    | Records listed page after page without missing any         | Accepted; amended by 0218       |
 | [0218](0218-a-list-counts-its-records-once.md)         | A list's total counted on its first page, not on each      | Accepted (amends 0208)          |
 | [0232](0232-what-changed-since.md)                     | What changed in a table since a place, for a kept copy     | Accepted                        |
@@ -290,7 +292,8 @@ record, whose number and file never change.
 | [0223](0223-a-call-carries-a-secret.md)                      | A call of an automation may carry a secret of its own       | Accepted (amends 0101); amended by 0244          |
 | [0244](0244-the-trail-keeps-an-address-without-its-end.md)   | An address on the change trail, without what follows its ?  | Accepted (amends 0223)                           |
 | [0113](0113-a-socket-hears-what-its-account-may-read-now.md) | WebSocket permissions re-checked while connected            | Accepted                                         |
-| [0115](0115-a-burst-of-runs-waits-its-turn.md)               | Queueing of automation bursts                               | Accepted (amends 0008); amended by 0132          |
+| [0115](0115-a-burst-of-runs-waits-its-turn.md)               | Queueing of automation bursts                               | Accepted (amends 0008); amended by 0132, 0249    |
+| [0249](0249-an-automation-calls-another-or-answers.md)       | An automation calls another, or answers its caller          | Accepted (amends 0115)                           |
 | [0168](0168-a-jobs-run-holds-what-it-makes.md)               | Fencing of background job runs                              | Accepted (amends 0149); amended by 0242          |
 | [0242](0242-an-interrupted-job-goes-on.md)                   | An interrupted job goes on by itself                        | Accepted (amends 0168)                           |
 | [0170](0170-a-stopped-process-lets-go-of-its-jobs.md)        | Job recovery after a process crash                          | Accepted (amends 0008)                           |

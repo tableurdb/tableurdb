@@ -201,7 +201,9 @@ export function FieldInput(props: {
         >
           <option value="">—</option>
           {optionsOf(column).map((option) => (
-            <option key={option.name}>{option.name}</option>
+            <option key={option.name} value={option.name}>
+              {option.name}
+            </option>
           ))}
         </Select>
       );

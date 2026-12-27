@@ -70,6 +70,7 @@ describe("settingWords", () => {
     expect(value(["trigger", "type"], "schedule")).toBe("<schedule>");
     expect(value(["trigger", "every"], "day")).toBe("Every day");
     expect(value(["trigger", "weekday"], "1")).toBe("Monday");
+    expect(value(["trigger", "every"], "workday")).toBe("Monday to Friday");
     expect(value(["enabled"], "true")).toBe("Yes");
     expect(value(["config", "hideEmptyStacks"], "false")).toBe("No");
     expect(value(["config", "aggregations", "town"], "sum")).toBe("Sum");
@@ -88,6 +89,8 @@ describe("settingWords", () => {
       "title",
     );
     expect(value(["name"], "title")).toBe("title");
+    // An option a change is waited for from, though a field bears its name.
+    expect(value(["trigger", "before", "1"], "title")).toBe("title");
   });
 
   it("says a default's rule in the words of its field's type", () => {

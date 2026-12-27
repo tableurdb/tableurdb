@@ -10,7 +10,8 @@ import {
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { isEditableColumn } from "../grid/grid-clipboard";
 import type { RowsLayout, RowsQuery } from "../grid/use-rows";
-import { dayToAdd, dayValue } from "../views/view-days";
+import { writtenDate } from "./field-roles";
+import { dayToAdd, dayValue, todayOf } from "../views/view-days";
 import type { CellValue } from "./table-context";
 import type { ViewPatch } from "./view-toolbar";
 
@@ -38,22 +39,27 @@ export function keepsOwnRows(local: ViewPatch): boolean {
   );
 }
 
+/** Whether a kind of view draws its rows group by group: its bar offers it. */
+export function groupsRows(viewType: string): boolean {
+  return viewType === "grid" || viewType === "gallery";
+}
+
 /**
  * What a print or a file of the page holds: the fields and figures it
  * shows, and the rows it chooses when it holds its own choice of them,
  * as its reads say them (`rowsQuery`), and its format rules when they are
- * its own. Only a grid totals its rows in a footer and groups them.
+ * its own. Only a grid totals its rows in a footer.
  */
 export function shownSettings(
   config: ViewConfig,
   local: ViewPatch,
-  isGrid: boolean,
+  viewType: string,
 ): PageSettings {
   return {
     layout: {
       fieldOrder: config.fieldOrder,
       hiddenFields: config.hiddenFields,
-      aggregations: isGrid ? config.aggregations : undefined,
+      aggregations: viewType === "grid" ? config.aggregations : undefined,
     },
     ...(keepsOwnRows(local)
       ? {
@@ -61,7 +67,7 @@ export function shownSettings(
             filter: config.filter,
             filtersDisabled: config.filtersDisabled,
             sort: config.sort,
-            groupBy: isGrid ? config.groupBy : undefined,
+            groupBy: groupsRows(viewType) ? config.groupBy : undefined,
           },
         }
       : {}),
@@ -122,18 +128,19 @@ export function kanbanStack(
 }
 
 /**
- * How a view reads its rows: a grid page after page, or with where each
- * group starts once it groups; a kanban stack by stack; a gallery and a
- * timeline page after page; any other view in one page.
+ * How a view reads its rows: a grid, a gallery and a timeline page after
+ * page, with where each group starts once they group; a kanban stack by
+ * stack; any other view in one page.
  */
 export function rowsLayout(input: {
   viewType: string;
+  /** Whether its settings name a field to group by. */
   grouped: boolean;
   stacked: boolean;
 }): RowsLayout {
-  if (input.viewType === "grid") return input.grouped ? "grouped" : "pages";
+  if (input.grouped && groupsRows(input.viewType)) return "grouped";
   if (input.stacked) return "stacks";
-  return input.viewType === "gallery" || input.viewType === "timeline"
+  return ["grid", "gallery", "timeline"].includes(input.viewType)
     ? "pages"
     : "onePage";
 }
@@ -203,11 +210,12 @@ export function prefillForDays(
   preferred?: string | null,
 ): Record<string, CellValue> {
   if (!field || !shown || !isEditableColumn(field)) return {};
-  if (field.fieldType !== "date" && field.fieldType !== "datetime") return {};
+  const kept = writtenDate(field);
+  if (!kept) return {};
   return {
     [field.name]: dayValue(
-      dayToAdd(shown, today, preferred),
-      field.fieldType === "datetime",
+      dayToAdd(shown, todayOf(kept, today), preferred),
+      kept,
       null,
     ),
   };
