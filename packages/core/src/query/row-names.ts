@@ -13,8 +13,11 @@ import { keyParam, keyValues } from "./external-write";
 import type { SqlParams } from "./params";
 import { isLive, keyType } from "./storage";
 
-/** The most values of a key of several columns one statement names. */
-const MAX_KEY_VALUES = 500;
+/**
+ * How many values of keys of several columns one read asks for: past them,
+ * its rows are found by the text of their ids, which binds each id once.
+ */
+const KEY_VALUES_ASKED = 500;
 
 /** The largest whole number of each type, for a value cast to it. */
 const WHOLE_MAX = new Map([
@@ -91,7 +94,7 @@ function keysNamed(
 ): string[][] | undefined {
   const key = table.external?.key ?? [];
   if (key.length === 0) return undefined;
-  if (key.length > 1 && key.length * ids.length > MAX_KEY_VALUES) {
+  if (key.length > 1 && key.length * ids.length > KEY_VALUES_ASKED) {
     return undefined;
   }
   const { name: dialect } = dialectOf(table);
