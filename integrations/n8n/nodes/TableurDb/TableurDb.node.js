@@ -259,7 +259,7 @@ class TableurDb {
       } catch (error) {
         if (!this.continueOnFail()) throw error;
         out.push({
-          json: { error: messageOf(error) },
+          json: failedItem(error),
           pairedItem: { item: index },
         });
       }
@@ -348,17 +348,21 @@ async function readBack(node, path, written) {
 async function call(node, method, path, extra = {}) {
   const credentials = await node.getCredentials(CREDENTIAL);
   const origin = instanceOrigin(credentials.instanceUrl);
-  return await node.helpers.httpRequestWithAuthentication.call(
-    node,
-    CREDENTIAL,
-    {
-      method,
-      url: `${origin}${path}`,
-      json: true,
-      headers: { accept: "application/json" },
-      ...extra,
-    },
-  );
+  try {
+    return await node.helpers.httpRequestWithAuthentication.call(
+      node,
+      CREDENTIAL,
+      {
+        method,
+        url: `${origin}${path}`,
+        json: true,
+        headers: { accept: "application/json" },
+        ...extra,
+      },
+    );
+  } catch (error) {
+    throw inItsWords(error);
+  }
 }
 
 const PARAMETER_WORDS = { recordId: "record ID", keyField: "key field" };
@@ -405,18 +409,45 @@ function listOf(answer, key) {
   return list;
 }
 
-/** What TableurDB said of a refusal, or the error's own message. */
-function messageOf(error) {
-  const body = error?.cause?.response?.data ?? error?.response?.body;
-  const refusal = body && typeof body === "object" ? body.error : undefined;
+/**
+ * What the instance said when it refused: a sentence, and its code. n8n
+ * wraps the answer in an error of its own, whose message is one of a few
+ * general ones, and keeps it under `cause`.
+ */
+function refusalOf(error) {
+  const said = error?.cause?.response?.data;
   if (
-    refusal &&
-    typeof refusal === "object" &&
-    typeof refusal.code === "string"
+    !said ||
+    typeof said !== "object" ||
+    typeof said.error !== "string" ||
+    typeof said.code !== "string"
   ) {
-    return refusal.code;
+    return null;
   }
-  return error instanceof Error ? error.message : String(error);
+  return { code: said.code, sentence: said.error };
+}
+
+/** The same error, with what the instance said for its message. */
+function inItsWords(error) {
+  const refusal = refusalOf(error);
+  if (refusal !== null) {
+    error.message = refusal.sentence;
+    error.description = refusal.code;
+  }
+  return error;
+}
+
+/**
+ * What an item that failed gives, when the workflow goes on: `error` alone,
+ * or with `message` and nothing else, as n8n sends to a node's error output
+ * the items of those two shapes.
+ */
+function failedItem(error) {
+  const refusal = refusalOf(error);
+  if (refusal !== null) {
+    return { error: refusal.code, message: refusal.sentence };
+  }
+  return { error: error instanceof Error ? error.message : String(error) };
 }
 
 module.exports = { TableurDb };

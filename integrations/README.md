@@ -19,7 +19,10 @@ with no dependency:
 - **TableurDB**, the node: create, get, get many, update and delete the
   records of a table, chosen from lists of the bases and tables the token
   reaches. **Create or Update** finds the record by a field that keeps
-  each value once, and creates it when none holds the value.
+  each value once, and creates it when none holds the value. What the
+  instance refuses is told in its words; when the node goes on after an
+  error, the item holds the refusal's code (`error`) and its sentence
+  (`message`), and goes to the error output when there is one.
 - **TableurDB Trigger**: starts a workflow when a webhook of the table
   delivers a change (a row created, updated, deleted, a status changed,
   rows imported).
