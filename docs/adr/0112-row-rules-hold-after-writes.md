@@ -1,6 +1,6 @@
 # 0112 — A row rule holds for what a row becomes
 
-- Status: Accepted
+- Status: Accepted; amended by 0246
 - Date: 2026-11-22
 - Amends: 0016 (field and row rules are enforced by the read engine)
 

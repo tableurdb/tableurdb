@@ -54,6 +54,9 @@ first.
   **What to do:** nothing; a formula that counted
   days between two times may give one more or one less around such a night.
   For the time that went by, ask for `"hours"`.
+- **A row refused for one of its links leaves nothing behind**: webhooks and
+  automations heard of it, and it waited in the table's trash. A new row and its
+  links are now written, and told, together.
 - **On an Oracle database, a time in the hour the clocks skip no longer stops
   the whole page**: it is read in the hour that follows, as on the others.
 - **A formula that writes several computed dates as text prepares faster on

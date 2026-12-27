@@ -17,6 +17,7 @@ import { rowsSource } from "../data/import-request.js";
 import { listTrash, readPage } from "../data/rows.js";
 import { addRelation } from "../data/relations.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
+import { TASKS } from "../queue/jobs.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { createTestDatabase } from "../test-database.js";
 import {
@@ -73,6 +74,14 @@ describe("a row rule on what is written", () => {
     const [row] = await runStatement<{ total: string }>(db, {
       text: `select count(*)::text as total from "${name}"`,
       values: [],
+    });
+    return Number(row?.total ?? 0);
+  };
+  /** What waits to be told of rows written: webhooks, automations, the bell. */
+  const rowEventsQueued = async () => {
+    const [row] = await runStatement<{ total: string }>(db, {
+      text: "select count(*)::text as total from graphile_worker.jobs where task_identifier = $1",
+      values: [TASKS.rowEvents],
     });
     return Number(row?.total ?? 0);
   };
@@ -302,9 +311,28 @@ describe("a row rule on what is written", () => {
     expect(rowId).toBeTruthy();
   });
 
-  it("puts a new row that ends up outside in the trash, and refuses", async () => {
+  it("leaves nothing of a new row that ends up outside the rule: no row, no trail, no event, no trash", async () => {
     const scope = await scopeOf(linkTable);
-    const before = await count(linkTable);
+    const left = async () => ({
+      rows: await count(linkTable),
+      trail: (
+        await db
+          .selectFrom("auditEvents")
+          .select((eb) => eb.fn.countAll<string>().as("count"))
+          .where("tableId", "=", linkTable)
+          .executeTakeFirstOrThrow()
+      ).count,
+      events: await rowEventsQueued(),
+      trash: (
+        await listTrash(
+          db,
+          scope.engine,
+          { tableId: linkTable, physicalName: await physical(linkTable) },
+          100,
+        )
+      ).length,
+    });
+    const before = await left();
     await expect(
       createRows(
         deps(),
@@ -318,43 +346,23 @@ describe("a row rule on what is written", () => {
         META,
       ),
     ).rejects.toMatchObject({ code: "row_outside_rule" });
-    expect(await count(linkTable)).toBe(before);
+    expect(await left()).toEqual(before);
   });
 
-  it("leaves a refused new row in the trash where its writer does not reach it", async () => {
-    const scope = await scopeOf(linkTable);
-    const before = await count(linkTable);
-    await expect(
-      createRows(
-        deps(),
-        scope,
-        [
-          {
-            values: { title: "from the trash" },
-            links: [{ column: "lien", targetIds: [] }],
-          },
-        ],
-        META,
-      ),
-    ).rejects.toMatchObject({ code: "row_outside_rule" });
-    const trash = async (deletedBy?: string) =>
-      (
-        await listTrash(
-          db,
-          scope.engine,
-          { tableId: linkTable, physicalName: await physical(linkTable) },
-          100,
-          deletedBy,
-        )
-      ).filter((item) => item.label === "from the trash");
-    // The table's owner finds it; its writer neither sees nor restores it.
-    const [refused] = await trash();
-    expect(refused).toBeDefined();
-    expect(await trash(editor)).toEqual([]);
-    await expect(
-      restoreRows(deps(), scope, [refused?.rowId ?? ""], META),
-    ).rejects.toMatchObject({ code: "unknown_row" });
-    expect(await count(linkTable)).toBe(before);
+  it("tells of a new row and its links once, together", async () => {
+    const before = await rowEventsQueued();
+    await createRows(
+      deps(),
+      await scopeOf(linkTable),
+      [
+        {
+          values: { title: "told once" },
+          links: [{ column: "lien", targetIds: [target] }],
+        },
+      ],
+      META,
+    );
+    expect(await rowEventsQueued()).toBe(before + 1);
   });
 
   it("refuses to remove the link a rule depends on, and keeps it", async () => {

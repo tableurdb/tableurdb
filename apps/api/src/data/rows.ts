@@ -129,11 +129,6 @@ export type WriteContext = {
   /** How many automations led to this write. */
   depth?: number;
   /**
-   * The links of these rows are written after them: the caller asks the
-   * row rule once they are, rather than of a row still without them.
-   */
-  deferRule?: boolean;
-  /**
    * One event for the whole operation, such as an import, instead of one
    * event per row; false for none at all.
    */
@@ -145,10 +140,13 @@ export type WriteContext = {
   claim?: { shareId: string; keys: readonly string[] };
   /**
    * What the transaction that writes these rows writes too, once they are
-   * written: where an import stands in its file (ADR 0149), so that it
-   * says exactly what was kept.
+   * written: their links; where an import stands in its file (ADR 0149), so
+   * that it says exactly what was kept. A new row is held to its checks and
+   * to its writer's rule after it.
    */
-  also?: (tx: AuditTx) => Promise<void>;
+  also?: (tx: AuditTx, rowIds: readonly string[]) => Promise<void>;
+  /** The link fields `also` writes on new rows. */
+  linked?: readonly string[];
 };
 
 export function writeColumns(engine: EngineCatalog): WriteColumn[] {
@@ -1788,16 +1786,12 @@ export async function insertRows(
       seqs: kept?.seqs,
       stamps: kept?.stamps,
     });
+    await context.also?.(tx, ids);
     await assertChecksHold(tx, engine, ids, (index) => index);
-    if (!context.deferRule) {
-      await assertOwnRowsStayInRule(
-        tx,
-        engine,
-        ids,
-        rows.flatMap((row) => Object.keys(row)),
-      );
-    }
-    await context.also?.(tx);
+    await assertOwnRowsStayInRule(tx, engine, ids, [
+      ...rows.flatMap((row) => Object.keys(row)),
+      ...(context.linked ?? []),
+    ]);
     return ids;
   });
 }
@@ -1910,7 +1904,10 @@ export async function updateRows(
       statements.map((item) => item.rowId),
       updates.flatMap((update) => Object.keys(update.values)),
     );
-    await context.also?.(tx);
+    await context.also?.(
+      tx,
+      statements.map((item) => item.rowId),
+    );
   });
   return statements.map((item) => item.rowId);
 }
@@ -2206,11 +2203,11 @@ type LastDelete = {
 };
 
 /**
- * The source of the delete that takes back a new row its writer was
- * refused (ADR 0112): the row waits in the trash, where its writer does
+ * The source of the delete that took back a new row its writer was refused,
+ * up to 0.37.0 (ADR 0246): the row waits in the trash, where its writer does
  * not reach it.
  */
-export const REFUSED_SOURCE = "refused";
+const REFUSED_SOURCE = "refused";
 
 /**
  * The last `delete` of each row of a table, newest first: one event a
