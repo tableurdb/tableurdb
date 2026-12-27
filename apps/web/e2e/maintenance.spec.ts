@@ -169,7 +169,7 @@ test("an administrator schedules the backups, and asks for one", async ({
       started,
     ]);
     await control.query(
-      "delete from instance_settings where key = 'backupSchedule'",
+      "delete from instance_settings where key in ('backupSchedule', 'backupRecipient')",
     );
     await control.end();
   }
