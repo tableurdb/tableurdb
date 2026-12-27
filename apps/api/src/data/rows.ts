@@ -44,7 +44,9 @@ import {
   isTimeZone,
   isWritableType,
   describeColumns,
+  MAX_GROUPS,
   MAX_READ_LIMIT,
+  MAX_SUMMARY_FIGURES,
   type ParameterizedSql,
   readsComputedText,
   type ReadSpec,
@@ -1459,56 +1461,112 @@ export function keepsShortValues(
   );
 }
 
+/** The fields of a view's groups, the outermost first. */
+type GroupSpecs = NonNullable<ReadSpec["groupBy"]>;
+
+/** A group's values from the first level down, and its figures as asked. */
+export type GroupFigures = { keys: unknown[]; values: unknown[] };
+
 /**
- * The figures of each value of a field, as a kanban's stacks show them. One
- * past what the engine computes reads empty, as in `aggregateRows`, and the
- * others stay.
+ * The figures of each group, at every level: as a kanban's stacks show them,
+ * by one field, and a grouped grid's headers, by up to five. A level reads as
+ * many groups as a grid lays out, in the order it shows them, and as many
+ * figures at a time as one statement gives. The levels are read together
+ * (`inOneSnapshot`), so that one's figures add up to those of the one above.
  */
-export async function aggregateByField(
+export async function aggregateByGroup(
   db: Database,
   engine: EngineCatalog,
   spec: Omit<ReadSpec, "limit">,
-  by: string,
+  by: GroupSpecs,
   items: readonly AggregateItem[],
   budget: ReadBudget | undefined,
-): Promise<{ key: unknown; values: unknown[] }[]> {
-  const read = async (asked: readonly AggregateItem[]) => {
-    const { rows } = await readSummary(
-      db,
-      engine,
-      spec,
-      {
-        groups: [by],
-        items: asked,
-        order: [],
-        limit: MAX_READ_LIMIT,
-        offset: 0,
-      },
-      { short: keepsShortValues(engine, [by]), budget },
-    );
-    return rows.map((row) => ({
-      key: row.k0 ?? null,
-      values: asked.map((_, index) => row[`a${String(index)}`] ?? null),
-    }));
-  };
-  try {
-    return await read(items);
-  } catch (error) {
-    if (!isNumberOverflow(error)) throw error;
-  }
-  const groups = new Map<unknown, unknown[]>();
-  for (const [index, item] of items.entries()) {
-    try {
-      for (const { key, values } of await read([item])) {
-        const figures = groups.get(key) ?? items.map(() => null);
-        figures[index] = values[0];
-        groups.set(key, figures);
+): Promise<GroupFigures[]> {
+  return inOneSnapshot(db, engine, async (within) => {
+    const figures: GroupFigures[] = [];
+    for (const depth of by.keys()) {
+      figures.push(
+        ...(await figuresOfLevel(
+          within,
+          engine,
+          spec,
+          by.slice(0, depth + 1),
+          items,
+          budget,
+        )),
+      );
+    }
+    return figures;
+  });
+}
+
+/**
+ * The figures of the groups of one level. One past what the engine computes
+ * reads empty, as in `aggregateRows`, and the others stay.
+ */
+async function figuresOfLevel(
+  db: Database,
+  engine: EngineCatalog,
+  spec: Omit<ReadSpec, "limit">,
+  by: GroupSpecs,
+  items: readonly AggregateItem[],
+  budget: ReadBudget | undefined,
+): Promise<GroupFigures[]> {
+  const names = by.map(({ column }) => column);
+  const short = keepsShortValues(engine, names);
+  const groups = new Map<string, GroupFigures>();
+  // Reads some of the figures asked, `from` the place of the first.
+  const read = async (from: number, asked: readonly AggregateItem[]) => {
+    for (let offset = 0; offset < MAX_GROUPS; offset += MAX_READ_LIMIT) {
+      const { rows, total } = await readSummary(
+        db,
+        engine,
+        spec,
+        {
+          groups: names,
+          items: asked,
+          order: by.map(({ direction }, index) => ({
+            of: "group",
+            index,
+            direction,
+          })),
+          limit: MAX_READ_LIMIT,
+          offset,
+        },
+        { short, budget },
+      );
+      for (const row of rows) {
+        const keys = names.map((_, index) => row[`k${String(index)}`] ?? null);
+        const name = JSON.stringify(keys);
+        const group = groups.get(name) ?? {
+          keys,
+          values: items.map(() => null),
+        };
+        asked.forEach((_, index) => {
+          group.values[from + index] = row[`a${String(index)}`] ?? null;
+        });
+        groups.set(name, group);
       }
+      if (offset + rows.length >= total) return;
+    }
+  };
+  for (let from = 0; from < items.length; from += MAX_SUMMARY_FIGURES) {
+    const asked = items.slice(from, from + MAX_SUMMARY_FIGURES);
+    try {
+      await read(from, asked);
+      continue;
     } catch (error) {
       if (!isNumberOverflow(error)) throw error;
     }
+    for (const [index, item] of asked.entries()) {
+      try {
+        await read(from + index, [item]);
+      } catch (error) {
+        if (!isNumberOverflow(error)) throw error;
+      }
+    }
   }
-  return [...groups].map(([key, values]) => ({ key, values }));
+  return [...groups.values()];
 }
 
 /**

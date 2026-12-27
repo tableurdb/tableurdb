@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SCROLL_ROOM, sheetGeometry } from "./grid-geometry";
+import { groupTitleRoom, SCROLL_ROOM, sheetGeometry } from "./grid-geometry";
 import { ADD_FIELD_WIDTH, gutterWidth } from "./margin-column";
 
 const GUTTER = 72;
@@ -70,5 +70,21 @@ describe("gutterWidth", () => {
     expect(gutterWidth(9)).toBe(GUTTER);
     expect(gutterWidth(10)).toBe(GUTTER + 8);
     expect(gutterWidth(1_000_000)).toBe(GUTTER + 48);
+  });
+});
+
+describe("groupTitleRoom", () => {
+  const offsets = [80, 280, 400];
+  const widths = [200, 120, 120];
+
+  it("stops the title at the first figure", () => {
+    expect(groupTitleRoom(offsets, widths, 1)).toBe(280);
+    expect(groupTitleRoom(offsets, widths, 2)).toBe(400);
+    expect(groupTitleRoom(offsets, widths, -1)).toBeUndefined();
+  });
+
+  it("shares the first field with its figure, and keeps the title some room", () => {
+    expect(groupTitleRoom(offsets, widths, 0)).toBe(184);
+    expect(groupTitleRoom([80], [40], 0)).toBe(96);
   });
 });

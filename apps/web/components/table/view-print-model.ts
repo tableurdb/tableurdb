@@ -16,7 +16,13 @@ import { chipValueText, type ChipWords } from "./filter-chips";
  * or a row with its place in the print.
  */
 export type PrintLine =
-  | ({ kind: "group"; depth: number; count: number } & GroupValue)
+  | ({
+      kind: "group";
+      /** What names it among the groups (`groupPath`). */
+      path: string;
+      depth: number;
+      count: number;
+    } & GroupValue)
   | { kind: "row"; number: number; row: RowItem };
 
 /**
@@ -40,8 +46,8 @@ export function printLines(
     canAdd: false,
   }).flatMap((item): PrintLine[] => {
     if (item.type === "group") {
-      const { depth, column, value, label, count } = item;
-      return [{ kind: "group", depth, column, value, label, count }];
+      const { key: path, depth, column, value, label, count } = item;
+      return [{ kind: "group", path, depth, column, value, label, count }];
     }
     const row = item.type === "row" ? rows[item.index] : undefined;
     return row && item.type === "row"

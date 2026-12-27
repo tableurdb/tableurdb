@@ -7,10 +7,9 @@ import {
   DropdownMenuTrigger,
   Tooltip,
 } from "@tableurdb/ui";
+import { GridFigure } from "./grid-figure";
 import { marginColumn } from "./margin-column";
 import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
-import { formatAggregate } from "../../lib/format";
-import { useLocale } from "../../lib/i18n";
 import type { CatalogColumn } from "../../lib/types";
 import { useLingui } from "@lingui/react/macro";
 import { plural } from "@lingui/core/macro";
@@ -38,7 +37,6 @@ export function GridFooter(props: {
   onAggregate: (column: string, fn: AggregateFn | null) => void;
 }) {
   const { t } = useLingui();
-  const { locale } = useLocale();
   function cell(index: number) {
     const column = props.columns[index];
     if (!column) return null;
@@ -71,26 +69,12 @@ export function GridFooter(props: {
                 <span className="truncate">
                   {t(AGGREGATE_LABELS[fn] ?? raw(fn))}
                 </span>
-                {props.failed ? (
-                  <span
-                    className="font-medium text-danger"
-                    title={t`The summary could not be read.`}
-                  >
-                    <span aria-hidden>!</span>
-                    <span className="sr-only">
-                      {t`The summary could not be read.`}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="font-medium text-foreground tabular-nums">
-                    {formatAggregate(
-                      props.values?.get(column.name),
-                      fn,
-                      column,
-                      locale,
-                    )}
-                  </span>
-                )}
+                <GridFigure
+                  column={column}
+                  fn={fn}
+                  value={props.values?.get(column.name)}
+                  failed={props.failed}
+                />
               </>
             ) : (
               <span className="opacity-0 hover:opacity-100">{t`Summary`}</span>

@@ -28,7 +28,10 @@ first.
   edge, as in a spreadsheet, or by "Fit the width to the content" in its
   field's menu. A long text is held to 600 pixels.
 
-<!-- #535 -->
+- **A grouped grid tells the figures of each group**, at every level: the sum,
+  the average or the count chosen under a field is also in each group's header,
+  under that field, over all its rows, folded or not. On a phone the header
+  lists them, and a print carries them. A median stays that of the whole view.
 
 <!-- #538 -->
 
@@ -193,7 +196,11 @@ first.
   shown**: a person by their name, where the header gave their identifier, a
   box by yes or no, an option with its colour.
 
-<!-- #535 -->
+- **Two linked rows of one name make two groups**, folded and counted apart, in
+  a grouped grid, a gallery and a print: they were taken for one.
+- **A figure of each group over a list field answers on a MySQL table** (what a
+  lookup brings, the rows of a link), on a kanban and in the API's summary: it
+  was refused as if the table had changed.
 
 <!-- #538 -->
 

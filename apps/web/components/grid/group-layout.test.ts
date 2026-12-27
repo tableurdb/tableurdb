@@ -3,6 +3,7 @@ import type { CatalogColumn, RowItem } from "../../lib/types";
 import {
   type GridItem,
   groupLevels,
+  groupPath,
   hasStarts,
   layoutFromRows,
   layoutFromStarts,
@@ -227,6 +228,40 @@ describe("a grouped grid laid out from the rows read so far", () => {
     ]);
   });
 
+  it("keeps apart the groups of two linked rows of one name", () => {
+    const north = [{ id: "a1", label: "Martin" }];
+    const south = [{ id: "a2", label: "Martin" }];
+    const placed = layoutFromStarts(
+      [
+        { keys: [north], depth: 1, count: 1, start: 0 },
+        { keys: [south], depth: 1, count: 1, start: 1 },
+      ],
+      [{ column: "client" }],
+      new Set(["a1"]),
+      10,
+    );
+    // One folded, the other keeps its row.
+    expect(placed).toMatchObject([
+      { key: "a1", label: "Martin" },
+      { key: "a2", label: "Martin" },
+      { type: "row", index: 1 },
+    ]);
+    const read = [
+      { id: "1", client: north },
+      { id: "2", client: south },
+    ] as unknown as RowItem[];
+    expect(
+      headers(
+        layoutFromRows(read, [{ column: "client" }], new Set(), [
+          { keys: [south], depth: 1, count: 7 },
+        ]),
+      ),
+    ).toEqual([
+      [0, "Martin", 1],
+      [0, "Martin", 7],
+    ]);
+  });
+
   it("hands each header the value its rows hold, as the read gave it", () => {
     const [first] = layoutFromStarts(
       [{ keys: [["u1", "u2"]], depth: 1, count: 1, start: 0 }],
@@ -393,5 +428,25 @@ describe("the line a row is on, and the row a line holds", () => {
     expect(folded[lineOfRow(folded, 150)]).toEqual({ type: "row", index: 200 });
     expect(lineOfRow(folded, 400)).toBe(folded.length - 1);
     expect(rowFrom([{ type: "add" }], 0)).toBe(0);
+  });
+});
+
+describe("groupPath", () => {
+  it("names each group as its header does, at every level", () => {
+    const shown = viewItems({
+      total: 250,
+      levels,
+      groups,
+      readSoFar: [],
+      collapsed: new Set(),
+      canAdd: false,
+    }).filter((item) => item.type === "group");
+    expect(shown.length).toBeGreaterThan(2);
+    expect(shown.map((header) => header.key)).toEqual(
+      groups.map(({ keys, depth }) => groupPath(keys.slice(0, depth))),
+    );
+    // Rows with no value are a group too.
+    expect(groupPath([null])).toBe("");
+    expect(groupPath(["Done", null])).not.toBe(groupPath(["Done"]));
   });
 });

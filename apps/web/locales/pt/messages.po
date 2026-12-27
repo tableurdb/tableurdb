@@ -5632,7 +5632,7 @@ msgstr "Colaborador"
 msgid "Collapse {name}"
 msgstr "Recolher {name}"
 
-#: components/grid/grid-rows.tsx
+#: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
 msgid "Collapse all"
@@ -7840,7 +7840,7 @@ msgstr "Linhas existentes"
 msgid "Expand {name}"
 msgstr "Expandir {name}"
 
-#: components/grid/grid-rows.tsx
+#: components/grid/grid-group-row.tsx
 #: components/public/public-kanban.tsx
 #: components/views/kanban-view.tsx
 msgid "Expand all"
@@ -18903,7 +18903,7 @@ msgstr "O início é posterior ao fim."
 msgid "The states a row goes through and the steps between them: what each step asks, and who takes it."
 msgstr "Os estados por que passa uma linha e os passos entre eles: o que cada passo pede e quem o dá."
 
-#: components/grid/grid-footer.tsx
+#: components/grid/grid-figure.tsx
 msgid "The summary could not be read."
 msgstr "Não foi possível ler o resumo."
 

@@ -86,6 +86,7 @@ import { usePageTab } from "../../lib/page-tab";
 
 /** A table not read yet has no field: one list, the same every time. */
 const NO_COLUMNS: readonly CatalogColumn[] = [];
+const NO_GROUPS: never[] = [];
 
 /**
  * A table's page, for a table the reader's catalog holds. One that is
@@ -329,9 +330,14 @@ function OpenTable({
     tableId,
     query: read.query,
     config,
-    columns: visible,
-    stack: read.stack,
-    enabled: isGrid || read.stack !== undefined,
+    // A stack's own field says nothing of it.
+    columns: visible.filter((column) => column.name !== read.stack),
+    ofEveryRow: isGrid && !narrow,
+    groupBy: read.stack
+      ? [{ column: read.stack, direction: "asc" }]
+      : isGrid
+        ? groupBy
+        : NO_GROUPS,
     version: rows.version,
   });
 
@@ -815,6 +821,7 @@ function OpenTable({
                 aggregations={aggregates.asked}
                 aggregateValues={aggregates.values}
                 aggregatesFailed={aggregates.failed}
+                groupFigures={aggregates.groups}
                 presence={presence.filter(
                   (peer) => peer.viewId === activeView?.id,
                 )}
