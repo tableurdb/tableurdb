@@ -84,11 +84,15 @@ function oneComma(
   return `${whole}${after}`;
 }
 
+/** `1,5E+03`: beside an exponent, no comma groups thousands. */
+const SCIENTIFIC_BY_COMMA = /^\d+,\d+[eE][-+]?\d{1,4}$/;
+
 /** The body of a number, once its separators are read, as plain digits. */
 function plainBody(
   body: string,
   mark: DecimalMark | undefined,
 ): string | undefined {
+  if (SCIENTIFIC_BY_COMMA.test(body)) return body.replace(",", ".");
   const comma = body.lastIndexOf(",");
   const point = body.lastIndexOf(".");
   if (body.includes(" ")) {
@@ -125,18 +129,36 @@ function signApart(text: string): { sign: string; rest: string } {
   };
 }
 
+/** `(1,234.50)` and `1.234,50-`, as accounts and their exports write a loss. */
+const LOSS = /^\((.+)\)$|^([^-−]+?) ?[-−]$/;
+
+/** What a loss is written around, its currency's mark in it or beside it. */
+function lossApart(text: string): string | undefined {
+  const loss = LOSS.exec(text) ?? LOSS.exec(withoutMark(text));
+  return (loss?.[1] ?? loss?.[2])?.trim();
+}
+
+/** Whether a number says it is a loss without a sign before it. */
+export function isWrittenAsLoss(text: string): boolean {
+  return lossApart(text.trim()) !== undefined;
+}
+
 /**
  * A number's text without its currency's mark, its sign set apart: `-$5` and
- * `$-5` are written both ways.
+ * `$-5` are written both ways, and `($5)` is the same. No body where a loss
+ * has a sign of its own, which could say two things.
  */
 function signedBody(raw: string): { sign: string; body: string } {
-  const outer = signApart(raw.trim().replace(/\s+/g, " "));
+  const text = raw.trim().replace(/\s+/g, " ");
+  const loss = lossApart(text);
+  const outer = signApart(loss ?? text);
   const bare = withoutMark(outer.rest);
   const { sign, rest } = outer.sign
     ? { sign: outer.sign, rest: bare }
     : signApart(bare);
+  if (loss !== undefined && sign !== "") return { sign, body: "" };
   return {
-    sign,
+    sign: loss === undefined ? sign : "-",
     body: GROUPS_BY_APOSTROPHE.test(rest) ? rest.replace(/['’]/g, " ") : rest,
   };
 }
@@ -383,7 +405,18 @@ export function repeatedWallText(
   return `${clock} ${offset < 0 ? "-" : "+"}${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
 }
 
-function instantText(at: number, fraction: string): string | undefined {
+/**
+ * The instant a zone's clocks show a wall-clock time: the first of two where
+ * they go back over it, and as far past the gap where they skip it.
+ */
+export function instantAtWall(wall: number, timeZone: string): number {
+  return (
+    instantsOf(timeZone, wall)[0] ?? wall - zoneOffset(timeZone, wall - DAY_MS)
+  );
+}
+
+/** An instant as a cell keeps it, with the decimals of its second as given. */
+export function instantText(at: number, fraction: string): string | undefined {
   const text = new Date(at).toISOString();
   const written = `${text.slice(0, 19)}${fraction ? `.${fraction}` : ""}Z`;
   return isIsoDateTime(written) ? written : undefined;
@@ -399,9 +432,7 @@ function wallOfDay(day: string): number {
 
 /** When a day begins in a zone: its midnight, or the hour clocks skip to. */
 function startOfDay(day: string, timeZone: string): string | undefined {
-  const wall = wallOfDay(day);
-  const first = instantsOf(timeZone, wall)[0];
-  return instantText(first ?? wall - zoneOffset(timeZone, wall - DAY_MS), "");
+  return instantText(instantAtWall(wallOfDay(day), timeZone), "");
 }
 
 const WRITTEN_ZONE =

@@ -1061,6 +1061,9 @@ refusal syslog_unreachable 400
 refusal invalid_syslog_target 400
 refusal invalid_automation 400
 refusal unknown_text_key 400
+refusal automation_not_callable 400
+refusal automation_switched_off 400
+refusal answer_too_late 400
 refusal call_address_refused 400
 refusal mail_recipients 400
 refusal button_unused 400
@@ -1139,6 +1142,7 @@ refusal source_side_denied 403
 refusal source_number_overflow 400
 refusal source_text_too_long 400
 refusal not_comparable 400
+refusal no_funnel_steps 400
 refusal control_plane_sort 400
 refusal control_plane_filter 400
 refusal control_plane_formula 400

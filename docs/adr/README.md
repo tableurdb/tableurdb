@@ -289,7 +289,8 @@ record, whose number and file never change.
 | [0223](0223-a-call-carries-a-secret.md)                      | A call of an automation may carry a secret of its own       | Accepted (amends 0101); amended by 0244          |
 | [0244](0244-the-trail-keeps-an-address-without-its-end.md)   | An address on the change trail, without what follows its ?  | Accepted (amends 0223)                           |
 | [0113](0113-a-socket-hears-what-its-account-may-read-now.md) | WebSocket permissions re-checked while connected            | Accepted                                         |
-| [0115](0115-a-burst-of-runs-waits-its-turn.md)               | Queueing of automation bursts                               | Accepted (amends 0008); amended by 0132          |
+| [0115](0115-a-burst-of-runs-waits-its-turn.md)               | Queueing of automation bursts                               | Accepted (amends 0008); amended by 0132, 0249    |
+| [0249](0249-an-automation-calls-another-or-answers.md)       | An automation calls another, or answers its caller          | Accepted (amends 0115)                           |
 | [0168](0168-a-jobs-run-holds-what-it-makes.md)               | Fencing of background job runs                              | Accepted (amends 0149); amended by 0242          |
 | [0242](0242-an-interrupted-job-goes-on.md)                   | An interrupted job goes on by itself                        | Accepted (amends 0168)                           |
 | [0170](0170-a-stopped-process-lets-go-of-its-jobs.md)        | Job recovery after a process crash                          | Accepted (amends 0008)                           |

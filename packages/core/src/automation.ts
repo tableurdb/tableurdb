@@ -101,6 +101,11 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
    * its JSON body's fields as `{{body_<field>}}`.
    */
   z.object({ type: z.literal("webhook") }).strict(),
+  /**
+   * Another automation of the base calls it about a row of this table
+   * (`call_automation`, ADR 0249). Nothing else starts it.
+   */
+  z.object({ type: z.literal("called") }).strict(),
 ]);
 
 export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
@@ -184,6 +189,19 @@ const importFileSchema = z
 
 export type ImportFileAction = z.infer<typeof importFileSchema>;
 
+/** Whether a status goes with an answer: neither a redirection nor an empty one. */
+export function isAnswerStatus(status: number): boolean {
+  return (
+    Number.isInteger(status) &&
+    ((status >= 200 && status < 300 && ![204, 205].includes(status)) ||
+      (status >= 400 && status < 600))
+  );
+}
+
+const answerStatusSchema = z
+  .int()
+  .refine(isAnswerStatus, { error: "Invalid automation" });
+
 const automationStepSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("update_record"), values: valuesSchema }).strict(),
   /** Deletes the row the run is about: the triggering one, or a loop's. */
@@ -266,12 +284,39 @@ const automationStepSchema = z.discriminatedUnion("type", [
       removed: z.array(columnNameSchema).max(50).optional(),
     })
     .strict(),
+  /**
+   * Has another automation of the base run about this step's row (ADR
+   * 0249): one that `called` starts, on the table of that row. It runs in
+   * its own turn, as its own author; this one goes on without waiting.
+   */
+  z
+    .object({ type: z.literal("call_automation"), automationId: z.uuid() })
+    .strict(),
+  /**
+   * What the call that started the run is answered (ADR 0249): the last
+   * step of an automation a `webhook` starts, which then runs while its
+   * caller waits. The body is filled as a call's is (`renderBodyTemplate`).
+   */
+  z
+    .object({
+      type: z.literal("answer"),
+      status: answerStatusSchema,
+      body: templateSchema,
+    })
+    .strict(),
 ]);
 
 export type AutomationStep = z.infer<typeof automationStepSchema>;
 
+/** What a branch or a loop holds: a call is answered once, at the end. */
 const stepsSchema = (min: number) =>
-  z.array(automationStepSchema).min(min).max(MAX_NESTED_ACTIONS);
+  z
+    .array(automationStepSchema)
+    .min(min)
+    .max(MAX_NESTED_ACTIONS)
+    .refine((steps) => !steps.some((step) => step.type === "answer"), {
+      error: "Invalid automation",
+    });
 
 export const automationActionSchema = z.union([
   automationStepSchema,
@@ -308,7 +353,7 @@ export type AutomationAction = z.infer<typeof automationActionSchema>;
 /** Actions about the trigger's row, which some triggers have not. */
 export const ROW_ACTIONS: ReadonlySet<AutomationAction["type"]> = new Set<
   AutomationAction["type"]
->(["update_record", "delete_record", "branch"]);
+>(["update_record", "delete_record", "call_automation", "branch"]);
 
 /**
  * What each trigger gives its actions of a row: the row it is about; one
@@ -323,6 +368,7 @@ const TRIGGER_ROWS = {
   form_submitted: "row",
   button: "row",
   step_taken: "row",
+  called: "row",
   row_deleted: "gone",
   schedule: "none",
   webhook: "none",
@@ -381,6 +427,22 @@ const automationShape = {
     .optional(),
 };
 
+/**
+ * Why an automation cannot answer whoever calls it, or null when it can,
+ * or answers nothing: no call starts it, the answer is not its last action,
+ * or it imports a file, which takes longer than a caller waits.
+ */
+export function answerRefusal(input: {
+  trigger: AutomationTrigger;
+  actions: readonly AutomationAction[];
+}): "trigger" | "last" | "import" | null {
+  const at = input.actions.findIndex((action) => action.type === "answer");
+  if (at === -1) return null;
+  if (input.trigger.type !== "webhook") return "trigger";
+  if (at !== input.actions.length - 1) return "last";
+  return importsFile(input.actions) ? "import" : null;
+}
+
 function checkShape(
   input: {
     trigger: AutomationTrigger;
@@ -403,6 +465,9 @@ function checkShape(
   // A file is imported on what comes from outside the table: on a row's
   // own trigger, each write would read the whole file again.
   if (triggerRow(input.trigger.type) !== "none" && importsFile(input.actions)) {
+    context.addIssue({ code: "custom", message: "Invalid automation" });
+  }
+  if (answerRefusal(input) !== null) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
   // Whoever a row names is told of that row: a loop's, where none started it.
@@ -626,6 +691,33 @@ export function webhookTemplateValues(body: unknown): Record<string, string> {
   return values;
 }
 
+/** Whether an automation answers the call that starts it. */
+export function answersCall(actions: readonly AutomationAction[]): boolean {
+  return actions.some((action) => action.type === "answer");
+}
+
+/**
+ * The automations these actions call, each with the table whose rows it is
+ * called about: a loop's, or the automation's own (`tableId`).
+ */
+export function automationsCalled(
+  actions: readonly AutomationAction[],
+  tableId: string,
+): Array<{ automationId: string; tableId: string }> {
+  return actions.flatMap((action) =>
+    stepsOf([action]).flatMap((step) =>
+      step.type === "call_automation"
+        ? [
+            {
+              automationId: step.automationId,
+              tableId: action.type === "for_each" ? action.tableId : tableId,
+            },
+          ]
+        : [],
+    ),
+  );
+}
+
 /** Whether an automation imports a file into its table. */
 export function importsFile(actions: readonly AutomationAction[]): boolean {
   return actions.some((action) => action.type === "import_file");
@@ -697,6 +789,9 @@ const SENDS_OUT: Record<AutomationStep["type"], boolean> = {
   send_teams: true,
   notify: false,
   run_script: true,
+  // The one called sends what its own author may.
+  call_automation: false,
+  answer: true,
 };
 
 /**

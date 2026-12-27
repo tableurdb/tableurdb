@@ -235,6 +235,33 @@ describe("the jobs of a stopped process", () => {
     ]);
   });
 
+  it("says a stopped run another automation asked for, about its row and as deep", async () => {
+    await taken("worker-called", {
+      task: TASKS.automationRun,
+      payload: {
+        automationId,
+        called: { rowId: "43", depth: 2, triggeredBy: owner },
+      },
+      once: true,
+    });
+    expect(await releaseStoppedWorkers(db)).toEqual({ retried: 0, failed: 1 });
+    expect(
+      await db
+        .selectFrom("automationRuns")
+        .select(["status", "error", "triggeredBy", "depth"])
+        .where("automationId", "=", automationId)
+        .where("rowId", "=", "43")
+        .execute(),
+    ).toEqual([
+      {
+        status: "failed",
+        error: PROCESS_STOPPED,
+        triggeredBy: owner,
+        depth: 2,
+      },
+    ]);
+  });
+
   it("takes its locks again when its connection is lost", async () => {
     await living("worker-cut");
     const cut = await taken("worker-cut", {});
