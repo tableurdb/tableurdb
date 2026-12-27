@@ -82,6 +82,7 @@ rest GET /tables/{table}/records answers 409
 rest GET /tables/{table}/records answers 429
 rest GET /tables/{table}/records answers 431
 rest POST /tables/{table}/records header X-Reason?: string
+rest POST /tables/{table}/records header Idempotency-Key?: string
 rest POST /tables/{table}/records takes: object
 rest POST /tables/{table}/records takes.records: array
 rest POST /tables/{table}/records takes.records[]: object
@@ -103,6 +104,7 @@ rest POST /tables/{table}/records answers 401
 rest POST /tables/{table}/records answers 403
 rest POST /tables/{table}/records answers 404
 rest POST /tables/{table}/records answers 409
+rest POST /tables/{table}/records answers 422
 rest POST /tables/{table}/records answers 429
 rest POST /tables/{table}/records answers 431
 rest PATCH /tables/{table}/records header X-Reason?: string
@@ -955,6 +957,9 @@ refusal invalid_comment 400
 refusal invalid_status 400
 refusal invalid_row_id 400
 refusal invalid_record_id 400
+refusal invalid_idempotency_key 400
+refusal idempotency_key_reused 422
+refusal creation_unsettled 409
 refusal invalid_query 400
 refusal invalid_filter 400
 refusal invalid_group 400

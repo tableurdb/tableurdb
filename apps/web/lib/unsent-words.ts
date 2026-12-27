@@ -1,5 +1,12 @@
-/** A comment being written on a row, and the one it answers. */
-export type CommentDraft = { body: string; replyTo: string | null };
+/**
+ * A comment being written on a row: the one it answers, or the field of the
+ * row it is about, by name.
+ */
+export type CommentDraft = {
+  body: string;
+  replyTo: string | null;
+  field: string | null;
+};
 
 /**
  * What the person signed in wrote and has not sent, kept past the end of

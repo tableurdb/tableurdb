@@ -60,6 +60,19 @@ with their count: it opens the row on its proposals. Data › Proposed changes
 lists the table's proposals that wait, the oldest first; open one to answer
 it.
 
+## Comment on a row, or on one of its cells
+
+Right-click a cell and choose "Comment on this cell", or press Shift F2: the
+row opens on what is said of that cell, ready for you to write. Type `@` to
+name someone, who is told. Over the comments, "About" chooses between one
+field and the whole row, where each comment says which field it is on.
+
+A cell keeps a marked corner while a thread on it is open. Resolve the thread
+once it is settled: the mark goes, the comments stay in the row.
+
+A comment on a field is read by those who may see that field, and by nobody
+else, even someone it names.
+
 ## Open the rows a link names
 
 The arrow beside a link, in a row's panel, opens the rows it names in their
@@ -74,6 +87,9 @@ tables.
 Open a row and its history. Each entry says who changed what, when, and
 through what: a person, the API, an import, or an automation, with the
 reason they gave.
+
+For one value alone, right-click its cell and choose "History of this cell",
+or choose the field in "About", over the row's history.
 
 A link that was taken away keeps the name of the row it led to, if you
 may read that row. Putting an earlier value back writes a new change. It
@@ -268,6 +284,13 @@ the person who runs that database: [`sources.md`](sources.md).
 A base has a REST API, and an OpenAPI document of its own, tried from the
 base's **API and documentation** page. The same page gives the address of
 the MCP server, for an assistant you run: [`mcp.md`](mcp.md).
+
+A creation whose answer never came back is sent again without fear when it
+was named: `Idempotency-Key: <a UUID>` on `POST …/records`. The same request
+under the same key, within a day, adds nothing and answers the rows of the
+first, with `Idempotency-Replayed: true`. The other writes need no key: sent
+again, a change writes the same values, records saved by a key field find
+their rows, and a deletion is refused.
 
 A file is sent apart, then put in a row. `POST /api/attachments?tableId=…`, a
 form (`multipart/form-data`) that holds one `file`, answers its `key`; a write

@@ -24,6 +24,8 @@ export type CellLayout = {
   canEdit: boolean;
   /** Someone else on the cell, if anyone. */
   peerAt: (rowId: string, column: string) => Presence | undefined;
+  /** How many comments of an open thread are on the cell. */
+  commentsAt: (rowId: string, column: string) => number;
   onPointerDown: (event: ReactPointerEvent, cell: Cell) => void;
   onPointerEnter: (cell: Cell) => void;
   onEdit: (cell: Cell) => void;
@@ -69,6 +71,7 @@ export function GridRowCells(props: {
         wrap={layout.wrap}
         canEdit={layout.canEdit}
         peer={row ? layout.peerAt(row.id, column.name) : undefined}
+        comments={row ? layout.commentsAt(row.id, column.name) : 0}
         onPointerDown={layout.onPointerDown}
         onPointerEnter={layout.onPointerEnter}
         onEdit={layout.onEdit}

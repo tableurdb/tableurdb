@@ -21,11 +21,27 @@ first.
   none at all. One that watches changes can start on a row created too.
 - **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
   once a month**, on a day of your choice or the last.
+- **A comment can be on one cell**: from the cell's menu, with Shift F2, or
+  beside the field in the row's panel. The cell is marked while the thread is
+  open, and only those who may see the field read it.
+- **A cell has its history**, from its menu: what one field held, who changed
+  it and when, without the row's other changes.
+- **A program sends a creation again without making it twice**: named with an
+  `Idempotency-Key` of its choice on `POST …/records`, it is answered the rows
+  of the first time for a day, in a client's table as in TableurDB's own.
+
+### Changed
+
+- **Shift F2 comments on the cell**, where it opened the row: Space and Shift
+  Enter still do.
 
 ### Fixed
 
 - **Every automation due at one time starts in that minute**: twenty at most
   did, and those left waited for the minutes after.
+- **A write that a client's PostgreSQL or Oracle refuses as it commits**, a
+  deferred key for one, is told as refused, by its rule. It was left as a write
+  whose end nobody knew.
 
 ## 0.38.0 - 2026-12-27
 
