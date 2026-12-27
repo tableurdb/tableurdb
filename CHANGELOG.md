@@ -283,6 +283,10 @@ first.
 - **A version put back from a row's history keeps every digit of a JSON
   document's numbers.** One of more than some fifteen digits came back rounded.
 
+- **Backups are encrypted to the keys `age-keygen` makes today**, which start
+  with `age1pq1` since age 1.4: Administration and the backup service refused
+  them. The short keys of before still serve.
+
 ## 0.38.0 - 2026-12-27
 
 **Nothing to do by hand before upgrading from 0.37.0.** Migrations 0013 to

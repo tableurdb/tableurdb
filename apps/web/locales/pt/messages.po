@@ -19843,8 +19843,8 @@ msgid "This invitation was sent to another address. Sign out, then sign in as {e
 msgstr "Este convite foi enviado para outro endereço. Termine a sessão e inicie-a como {email}."
 
 #: components/admin/backups-section.tsx
-msgid "This is not a whole age public key: one starts with age1 and is 62 characters long."
-msgstr "Esta não é uma chave pública age completa: uma chave dessas começa por age1 e tem 62 caracteres."
+msgid "This is not a whole age public key: one starts with age1, and a character is missing, added or changed."
+msgstr "Esta não é uma chave pública age completa: uma chave dessas começa por age1, e falta, sobra ou mudou um carácter."
 
 #: components/settings/webhooks-panel.tsx
 msgid "This is not an email address."

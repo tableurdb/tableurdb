@@ -49,11 +49,18 @@ function bech32Holds(prefix: string, data: string): boolean {
 
 /**
  * An age public key (`age1…`), its sum checked: one letter typed wrong
- * would encrypt every backup to a key nobody holds.
+ * would encrypt every backup to a key nobody holds. `age-keygen` makes
+ * `age1pq1…` since age 1.4, against a quantum computer, and made the short
+ * one before.
  */
 export function isAgeRecipient(value: string): boolean {
-  const data = /^age1([02-9ac-hj-np-z]{58})$/.exec(value)?.[1];
-  return data !== undefined && bech32Holds("age", data);
+  const [, prefix, data] =
+    /^(age)1([02-9ac-hj-np-z]{58})$/.exec(value) ??
+    /^(age1pq)1([02-9ac-hj-np-z]{1952})$/.exec(value) ??
+    [];
+  return (
+    prefix !== undefined && data !== undefined && bech32Holds(prefix, data)
+  );
 }
 
 export const ageRecipientSchema = z.string().trim().refine(isAgeRecipient);
