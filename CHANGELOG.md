@@ -16,6 +16,16 @@ first.
 - **An automation answers the program that called its address**, with a status
   and a text of your own ("Answer the call"): the program waits for it, 30
   seconds at most. An address without an answer says 202 as before.
+- **An automation starts when a single select goes from one option to another**,
+  "Done" back to "To do" for one: each side takes one option, several, any, or
+  none at all. One that watches changes can start on a row created too.
+- **An automation runs every 5, 10, 15, 20 or 30 minutes, on working days, or
+  once a month**, on a day of your choice or the last.
+
+### Fixed
+
+- **Every automation due at one time starts in that minute**: twenty at most
+  did, and those left waited for the minutes after.
 
 ## 0.38.0 - 2026-12-27
 
