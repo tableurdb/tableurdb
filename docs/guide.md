@@ -213,7 +213,8 @@ of the table, where it is changed, paused, or deleted.
 An automation starts when something happens on a table, then does what
 its author asked: change a row, create or delete one, send mail, notify
 people, call an HTTPS address, post to Slack or to Teams, import a file
-from an address, take a branch, go through other rows, or run a script.
+from an address, take a branch, go through other rows, run a script, call
+another automation, or answer the program that called it.
 
 Open the table, then **Rules**, then **Automations**. Name it, choose
 when it starts, and what it does. A text can take a field of the row as
@@ -226,12 +227,27 @@ it writes, sends, and calls.
 
 It may start when a row is created, changed, deleted, or first meets a
 filter; when a form is submitted; when a button on a row is clicked;
-when a row takes a step of its circuit; on a schedule; or when another
-program posts to its own secret address. A row that meets the filter
+when a row takes a step of its circuit; on a schedule; when another
+automation calls it; or when another program posts to its own secret
+address. A row that meets the filter
 already, when the automation is saved or switched on, does not start it:
 it starts when a row comes to meet it. The secret address answers 202 to a
 JSON body, and 404 to what it cannot read, or to anything while the
 automation is switched off.
+
+What several automations do alike is written once. Make one that starts when
+**Another automation calls it**, and give the others the action **Call another
+automation**: it runs about the same row, or about each row of a loop, in its
+own turn and with the access of whoever made it. The one that calls goes on
+without waiting. It fails at that step once the other is deleted or switched
+off, and the list says so before.
+
+An automation that another program starts can answer it. **Answer the call** is
+its last action: a status, and a text such as
+`{"number":"{{script_number}}","for":"{{body_name}}"}`, sent as JSON when it is
+some. The program waits while the automation runs, 30 seconds at most. It gets
+500 when a step failed, 504 when the automation took longer, and 429, with when
+to ask again, when too many calls come at once.
 
 The list says how each automation fares: when it ran or failed last, and
 when a schedule runs next. Each run is listed under the automation: when, on
