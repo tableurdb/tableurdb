@@ -12,6 +12,8 @@ import {
 /** A recipient of the age project's own examples, which nobody's backup uses. */
 const EXAMPLE =
   "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
+/** One of the kind age makes since 1.4, of nothing but zeros. */
+const LONG = `age1pq1${"q".repeat(1946)}tn9x8d`;
 
 describe("backupScheduleSchema", () => {
   it("takes a time of the day in a place's clock", () => {
@@ -42,8 +44,9 @@ describe("backupScheduleSchema", () => {
 });
 
 describe("isAgeRecipient", () => {
-  it("takes an age public key", () => {
+  it("takes an age public key, of either kind", () => {
     expect(isAgeRecipient(EXAMPLE)).toBe(true);
+    expect(isAgeRecipient(LONG)).toBe(true);
   });
 
   it("refuses one whose letters were changed or swapped", () => {
@@ -53,6 +56,10 @@ describe("isAgeRecipient", () => {
       expect(isAgeRecipient(typed), typed).toBe(false);
     }
     expect(isAgeRecipient(EXAMPLE.replace("z7", "7z"))).toBe(false);
+    for (const at of [7, 1000, LONG.length - 1]) {
+      const typed = `${LONG.slice(0, at)}p${LONG.slice(at + 1)}`;
+      expect(isAgeRecipient(typed), `letter ${at}`).toBe(false);
+    }
   });
 
   it.each([
@@ -62,6 +69,10 @@ describe("isAgeRecipient", () => {
     ` ${EXAMPLE}`,
     `${EXAMPLE}q`,
     EXAMPLE.replace("age1", "bge1"),
+    EXAMPLE.replace("age1", "age1pq1"),
+    LONG.replace("age1pq1", "age1"),
+    LONG.slice(0, -1),
+    `${LONG}q`,
     "ssh-ed25519 AAAA",
   ])("refuses %j", (value) => {
     expect(isAgeRecipient(value)).toBe(false);
