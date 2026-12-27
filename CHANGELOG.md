@@ -14,7 +14,11 @@ first.
 
 <!-- #557 -->
 
-<!-- #527 -->
+- **Change a field in every ticked row**: "Change a field", over the grid,
+  gives them all one value, or empties it, in one step to undo. Rows that
+  cannot change are counted and left as they are.
+- **Shift ticks every row between two boxes**, in the grid's margin, those not
+  read yet included.
 
 <!-- #529 -->
 
@@ -52,7 +56,12 @@ first.
 
 <!-- #546 -->
 
-<!-- #523 -->
+- **An automation calls another**: what several do alike is written once, in one
+  that starts when "Another automation calls it". It runs about the same row, or
+  each row of a loop, with its own author's access.
+- **An automation answers the program that called its address**, with a status
+  and a text of your own ("Answer the call"): the program waits for it, 30
+  seconds at most. An address without an answer says 202 as before.
 
 <!-- #543 -->
 
@@ -88,7 +97,9 @@ first.
 
 <!-- #534 -->
 
-<!-- #531 -->
+- **The operations guide names the three ways to install**: Compose,
+  Podman, and a systemd service on Linux with no container engine. Using
+  TableurDB still needs only a browser.
 
 ### Fixed
 
@@ -110,13 +121,16 @@ first.
 
 <!-- kanban -->
 
-<!-- #527 -->
+- A ticked row that leaves the view (its value changed, someone deleted it) is
+  no longer counted, copied or deleted with the others.
 
 <!-- #539 -->
 
 <!-- #544 -->
 
-<!-- #541 -->
+- **A form read in a page the browser translates takes a choice of a list**:
+  it sent the translated word, which the field refused, and a field shown on
+  that choice never appeared.
 
 <!-- #561 -->
 

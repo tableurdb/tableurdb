@@ -147,7 +147,8 @@ export function GridDataRow(props: {
   /** The colour the view gives it, if any. */
   tint: string | undefined;
   checked: boolean;
-  onCheck: (checked: boolean) => void;
+  /** Its box is pressed; `through`: with Shift, those before it too. */
+  onCheck: (checked: boolean, through: boolean) => void;
   /** How many comments it has. */
   comments: number;
   /** How many changes proposed to it wait for an answer. */
@@ -228,7 +229,12 @@ export function GridDataRow(props: {
           )}
           checked={checked}
           onChange={(event) => {
-            if (row) props.onCheck(event.target.checked);
+            const { nativeEvent } = event;
+            if (row)
+              props.onCheck(
+                event.target.checked,
+                nativeEvent instanceof MouseEvent && nativeEvent.shiftKey,
+              );
           }}
         />
         <span
