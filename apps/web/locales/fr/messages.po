@@ -2279,7 +2279,7 @@ msgstr "Un lien"
 
 #: components/views/form-view.tsx
 msgid "A link can fill fields: add ?prefill_field_name=value to its address, and &hide_field_name=true to hide a filled field."
-msgstr "Un lien peut remplir des champs : ajoutez ?prefill_nom_du_champ=valeur à son adresse, et &hide_nom_du_champ=true pour masquer un champ rempli."
+msgstr "Un lien peut remplir des champs : ajoutez ?prefill_nom_du_champ=valeur à son adresse, et &hide_nom_du_champ=true pour masquer un champ rempli."
 
 #: components/admin/limits-tab.tsx
 msgid "A link locked after too many tries"
@@ -13878,7 +13878,7 @@ msgstr "Référence"
 
 #: components/fields/field-formula-settings.tsx
 msgid "Reference a field with {example}. Operators: + - * / % & = != > >= < <=."
-msgstr "Référencez un champ avec {example}. Opérateurs : + - * / % & = != > >= < <=."
+msgstr "Référencez un champ avec {example}. Opérateurs : + - * / % & = != > >= < <=."
 
 #: components/admin/health-tab.tsx
 #: components/admin/logs-tab.tsx
