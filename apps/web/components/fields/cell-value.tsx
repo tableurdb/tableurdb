@@ -236,7 +236,7 @@ export function CellValueView({
     );
   }
   if (drawing === "state" && typeof value === "string") {
-    return <RowStateBadge stateKey={value} />;
+    return <RowStateBadge stateKey={value} states={column.states} />;
   }
   if (drawing === "stars" && typeof value === "number") {
     return <RatingControl column={column} value={value} />;

@@ -13354,6 +13354,10 @@ msgstr "Push address"
 msgid "put back"
 msgstr "put back"
 
+#: components/table/circuit-editor.tsx
+msgid "Put it back"
+msgstr "Put it back"
+
 #: components/record/record-panel.tsx
 msgid "Put the row back"
 msgstr "Put the row back"
@@ -14703,6 +14707,10 @@ msgstr "Rows are deleted"
 #: lib/errors.ts
 msgid "Rows are matched on a field of unique values only"
 msgstr "Rows are matched on a field of unique values only"
+
+#: components/table/circuit-editor.tsx
+msgid "Rows are sealed in “{state}” ({count}): the circuit keeps this state."
+msgstr "Rows are sealed in “{state}” ({count}): the circuit keeps this state."
 
 #: components/table/circuit-editor.tsx
 msgid "Rows change"

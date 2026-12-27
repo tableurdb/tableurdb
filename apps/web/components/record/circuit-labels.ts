@@ -3,35 +3,38 @@ import { msg } from "@lingui/core/macro";
 import type { I18n, MessageDescriptor } from "@lingui/core";
 
 /**
- * The words for the shipped circuits' templates, states and transitions,
- * by key, in the reader's language. The database keeps one name for each,
- * in English; a key not shipped keeps that name.
+ * The words for the shipped circuits' templates, states and transitions, in
+ * the reader's language: by key, then by the English name the database keeps.
+ * One given another name by an owner keeps its key and shows that name.
  */
-const TEMPLATES: Record<string, MessageDescriptor> = {
-  compliance: msg`Compliance`,
-  simple_review: msg`Simple review`,
-  dual_approval: msg`Dual approval`,
+type Words = Record<string, Record<string, MessageDescriptor>>;
+
+const TEMPLATES: Words = {
+  compliance: { Compliance: msg`Compliance` },
+  simple_review: { "Simple review": msg`Simple review` },
+  dual_approval: { "Dual approval": msg`Dual approval` },
 };
 
-const STATES: Record<string, MessageDescriptor> = {
-  draft: msg`Draft`,
-  submitted: msg`Submitted`,
-  locked: msg`Locked`,
-  signed: msg`Signed`,
-  in_review: msg`In review`,
-  approved_once: msg`Approved once`,
-  approved: msg`Approved`,
+const STATES: Words = {
+  draft: { Draft: msg`Draft` },
+  submitted: { Submitted: msg`Submitted` },
+  locked: { Locked: msg`Locked` },
+  signed: { Signed: msg`Signed` },
+  in_review: { "In review": msg`In review` },
+  approved_once: { "Approved once": msg`Approved once` },
+  approved: { Approved: msg`Approved` },
 };
 
-const TRANSITIONS: Record<string, MessageDescriptor> = {
-  submit: msg({ message: "Submit", context: "a step of a circuit" }),
-  lock: msg`Lock`,
-  unlock: msg`Unlock`,
-  sign: msg`Sign`,
-  approve: msg`Approve`,
-  approve_first: msg`First approval`,
-  approve_second: msg`Second approval`,
-  reject: msg`Reject`,
+const SUBMIT = msg({ message: "Submit", context: "a step of a circuit" });
+const TRANSITIONS: Words = {
+  submit: { Submit: SUBMIT, "Submit for review": SUBMIT },
+  lock: { Lock: msg`Lock` },
+  unlock: { Unlock: msg`Unlock` },
+  sign: { Sign: msg`Sign` },
+  approve: { Approve: msg`Approve` },
+  approve_first: { "First approval": msg`First approval` },
+  approve_second: { "Second approval": msg`Second approval` },
+  reject: { Reject: msg`Reject` },
 };
 
 const WORDS = {
@@ -40,12 +43,18 @@ const WORDS = {
   transition: TRANSITIONS,
 } as const;
 
-/** What a template, a state or a transition is called for this reader. */
+/**
+ * What a template, a state or a transition is called for this reader. One
+ * known by its key alone is called as it was shipped.
+ */
 export function circuitWord(
   i18n: I18n,
   kind: keyof typeof WORDS,
   item: { key: string; label?: string; name?: string },
 ): string {
-  const word = ownValue(WORDS[kind], item.key);
-  return word ? i18n._(word) : (item.label ?? item.name ?? item.key);
+  const shipped = ownValue(WORDS[kind], item.key) ?? {};
+  const given = item.label ?? item.name;
+  const word =
+    given === undefined ? Object.values(shipped)[0] : ownValue(shipped, given);
+  return word ? i18n._(word) : (given ?? item.key);
 }

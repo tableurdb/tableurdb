@@ -25,7 +25,7 @@ import { axisFormat, durationAxis } from "./axis-format";
 import type { DateSpan } from "./span-label";
 import { ChartLegend } from "./chart-legend";
 import { SERIES_COLOURS } from "./series-colours";
-import { useKeyLabel } from "./key-label";
+import { type RowStateName, useKeyLabel } from "./key-label";
 import { binLabels } from "./histogram-bins";
 import {
   useEffect,
@@ -81,6 +81,8 @@ type ChartData = {
   sideBySide?: boolean;
   /** What a category of dates covers past a day: named by its first day. */
   period?: DateSpan | null;
+  /** The circuit's states, when it groups by them: their names. */
+  states?: readonly RowStateName[] | null;
 };
 
 /** The same, its groups named in the reader's language. */
@@ -224,7 +226,7 @@ function DrawnChart(props: ChartProps) {
   // The chart's own width: how much of a name its axis has room for.
   const [width, setWidth] = useState(0);
   const pie = props.data.chartType === "pie";
-  const keyLabel = useKeyLabel(props.people);
+  const keyLabel = useKeyLabel(props.people, props.data.states);
   const data = useMemo(() => {
     const named: NamedChart = {
       ...props.data,

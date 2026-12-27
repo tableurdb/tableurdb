@@ -13354,6 +13354,10 @@ msgstr "Dirección push"
 msgid "put back"
 msgstr "restaurado"
 
+#: components/table/circuit-editor.tsx
+msgid "Put it back"
+msgstr "Volver a ponerlo"
+
 #: components/record/record-panel.tsx
 msgid "Put the row back"
 msgstr "Restaurar la fila"
@@ -14703,6 +14707,10 @@ msgstr "Filas eliminables"
 #: lib/errors.ts
 msgid "Rows are matched on a field of unique values only"
 msgstr "Las filas solo se buscan por un campo de valores únicos"
+
+#: components/table/circuit-editor.tsx
+msgid "Rows are sealed in “{state}” ({count}): the circuit keeps this state."
+msgstr "Hay filas selladas en «{state}» ({count}): el circuito conserva este estado."
 
 #: components/table/circuit-editor.tsx
 msgid "Rows change"

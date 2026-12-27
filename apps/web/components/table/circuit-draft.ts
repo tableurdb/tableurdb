@@ -141,15 +141,36 @@ export function addStep(
 }
 
 /** The states rows are in that the draft no longer has, with their count. */
-export function statesToMove(
-  saved: readonly { key: string; label: string }[],
+export function statesToMove<S extends { key: string }>(
+  saved: readonly S[],
   draft: CircuitDefinition,
   counts: Readonly<Record<string, number>>,
-): Array<{ key: string; label: string; rows: number }> {
+): Array<S & { rows: number }> {
   const kept = new Set(draft.states.map((state) => state.key));
   return saved
-    .filter(
-      (state) => !kept.has(state.key) && (ownValue(counts, state.key) ?? 0) > 0,
-    )
-    .map((state) => ({ ...state, rows: ownValue(counts, state.key) ?? 0 }));
+    .map((state) => ({ ...state, rows: ownValue(counts, state.key) ?? 0 }))
+    .filter((state) => !kept.has(state.key) && state.rows > 0);
+}
+
+/**
+ * The circuit with a state of the one in place put back, for the rows sealed
+ * in it, which no change of circuit moves. The steps that left it come with
+ * it when they lead to a state still there: it is how a row gets out.
+ */
+export function keepState(
+  draft: CircuitDefinition,
+  saved: CircuitDefinition,
+  key: string,
+): CircuitDefinition {
+  const state = saved.states.find((item) => item.key === key);
+  if (!state || draft.states.some((item) => item.key === key)) return draft;
+  const there = new Set(draft.states.map((item) => item.key));
+  return {
+    ...draft,
+    states: [...draft.states, { ...state, initial: false }],
+    steps: [
+      ...draft.steps,
+      ...saved.steps.filter((step) => step.from === key && there.has(step.to)),
+    ],
+  };
 }

@@ -13354,6 +13354,10 @@ msgstr "Push-Adresse"
 msgid "put back"
 msgstr "wiederhergestellt"
 
+#: components/table/circuit-editor.tsx
+msgid "Put it back"
+msgstr "Wieder einsetzen"
+
 #: components/record/record-panel.tsx
 msgid "Put the row back"
 msgstr "Zeile wiederherstellen"
@@ -14703,6 +14707,10 @@ msgstr "Zeilen löschbar"
 #: lib/errors.ts
 msgid "Rows are matched on a field of unique values only"
 msgstr "Zeilen werden nur über ein Feld mit eindeutigen Werten zugeordnet"
+
+#: components/table/circuit-editor.tsx
+msgid "Rows are sealed in “{state}” ({count}): the circuit keeps this state."
+msgstr "Zeilen sind in „{state}“ versiegelt ({count}): Der Ablauf behält diesen Status."
 
 #: components/table/circuit-editor.tsx
 msgid "Rows change"

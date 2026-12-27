@@ -16,6 +16,8 @@ export type GroupedColumn = {
   config: Parameters<typeof selectOptionNames>[0];
   /** When its values are people: their names, by account. */
   people?: ReadonlyMap<string, string>;
+  /** When it is the row's state: the keys of its circuit, in its order. */
+  states?: readonly string[];
 };
 
 /**
@@ -31,16 +33,18 @@ export async function groupedColumns(
 ): Promise<readonly GroupedColumn[]> {
   const held = fieldsHolding(engine, "people");
   const asked = (name: string) => held.has(name) && names.includes(name);
-  if (!engine.table.columns.some((column) => asked(column.name))) {
-    return engine.table.columns;
-  }
+  const { states } = engine.table;
+  const columns = engine.table.columns.map((column) =>
+    column.fieldType === "row_state" && states ? { ...column, states } : column,
+  );
+  if (!columns.some((column) => asked(column.name))) return columns;
   const people = new Map(
     (await listCollaborators(db, baseId)).map((person) => [
       person.id,
       person.displayName,
     ]),
   );
-  return engine.table.columns.map((column) =>
+  return columns.map((column) =>
     asked(column.name) ? { ...column, people } : column,
   );
 }
@@ -53,16 +57,17 @@ export function keyText(value: unknown): string | null {
 }
 
 /**
- * Where a key stands among a single select's options, in their order;
- * past them for a key that is none of them. Any other field has none.
+ * Where a key stands among a single select's options, or its circuit's
+ * states, in their order; past them for a key that is none of them. Any
+ * other field has none.
  */
 export function optionRank(
   columns: readonly GroupedColumn[],
   name: string | undefined,
 ): ((key: string) => number) | null {
   const column = columns.find((item) => item.name === name);
-  if (column?.fieldType !== "single_select") return null;
-  const options = selectOptionNames(column.config);
+  if (column?.fieldType !== "single_select" && !column?.states) return null;
+  const options = column.states ?? selectOptionNames(column.config);
   return (key) => {
     const at = options.indexOf(key);
     return at === -1 ? options.length : at;
