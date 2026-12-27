@@ -395,6 +395,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+/** Whether a kind of view draws its rows group by group. */
+export function groupsRows(viewType: string): boolean {
+  return viewType === "grid" || viewType === "gallery";
+}
+
 /**
  * Reads a stored view configuration. Keys from before the v2 views
  * (`filters`, `hiddenColumns`, `groupColumn`, `dateColumn`) are mapped to

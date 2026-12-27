@@ -6,11 +6,14 @@ import {
   toDecimalString,
   isListType,
 } from "@tableurdb/core";
-import type { CatalogColumn, RowItem } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
 import { dayField } from "../table/field-roles";
 import { dayOf, type DayKept } from "../views/view-days";
 import type { Groups } from "./use-rows";
+
+/** A row as its groups read it: its fields' values, by their names. */
+export type HeldRow = Readonly<Record<string, unknown>>;
 
 /** What the grid draws, one line each. */
 export type GridItem =
@@ -95,9 +98,9 @@ export function groupLevels(
 
 /** The rows read from the first one on, until the first not read yet. */
 export function readPrefix(
-  rowAt: (index: number) => RowItem | undefined,
-): RowItem[] {
-  const prefix: RowItem[] = [];
+  rowAt: (index: number) => HeldRow | undefined,
+): HeldRow[] {
+  const prefix: HeldRow[] = [];
   for (let row = rowAt(0); row; row = rowAt(prefix.length)) prefix.push(row);
   return prefix;
 }
@@ -113,7 +116,7 @@ export function viewItems(input: {
   total: number;
   levels: readonly GroupLevel[];
   groups: Groups;
-  readSoFar: readonly RowItem[];
+  readSoFar: readonly HeldRow[];
   collapsed: ReadonlySet<string>;
   canAdd: boolean;
 }): GridItem[] {
@@ -138,6 +141,17 @@ export function viewItems(input: {
   }
   if (input.canAdd) list.push({ type: "add" });
   return list;
+}
+
+/**
+ * The lines a page of the first `read` rows can draw: up to the first row it
+ * has not read. A header past the last row read is drawn, its rows to come.
+ */
+export function itemsRead(items: readonly GridItem[], read: number) {
+  const end = items.findIndex(
+    (item) => item.type === "row" && item.index >= read,
+  );
+  return end < 0 ? items : items.slice(0, end);
 }
 
 /** The row on a line, or on the first line after it that holds one. */
@@ -231,11 +245,11 @@ export function layoutFromStarts(
  * one unchecked.
  */
 export function groupValuesOf(
-  row: RowItem,
+  row: HeldRow,
   levels: readonly GroupLevel[],
 ): unknown[] {
   return levels.map((level) => {
-    const held: unknown = row[level.column as keyof RowItem];
+    const held = row[level.column];
     if (level.checkbox) return held ?? false;
     if (level.instant) return dayOf(held, level.instant);
     return level.exactNumber && isDecimalString(held)
@@ -251,7 +265,7 @@ export function groupValuesOf(
  * or those read so far when its values cannot be matched.
  */
 export function layoutFromRows(
-  rows: readonly RowItem[],
+  rows: readonly HeldRow[],
   levels: readonly GroupLevel[],
   collapsed: ReadonlySet<string>,
   groups: Groups,
@@ -262,8 +276,8 @@ export function layoutFromRows(
       group.count,
     ]),
   );
-  const valuesOf = (row: RowItem) => groupValuesOf(row, levels);
-  const keysOf = (row: RowItem) => valuesOf(row).map(identityOf);
+  const valuesOf = (row: HeldRow) => groupValuesOf(row, levels);
+  const keysOf = (row: HeldRow) => valuesOf(row).map(identityOf);
   const seen = new Map<string, number>();
   for (const row of rows) {
     const keys = keysOf(row);

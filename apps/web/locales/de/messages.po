@@ -18267,6 +18267,10 @@ msgstr "Der Filter dieser Ansichten gilt nicht mehr, und sie zeigen keine Zeilen
 msgid "The first {limit} groups are shown: filter the view to see the others."
 msgstr "Die ersten {limit} Gruppen werden angezeigt: Filtern Sie die Ansicht, um die anderen zu sehen."
 
+#: components/views/grouped-items.tsx
+msgid "The first {limit} groups are shown: search to see the others."
+msgstr "Die ersten {limit} Gruppen werden angezeigt: Suchen Sie, um die anderen zu sehen."
+
 #: components/views/map-view.tsx
 msgid "The first {shown} of {total} places"
 msgstr "Die ersten {shown} von {total} Orten"
@@ -19866,8 +19870,8 @@ msgid "This invitation was sent to another address. Sign out, then sign in as {e
 msgstr "Diese Einladung ging an eine andere Adresse. Melden Sie sich ab, und dann als {email} an."
 
 #: components/admin/backups-section.tsx
-msgid "This is not a whole age public key: one starts with age1 and is 62 characters long."
-msgstr "Das ist kein vollständiger öffentlicher age-Schlüssel: Ein solcher beginnt mit age1 und ist 62 Zeichen lang."
+msgid "This is not a whole age public key: one starts with age1, and a character is missing, added or changed."
+msgstr "Das ist kein vollständiger öffentlicher age-Schlüssel: Ein solcher beginnt mit age1, und ein Zeichen fehlt, ist zu viel oder wurde geändert."
 
 #: components/settings/webhooks-panel.tsx
 msgid "This is not an email address."

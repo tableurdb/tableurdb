@@ -18267,6 +18267,10 @@ msgstr "Le filtre de ces vues ne s’appliquera plus, et elles n’afficheront a
 msgid "The first {limit} groups are shown: filter the view to see the others."
 msgstr "Seuls les {limit} premiers groupes sont affichés : filtrez la vue pour voir les autres."
 
+#: components/views/grouped-items.tsx
+msgid "The first {limit} groups are shown: search to see the others."
+msgstr "Seuls les {limit} premiers groupes sont affichés : faites une recherche pour voir les autres."
+
 #: components/views/map-view.tsx
 msgid "The first {shown} of {total} places"
 msgstr "Les {shown} premiers lieux sur {total}"
@@ -19866,8 +19870,8 @@ msgid "This invitation was sent to another address. Sign out, then sign in as {e
 msgstr "Cette invitation a été envoyée à une autre adresse. Déconnectez-vous, puis connectez-vous en tant que {email}."
 
 #: components/admin/backups-section.tsx
-msgid "This is not a whole age public key: one starts with age1 and is 62 characters long."
-msgstr "Ce n’est pas une clé publique age complète : elle commence par age1 et compte 62 caractères."
+msgid "This is not a whole age public key: one starts with age1, and a character is missing, added or changed."
+msgstr "Ce n’est pas une clé publique age complète : elle commence par age1, et un caractère manque, est en trop ou a changé."
 
 #: components/settings/webhooks-panel.tsx
 msgid "This is not an email address."

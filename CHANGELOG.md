@@ -48,7 +48,13 @@ first.
   ("Group"), a header with its count for each value, folded and unfolded by a
   click. A print and a file follow the same groups.
 
-<!-- #548 -->
+- **A grouped view's public link tells its groups**, a grid's and a gallery's:
+  each header with how many rows it holds, folded and unfolded at a click. The
+  link gave the rows in a plain list. A visitor who sorts by a field the rows
+  are grouped by turns its groups. A level whose field the link does not show
+  is left out, as are people, whom a link never names, and the steps of a
+  status circuit. Groups that take too long to count are left out too, and the
+  rows still come.
 
 <!-- kanban -->
 
@@ -295,6 +301,10 @@ first.
 
 - **A version put back from a row's history keeps every digit of a JSON
   document's numbers.** One of more than some fifteen digits came back rounded.
+
+- **Backups are encrypted to the keys `age-keygen` makes today**, which start
+  with `age1pq1` since age 1.4: Administration and the backup service refused
+  them. The short keys of before still serve.
 
 ## 0.38.0 - 2026-12-27
 

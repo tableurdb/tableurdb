@@ -8,6 +8,7 @@ import { useKeptPlace } from "../../lib/kept-places";
 import type { RowItem } from "../../lib/types";
 import { groupedLines, plainLines } from "./gallery-lines";
 import { useRegroup } from "../grid/use-regroup";
+import { useGroupWords } from "../grid/group-words";
 import { GroupHeader, GroupLimit, useGroupedItems } from "./grouped-items";
 import { useTable } from "../table/table-context";
 import { cn, DragHandle, Select } from "@tableurdb/ui";
@@ -154,6 +155,7 @@ export function GalleryView(props: ViewProps) {
   const grouped = groupBy.length > 0;
   // Every row of the view has its place; the card that adds one comes last.
   const { total, canAdd } = props;
+  const words = useGroupWords(props.allColumns);
   const { items, levels, collapsed, toggle, readOn } = useGroupedItems(
     // Without groups, a line is worked out as it is drawn.
     grouped ? props : { ...props, total: 0 },
@@ -326,7 +328,7 @@ export function GalleryView(props: ViewProps) {
                     {group ? (
                       <GroupHeader
                         group={group}
-                        columns={props.allColumns}
+                        title={words.title(group)}
                         collapsed={collapsed.has(group.key)}
                         onToggle={() => toggle(group.key)}
                         onAdd={known ? () => add(known) : undefined}

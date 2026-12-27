@@ -10,12 +10,12 @@ import { useLocale } from "../../lib/i18n";
 import {
   type GridItem,
   type GroupLevel,
+  type HeldRow,
   groupLevels,
   hasStarts,
   readPrefix,
   viewItems,
 } from "../grid/group-layout";
-import { useGroupWords } from "../grid/group-words";
 import type { ViewProps } from "./view-common";
 
 const NONE_READ: never[] = [];
@@ -29,10 +29,10 @@ const NO_LEVELS: never[] = [];
  * are read.
  */
 export function useGroupedItems(
-  props: Pick<
-    ViewProps,
-    "rows" | "rowAt" | "total" | "groups" | "allColumns" | "canAdd"
-  >,
+  props: Pick<ViewProps, "total" | "groups" | "allColumns" | "canAdd"> & {
+    rows: readonly HeldRow[];
+    rowAt: (index: number) => HeldRow | undefined;
+  },
   groupBy: ReadonlyArray<{ column: string }>,
 ): {
   items: GridItem[];
@@ -92,18 +92,17 @@ export function useGroupedItems(
  */
 export function GroupHeader(props: {
   group: Extract<GridItem, { type: "group" }>;
-  columns: ViewProps["allColumns"];
+  /** What its rows hold, in words (`useGroupWords`). */
+  title: string;
   collapsed: boolean;
   onToggle: () => void;
   onAdd?: (() => void) | undefined;
   onTake?: ((rowId: string) => void) | undefined;
 }) {
   const { t } = useLingui();
-  const { group, onAdd, onTake } = props;
+  const { group, title, onAdd, onTake } = props;
   const { locale } = useLocale();
-  const words = useGroupWords(props.columns);
   const Arrow = props.collapsed ? ChevronRight : ChevronDown;
-  const title = words.title(group);
   const add = t`Add a row to ${{ group: title }}`;
   const ref = useRef<HTMLDivElement>(null);
   const { dropProps, isDropTarget } = useRowDrop(
@@ -160,14 +159,19 @@ export function GroupHeader(props: {
   );
 }
 
-/** That the view has more groups than a read counts. */
-export function GroupLimit() {
+/**
+ * That the view has more groups than a read counts, and how its reader sees
+ * the others: a public link's has a search alone.
+ */
+export function GroupLimit({ searched }: { searched?: boolean }) {
   const { t } = useLingui();
   const { locale } = useLocale();
   const limit = formatNumber(MAX_GROUPS, locale);
   return (
     <p className="text-xs text-muted-foreground">
-      {t`The first ${limit} groups are shown: filter the view to see the others.`}
+      {searched
+        ? t`The first ${limit} groups are shown: search to see the others.`
+        : t`The first ${limit} groups are shown: filter the view to see the others.`}
     </p>
   );
 }

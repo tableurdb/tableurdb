@@ -799,6 +799,7 @@ export {
   type FormWindow,
   formWindow,
   formWindowNeverOpens,
+  groupsRows,
   keepUnreadable,
   keepUnseenParts,
   letsOutOtherwise,

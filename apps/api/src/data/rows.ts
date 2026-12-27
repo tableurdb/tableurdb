@@ -517,7 +517,7 @@ export async function rowPlace(
       ),
     );
   } catch (error) {
-    if (isReadTimeout(error) || isSourceTimeout(error)) return null;
+    if (ranOutOfTime(error)) return null;
     throw error;
   }
 }
@@ -544,6 +544,11 @@ export async function readPage(
     /** Rows past which a whole table's total is estimated; none if infinite. */
     countUpTo?: number;
     groups?: GroupsWanted;
+    /**
+     * Groups only if they are counted within the time limit: past it, the
+     * page answers its rows and none.
+     */
+    groupsInTime?: boolean;
     budget?: ReadBudget;
   },
 ): Promise<{
@@ -577,13 +582,23 @@ export async function readPage(
       options.budget,
       chunkFor(page),
     )) as RowRecord[];
-    const groups = grouped
-      ? groupRows(
+    let groups: GroupRow[] = [];
+    if (grouped) {
+      const { groupsInTime = false } = options;
+      // The total is read after them: the transaction must outlive a stop.
+      if (groupsInTime)
+        await run({ text: "savepoint page_groups", values: [] });
+      try {
+        groups = groupRows(
           await pageRows(grouped, run, stream, options.budget, chunkFor(page)),
           spec.groupBy?.length ?? 0,
           starts,
-        )
-      : [];
+        );
+      } catch (error) {
+        if (!groupsInTime || !isStatementTimeout(error)) throw error;
+        await run({ text: "rollback to savepoint page_groups", values: [] });
+      }
+    }
     if (!options.total) {
       return { rows, total: null, totalEstimated: false, groups };
     }
@@ -696,6 +711,11 @@ function isSourceTimeout(error: unknown): boolean {
   return error instanceof AppError && error.code === "source_timeout";
 }
 
+/** Either: a client's table may be read there or from its copy. */
+function ranOutOfTime(error: unknown): boolean {
+  return isReadTimeout(error) || isSourceTimeout(error);
+}
+
 /** PostgreSQL's 57014: the statement ran past its `statement_timeout`. */
 function isStatementTimeout(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -757,6 +777,7 @@ async function readExternalPage(
     /** Rows past which a whole table's total is estimated; none if infinite. */
     countUpTo?: number;
     groups?: GroupsWanted;
+    groupsInTime?: boolean;
     budget?: ReadBudget;
   },
 ): Promise<{
@@ -784,32 +805,40 @@ async function readExternalPage(
   const starts = wanted === "starts";
   const grouped =
     wanted === "none" ? null : buildGroupCounts(engine, clientSpec, { starts });
+  let read: RowRecord[] | undefined;
   const { rows, groups } = await readTransaction(
     db,
     engine,
-    async (run, stream) => ({
-      rows: (await pageRows(
+    async (run, stream) => {
+      read = (await pageRows(
         page,
         run,
         stream,
         options.budget,
         chunkFor(page),
-      )) as RowRecord[],
-      groups: grouped
-        ? groupRows(
-            await pageRows(
-              grouped,
-              run,
-              stream,
-              options.budget,
-              chunkFor(page),
-            ),
-            clientSpec.groupBy?.length ?? 0,
-            starts,
-          )
-        : [],
-    }),
-  );
+      )) as RowRecord[];
+      return {
+        rows: read,
+        groups: grouped
+          ? groupRows(
+              await pageRows(
+                grouped,
+                run,
+                stream,
+                options.budget,
+                chunkFor(page),
+              ),
+              clientSpec.groupBy?.length ?? 0,
+              starts,
+            )
+          : [],
+      };
+    },
+  ).catch((error: unknown) => {
+    // The rows were read, and only their groups stopped.
+    if (!options.groupsInTime || !read || !ranOutOfTime(error)) throw error;
+    return { rows: read, groups: [] };
+  });
   const merged = await mergeControlPlane(db, engine, rows, clientSpec.fields);
   if (!options.total)
     return { rows: merged, total: null, totalEstimated: false, groups };
