@@ -60,6 +60,7 @@ import {
   aggregateRows,
   attachSignatures,
   readPage,
+  rowPlace,
   readSummary,
   readTransaction,
   visibleFields,
@@ -7755,16 +7756,23 @@ describe("conformance of formulas across engines", () => {
       });
       const { engine: catalog } = await loadEngine(db, staffId, () => true);
       const levels = [columnOf(catalog, "dept"), columnOf(catalog, "name")];
-      const page = await readPage(
-        db,
-        catalog,
-        {
-          limit: 100,
-          timeZone: "UTC",
-          groupBy: levels.map((column) => ({ column, direction: "asc" })),
-        },
-        { total: false, groups: "starts" },
-      );
+      const spec: ReadSpec = {
+        limit: 100,
+        timeZone: "UTC",
+        groupBy: levels.map((column) => ({ column, direction: "asc" })),
+      };
+      const page = await readPage(db, catalog, spec, {
+        total: false,
+        groups: "starts",
+      });
+      // Each row is placed where the page gives it.
+      expect(page.rows.length, engine).toBeGreaterThan(3);
+      const places = [];
+      for (const row of page.rows) {
+        places.push(await rowPlace(db, catalog, spec, row.id));
+      }
+      expect(places, engine).toEqual([...page.rows.keys()]);
+      expect(await rowPlace(db, catalog, spec, "999"), engine).toBeNull();
       await outside(engine, "delete from staff where id = 6");
       const folded = (value: unknown) => String(value).toLowerCase();
       expect(page.groups.length, engine).toBeGreaterThan(0);

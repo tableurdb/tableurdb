@@ -57,17 +57,28 @@ export function keyText(value: unknown): string | null {
 }
 
 /**
- * Where a key stands among a single select's options, or its circuit's
- * states, in their order; past them for a key that is none of them. Any
- * other field has none.
+ * A single select's options, or the states of the rows' circuit, in their
+ * order. Any other field has none.
+ */
+export function orderedOptions(
+  columns: readonly GroupedColumn[],
+  name: string | undefined,
+): readonly string[] | null {
+  const column = columns.find((item) => item.name === name);
+  if (column?.fieldType !== "single_select" && !column?.states) return null;
+  return column.states ?? selectOptionNames(column.config);
+}
+
+/**
+ * Where a key stands among its field's options (`orderedOptions`); past
+ * them for a key that is none of them.
  */
 export function optionRank(
   columns: readonly GroupedColumn[],
   name: string | undefined,
 ): ((key: string) => number) | null {
-  const column = columns.find((item) => item.name === name);
-  if (column?.fieldType !== "single_select" && !column?.states) return null;
-  const options = column.states ?? selectOptionNames(column.config);
+  const options = orderedOptions(columns, name);
+  if (!options) return null;
   return (key) => {
     const at = options.indexOf(key);
     return at === -1 ? options.length : at;

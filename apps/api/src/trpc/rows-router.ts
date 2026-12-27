@@ -27,6 +27,7 @@ import {
   rowsAggregateInputSchema,
   rowsFindInputSchema,
   rowsGetInputSchema,
+  rowPlaceInputSchema,
   rowsPrintInputSchema,
   rowsReadInputSchema,
   setLinksInputSchema,
@@ -87,6 +88,7 @@ import {
   readAudit,
   readByIds,
   readPage,
+  rowPlace,
   rowsInScope,
   safeTimeZone,
   visibleFields,
@@ -460,6 +462,26 @@ export const rowsRouter = t.router({
           ctx.readBudget,
         );
         return { rows: await withSignatures(ctx, engine, rows) };
+      }),
+    ),
+  /** Where a row stands among those a read gives, to scroll to it. */
+  place: asking({ asks: ["rows.read"], also: ["data.export"] })
+    .input(rowPlaceInputSchema)
+    .query(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const access = await guardTableRows(ctx, input.tableId);
+        const { engine } = await engineFor(ctx, access);
+        if (!engine.table.external && !UUID.test(input.rowId)) {
+          return { before: null };
+        }
+        let spec: ReadSpec;
+        try {
+          spec = await readSpec(ctx, access, { ...input, limit: 1 }, engine);
+        } catch (error) {
+          if (!(error instanceof StoredFilterRefused)) throw error;
+          return { before: null };
+        }
+        return { before: await rowPlace(ctx.db, engine, spec, input.rowId) };
       }),
     ),
   aggregate: asking({ asks: ["rows.read"], also: ["data.export"] })

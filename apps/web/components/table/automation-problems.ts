@@ -1,7 +1,9 @@
 import {
+  answerRefusal,
   automationSecretInputSchema,
   callHeaderRefusal,
   filterGap,
+  isAnswerStatus,
   isEmail,
   ROW_ACTIONS,
   triggerRow,
@@ -28,6 +30,11 @@ export type AutomationPart =
   | "fileUrl"
   | "columns"
   | "key"
+  | "called"
+  | "status"
+  | "caller"
+  | "last"
+  | "slow"
   | "secretName"
   | "secretHost"
   | "secretValue"
@@ -121,6 +128,9 @@ function isFileAddress(url: string): boolean {
   return isPostAddress(url.trim().replace(/^webcals?:\/\//i, "https://"));
 }
 
+/** Why an automation cannot answer its caller, as the editor says it. */
+const NO_ANSWER = { trigger: "caller", last: "last", import: "slow" } as const;
+
 /** What an import of a file at an address still needs. */
 function importProblems(
   { url, fields, key }: ImportFileAction,
@@ -185,6 +195,10 @@ function stepProblems(
       ];
     case "run_script":
       return missing("code", !scripts);
+    case "call_automation":
+      return missing("called", step.automationId === "");
+    case "answer":
+      return missing("status", !isAnswerStatus(step.status));
     case "delete_record":
     case "create_record":
       return [];
@@ -265,6 +279,16 @@ export function automationProblems(
     ) {
       found.push({ at, part: "row" });
       return;
+    }
+    if (action.type === "answer" && draft.trigger) {
+      const refusal = answerRefusal({
+        trigger: draft.trigger,
+        actions: draft.actions,
+      });
+      if (refusal) {
+        found.push({ at, part: NO_ANSWER[refusal] });
+        return;
+      }
     }
     if (action.type === "import_file") {
       if (draft.trigger && triggerRow(draft.trigger.type) !== "none") {

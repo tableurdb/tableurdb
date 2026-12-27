@@ -2,7 +2,11 @@ import { coerceCellValue, isEmail, isHttpUrl } from "./cell-values";
 import { OPTION_COLORS, type SelectOption } from "./field-config";
 import type { WritableType } from "./field-types";
 import { isIsoDateTime } from "./iso-date";
-import { isAmbiguousDate, readInstantText } from "./typed-text";
+import {
+  isAmbiguousDate,
+  isWrittenAsLoss,
+  readInstantText,
+} from "./typed-text";
 import { cutTo } from "./plain-text";
 
 /** The few values that kept a column from the type of all its others. */
@@ -92,6 +96,8 @@ export class FieldGuess {
   private seen = 0;
   private boolean = true;
   private readonly numbers = new Candidate();
+  /** Whether every value is `(1)` or `1-`: a loss, or as well a reference. */
+  private losses = true;
   /** Values that name a day or an instant; `timed`: one at least its time. */
   private readonly moments = new Candidate();
   private timed = false;
@@ -123,6 +129,7 @@ export class FieldGuess {
         this.lowered.add(value.toLowerCase());
       }
     }
+    if (this.losses && !isWrittenAsLoss(value)) this.losses = false;
     if (this.numbers.asked) {
       // One code among numbers makes them codes: none is a slip.
       if (isDigitCode(value)) this.numbers.close();
@@ -174,7 +181,7 @@ export class FieldGuess {
 
   /** The values that alone kept the column from a number or a date. */
   private stray(): StrayValues | undefined {
-    const number = this.numbers.strays(this.seen);
+    const number = this.losses ? undefined : this.numbers.strays(this.seen);
     const moment = this.moments.strays(this.seen);
     if (number && (!moment || number.count <= moment.count)) {
       return { fieldType: "number", ...number };
@@ -190,7 +197,7 @@ export class FieldGuess {
   result(): InferredField {
     if (this.seen === 0) return { fieldType: "text" };
     if (this.boolean && this.lowered.size <= 4) return { fieldType: "boolean" };
-    if (this.numbers.fitsAll) return { fieldType: "number" };
+    if (this.numbers.fitsAll && !this.losses) return { fieldType: "number" };
     if (this.moments.fitsAll) {
       return { fieldType: this.timed ? "datetime" : "date" };
     }

@@ -57,6 +57,46 @@ describe("automationProblems", () => {
     ).toEqual(["fileUrl", "columns", "key"]);
   });
 
+  it("names what a call or an answer lacks, or what keeps an answer from its caller", () => {
+    const answer = (status = 200): AutomationAction => ({
+      type: "answer",
+      status,
+      body: "",
+    });
+    const call: AutomationAction = {
+      type: "call_automation",
+      automationId: "",
+    };
+    const seen: AutomationAction = {
+      type: "notify",
+      users: [PERSON],
+      message: "Seen",
+    };
+    const file: AutomationAction = {
+      type: "import_file",
+      url: "https://files.example.org/stock.csv",
+      fields: [{ header: "Ref", column: "ref" }],
+      key: "ref",
+      addOptions: true,
+    };
+    const lacks = (
+      type: "webhook" | "row_created",
+      ...actions: AutomationAction[]
+    ) =>
+      automationProblems(
+        { name: "Told", trigger: { type }, actions },
+        true,
+      ).map(({ at, part }) => `${at}:${part}`);
+    expect(lacks("webhook", seen, answer())).toEqual([]);
+    expect(lacks("webhook", answer(302))).toEqual(["a0:status"]);
+    expect(lacks("webhook", answer(Number.NaN))).toEqual(["a0:status"]);
+    expect(lacks("row_created", answer())).toEqual(["a0:caller"]);
+    expect(lacks("webhook", answer(), seen)).toEqual(["a0:last"]);
+    expect(lacks("webhook", file, answer())).toEqual(["a1:slow"]);
+    expect(lacks("row_created", call)).toEqual(["a0:called"]);
+    expect(lacks("webhook", call)).toEqual(["a0:row"]);
+  });
+
   it("names each missing part where the editor shows it, nested steps included", () => {
     const actions: AutomationAction[] = [
       { type: "update_record", values: {} },

@@ -1,0 +1,155 @@
+import { expect, test, type Page } from "./journey";
+import { accessibilityViolations, signUpWithTable } from "./setup.ts";
+
+/** Sends a change to the API with the page's session, as the app does. */
+async function send(page: Page, path: string, data: unknown): Promise<void> {
+  const response = await page.request.post(`/trpc/${path}`, { data });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+const tableIdOf = (page: Page) =>
+  /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+
+async function openAutomations(page: Page) {
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Automations" }).click();
+}
+
+/** What a person on a phone, or at 400 %, has to scroll sideways: nothing. */
+const overflow = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+
+test("an automation calls another about its row, and says when it no longer can", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Call Maker");
+  const tableId = tableIdOf(page);
+  const main = page.getByRole("main");
+  await openAutomations(page);
+
+  // Nothing to call yet: the action says where to make it.
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("When").selectOption("row_created");
+  await main
+    .getByLabel("Action", { exact: true })
+    .selectOption({ label: "Call another automation" });
+  await expect(
+    main.getByText(/No automation of “Samples” can be called yet/),
+  ).toBeVisible();
+  await main.getByRole("button", { name: "Cancel" }).click();
+
+  // The one to call, made on the screen.
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("Name").fill("Write the note");
+  await main
+    .getByLabel("When")
+    .selectOption({ label: "Another automation calls it" });
+  await expect(main.getByText(/It runs with your access/)).toBeVisible();
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  await main.getByLabel("Value", { exact: true }).fill("Seen: {{name}}");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+
+  // The one that calls it.
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("Name").fill("Pass it on");
+  await main.getByLabel("When").selectOption("row_created");
+  await main
+    .getByLabel("Action", { exact: true })
+    .selectOption({ label: "Call another automation" });
+  const callee = main.getByLabel("Automation to call");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByText("Choose the automation to call.")).toBeVisible();
+  await expect(callee).toBeFocused();
+  await callee.selectOption({ label: "Write the note" });
+  await expect(main.getByText("Choose the automation to call.")).toBeHidden();
+  await expect(main.getByRole("link", { name: "Open it" })).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+
+  await send(page, "rows.insert", { tableId, values: { name: "Bravo" } });
+  await main.getByRole("link", { name: "Runs" }).click();
+  const steps = main.getByRole("list", { name: "Steps of this run" });
+  await expect(async () => {
+    await page.reload();
+    await expect(steps).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(steps.getByText(/Call another automation/)).toBeVisible();
+
+  // Deleting the one it calls says who loses it, and the other says so.
+  const list = main.getByRole("region", { name: "Automations of Samples" });
+  await list.getByRole("button", { name: "Delete: Write the note" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByText(/1 automation calls it, and will fail at that step/),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(
+    list.getByText(/An automation it calls was deleted or is switched off/),
+  ).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Bases" })
+    .getByRole("link", { name: "Samples" })
+    .click();
+  await expect(
+    page.locator('[role="gridcell"][data-column="notes"]').first(),
+  ).toHaveText("Seen: Bravo");
+});
+
+test("an automation answers whoever calls its address", async ({ page }) => {
+  await signUpWithTable(page, "Call Answerer");
+  const main = page.getByRole("main");
+  await openAutomations(page);
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("Name").fill("Say hello");
+  const trigger = main.getByLabel("When");
+  await trigger.selectOption("webhook");
+  const action = main.getByLabel("Action", { exact: true });
+  await action.selectOption({ label: "Answer the call" });
+  await main.getByLabel("Status", { exact: true }).fill("302");
+  await main
+    .getByLabel("Answer", { exact: true })
+    .fill('{"hello":"{{body_name}}"}');
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByText(/Give a status from 200 to 299/)).toBeVisible();
+  await main.getByLabel("Status", { exact: true }).fill("201");
+  await expect(main.getByText(/Give a status from 200 to 299/)).toBeHidden();
+
+  // Another trigger calls for no answer: the action stays, and says so.
+  await trigger.selectOption("row_created");
+  const lacks = main.getByText(/Only a call to the automation's address/);
+  await expect(lacks).toBeVisible();
+  await trigger.selectOption("webhook");
+  await expect(lacks).toBeHidden();
+
+  // What is added goes before the answer, which ends the automation.
+  await main.getByRole("button", { name: "Add an action" }).click();
+  await expect(action).toHaveCount(2);
+  await expect(action.last()).toHaveValue("answer");
+  await main.getByRole("button", { name: "Remove action" }).first().click();
+  await expect(action).toHaveCount(1);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  await main.getByRole("button", { name: "Save" }).click();
+  const address = main.getByLabel("Webhook address");
+  await expect(address).toBeVisible();
+  await expect(main.getByText(/It runs while its caller waits/)).toBeVisible();
+  const said = await page.request.post(await address.inputValue(), {
+    data: { name: "Ana" },
+  });
+  expect(said.status()).toBe(201);
+  expect(await said.json()).toEqual({ hello: "Ana" });
+  await main.getByRole("button", { name: "Done" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await main.getByRole("link", { name: "Runs" }).click();
+  await expect(main.getByText(/201/).first()).toBeVisible();
+});
