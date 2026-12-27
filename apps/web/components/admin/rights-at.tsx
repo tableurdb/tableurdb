@@ -13,16 +13,18 @@ import { usePermissionFamilies } from "./permission-labels";
 import { sayAndReport } from "../../lib/act";
 
 /**
- * The end of a calendar day in this browser's zone, as UTC. A day that
- * is not a real date is refused.
+ * The end of a calendar day in this browser's zone, as UTC. A day that is
+ * not a real date is refused, and so is one still to come: today's roles
+ * would be given for it, as if nothing could change or end before.
  */
-export function endOfChosenDay(day: string): string | null {
+export function endOfChosenDay(day: string, now = new Date()): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const date = Number(match[3]);
   const end = new Date(year, month - 1, date, 23, 59, 59, 999);
+  if (new Date(year, month - 1, date) > now) return null;
   if (
     end.getFullYear() !== year ||
     end.getMonth() !== month - 1 ||
@@ -49,12 +51,13 @@ export function RightsAt({ userId }: { userId: string }) {
       family.permissions.map(({ permission, label }) => [permission, label]),
     ),
   );
-  const [at, setAt] = useState(() => {
+  const [today] = useState(() => {
     const now = new Date();
     const month = String(now.getMonth() + 1).padStart(2, "0");
     const date = String(now.getDate()).padStart(2, "0");
     return `${now.getFullYear()}-${month}-${date}`;
   });
+  const [at, setAt] = useState(today);
   const atIso = endOfChosenDay(at);
   const report = useQuery({
     ...api.admin.access.rightsAt.queryOptions({
@@ -94,6 +97,7 @@ export function RightsAt({ userId }: { userId: string }) {
             type="date"
             reads
             className="w-44"
+            max={today}
             value={at}
             onChange={(event) => setAt(event.target.value)}
           />
