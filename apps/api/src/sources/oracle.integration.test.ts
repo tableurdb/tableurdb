@@ -381,10 +381,24 @@ describe("Oracle sources", () => {
         "ID",
       ]);
       expect(before.advice.map((one) => one.columns)).toEqual([["A"]]);
-      // The driver takes a statement without its semicolon.
-      await owner.execute(
-        (before.advice[0]?.statement ?? "").replace(/;$/, ""),
+      const dba = await oracledb.getConnection({
+        user: "system",
+        password: SYSTEM_PASSWORD,
+        connectString: `localhost:${String(port)}/FREEPDB1`,
+      });
+      try {
+        // The driver takes a statement without its semicolon.
+        await dba.execute(
+          (before.advice[0]?.statement ?? "").replace(/;$/, ""),
+        );
+      } finally {
+        await dba.close();
+      }
+      // Beside its table, whoever makes it.
+      const made = await owner.execute(
+        "select owner from all_indexes where index_name = 'IX_HOLDS_A'",
       );
+      expect(made.rows).toEqual([["SALES"]]);
       const after = await read();
       expect(after.indexes).toContain("A");
       expect(after.advice).toEqual([]);

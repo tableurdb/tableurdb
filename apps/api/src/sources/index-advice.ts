@@ -1,5 +1,5 @@
 import type { SourceEngine } from "@tableurdb/core";
-import type { SourceTable, TableName } from "./types.js";
+import type { SourceTable } from "./types.js";
 
 /** Rows under which an engine reads a table whole as fast as by an index. */
 const ROWS_WORTH_AN_INDEX = 1000;
@@ -19,14 +19,14 @@ const NAMES: Partial<
   oracle: { quote: (name) => `"${name}"`, longest: 128 },
 };
 
-/** `IX_<table>_<columns>`, numbered where the engine would cut it. */
+/** `IX_<table>_<column>`, numbered where the engine would cut it. */
 function indexName(
   table: string,
-  columns: readonly string[],
+  column: string,
   longest: number,
   position: number,
 ): string {
-  const name = ["IX", table, ...columns].join("_");
+  const name = ["IX", table, column].join("_");
   if (Buffer.byteLength(name) <= longest) return name;
   const end = `_${String(position)}`;
   let kept = Array.from(name);
@@ -36,24 +36,18 @@ function indexName(
   return kept.join("") + end;
 }
 
-/** An index serves a key whose columns are the first it holds, in any order. */
-function serves(index: readonly string[], columns: readonly string[]): boolean {
-  const first = new Set(index.slice(0, columns.length));
-  return columns.every((column) => first.has(column));
-}
-
 /**
  * The indexes a client's table lacks for its links: finding the rows that
  * point to one reads the whole table without them. Nothing for a small
- * table, for a key whose table is not shown beside it (`linked`), nor on an
- * engine that indexes its foreign keys by itself, whose tables name none
- * (`SourceTable.indexes`). TableurDB never makes one: it is the client's
- * database, and its administrator's choice.
+ * table, for a key that makes no link (one of several columns, or one
+ * `linked` refuses), nor on an engine that indexes its foreign keys by
+ * itself, whose tables name none (`SourceTable.indexes`). TableurDB never
+ * makes one: it is the client's database, and its administrator's choice.
  */
 export function indexAdvice(
   engine: SourceEngine,
   table: SourceTable,
-  linked: (target: TableName) => boolean,
+  linked: (key: SourceTable["foreignKeys"][number]) => boolean,
 ): IndexAdvice[] {
   const names = NAMES[engine];
   const { indexes } = table;
@@ -63,15 +57,15 @@ export function indexAdvice(
   }
   const { quote, longest } = names;
   const lacking = table.foreignKeys
-    .filter((key) => linked(key.target))
-    .map((key) => key.columns)
-    .filter((columns) => !indexes.some((index) => serves(index, columns)));
-  // Two constraints may stand on the same columns.
-  const asked = lacking.filter(
-    (columns, at) => !lacking.slice(0, at).some((one) => serves(one, columns)),
-  );
-  return asked.map((columns, at) => {
-    const name = quote(indexName(table.name, columns, longest, at + 1));
+    .filter((key) => key.columns.length === 1 && linked(key))
+    .flatMap((key) => key.columns)
+    .filter((column) => !indexes.some(([first]) => first === column));
+  // Two constraints may stand on the same column.
+  return [...new Set(lacking)].map((column, at) => {
+    const name = quote(indexName(table.name, column, longest, at + 1));
+    // Oracle makes an index in the schema of the account that runs this,
+    // where the others make it beside its table.
+    const home = engine === "oracle" ? `${quote(table.schema)}.` : "";
     // PostgreSQL builds one without holding writes up, except on a table cut
     // into partitions, which refuses it.
     const how =
@@ -79,8 +73,8 @@ export function indexAdvice(
         ? "index concurrently"
         : "index";
     return {
-      columns,
-      statement: `create ${how} ${name} on ${quote(table.schema)}.${quote(table.name)} (${columns.map(quote).join(", ")});`,
+      columns: [column],
+      statement: `create ${how} ${home}${name} on ${quote(table.schema)}.${quote(table.name)} (${quote(column)});`,
     };
   });
 }

@@ -515,8 +515,10 @@ describe("a client database, as Administration declares it", () => {
   it("names the index a link lacks, once both its tables are read live", async () => {
     await client?.query(
       [
-        "create table teams (id int primary key, name text)",
-        "create table members (id int primary key, team_id int references teams (id))",
+        "create table teams (id int primary key, name text unique, unique (id, name))",
+        // Two keys that are no links: to a column that is not the team's
+        // primary key, and of two columns.
+        "create table members (id int primary key, team_id int references teams (id), team_name text references teams (name), foreign key (team_id, team_name) references teams (id, name))",
         "insert into teams select g, 'Team ' || g from generate_series(1, 10) g",
         "insert into members select g, 1 + g % 10 from generate_series(1, 2000) g",
         "analyze teams, members",

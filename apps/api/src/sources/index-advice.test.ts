@@ -25,9 +25,11 @@ const advised = (
   over: Partial<SourceTable> = {},
   engine: SourceEngine = "postgres",
 ) =>
-  indexAdvice(engine, invoices(over), ({ name }) => name === "customers").map(
-    (one) => one.statement,
-  );
+  indexAdvice(
+    engine,
+    invoices(over),
+    (key) => key.target.name === "customers",
+  ).map((one) => one.statement);
 
 describe("the indexes a client's table lacks", () => {
   it("writes what each engine's administrator would run", () => {
@@ -41,8 +43,9 @@ describe("the indexes a client's table lacks", () => {
     expect(advised({}, "sqlserver")).toEqual([
       `create index [IX_invoices_customer_id] on [erp].[invoices] ([customer_id]);`,
     ]);
+    // Oracle makes an index in the schema of who runs it, unless told.
     expect(advised({}, "oracle")).toEqual([
-      `create index "IX_invoices_customer_id" on "erp"."invoices" ("customer_id");`,
+      `create index "erp"."IX_invoices_customer_id" on "erp"."invoices" ("customer_id");`,
     ]);
   });
 
@@ -53,21 +56,19 @@ describe("the indexes a client's table lacks", () => {
     expect(advised({ indexes: undefined })).toEqual([]);
   });
 
-  it("takes an index that begins with the key, in any order of its columns", () => {
-    const key = {
-      foreignKeys: [
-        { columns: ["year", "number"], target, targetColumns: ["y", "n"] },
-      ],
-    };
+  it("takes an index that begins with the key", () => {
     expect(advised({ indexes: [["customer_id", "sent_at"]] })).toEqual([]);
     expect(advised({ indexes: [["sent_at", "customer_id"]] })).toHaveLength(1);
     expect(advised({ indexes: [["", "customer_id"]] })).toHaveLength(1);
-    expect(advised({ ...key, indexes: [["number", "year", "id"]] })).toEqual(
-      [],
-    );
-    expect(advised({ ...key, indexes: [["year"], ["number"]] })).toEqual([
-      `create index concurrently "IX_invoices_year_number" on "erp"."invoices" ("year", "number");`,
-    ]);
+  });
+
+  it("asks nothing for a key of several columns, which is no link", () => {
+    const pair = {
+      columns: ["year", "number"],
+      target,
+      targetColumns: ["y", "n"],
+    };
+    expect(advised({ foreignKeys: [pair] })).toEqual([]);
   });
 
   it("leaves out a small table, and a link to a table that is not shown", () => {
