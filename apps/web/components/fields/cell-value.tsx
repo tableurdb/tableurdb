@@ -19,6 +19,7 @@ import {
   peopleNames,
 } from "../../lib/format";
 import { isFormatted, shownText } from "../../lib/formatted-text";
+import { telephoneHref } from "../../lib/telephone";
 import type { CatalogColumn, Collaborator } from "../../lib/types";
 import { CodeImage } from "./code-image";
 import {
@@ -423,6 +424,21 @@ export function CellValueView({
     return (
       <a
         href={`mailto:${value}`}
+        className={cn("text-primary underline", lines)}
+        onClick={(event) => event.stopPropagation()}
+      >
+        {highlight(text, search)}
+      </a>
+    );
+  }
+  if (drawing === "telephone" && typeof value === "string") {
+    const calls = telephoneHref(value);
+    if (!calls) {
+      return <span className={lines}>{highlight(text, search)}</span>;
+    }
+    return (
+      <a
+        href={calls}
         className={cn("text-primary underline", lines)}
         onClick={(event) => event.stopPropagation()}
       >

@@ -213,6 +213,27 @@ describe("CellValueView", () => {
     expect(drawn(panel, {})).toContain("# Plan\n- **<mark>one</mark>**");
   });
 
+  it("calls a telephone field's number, shown as it was typed", () => {
+    const drawn = (value: string) =>
+      renderToStaticMarkup(
+        createElement(
+          I18nProvider,
+          { i18n },
+          createElement(CellValueView, {
+            value,
+            column: column({ fieldType: "phone" }),
+            locale: "en",
+            people,
+          }),
+        ),
+      );
+    const number = drawn("+33 (0)1 23 45 67 89");
+    expect(number).toContain('href="tel:+33123456789"');
+    expect(textIn(number)).toBe("+33 (0)1 23 45 67 89");
+    // Nothing to dial: its text, and no link.
+    expect(drawn("---")).not.toContain("href");
+  });
+
   it("cuts a long text at three lines on a card, and never in a panel", () => {
     const notes = column({ fieldType: "long_text" });
     const drawn = (place: {

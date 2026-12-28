@@ -13,6 +13,15 @@ const read = (path: string) =>
 const page = read("../index.html");
 const early = read("../public/theme.js");
 
+describe("the page's head", () => {
+  it("leaves digits as the app draws them, on a phone too", () => {
+    const head = /<head>([\s\S]*?)<\/head>/.exec(page)?.[1] ?? "";
+    expect(head).toMatch(
+      /<meta name="format-detection" content="telephone=no" \/>/,
+    );
+  });
+});
+
 describe("the page before the app has drawn", () => {
   const root = /<div id="root"[^>]*>([\s\S]*?)<\/div>\s*<script/i.exec(
     page,

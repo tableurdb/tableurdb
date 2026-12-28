@@ -3,9 +3,9 @@ import { isLinkArray } from "../../lib/format";
 
 /**
  * How a cell is drawn: ticked or not; options as badges; stars; people;
- * files; linked rows; a web address or a mail address as a link; a colour
- * with its swatch; a place with its pin; a document in a fixed font; an id
- * in a fixed font; or its text.
+ * files; linked rows; a web address, a mail address or a telephone number
+ * as a link; a colour with its swatch; a place with its pin; a document in
+ * a fixed font; an id in a fixed font; or its text.
  */
 export type Drawing =
   | "checkbox"
@@ -16,6 +16,7 @@ export type Drawing =
   | "links"
   | "address"
   | "mail"
+  | "telephone"
   | "swatch"
   | "place"
   | "document"
@@ -38,7 +39,7 @@ const FIELD_DRAWING = {
   multi_select: "options",
   email: "mail",
   url: "address",
-  phone: "text",
+  phone: "telephone",
   color: "swatch",
   place: "place",
   json: "document",
@@ -97,6 +98,7 @@ export function drawingOf(
   switch (drawn) {
     case "address":
     case "mail":
+    case "telephone":
     case "swatch":
     case "place":
     case "document":
