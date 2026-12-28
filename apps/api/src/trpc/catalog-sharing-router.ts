@@ -19,6 +19,7 @@ import {
 } from "@tableurdb/core";
 import { z } from "zod";
 import {
+  changeShare,
   createBaseShare,
   createShare,
   listBaseShares,
@@ -103,6 +104,9 @@ export async function assertWebhookColumns(
   }
 }
 
+const linkPassword = z.string().min(8).max(128);
+const linkDays = z.int().min(1).max(365);
+
 export const catalogSharingProcedures = {
   shares: asking({ asks: ["publish"], also: ["data.export"] })
     .input(z.object({ viewId: z.uuid() }))
@@ -118,7 +122,7 @@ export const catalogSharingProcedures = {
           "unknown_view",
         );
         const reader = { userId: user.id, bindings: actor.bindings };
-        const listed = await listShares(ctx.db, input.viewId);
+        const listed = await listShares(ctx.db, input.viewId, user.id);
         const live = listed.some((share) => !share.revoked);
         const waiting = live
           ? await fieldsWaiting(ctx.db, reader, view)
@@ -187,8 +191,8 @@ export const catalogSharingProcedures = {
     .input(
       z.object({
         viewId: z.uuid(),
-        password: z.string().min(8).max(128).optional(),
-        expiresInDays: z.int().min(1).max(365).optional(),
+        password: linkPassword.optional(),
+        expiresInDays: linkDays.optional(),
         allowCopy: z.boolean().optional(),
         embedOrigins: embedOriginsInputSchema,
       }),
@@ -275,6 +279,60 @@ export const catalogSharingProcedures = {
       }),
     ),
   /**
+   * Changes a link its author made, whose address stays: they need what
+   * making it asks, today.
+   */
+  changeShare: asking({
+    asks: ["publish", "data.export"],
+    also: ["base.manage"],
+  })
+    .input(
+      z.object({
+        shareId: z.uuid(),
+        password: linkPassword.nullable().optional(),
+        expiresInDays: linkDays.nullable().optional(),
+        allowCopy: z.boolean().optional(),
+        embedOrigins: embedOriginsInputSchema,
+      }),
+    )
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const actor = await authorize(ctx);
+        const target = await shareTarget(ctx.db, input.shareId);
+        if ("baseId" in target) {
+          const { role } = await baseAccess(
+            ctx,
+            actor,
+            target.baseId,
+            "base.manage",
+            "base",
+            "no_row",
+          );
+          assertGrantsAll(role, LINK_PERMISSIONS.base);
+        } else {
+          const view = await loadView(ctx.db, target.viewId);
+          const { role } = await tableAccess(
+            ctx,
+            actor,
+            view.tableId,
+            "publish",
+            "no_row",
+          );
+          assertGrantsAll(
+            role,
+            LINK_PERMISSIONS[view.viewType === "form" ? "form" : "view"],
+          );
+        }
+        await changeShare(ctx.db, actor.user.id, input.shareId, {
+          password: input.password,
+          days: input.expiresInDays,
+          allowCopy: input.allowCopy,
+          embedOrigins: input.embedOrigins,
+        });
+        return { ok: true as const };
+      }),
+    ),
+  /**
    * Revokes a link: a view's by those who may write in its table, a whole
    * base's by those who manage the base.
    */
@@ -306,8 +364,10 @@ export const catalogSharingProcedures = {
     .input(z.object({ baseId: z.uuid() }))
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
-        await guardBase(ctx, input.baseId, "base.manage");
-        return { shares: await listBaseShares(ctx.db, input.baseId) };
+        const { user } = await guardBase(ctx, input.baseId, "base.manage");
+        return {
+          shares: await listBaseShares(ctx.db, input.baseId, user.id),
+        };
       }),
     ),
   /**
@@ -318,8 +378,8 @@ export const catalogSharingProcedures = {
     .input(
       z.object({
         baseId: z.uuid(),
-        password: z.string().min(8).max(128).optional(),
-        expiresInDays: z.int().min(1).max(365).optional(),
+        password: linkPassword.optional(),
+        expiresInDays: linkDays.optional(),
       }),
     )
     .mutation(({ ctx, input }) =>

@@ -3837,6 +3837,7 @@ msgstr "Permitir uma ligação não encriptada"
 msgid "Allow checking GitHub for a newer release (off by default)"
 msgstr "Permitir procurar no GitHub uma versão mais recente (desativado por predefinição)"
 
+#: components/table/change-link.tsx
 #: components/table/share-dialog.tsx
 msgid "Allow copying the data"
 msgstr "Permitir copiar os dados"
@@ -4353,6 +4354,18 @@ msgstr "como autor"
 #: components/admin/auth-labels.ts
 msgid "As an administrator"
 msgstr "Como administrador"
+
+#: components/table/change-link.tsx
+msgid "As it is"
+msgstr "Sem alteração"
+
+#: components/table/change-link.tsx
+msgid "As it is ({date})"
+msgstr "Sem alteração ({date})"
+
+#: components/table/change-link.tsx
+msgid "As it is (expired on {date})"
+msgstr "Sem alteração (expirou em {date})"
 
 #: lib/errors.ts
 msgid "As many people as can already follow this row"
@@ -5039,6 +5052,7 @@ msgstr "Regressou demasiado tarde ou a partir de outro navegador"
 #: components/shell/new-base-page.tsx
 #: components/shell/new-table-dialog.tsx
 #: components/table/automations-page.tsx
+#: components/table/change-link.tsx
 #: components/table/circuit-editor.tsx
 #: components/table/color-rules-editor.tsx
 #: components/table/format-rules-editor.tsx
@@ -5142,7 +5156,9 @@ msgid "Certificate verified against"
 msgstr "Certificado verificado com"
 
 #: components/admin/account-handoff.tsx
+#: components/settings/base-links.tsx
 #: components/settings/webhooks-panel.tsx
+#: components/table/share-dialog.tsx
 msgid "Change"
 msgstr "Alterar"
 
@@ -5176,6 +5192,11 @@ msgstr "Alteração proposta a uma linha, ou resposta à sua proposta"
 msgid "Change the fields as they should be. Nothing is written in the row until someone who may edit it accepts."
 msgstr "Altere os campos como deveriam ficar. Nada é escrito na linha até que alguém que a possa editar aceite."
 
+#: components/settings/base-links.tsx
+#: components/table/share-dialog.tsx
+msgid "Change the link created on {date}"
+msgstr "Alterar o link criado em {date}"
+
 #: components/settings/password-form.tsx
 msgid "Change the password"
 msgstr "Alterar a palavra-passe"
@@ -5187,6 +5208,10 @@ msgstr "Alterar o papel {name}"
 #: components/settings/webhooks-panel.tsx
 msgid "Change the webhook"
 msgstr "Alterar o webhook"
+
+#: components/table/change-link.tsx
+msgid "Change this link"
+msgstr "Alterar este link"
 
 #: lib/errors.ts
 msgid "Change Tracking is off on this table, or the account lacks VIEW CHANGE TRACKING"
@@ -7938,6 +7963,11 @@ msgstr "Expandir todas as bases"
 msgid "Expand row"
 msgstr "Expandir a linha"
 
+#: components/settings/base-links.tsx
+#: components/table/share-dialog.tsx
+msgid "Expired on {date}"
+msgstr "Expirou em {date}"
+
 #: components/admin/invitations-panel.tsx
 #: components/admin/token-list.tsx
 msgid "Expires"
@@ -7956,6 +7986,10 @@ msgstr "Expira em {date}"
 #: components/table/share-dialog.tsx
 msgid "Expiry"
 msgstr "Validade"
+
+#: components/table/change-link.tsx
+msgid "Expiry, from today"
+msgstr "Validade, a partir de hoje"
 
 #: components/fields/formula-docs.ts
 msgid "Exponential: e to the power of the number."
@@ -10071,6 +10105,10 @@ msgstr "Deixa de funcionar agora, para quem quer que o tenha. Aquilo a que dá a
 msgid "It was deleted, or it belongs to another table."
 msgstr "Foi eliminada ou pertence a outra tabela."
 
+#: components/table/change-link.tsx
+msgid "It will be asked of everyone who opens the link, those who have it already included."
+msgstr "Será pedida a todas as pessoas que abram o link, incluindo as que já o têm."
+
 #: components/table/automation-trial.tsx
 msgid "It would stop at the step that fails."
 msgstr "Pararia no passo que falha."
@@ -10091,6 +10129,10 @@ msgstr "itens"
 #: components/admin/limits-tab.tsx
 msgid "Items of a list in a cell"
 msgstr "Itens de uma lista numa célula"
+
+#: components/table/change-link.tsx
+msgid "Its address stays the same, for everyone who has it."
+msgstr "O seu endereço não muda, para todas as pessoas que o têm."
 
 #: components/settings/webhooks-panel.tsx
 msgid "Its calls are signed with a secret, shown once."
@@ -10541,6 +10583,10 @@ msgstr "Sair sem guardar?"
 #: components/table/new-row-dialog.tsx
 msgid "Left empty, it takes the moment the row is added."
 msgstr "Se ficar vazio, recebe o momento em que a linha é adicionada."
+
+#: components/table/change-link.tsx
+msgid "Left empty, the link keeps the one it has. Another is asked of everyone, those who gave the last one included."
+msgstr "Deixada vazia, o link mantém a sua. É pedida outra a todas as pessoas, incluindo as que deram a anterior."
 
 #: components/admin/limits-tab.tsx
 msgid "Length of a text typed for an extension"
@@ -11691,6 +11737,7 @@ msgstr "E-mail do novo proprietário"
 #: components/auth/confirm-signup-page.tsx
 #: components/auth/reset-page.tsx
 #: components/settings/password-form.tsx
+#: components/table/change-link.tsx
 msgid "New password"
 msgstr "Nova palavra-passe"
 
@@ -13493,11 +13540,13 @@ msgstr "As chaves de acesso precisam de um nome de anfitrião em PUBLIC_URL (um 
 #: components/record/take-step.tsx
 #: components/settings/account-settings.tsx
 #: components/settings/base-links.tsx
+#: components/table/change-link.tsx
 #: components/table/share-dialog.tsx
 msgid "Password"
 msgstr "Palavra-passe"
 
 #: components/settings/base-links.tsx
+#: components/table/change-link.tsx
 #: components/table/share-dialog.tsx
 msgid "Password (optional)"
 msgstr "Palavra-passe (opcional)"
@@ -15617,6 +15666,7 @@ msgstr "Sábado"
 #: components/settings/webhooks-panel.tsx
 #: components/shell/dialogs.tsx
 #: components/table/automations-page.tsx
+#: components/table/change-link.tsx
 #: components/table/circuit-editor.tsx
 #: components/table/color-rules-editor.tsx
 #: components/table/format-rules-editor.tsx
@@ -16849,6 +16899,7 @@ msgstr "Início de sessão único de {name} desassociado"
 msgid "Sites a link may be shown in"
 msgstr "Sítios onde um link pode ser mostrado"
 
+#: components/table/change-link.tsx
 #: components/table/share-dialog.tsx
 msgid "Sites that may embed it (optional)"
 msgstr "Sítios que o podem incorporar (opcional)"
@@ -17706,6 +17757,10 @@ msgstr "Retirá-la"
 msgid "Take out"
 msgstr "Retirar"
 
+#: components/table/change-link.tsx
+msgid "Take the password off"
+msgstr "Retirar a palavra-passe"
+
 #: components/admin/permission-labels.ts
 msgid "Take the steps of a table's circuit that name this role, or the role of owners or editors it stands for. Validating needs no right to edit or lock."
 msgstr "Dar os passos do circuito de uma tabela que referem este papel ou o papel de proprietário ou editor que ele representa. Validar não exige o direito de editar nem de bloquear."
@@ -17917,6 +17972,7 @@ msgstr "O endereço de um webhook de entrada criado no seu espaço do Slack."
 msgid "The address of the tile server map views draw their background from: it starts with https:// and holds {0}, {1}, and {2}. Empty, maps keep their plain background. Each tile shown tells that server which places people look at; pages open before the change show it once reloaded."
 msgstr "O endereço do servidor de mosaicos de onde as vistas de mapa obtêm o fundo: começa por https:// e contém {0}, {1} e {2}. Vazio, os mapas mantêm o fundo liso. Cada mosaico apresentado indica a esse servidor que lugares as pessoas estão a ver; as páginas abertas antes da alteração mostram-no depois de recarregadas."
 
+#: components/table/change-link.tsx
 #: components/table/share-dialog.tsx
 msgid "The addresses of the sites that may show this link in a frame, each starting with https://. Without one, no site can."
 msgstr "Os endereços dos sítios que podem mostrar este link numa moldura, cada um a começar por https://. Sem nenhum, nenhum sítio pode."
@@ -18599,6 +18655,11 @@ msgstr "A data mais recente é anterior à mais antiga."
 #: components/shell/about-dialog.tsx
 msgid "The license"
 msgstr "A licença"
+
+#: components/settings/base-links.tsx
+#: components/table/share-dialog.tsx
+msgid "The link is changed. Its address is the same."
+msgstr "O link foi alterado. O seu endereço é o mesmo."
 
 #: components/table/share-dialog.tsx
 msgid "The link is shown only once. Existing links:"

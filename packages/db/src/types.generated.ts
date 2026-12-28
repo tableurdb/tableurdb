@@ -525,6 +525,7 @@ export interface DelegatedAccesses {
   knownFields: string[] | null;
   lastUsedAt: Timestamp | null;
   name: string;
+  passwordChangedAt: Timestamp | null;
   passwordFailures: number | null;
   passwordHash: string | null;
   passwordLockedUntil: Timestamp | null;

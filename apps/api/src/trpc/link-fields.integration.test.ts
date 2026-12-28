@@ -237,6 +237,45 @@ describe("the fields added after a link was made", () => {
     expect((await listed(viewId, shareId)).waiting).toEqual([]);
   });
 
+  it("keep their password, on the links there before it had a date, given when they were made", async () => {
+    const { viewId, token } = await linked("grid");
+    const locked = await owner
+      .call()
+      .catalog.createShare({ viewId, password: "a long passphrase" });
+    // As 0.39 left the table.
+    await migrating(`
+      drop trigger audit_catalog_link on delegated_accesses;
+      alter table delegated_accesses drop column password_changed_at`);
+    await migrating(
+      await readFile(
+        new URL(
+          "../../../../packages/db/migrations/0023_when_a_links_password_changed.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    const links = await db
+      .selectFrom("delegatedAccesses")
+      .select(["id", "createdAt", "passwordChangedAt"])
+      .where("viewId", "=", viewId)
+      .orderBy("createdAt")
+      .execute();
+    expect(links.map((link) => link.passwordChangedAt)).toEqual([
+      null,
+      links[1]?.createdAt,
+    ]);
+    expect((await visitor.call().share.open({ token })).locked).toBe(false);
+    expect(
+      (
+        await visitor.call().share.unlock({
+          token: locked.token,
+          password: "a long passphrase",
+        })
+      ).locked,
+    ).toBe(false);
+  });
+
   it("are, on the links there before the rule, those they showed", async () => {
     const { tableId, viewId, shareId, token } = await linked("grid");
     await add(tableId, "salary");
@@ -246,6 +285,7 @@ describe("the fields added after a link was made", () => {
     // As 0.37 left the table: no such column, nor the trail of it.
     await migrating(`
       drop trigger audit_catalog_settings on delegated_accesses;
+      drop trigger audit_catalog_link on delegated_accesses;
       alter table delegated_accesses drop column known_fields;
       create trigger audit_catalog_settings after update of name
         on delegated_accesses for each row execute function audit_catalog()`);

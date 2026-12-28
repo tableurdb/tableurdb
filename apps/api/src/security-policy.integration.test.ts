@@ -43,7 +43,13 @@ import { addComment } from "./data/comments.js";
 import { ERASED_USER_ID, eraseAccount } from "./data/erasure.js";
 import { soleOwnerBases } from "./data/base-owners.js";
 import { grantMember } from "./data/members.js";
-import { createInvitation, createShare, resolveShare } from "./data/sharing.js";
+import {
+  changeShare,
+  createInvitation,
+  createShare,
+  resolveShare,
+  type ShareChange,
+} from "./data/sharing.js";
 import { withAudit } from "./data/audit-context.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import type { Env } from "./env.js";
@@ -879,7 +885,19 @@ describe("the security policy", () => {
             createShare(db, { viewId, createdBy: adminId, allowCopy: false }),
           ),
         ).toBe("share_password_required");
+        // Nor is the password taken off a link that has one, while another
+        // setting of it still changes.
+        const change = (link: { id: string }, what: ShareChange) =>
+          code(changeShare(db, adminId, link.id, what));
+        expect(await change(locked, { password: null })).toBe(
+          "share_password_required",
+        );
+        expect(await change(open, { allowCopy: true })).toBe(
+          "share_password_required",
+        );
+        expect(await change(locked, { allowCopy: true })).toBe("ok");
         await policy({ publicLinks: "off" });
+        expect(await change(locked, { days: 7 })).toBe("public_links_disabled");
         expect(await resolve(locked.token)).toBe("unknown_share");
         expect(
           await code(

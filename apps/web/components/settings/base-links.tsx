@@ -17,6 +17,8 @@ import { useWhen } from "../../lib/i18n";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { RuledSection } from "../shell/notebook-page";
 import { LoadFailed } from "../shell/load-failed";
+import { ChangeLink } from "../table/change-link";
+import type { LinkShown } from "../table/link-change";
 import { LinkLives } from "../table/link-lives";
 import { RevokeLink } from "../table/revoke-link";
 import { sayAndReport } from "../../lib/act";
@@ -40,6 +42,8 @@ export function BaseLinks({ baseId }: { baseId: string }) {
   const [days, setDays] = useState("");
   const [link, setLink] = useState("");
   const [revoking, setRevoking] = useState<string | null>(null);
+  const [changing, setChanging] = useState<LinkShown | null>(null);
+  const [said, setSaid] = useState("");
   const when = useWhen();
   const refresh = () =>
     queryClient.invalidateQueries({
@@ -144,10 +148,25 @@ export function BaseLinks({ baseId }: { baseId: string }) {
                 </span>
                 {share.expiresAt ? (
                   <span className="block text-xs text-muted-foreground">
-                    {t`Expires on ${{ date: when.day(share.expiresAt) }}`}
+                    {share.ended
+                      ? t`Expired on ${{ date: when.day(share.expiresAt) }}`
+                      : t`Expires on ${{ date: when.day(share.expiresAt) }}`}
                   </span>
                 ) : null}
               </span>
+              {share.mine && links !== "off" ? (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  aria-label={t`Change the link created on ${{ date: when.instant(share.createdAt) }}`}
+                  onClick={() => {
+                    setSaid("");
+                    setChanging(share);
+                  }}
+                >
+                  {t`Change`}
+                </Button>
+              ) : null}
               <Button
                 size="xs"
                 variant="ghost"
@@ -159,6 +178,19 @@ export function BaseLinks({ baseId }: { baseId: string }) {
             </li>
           ))}
         </ul>
+      ) : null}
+      <p role="status" className="text-sm empty:hidden">
+        {said}
+      </p>
+      {changing ? (
+        <ChangeLink
+          link={changing}
+          onClose={() => setChanging(null)}
+          onChanged={async () => {
+            await refresh();
+            setSaid(t`The link is changed. Its address is the same.`);
+          }}
+        />
       ) : null}
       <RevokeLink
         shareId={revoking}

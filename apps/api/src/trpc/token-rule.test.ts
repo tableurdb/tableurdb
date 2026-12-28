@@ -40,7 +40,11 @@ describe("tokenMayCall", () => {
   });
 
   it("refuses every token a public link, which would outlive it", () => {
-    for (const path of ["catalog.createShare", "catalog.createBaseShare"]) {
+    for (const path of [
+      "catalog.createShare",
+      "catalog.createBaseShare",
+      "catalog.changeShare",
+    ]) {
       for (const over of [{}, { baseIds: ["a"] }, { readOnly: true }]) {
         expect(tokenMayCall(scope(over), "mutation", path)).toBe(false);
       }

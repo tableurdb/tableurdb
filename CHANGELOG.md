@@ -47,6 +47,14 @@ first.
   the table's are in or, when it has none, most of the base's. It started in
   euros each time.
 
+- **A public link is changed without another address** (ADR 0259): "Change",
+  beside a link you made, gives it another password or takes it off, moves its
+  end, opens it again past that end, and says whether its data is copied and
+  which sites embed it. A link had to be revoked, and another sent to everyone.
+  Another password is asked at once of those who gave the last one, and the
+  trail says when a link's password was given or taken off. What to do: nothing;
+  whoever had a protected link open during the upgrade types its password once
+  more.
 - **A search finds each of its words in any field**: `dupont paris` finds the
   row whose name holds one and whose town the other, in a view, in the list a
   link is chosen from, in the palette, and by the API's `search`. It was looked
