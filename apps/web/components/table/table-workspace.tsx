@@ -1,7 +1,7 @@
 import {
   cellFormatter,
   type FieldType,
-  leavesEmpty,
+  mustBeAnswered,
   stackField,
   groupsRows,
 } from "@tableurdb/core";
@@ -79,7 +79,7 @@ import { useViewPrint } from "./use-view-print";
 import { useViewRows } from "./use-view-rows";
 import { useViewSettings } from "./use-view-settings";
 import { PrintedView } from "./view-print";
-import { shownSettings } from "./view-read";
+import { prefillFromFilter, shownSettings } from "./view-read";
 import { ViewToolbar, type ViewPatch } from "./view-toolbar";
 import { type SearchCourse, searchCourse } from "../../lib/kept-places";
 import { useKeptSearch } from "../../lib/kept-search";
@@ -379,7 +379,7 @@ function OpenTable({
   // A client's table checks a new row as a whole, and a table with a
   // required field refuses an empty one: the row is filled first.
   const fillFirst =
-    external !== null || allColumns.some((column) => leavesEmpty(column, {}));
+    external !== null || allColumns.some((column) => mustBeAnswered(column));
   const newRow = useNewRow({
     fillFirst,
     addRow,
@@ -927,7 +927,10 @@ function OpenTable({
           open
           columns={ordered}
           external={external !== null}
-          initial={newRow.filling}
+          initial={{
+            ...prefillFromFilter(config.filter, allColumns),
+            ...newRow.filling,
+          }}
           onClose={newRow.stopFilling}
           onCreate={(values) => addRow(values, newRow.place)}
         />

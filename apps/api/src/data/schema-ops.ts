@@ -65,6 +65,7 @@ import {
   normalizeViewConfig,
   OPTION_COLORS,
   parseColumnConfig,
+  storedDefault,
   withOptionDefault,
   PRIMARY_TYPES,
   rollupFitsTarget,
@@ -342,7 +343,7 @@ function withPlanned(
 function defaultLiteral(
   column: PlannedColumn,
 ): string | number | boolean | undefined {
-  const value = column.config.defaultValue;
+  const value = storedDefault(column.fieldType, column.config);
   if (value === undefined) {
     return undefined;
   }
@@ -874,9 +875,19 @@ export async function addColumn(
             buildAddColumn({
               table: table.physicalName,
               column: planned,
-              defaultValue: defaultLiteral(planned),
             }),
           );
+          const fallback = defaultLiteral(planned);
+          if (fallback !== undefined) {
+            await runRows(
+              tx,
+              buildSetDefault({
+                table: table.physicalName,
+                column: planned,
+                defaultValue: fallback,
+              }),
+            );
+          }
           if (planned.fieldType === "attachment") {
             await runRows(
               tx,
@@ -2057,7 +2068,7 @@ export async function applyColumnUpdate(
         isWritableType(fieldType) &&
         hasPhysicalColumn(column.fieldType)
       ) {
-        const fallback = config.defaultValue;
+        const fallback = storedDefault(fieldType, config);
         await runRows(
           tx,
           buildSetDefault({

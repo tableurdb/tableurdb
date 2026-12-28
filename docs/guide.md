@@ -31,6 +31,14 @@ Tick rows by the box that takes the place of their number: with Shift, a box
 ticks every row from the last one ticked. **Change a field** then gives them
 all one value, or empties it, in one step to undo.
 
+A field can fill itself in: **Default value**, in its dialog, is what a new
+row takes when nothing else is said of it, a text, a number, a ticked box or an
+option. A date can take the day the row is added, a date and time the moment,
+and a collaborator whoever adds the row. Every way of adding a row gives them:
+the grid, a form, an import, the API, an automation. Someone answering a public
+form is nobody of the base, and the collaborator stays empty. Rows already in
+the table do not change.
+
 Rows that start alike take a template: the menu beside **Add a row** lists
 those of the table, and a row's own menu makes one from it. Everyone who adds
 rows can use it.
@@ -253,7 +261,8 @@ kept.
 
 A field you add to a table is not on the links its views already have: the
 sharing dialog names it and offers to show it. A form that names its own
-fields, and a field the table requires, need no such step. A link to a whole
+fields, and a field the table requires and does not fill in itself, need no such
+step. A link to a whole
 base shows the base as it is.
 
 ## Import and export

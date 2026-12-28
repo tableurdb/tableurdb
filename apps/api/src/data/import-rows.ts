@@ -298,10 +298,12 @@ function refuseBlanks(
 ): ImportRows {
   const required = columns.own.filter((column) => column.required);
   return refuseLines(rows, report, (item) => {
+    const added = !("rowId" in item);
+    const values = added ? { ...columns.born, ...item.values } : item.values;
     const blank = required.find(
       (column) =>
-        (!("rowId" in item) || Object.hasOwn(item.values, column.name)) &&
-        leavesEmpty(column, item.values),
+        (added || Object.hasOwn(values, column.name)) &&
+        leavesEmpty(column, values),
     );
     return (
       blank && {

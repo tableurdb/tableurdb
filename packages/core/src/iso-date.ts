@@ -94,3 +94,22 @@ export function compareIsoDates(left: string, right: string): number {
 export function compareInstants(left: string, right: string): number {
   return Date.parse(left) - Date.parse(right);
 }
+
+/** What writes a zone's days: one is slow to make, and a page asks a lot. */
+const DAY_FORMATS = new Map<string, Intl.DateTimeFormat>();
+
+/** The day an instant falls on in the zone `timeZone`, as `YYYY-MM-DD`. */
+export function dayInZone(instant: Date, timeZone: string): string {
+  let format = DAY_FORMATS.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    if (DAY_FORMATS.size >= 64) DAY_FORMATS.clear();
+    DAY_FORMATS.set(timeZone, format);
+  }
+  return format.format(instant);
+}

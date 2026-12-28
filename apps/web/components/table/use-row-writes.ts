@@ -1,4 +1,5 @@
 import type { FilterGroup } from "@tableurdb/core";
+import { getLocalTimeZone } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
@@ -589,6 +590,7 @@ export function useRowWrites(input: {
           tableId,
           rows: part,
           reason,
+          timeZone: getLocalTimeZone(),
           // Beside a row, the next ones follow those just added.
           place: place && last !== undefined ? { after: last } : place,
         });

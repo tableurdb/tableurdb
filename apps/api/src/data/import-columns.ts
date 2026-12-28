@@ -1,5 +1,6 @@
 import {
   AppError,
+  type CellValue,
   type EngineCatalog,
   type EngineColumn,
   type ImportCommitInput,
@@ -16,7 +17,7 @@ import {
   OptionFinder,
 } from "./import-options.js";
 import type { ImportRequest } from "./import-request.js";
-import { writeColumns } from "./rows.js";
+import { bornValues, writeColumns } from "./rows.js";
 import { addColumn, assertColumnsAddable, updateColumn } from "./schema-ops.js";
 
 /** The columns an import writes to, once those it makes are made. */
@@ -39,6 +40,8 @@ export type ImportColumns = {
   /** How many the import made. */
   created: number;
   reason: string | null;
+  /** What each row it adds takes where the file says nothing (ADR 0254). */
+  born: Readonly<Record<string, CellValue>>;
 };
 
 type Targets = {
@@ -251,5 +254,11 @@ export async function prepareColumns(
         : targets.get(input.upsertSource),
     created: created.length,
     reason: resolveChangeReason(own, [...mapped], input.reason),
+    born: external
+      ? {}
+      : await bornValues(db, engine, table.baseId, {
+          me: input.userId,
+          timeZone: input.timeZone,
+        }),
   };
 }

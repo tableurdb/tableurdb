@@ -44,22 +44,15 @@ describe("what changes a table's structure", () => {
     ]);
   });
 
-  it("binds a default, and refuses reserved or computed columns", () => {
+  it("adds a field empty, and refuses reserved or computed columns", () => {
     const added = buildAddColumn({
       table: "t_x",
       column: { name: "note", fieldType: "text" },
-      defaultValue: "a'b",
     });
     expect(added.text).toBe(
       "select tableurdb_add_column($1::text, $2::text, $3::text, $4::text)",
     );
-    expect(added.values).toEqual(["t_x", "note", "text", "a'b"]);
-    expect(
-      buildAddColumn({
-        table: "t_x",
-        column: { name: "note", fieldType: "text" },
-      }).values[3],
-    ).toBeNull();
+    expect(added.values).toEqual(["t_x", "note", "text", null]);
     expect(() =>
       buildAddColumn({
         table: "t_x",
@@ -72,13 +65,6 @@ describe("what changes a table's structure", () => {
         column: { name: "f", fieldType: "formula" },
       }),
     ).toThrow("Invalid column");
-    expect(() =>
-      buildAddColumn({
-        table: "t_x",
-        column: { name: "note", fieldType: "text" },
-        defaultValue: "a\u0000",
-      }),
-    ).toThrow("Invalid default");
   });
 
   it("asks the owner for a junction, and refuses a bad name", () => {
@@ -281,11 +267,6 @@ describe("the names a change of structure is built on", () => {
     ]) {
       expect(
         code(() =>
-          buildAddColumn({ table: "t_x", column, defaultValue: value }),
-        ),
-      ).toBe("invalid_default");
-      expect(
-        code(() =>
           buildSetDefault({ table: "t_x", column, defaultValue: value }),
         ),
       ).toBe("invalid_default");
@@ -293,6 +274,18 @@ describe("the names a change of structure is built on", () => {
     expect(
       buildSetDefault({ table: "t_x", column, defaultValue: 2.5 }).values[3],
     ).toBe("2.5");
+  });
+
+  it("binds a default, and refuses one with a nul", () => {
+    const column = { name: "note", fieldType: "text" as const };
+    expect(
+      buildSetDefault({ table: "t_x", column, defaultValue: "a'b" }).values,
+    ).toEqual(["t_x", "note", "text", "a'b"]);
+    expect(
+      code(() =>
+        buildSetDefault({ table: "t_x", column, defaultValue: "a\u0000" }),
+      ),
+    ).toBe("invalid_default");
   });
 
   it("clears a default as none, and gives none to a computed field", () => {
