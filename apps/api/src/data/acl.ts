@@ -385,7 +385,7 @@ export async function setTableAcl(
 export async function rewriteRules(
   tx: AuditTx,
   tableId: string,
-  rewrite: (stored: unknown) => FilterGroup | undefined,
+  rewrite: (stored: unknown, ruleId: string) => FilterGroup | undefined,
 ): Promise<void> {
   const rules = await tx
     .selectFrom("attributions")
@@ -394,11 +394,11 @@ export async function rewriteRules(
     .where("scopeId", "=", tableId)
     .execute();
   for (const rule of rules) {
-    const rowFilter = rewrite(rule.rowFilter);
+    const rowFilter = rewrite(rule.rowFilter, rule.id);
     let fieldAccess = rule.fieldAccess;
     for (const [field, entry] of Object.entries(rule.fieldAccess ?? {})) {
       if (typeof entry !== "object") continue;
-      const rows = rewrite(entry.rows);
+      const rows = rewrite(entry.rows, rule.id);
       if (rows) {
         fieldAccess = {
           ...fieldAccess,
@@ -661,6 +661,30 @@ export async function hiddenColumnNames(
   if (!access) return new Set();
   const names = await liveColumnNames(db, table.id);
   return new Set([...names].filter((name) => access.hidden(table.id, name)));
+}
+
+/**
+ * Which fields of a base's tables may be named to a reader: those of the
+ * tables they read, less the ones their rules hide.
+ */
+export async function fieldsNamedTo(
+  db: Database,
+  reader: Reader,
+  baseId: string,
+  tableIds: readonly string[],
+): Promise<(field: { tableId: string; name: string }) => boolean> {
+  const reads = readableTables(
+    reader.bindings,
+    new Map(tableIds.map((id) => [id, baseId])),
+  );
+  const read = [...new Set(tableIds)].filter(reads);
+  const access = readerAccess(
+    reader,
+    read.map((id) => ({ id, baseId })),
+    await loadKeyColumnNames(db, read),
+  );
+  return ({ tableId, name }) =>
+    read.includes(tableId) && access?.hidden(tableId, name) !== true;
 }
 
 /**

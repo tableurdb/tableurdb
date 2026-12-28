@@ -342,6 +342,11 @@ msgstr "(Wert)"
 msgid "{0, plural, =0 {no change} one {# row changed} other {# rows changed}}"
 msgstr "{0, plural, =0 {keine Änderung} one {# Zeile geändert} other {# Zeilen geändert}}"
 
+#. placeholder {0}: uses.rules
+#: components/table/delete-field-dialog.tsx
+msgid "{0, plural, one {# access rule that chooses rows by it: whoever it limits may read none} other {# access rules that choose rows by it: whoever they limit may read none}}"
+msgstr "{0, plural, one {# Zugriffsregel, die Zeilen danach auswählt: Wen sie einschränkt, der liest womöglich keine} other {# Zugriffsregeln, die Zeilen danach auswählen: Wen sie einschränken, der liest womöglich keine}}"
+
 #. placeholder {0}: attribute.holders
 #: components/admin/attributes-tab.tsx
 msgid "{0, plural, one {# account holds a value} other {# accounts hold a value}}"
@@ -429,6 +434,11 @@ msgstr "{0, plural, one {# Fehlschlag} other {# Fehlschläge in Folge}}"
 #: components/admin/refresh-fields.tsx
 msgid "{0, plural, one {# field added} other {# fields added}}"
 msgstr "{0, plural, one {# Feld hinzugefügt} other {# Felder hinzugefügt}}"
+
+#. placeholder {0}: uses.blockingElsewhere
+#: components/table/delete-field-dialog.tsx
+msgid "{0, plural, one {# field of a table you do not read} other {# fields of tables you do not read}}"
+msgstr "{0, plural, one {# Feld einer Tabelle, die Sie nicht lesen} other {# Felder von Tabellen, die Sie nicht lesen}}"
 
 #. placeholder {0}: result.removed.length
 #: components/admin/refresh-fields.tsx
@@ -588,6 +598,11 @@ msgstr "{0, plural, one {# der übrigen Rollen wartet auf einen Administrator: N
 msgid "{0, plural, one {# other base here is not open to you.} other {# other bases here are not open to you.}}"
 msgstr "{0, plural, one {# weitere Basis hier steht Ihnen nicht offen.} other {# weitere Basen hier stehen Ihnen nicht offen.}}"
 
+#. placeholder {0}: uses.elsewhere
+#: components/table/delete-field-dialog.tsx
+msgid "{0, plural, one {# other thing you do not see} other {# other things you do not see}}"
+msgstr "{0, plural, one {# weiteres Element, das Sie nicht sehen} other {# weitere Elemente, die Sie nicht sehen}}"
+
 #. placeholder {0}: plan.unplaced
 #: components/grid/grid-clipboard.ts
 msgid "{0, plural, one {# pasted value has no place in this view and was not added} other {# pasted values have no place in this view and were not added}}"
@@ -744,6 +759,11 @@ msgstr "{0, plural, one {# Wert ist zweideutig, etwa 1,234.} other {# Werte sind
 #: components/shell/jobs-menu.tsx
 msgid "{0, plural, one {# value converted, {lost} left empty.} other {# values converted, {lost} left empty.}}"
 msgstr "{0, plural, one {# Wert umgewandelt, {lost} leer gelassen.} other {# Werte umgewandelt, {lost} leer gelassen.}}"
+
+#. placeholder {0}: uses.webhooks
+#: components/table/delete-field-dialog.tsx
+msgid "{0, plural, one {# webhook that waits for it} other {# webhooks that wait for it}}"
+msgstr "{0, plural, one {# Webhook, der darauf wartet} other {# Webhooks, die darauf warten}}"
 
 #. placeholder {0}: result.webhooks.moved
 #: components/admin/account-handoff.tsx
@@ -1155,6 +1175,10 @@ msgstr "{failingCount, plural, one {Integration empfängt keine Ereignisse mehr}
 #: components/admin/admin-overview.tsx
 msgid "{failures, plural, one {failure in the last 24 hours} other {failures in the last 24 hours}}"
 msgstr "{failures, plural, one {Fehler in den letzten 24 Stunden} other {Fehler in den letzten 24 Stunden}}"
+
+#: components/table/delete-field-dialog.tsx
+msgid "{field}, in {table}"
+msgstr "{field}, in {table}"
 
 #: components/history/earlier.tsx
 #: components/record/row-history.tsx
@@ -2193,6 +2217,10 @@ msgstr "Ein in TableurDB gespeichertes Feld kann die Zeilen einer Live-Tabelle d
 #: components/views/timeline-view.tsx
 msgid "A field kept in TableurDB cannot place the rows of a live client table on a timeline."
 msgstr "Ein in TableurDB gespeichertes Feld kann die Zeilen einer Live-Tabelle des Kunden nicht auf einer Zeitachse anordnen."
+
+#: lib/errors.ts
+msgid "A field of a table you do not read uses it"
+msgstr "Ein Feld einer Tabelle, die Sie nicht lesen, verwendet es"
 
 #: components/views/kanban-view.tsx
 msgid "A field of one person, or a link to one row, arranges them too."
@@ -4564,6 +4592,10 @@ msgstr "Automatisierungen von {table}"
 msgid "Automations one change sets off in turn"
 msgstr "Automatisierungen, die eine Änderung nacheinander auslöst"
 
+#: components/table/delete-field-dialog.tsx
+msgid "Automations that will not run without it: {names}"
+msgstr "Automatisierungen, die ohne es nicht laufen: {names}"
+
 #: components/fields/field-meta.tsx
 msgid "Autonumber"
 msgstr "Automatische Nummer"
@@ -6483,6 +6515,10 @@ msgstr "Dashboards von {name}"
 msgid "Dashboards of a snapshot"
 msgstr "Dashboards eines Snapshots"
 
+#: components/table/delete-field-dialog.tsx
+msgid "Dashboards that show it: {names}"
+msgstr "Dashboards, die es zeigen: {names}"
+
 #: components/admin/permission-labels.ts
 #: components/table/view-actions.tsx
 msgid "Data"
@@ -8275,6 +8311,10 @@ msgstr "Felder der Karte"
 msgid "Fields people add to this source's tables are kept there, one side table per exposed table (a database on MySQL and MariaDB, the account's own schema on Oracle). Left empty, TableurDB keeps them in its own database: they filter a view, but cannot sort or group it. The client's tables are never changed."
 msgstr "Felder, die Personen zu den Tabellen dieser Quelle hinzufügen, werden dort gespeichert, in einer Nebentabelle pro eingebundener Tabelle (eine Datenbank bei MySQL und MariaDB, das eigene Schema des Kontos bei Oracle). Bleibt das Feld leer, speichert TableurDB sie in der eigenen Datenbank: Sie können eine Ansicht filtern, aber weder sortieren noch gruppieren. Die Tabellen des Kunden werden nie geändert."
 
+#: components/table/delete-field-dialog.tsx
+msgid "Fields that choose linked rows by it: {names}"
+msgstr "Felder, die verknüpfte Zeilen danach auswählen: {names}"
+
 #: components/views/stack-figures.tsx
 msgid "Figures"
 msgstr "Kennzahlen"
@@ -10021,6 +10061,10 @@ msgstr "Sie ändert auch Felder, die Sie nicht sehen: Jemand, der alle sieht, be
 #: components/table/automations-page.tsx
 msgid "It answers 202 to a JSON body, and the run is then queued. It answers 404 to anything it cannot read, and to everything while the automation is switched off."
 msgstr "Sie antwortet mit 202 auf einen JSON-Inhalt, und der Lauf kommt dann in die Warteschlange. Sie antwortet mit 404 auf alles, was sie nicht lesen kann, und auf jeden Aufruf, solange die Automatisierung ausgeschaltet ist."
+
+#: components/table/delete-field-dialog.tsx
+msgid "It cannot be deleted while other fields read it. Change or delete these first:"
+msgstr "Es kann nicht gelöscht werden, solange andere Felder es lesen. Ändern oder löschen Sie zuerst diese:"
 
 #: components/views/form-view.tsx
 msgid "It comes back there for {days} days, or until it is sent. Leave it off where several people share a device: without it, the answer comes back in the visitor's tab alone, for {minutes} minutes."
@@ -12707,6 +12751,10 @@ msgstr "Nichts auf dieser Stufe, seit der Prozess gestartet wurde."
 #: components/history/earlier.tsx
 msgid "Nothing earlier yet."
 msgstr "Noch keine früheren Versionen."
+
+#: components/table/delete-field-dialog.tsx
+msgid "Nothing else in the base uses it."
+msgstr "Nichts anderes in der Base verwendet es."
 
 #: components/shell/home-page.tsx
 msgid "Nothing here yet."
@@ -19505,6 +19553,10 @@ msgstr "Diese bleiben bei {name}: {successor} hat keine Rolle, um deren Tabellen
 msgid "These steps had succeeded. They will be done once more:"
 msgstr "Diese Schritte waren gelungen. Sie werden noch einmal ausgeführt:"
 
+#: components/table/delete-field-dialog.tsx
+msgid "These use it, and stop or change until it is restored:"
+msgstr "Diese verwenden es und stehen still oder ändern sich, bis es wiederhergestellt ist:"
+
 #: components/admin/account-actions.tsx
 msgid "They add people, change their name and address, disable them, send them a link, and manage the groups and who is in them. Only on accounts that hold no role of Administration: they can then sign in as any of those, so give it as you would give their passwords. They make no administrator, give no role on a base, delete no account, and change no setting."
 msgstr "Diese Person fügt Personen hinzu, ändert deren Namen und Adresse, deaktiviert sie, sendet ihnen einen Link und verwaltet die Gruppen und deren Mitglieder. Das gilt nur für Konten ohne Administrationsrolle: Sie kann sich dann mit jedem dieser Konten anmelden, vergeben Sie die Rolle also so, als gäben Sie deren Passwörter weiter. Sie ernennt keinen Administrator, vergibt keine Rolle in einer Basis, löscht kein Konto und ändert keine Einstellung."
@@ -21477,6 +21529,10 @@ msgstr "Betrachter"
 msgid "Views"
 msgstr "Ansichten"
 
+#: components/table/delete-field-dialog.tsx
+msgid "Views and forms that use it: {names}"
+msgstr "Ansichten und Formulare, die es verwenden: {names}"
+
 #: components/admin/permission-labels.ts
 msgid "Views everyone with a role sees, and their order."
 msgstr "Ansichten, die alle mit einer Rolle sehen, und ihre Reihenfolge."
@@ -21768,6 +21824,10 @@ msgstr "Wofür diese Ansicht dient (leer: keine Beschreibung)"
 #: components/table/automations-page.tsx
 msgid "What to show of the automation"
 msgstr "Was von der Automatisierung angezeigt wird"
+
+#: components/table/delete-field-dialog.tsx
+msgid "What uses this field could not be read."
+msgstr "Was dieses Feld verwendet, konnte nicht gelesen werden."
 
 #: components/admin/limits-tab.tsx
 msgid "What waits for a slow connection"

@@ -313,6 +313,9 @@ export const deleteColumnInputSchema = z.object({
   name: columnNameSchema,
 });
 
+/** What uses a field, asked before it is deleted. */
+export const fieldUsesInputSchema = deleteColumnInputSchema;
+
 export const setPrimaryColumnInputSchema = z.object({
   tableId: z.uuid(),
   name: columnNameSchema,

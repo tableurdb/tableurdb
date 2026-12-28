@@ -15,7 +15,9 @@ import { readSettings } from "../settings.js";
 import { withAudit } from "./audit-context.js";
 import {
   assembleEngine,
+  type CatalogRows,
   columnConfig,
+  type ColumnRow,
   loadCatalogRows,
   type TableRow,
 } from "./engine.js";
@@ -103,6 +105,40 @@ export async function trashTable(
 }
 
 /**
+ * What a field's deletion takes: the field, the other side of a two-way
+ * link with it, and the fields that read either, which hold it back.
+ */
+export function goingWith(
+  rows: CatalogRows,
+  tableId: string,
+  name: string,
+): { column: ColumnRow; inverse?: ColumnRow; blocking: ColumnRow[] } {
+  const column = ownColumns(rows, tableId).find((item) => item.name === name);
+  if (!column) {
+    throw new AppError("unknown_column", name);
+  }
+  const relation = rows.relations.find(
+    (item) => item.fromColumnId === column.id,
+  );
+  const inverse =
+    relation?.inverseColumnId && !columnConfig(column).inverseOf
+      ? rows.columns.find((item) => item.id === relation.inverseColumnId)
+      : undefined;
+  return {
+    column,
+    ...(inverse ? { inverse } : {}),
+    blocking: [
+      ...dependents(rows, tableId, column),
+      ...(inverse
+        ? dependents(rows, inverse.tableId, inverse).filter(
+            (item) => item.id !== column.id,
+          )
+        : []),
+    ],
+  };
+}
+
+/**
  * Hides a field, and the other side of a two-way link with it. Refused
  * while a formula, lookup, or rollup still reads it, on either side.
  */
@@ -111,37 +147,23 @@ export async function trashColumn(
   userId: string,
   table: TableRow,
   name: string,
+  /** Which fields may be named to them, in a refusal. */
+  mayName: (field: { tableId: string; name: string }) => boolean = () => true,
 ): Promise<{ affected: string[] }> {
   const rows = await loadBaseRows(db, table.baseId);
   const own = ownColumns(rows, table.id);
-  const column = own.find((item) => item.name === name);
-  if (!column) {
-    throw new AppError("unknown_column", name);
-  }
+  const { column, inverse, blocking } = goingWith(rows, table.id, name);
   if (await conversionRunning(db, table.id)) {
     throw new AppError("table_converting");
   }
-  const relation = rows.relations.find(
-    (item) => item.fromColumnId === column.id,
-  );
-  const config = columnConfig(column);
-  const inverse =
-    relation?.inverseColumnId && !config.inverseOf
-      ? rows.columns.find((item) => item.id === relation.inverseColumnId)
-      : undefined;
-  const blocking = [
-    ...dependents(rows, table.id, column),
-    ...(inverse
-      ? dependents(rows, inverse.tableId, inverse).filter(
-          (item) => item.id !== column.id,
-        )
-      : []),
-  ];
   if (blocking.length > 0) {
-    throw new AppError(
-      "column_in_use",
-      blocking.map((item) => item.label).join(", "),
-    );
+    const named = blocking.filter(mayName);
+    throw named.length > 0
+      ? new AppError(
+          "column_in_use",
+          named.map((item) => item.label).join(", "),
+        )
+      : new AppError("column_in_use_elsewhere");
   }
   // What is shown of a client's table is a choice among its columns, and
   // may hold none that can.

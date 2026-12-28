@@ -87,7 +87,12 @@ import {
 } from "@tableurdb/core";
 
 export { PRIMARY_TYPES };
-import { runStatement, type Database, type Tx } from "@tableurdb/db";
+import {
+  runStatement,
+  type Database,
+  type Tx,
+  type ViewRow,
+} from "@tableurdb/db";
 import { type BasePlace, workspaceForNewBase } from "./workspaces.js";
 import { sql as sqlTag } from "kysely";
 import { forgetFieldAccess, rewriteRules } from "./acl.js";
@@ -1279,12 +1284,16 @@ async function shownThroughLinks(
   return lookups;
 }
 
-/** How the settings that name a field are written again. */
-type SettingsRewrite = {
-  view: (config: ViewConfig) => ViewConfig;
-  filter: (filter: FilterGroup) => FilterGroup;
+/** What keeps a filter over a table's rows, a view apart. */
+export type FilterKeeper = { kind: "webhook" | "field" | "rule"; id: string };
+
+/** How the settings that name a field are written again, each told whose it is. */
+export type SettingsRewrite = {
+  view: (config: ViewConfig, view: ViewRow) => ViewConfig;
+  filter: (filter: FilterGroup, keeper: FilterKeeper) => FilterGroup;
   automation: (
     parts: AutomationParts,
+    automation: { id: string; name: string },
   ) => Pick<AutomationParts, "trigger" | "actions"> | null;
 };
 
@@ -1292,20 +1301,24 @@ type SettingsRewrite = {
  * Writes again each setting of the base that names the field `name` of a
  * table and that `rewrite` changes: its views, its webhooks, its row rules,
  * the filters of the fields that read the table through a link, and the
- * automations of the base.
+ * automations of the base. A `rewrite` that hands each back as it is writes
+ * nothing, and has read them all.
  */
-async function rewriteSettings(
+export async function rewriteSettings(
   tx: AuditTx,
   tableId: string,
   name: string,
   rewrite: SettingsRewrite,
 ): Promise<void> {
-  const refiltered = (stored: unknown): FilterGroup | undefined => {
+  const refiltered = (
+    stored: unknown,
+    keeper: FilterKeeper,
+  ): FilterGroup | undefined => {
     const parsed = filterGroupSchema.safeParse(stored);
     if (!parsed.success || !filterColumnNames(parsed.data).includes(name)) {
       return undefined;
     }
-    const next = rewrite.filter(parsed.data);
+    const next = rewrite.filter(parsed.data, keeper);
     return isDeepStrictEqual(next, parsed.data) ? undefined : next;
   };
   const views = await tx
@@ -1315,7 +1328,7 @@ async function rewriteSettings(
     .execute();
   for (const view of views) {
     const config = normalizeViewConfig(view.config, view.viewType);
-    const next = rewrite.view(config);
+    const next = rewrite.view(config, view);
     if (isDeepStrictEqual(next, config)) continue;
     await tx
       .updateTable("views")
@@ -1330,7 +1343,7 @@ async function rewriteSettings(
     .where("filter", "is not", null)
     .execute();
   for (const hook of hooks) {
-    const filter = refiltered(hook.filter);
+    const filter = refiltered(hook.filter, { kind: "webhook", id: hook.id });
     if (!filter) continue;
     await tx
       .updateTable("webhooks")
@@ -1363,7 +1376,7 @@ async function rewriteSettings(
       typeof selection === "object" &&
       selection !== null &&
       "filter" in selection
-        ? refiltered(selection.filter)
+        ? refiltered(selection.filter, { kind: "field", id: column.id })
         : undefined;
     const counted =
       typeof config.relation === "string" &&
@@ -1371,7 +1384,7 @@ async function rewriteSettings(
         (link) =>
           link.tableId === column.tableId && link.name === config.relation,
       )
-        ? refiltered(config.filter)
+        ? refiltered(config.filter, { kind: "field", id: column.id })
         : undefined;
     if (!offered && !counted) continue;
     await tx
@@ -1390,7 +1403,7 @@ async function rewriteSettings(
     .selectFrom("automations as a")
     .innerJoin("dataTables as t", "t.id", "a.tableId")
     .innerJoin("dataTables as purged", "purged.baseId", "t.baseId")
-    .select(["a.id", "a.tableId", "a.trigger", "a.actions"])
+    .select(["a.id", "a.name", "a.tableId", "a.trigger", "a.actions"])
     .where("purged.id", "=", tableId)
     .execute();
   for (const automation of automations) {
@@ -1399,11 +1412,14 @@ async function rewriteSettings(
       .array(automationActionSchema)
       .safeParse(automation.actions);
     if (!trigger.success || !actions.success) continue;
-    const next = rewrite.automation({
-      tableId: automation.tableId,
-      trigger: trigger.data,
-      actions: actions.data,
-    });
+    const next = rewrite.automation(
+      {
+        tableId: automation.tableId,
+        trigger: trigger.data,
+        actions: actions.data,
+      },
+      automation,
+    );
     if (!next) continue;
     await tx
       .updateTable("automations")
@@ -1411,7 +1427,9 @@ async function rewriteSettings(
       .where("id", "=", automation.id)
       .execute();
   }
-  await rewriteRules(tx, tableId, refiltered);
+  await rewriteRules(tx, tableId, (stored, id) =>
+    refiltered(stored, { kind: "rule", id }),
+  );
 }
 
 /**

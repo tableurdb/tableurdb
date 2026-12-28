@@ -287,6 +287,12 @@ fields, and a field the table requires and does not fill in itself, need no such
 step. A link to a whole
 base shows the base as it is.
 
+Before a field is deleted, the dialog names what uses it: the views and forms,
+the automations that will not run without it, the dashboards, the webhooks, the
+access rules. All of it takes the field up again once it is restored from the
+trash. A field that a formula, a lookup or a rollup reads is not deleted: the
+dialog names those to change first. What you may not read is counted, not named.
+
 ## Import and export
 
 Bring rows in from a CSV, a TSV, a JSON file, an Excel workbook, or a

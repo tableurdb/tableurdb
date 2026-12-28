@@ -886,6 +886,7 @@ refusal group_provisioned 403
 refusal folder_wrong_base 400
 refusal column_already_exists 409
 refusal column_in_use 400
+refusal column_in_use_elsewhere 400
 refusal column_is_read_only 400
 refusal duplicate_column 400
 refusal duplicate_values 400

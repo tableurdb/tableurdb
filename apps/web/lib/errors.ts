@@ -124,6 +124,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   table_already_exists: msg`A table already has this name`,
   column_already_exists: msg`A field already has this name`,
   column_in_use: msg`Field used by`,
+  column_in_use_elsewhere: msg`A field of a table you do not read uses it`,
   column_is_read_only: msg`This field is read-only`,
   duplicate_column: msg`This field appears twice`,
   duplicate_values: msg`Duplicate values prevent uniqueness`,

@@ -213,6 +213,8 @@ type ConfirmProps = {
   description: string;
   confirmLabel: string;
   danger?: boolean;
+  /** Whether what it shows says it cannot be done as things are. */
+  blocked?: boolean;
   /** Throws what it could not do; answers `false` once it said why itself. */
   onConfirm: () => unknown;
   /** What to show between the description and the buttons: Enter in a field
@@ -258,7 +260,7 @@ function ConfirmForm(props: ConfirmProps) {
         <Button
           type="submit"
           variant={props.danger ? "danger" : "default"}
-          disabled={busy}
+          disabled={busy || props.blocked}
         >
           {props.confirmLabel}
         </Button>
