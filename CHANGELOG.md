@@ -30,6 +30,9 @@ first.
   machine gives no role.
   ([Where files are kept](docs/operations.md#where-files-are-kept))
 
+- **The command palette finds a base or a view by a word of its description**
+  too, after those whose name matches, and shows the words it found.
+
 ### Changed
 
 - **A client's table sorted by a number, a date, or a date and time is read

@@ -69,6 +69,20 @@ describe("viewOptions", () => {
     expect(new Set(options.map((option) => option.value)).size).toBe(4);
   });
 
+  it("carries what a view is for", () => {
+    const options = viewOptions(
+      [
+        { ...view("v1", "t1", "Board"), description: "For the Monday call" },
+        view("v2", "t1", "Grid"),
+      ],
+      tables,
+    );
+    expect(options.map((option) => option.description)).toEqual([
+      "For the Monday call",
+      undefined,
+    ]);
+  });
+
   it("leaves out a view whose table the catalog does not hold", () => {
     expect(viewOptions([view("v1", "gone", "Board")], tables)).toEqual([]);
   });

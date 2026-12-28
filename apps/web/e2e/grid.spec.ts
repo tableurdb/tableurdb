@@ -1979,6 +1979,28 @@ test.describe("a gallery, a timeline, a kanban, and a map past their first page"
     ).toBeVisible();
     expect(await accessibilityViolations(page)).toEqual([]);
     await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("dialog", { name: "What this view is for" }),
+    ).toBeHidden();
+
+    // And it is found by it from anywhere in the base, which then says why.
+    await page.getByRole("link", { name: "Dashboards" }).first().click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Dashboards" }),
+    ).toBeVisible();
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog", { name: "Go to…" });
+    await palette.getByRole("combobox").fill("weekly");
+    const described = palette.getByRole("option", { selected: true });
+    await expect(described).toContainText(
+      "Cards by status, for the weekly review.",
+    );
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.keyboard.press("Enter");
+    await expect(palette).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "What this view is for" }),
+    ).toBeVisible();
 
     expect(blocked).toEqual([]);
   });

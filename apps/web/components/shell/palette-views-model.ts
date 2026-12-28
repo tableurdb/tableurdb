@@ -5,6 +5,8 @@ export type ViewOption = {
   viewType: string;
   name: string;
   tableName: string;
+  /** What it is for, as whoever made it wrote. */
+  description?: string;
   /** What is typed against, and what tells the option from every other. */
   value: string;
 };
@@ -22,6 +24,7 @@ export function viewOptions(
     name: string;
     viewType: string;
     tableId: string;
+    description?: string;
   }>,
   tables: ReadonlyArray<{ id: string; name: string }>,
   tableOnScreen?: string,
@@ -42,6 +45,7 @@ export function viewOptions(
         viewType: view.viewType,
         name: view.name,
         tableName,
+        description: view.description,
         value: rank === 1 ? text : `${text} (${String(rank)})`,
       },
     ];

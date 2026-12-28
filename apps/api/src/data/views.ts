@@ -174,6 +174,7 @@ export async function listBaseViews(
     .selectFrom("views as v")
     .innerJoin("dataTables as t", "t.id", "v.tableId")
     .select(["v.id", "v.name", "v.viewType", "v.tableId", "v.ownerId"])
+    .select(sqlTag<string | null>`v.config ->> 'description'`.as("description"))
     .where("t.baseId", "=", baseId)
     .where(liveTable("t"))
     .where(liveView("v"))
@@ -212,6 +213,7 @@ export async function listBaseViews(
       name: row.name,
       viewType: row.viewType,
       tableId: row.tableId,
+      ...(row.description ? { description: row.description } : {}),
     }));
 }
 
