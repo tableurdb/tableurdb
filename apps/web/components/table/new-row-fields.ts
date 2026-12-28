@@ -1,4 +1,9 @@
-import type { Locale } from "@tableurdb/core";
+import {
+  liveDefaults,
+  type Locale,
+  type RowMaker,
+  storedDefault,
+} from "@tableurdb/core";
 import type { CatalogColumn } from "../../lib/types";
 import { editableText, editingOf, type Editing } from "../fields/field-editing";
 import { isComputedField, isLinkField } from "../fields/field-meta";
@@ -46,6 +51,29 @@ export function newRowFields(
       (INPUTS.has(editingOf(column.fieldType).by) ||
         (external && isForwardLink(column))),
   );
+}
+
+/**
+ * What a new row's fields take when nobody says anything: the values their
+ * columns give, the day and who adds the row (ADR 0254). An instant is not
+ * shown before it is known: the row takes the one it is added at.
+ */
+export function newRowDefaults(
+  columns: readonly CatalogColumn[],
+  maker: RowMaker,
+): { shown: Record<string, unknown>; later: ReadonlySet<string> } {
+  const shown: Record<string, unknown> = {};
+  const later = new Set<string>();
+  const live = liveDefaults(columns, maker);
+  for (const { name, fieldType, config } of columns) {
+    const value = Object.hasOwn(live, name)
+      ? live[name]
+      : storedDefault(fieldType, config);
+    if (value === undefined) continue;
+    if (fieldType === "datetime") later.add(name);
+    else shown[name] = value;
+  }
+  return { shown, later };
 }
 
 /**

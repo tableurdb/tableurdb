@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { readerLeaving } from "@tableurdb/db";
 import { describe, expect, it } from "vitest";
 import { budgetFor, ReadBudget, ReadMemory, rowsBytes } from "./read-budget.js";
 
@@ -39,6 +40,19 @@ describe("ReadBudget", () => {
     expect(code(() => budget.take(1))).toBeNull();
     response.emit("close");
     expect(code(() => budget.take(1))).toBe("request_closed");
+  });
+
+  it("tells the reads of a request when its response has gone", async () => {
+    const response = new EventEmitter();
+    const budget = budgetFor(response);
+    await budget.during(() => {
+      const left = readerLeaving();
+      expect(left?.aborted).toBe(false);
+      response.emit("close");
+      expect(left?.aborted).toBe(true);
+      return Promise.resolve();
+    });
+    expect(readerLeaving()).toBeUndefined();
   });
 });
 

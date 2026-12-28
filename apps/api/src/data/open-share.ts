@@ -6,6 +6,7 @@
 import { settingsToRead } from "./views.js";
 import type { KeyRing } from "../auth/key-ring.js";
 import {
+  mustBeAnswered,
   AppError,
   effectiveTableRole,
   type EngineCatalog,
@@ -86,10 +87,9 @@ function linkedView(
   const own = rows.columns.filter(
     (column) => column.tableId === engine.table.id,
   );
-  // A field the table requires is on every form, required, unconditioned.
-  const required = own
-    .filter((column) => column.required)
-    .map((column) => column.name);
+  // A field the table requires is on every form, required, unconditioned,
+  // unless it takes a value by itself.
+  const required = own.filter(mustBeAnswered).map((column) => column.name);
   const listed = (normalized.form?.fields?.length ?? 0) > 0;
   const unknown = new Set(
     own
@@ -97,7 +97,7 @@ function linkedView(
         (column) =>
           known !== null &&
           !known.has(column.id) &&
-          !(form && (listed || column.required)),
+          !(form && (listed || mustBeAnswered(column))),
       )
       .map((column) => column.name),
   );

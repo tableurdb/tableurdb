@@ -21,6 +21,20 @@ describe("source load", () => {
     );
   });
 
+  it("labels a read stopped for a reader who left apart from a failure", async () => {
+    registry.resetMetrics();
+    await expect(
+      measureSource({ id: "s-left", engine: "postgresql" }, "read", () =>
+        Promise.reject(new AppError("request_closed")),
+      ),
+    ).rejects.toMatchObject({ code: "request_closed" });
+    const body = await registry.metrics();
+    expect(body).toMatch(
+      /tableurdb_source_operation_duration_seconds_count\{[^}]*outcome="left"/,
+    );
+    expect(body).not.toMatch(/source="s-left"[^}]*outcome="error"/);
+  });
+
   it("labels a plain source failure as error", async () => {
     registry.resetMetrics();
     await expect(

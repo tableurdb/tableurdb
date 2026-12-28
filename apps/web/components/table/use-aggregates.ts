@@ -5,7 +5,7 @@ import {
 } from "@tableurdb/core";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { useTRPC } from "../../lib/trpc";
+import { useTRPC, WHILE_SHOWN } from "../../lib/trpc";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { groupPath } from "../grid/group-layout";
 import type { RowsQuery } from "../grid/use-rows";
@@ -126,17 +126,20 @@ function useFigures(
   const api = useTRPC();
   const enabled = wanted && items.length > 0 && query.viewId !== undefined;
   const read = useQuery({
-    ...api.rows.aggregate.queryOptions({
-      tableId,
-      viewId: query.viewId,
-      search: query.search,
-      filter: query.filter,
-      ignoreViewFilter: query.ignoreViewFilter,
-      linkedFrom: query.linkedFrom,
-      ...(by ? { by } : {}),
-      items,
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    }),
+    ...api.rows.aggregate.queryOptions(
+      {
+        tableId,
+        viewId: query.viewId,
+        search: query.search,
+        filter: query.filter,
+        ignoreViewFilter: query.ignoreViewFilter,
+        linkedFrom: query.linkedFrom,
+        ...(by ? { by } : {}),
+        items,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      },
+      WHILE_SHOWN,
+    ),
     enabled,
   });
   const refetch = read.refetch;

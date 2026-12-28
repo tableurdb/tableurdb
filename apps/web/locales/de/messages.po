@@ -6582,6 +6582,7 @@ msgstr "Standardsprache"
 msgid "Default notifications"
 msgstr "Standardbenachrichtigungen"
 
+#: components/fields/field-settings.tsx
 #: components/history/setting-words.ts
 msgid "Default value"
 msgstr "Standardwert"
@@ -8999,6 +9000,10 @@ msgstr "Rolle „Quellenverwaltung“ gegeben"
 msgid "Given the support role"
 msgstr "Rolle „Support“ gegeben"
 
+#: components/fields/field-settings.tsx
+msgid "Given to a new row when nothing else is said. Rows already in the table do not change."
+msgstr "Wird einer neuen Zeile gegeben, wenn nichts anderes angegeben ist. Zeilen, die schon in der Tabelle stehen, ändern sich nicht."
+
 #. placeholder {0}: "{{script_total}}"
 #: components/table/automations-page.tsx
 msgid "Gives {0} to the actions after this one."
@@ -10487,6 +10492,10 @@ msgstr "Leer lassen, um den aktuellen Wert zu behalten"
 #: components/shell/leave-guard.tsx
 msgid "Leave without saving?"
 msgstr "Ohne Speichern verlassen?"
+
+#: components/table/new-row-dialog.tsx
+msgid "Left empty, it takes the moment the row is added."
+msgstr "Leer gelassen, erhält es den Zeitpunkt, zu dem die Zeile hinzugefügt wird."
 
 #: components/admin/limits-tab.tsx
 msgid "Length of a text typed for an extension"
@@ -12552,6 +12561,10 @@ msgstr "Nicht gesendet (hier festgelegt)"
 #: components/admin/sources-tab.tsx
 msgid "Not set"
 msgstr "Nicht festgelegt"
+
+#: components/fields/field-settings.tsx
+msgid "Not ticked"
+msgstr "Nicht angehakt"
 
 #: components/admin/sources-tab.tsx
 msgid "Not watched"
@@ -18124,6 +18137,11 @@ msgstr "Der Tag des Monats."
 msgid "The day of the week, from 0 (Sunday) to 6 (Saturday)."
 msgstr "Der Wochentag, von 0 (Sonntag) bis 6 (Samstag)."
 
+#: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
+msgid "The day the row is added"
+msgstr "Der Tag, an dem die Zeile hinzugefügt wird"
+
 #: components/table/import-page.tsx
 msgid "The day: 03/04/2026 is 3 April"
 msgstr "Der Tag: 03/04/2026 ist der 3. April"
@@ -18590,6 +18608,11 @@ msgstr "Arbeitsspeicher des Prozesses eines Skripts"
 #: components/fields/formula-docs.ts
 msgid "The minutes."
 msgstr "Die Minuten."
+
+#: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
+msgid "The moment the row is added"
+msgstr "Der Zeitpunkt, zu dem die Zeile hinzugefügt wird"
 
 #: components/admin/notify-form.tsx
 msgid "The monitor is pinged only when a selected schedule runs. After saving, use Send a test on the row below to check the address now."
@@ -20214,6 +20237,10 @@ msgstr "Diese Tabelle liegt in einer Kundendatenbank: Der Status jeder Zeile wir
 msgid "This table was created in the external source. The field is a column of that table, and the values you type are written there."
 msgstr "Diese Tabelle wurde in der externen Quelle erstellt. Das Feld ist eine Spalte dieser Tabelle, und die eingegebenen Werte werden dorthin geschrieben."
 
+#: components/fields/field-settings.tsx
+msgid "This text does not follow the field’s own rules."
+msgstr "Dieser Text folgt nicht den Regeln des Feldes."
+
 #: components/fields/attachment-preview.tsx
 msgid "This text file cannot be previewed: download it."
 msgstr "Für diese Textdatei ist keine Vorschau möglich: Laden Sie sie herunter."
@@ -20363,6 +20390,10 @@ msgstr "Kreuzen Sie mindestens ein Ereignis an."
 #: components/admin/api-tokens-tab.tsx
 msgid "Tick what the token may do."
 msgstr "Kreuzen Sie an, was das Token tun darf."
+
+#: components/fields/field-settings.tsx
+msgid "Ticked"
+msgstr "Angehakt"
 
 #: lib/known-text.ts
 msgid "Tickets with severity, assignee, and a report form."
@@ -21763,6 +21794,11 @@ msgstr "Wer ihn ausführt"
 msgid "Who takes over"
 msgstr "Wer übernimmt"
 
+#: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
+msgid "Whoever adds the row"
+msgstr "Die Person, die die Zeile hinzufügt"
+
 #: components/admin/people-file-dialog.tsx
 msgid "Whoever has this address is an administrator: add this person on their own"
 msgstr "Wer diese Adresse hat, ist Administrator: Fügen Sie diese Person einzeln hinzu"
@@ -21909,6 +21945,10 @@ msgstr "Kommentar schreiben… (@ zum Erwähnen)"
 #: components/fields/field-settings.tsx
 msgid "Write a day as YYYY-MM-DD, or leave it empty."
 msgstr "Schreiben Sie einen Tag als JJJJ-MM-TT, oder lassen Sie das Feld leer."
+
+#: components/fields/field-settings.tsx
+msgid "Write a number the field takes, or leave it empty."
+msgstr "Schreiben Sie eine Zahl, die das Feld annimmt, oder lassen Sie es leer."
 
 #: components/fields/field-settings.tsx
 msgid "Write a number, or leave it empty."

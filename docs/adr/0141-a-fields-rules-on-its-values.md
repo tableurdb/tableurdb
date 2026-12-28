@@ -1,6 +1,6 @@
 # 0141 — A field's rules on its values
 
-- Status: Accepted; amended by 0210, 0233
+- Status: Accepted; amended by 0210, 0233, 0254
 - Date: 2026-11-28
 - Relates to: 0023 (exact decimals), 0045 (field editors), 0103 (what a
   writer saw), 0138 (the SQL of each field type in one entry)
