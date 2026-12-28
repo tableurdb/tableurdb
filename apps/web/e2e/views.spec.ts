@@ -1692,8 +1692,12 @@ test("an extension draws a view's rows in a frame without an origin", async ({
   await expect(
     page.getByRole("complementary", { name: "Row details" }),
   ).toBeVisible();
-  // One row was opened, the one pressed: none asked for before was.
-  expect(visited.filter((url) => url.includes("row="))).toHaveLength(1);
+  // One row was opened, the one pressed: none asked for before was. Each is
+  // counted once, however often a browser tells of its address.
+  const opened = visited.flatMap(
+    (url) => new URL(url).searchParams.get("row") ?? [],
+  );
+  expect([...new Set(opened)]).toHaveLength(1);
 
   // The frame cannot lead itself to another site either, with what it was
   // given in the address: the page that draws it refuses, and nothing is
