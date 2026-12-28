@@ -184,6 +184,11 @@ first.
   another** on a phone or in a narrow widget: they are written while they fit.
   Pointing at a column tells its value, and so does the table of values.
 
+- **A page the browser translates shows what changes on it.** Once Chrome, Edge
+  or another had translated a page, a cell went on showing the value of before
+  after another was saved, a count of rows stayed at the last one, and a page
+  could stop on an error. What a chart draws is left untranslated.
+
 - **Someone who left a base is still named in it.** The rows they added or
   were in charge of showed "?" in the grid, a chart and a print, an account's
   identifier in an exported file and nothing in an automation's message. Each
