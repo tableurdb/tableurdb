@@ -47,6 +47,9 @@ first.
   the table's are in or, when it has none, most of the base's. It started in
   euros each time.
 
+- **A program finds the views of a table**: the list of a base's tables, by the
+  REST API and by `list_tables`, gives each table's views, with the identifier
+  that `view` takes. It was read in the address of a page until now.
 - **A failed run of an automation is started again** from the list of its runs,
   on the same row: "Run again" says which steps had succeeded, and will be done
   once more.

@@ -286,7 +286,24 @@ const SCHEMAS: Record<string, Schema> = {
   }),
   BaseList: answer({ bases: list(ref("Base")) }),
   BaseTableList: answer({ tables: list(ref("BaseTable")) }),
-  BaseTable: answer({ id: UUID, name: TEXT, fields: list(ref("TableField")) }),
+  BaseTable: answer({
+    id: UUID,
+    name: TEXT,
+    fields: list(ref("TableField")),
+    views: list(ref("TableView"), {
+      description: "The views the token's account opens, in their tabs' order",
+    }),
+  }),
+  TableView: answer({
+    id: { ...UUID, description: "What `view` takes on the table's records" },
+    name: TEXT,
+    type: { ...TEXT, description: "grid, kanban, calendar, form, and so on" },
+    personal: {
+      ...FLAG,
+      description: "Whether the token's account alone opens it",
+    },
+    description: { type: ["string", "null"], description: "What it is for" },
+  }),
   TableField: answer({
     name: { ...TEXT, description: "The key of its value in a record" },
     label: TEXT,
@@ -974,7 +991,7 @@ function basePaths(base: { id: string; name: string }): Record<string, Schema> {
     [`/bases/${base.id}/tables`]: {
       get: {
         operationId: "listTables",
-        summary: `List the tables of ${base.name}, with their fields`,
+        summary: `List the tables of ${base.name}, with their fields and their views`,
         tags,
         responses: {
           "200": {

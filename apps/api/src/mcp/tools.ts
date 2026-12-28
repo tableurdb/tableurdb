@@ -169,7 +169,7 @@ export function registerPublicApiTools(
     {
       title: "List tables",
       description:
-        "The tables of a base and their fields: each field's name (what the other tools take), its label (what people read), its type, and its kind, which says how it is filtered.",
+        "The tables of a base and their fields: each field's name (what the other tools take), its label (what people read), its type, and its kind, which says how it is filtered. And their views: each view's id is what `view` takes, for the records its filter keeps, in its order.",
       inputSchema: z.strictObject({ baseId: z.uuid() }),
       annotations: reads,
     },

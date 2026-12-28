@@ -52,7 +52,7 @@ import {
   type RowRecord,
 } from "../data/rows.js";
 import { type ViewScope, viewScope } from "../data/stored-filter.js";
-import { readableView, settingsToRead } from "../data/views.js";
+import { listBaseViews, readableView, settingsToRead } from "../data/views.js";
 import { circuitKeysOf, loadTableCircuit } from "../data/status-circuits.js";
 import { liveBase, liveTable } from "../data/live.js";
 import { attachExternalStatuses } from "../sources/statuses.js";
@@ -578,6 +578,10 @@ export async function listTables(
   if (!base || (list.length === 0 && !roleFor(actor.bindings, "base", baseId)))
     throw new AppError("not_found");
   const { engineOf, rows, index } = await enginesFor(deps, actor, list);
+  const views = await listBaseViews(deps.db, baseId, {
+    userId: actor.user.id,
+    bindings: actor.bindings,
+  });
   const out = [];
   for (const table of list) {
     const engine = engineOf(table.id);
@@ -598,6 +602,15 @@ export async function listTables(
         readOnly: !takesWrites(column, writes),
         config: column.config,
       })),
+      views: views
+        .filter((view) => view.tableId === table.id)
+        .map(({ id, name, viewType, personal, description }) => ({
+          id,
+          name,
+          type: viewType,
+          personal,
+          description: description ?? null,
+        })),
     });
   }
   return { tables: out };
