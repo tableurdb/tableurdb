@@ -52,6 +52,13 @@ const SLOW_READS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * For such a read (`queryOptions`): given up once nothing on the page shows
+ * it any more, and the server stops working it out. A search typed letter
+ * by letter leaves one behind at each stop.
+ */
+export const WHILE_SHOWN = { trpc: { abortOnUnmount: true } } as const;
+
+/**
  * A change goes out at once, on its own. In the batch it waited for the
  * page's next task, behind the drawing of what it changed, and a page left
  * in between (an address typed, a tab closed) never sent it.

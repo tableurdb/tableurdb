@@ -448,6 +448,8 @@ const CONFIG_SCHEMAS: Record<FieldType, z.ZodType<ColumnConfig>> = {
   date: z
     .object({
       date: dateFormatSchema.optional(),
+      // The day the row is made (ADR 0254).
+      defaultValue: z.literal("today").optional(),
       min: dayBound,
       max: dayBound,
     })
@@ -459,6 +461,8 @@ const CONFIG_SCHEMAS: Record<FieldType, z.ZodType<ColumnConfig>> = {
   datetime: z
     .object({
       date: dateFormatSchema.optional(),
+      // The instant the row is made (ADR 0254).
+      defaultValue: z.literal("now").optional(),
       min: instantBound,
       max: instantBound,
     })
@@ -486,6 +490,8 @@ const CONFIG_SCHEMAS: Record<FieldType, z.ZodType<ColumnConfig>> = {
     .object({
       multiple: z.boolean().optional(),
       notify: z.boolean().optional(),
+      // The person who makes the row (ADR 0254).
+      defaultValue: z.literal("me").optional(),
     })
     .strict(),
   attachment: z.object({}).strict(),

@@ -58,6 +58,7 @@ import {
   assertFieldsWritable,
   assertKeysHeld,
   assertRowsInScope,
+  bornValues,
   deleteRows as deleteRowRecords,
   deleteRowsIn,
   hasRules,
@@ -139,6 +140,8 @@ export type WriteMeta = {
   source: string;
   /** How many automations led to this write. */
   depth?: number;
+  /** Where the writer reads the day: UTC when they do not say (ADR 0254). */
+  timeZone?: string | undefined;
   /**
    * A public form's link: the answer may carry only files that link sent,
    * claimed with the row (ADR 0062).
@@ -598,8 +601,13 @@ async function prepare<Row extends RowInput>(
   scope: RowScope,
   given: readonly Row[],
   existing: readonly string[],
-  stagedShareId?: string,
+  options: {
+    stagedShareId?: string | undefined;
+    /** What new rows take where they say nothing (`bornOf`). */
+    born?: Readonly<Record<string, CellValue>>;
+  } = {},
 ): Promise<{ rows: Row[]; checked: Map<string, EngineColumn> }> {
+  const { stagedShareId, born } = options;
   // A relation is a link. A client's own foreign key is that column's
   // value, and it may still name only a row its writer can see: the keys
   // of every row are asked of their table together.
@@ -629,7 +637,7 @@ async function prepare<Row extends RowInput>(
   assertFieldsWritable(scope.engine, touchedColumns(given));
   assertRequiredValues(
     scope.catalog.columns.filter((column) => column.tableId === scope.table.id),
-    given.map((row) => row.values),
+    given.map((row) => ({ ...born, ...row.values })),
     existing.length > 0 ? "update" : "insert",
   );
   if (existing.length > 0) {
@@ -1112,6 +1120,22 @@ async function takenValue(
   return refusal;
 }
 
+/**
+ * What new rows take of the day and of who makes them. A client's table
+ * leaves it to its database, and a form's visitor is nobody of the base.
+ */
+async function bornOf(
+  deps: RowServiceDeps,
+  scope: RowScope,
+  meta: WriteMeta,
+): Promise<Record<string, CellValue>> {
+  if (isExternal(scope)) return {};
+  return bornValues(deps.db, scope.engine, scope.table.baseId, {
+    me: scope.form ? null : scope.actorId,
+    timeZone: meta.timeZone,
+  });
+}
+
 /** New rows, at the end of the table, or together beside a row. */
 export async function createRows(
   deps: RowServiceDeps,
@@ -1122,12 +1146,13 @@ export async function createRows(
 ): Promise<string[]> {
   if (!scope.form) demandOnTable(scope, "rows.write");
   if (place) await assertPlace(deps, scope, place);
+  const born = await bornOf(deps, scope, meta);
   const { rows, checked } = await prepare(
     deps,
     scope,
     withoutExponents(scope, given),
     [],
-    meta.stagedShareId,
+    { stagedShareId: meta.stagedShareId, born },
   );
   const reason = resolveReason(scope, touchedColumns(rows), meta);
   if (isExternal(scope)) {
@@ -1157,6 +1182,7 @@ export async function createRows(
     scope.engine,
     {
       ...writeContext(scope, reason, meta),
+      born,
       linked: rows.flatMap((row) =>
         (row.links ?? []).map(({ column }) => column),
       ),
@@ -1190,10 +1216,18 @@ export async function createRows(
     rows.map((row) => row.values),
     place,
   ).catch(async (error: unknown) => {
-    throw await takenValue(deps, scope, error, rows);
+    throw await takenValue(deps, scope, error, bornWith(born, rows));
   });
   await announceRows(deps, scope.table.id, "insert", ids, extra);
   return ids;
+}
+
+/** New rows as they are written, with what each took by itself. */
+function bornWith(
+  born: Readonly<Record<string, CellValue>>,
+  rows: readonly RowInput[],
+): RowInput[] {
+  return rows.map((row) => ({ ...row, values: { ...born, ...row.values } }));
 }
 
 /** The rows that the links of new rows name, by the field that names them. */
@@ -1493,9 +1527,10 @@ async function writeByKey(
         prepare(deps, scope, found.rows, existing),
       )
     : nothing;
+  const born = missing.rows.length ? await bornOf(deps, scope, meta) : {};
   const inserts = missing.rows.length
     ? await inPlaces(missing.places, () =>
-        prepare(deps, scope, missing.rows, []),
+        prepare(deps, scope, missing.rows, [], { born }),
       )
     : nothing;
   const checked = new Map([...updates.checked, ...inserts.checked]);
@@ -1518,7 +1553,7 @@ async function writeByKey(
     saveRowRecords(
       deps.db,
       scope.engine,
-      writeContext(scope, reason, meta),
+      { ...writeContext(scope, reason, meta), born },
       save,
       async (tx, inserted) => {
         if (!map) return;
@@ -1545,7 +1580,10 @@ async function writeByKey(
         );
       },
     ).catch(async (error: unknown) => {
-      throw await takenValue(deps, scope, error, all);
+      throw await takenValue(deps, scope, error, [
+        ...updates.rows,
+        ...bornWith(born, inserts.rows),
+      ]);
     }),
   );
   const changed = updates.rows

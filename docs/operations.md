@@ -1487,6 +1487,12 @@ reads that too many requests came from their network, and to wait.
 Over → `page_too_large` (400) or `reads_busy` (503). Client gone →
 `request_closed` (499) at info. Exports/snapshots/automations not counted.
 
+A read whose client is gone (a tab closed, a filter changed meanwhile) is
+stopped in the database too, own or client's, and gives its connection back.
+PostgreSQL's log then says `canceling statement due to user request`. The
+server is told on one more connection, for that moment (PostgreSQL, MySQL,
+MariaDB; SQL Server and Oracle on the read's own). A write goes to its end.
+
 ## Recovery objectives (RPO / RTO)
 
 | Objective | With the scripts                                                                            |
@@ -1595,7 +1601,7 @@ scrape_configs:
 | `tableurdb_sso_unavailable_total`                                                      | sign-ons the identity provider did not serve                            |
 | `tableurdb_error_store_unread_total`                                                   | reads of the error store's settings that failed                         |
 | `tableurdb_mail_failed_total`                                                          | queued mail the relay did not take: retried / refused / gave up         |
-| `tableurdb_source_operation_duration_seconds`, `tableurdb_source_operations_in_flight` | client-DB ops                                                           |
+| `tableurdb_source_operation_duration_seconds`, `tableurdb_source_operations_in_flight` | client-DB ops: ok / error / timeout / left (its reader gone)            |
 | `tableurdb_job_duration_seconds` / `tableurdb_queue_jobs`                              | jobs                                                                    |
 | `tableurdb_queue_jobs_released_total`                                                  | jobs a stopped process held: rerun / failed                             |
 | `tableurdb_client_errors_total`                                                        | browser-reported failures                                               |

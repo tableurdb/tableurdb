@@ -12,6 +12,7 @@ import {
   isAllowedCallHeader,
   MAX_CALL_HEADERS,
 } from "./http-header";
+import { givesLiveDefault, storedDefault } from "./field-default";
 import { FIELD_TYPES, type FieldType, IMPORTED_TYPES } from "./field-types";
 import { filterInputSchema } from "./filter";
 import { zonedInstantSchema } from "./iso-date";
@@ -480,6 +481,8 @@ export const insertRowInputSchema = z.object({
   values: rowValuesSchema,
   reason: reasonSchema.optional(),
   place: rowPlaceSchema.optional(),
+  /** Where the writer reads the day a field of the row defaults to. */
+  timeZone: timeZoneInputSchema.optional(),
 });
 
 export const insertRowsInputSchema = z.object({
@@ -487,6 +490,7 @@ export const insertRowsInputSchema = z.object({
   rows: z.array(rowValuesSchema).min(1).max(MAX_BATCH_ROWS),
   reason: reasonSchema.optional(),
   place: rowPlaceSchema.optional(),
+  timeZone: timeZoneInputSchema.optional(),
 });
 
 /** Rows put beside another, keeping the order they had among themselves. */
@@ -884,11 +888,17 @@ export function isBlankCell(value: unknown): boolean {
 }
 
 /** A field, by what a new row is asked of it. */
-type AskedField = { name: string; required: boolean; config?: unknown };
+type AskedField = {
+  name: string;
+  fieldType: string;
+  required: boolean;
+  config?: unknown;
+};
 
 /**
  * Whether a new row leaves a required field empty: one that says nothing of
- * the field takes its default, where it has one.
+ * the field takes the value its column gives, where it has one. What a row
+ * takes of the day and of its maker (`liveDefaults`) is among its `values`.
  */
 export function leavesEmpty(
   column: AskedField,
@@ -898,8 +908,23 @@ export function leavesEmpty(
   if (Object.hasOwn(values, column.name)) {
     return isBlankCell(values[column.name]);
   }
-  const { defaultValue } = (column.config ?? {}) as { defaultValue?: unknown };
-  return isBlankCell(defaultValue);
+  return isBlankCell(storedDefault(column.fieldType, column.config ?? {}));
+}
+
+/**
+ * Whether a form asks for a field whatever it says of it, and a new row is
+ * filled before it is added: the table requires it, and gives it nothing by
+ * itself now.
+ */
+export function mustBeAnswered(column: AskedField): boolean {
+  return (
+    leavesEmpty(column, {}) &&
+    !givesLiveDefault({
+      name: column.name,
+      fieldType: column.fieldType as FieldType,
+      config: column.config ?? {},
+    })
+  );
 }
 
 /**

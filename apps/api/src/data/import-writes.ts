@@ -151,6 +151,7 @@ export async function writeToTable(
     baseId: table.baseId,
     reason: columns.reason,
     source: input.origin ?? "import",
+    born: columns.born,
     events: { summary: eventAfter(input, report, more) },
     ...(checkpoint ? { also: (tx: AuditTx) => checkpoint(tx, state) } : {}),
   });

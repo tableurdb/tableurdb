@@ -55,13 +55,18 @@ function EarlierList(props: {
   allLabel?: string;
   tableId?: string | undefined;
   baseId?: string | undefined;
+  /** The field whose settings these are, when they are one's. */
+  columnId?: string | undefined;
   onRevert: (eventId: string, field?: string) => Promise<void>;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
   const [busy, setBusy] = useState<string | null>(null);
   const label = useFieldLabel();
-  const words = useSettingWords(props.tableId, props.baseId);
+  const words = useSettingWords(props.tableId, {
+    baseId: props.baseId,
+    columnId: props.columnId,
+  });
   // A creation has nothing before, and a removal nothing after.
   const said = (path: readonly string[], text: string) =>
     text === "" ? "" : words.value(path, text);
@@ -305,6 +310,7 @@ export function Earlier(props: {
         events={earlier.data?.events ?? []}
         tableId={props.tableId}
         baseId={props.baseId}
+        columnId={props.kind === "column" ? props.id : undefined}
         onRevert={onRevert}
       />
     </div>

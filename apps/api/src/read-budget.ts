@@ -1,5 +1,6 @@
 import { getHeapStatistics } from "node:v8";
 import { AppError } from "@tableurdb/core";
+import { readingUntil } from "@tableurdb/db";
 
 /**
  * What one request may hold of the rows it reads. A page of the grid, 100
@@ -36,7 +37,7 @@ const processMemory = new ReadMemory(
 /** One request's share. It holds what it took until the response has left. */
 export class ReadBudget {
   private used = 0;
-  private closed = false;
+  private readonly left = new AbortController();
 
   constructor(
     private readonly memory: ReadMemory = processMemory,
@@ -47,14 +48,24 @@ export class ReadBudget {
     // The client has gone: what is still being read has nowhere to go.
     // Its own code, since the server is not busy and its operator has
     // nothing to add.
-    if (this.closed) throw new AppError("request_closed");
+    if (this.left.signal.aborted) throw new AppError("request_closed");
     if (this.used + bytes > this.limit) throw new AppError("page_too_large");
     if (!this.memory.reserve(bytes)) throw new AppError("reads_busy");
     this.used += bytes;
   }
 
+  /**
+   * Runs a request that only reads: once its response has gone, what a
+   * database is still working out for it is stopped there. A count or a
+   * sort gives no row before its end, and would hold its connection until
+   * then for nobody.
+   */
+  during<T>(work: () => Promise<T>): Promise<T> {
+    return readingUntil(this.left.signal, work);
+  }
+
   release(): void {
-    this.closed = true;
+    this.left.abort();
     this.memory.give(this.used);
     this.used = 0;
   }
