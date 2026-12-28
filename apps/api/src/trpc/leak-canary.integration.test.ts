@@ -430,6 +430,10 @@ describe("no way in gives a caller what is hidden from them", () => {
       baseId: w.secretBase,
     });
     SECRETS.set(baseLink.token, "a base link's token");
+    const dashboardLink = await owner.catalog.createDashboardShare({
+      dashboardId: w.secretDashboard,
+    });
+    SECRETS.set(dashboardLink.token, "a dashboard link's token");
     w.secretRestorePoint = (
       await withAudit(db, { userId: ids.owner, source: "test" }, (tx) =>
         tx

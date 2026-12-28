@@ -207,7 +207,7 @@ type BaseOverview = {
   estimatedRows: number;
   /** The base's files, in bytes. */
   fileBytes: number;
-  /** Public links and calendar feeds of its views. */
+  /** Its public links, whatever each opens, and its views' calendar feeds. */
   outbound: number;
   /** When one of its tables was last used, by what the trails hold. */
   lastActivityAt: string | null;
@@ -218,6 +218,19 @@ type BaseOverview = {
  * disabled, with the role itself or through a group.
  */
 const LIVE_OWNER = sql<boolean>`exists (select 1 from attributions r left join group_members gm on gm.group_id = r.group_id join users u on u.id = coalesce(r.user_id, gm.user_id) where r.scope = 'base' and r.scope_id = b.id and r.role = 'owner' and (r.ends_at is null or r.ends_at > now()) and u.disabled_at is null)`;
+
+/**
+ * The live links and feeds, each with its base: a whole base's, a dashboard's,
+ * or a view's while its table is there.
+ */
+const WAYS_OUT = sql<{ baseId: string }>`(
+  select coalesce(s.base_id, d.base_id, t.base_id) as base_id
+    from delegated_accesses s
+    left join dashboards d on d.id = s.dashboard_id
+    left join views v on v.id = s.view_id and ${liveView("v")}
+    left join data_tables t on t.id = v.table_id and ${liveTable("t")}
+   where s.kind in ('link', 'feed') and s.revoked_at is null
+)`.as<"ways">(sql`ways`);
 
 /** What base `b` weighs, one column at a time, as the list shows it. */
 const BASE_WEIGHTS: Record<
@@ -230,7 +243,7 @@ const BASE_WEIGHTS: Record<
   tables: sql`(select count(*) from data_tables t where t.base_id = b.id and t.deleted_at is null)`,
   rows: sql`(select coalesce(sum(greatest(c.reltuples, 0)), 0) from data_tables t join pg_class c on c.oid = to_regclass(quote_ident(t.physical_name)) where t.base_id = b.id and t.deleted_at is null and t.source_id is null)`,
   files: sql`(select coalesce(sum(a.size), 0) from attachments a join data_tables t on t.id = a.table_id where t.base_id = b.id and a.released_at is null)`,
-  outbound: sql`(select count(*) from delegated_accesses s join views v on v.id = s.view_id join data_tables t on t.id = v.table_id where t.base_id = b.id and s.kind in ('link', 'feed') and s.revoked_at is null and ${liveView("v")} and ${liveTable("t")})`,
+  outbound: sql`(select count(*) from ${WAYS_OUT} where base_id = b.id)`,
   activity: sql`(select max(${lastActivity("t")}) from data_tables t where t.base_id = b.id and t.deleted_at is null)`,
 };
 
@@ -346,18 +359,11 @@ export async function listBaseOverview(
         .where("a.releasedAt", "is", null)
         .groupBy("t.baseId")
         .execute(),
-      // A view's links and feeds, one table since ADR 0131.
       db
-        .selectFrom("delegatedAccesses as s")
-        .innerJoin("views as v", "v.id", "s.viewId")
-        .innerJoin("dataTables as t", "t.id", "v.tableId")
-        .select(["t.baseId", sql<string>`count(*)`.as("value")])
-        .where("t.baseId", "in", ids)
-        .where("s.kind", "in", ["link", "feed"])
-        .where("s.revokedAt", "is", null)
-        .where(liveView("v"))
-        .where(liveTable("t"))
-        .groupBy("t.baseId")
+        .selectFrom(WAYS_OUT)
+        .select(["baseId", sql<string>`count(*)`.as("value")])
+        .where("baseId", "in", ids)
+        .groupBy("baseId")
         .execute(),
     ]);
 

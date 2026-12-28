@@ -644,6 +644,9 @@ describe("every way in refuses whom its declared permission is missing", () => {
       base: await linker
         .call()
         .catalog.createBaseShare({ baseId: world.baseId }),
+      dashboard: await linker.call().catalog.createDashboardShare({
+        dashboardId: world.dashboardId ?? "",
+      }),
     };
     const stranger = browser();
     const walks: Array<[string, Record<string, unknown>]> = [
@@ -658,6 +661,11 @@ describe("every way in refuses whom its declared permission is missing", () => {
           tableId: world.tableId,
           limit: 10,
         },
+      ],
+      ["share.openDashboard", { token: links.dashboard.token }],
+      [
+        "share.dashboardWidget",
+        { token: links.dashboard.token, widgetId: world.widgetId },
       ],
     ];
     const declared = new Map(
@@ -684,7 +692,7 @@ describe("every way in refuses whom its declared permission is missing", () => {
       await giveOnBase(linkerId, every);
     }
     expect(missed).toEqual([]);
-    expect(walked).toBeGreaterThanOrEqual(14);
+    expect(walked).toBeGreaterThanOrEqual(22);
   });
 
   it("refuses each operation of the REST API and MCP to a token whose role lacks what it asks", async () => {

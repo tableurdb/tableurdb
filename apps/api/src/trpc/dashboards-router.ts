@@ -42,6 +42,7 @@ import {
   handle,
 } from "./guard.js";
 import { readingBindings } from "../auth/access.js";
+import { assertMayChangeLinked } from "../data/dashboard-links.js";
 import { asking, t } from "./init.js";
 import type { Context } from "./context.js";
 
@@ -175,13 +176,17 @@ export const dashboardsRouter = t.router({
         return { ok: true as const };
       }),
     ),
-  update: asking({ asks: ["dashboards.manage"] })
+  update: asking({
+    asks: ["dashboards.manage"],
+    // Of a dashboard that someone else's link shows.
+    also: ["publish", "data.export"],
+  })
     .input(updateDashboardInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const actor = await authorize(ctx);
         const dashboard = await loadDashboard(ctx.db, input.dashboardId);
-        const { user } = await baseAccess(
+        const { user, role, bindings } = await baseAccess(
           ctx,
           actor,
           dashboard.baseId,
@@ -189,6 +194,14 @@ export const dashboardsRouter = t.router({
           "base",
           "unknown_dashboard",
         );
+        if (input.filters) {
+          await assertMayChangeLinked(
+            ctx.db,
+            { userId: user.id, bindings },
+            role,
+            dashboard,
+          );
+        }
         return updateDashboard(ctx.db, user.id, input);
       }),
     ),
@@ -210,19 +223,29 @@ export const dashboardsRouter = t.router({
         return { ok: true as const };
       }),
     ),
-  upsertWidget: asking({ asks: ["dashboards.manage"] })
+  upsertWidget: asking({
+    asks: ["dashboards.manage"],
+    // Of a dashboard that someone else's link shows.
+    also: ["publish", "data.export"],
+  })
     .input(upsertWidgetInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const actor = await authorize(ctx);
         const dashboard = await loadDashboard(ctx.db, input.dashboardId);
-        const { user } = await baseAccess(
+        const { user, role, bindings } = await baseAccess(
           ctx,
           actor,
           dashboard.baseId,
           "dashboards.manage",
           "base",
           "unknown_dashboard",
+        );
+        await assertMayChangeLinked(
+          ctx.db,
+          { userId: user.id, bindings },
+          role,
+          dashboard,
         );
         // A widget names an extension of this instance. One it already
         // draws and the instance no longer holds is kept (its title, its

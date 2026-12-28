@@ -930,6 +930,7 @@ refusal github_not_member 403
 refusal github_address_unverified 403
 refusal access_denied 403
 refusal view_linked 403
+refusal dashboard_linked 403
 refusal view_limits 403
 refusal acting_as 403
 refusal acting_no_job 403

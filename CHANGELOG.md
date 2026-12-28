@@ -86,6 +86,13 @@ first.
   soon as they looked for a row with a filter.
   ([Choose a view](docs/guide.md#choose-a-view))
 
+- **A dashboard is shared by a public link** (ADR 0265): "Share", on its page.
+  Whoever has the link sees its metrics, its charts and its pivot tables, and
+  chooses in its filters, with no account and no role; it opens no row and names
+  nobody. The dialog says which widgets stay out of it, and why. It takes a
+  password, an end, signed-in people only, and the sites that may embed it.
+  ([Decide who sees what](docs/guide.md#decide-who-sees-what))
+
 ### Changed
 
 - **A client's table sorted by a number, a date, or a date and time is read
@@ -167,6 +174,9 @@ first.
   says their name, as a row's history does. A cell that names them beside
   others can be changed again, and they can be taken out of it; no other cell
   takes them.
+
+- **Administration counts the links to a whole base** among a base's ways out:
+  its list of bases said none where a base had only that one.
 
 ## 0.39.0 - 2026-12-28
 

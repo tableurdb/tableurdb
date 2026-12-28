@@ -297,6 +297,11 @@ const PublicView = page(() =>
     (module) => module.PublicView,
   ),
 );
+const PublicDashboard = page(() =>
+  import("../components/public/public-dashboard").then(
+    (module) => module.PublicDashboard,
+  ),
+);
 const PublicBase = page(() =>
   import("../components/public/public-base").then(
     (module) => module.PublicBase,
@@ -414,6 +419,18 @@ const baseShareRoute = createRoute({
   component: drawing([PublicBase], function BaseShare() {
     const { token } = baseShareRoute.useParams();
     return <PublicBase key={token} token={token} />;
+  }),
+});
+
+const dashboardShareRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/s/d/$token",
+  // What its visitor chose in its filters, as on the dashboard itself.
+  validateSearch: dashboardSearchSchema,
+  component: drawing([PublicDashboard], function DashboardShare() {
+    const { token } = dashboardShareRoute.useParams();
+    const { filters } = dashboardShareRoute.useSearch();
+    return <PublicDashboard key={token} token={token} choices={filters} />;
   }),
 });
 
@@ -1078,6 +1095,7 @@ const routeTree = rootRoute.addChildren([
   unsubscribeRoute,
   shareRoute,
   baseShareRoute,
+  dashboardShareRoute,
   appRoute.addChildren([
     homeRoute,
     adminRoute.addChildren(adminRoutes),

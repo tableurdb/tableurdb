@@ -4,9 +4,11 @@ import {
   DASHBOARD_PERIODS,
   type DashboardFilter,
   dashboardChoiceSchema,
+  dashboardChoicesSchema,
   dashboardFilterOn,
   dashboardFiltersFor,
   dashboardFiltersSchema,
+  filteredField,
   type FilteredField,
   forgetFieldInDashboard,
   MAX_DASHBOARD_FILTERS,
@@ -167,6 +169,34 @@ describe("a dashboard's filters", () => {
     expect(takes({ from: "2026-02-30" })).toBe(false);
     expect(takes({ period: "exact" })).toBe(false);
     expect(takes({ values: ["a"], text: "a" })).toBe(false);
+  });
+
+  it("takes one choice a filter, and no more than a dashboard has", () => {
+    const takes = (count: number) =>
+      dashboardChoicesSchema.safeParse(
+        Object.fromEntries(
+          Array.from({ length: count }, (_, at) => [
+            `filter${String(at)}`,
+            { text: "a" },
+          ]),
+        ),
+      ).success;
+    expect(takes(0)).toBe(true);
+    expect(takes(MAX_DASHBOARD_FILTERS)).toBe(true);
+    expect(takes(MAX_DASHBOARD_FILTERS + 1)).toBe(false);
+    expect(
+      dashboardChoicesSchema.safeParse({ state: { filter: "1 = 1" } }).success,
+    ).toBe(false);
+  });
+
+  it("knows a field of the catalog by what a filter needs of it", () => {
+    const column = { name: "client", kind: "text", fieldType: "link" } as const;
+    expect(
+      filteredField({ ...column, relation: { targetTableId: clients } }),
+    ).toMatchObject({ ...column, targetTableId: clients });
+    expect(
+      filteredField({ ...column, relation: null }).targetTableId,
+    ).toBeUndefined();
   });
 
   it("filters each table by its own field, and names what left it whole", () => {

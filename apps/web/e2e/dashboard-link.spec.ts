@@ -1,0 +1,176 @@
+import { expect, test, type Locator, type Page } from "./journey";
+import { accessibilityViolations, signUpWithTable } from "./setup.ts";
+
+/** Sends a change to the API with the page's session: what it answered. */
+async function send<T = { id: string }>(
+  page: Page,
+  path: string,
+  data: unknown,
+): Promise<T> {
+  const response = await page.request.post(`/trpc/${path}`, { data });
+  const body = await response.text();
+  expect(response.ok(), body).toBe(true);
+  return (JSON.parse(body) as { result: { data: T } }).result.data;
+}
+
+const widget = (page: Page, title: string): Locator =>
+  page.getByRole("article").filter({
+    has: page.getByRole("heading", { name: title, exact: true }),
+  });
+
+/** A window of someone who is not signed in, at an address of their own. */
+const elsewhere = {
+  ignoreHTTPSErrors: true,
+  extraHTTPHeaders: { "x-forwarded-for": "198.51.100.71" },
+};
+
+test("a dashboard's link shows its figures to anyone, and none of its rows", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Dora Sharer");
+  const [, baseId = "", tableId = ""] =
+    /\/b\/([0-9a-f-]{36})\/t\/([0-9a-f-]{36})/.exec(page.url()) ?? [];
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "amount",
+    label: "Amount",
+    fieldType: "number",
+  });
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Chair", status: "To do", amount: 10 },
+      { name: "Lamp", status: "Done", amount: 200 },
+      { name: "Table", status: "Done", amount: 3000 },
+    ],
+  });
+  const views = await page.request.get(
+    `/trpc/catalog.views?input=${encodeURIComponent(JSON.stringify({ tableId }))}`,
+  );
+  const [grid] = (
+    (await views.json()) as {
+      result: { data: { views: Array<{ id: string }> } };
+    }
+  ).result.data.views;
+  const board = await send(page, "dashboards.create", {
+    baseId,
+    name: "Shop",
+  });
+  const place = (
+    title: string,
+    kind: string,
+    config: object,
+    spot: { x: number; y: number; w: number },
+  ) =>
+    send(page, "dashboards.upsertWidget", {
+      dashboardId: board.id,
+      title,
+      kind,
+      ...spot,
+      h: 4,
+      config: { tableId, ...config },
+    });
+  await place(
+    "Every order",
+    "view_embed",
+    { viewId: grid?.id },
+    { x: 0, y: 0, w: 12 },
+  );
+  await place(
+    "Sales",
+    "metric",
+    { column: "amount", fn: "sum" },
+    { x: 0, y: 4, w: 4 },
+  );
+  await place("By state", "chart", { groupBy: "status" }, { x: 4, y: 4, w: 4 });
+  await place(
+    "Sales by state",
+    "pivot",
+    { rowsBy: "status", column: "amount", fn: "sum" },
+    { x: 8, y: 4, w: 4 },
+  );
+  await send(page, "dashboards.update", {
+    dashboardId: board.id,
+    filters: [
+      {
+        id: "state",
+        label: "State",
+        fields: [{ tableId, column: "status" }],
+      },
+    ],
+  });
+
+  await page.goto(`/b/${baseId}/dashboards/${board.id}`);
+  await expect(widget(page, "Sales").getByRole("paragraph").first()).toHaveText(
+    "3,210",
+  );
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Share “Shop”" });
+  await expect(dialog.getByRole("note")).toContainText(
+    "“Every order”: it lists rows",
+  );
+  await expect(dialog.getByRole("note").getByRole("listitem")).toHaveCount(1);
+  await expect(dialog.getByText("No link yet.")).toBeVisible();
+  // Its figures are not a table's rows to copy.
+  await expect(dialog.getByLabel("Allow copying the data")).toHaveCount(0);
+  await dialog
+    .getByLabel("Sites that may embed it (optional)")
+    .fill("https://portal.example.org");
+  await dialog.getByRole("button", { name: "Create a link" }).click();
+  const shown = dialog.locator("code").filter({ hasText: "/s/d/" });
+  await expect(shown.last()).toContainText('title="Shop"');
+  const link = (await shown.first().textContent()) ?? "";
+  await expect(dialog.getByRole("listitem").last()).toContainText(
+    "Embedded in https://portal.example.org",
+  );
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  const context = await browser.newContext(elsewhere);
+  const visitor = await context.newPage();
+  await visitor.goto(link);
+  await expect(visitor.getByRole("heading", { name: "Shop" })).toBeVisible();
+  const total = widget(visitor, "Sales").getByRole("paragraph").first();
+  await expect(total).toHaveText("3,210");
+  await expect(visitor.getByRole("article")).toHaveCount(3);
+  await expect(
+    widget(visitor, "Sales by state").getByRole("row", { name: /^Done/ }),
+  ).toContainText("3,200");
+  await expect(visitor.getByText("Every order")).toHaveCount(0);
+  await expect(visitor.getByText("Lamp")).toHaveCount(0);
+  // The place of what is left out is closed.
+  const top = await widget(visitor, "Sales").boundingBox();
+  expect(top?.y).toBeLessThan(200);
+  expect(await accessibilityViolations(visitor)).toEqual([]);
+
+  // Its filters are chosen in, and stand in the address.
+  await visitor.getByRole("button", { name: "State: All" }).press("Enter");
+  await visitor.getByRole("option", { name: "Done", exact: true }).click();
+  await visitor.keyboard.press("Escape");
+  await expect(total).toHaveText("3,200");
+  await visitor.reload();
+  await expect(total).toHaveText("3,200");
+  await visitor.getByRole("button", { name: "Clear the filters" }).click();
+  await expect(total).toHaveText("3,210");
+
+  await visitor.setViewportSize({ width: 320, height: 640 });
+  await expect(widget(visitor, "By state")).toBeVisible();
+  expect(
+    await visitor.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+
+  // Revoked, it opens for nobody.
+  await dialog.getByRole("button", { name: /^Revoke the link/ }).click();
+  await page
+    .getByRole("dialog", { name: "Revoke this link?" })
+    .getByRole("button", { name: "Revoke" })
+    .click();
+  await expect(dialog.getByText("revoked")).toBeVisible();
+  await visitor.reload();
+  await expect(
+    visitor.getByText("This link does not exist, has expired, or was revoked."),
+  ).toBeVisible();
+  await context.close();
+});

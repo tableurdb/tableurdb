@@ -119,25 +119,31 @@ describe("the web app", () => {
     const app = await server(await build(), async (token) =>
       token === SHARE_TOKEN ? origins : null,
     );
-    const embeddable = await app.inject({ url: `/s/${SHARE_TOKEN}` });
-    expect(embeddable.statusCode).toBe(200);
-    expect(embeddable.headers["content-security-policy"]).toBe(
-      documentPolicy({ embedOrigins: origins }),
-    );
-    expect(embeddable.headers["content-security-policy"]).toContain(
-      "frame-ancestors https://portal.example.com https://wiki.example.org",
-    );
-    expect(embeddable.headers["content-security-policy"]).not.toContain(
-      "frame-ancestors 'none'",
-    );
-    expect(embeddable.headers["x-frame-options"]).toBeUndefined();
+    // A view's link, and a dashboard's.
+    for (const page of ["/s", "/s/d"]) {
+      const embeddable = await app.inject({ url: `${page}/${SHARE_TOKEN}` });
+      expect(embeddable.statusCode).toBe(200);
+      expect(embeddable.headers["content-security-policy"]).toBe(
+        documentPolicy({ embedOrigins: origins }),
+      );
+      expect(embeddable.headers["content-security-policy"]).toContain(
+        "frame-ancestors https://portal.example.com https://wiki.example.org",
+      );
+      expect(embeddable.headers["content-security-policy"]).not.toContain(
+        "frame-ancestors 'none'",
+      );
+      expect(embeddable.headers["x-frame-options"]).toBeUndefined();
+    }
 
-    const plain = await app.inject({ url: `/s/${"b".repeat(32)}` });
-    expect(plain.headers["content-security-policy"]).toBe(DOCUMENT_POLICY);
-    expect(plain.headers["x-frame-options"]).toBe("DENY");
-    expect(plain.headers["content-security-policy"]).toContain(
-      "frame-ancestors 'none'",
-    );
+    // Another link, and a whole base's, which no site shows.
+    for (const url of [`/s/${"b".repeat(32)}`, `/s/b/${SHARE_TOKEN}`]) {
+      const plain = await app.inject({ url });
+      expect(plain.headers["content-security-policy"]).toBe(DOCUMENT_POLICY);
+      expect(plain.headers["x-frame-options"]).toBe("DENY");
+      expect(plain.headers["content-security-policy"]).toContain(
+        "frame-ancestors 'none'",
+      );
+    }
 
     const home = await app.inject({ url: "/" });
     expect(home.headers["content-security-policy"]).toBe(DOCUMENT_POLICY);

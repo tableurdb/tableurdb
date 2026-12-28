@@ -222,8 +222,11 @@ export function tokenMay(permission: Permission): boolean {
   return !PERSON_ONLY.includes(permission);
 }
 
-/** A public link: a form takes answers in; a view's or a base's shows rows. */
-export type LinkKind = "form" | "view" | "base";
+/**
+ * A public link: a form takes answers in; a view's or a base's shows rows, a
+ * dashboard's what is worked out of them.
+ */
+export type LinkKind = "form" | "view" | "base" | "dashboard";
 
 /**
  * What a public link asks of its creator's role on its table or its base,
@@ -234,6 +237,7 @@ export const LINK_PERMISSIONS: Record<LinkKind, readonly Permission[]> = {
   form: ["publish"],
   view: ["publish", "data.export"],
   base: ["base.manage", "publish", "data.export"],
+  dashboard: ["dashboards.manage", "publish", "data.export"],
 };
 
 /** Whether a made role's permissions are a set it can be: read first. */

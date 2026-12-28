@@ -160,6 +160,10 @@ msgstr "« {name} » demande une valeur dans : {fields}"
 msgid "“{name}” was not kept. {reason}"
 msgstr "« {name} » n’a pas été conservé. {reason}"
 
+#: components/dashboards/share-dashboard.tsx
+msgid "“{title}”: {why}"
+msgstr "« {title} » : {why}"
+
 #: components/fields/formula-docs.ts
 msgid "()"
 msgstr "()"
@@ -2560,6 +2564,10 @@ msgid "A public HTTPS address that downloads the file. A share link from Google 
 msgstr "Une adresse HTTPS publique qui télécharge le fichier. Un lien de partage de Google Sheets (la feuille qu’il montre), Google Drive, Dropbox, SharePoint, GitHub ou GitLab convient aussi, une fois le fichier partagé avec toute personne qui a le lien. Il est lu maintenant ; une fois ses lignes importées, la table peut le suivre."
 
 #: lib/errors.ts
+msgid "A public link shows this view, or a dashboard of its rows: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
+msgstr "Un lien public montre cette vue, ou un tableau de bord de ses lignes : seule une personne qui voit toute la table, et celles dont son formulaire propose des lignes, et peut créer des liens publics peut changer son filtre, ses champs masqués ou son formulaire"
+
+#: lib/errors.ts
 msgid "A public link, a calendar feed, a webhook or an automation that sends values out filters on this field: someone who may change that filter changes how the field is worked out"
 msgstr "Un lien public, un flux de calendrier, un webhook ou une automatisation qui envoie des valeurs au-dehors filtre sur ce champ : seul quelqu’un qui peut changer ce filtre change la façon de calculer le champ"
 
@@ -3899,7 +3907,7 @@ msgid "Allow checking GitHub for a newer release (off by default)"
 msgstr "Autoriser la vérification d’une version plus récente sur GitHub (désactivée par défaut)"
 
 #: components/table/change-link.tsx
-#: components/table/share-dialog.tsx
+#: components/table/new-link.tsx
 msgid "Allow copying the data"
 msgstr "Autoriser la copie des données"
 
@@ -4035,7 +4043,7 @@ msgid "An administrator locked out"
 msgstr "Administrateur verrouillé"
 
 #: components/settings/base-links.tsx
-#: components/table/share-dialog.tsx
+#: components/table/new-link.tsx
 msgid "An administrator turned public links off on this instance. Links made before no longer open."
 msgstr "Un administrateur a désactivé les liens publics sur cette instance. Les liens créés avant ne s’ouvrent plus."
 
@@ -4170,6 +4178,10 @@ msgstr "Une ligne développée dessine les titres, les listes et les liens. Une 
 #: components/admin/limits-tab.tsx
 msgid "An export's file kept"
 msgstr "Le fichier d’un export, gardé"
+
+#: components/dashboards/share-dashboard.tsx
+msgid "an extension draws it"
+msgstr "une extension le dessine"
 
 #: components/admin/limits-tab.tsx
 msgid "An HTTP/2 connection that carries nothing"
@@ -4312,6 +4324,10 @@ msgstr "Toute personne qui a le lien peut envoyer une réponse, enregistrée en 
 #: components/settings/base-links.tsx
 msgid "Anyone with the link reads every table of the base, as you read them, and changes nothing. Files stay out."
 msgstr "Quiconque a le lien lit chaque table de la base, comme vous les lisez, et ne change rien. Les fichiers restent à l’écart."
+
+#: components/dashboards/share-dashboard.tsx
+msgid "Anyone with the link reads this dashboard's figures, charts and pivot tables, as you read them, and chooses in its filters. No list of rows is shown, and nobody is named."
+msgstr "Toute personne qui a le lien lit les chiffres, les graphiques et les tableaux croisés de ce tableau de bord, tels que vous les lisez, et choisit dans ses filtres. Aucune liste de lignes n’est montrée, et personne n’est nommé."
 
 #: components/table/share-dialog.tsx
 msgid "Anyone with the link reads this view's rows as cards, with your rights, and changes nothing. Files stay out."
@@ -5241,9 +5257,8 @@ msgid "Certificate verified against"
 msgstr "Certificat vérifié auprès de"
 
 #: components/admin/account-handoff.tsx
-#: components/settings/base-links.tsx
 #: components/settings/webhooks-panel.tsx
-#: components/table/share-dialog.tsx
+#: components/table/link-list.tsx
 msgid "Change"
 msgstr "Changer"
 
@@ -5277,8 +5292,7 @@ msgstr "Modification proposée sur une ligne, ou réponse à votre proposition"
 msgid "Change the fields as they should be. Nothing is written in the row until someone who may edit it accepts."
 msgstr "Modifiez les champs tels qu’ils devraient être. Rien n’est écrit dans la ligne tant qu’une personne autorisée à la modifier n’a pas accepté."
 
-#: components/settings/base-links.tsx
-#: components/table/share-dialog.tsx
+#: components/table/link-list.tsx
 msgid "Change the link created on {date}"
 msgstr "Modifier le lien créé le {date}"
 
@@ -6168,11 +6182,10 @@ msgstr "Copiée le {date}"
 #: components/grid/use-held-edit.ts
 #: components/record/row-not-shown.tsx
 #: components/settings/account-settings.tsx
-#: components/settings/base-links.tsx
 #: components/settings/base-settings.tsx
 #: components/settings/second-factor.tsx
 #: components/shell/code-sample.tsx
-#: components/table/share-dialog.tsx
+#: components/table/made-link.tsx
 #: components/table/use-row-writes.ts
 #: lib/give-back.ts
 msgid "Copy"
@@ -6244,7 +6257,7 @@ msgstr "Copiez l’identifiant et le secret maintenant. Le secret n’est montr�
 msgid "Copy the client secret"
 msgstr "Copier le secret client"
 
-#: components/table/share-dialog.tsx
+#: components/table/made-link.tsx
 msgid "Copy the embed code"
 msgstr "Copier le code d’intégration"
 
@@ -6288,7 +6301,7 @@ msgstr "Copiez cette adresse maintenant : elle ne sera plus affichée."
 msgid "Copy this token now: it will not be shown again."
 msgstr "Copiez ce jeton maintenant : il ne sera plus affiché."
 
-#: components/table/share-dialog.tsx
+#: components/table/link-list.tsx
 msgid "Copying allowed"
 msgstr "Copie permise"
 
@@ -6380,7 +6393,7 @@ msgstr "Créer « {text} »"
 msgid "Create a base first: exposed tables show there."
 msgstr "Créez d’abord une base : les tables exposées s’y affichent."
 
-#: components/table/share-dialog.tsx
+#: components/table/new-link.tsx
 msgid "Create a link"
 msgstr "Créer un lien"
 
@@ -6469,8 +6482,7 @@ msgstr "Créé par"
 msgid "created by {name}"
 msgstr "créé par {name}"
 
-#: components/settings/base-links.tsx
-#: components/table/share-dialog.tsx
+#: components/table/link-list.tsx
 msgid "Created by {name} on {date}"
 msgstr "Créé par {name} le {date}"
 
@@ -7548,11 +7560,11 @@ msgstr "email, SMTP, authentification unique, OpenID Connect, SAML, GitHub, sysl
 msgid "Email: a whole address, such as ada@example.org"
 msgstr "Email : une adresse entière, comme ada@example.org"
 
-#: components/table/share-dialog.tsx
+#: components/table/made-link.tsx
 msgid "Embed code copied"
 msgstr "Code d’intégration copié"
 
-#: components/table/share-dialog.tsx
+#: components/table/link-list.tsx
 msgid "Embedded in {sites}"
 msgstr "Intégré dans {sites}"
 
@@ -7913,14 +7925,6 @@ msgstr "Chaque limite que l’instance respecte, où elle se règle, et ce qui e
 msgid "Every line of the file was refused"
 msgstr "Toutes les lignes du fichier ont été refusées"
 
-#: components/admin/emergency-section.tsx
-msgid "Every link to a view or a form stops opening at once, password or not. Nothing is deleted: they open again when the policy allows them."
-msgstr "Plus aucun lien vers une vue ou un formulaire ne s’ouvre, avec ou sans mot de passe. Rien n’est supprimé : ils s’ouvrent de nouveau quand la politique les autorise."
-
-#: components/admin/emergency-section.tsx
-msgid "Every link to a view or a form stops opening at once. They open again when the policy below allows them."
-msgstr "Plus aucun lien vers une vue ou un formulaire ne s’ouvre. Ils s’ouvrent de nouveau quand la politique ci-dessous les autorise."
-
 #: components/admin/review-repeat.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
@@ -7939,6 +7943,14 @@ msgstr "Toutes les autres sessions prennent fin maintenant, celles des administr
 #: components/admin/sessions-tab.tsx
 msgid "Every other session ends now, but those of accounts that hold a role of Administration. Your own stays open. API tokens keep working."
 msgstr "Toutes les autres sessions prennent fin maintenant, sauf celles des comptes qui ont un rôle dans l’Administration. La vôtre reste ouverte. Les jetons d’API continuent de fonctionner."
+
+#: components/admin/emergency-section.tsx
+msgid "Every public link stops opening at once, password or not. Nothing is deleted: they open again when the policy allows them."
+msgstr "Plus aucun lien public ne s’ouvre, avec ou sans mot de passe. Rien n’est supprimé : ils s’ouvrent de nouveau quand la politique les autorise."
+
+#: components/admin/emergency-section.tsx
+msgid "Every public link stops opening at once. They open again when the policy below allows them."
+msgstr "Plus aucun lien public ne s’ouvre. Ils s’ouvrent de nouveau quand la politique ci-dessous les autorise."
 
 #: components/settings/table-rules-panel.tsx
 msgid "Every row"
@@ -8075,8 +8087,7 @@ msgstr "Déplier toutes les bases"
 msgid "Expand row"
 msgstr "Développer la ligne"
 
-#: components/settings/base-links.tsx
-#: components/table/share-dialog.tsx
+#: components/table/link-list.tsx
 msgid "Expired on {date}"
 msgstr "Expiré le {date}"
 
@@ -8089,13 +8100,12 @@ msgstr "Expire"
 msgid "expires on {date}"
 msgstr "expire le {date}"
 
-#: components/settings/base-links.tsx
-#: components/table/share-dialog.tsx
+#: components/table/link-list.tsx
 msgid "Expires on {date}"
 msgstr "Expire le {date}"
 
 #: components/settings/base-links.tsx
-#: components/table/share-dialog.tsx
+#: components/table/new-link.tsx
 msgid "Expiry"
 msgstr "Expiration"
 
@@ -8382,6 +8392,7 @@ msgstr "Les champs ajoutés aux tables de cette source y sont conservés, une ta
 msgid "Fields that choose linked rows by it: {names}"
 msgstr "Champs qui choisissent des lignes liées par lui : {names}"
 
+#: components/public/public-dashboard.tsx
 #: components/views/stack-figures.tsx
 msgid "Figures"
 msgstr "Chiffres"
@@ -10195,9 +10206,17 @@ msgstr "Elle est gardée dans le journal des modifications et envoyée aux perso
 msgid "It is taken away at once, on the change trail under your name, with the review as its reason."
 msgstr "Il est retiré tout de suite, au journal des modifications sous votre nom, avec la revue pour motif."
 
+#: components/dashboards/share-dashboard.tsx
+msgid "it lists rows"
+msgstr "il liste des lignes"
+
 #: components/admin/reviews-tab.tsx
 msgid "It lists the roles held now in what it covers. Whoever has roles to answer is told now, and again three days before its last day."
 msgstr "Elle liste les rôles détenus maintenant dans ce qu’elle couvre. Qui a des rôles à revoir est prévenu maintenant, puis de nouveau trois jours avant son dernier jour."
+
+#: components/dashboards/share-dashboard.tsx
+msgid "it reads people, or a field you do not see or that is gone"
+msgstr "il lit des personnes, ou un champ que vous ne voyez pas ou qui n’existe plus"
 
 #: components/table/automation-calls.tsx
 msgid "It runs about the same row, in its own turn, with the access of whoever made it. This automation goes on without waiting for it."
@@ -10206,6 +10225,10 @@ msgstr "Elle s’exécute sur la même ligne, à son tour, avec les accès de so
 #: components/table/automations-page.tsx
 msgid "It runs while its caller waits, and answers what its last action says. It answers 500 when a step fails, 504 past 30 seconds, 429 when too many calls come at once, and 404 to anything it cannot read, or while the automation is switched off."
 msgstr "Elle s’exécute pendant que l’appelant attend, et répond ce que dit sa dernière action. Elle répond 500 quand une étape échoue, 504 au-delà de 30 secondes, 429 quand trop d’appels arrivent à la fois, et 404 à ce qu’elle ne sait pas lire, ou tant que l’automatisation est désactivée."
+
+#: components/dashboards/share-dashboard.tsx
+msgid "it shows files, which no link gives"
+msgstr "il montre des fichiers, qu’aucun lien ne donne"
 
 #: components/table/automation-runs.tsx
 msgid "It starts at its first step, as the automation is now, with your own access."
@@ -10730,6 +10753,10 @@ msgstr "Laissé vide, il prend l’instant où la ligne est ajoutée."
 msgid "Left empty, the link keeps the one it has. Another is asked of everyone, those who gave the last one included."
 msgstr "Laissé vide, le lien garde le sien. Un autre est demandé à tout le monde, y compris à ceux qui ont donné le précédent."
 
+#: components/dashboards/share-dashboard.tsx
+msgid "Left out of the link:"
+msgstr "Laissés en dehors du lien :"
+
 #: components/admin/limits-tab.tsx
 msgid "Length of a text typed for an extension"
 msgstr "Longueur d’un texte saisi pour une extension"
@@ -10838,10 +10865,9 @@ msgstr "Lien"
 #: components/admin/account-actions.tsx
 #: components/grid/grid-menu.tsx
 #: components/record/record-panel.tsx
-#: components/settings/base-links.tsx
 #: components/settings/base-settings.tsx
 #: components/shell/sidebar.tsx
-#: components/table/share-dialog.tsx
+#: components/table/made-link.tsx
 msgid "Link copied"
 msgstr "Lien copié"
 
@@ -12340,8 +12366,7 @@ msgstr "Aucune ligne dans cette plage."
 msgid "No line matches this search."
 msgstr "Aucune ligne ne correspond à cette recherche."
 
-#: components/settings/base-links.tsx
-#: components/table/share-dialog.tsx
+#: components/table/link-list.tsx
 msgid "No link yet."
 msgstr "Aucun lien pour l’instant."
 
@@ -12752,7 +12777,7 @@ msgstr "Inattendu ici : {detail}"
 msgid "Not filtered"
 msgstr "Non filtrée"
 
-#: components/dashboards/dashboard-board.tsx
+#: components/dashboards/widget-figure.tsx
 msgid "Not filtered by: {filters}"
 msgstr "Non filtré par : {filters}"
 
@@ -13732,13 +13757,13 @@ msgstr "Les clés d’accès exigent un nom d’hôte dans PUBLIC_URL (un nom DN
 #: components/settings/account-settings.tsx
 #: components/settings/base-links.tsx
 #: components/table/change-link.tsx
-#: components/table/share-dialog.tsx
+#: components/table/new-link.tsx
 msgid "Password"
 msgstr "Mot de passe"
 
 #: components/settings/base-links.tsx
 #: components/table/change-link.tsx
-#: components/table/share-dialog.tsx
+#: components/table/new-link.tsx
 msgid "Password (optional)"
 msgstr "Mot de passe (facultatif)"
 
@@ -13762,8 +13787,7 @@ msgstr "Mot de passe changé. Vos autres sessions ont pris fin."
 msgid "Password length"
 msgstr "Longueur des mots de passe"
 
-#: components/settings/base-links.tsx
-#: components/table/share-dialog.tsx
+#: components/table/link-list.tsx
 msgid "Password protected"
 msgstr "Protégé par mot de passe"
 
@@ -14233,7 +14257,9 @@ msgstr "Adresse publique"
 msgid "Public link"
 msgstr "Lien public"
 
+#: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts
+#: components/admin/security-tab.tsx
 msgid "Public links"
 msgstr "Liens publics"
 
@@ -14242,21 +14268,16 @@ msgid "Public links are off"
 msgstr "Les liens publics sont désactivés"
 
 #: components/admin/emergency-section.tsx
-msgid "Public links are off: no link to a view or a form opens."
-msgstr "Les liens publics sont désactivés : aucun lien vers une vue ou un formulaire ne s’ouvre."
+msgid "Public links are off: none of them opens."
+msgstr "Les liens publics sont désactivés : aucun ne s’ouvre."
 
 #: lib/errors.ts
 msgid "Public links are turned off on this instance"
 msgstr "Les liens publics sont désactivés sur cette instance"
 
 #: components/admin/permission-labels.ts
-msgid "Public links to a view, a form or a whole base."
-msgstr "Les liens publics vers une vue, un formulaire ou une base entière."
-
-#: components/admin/admin-settings.ts
-#: components/admin/security-tab.tsx
-msgid "Public links to views and forms"
-msgstr "Liens publics vers les vues et les formulaires"
+msgid "Public links to a view, a form, a dashboard or a whole base."
+msgstr "Les liens publics vers une vue, un formulaire, un tableau de bord ou une base entière."
 
 #: components/admin/admin-sections.ts
 msgid "public links, API tokens, calendar feeds, forms, revoke"
@@ -15257,10 +15278,9 @@ msgstr "Voir les intégrations"
 #: components/admin/oauth-clients-tab.tsx
 #: components/admin/scim-tab.tsx
 #: components/settings/account-settings.tsx
-#: components/settings/base-links.tsx
 #: components/settings/base-settings.tsx
+#: components/table/link-list.tsx
 #: components/table/revoke-link.tsx
-#: components/table/share-dialog.tsx
 msgid "Revoke"
 msgstr "Révoquer"
 
@@ -15307,8 +15327,7 @@ msgstr "Révoquer l’invitation de {email}"
 msgid "Revoke the invitation to {email}?"
 msgstr "Révoquer l’invitation de {email} ?"
 
-#: components/settings/base-links.tsx
-#: components/table/share-dialog.tsx
+#: components/table/link-list.tsx
 msgid "Revoke the link created by {name}"
 msgstr "Révoquer le lien créé par {name}"
 
@@ -15336,7 +15355,7 @@ msgstr "Révoquer : {what}"
 msgid "Revoke: {what}?"
 msgstr "Révoquer : {what} ?"
 
-#: components/table/share-dialog.tsx
+#: components/table/link-list.tsx
 msgid "revoked"
 msgstr "révoqué"
 
@@ -16646,6 +16665,11 @@ msgstr "Plusieurs lignes portent cette valeur : aucune n’a été modifiée"
 msgid "SHA-256 fingerprint: {short}…"
 msgstr "Empreinte SHA-256 : {short}…"
 
+#: components/dashboards/dashboard-board.tsx
+msgid "Share"
+msgstr "Partager"
+
+#: components/dashboards/share-dashboard.tsx
 #: components/table/share-dialog.tsx
 msgid "Share “{name}”"
 msgstr "Partager « {name} »"
@@ -17060,8 +17084,7 @@ msgid "Signed with the password or a second factor"
 msgstr "Signée avec le mot de passe ou un second facteur"
 
 #: components/admin/accesses-tab.tsx
-#: components/settings/base-links.tsx
-#: components/table/share-dialog.tsx
+#: components/table/link-list.tsx
 msgid "Signed-in people only"
 msgstr "Personnes connectées seulement"
 
@@ -17142,7 +17165,7 @@ msgid "Sites a link may be shown in"
 msgstr "Sites où un lien peut s’afficher"
 
 #: components/table/change-link.tsx
-#: components/table/share-dialog.tsx
+#: components/table/new-link.tsx
 msgid "Sites that may embed it (optional)"
 msgstr "Sites qui peuvent l’intégrer (facultatif)"
 
@@ -18211,7 +18234,7 @@ msgid "The address of the tile server map views draw their background from: it s
 msgstr "L’adresse du serveur de tuiles d’où les vues carte tirent leur fond : elle commence par https:// et contient {0}, {1} et {2}. Vide, les cartes gardent leur fond uni. Chaque tuile affichée dit à ce serveur quels lieux les gens regardent ; les pages ouvertes avant le changement le montrent une fois rechargées."
 
 #: components/table/change-link.tsx
-#: components/table/share-dialog.tsx
+#: components/table/new-link.tsx
 msgid "The addresses of the sites that may show this link in a frame, each starting with https://. Without one, no site can."
 msgstr "Les adresses des sites qui peuvent afficher ce lien dans un cadre, chacune commençant par https://. Sans adresse, aucun site ne le peut."
 
@@ -18457,6 +18480,10 @@ msgstr "La condition sur {field} n’a pas encore de valeur : donnez-lui une va
 #: lib/errors.ts
 msgid "The connection to the mail relay cannot be encrypted and verified: 465 for TLS from the start, or 587 with STARTTLS, and a certificate this instance trusts (paste its authority under Connections if it is private)"
 msgstr "La connexion au relais de messagerie ne peut pas être chiffrée et vérifiée : 465 pour TLS dès le début, ou 587 avec STARTTLS, et un certificat que cette instance reconnaît (collez son autorité sous Connexions s’il est privé)"
+
+#: components/admin/accesses-tab.tsx
+msgid "The dashboard {name}"
+msgstr "Le tableau de bord {name}"
 
 #: components/shell/trash-dialog.tsx
 #: components/shell/trashed-bases.tsx
@@ -18895,11 +18922,11 @@ msgstr "La plus récente est avant la plus ancienne."
 msgid "The license"
 msgstr "La licence"
 
-#: components/settings/base-links.tsx
-#: components/table/share-dialog.tsx
+#: components/table/link-list.tsx
 msgid "The link is changed. Its address is the same."
 msgstr "Le lien est modifié. Son adresse est la même."
 
+#: components/dashboards/share-dashboard.tsx
 #: components/table/share-dialog.tsx
 msgid "The link is shown only once. Existing links:"
 msgstr "Le lien n’est affiché qu’une fois. Liens existants :"
@@ -20008,9 +20035,17 @@ msgstr "Cette conversion a besoin d’un fuseau horaire"
 msgid "This dashboard does not exist."
 msgstr "Ce tableau de bord n’existe pas."
 
+#: lib/errors.ts
+msgid "This dashboard has a public link someone else made: only someone who sees the whole base and may make public links can change its widgets or its filters"
+msgstr "Ce tableau de bord a un lien public fait par quelqu’un d’autre : seule une personne qui voit toute la base et peut créer des liens publics peut changer ses widgets ou ses filtres"
+
 #: components/dashboards/dashboard-board.tsx
 msgid "This dashboard has no widgets."
 msgstr "Ce tableau de bord n’a aucun widget."
+
+#: components/public/public-dashboard.tsx
+msgid "This dashboard has nothing to show here."
+msgstr "Ce tableau de bord n’a rien à montrer ici."
 
 #: components/table/source-reach.tsx
 msgid "This dashboard uses tables whose source host is not allowed."
@@ -20100,6 +20135,10 @@ msgstr "Ce champ est en lecture seule"
 #: components/table/reason-dialog.tsx
 msgid "This field needs a reason, kept in the audit trail."
 msgstr "Ce champ exige un motif, conservé dans l’audit."
+
+#: components/public/public-dashboard.tsx
+msgid "This figure can no longer be shown."
+msgstr "Ce chiffre ne peut plus être montré."
 
 #: lib/errors.ts
 msgid "This figure is too large for the client's database to compute"
@@ -20682,10 +20721,6 @@ msgid "This view filters on a field that was deleted: it shows no rows until its
 msgstr "Cette vue filtre sur un champ supprimé : elle n’affiche aucune ligne tant que son filtre n’est pas enregistré sans lui."
 
 #: lib/errors.ts
-msgid "This view has a public link: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
-msgstr "Cette vue a un lien public : seule une personne qui voit toute la table, et celles dont son formulaire propose des lignes, et peut créer des liens publics peut changer son filtre, ses champs masqués ou son formulaire"
-
-#: lib/errors.ts
 msgid "This view has more rows than one print holds: filter it, or export it"
 msgstr "Cette vue a plus de lignes qu’une impression n’en tient : filtrez-la, ou exportez-la"
 
@@ -21178,9 +21213,9 @@ msgstr "Essayer"
 
 #: components/admin/support-tab.tsx
 #: components/auth/auth-page.tsx
-#: components/dashboards/dashboard-board.tsx
 #: components/dashboards/extension-widget.tsx
 #: components/dashboards/view-widget.tsx
+#: components/dashboards/widget-figure.tsx
 #: components/grid/rows-error.tsx
 #: components/shell/load-failed.tsx
 #: components/shell/route-failed.tsx

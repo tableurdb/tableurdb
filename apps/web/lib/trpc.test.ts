@@ -26,6 +26,9 @@ afterEach(() => {
 
 describe("calls that leave the batch", () => {
   it("sends the reads that may take seconds on their own", () => {
+    expect(goesAlone({ type: "query", path: "share.dashboardWidget" })).toBe(
+      true,
+    );
     expect(goesAlone({ type: "query", path: "dashboards.widgetData" })).toBe(
       true,
     );

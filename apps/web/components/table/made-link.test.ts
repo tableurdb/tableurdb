@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { embedCode } from "./share-dialog";
+import { embedCode } from "./made-link";
 
 describe("embedding a shared link", () => {
   it("writes the frame a site pastes, with the view's name made safe", () => {

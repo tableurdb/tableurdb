@@ -38,8 +38,11 @@ const FILE_PATH = /\/[^/]*\.[A-Za-z0-9]+$/;
 const HIDDEN_PATH = /\/(?:\.|%2e)/i;
 /** Pages reached by a secret link: search engines must not keep them. */
 const TOKEN_PAGE = /^\/(?:s|invite|reset|signup|notify\/unsubscribe)\//;
-/** A public share page: may soften frame-ancestors when the share opts in. */
-const SHARE_PAGE = /^\/s\/([A-Za-z0-9_-]{32,64})\/?$/;
+/**
+ * The page of a view's link or of a dashboard's: may soften frame-ancestors
+ * when the share opts in.
+ */
+const SHARE_PAGE = /^\/s\/(?:d\/)?([A-Za-z0-9_-]{32,64})\/?$/;
 
 /**
  * Scripts come from this origin only, with no inline code. Styles allow

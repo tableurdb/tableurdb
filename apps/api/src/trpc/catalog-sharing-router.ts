@@ -9,7 +9,9 @@ import {
   embedOriginsInputSchema,
   filterColumnNames,
   type FilterGroup,
+  type Grant,
   LINK_PERMISSIONS,
+  type LinkKind,
   listWebhooksInputSchema,
   MAX_TABLE_FIELDS,
   retryDeliveryInputSchema,
@@ -21,13 +23,18 @@ import { z } from "zod";
 import {
   changeShare,
   createBaseShare,
+  createDashboardShare,
   createShare,
+  type LinkTarget,
   listBaseShares,
+  listDashboardShares,
   listShares,
   revokeShare,
   shareTarget,
   showFieldsOnShare,
 } from "../data/sharing.js";
+import { dashboardOnLink } from "../data/dashboard-links.js";
+import { loadDashboard } from "../data/dashboards.js";
 import { fieldsWaiting } from "../data/open-share.js";
 import { resolveSmtp } from "../integrations/smtp.js";
 import { hiddenFrom, seesEveryField } from "../data/acl.js";
@@ -102,6 +109,57 @@ export async function assertWebhookColumns(
       throw new AppError("invalid_webhook", { cause: error });
     }
   }
+}
+
+/**
+ * Who manages what a link opens: a view's rows by those who publish in its
+ * table, a whole base by those who manage it, a dashboard by those who manage
+ * the base's. Another is told that the link is not there.
+ */
+async function linkManager(
+  ctx: Context,
+  actor: Awaited<ReturnType<typeof authorize>>,
+  target: LinkTarget,
+): Promise<{ role: Grant; kind: LinkKind }> {
+  if ("viewId" in target) {
+    const view = await loadView(ctx.db, target.viewId);
+    const { role } = await tableAccess(
+      ctx,
+      actor,
+      view.tableId,
+      "publish",
+      "no_row",
+    );
+    return { role, kind: view.viewType === "form" ? "form" : "view" };
+  }
+  const kind = "baseId" in target ? "base" : "dashboard";
+  const { role } = await baseAccess(
+    ctx,
+    actor,
+    "baseId" in target
+      ? target.baseId
+      : (await loadDashboard(ctx.db, target.dashboardId)).baseId,
+    kind === "base" ? "base.manage" : "dashboards.manage",
+    "base",
+    "no_row",
+  );
+  return { role, kind };
+}
+
+/** A dashboard, for who may make a public link to it. */
+async function dashboardLinker(ctx: Context, dashboardId: string) {
+  const actor = await authorize(ctx);
+  const dashboard = await loadDashboard(ctx.db, dashboardId);
+  const access = await baseAccess(
+    ctx,
+    actor,
+    dashboard.baseId,
+    "dashboards.manage",
+    "base",
+    "unknown_dashboard",
+  );
+  assertGrantsAll(access.role, LINK_PERMISSIONS.dashboard);
+  return { ...access, dashboard };
 }
 
 const linkPassword = z.string().min(8).max(128);
@@ -286,7 +344,7 @@ export const catalogSharingProcedures = {
    */
   changeShare: asking({
     asks: ["publish", "data.export"],
-    also: ["base.manage"],
+    also: ["base.manage", "dashboards.manage"],
   })
     .input(
       z.object({
@@ -301,31 +359,12 @@ export const catalogSharingProcedures = {
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const actor = await authorize(ctx);
-        const target = await shareTarget(ctx.db, input.shareId);
-        if ("baseId" in target) {
-          const { role } = await baseAccess(
-            ctx,
-            actor,
-            target.baseId,
-            "base.manage",
-            "base",
-            "no_row",
-          );
-          assertGrantsAll(role, LINK_PERMISSIONS.base);
-        } else {
-          const view = await loadView(ctx.db, target.viewId);
-          const { role } = await tableAccess(
-            ctx,
-            actor,
-            view.tableId,
-            "publish",
-            "no_row",
-          );
-          assertGrantsAll(
-            role,
-            LINK_PERMISSIONS[view.viewType === "form" ? "form" : "view"],
-          );
-        }
+        const { role, kind } = await linkManager(
+          ctx,
+          actor,
+          await shareTarget(ctx.db, input.shareId),
+        );
+        assertGrantsAll(role, LINK_PERMISSIONS[kind]);
         await changeShare(ctx.db, actor.user.id, input.shareId, {
           password: input.password,
           days: input.expiresInDays,
@@ -336,29 +375,16 @@ export const catalogSharingProcedures = {
         return { ok: true as const };
       }),
     ),
-  /**
-   * Revokes a link: a view's by those who may write in its table, a whole
-   * base's by those who manage the base.
-   */
-  revokeShare: asking({ asks: ["publish"], also: ["base.manage"] })
+  /** Revokes a link, its author's or another's (`linkManager`). */
+  revokeShare: asking({
+    asks: ["publish"],
+    also: ["base.manage", "dashboards.manage"],
+  })
     .input(z.object({ shareId: z.uuid() }))
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const actor = await authorize(ctx);
-        const target = await shareTarget(ctx.db, input.shareId);
-        if ("baseId" in target) {
-          await baseAccess(
-            ctx,
-            actor,
-            target.baseId,
-            "base.manage",
-            "base",
-            "no_row",
-          );
-        } else {
-          const view = await loadView(ctx.db, target.viewId);
-          await tableAccess(ctx, actor, view.tableId, "publish", "no_row");
-        }
+        await linkManager(ctx, actor, await shareTarget(ctx.db, input.shareId));
         await revokeShare(ctx.db, actor.user.id, input.shareId);
         return { ok: true as const };
       }),
@@ -400,6 +426,63 @@ export const catalogSharingProcedures = {
           createdBy: user.id,
           password: input.password,
           days: input.expiresInDays,
+          signedInOnly: input.signedInOnly,
+        });
+      }),
+    ),
+  /**
+   * A dashboard's links, for who may make one, and the widgets that a link of
+   * theirs would leave out.
+   */
+  dashboardShares: asking({
+    asks: ["dashboards.manage", "publish", "data.export"],
+  })
+    .input(z.object({ dashboardId: z.uuid() }))
+    .query(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const { user, bindings, dashboard } = await dashboardLinker(
+          ctx,
+          input.dashboardId,
+        );
+        const { leftOut } = await dashboardOnLink(
+          ctx.db,
+          { userId: user.id, bindings },
+          dashboard,
+        );
+        return {
+          shares: await listDashboardShares(ctx.db, dashboard.id, user.id),
+          leftOut,
+        };
+      }),
+    ),
+  /**
+   * A link that shows a dashboard, read-only, as its creator reads it: its
+   * figures, and no list of rows (ADR 0265). Its token is shown once.
+   */
+  createDashboardShare: asking({
+    asks: ["dashboards.manage", "publish", "data.export"],
+  })
+    .input(
+      z.object({
+        dashboardId: z.uuid(),
+        password: linkPassword.optional(),
+        expiresInDays: linkDays.optional(),
+        embedOrigins: embedOriginsInputSchema,
+        signedInOnly: z.boolean().optional(),
+      }),
+    )
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const { user, dashboard } = await dashboardLinker(
+          ctx,
+          input.dashboardId,
+        );
+        return createDashboardShare(ctx.db, {
+          dashboardId: dashboard.id,
+          createdBy: user.id,
+          password: input.password,
+          days: input.expiresInDays,
+          embedOrigins: input.embedOrigins,
           signedInOnly: input.signedInOnly,
         });
       }),

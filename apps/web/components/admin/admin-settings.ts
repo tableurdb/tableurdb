@@ -68,7 +68,7 @@ export const ADMIN_SETTINGS: Partial<
       id: "policy-token-days",
       name: msg`A token, a link or a feed lives at most`,
     },
-    { id: "policy-public-links", name: msg`Public links to views and forms` },
+    { id: "policy-public-links", name: msg`Public links` },
     { id: "policy-automation-scripts", name: msg`Scripts in automations` },
     {
       id: "policy-auth-retention",

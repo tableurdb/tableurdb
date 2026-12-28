@@ -14,6 +14,7 @@ import {
   AppError,
   ceilingOf,
   type CellValue,
+  dashboardChoicesSchema,
   cellValueSchema,
   coerceCellValue,
   columnNameSchema,
@@ -35,9 +36,18 @@ import {
   saysSomething,
   visibleFormFields,
   ownValue,
+  timeZoneInputSchema,
+  widgetConfigForReader,
+  widgetFields,
+  widgetSettings,
 } from "@tableurdb/core";
 import { z } from "zod";
 import type { CatalogRows } from "../data/engine.js";
+import {
+  dashboardOnLink,
+  linkedWidgetData,
+  openDashboardShare,
+} from "../data/dashboard-links.js";
 import { openBaseShare, openShare as openLink } from "../data/open-share.js";
 import { readPage, type RowRecord, safeTimeZone } from "../data/rows.js";
 import { assertOffered, offeredRows } from "../data/form-links.js";
@@ -315,6 +325,119 @@ export const shareRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const opened = await openBaseShare(doorOf(ctx), input);
+        return opened.locked
+          ? { locked: true as const, access: null }
+          : { locked: false as const, access: opened.access };
+      }),
+    ),
+  /**
+   * A link to a dashboard (ADR 0265): the widgets it shows, where they stand,
+   * its filters, and of each table they read the fields they name, which say
+   * how a figure is written and what a filter offers.
+   */
+  openDashboard: asking({
+    exception: "publicLink",
+    asks: ["rows.read", "dashboards.manage", "publish", "data.export"],
+  })
+    .input(z.object({ token: tokenSchema, access: accessSchema }))
+    .query(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const opened = await openDashboardShare(doorOf(ctx), input);
+        if (opened.locked) {
+          return {
+            locked: true as const,
+            access: null,
+            dashboard: null,
+            widgets: [],
+            tables: [],
+            partial: false,
+          };
+        }
+        const { widgets, leftOut, filters, tables, rows } =
+          await dashboardOnLink(ctx.db, opened.maker, opened.dashboard);
+        const shown = [...tables].flatMap(([id, { engine }]) => {
+          const named = new Set([
+            ...widgets.flatMap(({ config }) =>
+              config.tableId === id ? widgetFields(config) : [],
+            ),
+            ...filters.flatMap(({ fields }) =>
+              fields.flatMap(({ tableId, column }) =>
+                tableId === id ? [column] : [],
+              ),
+            ),
+          ]);
+          return named.size === 0
+            ? []
+            : [{ id, columns: linkColumns(engine, rows, [...named]) }];
+        });
+        return {
+          locked: false as const,
+          access: opened.access,
+          dashboard: {
+            name: opened.dashboard.name,
+            filters,
+          },
+          widgets: widgets.map(({ id, title, kind, x, y, w, h, config }) => {
+            const read = widgetFields(config);
+            return {
+              id,
+              title,
+              kind,
+              x,
+              y,
+              w,
+              h,
+              // Not the view its rows come from, which the link does not open,
+              // nor a field its settings name and its figure does not read.
+              config: {
+                ...widgetConfigForReader(
+                  widgetSettings(config),
+                  (name) => !read.includes(name),
+                ),
+                tableId: config.tableId,
+              },
+            };
+          }),
+          tables: shown,
+          /** Some of its widgets are left out: the others close the gaps. */
+          partial: leftOut.length > 0,
+        };
+      }),
+    ),
+  /** What one widget of a dashboard's link shows, under its filters. */
+  dashboardWidget: asking({
+    exception: "publicLink",
+    asks: ["rows.read", "dashboards.manage", "publish", "data.export"],
+  })
+    .input(
+      z.object({
+        token: tokenSchema,
+        access: accessSchema,
+        widgetId: z.uuid(),
+        choices: dashboardChoicesSchema.default({}),
+        timeZone: timeZoneInputSchema.optional(),
+      }),
+    )
+    .query(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const opened = await openDashboardShare(doorOf(ctx), input);
+        if (opened.locked) throw new AppError("unknown_share");
+        return linkedWidgetData(ctx.db, opened, {
+          widgetId: input.widgetId,
+          choices: input.choices,
+          timeZone: input.timeZone,
+        });
+      }),
+    ),
+  /** The password's proof, for a link to a dashboard. */
+  unlockDashboard: asking({
+    exception: "publicLink",
+    asks: ["rows.read", "dashboards.manage", "publish", "data.export"],
+  })
+    .input(passwordSchema)
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const opened = await openDashboardShare(doorOf(ctx), input);
         return opened.locked
           ? { locked: true as const, access: null }
           : { locked: false as const, access: opened.access };
