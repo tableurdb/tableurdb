@@ -1027,10 +1027,12 @@ const tableAutomationsRoute = createRoute({
   validateSearch: z.object({
     /** The automation's runs rather than its settings. */
     runs: z.boolean().optional().catch(undefined),
+    /** The automation a new one is copied from. */
+    from: z.uuid().optional().catch(undefined),
   }),
   component: drawing([TableAutomations], function TableAutomationsPage() {
     const { baseId, tableId, automationId } = tableAutomationsRoute.useParams();
-    const { runs } = tableAutomationsRoute.useSearch();
+    const { runs, from } = tableAutomationsRoute.useSearch();
     return (
       <InBase baseId={baseId}>
         <TableAutomations
@@ -1038,6 +1040,7 @@ const tableAutomationsRoute = createRoute({
           tableId={tableId}
           automationId={automationId}
           runs={runs === true}
+          from={from}
         />
       </InBase>
     );

@@ -47,6 +47,10 @@ first.
   the table's are in or, when it has none, most of the base's. It started in
   euros each time.
 
+- **An automation is duplicated**: "Duplicate", beside it in the list, opens a
+  new one with the same start and the same steps, to be changed before it is
+  saved. It stays off until it is switched on. The values of its secrets are
+  not copied.
 - **A public link is changed without another address** (ADR 0259): "Change",
   beside a link you made, gives it another password or takes it off, moves its
   end, opens it again past that end, and says whether its data is copied and

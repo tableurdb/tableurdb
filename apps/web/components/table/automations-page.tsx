@@ -11,6 +11,7 @@ import {
   filterGap,
   answersCall,
   hasScript,
+  madeNames,
   ROW_ACTIONS,
   triggerKeys,
   triggerRow,
@@ -75,6 +76,7 @@ import {
   type SecretDraft,
 } from "./automation-problems";
 import { AnswerEditor, CallEditor, Editing } from "./automation-calls";
+import { copyName } from "./automation-copy";
 import { PartMissing, Problems, usePart } from "./automation-part";
 import { circuitWord } from "../record/circuit-labels";
 import {
@@ -1691,6 +1693,8 @@ function FieldsGoneNotice(props: { automation: Automation }) {
 
 function AutomationEditor(props: {
   initial: Automation | null;
+  /** The one a new automation is copied from, under the copy's name. */
+  copied?: Automation | undefined;
   /** Once it is saved: what it is now called by. */
   onSaved: (automationId: string) => Promise<void>;
   /** Once an earlier version of it was put back. */
@@ -1704,24 +1708,24 @@ function AutomationEditor(props: {
   const copy = useCopy();
   const table = useTableFrame();
   const labels = useLabels();
-  const [name, setName] = useState(props.initial?.name ?? "");
-  const [description, setDescription] = useState(
-    props.initial?.description ?? "",
-  );
+  const start = props.initial ?? props.copied;
+  const [name, setName] = useState(start?.name ?? "");
+  const [description, setDescription] = useState(start?.description ?? "");
   const [trigger, setTrigger] = useState<AutomationTrigger>(
-    props.initial?.trigger ?? { type: "row_created" },
+    start?.trigger ?? { type: "row_created" },
   );
   const [actions, setActions] = useState<AutomationAction[]>(
-    props.initial?.actions ?? [defaultAction("update_record", table.table.id)],
+    start?.actions ?? [defaultAction("update_record", table.table.id)],
   );
   // The secrets it keeps for its scripts: their values are never read
-  // back, so a kept one shows empty and stays unless it is typed again.
+  // back, so a kept one shows empty and stays unless it is typed again. A
+  // copy has none of them: each is typed for it.
   const [secrets, setSecrets] = useState<SecretDraft[]>(() =>
-    (props.initial?.secrets ?? []).map((secret) => ({
+    (start?.secrets ?? []).map((secret) => ({
       name: secret.name,
       host: secret.host,
       value: "",
-      kept: true,
+      kept: props.initial !== null,
     })),
   );
   const [busy, setBusy] = useState<"save" | "try" | null>(null);
@@ -1782,7 +1786,8 @@ function AutomationEditor(props: {
   const onScreen = () => ({
     name: name.trim(),
     description: description.trim(),
-    enabled: props.initial?.enabled ?? true,
+    // A copy waits to be read before it does what the first one does.
+    enabled: props.initial?.enabled ?? props.copied === undefined,
     trigger,
     actions,
     secrets: secrets.map((secret) => ({
@@ -1913,16 +1918,22 @@ function AutomationEditor(props: {
       <Editing value={props.initial?.id}>
         {leave.guard}
         <div className="flex flex-col gap-3 text-sm">
+          {props.copied ? (
+            <p className="text-muted-foreground">
+              {t`Once saved, this copy stays off until you switch it on in the list.`}{" "}
+              {props.copied.secrets.length > 0
+                ? t`The values of its secrets are not copied: type them again.`
+                : null}
+            </p>
+          ) : null}
           <NameField name={name} onChange={setName} />
           <DescriptionField
             description={description}
             onChange={setDescription}
           />
+          {start ? <FieldsGoneNotice automation={start} /> : null}
           {props.initial ? (
-            <>
-              <FieldsGoneNotice automation={props.initial} />
-              <CallsStoppedNotice automation={props.initial} />
-            </>
+            <CallsStoppedNotice automation={props.initial} />
           ) : null}
           <section className="flex flex-col gap-2 rounded-sm border border-border p-3">
             <Label htmlFor="automation-trigger">{t`When`}</Label>
@@ -2171,8 +2182,11 @@ export function AutomationsPage(props: {
   automationId?: string;
   /** Its runs rather than its settings. */
   runs: boolean;
+  /** The automation a new one is copied from. */
+  from?: string | undefined;
 }) {
   const { t } = useLingui();
+  const { locale } = useLocale();
   const errorText = useErrorText();
   const refusal = useRefusal();
   const api = useTRPC();
@@ -2200,6 +2214,16 @@ export function AutomationsPage(props: {
       params: { baseId: table.baseId, tableId: table.table.id, automationId },
       search: runs ? { runs: true } : {},
     });
+  const copyOf = (automationId: string) =>
+    navigate({
+      to: "/b/$baseId/t/$tableId/automations/{-$automationId}",
+      params: {
+        baseId: table.baseId,
+        tableId: table.table.id,
+        automationId: "new",
+      },
+      search: { from: automationId },
+    });
   async function act(action: () => Promise<unknown>) {
     refusal.clear();
     try {
@@ -2216,18 +2240,34 @@ export function AutomationsPage(props: {
     props.automationId && props.automationId !== "new"
       ? automations.find((automation) => automation.id === props.automationId)
       : undefined;
+  // A new one that starts as a copy: the first one, under another name.
+  const from =
+    props.automationId === "new" && props.from
+      ? automations.find((automation) => automation.id === props.from)
+      : undefined;
+  const copied = from && {
+    ...from,
+    name: copyName(
+      from.name,
+      automations.map((automation) => automation.name),
+      madeNames(locale),
+    ),
+  };
   const linkTo = (automationId: string, runs: boolean) => ({
     to: "/b/$baseId/t/$tableId/automations/{-$automationId}" as const,
     params: { baseId: table.baseId, tableId: table.table.id, automationId },
     search: runs ? { runs: true } : {},
   });
   const pane =
-    props.automationId === "new" ? (
+    props.automationId === "new" && (copied || !props.from) ? (
       <>
-        <h2 className={sectionHeading()}>{t`New automation`}</h2>
+        <h2 className={sectionHeading("break-words")}>
+          {from ? t`Copy of ${{ name: from.name }}` : t`New automation`}
+        </h2>
         <AutomationEditor
-          key="new"
+          key={`new:${props.from ?? ""}`}
           initial={null}
+          copied={copied}
           onSaved={async (automationId) => {
             await refresh();
             await at(automationId);
@@ -2311,7 +2351,7 @@ export function AutomationsPage(props: {
         <Button
           className="self-start"
           onClick={() => void at("new")}
-          disabled={props.automationId === "new"}
+          disabled={props.automationId === "new" && !props.from}
         >
           <Plus className="h-4 w-4" aria-hidden />
           {t`New automation`}
@@ -2407,6 +2447,17 @@ export function AutomationsPage(props: {
                     </Button>
                   </Tooltip>
                 ) : null}
+                <Tooltip content={t`Duplicate`}>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7"
+                    aria-label={t`Duplicate: ${{ name: automation.name }}`}
+                    onClick={() => void copyOf(automation.id)}
+                  >
+                    <Copy className="h-4 w-4" aria-hidden />
+                  </Button>
+                </Tooltip>
                 <Tooltip content={t`Delete`}>
                   <Button
                     size="icon"

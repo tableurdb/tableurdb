@@ -6104,6 +6104,10 @@ msgstr "Copia en TableurDB"
 msgid "Copy link"
 msgstr "Copiar el enlace"
 
+#: components/table/automations-page.tsx
+msgid "Copy of {name}"
+msgstr "Copia de {name}"
+
 #: components/shell/jobs-menu.tsx
 msgid "Copy of {table}"
 msgstr "Copia de {table}"
@@ -7174,6 +7178,7 @@ msgid "Dual approval"
 msgstr "Doble aprobación"
 
 #: components/grid/grid-checked-bar.tsx
+#: components/table/automations-page.tsx
 #: components/table/view-tabs.tsx
 msgid "Duplicate"
 msgstr "Duplicar"
@@ -7206,6 +7211,10 @@ msgstr "Hay valores duplicados que impiden la unicidad"
 #: components/shell/sidebar.tsx
 msgid "Duplicate with rows"
 msgstr "Duplicar con las filas"
+
+#: components/table/automations-page.tsx
+msgid "Duplicate: {name}"
+msgstr "Duplicar: {name}"
 
 #: components/shell/sidebar.tsx
 msgid "Duplicating {name}…"
@@ -12984,6 +12993,10 @@ msgstr "Una vez al día"
 #: components/shell/workspace-page.tsx
 msgid "Once it holds no base. A base in the trash still counts until it is deleted permanently."
 msgstr "Cuando ya no contenga ninguna base. Una base en la papelera sigue contando hasta que se elimina definitivamente."
+
+#: components/table/automations-page.tsx
+msgid "Once saved, this copy stays off until you switch it on in the list."
+msgstr "Una vez guardada, esta copia permanece desactivada hasta que la active en la lista."
 
 #: components/fields/field-meta.tsx
 msgid "One line of text"
@@ -19301,6 +19314,10 @@ msgstr "El valor si es texto; si no, un texto vacío."
 #: components/fields/formula-docs.ts
 msgid "The values of every list, one after the other."
 msgstr "Los valores de todas las listas, unos tras otros."
+
+#: components/table/automations-page.tsx
+msgid "The values of its secrets are not copied: type them again."
+msgstr "Los valores de sus secretos no se copian: escríbalos de nuevo."
 
 #: components/table/automations-page.tsx
 msgid "The values texts can use, by key."
