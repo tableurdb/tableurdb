@@ -169,7 +169,9 @@ describe("buildOpenApi", () => {
       "/bases/base-1/tables",
       "/bases/base-1/openapi.json",
       `/tables/${ID}/records`,
+      `/tables/${ID}/records/query`,
       `/tables/${ID}/summary`,
+      `/tables/${ID}/summary/query`,
       `/tables/${ID}/changes`,
       `/tables/${ID}/changes/{change}/undo`,
       `/tables/${ID}/records/{recordId}`,
@@ -232,7 +234,9 @@ describe("buildOpenApi", () => {
       "createPurchaseOrdersRecords",
       "updatePurchaseOrdersRecords",
       "deletePurchaseOrdersRecords",
+      "queryPurchaseOrdersRecords",
       "summarizePurchaseOrdersRecords",
+      "queryPurchaseOrdersSummary",
       "listPurchaseOrdersChanges",
       "undoPurchaseOrdersChange",
       "getPurchaseOrdersRecord",
@@ -241,7 +245,9 @@ describe("buildOpenApi", () => {
       "createBasesRecords",
       "updateBasesRecords",
       "deleteBasesRecords",
+      "queryBasesRecords",
       "summarizeBasesRecords",
+      "queryBasesSummary",
       "getBasesRecord",
       "transitionBasesRecord",
     ]);
@@ -470,6 +476,24 @@ describe("buildOpenApi", () => {
     }
   });
 
+  it("takes in a body what a read takes in its query, and nothing beside", () => {
+    const document = build([{ id: ID, name: "Orders", columns }]);
+    const { parameters, schemas } = document.components;
+    const asked = schemas.RecordQuery as Described & Field;
+    expect(asked.additionalProperties).toBe(false);
+    expect(asked.required).toBeUndefined();
+    expect(Object.keys(asked.properties)).toEqual(
+      Object.keys(listQuerySchema.shape),
+    );
+    const limit = parameters.limit as { schema: Field };
+    expect(asked.properties.limit).toMatchObject(limit.schema);
+    // The one that differs: the group itself is taken too.
+    expect(asked.properties.filter?.anyOf).toMatchObject([
+      { type: "string", maxLength: 20_000 },
+      { type: "object" },
+    ]);
+  });
+
   it("tells how a file is sent and read, where a table holds files", () => {
     const files = column({
       name: "scan",
@@ -533,7 +557,7 @@ describe("buildOpenApi", () => {
           ([method, operation]) => [`${method} ${path}`, operation] as const,
         ),
     );
-    expect(operations).toHaveLength(12);
+    expect(operations).toHaveLength(14);
     // Node answers 431 before the route is read: every operation meets it.
     expect(
       operations

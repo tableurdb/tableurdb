@@ -60,6 +60,13 @@ first.
   the files' store.
   ([Go back to an earlier state](docs/guide.md#go-back-to-an-earlier-state))
 
+- **The REST API reads rows by a `POST` too**: `POST …/records/query` and
+  `POST …/summary/query` take in a JSON body what `GET …/records` and
+  `GET …/summary` take in their address, and answer the same. A long filter,
+  percent-encoded in an address, was refused by the server or by a
+  proxy before it.
+  ([From a program](docs/guide.md#from-a-program))
+
 ### Changed
 
 - **A client's table sorted by a number, a date, or a date and time is read

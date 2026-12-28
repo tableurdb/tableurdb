@@ -709,12 +709,19 @@ describe("every way in refuses whom its declared permission is missing", () => {
       const records = `/api/v1/tables/${world.tableId}/records`;
       const rest: Array<[Operation, string, string, unknown]> = [
         ["listRecords", "GET", records, undefined],
+        ["listRecords", "POST", `${records}/query`, {}],
         ["getRecord", "GET", `${records}/${world.rowId}`, undefined],
         [
           "summarizeRecords",
           "GET",
           `/api/v1/tables/${world.tableId}/summary`,
           undefined,
+        ],
+        [
+          "summarizeRecords",
+          "POST",
+          `/api/v1/tables/${world.tableId}/summary/query`,
+          {},
         ],
         [
           "listChanges",
@@ -857,7 +864,7 @@ describe("every way in refuses whom its declared permission is missing", () => {
         }
       }
       expect(missed).toEqual([]);
-      expect(walked).toBe(16);
+      expect(walked).toBe(18);
     } finally {
       await app.close();
     }

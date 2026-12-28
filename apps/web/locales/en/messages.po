@@ -13645,8 +13645,8 @@ msgid "Parameters"
 msgstr "Parameters"
 
 #: components/settings/api-docs.tsx
-msgid "Parameters: limit (1000 at most), after, offset, view, sort (list, - for descending), fields, search, fieldKey=label, filter (JSON tree). To read every row, send back the next of each page as after, until it is null: without a sort, none is missed when others are deleted meanwhile."
-msgstr "Parameters: limit (1000 at most), after, offset, view, sort (list, - for descending), fields, search, fieldKey=label, filter (JSON tree). To read every row, send back the next of each page as after, until it is null: without a sort, none is missed when others are deleted meanwhile."
+msgid "Parameters: limit (1000 at most), after, offset, view, sort (list, - for descending), fields, search, fieldKey=label, filter (JSON tree). To read every row, send back the next of each page as after, until it is null: without a sort, none is missed when others are deleted meanwhile. A filter too long for an address goes in a body, with the same parameters: POST to records/query."
+msgstr "Parameters: limit (1000 at most), after, offset, view, sort (list, - for descending), fields, search, fieldKey=label, filter (JSON tree). To read every row, send back the next of each page as after, until it is null: without a sort, none is missed when others are deleted meanwhile. A filter too long for an address goes in a body, with the same parameters: POST to records/query."
 
 #: components/fields/formula-docs.ts
 msgid "Part of the list, counted from 1; -1 is the last value."

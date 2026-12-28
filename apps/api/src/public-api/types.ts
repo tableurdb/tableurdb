@@ -105,6 +105,27 @@ export const listQuerySchema = z.object({
 });
 
 /**
+ * A filter where the caller writes JSON, a body or a tool's arguments: the
+ * group itself, or the JSON text a query carries. Both are read alike.
+ */
+export const filterArgument = z
+  .union([listQuerySchema.shape.filter.unwrap(), z.looseObject({})])
+  .optional()
+  .describe(`${filterNote()} The group itself, not in a text, is read alike.`);
+
+/** The filter as the text a query carries, which bounds and reads it. */
+export function filterText(
+  filter: z.infer<typeof filterArgument>,
+): string | undefined {
+  return typeof filter === "object" ? JSON.stringify(filter) : filter;
+}
+
+/** A read of records as a body asks it: what its query takes, in JSON. */
+export const listBodySchema = listQuerySchema
+  .extend({ filter: filterArgument })
+  .strict();
+
+/**
  * What a summary of a table takes in its query (ADR 0243): the records are
  * chosen as a list's are, and told by group in place of one by one.
  */
@@ -160,6 +181,11 @@ export const summaryQuerySchema = z.object({
     ),
 });
 
+/** A summary as a body asks it. */
+export const summaryBodySchema = summaryQuerySchema
+  .extend({ filter: filterArgument })
+  .strict();
+
 /** The figures a field of this kind takes, but the count of records. */
 function figuresOf(kind: FilterKind): string {
   return aggregateFunctionsFor(kind)
@@ -205,6 +231,20 @@ export function readQuery<Schema extends z.ZodObject>(
     );
   }
   throw invalidInputFromZod(parsed.error, "invalid_query");
+}
+
+/**
+ * A body that asks what a query does, as that query: the filter in the text
+ * a query carries, so that both are bounded, read and refused by one schema.
+ */
+export function queryOfBody(body: unknown): unknown {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    throw new AppError("invalid_body");
+  }
+  if (!("filter" in body)) return body;
+  const filter = filterArgument.safeParse(body.filter);
+  if (!filter.success) throw invalidInputFromZod(filter.error, "invalid_query");
+  return { ...body, filter: filterText(filter.data) };
 }
 
 export type PublicApiDeps = {

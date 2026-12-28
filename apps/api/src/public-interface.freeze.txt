@@ -188,6 +188,51 @@ rest POST /tables/{table}/records/by-key answers 404
 rest POST /tables/{table}/records/by-key answers 409
 rest POST /tables/{table}/records/by-key answers 429
 rest POST /tables/{table}/records/by-key answers 431
+rest POST /tables/{table}/records/query takes: object
+rest POST /tables/{table}/records/query takes.limit?: integer
+rest POST /tables/{table}/records/query takes.after?: string
+rest POST /tables/{table}/records/query takes.offset?: integer
+rest POST /tables/{table}/records/query takes.exactTotal?: boolean
+rest POST /tables/{table}/records/query takes.view?: string uuid
+rest POST /tables/{table}/records/query takes.sort?: string
+rest POST /tables/{table}/records/query takes.filter?: string|object
+rest POST /tables/{table}/records/query takes.search?: string
+rest POST /tables/{table}/records/query takes.fields?: string
+rest POST /tables/{table}/records/query takes.fieldKey?: string
+rest POST /tables/{table}/records/query takes.fieldKey? = name
+rest POST /tables/{table}/records/query takes.fieldKey? = label
+rest POST /tables/{table}/records/query takes.timeZone?: string
+rest POST /tables/{table}/records/query answers 200
+rest POST /tables/{table}/records/query gives: object
+rest POST /tables/{table}/records/query gives.records: array
+rest POST /tables/{table}/records/query gives.records[]: object
+rest POST /tables/{table}/records/query gives.records[].id: string uuid
+rest POST /tables/{table}/records/query gives.records[].createdTime: string date-time
+rest POST /tables/{table}/records/query gives.records[].lastModifiedTime: string date-time
+rest POST /tables/{table}/records/query gives.records[].status: string
+rest POST /tables/{table}/records/query gives.records[].fields: object
+rest POST /tables/{table}/records/query gives.records[].fields.f_title?: string
+rest POST /tables/{table}/records/query gives.records[].fields.f_files?: array
+rest POST /tables/{table}/records/query gives.records[].fields.f_files?[]: object
+rest POST /tables/{table}/records/query gives.records[].fields.f_files?[].key: string
+rest POST /tables/{table}/records/query gives.records[].fields.f_files?[].label: string
+rest POST /tables/{table}/records/query gives.records[].fields.f_files?[].filename: string
+rest POST /tables/{table}/records/query gives.records[].fields.f_files?[].mime: string
+rest POST /tables/{table}/records/query gives.records[].fields.f_files?[].size: integer
+rest POST /tables/{table}/records/query gives.records[].fields.f_files?[].width: integer|null
+rest POST /tables/{table}/records/query gives.records[].fields.f_files?[].height: integer|null
+rest POST /tables/{table}/records/query gives.records[].fields.f_files?[].thumb: boolean
+rest POST /tables/{table}/records/query gives.total: integer
+rest POST /tables/{table}/records/query gives.totalEstimated: boolean
+rest POST /tables/{table}/records/query gives.offset: integer
+rest POST /tables/{table}/records/query gives.next: string|null
+rest POST /tables/{table}/records/query answers 400
+rest POST /tables/{table}/records/query answers 401
+rest POST /tables/{table}/records/query answers 403
+rest POST /tables/{table}/records/query answers 404
+rest POST /tables/{table}/records/query answers 409
+rest POST /tables/{table}/records/query answers 429
+rest POST /tables/{table}/records/query answers 431
 rest GET /tables/{table}/summary query groupBy?: string
 rest GET /tables/{table}/summary query measures?: string
 rest GET /tables/{table}/summary query sort?: string
@@ -214,6 +259,33 @@ rest GET /tables/{table}/summary answers 404
 rest GET /tables/{table}/summary answers 409
 rest GET /tables/{table}/summary answers 429
 rest GET /tables/{table}/summary answers 431
+rest POST /tables/{table}/summary/query takes: object
+rest POST /tables/{table}/summary/query takes.groupBy?: string
+rest POST /tables/{table}/summary/query takes.measures?: string
+rest POST /tables/{table}/summary/query takes.sort?: string
+rest POST /tables/{table}/summary/query takes.limit?: integer
+rest POST /tables/{table}/summary/query takes.offset?: integer
+rest POST /tables/{table}/summary/query takes.view?: string uuid
+rest POST /tables/{table}/summary/query takes.filter?: string|object
+rest POST /tables/{table}/summary/query takes.search?: string
+rest POST /tables/{table}/summary/query takes.fieldKey?: string
+rest POST /tables/{table}/summary/query takes.fieldKey? = name
+rest POST /tables/{table}/summary/query takes.fieldKey? = label
+rest POST /tables/{table}/summary/query takes.timeZone?: string
+rest POST /tables/{table}/summary/query answers 200
+rest POST /tables/{table}/summary/query gives: object
+rest POST /tables/{table}/summary/query gives.groups: array
+rest POST /tables/{table}/summary/query gives.groups[]: object
+rest POST /tables/{table}/summary/query gives.groups[].by: object
+rest POST /tables/{table}/summary/query gives.groups[].measures: object
+rest POST /tables/{table}/summary/query gives.total: integer
+rest POST /tables/{table}/summary/query answers 400
+rest POST /tables/{table}/summary/query answers 401
+rest POST /tables/{table}/summary/query answers 403
+rest POST /tables/{table}/summary/query answers 404
+rest POST /tables/{table}/summary/query answers 409
+rest POST /tables/{table}/summary/query answers 429
+rest POST /tables/{table}/summary/query answers 431
 rest GET /tables/{table}/changes query since?: string
 rest GET /tables/{table}/changes query limit?: integer
 rest GET /tables/{table}/changes query fieldKey?: string
