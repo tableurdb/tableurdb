@@ -26,12 +26,12 @@ import { valuesSeen } from "../table/row-writes";
 import { useTable } from "../table/table-context";
 import type { ReasonAnswer } from "../table/use-reason";
 import { AnswerFields } from "../views/answer-fields";
+import { valuesChanged } from "../views/form-answers";
 import { useAnswers } from "../views/use-answers";
 import {
   mayPropose,
   proposalAnswer,
   proposalFields,
-  proposedValues,
 } from "./row-proposal-model";
 
 type Proposal = RouterOutputs["rows"]["proposals"]["proposals"][number];
@@ -87,7 +87,7 @@ export function ProposeDialog(props: {
     event.preventDefault();
     const written = answers.read(asked);
     if (!written) return;
-    const values = proposedValues(fields, opens, answers.values, written);
+    const values = valuesChanged(fields, opens, answers.values, written);
     if (Object.keys(values).length === 0) {
       setNothing(true);
       return;

@@ -82,6 +82,7 @@ import {
   type RowRecord,
   transitionRow,
 } from "../data/rows.js";
+import { claimStagedAttachments } from "../data/staged-attachments.js";
 import { loadTableCircuit } from "../data/status-circuits.js";
 import { assertWritable, transitionExternalRow } from "../sources/statuses.js";
 import {
@@ -119,7 +120,8 @@ export type RowScope = {
   bindings: readonly Binding[];
   /**
    * A public form's answer, written on its link's word with no role: it
-   * makes its row and nothing else, linked to rows within its maker's reach.
+   * makes its row, or completes the one its link names (ADR 0266), and
+   * nothing else, linked to rows within its maker's reach.
    * The actor is who sent it when its link asks them to sign in, else who
    * made the link.
    */
@@ -345,11 +347,25 @@ export function fileCellsOf(
   });
 }
 
-/** The attachment keys these values write. */
-function attachmentKeys(scope: RowScope, rows: readonly RowInput[]): string[] {
-  return rows.flatMap((row) =>
-    fileCellsOf(scope.engine, row.values).flatMap((cell) => cell.keys),
-  );
+/**
+ * The files these values write in their cells: those that a row said to hold
+ * them already (`expected`, compared under its lock) are none of them.
+ */
+function filesAdded(
+  scope: RowScope,
+  rows: ReadonlyArray<RowInput & Pick<RowUpdate, "expected">>,
+): string[] {
+  return rows.flatMap(({ values, expected = {} }) => {
+    const held = new Map(
+      fileCellsOf(scope.engine, expected).map(({ field, keys }) => [
+        field,
+        new Set(keys),
+      ]),
+    );
+    return fileCellsOf(scope.engine, values).flatMap(({ field, keys }) =>
+      keys.filter((key) => held.get(field)?.has(key) !== true),
+    );
+  });
 }
 
 /**
@@ -360,7 +376,7 @@ function attachmentKeys(scope: RowScope, rows: readonly RowInput[]): string[] {
 async function assertAttachments(
   db: Database,
   scope: RowScope,
-  rows: readonly RowInput[],
+  rows: ReadonlyArray<RowInput & Pick<RowUpdate, "expected">>,
   existing: readonly string[],
   stagedShareId: string | undefined,
 ): Promise<void> {
@@ -368,7 +384,7 @@ async function assertAttachments(
     await assertAttachmentKeys(
       db,
       scope.table.id,
-      attachmentKeys(scope, rows),
+      filesAdded(scope, rows),
       stagedShareId,
     );
     return;
@@ -1212,7 +1228,7 @@ export async function createRows(
         ? {
             claim: {
               shareId: meta.stagedShareId,
-              keys: attachmentKeys(scope, rows),
+              keys: filesAdded(scope, rows),
             },
           }
         : {}),
@@ -1292,12 +1308,14 @@ export async function updateRows(
   /** What the same transaction writes before them (`WriteContext`). */
   first?: (tx: AuditTx) => Promise<void>,
 ): Promise<string[]> {
-  demandOnTable(scope, "rows.write");
+  if (!scope.form) demandOnTable(scope, "rows.write");
+  const { stagedShareId } = meta;
   const { rows: updates, checked } = await prepare(
     deps,
     scope,
     withoutExponents(scope, given),
     given.map((update) => update.rowId),
+    { stagedShareId },
   );
   await assertUnchangedRowsExist(deps, scope, updates);
   const touched = touchedColumns(updates);
@@ -1329,7 +1347,15 @@ export async function updateRows(
     scope.engine,
     {
       ...writeContext(scope, reason, meta),
-      first,
+      first: async (tx) => {
+        await first?.(tx);
+        if (stagedShareId === undefined) return;
+        await claimStagedAttachments(
+          tx,
+          stagedShareId,
+          filesAdded(scope, updates),
+        );
+      },
       also: async (tx) => {
         await meta.also?.(tx);
         if (!map) return;

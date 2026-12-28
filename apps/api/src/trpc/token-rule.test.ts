@@ -44,6 +44,7 @@ describe("tokenMayCall", () => {
       "catalog.createShare",
       "catalog.createBaseShare",
       "catalog.createDashboardShare",
+      "catalog.createRowShare",
       "catalog.changeShare",
     ]) {
       for (const over of [{}, { baseIds: ["a"] }, { readOnly: true }]) {

@@ -292,6 +292,16 @@ field in its address, `?prefill_client=<id>`, with the row's id, the one an open
 row's own address ends with, and add `&hide_client=true` for the visitor not to
 see it.
 
+A form can also complete a row you already have: a supplier's missing number, a
+candidate's last paper. Open the row, choose "Have it completed by a link…" in
+its menu, then the form, and send the link. Whoever opens it finds the form
+filled in with what the row holds, and what they send changes that row, under
+your name; no row is added. They see the fields the form asks, less those you
+may not change there, and can add files but not open or remove those already in
+place. If someone changed a field meanwhile, they are told what it holds now
+before they replace it. The link serves again until its end or until you revoke
+it, and the same window says when it was last answered.
+
 Whoever made a link changes it without sending another: "Change", beside it in
 the sharing dialog, gives it another password or takes it off, moves its end,
 past or to come, and says whether its data is copied and which sites embed it.

@@ -214,6 +214,8 @@ export function BaseAdminPage({ baseId }: { baseId: string }) {
                   ]
                     .filter(Boolean)
                     .join(" · ") || t`The whole base`}
+                  {access.oneRow ? ` · ${t`Completes one row`}` : ""}
+                  {access.signedInOnly ? ` · ${t`Signed-in people only`}` : ""}
                   {access.state === "suspended" ? ` · ${t`Suspended`}` : ""}
                 </span>
                 <span className="text-xs text-muted-foreground">

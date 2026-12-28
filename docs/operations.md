@@ -1058,6 +1058,7 @@ away a role, an invitation, and the members' list ask a person.
 | A view printed (never by a token)                                     | `data.export`                                                           |
 | A view's public link (a form's asks `publish` alone)                  | `publish`, `data.export`                                                |
 | The rows of another table a form offers, by their names               | `rows.read`, `publish`, `data.export` on that table                     |
+| A link that has a row completed, by a form                            | `rows.write`, `publish`, `data.export`                                  |
 | A base's public link                                                  | `base.manage`, `publish`, `data.export`                                 |
 | A dashboard's public link: its figures, no row                        | `dashboards.manage`, `publish`, `data.export`                           |
 | A webhook                                                             | `webhooks.manage`, `data.export`                                        |
@@ -1076,6 +1077,8 @@ Its filter, its hidden fields and its form are therefore changed only by
 someone who could have made that link: `publish` (and `data.export` for
 rows), and no field or row rule on the table (ADR 0198). Anyone who may
 change the view changes the rest of it, and all of it once it has no link.
+A link that has a row completed (ADR 0266) counts among those of its form,
+which then asks `rows.write` too of whoever changes it.
 An automation runs as whoever last saved it, and a webhook sends as
 whoever last said what it sends (its events, filter, fields and values):
 each then takes out what that person may, and pauses when they may not.

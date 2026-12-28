@@ -204,6 +204,35 @@ export async function closedStates(
   act: Parameters<typeof stateAllows>[1],
   born = false,
 ): Promise<ClosedStates> {
+  return new Set(
+    (await stateRules(db, tableId))
+      .filter((state) => !(born && state.isInitial) && !stateAllows(state, act))
+      .map((state) => state.key),
+  );
+}
+
+/**
+ * Of these fields, those a row in this state lets nobody change: told
+ * before anyone is asked for them.
+ */
+export async function fieldsHeld(
+  db: Db,
+  tableId: string,
+  status: unknown,
+  fields: readonly string[],
+): Promise<ReadonlySet<string>> {
+  const state = (await stateRules(db, tableId)).find(
+    ({ key }) => key === status,
+  );
+  return new Set(
+    state
+      ? fields.filter((name) => !stateAllows(state, { fields: [name] }))
+      : [],
+  );
+}
+
+/** What each state of a table's circuit lets change, or compliance's. */
+async function stateRules(db: Db, tableId: string) {
   const states = await db
     .selectFrom("statusStates as s")
     .innerJoin("statusCircuits as c", "c.id", "s.circuitId")
@@ -223,11 +252,7 @@ export async function closedStates(
     )
     .execute();
   const own = states.filter((state) => state.tableId !== null);
-  return new Set(
-    (own.length > 0 ? own : states)
-      .filter((state) => !(born && state.isInitial) && !stateAllows(state, act))
-      .map((state) => state.key),
-  );
+  return own.length > 0 ? own : states;
 }
 
 export async function listCircuitTemplates(db: Db): Promise<StatusCircuit[]> {

@@ -694,6 +694,7 @@ export {
   MAX_PRINT_ROWS,
   rowsGetInputSchema,
   rowPlaceInputSchema,
+  rowValuesSchema,
   FIND_HITS,
   rowsFindInputSchema,
   rowsReadInputSchema,

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn } from "../../lib/types";
-import { answerLeftOut, fieldsSending, readFormAnswers } from "./form-answers";
+import {
+  answerLeftOut,
+  fieldsSending,
+  readFormAnswers,
+  valuesChanged,
+} from "./form-answers";
 
 function column(
   name: string,
@@ -213,5 +218,47 @@ describe("files on their way", () => {
     const sending: ReadonlySet<string> = new Set(["quote"]);
     expect(fieldsSending(sending, "quote", true)).toBe(sending);
     expect(fieldsSending(sending, "photos", false)).toBe(sending);
+  });
+});
+
+describe("what a form opened on a row changes of it", () => {
+  const asked = [
+    { name: "title" },
+    { name: "effort" },
+    { name: "done" },
+    { name: "who" },
+  ];
+  const opened = { title: "Pump", effort: "1", who: ["a"] };
+
+  it("is each field whose answer changed, as its field writes it", () => {
+    expect(
+      valuesChanged(
+        asked,
+        opened,
+        { title: "Pump 2", effort: "1", who: ["a"], done: true },
+        { title: "Pump 2", effort: 1, who: ["a"], done: true },
+      ),
+    ).toEqual({ title: "Pump 2", done: true });
+  });
+
+  it("is null for a field emptied, and nothing for one left blank", () => {
+    expect(
+      valuesChanged(
+        asked,
+        opened,
+        { title: "", effort: "1", who: [], done: false },
+        { effort: 1 },
+      ),
+    ).toEqual({ title: null, who: null });
+  });
+
+  it("is false for a box no longer ticked", () => {
+    expect(
+      valuesChanged(asked, { done: true }, { done: false }, { done: false }),
+    ).toEqual({ done: false });
+  });
+
+  it("is nothing when nothing changed", () => {
+    expect(valuesChanged(asked, opened, { ...opened }, {})).toEqual({});
   });
 });

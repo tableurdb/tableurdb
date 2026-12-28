@@ -6,6 +6,7 @@ import {
   SkeletonRows,
 } from "@tableurdb/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useErrorText } from "../../lib/errors";
 import { useSubmitGuard } from "../../lib/submit-guard";
@@ -117,6 +118,15 @@ export function ShareDialog({
               ) : null
             }
           </LinkList>
+        ) : null}
+        {shares.data && shares.data.rowLinks > 0 ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            {plural(shares.data.rowLinks, {
+              one: "# more link has a row completed by this form: it is listed on that row.",
+              other:
+                "# more links each have a row completed by this form: they are listed on those rows.",
+            })}
+          </p>
         ) : null}
       </DialogContent>
     </Dialog>
