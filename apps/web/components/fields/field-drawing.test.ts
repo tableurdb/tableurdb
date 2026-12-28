@@ -16,6 +16,7 @@ describe("how a cell is drawn", () => {
     expect(drawn("relation_many_to_many", link)).toBe("links");
     expect(drawn("url", "https://example.org")).toBe("address");
     expect(drawn("email", "a@example.org")).toBe("mail");
+    expect(drawn("phone", "+1 555 010 0199")).toBe("telephone");
     expect(drawn("color", "#1f3fae")).toBe("swatch");
     expect(drawn("place", "48.8566, 2.3522")).toBe("place");
     expect(drawn("json", '{"a":1}')).toBe("document");

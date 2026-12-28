@@ -8,6 +8,30 @@ first.
 
 ## Unreleased
 
+### Added
+
+<!-- follow -->
+
+<!-- descriptions -->
+
+<!-- two-measures -->
+
+<!-- machine-role -->
+
+### Changed
+
+<!-- clients-sorts -->
+
+<!-- currency -->
+
+### Fixed
+
+- **Digits stay text in Safari on a phone.** It turned a reference, an amount
+  or a field's name that looks like a telephone number into a link to call.
+  A telephone field is now such a link itself, in every browser.
+
+<!-- two-measures -->
+
 ## 0.39.0 - 2026-12-28
 
 **Nothing to do by hand before upgrading from 0.38.0.** Migrations 0016 to
