@@ -98,6 +98,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   proposal_field: msg`A change of this field cannot be proposed: it is computed, a link or a file`,
   proposal_empty: msg`This proposes nothing: the row already holds these values`,
   too_many_proposals: msg`Too many proposed changes wait on this row: one of them must be answered first`,
+  too_many_followers: msg`As many people as can already follow this row`,
   proposal_decided: msg`This proposed change was already answered`,
   folder_wrong_base: msg`That folder is not in this base`,
   unknown_view: msg`View not found`,

@@ -42,6 +42,7 @@ import {
   takingOut,
   ownValue,
   fieldsHolding,
+  followRowInputSchema,
   type LinkedFrom,
 } from "@tableurdb/core";
 import {
@@ -63,6 +64,7 @@ import {
   threadPeople,
   updateComment,
 } from "../data/comments.js";
+import { followRow, followsRow, rowFollowers } from "../data/row-followers.js";
 import { assertJobCapacity, enqueueJob } from "../jobs.js";
 import { readerEngine } from "../data/acl.js";
 import { findInBase } from "../data/base-find.js";
@@ -1039,7 +1041,29 @@ export const rowsRouter = t.router({
             input.rowId,
             shown.map((column) => column.name),
           ),
+          following: await followsRow(ctx.db, {
+            ...input,
+            userId: access.user.id,
+          }),
         };
+      }),
+    ),
+  /**
+   * Whether the caller is told of each comment on a row they read (ADR 0257):
+   * a choice of theirs, which gives them nothing they could not read.
+   */
+  followRow: asking({ asks: ["rows.read"] })
+    .input(followRowInputSchema)
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const access = await guardTable(ctx, input.tableId, "rows.read");
+        if (input.follow) {
+          const { engine } = await engineFor(ctx, access);
+          await assertRowsInScope(ctx.db, engine, [input.rowId], "rows.read");
+          await assertRowExists(ctx.db, engine, input.rowId);
+        }
+        await followRow(ctx.db, { ...input, userId: access.user.id });
+        return { ok: true as const };
       }),
     ),
   commentCounts: asking({ asks: ["rows.read"] })
@@ -1094,6 +1118,7 @@ export const rowsRouter = t.router({
             thread: input.parentId
               ? await threadPeople(ctx.db, input.parentId)
               : [],
+            followers: await rowFollowers(ctx.db, input),
           }),
         );
         return created;

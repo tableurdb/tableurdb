@@ -60,8 +60,8 @@ export async function purgeAuditEvents(
 }
 
 /**
- * Erases the comments on a row, and the changes proposed to it, once the row
- * is gone for good: a deleted row comes back from the trail alone, with what
+ * Erases the comments on a row, the changes proposed to it and who follows it,
+ * once the row is gone for good: a deleted row comes back from the trail alone, with what
  * was said of it, and nobody can read either after that. A comment's
  * notifications go with it. A client's table is left alone: a row of the same
  * key may come back there.
@@ -86,11 +86,17 @@ async function forgetRowsGone(db: Database): Promise<void> {
             .select("rowProposals.id")
             .whereRef("rowProposals.tableId", "=", "dataTables.id"),
         ),
+        eb.exists(
+          eb
+            .selectFrom("rowFollowers")
+            .select("rowFollowers.userId")
+            .whereRef("rowFollowers.tableId", "=", "dataTables.id"),
+        ),
       ]),
     )
     .execute();
   for (const { id, physicalName } of tables) {
-    for (const said of ["comments", "row_proposals"]) {
+    for (const said of ["comments", "row_proposals", "row_followers"]) {
       await sql`
         delete from ${sql.table(said)} as said
          where said.table_id = ${id}

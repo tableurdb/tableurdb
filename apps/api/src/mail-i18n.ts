@@ -287,7 +287,13 @@ const PROPOSAL_ANSWERED: Record<
 
 /** What someone did that is told by their name: `who` did it, to the reader. */
 const DONE_BY: Record<
-  "mention" | "reply" | "joined" | "proposal" | "accepted" | "declined",
+  | "mention"
+  | "reply"
+  | "joined"
+  | "followed"
+  | "proposal"
+  | "accepted"
+  | "declined",
   (locale: MailLocale, who: string, table: string) => string
 > = {
   mention: (locale, who, table) =>
@@ -313,6 +319,14 @@ const DONE_BY: Record<
       de: `${who} hat in einem Thread geantwortet, an dem Sie teilnehmen, in ${table}`,
       es: `${who} ha respondido en un hilo en el que participa, en ${table}`,
       pt: `${who} respondeu numa conversa em que participa, em ${table}`,
+    }),
+  followed: (locale, who, table) =>
+    phrase(locale, {
+      en: `${who} commented on a row you follow in ${table}`,
+      fr: `${who} a commenté une ligne que vous suivez dans ${table}`,
+      de: `${who} hat eine Zeile kommentiert, der Sie in ${table} folgen`,
+      es: `${who} ha comentado una fila que usted sigue en ${table}`,
+      pt: `${who} comentou uma linha que segue em ${table}`,
     }),
   proposal: (locale, who, table) =>
     phrase(locale, {
@@ -385,8 +399,8 @@ function rowsAssigned(
 /**
  * What a notice says in a mail, from what it holds (`notifications.data`):
  * its `table` or its `base`; who did it, their `actor`, when it is someone
- * who still has an account; of a reply, the `thread` when its reader did not
- * begin it; of rows assigned, their `count` past one; of an
+ * who still has an account; of a comment, the `thread` when its reader did not
+ * begin it, or follows its row; of rows assigned, their `count` past one; of an
  * automation, its `name` and the `message` it sends; of a proposal, its
  * `state`: accepted or declined for its proposer, anything else for one just
  * made.
@@ -413,9 +427,12 @@ export function notificationSubject(
     kind === "proposal" && (state === "accepted" || state === "declined")
       ? state
       : null;
-  // A reply in a thread the reader takes part in and did not begin.
-  const joined = kind === "reply" && data.thread === "joined";
-  const done = answered ?? (joined ? "joined" : kind);
+  // A thread the reader takes part in and did not begin, or a row they follow.
+  const thread =
+    kind === "reply" && (data.thread === "joined" || data.thread === "followed")
+      ? data.thread
+      : null;
+  const done = answered ?? thread ?? kind;
   if (actor !== undefined && isDoneBy(done)) {
     return DONE_BY[done](locale, actor, tableQuoted(locale, tableName));
   }

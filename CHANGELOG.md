@@ -10,7 +10,9 @@ first.
 
 ### Added
 
-<!-- follow -->
+- **A row's comments are followed**: "Follow", over them, tells you of each one,
+  whoever wrote it, without your having written there or been named. Only what
+  you may read, and as you chose to be told of a reply (ADR 0257).
 
 <!-- descriptions -->
 

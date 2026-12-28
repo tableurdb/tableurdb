@@ -2,6 +2,8 @@ import { Avatar, Button, cn, Loading, SkeletonText } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Bell,
+  BellRing,
   Check,
   CornerDownRight,
   Pencil,
@@ -85,6 +87,7 @@ export function RowComments({
     ]);
   const sending = useSubmitGuard();
   const { run } = useAct(refresh);
+  const follow = useAct(refresh);
   const list = comments.data?.comments ?? [];
   const roots = threadsAbout(list, field);
   const answered = list.find((comment) => comment.id === replyTo);
@@ -241,8 +244,41 @@ export function RowComments({
       </div>
     </li>
   );
+  const following = comments.data?.following ?? false;
   return (
     <div className="flex flex-col gap-3">
+      {comments.data && field === null ? (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">
+            {following
+              ? t`You are told of every comment on this row.`
+              : t`You are told of the answers to you, and when you are named.`}
+          </p>
+          <Button
+            size="xs"
+            variant={following ? "default" : "outline"}
+            className="shrink-0"
+            aria-pressed={following}
+            aria-disabled={follow.busy || undefined}
+            onClick={() =>
+              void follow.run(() =>
+                trpc.rows.followRow.mutate({
+                  tableId: table.table.id,
+                  rowId,
+                  follow: !following,
+                }),
+              )
+            }
+          >
+            {following ? (
+              <BellRing className="h-3.5 w-3.5" aria-hidden />
+            ) : (
+              <Bell className="h-3.5 w-3.5" aria-hidden />
+            )}
+            {t`Follow`}
+          </Button>
+        </div>
+      ) : null}
       <ul className="flex flex-col gap-3">
         {roots.map((comment) => {
           const resolved = comment.resolvedAt !== null && !comment.deleted;

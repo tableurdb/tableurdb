@@ -989,6 +989,10 @@ export const listCommentsInputSchema = z.object({
   rowId: rowIdSchema,
 });
 
+export const followRowInputSchema = z
+  .object({ tableId: z.uuid(), rowId: rowIdSchema, follow: z.boolean() })
+  .strict();
+
 export const addCommentInputSchema = z
   .object({
     tableId: z.uuid(),

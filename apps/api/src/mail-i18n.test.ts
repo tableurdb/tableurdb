@@ -106,6 +106,9 @@ describe("a notice of what someone did", () => {
     expect(notificationSubject(EN, "reply", { ...by, thread: "joined" })).toBe(
       `Ada replied in a thread you take part in, in "${TABLE}"`,
     );
+    expect(
+      notificationSubject(EN, "reply", { ...by, thread: "followed" }),
+    ).toBe(`Ada commented on a row you follow in "${TABLE}"`);
     expect(notificationSubject(EN, "assigned", by)).toBe(
       `Ada assigned you a row in "${TABLE}"`,
     );

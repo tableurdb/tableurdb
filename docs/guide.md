@@ -103,6 +103,10 @@ once it is settled: the mark goes, the comments stay in the row.
 A comment on a field is read by those who may see that field, and by nobody
 else, even someone it names.
 
+You are told when someone answers you or names you. To hear of everything said
+of a row, press **Follow** over its comments; press it again to stop. How you
+are told is your choice, under "Reply" in your notifications.
+
 ## Choose the row to link
 
 A link's list names each row by its table's primary field and shows three more

@@ -872,6 +872,7 @@ refusal dashboard_already_exists 409
 refusal row_template_already_exists 409
 refusal too_many_row_templates 400
 refusal too_many_proposals 400
+refusal too_many_followers 400
 refusal proposal_decided 409
 refusal group_already_exists 409
 refusal group_provisioned 403

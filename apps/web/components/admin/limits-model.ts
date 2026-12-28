@@ -157,6 +157,7 @@ export const FAMILY_OF = {
   "automation.answers_at_once": "automations",
   "automation.answers_in_process": "automations",
   "comments.listed": "reads",
+  "row.followers": "content",
   "row.proposals_open": "content",
   "proposals.listed": "reads",
   "proposal.people_told": "content",

@@ -179,6 +179,7 @@ function useLimitNames(): Record<LimitId, string> {
     "automation.answers_at_once": t`Calls one automation answers at once`,
     "automation.answers_in_process": t`Calls answered at once by every automation`,
     "comments.listed": t`Comments a row shows`,
+    "row.followers": t`People who follow the comments of a row`,
     "row.proposals_open": t`Proposed changes waiting on a row`,
     "proposals.listed": t`Proposed changes a row shows`,
     "proposal.people_told": t`People told of a proposed change`,

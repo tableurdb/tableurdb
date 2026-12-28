@@ -1083,6 +1083,13 @@ export interface RoleEndNotices {
   toldAt: Generated<Timestamp>;
 }
 
+export interface RowFollowers {
+  createdAt: Generated<Timestamp>;
+  rowId: string;
+  tableId: string;
+  userId: string;
+}
+
 export interface RowProposals {
   answer: string | null;
   createdAt: Generated<Timestamp>;
@@ -1473,6 +1480,7 @@ export interface DB {
   releaseStatus: ReleaseStatus;
   restorePoints: RestorePoints;
   roleEndNotices: RoleEndNotices;
+  rowFollowers: RowFollowers;
   rowProposals: RowProposals;
   rowSignatures: RowSignatures;
   rowTemplates: RowTemplates;

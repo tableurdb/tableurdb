@@ -133,6 +133,7 @@ describe("the catalogue of limits", () => {
       "automation.answers_at_once": 5,
       "automation.answers_in_process": 20,
       "comments.listed": 500,
+      "row.followers": 100,
       "row.proposals_open": 20,
       "proposals.listed": 100,
       "proposal.people_told": 100,

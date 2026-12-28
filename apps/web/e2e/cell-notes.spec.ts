@@ -128,6 +128,32 @@ test("a cell is commented from the keyboard, and from the row's panel", async ({
   ).toBeVisible();
 });
 
+test("a row's comments are followed, and no longer", async ({ page }) => {
+  await open(page, "Row Follower");
+  const panel = panelOf(page);
+  await cellOf(page, "Bravo", "name").click();
+  await page.keyboard.press(" ");
+  const follow = panel.getByRole("button", { name: "Follow" });
+  await expect(follow).toHaveAttribute("aria-pressed", "false");
+  await follow.focus();
+  await page.keyboard.press("Enter");
+  await expect(follow).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    panel.getByText("You are told of every comment on this row."),
+  ).toBeVisible();
+  await expect(follow).toBeFocused();
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Kept, and of the row, not of one of its fields.
+  await page.reload();
+  await expect(follow).toHaveAttribute("aria-pressed", "true");
+  await panel.getByLabel("About").selectOption({ label: "Name" });
+  await expect(follow).toHaveCount(0);
+  await panel.getByLabel("About").selectOption({ label: "The whole row" });
+  await follow.click();
+  await expect(follow).toHaveAttribute("aria-pressed", "false");
+});
+
 test("a cell's history holds what changed it alone, and puts a value back", async ({
   page,
 }) => {
