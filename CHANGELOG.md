@@ -16,7 +16,11 @@ first.
 
 <!-- two-measures -->
 
-<!-- machine-role -->
+- **An S3 store opened by the machine's role**, with no key to keep: on an
+  instance, a task or a pod of AWS whose role opens the bucket, set
+  `S3_CREDENTIALS=machine` and leave the two keys empty. Health says when the
+  machine gives no role.
+  ([Where files are kept](docs/operations.md#where-files-are-kept))
 
 ### Changed
 

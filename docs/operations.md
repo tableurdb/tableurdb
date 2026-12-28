@@ -697,6 +697,16 @@ list, read, write and delete in the bucket, and to create it unless you
 did. `S3_REGION` is the one the store is set to (`us-east-1` when left
 empty; Garage names its own). The bucket belongs to this instance alone.
 
+On a machine whose role opens the bucket (an instance, a task or a pod of
+AWS), no key needs to be kept: leave `S3_ACCESS_KEY` and `S3_SECRET_KEY`
+empty and set `S3_CREDENTIALS=machine`. The instance asks the machine for
+short-lived keys, and for new ones before they end. In a container of a
+virtual machine, that machine's metadata service must answer containers too:
+on EC2, a hop limit of 2 (`HttpPutResponseHopLimit`). Every container of the
+machine can then ask for the role: give it this bucket and nothing else. A pod's or a task's own settings (`AWS_ROLE_ARN`,
+`AWS_WEB_IDENTITY_TOKEN_FILE`, `AWS_CONTAINER_CREDENTIALS_FULL_URI`), which
+the platform sets, are read as they are.
+
 Set `S3_*`, leave `STORAGE_DRIVER=disk`, then:
 
 ```bash
@@ -726,8 +736,9 @@ is bounded is how long the store keeps it waiting: 60 s for its answer,
 and 60 s for its next bytes either way (`timeout.object_store_ms`).
 
 A store that does not serve (down, unreachable, silent past that minute,
-answering that it failed, or refusing the instance for its certificate, its
-keys, its region or its bucket) loses nothing, and rows are still written. An
+answering that it failed, refusing the instance for its keys, its region or
+its bucket, showing a certificate not trusted, or left unasked for want of
+the machine's role) loses nothing, and rows are still written. An
 upload or a file's read answers `503 storage_unavailable` with
 `Retry-After`, never as a file that is gone, and
 `tableurdb_storage_unavailable_total` counts such calls. Health's storage

@@ -448,6 +448,29 @@ describe("connections TableurDB opens", () => {
     ).toThrow(/SAML_ENTRY_POINT/);
   });
 
+  it("opens S3 by its keys, or by the machine's role when told so", () => {
+    const s3 = {
+      ...base,
+      S3_ENDPOINT: "https://s3.example.com",
+      S3_BUCKET: "files",
+    };
+    const keys = { S3_ACCESS_KEY: "a", S3_SECRET_KEY: "b" };
+    expect(readEnv({ ...s3, ...keys }).S3_CREDENTIALS).toBe("keys");
+    expect(readEnv({ ...s3, S3_CREDENTIALS: "" }).S3_CREDENTIALS).toBe("keys");
+    const role = { ...s3, STORAGE_DRIVER: "s3", S3_CREDENTIALS: "machine" };
+    expect(readEnv(role)).toMatchObject({
+      STORAGE_DRIVER: "s3",
+      S3_CREDENTIALS: "machine",
+    });
+    // One or the other: a key left behind would never be used.
+    expect(() => readEnv({ ...role, S3_ACCESS_KEY: "a" })).toThrow(
+      /S3_CREDENTIALS=machine takes neither/,
+    );
+    expect(() => readEnv({ ...s3, S3_CREDENTIALS: "role" })).toThrow(
+      /S3_CREDENTIALS must be/,
+    );
+  });
+
   it("asks S3 for server-side encryption only as the operator says", () => {
     const s3 = {
       ...base,

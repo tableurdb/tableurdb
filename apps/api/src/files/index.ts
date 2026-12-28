@@ -1,5 +1,5 @@
 import { DiskStore } from "./disk.js";
-import { S3Store } from "./s3.js";
+import { type S3Config, S3Store } from "./s3.js";
 import type { FileStore } from "./store.js";
 
 export { DiskStore } from "./disk.js";
@@ -13,6 +13,8 @@ export type FileSettings = {
   S3_REGION?: string;
   S3_ACCESS_KEY?: string;
   S3_SECRET_KEY?: string;
+  /** What opens the store: the two keys above, or the machine's role. */
+  S3_CREDENTIALS: "keys" | "machine";
   S3_BUCKET?: string;
   S3_SERVER_SIDE_ENCRYPTION?: "AES256" | "aws:kms";
   S3_KMS_KEY_ID?: string;
@@ -27,25 +29,28 @@ export function createFileStore(
   if (settings.STORAGE_DRIVER === "disk") {
     return new DiskStore(settings.STORAGE_PATH);
   }
-  if (
-    !settings.S3_ENDPOINT ||
-    !settings.S3_ACCESS_KEY ||
-    !settings.S3_SECRET_KEY ||
-    !settings.S3_BUCKET
-  ) {
+  const credentials = credentialsOf(settings);
+  if (!settings.S3_ENDPOINT || !credentials || !settings.S3_BUCKET) {
     throw new Error(
-      "STORAGE_DRIVER=s3 needs S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY, and S3_BUCKET",
+      "STORAGE_DRIVER=s3 needs S3_ENDPOINT, S3_BUCKET, and S3_ACCESS_KEY with S3_SECRET_KEY, or S3_CREDENTIALS=machine",
     );
   }
   return new S3Store({
     endpoint: settings.S3_ENDPOINT,
     region: settings.S3_REGION || "us-east-1",
-    accessKey: settings.S3_ACCESS_KEY,
-    secretKey: settings.S3_SECRET_KEY,
+    credentials,
     bucket: settings.S3_BUCKET,
     serverSideEncryption: settings.S3_SERVER_SIDE_ENCRYPTION,
     kmsKeyId: settings.S3_KMS_KEY_ID,
     tlsCa: settings.S3_TLS_CA,
     onUnavailable: hooks.onUnavailable,
   });
+}
+
+function credentialsOf(
+  settings: FileSettings,
+): S3Config["credentials"] | undefined {
+  if (settings.S3_CREDENTIALS === "machine") return "machine";
+  const { S3_ACCESS_KEY: accessKey, S3_SECRET_KEY: secretKey } = settings;
+  return accessKey && secretKey ? { accessKey, secretKey } : undefined;
 }

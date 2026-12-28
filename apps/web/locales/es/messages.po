@@ -18003,8 +18003,8 @@ msgid "The browser refused to copy: select the text and copy it."
 msgstr "El navegador se ha negado a copiar: seleccione el texto y cópielo."
 
 #: components/admin/health-tab.tsx
-msgid "The bucket S3_BUCKET names does not exist, and this key may not create it."
-msgstr "El bucket que indica S3_BUCKET no existe, y esta clave no puede crearlo."
+msgid "The bucket S3_BUCKET names does not exist, and this instance may not create it."
+msgstr "El bucket que indica S3_BUCKET no existe, y esta instancia no puede crearlo."
 
 #: components/admin/support-tab.tsx
 msgid "The bundle holds the version, health checks, counts, and which features are set up: no data, no address, no secret. Who has access is exported from Security."
@@ -18259,12 +18259,16 @@ msgid "The file storage does not answer. Files cannot be sent or opened; rows ar
 msgstr "El almacenamiento de archivos no responde. No se pueden enviar ni abrir archivos; las filas se siguen escribiendo. Compruebe S3_ENDPOINT y la red entre ambos."
 
 #: components/admin/health-tab.tsx
-msgid "The file storage refuses this instance. Check S3_ACCESS_KEY, S3_SECRET_KEY, S3_REGION and what the key may do: list, read, write and delete in its bucket."
-msgstr "El almacenamiento de archivos rechaza esta instancia. Compruebe S3_ACCESS_KEY, S3_SECRET_KEY, S3_REGION y lo que la clave puede hacer: listar, leer, escribir y eliminar en su bucket."
+msgid "The file storage refuses this instance. Check S3_ACCESS_KEY, S3_SECRET_KEY and S3_REGION, or the machine's role, and what they may do: list, read, write and delete in the bucket."
+msgstr "El almacenamiento de archivos rechaza esta instancia. Compruebe S3_ACCESS_KEY, S3_SECRET_KEY y S3_REGION, o el rol de la máquina, y lo que pueden hacer: listar, leer, escribir y eliminar en el bucket."
 
 #: components/admin/health-tab.tsx
 msgid "The file storage shows a certificate this instance does not trust. When an authority of your own signed it, name that authority in S3_CA_FILE."
 msgstr "El almacenamiento de archivos presenta un certificado en el que esta instancia no confía. Si lo firmó una autoridad propia, indíquela en S3_CA_FILE."
+
+#: components/admin/health-tab.tsx
+msgid "The file storage was not asked: S3_CREDENTIALS=machine, and this machine gives the instance no role. Give it one, and let its containers reach the machine's metadata service."
+msgstr "No se llamó al almacenamiento de archivos: S3_CREDENTIALS=machine, y esta máquina no da ningún rol a la instancia. Asígnele uno y deje que sus contenedores lleguen al servicio de metadatos de la máquina."
 
 #: components/table/import-page.tsx
 msgid "The file's first rows, each value as the file holds it, under the field it goes to."
