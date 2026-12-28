@@ -9,10 +9,11 @@ import { refusedAs } from "../../lib/errors";
 import { shownText } from "../../lib/formatted-text";
 import { useLocale } from "../../lib/i18n";
 import { useTRPC } from "../../lib/trpc";
-import type { CatalogColumn, Collaborator } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
 import { drawnFields } from "../views/card-fields";
+import { NO_PEOPLE } from "../../lib/people";
 
 /**
  * What the pages of a public link share, whatever they draw its rows as:
@@ -20,8 +21,6 @@ import { drawnFields } from "../views/card-fields";
  */
 
 /** A link names no one: whoever opens it is told of no account. */
-export const NO_PEOPLE: ReadonlyMap<string, Collaborator> = new Map();
-
 /** Where the visitor is: a moment's day is counted there. */
 export const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 

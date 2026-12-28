@@ -3,18 +3,16 @@ import { I18nProvider } from "@lingui/react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Collaborator } from "../../lib/types";
-import { groupsPeople, useKeyLabel } from "./key-label";
+import { useKeyLabel } from "./key-label";
+import { peopleOf } from "../../lib/people";
 
 i18n.load("en", {});
 i18n.activate("en");
 
-const people = new Map(
-  [
-    { id: "u1", displayName: "Ada Lovelace" },
-    { id: "u2", displayName: "Bob Kahn" },
-  ].map((person): [string, Collaborator] => [person.id, person]),
-);
+const people = peopleOf([
+  { id: "u1", displayName: "Ada Lovelace" },
+  { id: "u2", displayName: "Bob Kahn" },
+]);
 
 /** A group's key as its reader reads it. */
 function labelOf(
@@ -58,27 +56,5 @@ describe("a group of rows in one state", () => {
     // One the circuit no longer has, and the same key in a field of text.
     expect(labelOf("gone", "row_state", states)).toBe("gone");
     expect(labelOf("draft", "text", states)).toBe("draft");
-  });
-});
-
-describe("a widget whose groups are people", () => {
-  it("reads their names for a chart or a pivot table of people only", () => {
-    expect(
-      groupsPeople({
-        kind: "chart",
-        keyTypes: { category: "date", series: "user" },
-      }),
-    ).toBe(true);
-    expect(
-      groupsPeople({ kind: "pivot", keyTypes: { row: "user", column: null } }),
-    ).toBe(true);
-    expect(
-      groupsPeople({
-        kind: "chart",
-        keyTypes: { category: "text", series: null },
-      }),
-    ).toBe(false);
-    expect(groupsPeople({ kind: "metric" })).toBe(false);
-    expect(groupsPeople(undefined)).toBe(false);
   });
 });

@@ -23,6 +23,7 @@ import {
   type GroupedColumn,
   keyNumber,
   keyText,
+  nameGroups,
   optionRank,
   readAs,
 } from "./group-keys.js";
@@ -337,6 +338,18 @@ export async function readPivot(
         };
       }),
     ),
+  );
+  await nameGroups(
+    db,
+    columns,
+    config.rowsBy,
+    read.rowTotals.map(({ key }) => key),
+  );
+  await nameGroups(
+    db,
+    columns,
+    config.columnsBy,
+    read.columnTotals.map(({ key }) => key),
   );
   const across = describeColumns(engine).find(
     (column) => column.name === config.columnsBy,

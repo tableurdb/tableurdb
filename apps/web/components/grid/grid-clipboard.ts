@@ -11,7 +11,7 @@ import {
 import { plural, t } from "@lingui/core/macro";
 import type { Reading } from "../../lib/cell-reading";
 import { cellDisplay } from "../../lib/format";
-import type { CatalogColumn, Collaborator, RowItem } from "../../lib/types";
+import type { CatalogColumn, RowItem } from "../../lib/types";
 import { isComputedField, isLinkField } from "../fields/field-meta";
 import {
   lackingOptions,
@@ -22,6 +22,7 @@ import type { HeldValue } from "../table/row-writes";
 import type { CellValue } from "../table/table-context";
 import type { CopiedCell } from "./copy-buffer";
 import { linkedRows, pastedLinks, type LinkRefusal } from "./grid-links";
+import type { People } from "../../lib/people";
 
 export function isEditableColumn(column: CatalogColumn): boolean {
   return (
@@ -71,7 +72,7 @@ export function toTsv(
   rows: readonly RowItem[],
   columns: readonly CatalogColumn[],
   locale: Locale,
-  people: ReadonlyMap<string, Collaborator>,
+  people: People,
 ): string {
   const alone = rows.length === 1 && columns.length === 1;
   return rows
@@ -110,7 +111,7 @@ export function copiedCells(
   rows: readonly RowItem[],
   columns: readonly CatalogColumn[],
   locale: Locale,
-  people: ReadonlyMap<string, Collaborator>,
+  people: People,
 ): { text: string; cells: CopiedCell[][] } {
   return {
     text: toTsv(rows, columns, locale, people),

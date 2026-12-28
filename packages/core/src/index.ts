@@ -141,6 +141,7 @@ export {
   type NumberFormat,
   peopleNames,
   type ShownColumn,
+  type NamesOfPeople,
 } from "./cell-display";
 export { jsonCellText, prettyJson } from "./json-text";
 export { sameAsSeen, sameFieldValue } from "./seen-cell";

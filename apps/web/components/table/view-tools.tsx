@@ -18,7 +18,7 @@ import { msg, plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { EyeOff, Filter, Palette, Pencil, Plus, Rows3, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import type { CatalogColumn, Collaborator, ViewConfig } from "../../lib/types";
+import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { useLocale } from "../../lib/i18n";
 import { FieldIcon } from "../fields/field-meta";
 import { rowStateWord, useRowStates } from "../fields/use-row-states";
@@ -36,6 +36,7 @@ import {
   shownFilterValue,
   unreadValue,
 } from "./filter-values";
+import type { People } from "../../lib/people";
 
 /** A button of the view's bar, marked while what it sets is in use. */
 export function ToolButton({
@@ -195,7 +196,7 @@ export function FilterControl(props: {
   filter: FilterGroup | undefined;
   disabled: boolean;
   columns: readonly CatalogColumn[];
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   draft: FilterGroup;
@@ -294,7 +295,7 @@ export function FilterControl(props: {
 export function ActiveFilters(props: {
   filter: FilterGroup | undefined;
   columns: readonly CatalogColumn[];
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   onOpen: () => void;
   onFilter: (filter: FilterGroup | null) => void;
 }) {

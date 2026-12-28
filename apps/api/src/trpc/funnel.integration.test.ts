@@ -88,6 +88,7 @@ describe("a funnel on a dashboard", () => {
       fn: "count_all",
       keyTypes: { category: "single_select", series: null },
       states: null,
+      named: [],
       bounds: null,
       sideBySide: false,
       period: null,

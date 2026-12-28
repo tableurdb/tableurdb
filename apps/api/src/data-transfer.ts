@@ -66,7 +66,8 @@ import {
   reshapeStagedImport,
   stageImport,
 } from "./data/import-staging.js";
-import { listCollaborators, readPage, type RowRecord } from "./data/rows.js";
+import { addNamesOf } from "./data/people-named.js";
+import { readPage, type RowRecord } from "./data/rows.js";
 import { linkedReading, viewReading } from "./data/view-read.js";
 import {
   detectImportFormat,
@@ -594,12 +595,8 @@ export async function exportTable(
   const ceiling = exportRowCeiling(query.format, options.maxRows);
   if (total > ceiling.max) throw new AppError(ceiling.over);
   await options.onProgress?.(0, total);
-  const people = new Map(
-    (await listCollaborators(deps.db, table.baseId)).map((person) => [
-      person.id,
-      person.displayName,
-    ]),
-  );
+  // Named as the rows are read, page after page.
+  const people = new Map<string, string>();
   const files = fieldsHolding(engine, "files");
   const held = fieldsHolding(engine, "people");
   const described = new Map(
@@ -632,6 +629,7 @@ export async function exportTable(
       columns.map((column) => column.name),
       async (page) => {
         await enrichAttachments(deps.db, files, page);
+        await addNamesOf(deps.db, people, engine, page);
         await writer.add(page);
         rows += page.length;
         await options.onProgress?.(rows, total);

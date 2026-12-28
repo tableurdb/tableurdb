@@ -213,11 +213,13 @@ export function isLinkArray(value: unknown): value is LinkValue[] {
   );
 }
 
+/** Who an account is, for what shows its name. */
+export type NamesOfPeople = {
+  get: (id: string) => { displayName: string } | undefined;
+};
+
 /** The names of the people a value holds, "?" for one who is not known. */
-export function peopleNames(
-  value: unknown,
-  people: ReadonlyMap<string, { displayName: string }>,
-): string[] {
+export function peopleNames(value: unknown, people: NamesOfPeople): string[] {
   return keysIn(value).map((id) => people.get(id)?.displayName ?? "?");
 }
 
@@ -243,7 +245,7 @@ export function cellDisplay(
   value: unknown,
   column: ShownColumn,
   locale: Locale,
-  people: ReadonlyMap<string, { displayName: string }>,
+  people: NamesOfPeople,
 ): string {
   if (value === null || value === undefined || value === "") {
     return "";

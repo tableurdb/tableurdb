@@ -11,6 +11,7 @@ import { useLingui } from "@lingui/react/macro";
 import { composing } from "../../lib/composing";
 import type { Collaborator } from "../../lib/types";
 import { mentionedComment, mentionQuery, typedComment } from "./mention-model";
+import type { People } from "../../lib/people";
 
 /**
  * A textarea that offers collaborators after `@`. Its value holds each
@@ -26,7 +27,7 @@ export function MentionTextarea({
 }: Omit<ComponentProps<"textarea">, "value" | "onChange"> & {
   value: string;
   onValueChange: (value: string) => void;
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   // Where the caret goes once the text written for the person is drawn. It
@@ -47,7 +48,7 @@ export function MentionTextarea({
   const listId = useId();
   const optionId = (index: number) => `${listId}-${index}`;
   const matches = query
-    ? [...people.values()]
+    ? people.members
         .filter((person) =>
           person.displayName.toLowerCase().includes(query.query.toLowerCase()),
         )

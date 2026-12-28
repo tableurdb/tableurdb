@@ -1,6 +1,6 @@
 import { Checkbox, cn, Input, Select, Textarea } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
-import type { CatalogColumn, Collaborator } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
 import {
   booleanAppearance,
@@ -11,6 +11,7 @@ import { RatingControl } from "../fields/rating-control";
 import type { FormAnswer } from "./form-answers";
 import { FormDate } from "./form-date";
 import { describedBy, formFieldIds } from "./form-field";
+import { offered, type People } from "../../lib/people";
 
 /**
  * One answer of a form. It is named by its label and described by its
@@ -20,7 +21,7 @@ export function FieldInput(props: {
   column: CatalogColumn;
   value: FormAnswer;
   onChange: (value: FormAnswer) => void;
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   /** The people could not be read: the field says so, not an empty list. */
   peopleFailed?: boolean;
   required?: boolean;
@@ -247,7 +248,7 @@ export function FieldInput(props: {
             {...aria}
             className="flex flex-col gap-2"
           >
-            {[...people.values()].map((person) => {
+            {offered(people, picked).map((person) => {
               const checked = picked.includes(person.id);
               return (
                 <label
@@ -283,7 +284,7 @@ export function FieldInput(props: {
           }
         >
           <option value="">—</option>
-          {[...people.values()].map((person) => (
+          {offered(people, picked).map((person) => (
             <option key={person.id} value={person.id}>
               {person.displayName}
             </option>

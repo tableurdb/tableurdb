@@ -33,7 +33,7 @@ import {
 } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import { useFoldedTools } from "../../lib/narrow-screen";
-import type { CatalogColumn, Collaborator, ViewConfig } from "../../lib/types";
+import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { ColorRulesEditor } from "./color-rules-editor";
 import { FormatRulesEditor } from "./format-rules-editor";
 import { SaveState } from "../shell/save-state";
@@ -56,6 +56,7 @@ import {
   ToolButton,
   useFilterDraft,
 } from "./view-tools";
+import type { People } from "../../lib/people";
 
 /** The bar's tools that open a menu or a popover of their own. */
 type Tool = "fields" | "sort" | "group" | "height" | "colour";
@@ -68,7 +69,7 @@ export function ViewToolbar(props: {
   config: ViewConfig;
   /** Every field of the table in the view's order, hidden ones included. */
   columns: readonly CatalogColumn[];
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   search: string;
   onSearch: (value: string) => void;
   onPatch: (patch: ViewPatch) => void;

@@ -21,6 +21,7 @@ import {
   reserveKeepalive,
   releaseKeepalive,
 } from "./keepalive-budget";
+import { namesLink } from "./people";
 import { proofLink } from "./proof";
 import { hearRefusals } from "./reach";
 import { tellingAnswers } from "./server-answers";
@@ -148,6 +149,7 @@ export function createClient() {
     router: routerType<AppRouter>(),
     links: [
       proofLink(),
+      namesLink(),
       splitLink({
         condition: isLongRead,
         true: httpLink({

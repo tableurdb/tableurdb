@@ -5,13 +5,13 @@ import type { CarriedPlace } from "../../lib/row-place";
 import type {
   CatalogColumn,
   CatalogTable,
-  Collaborator,
   Grant,
   RowItem,
   ViewItem,
 } from "../../lib/types";
 import type { RowStateChoice } from "../fields/use-row-states";
 import type { PanelTab } from "../record/panel-tab";
+import type { People } from "../../lib/people";
 
 export type CellValue = string | number | boolean | null | string[];
 
@@ -22,7 +22,7 @@ export type TableContextValue = {
   columns: readonly CatalogColumn[];
   role: Grant | null;
   view: ViewItem | null;
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   /** The base's people could not be read: a picker says so, not that none matched. */
   peopleFailed: boolean;
   locale: Locale;

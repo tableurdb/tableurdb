@@ -22,7 +22,7 @@ import { useErrorText } from "../../lib/errors";
 import { formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
-import type { CatalogColumn, Collaborator } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
 import { ConfirmDialog, Refused } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
@@ -42,6 +42,7 @@ import {
   type FieldAccess,
   type RuleSubject,
 } from "./table-rules";
+import type { People } from "../../lib/people";
 
 /** Who reaches the table, as `catalog.tableAccess` lists them. */
 type Reach = RouterOutputs["catalog"]["tableAccess"];
@@ -82,7 +83,7 @@ export function TableRulesPanel(props: {
   columns: readonly CatalogColumn[];
   /** Everyone with a role on the table, and the groups given one there. */
   reach: Reach;
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
 }) {
   const { t } = useLingui();
   const errorText = useErrorText();
@@ -589,7 +590,7 @@ type Seen = RouterOutputs["catalog"]["viewAs"];
  */
 function MemberPreview(props: {
   columns: readonly CatalogColumn[];
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   loading: boolean;
   failure: string | null;
   seen: Seen | undefined;

@@ -29,11 +29,7 @@ import { Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTrackJob } from "../../lib/jobs";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
-import type {
-  CatalogColumn,
-  CatalogTable,
-  Collaborator,
-} from "../../lib/types";
+import type { CatalogColumn, CatalogTable } from "../../lib/types";
 import { Earlier } from "../history/earlier";
 import { CODE_FIELD_TYPES } from "./field-appearance";
 import {
@@ -77,10 +73,9 @@ import {
 import { FieldTypePicker } from "./field-type-picker";
 import { LinkSelectionEditor } from "./link-selection";
 import { Refusal, useRefusal } from "../shell/dialogs";
+import { NO_PEOPLE } from "../../lib/people";
 
 export type { FieldEditorTarget } from "./field-draft";
-
-const NO_PEOPLE = new Map<string, Collaborator>();
 
 /** The types whose day is written in a format the field chooses. */
 const DATED = new Set([

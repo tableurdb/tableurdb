@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isFormatted, shownText, withoutMarks } from "./formatted-text";
 import type { CatalogColumn } from "./types";
+import { NO_PEOPLE } from "./people";
 
 const column = (config: object, fieldType = "long_text") =>
   ({ fieldType, kind: "text", config }) as unknown as CatalogColumn;
@@ -74,7 +75,7 @@ describe("a formatted text on a line", () => {
 
   it("leaves the text of any other field as it is", () => {
     const shown = (config: object) =>
-      shownText("**a**", column(config), "en", new Map());
+      shownText("**a**", column(config), "en", NO_PEOPLE);
     expect(shown({ richText: true })).toBe("a");
     expect(shown({})).toBe("**a**");
   });

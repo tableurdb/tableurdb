@@ -56,7 +56,7 @@ export function NewRowDialog(props: {
   const me = useSession().data?.id;
   // A client's database gives its own defaults, which it alone knows.
   const defaults = newRowDefaults(props.external ? [] : props.columns, {
-    me: me !== undefined && people.has(me) ? me : null,
+    me: people.members.find(({ id }) => id === me)?.id ?? null,
     timeZone: getLocalTimeZone(),
   });
   const asked = newRowFields(props.columns, props.external).map((column) => ({

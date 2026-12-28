@@ -42,7 +42,8 @@ import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
 import { intlLocale } from "../../lib/format";
 import { raw } from "../../lib/known-text";
 import { useLocale } from "../../lib/i18n";
-import type { CatalogColumn, Collaborator } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
+import type { People } from "../../lib/people";
 
 echarts.use([
   BarChart,
@@ -191,7 +192,7 @@ type ChartProps = {
   /** The same of the field its second figure measures. */
   second: CatalogColumn | undefined;
   /** The base's people, who name the groups of a field that holds some. */
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
 };
 
 /**

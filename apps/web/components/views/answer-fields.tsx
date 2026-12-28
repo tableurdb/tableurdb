@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { CheckCircle2 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { SentFile } from "../../lib/send-file";
-import type { CatalogColumn, Collaborator } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
 import { blankAnswer } from "../fields/field-editing";
 import { FieldInput } from "./field-input";
 import {
@@ -16,12 +16,13 @@ import {
 import { FormFiles } from "./form-files";
 import type { FormConfig } from "./form-view";
 import type { Answers, AskedField } from "./use-answers";
+import type { People } from "../../lib/people";
 
 /** The fields of a form being filled, each with its control and its problem. */
 export function AnswerFields(props: {
   asked: readonly AskedField[];
   answers: Answers;
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   /** The people could not be read: a field says so, not an empty list. */
   peopleFailed?: boolean;
   disabled?: boolean;

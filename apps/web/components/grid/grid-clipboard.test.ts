@@ -7,6 +7,7 @@ import {
   planPaste,
   toTsv,
 } from "./grid-clipboard";
+import { NO_PEOPLE } from "../../lib/people";
 
 const columns = [
   {
@@ -77,7 +78,7 @@ describe("grid clipboard", () => {
       [{ id: "r1", title }] as never[],
       columns.slice(0, 1),
       "en",
-      new Map(),
+      NO_PEOPLE,
     );
 
   it("prefixes a formula so a spreadsheet does not run it", () => {
@@ -93,7 +94,7 @@ describe("grid clipboard", () => {
         ] as never[],
         columns.slice(0, 1),
         "en",
-        new Map(),
+        NO_PEOPLE,
       ),
     ).toBe('"\'=HYPERLINK(""http://example.test"")"\nb');
     expect(copied("-1+cmd|' /C calc'!A0")).toBe("'-1+cmd|' /C calc'!A0");
@@ -108,7 +109,7 @@ describe("grid clipboard", () => {
           { name: "title", fieldType: "long_text", config: { richText: true } },
         ] as never[],
         "en",
-        new Map(),
+        NO_PEOPLE,
       ),
     ).toBe("**a** b");
   });
@@ -157,7 +158,7 @@ describe("grid clipboard", () => {
       ] as never[],
       columns.slice(0, 1),
       "en",
-      new Map(),
+      NO_PEOPLE,
     );
     expect(text).toBe('"a""b"\nc');
     expect(parseClipboard(text)).toEqual([['a"b'], ["c"]]);
@@ -213,11 +214,11 @@ describe("grid clipboard", () => {
       { id: "r1", title: 'say "hi"', qty: "2" },
       { id: "r2", title: "b", qty: null },
     ] as never[];
-    expect(toTsv(rows, columns.slice(0, 2), "en", new Map())).toBe(
+    expect(toTsv(rows, columns.slice(0, 2), "en", NO_PEOPLE)).toBe(
       '"say ""hi"""\t2\nb\t',
     );
     // One field of two rows is a block too.
-    expect(toTsv(rows, columns.slice(0, 1), "en", new Map())).toBe(
+    expect(toTsv(rows, columns.slice(0, 1), "en", NO_PEOPLE)).toBe(
       '"say ""hi"""\nb',
     );
   });
@@ -272,7 +273,7 @@ describe("grid clipboard", () => {
         [{ id: "r1", due: "2026-03-04" }] as never[],
         [due] as never[],
         "en",
-        new Map(),
+        NO_PEOPLE,
       ),
     ).toBe("2026-03-04");
     const at = { ...due, name: "at", fieldType: "datetime", kind: "datetime" };
@@ -281,7 +282,7 @@ describe("grid clipboard", () => {
         [{ id: "r1", at: "2026-03-04T10:00:00Z" }] as never[],
         [at] as never[],
         "en",
-        new Map(),
+        NO_PEOPLE,
       ),
     ).toBe("2026-03-04T10:00:00Z");
     // An empty day is an empty cell.
@@ -290,7 +291,7 @@ describe("grid clipboard", () => {
         [{ id: "r1", due: null }] as never[],
         [due] as never[],
         "en",
-        new Map(),
+        NO_PEOPLE,
       ),
     ).toBe("");
   });
@@ -311,7 +312,7 @@ describe("grid clipboard", () => {
       ] as never[],
       [files] as never[],
       "en",
-      new Map(),
+      NO_PEOPLE,
     );
     expect(text).toContain("a.pdf");
     expect(text).not.toContain("object");
@@ -339,7 +340,7 @@ describe("grid clipboard", () => {
       ] as never[],
       [client],
       "en",
-      new Map(),
+      NO_PEOPLE,
     );
     const paste = (exact: typeof cells | null, canInsert = true) =>
       planPaste({
@@ -412,7 +413,7 @@ describe("what a copy keeps of its cells", () => {
       [{ id: "r1", price: "1.23456789012" }] as never[],
       [rounded] as never[],
       "en",
-      new Map(),
+      NO_PEOPLE,
     );
     expect(text).toBe("1.23");
     expect(paste(text, rounded, cells)).toEqual({ price: "1.23456789012" });
@@ -428,7 +429,7 @@ describe("what a copy keeps of its cells", () => {
         [{ id: "r1", [field.name]: value }] as never[],
         [field] as never[],
         "en",
-        new Map(),
+        NO_PEOPLE,
       );
       expect(paste(text, field, cells)).toEqual({ [field.name]: value });
     }
@@ -439,7 +440,7 @@ describe("what a copy keeps of its cells", () => {
       [{ id: "r1", price: "1.23456789012" }] as never[],
       [rounded] as never[],
       "en",
-      new Map(),
+      NO_PEOPLE,
     );
     expect(paste(text, named, cells)).toEqual({ title: "1.23" });
   });
@@ -517,7 +518,7 @@ describe("what a copy keeps of its cells", () => {
       [{ id: "r1", marks: value }] as never[],
       [marks] as never[],
       "en",
-      new Map(),
+      NO_PEOPLE,
     );
     expect(text).toBe('"a,b", "c;d", """x""", plain');
     expect(paste(text, marks, cells)).toEqual({ marks: value });

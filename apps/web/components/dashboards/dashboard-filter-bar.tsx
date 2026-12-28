@@ -35,7 +35,7 @@ import { cellDisplay } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useCatalog } from "../../lib/session";
 import { useTRPC } from "../../lib/trpc";
-import type { CatalogTable, Collaborator, RowItem } from "../../lib/types";
+import type { CatalogTable, RowItem } from "../../lib/types";
 import { periodLabel } from "../table/filter-builder";
 import {
   familyOfPlaces,
@@ -44,8 +44,7 @@ import {
   placesOf,
   toggled,
 } from "./dashboard-filter-model";
-
-const NO_PEOPLE: ReadonlyMap<string, Collaborator> = new Map();
+import { NO_PEOPLE } from "../../lib/people";
 
 type Choose = (choice: DashboardChoice | undefined) => void;
 

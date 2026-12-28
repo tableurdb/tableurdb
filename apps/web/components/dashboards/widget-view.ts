@@ -7,9 +7,8 @@ import {
   ceilingOf,
 } from "@tableurdb/core";
 import { shownText } from "../../lib/formatted-text";
-import type { CatalogColumn, Collaborator } from "../../lib/types";
-
-const NO_PEOPLE: ReadonlyMap<string, Collaborator> = new Map();
+import type { CatalogColumn } from "../../lib/types";
+import { NO_PEOPLE } from "../../lib/people";
 
 /** What a field of these kinds holds is one value a figure can show. */
 const ONE_VALUE = new Set<FilterKind>(["text", "number", "date", "datetime"]);

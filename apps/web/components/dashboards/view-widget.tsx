@@ -20,14 +20,13 @@ import { useTableChanges } from "../../lib/realtime";
 import { useCatalog, useSession } from "../../lib/session";
 import { formatClass } from "../table/cell-format";
 import { useTRPC } from "../../lib/trpc";
-import type { Collaborator, RowItem } from "../../lib/types";
+import type { RowItem } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
 import { orderColumns, visibleColumns } from "../table/column-layout";
 import { rowContext } from "../table/filter-values";
 import { WidgetFaultNote } from "./widget-fault-note";
 import { rowsLeftOut, WIDGET_ROWS, widgetFault } from "./widget-view";
-
-const NO_PEOPLE: ReadonlyMap<string, Collaborator> = new Map();
+import { NO_PEOPLE, peopleOf } from "../../lib/people";
 
 /**
  * A view of a table on a dashboard: its first rows, with the fields the
@@ -55,9 +54,6 @@ export function ViewWidget(props: {
   const views = useQuery(
     api.catalog.views.queryOptions({ tableId: props.tableId }),
   );
-  const collaborators = useQuery(
-    api.catalog.collaborators.queryOptions({ baseId: props.baseId }),
-  );
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const read = useQuery({
     ...api.rows.read.queryOptions({
@@ -77,9 +73,7 @@ export function ViewWidget(props: {
     orderColumns(table?.columns ?? [], view?.config.fieldOrder),
     view?.config.hiddenFields,
   );
-  const people = collaborators.data
-    ? new Map(collaborators.data.users.map((person) => [person.id, person]))
-    : NO_PEOPLE;
+  const people = read.data ? peopleOf(read.data.named) : NO_PEOPLE;
   const session = useSession();
   const formatOf = cellFormatter(
     view?.config.format,
@@ -142,7 +136,6 @@ export function ViewWidget(props: {
     );
   }
   const rows: readonly RowItem[] = read.data?.rows ?? [];
-  const peopleFailed = collaborators.isError && !collaborators.data;
   const leftOut = rowsLeftOut(rows.length, read.data?.total);
   const shown = formatNumber(rows.length, locale);
   const total = formatNumber(read.data?.total ?? rows.length, locale);
@@ -154,11 +147,6 @@ export function ViewWidget(props: {
       )}
       aria-busy={read.isPlaceholderData || undefined}
     >
-      {peopleFailed ? (
-        <p className="text-xs text-muted-foreground" role="status">
-          {t`People could not be read: their names are missing.`}
-        </p>
-      ) : null}
       {rows.length === 0 ? (
         <p className="flex-1 text-sm text-muted-foreground">
           {props.filter

@@ -61,8 +61,11 @@ import {
   groupedColumns,
   keyOrder,
   keyText,
+  groupedPeople,
+  nameGroups,
   orderedOptions,
 } from "./group-keys.js";
+import type { PersonNamed } from "./people-named.js";
 import { type PivotTable, readPivot } from "./pivot.js";
 import { isUniqueViolation } from "./schema-ops.js";
 import { placesMoved } from "./whole-order.js";
@@ -705,6 +708,8 @@ export async function widgetData(
        */
       period: Exclude<ChartPeriod, "day"> | null;
       states: readonly RowState[] | null;
+      /** Whom its groups are of, when they are people. */
+      named: readonly PersonNamed[];
     } & ReturnType<typeof chartSeries>)
   | ({
       kind: "pivot";
@@ -717,6 +722,8 @@ export async function widgetData(
         column: Exclude<ChartPeriod, "day"> | null;
       };
       states: readonly RowState[] | null;
+      /** Whom its lines and columns are of, when they are people. */
+      named: readonly PersonNamed[];
     } & PivotTable)
   | { kind: "view_embed"; tableId: string; viewId: string }
   | {
@@ -794,14 +801,6 @@ export async function widgetData(
   }
 
   const scoped = await widgetScope(deps.db, engine, scope);
-  const grouped = (...names: Array<string | undefined>) =>
-    groupedColumns(
-      deps.db,
-      engine,
-      catalog.tables.find((table) => table.id === parsed.config.tableId)
-        ?.baseId ?? "",
-      names,
-    );
   // The client formats keys in the reader's language: a checkbox, a date,
   // a person, whichever way the field came by them. A field that gives
   // dates without being one (a formula, a lookup) is told by what it gives:
@@ -832,7 +831,7 @@ export async function widgetData(
 
   if (parsed.kind === "pivot") {
     const pivot = parsed.config;
-    const columns = await grouped(pivot.rowsBy, pivot.columnsBy);
+    const columns = groupedColumns(engine, [pivot.rowsBy, pivot.columnsBy]);
     const past = (period: ChartPeriod | undefined) =>
       period === undefined || period === "day" ? null : period;
     const keyTypes = {
@@ -840,6 +839,7 @@ export async function widgetData(
       column:
         pivot.columnsBy === undefined ? null : typeOf(columns, pivot.columnsBy),
     };
+    const table = await readPivot(deps.db, engine, scoped, pivot, columns);
     return {
       kind: "pivot",
       fn: pivot.fn,
@@ -850,7 +850,8 @@ export async function widgetData(
         column:
           pivot.columnsBy === undefined ? null : past(pivot.columnsPeriod),
       },
-      ...(await readPivot(deps.db, engine, scoped, pivot, columns)),
+      named: groupedPeople(columns),
+      ...table,
     };
   }
 
@@ -905,6 +906,7 @@ export async function widgetData(
       states: null,
       bounds: found ? { lo: found.lo, hi: found.hi } : null,
       sideBySide: false,
+      named: [],
       period: null,
       ...histogramSeries(
         found?.rows.map((row) => ({ bin: row.k0, rows: row.a0 })) ?? [],
@@ -928,7 +930,7 @@ export async function widgetData(
       ? [config.seriesBy]
       : []),
   ];
-  const columns = await grouped(...groups);
+  const columns = groupedColumns(engine, groups);
   // A funnel draws its field's options whether a row holds them or not:
   // none of a field its reader may not see.
   const steps = hiddenField(groupBy) ? [] : orderedOptions(columns, groupBy);
@@ -962,6 +964,18 @@ export async function widgetData(
             );
           }),
         );
+  await nameGroups(
+    deps.db,
+    columns,
+    groupBy,
+    rows.map((row) => row.k0),
+  );
+  await nameGroups(
+    deps.db,
+    columns,
+    groups[1],
+    rows.map((row) => row.k1),
+  );
   const keyTypes = {
     category: typeOf(columns, groupBy),
     series: groups.length > 1 ? typeOf(columns, config.seriesBy) : null,
@@ -973,6 +987,7 @@ export async function widgetData(
     keyTypes,
     states: statesOf(keyTypes),
     bounds: null,
+    named: groupedPeople(columns),
     period: span ?? null,
     sideBySide: config.sideBySide === true,
     ...(config.chartType === "funnel"

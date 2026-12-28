@@ -1,5 +1,5 @@
 import { cellDisplay, type Locale } from "@tableurdb/core";
-import type { Collaborator } from "./types";
+import type { People } from "./people";
 
 type Column = Parameters<typeof cellDisplay>[1] & { config: unknown };
 
@@ -84,7 +84,7 @@ export function shownText(
   value: unknown,
   column: Column,
   locale: Locale,
-  people: ReadonlyMap<string, Collaborator>,
+  people: People,
 ): string {
   const text = cellDisplay(value, column, locale, people);
   return isFormatted(column) ? withoutMarks(text) : text;

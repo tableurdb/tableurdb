@@ -21,7 +21,7 @@ import { sortRows } from "../../lib/sort-rows";
 import { useColumnSort } from "../sort-header";
 import { toast } from "sonner";
 import { trpc, useTRPC } from "../../lib/trpc";
-import type { CatalogColumn, Collaborator } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
 import { countConditions, FilterBuilder } from "../table/filter-builder";
 import { useHeaderWords } from "../table/header-words";
 import { RowLink } from "../table/row-link";
@@ -48,6 +48,7 @@ import {
   type WebhookDraft,
   webhookTyped,
 } from "./webhook-form-model";
+import type { People } from "../../lib/people";
 
 function DeliveriesDialog(props: {
   webhookId: string;
@@ -263,7 +264,7 @@ function WebhookForm(props: {
   tableId: string;
   hook: Hook | null;
   columns: readonly CatalogColumn[];
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   /** With the secret a new one's calls are signed with; none by email. */
   onSaved: (secret: string) => void;
   onCancel: () => void;
@@ -521,7 +522,7 @@ export function WebhooksPanel(props: {
   baseId: string;
   tableId: string;
   columns: readonly CatalogColumn[];
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
 }) {
   const { t } = useLingui();
   const errorText = useErrorText();

@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { forgetPlaces } from "../../lib/kept-places";
+import { forgetNames } from "../../lib/people";
 import { forgetSearches } from "../../lib/remembered-search";
 import { copyBuffer } from "../grid/copy-buffer";
 
@@ -14,6 +15,7 @@ export function forgetPage(queryClient: QueryClient): void {
   queryClient.clear();
   copyBuffer.clear();
   forgetPlaces();
+  forgetNames();
   forgetSearches();
   toast.dismiss();
 }

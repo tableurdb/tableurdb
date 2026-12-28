@@ -3,18 +3,17 @@ import { I18nProvider } from "@lingui/react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { CatalogColumn, Collaborator } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
 import { CellValueView } from "./cell-value";
+import { peopleOf } from "../../lib/people";
 
 i18n.load("en", {});
 i18n.activate("en");
 
-const people = new Map(
-  [
-    { id: "u1", displayName: "Ada Lovelace" },
-    { id: "u2", displayName: "Bob Kahn" },
-  ].map((person): [string, Collaborator] => [person.id, person]),
-);
+const people = peopleOf([
+  { id: "u1", displayName: "Ada Lovelace" },
+  { id: "u2", displayName: "Bob Kahn" },
+]);
 
 const column = (patch: Record<string, unknown>) =>
   ({
