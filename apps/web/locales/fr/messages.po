@@ -8144,6 +8144,7 @@ msgid "Failed sign-ins"
 msgstr "Connexions manquées"
 
 #: components/fields/button-cell.tsx
+#: components/table/automation-runs.tsx
 #: components/table/automations-page.tsx
 msgid "Failed: {error}"
 msgstr "Échec : {error}"
@@ -10081,6 +10082,10 @@ msgstr "Elle s’exécute sur la même ligne, à son tour, avec les accès de so
 #: components/table/automations-page.tsx
 msgid "It runs while its caller waits, and answers what its last action says. It answers 500 when a step fails, 504 past 30 seconds, 429 when too many calls come at once, and 404 to anything it cannot read, or while the automation is switched off."
 msgstr "Elle s’exécute pendant que l’appelant attend, et répond ce que dit sa dernière action. Elle répond 500 quand une étape échoue, 504 au-delà de 30 secondes, 429 quand trop d’appels arrivent à la fois, et 404 à ce qu’elle ne sait pas lire, ou tant que l’automatisation est désactivée."
+
+#: components/table/automation-runs.tsx
+msgid "It starts at its first step, as the automation is now, with your own access."
+msgstr "Elle repart de sa première étape, telle que l’automatisation est maintenant, avec vos propres droits."
 
 #: lib/trash.tsx
 msgid "It stays in the trash for {days} days."
@@ -15613,6 +15618,14 @@ msgstr "Exécuter {label}"
 msgid "Run a script"
 msgstr "Exécuter un script"
 
+#: components/table/automation-runs.tsx
+msgid "Run again"
+msgstr "Relancer"
+
+#: components/table/automation-runs.tsx
+msgid "Run again what started on {date}"
+msgstr "Relancer l’exécution du {date}"
+
 #: components/fields/field-settings.tsx
 msgid "Run an automation"
 msgstr "Lancer une automatisation"
@@ -15620,6 +15633,10 @@ msgstr "Lancer une automatisation"
 #: components/table/automation-labels.ts
 msgid "Run by hand"
 msgstr "Lancée à la main"
+
+#: components/table/automation-runs.tsx
+msgid "Run it again?"
+msgstr "Relancer cette exécution ?"
 
 #: components/table/automations-page.tsx
 msgid "Run now"
@@ -18026,6 +18043,7 @@ msgstr "L’automatisation qu’elle appelle a été supprimée, ou n’est pas 
 msgid "The automation open"
 msgstr "L’automatisation ouverte"
 
+#: components/table/automation-runs.tsx
 #: components/table/automations-page.tsx
 msgid "The automation ran"
 msgstr "L’automatisation s’est exécutée"
@@ -19482,6 +19500,10 @@ msgstr "Ces lignes ont pu changer depuis leur dernière lecture. {reason}"
 #: components/admin/account-handoff.tsx
 msgid "These stay with {name}: {successor} has no role to manage their tables. They stop working when {name}'s account is disabled. Give {successor} a role on those bases, then hand over again."
 msgstr "Ceux-ci restent à {name} : {successor} n’a pas de rôle pour gérer leurs tables. Ils cesseront de fonctionner quand le compte de {name} sera désactivé. Donnez à {successor} un rôle sur ces bases, puis transmettez de nouveau."
+
+#: components/table/automation-runs.tsx
+msgid "These steps had succeeded. They will be done once more:"
+msgstr "Ces étapes avaient réussi. Elles seront refaites :"
 
 #: components/admin/account-actions.tsx
 msgid "They add people, change their name and address, disable them, send them a link, and manage the groups and who is in them. Only on accounts that hold no role of Administration: they can then sign in as any of those, so give it as you would give their passwords. They make no administrator, give no role on a base, delete no account, and change no setting."

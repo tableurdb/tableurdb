@@ -2304,7 +2304,11 @@ export function AutomationsPage(props: {
           ))}
         </nav>
         {props.runs ? (
-          <RunsList automationId={opened.id} />
+          <RunsList
+            key={opened.id}
+            automationId={opened.id}
+            trigger={opened.trigger.type}
+          />
         ) : (
           <AutomationEditor
             key={`${opened.id}:${version}`}

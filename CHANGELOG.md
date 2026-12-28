@@ -47,6 +47,9 @@ first.
   the table's are in or, when it has none, most of the base's. It started in
   euros each time.
 
+- **A failed run of an automation is started again** from the list of its runs,
+  on the same row: "Run again" says which steps had succeeded, and will be done
+  once more.
 - **An automation is duplicated**: "Duplicate", beside it in the list, opens a
   new one with the same start and the same steps, to be changed before it is
   saved. It stays off until it is switched on. The values of its secrets are
@@ -72,6 +75,9 @@ first.
 - **Digits stay text in Safari on a phone.** It turned a reference, an amount
   or a field's name that looks like a telephone number into a link to call.
   A telephone field is now such a link itself, in every browser.
+
+- **A button on a client's table runs its automations.** Every press was
+  refused, as if the row had no key.
 
 - **The values at the ends of a chart's columns no longer stand one on
   another** on a phone or in a narrow widget: they are written while they fit.

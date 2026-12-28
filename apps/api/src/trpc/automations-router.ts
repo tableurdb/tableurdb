@@ -7,6 +7,7 @@ import {
   tryAutomationInputSchema,
   updateAutomationInputSchema,
   importsFile,
+  rowIdSchema,
   trashesGoneRows,
   tablesTakenOut,
 } from "@tableurdb/core";
@@ -381,7 +382,7 @@ export const automationsRouter = t.router({
    * script reads the rows it makes and lists, and may delete some.
    */
   runNow: asking(BY_HAND)
-    .input(z.object({ automationId: z.uuid(), rowId: z.uuid().optional() }))
+    .input(z.object({ automationId: z.uuid(), rowId: rowIdSchema.optional() }))
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const { user } = await automationAccess(ctx, input.automationId);
@@ -442,7 +443,7 @@ export const automationsRouter = t.router({
     .input(
       z.object({
         tableId: z.uuid(),
-        rowId: z.uuid(),
+        rowId: rowIdSchema,
         column: z.string().max(63),
       }),
     )
