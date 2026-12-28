@@ -26,7 +26,9 @@ first.
 
 <!-- clients-sorts -->
 
-<!-- currency -->
+- **A field of money starts in the currency of the others**: the one most of
+  the table's are in or, when it has none, most of the base's. It started in
+  euros each time.
 
 ### Fixed
 

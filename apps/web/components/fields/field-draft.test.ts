@@ -240,6 +240,36 @@ describe("draftOf", () => {
   });
 });
 
+describe("the currency a field starts in", () => {
+  const money = (currency?: string) =>
+    column({
+      fieldType: "number",
+      config: { number: { style: "currency", ...(currency && { currency }) } },
+    });
+  const holding = (id: string, columns: CatalogColumn[]) =>
+    tableOf({ id, columns });
+
+  it("is the one most money of the table is in, then of the others", () => {
+    const own = holding("t1", [money("USD"), money("GBP"), money("GBP")]);
+    const others = [
+      holding("t2", [money("CHF"), money("CHF"), money("CHF"), money("CHF")]),
+    ];
+    expect(draftOf(null, own, [own, ...others]).currency).toBe("GBP");
+    const bare = holding("t3", [column({ fieldType: "number" })]);
+    expect(draftOf(null, bare, [own, bare, ...others]).currency).toBe("CHF");
+  });
+
+  it("is the euro while no field holds money, or for one that names none", () => {
+    expect(draftOf(null, table, tables).currency).toBe("EUR");
+    // Such a field is drawn in euros: its dialog says so.
+    const own = holding("t1", [money("USD"), money()]);
+    expect(draftOf(money(), own, [own]).currency).toBe("EUR");
+    // A plain number turned into money starts as a new field does.
+    const plain = column({ fieldType: "number" });
+    expect(draftOf(plain, own, [own]).currency).toBe("USD");
+  });
+});
+
 describe("typesOffered", () => {
   it("offers every type for a new field of TableurDB's own table", () => {
     const types = typesOffered(null, table);

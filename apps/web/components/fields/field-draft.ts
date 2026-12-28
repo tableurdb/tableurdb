@@ -144,6 +144,28 @@ const COMPUTED_ON_CLIENT = new Set([
  */
 export const SIDE_TYPES = new Set(SIDE_FIELD_TYPES as readonly string[]);
 
+/**
+ * The currency a field's money starts in: the one most fields of the table
+ * are written in or, when it has none, most fields of the others.
+ */
+export function currencyAmong(
+  table: Pick<CatalogTable, "id" | "columns">,
+  tables: ReadonlyArray<Pick<CatalogTable, "id" | "columns">>,
+): string {
+  const others = tables.filter((item) => item.id !== table.id);
+  for (const read of [[table], others]) {
+    const held = new Map<string, number>();
+    for (const { config } of read.flatMap((item) => item.columns)) {
+      if (config.number?.style !== "currency") continue;
+      const { currency = "EUR" } = config.number;
+      held.set(currency, (held.get(currency) ?? 0) + 1);
+    }
+    const [most] = [...held].sort((one, next) => next[1] - one[1]);
+    if (most) return most[0];
+  }
+  return "EUR";
+}
+
 /** The dialog as it opens: a field's settings, or a new field's defaults. */
 export function draftOf(
   editing: CatalogColumn | null,
@@ -193,7 +215,9 @@ export function draftOf(
     formatted: config.richText === true,
     precision: number.precision === undefined ? "" : String(number.precision),
     numberStyle: number.style ?? "decimal",
-    currency: number.currency ?? "EUR",
+    currency:
+      number.currency ??
+      (number.style === "currency" ? "EUR" : currencyAmong(table, tables)),
     numberMin:
       editing?.fieldType === "number" && typeof config.min === "string"
         ? config.min
