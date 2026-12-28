@@ -116,6 +116,57 @@ describe("an automation run, listed, turned off, deleted, and pressed", () => {
   const runsOf = async (automationId: string) =>
     (await owner.call().automations.runs({ automationId })).runs;
 
+  it("keeps what it and its steps are there for, and puts it back", async () => {
+    const { tableId } = await table();
+    const [mark] = MARK;
+    if (!mark) throw new Error("no action");
+    const shape = {
+      name: "Checks",
+      enabled: true,
+      trigger: { type: "row_created" },
+      actions: [{ ...mark, description: "Asked by the auditors" }],
+    } as const;
+    const { id: automationId } = await owner.call().automations.create({
+      tableId,
+      ...shape,
+      actions: [...shape.actions],
+      description: "Marks what was read",
+    });
+    const kept = async () => (await listed(tableId))[0];
+    expect(await kept()).toMatchObject({
+      description: "Marks what was read",
+      actions: [{ description: "Asked by the auditors" }],
+    });
+    const save = (description?: string) =>
+      owner.call().automations.update({
+        automationId,
+        ...shape,
+        actions: [...shape.actions],
+        ...(description === undefined ? {} : { description }),
+      });
+    // A page opened before the update says nothing of it: it stays.
+    await save();
+    expect((await kept())?.description).toBe("Marks what was read");
+    await save("");
+    expect((await kept())?.description).toBeNull();
+
+    // The trail holds it, and an earlier version gives it back.
+    const { events } = await owner
+      .call()
+      .catalog.earlier({ kind: "automation", id: automationId });
+    const event = events.find((item) =>
+      item.changes.some((change) => change.field === "description"),
+    );
+    await owner.call().catalog.revert({
+      kind: "automation",
+      id: automationId,
+      eventId: event?.id ?? "",
+      field: "description",
+      seen: { ...shape, description: null },
+    });
+    expect((await kept())?.description).toBe("Marks what was read");
+  });
+
   beforeAll(async () => {
     const created = await createTestDatabase("automations_router");
     db = created.db;

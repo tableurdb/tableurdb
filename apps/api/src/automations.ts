@@ -573,6 +573,7 @@ export async function listAutomations(db: Database, tableId: string) {
     return {
       id: automation.id,
       name: automation.name,
+      description: automation.description,
       enabled: automation.enabled,
       trigger: automation.trigger as AutomationTrigger,
       actions: automation.actions as AutomationAction[],
@@ -1085,6 +1086,8 @@ type AutomationInput = {
   tableId: string;
   createdBy: string;
   name: string;
+  /** What it is there for; absent, the one it has stays. */
+  description?: string | undefined;
   enabled: boolean;
   trigger: AutomationTrigger;
   actions: AutomationAction[];
@@ -1131,6 +1134,10 @@ async function checkedAutomation(
   const values = {
     ...secrets,
     name: input.name,
+    description:
+      input.description === undefined
+        ? (current?.description ?? null)
+        : input.description || null,
     enabled: input.enabled,
     trigger: input.trigger,
     // Saved, a script has been read: what it may name is its author's.

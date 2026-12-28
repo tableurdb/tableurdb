@@ -95,6 +95,50 @@ test("an automation starts on a field gone from one value to another", async ({
   await expect(notes.filter({ hasText: "Back: Onward" })).toHaveCount(0);
 });
 
+test("an automation and its actions say what they are there for", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Next Reader");
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Automations" }).click();
+  const main = await newAutomation(page, "Stamp");
+  await main
+    .getByLabel("Description", { exact: true })
+    .fill("Asked by the auditors");
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  await main.getByLabel("Value", { exact: true }).fill("Seen");
+  // The button gives its place, and the keyboard, to what it opens.
+  const add = main.getByRole("button", { name: "Add a description" });
+  await add.click();
+  const said = main.getByLabel("Description of the action");
+  await expect(said).toBeFocused();
+  await expect(add).toBeHidden();
+  await page.keyboard.type("Kept until the audit is over");
+  await fitsAPhone(page);
+  // Another kind of action is there for the same reason.
+  await main
+    .getByLabel("Action", { exact: true })
+    .selectOption({ label: "Delete row" });
+  await expect(said).toHaveValue("Kept until the audit is over");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+
+  await page.reload();
+  await expect(said).toHaveValue("Kept until the audit is over");
+  await expect(
+    page
+      .getByRole("region", { name: "Automations of Samples" })
+      .getByText("Asked by the auditors"),
+  ).toBeVisible();
+  // Emptied, it is none: the button is back.
+  await said.fill("");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByText("Saved")).toBeVisible();
+  await page.reload();
+  await expect(add).toBeVisible();
+  await expect(said).toBeHidden();
+});
+
 test("an automation runs at the pace chosen", async ({ page }) => {
   await signUpWithTable(page, "Pace Setter");
   const tableId = tableIdOf(page);

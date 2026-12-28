@@ -370,6 +370,47 @@ describe("tryAutomationInputSchema", () => {
   });
 });
 
+describe("what an automation and its steps are there for", () => {
+  const step = { type: "delete_record", description: "  Once paid  " };
+  const parsed = (change: object = {}) =>
+    createAutomationInputSchema.safeParse({
+      tableId: TABLE,
+      name: "Close",
+      trigger: { type: "row_created" },
+      actions: [
+        step,
+        {
+          type: "branch",
+          description: "Paid late",
+          when: { conjunction: "and", conditions: [] },
+          then: [step, { type: "delete_record", description: "   " }],
+        },
+      ],
+      ...change,
+    });
+
+  it("is kept on each step, nested ones included, and none when left empty", () => {
+    expect(parsed({ description: " Files it " }).data).toMatchObject({
+      description: "Files it",
+      actions: [
+        { description: "Once paid" },
+        { description: "Paid late", then: [{ description: "Once paid" }, {}] },
+      ],
+    });
+    const [, branch] = parsed().data?.actions ?? [];
+    expect(JSON.stringify(branch)).not.toContain('"description":""');
+    expect(parsed().data?.description).toBeUndefined();
+  });
+
+  it("is refused beyond the length of any description", () => {
+    const long = "a".repeat(2_001);
+    expect(parsed({ description: long }).success).toBe(false);
+    expect(parsed({ actions: [{ ...step, description: long }] }).success).toBe(
+      false,
+    );
+  });
+});
+
 describe("createAutomationInputSchema", () => {
   it("accepts a row trigger with an update action", () => {
     expect(

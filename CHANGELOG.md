@@ -14,7 +14,9 @@ first.
   whoever wrote it, without your having written there or been named. Only what
   you may read, and as you chose to be told of a reply (ADR 0257).
 
-<!-- descriptions -->
+- **An automation, and each of its actions, says what it is there for**: a
+  description, read under its name in the list and beside the action it
+  explains.
 
 <!-- two-measures -->
 

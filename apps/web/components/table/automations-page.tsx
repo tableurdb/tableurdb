@@ -87,6 +87,12 @@ import {
   useLabels,
 } from "./automation-labels";
 import { ChangeEditor, changingFields } from "./automation-change";
+import {
+  DescribeStep,
+  DescriptionField,
+  inPlaceOf,
+  StepDescription,
+} from "./automation-description";
 import { RunsList } from "./automation-runs";
 import { ScheduleEditor } from "./automation-schedule";
 import { type Trial, TrialResult } from "./automation-trial";
@@ -388,6 +394,10 @@ function StepsEditor(props: {
     <div className="flex flex-col gap-2 border-l-2 border-border pl-3">
       {props.steps.map((step, index) => {
         const at = `${props.at}${String(index)}`;
+        const put = (next: AutomationStep) =>
+          props.onChange(
+            props.steps.map((item, place) => (place === index ? next : item)),
+          );
         return (
           <div key={index} className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
@@ -395,14 +405,14 @@ function StepsEditor(props: {
                 at={at}
                 types={HELD_STEPS}
                 value={step.type}
-                className="h-8 w-56 text-xs"
+                className="h-8 w-56 min-w-0 text-xs"
                 onChange={(type) =>
-                  props.onChange(
-                    props.steps.map((item, place) =>
-                      place === index ? defaultStep(type, props.tableId) : item,
-                    ),
-                  )
+                  put(inPlaceOf(defaultStep(type, props.tableId), step))
                 }
+              />
+              <DescribeStep
+                step={step}
+                onChange={(change) => put({ ...step, ...change })}
               />
               <Button
                 size="icon"
@@ -417,19 +427,17 @@ function StepsEditor(props: {
                 <X className="h-3.5 w-3.5" aria-hidden />
               </Button>
             </div>
+            <StepDescription
+              step={step}
+              onChange={(change) => put({ ...step, ...change })}
+            />
             <PartMissing at={at} part="code" />
             <ActionEditor
               at={at}
               action={step}
               columns={props.columns}
               rowsOf={props.tableId}
-              onChange={(next) =>
-                props.onChange(
-                  props.steps.map((item, place) =>
-                    place === index ? (next as AutomationStep) : item,
-                  ),
-                )
-              }
+              onChange={(next) => put(next as AutomationStep)}
             />
           </div>
         );
@@ -1697,6 +1705,9 @@ function AutomationEditor(props: {
   const table = useTableFrame();
   const labels = useLabels();
   const [name, setName] = useState(props.initial?.name ?? "");
+  const [description, setDescription] = useState(
+    props.initial?.description ?? "",
+  );
   const [trigger, setTrigger] = useState<AutomationTrigger>(
     props.initial?.trigger ?? { type: "row_created" },
   );
@@ -1728,7 +1739,13 @@ function AutomationEditor(props: {
     automationId: string;
   } | null>(null);
   // What the page holds that was not saved: leaving it asks first.
-  const draft = JSON.stringify({ name, trigger, actions, secrets });
+  const draft = JSON.stringify({
+    name,
+    description,
+    trigger,
+    actions,
+    secrets,
+  });
   const [kept, setKept] = useState(draft);
   const leave = useLeaveGuard(draft !== kept);
   /** The triggers this table's fields allow, and the one already chosen. */
@@ -1743,6 +1760,10 @@ function AutomationEditor(props: {
       (!table.table.external && changingFields(table.columns).length > 0)
     );
   });
+  const describe = (index: number, change: { description?: string }) =>
+    setActions((current) =>
+      current.map((item, at) => (at === index ? { ...item, ...change } : item)),
+    );
   const rowless = triggerRow(trigger.type) !== "row";
   const scripts = useScriptsOn();
   // Once a save or a trial was refused here, each part still missing says so; what
@@ -1760,6 +1781,7 @@ function AutomationEditor(props: {
 
   const onScreen = () => ({
     name: name.trim(),
+    description: description.trim(),
     enabled: props.initial?.enabled ?? true,
     trigger,
     actions,
@@ -1892,6 +1914,10 @@ function AutomationEditor(props: {
         {leave.guard}
         <div className="flex flex-col gap-3 text-sm">
           <NameField name={name} onChange={setName} />
+          <DescriptionField
+            description={description}
+            onChange={setDescription}
+          />
           {props.initial ? (
             <>
               <FieldsGoneNotice automation={props.initial} />
@@ -1942,7 +1968,7 @@ function AutomationEditor(props: {
               className="flex flex-col gap-2 rounded-sm border border-border p-3"
             >
               <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-muted-foreground">
+                <span className="shrink-0 text-xs font-medium text-muted-foreground">
                   {t`Then (${{ index: index + 1 }})`}
                 </span>
                 <ActionPicker
@@ -1956,21 +1982,25 @@ function AutomationEditor(props: {
                         : !rowless || !ROW_ACTIONS.has(type)),
                   )}
                   value={action.type}
-                  className="h-8 w-60 text-xs"
+                  className="h-8 w-60 min-w-0 text-xs"
                   onChange={(type) =>
                     setActions((current) =>
                       current.map((item, at) =>
                         at === index
-                          ? defaultAction(type, table.table.id)
+                          ? inPlaceOf(defaultAction(type, table.table.id), item)
                           : item,
                       ),
                     )
                   }
                 />
+                <span className="flex-1" />
+                <DescribeStep
+                  step={action}
+                  onChange={(change) => describe(index, change)}
+                />
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="ml-auto"
                   aria-label={t`Remove action`}
                   disabled={actions.length === 1}
                   onClick={() =>
@@ -1982,6 +2012,10 @@ function AutomationEditor(props: {
                   <Trash2 className="h-4 w-4" aria-hidden />
                 </Button>
               </div>
+              <StepDescription
+                step={action}
+                onChange={(change) => describe(index, change)}
+              />
               <PartMissing at={`a${String(index)}`} part="code" />
               <PartMissing at={`a${String(index)}`} part="row" />
               <PartMissing at={`a${String(index)}`} part="clock" />
@@ -2094,6 +2128,7 @@ function AutomationEditor(props: {
               tableId={table.table.id}
               seen={() => ({
                 name: props.initial?.name,
+                description: props.initial?.description,
                 enabled: props.initial?.enabled,
                 trigger: props.initial?.trigger,
                 actions: props.initial?.actions,
@@ -2322,6 +2357,11 @@ export function AutomationsPage(props: {
                   >
                     {automation.name}
                   </Link>
+                  {automation.description ? (
+                    <p className="line-clamp-2 text-xs break-words">
+                      {automation.description}
+                    </p>
+                  ) : null}
                   <Health automation={automation} />
                   <p className="text-xs text-muted-foreground">
                     {labels.trigger(automation.trigger.type)}

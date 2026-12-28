@@ -3330,6 +3330,10 @@ msgstr "Add a date field to show the calendar."
 msgid "Add a date field to show the timeline."
 msgstr "Add a date field to show the timeline."
 
+#: components/table/automation-description.tsx
+msgid "Add a description"
+msgstr "Add a description"
+
 #: components/grid/grid-header.tsx
 #: components/table/view-tools.tsx
 #: components/views/view-common.tsx
@@ -6934,6 +6938,7 @@ msgstr "Describe the workspace"
 #: components/history/setting-words.ts
 #: components/settings/base-settings.tsx
 #: components/shell/workspace-page.tsx
+#: components/table/automation-description.tsx
 msgid "Description"
 msgstr "Description"
 
@@ -6944,6 +6949,10 @@ msgstr "Description (optional)"
 #: components/views/form-view.tsx
 msgid "Description for {field}"
 msgstr "Description for {field}"
+
+#: components/table/automation-description.tsx
+msgid "Description of the action"
+msgstr "Description of the action"
 
 #: components/grid/grid-checked-bar.tsx
 msgid "Deselect"
@@ -21621,6 +21630,10 @@ msgstr "What the token may do"
 #: components/admin/auth-labels.ts
 msgid "What they owned handed to someone who stays"
 msgstr "What they owned handed to someone who stays"
+
+#: components/table/automation-description.tsx
+msgid "What this action is there for"
+msgstr "What this action is there for"
 
 #: components/settings/table-rules-panel.tsx
 msgid "What this member may do with {field}"

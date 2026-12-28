@@ -236,6 +236,7 @@ export async function locateRevert(
         tableId: table.id,
         current: {
           name: row.name,
+          description: row.description,
           enabled: row.enabled,
           trigger: row.trigger,
           actions: row.actions,
@@ -670,6 +671,10 @@ async function applyRevert(
         name: fields.includes("name")
           ? requiredText(value("name"))
           : requiredText(loaded.current.name),
+        // Put back as none, it is taken out: absent, it would stay.
+        ...(fields.includes("description")
+          ? { description: value("description") ?? "" }
+          : {}),
         enabled: fields.includes("enabled")
           ? flag(value("enabled"))
           : flag(loaded.current.enabled),
@@ -697,6 +702,7 @@ async function applyRevert(
         tableId: table.id,
         createdBy: actorId,
         name: parsed.data.name,
+        description: parsed.data.description,
         enabled: parsed.data.enabled,
         trigger: parsed.data.trigger,
         actions: parsed.data.actions,
