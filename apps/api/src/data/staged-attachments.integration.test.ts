@@ -51,6 +51,16 @@ describe("files sent to a public form", () => {
   let physical = "";
   let form = { id: "", token: "" };
   let locked = { id: "", token: "" };
+  /** The proof a visitor holds once they gave the link's password. */
+  const proofOf = async (id: string) =>
+    issueShareAccess(env.AUTH_ENCRYPTION_KEY, {
+      id,
+      ...(await db
+        .selectFrom("delegatedAccesses")
+        .select("passwordHash")
+        .where("id", "=", id)
+        .executeTakeFirstOrThrow()),
+    });
   let grid = { id: "", token: "" };
   const env = {
     AUTH_ENCRYPTION_KEY: keyRing(randomBytes(32)),
@@ -274,7 +284,7 @@ describe("files sent to a public form", () => {
     ).toBe(404);
     // A link with a password: only with the proof its password gave.
     expect((await send(locked.token, "files")).statusCode).toBe(404);
-    const proof = issueShareAccess(env.AUTH_ENCRYPTION_KEY, locked.id);
+    const proof = await proofOf(locked.id);
     expect(
       (await send(locked.token, "files", { "x-share-access": proof }))
         .statusCode,
@@ -288,7 +298,7 @@ describe("files sent to a public form", () => {
       assertAttachmentKeys(db, tableId, [key]),
     ).rejects.toMatchObject({ code: "invalid_attachment" });
     // Nor can another link's answer.
-    const proof = issueShareAccess(env.AUTH_ENCRYPTION_KEY, locked.id);
+    const proof = await proofOf(locked.id);
     expect(
       await errorCode(
         browser()

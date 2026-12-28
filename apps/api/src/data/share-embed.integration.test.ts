@@ -72,7 +72,7 @@ describe("a public link embedded in a site", () => {
     ];
     expect(await shareEmbedOriginsForToken(db, link.token)).toEqual(sites);
     expect(
-      (await listShares(db, viewId)).find((item) => item.id === link.id)
+      (await listShares(db, viewId, owner)).find((item) => item.id === link.id)
         ?.embedOrigins,
     ).toEqual(sites);
   });

@@ -20,14 +20,11 @@ import { useLingui } from "@lingui/react/macro";
 import { useErrorText } from "../../lib/errors";
 import { useWhen } from "../../lib/i18n";
 import { useSubmitGuard } from "../../lib/submit-guard";
+import { ChangeLink } from "./change-link";
+import { type LinkShown, parseEmbedSites } from "./link-change";
 import { LinkLives } from "./link-lives";
 import { RevokeLink } from "./revoke-link";
 import { LoadFailed } from "../shell/load-failed";
-
-/** The addresses typed, apart by spaces, commas, or lines. */
-export function parseEmbedSites(text: string): string[] {
-  return text.split(/[\s,]+/).filter(Boolean);
-}
 
 /** What a site pastes to show the link in a frame. */
 export function embedCode(link: string, title: string): string {
@@ -58,6 +55,7 @@ export function ShareDialog({
   const [link, setLink] = useState("");
   const [embedded, setEmbedded] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
+  const [changing, setChanging] = useState<LinkShown | null>(null);
   const [refusal, setRefusal] = useState("");
   const when = useWhen();
   const creating = useSubmitGuard();
@@ -246,7 +244,9 @@ export function ShareDialog({
                   <span className="block text-xs text-muted-foreground">
                     {[
                       share.expiresAt
-                        ? t`Expires on ${{ date: when.day(share.expiresAt) }}`
+                        ? share.ended
+                          ? t`Expired on ${{ date: when.day(share.expiresAt) }}`
+                          : t`Expires on ${{ date: when.day(share.expiresAt) }}`
                         : null,
                       share.allowCopy ? t`Copying allowed` : null,
                     ]
@@ -296,18 +296,49 @@ export function ShareDialog({
                   {t`revoked`}
                 </span>
               ) : (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  aria-label={t`Revoke the link created by ${{ name: share.createdBy }}`}
-                  onClick={() => setRevoking(share.id)}
-                >
-                  {t`Revoke`}
-                </Button>
+                <>
+                  {share.mine && links !== "off" ? (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      aria-label={t`Change the link created on ${{ date: when.instant(share.createdAt) }}`}
+                      onClick={() => {
+                        setSaid("");
+                        setChanging({
+                          ...share,
+                          allowCopy:
+                            view.viewType === "form"
+                              ? undefined
+                              : share.allowCopy,
+                        });
+                      }}
+                    >
+                      {t`Change`}
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    aria-label={t`Revoke the link created by ${{ name: share.createdBy }}`}
+                    onClick={() => setRevoking(share.id)}
+                  >
+                    {t`Revoke`}
+                  </Button>
+                </>
               )}
             </li>
           ))}
         </ul>
+        {changing ? (
+          <ChangeLink
+            link={changing}
+            onClose={() => setChanging(null)}
+            onChanged={async () => {
+              await refresh();
+              setSaid(t`The link is changed. Its address is the same.`);
+            }}
+          />
+        ) : null}
         <RevokeLink
           shareId={revoking}
           onClose={() => setRevoking(null)}

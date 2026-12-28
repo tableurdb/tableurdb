@@ -142,8 +142,17 @@ describe("a public link's password", () => {
 
   it("takes a proof only within its time", async () => {
     const made = await link(LINK_PASSWORD);
+    const { passwordHash } = await db
+      .selectFrom("delegatedAccesses")
+      .select("passwordHash")
+      .where("id", "=", made.id)
+      .executeTakeFirstOrThrow();
     const proof = (at: number) =>
-      issueShareAccess(env.AUTH_ENCRYPTION_KEY, made.id, at);
+      issueShareAccess(
+        env.AUTH_ENCRYPTION_KEY,
+        { id: made.id, passwordHash },
+        at,
+      );
     const opens = async (access: string) =>
       !(await visitor.call().share.open({ token: made.token, access })).locked;
     expect([

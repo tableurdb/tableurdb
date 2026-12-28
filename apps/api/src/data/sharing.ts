@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   type AclSubject,
   AppError,
+  type InstanceSettings,
   memberDomainAllowed,
   type Given,
   type Grant,
@@ -765,6 +766,17 @@ async function linkBySecret(
   return row ? linkOf(row) : undefined;
 }
 
+/** What the instance asks of a link being made or changed (ADR 0043). */
+function assertLinkAllowed(
+  { publicLinks }: Pick<InstanceSettings, "publicLinks">,
+  isProtected: boolean,
+): void {
+  if (publicLinks === "off") throw new AppError("public_links_disabled");
+  if (publicLinks === "password" && !isProtected) {
+    throw new AppError("share_password_required");
+  }
+}
+
 export async function createShare(
   db: Database,
   input: {
@@ -778,11 +790,7 @@ export async function createShare(
   },
 ): Promise<{ id: string; token: string }> {
   const policy = await readGateSettings(db);
-  const { publicLinks } = policy;
-  if (publicLinks === "off") throw new AppError("public_links_disabled");
-  if (publicLinks === "password" && !input.password) {
-    throw new AppError("share_password_required");
-  }
+  assertLinkAllowed(policy, Boolean(input.password));
   const endsAt = accessEnd(input.days, policy);
   const embedOrigins = normalizeEmbedOrigins(input.embedOrigins);
   const token = newToken();
@@ -807,6 +815,7 @@ export async function createShare(
           viewId: input.viewId,
           secretHash: hashToken(token),
           passwordHash,
+          passwordChangedAt: passwordHash ? new Date() : null,
           passwordFailures: 0,
           allowCopy: input.allowCopy,
           authorId: input.createdBy,
@@ -842,7 +851,11 @@ export async function hasOpenLink(
   return link !== undefined;
 }
 
-export async function listShares(db: Database, viewId: string) {
+export async function listShares(
+  db: Database,
+  viewId: string,
+  readerId: string,
+) {
   const rows = await db
     .selectFrom("delegatedAccesses as a")
     .innerJoin("users as u", "u.id", "a.authorId")
@@ -855,6 +868,7 @@ export async function listShares(db: Database, viewId: string) {
       "a.allowCopy",
       "a.embedOrigins",
       "a.knownFields",
+      "a.authorId",
       "u.displayName as createdBy",
     ])
     .where("a.kind", "=", "link")
@@ -865,11 +879,14 @@ export async function listShares(db: Database, viewId: string) {
     id: row.id,
     createdAt: row.createdAt.toISOString(),
     expiresAt: row.endsAt?.toISOString() ?? null,
+    ended: row.endsAt !== null && row.endsAt < new Date(),
     revoked: row.revokedAt !== null,
     protected: row.passwordHash !== null,
     allowCopy: row.allowCopy ?? false,
     embedOrigins: storedEmbedOrigins(row.embedOrigins) ?? [],
     createdBy: row.createdBy,
+    /** Its author's, who alone changes it (`changeShare`). */
+    mine: row.authorId === readerId,
     knownFields: row.knownFields ?? [],
   }));
 }
@@ -912,6 +929,94 @@ export async function showFieldsOnShare(
     },
   );
   if (!shown) throw new AppError("no_row");
+}
+
+/** What a public link's author changes of it: what is left out stays. */
+export type ShareChange = {
+  /** `null` takes the password off. */
+  password?: string | null;
+  /** Its life in days from now; `null` for the instance's longest. */
+  days?: number | null;
+  allowCopy?: boolean;
+  embedOrigins?: string[] | null;
+};
+
+/**
+ * Changes a link without changing its address (ADR 0259). It shows what its
+ * author reads: nobody else takes its password off or has it live longer,
+ * who could then read what is kept from them. Whoever may publish revokes it.
+ */
+export async function changeShare(
+  db: Database,
+  actorId: string,
+  shareId: string,
+  change: ShareChange,
+): Promise<void> {
+  const link = await db
+    .selectFrom("delegatedAccesses as a")
+    .leftJoin("views as v", "v.id", "a.viewId")
+    .select(["a.authorId", "a.viewId", "v.tableId"])
+    .where("a.kind", "=", "link")
+    .where("a.id", "=", shareId)
+    .executeTakeFirst();
+  if (!link) throw new AppError("no_row");
+  if (link.authorId !== actorId) throw new AppError("access_denied");
+  // A whole base's link lets nothing be copied in, and is framed nowhere.
+  if (
+    !link.viewId &&
+    (change.allowCopy !== undefined || change.embedOrigins !== undefined)
+  ) {
+    throw new AppError("invalid_input");
+  }
+  const policy = await readGateSettings(db);
+  const passwordHash =
+    typeof change.password === "string"
+      ? await hashPassword(change.password)
+      : change.password;
+  const set = {
+    // The people it was sent to are asked the new one: a proof is of the
+    // password it was given for (`issueShareAccess`).
+    ...(passwordHash === undefined
+      ? {}
+      : {
+          passwordHash,
+          passwordChangedAt: passwordHash ? new Date() : null,
+          passwordFailures: 0,
+          passwordLockedUntil: null,
+        }),
+    ...(change.days === undefined
+      ? {}
+      : { endsAt: accessEnd(change.days ?? undefined, policy) }),
+    ...(change.allowCopy === undefined ? {} : { allowCopy: change.allowCopy }),
+    ...(change.embedOrigins === undefined
+      ? {}
+      : { embedOrigins: normalizeEmbedOrigins(change.embedOrigins) }),
+  };
+  await withAudit(
+    db,
+    { userId: actorId, tableId: link.tableId ?? undefined, source: "web" },
+    async (tx) => {
+      const live = await tx
+        .selectFrom("delegatedAccesses")
+        .select("passwordHash")
+        .where("id", "=", shareId)
+        .where("revokedAt", "is", null)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!live) throw new AppError("no_row");
+      assertLinkAllowed(
+        policy,
+        (passwordHash === undefined ? live.passwordHash : passwordHash) !==
+          null,
+      );
+      if (Object.keys(set).length === 0) return;
+      await tx
+        .updateTable("delegatedAccesses")
+        .set(set)
+        .where("id", "=", shareId)
+        .execute();
+    },
+  );
 }
 
 export async function revokeShare(
@@ -996,11 +1101,7 @@ export async function createBaseShare(
   },
 ): Promise<{ id: string; token: string }> {
   const policy = await readGateSettings(db);
-  const { publicLinks } = policy;
-  if (publicLinks === "off") throw new AppError("public_links_disabled");
-  if (publicLinks === "password" && !input.password) {
-    throw new AppError("share_password_required");
-  }
+  assertLinkAllowed(policy, Boolean(input.password));
   const endsAt = accessEnd(input.days, policy);
   const token = newToken();
   const passwordHash = input.password
@@ -1018,6 +1119,7 @@ export async function createBaseShare(
           baseId: input.baseId,
           secretHash: hashToken(token),
           passwordHash,
+          passwordChangedAt: passwordHash ? new Date() : null,
           passwordFailures: 0,
           allowCopy: false,
           authorId: input.createdBy,
@@ -1034,7 +1136,11 @@ export async function createBaseShare(
 }
 
 /** A base's links, newest first, revoked ones too. */
-export async function listBaseShares(db: Database, baseId: string) {
+export async function listBaseShares(
+  db: Database,
+  baseId: string,
+  readerId: string,
+) {
   const rows = await db
     .selectFrom("delegatedAccesses as a")
     .innerJoin("users as u", "u.id", "a.authorId")
@@ -1044,6 +1150,7 @@ export async function listBaseShares(db: Database, baseId: string) {
       "a.endsAt",
       "a.revokedAt",
       "a.passwordHash",
+      "a.authorId",
       "u.displayName as createdBy",
     ])
     .where("a.kind", "=", "link")
@@ -1054,26 +1161,38 @@ export async function listBaseShares(db: Database, baseId: string) {
     id: row.id,
     createdAt: row.createdAt.toISOString(),
     expiresAt: row.endsAt?.toISOString() ?? null,
+    ended: row.endsAt !== null && row.endsAt < new Date(),
     revoked: row.revokedAt !== null,
     protected: row.passwordHash !== null,
     createdBy: row.createdBy,
+    mine: row.authorId === readerId,
   }));
 }
 
-/** Short-lived proof that the share password was given: `expiry.mac`. */
+/** A link and the password it has now, which a proof is of. */
+type LockedLink = Pick<ShareRow, "id" | "passwordHash">;
+
+function provedText(link: LockedLink, expiry: number): string {
+  return `${link.id}.${expiry}.${link.passwordHash ?? ""}`;
+}
+
+/**
+ * Short-lived proof that the link's password was given: `expiry.mac`. It is
+ * worth nothing once the link has another.
+ */
 export function issueShareAccess(
   key: KeyRing,
-  shareId: string,
+  link: LockedLink,
   now = Date.now(),
 ): string {
   const expiry = now + SHARE_ACCESS_TTL_MS;
-  const mac = sign(key, "share-access", `${shareId}.${expiry}`);
+  const mac = sign(key, "share-access", provedText(link, expiry));
   return `${expiry}.${mac.toString("base64url")}`;
 }
 
 function verifyShareAccess(
   key: KeyRing,
-  shareId: string,
+  link: LockedLink,
   access: string | undefined,
   now = Date.now(),
 ): boolean {
@@ -1084,7 +1203,7 @@ function verifyShareAccess(
   return verify(
     key,
     "share-access",
-    `${shareId}.${expiry}`,
+    provedText(link, expiry),
     Buffer.from(mac, "base64url"),
   );
 }
@@ -1165,7 +1284,7 @@ async function unlockShare(
   if (!share.passwordHash) return { access: null, locked: false };
   // Someone who already gave the password keeps reading: the lock stops
   // guesses, not the people the link was sent to.
-  if (verifyShareAccess(key, share.id, input.access)) {
+  if (verifyShareAccess(key, share, input.access)) {
     return { access: input.access ?? null, locked: false };
   }
   if (share.passwordLockedUntil && share.passwordLockedUntil > new Date()) {
@@ -1180,7 +1299,7 @@ async function unlockShare(
         .where("id", "=", share.id)
         .execute();
     }
-    return { access: issueShareAccess(key, share.id), locked: false };
+    return { access: issueShareAccess(key, share), locked: false };
   }
   if (await countSharePasswordFailure(db, share.id)) {
     throw new AppError("share_locked");

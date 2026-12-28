@@ -4,7 +4,9 @@
  * them and revoked by them, and a person's own feed of a calendar.
  */
 import { randomBytes } from "node:crypto";
+import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { withAudit } from "../data/audit-context.js";
 import { calendarFeedDocument } from "../data/calendar-feeds.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import {
@@ -21,6 +23,7 @@ const NOWHERE = "00000000-0000-4000-8000-000000000001";
 describe("the links and feeds of a base", () => {
   let world: BaseWorld;
   let editor: TestBrowser;
+  let editorId = "";
   let stranger: TestBrowser;
   let visitor: TestBrowser;
   let tableId = "";
@@ -32,7 +35,7 @@ describe("the links and feeds of a base", () => {
     const browsers = plainBrowsers(() => world.db);
     const suffix = randomBytes(6).toString("hex");
     editor = browsers();
-    const editorId = await signUpProved(editor, world.db, {
+    editorId = await signUpProved(editor, world.db, {
       email: `editor-${suffix}@example.org`,
       displayName: "Eddie Editor",
       password: PASSWORD,
@@ -166,6 +169,200 @@ describe("the links and feeds of a base", () => {
     });
   });
 
+  describe("a link its author changes", () => {
+    const opened = async (token: string, access?: string) =>
+      (await visitor.call().share.open({ token, access })).locked;
+    const listed = async (id: string, who = world.owner) =>
+      (await who.call().catalog.shares({ viewId: gridId })).shares.find(
+        (share) => share.id === id,
+      );
+
+    it("keeps its address, and asks its new password of who gave the last one", async () => {
+      const { id, token } = await world.owner.call().catalog.createShare({
+        viewId: gridId,
+        password: "a long passphrase",
+        expiresInDays: 7,
+      });
+      const { access } = await visitor
+        .call()
+        .share.unlock({ token, password: "a long passphrase" });
+      expect(await opened(token, access ?? undefined)).toBe(false);
+
+      await world.owner
+        .call()
+        .catalog.changeShare({ shareId: id, password: "another passphrase" });
+      expect(await opened(token, access ?? undefined)).toBe(true);
+      expect(
+        (
+          await visitor
+            .call()
+            .share.unlock({ token, password: "a long passphrase" })
+        ).locked,
+      ).toBe(true);
+      expect(
+        (
+          await visitor
+            .call()
+            .share.unlock({ token, password: "another passphrase" })
+        ).locked,
+      ).toBe(false);
+
+      await world.owner
+        .call()
+        .catalog.changeShare({ shareId: id, password: null });
+      expect(await opened(token)).toBe(false);
+    });
+
+    it("changes what is named and leaves the rest", async () => {
+      const { id, token } = await world.owner.call().catalog.createShare({
+        viewId: gridId,
+        password: "a long passphrase",
+        expiresInDays: 7,
+        embedOrigins: ["https://portal.example.com"],
+      });
+      const before = await listed(id);
+      await world.owner
+        .call()
+        .catalog.changeShare({ shareId: id, allowCopy: true });
+      expect(await listed(id)).toEqual({ ...before, allowCopy: true });
+      await world.owner
+        .call()
+        .catalog.changeShare({ shareId: id, embedOrigins: [] });
+      expect(await listed(id)).toEqual({
+        ...before,
+        allowCopy: true,
+        embedOrigins: [],
+      });
+      await world.owner
+        .call()
+        .catalog.changeShare({ shareId: id, expiresInDays: 30 });
+      const after = await listed(id);
+      expect(
+        Date.parse(after?.expiresAt ?? "") -
+          Date.parse(before?.expiresAt ?? ""),
+      ).toBeGreaterThan(22 * 86_400_000);
+      expect(after?.protected).toBe(true);
+      expect(await opened(token)).toBe(true);
+    });
+
+    it("opens again past its end once it is given another, and never once revoked", async () => {
+      const { id, token } = await world.owner
+        .call()
+        .catalog.createShare({ viewId: gridId, expiresInDays: 1 });
+      await withAudit(
+        world.db,
+        { userId: world.ownerId, source: "test" },
+        (tx) =>
+          tx
+            .updateTable("delegatedAccesses")
+            .set({ endsAt: new Date(Date.now() - 86_400_000) })
+            .where("id", "=", id)
+            .execute(),
+      );
+      expect(await errorCode(opened(token))).toBe("unknown_share");
+      await world.owner
+        .call()
+        .catalog.changeShare({ shareId: id, expiresInDays: null });
+      expect(await opened(token)).toBe(false);
+      await world.owner.call().catalog.revokeShare({ shareId: id });
+      expect(
+        await errorCode(
+          world.owner
+            .call()
+            .catalog.changeShare({ shareId: id, expiresInDays: 7 }),
+        ),
+      ).toBe("no_row");
+    });
+
+    it("is changed by nobody else, who may still revoke it", async () => {
+      const { id, token } = await world.owner.call().catalog.createShare({
+        viewId: gridId,
+        password: "a long passphrase",
+      });
+      expect((await listed(id))?.mine).toBe(true);
+      expect((await listed(id, editor))?.mine).toBe(false);
+      for (const [who, code] of [
+        [editor, "access_denied"],
+        [world.viewer, "access_denied"],
+        [stranger, "no_row"],
+      ] as const) {
+        expect(
+          await errorCode(
+            who.call().catalog.changeShare({ shareId: id, password: null }),
+          ),
+        ).toBe(code);
+      }
+      expect(await opened(token)).toBe(true);
+      expect(
+        await errorCode(
+          stranger.call().catalog.changeShare({ shareId: NOWHERE }),
+        ),
+      ).toBe("no_row");
+      await editor.call().catalog.revokeShare({ shareId: id });
+      expect(await errorCode(opened(token))).toBe("unknown_share");
+    });
+
+    it("is changed no more by an author who lost the right to make it", async () => {
+      const as = (role: "editor" | "viewer") =>
+        joinBase(world.db, { baseId: world.baseId, userId: editorId, role });
+      const { id } = await editor
+        .call()
+        .catalog.createShare({ viewId: gridId });
+      await as("viewer");
+      try {
+        expect(
+          await errorCode(
+            editor.call().catalog.changeShare({ shareId: id, allowCopy: true }),
+          ),
+        ).toBe("access_denied");
+      } finally {
+        await as("editor");
+      }
+      expect(
+        await editor
+          .call()
+          .catalog.changeShare({ shareId: id, allowCopy: true }),
+      ).toEqual({ ok: true });
+    });
+
+    it("is one line of the trail, which says when its password was given or taken off", async () => {
+      const { id } = await world.owner
+        .call()
+        .catalog.createShare({ viewId: gridId });
+      const trail = async () =>
+        (
+          await sql<{
+            oldValue: Record<string, unknown> | null;
+            newValue: Record<string, unknown>;
+          }>`select old_value, new_value from audit_events where catalog_table = 'delegated_accesses' and new_value ->> 'id' = ${id} order by occurred_at`.execute(
+            world.db,
+          )
+        ).rows;
+      await world.owner.call().catalog.changeShare({
+        shareId: id,
+        password: "a long passphrase",
+        expiresInDays: 30,
+        allowCopy: true,
+      });
+      await world.owner
+        .call()
+        .catalog.changeShare({ shareId: id, password: null });
+      // Nothing to change is nothing to say.
+      await world.owner.call().catalog.changeShare({ shareId: id });
+      const [made, changed, open, ...more] = await trail();
+      expect(more).toEqual([]);
+      expect(made?.newValue.password_changed_at).toBeNull();
+      expect(changed?.oldValue?.password_changed_at).toBeNull();
+      expect(changed?.newValue).toMatchObject({
+        password_changed_at: expect.any(String),
+        allow_copy: true,
+      });
+      expect(changed?.newValue.ends_at).not.toBe(changed?.oldValue?.ends_at);
+      expect(open?.newValue.password_changed_at).toBeNull();
+      expect(JSON.stringify([made, changed, open])).not.toContain("argon2");
+    });
+  });
+
   describe("a base's links", () => {
     it("lists them to the base's managers, a revoked one marked", async () => {
       const kept = await world.owner.call().catalog.createBaseShare({
@@ -220,6 +417,34 @@ describe("the links and feeds of a base", () => {
       expect(
         (await visitor.call().share.openBase({ token: link.token })).locked,
       ).toBe(false);
+    });
+
+    it("are changed by their author: a password and an end, no site to frame it", async () => {
+      const { id, token } = await world.owner
+        .call()
+        .catalog.createBaseShare({ baseId: world.baseId });
+      await world.owner
+        .call()
+        .catalog.changeShare({ shareId: id, password: "a long passphrase" });
+      expect((await visitor.call().share.openBase({ token })).locked).toBe(
+        true,
+      );
+      for (const change of [
+        { allowCopy: true },
+        { embedOrigins: ["https://portal.example.com"] },
+      ]) {
+        expect(
+          await errorCode(
+            world.owner.call().catalog.changeShare({ shareId: id, ...change }),
+          ),
+        ).toBe("invalid_input");
+      }
+      expect(
+        await errorCode(
+          editor.call().catalog.changeShare({ shareId: id, password: null }),
+        ),
+      ).toBe("access_denied");
+      await world.owner.call().catalog.revokeShare({ shareId: id });
     });
   });
 

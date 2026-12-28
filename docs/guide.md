@@ -274,6 +274,13 @@ that off where several people share a device. The form tells the visitor as soon
 as they answer something, and "Start over" erases what they typed. Files are not
 kept.
 
+Whoever made a link changes it without sending another: "Change", beside it in
+the sharing dialog, gives it another password or takes it off, moves its end,
+past or to come, and says whether its data is copied and which sites embed it.
+Its address stays. Another password is asked of everyone, those who gave the
+last one included. A link shows what the person who made it reads, so nobody
+else changes it; whoever may publish the view still revokes it.
+
 A field you add to a table is not on the links its views already have: the
 sharing dialog names it and offers to show it. A form that names its own
 fields, and a field the table requires and does not fill in itself, need no such

@@ -756,10 +756,6 @@ test("a link asks its password, and says when guesses have locked it", async ({
   });
   const password = "a link password";
   const open = await made("catalog.createShare", { viewId: view.id, password });
-  const guessed = await made("catalog.createShare", {
-    viewId: view.id,
-    password,
-  });
 
   const someone = await browser.newContext(from("198.51.100.65"));
   const reader = await someone.newPage();
@@ -774,6 +770,48 @@ test("a link asks its password, and says when guesses have locked it", async ({
   await give(password);
   await expect(reader.getByRole("heading", { name: "Guarded" })).toBeVisible();
 
+  // Its maker gives it another password, and an end nearer than the longest:
+  // its address stays, and who gave the last one is asked the new one.
+  const table = /\/b\/[^/]+\/t\/[^/]+/.exec(page.url())?.[0] ?? "";
+  await page.goto(`${table}/${view.id}`);
+  await page.getByRole("button", { name: "View actions" }).click();
+  await page.getByRole("menuitem", { name: "Share view" }).click();
+  const sharing = page.getByRole("dialog", { name: "Share “Guarded”" });
+  await sharing.getByRole("button", { name: /^Change the link/ }).click();
+  const changing = page.getByRole("dialog", { name: "Change this link" });
+  await expect(changing.getByLabel("Expiry, from today")).toHaveValue("same");
+  await changing.getByLabel("New password").fill("another password");
+  await changing.getByLabel("Expiry, from today").selectOption("30 days");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await changing.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(changing).toBeHidden();
+  await expect(sharing.getByRole("status")).toHaveText(
+    "The link is changed. Its address is the same.",
+  );
+  await reader.reload();
+  await give(password);
+  await expect(reader.getByRole("alert")).toHaveText("Wrong password");
+  await give("another password");
+  await expect(reader.getByRole("heading", { name: "Guarded" })).toBeVisible();
+
+  // Its password taken off, it opens as it is.
+  await sharing.getByRole("button", { name: /^Change the link/ }).click();
+  await changing.getByLabel("Take the password off").check();
+  await expect(changing.getByLabel("New password")).toBeDisabled();
+  await changing.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sharing.getByLabel("Password protected")).toHaveCount(0);
+  const another = await browser.newContext(from("198.51.100.66"));
+  const passerby = await another.newPage();
+  await passerby.goto(`/s/${open.token}`);
+  await expect(
+    passerby.getByRole("heading", { name: "Guarded" }),
+  ).toBeVisible();
+  await another.close();
+
+  const guessed = await made("catalog.createShare", {
+    viewId: view.id,
+    password,
+  });
   await reader.goto(`/s/${guessed.token}`);
   const asked = reader.getByLabel("This link is password protected.");
   await expect(asked).toBeVisible();
