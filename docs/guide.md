@@ -325,6 +325,12 @@ calendar (`.ics`), and
 send a view back out as CSV, JSON, or Excel. A workbook can also be made
 a base, one table for each sheet.
 
+**Download the view's files**, in the "Data" menu of a view that shows a field
+of files, gives them all in one archive: the invoices of the month, the scans of
+one client. They are those of the rows the page shows, under its filter and its
+search. Each is named after its row, `Invoice 12 - scan.pdf`, in a folder for
+each field when the view shows several.
+
 A workbook's times have no time zone. They are written as the grid shows
 them, and read the same way: in the field's own time zone if it has one,
 otherwise in yours. In the hour that comes twice when clocks go back, the

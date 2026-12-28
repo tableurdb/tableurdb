@@ -73,6 +73,12 @@ first.
   the MCP server do the same.
   ([From a program](docs/guide.md#from-a-program))
 
+- **The files of a view are downloaded at once**: "Download the view's files", in
+  its "Data" menu, gives those of the rows it shows in one archive, each named
+  after its row. They were opened and saved one by one. It asks the right to
+  export, and is kept on the change trail as an export is.
+  ([Import and export](docs/guide.md#import-and-export))
+
 - **A view is set for you alone first**: "Set it for me alone", under the
   filter, the sort, the groups and the fields of a shared view. What you change
   stays on your screen until you save it for everyone, keep it in a copy, or go

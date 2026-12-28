@@ -1166,6 +1166,9 @@ export type ImportFormat = (typeof IMPORT_FORMATS)[number];
 
 export const EXPORT_FORMATS = ["csv", "json", "xlsx"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+/** What a view is taken out as: its rows, or the files they hold (`zip`). */
+export const VIEW_EXPORTS = [...EXPORT_FORMATS, "zip"] as const;
+export type ViewExport = (typeof VIEW_EXPORTS)[number];
 
 /** Staged imports are named by a random base64url id. */
 export const importIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22,64}$/);

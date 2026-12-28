@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { columnNameSchema, labelSchema } from "./names";
 import {
-  EXPORT_FORMATS,
   importIdSchema,
   importMappingSchema,
   linkedFromSchema,
   reasonSchema,
   updateColumnInputSchema,
+  VIEW_EXPORTS,
 } from "./schemas";
 import {
   duplicateBaseJobInputSchema,
@@ -90,7 +90,7 @@ export const exportJobInputSchema = z
   .object({
     tableId: z.uuid(),
     viewId: z.uuid().optional(),
-    format: z.enum(EXPORT_FORMATS).default("csv"),
+    format: z.enum(VIEW_EXPORTS).default("csv"),
     search: z.string().trim().min(1).max(200).optional(),
     timeZone: z.string().max(64).optional(),
     /**

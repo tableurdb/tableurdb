@@ -298,6 +298,8 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   export_too_large: msg`This view has more rows than this instance exports at once: filter it first`,
   export_xlsx_rows: msg`An XLSX file holds about a million rows at most: export this view as CSV, or filter it first`,
   print_too_large: msg`This view has more rows than one print holds: filter it, or export it`,
+  export_no_files: msg`No row of this view holds a file you can read`,
+  export_files_too_large: msg`These files are too many or too heavy for one archive (2 GiB, 50,000 files at most): filter the view first`,
   export_no_columns: msg`There is no field you can read here, so there is nothing to export`,
   import_too_large: msg`This file has more rows than this instance imports at once: split it first`,
   too_many_jobs: msg`Too many jobs running: wait for one to finish`,

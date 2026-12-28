@@ -467,6 +467,11 @@ msgstr "{0, plural, one {# Datei fehlt oder ist beschädigt} other {# Dateien fe
 msgid "{0, plural, one {# file of a type this instance refuses, left out} other {# files of a type this instance refuses, left out}}"
 msgstr "{0, plural, one {# Datei eines Typs, den diese Instanz ablehnt, ausgelassen} other {# Dateien eines Typs, den diese Instanz ablehnt, ausgelassen}}"
 
+#. placeholder {0}: resultNumber(job, "files")
+#: components/shell/jobs-menu.tsx
+msgid "{0, plural, one {# file, available for 24 h} other {# files, available for 24 h}}"
+msgstr "{0, plural, one {# Datei, 24 Std. verfügbar} other {# Dateien, 24 Std. verfügbar}}"
+
 #. placeholder {0}: staged.files
 #: components/shell/new-base-page.tsx
 msgid "{0, plural, one {# file} other {# files}}"
@@ -1341,6 +1346,10 @@ msgstr "{message}: {detail}"
 #: components/shell/notification-items.ts
 msgid "{minutes, plural, one {# minute} other {# minutes}}"
 msgstr "{minutes, plural, one {# Minute} other {# Minuten}}"
+
+#: lib/jobs.tsx
+msgid "{missing, plural, one {# file is no longer in storage} other {# files are no longer in storage}}"
+msgstr "{missing, plural, one {# Datei ist nicht mehr im Speicher} other {# Dateien sind nicht mehr im Speicher}}"
 
 #: components/shell/base-diagram.tsx
 msgid "{more, plural, one {# field} other {# fields}}"
@@ -2999,6 +3008,10 @@ msgstr "Ein Wert ist erforderlich"
 #: components/admin/limits-tab.tsx
 msgid "A view"
 msgstr "Ansicht"
+
+#: components/admin/trails.tsx
+msgid "A view's files, as {format}"
+msgstr "Die Dateien einer Ansicht, als {format}"
 
 #: components/admin/trails.tsx
 msgid "A view's rows, as {format}"
@@ -7220,6 +7233,11 @@ msgstr "Zertifizierungsstelle herunterladen"
 msgid "Download the support bundle"
 msgstr "Support-Paket herunterladen"
 
+#: components/table/view-actions.tsx
+#: components/table/view-toolbar.tsx
+msgid "Download the view's files"
+msgstr "Dateien der Ansicht herunterladen"
+
 #: components/record/circuit-labels.ts
 #: components/record/row-status.tsx
 #: lib/known-text.ts
@@ -8452,6 +8470,10 @@ msgstr "Dateien in einer Zelle"
 #: components/admin/permission-labels.ts
 msgid "Files into a table, and a workbook as new tables."
 msgstr "Dateien in eine Tabelle und eine Arbeitsmappe als neue Tabellen."
+
+#: components/shell/jobs-menu.tsx
+msgid "Files of {table}"
+msgstr "Dateien von {table}"
 
 #: components/admin/limits-tab.tsx
 msgid "Files of a snapshot"
@@ -12466,6 +12488,10 @@ msgstr "Keine Zeile passt zu den Filtern oder der Suche dieser Ansicht."
 #: components/table/automation-trial.tsx
 msgid "No row meets the condition now, so it was tried on this one:"
 msgstr "Derzeit erfüllt keine Zeile die Bedingung, daher wurde es mit dieser versucht:"
+
+#: lib/errors.ts
+msgid "No row of this view holds a file you can read"
+msgstr "Keine Zeile dieser Ansicht enthält eine Datei, die Sie lesen können"
 
 #: components/dashboards/chart-view.tsx
 #: components/dashboards/funnel-view.tsx
@@ -19658,6 +19684,10 @@ msgstr "Dies sind die letzten Zeilen dieses Prozesses, die neuesten zuerst. Sie 
 #: components/fields/field-editor.tsx
 msgid "These fields will stop computing: {fields}."
 msgstr "Diese Felder werden nicht mehr berechnet: {fields}."
+
+#: lib/errors.ts
+msgid "These files are too many or too heavy for one archive (2 GiB, 50,000 files at most): filter the view first"
+msgstr "Diese Dateien sind zu viele oder zu groß für ein Archiv (höchstens 2 GiB, 50.000 Dateien): Filtern Sie zuerst die Ansicht"
 
 #: components/fields/field-settings.tsx
 msgid "These options are the field's values. Deleting or renaming one here clears the cells that hold it: save the field first to rename it."

@@ -29,7 +29,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import {
   downloadJobFile,
+  filesMissing,
   isFinished,
+  resultNumber,
   shownJobs,
   useJobErrorText,
   jobPercent,
@@ -70,11 +72,6 @@ const ICONS = {
   account_export: FileDown,
   convert_column: Replace,
 } as const;
-
-function resultNumber(job: Job, key: string): number {
-  const value = job.result?.[key];
-  return typeof value === "number" ? value : 0;
-}
 
 /** A finished workbook import's sheets: their rows written and left out. */
 function workbookSheets(job: Job): Array<{ rows: number; failed: number }> {
@@ -173,7 +170,9 @@ export function JobsMenu() {
       case "import":
         return t`Import into ${table}`;
       case "export":
-        return t`Export of ${table}`;
+        return job.result?.format === "zip"
+          ? t`Files of ${table}`
+          : t`Export of ${table}`;
       case "duplicate_table":
         return t`Copy of ${table}`;
       case "trash_purge":
@@ -234,6 +233,13 @@ export function JobsMenu() {
           .join(" ");
       }
       case "export":
+        if (job.download && job.result?.format === "zip") {
+          const held = plural(resultNumber(job, "files"), {
+            one: "# file, available for 24 h",
+            other: "# files, available for 24 h",
+          });
+          return [held, filesMissing(job)].filter(Boolean).join(". ");
+        }
         return job.download
           ? plural(resultNumber(job, "rows"), {
               one: "# row, file available for 24 h",
