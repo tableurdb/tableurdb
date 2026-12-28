@@ -7,6 +7,7 @@ import { settingsToRead } from "./views.js";
 import {
   mustBeAnswered,
   AppError,
+  type Binding,
   effectiveTableRole,
   type EngineCatalog,
   formWindow,
@@ -25,6 +26,7 @@ import type { Database, ViewRow } from "@tableurdb/db";
 import { reachOf } from "../auth/access.js";
 import { readerEngine, type Reader } from "./acl.js";
 import type { CatalogRows } from "./engine.js";
+import { askableLinks } from "./form-links.js";
 import { liveTable } from "./live.js";
 import { writeColumns } from "./rows.js";
 import { type LinkDoor, resolveBaseShare, resolveShare } from "./sharing.js";
@@ -80,6 +82,7 @@ function linkedView(
   { engine, rows }: { engine: EngineCatalog; rows: CatalogRows },
   view: Pick<ViewRow, "config" | "viewType">,
   known: ReadonlySet<string> | null,
+  bindings: readonly Binding[],
 ): { config: ViewConfig; unreadable: boolean; fields: string[] } {
   const form = view.viewType === "form";
   const normalized = normalizeViewConfig(view.config, view.viewType);
@@ -101,15 +104,27 @@ function linkedView(
       .map((column) => column.name),
   );
   // A form asks what an answer can give, and what its creator may write:
-  // a formula, a link or a field they only read is no question, and was
-  // drawn as a label with nothing under it.
-  const taken = new Set(
-    writeColumns(engine)
+  // a formula or a field they only read is no question, and was drawn as a
+  // label with nothing under it. A link tells the names of other rows: it is
+  // asked where the form says so, never because its table requires it.
+  const chosen = new Set(
+    normalized.form?.fields?.flatMap(({ column, hidden }) =>
+      hidden ? [] : [column],
+    ),
+  );
+  const links = form
+    ? [...askableLinks({ engine, rows }, bindings)].filter((name) =>
+        chosen.has(name),
+      )
+    : [];
+  const taken = new Set([
+    ...writeColumns(engine)
       .filter(
         (column) => !engine.access?.readOnly(engine.table.id, column.name),
       )
       .map((column) => column.name),
-  );
+    ...links,
+  ]);
   const names = givenFields(engine).filter(
     (name) => !unknown.has(name) && (!form || taken.has(name)),
   );
@@ -158,14 +173,16 @@ export async function fieldsWaiting(
     bindings:
       view.viewType === "form" ? reader.bindings : takingOut(reader.bindings),
   });
-  const every = linkedView(loaded, view, null).fields;
+  const every = linkedView(loaded, view, null, reader.bindings).fields;
   const columns = new Map(
     loaded.rows.columns
       .filter((column) => column.tableId === loaded.engine.table.id)
       .map((column) => [column.name, column]),
   );
   return (known) => {
-    const shown = new Set(linkedView(loaded, view, new Set(known)).fields);
+    const shown = new Set(
+      linkedView(loaded, view, new Set(known), reader.bindings).fields,
+    );
     return every.flatMap((name) => {
       const column = columns.get(name);
       return column && !shown.has(name)
@@ -210,11 +227,19 @@ export async function openShare(
     loaded,
     resolved.view,
     new Set(resolved.share.knownFields),
+    bindings,
   );
   // What fields a link shows, or a form takes, is never guessed: settings
   // that say it and no longer read close the link until they are set again.
   if (unreadable) throw new AppError("invalid_view");
-  return { ...resolved, engine, rows: loaded.rows, config, fields };
+  return {
+    ...resolved,
+    engine,
+    rows: loaded.rows,
+    config,
+    fields,
+    maker: { userId: resolved.share.createdBy, bindings },
+  };
 }
 
 type OpenedShare = Awaited<ReturnType<typeof openShare>>;

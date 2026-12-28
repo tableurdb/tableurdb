@@ -1,4 +1,4 @@
-import { readYesNo } from "@tableurdb/core";
+import { linksOneRow, readYesNo } from "@tableurdb/core";
 import type { CatalogColumn } from "../../lib/types";
 import { editingOf } from "../fields/field-editing";
 
@@ -30,6 +30,12 @@ function inputValue(
       if (!editing.multiple) return pick(names, text);
       const chosen = text.split(",").flatMap((part) => pick(names, part) ?? []);
       return chosen.length > 0 ? [...new Set(chosen)] : undefined;
+    }
+    case "links": {
+      // The rows themselves, by their ids: a client's may hold a comma.
+      const ids = linksOneRow(column) ? [text] : text.split(",");
+      const rows = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+      return rows.length > 0 ? rows : undefined;
     }
     case "people":
     case "files":

@@ -44,6 +44,14 @@ first.
   recorded under the name of who sent it, which the form tells them first.
   **Administration › Security** can ask it of every public link.
 
+- **A form asks for rows of another table**: which client, which slot, which
+  products, one or several (ADR 0262). Tick the link among the form's fields.
+  Whoever opens its public link searches those rows by their names and reads
+  nothing else of them: those its author may share, among those the field's
+  selection keeps. An address fills one by its id, `?prefill_client=<id>`. A
+  new row of a table asks for its links too.
+  ([Share a base](docs/guide.md#decide-who-sees-what))
+
 ### Changed
 
 - **A client's table sorted by a number, a date, or a date and time is read
@@ -82,6 +90,11 @@ first.
   trail says when a link's password was given or taken off. What to do: nothing;
   whoever had a protected link open during the upgrade types its password once
   more.
+- **A form whose fields already named a link begins to ask it**, on the public
+  links it has: whoever holds one can then search the names of the rows it
+  leads to. Only the API could name one there; the screen offered none. What to
+  do: where such a form should not ask it, take the link out of its fields
+  before the upgrade.
 - **A search puts accents aside**: `societe` finds `Société`, and the other way
   round, in a view, in the list a link is chosen from, and by the API's
   `search`, on every engine; the words found are marked the same way. Until now

@@ -275,6 +275,16 @@ that off where several people share a device. The form tells the visitor as soon
 as they answer something, and "Start over" erases what they typed. Files are not
 kept.
 
+A form can ask for rows of another table: which client, which slot, which
+products. Tick the link among the form's fields. Whoever opens the form's link
+then searches those rows by their names, and reads nothing else of them; the
+field's settings say whether it offers every row, those of a view, or those that
+match a filter. The rows offered are those you read and may share: once you no
+longer may, the form stops asking. To send a form about one client, fill the
+field in its address, `?prefill_client=<id>`, with the row's id, the one an open
+row's own address ends with, and add `&hide_client=true` for the visitor not to
+see it.
+
 Whoever made a link changes it without sending another: "Change", beside it in
 the sharing dialog, gives it another password or takes it off, moves its end,
 past or to come, and says whether its data is copied and which sites embed it.

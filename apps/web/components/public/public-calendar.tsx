@@ -1,5 +1,6 @@
 import { ceilingOf, ownValue } from "@tableurdb/core";
 import { cn, Loading, SkeletonText } from "@tableurdb/ui";
+import { useSearch } from "../../lib/use-search";
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Fragment, useRef, useState } from "react";
@@ -62,7 +63,6 @@ import {
   TIME_ZONE,
   useLinkAskedAgain,
   useRowNames,
-  useSearch,
   type LinkRow,
 } from "./link-rows";
 

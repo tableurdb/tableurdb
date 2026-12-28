@@ -25,28 +25,34 @@ const link = column("lnk", {
   fieldType: "relation_one_to_many",
   relation: { kind: "one_to_many", direction: "forward" },
 });
+const links = column("lnks", {
+  fieldType: "relation_many_to_many",
+  relation: { kind: "many_to_many", direction: "forward" },
+});
 const back = column("back", {
   fieldType: "relation_one_to_many",
-  relation: { kind: "one_to_many", direction: "backward" },
+  relation: { kind: "one_to_many", direction: "inverse" },
 });
 const total = column("total", { fieldType: "formula" });
 
 describe("newRowFields", () => {
-  it("offers a client's table the key its new row holds", () => {
+  it("offers the links its new row holds, none that would take a row from another", () => {
     expect(
-      newRowFields([must, link, back, total], true).map((item) => item.name),
-    ).toEqual(["must", "lnk"]);
+      newRowFields([must, link, links, back, total]).map((item) => item.name),
+    ).toEqual(["must", "lnk", "lnks"]);
   });
 
-  it("offers a table of TableurDB's own no link: one is set on a row that exists", () => {
+  it("offers no link the row may not be given", () => {
     expect(
-      newRowFields([must, link, back, total], false).map((item) => item.name),
+      newRowFields([must, { ...link, insertable: false }]).map(
+        (item) => item.name,
+      ),
     ).toEqual(["must"]);
   });
 
   it("offers a person and a file, which a field may require", () => {
     expect(
-      newRowFields([must, person, file, total], false).map((item) => item.name),
+      newRowFields([must, person, file, total]).map((item) => item.name),
     ).toEqual(["must", "who", "doc"]);
   });
 });
@@ -76,10 +82,14 @@ describe("answersHolding", () => {
     });
   });
 
-  it("answers a link to one row by the row a card's column is of", () => {
+  it("answers a link by the rows it is given", () => {
+    const [acme, bolt] = [
+      { id: "a1", label: "Acme" },
+      { id: "b2", label: "Bolt" },
+    ];
     expect(
-      answersHolding([link], { lnk: [{ id: "a1", label: "Acme" }] }, "en"),
-    ).toEqual({ lnk: "a1" });
+      answersHolding([link, links], { lnk: [acme], lnks: [acme, bolt] }, "en"),
+    ).toEqual({ lnk: ["a1"], lnks: ["a1", "b2"] });
   });
 
   it("leaves out an empty value and a field that is not there", () => {

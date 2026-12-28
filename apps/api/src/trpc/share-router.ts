@@ -12,19 +12,23 @@ import {
   aboutField,
   andFilters,
   AppError,
+  ceilingOf,
   type CellValue,
   cellValueSchema,
   coerceCellValue,
   columnNameSchema,
   describeColumns,
   type EngineCatalog,
+  type EngineColumn,
   fieldsHolding,
   filterFields,
   formWindow,
   isBlankCell,
+  isWritableType,
   ROW_ERRORS,
   ROW_FORMAT,
   ROW_HIDDEN,
+  rowIdSchema,
   rowsAcross,
   shownDaysSchema,
   type ViewConfig,
@@ -35,19 +39,18 @@ import {
 import { z } from "zod";
 import type { CatalogRows } from "../data/engine.js";
 import { openBaseShare, openShare as openLink } from "../data/open-share.js";
-import {
-  readPage,
-  type RowRecord,
-  safeTimeZone,
-  writeColumns,
-} from "../data/rows.js";
-import { createRows } from "../services/rows.js";
+import { readPage, type RowRecord, safeTimeZone } from "../data/rows.js";
+import { assertOffered, offeredRows } from "../data/form-links.js";
+import { createRows, holdsOneKey } from "../services/rows.js";
 import { viewScope } from "../data/stored-filter.js";
 import { linkColumns, publicColumns } from "./catalog-shared.js";
 import type { Context } from "./context.js";
 import { authorize, handle } from "./guard.js";
 import { asking, callSession, t } from "./init.js";
 import { logFault } from "../http.js";
+
+/** The rows a form's page names at once, and an answer in one of its links. */
+const MAX_ROWS_NAMED = ceilingOf("cell.list_items");
 
 const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/);
 const accessSchema = z.string().max(200).optional();
@@ -149,6 +152,20 @@ function openShare(
   permission: "rows.read" | "rows.write",
 ) {
   return openLink(doorOf(ctx), input, permission);
+}
+
+/** The rows an answer names for one of its form's links. */
+function rowsNamed(column: EngineColumn, raw: unknown): string[] {
+  const ids = z
+    .array(rowIdSchema)
+    .max(MAX_ROWS_NAMED)
+    .safeParse(Array.isArray(raw) ? raw : [raw]);
+  if (!ids.success) throw new AppError("invalid_relation");
+  const targetIds = [...new Set(ids.data)];
+  if (targetIds.length > 1 && holdsOneKey(column)) {
+    throw new AppError("invalid_link_count");
+  }
+  return targetIds;
 }
 
 /** What a link's page is drawn from, beyond its rows. */
@@ -473,10 +490,54 @@ export const shareRouter = t.router({
         };
       }),
     ),
-  submit: asking({
+  /**
+   * The rows a form offers for one of its links, to be chosen by their names:
+   * those a search finds, or the ones `ids` names, chosen before the page was
+   * opened. Nothing else of them leaves.
+   */
+  linkRows: asking({
     exception: "publicLink",
     asks: ["rows.write", "publish"],
     also: ["data.export"],
+  })
+    .input(
+      z.object({
+        token: tokenSchema,
+        access: accessSchema,
+        column: columnNameSchema,
+        search: z.string().trim().max(200).optional(),
+        ids: z.array(rowIdSchema).min(1).max(MAX_ROWS_NAMED).optional(),
+      }),
+    )
+    .query(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const opened = await openShare(ctx, input, "rows.write");
+        if (opened.locked || opened.view.viewType !== "form") {
+          throw new AppError("unknown_share");
+        }
+        // A form that takes no answers offers none of its choices either.
+        if (formWindow(opened.config.form) !== "open") {
+          throw new AppError("form_closed");
+        }
+        const column = opened.engine.table.columns.find(
+          ({ name }) => name === input.column && opened.fields.includes(name),
+        );
+        if (!column?.relation) throw new AppError("unknown_column");
+        return {
+          rows: await offeredRows(
+            ctx.db,
+            opened.engine,
+            column,
+            opened.maker,
+            input,
+          ),
+        };
+      }),
+    ),
+  submit: asking({
+    exception: "publicLink",
+    asks: ["rows.write", "publish"],
+    also: ["rows.read", "data.export"],
   })
     .input(
       z.object({
@@ -501,9 +562,10 @@ export const shareRouter = t.router({
         if (formWindow(opened.config.form) !== "open") {
           throw new AppError("form_closed");
         }
-        const columns = writeColumns(opened.engine).filter(
+        const columns = opened.engine.table.columns.filter(
           (column) =>
             opened.fields.includes(column.name) &&
+            (isWritableType(column.fieldType) || column.relation) &&
             !opened.engine.access?.readOnly(
               opened.engine.table.id,
               column.name,
@@ -532,6 +594,7 @@ export const shareRouter = t.router({
           }),
         );
         const values: Record<string, CellValue> = {};
+        const links: { column: string; targetIds: string[] }[] = [];
         for (const column of columns) {
           const raw = ownValue(input.values, column.name);
           // A stranger is not shown the base's people: a person is never
@@ -560,6 +623,20 @@ export const shareRouter = t.router({
             if (required.has(column.name)) throw new AppError("invalid_cell");
             continue;
           }
+          if (column.relation) {
+            const targetIds = aboutField(column.name, () =>
+              rowsNamed(column, raw),
+            );
+            await assertOffered(
+              ctx.db,
+              opened.engine,
+              column,
+              opened.maker,
+              targetIds,
+            );
+            links.push({ column: column.name, targetIds });
+            continue;
+          }
           const value = coerceCellValue(column, raw);
           if (value === undefined) {
             throw new AppError(
@@ -580,7 +657,10 @@ export const shareRouter = t.router({
           {
             actorId: opened.visitor?.id ?? opened.share.createdBy,
             bindings: [],
-            form: opened.visitor ? "signed_in" : "anyone",
+            form: {
+              by: opened.visitor ? "signed_in" : "anyone",
+              maker: opened.maker,
+            },
             table: opened.table,
             engine: opened.engine,
             catalog: {
@@ -592,7 +672,7 @@ export const shareRouter = t.router({
               ),
             },
           },
-          [{ values }],
+          [{ values, ...(links.length > 0 ? { links } : {}) }],
           // A public form cannot ask for a reason. Its files are the ones
           // this link sent, claimed with the row (ADR 0062).
           {

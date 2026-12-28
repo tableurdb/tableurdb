@@ -31,6 +31,7 @@ import { formFileUrl, sendFile } from "../../lib/send-file";
 import type { FormConfig } from "../views/form-view";
 import { editingOf } from "../fields/field-editing";
 import { plural } from "@lingui/core/macro";
+import { useSearch } from "../../lib/use-search";
 import { useLingui } from "@lingui/react/macro";
 import { reasonOf, refusedAs, useErrorText } from "../../lib/errors";
 import { InstanceMark } from "../brand/instance-mark";
@@ -45,7 +46,6 @@ import {
   SearchField,
   TIME_ZONE,
   titleFieldOf,
-  useSearch,
 } from "./link-rows";
 import {
   GroupHeader,
@@ -315,6 +315,18 @@ function PublicForm({
         answers={answers}
         people={NO_PEOPLE}
         labelClassName="text-sm text-foreground"
+        links={{
+          key: ["form-links", token],
+          read: async (column, asked) => {
+            const { rows } = await trpc.share.linkRows.query({
+              token,
+              access,
+              column: column.name,
+              ...asked,
+            });
+            return rows;
+          },
+        }}
         send={(column, file) =>
           sendFile(
             formFileUrl(token, column.name),

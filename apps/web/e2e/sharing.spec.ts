@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "./journey";
 import pg from "pg";
 import {
   accessibilityViolations,
+  answered,
   clusterUrl,
   enableTotp,
   mailedMessage,
@@ -1734,6 +1735,144 @@ test("a public form translated by the browser still shows its fields and is sent
     `/trpc/rows.read?input=${encodeURIComponent(JSON.stringify({ tableId, limit: 10 }))}`,
   );
   expect(await rows.text()).toContain('"status":"Done"');
+});
+
+// A form asks for a row of another table: its visitor finds it by its name
+// and is given nothing else of it (ADR 0262).
+test("a public form asks which client, and links the row it writes", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Lena Linker");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const baseId = /\/b\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  const clients = await made("catalog.createTable", {
+    baseId,
+    name: "Clients",
+    columns: [
+      { name: "company", label: "Company", fieldType: "text" },
+      { name: "secret", label: "Secret", fieldType: "text" },
+    ],
+  });
+  const ids: string[] = [];
+  for (const company of ["Fjord Travel", "Élan Studio", "Acme"]) {
+    const row = await made("rows.insert", {
+      tableId: clients.id,
+      values: { company, secret: `Owes ${company}` },
+    });
+    ids.push(row.id);
+  }
+  await made("catalog.addRelation", {
+    tableId,
+    name: "client",
+    label: "Client",
+    kind: "one_to_many",
+    targetTableId: clients.id,
+  });
+  await made("catalog.addRelation", {
+    tableId,
+    name: "others",
+    label: "Others",
+    kind: "many_to_many",
+    targetTableId: clients.id,
+  });
+  const view = await made("catalog.createView", {
+    tableId,
+    name: "Ask us",
+    viewType: "form",
+  });
+  const { token } = await made("catalog.createShare", { viewId: view.id });
+
+  // Nothing is asked of a link until its author says so, beside what it
+  // tells whoever opens the form.
+  const table = /\/b\/[^/]+\/t\/[^/]+/.exec(page.url())?.[0] ?? "";
+  await page.goto(`${table}/${view.id}`);
+  const include = page.getByRole("checkbox", { name: "Include Client" });
+  await expect(include).not.toBeChecked();
+  const own = await browser.newContext(from("198.51.100.83"));
+  const visitor = await own.newPage();
+  await visitor.goto(`/s/${token}`);
+  await expect(visitor.getByLabel("Name")).toBeVisible();
+  await expect(visitor.getByText("Client", { exact: true })).toHaveCount(0);
+  for (const box of [
+    include,
+    page.getByRole("checkbox", { name: "Include Others" }),
+  ]) {
+    const saved = answered(page, "catalog.updateView");
+    await box.click();
+    await saved;
+  }
+  await expect(
+    page.getByText(
+      "Whoever opens the form's link can search the names of the rows this field offers.",
+    ),
+  ).toHaveCount(2);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // From the keyboard, without the accent it is written with.
+  await visitor.reload();
+  await visitor.getByLabel("Name").fill("Lamp");
+  const client = visitor.getByRole("button", { name: /^Client/ });
+  await expect(client).toContainText("Choose a row");
+  await client.press("Enter");
+  const search = visitor.getByRole("textbox", {
+    name: "Search a linked row",
+  });
+  await search.fill("elan");
+  const offered = (field: string) =>
+    visitor.getByRole("listbox", { name: field }).getByRole("option");
+  await expect(offered("Client")).toHaveText(["Élan Studio"]);
+  await expect(visitor.getByText("Owes")).toHaveCount(0);
+  expect(await accessibilityViolations(visitor)).toEqual([]);
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await expect(client).toHaveText("Élan Studio");
+  await expect(client).toBeFocused();
+  // Several, in the order they are chosen; one is taken back.
+  const others = visitor.getByRole("button", { name: /^Others/ });
+  await others.click();
+  for (const name of ["Fjord Travel", "Acme", "Fjord Travel"]) {
+    await offered("Others").filter({ hasText: name }).click();
+  }
+  await visitor.screenshot({ path: "test-results/ask-open.png" });
+  await visitor.keyboard.press("Escape");
+  await expect(others).toHaveText("Acme");
+  await visitor.screenshot({ path: "test-results/ask-closed.png" });
+  await page.screenshot({ path: "test-results/ask-editor.png" });
+  expect(await accessibilityViolations(visitor)).toEqual([]);
+
+  // The page read again names what was chosen, which it kept by its id.
+  await visitor.reload();
+  await expect(client).toHaveText("Élan Studio");
+  await visitor.getByRole("button", { name: "Submit" }).click();
+  await expect(visitor.getByText("your response was saved")).toBeVisible();
+
+  // An address fills it, and need not show it.
+  await visitor.goto(`/s/${token}?prefill_client=${ids[0]}&hide_client=true`);
+  await visitor.getByLabel("Name").fill("Desk");
+  await expect(others).toBeVisible();
+  await expect(client).toHaveCount(0);
+  await visitor.getByRole("button", { name: "Submit" }).click();
+  await expect(visitor.getByText("your response was saved")).toBeVisible();
+  const read = await page.request.get(
+    `/trpc/rows.read?input=${encodeURIComponent(JSON.stringify({ tableId, limit: 10 }))}`,
+  );
+  const { rows } = (
+    (await read.json()) as {
+      result: { data: { rows: Array<Record<string, unknown>> } };
+    }
+  ).result.data;
+  const linked = (name: string) => {
+    const row = rows.find((one) => one.name === name);
+    return [row?.client, row?.others];
+  };
+  expect(linked("Lamp")).toEqual([
+    [{ id: ids[1], label: "Élan Studio" }],
+    [{ id: ids[2], label: "Acme" }],
+  ]);
+  expect(linked("Desk")).toEqual([[{ id: ids[0], label: "Fjord Travel" }], []]);
+  await own.close();
 });
 
 // A form's condition may count minutes from now: a field shown when the page

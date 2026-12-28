@@ -15,7 +15,7 @@ import type { LinkValue } from "../../lib/format";
 import { sendFile, tableFileUrl } from "../../lib/send-file";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { blankAnswer } from "../fields/field-editing";
-import { LinkInput } from "../table/link-input";
+import { useTableLinks } from "../table/table-links";
 import type { CellUpdate } from "../table/row-writes";
 import { useTable, type CellValue } from "../table/table-context";
 import { AnswerFields } from "../views/answer-fields";
@@ -91,16 +91,16 @@ function ValueForm(props: ChangeProps & { column: CatalogColumn }) {
   const { column, rows } = props;
   const { people, peopleFailed, locale, table, states } = useTable();
   const link = Boolean(column.relation);
-  const [linked, setLinked] = useState<LinkValue[]>([]);
+  const links = useTableLinks();
   const answers = useAnswers({
     given: {},
-    opens: { [column.name]: link ? "" : blankAnswer(column.fieldType) },
+    opens: { [column.name]: blankAnswer(column.fieldType) },
     locale,
   });
+  const linked = [...(ownValue(answers.linked, column.name) ?? [])];
   const asked = [{ column, label: t`New value`, required: column.required }];
   const answer = ownValue(answers.values, column.name);
-  const empties =
-    !column.required && (link ? linked.length === 0 : isBlankCell(answer));
+  const empties = !column.required && isBlankCell(answer);
   const plan = (value: CellValue | LinkValue[]) =>
     planFieldChange({
       rows,
@@ -128,24 +128,14 @@ function ValueForm(props: ChangeProps & { column: CatalogColumn }) {
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      <DialogDraft changed={answers.changed || linked.length > 0} />
+      <DialogDraft changed={answers.changed} />
       <AnswerFields
         asked={asked}
         answers={answers}
         people={people}
         peopleFailed={peopleFailed}
         send={(_column, file) => sendFile(tableFileUrl(table.id), file)}
-        control={() =>
-          link ? (
-            <LinkInput
-              column={column}
-              value={linked[0]?.id ?? ""}
-              onChange={(rowId, label) =>
-                setLinked(rowId === "" ? [] : [{ id: rowId, label }])
-              }
-            />
-          ) : null
-        }
+        links={links}
       />
       {locked > 0 ? (
         <p role="status" className="text-sm text-muted-foreground">

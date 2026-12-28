@@ -8,6 +8,7 @@ import {
   filterColumnNames,
   filterGroupSchema,
   isComputedType,
+  isRelationType,
   type Permission,
   PERMISSIONS,
   tableRules,
@@ -16,9 +17,13 @@ import {
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import type { Reader } from "./acl.js";
 import { type CatalogRows, columnConfig, type ColumnRow } from "./engine.js";
+import { mayOffer } from "./form-links.js";
 import { dependents, loadBaseRows, ownColumns } from "./schema-ops.js";
+import { filtersOffering, offersRowsBy } from "./sharing.js";
 
 /** What, in a change of a field, changes how its values are worked out. */
 const DEFINING = [
@@ -41,10 +46,11 @@ type FieldChange = { name: string } & Partial<
  */
 export async function assertRulesHold(
   db: Database,
-  bindings: readonly Binding[],
+  reader: Reader,
   table: { id: string; baseId: string },
   change: FieldChange,
 ): Promise<void> {
+  const { bindings } = reader;
   if (DEFINING.every((key) => change[key] === undefined)) return;
   const rows = await loadBaseRows(db, table.baseId);
   const column = ownColumns(rows, table.id).find(
@@ -52,6 +58,7 @@ export async function assertRulesHold(
   );
   // A name the table does not have is said by the change itself.
   if (!column) return;
+  await assertOfferHeld(db, reader, column, change);
   const reached = workedOutFrom(rows, column);
   const read = new Map<string, ReadonlySet<string>>();
   for (const item of reached) {
@@ -69,6 +76,32 @@ export async function assertRulesHold(
   ) {
     // The filters that name the options follow; a formula of them may not.
     await assertSharedHold(db, bindings, table.baseId, reached.slice(1));
+  }
+}
+
+/**
+ * Refuses to choose otherwise the rows a link field takes to someone who
+ * could not have a form offer them, where one with an open link does (ADR
+ * 0262): it opens with its maker's rights, and would offer them others.
+ */
+async function assertOfferHeld(
+  db: Database,
+  reader: Reader,
+  column: ColumnRow,
+  change: FieldChange,
+): Promise<void> {
+  if (change.config === undefined || !isRelationType(column.fieldType)) return;
+  const { selectFrom } = z
+    .object({ selectFrom: z.unknown() })
+    .partial()
+    .catch({})
+    .parse(change.config);
+  if (isDeepStrictEqual(selectFrom, columnConfig(column).selectFrom)) return;
+  if (
+    (await offersRowsBy(db, column)) &&
+    !(await mayOffer(db, reader, column.tableId, [column.name]))
+  ) {
+    throw new AppError("link_offered", column.label);
   }
 }
 
@@ -128,8 +161,8 @@ function redefines(column: ColumnRow, change: FieldChange): boolean {
 /**
  * Refuses the same to someone who may not say what leaves the base, when a
  * filter that says it reads one of the fields: a view's, behind a link or a
- * calendar feed, a webhook's, or that of an automation that sends values
- * out. It would let out rows it keeps back.
+ * calendar feed, that of the rows a public form offers, a webhook's, or that
+ * of an automation that sends values out. It would let out rows it keeps back.
  */
 async function assertSharedHold(
   db: Database,
@@ -177,6 +210,10 @@ async function assertSharedHold(
       )
       .execute();
     if (views.some((view) => reads(view.tableId, view.config?.filter))) {
+      throw new AppError("field_in_shared_filter");
+    }
+    const offering = await filtersOffering(db, viewed);
+    if (offering.some((item) => reads(item.tableId, item.filter))) {
       throw new AppError("field_in_shared_filter");
     }
   }

@@ -9,7 +9,7 @@ import { newRowFields } from "./new-row-fields";
 export function templateFields(
   columns: readonly CatalogColumn[],
 ): CatalogColumn[] {
-  return newRowFields(columns, false).filter(
+  return newRowFields(columns).filter(
     (column) => !column.isUnique && canKeepValue(column),
   );
 }

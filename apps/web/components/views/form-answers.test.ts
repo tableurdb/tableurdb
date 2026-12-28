@@ -157,15 +157,16 @@ describe("readFormAnswers", () => {
     ).toEqual([]);
   });
 
-  it("sends a link to one row as the row's id", () => {
+  it("sends the rows a link was given by their ids, and asks for one", () => {
     const link = column("patient", "relation_one_to_many");
+    const asked = [{ column: link, label: "Patient", required: true }];
     expect(
-      readFormAnswers(
-        [{ column: link, label: "Patient", required: true }],
-        { patient: "row-1" },
-        { reading, oneRow: (item) => item.name === "patient" },
-      ).values,
-    ).toEqual({ patient: ["row-1"] });
+      readFormAnswers(asked, { patient: ["1,250"] }, { reading }).values,
+    ).toEqual({ patient: ["1,250"] });
+    expect(readFormAnswers(asked, { patient: [] }, { reading })).toMatchObject({
+      values: {},
+      problems: [{ column: "patient", kind: "required" }],
+    });
   });
 });
 

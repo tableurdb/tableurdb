@@ -17,6 +17,20 @@ const columns = [
   },
   { name: "valide", label: "Validé", fieldType: "boolean", config: {} },
   { name: "source", label: "Source", fieldType: "text", config: {} },
+  {
+    name: "client",
+    label: "Client",
+    fieldType: "relation_one_to_many",
+    config: {},
+    relation: { kind: "one_to_many", direction: "forward" },
+  },
+  {
+    name: "parts",
+    label: "Parts",
+    fieldType: "relation_many_to_many",
+    config: {},
+    relation: { kind: "many_to_many", direction: "forward" },
+  },
 ] as never[];
 
 describe("form prefill", () => {
@@ -47,6 +61,16 @@ describe("form prefill", () => {
       const { values } = formPrefill(`?prefill_valide=${word}`, columns);
       expect(values, word).toEqual({ valide: checked });
     }
+  });
+
+  it("names the rows of a link by their ids", () => {
+    const { values, hidden } = formPrefill(
+      "?prefill_client=4,5&hide_client=true&prefill_parts=7,%209,7&prefill_nom=Acme",
+      columns,
+    );
+    expect(values).toEqual({ client: ["4,5"], parts: ["7", "9"], nom: "Acme" });
+    expect([...hidden]).toEqual(["client"]);
+    expect(formPrefill("?prefill_parts=,", columns).values).toEqual({});
   });
 
   it("ignores fields outside the form, values that do not fit, and bare hides", () => {

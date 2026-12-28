@@ -1110,7 +1110,7 @@ const runConvertColumn =
     );
     // A rule given since it was asked holds as it would have then.
     const bindings = await loadBindings(deps.db, userId);
-    await assertRulesHold(deps.db, bindings, table, input);
+    await assertRulesHold(deps.db, { userId, bindings }, table, input);
     const { converted, lost } = await runConversion(deps.db, {
       userId,
       table,

@@ -43,6 +43,7 @@ import type { GivenProof } from "../auth/proofs.js";
 import { readerEngine } from "../data/acl.js";
 import { announceRows, type AnnounceDeps } from "../data/announce.js";
 import type { CatalogRows, TableRow } from "../data/engine.js";
+import type { FormMaker } from "../data/form-links.js";
 import { liveBase, liveTable } from "../data/live.js";
 import type { AuditTx } from "../data/audit-context.js";
 import { refusedUnique, valueTaken, violatedUnique } from "../data/pg-error.js";
@@ -118,10 +119,11 @@ export type RowScope = {
   bindings: readonly Binding[];
   /**
    * A public form's answer, written on its link's word with no role: it
-   * makes its row and nothing else, and links it to nothing. The actor is who
-   * sent it when its link asks them to sign in, else who made the link.
+   * makes its row and nothing else, linked to rows within its maker's reach.
+   * The actor is who sent it when its link asks them to sign in, else who
+   * made the link.
    */
-  form?: "anyone" | "signed_in";
+  form?: { by: "anyone" | "signed_in"; maker: FormMaker };
   table: TableRow;
   engine: EngineCatalog;
   catalog: CatalogRows;
@@ -429,7 +431,7 @@ async function assertLinkAllowed(
   const targetTable = await findLiveTable(deps.db, relation.targetTableId);
   const role = targetTable
     ? effectiveTableRole(
-        [...scope.bindings],
+        [...(scope.form?.maker.bindings ?? scope.bindings)],
         targetTable.id,
         targetTable.baseId,
       )
@@ -568,11 +570,7 @@ async function writeLinksOf(
     touched.push(...written);
   }
   await lists.write(tx);
-  const outside = await sides.refused(
-    tx,
-    scope.engine,
-    rulesOwner(scope.actorId),
-  );
+  const outside = await sides.refused(tx, scope.engine, choosing(scope));
   if (outside !== undefined) {
     const refusal = new AppError("row_outside_selection");
     refusal.record = rows.findIndex(({ id }) => id.toLowerCase() === outside);
@@ -580,6 +578,10 @@ async function writeLinksOf(
   }
   return touched;
 }
+
+/** Whose eyes a link's selection is read with: a form offers its maker's. */
+const choosing = ({ form, actorId }: RowScope): string =>
+  rulesOwner(form?.maker.userId ?? actorId);
 
 /** The links the rows of a batch are given may lead to: read when some are. */
 function linkMapFor(
@@ -874,7 +876,7 @@ async function assertSelections(
       scope.engine,
       column,
       added,
-      rulesOwner(scope.actorId),
+      choosing(scope),
     );
   }
 }
@@ -1133,7 +1135,7 @@ async function bornOf(
 ): Promise<Record<string, CellValue>> {
   if (isExternal(scope)) return {};
   return bornValues(deps.db, scope.engine, scope.table.baseId, {
-    me: scope.form === "anyone" ? null : scope.actorId,
+    me: scope.form?.by === "anyone" ? null : scope.actorId,
     timeZone: meta.timeZone,
   });
 }

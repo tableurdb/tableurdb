@@ -3,7 +3,7 @@ import { cn, Dialog, DialogContent, Input } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import type { ErrorCode } from "@tableurdb/core";
 import { refusedAs } from "../../lib/errors";
 import { shownText } from "../../lib/formatted-text";
@@ -99,24 +99,6 @@ export function useLinkAskedAgain(
     if (!refused) return;
     void client.invalidateQueries(api.share.open.queryFilter({ token }));
   }, [refused, client, api, token]);
-}
-
-/**
- * What a visitor types to find rows, and the same text once they have
- * stopped typing: the rows are asked for then, not at each key.
- */
-export function useSearch(): {
-  typed: string;
-  setTyped: (text: string) => void;
-  asked: string;
-} {
-  const [typed, setTyped] = useState("");
-  const [asked, setAsked] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setAsked(typed.trim()), 250);
-    return () => clearTimeout(timer);
-  }, [typed]);
-  return { typed, setTyped, asked };
 }
 
 /** The field a visitor searches the link's rows with. */

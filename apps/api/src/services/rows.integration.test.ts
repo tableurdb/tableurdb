@@ -337,7 +337,13 @@ describe("row writes through the REST API", () => {
     expect(
       await createRows(
         deps,
-        { ...nobody, form: "anyone" },
+        {
+          ...nobody,
+          form: {
+            by: "anyone",
+            maker: { userId: nobody.actorId, bindings: [] },
+          },
+        },
         [{ values: { name: "An answer" } }],
         { source: "form", fixedReason: null },
       ),

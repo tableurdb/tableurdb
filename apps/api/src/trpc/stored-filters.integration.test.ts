@@ -444,6 +444,61 @@ describe("a stored filter whose field changed or went", () => {
       }).toEqual({ answer: "field_in_shared_filter", shown: 2 });
     });
 
+    it("changes no formula that says which rows a form offers by its link", async () => {
+      const { id } = await byFormula();
+      const { catalog } = owner.call();
+      const { id: visits } = await catalog.createTable({
+        baseId,
+        name: `Visits ${String(serial)}`,
+        columns: [{ name: "title", label: "Title", fieldType: "text" }],
+      });
+      await catalog.addRelation({
+        tableId: visits,
+        name: "case",
+        kind: "one_to_many",
+        targetTableId: id,
+      });
+      const choose = (selectFrom: object) =>
+        catalog.updateColumn({
+          tableId: visits,
+          name: "case",
+          config: { selectFrom },
+        });
+      const chosen = where({ column: "other", op: "is_not", value: "CASE 3" });
+      const view = await catalog.createView({
+        tableId: id,
+        name: "Taken",
+        viewType: "grid",
+      });
+      await catalog.updateView({
+        viewId: view.id,
+        config: { filter: chosen },
+      });
+      const form = await catalog.createView({
+        tableId: visits,
+        name: "Ask",
+        viewType: "form",
+        config: { form: { fields: [{ column: "case" }] } },
+      });
+      const { id: shareId, token } = await catalog.createShare({
+        viewId: form.id,
+      });
+      const offered = async () =>
+        (await visitor.call().share.linkRows({ token, column: "case" })).rows
+          .length;
+      // By a view of the cases, or by the field's own filter.
+      for (const selectFrom of [{ view: view.id }, { filter: chosen }]) {
+        await choose(selectFrom);
+        expect(await offered()).toBe(2);
+        expect(await define(keeper, id, "other")).toBe(
+          "field_in_shared_filter",
+        );
+        expect(await offered()).toBe(2);
+      }
+      await catalog.revokeShare({ shareId });
+      expect(await define(keeper, id, "other")).toBe("ok");
+    });
+
     it("changes it once the link is gone, unless a webhook's filter reads it", async () => {
       const { id, viewId } = await byFormula();
       const share = await db
