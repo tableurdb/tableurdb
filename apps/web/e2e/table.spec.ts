@@ -14,9 +14,15 @@ import {
 } from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
-async function send(page: Page, path: string, data: unknown): Promise<void> {
+/** Asks the API for a change, as the page's reader, and gives its answer. */
+async function send<Answer = unknown>(
+  page: Page,
+  path: string,
+  data: unknown,
+): Promise<Answer> {
   const response = await page.request.post(`/trpc/${path}`, { data });
   expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { result: { data: Answer } }).result.data;
 }
 
 const tableIdOf = (page: Page) =>
@@ -2034,6 +2040,62 @@ test("an automation keeps its actions, says what they lack, and tells its author
   // On which row, and the list says it too, before anything is opened.
   await expect(main.getByRole("link", { name: "Bravo" })).toBeVisible();
   await expect(main.getByText(/^Failed \d/)).toBeVisible();
+});
+
+test("a run that failed is started again, once what stopped it is put right", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Rae Rerun");
+  const tableId = tableIdOf(page);
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "amount",
+    label: "Amount",
+    fieldType: "number",
+  });
+  const { id } = await send<{ id: string }>(page, "automations.create", {
+    tableId,
+    name: "Name as a number",
+    enabled: true,
+    trigger: { type: "row_created" },
+    actions: [
+      { type: "update_record", values: { notes: "seen" } },
+      { type: "update_record", values: { amount: "{{name}}" } },
+    ],
+    secrets: [],
+  });
+  const row = await send<{ id: string }>(page, "rows.insert", {
+    tableId,
+    values: { name: "Bravo" },
+  });
+  const table = /^.*\/t\/[0-9a-f-]{36}/.exec(page.url())?.[0] ?? "";
+  const main = page.getByRole("main");
+  const again = main.getByRole("button", { name: /^Run again/ });
+  await expect(async () => {
+    await page.goto(`${table}/automations/${id}?runs=true`);
+    await expect(again).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+
+  // As it is, it fails again: said above the runs, and one more among them.
+  await again.click();
+  const asked = page.getByRole("dialog", { name: "Run it again?" });
+  await expect(asked.getByRole("listitem")).toHaveText(["1. Update the row"]);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await asked.getByRole("button", { name: "Run again" }).click();
+  await expect(asked).toBeHidden();
+  await expect(main.getByRole("alert")).toHaveText(/^Failed: Invalid value/);
+  await expect(again).toHaveCount(2);
+
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [{ rowId: row.id, values: { name: "12" } }],
+  });
+  await again.first().click();
+  await asked.getByRole("button", { name: "Run again" }).click();
+  await expect(page.getByText("The automation ran")).toBeVisible();
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  await expect(main.getByRole("row", { name: /Run by hand/ })).toHaveCount(2);
+  await expect(again).toHaveCount(2);
 });
 
 test("an automation keeps a call's headers and a secret's name", async ({

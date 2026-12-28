@@ -1,22 +1,30 @@
 /**
  * The rows a log names (an automation's runs, a webhook's deliveries) when
  * they live in a client's database: by their titles, and a log that is
- * still read when that database does not answer.
+ * still read when that database does not answer. And what someone starts on
+ * one of them, by its key: a run once more, or a button.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadBindings } from "../auth/access.js";
 import { narrowOn } from "../data/rules.test-helpers.js";
+import { writeSettings } from "../settings.js";
 import {
   type ClientSource,
   clientSource,
 } from "../sources/client-source.test-helpers.js";
-import { joinBase } from "./caller.test-helpers.js";
+import {
+  errorCode,
+  joinBase,
+  plainBrowsers,
+  signedInBrowser,
+} from "./caller.test-helpers.js";
 import type { Context } from "./context.js";
 import { rowsTheyRead, type TableAccess } from "./guard.js";
 
 describe("the rows of a client's table that a log names", () => {
   let source: ClientSource;
   let ruled = "";
+  let owner = "";
 
   const named = async (userId: string) => [
     ...(
@@ -32,6 +40,15 @@ describe("the rows of a client's table that a log names", () => {
       )
     ).values(),
   ];
+
+  const calls = async () =>
+    (
+      await signedInBrowser(
+        plainBrowsers(() => source.db),
+        source.db,
+        owner,
+      )
+    ).call();
 
   beforeAll(async () => {
     source = await clientSource({
@@ -66,6 +83,19 @@ describe("the rows of a client's table that a log names", () => {
         ],
       },
     });
+    owner = (
+      await source.db
+        .insertInto("users")
+        .values({ email: "owner@example.com", displayName: "Owner" })
+        .returning("id")
+        .executeTakeFirstOrThrow()
+    ).id;
+    await joinBase(source.db, {
+      baseId: source.baseId,
+      userId: owner,
+      role: "owner",
+    });
+    await writeSettings(source.db, owner, { mfaScope: "admins" });
   }, 120_000);
 
   afterAll(async () => {
@@ -93,5 +123,63 @@ describe("the rows of a client's table that a log names", () => {
     } finally {
       await source.client.query("alter table elsewhere rename to wells");
     }
+  });
+
+  it("are run on again by their keys", async () => {
+    const { automations } = await calls();
+    const automation = await automations.create({
+      tableId: source.tableId,
+      name: "Tell",
+      trigger: { type: "row_created" },
+      actions: [
+        {
+          type: "notify",
+          users: [owner],
+          message: `Seen: {{${source.field("label")}}}`,
+        },
+      ],
+      enabled: false,
+    });
+    const automationId = automation.id;
+    expect(await automations.runNow({ automationId, rowId: "2" })).toEqual(
+      expect.objectContaining({ status: "success" }),
+    );
+    // A key of no row runs nothing.
+    expect(
+      (await automations.runNow({ automationId, rowId: "9" })).status,
+    ).not.toBe("success");
+    const { runs } = await automations.runs({ automationId });
+    expect(runs.map(({ status, row }) => [status, row?.title])).toEqual([
+      [expect.not.stringMatching("success"), null],
+      ["success", "South well"],
+    ]);
+  });
+
+  it("answer a button by their keys", async () => {
+    const { automations, catalog } = await calls();
+    const { name: column } = await catalog.addColumn({
+      tableId: source.tableId,
+      label: "Tell",
+      fieldType: "button",
+      config: { button: { label: "Tell", action: "run_automation" } },
+    });
+    await automations.create({
+      tableId: source.tableId,
+      name: "Told",
+      trigger: { type: "button", column },
+      actions: [{ type: "notify", users: [owner], message: "Pressed" }],
+      enabled: true,
+    });
+    const press = (rowId: string) =>
+      errorCode(
+        automations
+          .pressButton({ tableId: source.tableId, rowId, column })
+          .then(({ results }) => {
+            expect(results.map(({ status }) => status)).toEqual(["success"]);
+          }),
+      );
+    expect(await press("1")).toBe("ok");
+    // A key of no row is refused.
+    expect(await press("9")).not.toBe("ok");
   });
 });

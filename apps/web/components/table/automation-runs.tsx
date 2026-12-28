@@ -1,11 +1,15 @@
-import { Loading, SkeletonRows, TableScroll } from "@tableurdb/ui";
+import { type AutomationTrigger, triggerRow } from "@tableurdb/core";
+import { Button, Loading, SkeletonRows, TableScroll } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
 import { useWhen } from "../../lib/i18n";
 import { sortRows } from "../../lib/sort-rows";
-import { useTRPC } from "../../lib/trpc";
+import { type RouterOutputs, trpc, useTRPC } from "../../lib/trpc";
+import { ConfirmDialog, Refusal, useRefusal } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import { useColumnSort } from "../sort-header";
 import { useLabels } from "./automation-labels";
@@ -16,19 +20,55 @@ import {
   importSentence,
 } from "./import-report";
 import { RowLink } from "./row-link";
+import { canRunAgain } from "./run-again";
 import { loopSizes, readRunSteps, stepPlaceAndKind } from "./run-steps";
 import { useTableFrame } from "./table-page";
 
-export function RunsList({ automationId }: { automationId: string }) {
+type LoggedRun = RouterOutputs["automations"]["runs"]["runs"][number];
+
+export function RunsList(props: {
+  automationId: string;
+  /** What starts it now. */
+  trigger: AutomationTrigger["type"];
+}) {
+  const { automationId, trigger } = props;
   const { t } = useLingui();
   const when = useWhen();
   const labels = useLabels();
   const errorText = useErrorText();
   const table = useTableFrame();
   const api = useTRPC();
-  const runs = useQuery(
-    api.automations.runs.queryOptions({ automationId, limit: 50 }),
-  );
+  const queryClient = useQueryClient();
+  const refusal = useRefusal();
+  // The run about to be started again, once that is confirmed.
+  const [again, setAgain] = useState<LoggedRun | null>(null);
+  const options = api.automations.runs.queryOptions({
+    automationId,
+    limit: 50,
+  });
+  const runs = useQuery(options);
+  async function runAgain(run: LoggedRun) {
+    refusal.clear();
+    const result = await trpc.automations.runNow.mutate({
+      automationId,
+      ...(run.row && triggerRow(trigger) === "row"
+        ? { rowId: run.row.id }
+        : {}),
+    });
+    if (result.status === "success") toast.success(t`The automation ran`);
+    else {
+      refusal.show(
+        t`Failed: ${{ error: result.error ? errorText(result.error) : "—" }}`,
+      );
+    }
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: options.queryKey }),
+      // The list beside it says how the automation fares.
+      queryClient.invalidateQueries({
+        queryKey: api.automations.list.queryKey({ tableId: table.table.id }),
+      }),
+    ]);
+  }
   const columns = useColumnSort<"date" | "row" | "trigger" | "result" | "by">();
   const rows = sortRows(
     runs.data?.runs ?? [],
@@ -49,60 +89,108 @@ export function RunsList({ automationId }: { automationId: string }) {
         ? t`Failed`
         : t`Skipped`;
   return (
-    <TableScroll label={t`Runs`} both>
-      {runs.isLoading ? (
-        <Loading>
-          <SkeletonRows />
-        </Loading>
-      ) : null}
-      {runs.isError && !runs.data ? (
-        <LoadFailed error={runs.error} part />
-      ) : null}
-      {runs.data && runs.data.runs.length > 0 ? (
-        <table className="w-full text-xs">
-          <thead className="sticky top-0 bg-muted text-left">
-            <tr>
-              {columns.header("date", t`Date`, "px-2 py-1")}
-              {columns.header("row", t`Row`, "px-2 py-1")}
-              {columns.header("trigger", t`Trigger`, "px-2 py-1")}
-              {columns.header("result", t`Result`, "px-2 py-1")}
-              {columns.header("by", t`By`, "px-2 py-1")}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((run) => (
-              <tr key={run.id} className="border-t border-border align-top">
-                <td className="px-2 py-1 whitespace-nowrap">
-                  {when.instant(run.startedAt)}
-                </td>
-                <td className="max-w-48 px-2 py-1">
-                  {run.row ? (
-                    <RowLink
-                      baseId={table.baseId}
-                      tableId={table.table.id}
-                      row={run.row}
-                    />
-                  ) : (
-                    "—"
-                  )}
-                </td>
-                <td className="px-2 py-1">{labels.started(run.trigger)}</td>
-                <td className="px-2 py-1">
-                  {status(run.status)}
-                  {run.error ? ` · ${errorText(run.error)}` : ""}
-                  <RunSteps steps={run.steps} />
-                  <ScriptLog steps={run.steps ?? []} />
-                </td>
-                <td className="px-2 py-1">{run.triggeredBy ?? "—"}</td>
+    <>
+      <Refusal text={refusal.text} />
+      <TableScroll label={t`Runs`} both>
+        {runs.isLoading ? (
+          <Loading>
+            <SkeletonRows />
+          </Loading>
+        ) : null}
+        {runs.isError && !runs.data ? (
+          <LoadFailed error={runs.error} part />
+        ) : null}
+        {runs.data && runs.data.runs.length > 0 ? (
+          <table className="w-full text-xs">
+            <thead className="sticky top-0 bg-muted text-left">
+              <tr>
+                {columns.header("date", t`Date`, "px-2 py-1")}
+                {columns.header("row", t`Row`, "px-2 py-1")}
+                {columns.header("trigger", t`Trigger`, "px-2 py-1")}
+                {columns.header("result", t`Result`, "px-2 py-1")}
+                {columns.header("by", t`By`, "px-2 py-1")}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((run) => (
+                <tr key={run.id} className="border-t border-border align-top">
+                  <td className="px-2 py-1 whitespace-nowrap">
+                    {when.instant(run.startedAt)}
+                  </td>
+                  <td className="max-w-48 px-2 py-1">
+                    {run.row ? (
+                      <RowLink
+                        baseId={table.baseId}
+                        tableId={table.table.id}
+                        row={run.row}
+                      />
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td className="px-2 py-1">{labels.started(run.trigger)}</td>
+                  <td className="px-2 py-1">
+                    {status(run.status)}
+                    {run.error ? ` · ${errorText(run.error)}` : ""}
+                    <RunSteps steps={run.steps} />
+                    <ScriptLog steps={run.steps ?? []} />
+                    {canRunAgain(run, trigger) ? (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="mt-1 block whitespace-nowrap"
+                        aria-label={t`Run again what started on ${{ date: when.instant(run.startedAt) }}`}
+                        onClick={() => setAgain(run)}
+                      >
+                        {t`Run again`}
+                      </Button>
+                    ) : null}
+                  </td>
+                  <td className="px-2 py-1">{run.triggeredBy ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+        {runs.data?.runs.length === 0 ? (
+          <p className="p-3 text-sm text-muted-foreground">{t`No runs yet.`}</p>
+        ) : null}
+      </TableScroll>
+      {again ? (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && setAgain(null)}
+          title={t`Run it again?`}
+          description={t`It starts at its first step, as the automation is now, with your own access.`}
+          confirmLabel={t`Run again`}
+          onConfirm={() => runAgain(again)}
+        >
+          <DoneAlready steps={again.steps} />
+        </ConfirmDialog>
       ) : null}
-      {runs.data?.runs.length === 0 ? (
-        <p className="p-3 text-sm text-muted-foreground">{t`No runs yet.`}</p>
-      ) : null}
-    </TableScroll>
+    </>
+  );
+}
+
+/** What the run had done before it stopped, which another does once more. */
+function DoneAlready({ steps }: { steps: unknown }) {
+  const { t } = useLingui();
+  const stepName = useStepName();
+  const shown = readRunSteps(steps);
+  const sizes = loopSizes(shown);
+  const done = shown.filter((step) => step.ok);
+  if (done.length === 0) return null;
+  return (
+    <div className="mb-3 text-sm">
+      <p>{t`These steps had succeeded. They will be done once more:`}</p>
+      <ul className="mt-1 max-h-40 overflow-y-auto text-muted-foreground">
+        {done.map((step, index) => (
+          <li key={`${step.type}:${String(index)}`}>
+            {stepName(step.type, sizes)}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

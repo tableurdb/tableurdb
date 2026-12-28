@@ -8144,6 +8144,7 @@ msgid "Failed sign-ins"
 msgstr "Failed sign-ins"
 
 #: components/fields/button-cell.tsx
+#: components/table/automation-runs.tsx
 #: components/table/automations-page.tsx
 msgid "Failed: {error}"
 msgstr "Failed: {error}"
@@ -10081,6 +10082,10 @@ msgstr "It runs about the same row, in its own turn, with the access of whoever 
 #: components/table/automations-page.tsx
 msgid "It runs while its caller waits, and answers what its last action says. It answers 500 when a step fails, 504 past 30 seconds, 429 when too many calls come at once, and 404 to anything it cannot read, or while the automation is switched off."
 msgstr "It runs while its caller waits, and answers what its last action says. It answers 500 when a step fails, 504 past 30 seconds, 429 when too many calls come at once, and 404 to anything it cannot read, or while the automation is switched off."
+
+#: components/table/automation-runs.tsx
+msgid "It starts at its first step, as the automation is now, with your own access."
+msgstr "It starts at its first step, as the automation is now, with your own access."
 
 #: lib/trash.tsx
 msgid "It stays in the trash for {days} days."
@@ -15613,6 +15618,14 @@ msgstr "Run {label}"
 msgid "Run a script"
 msgstr "Run a script"
 
+#: components/table/automation-runs.tsx
+msgid "Run again"
+msgstr "Run again"
+
+#: components/table/automation-runs.tsx
+msgid "Run again what started on {date}"
+msgstr "Run again what started on {date}"
+
 #: components/fields/field-settings.tsx
 msgid "Run an automation"
 msgstr "Run an automation"
@@ -15620,6 +15633,10 @@ msgstr "Run an automation"
 #: components/table/automation-labels.ts
 msgid "Run by hand"
 msgstr "Run by hand"
+
+#: components/table/automation-runs.tsx
+msgid "Run it again?"
+msgstr "Run it again?"
 
 #: components/table/automations-page.tsx
 msgid "Run now"
@@ -18026,6 +18043,7 @@ msgstr "The automation it calls was deleted, or is not one another starts on thi
 msgid "The automation open"
 msgstr "The automation open"
 
+#: components/table/automation-runs.tsx
 #: components/table/automations-page.tsx
 msgid "The automation ran"
 msgstr "The automation ran"
@@ -19482,6 +19500,10 @@ msgstr "These rows may have changed since they were read. {reason}"
 #: components/admin/account-handoff.tsx
 msgid "These stay with {name}: {successor} has no role to manage their tables. They stop working when {name}'s account is disabled. Give {successor} a role on those bases, then hand over again."
 msgstr "These stay with {name}: {successor} has no role to manage their tables. They stop working when {name}'s account is disabled. Give {successor} a role on those bases, then hand over again."
+
+#: components/table/automation-runs.tsx
+msgid "These steps had succeeded. They will be done once more:"
+msgstr "These steps had succeeded. They will be done once more:"
 
 #: components/admin/account-actions.tsx
 msgid "They add people, change their name and address, disable them, send them a link, and manage the groups and who is in them. Only on accounts that hold no role of Administration: they can then sign in as any of those, so give it as you would give their passwords. They make no administrator, give no role on a base, delete no account, and change no setting."

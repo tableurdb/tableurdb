@@ -389,7 +389,11 @@ when a schedule runs next. Each run is listed under the automation: when, on
 which row, what started it, whether it succeeded, failed, or was skipped, who
 started it, and how each of its steps went; one that stopped in the middle of
 other rows names the row it stopped at. A failed run also tells its author. Runs
-are kept 30 days.
+are kept 30 days. Once what stopped it is put right, **Run again**, under a run
+that failed or was skipped, starts another on the same row, from the first step
+and with your own access: it names the steps that will be done twice. A run
+that a call, a comment, or a deleted row started has no such button: what it was
+given is not kept.
 
 A secret belongs to one automation and to one host. Its value is never
 shown again after it is saved. A header of a call, or a script, writes

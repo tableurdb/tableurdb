@@ -8144,6 +8144,7 @@ msgid "Failed sign-ins"
 msgstr "Inicios de sesión fallidos"
 
 #: components/fields/button-cell.tsx
+#: components/table/automation-runs.tsx
 #: components/table/automations-page.tsx
 msgid "Failed: {error}"
 msgstr "Error: {error}"
@@ -10081,6 +10082,10 @@ msgstr "Se ejecuta sobre la misma fila, cuando le toca, con el acceso de quien l
 #: components/table/automations-page.tsx
 msgid "It runs while its caller waits, and answers what its last action says. It answers 500 when a step fails, 504 past 30 seconds, 429 when too many calls come at once, and 404 to anything it cannot read, or while the automation is switched off."
 msgstr "Se ejecuta mientras quien llama espera, y responde lo que indica su última acción. Responde 500 cuando un paso falla, 504 pasados 30 segundos, 429 cuando llegan demasiadas llamadas a la vez, y 404 a lo que no puede leer, o mientras la automatización está desactivada."
+
+#: components/table/automation-runs.tsx
+msgid "It starts at its first step, as the automation is now, with your own access."
+msgstr "Empieza por su primer paso, con la automatización tal como está ahora y con su propio acceso."
 
 #: lib/trash.tsx
 msgid "It stays in the trash for {days} days."
@@ -15613,6 +15618,14 @@ msgstr "Ejecutar {label}"
 msgid "Run a script"
 msgstr "Ejecutar un script"
 
+#: components/table/automation-runs.tsx
+msgid "Run again"
+msgstr "Volver a ejecutar"
+
+#: components/table/automation-runs.tsx
+msgid "Run again what started on {date}"
+msgstr "Volver a ejecutar lo que empezó el {date}"
+
 #: components/fields/field-settings.tsx
 msgid "Run an automation"
 msgstr "Ejecutar una automatización"
@@ -15620,6 +15633,10 @@ msgstr "Ejecutar una automatización"
 #: components/table/automation-labels.ts
 msgid "Run by hand"
 msgstr "Ejecutada a mano"
+
+#: components/table/automation-runs.tsx
+msgid "Run it again?"
+msgstr "¿Volver a ejecutarla?"
 
 #: components/table/automations-page.tsx
 msgid "Run now"
@@ -18026,6 +18043,7 @@ msgstr "La automatización a la que llama se eliminó, o no es de las que otra i
 msgid "The automation open"
 msgstr "La automatización abierta"
 
+#: components/table/automation-runs.tsx
 #: components/table/automations-page.tsx
 msgid "The automation ran"
 msgstr "La automatización se ha ejecutado"
@@ -19482,6 +19500,10 @@ msgstr "Es posible que estas filas hayan cambiado desde la última lectura. {rea
 #: components/admin/account-handoff.tsx
 msgid "These stay with {name}: {successor} has no role to manage their tables. They stop working when {name}'s account is disabled. Give {successor} a role on those bases, then hand over again."
 msgstr "Estos elementos se quedan con {name}: {successor} no tiene ningún rol para gestionar sus tablas. Dejarán de funcionar cuando se desactive la cuenta de {name}. Dé a {successor} un rol en esas bases y repita el traspaso."
+
+#: components/table/automation-runs.tsx
+msgid "These steps had succeeded. They will be done once more:"
+msgstr "Estos pasos se habían completado. Se harán otra vez:"
 
 #: components/admin/account-actions.tsx
 msgid "They add people, change their name and address, disable them, send them a link, and manage the groups and who is in them. Only on accounts that hold no role of Administration: they can then sign in as any of those, so give it as you would give their passwords. They make no administrator, give no role on a base, delete no account, and change no setting."
