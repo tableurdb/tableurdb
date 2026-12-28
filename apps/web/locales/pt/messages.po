@@ -5939,6 +5939,7 @@ msgid "Commenter"
 msgstr "Comentador"
 
 #: components/record/record-panel.tsx
+#: components/settings/api-docs.tsx
 #: components/shell/shortcut-list.ts
 msgid "Comments"
 msgstr "Comentários"
@@ -21835,6 +21836,10 @@ msgstr "O que vem depois do host também pode ter valores:"
 #: components/admin/limits-tab.tsx
 msgid "What is deleted, in the trash"
 msgstr "O que é eliminado, no lixo"
+
+#: components/settings/api-docs.tsx
+msgid "What is said of a row, 500 comments at most. A new one is in your name: replyTo answers a thread, field speaks of one field, and @[Ada](account id) in its text tells that person. POST to comments/<id>/resolve resolves a thread."
+msgstr "O que se diz de uma linha, no máximo 500 comentários. Um novo fica em seu nome: replyTo responde a uma conversa, field fala de um só campo, e @[Ada](id da conta) no texto avisa essa pessoa. POST para comments/<id>/resolve resolve uma conversa."
 
 #: components/admin/limits-tab.tsx
 msgid "What is used is counted over this minute and the one before."

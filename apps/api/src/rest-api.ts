@@ -20,11 +20,14 @@ import { budgetFor } from "./read-budget.js";
 import type { Bus } from "./realtime/bus.js";
 import {
   type Actor,
+  addRecordComment,
   changeIdSchema,
+  type CommentApiDeps,
   createRecords,
   deleteRecords,
   getRecord,
   listChanges,
+  listRecordComments,
   listBases,
   OPERATION_ASKS,
   listRecords,
@@ -33,6 +36,7 @@ import {
   type PublicApiDeps,
   readCreationKey,
   recordIds,
+  resolveRecordComment,
   saveRecords,
   summarizeRecords,
   queryOfBody,
@@ -45,7 +49,14 @@ import {
 import { publicFailure } from "./data/pg-error.js";
 import { logFault } from "./http.js";
 
-type Deps = { db: Database; bus: Bus; publicUrl: string; keys: KeyRing };
+type Deps = {
+  db: Database;
+  bus: Bus;
+  publicUrl: string;
+  keys: KeyRing;
+  /** Tells whom a comment concerns, as the page's do. */
+  notify: CommentApiDeps["notify"];
+};
 
 function failure(error: unknown): { status: number; body: PublicError } {
   // What a schema refuses is what the caller sent, wherever it was read.
@@ -69,6 +80,7 @@ function read<Schema extends z.ZodType>(
 
 const baseParams = z.object({ baseId: z.uuid() });
 const tableParams = z.object({ tableId: z.uuid() });
+const recordParams = z.object({ recordId: rowIdSchema });
 const deleteQuery = z.object({ records: z.unknown() });
 /** What says it all in its path and its body. */
 const noQuery = z.object({});
@@ -83,12 +95,13 @@ function errorBody(body: PublicError) {
   };
 }
 
-function apiDeps(deps: Deps, log: PublicApiDeps["log"]): PublicApiDeps {
+function apiDeps(deps: Deps, log: PublicApiDeps["log"]): CommentApiDeps {
   return {
     db: deps.db,
     bus: deps.bus,
     publicUrl: deps.publicUrl,
     keys: deps.keys,
+    notify: deps.notify,
     log,
   };
 }
@@ -259,7 +272,7 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
       run(request, reply, deps, async (actor) => {
         const { tableId } = read(tableParams, request.params);
         const { recordId } = read(
-          z.object({ recordId: rowIdSchema }),
+          recordParams,
           request.params,
           "invalid_record_id",
         );
@@ -330,12 +343,65 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
       run(request, reply, deps, async (actor) => {
         const { tableId } = read(tableParams, request.params);
         const { recordId } = read(
-          z.object({ recordId: rowIdSchema }),
+          recordParams,
           request.params,
           "invalid_record_id",
         );
         readQuery(noQuery, request.query);
         return transitionRecord(shared, actor, tableId, recordId, request.body);
+      }),
+  );
+
+  app.get(
+    "/api/v1/tables/:tableId/records/:recordId/comments",
+    declaredRoute(OPERATION_ASKS.listComments),
+    (request, reply) =>
+      run(request, reply, deps, async (actor) => {
+        const { tableId } = read(tableParams, request.params);
+        const { recordId } = read(
+          recordParams,
+          request.params,
+          "invalid_record_id",
+        );
+        readQuery(noQuery, request.query);
+        return listRecordComments(shared, actor, tableId, recordId);
+      }),
+  );
+
+  app.post(
+    "/api/v1/tables/:tableId/records/:recordId/comments",
+    declaredRoute(OPERATION_ASKS.addComment),
+    (request, reply) =>
+      run(request, reply, deps, async (actor) => {
+        const { tableId } = read(tableParams, request.params);
+        const { recordId } = read(
+          recordParams,
+          request.params,
+          "invalid_record_id",
+        );
+        readQuery(noQuery, request.query);
+        return addRecordComment(shared, actor, tableId, recordId, request.body);
+      }),
+  );
+
+  app.post(
+    "/api/v1/tables/:tableId/comments/:commentId/resolve",
+    declaredRoute(OPERATION_ASKS.resolveComment),
+    (request, reply) =>
+      run(request, reply, deps, async (actor) => {
+        const { tableId } = read(tableParams, request.params);
+        const { commentId } = read(
+          z.object({ commentId: z.uuid() }),
+          request.params,
+        );
+        readQuery(noQuery, request.query);
+        return resolveRecordComment(
+          shared,
+          actor,
+          tableId,
+          commentId,
+          request.body,
+        );
       }),
   );
 

@@ -92,6 +92,7 @@ describe("a deleted row brought back", () => {
       bus: recordingBus().bus,
       publicUrl: "http://localhost",
       keys: keyRing(randomBytes(32)),
+      notify: () => Promise.resolve(),
     });
     await app.ready();
   }, 120_000);

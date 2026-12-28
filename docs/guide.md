@@ -515,6 +515,15 @@ created go to the trash, those it deleted come back. It is refused once someone
 has changed what the write left, and only the account that made a write may undo
 it.
 
+What is said of a row is read and written there too: `GET` and `POST` on
+`…/records/{recordId}/comments`. A comment of a program is in the name of the
+account whose token it uses. It may answer a thread (`replyTo`), be about one
+field (`field`), and name people, `@[Ada](<account id>)`, who are told. `POST
+…/comments/{commentId}/resolve` closes the thread. With a webhook told of
+comments, a ticket kept elsewhere and its row share one conversation: the
+event's `source` is `api` for what a program wrote, so that it does not answer
+itself.
+
 A webhook tells another program when rows change, as they do:
 [`integrations/webhooks.md`](integrations/webhooks.md). The other ways out
 of an instance (mail, metrics, health, applications) are listed in

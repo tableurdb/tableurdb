@@ -227,6 +227,7 @@ describe("the bases a caller is listed", () => {
       bus: recordingBus().bus,
       publicUrl: "https://grid.example.org",
       keys: keyRing(randomBytes(32)),
+      notify: () => Promise.resolve(),
     };
     registerRestApi(app, deps);
     registerMcp(app, deps);
@@ -297,6 +298,7 @@ describe("the bases a caller is listed", () => {
       bus: recordingBus().bus,
       publicUrl: "https://grid.example.org",
       keys: keyRing(randomBytes(32)),
+      notify: () => Promise.resolve(),
       log: () => undefined,
     };
     const entrusted = (permissions: Permission[]): Actor => ({

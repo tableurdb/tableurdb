@@ -7,16 +7,147 @@ import {
   AppError,
   type EngineCatalog,
   type EngineColumn,
+  parseMentions,
   plainMentions,
   type RowEvent,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import {
+  addComment,
   type CommentCount,
+  commentPlace,
+  type CommentPlace,
+  type CommentSource,
   countComments,
+  listComments,
+  resolveComment,
   storedComment,
+  threadPeople,
 } from "../data/comments.js";
-import { fieldsShownOnRow, shownAmong, visibleFields } from "../data/rows.js";
+import { rowFollowers } from "../data/row-followers.js";
+import {
+  assertRowExists,
+  assertRowsInScope,
+  fieldsShownOnRow,
+  shownAmong,
+  visibleFields,
+} from "../data/rows.js";
+import {
+  commentNotifications,
+  type NotificationInput,
+} from "../notifications.js";
+import type { Bus } from "../realtime/bus.js";
+import { publishComments } from "../realtime/channels.js";
+
+/** What a comment asks beside the database: the open pages, and the bell. */
+export type CommentDeps = {
+  db: Database;
+  bus: Bus;
+  log: (error: unknown, message: string) => void;
+  notify: (items: NotificationInput[]) => Promise<void>;
+};
+
+/** Once a comment's change is written: the pages open on its table. */
+export function announceComments(
+  deps: Pick<CommentDeps, "bus" | "log">,
+  tableId: string,
+): Promise<void> {
+  return publishComments(deps.bus, tableId, (error) => {
+    deps.log(error, "realtime publish failed");
+  });
+}
+
+/**
+ * What is said of a row its reader may read. It goes from sight with the
+ * row, and comes back with it from the trash.
+ */
+export async function commentsOf(
+  db: Database,
+  engine: EngineCatalog,
+  rowId: string,
+) {
+  await assertRowsInScope(db, engine, [rowId], "rows.read");
+  await assertRowExists(db, engine, rowId);
+  const shown = await fieldsShownOnRow(db, engine, rowId);
+  return listComments(
+    db,
+    engine.table.id,
+    rowId,
+    shown.map((column) => column.name),
+  );
+}
+
+/** Comments a row, or answers a thread there, and tells whom it concerns. */
+export async function commentOnRow(
+  deps: CommentDeps,
+  engine: EngineCatalog,
+  input: {
+    rowId: string;
+    authorId: string;
+    body: string;
+    parentId?: string | undefined;
+    field?: string | undefined;
+    source: CommentSource;
+  },
+): Promise<{ id: string }> {
+  const { db } = deps;
+  const { rowId, authorId, body, parentId, source } = input;
+  const tableId = engine.table.id;
+  await assertRowsInScope(db, engine, [rowId], "rows.comment");
+  await assertRowExists(db, engine, rowId);
+  // A reply is on the field of what it answers.
+  const field = parentId
+    ? (await commentPlace(db, parentId))?.field
+    : input.field;
+  const column = field
+    ? await commentedField(db, engine, rowId, field)
+    : undefined;
+  const created = await addComment(db, {
+    tableId,
+    rowId,
+    authorId,
+    body,
+    parentId,
+    columnId: column?.id,
+    source,
+  });
+  await announceComments(deps, tableId);
+  await deps.notify(
+    commentNotifications({
+      tableId,
+      rowId,
+      commentId: created.id,
+      field: column?.name,
+      authorId,
+      mentioned: parseMentions(body),
+      thread: parentId ? await threadPeople(db, parentId) : [],
+      followers: await rowFollowers(db, { tableId, rowId }),
+    }),
+  );
+  return created;
+}
+
+/** Refuses an act on a comment whose row or field is kept from its caller. */
+export async function assertCommentReached(
+  db: Database,
+  engine: EngineCatalog,
+  place: CommentPlace,
+): Promise<void> {
+  await assertRowsInScope(db, engine, [place.rowId], "rows.comment");
+  if (place.field !== null) {
+    await commentedField(db, engine, place.rowId, place.field);
+  }
+}
+
+/** Resolves a thread its caller reached, or opens it again. */
+export async function settleThread(
+  deps: Pick<CommentDeps, "db" | "bus" | "log">,
+  tableId: string,
+  thread: Parameters<typeof resolveComment>[1],
+): Promise<void> {
+  await resolveComment(deps.db, thread);
+  await announceComments(deps, tableId);
+}
 
 /** The field of a row a comment names, or a refusal: the reader's own. */
 export async function commentedField(

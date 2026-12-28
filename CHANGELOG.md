@@ -67,6 +67,12 @@ first.
   proxy before it.
   ([From a program](docs/guide.md#from-a-program))
 
+- **A program and an assistant read and write comments** (ADR 0264): on a row or
+  on one of its fields, as an answer in a thread, and to resolve one. Whoever
+  the comment concerns is told, as of one written on the page. Three tools of
+  the MCP server do the same.
+  ([From a program](docs/guide.md#from-a-program))
+
 ### Changed
 
 - **A client's table sorted by a number, a date, or a date and time is read

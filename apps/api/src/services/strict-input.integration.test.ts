@@ -219,6 +219,7 @@ describe("a value is read exactly, or refused", () => {
       bus: recorder.bus,
       publicUrl: "http://localhost",
       keys: keyRing(randomBytes(32)),
+      notify: () => Promise.resolve(),
     });
     await app.ready();
   }, 120_000);

@@ -696,6 +696,7 @@ describe("every way in refuses whom its declared permission is missing", () => {
       bus: recordingBus().bus,
       publicUrl: "https://grid.example.org",
       keys: keyRing(randomBytes(32)),
+      notify: () => Promise.resolve(),
     };
     registerRestApi(app, deps);
     registerMcp(app, deps);
@@ -769,6 +770,24 @@ describe("every way in refuses whom its declared permission is missing", () => {
           `/api/v1/tables/${world.tableId}/changes/1/undo`,
           undefined,
         ],
+        [
+          "listComments",
+          "GET",
+          `${records}/${world.rowId}/comments`,
+          undefined,
+        ],
+        [
+          "addComment",
+          "POST",
+          `${records}/${world.rowId}/comments`,
+          { text: "Said" },
+        ],
+        [
+          "resolveComment",
+          "POST",
+          `/api/v1/tables/${world.tableId}/comments/${randomUUID()}/resolve`,
+          {},
+        ],
       ];
       const tools: Record<string, [string, Record<string, unknown>]> = {
         listRecords: ["list_records", { tableId: world.tableId }],
@@ -816,6 +835,18 @@ describe("every way in refuses whom its declared permission is missing", () => {
           },
         ],
         undoChange: ["undo_change", { tableId: world.tableId, change: "1" }],
+        listComments: [
+          "list_comments",
+          { tableId: world.tableId, recordId: world.rowId },
+        ],
+        addComment: [
+          "add_comment",
+          { tableId: world.tableId, recordId: world.rowId, text: "Said" },
+        ],
+        resolveComment: [
+          "resolve_comment",
+          { tableId: world.tableId, commentId: randomUUID() },
+        ],
       };
       const missed: string[] = [];
       let walked = 0;
@@ -864,7 +895,7 @@ describe("every way in refuses whom its declared permission is missing", () => {
         }
       }
       expect(missed).toEqual([]);
-      expect(walked).toBe(18);
+      expect(walked).toBe(23);
     } finally {
       await app.close();
     }

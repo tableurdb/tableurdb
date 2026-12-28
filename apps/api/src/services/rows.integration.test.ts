@@ -137,6 +137,7 @@ describe("row writes through the REST API", () => {
       bus: recorder.bus,
       publicUrl: "http://localhost",
       keys: keyRing(randomBytes(32)),
+      notify: () => Promise.resolve(),
     });
     await app.ready();
   });

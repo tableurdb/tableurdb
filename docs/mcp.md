@@ -93,11 +93,14 @@ in the last file above, or put the authority in the system's own store.
 | `get_record`        | One row                                                 | `GET …/records/:id`                      |
 | `summarize_records` | Counts, sums, means and extremes, by group              | `GET /api/v1/tables/:tableId/summary`    |
 | `list_changes`      | What changed in a table since a place, for a kept copy  | `GET /api/v1/tables/:tableId/changes`    |
+| `list_comments`     | What people said of a row, by thread                    | `GET …/records/:id/comments`             |
 | `create_records`    | Up to 100 rows                                          | `POST …/records`                         |
 | `update_records`    | Up to 100 rows, each by its id                          | `PATCH …/records`                        |
 | `save_records`      | Up to 100 rows, each found by a key field or created    | `POST …/records/by-key`                  |
 | `transition_record` | One step of a row's status circuit                      | `POST …/records/:id/transition`          |
 | `undo_change`       | One write it made, taken back whole                     | `POST …/changes/:change/undo`            |
+| `add_comment`       | A comment on a row, on one of its fields, or an answer  | `POST …/records/:id/comments`            |
+| `resolve_comment`   | A thread resolved, or opened again                      | `POST …/comments/:id/resolve`            |
 | `delete_records`    | Up to 100 rows by id                                    | `DELETE …/records`                       |
 
 `list_tables` names the views of each table your roles open, and what each is
@@ -127,7 +130,12 @@ not at all, and refused once someone has changed what the write left: their
 work is never lost to it. A step of a circuit, and a client's table, are not
 undone this way.
 
-A read-only token is offered the first seven. One that may not delete is
+`list_comments` and `add_comment` read and write what is said of a row, or of
+one of its fields: an assistant answers where people already talk. A comment
+is in your name, and tells those it names, those who spoke in the thread and
+those who follow the row, as if you had written it on the page.
+
+A read-only token is offered the first eight. One that may not delete is
 offered all but the last.
 
 A write goes the way the grid's does: it is refused on a locked or signed
@@ -135,7 +143,7 @@ row, recorded on the trail under your name, and seen at once by whoever has
 the table open. A step that asks for a signature is taken in the
 application, since a token proves nothing of who holds it.
 
-Nothing but rows is written: tables, fields, views, members, settings and
+Nothing but rows and what is said of them is written: tables, fields, views, members, settings and
 Administration are out of reach, and so is SQL.
 
 ## When something is refused

@@ -184,6 +184,7 @@ describe("a member limited to some views", () => {
       bus: recordingBus().bus,
       publicUrl: "https://grid.example.org",
       keys: keyRing(randomBytes(32)),
+      notify: () => Promise.resolve(),
     });
     await rest.ready();
   });

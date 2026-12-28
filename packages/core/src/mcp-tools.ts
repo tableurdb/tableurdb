@@ -11,10 +11,13 @@ export const MCP_TOOLS = [
   "get_record",
   "summarize_records",
   "list_changes",
+  "list_comments",
   "create_records",
   "update_records",
   "save_records",
   "transition_record",
   "undo_change",
+  "add_comment",
+  "resolve_comment",
   "delete_records",
 ] as const;

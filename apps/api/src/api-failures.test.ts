@@ -41,6 +41,7 @@ async function answers(failure: unknown) {
     bus: recordingBus().bus,
     publicUrl: "https://grid.example.org",
     keys: keyRing(Buffer.alloc(32, 1)),
+    notify: () => Promise.resolve(),
   });
   registerAdminApi(app, { db, env: {} as Env, closeUser: () => undefined });
   const [rest, admin] = await Promise.all(

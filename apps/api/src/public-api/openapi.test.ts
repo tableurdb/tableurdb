@@ -175,6 +175,8 @@ describe("buildOpenApi", () => {
       `/tables/${ID}/changes`,
       `/tables/${ID}/changes/{change}/undo`,
       `/tables/${ID}/records/{recordId}`,
+      `/tables/${ID}/records/{recordId}/comments`,
+      `/tables/${ID}/comments/{commentId}/resolve`,
       `/tables/${ID}/records/{recordId}/transition`,
     ]);
   });
@@ -240,6 +242,9 @@ describe("buildOpenApi", () => {
       "listPurchaseOrdersChanges",
       "undoPurchaseOrdersChange",
       "getPurchaseOrdersRecord",
+      "listPurchaseOrdersComments",
+      "commentPurchaseOrdersRecord",
+      "resolvePurchaseOrdersComment",
       "transitionPurchaseOrdersRecord",
       "listBasesRecords",
       "createBasesRecords",
@@ -249,6 +254,9 @@ describe("buildOpenApi", () => {
       "summarizeBasesRecords",
       "queryBasesSummary",
       "getBasesRecord",
+      "listBasesComments",
+      "commentBasesRecord",
+      "resolveBasesComment",
       "transitionBasesRecord",
     ]);
     // Every answer says what it holds, a refusal too; Node's 431 is bare.
@@ -557,7 +565,7 @@ describe("buildOpenApi", () => {
           ([method, operation]) => [`${method} ${path}`, operation] as const,
         ),
     );
-    expect(operations).toHaveLength(14);
+    expect(operations).toHaveLength(17);
     // Node answers 431 before the route is read: every operation meets it.
     expect(
       operations
