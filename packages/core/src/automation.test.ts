@@ -16,7 +16,7 @@ import {
   renderTemplate,
   scriptTemplateValues,
   isTrailAddressCut,
-  restoreCalls,
+  restoreAddresses,
   secretNames,
   slackEscaped,
   stepsOf,
@@ -1224,7 +1224,7 @@ describe("the secrets an automation keeps for its scripts", () => {
   });
 });
 
-describe("restoreCalls", () => {
+describe("restoreAddresses", () => {
   const url = "https://hooks.example.org/orders";
   const call = (headers?: Record<string, string>, to = url) =>
     ({
@@ -1243,7 +1243,7 @@ describe("restoreCalls", () => {
       call(),
     ];
     expect(
-      restoreCalls(earlier, [
+      restoreAddresses(earlier, [
         call({ authorization: "Bearer {{secret.TOKEN}}" }),
       ]),
     ).toBe(true);
@@ -1259,7 +1259,7 @@ describe("restoreCalls", () => {
       [call({ "X-Key": "a" }, "https://other.example.org/")],
       [call({ "X-Key": "a" }), call({ "X-Key": "b" })],
     ]) {
-      expect(restoreCalls([call({ "X-Key": "" })], current)).toBe(false);
+      expect(restoreAddresses([call({ "X-Key": "" })], current)).toBe(false);
     }
   });
 
@@ -1269,7 +1269,9 @@ describe("restoreCalls", () => {
       { ...call({ "X-Key": "" }, `${url}?…`), body: "earlier" },
     ];
     expect(isTrailAddressCut(`${url}?…`)).toBe(true);
-    expect(restoreCalls(earlier, [call({ "x-key": "a" }, whole)])).toBe(true);
+    expect(restoreAddresses(earlier, [call({ "x-key": "a" }, whole)])).toBe(
+      true,
+    );
     expect(earlier).toEqual([
       { ...call({ "X-Key": "a" }, whole), body: "earlier" },
     ]);
@@ -1282,15 +1284,66 @@ describe("restoreCalls", () => {
       [call(undefined, "https://other.example.org/?token=a")],
       [call(undefined, `${url}?token=a`), call(undefined, `${url}?token=b`)],
     ]) {
-      expect(restoreCalls([call(undefined, `${url}?…`)], current)).toBe(false);
+      expect(restoreAddresses([call(undefined, `${url}?…`)], current)).toBe(
+        false,
+      );
     }
+  });
+
+  it("takes them for a chat and a file too, in a branch and in a loop", () => {
+    const chat = (kind: "send_slack" | "send_teams", to: string) =>
+      ({ type: kind, url: to, message: "Hello" }) as const;
+    const file = (to: string) =>
+      ({
+        type: "import_file",
+        url: to,
+        fields: [{ header: "Id", column: "id" }],
+        key: "id",
+        addOptions: true,
+      }) as const;
+    const all = (slack: string, teams: string, from: string) =>
+      [
+        file(from),
+        {
+          type: "branch",
+          when: { conjunction: "and", conditions: [] },
+          then: [chat("send_slack", slack)],
+          otherwise: [chat("send_teams", teams)],
+        },
+        {
+          type: "for_each",
+          tableId: "01a2b66a-504f-7576-a8e2-2aea2fc94961",
+          limit: 10,
+          actions: [chat("send_teams", teams)],
+        },
+      ] as AutomationAction[];
+    const whole = all(
+      "https://chat.example.org/services/T0/B0/k3y",
+      "https://flows.example.org/invoke?sig=k3y",
+      "https://files.example.org/list.csv?key=k3y",
+    );
+    const earlier = all(
+      "https://chat.example.org/…",
+      "https://flows.example.org/…",
+      "https://files.example.org/list.csv?…",
+    );
+    expect(isTrailAddressCut("https://chat.example.org/…")).toBe(true);
+    expect(restoreAddresses(earlier, whole)).toBe(true);
+    expect(earlier).toEqual(whole);
+    // A chat's address never fills another kind of step's, on the same host.
+    expect(
+      restoreAddresses(
+        [chat("send_teams", "https://chat.example.org/…")],
+        whole,
+      ),
+    ).toBe(false);
   });
 
   it("leaves an address the trail holds whole as it is", () => {
     const earlier: AutomationAction[] = [call()];
     expect(isTrailAddressCut(url)).toBe(false);
     expect(isTrailAddressCut(undefined)).toBe(false);
-    expect(restoreCalls(earlier, [])).toBe(true);
+    expect(restoreAddresses(earlier, [])).toBe(true);
     expect(earlier).toEqual([call()]);
   });
 });

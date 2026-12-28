@@ -232,6 +232,12 @@ first.
   sends answers to a form gets `form_field_hidden` for a value given to such a
   field, and is taken as before when it gives none.
 
+- **The change trail keeps no more of a chat's address than its host, nor what
+  follows the `?` of the address a file is read from.** Whoever has a chat's
+  address writes in the channel, and the other may hold a key. **What to do:**
+  the entries written before stay as they are: where the trail is read by more
+  people than the automations, make those addresses anew.
+
 ### Fixed
 
 - **A field that keeps its own time zone has its days counted there.** Its cell
