@@ -372,6 +372,57 @@ rest GET /tables/{table}/records/{recordId} answers 404
 rest GET /tables/{table}/records/{recordId} answers 409
 rest GET /tables/{table}/records/{recordId} answers 429
 rest GET /tables/{table}/records/{recordId} answers 431
+rest GET /tables/{table}/records/{recordId}/comments path recordId: string uuid
+rest GET /tables/{table}/records/{recordId}/comments answers 200
+rest GET /tables/{table}/records/{recordId}/comments gives: object
+rest GET /tables/{table}/records/{recordId}/comments gives.comments: array
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[]: object
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].id: string uuid
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].replyTo: string|null uuid
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].field: string|null
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].text: string
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].author: string
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].authorId: string uuid
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].createdTime: string date-time
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].lastModifiedTime: string|null date-time
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].resolvedTime: string|null date-time
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].resolvedBy: string|null
+rest GET /tables/{table}/records/{recordId}/comments answers 400
+rest GET /tables/{table}/records/{recordId}/comments answers 401
+rest GET /tables/{table}/records/{recordId}/comments answers 403
+rest GET /tables/{table}/records/{recordId}/comments answers 404
+rest GET /tables/{table}/records/{recordId}/comments answers 409
+rest GET /tables/{table}/records/{recordId}/comments answers 429
+rest GET /tables/{table}/records/{recordId}/comments answers 431
+rest POST /tables/{table}/records/{recordId}/comments path recordId: string uuid
+rest POST /tables/{table}/records/{recordId}/comments takes: object
+rest POST /tables/{table}/records/{recordId}/comments takes.text: string
+rest POST /tables/{table}/records/{recordId}/comments takes.replyTo?: string uuid
+rest POST /tables/{table}/records/{recordId}/comments takes.field?: string
+rest POST /tables/{table}/records/{recordId}/comments answers 200
+rest POST /tables/{table}/records/{recordId}/comments gives: object
+rest POST /tables/{table}/records/{recordId}/comments gives.id: string uuid
+rest POST /tables/{table}/records/{recordId}/comments answers 400
+rest POST /tables/{table}/records/{recordId}/comments answers 401
+rest POST /tables/{table}/records/{recordId}/comments answers 403
+rest POST /tables/{table}/records/{recordId}/comments answers 404
+rest POST /tables/{table}/records/{recordId}/comments answers 409
+rest POST /tables/{table}/records/{recordId}/comments answers 429
+rest POST /tables/{table}/records/{recordId}/comments answers 431
+rest POST /tables/{table}/comments/{commentId}/resolve path commentId: string uuid
+rest POST /tables/{table}/comments/{commentId}/resolve takes: object
+rest POST /tables/{table}/comments/{commentId}/resolve takes.resolved?: boolean
+rest POST /tables/{table}/comments/{commentId}/resolve answers 200
+rest POST /tables/{table}/comments/{commentId}/resolve gives: object
+rest POST /tables/{table}/comments/{commentId}/resolve gives.id: string uuid
+rest POST /tables/{table}/comments/{commentId}/resolve gives.resolved: boolean
+rest POST /tables/{table}/comments/{commentId}/resolve answers 400
+rest POST /tables/{table}/comments/{commentId}/resolve answers 401
+rest POST /tables/{table}/comments/{commentId}/resolve answers 403
+rest POST /tables/{table}/comments/{commentId}/resolve answers 404
+rest POST /tables/{table}/comments/{commentId}/resolve answers 409
+rest POST /tables/{table}/comments/{commentId}/resolve answers 429
+rest POST /tables/{table}/comments/{commentId}/resolve answers 431
 rest POST /tables/{table}/records/{recordId}/transition path recordId: string uuid
 rest POST /tables/{table}/records/{recordId}/transition takes: object
 rest POST /tables/{table}/records/{recordId}/transition takes.transition: string
@@ -798,6 +849,9 @@ tool list_changes.limit?: integer
 tool list_changes.fieldKey?: string
 tool list_changes.fieldKey? = name
 tool list_changes.fieldKey? = label
+tool list_comments: object
+tool list_comments.tableId: string uuid
+tool list_comments.recordId: string
 tool create_records: object
 tool create_records.tableId: string uuid
 tool create_records.records: array
@@ -840,6 +894,16 @@ tool undo_change: object
 tool undo_change.tableId: string uuid
 tool undo_change.change: string
 tool undo_change.reason?: string
+tool add_comment: object
+tool add_comment.tableId: string uuid
+tool add_comment.recordId: string
+tool add_comment.text: string
+tool add_comment.replyTo?: string uuid
+tool add_comment.field?: string
+tool resolve_comment: object
+tool resolve_comment.tableId: string uuid
+tool resolve_comment.commentId: string uuid
+tool resolve_comment.resolved?: boolean
 tool delete_records: object
 tool delete_records.tableId: string uuid
 tool delete_records.recordIds: array

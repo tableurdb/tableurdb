@@ -14,13 +14,19 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { budgetFor } from "../read-budget.js";
 import { requestActor } from "../auth/access.js";
 import { namesApiToken } from "../auth/tokens.js";
-import type { Actor, PublicApiDeps } from "../public-api/index.js";
+import type { Actor, CommentApiDeps } from "../public-api/index.js";
 import type { KeyRing } from "../auth/key-ring.js";
 import type { Bus } from "../realtime/bus.js";
 import { createTableurDbMcpServer } from "./server.js";
 import { logFault } from "../http.js";
 
-type Deps = { db: Database; bus: Bus; publicUrl: string; keys: KeyRing };
+type Deps = {
+  db: Database;
+  bus: Bus;
+  publicUrl: string;
+  keys: KeyRing;
+  notify: CommentApiDeps["notify"];
+};
 
 /** A call that has not answered by then is told so, and its socket closed. */
 const MCP_REQUEST_MS = ceilingOf("timeout.mcp_call_ms");
@@ -54,11 +60,12 @@ function foreignOrigin(origin: string | undefined, publicUrl: string): boolean {
 }
 
 export function registerMcp(app: FastifyInstance, deps: Deps): void {
-  const shared: PublicApiDeps = {
+  const shared: CommentApiDeps = {
     db: deps.db,
     bus: deps.bus,
     publicUrl: deps.publicUrl,
     keys: deps.keys,
+    notify: deps.notify,
     log: (error, message) => {
       app.log.error({ err: error }, message);
     },

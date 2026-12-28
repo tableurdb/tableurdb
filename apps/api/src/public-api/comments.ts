@@ -1,0 +1,100 @@
+/**
+ * What is said of a record, for a program (ADR 0264): read as the record is,
+ * written in the name of whom its token acts for, and told to the same
+ * people as a comment written in the page.
+ */
+import { AppError, invalidInputFromZod, plainMentions } from "@tableurdb/core";
+import { commentPlace } from "../data/comments.js";
+import {
+  assertCommentReached,
+  type CommentDeps,
+  commentOnRow,
+  commentsOf,
+  settleThread,
+} from "../services/row-comments.js";
+import { commentBodySchema, resolveBodySchema } from "./comment-bodies.js";
+import { engineFor, scopeFor, tableFor } from "./operations.js";
+import type { Actor, PublicApiDeps } from "./types.js";
+
+export type CommentApiDeps = PublicApiDeps & Pick<CommentDeps, "notify">;
+
+/** The latest comments of a record, oldest first; a deleted one is left out. */
+export async function listRecordComments(
+  deps: PublicApiDeps,
+  actor: Actor,
+  tableId: string,
+  recordId: string,
+) {
+  const table = await tableFor(deps, actor, tableId, "rows.read");
+  const { engine } = await engineFor(deps, actor, table);
+  const comments = await commentsOf(deps.db, engine, recordId);
+  return {
+    comments: comments
+      .filter((comment) => !comment.deleted)
+      .map((comment) => ({
+        id: comment.id,
+        replyTo: comment.parentId,
+        field: comment.field,
+        text: plainMentions(comment.body),
+        author: comment.displayName,
+        authorId: comment.authorId,
+        createdTime: comment.createdAt,
+        lastModifiedTime: comment.updatedAt,
+        resolvedTime: comment.resolvedAt,
+        resolvedBy: comment.resolvedByName,
+      })),
+  };
+}
+
+export async function addRecordComment(
+  deps: CommentApiDeps,
+  actor: Actor,
+  tableId: string,
+  recordId: string,
+  bodyInput: unknown,
+): Promise<{ id: string }> {
+  const body = commentBodySchema.safeParse(bodyInput);
+  if (!body.success) throw invalidInputFromZod(body.error, "invalid_body");
+  const { text, replyTo, field } = body.data;
+  if (replyTo !== undefined && field !== undefined) {
+    throw new AppError(
+      "invalid_body",
+      "field: a reply is about what it answers",
+    );
+  }
+  const table = await tableFor(deps, actor, tableId, "rows.comment");
+  const { engine } = await scopeFor(deps, actor, table);
+  return commentOnRow(deps, engine, {
+    rowId: recordId,
+    authorId: actor.user.id,
+    body: text,
+    parentId: replyTo,
+    field,
+    source: "api",
+  });
+}
+
+/** Resolves a thread, named by its first comment, or opens it again. */
+export async function resolveRecordComment(
+  deps: CommentApiDeps,
+  actor: Actor,
+  tableId: string,
+  commentId: string,
+  bodyInput: unknown,
+): Promise<{ id: string; resolved: boolean }> {
+  const body = resolveBodySchema.safeParse(bodyInput ?? {});
+  if (!body.success) throw invalidInputFromZod(body.error, "invalid_body");
+  const { resolved } = body.data;
+  const table = await tableFor(deps, actor, tableId, "rows.comment");
+  const place = await commentPlace(deps.db, commentId);
+  if (place?.tableId !== table.id) throw new AppError("not_found");
+  const { engine } = await scopeFor(deps, actor, table);
+  await assertCommentReached(deps.db, engine, place);
+  await settleThread(deps, table.id, {
+    commentId,
+    userId: actor.user.id,
+    resolved,
+    source: "api",
+  });
+  return { id: commentId, resolved };
+}

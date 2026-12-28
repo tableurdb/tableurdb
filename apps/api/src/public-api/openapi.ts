@@ -13,6 +13,7 @@ import {
 } from "@tableurdb/core";
 import { publicColumns } from "../trpc/catalog-shared.js";
 import { z } from "zod";
+import { commentBodySchema, resolveBodySchema } from "./comment-bodies.js";
 import { tableIdentifiers } from "./openapi-names.js";
 import {
   changesQuerySchema,
@@ -110,6 +111,7 @@ export type DescribedTable = {
 const TEXT: Schema = { type: "string" };
 const FLAG: Schema = { type: "boolean" };
 const UUID: Schema = { type: "string", format: "uuid" };
+const INSTANT: Schema = { type: "string", format: "date-time" };
 
 const ref = (schema: string): Schema => ({
   $ref: `#/components/schemas/${schema}`,
@@ -279,6 +281,34 @@ const IDEMPOTENCY_KEY: Schema = {
 
 /** What describes the bases and their tables, and what records share. */
 const SCHEMAS: Record<string, Schema> = {
+  Comment: answer({
+    id: UUID,
+    replyTo: {
+      type: ["string", "null"],
+      format: "uuid",
+      description: "The first comment of its thread; null for that one",
+    },
+    field: {
+      type: ["string", "null"],
+      description: "The field it is about; null for the record",
+    },
+    text: { ...TEXT, description: "What it says, its mentions as names" },
+    author: { ...TEXT, description: "The name of who wrote it" },
+    authorId: UUID,
+    createdTime: INSTANT,
+    lastModifiedTime: { ...INSTANT, type: ["string", "null"] },
+    resolvedTime: {
+      ...INSTANT,
+      type: ["string", "null"],
+      description: "When its thread was resolved: said of the first comment",
+    },
+    resolvedBy: { type: ["string", "null"] },
+  }),
+  CommentList: answer({ comments: list(ref("Comment")) }),
+  NewComment: queryBody(commentBodySchema),
+  CommentWritten: answer({ id: UUID }),
+  ThreadChange: queryBody(resolveBodySchema),
+  ThreadChanged: answer({ id: UUID, resolved: FLAG }),
   RecordQuery: queryBody(listBodySchema),
   SummaryQuery: queryBody(summaryBodySchema),
   ApiError: API_ERROR,
@@ -973,6 +1003,41 @@ function tablePaths(
         tags,
         parameters: [recordId, ...namedParameters(recordQuerySchema)],
         responses: answers("Record", `${name}Record`),
+      },
+    },
+    [`${records}/{recordId}/comments`]: {
+      get: {
+        operationId: `list${name}Comments`,
+        summary: `What was said of a ${table.name} record`,
+        description:
+          "Its latest comments, 500 at most, oldest first. A comment on a field the caller is not shown is left out, and so is a deleted one.",
+        tags,
+        parameters: [recordId],
+        responses: answers("Comments", "CommentList"),
+      },
+      post: {
+        operationId: `comment${name}Record`,
+        summary: `Comment on a ${table.name} record`,
+        description:
+          "In the name of whom the token acts for. Those it names, those who spoke in the thread it answers and those who follow the record are told, as of a comment written in the application.",
+        tags,
+        parameters: [recordId],
+        requestBody: body(ref("NewComment")),
+        responses: answers("The new comment's id", "CommentWritten"),
+      },
+    },
+    [`/tables/${table.id}/comments/{commentId}/resolve`]: {
+      post: {
+        operationId: `resolve${name}Comment`,
+        summary: `Resolve a thread on a ${table.name} record`,
+        description:
+          "The thread is named by its first comment. A reply opens it again, and so does `resolved: false`.",
+        tags,
+        parameters: [
+          { name: "commentId", in: "path", required: true, schema: UUID },
+        ],
+        requestBody: { ...body(ref("ThreadChange")), required: false },
+        responses: answers("How the thread stands", "ThreadChanged"),
       },
     },
     [`${records}/{recordId}/transition`]: {

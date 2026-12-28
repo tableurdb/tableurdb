@@ -23,6 +23,13 @@ export {
   updateRecords,
   type WriteOrigin,
 } from "./operations.js";
+export {
+  addRecordComment,
+  type CommentApiDeps,
+  listRecordComments,
+  resolveRecordComment,
+} from "./comments.js";
+export { commentBodySchema, resolveBodySchema } from "./comment-bodies.js";
 export { purgeCreationKeys, readCreationKey } from "./creation-key.js";
 export {
   type Actor,

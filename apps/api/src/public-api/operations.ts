@@ -208,10 +208,13 @@ export const OPERATION_ASKS = {
   transitionRecord: { asks: ["rows.read", "rows.transition"] },
   deleteRecords: { asks: ["rows.read", "rows.delete"] },
   undoChange: { asks: ["rows.read", "rows.write"], also: ["rows.delete"] },
+  listComments: { asks: ["rows.read"], also: ["data.export"] },
+  addComment: { asks: ["rows.read", "rows.comment"] },
+  resolveComment: { asks: ["rows.read", "rows.comment"] },
 } as const satisfies Record<string, Declaration>;
 export type Operation = keyof typeof OPERATION_ASKS;
 
-async function tableFor(
+export async function tableFor(
   deps: PublicApiDeps,
   actor: Actor,
   tableId: string,
@@ -234,7 +237,7 @@ function leaves(actor: Actor): boolean {
 }
 
 /** What reads a table's rows for the caller. */
-async function engineFor(
+export async function engineFor(
   deps: PublicApiDeps,
   actor: Actor,
   table: TableRow,
@@ -1109,7 +1112,7 @@ export async function listChanges(
   };
 }
 
-async function scopeFor(
+export async function scopeFor(
   deps: PublicApiDeps,
   actor: Actor,
   table: TableRow,

@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/server";
-import type { Actor, PublicApiDeps } from "../public-api/index.js";
+import type { Actor, CommentApiDeps } from "../public-api/index.js";
 import { registerPublicApiTools } from "./tools.js";
 
 /** What a client gives its model before any tool: where to begin. */
@@ -8,7 +8,7 @@ const INSTRUCTIONS =
 
 /** A fresh MCP server, with the record tools its caller's token allows. */
 export function createTableurDbMcpServer(
-  deps: PublicApiDeps,
+  deps: CommentApiDeps,
   actor: Actor,
 ): McpServer {
   const server = new McpServer(

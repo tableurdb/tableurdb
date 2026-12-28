@@ -101,6 +101,7 @@ describe("the MCP server", () => {
       bus: recordingBus().bus,
       publicUrl: PUBLIC_URL,
       keys: keyRing(randomBytes(32)),
+      notify: () => Promise.resolve(),
     });
     url = `${await app.listen({ host: "127.0.0.1", port: 0 })}/mcp`;
   });
@@ -161,6 +162,7 @@ describe("the MCP server", () => {
       get_record: reads,
       summarize_records: reads,
       list_changes: reads,
+      list_comments: reads,
       create_records: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -188,6 +190,18 @@ describe("the MCP server", () => {
         readOnlyHint: false,
         destructiveHint: true,
         idempotentHint: false,
+        openWorldHint: false,
+      },
+      add_comment: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      resolve_comment: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
         openWorldHint: false,
       },
       delete_records: {

@@ -7,6 +7,9 @@ import { addJob, type SqlExecutor, TASKS } from "../queue/jobs.js";
 /** Comments of a row listed at once: its latest, oldest first. */
 const MAX_COMMENTS_LISTED = ceilingOf("comments.listed");
 
+/** Where a comment comes from, as an event says it: a program knows its own. */
+export type CommentSource = "web" | "api";
+
 /** People of a thread told of a reply: those who spoke last. */
 const MAX_PEOPLE_TOLD = ceilingOf("comments.people_told");
 
@@ -160,7 +163,13 @@ export async function commentPlace(
  */
 export async function resolveComment(
   db: Database,
-  input: { commentId: string; userId: string; resolved: boolean },
+  input: {
+    commentId: string;
+    userId: string;
+    resolved: boolean;
+    /** The page unless said. */
+    source?: CommentSource;
+  },
 ): Promise<void> {
   const thread = await db
     .selectFrom("comments")
@@ -187,6 +196,7 @@ export async function resolveComment(
     if (input.resolved && changed.length > 0) {
       await tellComment(tx, {
         event: "comment_resolved",
+        source: input.source ?? "web",
         tableId,
         rowId,
         actorId: input.userId,
@@ -205,12 +215,12 @@ async function tellComment(
   tx: SqlExecutor,
   event: Pick<RowEvent, "tableId" | "rowId" | "actorId" | "comment"> & {
     event: "comment" | "comment_resolved";
+    source: CommentSource;
   },
 ): Promise<void> {
   await addJob(tx, TASKS.rowEvents, {
     event: {
       ...event,
-      source: "web",
       at: new Date().toISOString(),
     } satisfies RowEvent,
   });
@@ -269,6 +279,8 @@ export async function addComment(
     parentId?: string;
     /** The field it is about; a reply takes that of what it answers. */
     columnId?: string;
+    /** The page unless said. */
+    source?: CommentSource;
   },
 ) {
   let columnId = input.columnId ?? null;
@@ -316,6 +328,7 @@ export async function addComment(
     }
     await tellComment(tx, {
       event: "comment",
+      source: input.source ?? "web",
       tableId: input.tableId,
       rowId: input.rowId,
       actorId: input.authorId,

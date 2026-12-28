@@ -55,16 +55,12 @@ import {
 } from "../data/stored-filter.js";
 import { granted } from "../access/declaration.js";
 import {
-  addComment,
   commentPlace,
   type CommentPlace,
   deleteComment,
-  listComments,
-  resolveComment,
-  threadPeople,
   updateComment,
 } from "../data/comments.js";
-import { followRow, followsRow, rowFollowers } from "../data/row-followers.js";
+import { followRow, followsRow } from "../data/row-followers.js";
 import { assertJobCapacity, enqueueJob } from "../jobs.js";
 import { readerEngine } from "../data/acl.js";
 import { findInBase } from "../data/base-find.js";
@@ -87,7 +83,6 @@ import {
   assertRowsInScope,
   hiddenInPast,
   attachSignatures,
-  fieldsShownOnRow,
   listTrash,
   readAudit,
   readByIds,
@@ -100,7 +95,15 @@ import {
   type RowRecord,
 } from "../data/rows.js";
 import { revertRow } from "../services/revert-row.js";
-import { commentCounts, commentedField } from "../services/row-comments.js";
+import {
+  announceComments,
+  assertCommentReached,
+  type CommentDeps,
+  commentCounts,
+  commentOnRow,
+  commentsOf,
+  settleThread,
+} from "../services/row-comments.js";
 import {
   acceptRowProposal,
   declineRowProposal,
@@ -124,7 +127,7 @@ import { historyTitles } from "../data/history-links.js";
 import { peopleNamed, type PersonNamed } from "../data/people-named.js";
 import { readViewPrint } from "../data/view-print.js";
 import { linkedReading } from "../data/view-read.js";
-import { publishCatalog, publishComments } from "../realtime/channels.js";
+import { publishCatalog } from "../realtime/channels.js";
 import { enrichAttachments } from "../attachments.js";
 import {
   commentNotifications,
@@ -196,10 +199,7 @@ async function commentAccess(
     "no_row",
   );
   const { engine } = await engineFor(ctx, access);
-  await assertRowsInScope(ctx.db, engine, [place.rowId], "rows.comment");
-  if (place.field !== null) {
-    await commentedField(ctx.db, engine, place.rowId, place.field);
-  }
+  await assertCommentReached(ctx.db, engine, place);
   return { access, place };
 }
 
@@ -230,11 +230,17 @@ async function proposalAccess(
   return { access, proposal, engine };
 }
 
-/** Once a comment's change is written: the pages open on its table. */
-const announceComments = (ctx: Context, tableId: string): Promise<void> =>
-  publishComments(ctx.bus, tableId, (error) => {
-    logFault(ctx.req, error, "realtime publish failed");
-  });
+/** What a comment's change asks of a request, and whom it tells. */
+function commentDeps(ctx: Context): CommentDeps {
+  return {
+    db: ctx.db,
+    bus: ctx.bus,
+    log: (error, message) => logFault(ctx.req, error, message),
+    notify: async (items) => {
+      await notify(await notifyDeps(ctx), items);
+    },
+  };
+}
 
 /** What the row service needs from a request. */
 function serviceDeps(ctx: Context): RowServiceDeps {
@@ -1038,18 +1044,8 @@ export const rowsRouter = t.router({
       handle(ctx, async () => {
         const access = await guardTableRows(ctx, input.tableId);
         const { engine } = await engineFor(ctx, access);
-        await assertRowsInScope(ctx.db, engine, [input.rowId], "rows.read");
-        // What was said of a row goes from sight with it, and comes back
-        // with it from the trash.
-        await assertRowExists(ctx.db, engine, input.rowId);
-        const shown = await fieldsShownOnRow(ctx.db, engine, input.rowId);
         return {
-          comments: await listComments(
-            ctx.db,
-            input.tableId,
-            input.rowId,
-            shown.map((column) => column.name),
-          ),
+          comments: await commentsOf(ctx.db, engine, input.rowId),
           following: await followsRow(ctx.db, {
             ...input,
             userId: access.user.id,
@@ -1097,40 +1093,15 @@ export const rowsRouter = t.router({
       handle(ctx, async () => {
         const access = await guardTable(ctx, input.tableId, "rows.comment");
         const { engine } = await engineFor(ctx, access);
-        await assertRowsInScope(ctx.db, engine, [input.rowId], "rows.comment");
-        await assertRowExists(ctx.db, engine, input.rowId);
-        // A reply is on the field of what it answers.
-        const field = input.parentId
-          ? (await commentPlace(ctx.db, input.parentId))?.field
-          : input.field;
-        const column = field
-          ? await commentedField(ctx.db, engine, input.rowId, field)
-          : undefined;
-        const created = await addComment(ctx.db, {
-          tableId: input.tableId,
-          rowId: input.rowId,
+        const { rowId, body, parentId, field } = input;
+        return commentOnRow(commentDeps(ctx), engine, {
+          rowId,
           authorId: access.user.id,
-          body: input.body,
-          parentId: input.parentId,
-          columnId: column?.id,
+          body,
+          parentId,
+          field,
+          source: "web",
         });
-        await announceComments(ctx, input.tableId);
-        await notify(
-          await notifyDeps(ctx),
-          commentNotifications({
-            tableId: input.tableId,
-            rowId: input.rowId,
-            commentId: created.id,
-            field: column?.name,
-            authorId: access.user.id,
-            mentioned: parseMentions(input.body),
-            thread: input.parentId
-              ? await threadPeople(ctx.db, input.parentId)
-              : [],
-            followers: await rowFollowers(ctx.db, input),
-          }),
-        );
-        return created;
       }),
     ),
   updateComment: asking({ asks: ["rows.comment"] })
@@ -1149,7 +1120,7 @@ export const rowsRouter = t.router({
           access.user.id,
           input.body,
         );
-        await announceComments(ctx, access.table.id);
+        await announceComments(commentDeps(ctx), access.table.id);
         if (before) {
           await notify(
             await notifyDeps(ctx),
@@ -1176,12 +1147,12 @@ export const rowsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const { access } = await commentAccess(ctx, input.commentId);
-        await resolveComment(ctx.db, {
+        await settleThread(commentDeps(ctx), access.table.id, {
           commentId: input.commentId,
           userId: access.user.id,
           resolved: input.resolved,
+          source: "web",
         });
-        await announceComments(ctx, access.table.id);
         return { ok: true as const };
       }),
     ),
@@ -1196,7 +1167,7 @@ export const rowsRouter = t.router({
           access.user.id,
           granted(access.role, "base.manage"),
         );
-        await announceComments(ctx, access.table.id);
+        await announceComments(commentDeps(ctx), access.table.id);
         return { ok: true as const };
       }),
     ),
@@ -1258,7 +1229,7 @@ export const rowsRouter = t.router({
           note: input.note,
           updatable: access.table.externalUpdate,
         });
-        await announceComments(ctx, input.tableId);
+        await announceComments(commentDeps(ctx), input.tableId);
         await notify(
           await notifyDeps(ctx),
           await proposalMadeNotices(
@@ -1286,7 +1257,7 @@ export const rowsRouter = t.router({
           proposal,
           { seen: input.seen, reason: input.reason, answer: input.answer },
         );
-        await announceComments(ctx, access.table.id);
+        await announceComments(commentDeps(ctx), access.table.id);
         await notify(
           await notifyDeps(ctx),
           proposalAnsweredNotice(proposal, access.user.id, "accepted"),
@@ -1307,7 +1278,7 @@ export const rowsRouter = t.router({
           decidedBy: access.user.id,
           answer: input.answer,
         });
-        await announceComments(ctx, access.table.id);
+        await announceComments(commentDeps(ctx), access.table.id);
         await notify(
           await notifyDeps(ctx),
           proposalAnsweredNotice(proposal, access.user.id, "declined"),
@@ -1325,7 +1296,7 @@ export const rowsRouter = t.router({
           "rows.comment",
         );
         await withdrawRowProposal(ctx.db, proposal, access.user.id);
-        await announceComments(ctx, access.table.id);
+        await announceComments(commentDeps(ctx), access.table.id);
         return { ok: true as const };
       }),
     ),

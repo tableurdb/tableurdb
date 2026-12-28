@@ -744,6 +744,7 @@ export {
   type ImportCommitInput,
   type ImportFormat,
   wholeOrderSchema,
+  COMMENT_CHARS,
   REASON_CHARS,
   DESCRIPTION_CHARS,
   reasonSchema,

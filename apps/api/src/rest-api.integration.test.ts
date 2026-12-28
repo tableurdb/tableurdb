@@ -117,6 +117,7 @@ describe("a request its caller got wrong", () => {
       bus: recordingBus().bus,
       publicUrl: "http://localhost",
       keys: keyRing(randomBytes(32)),
+      notify: () => Promise.resolve(),
     });
     await app.ready();
   }, 120_000);

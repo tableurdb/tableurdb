@@ -25,7 +25,12 @@ import {
   openApiDocument,
   OPERATION_ASKS,
   type Operation,
-  type PublicApiDeps,
+  type CommentApiDeps,
+  addRecordComment,
+  commentBodySchema,
+  listRecordComments,
+  resolveBodySchema,
+  resolveRecordComment,
   recordQuerySchema,
   saveBodySchema,
   saveRecords,
@@ -105,7 +110,7 @@ function writeRecordsSchema<Body extends z.ZodRawShape>(body: Body) {
  */
 export function registerPublicApiTools(
   server: McpServer,
-  deps: PublicApiDeps,
+  deps: CommentApiDeps,
   actor: Actor,
 ): void {
   refuseArgumentsAsTools(server);
@@ -252,6 +257,21 @@ export function registerPublicApiTools(
       read("listChanges", (actor) => listChanges(deps, actor, tableId, query)),
   );
 
+  server.registerTool(
+    "list_comments",
+    {
+      title: "List comments",
+      description:
+        "What people said of one record, oldest first, 500 at most: each comment's text, its author, the field it is about (null for the whole record), the thread it answers (replyTo), and when its thread was resolved.",
+      inputSchema: z.strictObject({ tableId: z.uuid(), recordId: rowIdSchema }),
+      annotations: reads,
+    },
+    async ({ tableId, recordId }) =>
+      read("listComments", (actor) =>
+        listRecordComments(deps, actor, tableId, recordId),
+      ),
+  );
+
   if (actor.scope?.readOnly) return;
 
   server.registerTool(
@@ -362,6 +382,54 @@ export function registerPublicApiTools(
     async ({ tableId, change, reason }) =>
       run("undoChange", (actor) =>
         undoChange(deps, actor, tableId, change, reason),
+      ),
+  );
+
+  server.registerTool(
+    "add_comment",
+    {
+      title: "Comment on a record",
+      description:
+        "Say something of one record, or answer a thread (replyTo), in the name of whom the token acts for. Those it names, those who spoke in the thread and those who follow the record are told: write only what the person asked you to say.",
+      inputSchema: z.strictObject({
+        tableId: z.uuid(),
+        recordId: rowIdSchema,
+        ...commentBodySchema.shape,
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ tableId, recordId, ...body }) =>
+      run("addComment", (actor) =>
+        addRecordComment(deps, actor, tableId, recordId, body),
+      ),
+  );
+
+  server.registerTool(
+    "resolve_comment",
+    {
+      title: "Resolve a thread",
+      description:
+        "Resolve a thread of comments, named by its first comment, or open it again with resolved: false.",
+      inputSchema: z.strictObject({
+        tableId: z.uuid(),
+        commentId: z.uuid(),
+        ...resolveBodySchema.shape,
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ tableId, commentId, ...body }) =>
+      run("resolveComment", (actor) =>
+        resolveRecordComment(deps, actor, tableId, commentId, body),
       ),
   );
 

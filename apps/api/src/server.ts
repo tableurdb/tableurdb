@@ -42,6 +42,7 @@ import { passkeysEligible } from "./auth/relying-party.js";
 import { rateBucket, registerRateLimit } from "./rate-limit.js";
 import { patience } from "./patience.js";
 import { pruneRateWindows, rateStoreIn } from "./rate-store.js";
+import { notify, type NotificationInput } from "./notifications.js";
 import { metricsBearer } from "./notify/metrics-token.js";
 import { registerWebsocketGauge, websocketRefused } from "./observability.js";
 import { migrationsCurrent, readinessProbe } from "./readiness.js";
@@ -592,18 +593,29 @@ export async function createApp(deps: {
     db: deps.db,
     closeSession: (tokenHash) => hub.closeSession(tokenHash),
   });
-  registerRestApi(app, {
+  const programs = {
     db: deps.db,
     bus: deps.bus,
     publicUrl: deps.env.PUBLIC_URL,
     keys: deps.env.AUTH_ENCRYPTION_KEY,
-  });
-  registerMcp(app, {
-    db: deps.db,
-    bus: deps.bus,
-    publicUrl: deps.env.PUBLIC_URL,
-    keys: deps.env.AUTH_ENCRYPTION_KEY,
-  });
+    notify: async (items: NotificationInput[]): Promise<void> => {
+      await notify(
+        {
+          db: deps.db,
+          bus: deps.bus,
+          smtp: (await resolveSmtp(deps.db, deps.env)).config,
+          webOrigin: deps.env.PUBLIC_URL,
+          log: (error, message) => {
+            app.log.error({ err: error }, message);
+          },
+          keys: deps.env.AUTH_ENCRYPTION_KEY,
+        },
+        items,
+      );
+    },
+  };
+  registerRestApi(app, programs);
+  registerMcp(app, programs);
   registerScim(app, {
     db: deps.db,
     publicUrl: deps.env.PUBLIC_URL,

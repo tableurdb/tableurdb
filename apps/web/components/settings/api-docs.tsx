@@ -283,6 +283,17 @@ export function ApiDocs({ baseId }: { baseId: string }) {
                 </>
               ) : null}
             </RuledSection>
+            <RuledSection
+              title={t`Comments`}
+              description={t`What is said of a row, 500 comments at most. A new one is in your name: replyTo answers a thread, field speaks of one field, and @[Ada](account id) in its text tells that person. POST to comments/<id>/resolve resolves a thread.`}
+            >
+              <CodeSample
+                text={`${call} \\\n  "${origin}/api/v1/tables/${table.id}/records/$ID/comments"`}
+              />
+              <CodeSample
+                text={sent("POST", "records/$ID/comments", { text })}
+              />
+            </RuledSection>
             {files?.length ? (
               <RuledSection
                 title={t`Files`}

@@ -989,6 +989,9 @@ export const reorderViewsInputSchema = z.object({
   order: wholeOrderSchema,
 });
 
+/** What a comment holds, its mentions written out. */
+export const COMMENT_CHARS = 4_000;
+
 export const listCommentsInputSchema = z.object({
   tableId: z.uuid(),
   rowId: rowIdSchema,
@@ -1002,7 +1005,7 @@ export const addCommentInputSchema = z
   .object({
     tableId: z.uuid(),
     rowId: rowIdSchema,
-    body: z.string().trim().min(1).max(4_000),
+    body: z.string().trim().min(1).max(COMMENT_CHARS),
     parentId: z.uuid().optional(),
     /** The field of the row it is about; without it, the row. */
     field: columnNameSchema.optional(),
@@ -1012,7 +1015,7 @@ export const addCommentInputSchema = z
 
 export const updateCommentInputSchema = z.object({
   commentId: z.uuid(),
-  body: z.string().trim().min(1).max(4_000),
+  body: z.string().trim().min(1).max(COMMENT_CHARS),
 });
 
 export const deleteCommentInputSchema = z.object({ commentId: z.uuid() });
