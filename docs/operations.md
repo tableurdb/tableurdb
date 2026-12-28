@@ -1065,6 +1065,10 @@ away a role, an invitation, and the members' list ask a person.
 A view's public link shows the view as it is now, with its maker's rights,
 but for the fields its table gained since: those wait until someone who could
 have made the link shows them (ADR 0245).
+A link kept to signed-in people (ADR 0261) asks the same of its maker, and of
+whoever opens it a session on this instance, whatever their roles.
+**Administration › Security**, "Public links to views and forms", can ask it of
+every link. Where sign-up is open, that is anyone who signs up.
 Its filter, its hidden fields and its form are therefore changed only by
 someone who could have made that link: `publish` (and `data.export` for
 rows), and no field or row rule on the table (ADR 0198). Anyone who may

@@ -710,13 +710,23 @@ export async function registerAttachmentRoutes(
       let opened: Awaited<ReturnType<typeof openShare>>;
       try {
         opened = await openShare(
-          { db: deps.db, encryptionKey: deps.encryptionKey },
+          {
+            db: deps.db,
+            encryptionKey: deps.encryptionKey,
+            visitor: async () => {
+              const actor = await actorOf(deps.db, request);
+              return actor && !actor.scope ? actor.user : null;
+            },
+          },
           { token: params.data.token, access: access.data },
           "rows.write",
         );
       } catch (error) {
-        if (error instanceof AppError) return deny(reply, 404);
-        throw error;
+        if (!(error instanceof AppError)) throw error;
+        // Their session ended while they answered: the form says so.
+        return error.code === "share_signed_out"
+          ? deny(reply, 401, error.code)
+          : deny(reply, 404);
       }
       if (!acceptsFormFile(opened, query.data.field)) return deny(reply, 404);
       return receiveAttachment(
@@ -725,7 +735,7 @@ export async function registerAttachmentRoutes(
         reply,
         {
           tableId: opened.table.id,
-          userId: opened.share.createdBy,
+          userId: opened.visitor?.id ?? opened.share.createdBy,
           stagedShareId: opened.share.id,
         },
         (meta) => ({ key: meta.key, filename: meta.filename, size: meta.size }),

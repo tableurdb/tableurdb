@@ -848,6 +848,12 @@ describe("the security policy", () => {
     });
   });
 
+  /** A link's door with nobody signed in at it. */
+  const door = {
+    encryptionKey: env.AUTH_ENCRYPTION_KEY,
+    visitor: () => Promise.resolve(null),
+  };
+
   describe("public links", () => {
     it("follows the policy for new links and the ones already out", async () => {
       const base = await insertBase(db, adminId, { name: `Links ${suffix}` });
@@ -873,7 +879,7 @@ describe("the security policy", () => {
         password: "a share password",
       });
       const resolve = (token: string) =>
-        code(resolveShare(db, env.AUTH_ENCRYPTION_KEY, { token }));
+        code(resolveShare(db, door, { token }));
       expect(await resolve(open.token)).toBe("ok");
 
       await policy({ publicLinks: "password" });
@@ -896,6 +902,31 @@ describe("the security policy", () => {
           "share_password_required",
         );
         expect(await change(locked, { allowCopy: true })).toBe("ok");
+        // A password is not a person: neither opens, nor is made, until the
+        // link is kept to those signed in, which is asked at its door.
+        await policy({ publicLinks: "signed_in" });
+        expect(await resolve(open.token)).toBe("unknown_share");
+        expect(await resolve(locked.token)).toBe("unknown_share");
+        expect(
+          await code(
+            createShare(db, {
+              viewId,
+              createdBy: adminId,
+              allowCopy: false,
+              password: "a share password",
+            }),
+          ),
+        ).toBe("share_sign_in_required");
+        expect(await change(locked, { allowCopy: false })).toBe(
+          "share_sign_in_required",
+        );
+        expect(await change(locked, { signedInOnly: true })).toBe("ok");
+        expect(await resolve(locked.token)).toBe("share_signed_out");
+        expect(await change(locked, { signedInOnly: false })).toBe(
+          "share_sign_in_required",
+        );
+        await policy({ publicLinks: "password" });
+        expect(await change(locked, { signedInOnly: false })).toBe("ok");
         await policy({ publicLinks: "off" });
         expect(await change(locked, { days: 7 })).toBe("public_links_disabled");
         expect(await resolve(locked.token)).toBe("unknown_share");
@@ -934,7 +965,7 @@ describe("the security policy", () => {
         password: "a share password",
       });
       const open = (password?: string) =>
-        resolveShare(db, env.AUTH_ENCRYPTION_KEY, {
+        resolveShare(db, door, {
           token: share.token,
           password,
         });
@@ -948,7 +979,7 @@ describe("the security policy", () => {
       expect(await code(open("a share password"))).toBe("share_locked");
       expect(await code(open())).toBe("share_locked");
       // The lock stops guesses, not someone who already gave the password.
-      const reading = await resolveShare(db, env.AUTH_ENCRYPTION_KEY, {
+      const reading = await resolveShare(db, door, {
         token: share.token,
         access: granted.access ?? undefined,
       });
@@ -985,7 +1016,7 @@ describe("the security policy", () => {
       });
       await Promise.all(
         Array.from({ length: 6 }, () =>
-          resolveShare(db, env.AUTH_ENCRYPTION_KEY, {
+          resolveShare(db, door, {
             token: share.token,
             password: "wrong password",
           }),

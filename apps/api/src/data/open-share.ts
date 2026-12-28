@@ -4,7 +4,6 @@
  * procedures and its form's file uploads open it the same way.
  */
 import { settingsToRead } from "./views.js";
-import type { KeyRing } from "../auth/key-ring.js";
 import {
   mustBeAnswered,
   AppError,
@@ -28,7 +27,7 @@ import { readerEngine, type Reader } from "./acl.js";
 import type { CatalogRows } from "./engine.js";
 import { liveTable } from "./live.js";
 import { writeColumns } from "./rows.js";
-import { resolveBaseShare, resolveShare } from "./sharing.js";
+import { type LinkDoor, resolveBaseShare, resolveShare } from "./sharing.js";
 
 /** The fields a link shows, in the order its view, or its form, has them. */
 function visibleFields(
@@ -177,11 +176,11 @@ export async function fieldsWaiting(
 }
 
 export async function openShare(
-  deps: { db: Database; encryptionKey: KeyRing },
+  deps: { db: Database } & LinkDoor,
   input: { token: string; password?: string; access?: string },
   permission: "rows.read" | "rows.write",
 ) {
-  const resolved = await resolveShare(deps.db, deps.encryptionKey, input);
+  const resolved = await resolveShare(deps.db, deps, input);
   // A link acts as its creator, as they are now: it stops while they may
   // no longer make it (a view's shows rows, an export), and comes back
   // if they may again.
@@ -253,10 +252,10 @@ export function acceptsFormFile(opened: OpenedShare, field: string): boolean {
  * see of it.
  */
 export async function openBaseShare(
-  deps: { db: Database; encryptionKey: KeyRing },
+  deps: { db: Database } & LinkDoor,
   input: { token: string; password?: string; access?: string },
 ) {
-  const resolved = await resolveBaseShare(deps.db, deps.encryptionKey, input);
+  const resolved = await resolveBaseShare(deps.db, deps, input);
   const reader = {
     userId: resolved.share.createdBy,
     bindings: (await reachOf(deps.db, { author: resolved.share.createdBy }))

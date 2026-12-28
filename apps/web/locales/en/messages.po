@@ -3989,6 +3989,10 @@ msgstr "An administrator acting as someone"
 msgid "An administrator already can"
 msgstr "An administrator already can"
 
+#: components/table/signed-in-only.tsx
+msgid "An administrator asks it of every public link on this instance."
+msgstr "An administrator asks it of every public link on this instance."
+
 #: components/grid/rows-error.tsx
 msgid "An administrator can put it right: tell them."
 msgstr "An administrator can put it right: tell them."
@@ -4263,6 +4267,14 @@ msgstr "Anyone who holds a role of Administration always needs an authenticator 
 #: components/admin/security-tab.tsx
 msgid "Anyone with a password"
 msgstr "Anyone with a password"
+
+#: components/table/signed-in-only.tsx
+msgid "Anyone with an account on this instance, with or without a role here."
+msgstr "Anyone with an account on this instance, with or without a role here."
+
+#: components/table/signed-in-only.tsx
+msgid "Anyone with an account on this instance, with or without a role here. Each answer is recorded under the name of whoever sends it."
+msgstr "Anyone with an account on this instance, with or without a role here. Each answer is recorded under the name of whoever sends it."
 
 #: components/table/share-dialog.tsx
 msgid "Anyone with the link can submit a response, recorded under your name."
@@ -13007,6 +13019,10 @@ msgid "on the table"
 msgstr "on the table"
 
 #: lib/errors.ts
+msgid "On this instance, a public link is for signed-in people only"
+msgstr "On this instance, a public link is for signed-in people only"
+
+#: lib/errors.ts
 msgid "On this instance, a public link needs a password"
 msgstr "On this instance, a public link needs a password"
 
@@ -13058,6 +13074,10 @@ msgstr "Once it holds no base. A base in the trash still counts until it is dele
 #: components/table/automations-page.tsx
 msgid "Once saved, this copy stays off until you switch it on in the list."
 msgstr "Once saved, this copy stays off until you switch it on in the list."
+
+#: components/public/share-access.tsx
+msgid "Once signed in, come back here."
+msgstr "Once signed in, come back here."
 
 #: components/fields/field-meta.tsx
 msgid "One line of text"
@@ -13146,6 +13166,11 @@ msgstr "Only an administrator of the instance can allow it."
 #: components/record/record-panel.tsx
 msgid "Only changes made in TableurDB show here: those of other applications stay in the client's database."
 msgstr "Only changes made in TableurDB show here: those of other applications stay in the client's database."
+
+#: components/admin/security-tab.tsx
+#: components/table/signed-in-only.tsx
+msgid "Only for signed-in people"
+msgstr "Only for signed-in people"
 
 #: components/fields/field-editor.tsx
 msgid "Only formulas, lookups, rollups, and buttons can be added on this table."
@@ -16702,6 +16727,10 @@ msgstr "Sign in"
 msgid "Sign in to continue"
 msgstr "Sign in to continue"
 
+#: lib/errors.ts
+msgid "Sign in to open this link"
+msgstr "Sign in to open this link"
+
 #: components/auth/auth-page.tsx
 msgid "Sign in with GitHub"
 msgstr "Sign in with GitHub"
@@ -16908,6 +16937,12 @@ msgstr "Signed with the password"
 #: components/table/circuit-editor.tsx
 msgid "Signed with the password or a second factor"
 msgstr "Signed with the password or a second factor"
+
+#: components/admin/accesses-tab.tsx
+#: components/settings/base-links.tsx
+#: components/table/share-dialog.tsx
+msgid "Signed-in people only"
+msgstr "Signed-in people only"
 
 #: components/admin/integrations-tab.tsx
 msgid "Signing certificate"
@@ -20146,6 +20181,10 @@ msgstr "This kind of file is not imported: use a CSV, TSV, JSON, Excel (.xlsx), 
 msgid "This link does not exist, has expired, or was revoked."
 msgstr "This link does not exist, has expired, or was revoked."
 
+#: components/public/share-access.tsx
+msgid "This link is for people signed in to this instance."
+msgstr "This link is for people signed in to this instance."
+
 #: components/oauth/consent-page.tsx
 msgid "This link is incomplete. Open it again from the application."
 msgstr "This link is incomplete. Open it again from the application."
@@ -22311,6 +22350,10 @@ msgstr "You administer the instance, and this role lets you into the base. Its o
 #: lib/errors.ts
 msgid "You already have a role on this base: open it as its member"
 msgstr "You already have a role on this base: open it as its member"
+
+#: components/public/public-view.tsx
+msgid "You answer as {name}: your answer is recorded under this name."
+msgstr "You answer as {name}: your answer is recorded under this name."
 
 #: components/admin/open-base.tsx
 msgid "You are a member of this base: open it as its members do."

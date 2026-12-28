@@ -22,8 +22,11 @@ const MFA_SCOPES = ["admins", "owners", "everyone"] as const;
 const SSO_MFA_MODES = ["local", "provider"] as const;
 /** Who may start a password reset: the person by email, or only an administrator. */
 const PASSWORD_RESET_MODES = ["self", "admin"] as const;
-/** Public links to views and forms: allowed, only with a password, or off. */
-const PUBLIC_LINK_MODES = ["allowed", "password", "off"] as const;
+/**
+ * Public links to views, forms and bases: allowed, only with a password, only
+ * for people signed in to the instance (ADR 0261), or off.
+ */
+const PUBLIC_LINK_MODES = ["allowed", "password", "signed_in", "off"] as const;
 /** Who may do something only some may (create a base, an API token). */
 const CREATOR_MODES = ["everyone", "admins"] as const;
 /** Whom owners may invite: any address, or only the sign-up domains'. */

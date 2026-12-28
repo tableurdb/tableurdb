@@ -5,6 +5,8 @@ export type LinkShown = {
   expiresAt: string | null;
   /** Past its end: another one opens it again. */
   ended: boolean;
+  /** Opens for the people signed in to the instance, and nobody else. */
+  signedInOnly: boolean;
   /** Left out where nothing is copied: a form, a whole base. */
   allowCopy?: boolean;
   /** Left out where no site frames it: a whole base. */
@@ -25,6 +27,7 @@ export type LinkForm = {
   days: string;
   allowCopy: boolean;
   sites: string[];
+  signedInOnly: boolean;
 };
 
 /**
@@ -48,5 +51,8 @@ export function linkChange(link: LinkShown, form: LinkForm) {
     ...(sites === undefined || sites.join(" ") === form.sites.join(" ")
       ? {}
       : { embedOrigins: form.sites }),
+    ...(link.signedInOnly === form.signedInOnly
+      ? {}
+      : { signedInOnly: form.signedInOnly }),
   };
 }

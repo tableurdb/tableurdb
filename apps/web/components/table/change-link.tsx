@@ -16,6 +16,7 @@ import { useSubmitGuard } from "../../lib/submit-guard";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { linkChange, type LinkShown, parseEmbedSites } from "./link-change";
 import { LinkLives } from "./link-lives";
+import { SignedInOnly } from "./signed-in-only";
 
 /**
  * Changes a public link its reader made: its address stays, for whoever has
@@ -23,10 +24,13 @@ import { LinkLives } from "./link-lives";
  */
 export function ChangeLink({
   link,
+  form,
   onClose,
   onChanged,
 }: {
   link: LinkShown;
+  /** It opens a form. */
+  form: boolean;
   onClose: () => void;
   /** Once it is changed: the list is read again. */
   onChanged: () => Promise<unknown>;
@@ -38,11 +42,14 @@ export function ChangeLink({
   // The instance's rule for public links (ADR 0043).
   const instance = useQuery(api.auth.instance.queryOptions());
   const passwordOnly = instance.data?.publicLinks === "password";
+  const signInAsked = instance.data?.publicLinks === "signed_in";
   const [password, setPassword] = useState("");
   const [open, setOpen] = useState(false);
   const [days, setDays] = useState("same");
   const [allowCopy, setAllowCopy] = useState(link.allowCopy ?? false);
   const [sites, setSites] = useState((link.embedOrigins ?? []).join(" "));
+  const [signedInOnly, setSignedInOnly] = useState(link.signedInOnly);
+  const forSignedIn = signedInOnly || signInAsked;
   const [refusal, setRefusal] = useState("");
   const saving = useSubmitGuard();
   const end = link.expiresAt === null ? null : when.day(link.expiresAt);
@@ -67,6 +74,7 @@ export function ChangeLink({
                     days,
                     allowCopy,
                     sites: parseEmbedSites(sites),
+                    signedInOnly: forSignedIn,
                   }),
                 });
                 await onChanged();
@@ -132,6 +140,12 @@ export function ChangeLink({
               <LinkLives />
             </Select>
           </div>
+          <SignedInOnly
+            checked={signedInOnly}
+            required={signInAsked}
+            form={form}
+            onChange={setSignedInOnly}
+          />
           {link.allowCopy === undefined ? null : (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox

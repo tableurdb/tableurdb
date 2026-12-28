@@ -337,7 +337,7 @@ describe("row writes through the REST API", () => {
     expect(
       await createRows(
         deps,
-        { ...nobody, form: true },
+        { ...nobody, form: "anyone" },
         [{ values: { name: "An answer" } }],
         { source: "form", fixedReason: null },
       ),

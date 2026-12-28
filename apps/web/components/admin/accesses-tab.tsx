@@ -121,6 +121,7 @@ export function AccessesTab() {
                             ? t`Password asked`
                             : t`No password`
                           : "",
+                        access.signedInOnly ? t`Signed-in people only` : "",
                         access.readOnly ? t`Read only` : "",
                       ]
                         .filter(Boolean)

@@ -486,6 +486,7 @@ function SecurityTab() {
           options={[
             ["allowed", t`Allowed`],
             ["password", t`Only with a password`],
+            ["signed_in", t`Only for signed-in people`],
             ["off", t`Off`],
           ]}
           onChange={(publicLinks) => void save("section-7", { publicLinks })}

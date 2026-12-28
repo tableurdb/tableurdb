@@ -281,6 +281,13 @@ Its address stays. Another password is asked of everyone, those who gave the
 last one included. A link shows what the person who made it reads, so nobody
 else changes it; whoever may publish the view still revokes it.
 
+"Only for signed-in people" keeps a link to those who have an account on the
+instance. They need no role on the base: they see what the link shows, and
+nothing more. A form opened that way tells who answers that their name is kept,
+and each answer is recorded under it instead of yours. In a site that embeds the
+link, it works only when that site is on the same domain as the instance: a
+browser signs nobody in inside another domain's page.
+
 A field you add to a table is not on the links its views already have: the
 sharing dialog names it and offers to show it. A form that names its own
 fields, and a field the table requires and does not fill in itself, need no such

@@ -532,6 +532,7 @@ export interface DelegatedAccesses {
   permissions: string[] | null;
   revokedAt: Timestamp | null;
   secretHash: string;
+  signedInOnly: Generated<boolean>;
   viewId: string | null;
 }
 

@@ -195,6 +195,7 @@ export const catalogSharingProcedures = {
         expiresInDays: linkDays.optional(),
         allowCopy: z.boolean().optional(),
         embedOrigins: embedOriginsInputSchema,
+        signedInOnly: z.boolean().optional(),
       }),
     )
     .mutation(({ ctx, input }) =>
@@ -223,6 +224,7 @@ export const catalogSharingProcedures = {
           days: input.expiresInDays,
           allowCopy: input.allowCopy === true,
           embedOrigins: input.embedOrigins,
+          signedInOnly: input.signedInOnly,
         });
       }),
     ),
@@ -293,6 +295,7 @@ export const catalogSharingProcedures = {
         expiresInDays: linkDays.nullable().optional(),
         allowCopy: z.boolean().optional(),
         embedOrigins: embedOriginsInputSchema,
+        signedInOnly: z.boolean().optional(),
       }),
     )
     .mutation(({ ctx, input }) =>
@@ -328,6 +331,7 @@ export const catalogSharingProcedures = {
           days: input.expiresInDays,
           allowCopy: input.allowCopy,
           embedOrigins: input.embedOrigins,
+          signedInOnly: input.signedInOnly,
         });
         return { ok: true as const };
       }),
@@ -380,6 +384,7 @@ export const catalogSharingProcedures = {
         baseId: z.uuid(),
         password: linkPassword.optional(),
         expiresInDays: linkDays.optional(),
+        signedInOnly: z.boolean().optional(),
       }),
     )
     .mutation(({ ctx, input }) =>
@@ -395,6 +400,7 @@ export const catalogSharingProcedures = {
           createdBy: user.id,
           password: input.password,
           days: input.expiresInDays,
+          signedInOnly: input.signedInOnly,
         });
       }),
     ),

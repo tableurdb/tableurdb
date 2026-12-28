@@ -871,6 +871,8 @@ refusal form_field_hidden 400
 refusal share_locked 429
 refusal public_links_disabled 403
 refusal share_password_required 400
+refusal share_sign_in_required 400
+refusal share_signed_out 401
 refusal invalid_embed_origin 400
 refusal unknown_template 400
 refusal table_already_exists 409

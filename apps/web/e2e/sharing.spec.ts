@@ -866,6 +866,100 @@ const selected = (shown: Locator) =>
     return true;
   });
 
+// A link kept to signed-in people opens for an account that has no role on
+// the base, and its form's answers carry the name of who sends them (ADR 0261).
+test("a form for signed-in people asks to sign in, and records who answers", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Fay Forms");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  await made("catalog.addColumn", {
+    tableId,
+    name: "author",
+    label: "Author",
+    fieldType: "created_by",
+  });
+  const view = await made("catalog.createView", {
+    tableId,
+    name: "Ask us",
+    viewType: "form",
+  });
+  const table = /\/b\/[^/]+\/t\/[^/]+/.exec(page.url())?.[0] ?? "";
+  await page.goto(`${table}/${view.id}`);
+  await page.getByRole("button", { name: "View actions" }).click();
+  await page.getByRole("menuitem", { name: "Share view" }).click();
+  const sharing = page.getByRole("dialog", { name: "Share “Ask us”" });
+  await sharing.getByLabel("Only for signed-in people").check();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await sharing.getByRole("button", { name: "Create a link" }).click();
+  await expect(sharing.getByRole("listitem")).toContainText(
+    "Signed-in people only",
+  );
+  const address = (await sharing.locator("code").first().textContent()) ?? "";
+  const path = new URL(address).pathname;
+
+  // An account of its own, with a role on nothing here.
+  const own = await browser.newContext(from("198.51.100.79"));
+  const guest = await own.newPage();
+  const email = `e2e-asker-${uniqueStamp()}@example.com`;
+  const password = "correct-horse-battery"; // NOSONAR: a made-up account of a throwaway test database
+  await signUp(guest, { email, name: "Gus Asker", password });
+  await own.clearCookies();
+
+  // Signed out, the link shows nothing of the form, and leads back to it with
+  // what its address fills.
+  await guest.goto(`${path}?prefill_name=Printer`);
+  await expect(
+    guest.getByText("This link is for people signed in to this instance."),
+  ).toBeVisible();
+  await expect(guest.getByText("Ask us")).toHaveCount(0);
+  expect(await accessibilityViolations(guest)).toEqual([]);
+  await guest.getByRole("link", { name: "Sign in" }).click();
+  await guest.getByLabel("Email").fill(email);
+  await guest.getByLabel("Password", { exact: true }).fill(password);
+  await guest.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(
+    guest.getByRole("heading", { name: "Ask us" }).first(),
+  ).toBeVisible();
+  await expect(
+    guest.getByText(
+      "You answer as Gus Asker: your answer is recorded under this name.",
+    ),
+  ).toBeVisible();
+  await expect(guest.getByLabel("Name")).toHaveValue("Printer");
+  expect(await accessibilityViolations(guest)).toEqual([]);
+
+  // Their session ends while they answer: the form asks them to sign in, and
+  // keeps what they typed.
+  await guest.getByLabel("Name").fill("Printer on the second floor");
+  await own.clearCookies();
+  await guest.getByRole("button", { name: "Submit" }).click();
+  await expect(
+    guest.getByText("This link is for people signed in to this instance."),
+  ).toBeVisible();
+  await guest.getByRole("link", { name: "Sign in" }).click();
+  await guest.getByLabel("Email").fill(email);
+  await guest.getByLabel("Password", { exact: true }).fill(password);
+  await guest.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(guest.getByLabel("Name")).toHaveValue(
+    "Printer on the second floor",
+  );
+  await guest.getByRole("button", { name: "Submit" }).click();
+  await expect(
+    guest.getByText("Thank you, your response was saved."),
+  ).toBeVisible();
+
+  // The base's owner reads who asked.
+  await page.goto(table);
+  const row = page
+    .getByRole("row")
+    .filter({ hasText: "Printer on the second floor" });
+  await expect(row).toContainText("Gus Asker");
+  await own.close();
+});
+
 // A calendar's link is the calendar its maker sees, for someone with no
 // account: the month, each row on the days it lasts. It was a list of
 // cards, which said nothing of when.

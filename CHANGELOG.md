@@ -38,6 +38,12 @@ first.
   an S3 store, imports from a link and the release check go through it (ADR
   0260). ([Out through a proxy](docs/operations.md#out-through-a-proxy))
 
+- **A public link for signed-in people only**, to a view, a form or a whole
+  base (ADR 0261): it opens for whoever has an account on the instance, with or
+  without a role on the base, and for nobody else. Each answer to such a form is
+  recorded under the name of who sent it, which the form tells them first.
+  **Administration › Security** can ask it of every public link.
+
 ### Changed
 
 - **A client's table sorted by a number, a date, or a date and time is read
