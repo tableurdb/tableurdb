@@ -179,9 +179,35 @@ describe("the rows a link offers", () => {
     ]);
     expect(await offered("lyon zoe")).toEqual([]);
     expect(await offered('"lyon martin"')).toEqual([]);
+    // Whatever the accents, in a name as in a detail.
+    expect((await offered("lyön màrtin")).map(({ id }) => id)).toEqual([
+      ids.lyon,
+    ]);
     // Not by a field that is not shown: nobody would know why it answers.
     expect(await offered("Paris")).toEqual([]);
     expect(await offered("B-1")).toEqual([]);
+  });
+
+  it("finds the rows that lead to a name, whatever its accents", async () => {
+    const accented = await owner
+      .call()
+      .rows.insert({ tableId: people, values: { title: "Zoé Lefèvre" } });
+    const visit = await owner
+      .call()
+      .rows.insert({ tableId: visits, values: { title: "First" } });
+    await owner.call().rows.setLinks({
+      tableId: visits,
+      rowId: visit.id,
+      column: "person",
+      targetIds: [accented.id],
+    });
+    const found = async (search: string) =>
+      (
+        await owner.call().rows.read({ tableId: visits, limit: 10, search })
+      ).rows.map(({ id }) => id);
+    expect(await found("lefevre")).toEqual([visit.id]);
+    expect(await found("ZOE first")).toEqual([visit.id]);
+    expect(await found("lefebvre")).toEqual([]);
   });
 
   it("neither shows nor searches a field hidden from who picks", async () => {

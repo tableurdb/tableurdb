@@ -2,7 +2,11 @@
  * The form that adds a channel or a heartbeat, or changes one: the
  * provider's fields, and what it follows (events, or schedules).
  */
-import { INSTANCE_EVENT_TYPES, type InstanceEventType } from "@tableurdb/core";
+import {
+  folded,
+  INSTANCE_EVENT_TYPES,
+  type InstanceEventType,
+} from "@tableurdb/core";
 import {
   Button,
   Checkbox,
@@ -223,7 +227,7 @@ function HeartbeatSchedules(props: {
   const { t } = useLingui();
   const systemSchedules = useSystemSchedules();
   const { schedules, scheduled } = props;
-  const needle = props.filter.trim().toLowerCase();
+  const needle = folded(props.filter.trim());
   const toggle = (id: string, on: boolean) =>
     props.onSchedules((current) => toggled(current, id, on));
   return (
@@ -270,9 +274,7 @@ function HeartbeatSchedules(props: {
           ) : null}
           <div className="flex max-h-48 flex-col gap-1 overflow-y-auto">
             {scheduled
-              .filter(
-                (item) => !needle || item.name.toLowerCase().includes(needle),
-              )
+              .filter((item) => !needle || folded(item.name).includes(needle))
               .map((item) => (
                 <label
                   key={item.id}

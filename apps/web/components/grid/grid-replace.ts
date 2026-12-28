@@ -1,6 +1,5 @@
-import { readCellValue } from "@tableurdb/core";
+import { literalPattern, readCellValue } from "@tableurdb/core";
 import type { Reading } from "../../lib/cell-reading";
-import { literalPattern } from "../../lib/found-parts";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { cellLets } from "../table/cell-lets";
 import type { CellUpdate } from "../table/row-writes";

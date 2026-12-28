@@ -1,6 +1,6 @@
 import { LayoutDashboard, LockKeyhole, Plug } from "lucide-react";
 import { describe, expect, it } from "vitest";
-import { findSettings, folded } from "./admin-find";
+import { findSettings } from "./admin-find";
 import type { AdminSection } from "./admin-sections";
 
 const sections: AdminSection[] = [
@@ -87,9 +87,5 @@ describe("Find a setting", () => {
   it("finds nothing when a word is nowhere", () => {
     expect(found("kerberos")).toEqual([]);
     expect(found("TLS kerberos")).toEqual([]);
-  });
-
-  it("folds case and accents", () => {
-    expect(folded("Réseaux PRIVÉS")).toBe("reseaux prives");
   });
 });

@@ -56,6 +56,8 @@ export async function clientSource(options: {
   replica?: (role: string) => readonly string[];
   /** Labels of text fields kept in TableurDB's database (ADR 0046). */
   kept?: readonly string[];
+  /** What the client's database writes its texts in; UTF8 by default. */
+  encoding?: string;
 }): Promise<ClientSource> {
   const settings = {
     allows: () => true,
@@ -73,7 +75,11 @@ export async function clientSource(options: {
   await admin.query(`create role ${role} login password 'writerpass'`);
   const clients: pg.Client[] = [];
   for (const [index, database] of databases.entries()) {
-    await admin.query(`create database ${database}`);
+    await admin.query(
+      options.encoding
+        ? `create database ${database} encoding '${options.encoding}' locale 'C' template template0`
+        : `create database ${database}`,
+    );
     const client = new pg.Client({
       connectionString: Object.assign(new URL(url), {
         pathname: `/${database}`,

@@ -34,6 +34,7 @@ import type {
 import { holdsOf } from "./field-sql";
 import { groupedByKeys } from "./group-rows";
 import { jsonPathText } from "./json-path";
+import { likePattern } from "./like-pattern";
 import { withoutGroups } from "../plain-text";
 
 const unavailable = (what: string): never => {
@@ -479,6 +480,18 @@ function firstRead(
  */
 const TEXT_BYTES = `(select case when lengthb(rpad('x', 4001, 'x')) > 4000 then 32767 else 4000 end from dual)`;
 
+/**
+ * Case folded, as PostgreSQL's ILIKE; a blank matches nothing, and its
+ * negation keeps it. No CASE: over a large text, Oracle refuses one in a
+ * condition beside an XML column (ORA-22849).
+ */
+const oracleLike = (sql: string, pattern: string) =>
+  `(${sql} is not null and lower(${sql}) like lower(${pattern}) escape '\\')`;
+
+/** Puts case and accents aside, whatever the collation of what is read. */
+const searchFinds = (sql: string, pattern: string) =>
+  `(${sql} is not null and ${sql} collate binary_ai like ${pattern} escape '\\')`;
+
 export const ORACLE: SqlDialect = {
   name: "oracle",
   boolLiteral: (value) => (value ? "1" : "0"),
@@ -527,11 +540,17 @@ export const ORACLE: SqlDialect = {
   daysBetween: (end, start) => `to_number(${end} - ${start})`,
   secondsBetween: (end, start) =>
     `(extract(day from (${end} - ${start})) * 86400 + extract(hour from (${end} - ${start})) * 3600 + extract(minute from (${end} - ${start})) * 60 + extract(second from (${end} - ${start})))`,
-  // Case folded, as PostgreSQL's ILIKE; a blank matches nothing, and its
-  // negation keeps it. No CASE: over a large text, Oracle refuses one in a
-  // condition beside an XML column (ORA-22849).
-  like: (sql, pattern) =>
-    `(${sql} is not null and lower(${sql}) like lower(${pattern}) escape '\\')`,
+  like: oracleLike,
+  search: {
+    pattern: (word, bind) => bind(likePattern(word, "contains", "oracle")),
+    finds: searchFinds,
+    // A large object takes no collation (ORA-00932): its accents count.
+    large: oracleLike,
+    list: (sql, pattern) =>
+      `exists (select 1 from json_table(${sql}, '$[*]' columns (v varchar2(4000) path '$')) e where ${searchFinds("e.v", pattern)})`,
+    links: (sql, pattern) =>
+      `exists (select 1 from json_table(${sql}, '$[*]' columns (label varchar2(4000) path '$.label')) e where ${searchFinds("e.label", pattern)})`,
+  },
   textList: (list, bind) =>
     list.length === 0 ? "null" : list.map((item) => bind(item)).join(", "),
   inTexts: (sql, list) => `${sql} in (${list})`,

@@ -82,6 +82,14 @@ first.
   trail says when a link's password was given or taken off. What to do: nothing;
   whoever had a protected link open during the upgrade types its password once
   more.
+- **A search puts accents aside**: `societe` finds `Société`, and the other way
+  round, in a view, in the list a link is chosen from, and by the API's
+  `search`, on every engine; the words found are marked the same way. Until now
+  `é` was found by `é` alone, but on MySQL and MariaDB. `strasse` finds `Straße`
+  too, and `coeur` finds `cœur`, but on MySQL and MariaDB, which compare letter
+  by letter. A filter still compares as it did. In a long text of Oracle
+  (`CLOB`), and in a client's PostgreSQL whose database is not in UTF-8, the
+  accents still count.
 - **A search finds each of its words in any field**: `dupont paris` finds the
   row whose name holds one and whose town the other, in a view, in the list a
   link is chosen from, in the palette, and by the API's `search`. It was looked
@@ -98,6 +106,9 @@ first.
 
 - **A button on a client's table runs its automations.** Every press was
   refused, as if the row had no key.
+
+- **On Oracle, a table is read whose link leads to rows named by a long text**
+  (`CLOB`, `NCLOB`). Every page of it failed, "Source query failed".
 
 - **The values at the ends of a chart's columns no longer stand one on
   another** on a phone or in a narrow widget: they are written while they fit.

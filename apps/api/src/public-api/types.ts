@@ -81,7 +81,7 @@ export const listQuerySchema = z.object({
     .max(200)
     .optional()
     .describe(
-      "Words to find, each in any of the fields that hold text. Between quotes, they are found together, as written",
+      "Words to find, each in any of the fields that hold text, whatever their case and accents. Between quotes, they are found together, in their order",
     ),
   fields: z
     .string()

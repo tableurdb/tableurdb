@@ -1,4 +1,4 @@
-import { mentionSegments, plainMentions } from "@tableurdb/core";
+import { folded, mentionSegments, plainMentions } from "@tableurdb/core";
 import { Avatar, cn, Textarea } from "@tableurdb/ui";
 import {
   useId,
@@ -50,7 +50,7 @@ export function MentionTextarea({
   const matches = query
     ? people.members
         .filter((person) =>
-          person.displayName.toLowerCase().includes(query.query.toLowerCase()),
+          folded(person.displayName).includes(folded(query.query)),
         )
         .slice(0, 6)
     : [];

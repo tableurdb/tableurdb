@@ -295,7 +295,7 @@ describe("reading a client's table", () => {
       new RegExp(`^\\(\\(not ${leads}\\)\\)\\)$`),
     );
     expect(where({ search: "acme" })).toMatch(
-      new RegExp(`${leads} and .*"Full Name".* ilike `),
+      new RegExp(`${leads} and .*"Full Name".* ~\\* `),
     );
     expect(where(by("has_any_of", ["7"]))).toMatch(new RegExp(leads));
     expect(where(by("has_none_of", ["7"]))).toMatch(/^\(\(not /);

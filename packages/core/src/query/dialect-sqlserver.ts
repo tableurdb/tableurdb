@@ -26,12 +26,17 @@ import type { Bind, JsonKind, SqlDialect, TimeUnit } from "./dialect";
 import { holdsOf } from "./field-sql";
 import { groupedByKeys } from "./group-rows";
 import { jsonPathText } from "./json-path";
+import { likePattern } from "./like-pattern";
 import { exactMedian } from "./median";
 import { WINDOWS_ZONES } from "./windows-zones";
 import { zoneReach } from "./zone-history";
 
 /** Compares by code point, case and accents apart. */
 const BIN = "Latin1_General_100_BIN2";
+
+/** Puts case and accents aside, whatever the collation of what is read. */
+const searchFinds = (sql: string, pattern: string) =>
+  `cast(${sql} as nvarchar(max)) collate Latin1_General_100_CI_AI like ${pattern} escape '\\'`;
 
 /** Text as Unicode, compared by code point. */
 function exact(sql: string): string {
@@ -526,6 +531,14 @@ export const SQLSERVER: SqlDialect = {
     `(datediff_big(microsecond, ${start}, ${end}) / 1000000.0)`,
   // Filters follow the source's collation (ADR 0005).
   like: (sql, pattern) => `${sql} like ${pattern} escape '\\'`,
+  search: {
+    pattern: (word, bind) => bind(likePattern(word, "contains", "sqlserver")),
+    finds: searchFinds,
+    list: (sql, pattern) =>
+      `exists (select 1 from openjson(${sql}) e where ${searchFinds("e.[value]", pattern)})`,
+    links: (sql, pattern) =>
+      `exists (select 1 from openjson(${sql}) with (label nvarchar(max) '$.label') e where ${searchFinds("e.label", pattern)})`,
+  },
   textList: (list, bind) =>
     list.length === 0 ? "null" : list.map((item) => bind(item)).join(", "),
   inTexts: (sql, list) => `${sql} in (${list})`,

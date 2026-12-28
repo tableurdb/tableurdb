@@ -37,7 +37,7 @@ test("a search changed or left stops in the database", async ({ page }) => {
      * Those that search. The home page reads the table too, to say when it
      * was last changed: that one waits for as long as the page is open.
      */
-    const searching = () => waiting(" ilike ");
+    const searching = () => waiting(" ~* ");
     await holder.query(`begin; lock table ${table} in access exclusive mode`);
     const search = page.getByLabel("Search this view");
     await search.fill("alpha");

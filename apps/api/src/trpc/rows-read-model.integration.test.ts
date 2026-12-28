@@ -531,16 +531,31 @@ function passesGroup(
     : results.some(Boolean);
 }
 
+/**
+ * What a search reads of a text: neither case nor the accents of a Latin
+ * letter, and ß as the two letters it stands for.
+ */
+function bare(text: string): string {
+  return Array.from(folded(text), (char) => {
+    const [letter = "", ...marks] = Array.from(char.normalize("NFD"));
+    if (char === "ß") return "ss";
+    if (char === "ı") return "i";
+    // One letter in both its small forms.
+    if (char === "ς") return "σ";
+    return marks.length > 0 && /[a-z]/.test(letter) ? letter : char;
+  }).join("");
+}
+
 /** Where a search finds its text: texts, options, and lists joined by a space. */
 function found(row: Kept, search: string): boolean {
-  const wanted = folded(search.trim());
+  const wanted = bare(search.trim());
   const texts = [
     row.title,
     row.code,
     row.stage,
     row.tags === null ? null : row.tags.join(" "),
   ];
-  return texts.some((text) => text !== null && folded(text).includes(wanted));
+  return texts.some((text) => text !== null && bare(text).includes(wanted));
 }
 
 type Sort = {

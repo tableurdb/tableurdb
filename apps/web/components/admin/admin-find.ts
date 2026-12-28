@@ -1,9 +1,5 @@
+import { folded } from "@tableurdb/core";
 import type { AdminSection } from "./admin-sections";
-
-/** Folds case and accents: "sécurité" finds "Securite", "TLS" finds "tls". */
-export function folded(text: string): string {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-}
 
 /**
  * The sections and pages of Administration that hold every word typed in

@@ -3247,9 +3247,9 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
 
     // A row that leaves the view is no longer one of them.
     // Each word is looked for by itself, in any field, and marked where it
-    // is; between quotes, they are looked for together.
+    // is, whatever its accents; between quotes, they are looked for together.
     const search = page.getByLabel("Search this view");
-    await search.fill("draft 24");
+    await search.fill("dräft 24");
     await expect(grid).toHaveAttribute("aria-rowcount", "15");
     await expect(nameCell(page).locator("mark")).toHaveText("24");
     await expect(
