@@ -53,7 +53,9 @@ export async function nameGroups(
   keys: Iterable<unknown>,
 ): Promise<void> {
   const people = columns.find((item) => item.name === name)?.people;
-  if (people) await addNames(db, people, [...keys].flatMap(keysIn));
+  if (!people) return;
+  const held = [...keys].flatMap((key) => keysIn(key));
+  await addNames(db, people, held);
 }
 
 /** Everyone the groups of these fields are of, once named. */
