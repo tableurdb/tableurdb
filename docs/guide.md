@@ -209,7 +209,8 @@ sum, an average or a count at the head of each column, of all its rows.
 
 The command palette (Ctrl K, or ⌘ K on a Mac) opens a base or a table by
 its name, a view of the base you are in by its own, and finds a row by a
-word in it, in the tables you may read.
+word in it, in the tables you may read. A base and a view are found by a word
+of their description too, after those whose name matches.
 
 ## See how the tables are linked
 

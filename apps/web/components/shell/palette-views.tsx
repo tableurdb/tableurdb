@@ -7,7 +7,8 @@ import { VIEW_ICONS, viewKind } from "../table/view-kinds";
 import { viewOptions } from "./palette-views-model";
 
 /**
- * The views of the base on screen, each found by its name or its table's:
+ * The views of the base on screen, each found by its name, its table's, or
+ * a word of its description:
  * read as the palette opens there, so a view is as near as a table. A list
  * that is not read yet, or could not be, adds nothing: the tables are
  * still the way to their views.
@@ -47,6 +48,7 @@ export function PaletteViews(props: {
           <CommandItem
             key={option.id}
             value={option.value}
+            about={option.description}
             onSelect={() =>
               props.go(() =>
                 navigate({

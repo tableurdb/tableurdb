@@ -161,6 +161,7 @@ export function CommandPalette() {
                 <CommandItem
                   key={base.id}
                   value={`base ${base.name}`}
+                  about={base.description ?? undefined}
                   onSelect={() =>
                     go(() =>
                       navigate({

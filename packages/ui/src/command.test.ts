@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandScore } from "./command";
+import { commandScore, foundInAbout } from "./command";
 
 describe("commandScore", () => {
   it("keeps an option whose text holds what was typed", () => {
@@ -47,7 +47,54 @@ describe("commandScore", () => {
     expect(found).toBeLessThan(poor);
   });
 
+  it("keeps an option by its description, after every name and before a row", () => {
+    const about = ["tdb:about:What the auditors read each quarter, à relire"];
+    const by = commandScore("Invoices Paid", "auditors", about);
+    expect(by).toBeGreaterThan(0);
+    expect(by).toBeGreaterThan(commandScore("row 1", "x", ["tdb:found"]));
+    // The poorest match of a name: several words, each the start of one.
+    expect(by).toBeLessThan(commandScore("Sales CRM Contacts", "contacts sal"));
+    expect(commandScore("Invoices Paid", "quarter audit", about)).toBe(by);
+    expect(commandScore("Invoices Paid", "A relire", about)).toBe(by);
+    // In a long text, letters inside a word are chance.
+    expect(commandScore("Invoices Paid", "uditors", about)).toBe(0);
+    expect(commandScore("Invoices Paid", "auditors zzz", about)).toBe(0);
+    // Its mark is no word of it.
+    expect(commandScore("Invoices Paid", "tdb", about)).toBe(0);
+  });
+
   it("gives other keywords their usual weight", () => {
     expect(commandScore("Settings", "zzz", ["zzz"])).toBeGreaterThan(0);
+  });
+});
+
+describe("foundInAbout", () => {
+  const about =
+    "What is billed and not paid yet, by customer.\nThe accountant chases these on Mondays.";
+
+  it("shows a description from a little before the word found", () => {
+    expect(foundInAbout("Invoices Late", about, "chases")).toBe(
+      "… The accountant chases these on Mondays.",
+    );
+    expect(foundInAbout("Invoices Late", about, "Mond")).toBe(
+      "… chases these on Mondays.",
+    );
+  });
+
+  it("shows it whole when the word is near its start, on one line", () => {
+    expect(foundInAbout("Invoices Late", about, "billed")).toBe(
+      "What is billed and not paid yet, by customer. The accountant chases these on Mondays.",
+    );
+    // Of several words, the first of the text says where.
+    expect(foundInAbout("Invoices Late", about, "mondays billed")).toMatch(
+      /^What is billed/,
+    );
+  });
+
+  it("says nothing where the name was found, or nothing was", () => {
+    expect(foundInAbout("Invoices Late", about, "late")).toBeUndefined();
+    expect(foundInAbout("Invoices Late", about, "zzz")).toBeUndefined();
+    expect(foundInAbout("Invoices Late", about, " ")).toBeUndefined();
+    expect(foundInAbout("Invoices Late", about, "…")).toBeUndefined();
   });
 });

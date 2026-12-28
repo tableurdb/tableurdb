@@ -148,6 +148,19 @@ describe("the views of a base, by name", () => {
     });
   });
 
+  it("tells what a view is for, where someone wrote it", async () => {
+    await as(ownerToken).catalog.updateView({
+      viewId: northId,
+      config: { description: "Who the northern team calls" },
+    });
+    const { views } = await as(ownerToken).catalog.baseViews({ baseId });
+    expect(
+      views.flatMap((view) =>
+        view.description === undefined ? [] : [[view.name, view.description]],
+      ),
+    ).toEqual([["North", "Who the northern team calls"]]);
+  });
+
   it("tells a reader limited to some views those, and their own, on that table", async () => {
     const mine = await told(ninaToken);
     expect(mine.filter((line) => line.startsWith("Patients: "))).toEqual([
