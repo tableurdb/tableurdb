@@ -3,7 +3,8 @@ name: Verify
 # Everything the pull request's checks leave out because it takes hours:
 # each suite several times, in random orders; the journeys in three
 # browsers and measured; the sample databases on five engines; the image
-# built and started on both architectures. Each night on main, by hand
+# built and started on both architectures; the property-based tests with
+# many more cases. Each night on main, by hand
 # (`gh workflow run verify.yml --ref main`), and on a pull request that
 # changes what runs here. A version is released only from a commit this
 # workflow passed on (release.yml, job verified).
@@ -266,16 +267,72 @@ jobs:
           SMOKE_VERSION: ${{ steps.version.outputs.version }}
         run: scripts/smoke-image.sh
 
+  # The property-based tests with many more cases than a pull request
+  # runs: the core's, then every integration test that honours
+  # FC_NUM_RUNS. The cases are others at each run, drawn from its number,
+  # and the same when it is run again. A failure prints its seed: given as
+  # FC_SEED, it replays it.
+  properties:
+    name: properties, more cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: The core's properties
+        env:
+          FC_NUM_RUNS: "100000"
+          FC_SEED: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(git -C packages/core ls-files '*.properties.test.ts')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no property test in the core" >&2
+            exit 1
+          fi
+          pnpm --filter @tableurdb/core exec vitest run --testTimeout=3600000 "${files[@]}"
+
+      - name: The API's properties, on PostgreSQL
+        env:
+          FC_NUM_RUNS: "400"
+          FC_SEED: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(git grep -l FC_NUM_RUNS -- 'apps/api/src/**/*.integration.test.ts')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no integration test honours FC_NUM_RUNS" >&2
+            exit 1
+          fi
+          rel=()
+          for file in "${files[@]}"; do
+            rel+=("${file#apps/api/}")
+          done
+          pnpm --filter @tableurdb/api exec vitest run --config vitest.integration.config.ts "${rel[@]}"
+
   # More suites join as jobs of their own above this line, each named in
-  # verify-ok's needs: the property-based tests run with many more cases
-  # than a pull request's, the mutation runs.
+  # verify-ok's needs.
 
   # One verdict: every job above passed. A run of this workflow that did
   # not pass holds back a release of its commit.
   verify-ok:
     name: verify-ok
     if: always()
-    needs: [unit, integration, e2e, e2e-coverage, samples, image]
+    needs: [unit, integration, e2e, e2e-coverage, samples, image, properties]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

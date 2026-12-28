@@ -3181,6 +3181,9 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     // From one box to another with Shift, over pages the grid had not read.
     await box(2).check();
     await expect(page.getByText("1 row selected")).toBeVisible();
+    // The first arrow takes a cell: without one, the grid leaves the key to
+    // the browser, and WebKit does not scroll with it.
+    await grid.press("ArrowDown");
     await grid.press("ControlOrMeta+End");
     await expect(box(240)).toBeAttached();
     await box(240).click({ modifiers: ["Shift"] });

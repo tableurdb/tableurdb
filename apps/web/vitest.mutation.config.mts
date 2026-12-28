@@ -10,6 +10,9 @@ export default mergeConfig(
   base,
   defineConfig({
     test: {
+      // Every mutant at once, and what each test reaches written down: a
+      // test of thousands of rows takes many times its usual time.
+      testTimeout: 60_000,
       exclude: [
         ...configDefaults.exclude,
         "lib/react-compiler-part-*.test.ts",
