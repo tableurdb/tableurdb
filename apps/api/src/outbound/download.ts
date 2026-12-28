@@ -16,6 +16,7 @@ import { isIP } from "node:net";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { AppError, ceilingOf } from "@tableurdb/core";
+import { OutboundAgent } from "./proxy.js";
 import {
   before,
   OUTBOUND_TIMEOUT_MS,
@@ -26,6 +27,9 @@ import { assertOutboundTarget, hostName, redirectTarget } from "./target.js";
 
 /** The redirects a download follows before it gives up. */
 export const DOWNLOAD_REDIRECTS = ceilingOf("import.link_redirects");
+
+/** A file is read once: its connection is not kept. */
+const AGENT = new OutboundAgent({ keepAlive: false });
 
 const REDIRECT: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 
@@ -99,14 +103,18 @@ function get(
     const outgoing = httpsRequest(url, {
       method: "GET",
       lookup: call.lookup ?? outboundLookup(allowPrivate),
-      ...(call.agent !== undefined ? { agent: call.agent } : {}),
+      agent: call.agent ?? AGENT,
       ca: call.ca,
       timeout: call.idleMs ?? OUTBOUND_TIMEOUT_MS,
       ...(isIP(hostName(url)) === 0 ? { servername: url.hostname } : {}),
       headers: { accept: "*/*", "user-agent": "TableurDB-Import/1" },
     });
     const stop = (error: Error) => outgoing.destroy(error);
-    const timer = setTimeout(() => stop(new Error("Timeout")), left);
+    const timer = setTimeout(() => {
+      const late = new Error("Timeout");
+      reject(late);
+      stop(late);
+    }, left);
     outgoing.on("close", () => clearTimeout(timer));
     outgoing.on("timeout", () => stop(new Error("Timeout")));
     outgoing.on("error", reject);

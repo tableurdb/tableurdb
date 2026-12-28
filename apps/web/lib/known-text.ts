@@ -33,6 +33,7 @@ const KNOWN: Record<string, MessageDescriptor> = {
   "Blocked target": msg`Blocked target (private or internal address)`,
   "Unknown host": msg`Unknown host`,
   "Connection refused": msg`Connection refused`,
+  "Proxy unreachable": msg`Proxy unreachable`,
   "TLS error": msg`TLS error`,
   "Network error": msg`Network error`,
   "Answer too large": msg`Answer too large`,

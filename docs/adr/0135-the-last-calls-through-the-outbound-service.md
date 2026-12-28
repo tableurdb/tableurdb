@@ -1,6 +1,6 @@
 # 0135 — The last calls out go through the outbound service
 
-- Status: Accepted
+- Status: Accepted; amended by 0260
 - Date: 2026-11-26
 - Amends: 0125 (one outbound service)
 - Relates to: 0048 (the release check), 0053 (proving an issuer), 0088

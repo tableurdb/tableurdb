@@ -13,6 +13,8 @@ describe("operatorFixedFromEnv", () => {
       STORAGE_DRIVER: "disk",
       STORAGE_PATH: "/var/lib/tableurdb/files",
       TABLEURDB_TRUSTED_PROXIES: "192.0.2.0/24, 198.51.100.10",
+      TABLEURDB_OUTBOUND_PROXY: "http://grid:never-show@proxy.example.org:3128",
+      TABLEURDB_OUTBOUND_PROXY_EXCEPT: "sso.example.org",
       SMTP_PASSWORD: "never-show",
       S3_SECRET_KEY: "also-never",
     });
@@ -22,6 +24,10 @@ describe("operatorFixedFromEnv", () => {
       storage: { driver: "disk", path: "/var/lib/tableurdb/files" },
       trustedProxies: ["192.0.2.0/24", "198.51.100.10"],
       proxyPlaintext: false,
+      outboundProxy: {
+        host: "proxy.example.org:3128",
+        except: ["sso.example.org"],
+      },
       attachmentMaxBytes: null,
     });
     const json = JSON.stringify(fixed);

@@ -3,8 +3,9 @@
  * OpenID client, a key set): every call it makes is one `requestOutbound`,
  * with its address checked, its answer capped and its time bounded.
  */
-import { Agent } from "node:https";
+import type { Agent } from "node:https";
 import { getCACertificates } from "node:tls";
+import { hasOutboundProxy, OutboundAgent } from "./proxy.js";
 import {
   type OutboundCall,
   requestOutbound,
@@ -44,17 +45,19 @@ export function authoritiesWith(authority: string): string[] {
 }
 
 /**
- * An agent that verifies by those authorities every connection it opens,
- * for a library that opens its own (the object store's client). An agent,
- * never the options of one: the store's client sends a body of 2 MiB or
- * more, for which it asks the store to continue first, through an agent of
- * its own making, which would know only the system's authorities.
+ * The agent of a library that opens its own connections (the object store's
+ * client), when its own would not do: an authority of the operator's signs
+ * what it reaches, or a proxy stands on the way. An agent, never the options
+ * of one: the store's client sends a body of 2 MiB or more, for which it
+ * asks the store to continue first, through an agent of its own making,
+ * which would know neither.
  */
-export function agentTrusting(authority: string): Agent {
-  return new Agent({
+export function agentFor(authority: string | undefined): Agent | undefined {
+  if (!authority && !hasOutboundProxy()) return undefined;
+  return new OutboundAgent({
     keepAlive: true,
     maxSockets: 50,
-    ca: authoritiesWith(authority),
+    ...(authority ? { ca: authoritiesWith(authority) } : {}),
   });
 }
 

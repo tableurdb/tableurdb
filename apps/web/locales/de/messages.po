@@ -1611,6 +1611,10 @@ msgstr "{pending, plural, one {offene Einladung} other {offene Einladungen}}"
 msgid "{position} of {total}"
 msgstr "{position} von {total}"
 
+#: components/admin/settings-tab.tsx
+msgid "{proxy}, except to {hosts}"
+msgstr "{proxy}, außer zu {hosts}"
+
 #: components/grid/selection-summary.tsx
 msgid "{read} rows read of {rows}"
 msgstr "{read} von {rows} Zeilen gelesen"
@@ -5032,6 +5036,10 @@ msgstr "Eine andere Automatisierung aufrufen"
 #: components/admin/limits-tab.tsx
 msgid "Calls answered at once by every automation"
 msgstr "Aufrufe, die alle Automatisierungen gleichzeitig beantworten"
+
+#: components/admin/settings-tab.tsx
+msgid "Calls go out by"
+msgstr "Aufrufe gehen hinaus über"
 
 #: components/admin/limits-tab.tsx
 msgid "Calls of public links in one request"
@@ -14097,6 +14105,10 @@ msgstr "Vom Identitätsanbieter bereitgestellt (SCIM) und dann von ihm entfernt"
 #: components/admin/trails.tsx
 msgid "Provisioning (SCIM)"
 msgstr "Provisionierung (SCIM)"
+
+#: lib/known-text.ts
+msgid "Proxy unreachable"
+msgstr "Proxy nicht erreichbar"
 
 #: components/admin/settings-tab.tsx
 msgid "Public address"

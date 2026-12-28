@@ -1611,6 +1611,10 @@ msgstr "{pending, plural, one {invitation waiting} other {invitations waiting}}"
 msgid "{position} of {total}"
 msgstr "{position} of {total}"
 
+#: components/admin/settings-tab.tsx
+msgid "{proxy}, except to {hosts}"
+msgstr "{proxy}, except to {hosts}"
+
 #: components/grid/selection-summary.tsx
 msgid "{read} rows read of {rows}"
 msgstr "{read} rows read of {rows}"
@@ -5032,6 +5036,10 @@ msgstr "Call another automation"
 #: components/admin/limits-tab.tsx
 msgid "Calls answered at once by every automation"
 msgstr "Calls answered at once by every automation"
+
+#: components/admin/settings-tab.tsx
+msgid "Calls go out by"
+msgstr "Calls go out by"
 
 #: components/admin/limits-tab.tsx
 msgid "Calls of public links in one request"
@@ -14097,6 +14105,10 @@ msgstr "Provisioned by the identity provider (SCIM), then removed by it"
 #: components/admin/trails.tsx
 msgid "Provisioning (SCIM)"
 msgstr "Provisioning (SCIM)"
+
+#: lib/known-text.ts
+msgid "Proxy unreachable"
+msgstr "Proxy unreachable"
 
 #: components/admin/settings-tab.tsx
 msgid "Public address"

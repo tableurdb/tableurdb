@@ -1,11 +1,12 @@
 import { lookup as dnsLookup } from "node:dns";
 import {
-  Agent as HttpsAgent,
+  type Agent as HttpsAgent,
   request as httpsRequest,
   type RequestOptions,
 } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
 import { AppError, ceilingOf } from "@tableurdb/core";
+import { OutboundAgent } from "./proxy.js";
 import {
   assertOutboundTarget,
   hostName,
@@ -185,12 +186,12 @@ type OnceResult = OutboundAnswer & { location: string | undefined };
  * serve, by its name and port alone, a call that refuses them.
  */
 const SOCKETS = {
-  private: new HttpsAgent({
+  private: new OutboundAgent({
     keepAlive: true,
     scheduling: "lifo",
     timeout: 5_000,
   }),
-  public: new HttpsAgent({
+  public: new OutboundAgent({
     keepAlive: true,
     scheduling: "lifo",
     timeout: 5_000,
@@ -256,10 +257,13 @@ function requestOnce(
         );
       },
     );
-    const timer = setTimeout(
-      () => outgoing.destroy(new Error("Timeout")),
-      timeoutMs,
-    );
+    // Said at once: a request whose connection is still being made, as one
+    // through the operator's proxy, says it was stopped once that is done.
+    const timer = setTimeout(() => {
+      const late = new Error("Timeout");
+      reject(late);
+      outgoing.destroy(late);
+    }, timeoutMs);
     outgoing.on("close", () => clearTimeout(timer));
     outgoing.on("timeout", () => outgoing.destroy(new Error("Timeout")));
     outgoing.on("error", reject);

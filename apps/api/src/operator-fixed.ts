@@ -22,6 +22,8 @@ type OperatorFixed = {
   trustedProxies: readonly string[];
   /** Whether those proxies may forward in clear (ADR 0199). */
   proxyPlaintext: boolean;
+  /** Where every HTTPS call out goes through, and the hosts left out. */
+  outboundProxy: { host: string; except: readonly string[] } | null;
   /** The largest attachment, when the environment sets it (ADR 0083). */
   attachmentMaxBytes: number | null;
 };
@@ -53,6 +55,12 @@ export function operatorFixedFromEnv(env: Env): OperatorFixed {
     storage,
     trustedProxies: [...env.TRUSTED_PROXIES],
     proxyPlaintext: env.PROXY_ALLOW_PLAINTEXT,
+    outboundProxy: env.OUTBOUND_PROXY
+      ? {
+          host: env.OUTBOUND_PROXY.url.host,
+          except: env.OUTBOUND_PROXY.except.entries,
+        }
+      : null,
     attachmentMaxBytes: env.ATTACHMENT_MAX_BYTES ?? null,
   };
 }

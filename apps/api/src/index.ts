@@ -59,6 +59,7 @@ import {
   sortIndexesWaiting,
 } from "./data/sort-indexes.js";
 import { buildTrailIndex, trailsIndexed } from "./data/trail-index.js";
+import { useOutboundProxy } from "./outbound/proxy.js";
 import { loadTls, TlsKeyUnreadable } from "./tls/authority.js";
 import { listeningText } from "./tls/listener.js";
 
@@ -81,6 +82,7 @@ const env = (() => {
     throw error;
   }
 })();
+useOutboundProxy(env.OUTBOUND_PROXY);
 // HTTPS only (ADR 0029): the operator's certificate, or one from the
 // instance's own authority, made at the first start. First of all: a key
 // that opens nothing stops here, before the database is changed under it.

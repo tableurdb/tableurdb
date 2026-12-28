@@ -32,6 +32,7 @@ import type { Bus } from "./realtime/bus.js";
 import { registerAttachmentRoutes } from "./attachments.js";
 import { uploadSlots } from "./upload-slots.js";
 import { registerClientErrors } from "./client-errors.js";
+import { HostList } from "./host-list.js";
 import { registerLogoRoute } from "./instance-logo.js";
 import { readExtensions, registerExtensionFiles } from "./extensions.js";
 import { registerCompression } from "./compression.js";
@@ -87,7 +88,6 @@ import { describeTRPCError, procedureStatus } from "./trpc/map-error.js";
 import { appRouter } from "./trpc/router.js";
 import { AUTOMATION_RUN_ASKS, taskGroups } from "./queue/tasks.js";
 import { startQueue } from "./queue/worker.js";
-import { HostAllowList } from "./sources/allow-list.js";
 import { setSourcePools, SourcePools } from "./sources/pools.js";
 import type { SourceSettings } from "./sources/types.js";
 import { refreshTls, TLS_CHECK_MS, type TlsState } from "./tls/authority.js";
@@ -245,10 +245,13 @@ export async function createApp(deps: {
   // Every route says what it asks; one that does not stops the start.
   declareRoutes(app);
   // Read once at start: an entry the operator mistyped stops the API here.
-  const allowList = new HostAllowList(deps.env.SOURCES_ALLOWED_HOSTS);
+  const sourceHosts = new HostList(
+    "TABLEURDB_SOURCES_ALLOWED_HOSTS",
+    deps.env.SOURCES_ALLOWED_HOSTS,
+  );
   const sources: SourceSettings = {
-    allows: (host) => allowList.allows(host),
-    allowedHosts: allowList.entries,
+    allows: (host) => sourceHosts.holds(host),
+    allowedHosts: sourceHosts.entries,
     allowPlaintext: deps.env.SOURCES_ALLOW_PLAINTEXT,
   };
   if (sources.allowPlaintext) {

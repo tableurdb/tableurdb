@@ -955,6 +955,7 @@ export async function instanceRuntime(deps: {
     storage: deps.files.driver,
     trustedProxies: operator.trustedProxies,
     proxyPlaintext: operator.proxyPlaintext,
+    outboundProxy: operator.outboundProxy,
     smtp: smtpReady(smtp.config),
     oidc: live.has("oidc"),
     saml: live.has("saml"),
