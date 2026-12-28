@@ -84,7 +84,9 @@ export function columnsAlong(
   others: readonly CatalogColumn[],
 ): CatalogColumn[] {
   return table.columns.filter(
-    (column) => sharedFamily([...others, column].map(filteredField)) !== null,
+    (column) =>
+      sharedFamily([...others, column].map((item) => filteredField(item))) !==
+      null,
   );
 }
 
@@ -165,7 +167,8 @@ export function withField(
     const alike = table.columns.find(
       (column) =>
         column.label.toLowerCase() === chosen.label.toLowerCase() &&
-        sharedFamily([chosen, column].map(filteredField)) === family,
+        sharedFamily([chosen, column].map((item) => filteredField(item))) ===
+          family,
     );
     if (alike) fields[table.id] = alike.name;
   }
