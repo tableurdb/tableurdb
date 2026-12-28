@@ -85,6 +85,11 @@ export type SourceTable = {
     name: string;
     type: string;
     nullable: boolean;
+    /**
+     * Never null, and may read empty all the same: a MySQL date that is
+     * 0000-00-00 until someone gives one.
+     */
+    maybeZero?: true;
     comment: string | null;
     canUpdate: boolean;
     /**

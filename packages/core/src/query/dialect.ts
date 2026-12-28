@@ -234,6 +234,13 @@ export interface SqlDialect {
    */
   comparesStoredDay?(fieldType: FieldType, physical: PhysicalColumn): boolean;
   /**
+   * True when `readColumn` writes the stored value otherwise and in the same
+   * order: a sort then reads the column itself, and the engine can use its
+   * index. A clock read in a zone keeps its order but for an hour the zone
+   * never had, on the day it goes forward.
+   */
+  ordersAsStored?(fieldType: FieldType, physical: PhysicalColumn): boolean;
+  /**
    * The time of day a date field's stored value holds, as text, where
    * `comparesStoredDay` says it holds one: a seal keeps it (ADR 0184).
    */
@@ -785,6 +792,13 @@ export const POSTGRES: SqlDialect = {
         : "",
     ].join("");
     return arms === "" ? read : `(case ${arms}else ${read} end)`;
+  },
+  ordersAsStored: (fieldType, physical) => {
+    const stored = typeName(physical.type);
+    return holdsOf(fieldType) === "instant"
+      ? stored === "timestamp without time zone"
+      : holdsOf(fieldType) === "number" &&
+          ["smallint", "integer", "bigint"].includes(stored);
   },
   // Infinity and NaN are no number a field holds, and PostgreSQL 13 cannot
   // cast the first to numeric at all: one value must not stop the page.
@@ -1660,6 +1674,12 @@ function mysqlDialect(name: "mysql" | "mariadb"): SqlDialect {
         )
         .join(" or ")})`,
     readColumn: mysqlRead(name, true),
+    // A zero date, which a DATETIME holds in place of none, reads empty in a
+    // zone, and is stored before every other.
+    ordersAsStored: (fieldType, physical) =>
+      physical.neverEmpty === true &&
+      holdsOf(fieldType) === "instant" &&
+      typeName(physical.type) === "datetime",
     firstSeal: {
       readColumn: firstMysqlRead,
       storedError: undefined,

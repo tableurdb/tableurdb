@@ -570,6 +570,12 @@ export const SQLSERVER: SqlDialect = {
     }
     return firstRead(ref, fieldType, physical);
   },
+  ordersAsStored: (fieldType, physical) => {
+    const type = typeName(physical.type);
+    return holdsOf(fieldType) === "instant"
+      ? /^(small)?datetime(2|offset)?$/.test(type)
+      : ["money", "smallmoney"].includes(type);
+  },
   floatOutput: (stored, physical) => {
     const type = typeName(physical.type);
     if (type !== "float" && type !== "real") return undefined;

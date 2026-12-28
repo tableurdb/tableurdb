@@ -320,6 +320,7 @@ function withPlanned(
         externalType: null,
         externalWritable: false,
         externalInsertable: false,
+        externalNeverEmpty: false,
         externalSide: false,
         externalControlPlane: false,
         fieldType: column.fieldType,

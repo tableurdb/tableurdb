@@ -106,6 +106,167 @@ const catalog: EngineCatalog = {
   readable: () => true,
 };
 
+describe("a sort the client's own index serves", () => {
+  const physical = (name: string, type: string, neverEmpty = true) => ({
+    name,
+    type,
+    zone: "Europe/Paris",
+    ...(neverEmpty ? { neverEmpty } : {}),
+  });
+  const TYPES = {
+    postgres: {
+      day: "date",
+      whole: "bigint",
+      at: "timestamp without time zone",
+      float: "double precision",
+    },
+    mysql: { day: "date", whole: "int", at: "datetime", float: "double" },
+    mariadb: { day: "date", whole: "int", at: "datetime", float: "double" },
+    sqlserver: { day: "date", whole: "int", at: "datetime2(7)", float: "real" },
+    oracle: {
+      day: "date",
+      whole: "number(10)",
+      at: "timestamp(6)",
+      float: "binary_double",
+    },
+  } as const;
+  type Name = keyof typeof TYPES;
+  const orderOf = (
+    dialect: Name,
+    sort: NonNullable<ReadSpec["sort"]>,
+    access?: EngineCatalog["access"],
+    synced = false,
+  ): string => {
+    const types = TYPES[dialect];
+    const field = (
+      name: string,
+      fieldType: EngineTable["columns"][number]["fieldType"],
+      stored: ReturnType<typeof physical>,
+    ) => ({
+      id: name,
+      name,
+      label: name,
+      fieldType,
+      config: {},
+      physical: stored,
+    });
+    const table: EngineTable = {
+      id: "i",
+      storage: "external",
+      physicalName: "x_i",
+      external: {
+        sourceId: "s",
+        dialect,
+        schema: "sales",
+        name: "invoices",
+        key: ["no"],
+        ...(synced ? { synced } : {}),
+      },
+      columns: [
+        field("due", "date", physical("due", types.day)),
+        field("paid", "date", physical("paid", types.day, false)),
+        field("number", "number", physical("no", types.whole)),
+        field("at", "datetime", physical("at", types.at)),
+        field("seen", "datetime", physical("seen", types.at, false)),
+        field("rate", "number", physical("rate", types.float)),
+        field("label", "text", physical("label", "varchar(20)")),
+      ],
+    };
+    const { text } = buildReadRows(
+      {
+        table,
+        tables: new Map([["i", table]]),
+        readable: () => true,
+        ...(access ? { access } : {}),
+      },
+      { limit: 10, sort },
+    );
+    return (
+      /^(.*?)(?: limit | offset |$)/s.exec(
+        text.split(" order by ").at(-1) ?? "",
+      )?.[1] ?? ""
+    );
+  };
+  const by = (column: string, direction: "asc" | "desc" = "desc") => [
+    { column, direction },
+  ];
+
+  it.each(["postgres", "mysql", "mariadb", "sqlserver"] as const)(
+    "asks nothing of empty cells where %s declares none, and ties along",
+    (engine) => {
+      expect(orderOf(engine, by("due"))).toBe(
+        `q."due" desc, q."tableurdb_order_0" desc`,
+      );
+      expect(orderOf(engine, by("due", "asc"))).toBe(
+        `q."due" asc, q."tableurdb_order_0" asc`,
+      );
+      // An instant is read in the source's zone, and sorted as stored.
+      expect(orderOf(engine, by("at"))).toBe(
+        `q."tableurdb_o3" desc, q."tableurdb_order_0" desc`,
+      );
+    },
+  );
+
+  it("names a key once", () => {
+    expect(orderOf("mariadb", by("number"))).toBe(`q."number" desc`);
+    // PostgreSQL's whole numbers are read as decimals, and sorted as stored.
+    expect(orderOf("postgres", by("number"))).toBe(`q."tableurdb_o2" desc`);
+  });
+
+  it("keeps empty cells last where there may be some", () => {
+    expect(orderOf("postgres", by("paid"))).toBe(
+      `q."paid" desc nulls last, q."tableurdb_order_0" asc`,
+    );
+    expect(orderOf("mysql", by("paid"))).toBe(
+      `(q."paid" is null), q."paid" desc, q."tableurdb_order_0" asc`,
+    );
+    // A clock that may be empty: PostgreSQL's index still serves the least
+    // first, and MySQL's may hold a zero date, which reads empty.
+    expect(orderOf("postgres", by("seen", "asc"))).toBe(
+      `q."tableurdb_o4" asc nulls last, q."tableurdb_order_0" asc`,
+    );
+    expect(orderOf("mysql", by("seen"))).toBe(
+      `(q."seen" is null), q."seen" desc, q."tableurdb_order_0" asc`,
+    );
+    // A float that is no number is read as an empty cell.
+    expect(orderOf("postgres", by("rate"))).toContain("nulls last");
+    expect(orderOf("sqlserver", by("rate"))).toContain("is null");
+    expect(orderOf("oracle", by("rate"))).toContain("is null");
+    // So is an empty text.
+    expect(orderOf("postgres", by("label"))).toContain("nulls last");
+    // The last field sorted by says which way ties go.
+    expect(orderOf("postgres", [...by("due"), ...by("paid")])).toBe(
+      `q."due" desc, q."paid" desc nulls last, q."tableurdb_order_0" asc`,
+    );
+  });
+
+  it("keeps them last where a reader sees the field on some rows only", () => {
+    const access: EngineCatalog["access"] = {
+      hidden: () => false,
+      readOnly: () => false,
+      rowFilter: () => undefined,
+      shownOn: (_table, column) =>
+        column === "due" || column === "at"
+          ? {
+              conjunction: "and",
+              conditions: [{ column: "paid", op: "is_empty" }],
+            }
+          : undefined,
+    };
+    for (const column of ["due", "at"]) {
+      expect(orderOf("postgres", by(column), access), column).toBe(
+        `q."${column}" desc nulls last, q."tableurdb_order_0" asc`,
+      );
+    }
+  });
+
+  it("sorts a copy as TableurDB's own rows", () => {
+    expect(orderOf("postgres", by("due"), undefined, true)).toContain(
+      "nulls last",
+    );
+  });
+});
+
 describe("reading a client's table", () => {
   it("matches a link on the rows it leads to, from the key the row holds", () => {
     const by = (
