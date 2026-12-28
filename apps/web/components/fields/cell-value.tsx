@@ -19,6 +19,7 @@ import {
   peopleNames,
 } from "../../lib/format";
 import { isFormatted, shownText } from "../../lib/formatted-text";
+import { foundParts } from "../../lib/found-parts";
 import { telephoneHref } from "../../lib/telephone";
 import type { CatalogColumn, Collaborator } from "../../lib/types";
 import { CodeImage } from "./code-image";
@@ -60,16 +61,10 @@ export function optionsOf(column: CatalogColumn): Option[] {
   return config.options ?? [];
 }
 
+/** The words searched for, marked where the text holds them. */
 function highlight(text: string, search: string): ReactNode {
-  if (!search || !text) return text;
-  const index = text.toLowerCase().indexOf(search.toLowerCase());
-  if (index < 0) return text;
-  return (
-    <>
-      {text.slice(0, index)}
-      <mark>{text.slice(index, index + search.length)}</mark>
-      {text.slice(index + search.length)}
-    </>
+  return foundParts(text, search).map((part, index) =>
+    part.found ? <mark key={index}>{part.text}</mark> : part.text,
   );
 }
 
@@ -242,14 +237,14 @@ export function CellValueView({
           names.map((name) =>
             plain ? (
               <span key={name} className="truncate text-sm">
-                {name}
+                {highlight(name, search)}
               </span>
             ) : (
               <OptionBadge
                 key={name}
                 color={options.find((option) => option.name === name)?.color}
               >
-                {name}
+                {highlight(name, search)}
               </OptionBadge>
             ),
           ),

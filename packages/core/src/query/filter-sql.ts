@@ -16,6 +16,7 @@ import {
 import { ownZone } from "../cell-values";
 import type { ColumnConfig } from "../field-config";
 import { isIsoDate } from "../iso-date";
+import { searchTerms } from "../search-terms";
 import { LAST_DAY } from "./calendar";
 import type { ScalarKind } from "./expressions";
 import { POSTGRES, type SqlDialect } from "./dialect";
@@ -809,8 +810,11 @@ const SEARCHED_KINDS: ReadonlySet<string> = new Set([
 const NUMBER_TEXT = /^[0-9.+\-aefinty]+$/i;
 /** A decimal written with a comma, whole or still being typed. */
 const DECIMAL_COMMA = /^[+-]?\d+,\d*$/;
-/** Every character a day's text holds: `YYYY-MM-DD`. */
-const DATE_TEXT = /^[0-9-]+$/;
+/**
+ * A part of a day's text, `YYYY-MM-DD`, that tells of a day: a year, or a
+ * month and its day. The 11 of "Task 11" is in every day of November.
+ */
+const DATE_TEXT = /^[0-9-]{4,}$/;
 
 /**
  * Whether a column of this kind could hold the text searched. A number or
@@ -828,26 +832,42 @@ function mayHold(kind: string, text: string): boolean {
   }
 }
 
-/** Global search: ILIKE over every text-like column that may hold it. */
+/**
+ * Global search: each word in one of the text-like columns that may hold it,
+ * not all in the same (`searchTerms`).
+ */
 export function compileSearch(
   ctx: FilterContext,
   search: string | undefined,
 ): string | null {
-  const text = search?.trim();
-  if (!text) {
-    return null;
-  }
-  // `11,5` is how many languages write the 11.5 a number's text holds.
-  const number = DECIMAL_COMMA.test(text) ? text.replace(",", ".") : text;
-  const searched = [...ctx.columns.values()].filter((ref) =>
-    mayHold(ref.kind, ref.kind === "number" ? number : text),
-  );
-  // With nothing to search, the text is not bound: a parameter no statement
+  const terms = searchTerms(search).map((text) => {
+    // `11,5` is how many languages write the 11.5 a number's text holds.
+    const number = DECIMAL_COMMA.test(text) ? text.replace(",", ".") : text;
+    const searched = [...ctx.columns.values()].filter((ref) =>
+      mayHold(ref.kind, ref.kind === "number" ? number : text),
+    );
+    return { text, number, searched };
+  });
+  if (terms.length === 0) return null;
+  // With a word nothing could hold, none is bound: a parameter no statement
   // reads has no type, and PostgreSQL refuses the whole statement (42P18).
   // Not every engine takes a bare `false` for a condition.
-  if (searched.length === 0) {
+  if (terms.some(({ searched }) => searched.length === 0)) {
     return "(1 = 0)";
   }
+  const found = terms.map((term) => searchWord(ctx, term));
+  return found.length === 1 ? (found[0] ?? null) : `(${found.join(" and ")})`;
+}
+
+/** The rows one of `searched` holds the word of: `number` where one is. */
+function searchWord(
+  ctx: FilterContext,
+  {
+    text,
+    number,
+    searched,
+  }: { text: string; number: string; searched: readonly ColumnRef[] },
+): string {
   const d = ctx.d;
   const bound = new Map<string, string>();
   const holds = (looked: string) => {

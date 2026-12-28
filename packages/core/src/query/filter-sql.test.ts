@@ -673,7 +673,7 @@ describe("compileSearch", () => {
   it("leaves out a number or a day that could not hold the text", () => {
     expect(searched("fever")).toEqual(["name"]);
     expect(searched("12:30")).toEqual(["name"]);
-    expect(searched("3 %")).toEqual(["name"]);
+    expect(searched('"3 %"')).toEqual(["name"]);
     // An exponent, NaN and Infinity are a number's own text.
     expect(searched("1e+20")).toEqual(["name", "age"]);
     expect(searched("nan")).toEqual(["name", "age"]);
@@ -683,7 +683,10 @@ describe("compileSearch", () => {
   it("keeps every column a digit could be in", () => {
     expect(searched("2026")).toEqual(["name", "age", "admitted"]);
     expect(searched("2026-01")).toEqual(["name", "age", "admitted"]);
+    expect(searched("12-24")).toEqual(["name", "age", "admitted"]);
     expect(searched("12.5")).toEqual(["name", "age"]);
+    // Too little of a day to tell of one: it is in one day of three.
+    expect(searched("11")).toEqual(["name", "age"]);
     expect(search("2026").sql).toContain(`trim_scale(q."age")::text`);
     expect(search("2026").sql).toContain(`to_char(q."admitted", 'YYYY-MM-DD')`);
   });
@@ -699,6 +702,24 @@ describe("compileSearch", () => {
     expect(searched("a,5")).toEqual(["name"]);
   });
 
+  it("finds each word in a column of its own", () => {
+    const { sql, values } = search("dupont 2026 dupont");
+    expect(values).toEqual(["%dupont%", "%2026%"]);
+    expect(sql).toBe(
+      [
+        `((q."name" ilike $2::text escape '\\')`,
+        ` and (q."name" ilike $3::text escape '\\'`,
+        ` or trim_scale(q."age")::text ilike $3::text escape '\\'`,
+        ` or to_char(q."admitted", 'YYYY-MM-DD') ilike $3::text escape '\\'))`,
+      ].join(""),
+    );
+    // Between quotes, or a whole sentence: as written, in one column.
+    expect(search('"jean paul"').values).toEqual(["%jean paul%"]);
+    expect(search("a sentence of more than five words").values).toEqual([
+      "%a sentence of more than five words%",
+    ]);
+  });
+
   it("holds for no row, and binds nothing, when no column could hold the text", () => {
     const columns: Array<[string, ColumnRef["kind"]]> = [
       ["age", "number"],
@@ -709,5 +730,10 @@ describe("compileSearch", () => {
       values: [],
     });
     expect(search("42", columns).values).toEqual(["%42%"]);
+    // One of the words is enough for that.
+    expect(search("42 fever", columns)).toEqual({
+      sql: "(1 = 0)",
+      values: [],
+    });
   });
 });

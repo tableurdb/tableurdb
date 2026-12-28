@@ -142,8 +142,8 @@ function detailsOf(
 
 /**
  * Rows of the linked table to pick from, for whoever picks. A search
- * looks in what is shown of a row: those whose name holds the text come
- * first, whatever their number, then those one of whose details does.
+ * looks in what is shown of a row: those whose name holds its words come
+ * first, whatever their number, then those that hold one in a detail.
  */
 export async function linkCandidates(
   db: Database,
@@ -199,7 +199,7 @@ export async function linkCandidates(
     search && room > 0 && telling.length > 0
       ? (
           await unlessTooLong(() =>
-            read(telling, `${String(DETAILS_WAIT_MS)}ms`),
+            read([...named, ...telling], `${String(DETAILS_WAIT_MS)}ms`),
           )
         )
           .filter((row) => !known.has(String(row.id)))
