@@ -8,6 +8,15 @@ first.
 
 ## Unreleased
 
+## 0.39.0 - 2026-12-28
+
+**Nothing to do by hand before upgrading from 0.38.0.** Migrations 0016 to
+0019, quick. What answers otherwise, and what to do where it matters to you: a
+field added with a default, a form's required field that has one, a program that
+answers a form, the addresses the change trail keeps, and two kinds of install,
+one with its own RustFS 1.1.0, one without a container. Each is told below,
+with its **What to do**.
+
 ### Added
 
 - **A field gives new rows a value**, set in its dialog under "Default value": a
