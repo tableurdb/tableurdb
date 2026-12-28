@@ -8,7 +8,7 @@ import { createHash, randomBytes } from "node:crypto";
 import dns from "node:dns";
 import mysql from "mysql2/promise";
 import { AppError, describeColumns, sealRow, sealText } from "@tableurdb/core";
-import type { Database } from "@tableurdb/db";
+import { type Database, readingUntil } from "@tableurdb/db";
 import {
   GenericContainer,
   Wait,
@@ -30,6 +30,7 @@ import { startStandIn } from "./mysql-stand-in.test-helpers.js";
 import { isAdministrator, mysqlTls } from "./mysql.js";
 import { introspectMysql } from "./mysql-schema.js";
 import { setSourcePools, SourcePools, toPositional } from "./pools.js";
+import { leaveMidRead } from "./left-reader.test-helpers.js";
 import { settledWithin, startRelay } from "./relay.test-helpers.js";
 import { checkConnection, createSource, listSourceTables } from "./sources.js";
 import type { SourceConnection, SourceSettings } from "./types.js";
@@ -1053,6 +1054,138 @@ describe.each(FLAVORS)("$engine sources", (flavor) => {
       },
     });
   });
+
+  it("ends a read whose reader has left on the client's server", async () => {
+    const local = new SourcePools({ db, key, settings, log: () => undefined });
+    try {
+      const { id } = await createSource({ db, key, settings }, admin, {
+        name: `Left ${flavor.engine}`,
+        ...connection(),
+        connectionLimit: 1,
+        timeZone: "UTC",
+      });
+      await leaveMidRead(local, id, "select sleep(12) as one", {
+        text: "select 1 as one",
+        values: [],
+      });
+    } finally {
+      await local.close();
+    }
+  });
+
+  it("ends no statement but the one its reader has left", async () => {
+    const open = { ...settings, allowPlaintext: true };
+    const local = new SourcePools({
+      db,
+      key,
+      settings: open,
+      log: () => undefined,
+    });
+    const relay = await startRelay({ host: "localhost", port });
+    const dba = await mysql.createConnection({
+      host: "localhost",
+      port,
+      user: "root",
+      password: "rootpass",
+      ssl: mysqlTls(certificate),
+    });
+    const other = await mysql.createConnection({
+      host: "localhost",
+      port,
+      user: "reader",
+      password: "readerpass",
+      ssl: mysqlTls(certificate),
+    });
+    const proxy = await startRelay({ host: "localhost", port }, (said) => {
+      // Past the packet's header, the protocol and the version's end.
+      said.writeUInt32LE(other.threadId, said.indexOf(0, 5) + 1);
+    });
+    const running = async (text: string) => {
+      const [rows] = await dba.query<mysql.RowDataPacket[]>(
+        "select id from information_schema.processlist where user = 'reader' and info = ?",
+        [text],
+      );
+      return rows;
+    };
+    const [[was]] = await dba.query<mysql.RowDataPacket[]>(
+      "select @@global.server_id as id",
+    );
+    try {
+      // In the clear, for the relay to know the order it keeps back.
+      await dba.query("set global require_secure_transport = off");
+      const readerOf = async (name: string, through: number) => {
+        const { id } = await createSource({ db, key, settings: open }, admin, {
+          name: `${name} ${flavor.engine}`,
+          ...connection({
+            host: "127.0.0.1",
+            port: through,
+            tlsCa: null,
+            allowPlaintext: true,
+          }),
+          connectionLimit: 1,
+          timeZone: "UTC",
+        });
+        return (text: string, left: AbortSignal) =>
+          readingUntil(left, () =>
+            local.read(id, (run) => run({ text, values: [] })),
+          ).then(
+            ([row]) => Number(row?.one),
+            (error: unknown) =>
+              error instanceof AppError ? error.code : String(error),
+          );
+      };
+      const read = await readerOf("Told", relay.port);
+
+      // The address leads to another server by then: it is told nothing,
+      // and the statement goes to its end.
+      const elsewhere = new AbortController();
+      const third = "select sleep(3) as one";
+      const started = Date.now();
+      const goesOn = read(third, elsewhere.signal);
+      await expect.poll(() => running(third)).toHaveLength(1);
+      await dba.query("set global server_id = 4242");
+      elsewhere.abort();
+      expect(await goesOn).toBe("request_closed");
+      expect(Date.now() - started).toBeGreaterThan(2_900);
+      await dba.query("set global server_id = ?", [Number(was?.id)]);
+
+      // A server slow to be told: its order comes once the next statement
+      // runs, which another connection has.
+      const page = new AbortController();
+      const slow = "select sleep(7) as one";
+      const late = read(slow, page.signal);
+      await expect.poll(() => running(slow)).toHaveLength(1);
+      relay.keepBack("kill query");
+      page.abort();
+      expect(await settledWithin(late, 12_000)).toBe("request_closed");
+      const next = "select sleep(1) as one";
+      const after = read(next, new AbortController().signal);
+      await expect.poll(() => running(next)).toHaveLength(1);
+      relay.tellAtLast();
+      // One cut short says 1, and no error.
+      expect(await after).toBe(0);
+
+      // A proxy numbers its sessions itself: this one has the number of
+      // another session, which goes on.
+      const proxied = await readerOf("Proxied", proxy.port);
+      const leaving = new AbortController();
+      const reading = proxied(third, leaving.signal);
+      await expect.poll(() => running(third)).toHaveLength(1);
+      const others = other.query<mysql.RowDataPacket[]>(next);
+      await expect.poll(() => running(next)).toHaveLength(1);
+      leaving.abort();
+      expect((await others)[0]).toEqual([{ one: 0 }]);
+      expect(await reading).toBe("request_closed");
+    } finally {
+      await other.end();
+      await proxy.close();
+      await dba.query("set global server_id = ?", [Number(was?.id)]);
+      await dba.query("set global require_secure_transport = on");
+      await dba.end();
+      await local.close();
+      await relay.close();
+    }
+  }, 90_000);
 
   it("stops at the source's limit what a lock holds, and what its server leaves unanswered", async () => {
     const deps = { db, key, settings };

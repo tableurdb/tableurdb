@@ -69,6 +69,8 @@ import {
 import { type RawBuilder, sql } from "kysely";
 import { reachersOf } from "./attributions.js";
 import {
+  inSnapshot,
+  ReaderLeft,
   readWithin,
   runStatement,
   type Database,
@@ -222,6 +224,9 @@ export async function readTransaction<T>(
     });
   }
   return readWithin(db, timeout, body).catch((error: unknown) => {
+    if (error instanceof ReaderLeft) {
+      throw new AppError("request_closed", { cause: error });
+    }
     // Stopped by its time limit: said as such, with a code a client can
     // act on, and not as a fault of the server.
     throw isStatementTimeout(error)
@@ -416,7 +421,7 @@ async function estimateRows(
  * Runs `body`'s reads in one snapshot of TableurDB's database, so a row
  * written meanwhile is in all of them or none, or in the transaction it is
  * already in. A client's live rows are read where they live, one statement
- * after another.
+ * after another. Like any read, they stop once their reader has left.
  */
 export function inOneSnapshot<T>(
   db: Database,
@@ -425,11 +430,7 @@ export function inOneSnapshot<T>(
 ): Promise<T> {
   const live = engine.table.external && !engine.table.external.synced;
   if (live || db.isTransaction) return body(db);
-  return db
-    .transaction()
-    .setIsolationLevel("repeatable read")
-    .setAccessMode("read only")
-    .execute(body);
+  return inSnapshot(db, body);
 }
 
 /** Tells apart the cursors of whole reads made in one transaction. */

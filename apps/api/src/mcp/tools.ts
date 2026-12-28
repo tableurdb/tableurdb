@@ -145,6 +145,12 @@ export function registerPublicApiTools(
     }
   };
   const reads = { readOnlyHint: true, openWorldHint: false } as const;
+  /** A tool that only reads, stopped once nobody waits for its answer. */
+  const read = <T>(operation: Operation, body: (actor: Actor) => Promise<T>) =>
+    run(operation, (actor) => {
+      const work = () => body(actor);
+      return actor.readBudget ? actor.readBudget.during(work) : work();
+    });
 
   server.registerTool(
     "list_bases",
@@ -155,7 +161,7 @@ export function registerPublicApiTools(
       inputSchema: z.strictObject({}),
       annotations: reads,
     },
-    async () => run("listBases", (actor) => listBases(deps, actor)),
+    async () => read("listBases", (actor) => listBases(deps, actor)),
   );
 
   server.registerTool(
@@ -168,7 +174,7 @@ export function registerPublicApiTools(
       annotations: reads,
     },
     async ({ baseId }) =>
-      run("listTables", (actor) => listTables(deps, actor, baseId)),
+      read("listTables", (actor) => listTables(deps, actor, baseId)),
   );
 
   server.registerTool(
@@ -180,7 +186,7 @@ export function registerPublicApiTools(
       annotations: reads,
     },
     async ({ baseId }) =>
-      run("openApiDocument", (actor) => openApiDocument(deps, actor, baseId)),
+      read("openApiDocument", (actor) => openApiDocument(deps, actor, baseId)),
   );
 
   server.registerTool(
@@ -197,7 +203,7 @@ export function registerPublicApiTools(
       annotations: reads,
     },
     async ({ tableId, filter, ...query }) =>
-      run("listRecords", (actor) =>
+      read("listRecords", (actor) =>
         listRecords(deps, actor, tableId, {
           ...query,
           filter: filterText(filter),
@@ -218,7 +224,7 @@ export function registerPublicApiTools(
       annotations: reads,
     },
     async ({ tableId, recordId, fieldKey }) =>
-      run("getRecord", (actor) =>
+      read("getRecord", (actor) =>
         getRecord(deps, actor, tableId, recordId, fieldKey),
       ),
   );
@@ -237,7 +243,7 @@ export function registerPublicApiTools(
       annotations: reads,
     },
     async ({ tableId, filter, ...query }) =>
-      run("summarizeRecords", (actor) =>
+      read("summarizeRecords", (actor) =>
         summarizeRecords(deps, actor, tableId, {
           ...query,
           filter: filterText(filter),
@@ -258,7 +264,7 @@ export function registerPublicApiTools(
       annotations: reads,
     },
     async ({ tableId, ...query }) =>
-      run("listChanges", (actor) => listChanges(deps, actor, tableId, query)),
+      read("listChanges", (actor) => listChanges(deps, actor, tableId, query)),
   );
 
   if (actor.scope?.readOnly) return;
