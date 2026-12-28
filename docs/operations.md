@@ -1056,6 +1056,7 @@ away a role, an invitation, and the members' list ask a person.
 | A view's file, a calendar feed, a base's snapshot                     | `data.export` (snapshot: and `base.manage`)                             |
 | A view printed (never by a token)                                     | `data.export`                                                           |
 | A view's public link (a form's asks `publish` alone)                  | `publish`, `data.export`                                                |
+| The rows of another table a form offers, by their names               | `rows.read`, `publish`, `data.export` on that table                     |
 | A base's public link                                                  | `base.manage`, `publish`, `data.export`                                 |
 | A webhook                                                             | `webhooks.manage`, `data.export`                                        |
 | An automation that mails, calls, posts, runs a script, or copies rows | `automations.manage`, `data.export` on each table it reads              |

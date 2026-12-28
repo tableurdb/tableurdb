@@ -1,4 +1,4 @@
-import { isLinkArray, ownValue } from "@tableurdb/core";
+import { isLinkArray, type LinkValue } from "@tableurdb/core";
 import { sendFile, tableFileUrl } from "../../lib/send-file";
 import {
   Button,
@@ -13,26 +13,16 @@ import { useLingui } from "@lingui/react/macro";
 import { useState, type SubmitEvent } from "react";
 import { useSession } from "../../lib/session";
 import type { CatalogColumn } from "../../lib/types";
-import { LinkInput } from "./link-input";
 import {
   answersHolding,
   filledRow,
-  isForwardLink,
   newRowDefaults,
   newRowFields,
 } from "./new-row-fields";
+import { useTableLinks } from "./table-links";
 import { useTable } from "./table-context";
 import { AnswerFields } from "../views/answer-fields";
 import { useAnswers } from "../views/use-answers";
-
-/** What a new row's first values call the row a link leads to, if any. */
-function nameOfLink(
-  initial: Readonly<Record<string, unknown>> | undefined,
-  name: string,
-): string {
-  const held = initial ? ownValue(initial, name) : undefined;
-  return (isLinkArray(held) && held[0]?.label) || "";
-}
 
 /**
  * A new row filled before it is sent: a client's database checks it as a
@@ -59,7 +49,7 @@ export function NewRowDialog(props: {
     me: people.members.find(({ id }) => id === me)?.id ?? null,
     timeZone: getLocalTimeZone(),
   });
-  const asked = newRowFields(props.columns, props.external).map((column) => ({
+  const asked = newRowFields(props.columns).map((column) => ({
     column,
     label: column.label,
     ...(defaults.later.has(column.name)
@@ -74,9 +64,14 @@ export function NewRowDialog(props: {
       { ...defaults.shown, ...props.initial },
       locale,
     ),
+    linked: Object.fromEntries(
+      Object.entries(props.initial ?? {}).filter(
+        (entry): entry is [string, LinkValue[]] => isLinkArray(entry[1]),
+      ),
+    ),
     locale,
-    oneRow: isForwardLink,
   });
+  const links = useTableLinks();
   const [busy, setBusy] = useState(false);
 
   async function submit(event: SubmitEvent) {
@@ -124,16 +119,7 @@ export function NewRowDialog(props: {
             people={people}
             peopleFailed={peopleFailed}
             send={(_column, file) => sendFile(tableFileUrl(table.id), file)}
-            control={(column) =>
-              isForwardLink(column) ? (
-                <LinkInput
-                  column={column}
-                  value={String(ownValue(answers.values, column.name) ?? "")}
-                  opensOn={nameOfLink(props.initial, column.name)}
-                  onChange={(id) => answers.answer(column.name, id)}
-                />
-              ) : null
-            }
+            links={links}
           />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={props.onClose}>

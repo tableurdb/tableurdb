@@ -150,8 +150,20 @@ export async function linkCandidates(
   engine: EngineCatalog,
   column: EngineColumn,
   reader: Reader,
-  { search, limit }: { search?: string | undefined; limit: number },
+  asked: {
+    search?: string | undefined;
+    /** The most rows a search gives; those named are all looked for. */
+    limit: number;
+    /** The rows named, where the link offers them: what a link's page knows
+        by their ids alone. */
+    ids?: readonly string[] | undefined;
+    /** Neither shown nor searched beyond their names. */
+    namesOnly?: boolean;
+  },
 ): Promise<LinkCandidate[]> {
+  const { search, ids } = asked;
+  const limit = ids?.length ?? asked.limit;
+  if (ids?.length === 0) return [];
   const targetId = column.relation?.targetTableId;
   if (
     targetId === undefined ||
@@ -165,7 +177,7 @@ export async function linkCandidates(
   const { engine: target } = await readerEngine(db, targetId, reader);
   const primary = target.table.primaryColumn;
   const named = primary ? [primary] : [];
-  const telling = tellingFields(target);
+  const telling = asked.namesOnly ? [] : tellingFields(target);
   // Only the rows the field's selection keeps (a view, a filter).
   const kept = await selectionFilter(
     db,
@@ -186,6 +198,7 @@ export async function linkCandidates(
               search,
               searched,
               fields: [...named, ...telling],
+              ...(ids ? { rowIds: ids } : {}),
               ...kept,
             }),
           ),

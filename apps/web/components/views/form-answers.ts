@@ -14,6 +14,7 @@ import {
 import { readingGiven, type Reading } from "../../lib/cell-reading";
 import { dateFormatOf, editZone, formInstant } from "../../lib/dates";
 import type { CatalogColumn } from "../../lib/types";
+import { isLinkField } from "../fields/field-meta";
 
 /** What a field of a form holds while it is filled. */
 export type FormAnswer = string | string[] | boolean;
@@ -38,8 +39,6 @@ export function readFormAnswers(
     reading: Reading;
     /** Answers a link or the page gave: not in the reader's language. */
     given?: Readonly<Record<string, unknown>>;
-    /** A link to one row, whose answer is that row's id as it is. */
-    oneRow?: (column: CatalogColumn) => boolean;
   },
 ): { values: Record<string, unknown>; problems: AnswerProblem[] } {
   const out: Record<string, unknown> = {};
@@ -51,8 +50,9 @@ export function readFormAnswers(
         problems.push({ column: column.name, label, kind: "required" });
       continue;
     }
-    if (options.oneRow?.(column)) {
-      out[column.name] = [raw as string];
+    // The rows chosen, by their ids as they are.
+    if (isLinkField(column.fieldType)) {
+      out[column.name] = Array.isArray(raw) ? raw : [raw];
       continue;
     }
     if (column.fieldType === "datetime" && typeof raw === "string") {

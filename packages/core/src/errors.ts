@@ -233,6 +233,7 @@ export const ERRORS = {
   airtable_unauthorized: [BAD, "Airtable refused the token"],
   airtable_base_not_found: [BAD, "Airtable base not found"],
   airtable_failed: [BAD, "Airtable did not answer"],
+  link_offered: [403, "A form's public link offers the rows it takes"],
   link_outside_selection: [BAD, "Linked row outside the field's selection"],
   row_outside_selection: [
     BAD,

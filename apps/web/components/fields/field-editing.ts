@@ -112,11 +112,13 @@ export function takesLines(fieldType: string): boolean {
 
 /**
  * What an answer of a form or a new row holds before anything is given:
- * no option of a list, a checkbox not ticked, an empty text.
+ * no option of a list, no row of a link, a checkbox not ticked, an empty
+ * text.
  */
 export function blankAnswer(fieldType: string): string | string[] | boolean {
   const editing = editingOf(fieldType);
-  if (editing.by === "options" && editing.multiple) return [];
+  if (editing.by === "links" || (editing.by === "options" && editing.multiple))
+    return [];
   return editing.by === "checkbox" ? false : "";
 }
 

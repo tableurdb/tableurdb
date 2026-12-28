@@ -57,6 +57,8 @@ import { AnswerFields, AnswerSaved } from "./answer-fields";
 import { DRAFT_DAYS, TAB_DRAFT_MINUTES } from "../public/form-draft";
 import { FORM_TIME_ZONE } from "./form-answers";
 import { fieldsRead } from "../table/filter-values";
+import { isOwnLink } from "../table/new-row-fields";
+import { useTableLinks } from "../table/table-links";
 import { useAnswers } from "./use-answers";
 import type { People } from "../../lib/people";
 
@@ -77,19 +79,26 @@ const ANSWERED: ReadonlySet<Editing["by"]> = new Set([
 
 const isAnswered = (fieldType: string) => ANSWERED.has(editingOf(fieldType).by);
 
+const isAskableLink = (column: CatalogColumn) =>
+  isOwnLink(column) && column.insertable && !column.error;
+
 export function FormView(props: ViewProps) {
   const { t } = useLingui();
   const table = useTable();
   const canDesign = props.canDesign === true;
   const form = props.config.form ?? {};
+  // A link is asked where the form lists it, and nowhere else: whoever
+  // answers reads the names of the rows it offers (ADR 0262).
   const candidates = props.allColumns.filter(
-    (column) => isEditableColumn(column) && isAnswered(column.fieldType),
+    (column) =>
+      (isEditableColumn(column) && isAnswered(column.fieldType)) ||
+      isAskableLink(column),
   );
   // A field the table requires is on the form, required, unconditioned,
   // unless it takes a value by itself.
   const fields: FormFieldConfig[] = withRequiredFormFields(
     form.fields,
-    candidates.map((column) => column.name),
+    candidates.filter((column) => !isOwnLink(column)).map(({ name }) => name),
     candidates.filter(mustBeAnswered).map((column) => column.name),
   );
   // A link may fill fields of the form (`?prefill_<field>=`), and hide
@@ -108,6 +117,7 @@ export function FormView(props: ViewProps) {
     hidden: prefill.hidden,
     locale: table.locale,
   });
+  const links = useTableLinks();
   const session = useSession();
   const me = session.data?.id;
   const read = useMemo(() => fieldsRead(props.allColumns), [props.allColumns]);
@@ -254,6 +264,7 @@ export function FormView(props: ViewProps) {
                   peopleFailed={table.peopleFailed}
                   disabled={!props.canEdit}
                   labelClassName="text-sm text-foreground"
+                  links={links}
                   send={(_column, file) =>
                     sendFile(tableFileUrl(table.table.id), file)
                   }
@@ -303,7 +314,7 @@ export function FormView(props: ViewProps) {
                   const found = candidates.find(
                     (candidate) => candidate.name === item.column,
                   );
-                  return found ? [found] : [];
+                  return found && !isOwnLink(found) ? [found] : [];
                 });
               const update = (next: Partial<FormFieldConfig>) => {
                 const base = fields.some((item) => item.column === column.name)
@@ -415,6 +426,11 @@ export function FormView(props: ViewProps) {
                           update({ description: value || undefined });
                         }}
                       />
+                      {isOwnLink(column) ? (
+                        <p className="text-xs text-muted-foreground">
+                          {t`Whoever opens the form's link can search the names of the rows this field offers.`}
+                        </p>
+                      ) : null}
                     </div>
                   ) : null}
                   {misplaced.has(column.name) ? (

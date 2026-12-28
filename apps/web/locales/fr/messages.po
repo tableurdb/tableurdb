@@ -2322,6 +2322,10 @@ msgstr "Un dossier porte déjà ce nom"
 msgid "A form is submitted"
 msgstr "Un formulaire est envoyé"
 
+#: lib/errors.ts
+msgid "A form with a public link offers the rows this field takes: only someone who sees the whole of the table they are in, and may make public links to it, can change which"
+msgstr "Un formulaire dont le lien est public propose les lignes que prend ce champ : seule une personne qui voit toute la table où elles sont, et peut en faire des liens publics, peut changer lesquelles"
+
 #: components/admin/limits-tab.tsx
 msgid "A formula, once written as a query"
 msgstr "Formule, une fois écrite en requête"
@@ -2657,6 +2661,10 @@ msgstr "Une ligne qui ne correspond pas leur est cachée dans chaque vue, chaque
 #: components/settings/table-rules-panel.tsx
 msgid "A row that does not match is hidden from this member in every view, export, and answer of the API. “Me”, in a collaborator field, keeps each person to their own rows."
 msgstr "Une ligne qui ne correspond pas est cachée à ce membre dans chaque vue, chaque export et chaque réponse de l’API. « Moi », dans un champ collaborateur, laisse à chacun ses propres lignes."
+
+#: components/views/link-answer.tsx
+msgid "A row this field does not offer"
+msgstr "Une ligne que ce champ ne propose pas"
 
 #: components/table/automations-page.tsx
 msgid "A row without a key stays, and so does every row when the file is empty or one of its keys cannot be read."
@@ -5483,6 +5491,10 @@ msgstr "Choisir un nouveau mot de passe"
 msgid "Choose a password of at least {minLength} characters."
 msgstr "Choisissez un mot de passe d’au moins {minLength} caractères."
 
+#: components/views/link-answer.tsx
+msgid "Choose a row"
+msgstr "Choisir une ligne"
+
 #: components/table/automation-calls.tsx
 msgid "Choose an automation"
 msgstr "Choisir une automatisation"
@@ -5519,6 +5531,10 @@ msgstr "Choisissez au moins une planification, sinon le moniteur ne sera jamais 
 #: components/public/draft-note.tsx
 msgid "Choose its files again: they were not kept."
 msgstr "Choisissez à nouveau ses fichiers : ils n’ont pas été gardés."
+
+#: components/views/link-answer.tsx
+msgid "Choose rows"
+msgstr "Choisir des lignes"
 
 #: components/table/automation-part.tsx
 msgid "Choose the automation to call."
@@ -5567,10 +5583,6 @@ msgstr "Comptes choisis"
 #: components/table/format-rules-editor.tsx
 msgid "Chosen fields"
 msgstr "Champs choisis"
-
-#: components/table/link-input.tsx
-msgid "Chosen: {label}"
-msgstr "Choisie : {label}"
 
 #: lib/errors.ts
 msgid "Circular formula: it depends on itself"
@@ -12287,7 +12299,7 @@ msgstr "Aucun relais de courrier ne répond à cet hôte et sur ce port"
 
 #: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
-#: components/table/link-input.tsx
+#: components/views/link-answer.tsx
 msgid "No matching row"
 msgstr "Aucune ligne correspondante"
 
@@ -15008,6 +15020,7 @@ msgstr "Rendre obligatoire dans chaque ligne"
 #: components/history/setting-words.ts
 #: components/views/form-files.tsx
 #: components/views/form-view.tsx
+#: components/views/link-answer.tsx
 msgid "Required"
 msgstr "Obligatoire"
 
@@ -15975,7 +15988,7 @@ msgstr "Rechercher"
 
 #: components/dashboards/dashboard-filter-bar.tsx
 #: components/fields/cell-editor.tsx
-#: components/table/link-input.tsx
+#: components/views/link-answer.tsx
 msgid "Search a linked row"
 msgstr "Rechercher une ligne liée"
 
@@ -17566,10 +17579,6 @@ msgstr "Réussie"
 #: components/admin/notify-common.tsx
 msgid "Success address"
 msgstr "Adresse de succès"
-
-#: components/table/link-input.tsx
-msgid "Suggested rows for {field}"
-msgstr "Lignes proposées pour {field}"
 
 #: components/dashboards/widget-form.tsx
 #: components/fields/field-link-settings.tsx
@@ -20557,8 +20566,8 @@ msgid "This view filters on a field that was deleted: it shows no rows until its
 msgstr "Cette vue filtre sur un champ supprimé : elle n’affiche aucune ligne tant que son filtre n’est pas enregistré sans lui."
 
 #: lib/errors.ts
-msgid "This view has a public link: only someone who sees the whole table and may make public links can change its filter, its hidden fields or its form"
-msgstr "Cette vue a un lien public : seule une personne qui voit toute la table et peut créer des liens publics peut changer son filtre, ses champs masqués ou son formulaire"
+msgid "This view has a public link: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
+msgstr "Cette vue a un lien public : seule une personne qui voit toute la table, et celles dont son formulaire propose des lignes, et peut créer des liens publics peut changer son filtre, ses champs masqués ou son formulaire"
 
 #: lib/errors.ts
 msgid "This view has more rows than one print holds: filter it, or export it"
@@ -22085,6 +22094,10 @@ msgstr "La personne qui a cette adresse est administrateur : ajoutez-la sépar�
 #: lib/errors.ts
 msgid "Whoever manages this table sets its rules: no rule narrows them"
 msgstr "Qui gère cette table en fixe les règles : aucune règle ne le restreint"
+
+#: components/views/form-view.tsx
+msgid "Whoever opens the form's link can search the names of the rows this field offers."
+msgstr "Toute personne qui ouvre le lien du formulaire peut chercher les noms des lignes que ce champ propose."
 
 #: components/dashboards/widget-form.tsx
 msgid "Whole table"

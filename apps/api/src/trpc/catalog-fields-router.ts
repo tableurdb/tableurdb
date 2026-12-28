@@ -117,7 +117,10 @@ export const catalogFieldProcedures = {
         );
         await assertRulesHold(
           ctx.db,
-          await loadBindings(ctx.db, user.id),
+          {
+            userId: user.id,
+            bindings: await loadBindings(ctx.db, user.id),
+          },
           table,
           input,
         );

@@ -16,7 +16,7 @@ import {
 import type { Database, TableRow, ViewRow } from "@tableurdb/db";
 import { sql } from "kysely";
 import { hashPassword, verifyPassword } from "../auth/argon2.js";
-import { accessEnd, sqlArray } from "../auth/delegated.js";
+import { accessEnd, liveAccess, sqlArray } from "../auth/delegated.js";
 import { endOfChanged, liveAttribution } from "./attributions.js";
 import { withAudit } from "./audit-context.js";
 import { ERASED_USER_ID } from "./erasure.js";
@@ -895,6 +895,80 @@ export async function hasOpenLink(
     .limit(1)
     .executeTakeFirst();
   return link !== undefined;
+}
+
+/**
+ * The link fields a form with an open link asks of its visitors, and whose
+ * rows it offers them (ADR 0262): `f` the form, `c` the field. One in the
+ * trash counts, which comes back as it was.
+ */
+function linksOffered(db: Database) {
+  return db
+    .selectFrom("views as f")
+    .innerJoin("dataColumns as c", "c.tableId", "f.tableId")
+    .where("f.viewType", "=", "form")
+    .where(
+      sql<boolean>`jsonb_path_exists(f.config,
+        '$.form.fields[*] ? (@.column == $name && !(@.hidden == true))',
+        jsonb_build_object('name', c.name))`,
+    )
+    .where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom("delegatedAccesses as a")
+          .select("a.id")
+          .where("a.kind", "=", "link")
+          .whereRef("a.viewId", "=", "f.id")
+          .where((on) => liveAccess(on)),
+      ),
+    );
+}
+
+/** Whether such a form offers the rows a view keeps, by its field's choice. */
+export async function offersRowsOf(
+  db: Database,
+  viewId: string,
+): Promise<boolean> {
+  const field = await linksOffered(db)
+    .select("c.id")
+    .where(sql<boolean>`c.config #>> '{selectFrom,view}' = ${viewId}`)
+    .limit(1)
+    .executeTakeFirst();
+  return field !== undefined;
+}
+
+/** Whether such a form offers the rows a link field takes. */
+export async function offersRowsBy(
+  db: Database,
+  field: { tableId: string; name: string },
+): Promise<boolean> {
+  const asked = await linksOffered(db)
+    .select("c.id")
+    .where("c.tableId", "=", field.tableId)
+    .where("c.name", "=", field.name)
+    .limit(1)
+    .executeTakeFirst();
+  return asked !== undefined;
+}
+
+/** The filters that say which rows of these tables such forms offer. */
+export async function filtersOffering(
+  db: Database,
+  tableIds: readonly string[],
+): Promise<Array<{ tableId: string; filter: unknown }>> {
+  return linksOffered(db)
+    .innerJoin("relations as r", "r.fromColumnId", "c.id")
+    .leftJoin("views as v", (join) =>
+      join.on(sql<boolean>`v.id::text = c.config #>> '{selectFrom,view}'`),
+    )
+    .where("r.toTableId", "in", tableIds)
+    .select([
+      "r.toTableId as tableId",
+      sql`coalesce(v.config -> 'filter', c.config #> '{selectFrom,filter}')`.as(
+        "filter",
+      ),
+    ])
+    .execute();
 }
 
 export async function listShares(

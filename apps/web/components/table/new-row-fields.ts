@@ -1,6 +1,5 @@
 import {
   isLinkArray,
-  linksOneRow,
   liveDefaults,
   type Locale,
   ownValue,
@@ -26,29 +25,24 @@ const INPUTS: ReadonlySet<Editing["by"]> = new Set([
   "files",
 ]);
 
-/** A link the new row holds itself: a client's own foreign key. */
-export function isForwardLink(column: CatalogColumn): boolean {
-  return isLinkField(column.fieldType) && linksOneRow(column);
+/**
+ * A link the row holds itself, which a row being added may be given: one
+ * that shows from its other side would take a row from the one that has it.
+ */
+export function isOwnLink(column: CatalogColumn): boolean {
+  return (
+    isLinkField(column.fieldType) && column.relation?.direction === "forward"
+  );
 }
 
-/**
- * The fields a new row may fill, in grid order. A link is one of them in a
- * client's table only, where it is a key the row itself holds. In a table
- * of TableurDB's own a link is set on a row that exists: offered here, it
- * was sent as a value, and the row was refused for a field it does not
- * have.
- */
-export function newRowFields(
-  columns: readonly CatalogColumn[],
-  external: boolean,
-) {
+/** The fields a new row may fill, in grid order. */
+export function newRowFields(columns: readonly CatalogColumn[]) {
   return columns.filter(
     (column) =>
       column.insertable &&
       !column.error &&
       !isComputedField(column.fieldType) &&
-      (INPUTS.has(editingOf(column.fieldType).by) ||
-        (external && isForwardLink(column))),
+      (INPUTS.has(editingOf(column.fieldType).by) || isOwnLink(column)),
   );
 }
 
@@ -91,10 +85,8 @@ export function answersHolding(
   for (const [name, value] of Object.entries(values)) {
     const fieldType = types.get(name);
     if (fieldType === undefined) continue;
-    const [link] = isLinkArray(value) ? value : [];
-    if (link) {
-      // A link to one row, answered by that row.
-      answers[name] = link.id;
+    if (isLinkField(fieldType)) {
+      if (isLinkArray(value)) answers[name] = value.map((row) => row.id);
     } else if (
       typeof value === "boolean" ||
       (Array.isArray(value) && value.every((item) => typeof item === "string"))

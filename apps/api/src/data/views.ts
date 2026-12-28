@@ -31,13 +31,14 @@ import { sql as sqlTag } from "kysely";
 import { hiddenColumnNames, type Reader, readerAccess } from "./acl.js";
 import { sqlArray } from "../auth/delegated.js";
 import { withAudit } from "./audit-context.js";
+import { mayOffer } from "./form-links.js";
 import {
   liveColumnNames,
   liveTable,
   liveView,
   trashedColumnNames,
 } from "./live.js";
-import { hasOpenLink } from "./sharing.js";
+import { hasOpenLink, offersRowsOf } from "./sharing.js";
 import { queueSortIndexes } from "./sort-indexes.js";
 import { clientFilter } from "../sources/control-plane-read-filter.js";
 
@@ -290,6 +291,8 @@ export type ViewAuthor = {
    * show as much: one made by someone else opens with its maker's rights.
    */
   publishes: boolean;
+  /** Whether they could have a form offer the rows of these links itself. */
+  mayOffer: (links: readonly string[]) => Promise<boolean>;
   /** Whether they manage the table's members, some of whom a view may limit. */
   managesMembers: boolean;
 };
@@ -345,6 +348,7 @@ export async function viewAuthor(
       LINK_PERMISSIONS[form ? "form" : "view"].every((asked) =>
         granted(role, asked),
       ),
+    mayOffer: (links) => mayOffer(db, reader, table.id, links),
     managesMembers,
   };
 }
@@ -445,6 +449,18 @@ async function insertView(
   return publicView(inserted, known, hidden);
 }
 
+/** The links a form asks, whose rows its public link offers (ADR 0262). */
+function linksAsked(engine: EngineCatalog, config: ViewConfig): string[] {
+  const links = new Set(
+    engine.table.columns.flatMap(({ name, relation }) =>
+      relation ? [name] : [],
+    ),
+  );
+  return (config.form?.fields ?? []).flatMap(({ column, hidden }) =>
+    !hidden && links.has(column) ? [column] : [],
+  );
+}
+
 export async function updateView(
   db: Database,
   engine: EngineCatalog,
@@ -482,7 +498,14 @@ export async function updateView(
     Object.keys(input.config ?? input.patch ?? {}),
   );
   if (letsOutOtherwise(current, next)) {
-    if (!author.publishes && (await hasOpenLink(db, view.id))) {
+    const before = new Set(linksAsked(engine, current));
+    const offered = linksAsked(engine, next).filter(
+      (name) => !before.has(name),
+    );
+    if (
+      !(author.publishes && (await author.mayOffer(offered))) &&
+      ((await hasOpenLink(db, view.id)) || (await offersRowsOf(db, view.id)))
+    ) {
       throw new AppError("view_linked");
     }
     await assertMayChangeLimit(db, view.id, author.managesMembers);

@@ -1,6 +1,7 @@
 import { isBlankCell, sameDocument, type Locale } from "@tableurdb/core";
 import { useState } from "react";
 import { readingIn } from "../../lib/cell-reading";
+import type { LinkValue } from "../../lib/format";
 import type { SentFile } from "../../lib/send-file";
 import type { CatalogColumn } from "../../lib/types";
 import {
@@ -45,13 +46,13 @@ export function useAnswers(options: {
   begun?: Readonly<Record<string, FormAnswer>> | undefined;
   /** The fields a link fills and hides: sent, and not drawn. */
   hidden?: ReadonlySet<string>;
+  /** What the rows it opens linked to are called, by the link's field. */
+  linked?: Readonly<Record<string, readonly LinkValue[]>>;
   locale: Locale;
-  /** A link to one row, whose answer is that row's id as it is. */
-  oneRow?: (column: CatalogColumn) => boolean;
   /** Told of each change, as what the form says at its foot is then old. */
   onAnswer?: () => void;
 }) {
-  const { given, locale, oneRow, onAnswer } = options;
+  const { given, locale, onAnswer } = options;
   const hidden = options.hidden ?? NONE;
   const start = { ...given, ...options.opens };
   const [opened, setOpened] = useState(start);
@@ -62,6 +63,10 @@ export function useAnswers(options: {
   // The files each attachment field sent, shown by name; the answer names
   // their keys.
   const [files, setFiles] = useState<Record<string, SentFile[]>>({});
+  // The rows each link was given, by name; the answer holds their ids.
+  const [linked, setLinked] = useState<Record<string, readonly LinkValue[]>>({
+    ...options.linked,
+  });
   // The attachment fields whose files are on their way: an answer sent
   // before they arrive would be saved without them.
   const [sending, setSending] = useState<ReadonlySet<string>>(NONE);
@@ -76,6 +81,7 @@ export function useAnswers(options: {
   return {
     values,
     files,
+    linked,
     problems,
     answer,
     /** Something was answered since it opened, or a file is on its way. */
@@ -101,6 +107,13 @@ export function useAnswers(options: {
         sent.map((file) => file.key),
       );
     },
+    answerRows: (name: string, rows: readonly LinkValue[]) => {
+      setLinked((current) => ({ ...current, [name]: rows }));
+      answer(
+        name,
+        rows.map((row) => row.id),
+      );
+    },
     /**
      * The answers as their fields write them, or undefined when one is
      * missing or refused: each is said under its field, and the keyboard
@@ -115,7 +128,6 @@ export function useAnswers(options: {
       const read = readFormAnswers(asked, values, {
         reading: readingIn(locale),
         given,
-        ...(oneRow ? { oneRow } : {}),
       });
       const drawn = read.problems.filter((item) => !hidden.has(item.column));
       const undrawn = read.problems.find((item) => hidden.has(item.column));

@@ -306,8 +306,8 @@ export function FieldInput(props: {
           onChange={onChange}
         />
       );
-    // Files are sent by `FormFiles`, rows linked by a new row's own
-    // input; nobody gives the others a value.
+    // Files are sent by `FormFiles`, rows chosen in `LinkAnswer`; nobody
+    // gives the others a value.
     case "files":
     case "links":
     case "button":

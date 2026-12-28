@@ -1,4 +1,10 @@
-import { expect, test, type Page, type Response } from "./journey";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Response,
+  test,
+} from "./journey";
 import {
   accessibilityViolations,
   pickFieldType,
@@ -567,4 +573,90 @@ test("a new row takes the values its fields give it", async ({ page }) => {
   await expect(
     dialog.getByRole("listitem").filter({ hasText: "Whoever adds the row" }),
   ).not.toHaveCount(0);
+});
+
+// Rows of another table are chosen the same way wherever a row is filled
+// before it is written: a new row, and one field changed in several.
+test("a new row and several rows at once take rows of another table", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Nils Newrow");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const baseId = /\/b\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = async (procedure: string, data: object) => {
+    const answer = await page.request.post(`/trpc/${procedure}`, { data });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    return ((await answer.json()) as { result: { data: { id: string } } })
+      .result.data;
+  };
+  const clients = await made("catalog.createTable", {
+    baseId,
+    name: "Clients",
+    columns: [
+      { name: "company", label: "Company", fieldType: "text" },
+      { name: "city", label: "City", fieldType: "text" },
+    ],
+  });
+  for (const [company, city] of [
+    ["Acme", "Lyon"],
+    ["Fjord", "Oslo"],
+  ]) {
+    await made("rows.insert", {
+      tableId: clients.id,
+      values: { company, city },
+    });
+  }
+  await made("catalog.addRelation", {
+    tableId,
+    name: "client",
+    label: "Client",
+    kind: "one_to_many",
+    targetTableId: clients.id,
+  });
+  await made("catalog.addColumn", {
+    tableId,
+    name: "code",
+    label: "Code",
+    fieldType: "text",
+    required: true,
+  });
+  await page.reload();
+  const pick = async (dialog: Locator, field: RegExp, name: string) => {
+    await dialog.getByRole("button", { name: field }).click();
+    const list = page.getByRole("listbox");
+    await expect(list.getByRole("option")).toHaveCount(2);
+    // To whoever reads the table, its other fields tell the rows apart.
+    await expect(list.getByRole("option", { name })).toContainText(
+      name === "Acme" ? "Lyon" : "Oslo",
+    );
+    await list.getByRole("option", { name }).click();
+    await expect(list).toBeHidden();
+    await expect(dialog.getByRole("button", { name: field })).toHaveText(name);
+  };
+  for (const code of ["A-1", "A-2"]) {
+    await page.getByRole("button", { name: "Add a row", exact: true }).click();
+    const added = page.getByRole("dialog", { name: "New row" });
+    await added.getByLabel(/^Code/).fill(code);
+    await pick(added, /^Client/, "Fjord");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await added.getByRole("button", { name: "Add the row" }).click();
+    await expect(added).toBeHidden();
+  }
+  await expect(cells(page, "client")).toHaveText(["Fjord", "Fjord"]);
+
+  for (const row of [1, 2]) {
+    await page
+      .getByRole("checkbox", { name: `Select row ${row}`, exact: true })
+      .check();
+  }
+  await page.getByRole("button", { name: "Change a field" }).click();
+  const change = page.getByRole("dialog", { name: "Change a field in 2 rows" });
+  await change.getByLabel("Field", { exact: true }).selectOption("Client");
+  await expect(
+    change.getByRole("button", { name: "Empty the field in 2 rows" }),
+  ).toBeVisible();
+  await pick(change, /^New value/, "Acme");
+  await change.getByRole("button", { name: "Change 2 rows" }).click();
+  await expect(page.getByText("2 rows changed")).toBeVisible();
+  await expect(cells(page, "client")).toHaveText(["Acme", "Acme"]);
 });

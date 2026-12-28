@@ -583,6 +583,8 @@ export const linkCandidatesInputSchema = z.object({
   column: columnNameSchema,
   search: z.string().trim().max(200).optional(),
   limit: z.int().min(1).max(100).default(30),
+  /** The rows chosen before, to be named: none that the link does not offer. */
+  ids: z.array(rowIdSchema).min(1).max(ceilingOf("cell.list_items")).optional(),
 });
 
 export const setStatusInputSchema = z.object({

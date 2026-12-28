@@ -1,6 +1,7 @@
 import { ceilingOf } from "@tableurdb/core";
 import { Button, cn, Loading, SkeletonRows } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
+import { useSearch } from "../../lib/use-search";
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
@@ -22,7 +23,6 @@ import {
   TIME_ZONE,
   useLinkAskedAgain,
   useRowNames,
-  useSearch,
   type LinkRow,
 } from "./link-rows";
 
