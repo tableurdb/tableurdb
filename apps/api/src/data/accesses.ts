@@ -59,7 +59,7 @@ export type ListedAccess = {
 
 /**
  * One page of the accesses, newest first or as `sort` says: every kind, or
- * those of one base; revoked ones only when asked.
+ * those of one base; revoked ones only when asked, ended ones unless `open`.
  */
 export async function listAccesses(
   db: Database,
@@ -68,6 +68,7 @@ export async function listAccesses(
     offset?: number;
     baseId?: string;
     revoked?: boolean;
+    open?: boolean;
     sort?: AdminListSort<"accesses"> | undefined;
   },
 ): Promise<{ accesses: ListedAccess[]; total: number }> {
@@ -108,6 +109,9 @@ export async function listAccesses(
     )
     .$if(input.revoked !== true, (inner) =>
       inner.where("a.revokedAt", "is", null),
+    )
+    .$if(input.open === true, (inner) =>
+      inner.where(sql<boolean>`(a.ends_at is null or a.ends_at > now())`),
     );
   const [counted, rows] = await Promise.all([
     query.select(sql<string>`count(*)`.as("value")).executeTakeFirst(),

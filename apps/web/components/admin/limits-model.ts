@@ -98,6 +98,7 @@ export const FAMILY_OF = {
   "people.file_bases": "outside",
   "widget.rows": "reads",
   "retention.closed_alerts_days": "kept",
+  "retention.row_links_days": "kept",
   "retention.backup_runs_days": "kept",
   "backup.service_tick_ms": "work",
   "backup.service_silence_ms": "work",

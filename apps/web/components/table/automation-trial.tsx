@@ -136,6 +136,9 @@ function WouldDo({ kind, would }: { kind: string; would: Would }) {
     ...(would.table === undefined
       ? []
       : [{ label: t`Table`, value: would.table }]),
+    ...(would.form === undefined
+      ? []
+      : [{ label: t`Form`, value: would.form }]),
     ...(would.address === undefined
       ? []
       : [{ label: t`Address`, value: would.address }]),

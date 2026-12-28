@@ -100,6 +100,14 @@ first.
   wrote meanwhile without saying so. It asks `rows.write`, `publish` and
   `data.export`, and takes a password, an end, and signed-in people only.
   ([Decide who sees what](docs/guide.md#decide-who-sees-what))
+- **An automation sends each row the link that completes it** (ADR 0267): the
+  action "Make a link to complete the row" makes one, and the mail, the message
+  or the call after it writes `{{form_link}}`. "A form is submitted" now starts
+  on an answer that completes a row too, when it is asked to. Whoever saves such
+  an automation needs `rows.write`, `publish` and `data.export` on the table,
+  and the form names the fields it asks: one that asks them all would ask those
+  added later too. Links to a row leave its list 90 days after they ended.
+  ([Run an automation](docs/guide.md#run-an-automation))
 
 ### Changed
 

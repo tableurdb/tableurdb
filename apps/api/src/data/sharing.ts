@@ -20,7 +20,7 @@ import type {
   TableRow,
   ViewRow,
 } from "@tableurdb/db";
-import { sql } from "kysely";
+import { type RawBuilder, sql } from "kysely";
 import { hashPassword, verifyPassword } from "../auth/argon2.js";
 import { accessEnd, liveAccess, sqlArray } from "../auth/delegated.js";
 import { endOfChanged, liveAttribution } from "./attributions.js";
@@ -809,7 +809,7 @@ function linkRefusal(
 }
 
 /** What the instance asks of a link being made or changed. */
-function assertLinkAllowed(
+export function assertLinkAllowed(
   settings: Pick<InstanceSettings, "publicLinks">,
   link: LinkGuard,
 ): void {
@@ -839,8 +839,10 @@ export type LinkTarget =
   | { dashboardId: string };
 
 /** What whoever makes a link says of it, whatever it opens. */
-type LinkMade = {
+export type LinkMade = {
   createdBy: string;
+  /** What made it, for the change trail: the application when not said. */
+  source?: string;
   password?: string;
   /** Its life in days, within the instance's longest; that longest by default. */
   days?: number;
@@ -869,7 +871,7 @@ async function makeLink(
     : null;
   const row = await withAudit(
     db,
-    { userId: input.createdBy, tableId, source: "web" },
+    { userId: input.createdBy, tableId, source: input.source ?? "web" },
     async (tx) =>
       tx
         .insertInto("delegatedAccesses")
@@ -956,9 +958,9 @@ export async function countedByOpenLink(
 }
 
 /**
- * The link fields a form with an open link asks of its visitors, and whose
- * rows it offers them (ADR 0262): `f` the form, `c` the field. One in the
- * trash counts, which comes back as it was.
+ * The link fields a form asks of its visitors, and whose rows it offers them
+ * (ADR 0262), when it has an open link or an automation makes them: `f` the
+ * form, `c` the field. One in the trash counts, which comes back as it was.
  */
 function linksOffered(db: Database) {
   return db
@@ -971,14 +973,22 @@ function linksOffered(db: Database) {
         jsonb_build_object('name', c.name))`,
     )
     .where((eb) =>
-      eb.exists(
-        eb
-          .selectFrom("delegatedAccesses as a")
-          .select("a.id")
-          .where("a.kind", "=", "link")
-          .whereRef("a.viewId", "=", "f.id")
-          .where((on) => liveAccess(on)),
-      ),
+      eb.or([
+        eb.exists(
+          eb
+            .selectFrom("delegatedAccesses as a")
+            .select("a.id")
+            .where("a.kind", "=", "link")
+            .whereRef("a.viewId", "=", "f.id")
+            .where((on) => liveAccess(on)),
+        ),
+        eb.exists(
+          eb
+            .selectFrom("automations as m")
+            .select("m.id")
+            .where(makesLinksOf(sql.ref("f.id"))),
+        ),
+      ]),
     );
 }
 
@@ -1042,6 +1052,31 @@ export async function openRowLinks(
     .where("a.recordId", "is not", null)
     .executeTakeFirst();
   return Number(counted?.n ?? 0);
+}
+
+/** Whether the automation `m` makes links to rows through a form. */
+const makesLinksOf = (form: RawBuilder<unknown>) =>
+  sql<boolean>`jsonb_path_exists(m.actions,
+    '$.** ? (@.type == "make_link" && @.viewId == $form)',
+    jsonb_build_object('form', ${form}::text))`;
+
+/**
+ * Whether an automation makes links to rows through this form: the next one
+ * would open whatever is added to it meanwhile (ADR 0267). One that is off
+ * counts, and one whose table is in the trash: whoever manages automations
+ * switches it on, or brings the table back, and it runs as its author.
+ */
+export async function makesRowLinksBy(
+  db: Database,
+  viewId: string,
+): Promise<boolean> {
+  const maker = await db
+    .selectFrom("automations as m")
+    .select("m.id")
+    .where(makesLinksOf(sql`${viewId}`))
+    .limit(1)
+    .executeTakeFirst();
+  return maker !== undefined;
 }
 
 /** Whether someone else than `userId` has an open link to a dashboard. */
@@ -1162,6 +1197,44 @@ export async function listRowShares(
     form,
     answeredAt,
   }));
+}
+
+/** How long a link that completes a row is listed on it once it has ended. */
+const ROW_LINK_DAYS = ceilingOf("retention.row_links_days");
+/** How many of them one pass deletes: each leaves its line on the trail. */
+const ROW_LINKS_PURGED = 5_000;
+
+/**
+ * Deletes the links to a row that ended or were revoked long ago: an
+ * automation makes one for each row it writes about (ADR 0267). The trail
+ * keeps that they were made. Returns how many went.
+ */
+export async function purgeRowLinks(
+  db: Database,
+  now = new Date(),
+): Promise<number> {
+  const before = new Date(now.getTime() - ROW_LINK_DAYS * 86_400_000);
+  const ended = await db
+    .selectFrom("delegatedAccesses")
+    .select("id")
+    .where("recordId", "is not", null)
+    .where((eb) =>
+      eb.or([eb("endsAt", "<=", before), eb("revokedAt", "<=", before)]),
+    )
+    .limit(ROW_LINKS_PURGED)
+    .execute();
+  if (ended.length === 0) return 0;
+  await withAudit(db, { userId: ERASED_USER_ID, source: "ended" }, (tx) =>
+    tx
+      .deleteFrom("delegatedAccesses")
+      .where(
+        "id",
+        "in",
+        ended.map(({ id }) => id),
+      )
+      .execute(),
+  );
+  return ended.length;
 }
 
 /** Notes that the row a link completes was answered for, with what it wrote. */

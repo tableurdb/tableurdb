@@ -43,6 +43,7 @@ import {
   renderAddress,
   renderTemplate,
   type RowEvent,
+  LINK_KEY,
   scriptTemplateValues,
   slackEscaped,
   stepsOf,
@@ -142,6 +143,11 @@ import {
 } from "./services/rows.js";
 import { lastComments } from "./data/comments.js";
 import { commentTold, type ToldComment } from "./services/row-comments.js";
+import {
+  assertRowLink,
+  chosenFormOf,
+  makeRowLink,
+} from "./services/row-completion-links.js";
 
 export type AutomationDeps = {
   db: Database;
@@ -392,6 +398,13 @@ export async function assertAutomation(
         if (action.columns.some((name) => !people.has(name))) {
           throw new AppError("invalid_automation");
         }
+      }
+      if (action.type === "make_link") {
+        // A form of the row's own table: the link asks its questions of it.
+        await chosenFormOf(db, {
+          tableId: writes.table.id,
+          viewId: action.viewId,
+        });
       }
       if (action.type === "create_record") {
         const other = await baseTable(action.tableId);
@@ -1616,6 +1629,8 @@ export type Would = {
   values?: Array<{ field: string; value: string }>;
   /** The table it would add a row to. */
   table?: string;
+  /** The form its link would open the row in. */
+  form?: string;
   /** The automation it would call. */
   automation?: string;
   /** Where it would call or post, and the headers it would set there: their names alone. */
@@ -2559,6 +2574,8 @@ async function runStep(
   said: Said,
 ): Promise<void> {
   switch (action.type) {
+    case "make_link":
+      return makeLinkStep(run, action, frame, said);
     case "run_script":
       return runScriptStep(run, action, frame, said);
     case "update_record":
@@ -2738,6 +2755,51 @@ async function runScriptStep(
   const output = scriptTemplateValues(result.output);
   Object.assign(frame.values, output);
   Object.assign(frame.shown, output);
+}
+
+/**
+ * Makes the link by which the step's row is completed, for the actions after
+ * it (ADR 0267). Its address is given once and is not kept: the run's log
+ * says that a link was made, never which.
+ */
+async function makeLinkStep(
+  run: Run,
+  action: StepOf<"make_link">,
+  frame: Frame,
+  said: Said,
+): Promise<void> {
+  const { db, webOrigin } = run.deps;
+  if (!frame.row) throw new AppError("no_row");
+  const maker = {
+    userId: run.creatorId,
+    bindings: (await reachOf(db, { author: run.creatorId })).bindings,
+  };
+  const asked = {
+    tableId: frame.scope.table.id,
+    rowId: frame.row.id,
+    viewId: action.viewId,
+  };
+  const give = (token: string) => {
+    const output = { [LINK_KEY]: `${webOrigin}/s/${token}` };
+    Object.assign(frame.values, output);
+    Object.assign(frame.shown, output);
+  };
+  await chosenFormOf(db, asked);
+  if (run.request.trial) {
+    const { view } = await assertRowLink(db, maker, asked);
+    said.would = { form: view.name };
+    give("…");
+    return;
+  }
+  // An instance that asks more of its links since asks it of this one.
+  const { publicLinks, tokenMaxDays } = await readGateSettings(db);
+  const { token } = await makeRowLink(db, maker, {
+    ...asked,
+    days: Math.min(action.days ?? tokenMaxDays, tokenMaxDays),
+    signedInOnly: action.signedInOnly === true || publicLinks === "signed_in",
+    source: run.origin.source,
+  });
+  give(token);
 }
 
 /** A script, counted by how it ended; one that was cut short is logged. */
@@ -3537,19 +3599,28 @@ async function matchAutomations(
           ));
         break;
       case "form_submitted": {
-        if (event.event !== "insert" || !event.source?.startsWith("form:"))
+        const answer = trigger.completes ? "update" : "insert";
+        if (event.event !== answer || !event.source?.startsWith("form:")) {
           break;
-        if (!trigger.viewId) {
+        }
+        if (!trigger.viewId && !trigger.completes) {
           fire = true;
           break;
         }
         const share = await deps.db
-          .selectFrom("delegatedAccesses")
-          .select("viewId")
-          .where("kind", "=", "link")
-          .where("id", "=", event.source.slice("form:".length))
+          .selectFrom("delegatedAccesses as a")
+          .innerJoin("views as v", "v.id", "a.viewId")
+          .select(["a.viewId", "a.recordId", "v.tableId"])
+          .where("a.kind", "=", "link")
+          .where("a.id", "=", event.source.slice("form:".length))
           .executeTakeFirst();
-        fire = share?.viewId === trigger.viewId;
+        fire =
+          share !== undefined &&
+          (!trigger.viewId || share.viewId === trigger.viewId) &&
+          // The row it was asked of, not one its answer links to.
+          (!trigger.completes ||
+            (share.recordId === event.rowId &&
+              share.tableId === event.tableId));
         break;
       }
       case "enters_filter": {

@@ -35,11 +35,14 @@ export type BaseWorld = {
 export async function baseWorld(
   name: string,
   baseName: string,
+  /** What its instance is set to besides: a mail server, say. */
+  more: Partial<Env> = {},
 ): Promise<BaseWorld> {
   const { db, close } = await createTestDatabase(name);
   const env = {
     AUTH_ENCRYPTION_KEY: keyRing(randomBytes(32)),
     PUBLIC_URL: "https://grid.example.org",
+    ...more,
   } as unknown as Env;
   const hub = {
     closeUser: () => 0,

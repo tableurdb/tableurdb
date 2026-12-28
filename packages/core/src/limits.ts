@@ -531,6 +531,7 @@ export const LIMITS = {
   "timeout.request_received_ms": fixed("milliseconds", 300_000, "request"),
   // More of what is kept, and for how long.
   "retention.closed_alerts_days": fixed("days", 90, "instance"),
+  "retention.row_links_days": fixed("days", 90, "instance"),
   "retention.backup_runs_days": fixed("days", 400, "instance"),
   "backup.service_tick_ms": fixed("milliseconds", 15_000, "instance"),
   "backup.service_silence_ms": fixed("milliseconds", 90_000, "instance"),

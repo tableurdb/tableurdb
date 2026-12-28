@@ -409,8 +409,9 @@ is in the trash.
 An automation starts when something happens on a table, then does what
 its author asked: change a row, create or delete one, send mail, notify
 people, call an HTTPS address, post to Slack or to Teams, import a file
-from an address, take a branch, go through other rows, run a script, call
-another automation, or answer the program that called it.
+from an address, make a link that has the row completed, take a branch, go
+through other rows, run a script, call another automation, or answer the program
+that called it.
 
 Open the table, then **Rules**, then **Automations**. Name it, choose
 when it starts, and what it does. A text can take a field of the row as
@@ -448,6 +449,16 @@ One that starts on a comment writes `{{comment_text}}`, `{{comment_by}}` and
 `{{comment_field}}` in its texts: what is said, who said it or resolved the
 thread, and the field it is about. Its author is told of no comment on a row or
 a field they may not read, and a comment changed afterwards starts nothing.
+
+To ask people for what a row lacks, start with the action **Make a link to
+complete the row**: choose a form of the table, whose fields you chose, and how
+long the link opens. A mail after it writes `{{form_link}}` where the address goes, and each row gets a
+link of its own, inside a loop too. Whoever opens it finds the form filled in
+with what the row holds, and their answer changes the row, under the name of
+whoever made the automation, or under their own when the link is for signed-in
+people. To go on from there, make another that starts when
+a form is submitted, and choose **An answer that completes a row**. An open row
+lists its links, and revokes them; they leave the list 90 days after they end.
 
 What several automations do alike is written once. Make one that starts when
 **Another automation calls it**, and give the others the action **Call another

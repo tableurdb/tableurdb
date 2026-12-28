@@ -353,6 +353,7 @@ record, whose number and file never change.
 | [0262](0262-a-form-asks-for-rows-of-another-table.md)       | A form asks for rows of another table                       | Accepted (extends 0043, 0198, 0211)             |
 | [0265](0265-a-public-link-of-a-dashboard.md)                | A public link of a dashboard gives its figures, and no row  | Accepted (extends 0035, 0198, 0253, 0261)       |
 | [0266](0266-a-link-that-completes-a-row.md)                 | A link opens one row in a form, and its answer completes it | Accepted (extends 0043, 0062, 0103, 0198, 0262) |
+| [0267](0267-an-automation-sends-each-row-its-link.md)       | An automation makes the link that completes its row         | Accepted (extends 0198, 0266)                   |
 
 ## User interface
 

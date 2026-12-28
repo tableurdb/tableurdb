@@ -7,6 +7,7 @@ import {
   tryAutomationInputSchema,
   updateAutomationInputSchema,
   importsFile,
+  linksMade,
   rowIdSchema,
   trashesGoneRows,
   tablesTakenOut,
@@ -45,6 +46,8 @@ import {
   tableAccess,
 } from "./guard.js";
 import { asking, t } from "./init.js";
+import { accessEnd } from "../auth/delegated.js";
+import { readGateSettings } from "../settings.js";
 import {
   readerEngine,
   readsWholeBase,
@@ -53,6 +56,7 @@ import {
 } from "../data/acl.js";
 import type { TableRow } from "../data/engine.js";
 import { liveColumn, liveView } from "../data/live.js";
+import { assertLinkAllowed } from "../data/sharing.js";
 import { assertRowsInScope } from "../data/rows.js";
 import { resolveSmtp } from "../integrations/smtp.js";
 import { logFault } from "../http.js";
@@ -120,6 +124,18 @@ export async function assertSaving(
   for (const tableId of tablesTakenOut(input.actions, table.id)) {
     await guardTable(ctx, tableId, "data.export");
   }
+  const links = linksMade(input.actions, table.id);
+  if (links.length > 0) {
+    const policy = await readGateSettings(ctx.db);
+    for (const { tableId, step } of links) {
+      await guardTable(ctx, tableId, "publish");
+      await guardTable(ctx, tableId, "rows.write");
+      // A run has no password to give: it is told now, not at each run.
+      // Where the instance asks people to be signed in, the run asks it.
+      assertLinkAllowed(policy, { protected: false, signedInOnly: true });
+      accessEnd(step.days, policy);
+    }
+  }
 }
 
 /** A saved automation, with its webhook address when one was just made. */
@@ -162,6 +178,7 @@ const BY_HAND = {
     "rows.delete",
     "data.import",
     "data.export",
+    "publish",
   ],
 } as const;
 
@@ -236,7 +253,13 @@ export const automationsRouter = t.router({
     ),
   create: asking({
     asks: ["automations.manage"],
-    also: ["rows.write", "rows.delete", "data.import", "data.export"],
+    also: [
+      "rows.write",
+      "rows.delete",
+      "data.import",
+      "data.export",
+      "publish",
+    ],
   })
     .input(createAutomationInputSchema)
     .mutation(({ ctx, input }) =>
@@ -259,7 +282,13 @@ export const automationsRouter = t.router({
     ),
   update: asking({
     asks: ["automations.manage"],
-    also: ["rows.write", "rows.delete", "data.import", "data.export"],
+    also: [
+      "rows.write",
+      "rows.delete",
+      "data.import",
+      "data.export",
+      "publish",
+    ],
   })
     .input(updateAutomationInputSchema)
     .mutation(({ ctx, input }) =>
@@ -437,6 +466,7 @@ export const automationsRouter = t.router({
       "rows.delete",
       "data.import",
       "data.export",
+      "publish",
       "automations.manage",
     ],
   })
