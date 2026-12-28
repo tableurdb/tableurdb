@@ -149,6 +149,7 @@ export function ChangesTrail({
           dashboard_widgets: t`Dashboard widget`,
           table_folders: t`Folder`,
           restore_points: t`Restore point`,
+          restore_schedules: t`Restore points made by themselves`,
         }[table]
       : undefined) ?? t`Structure`;
   async function exportCsv() {

@@ -25,7 +25,8 @@ import {
   localizeTemplate,
   restoreBaseJobInputSchema,
   restorePointIdInputSchema,
-  restorePointJobInputSchema,
+  restorePointInputSchema,
+  setRestoreScheduleInputSchema,
   roleGrants,
   roleFor,
   tableActivityInputSchema,
@@ -57,6 +58,10 @@ import {
   findRestorePoint,
   listRestorePoints,
 } from "../data/restore-points.js";
+import {
+  readRestoreSchedule,
+  setRestoreSchedule,
+} from "../data/restore-schedules.js";
 import { removeBase } from "../data/tables.js";
 import { baseActivity } from "../data/base-activity.js";
 import {
@@ -733,8 +738,8 @@ export const catalogBaseProcedures = {
       }),
     ),
   /**
-   * A base's restore points (ADR 0077), newest first, and how long the
-   * instance keeps each one.
+   * A base's restore points (ADR 0077), newest first, how long the instance
+   * keeps each one, and when the base makes its own (ADR 0263).
    */
   restorePoints: asking({ asks: ["base.manage"] })
     .input(listRestorePointsInputSchema)
@@ -744,12 +749,23 @@ export const catalogBaseProcedures = {
         return {
           points: await listRestorePoints(ctx.db, input.baseId),
           keepDays: (await readSettings(ctx.db)).restorePointDays,
+          schedule: await readRestoreSchedule(ctx.db, input.baseId),
         };
+      }),
+    ),
+  /** Sets when the base makes a restore point by itself, or stops it. */
+  setRestoreSchedule: asking({ asks: ["base.manage"] })
+    .input(setRestoreScheduleInputSchema)
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const { user } = await guardBase(ctx, input.baseId, "base.manage");
+        await setRestoreSchedule(ctx.db, { ...input, userId: user.id });
+        return { ok: true as const };
       }),
     ),
   /** Makes a restore point of the base, in the background. */
   makeRestorePoint: asking({ asks: ["base.manage"] })
-    .input(restorePointJobInputSchema)
+    .input(restorePointInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const { user } = await guardBase(ctx, input.baseId, "base.manage");

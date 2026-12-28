@@ -72,7 +72,8 @@ import {
   dropStagedImport,
   loadStagedImport,
 } from "./data/import-staging.js";
-import { liveBase } from "./data/live.js";
+import { ERASED_USER_ID } from "./data/erasure.js";
+import { liveBase, liveTable } from "./data/live.js";
 import { assertFieldsWritable, listCollaborators } from "./data/rows.js";
 import { assertRulesHold } from "./data/rule-reads.js";
 import {
@@ -82,6 +83,7 @@ import {
 } from "./data/snapshot-stage.js";
 import {
   findRestorePoint,
+  makeAutomaticPoint,
   makeRestorePoint,
   purgeRestorePoints,
   restoreFromPoint,
@@ -98,6 +100,8 @@ import {
 import { recordExport } from "./data/export-audit.js";
 import { EXPORT_MIME, exportTable } from "./data-transfer.js";
 import {
+  type JobOutcome,
+  type JobProgress,
   type JobRow,
   type JobRunner,
   JobStoppedAfter,
@@ -654,6 +658,7 @@ const runRestorePoint =
   (deps: RunnerDeps): JobRunner =>
   async ({ job, progress }) => {
     const input = restorePointJobInputSchema.parse(job.input);
+    if (input.scheduled) return runAutomaticPoint(deps, input.baseId, progress);
     const { userId, bindings } = await activeAuthor(deps.db, job);
     demand(roleFor(bindings, "base", input.baseId), "base.manage");
     const made = await makeRestorePoint(
@@ -679,6 +684,62 @@ const runRestorePoint =
       },
     };
   };
+
+/**
+ * The point a base's schedule asks for (ADR 0263), in nobody's name: it
+ * shows its rows to no one who could not read them. Nothing to do once the
+ * schedule or the base's last table is gone, or the base in the trash.
+ */
+async function runAutomaticPoint(
+  deps: RunnerDeps,
+  baseId: string,
+  onProgress: JobProgress,
+): Promise<JobOutcome> {
+  const schedule = await deps.db
+    .selectFrom("restoreSchedules as s")
+    .innerJoin("bases as b", "b.id", "s.baseId")
+    .select(["s.keep", "s.setBy", "s.nextRunAt"])
+    .where("s.baseId", "=", baseId)
+    .where(liveBase("b"))
+    .where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom("dataTables as t")
+          .select("t.id")
+          .whereRef("t.baseId", "=", "b.id")
+          .where(liveTable("t")),
+      ),
+    )
+    .executeTakeFirst();
+  if (!schedule) return { result: { baseId } };
+  const made = await makeAutomaticPoint(
+    {
+      db: deps.db,
+      files: deps.files,
+      maxRows: await exportCeiling(deps.db, deps.rowsFixed),
+      onFileError: (error) =>
+        deps.log(error, "restore point file delete failed"),
+    },
+    {
+      userId: schedule.setBy ?? ERASED_USER_ID,
+      baseId,
+      keep: schedule.keep,
+      nextAt: schedule.nextRunAt,
+      onProgress,
+    },
+  );
+  return {
+    result: made
+      ? {
+          restorePointId: made.id,
+          baseId,
+          rows: made.rows,
+          size: made.size,
+          files: made.files,
+        }
+      : { baseId, unchanged: true },
+  };
+}
 
 /**
  * A base read back from one of its restore points, as a new base: the

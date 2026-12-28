@@ -202,6 +202,7 @@ describe("the catalogue of limits", () => {
       "snapshot.link_pairs": 5000,
       "write.rows_per_call": 500,
       "restore.points_per_base": 20,
+      "restore.automatic_points_per_base": 14,
       "write.links_per_cell": 500,
       "trail.links_listed": 100,
       "display.table_activity": 8,

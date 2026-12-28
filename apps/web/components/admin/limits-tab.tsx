@@ -246,6 +246,7 @@ function useLimitNames(): Record<LimitId, string> {
     "snapshot.link_pairs": t`Links a snapshot carries per field`,
     "write.rows_per_call": t`Rows one change writes`,
     "restore.points_per_base": t`Restore points of a base`,
+    "restore.automatic_points_per_base": t`Restore points a base makes by itself`,
     "write.links_per_cell": t`Links written to one cell`,
     "trail.links_listed": t`Linked rows a history keeps one by one`,
     "display.table_activity": t`Tables a base's activity names`,

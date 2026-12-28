@@ -543,6 +543,8 @@ export const LIMITS = {
   "reports.same_failure_ms": fixed("milliseconds", 60_000, "instance"),
   "reports.at_once": fixed("items", 5, "instance"),
   "restore.points_per_base": fixed("items", 20, "instance"),
+  // Those a base makes by itself (ADR 0263), beside the ones made by hand.
+  "restore.automatic_points_per_base": fixed("items", 14, "instance"),
   "retention.staged_import_seconds": fixed("seconds", 1800, "request"),
   "retention.queued_import_seconds": fixed("seconds", 7200, "request"),
   "retention.staged_workbook_seconds": fixed("seconds", 1800, "request"),

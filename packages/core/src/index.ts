@@ -1384,11 +1384,17 @@ export {
 } from "./admin-lists";
 export {
   listRestorePointsInputSchema,
+  MAX_AUTOMATIC_POINTS,
   MAX_RESTORE_POINTS,
   restoreBaseJobInputSchema,
+  type RestoreOutcome,
   restorePointIdInputSchema,
+  restorePointInputSchema,
   restorePointJobInputSchema,
   type RestorePoint,
+  type RestoreSchedule,
+  restoreScheduleSchema,
+  setRestoreScheduleInputSchema,
 } from "./restore-points";
 export {
   importWorkbookInputSchema,

@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { getLocalTimeZone } from "@tableurdb/ui";
 import {
   AlertTriangle,
+  ArchiveX,
   AtSign,
   CalendarClock,
   ClipboardCheck,
@@ -39,6 +40,7 @@ export const NOTIFICATION_ICONS = {
   automation: Zap,
   automation_failed: AlertTriangle,
   webhook_disabled: Webhook,
+  restore_point_failed: ArchiveX,
   row_changed: AlertTriangle,
   proposal: GitPullRequestArrow,
   account_locked: LockKeyhole,
@@ -129,6 +131,12 @@ export function useDescribeNotification() {
         return describeMessage(item, table);
       case "webhook_disabled":
         return t`Webhook ${{ name: item.data?.name ?? "" }} on ${table} was turned off after repeated failures`;
+      case "restore_point_failed": {
+        const base = item.data?.base ?? "—";
+        return item.data?.error
+          ? t`${base} could not make its restore point: ${{ error: errorText({ code: item.data.error }) }}`
+          : t`${base} could not make its restore point`;
+      }
       case "row_changed":
         return t`Locked row ${{ row: item.data?.row ?? item.rowId ?? "—" }} of ${table} changed outside TableurDB`;
       case "proposal":
@@ -381,6 +389,7 @@ export function useOpenNotification() {
     if (
       (item.kind === "owner_named" ||
         item.kind === "admin_access" ||
+        item.kind === "restore_point_failed" ||
         item.kind === "role_given") &&
       item.data?.baseId
     ) {

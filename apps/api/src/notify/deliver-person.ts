@@ -35,6 +35,7 @@ export type BellKind =
   | "automation"
   | "automation_failed"
   | "webhook_disabled"
+  | "restore_point_failed"
   | "row_changed"
   | "proposal"
   | "role_given"

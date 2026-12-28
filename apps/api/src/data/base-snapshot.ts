@@ -71,7 +71,7 @@ import {
   writeSnapshotLine,
   ownValue,
 } from "@tableurdb/core";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, type Hash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { runStatement, type Database } from "@tableurdb/db";
 import { sql } from "kysely";
@@ -1093,6 +1093,11 @@ export type WrittenSnapshot = {
   rows: number;
   /** Files the snapshot's cells name. */
   files: number;
+  /**
+   * A digest of what the archive holds, the instant it was written left out:
+   * the same for a base nothing changed in. Null without data.
+   */
+  digest: string | null;
 };
 
 /**
@@ -1146,6 +1151,8 @@ type SnapshotRead = {
   attachments: SnapshotAttachments;
   written: number;
   baseName: string;
+  /** Fed with each entry of rows and comments, as they are written. */
+  digest: Hash;
 };
 
 /**
@@ -1205,6 +1212,7 @@ async function readBaseSnapshot(
         },
         rows: 0,
         files: 0,
+        digest: null,
       },
     };
   }
@@ -1224,6 +1232,7 @@ async function readBaseSnapshot(
   const path = join(input.folder, "snapshot.zip");
   const writer = new ZipWriter(path);
   const attachments: SnapshotAttachments = new Map();
+  const digest = createHash("sha256");
   let written = 0;
   await input.onProgress?.(0, total);
   try {
@@ -1250,20 +1259,24 @@ async function readBaseSnapshot(
       let rowCount = 0;
       await writer.addDeflatedStream(
         snapshotRowsEntry(table.key),
-        tableLines(
-          db,
-          table,
-          attachments,
-          async (count) => {
-            rowCount += count;
-            written += count;
-            // Rows added while it reads count too.
-            if (written > input.maxRows) {
-              throw new AppError("snapshot_too_many_rows");
-            }
-            await input.onProgress?.(Math.min(written, total), total);
-          },
-          keepState ? circuits.get(table.id) : undefined,
+        digested(
+          digest,
+          snapshotRowsEntry(table.key),
+          tableLines(
+            db,
+            table,
+            attachments,
+            async (count) => {
+              rowCount += count;
+              written += count;
+              // Rows added while it reads count too.
+              if (written > input.maxRows) {
+                throw new AppError("snapshot_too_many_rows");
+              }
+              await input.onProgress?.(Math.min(written, total), total);
+            },
+            keepState ? circuits.get(table.id) : undefined,
+          ),
         ),
       );
       // The instance's own copy brings its rows' comments along.
@@ -1271,12 +1284,16 @@ async function readBaseSnapshot(
       if (keepState && rowCount > 0 && (await hasComments(db, table.id))) {
         await writer.addDeflatedStream(
           snapshotCommentsEntry(table.key),
-          commentLines(db, table, (count) => {
-            comments += count;
-            if (comments > MAX_SNAPSHOT_COMMENTS) {
-              throw new AppError("too_large_snapshot");
-            }
-          }),
+          digested(
+            digest,
+            snapshotCommentsEntry(table.key),
+            commentLines(db, table, (count) => {
+              comments += count;
+              if (comments > MAX_SNAPSHOT_COMMENTS) {
+                throw new AppError("too_large_snapshot");
+              }
+            }),
+          ),
         );
       }
       const people = access.get(table.id);
@@ -1298,10 +1315,24 @@ async function readBaseSnapshot(
       attachments,
       written,
       baseName: described.base.name,
+      digest,
     };
   } catch (error) {
     writer.abort();
     throw snapshotError(error);
+  }
+}
+
+/** An entry's lines as they are, each fed to the digest with its name. */
+async function* digested(
+  digest: Hash,
+  entry: string,
+  lines: AsyncIterable<string>,
+): AsyncGenerator<string> {
+  digest.update(`${entry}\n`);
+  for await (const line of lines) {
+    digest.update(line);
+    yield line;
   }
 }
 
@@ -1354,6 +1385,9 @@ async function packSnapshot(
       ...(listed.length > 0 ? { files: listed } : {}),
     });
     await writer.addBuffer(SNAPSHOT_ENTRY, snapshotBytes(snapshot));
+    // Its files are in it by their own digest.
+    const { exportedAt: _written, ...held } = snapshot;
+    read.digest.update(`${SNAPSHOT_ENTRY}\n`).update(JSON.stringify(held));
     const size = await writer.finish();
     assertArchiveWeight({ bytes: size, inflated: writer.inflated });
     return {
@@ -1366,6 +1400,7 @@ async function packSnapshot(
       },
       rows: read.written,
       files: attachments.size,
+      digest: read.digest.digest("hex"),
     };
   } catch (error) {
     writer.abort();

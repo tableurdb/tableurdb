@@ -1009,12 +1009,12 @@ docker compose up -d
 
 ### Imports / exports / snapshots / restore points
 
-| Limit                 | Default                   | Range            | Notes                                                                                                                              |
-| --------------------- | ------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Rows an import holds  | 1_000_000                 | 100k–10M         | 256 MiB for CSV and TSV, 64 MiB for Excel, 20 MiB for JSON or a calendar; file kept ≤ 2 h, its rejected rows (10,000) as an export |
-| Rows an export writes | 1_000_000                 | 100k–10M         | export kept 24 h; XLSX ≤ 1,048,575 (one sheet)                                                                                     |
-| Snapshot rows         | min of import/export caps | —                | archive ≤ 2 GiB, ≤ 32 GiB inflated; kept 24 h                                                                                      |
-| Restore points        | 20/base, 30 days (≤ 365)  | Security, Policy | live with instance                                                                                                                 |
+| Limit                 | Default                                        | Range            | Notes                                                                                                                              |
+| --------------------- | ---------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Rows an import holds  | 1_000_000                                      | 100k–10M         | 256 MiB for CSV and TSV, 64 MiB for Excel, 20 MiB for JSON or a calendar; file kept ≤ 2 h, its rejected rows (10,000) as an export |
+| Rows an export writes | 1_000_000                                      | 100k–10M         | export kept 24 h; XLSX ≤ 1,048,575 (one sheet)                                                                                     |
+| Snapshot rows         | min of import/export caps                      | —                | archive ≤ 2 GiB, ≤ 32 GiB inflated; kept 24 h                                                                                      |
+| Restore points        | 20/base by hand, 14 by itself, 30 days (≤ 365) | Security, Policy | live with instance; each takes the room of its base, files included                                                                |
 
 The rows an import holds and an export writes are set in Administration ›
 Instance › Limits and usage. `IMPORT_MAX_ROWS` and `EXPORT_MAX_ROWS` fix

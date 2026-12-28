@@ -1,7 +1,6 @@
 import { Button, Input, Loading, Select, SkeletonText } from "@tableurdb/ui";
 import {
   type BackupFailure,
-  type BackupSchedule,
   type InstanceSettings,
   type InstanceSettingsPatch,
   isAgeRecipient,
@@ -9,20 +8,19 @@ import {
 import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, XCircle } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { intlLocale } from "../../lib/format";
 import { useFormatBytes } from "../../lib/format-bytes";
+import { useLastChoice } from "../../lib/use-last-choice";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { LoadFailed } from "../shell/load-failed";
 import { RuledSection } from "../shell/notebook-page";
 import { SavedHere, useSaving } from "../shell/save-state";
+import { Choice, ScheduleChoices } from "../shell/schedule-choices";
 
 type Service = RouterOutputs["admin"]["backups"]["service"];
 type Run = RouterOutputs["admin"]["backups"]["runs"][number];
-
-/** What a first schedule starts from: the middle of the reader's night. */
-const FIRST_HOUR = "02:00";
 
 function useWhen(): (iso: string) => string {
   const { i18n } = useLingui();
@@ -83,7 +81,7 @@ export function BackupsSection() {
         <BackupChoices
           settings={settings.data}
           service={service}
-          onSave={(patch) => void save(patch)}
+          onSave={save}
         />
       ) : null}
       {service?.known ? (
@@ -168,28 +166,12 @@ function BackupChoices({
     "backupSchedule" | "backupKeepDays" | "backupRecipient"
   >;
   service: Service;
-  onSave: (patch: InstanceSettingsPatch) => void;
+  onSave: (patch: InstanceSettingsPatch) => Promise<unknown>;
 }) {
-  const { t, i18n } = useLingui();
-  const schedule = settings.backupSchedule;
-  const change = (part: Partial<BackupSchedule>) => {
-    onSave({
-      backupSchedule: {
-        every: "day",
-        at: FIRST_HOUR,
-        weekday: 0,
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        ...schedule,
-        ...part,
-      },
-    });
-  };
-  // The 4th of January 1970 was a Sunday, day 0.
-  const days = Array.from({ length: 7 }, (_, day) =>
-    new Date(Date.UTC(1970, 0, 4 + day)).toLocaleDateString(
-      intlLocale(i18n.locale),
-      { weekday: "long", timeZone: "UTC" },
-    ),
+  const { t } = useLingui();
+  const [schedule, choose] = useLastChoice(
+    settings.backupSchedule,
+    (backupSchedule) => onSave({ backupSchedule }),
   );
   const keep: Array<[days: number, text: string]> = [
     [7, t`7 days`],
@@ -204,56 +186,12 @@ function BackupChoices({
   }
   return (
     <ul className="flex flex-col gap-2">
-      <Choice label={t`Back up`} htmlFor="backups-every">
-        <Select
-          id="backups-every"
-          className="w-44"
-          value={schedule?.every ?? "never"}
-          onChange={(event) => {
-            const every = event.target.value;
-            if (every === "day" || every === "week") change({ every });
-            else onSave({ backupSchedule: null });
-          }}
-        >
-          <option value="never">{t`Only when asked`}</option>
-          <option value="day">{t`Every day`}</option>
-          <option value="week">{t`Every week`}</option>
-        </Select>
-      </Choice>
-      {schedule?.every === "week" ? (
-        <Choice label={t`Day`} htmlFor="backups-weekday">
-          <Select
-            id="backups-weekday"
-            className="w-44"
-            value={schedule.weekday}
-            onChange={(event) =>
-              change({ weekday: Number(event.target.value) })
-            }
-          >
-            {days.map((day, index) => (
-              <option key={day} value={index}>
-                {day}
-              </option>
-            ))}
-          </Select>
-        </Choice>
-      ) : null}
-      {schedule ? (
-        <Choice label={t`Time`} htmlFor="backups-at" hint={schedule.timeZone}>
-          <Input
-            key={schedule.at}
-            id="backups-at"
-            type="time"
-            required
-            className="w-44"
-            defaultValue={schedule.at}
-            onBlur={(event) => {
-              const at = event.target.value;
-              if (at && at !== schedule.at) change({ at });
-            }}
-          />
-        </Choice>
-      ) : null}
+      <ScheduleChoices
+        id="backups-every"
+        label={t`Back up`}
+        schedule={schedule}
+        onChange={choose}
+      />
       <Choice
         label={t`Keep each one for`}
         htmlFor="backups-keep"
@@ -269,7 +207,7 @@ function BackupChoices({
           disabled={service.fixedKeepDays !== null}
           value={kept}
           onChange={(event) =>
-            onSave({ backupKeepDays: Number(event.target.value) })
+            void onSave({ backupKeepDays: Number(event.target.value) })
           }
         >
           {keep.map(([choice, text]) => (
@@ -286,27 +224,6 @@ function BackupChoices({
         onSave={onSave}
       />
     </ul>
-  );
-}
-
-function Choice(props: {
-  label: string;
-  htmlFor: string;
-  hint?: string | undefined;
-  children: ReactNode;
-}) {
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-2">
-      <label htmlFor={props.htmlFor}>
-        {props.label}
-        {props.hint ? (
-          <span className="block text-xs text-muted-foreground">
-            {props.hint}
-          </span>
-        ) : null}
-      </label>
-      {props.children}
-    </li>
   );
 }
 

@@ -149,6 +149,7 @@ export type NotificationKind =
   | "owner_named"
   | "proposal"
   | "reply"
+  | "restore_point_failed"
   | "role_ending"
   | "role_given"
   | "row_changed"
@@ -1069,9 +1070,11 @@ export interface ReleaseStatus {
 }
 
 export interface RestorePoints {
+  automatic: Generated<boolean>;
   baseId: string;
   createdAt: Generated<Timestamp>;
   createdBy: string | null;
+  digest: string | null;
   expiresAt: Timestamp;
   fileKey: string;
   files: number;
@@ -1079,6 +1082,21 @@ export interface RestorePoints {
   note: string | null;
   rows: Int8;
   size: Int8;
+}
+
+export interface RestoreSchedules {
+  at: string;
+  baseId: string;
+  endedAt: Timestamp | null;
+  errorCode: string | null;
+  every: string;
+  jobId: string | null;
+  keep: number;
+  nextRunAt: Timestamp;
+  outcome: string | null;
+  setBy: string | null;
+  timeZone: string;
+  weekday: Generated<number>;
 }
 
 export interface RoleEndNotices {
@@ -1483,6 +1501,7 @@ export interface DB {
   relaxations: Relaxations;
   releaseStatus: ReleaseStatus;
   restorePoints: RestorePoints;
+  restoreSchedules: RestoreSchedules;
   roleEndNotices: RoleEndNotices;
   rowFollowers: RowFollowers;
   rowProposals: RowProposals;

@@ -1001,6 +1001,14 @@ msgstr "{alertCount, plural, one {alerta abierta} other {alertas abiertas}}"
 msgid "{alone} for an administrator only"
 msgstr "{alone} solo para un administrador"
 
+#: components/shell/notification-items.ts
+msgid "{base} could not make its restore point"
+msgstr "{base} no ha podido crear su punto de restauración"
+
+#: components/shell/notification-items.ts
+msgid "{base} could not make its restore point: {error}"
+msgstr "{base} no ha podido crear su punto de restauración: {error}"
+
 #: components/admin/trails.tsx
 msgid "{base}, closed by the administrator who had opened it, on {date}"
 msgstr "{base}, cerrada por el administrador que la había abierto, el {date}"
@@ -4827,6 +4835,10 @@ msgstr "Restauración de una base"
 msgid "Base restored, beside this one"
 msgstr "Base restaurada, junto a esta"
 
+#: components/settings/person-event-labels.ts
+msgid "Base that could not make its restore point by itself"
+msgstr "Base que no ha podido crear su punto de restauración"
+
 #: components/admin/limits-tab.tsx
 msgid "bases"
 msgstr "bases"
@@ -6617,9 +6629,9 @@ msgstr "Fechas de las columnas agrupadas por"
 msgid "Dates of the lines grouped by"
 msgstr "Fechas de las filas agrupadas por"
 
-#: components/admin/backups-section.tsx
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
+#: components/shell/schedule-choices.tsx
 #: components/table/automation-schedule.tsx
 #: components/views/calendar-parts.tsx
 msgid "Day"
@@ -7851,8 +7863,8 @@ msgstr "Todas las bases de su autor"
 msgid "Every column is empty."
 msgstr "Todas las columnas están vacías."
 
-#: components/admin/backups-section.tsx
 #: components/history/setting-words.ts
+#: components/shell/schedule-choices.tsx
 #: components/table/automation-schedule.tsx
 #: components/table/follow-address.tsx
 msgid "Every day"
@@ -7953,8 +7965,8 @@ msgstr "Todos los tokens de todas las cuentas dejan de funcionar ahora, también
 msgid "Every token of the instance"
 msgstr "Todos los tokens de la instancia"
 
-#: components/admin/backups-section.tsx
 #: components/history/setting-words.ts
+#: components/shell/schedule-choices.tsx
 #: components/table/automation-schedule.tsx
 #: components/table/follow-address.tsx
 msgid "Every week"
@@ -10443,6 +10455,10 @@ msgstr "Guardar el claim"
 msgid "Keep the HTTP header it has"
 msgstr "Conservar la cabecera HTTP que tiene"
 
+#: components/settings/restore-points.tsx
+msgid "Keep the last"
+msgstr "Conservar los últimos"
+
 #: components/reviews/review-lines.tsx
 msgid "Keep the role of {whose} on {where}"
 msgstr "Conservar el rol de {whose} en {where}"
@@ -11082,6 +11098,10 @@ msgstr "Ha recibido el rol de administrador"
 msgid "Made by"
 msgstr "Creado por"
 
+#: components/settings/restore-points.tsx
+msgid "Made by itself"
+msgstr "Creado automáticamente"
+
 #: components/admin/account-page.tsx
 #: components/admin/accounts-tab.tsx
 msgid "Made here"
@@ -11148,6 +11168,10 @@ msgstr "Crear nuevos códigos de recuperación"
 #: components/settings/second-factor.tsx
 msgid "Make new codes"
 msgstr "Crear nuevos códigos"
+
+#: components/settings/restore-points.tsx
+msgid "Make one by itself"
+msgstr "Crear uno automáticamente"
 
 #: components/admin/permission-labels.ts
 msgid "Make, change and run a table's automations."
@@ -11940,6 +11964,10 @@ msgstr "el mes que viene"
 msgid "Next month"
 msgstr "Mes siguiente"
 
+#: components/settings/restore-points.tsx
+msgid "Next one: {date}. None is made when nothing has changed since the last."
+msgstr "Próximo: {date}. No se crea ninguno si nada ha cambiado desde el último."
+
 #: components/views/timeline-view.tsx
 msgid "Next period"
 msgstr "Periodo siguiente"
@@ -12626,6 +12654,10 @@ msgstr "Node.js, en marcha desde hace"
 msgid "None"
 msgstr "Ninguno"
 
+#: components/settings/restore-points.tsx
+msgid "None could be made on {date}: {error}"
+msgstr "No se ha podido crear ninguno el {date}: {error}"
+
 #: components/admin/settings-tab.tsx
 msgid "None: a request's address is its client's"
 msgstr "Ninguno: la dirección de una solicitud es la de su cliente"
@@ -12787,6 +12819,10 @@ msgstr "Todavía no hay nada anterior."
 #: components/table/delete-field-dialog.tsx
 msgid "Nothing else in the base uses it."
 msgstr "Nada más en la base lo usa."
+
+#: components/settings/restore-points.tsx
+msgid "Nothing had changed on {date}."
+msgstr "Nada había cambiado el {date}."
 
 #: components/shell/home-page.tsx
 msgid "Nothing here yet."
@@ -13091,6 +13127,10 @@ msgstr "Una vez guardada, esta copia permanece desactivada hasta que la active e
 msgid "Once signed in, come back here."
 msgstr "Cuando haya iniciado sesión, vuelva aquí."
 
+#: components/settings/restore-points.tsx
+msgid "One is being made now."
+msgstr "Se está creando uno ahora."
+
 #: components/fields/field-meta.tsx
 msgid "One line of text"
 msgstr "Una línea de texto"
@@ -13235,7 +13275,7 @@ msgstr "Solo estas tablas: {tables}"
 msgid "Only these views"
 msgstr "Solo estas vistas"
 
-#: components/admin/backups-section.tsx
+#: components/shell/schedule-choices.tsx
 msgid "Only when asked"
 msgstr "Solo cuando se solicite"
 
@@ -15111,9 +15151,17 @@ msgstr "Punto de restauración creado"
 msgid "Restore points"
 msgstr "Puntos de restauración"
 
+#: components/admin/limits-tab.tsx
+msgid "Restore points a base makes by itself"
+msgstr "Puntos de restauración automáticos de una base"
+
 #: components/admin/auth-labels.ts
 msgid "Restore points kept for"
 msgstr "Conservación de los puntos de restauración"
+
+#: components/admin/trails.tsx
+msgid "Restore points made by themselves"
+msgstr "Puntos de restauración automáticos"
 
 #: components/admin/limits-tab.tsx
 msgid "Restore points of a base"
@@ -20625,6 +20673,10 @@ msgstr "Este espacio no está disponible."
 msgid "this year"
 msgstr "este año"
 
+#: components/settings/restore-points.tsx
+msgid "Those made by hand are kept beside them."
+msgstr "Los creados a mano se conservan aparte."
+
 #: components/history/setting-words.ts
 #: components/settings/webhook-event-label.ts
 msgid "Thread resolved"
@@ -20675,9 +20727,9 @@ msgstr "Marcada"
 msgid "Tickets with severity, assignee, and a report form."
 msgstr "Incidencias con su gravedad, la persona asignada y un formulario para comunicarlas."
 
-#: components/admin/backups-section.tsx
 #: components/admin/logs-tab.tsx
 #: components/history/setting-words.ts
+#: components/shell/schedule-choices.tsx
 #: components/table/automation-schedule.tsx
 msgid "Time"
 msgstr "Hora"

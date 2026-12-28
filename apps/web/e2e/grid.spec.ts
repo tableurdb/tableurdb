@@ -1480,6 +1480,28 @@ test.describe("a base kept for later", () => {
     // Its size, in the binary units of the reader's language.
     await expect(point).toContainText(/ \d+(\.\d)? (B|KiB) · kept until /);
     expect(await accessibilityViolations(page)).toEqual([]);
+    // The base may make them by itself from now on (ADR 0263).
+    const points = page
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "Restore points" }) });
+    await points.getByLabel("Make one by itself").selectOption("week");
+    await expect(points.getByText(/^Next one: /)).toBeVisible();
+    // One choice after another, without waiting: each starts from the one
+    // before, and is sent after it.
+    const both = page.waitForResponse(
+      (response) =>
+        response.ok() &&
+        /"weekday":5.*"keep":3/.test(response.request().postData() ?? ""),
+    );
+    await points.getByLabel(/^Day$/).selectOption("Friday");
+    await points.getByLabel(/^Keep the last/).selectOption("3");
+    await both;
+    await expect(savedHere(points)).toBeVisible();
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.reload();
+    await expect(points.getByLabel("Make one by itself")).toHaveValue("week");
+    await expect(points.getByLabel(/^Day$/)).toHaveValue("5");
+    await expect(points.getByLabel(/^Keep the last/)).toHaveValue("3");
 
     // Written after the point: the restore does not take it away.
     await page.goto(table);

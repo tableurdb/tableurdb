@@ -52,6 +52,14 @@ first.
   new row of a table asks for its links too.
   ([Share a base](docs/guide.md#decide-who-sees-what))
 
+- **A base makes its restore points by itself**, each day or each week, at the
+  hour you choose, and keeps the last ones, 7 unless you say otherwise (ADR
+  0263): in the base's settings, under **Restore points**. None is made when
+  nothing has changed since the last. Those made by hand stay beside them. You
+  are told when one could not be made. Each takes the room of the whole base in
+  the files' store.
+  ([Go back to an earlier state](docs/guide.md#go-back-to-an-earlier-state))
+
 ### Changed
 
 - **A client's table sorted by a number, a date, or a date and time is read

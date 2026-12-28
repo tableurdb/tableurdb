@@ -15,8 +15,6 @@ const NOT_SETTINGS = new Set([
   "identity-mail",
   "identity-mail-language",
   "identity-logo-label",
-  "backups-weekday",
-  "backups-at",
   "support-job-status",
   "support-delivery-origin",
 ]);

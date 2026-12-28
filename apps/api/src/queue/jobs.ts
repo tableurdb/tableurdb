@@ -34,6 +34,8 @@ export const TASKS = {
   productJob: "product_job",
   /** Periodic work, from the crontab. */
   automationSchedules: "automation_schedules",
+  /** The restore points bases make by themselves (ADR 0263). */
+  restoreSchedules: "restore_schedules",
   jobsRecover: "jobs_recover",
   /** The jobs of workers whose process stopped, released (ADR 0170). */
   queueRelease: "queue_release",
@@ -155,6 +157,8 @@ type AddJobOptions = {
   jobKeyMode?: "replace" | "preserve_run_at" | "unsafe_dedupe";
   /** The jobs of one named queue run one at a time. */
   queueName?: string;
+  /** Takes a worker only when nothing else of its lane waits. */
+  afterItsLane?: boolean;
 };
 
 export async function addJob(
@@ -172,7 +176,7 @@ export async function addJob(
       job_key => ${options.jobKey ?? null}::text,
       job_key_mode => ${options.jobKeyMode ?? "replace"}::text,
       queue_name => ${options.queueName ?? null}::text,
-      priority => ${AFTER_ITS_LANE.has(task) ? 1 : null}::integer
+      priority => ${options.afterItsLane || AFTER_ITS_LANE.has(task) ? 1 : null}::integer
     )
   `.execute(executor);
 }
