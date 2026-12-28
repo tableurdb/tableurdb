@@ -190,6 +190,7 @@ export async function assertCollectorAllowed(
   try {
     await assertOutboundTarget(`https://${host}:${String(collector.port)}/`, {
       allowPrivate,
+      direct: true,
       ...(resolve ? { resolve } : {}),
     });
   } catch (error) {

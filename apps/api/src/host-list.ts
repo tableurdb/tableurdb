@@ -1,18 +1,18 @@
 import { BlockList, isIP } from "node:net";
 
 /**
- * The hosts on which an administrator may declare a source (ADR 0006), set
- * by the operator in TABLEURDB_SOURCES_ALLOWED_HOSTS: host names, `*.`
- * domains, IP addresses, and CIDR ranges, comma-separated. Empty allows
- * none: sources sit on the internal network, which nothing else may reach.
+ * The hosts an operator names in a setting: host names, `*.` domains, IP
+ * addresses, and CIDR ranges, comma-separated. Empty holds none. An address
+ * or a range is compared with a host written as an address, never with what
+ * a name resolves to.
  */
-export class HostAllowList {
+export class HostList {
   private readonly names = new Set<string>();
   private readonly domains: string[] = [];
   private readonly addresses = new BlockList();
   readonly entries: readonly string[];
 
-  constructor(spec: string | undefined) {
+  constructor(setting: string, spec: string | undefined) {
     const entries = (spec ?? "")
       .split(",")
       .map((entry) => entry.trim().toLowerCase())
@@ -31,9 +31,7 @@ export class HostAllowList {
             bits < 0 ||
             bits > (family === 6 ? 128 : 32)
           ) {
-            throw new Error(
-              `TABLEURDB_SOURCES_ALLOWED_HOSTS: invalid range ${entry}`,
-            );
+            throw new Error(`${setting}: invalid range ${entry}`);
           }
           this.addresses.addSubnet(address, bits, type);
         }
@@ -42,15 +40,13 @@ export class HostAllowList {
       } else if (/^[a-z0-9.-]+$/.test(entry) && !entry.includes("*")) {
         this.names.add(entry);
       } else {
-        throw new Error(
-          `TABLEURDB_SOURCES_ALLOWED_HOSTS: invalid entry ${entry}`,
-        );
+        throw new Error(`${setting}: invalid entry ${entry}`);
       }
     }
     this.entries = entries;
   }
 
-  allows(host: string): boolean {
+  holds(host: string): boolean {
     const name = host.toLowerCase();
     const family = isIP(name);
     if (family !== 0) {

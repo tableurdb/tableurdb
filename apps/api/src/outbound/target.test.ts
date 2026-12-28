@@ -41,6 +41,8 @@ describe("outbound address policy", () => {
       "https://app.localhost/hook",
       "https://169.254.169.254/latest/meta-data/",
       "https://metadata.google.internal/",
+      "https://metadata.google.internal./",
+      "https://localhost./",
       "https://instance-data/",
     ]) {
       await expect(

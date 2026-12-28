@@ -1,4 +1,5 @@
 import { cutTo, AppError, OUTBOUND_FAILURES } from "@tableurdb/core";
+import { ProxyFailed } from "./proxy.js";
 
 const BODY_SHOWN = 2_048;
 
@@ -73,6 +74,11 @@ export function outboundFailureText(error: unknown): string {
   if (error.message === "Timeout") return said.timeout;
   if (error.message === "Answer too large") return said.tooLarge;
   if (/^HTTP \d{3}$/.test(error.message)) return error.message;
+  if (error instanceof ProxyFailed) {
+    return error.status === undefined
+      ? said.proxy
+      : `HTTP ${String(error.status)} (proxy)`;
+  }
   const code = (error as { code?: unknown }).code;
   if (code === "EBLOCKED") return said.blocked;
   if (code === "ENOTFOUND" || code === "EAI_AGAIN") return said.unknownHost;

@@ -17,6 +17,7 @@ import { BUILD } from "../build-info.js";
 import { withAudit } from "../data/audit-context.js";
 import type { Env } from "../env.js";
 import type { FileStore } from "../files/index.js";
+import { HostList } from "../host-list.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { RELEASE_FEED_URL } from "../release-check.js";
 import type { TlsInfo } from "../server.js";
@@ -80,6 +81,7 @@ const SECRETS = {
   kms: "kms-key-id-5e6a",
   metrics: "metrics-token-c4d2",
   otel: "otel-bearer-0b9f",
+  proxy: "proxy-password-8d3a",
 };
 
 const SERVED: TlsInfo = {
@@ -141,6 +143,10 @@ const operated = () =>
     S3_KMS_KEY_ID: SECRETS.kms,
     TRUSTED_PROXIES: ["192.0.2.10", "198.51.100.0/24"],
     PROXY_ALLOW_PLAINTEXT: true,
+    OUTBOUND_PROXY: {
+      url: new URL(`http://grid:${SECRETS.proxy}@proxy.example.org:3128`),
+      except: new HostList("TABLEURDB_OUTBOUND_PROXY_EXCEPT", "*.corp.example"),
+    },
     ATTACHMENT_MAX_BYTES: 10_485_760,
     SMTP_HOST: "mail.example.org",
     SMTP_PORT: 587,
@@ -159,6 +165,7 @@ const onDisk = () =>
     STORAGE_PATH: "/var/lib/tableurdb/files",
     TRUSTED_PROXIES: [],
     PROXY_ALLOW_PLAINTEXT: false,
+    OUTBOUND_PROXY: null,
   }) as unknown as Env;
 
 type Place = Partial<
@@ -913,6 +920,10 @@ describe("what the operator fixed, and the certificate", () => {
       },
       trustedProxies: ["192.0.2.10", "198.51.100.0/24"],
       proxyPlaintext: true,
+      outboundProxy: {
+        host: "proxy.example.org:3128",
+        except: ["*.corp.example"],
+      },
       attachmentMaxBytes: 10_485_760,
     });
     expect(
@@ -922,6 +933,7 @@ describe("what the operator fixed, and the certificate", () => {
       storage: { driver: "disk", path: "/var/lib/tableurdb/files" },
       trustedProxies: [],
       proxyPlaintext: false,
+      outboundProxy: null,
       attachmentMaxBytes: null,
     });
   });
@@ -964,6 +976,10 @@ describe("the support bundle", () => {
       storage: "s3",
       trustedProxies: ["192.0.2.10", "198.51.100.0/24"],
       proxyPlaintext: true,
+      outboundProxy: {
+        host: "proxy.example.org:3128",
+        except: ["*.corp.example"],
+      },
       smtp: true,
       oidc: false,
       saml: false,

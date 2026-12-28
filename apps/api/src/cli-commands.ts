@@ -44,6 +44,7 @@ import {
   readEncryptionKey,
   readEnv,
   readFileSettings,
+  readOutboundProxy,
   secretFromEnv,
   strictInteger,
 } from "./env.js";
@@ -80,6 +81,7 @@ import {
   PooledConnection,
 } from "./database-start.js";
 import { notifyMigrationFailure } from "./notify/migrate.js";
+import { useOutboundProxy } from "./outbound/proxy.js";
 
 export const USAGE = `Usage:
   tableurdb storage migrate --from <disk|s3> --to <disk|s3> [--dry-run] [--concurrency <n>]
@@ -890,6 +892,8 @@ To remove all of it: docker compose -p tableurdb-demo down --volumes
 export async function main(argv: string[]): Promise<number> {
   const [group, command, ...rest] = argv;
   try {
+    // Files may be moved to a store on the other side of it.
+    if (group === "storage") useOutboundProxy(readOutboundProxy(process.env));
     if (group === "storage" && command === "migrate") {
       return await migrate(rest, readFileSettings());
     }

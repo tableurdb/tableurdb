@@ -397,6 +397,16 @@ export function SettingsTab() {
                 <dd>{t`Without TLS, where the proxy is on this machine or a private network`}</dd>
               </>
             ) : null}
+            {operator.data.outboundProxy ? (
+              <>
+                <dt className="text-muted-foreground">{t`Calls go out by`}</dt>
+                <dd className="break-all">
+                  {operator.data.outboundProxy.except.length === 0
+                    ? operator.data.outboundProxy.host
+                    : t`${{ proxy: operator.data.outboundProxy.host }}, except to ${{ hosts: operator.data.outboundProxy.except.join(", ") }}`}
+                </dd>
+              </>
+            ) : null}
           </dl>
         )}
         <p className="text-xs text-muted-foreground">

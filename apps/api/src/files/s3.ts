@@ -13,7 +13,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
-import { agentTrusting } from "../outbound/fetch.js";
+import { agentFor } from "../outbound/fetch.js";
 import {
   assertFileKey,
   exactBytes,
@@ -75,6 +75,7 @@ export class S3Store implements FileStore {
   private readonly client: S3Client;
 
   constructor(private readonly config: S3Config) {
+    const agent = agentFor(config.tlsCa);
     this.client = new S3Client({
       region: config.region,
       endpoint: config.endpoint,
@@ -85,7 +86,7 @@ export class S3Store implements FileStore {
       requestHandler: new NodeHttpHandler({
         connectionTimeout: CONNECT_TIMEOUT_MS,
         requestTimeout: SILENCE_MS,
-        ...(config.tlsCa ? { httpsAgent: agentTrusting(config.tlsCa) } : {}),
+        ...(agent ? { httpsAgent: agent } : {}),
       }),
       // Without keys, the client asks the machine: a task's or a pod's
       // role, then the instance's, each given a second to answer.

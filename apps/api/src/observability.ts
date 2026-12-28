@@ -29,6 +29,7 @@ import {
   Histogram,
   Registry,
 } from "@prometheus-io/client";
+import { hasOutboundProxy, OutboundAgent } from "./outbound/proxy.js";
 import { recordSourceLoad } from "./source-load.js";
 
 export const registry = new Registry();
@@ -631,12 +632,13 @@ export async function startTracing(settings: {
         exporter: new otlp.OTLPTraceExporter({
           url: `${settings.endpoint.replace(/\/$/, "")}/v1/traces`,
           ...(headers ? { headers } : {}),
-          ...(settings.lookup
+          ...(settings.lookup || hasOutboundProxy()
             ? {
-                httpAgentOptions: {
-                  keepAlive: true,
-                  lookup: settings.lookup,
-                },
+                httpAgentOptions: () =>
+                  new OutboundAgent({
+                    keepAlive: true,
+                    ...(settings.lookup ? { lookup: settings.lookup } : {}),
+                  }),
               }
             : {}),
         }),

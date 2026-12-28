@@ -586,6 +586,40 @@ describe("isLoopback", () => {
       "TABLEURDB_PROXY_ALLOW_PLAINTEXT needs TABLEURDB_TRUSTED_PROXIES",
     );
   });
+
+  it("reads the proxy calls go out by, and never quotes its password", () => {
+    expect(readEnv(base).OUTBOUND_PROXY).toBeNull();
+    const read = readEnv({
+      ...base,
+      TABLEURDB_OUTBOUND_PROXY: " http://grid:p%40ss@proxy.example.org:3128 ",
+      TABLEURDB_OUTBOUND_PROXY_EXCEPT: "sso.example.org, *.corp.example",
+    }).OUTBOUND_PROXY;
+    expect(read?.url.host).toBe("proxy.example.org:3128");
+    expect(read?.except.entries).toEqual(["sso.example.org", "*.corp.example"]);
+    for (const refused of [
+      "proxy.example.org:3128",
+      "socks5://proxy.example.org:1080",
+      "http://grid:hidden@proxy.example.org:3128/path",
+      "http://grid:%zz-hidden@proxy.example.org:3128",
+    ]) {
+      const start = () =>
+        readEnv({ ...base, TABLEURDB_OUTBOUND_PROXY: refused });
+      expect(start, refused).toThrow(
+        "TABLEURDB_OUTBOUND_PROXY must be the proxy's address",
+      );
+      expect(start, refused).not.toThrow(/hidden/);
+    }
+    expect(() =>
+      readEnv({
+        ...base,
+        TABLEURDB_OUTBOUND_PROXY: "http://proxy.example.org:3128",
+        TABLEURDB_OUTBOUND_PROXY_EXCEPT: "*",
+      }),
+    ).toThrow("TABLEURDB_OUTBOUND_PROXY_EXCEPT: invalid entry *");
+    expect(() =>
+      readEnv({ ...base, TABLEURDB_OUTBOUND_PROXY_EXCEPT: "sso.example.org" }),
+    ).toThrow("TABLEURDB_OUTBOUND_PROXY_EXCEPT needs TABLEURDB_OUTBOUND_PROXY");
+  });
 });
 
 describe("readFileSettings", () => {

@@ -38,7 +38,12 @@ function troubleOf(error: object): StoreTrouble | undefined {
   if (NO_ROLE.has(name)) return { kind: "no_role", code: name };
   const code = "code" in error ? error.code : undefined;
   if (typeof code === "string") {
-    if (NO_ANSWER.has(code) || code.startsWith("ERR_SSL")) {
+    if (
+      NO_ANSWER.has(code) ||
+      code.startsWith("ERR_SSL") ||
+      // The operator's proxy did not let the call through.
+      code.startsWith("EPROXY")
+    ) {
       return { kind: "unreachable", code };
     }
     if (isUnverified(error)) return { kind: "untrusted", code };

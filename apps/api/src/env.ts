@@ -4,6 +4,8 @@ import { ATTACHMENT_MAX_BYTES_CEILING, LIMITS } from "@tableurdb/core";
 import { z } from "zod";
 import { parseKeyRing, type KeyRing } from "./auth/key-ring.js";
 import type { FileSettings } from "./files/index.js";
+import { HostList } from "./host-list.js";
+import type { OutboundProxy } from "./outbound/proxy.js";
 
 /**
  * A setting the start cannot run with, said for its operator to correct:
@@ -111,6 +113,8 @@ export type Env = {
    * network, what people asked them over HTTPS (ADR 0199).
    */
   PROXY_ALLOW_PLAINTEXT: boolean;
+  /** What every HTTPS call out goes through, and what it does not (ADR 0260). */
+  OUTBOUND_PROXY: OutboundProxy | null;
   /** Development only: connect to sources without TLS (ADR 0026). */
   SOURCES_ALLOW_PLAINTEXT: boolean;
   /**
@@ -563,6 +567,56 @@ function trustedProxies(source: NodeJS.ProcessEnv): string[] {
   return list;
 }
 
+/** Whether a proxy's address says where it listens, and nothing it cannot be. */
+function isProxyAddress(url: URL): boolean {
+  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+  if (url.pathname !== "/" || url.search || url.hash) return false;
+  try {
+    decodeURIComponent(url.username + url.password);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `TABLEURDB_OUTBOUND_PROXY`, or the file `TABLEURDB_OUTBOUND_PROXY_FILE`
+ * names, since it may hold a password, and `TABLEURDB_OUTBOUND_PROXY_EXCEPT`:
+ * the hosts reached without it. Never quoted in a refusal.
+ */
+export function readOutboundProxy(
+  source: NodeJS.ProcessEnv,
+): OutboundProxy | null {
+  const raw = secretFromEnv(source, "TABLEURDB_OUTBOUND_PROXY")?.trim();
+  const spec = source.TABLEURDB_OUTBOUND_PROXY_EXCEPT?.trim();
+  if (!raw) {
+    if (spec) {
+      throw new SettingRefused(
+        "TABLEURDB_OUTBOUND_PROXY_EXCEPT needs TABLEURDB_OUTBOUND_PROXY",
+      );
+    }
+    return null;
+  }
+  const url = URL.canParse(raw) ? new URL(raw) : null;
+  if (url === null || !isProxyAddress(url)) {
+    throw new SettingRefused(
+      "TABLEURDB_OUTBOUND_PROXY must be the proxy's address, http://host:port or https://host:port, with user:password@ before the host when it asks for them",
+    );
+  }
+  try {
+    return {
+      url,
+      except: new HostList("TABLEURDB_OUTBOUND_PROXY_EXCEPT", spec),
+    };
+  } catch (error) {
+    throw new SettingRefused(
+      error instanceof Error
+        ? error.message
+        : "TABLEURDB_OUTBOUND_PROXY_EXCEPT is refused",
+    );
+  }
+}
+
 /**
  * Where files live. The operator commands read this alone, so moving files
  * needs no database or key.
@@ -746,6 +800,7 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
     SOURCES_ALLOW_PLAINTEXT: allowPlaintext,
     TRUSTED_PROXIES: proxies,
     PROXY_ALLOW_PLAINTEXT: proxyPlaintext,
+    OUTBOUND_PROXY: readOutboundProxy(source),
     ...(metricsToken ? { METRICS_TOKEN: metricsToken } : {}),
     ...(source.OTEL_EXPORTER_OTLP_ENDPOINT
       ? { OTEL_EXPORTER_OTLP_ENDPOINT: source.OTEL_EXPORTER_OTLP_ENDPOINT }

@@ -570,10 +570,12 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
       const response = await route.fetch();
       await route.fulfill({
         response,
-        body: (await response.text()).replace(
-          '"proxyPlaintext":false',
-          '"proxyPlaintext":true',
-        ),
+        body: (await response.text())
+          .replace('"proxyPlaintext":false', '"proxyPlaintext":true')
+          .replace(
+            '"outboundProxy":null',
+            '"outboundProxy":{"host":"proxy.example.org:3128","except":["*.corp.example"]}',
+          ),
       });
     });
     await page.reload();
@@ -583,6 +585,11 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
     await expect(byOperator).toContainText("The operator, in the environment");
     await expect(relaxed.getByRole("button")).toHaveCount(0);
     expect(await accessibilityViolations(page)).toEqual([]);
+    // The proxy calls leave by is among what they fixed.
+    await openAdmin(page, "Instance", "Settings");
+    await expect(
+      page.getByText("proxy.example.org:3128, except to *.corp.example"),
+    ).toBeVisible();
     await page.unroute(operatorRead);
     await openAdmin(page, "Instance", "Health");
     await expect(

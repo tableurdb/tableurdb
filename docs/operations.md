@@ -19,6 +19,7 @@ are [With Podman](#with-podman) and [Without a container](#without-a-container).
 | Sign people in with your provider        | [Single sign-on, step by step](#single-sign-on-step-by-step)                              |
 | Set `PUBLIC_URL` / TLS                   | [Address people open](#address-people-open-public_url)                                    |
 | Run behind a reverse proxy               | [Behind a reverse proxy](#behind-a-reverse-proxy)                                         |
+| Leave the network through a proxy        | [Out through a proxy](#out-through-a-proxy)                                               |
 | Get back in as an administrator          | [When no administrator can sign in](#when-no-administrator-can-sign-in)                   |
 | Upgrade TableurDB                        | [Update TableurDB](#update-tableurdb)                                                     |
 | Back up and restore                      | [Backups](#backups)                                                                       |
@@ -452,8 +453,9 @@ machine come on top.
 Any of `DATABASE_URL`, `DATABASE_PASSWORD`, `AUTH_ENCRYPTION_KEY`,
 `AUTH_ENCRYPTION_PREVIOUS_KEYS`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`,
 `SMTP_PASSWORD`, `OIDC_CLIENT_SECRET`, `METRICS_TOKEN`,
-`OTEL_EXPORTER_OTLP_HEADERS` may use `NAME_FILE` instead of `NAME`. Both set
-is refused at start. Trailing newline ignored. App user is 1000.
+`OTEL_EXPORTER_OTLP_HEADERS`, `TABLEURDB_OUTBOUND_PROXY` may use `NAME_FILE`
+instead of `NAME`. Both set is refused at start. Trailing newline ignored. App
+user is 1000.
 `DATABASE_PASSWORD` gives the password apart from `DATABASE_URL`, which then
 needs none: it may hold any character, where the address would need `/`,
 `?`, `#` and `%` percent-encoded.
@@ -937,6 +939,44 @@ on the same port (ADR 0196): a proxy may forward in either. The upgrade of
 
 Published directly, leave `TABLEURDB_TRUSTED_PROXIES` empty. Behind a proxy
 that is not declared, all clients share one rate-limit and sign-in address.
+
+### Out through a proxy
+
+Where a server leaves the network through a proxy alone, name it in `.env`:
+
+```sh
+TABLEURDB_OUTBOUND_PROXY=http://proxy.example.org:3128
+# Reached without it: names, *.domains, IP addresses, CIDR ranges.
+TABLEURDB_OUTBOUND_PROXY_EXCEPT=sso.example.org,*.corp.example
+```
+
+A proxy that asks for an account takes it in the address,
+`http://user:password@host:port`, each character other than a letter or a digit
+percent-encoded (`@` is `%40`), or in a file that
+`TABLEURDB_OUTBOUND_PROXY_FILE` names ([Secrets from files](#secrets-from-files)).
+**Administration › Settings** shows the proxy in force, without the account.
+
+| Goes through it                                                      | Does not                                                          |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Webhooks, automations' calls and scripts, notifications, heartbeats  | Mail (SMTP), client databases, syslog collectors                  |
+| Single sign-on by OpenID Connect or GitHub, HTTPS collectors, traces | A name without a dot, such as the stack's own `rustfs`            |
+| An S3 object store, imports from a link, the release check           | A private address (`10.1.2.3`), and what the second setting names |
+
+The proxy must allow `CONNECT` to port 443 of what the instance calls. It
+learns the names called, never what is said. A name the instance's own network
+does not know is found by the proxy: **have it refuse the addresses of your
+network**, which the instance cannot check for such a name. With Squid:
+
+```
+acl own dst 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 127.0.0.0/8 fc00::/7 fe80::/10
+http_access deny own
+```
+
+A delivery that fails says "Proxy unreachable", or what the proxy answered:
+`HTTP 407 (proxy)` asks for an account, `HTTP 403 (proxy)` does not allow that
+host. "TLS error" on every call is a proxy that opens the encryption: trust its
+authority with `NODE_EXTRA_CA_CERTS`
+([Authorities of your own](#authorities-of-your-own)).
 
 ### Offline
 
