@@ -223,6 +223,18 @@ describe("a field hidden from its reader", () => {
     });
     await manager.dashboards.upsertWidget({
       dashboardId,
+      kind: "chart",
+      title: "People and payroll",
+      config: {
+        tableId,
+        groupBy: "team",
+        chartType: "bar",
+        secondColumn: FIELD,
+        secondFn: "sum",
+      },
+    });
+    await manager.dashboards.upsertWidget({
+      dashboardId,
       kind: "pivot",
       title: "Payroll by team",
       config: {
@@ -342,6 +354,21 @@ describe("a field hidden from its reader", () => {
       widgetId: chart?.id ?? "",
     });
     expect(JSON.stringify(drawn)).not.toContain(FIELD);
+    // A second figure of the hidden field is of nothing for this reader.
+    const paired = seen.widgets.find(
+      (widget) => widget.title === "People and payroll",
+    );
+    expect(JSON.stringify(paired)).not.toContain(FIELD);
+    const both = await as(memberToken).dashboards.widgetData({
+      dashboardId,
+      widgetId: paired?.id ?? "",
+    });
+    expect(JSON.stringify(both)).not.toContain(FIELD);
+    expect(
+      (both as { second?: { values: unknown[] } }).second?.values.every(
+        (value) => value === null || value === 0,
+      ),
+    ).toBe(true);
     // A pivot table by the hidden field: its name is not in the widget,
     // nor in what it reads, and its type is not said.
     const pivot = seen.widgets.find((widget) => widget.kind === "pivot");

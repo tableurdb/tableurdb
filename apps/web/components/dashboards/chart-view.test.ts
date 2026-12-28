@@ -1,5 +1,6 @@
 import * as echarts from "echarts/core";
 import { describe, expect, it } from "vitest";
+import type { FigureWords } from "./chart-figures";
 import {
   chartOption,
   namesOnAxis,
@@ -30,13 +31,17 @@ const context = {
     ],
     font: "IBM Plex Sans",
   },
-  format: (value: number | null) => (value === null ? "" : String(value)),
-  compact: (value: number) => String(value),
-  durations: false,
+  figure: {
+    format: (value: number | null) => (value === null ? "" : String(value)),
+    compact: (value: number) => String(value),
+    durations: false,
+    unit: null,
+  },
   stacked: true,
   title: "Rows by week",
   dark: false,
   width: 350,
+  height: 160,
   hidden: new Set<number>(),
 };
 
@@ -177,8 +182,11 @@ describe("chartOption", () => {
       { name: "Grace", values: [7_200, 9_000] },
     ];
     const step = (stacked: boolean, durations = true) =>
-      chartOption(data({ series }), { ...context, durations, stacked })
-        .yAxis as { interval?: number; max?: number };
+      chartOption(data({ series }), {
+        ...context,
+        figure: { ...context.figure, durations },
+        stacked,
+      }).yAxis as { interval?: number; max?: number };
     expect(step(true)).toMatchObject({ interval: 3_600, max: 5 * 3_600 });
     expect(step(false)).toMatchObject({ interval: 1_800, max: 9_000 });
     expect(step(true, false)).not.toHaveProperty("interval");
@@ -187,8 +195,11 @@ describe("chartOption", () => {
   it("writes a value beside its bar as its field is, short past ten thousand", () => {
     const option = chartOption(data({}), {
       ...context,
-      format: (value) => `exact ${String(value)}`,
-      compact: (value) => `short ${String(value)}`,
+      figure: {
+        ...context.figure,
+        format: (value) => `exact ${String(value)}`,
+        compact: (value) => `short ${String(value)}`,
+      },
     });
     const [bar] = option.series as Array<{
       label: { formatter: (params: { value: number | null }) => string };
@@ -402,7 +413,7 @@ describe("chartOption", () => {
         series: [{ name: "", values: [-3_600, 1_800, -7_200, 0] }],
         fn: "sum",
       }),
-      { ...context, durations: true },
+      { ...context, figure: { ...context.figure, durations: true } },
     );
     expect(option.yAxis).toMatchObject({
       interval: 1_800,
@@ -421,7 +432,7 @@ describe("chartOption", () => {
     expect(
       chartOption(data({ categories: ["a", "b"], series, fn: "sum" }), {
         ...context,
-        durations: true,
+        figure: { ...context.figure, durations: true },
         stacked: true,
       }).yAxis,
     ).toMatchObject({ min: -7_200, max: 7_200 });
@@ -429,10 +440,143 @@ describe("chartOption", () => {
     expect(
       chartOption(data({ categories: ["a", "b"], series, fn: "sum" }), {
         ...context,
-        durations: true,
+        figure: { ...context.figure, durations: true },
         stacked: false,
       }).yAxis,
     ).toMatchObject({ min: -7_200, max: 3_600 });
+  });
+});
+
+describe("the value at each bar's end", () => {
+  const shown = (values: number[], width: number, chartType = "bar") => {
+    const option = chartOption(
+      data({
+        chartType: chartType as NamedChart["chartType"],
+        categories: values.map(String),
+        series: [{ name: "", values }],
+      }),
+      { ...context, width },
+    );
+    const [bar] = option.series as Array<{ label: { show: boolean } }>;
+    return bar?.label.show;
+  };
+  const long = Array.from({ length: 12 }, (_, index) => 1_000_001 + index);
+
+  it("is written while no two of them touch", () => {
+    expect(shown([4, 6, 5], 350)).toBe(true);
+    expect(shown(long, 1200)).toBe(true);
+    // Twelve of seven digits on a phone stood one on another.
+    expect(shown(long, 350)).toBe(false);
+    // Each has its own line beside a horizontal bar.
+    expect(shown(long, 350, "bar_horizontal")).toBe(true);
+  });
+});
+
+describe("two figures of the same categories", () => {
+  const words = (sign: string): FigureWords => ({
+    ...context.figure,
+    format: (value) => (value === null ? "—" : `${String(value)} ${sign}`),
+    compact: (value) => `${String(value)} ${sign}`,
+  });
+  const categories = ["Lyon", "Nantes", "Brest"];
+  const two = data({
+    categories,
+    keyTypes: { category: "text", series: null },
+    series: [
+      { name: "Sum · Sales", values: [40, 25, 10] },
+      { name: "Average · Margin", values: [3, null, 1] },
+    ],
+    fn: "sum",
+  });
+  const drawing = (chart: NamedChart, apart: boolean) => {
+    const instance = echarts.init(null, null, {
+      renderer: "svg",
+      ssr: true,
+      width: 350,
+      height: 260,
+    });
+    const option = chartOption(chart, {
+      ...context,
+      figure: words("€"),
+      second: words("%"),
+      apart,
+      stacked: false,
+      height: 260,
+    });
+    instance.setOption({ ...option, animation: false });
+    const svg = instance.renderToSVGString();
+    instance.dispose();
+    return { option, texts: textsOf(svg), svg };
+  };
+
+  it("draws a band for each, its name above it, the categories once below", () => {
+    for (const chartType of ["bar", "line", "area"] as const) {
+      const { texts, svg } = drawing({ ...two, chartType }, true);
+      expect(svg, chartType).not.toContain("NaN");
+      const at = (text: string) => texts.filter((item) => item.text === text);
+      const [sales, margin] = [at("Sum · Sales")[0], at("Average · Margin")[0]];
+      expect(sales?.y, chartType).toBeLessThan(margin?.y ?? 0);
+      for (const name of categories) {
+        expect(at(name), `${chartType} ${name}`).toHaveLength(1);
+        expect(at(name)[0]?.y).toBeGreaterThan(margin?.y ?? Infinity);
+      }
+      // Each axis in its own unit, its figures inside the drawing.
+      expect(texts.some(({ text }) => text.endsWith("€"))).toBe(true);
+      expect(texts.some(({ text }) => text.endsWith("%"))).toBe(true);
+    }
+  });
+
+  it("sets both bands to the same edges, whatever their figures' lengths", () => {
+    const { option } = drawing(
+      {
+        ...two,
+        series: [
+          { name: "Sum · Sales", values: [4_000_000, 25, 10] },
+          { name: "Average · Margin", values: [3, 2, 1] },
+        ],
+      },
+      true,
+    );
+    const [upper, lower] = option.grid as Array<Record<string, number>>;
+    expect(upper?.left).toBe(lower?.left);
+    expect(upper?.right).toBe(lower?.right);
+    expect(upper?.height).toBe(lower?.height);
+    expect((upper?.top ?? 0) + (upper?.height ?? 0)).toBeLessThan(
+      lower?.top ?? 0,
+    );
+    // Seven figures, a space and a sign, in the axis's type.
+    expect(upper?.left).toBeGreaterThan(9 * 6);
+  });
+
+  it("shares one scale when both are of one unit, side by side", () => {
+    const { option } = drawing(two, false);
+    expect(option.grid).not.toBeInstanceOf(Array);
+    expect(option.yAxis).not.toBeInstanceOf(Array);
+    const drawn = option.series as Array<Record<string, unknown>>;
+    expect(drawn).toHaveLength(2);
+    for (const bar of drawn) expect(bar).not.toHaveProperty("stack");
+  });
+
+  it("writes each value of a category in its own unit", () => {
+    const { option } = drawing(two, true);
+    const { formatter, trigger } = option.tooltip as {
+      formatter: (items: unknown) => string;
+      trigger: string;
+    };
+    expect(trigger).toBe("axis");
+    const said = formatter([
+      {
+        name: "Lyon",
+        seriesId: "0",
+        seriesName: "Sales",
+        value: 40,
+        color: "",
+      },
+      { name: "Lyon", seriesId: "1", seriesName: "<b>", value: 3, color: "" },
+    ]);
+    expect(said).toContain("<strong>40 €</strong>");
+    expect(said).toContain("<strong>3 %</strong>");
+    expect(said).toContain("&lt;b&gt;");
   });
 });
 

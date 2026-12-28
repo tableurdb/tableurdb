@@ -1994,17 +1994,19 @@ function oneFigure(
   catalog: EngineCatalog,
   spec: Omit<ReadSpec, "limit" | "groupBy">,
   { item, ...input }: GroupedRead,
+  /** A second one, of the same groups. */
+  more?: AggregateItem,
 ) {
   const { figures, groups, ...read } = groupedRead(
     catalog,
     spec,
-    { ...input, items: [item] },
+    { ...input, items: more ? [item, more] : [item] },
     CHART_GROUPS,
   );
   const [first] = groups;
-  const [figure] = figures;
+  const [figure, second] = figures;
   if (!first || !figure) throw new AppError("invalid_group");
-  return { ...read, first, figure };
+  return { ...read, first, figure, second };
 }
 
 /** Whether a field's groups are dates: past a limit, the latest are kept. */
@@ -2090,7 +2092,10 @@ export const MAX_CHART_SERIES = ceilingOf("chart.series");
  * - `p0`, its category's place, and `p1`, its series': past
  *   `MAX_CHART_SERIES`, all the others together;
  * - `n0` and `n1`, how many categories and series there are, and `t0`,
- *   the figure of them all when it adds up.
+ *   the figure of them all when it adds up;
+ * - `a1`, the figure of `second`, when there is one: it follows the groups
+ *   the first one chose, and is for a chart without series, whose smallest
+ *   it could not be added up with.
  *
  * In the field's own order more categories are read than `limit`: a
  * reader sorts names as they read them (people's, digits by their value),
@@ -2099,14 +2104,20 @@ export const MAX_CHART_SERIES = ceilingOf("chart.series");
 export function buildChartGroups(
   catalog: EngineCatalog,
   spec: Omit<ReadSpec, "limit" | "groupBy">,
-  input: GroupedRead & { byValue: boolean; limit: number },
+  input: GroupedRead & {
+    byValue: boolean;
+    limit: number;
+    second?: AggregateItem | undefined;
+  },
 ): ParameterizedSql {
-  const { prepared, d, first, figure, source } = oneFigure(
+  const keys = input.groups.length;
+  if (input.second && keys !== 1) throw new AppError("invalid_group");
+  const { prepared, d, first, figure, second, source } = oneFigure(
     catalog,
     spec,
     input,
+    input.second,
   );
-  const keys = input.groups.length;
   const order = input.byValue
     ? "value"
     : groupsByDate(first)
@@ -2121,7 +2132,12 @@ export function buildChartGroups(
     grouped: d.groupedRows({
       keys,
       source: source(`${orderSql(prepared, first)} as "s0"`),
-      figures: `${figure.sql} as "r0", ${weight} as "v0", min("s0") as "b0"`,
+      figures: [
+        `${figure.sql} as "r0"`,
+        `${weight} as "v0"`,
+        `min("s0") as "b0"`,
+        ...(second ? [`${second.sql} as "r1"`] : []),
+      ].join(", "),
     }),
     two: keys === 2,
     addsUp: aggregateAddsUp(input.item.fn),
@@ -2141,6 +2157,7 @@ export function buildChartGroups(
     `select ${d.row([
       ...groupKeyEntries(d, keys, "g5"),
       ["a0", figure.written(`g5."a0"`)],
+      ...(second ? [["a1", second.written(`g5."r1"`)] as const] : []),
       number("p0"),
       number("p1"),
       number("n0"),

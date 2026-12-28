@@ -350,6 +350,72 @@ function ExtensionFields(props: {
   );
 }
 
+/** The measures a list offers, and the one chosen when it is another. */
+function MeasureOptions(props: { chosen: string; funnel?: boolean }) {
+  const { t } = useLingui();
+  const { chosen } = props;
+  return (
+    <>
+      <option value="count_all">{t`Row count`}</option>
+      <option value="count_filled">{t`Filled`}</option>
+      <option value="sum">{t`Sum`}</option>
+      {/* None of a step and those past it: a funnel counts or adds up. */}
+      {props.funnel ? null : (
+        <>
+          <option value="avg">{t`Average`}</option>
+          <option value="min">{t`Min`}</option>
+          <option value="max">{t`Max`}</option>
+        </>
+      )}
+      {/* A measure set outside this form is kept, by its name. */}
+      {chosen === "" || OFFERED_MEASURES.has(chosen) ? null : (
+        <option value={chosen}>
+          {t(AGGREGATE_LABELS[chosen] ?? raw(chosen))}
+        </option>
+      )}
+    </>
+  );
+}
+
+/** A chart's second measure, and the field it reads. */
+function SecondMeasureFields(props: { shown: WidgetShown; choose: Choose }) {
+  const { t } = useLingui();
+  const { shown, choose } = props;
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="chart-second">{t`Second measure (optional)`}</Label>
+        <Select
+          id="chart-second"
+          value={shown.second}
+          aria-describedby="chart-second-hint"
+          onChange={(event) => choose({ secondFn: event.target.value })}
+        >
+          <option value="">{t`None`}</option>
+          <MeasureOptions chosen={shown.second} />
+        </Select>
+        <p id="chart-second-hint" className="text-xs text-muted-foreground">
+          {t`Both share a scale when they are in one unit, such as euros. Otherwise each has its own, one above the other.`}
+        </p>
+      </div>
+      {shown.second !== "" && shown.second !== "count_all" ? (
+        <FieldSelect
+          id="chart-second-field"
+          label={t`Second measured field`}
+          value={shown.secondMeasured}
+          fields={shown.secondFields}
+          onChange={(secondColumn) => choose({ secondColumn })}
+          hint={
+            shown.noSecondToMeasure
+              ? t`This table has no field this measure can read.`
+              : undefined
+          }
+        />
+      ) : null}
+    </>
+  );
+}
+
 /** What a figure, a chart and a pivot table measure: asked the same way of each. */
 function MeasureFields(props: {
   kind: WidgetChoice["kind"];
@@ -368,27 +434,11 @@ function MeasureFields(props: {
           value={measure}
           onChange={(event) => choose({ fn: event.target.value })}
         >
-          <option value="count_all">{t`Row count`}</option>
-          <option value="count_filled">{t`Filled`}</option>
-          <option value="sum">{t`Sum`}</option>
-          {/* None of a step and those past it: a funnel counts or adds up. */}
-          {shown.funnel ? null : (
-            <>
-              <option value="avg">{t`Average`}</option>
-              <option value="min">{t`Min`}</option>
-              <option value="max">{t`Max`}</option>
-            </>
-          )}
+          <MeasureOptions chosen={measure} funnel={shown.funnel} />
           {/* A figure's alone: a chart has no last value. */}
           {props.kind === "metric" ? (
             <option value="last">{t`Last value`}</option>
           ) : null}
-          {/* A measure set outside this form is kept, by its name. */}
-          {OFFERED_MEASURES.has(measure) ? null : (
-            <option value={measure}>
-              {t(AGGREGATE_LABELS[measure] ?? raw(measure))}
-            </option>
-          )}
         </Select>
       </div>
       {measure !== "count_all" ? (
@@ -514,6 +564,9 @@ function ChartFields(props: {
       ) : (
         <>
           <MeasureFields kind={choice.kind} shown={shown} choose={choose} />
+          {shown.takesSecond ? (
+            <SecondMeasureFields shown={shown} choose={choose} />
+          ) : null}
           <FieldSelect
             id="chart-group"
             label={shown.funnel ? t`Steps` : t`Group by`}

@@ -952,6 +952,10 @@ export async function widgetData(
               buildChartGroups(guarded, within, {
                 groups,
                 item: { column: config.column ?? groupBy, fn: config.fn },
+                second: config.secondFn && {
+                  column: config.secondColumn ?? groupBy,
+                  fn: config.secondFn,
+                },
                 spans: [span],
                 ...drawn,
               }),
@@ -979,6 +983,7 @@ export async function widgetData(
             groupBy,
             seriesBy: groups[1],
             fn: config.fn,
+            secondFn: config.secondFn,
             dated: ["date", "datetime"].includes(given.get(groupBy) ?? ""),
             ...drawn,
           },
@@ -1070,6 +1075,8 @@ export type ChartSeries = {
   omitted: { categories: number; series: number; earlier?: true };
   /** The figure of every category, drawn or not, when it adds up. */
   total: number | null;
+  /** A second figure of the same categories, for a chart that asks for one. */
+  second?: { fn: AggregateFn; values: Array<number | null> };
 };
 
 /**
@@ -1084,6 +1091,8 @@ export function chartSeries(
     groupBy: string;
     seriesBy?: string | undefined;
     fn: AggregateFn;
+    /** The second figure's, when the chart draws one. */
+    secondFn?: AggregateFn | undefined;
     /** Whether the categories are dates: the latest are drawn. */
     dated?: boolean;
     /** By value, greatest first; the field's own order otherwise. */
@@ -1103,6 +1112,7 @@ export function chartSeries(
     places: Set<number>;
     values: Map<string | null, number | null>;
     others: number | null;
+    second: number | null;
   };
   const byKey = new Map<string | null, Category>();
   const names = new Set<string | null>();
@@ -1112,9 +1122,11 @@ export function chartSeries(
       places: new Set(),
       values: new Map(),
       others: null,
+      second: null,
     };
     byKey.set(key, category);
     category.places.add(whole(row.p0));
+    category.second = added(category.second, decimalToNumber(row.a1) ?? null);
     const value = decimalToNumber(row.a0) ?? null;
     if (fold && whole(row.p1) >= MAX_CHART_SERIES) {
       category.others = added(category.others, value);
@@ -1161,5 +1173,13 @@ export function chartSeries(
       ...(config.dated && !config.byValue && left > 0 ? { earlier: true } : {}),
     },
     total: addsUp ? (decimalToNumber(rows[0]?.t0) ?? null) : null,
+    ...(config.secondFn
+      ? {
+          second: {
+            fn: config.secondFn,
+            values: categories.map((key) => byKey.get(key)?.second ?? null),
+          },
+        }
+      : {}),
   };
 }

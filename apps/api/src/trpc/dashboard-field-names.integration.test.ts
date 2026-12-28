@@ -74,6 +74,16 @@ describe("a dashboard over fields named as a statement's columns", () => {
     expect(
       await read("chart", {
         groupBy: "team",
+        secondColumn: column,
+        secondFn: "avg",
+      }),
+    ).toMatchObject({
+      series: [{ values: [2, 1] }],
+      second: { fn: "avg", values: [1.5, 4] },
+    });
+    expect(
+      await read("chart", {
+        groupBy: "team",
         seriesBy: "kind",
         column,
         fn: "sum",

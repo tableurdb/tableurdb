@@ -124,6 +124,15 @@ export const widgetPlace = {
   h: widgetSide,
 };
 
+/**
+ * Whether a chart draws a second figure of its groups. Shares are of one
+ * whole, steps and bins count one thing, and horizontal bars leave no room
+ * for a second scale beside their names.
+ */
+export function chartTakesSecond(chartType: ChartType): boolean {
+  return chartType === "bar" || chartType === "line" || chartType === "area";
+}
+
 const metricConfigSchema = z
   .object({
     tableId: z.uuid(),
@@ -185,6 +194,13 @@ const chartConfigSchema = z
       .enum(AGGREGATE_FNS)
       .refine((fn) => fn !== "median")
       .default("count_all"),
+    /** A second figure of the same groups: revenue, and its margin. */
+    secondFn: z
+      .enum(AGGREGATE_FNS)
+      .refine((fn) => fn !== "median")
+      .optional(),
+    /** The field the second figure reads; counting rows reads none. */
+    secondColumn: columnNameSchema.optional(),
   })
   .strict()
   // A histogram bins one number field and counts rows: it has no groups,
@@ -209,6 +225,17 @@ const chartConfigSchema = z
         refuse("limit", "This chart draws every category");
       if (config.sideBySide !== undefined)
         refuse("sideBySide", "This chart has no series to set apart");
+    }
+    if (config.secondFn === undefined) {
+      if (config.secondColumn !== undefined)
+        refuse("secondColumn", "There is no second figure to read it");
+    } else {
+      if (!chartTakesSecond(config.chartType))
+        refuse("secondFn", "This chart draws one figure");
+      if (config.seriesBy !== undefined)
+        refuse("secondFn", "A chart of series draws one figure");
+      if ((config.secondFn === "count_all") !== !config.secondColumn)
+        refuse("secondColumn", "A figure reads a field, but a count of rows");
     }
     // A step holds its own rows and those of the steps after it: a figure
     // of them all is the sum of theirs, or it is none.
@@ -401,6 +428,7 @@ export const upsertWidgetInputSchema = z
 /** The settings of a widget that name a field of its table. */
 const WIDGET_FIELD_KEYS = [
   "column",
+  "secondColumn",
   "groupBy",
   "seriesBy",
   "orderBy",

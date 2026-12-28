@@ -18,7 +18,11 @@ first.
   description, read under its name in the list and beside the action it
   explains.
 
-<!-- two-measures -->
+- **A chart of columns, lines or areas draws two measures**: what was billed
+  and the margin, by month. Two measures of one unit share a scale, side by
+  side; two of different units each have their own, one above the other, over
+  the same categories, and pointing at a category reads both. A widget too low
+  for the two shows their values as a table.
 
 - **An S3 store opened by the machine's role**, with no key to keep: on an
   instance, a task or a pod of AWS whose role opens the bucket, set
@@ -46,7 +50,9 @@ first.
   or a field's name that looks like a telephone number into a link to call.
   A telephone field is now such a link itself, in every browser.
 
-<!-- two-measures -->
+- **The values at the ends of a chart's columns no longer stand one on
+  another** on a phone or in a narrow widget: they are written while they fit.
+  Pointing at a column tells its value, and so does the table of values.
 
 ## 0.39.0 - 2026-12-28
 

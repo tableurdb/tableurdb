@@ -1365,6 +1365,47 @@ test.describe("a dashboard", () => {
     // time it takes to appear, nothing of it was left without a place.
     await page.waitForTimeout(600);
     expect(misdrawn).toEqual([]);
+    // Two figures of the same groups, euros and rows: a band for each,
+    // with its own scale, its name above it, and both values as a table.
+    await page.getByRole("button", { name: "Add a widget" }).click();
+    const paired = page.getByRole("dialog", { name: "Add a widget" });
+    await paired.getByLabel("Title", { exact: true }).fill("Billed, counted");
+    await paired.getByLabel("Type").selectOption({ label: "Chart" });
+    await paired
+      .getByLabel("Measure", { exact: true })
+      .selectOption({ label: "Sum" });
+    await paired
+      .getByLabel("Measured field", { exact: true })
+      .selectOption({ label: "Amount" });
+    await paired.getByLabel("Group by").selectOption({ label: "Status" });
+    await paired
+      .getByLabel("Second measure (optional)")
+      .selectOption({ label: "Row count" });
+    expect(await accessibilityViolations(page)).toEqual([]);
+    // A chart of series draws one figure: the second list goes, and comes back.
+    await paired.getByLabel("Series (optional)").selectOption({ label: "Due" });
+    await expect(paired.getByLabel("Second measure (optional)")).toHaveCount(0);
+    await paired
+      .getByLabel("Series (optional)")
+      .selectOption({ label: "None" });
+    await expect(paired.getByLabel("Second measure (optional)")).toHaveValue(
+      "count_all",
+    );
+    await paired.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(paired).toBeHidden();
+    const bands = widget("Billed, counted");
+    for (const name of ["Sum · Amount", "Row count"]) {
+      await expect(bands.locator("svg").getByText(name)).toBeVisible();
+    }
+    await expect(bands.locator("svg").getByText("Done")).toHaveCount(1);
+    await bands
+      .getByRole("button", { name: "Show the table of values" })
+      .click();
+    await expect(bands.getByRole("table").getByRole("columnheader")).toHaveText(
+      ["Category", "Sum · Amount", "Row count"],
+    );
+    expect(await accessibilityViolations(page)).toEqual([]);
+    expect(misdrawn).toEqual([]);
     // A pivot table: a line for each status, a column for each month of
     // its due dates, a sum of euros in each cell, and the totals.
     await page.getByRole("button", { name: "Add a widget" }).click();

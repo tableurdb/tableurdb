@@ -99,6 +99,64 @@ describe("a widget whose view is no longer one its list holds", () => {
   });
 });
 
+describe("a chart's second measure", () => {
+  const saved = {
+    tableId: "t1",
+    groupBy: "stage",
+    chartType: "bar",
+    fn: "sum",
+    column: "amount",
+    secondFn: "count_filled",
+    secondColumn: "due",
+  };
+  const opened = (config: Record<string, unknown>, change = {}) => {
+    const choice = {
+      ...choiceOf({ title: "Two", kind: "chart", config }, "t1"),
+      ...change,
+    };
+    const shown = shownChoices(choice, COLUMNS, []);
+    return { choice, shown, config: widgetConfig(choice, shown, COLUMNS) };
+  };
+
+  it("is read back and saved as it was", () => {
+    expect(opened(saved).config).toEqual(saved);
+    const { secondColumn: _field, ...counted } = {
+      ...saved,
+      secondFn: "count_all",
+    };
+    expect(opened(counted).config).toEqual(counted);
+  });
+
+  it("gives way to series, and to a style that draws one figure", () => {
+    for (const change of [
+      { seriesBy: "due" },
+      { chartType: "pie" as const },
+      { chartType: "bar_horizontal" as const },
+      { chartType: "funnel" as const },
+    ]) {
+      const { shown, config } = opened(saved, change);
+      expect(shown.takesSecond, JSON.stringify(change)).toBe(false);
+      expect(config).not.toHaveProperty("secondFn");
+      expect(config).not.toHaveProperty("secondColumn");
+    }
+  });
+
+  it("offers another field than the first measure's, and saves none without one", () => {
+    const { shown } = opened(saved, { secondColumn: "" });
+    expect(shown.secondMeasured).not.toBe("amount");
+    expect(shown.secondMeasured).not.toBe("");
+    const texts = COLUMNS.filter((column) => column.kind === "text");
+    const choice = {
+      ...opened(saved).choice,
+      fn: "count_all",
+      secondFn: "sum",
+    };
+    const none = shownChoices(choice, texts, []);
+    expect(none.noSecondToMeasure).toBe(true);
+    expect(widgetSavable(choice, none)).toBe(false);
+  });
+});
+
 describe("the form opened on a widget", () => {
   it("starts a new one on the first table, counting rows", () => {
     expect(choiceOf(null, "t1")).toMatchObject({
@@ -182,6 +240,8 @@ describe("the form opened on a widget", () => {
       binned: "amount",
       bins: "7",
       groupBy: "stage",
+      secondFn: "",
+      secondColumn: "",
       seriesBy: "due",
       chartType: "pie",
       fn: "sum",
