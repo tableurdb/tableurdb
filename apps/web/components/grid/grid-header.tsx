@@ -23,6 +23,7 @@ import {
   EyeOff,
   Filter,
   FoldHorizontal,
+  UnfoldHorizontal,
   Group,
   MoveHorizontal,
   Pencil,
@@ -76,10 +77,12 @@ export function GridHeader(props: {
   /** How many loaded rows the header checkbox selects (not the whole view). */
   loadedCount: number;
   onToggleAll: (value: boolean) => void;
-  onResize: (column: string, width: number) => void;
+  onResize: (widths: Readonly<Record<string, number>>) => void;
   onReorder: (from: string, to: string) => void;
   /** The width that shows what a column holds on screen. */
   fitOf: (column: CatalogColumn) => number;
+  /** Gives every column the width of what it holds. */
+  onFitAll: () => void;
   /** Asks for a width in figures: the handle is the pointer's. */
   onAskWidth: (column: CatalogColumn) => void;
   /** A field's menu has closed. */
@@ -102,7 +105,7 @@ export function GridHeader(props: {
   /** Keeps a column's new width, when it is one. */
   function resizeTo(column: CatalogColumn, index: number, width: number) {
     if (width !== (props.widths[index] ?? 180)) {
-      props.onResize(column.name, width);
+      props.onResize({ [column.name]: width });
     }
   }
 
@@ -283,6 +286,10 @@ export function GridHeader(props: {
             >
               <FoldHorizontal className="h-4 w-4" aria-hidden />
               {t`Fit the width to the content`}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={props.onFitAll}>
+              <UnfoldHorizontal className="h-4 w-4" aria-hidden />
+              {t`Fit every column to its content`}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => props.onAskWidth(column)}>
               <MoveHorizontal className="h-4 w-4" aria-hidden />

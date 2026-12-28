@@ -119,10 +119,10 @@ describe("fieldMenuPatch", () => {
 describe("the grid's gestures on a field", () => {
   it("keeps the other columns' widths", () => {
     const config = { columnWidths: { name: 200 } } as unknown as ViewConfig;
-    expect(widthPatch(config, "notes", 320)).toEqual({
+    expect(widthPatch(config, { notes: 320 })).toEqual({
       columnWidths: { name: 200, notes: 320 },
     });
-    expect(widthPatch({}, "notes", 90)).toEqual({
+    expect(widthPatch({}, { notes: 90 })).toEqual({
       columnWidths: { notes: 90 },
     });
   });

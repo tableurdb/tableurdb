@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
 import type { Presence } from "../../lib/presence";
@@ -144,7 +145,7 @@ type GridProps = {
     place: RowPlace,
     back: RowPlace | null,
   ) => Promise<void>;
-  onResize: (column: string, width: number) => void;
+  onResize: (widths: Readonly<Record<string, number>>) => void;
   onReorder: (from: string, to: string) => void;
   onAggregate: (column: string, fn: AggregateFn | null) => void;
   onAddField: (position?: number) => void;
@@ -297,6 +298,8 @@ export function GridView(props: GridProps) {
   }, [rowHeight, items, rowVirtualizer]);
 
   const scrollable = columns.slice(frozenCount);
+  /** Every column is drawn, on screen or not, for the time of a measure. */
+  const [fitting, setFitting] = useState(false);
   const columnVirtualizer = useVirtualizer({
     horizontal: true,
     count: scrollable.length,
@@ -314,9 +317,12 @@ export function GridView(props: GridProps) {
   const virtualColumns = columnVirtualizer.getVirtualItems();
   // The columns drawn among those that scroll, and the room before them:
   // the same for the header, each row and the footer.
-  const scrolled = virtualColumns.map((item) => item.index + frozenCount);
-  const padStart =
-    (virtualColumns[0]?.start ?? gutter + frozenWidth) - gutter - frozenWidth;
+  const scrolled = fitting
+    ? scrollable.map((_, index) => index + frozenCount)
+    : virtualColumns.map((item) => item.index + frozenCount);
+  const padStart = fitting
+    ? 0
+    : (virtualColumns[0]?.start ?? gutter + frozenWidth) - gutter - frozenWidth;
   // Comments on the rows on screen, for the badge in the row header. A
   // client's rows carry comments too: they are kept in TableurDB.
   const shownIds = virtualRows.flatMap((virtual) => {
@@ -615,6 +621,28 @@ export function GridView(props: GridProps) {
   };
 
   const addLine = useRef<HTMLButtonElement>(null);
+  /** The width of what each of these columns holds on screen, by its name. */
+  const fits = (asked: readonly CatalogColumn[]): Record<string, number> => {
+    const names = asked.map((column) => column.name);
+    const cells = scroller.current && cellWidths(scroller.current, names);
+    return Object.fromEntries(
+      asked.map((column) => [
+        column.name,
+        fittedWidth(measureLabel(column.label), cells?.get(column.name) ?? []),
+      ]),
+    );
+  };
+  // The columns off screen are not drawn, so not measured: all are drawn,
+  // then no longer, before anything of it is painted.
+  const fitAll = () => {
+    flushSync(() => setFitting(true));
+    const fitted = Object.entries(fits(columns)).filter(
+      ([name, width]) =>
+        width !== widths[columns.findIndex((column) => column.name === name)],
+    );
+    flushSync(() => setFitting(false));
+    if (fitted.length > 0) props.onResize(Object.fromEntries(fitted));
+  };
   const { openFieldMenu, menuClosed, askedWidth, askWidth, widthClosed } =
     useCellMenus({ scroller, scrollTo });
   const { startEdit, endEdit, onKeyDown } = useGridKeys({
@@ -886,14 +914,8 @@ export function GridView(props: GridProps) {
                 }}
                 onResize={props.onResize}
                 onReorder={reorderField}
-                fitOf={(column) =>
-                  fittedWidth(
-                    measureLabel(column.label),
-                    scroller.current
-                      ? cellWidths(scroller.current, column.name)
-                      : [],
-                  )
-                }
+                fitOf={(column) => fits([column])[column.name] ?? 0}
+                onFitAll={fitAll}
                 onAskWidth={askWidth}
                 onMenuClosed={menuClosed}
                 onAddField={() => props.onAddField()}
@@ -1095,7 +1117,7 @@ export function GridView(props: GridProps) {
           }
           min={COLUMN_WIDTH.min}
           max={COLUMN_WIDTH.max}
-          onSubmit={(width) => props.onResize(askedWidth.name, width)}
+          onSubmit={(width) => props.onResize({ [askedWidth.name]: width })}
           onClose={widthClosed}
         />
       ) : null}

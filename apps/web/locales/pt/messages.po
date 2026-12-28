@@ -8473,6 +8473,10 @@ msgstr "Primeira cópia em curso: até lá, a tabela é lida em direto"
 msgid "Fit"
 msgstr "Ajuste"
 
+#: components/grid/grid-header.tsx
+msgid "Fit every column to its content"
+msgstr "Ajustar todas as colunas ao seu conteúdo"
+
 #: components/shell/base-diagram.tsx
 msgid "Fit the width"
 msgstr "Ajustar à largura"

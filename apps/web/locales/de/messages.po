@@ -8473,6 +8473,10 @@ msgstr "Erste Kopie läuft: Bis dahin wird die Tabelle live gelesen"
 msgid "Fit"
 msgstr "Anpassung"
 
+#: components/grid/grid-header.tsx
+msgid "Fit every column to its content"
+msgstr "Alle Spalten an ihren Inhalt anpassen"
+
 #: components/shell/base-diagram.tsx
 msgid "Fit the width"
 msgstr "An die Breite anpassen"

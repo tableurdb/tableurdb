@@ -836,8 +836,8 @@ function OpenTable({
                 onSaveTemplate={writesTemplates ? saveAsTemplate : undefined}
                 onInsertBeside={byHand && canAdd ? newRow.addBeside : undefined}
                 onMoveRows={byHand ? moveRows : undefined}
-                onResize={(column, width) =>
-                  void patchView(widthPatch(config, column, width))
+                onResize={(resized) =>
+                  void patchView(widthPatch(config, resized))
                 }
                 onReorder={(from, to) => {
                   const patch = orderPatch(ordered, from, to);
