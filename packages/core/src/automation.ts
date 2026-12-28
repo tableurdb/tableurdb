@@ -13,6 +13,7 @@ import { ceilingOf } from "./limits";
 import { LOCALES } from "./locales";
 import { ownValue } from "./own-value";
 import { cutTo } from "./plain-text";
+import { descriptionSchema } from "./schemas";
 
 export { MAX_CALL_HEADERS };
 
@@ -30,6 +31,13 @@ export const MAX_AUTOMATION_SECRETS = ceilingOf("automation.max_secrets");
 export const MAX_NOTIFIED_PEOPLE = ceilingOf("automation.notified_people");
 
 const templateSchema = z.string().max(10_000);
+
+/** What a step is there for, in words; none when it is left empty. */
+const described = {
+  description: descriptionSchema
+    .transform((text) => text || undefined)
+    .optional(),
+};
 
 /** Headers one HTTPS call of an automation may set (ADR 0223). */
 const automationHeadersSchema = z
@@ -176,6 +184,7 @@ const fileAddressSchema = z
  */
 const importFileSchema = z
   .object({
+    ...described,
     type: z.literal("import_file"),
     url: fileAddressSchema,
     /** Where each column of the file goes. */
@@ -238,11 +247,18 @@ const answerStatusSchema = z
   .refine(isAnswerStatus, { error: "Invalid automation" });
 
 const automationStepSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("update_record"), values: valuesSchema }).strict(),
-  /** Deletes the row the run is about: the triggering one, or a loop's. */
-  z.object({ type: z.literal("delete_record") }).strict(),
   z
     .object({
+      ...described,
+      type: z.literal("update_record"),
+      values: valuesSchema,
+    })
+    .strict(),
+  /** Deletes the row the run is about: the triggering one, or a loop's. */
+  z.object({ ...described, type: z.literal("delete_record") }).strict(),
+  z
+    .object({
+      ...described,
       type: z.literal("create_record"),
       tableId: z.uuid(),
       values: valuesSchema,
@@ -250,6 +266,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
+      ...described,
       type: z.literal("send_email"),
       to: z.string().trim().min(1).max(500),
       subject: z.string().trim().min(1).max(200),
@@ -258,6 +275,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
+      ...described,
       type: z.literal("call_webhook"),
       /** Its path and its query may hold keys (`renderAddress`). */
       url: postAddressSchema,
@@ -274,6 +292,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   // the person made there, and a text with the row's values in it.
   z
     .object({
+      ...described,
       type: z.literal("send_slack"),
       url: postAddressSchema,
       message: chatMessageSchema,
@@ -281,6 +300,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
+      ...described,
       type: z.literal("send_teams"),
       url: postAddressSchema,
       message: chatMessageSchema,
@@ -292,6 +312,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   // accounts it names, and whoever its row names in fields of people.
   z
     .object({
+      ...described,
       type: z.literal("notify"),
       users: z.array(z.uuid()).max(20),
       /** Fields of the step's row that hold people. */
@@ -310,6 +331,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
    */
   z
     .object({
+      ...described,
       type: z.literal("run_script"),
       code: z.string().min(1).max(MAX_SCRIPT_LENGTH),
       /**
@@ -325,7 +347,11 @@ const automationStepSchema = z.discriminatedUnion("type", [
    * its own turn, as its own author; this one goes on without waiting.
    */
   z
-    .object({ type: z.literal("call_automation"), automationId: z.uuid() })
+    .object({
+      ...described,
+      type: z.literal("call_automation"),
+      automationId: z.uuid(),
+    })
     .strict(),
   /**
    * What the call that started the run is answered (ADR 0249): the last
@@ -334,6 +360,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
    */
   z
     .object({
+      ...described,
       type: z.literal("answer"),
       status: answerStatusSchema,
       body: templateSchema,
@@ -361,6 +388,7 @@ export const automationActionSchema = z.union([
    */
   z
     .object({
+      ...described,
       type: z.literal("branch"),
       when: filterGroupSchema,
       then: stepsSchema(1), // NOSONAR: a stored JSON key holding steps, never a function
@@ -373,6 +401,7 @@ export const automationActionSchema = z.union([
    */
   z
     .object({
+      ...described,
       type: z.literal("for_each"),
       tableId: z.uuid(),
       filter: filterGroupSchema.optional(),
@@ -488,6 +517,8 @@ export type AutomationSecretInfo = {
 
 const automationShape = {
   name: z.string().trim().min(1).max(100),
+  /** What it is there for; absent, the one it has stays. */
+  description: descriptionSchema.optional(),
   enabled: z.boolean().default(true),
   trigger: automationTriggerSchema,
   actions: z.array(automationActionSchema).min(1).max(MAX_AUTOMATION_ACTIONS),

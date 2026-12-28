@@ -351,6 +351,7 @@ export interface Automations {
   actions: unknown;
   createdAt: Generated<Timestamp>;
   createdBy: string | null;
+  description: string | null;
   enabled: Generated<boolean>;
   failureToldAt: Timestamp | null;
   id: Generated<string>;

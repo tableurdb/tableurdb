@@ -328,6 +328,9 @@ it would write, whom it would tell, where it would send or call, and what would
 fail: nothing is written, sent, or called. **Run now** runs it once, for real:
 it writes, sends, and calls.
 
+An automation, and each of its actions, takes a description: why it is there,
+for whoever changes it next.
+
 It may start when a row is created, changed, deleted, or first meets a
 filter; when a single select goes from one of its options to another, such as
 back from "Done"; when a form is submitted; when a button on a row is clicked;

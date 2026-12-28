@@ -57,7 +57,7 @@ export const REVERT_FIELDS: Record<RevertKind, readonly string[]> = {
   folder: ["name"],
   dashboard: ["name", "description", "filters"],
   widget: ["title", "kind", "config"],
-  automation: ["name", "enabled", "trigger", "actions"],
+  automation: ["name", "description", "enabled", "trigger", "actions"],
   webhook: [
     "name",
     "active",
