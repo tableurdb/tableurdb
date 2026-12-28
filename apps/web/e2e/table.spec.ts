@@ -2065,6 +2065,33 @@ test("an automation keeps a call's headers and a secret's name", async ({
   await expect(main.getByLabel("Secret name")).toHaveValue("TOKEN");
   await expect(main.getByLabel("Secret value")).toHaveValue("");
   await expect(main.getByText("never-shown")).toHaveCount(0);
+
+  // A copy of it starts with the same call, under a name of its own, and
+  // without the value of its secret; it stays off until it is switched on.
+  await main
+    .getByRole("button", { name: "Duplicate: Call the desk", exact: true })
+    .click();
+  await expect(
+    main.getByRole("heading", { name: "Copy of Call the desk" }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("textbox", { name: "Name", exact: true }),
+  ).toHaveValue("Call the desk (copy)");
+  await expect(main.getByLabel("Header value")).toHaveValue(
+    "Bearer {{secret.TOKEN}}",
+  );
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByLabel("Secret value")).toBeFocused();
+  await main.getByLabel("Secret value").fill("typed-again");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await expect(
+    main.getByRole("checkbox", { name: "Active: Call the desk (copy)" }),
+  ).not.toBeChecked();
+  await expect(
+    main.getByRole("checkbox", { name: "Active: Call the desk", exact: true }),
+  ).toBeChecked();
 });
 
 test("a trial says what the automation on screen would write, and leaves the grid as it is", async ({

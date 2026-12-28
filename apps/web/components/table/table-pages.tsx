@@ -18,6 +18,7 @@ export function TableAutomations(props: {
   tableId: string;
   automationId?: string;
   runs: boolean;
+  from?: string | undefined;
 }) {
   const { t } = useLingui();
   return (
@@ -29,7 +30,11 @@ export function TableAutomations(props: {
       width="wide"
       may={(rights) => rights.automations}
     >
-      <AutomationsPage automationId={props.automationId} runs={props.runs} />
+      <AutomationsPage
+        automationId={props.automationId}
+        runs={props.runs}
+        from={props.from}
+      />
     </TablePage>
   );
 }

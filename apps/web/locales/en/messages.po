@@ -6104,6 +6104,10 @@ msgstr "Copy in TableurDB"
 msgid "Copy link"
 msgstr "Copy link"
 
+#: components/table/automations-page.tsx
+msgid "Copy of {name}"
+msgstr "Copy of {name}"
+
 #: components/shell/jobs-menu.tsx
 msgid "Copy of {table}"
 msgstr "Copy of {table}"
@@ -7174,6 +7178,7 @@ msgid "Dual approval"
 msgstr "Dual approval"
 
 #: components/grid/grid-checked-bar.tsx
+#: components/table/automations-page.tsx
 #: components/table/view-tabs.tsx
 msgid "Duplicate"
 msgstr "Duplicate"
@@ -7206,6 +7211,10 @@ msgstr "Duplicate values prevent uniqueness"
 #: components/shell/sidebar.tsx
 msgid "Duplicate with rows"
 msgstr "Duplicate with rows"
+
+#: components/table/automations-page.tsx
+msgid "Duplicate: {name}"
+msgstr "Duplicate: {name}"
 
 #: components/shell/sidebar.tsx
 msgid "Duplicating {name}…"
@@ -12984,6 +12993,10 @@ msgstr "Once a day"
 #: components/shell/workspace-page.tsx
 msgid "Once it holds no base. A base in the trash still counts until it is deleted permanently."
 msgstr "Once it holds no base. A base in the trash still counts until it is deleted permanently."
+
+#: components/table/automations-page.tsx
+msgid "Once saved, this copy stays off until you switch it on in the list."
+msgstr "Once saved, this copy stays off until you switch it on in the list."
 
 #: components/fields/field-meta.tsx
 msgid "One line of text"
@@ -19301,6 +19314,10 @@ msgstr "The value when it is text, otherwise empty text."
 #: components/fields/formula-docs.ts
 msgid "The values of every list, one after the other."
 msgstr "The values of every list, one after the other."
+
+#: components/table/automations-page.tsx
+msgid "The values of its secrets are not copied: type them again."
+msgstr "The values of its secrets are not copied: type them again."
 
 #: components/table/automations-page.tsx
 msgid "The values texts can use, by key."

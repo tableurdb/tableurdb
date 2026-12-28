@@ -342,6 +342,11 @@ it would write, whom it would tell, where it would send or call, and what would
 fail: nothing is written, sent, or called. **Run now** runs it once, for real:
 it writes, sends, and calls.
 
+**Duplicate**, beside an automation, starts another from it, with the same
+steps, for you to change. The copy stays off until you switch it on. The values
+of its secrets are typed again, and one that a webhook starts gets an address of
+its own.
+
 An automation, and each of its actions, takes a description: why it is there,
 for whoever changes it next.
 
