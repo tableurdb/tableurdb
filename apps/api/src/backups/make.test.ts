@@ -167,6 +167,7 @@ describe("a backup", () => {
 
   it.each([
     ["the kind age makes today", generateHybridIdentity],
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the keys operators hold already
     ["the kind it made before", generateX25519Identity],
   ])(
     "is encrypted to a key of %s, each file under its .age name",
