@@ -4,6 +4,7 @@ import {
   MAX_VIEW_GROUPS,
   MAX_VIEW_SORTS,
   isListType,
+  type ViewExport,
 } from "@tableurdb/core";
 import { cn, Input, Tooltip } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
@@ -13,6 +14,7 @@ import {
   ChevronDown,
   Download,
   EyeOff,
+  FileArchive,
   Filter,
   GitPullRequestArrow,
   Group,
@@ -82,7 +84,7 @@ export function ViewToolbar(props: {
   onUndo: () => void;
   onRedo: () => void;
   /** Each set only for those who may: export, import, the row trash. */
-  onExport?: ((format: "csv" | "json" | "xlsx") => void) | undefined;
+  onExport?: ((format: ViewExport) => void) | undefined;
   /** Prints the view whole; set with the export, which it is (ADR 0153). */
   onPrint?: (() => void) | undefined;
   onImport?: (() => void) | undefined;
@@ -188,6 +190,9 @@ export function ViewToolbar(props: {
   const isGrid = props.shape === "grid";
   const drawsRows = props.shape !== "form";
   const hidden = new Set(config.hiddenFields ?? []);
+  const holdsFiles = columns.some(
+    (column) => column.fieldType === "attachment" && !hidden.has(column.name),
+  );
   const sorts = config.sort ?? [];
   const groups = config.groupBy ?? [];
 
@@ -409,6 +414,14 @@ export function ViewToolbar(props: {
       run: () => onExport("json"),
     });
     offer(
+      holdsFiles && {
+        id: "table.export-files",
+        label: t`Download the view's files`,
+        icon: FileArchive,
+        run: () => onExport("zip"),
+      },
+    );
+    offer(
       onPrint && {
         id: "table.print",
         label: t`Print the view`,
@@ -616,6 +629,7 @@ export function ViewToolbar(props: {
           ) : null}
           <DataMenu
             onExport={onExport}
+            holdsFiles={holdsFiles}
             onPrint={onPrint}
             onImport={onImport}
             onTrash={onTrash}

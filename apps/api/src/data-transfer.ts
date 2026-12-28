@@ -15,7 +15,6 @@ import {
   type ErrorCode,
   EXPORT_FORMATS,
   type ExportFormat,
-  type ExportJobInput,
   exportJobInputSchema,
   MAX_SNAPSHOT_ARCHIVE_BYTES,
   linkedFromSchema,
@@ -548,6 +547,8 @@ const fromJson = (parameter: string) =>
       }
     });
 export const exportQuery = exportJobInputSchema.omit({ tableId: true }).extend({
+  // The files its rows hold are packed by a job.
+  format: z.enum(EXPORT_FORMATS).default("csv"),
   settings: fromJson("settings").pipe(pageSettingsSchema).optional(),
   linkedFrom: fromJson("linkedFrom").pipe(linkedFromSchema).optional(),
 });
@@ -564,7 +565,7 @@ export async function exportTable(
   deps: { db: Database },
   actor: { userId: string; bindings: readonly Binding[] },
   table: TableRow,
-  query: Omit<ExportJobInput, "tableId">,
+  query: z.infer<typeof exportQuery>,
   options: {
     path: string;
     maxRows: number;

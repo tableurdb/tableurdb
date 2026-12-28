@@ -59,6 +59,7 @@ import {
 } from "./data/base-snapshot.js";
 import { assertMayCopyRows, duplicateTable } from "./data/data-ops.js";
 import type { TableRow } from "./data/engine.js";
+import { exportViewFiles } from "./data/export-files.js";
 import { importIntoTable } from "./data/import-commit.js";
 import { type ImportCheckpoint } from "./data/import-report.js";
 import { writesOutcome } from "./sources/writes.js";
@@ -494,40 +495,51 @@ const runExport =
     const folder = await localFolder("export");
     try {
       const path = join(folder.path, "export");
-      const { rows, size } = await exportTable(
-        deps,
-        { userId, bindings },
-        table,
-        input,
-        {
-          path,
-          maxRows: await exportCeiling(deps.db, deps.rowsFixed),
-          onProgress: progress,
-        },
-      );
+      const { format, ...query } = input;
+      const options = {
+        path,
+        maxRows: await exportCeiling(deps.db, deps.rowsFixed),
+        onProgress: progress,
+      };
+      const { size, ...held } =
+        format === "zip"
+          ? await exportViewFiles(
+              deps,
+              { userId, bindings: takingOut(bindings) },
+              table.id,
+              query,
+              options,
+            )
+          : await exportTable(
+              deps,
+              { userId, bindings },
+              table,
+              { ...query, format },
+              options,
+            );
       const key = exportKey(job.id);
       await deps.files.putFile(key, {
         body: createReadStream(path),
         size,
-        contentType: EXPORT_MIME[input.format],
+        contentType: format === "zip" ? "application/zip" : EXPORT_MIME[format],
       });
       await recordExport(deps.db, {
         userId,
         tableId: table.id,
         source: "web",
         export: {
-          kind: "view",
-          format: input.format,
-          rows,
+          kind: format === "zip" ? "files" : "view",
+          format,
+          rows: held.rows,
           ...(input.viewId ? { viewId: input.viewId } : {}),
         },
       });
       return {
         fileKey: key,
         result: {
-          rows,
-          format: input.format,
-          filename: `${filenameOf(table.name)}.${input.format}`,
+          ...held,
+          format,
+          filename: `${filenameOf(table.name)}.${format}`,
           size,
           ...(rulesPrint ? { rulesPrint } : {}),
         },

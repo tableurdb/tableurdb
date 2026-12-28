@@ -1190,6 +1190,8 @@ refusal export_too_large 400
 refusal export_xlsx_rows 400
 refusal print_too_large 400
 refusal export_no_columns 400
+refusal export_no_files 400
+refusal export_files_too_large 400
 refusal import_too_large 400
 refusal download_unreadable 400
 refusal download_too_large 413

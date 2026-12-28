@@ -466,6 +466,10 @@ export const ERRORS = {
   print_too_large: [BAD, "Too many rows to print"],
   /** Nothing the reader may see in this table or view: no file to write. */
   export_no_columns: [BAD, "No column to export"],
+  /** A view asked for its files, which shows none. */
+  export_no_files: [BAD, "No file to export"],
+  /** The files of a view, past what one archive holds. */
+  export_files_too_large: [BAD, "Too many files for one archive"],
   import_too_large: [BAD, "Too many rows to import"],
   /** No file came from the address a person gave (ADR 0188). */
   download_unreadable: [BAD, "No file could be read at this address"],

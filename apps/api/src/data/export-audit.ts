@@ -7,11 +7,13 @@ import type { Database } from "@tableurdb/db";
 import { actingUserId } from "./acting-context.js";
 
 /**
- * What was exported: a view's rows, as a file or printed, a base's file, a
+ * What was exported: a view's rows, as a file or printed, or the files they
+ * hold, a base's file, a
  * copy of the base kept as a restore point, or a report.
  */
 const EXPORT_KINDS = [
   "view",
+  "files",
   "print",
   "base",
   "restore_point",

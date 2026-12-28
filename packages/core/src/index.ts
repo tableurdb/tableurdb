@@ -661,6 +661,8 @@ export {
   duplicateTableInputSchema,
   duplicateViewInputSchema,
   EXPORT_FORMATS,
+  VIEW_EXPORTS,
+  type ViewExport,
   IMPORT_FORMATS,
   importCommitInputSchema,
   insertRowInputSchema,

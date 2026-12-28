@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { useChannel, useConnectionDown } from "./realtime";
 import { useSession } from "./session";
 import { trpc, useTRPC, type RouterOutputs } from "./trpc";
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { unreached, useErrorText } from "./errors";
 import { sayAndReport } from "./act";
@@ -51,6 +52,22 @@ export function jobPercent(update: {
 }): number | null {
   if (update.total === null || update.total <= 0) return null;
   return Math.min(100, Math.floor((update.done / update.total) * 100));
+}
+
+/** A count a finished job tells, or 0. */
+export function resultNumber(job: Job, key: string): number {
+  const value = job.result?.[key];
+  return typeof value === "number" ? value : 0;
+}
+
+/** The files an archive of a view lacks, in words; none, nothing. */
+export function filesMissing(job: Job): string | undefined {
+  const missing = resultNumber(job, "missing");
+  if (missing === 0) return undefined;
+  return plural(missing, {
+    one: "# file is no longer in storage",
+    other: "# files are no longer in storage",
+  });
 }
 
 export function jobFileUrl(jobId: string): string {

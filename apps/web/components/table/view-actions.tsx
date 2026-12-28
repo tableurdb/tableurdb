@@ -10,11 +10,13 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@tableurdb/ui";
+import type { ViewExport } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import {
   ChevronDown,
   Database,
   Download,
+  FileArchive,
   GitPullRequestArrow,
   MonitorSmartphone,
   Printer,
@@ -100,7 +102,9 @@ export function LocalSettings(props: LocalSettingsProps) {
  * is no menu.
  */
 export function DataMenu(props: {
-  onExport?: ((format: "csv" | "json" | "xlsx") => void) | undefined;
+  onExport?: ((format: ViewExport) => void) | undefined;
+  /** Whether the view shows a field of files: they are taken out too. */
+  holdsFiles?: boolean;
   onPrint?: (() => void) | undefined;
   onImport?: (() => void) | undefined;
   onTrash?: (() => void) | undefined;
@@ -138,6 +142,12 @@ export function DataMenu(props: {
               <Download className="h-4 w-4" aria-hidden />
               {t`Export view to JSON`}
             </DropdownMenuItem>
+            {props.holdsFiles ? (
+              <DropdownMenuItem onSelect={() => exportTo("zip")}>
+                <FileArchive className="h-4 w-4" aria-hidden />
+                {t`Download the view's files`}
+              </DropdownMenuItem>
+            ) : null}
             {props.onPrint ? (
               <DropdownMenuItem onSelect={props.onPrint}>
                 <Printer className="h-4 w-4" aria-hidden />
