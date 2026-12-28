@@ -97,6 +97,10 @@ export const dashboardChoiceSchema = z.union([
     .refine(({ from, until }) => from !== undefined || until !== undefined),
 ]);
 export type DashboardChoice = z.infer<typeof dashboardChoiceSchema>;
+/** The choices made on a dashboard, by the id of each filter. */
+export const dashboardChoicesSchema = z
+  .record(z.string().max(16), dashboardChoiceSchema)
+  .refine((choices) => Object.keys(choices).length <= MAX_DASHBOARD_FILTERS);
 export type DashboardChoices = Readonly<Record<string, DashboardChoice>>;
 
 /** What a filter needs to know of a field. */
@@ -109,6 +113,23 @@ export type FilteredField = {
   /** The table a link leads to. */
   targetTableId?: string | undefined;
 };
+
+/** A field as the catalog describes it, as a filter knows it. */
+export function filteredField(column: {
+  name: string;
+  kind: FilterKind;
+  fieldType: string;
+  noCompare?: boolean | undefined;
+  relation?: { targetTableId: string } | null | undefined;
+}): FilteredField {
+  return {
+    name: column.name,
+    kind: column.kind,
+    fieldType: column.fieldType,
+    noCompare: column.noCompare,
+    targetTableId: column.relation?.targetTableId,
+  };
+}
 
 /** How a reader chooses in a filter: what its control draws. */
 export type FilterFamily =

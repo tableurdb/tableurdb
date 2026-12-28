@@ -1059,6 +1059,7 @@ away a role, an invitation, and the members' list ask a person.
 | A view's public link (a form's asks `publish` alone)                  | `publish`, `data.export`                                                |
 | The rows of another table a form offers, by their names               | `rows.read`, `publish`, `data.export` on that table                     |
 | A base's public link                                                  | `base.manage`, `publish`, `data.export`                                 |
+| A dashboard's public link: its figures, no row                        | `dashboards.manage`, `publish`, `data.export`                           |
 | A webhook                                                             | `webhooks.manage`, `data.export`                                        |
 | An automation that mails, calls, posts, runs a script, or copies rows | `automations.manage`, `data.export` on each table it reads              |
 | A table copied with its rows                                          | `schema.manage`, `data.export`, and no field or row rule there          |
@@ -1069,7 +1070,7 @@ but for the fields its table gained since: those wait until someone who could
 have made the link shows them (ADR 0245).
 A link kept to signed-in people (ADR 0261) asks the same of its maker, and of
 whoever opens it a session on this instance, whatever their roles.
-**Administration › Security**, "Public links to views and forms", can ask it of
+**Administration › Security**, "Public links", can ask it of
 every link. Where sign-up is open, that is anyone who signs up.
 Its filter, its hidden fields and its form are therefore changed only by
 someone who could have made that link: `publish` (and `data.export` for

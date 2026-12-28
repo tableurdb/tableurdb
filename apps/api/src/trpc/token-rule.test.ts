@@ -43,6 +43,7 @@ describe("tokenMayCall", () => {
     for (const path of [
       "catalog.createShare",
       "catalog.createBaseShare",
+      "catalog.createDashboardShare",
       "catalog.changeShare",
     ]) {
       for (const over of [{}, { baseIds: ["a"] }, { readOnly: true }]) {

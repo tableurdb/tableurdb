@@ -1201,7 +1201,6 @@ export async function instanceHealth(deps: {
 /* Audit log                                                           */
 /* ------------------------------------------------------------------ */
 
-/** The base an event of the catalog belongs to, read from the row it kept. */
 /** The kind of a delegated access an event of the trail names (ADR 0131). */
 function accessKindOf(table: string | null, value: unknown): string | null {
   if (table !== "delegated_accesses" || !value || typeof value !== "object") {
@@ -1211,11 +1210,23 @@ function accessKindOf(table: string | null, value: unknown): string | null {
   return typeof kind === "string" ? kind : null;
 }
 
-function catalogBaseOf(table: string | null, value: unknown): string | null {
-  if (!value || typeof value !== "object") return null;
-  const row = value as Record<string, unknown>;
-  const id = table === "bases" ? row.id : row.base_id;
-  return typeof id === "string" ? id : null;
+/**
+ * What an event of the catalog that is no table's belongs to, read from the
+ * row it kept: its base, or its dashboard for a widget or a dashboard's link.
+ */
+function catalogPlaceOf(
+  table: string | null,
+  value: unknown,
+): { baseId: string | null; dashboardId: string | null } {
+  const row =
+    value && typeof value === "object"
+      ? (value as Record<string, unknown>)
+      : {};
+  const base = table === "bases" ? row.id : row.base_id;
+  return {
+    baseId: typeof base === "string" ? base : null,
+    dashboardId: typeof row.dashboard_id === "string" ? row.dashboard_id : null,
+  };
 }
 
 export async function instanceAudit(
@@ -1289,17 +1300,36 @@ export async function instanceAudit(
     opened: row.action === "access" ? accessRecordOf(row.newValue) : null,
     // A base, a dashboard, a folder, a link to a whole base, an invitation:
     // an event of the catalog that is no table's still belongs to a base.
-    catalogBaseId:
+    place:
       row.action === "catalog" && row.tableId === null
-        ? catalogBaseOf(row.catalogTable, row.newValue ?? row.oldValue)
+        ? catalogPlaceOf(row.catalogTable, row.newValue ?? row.oldValue)
         : null,
   }));
+  const dashboardIds = [
+    ...new Set(page.flatMap((row) => row.place?.dashboardId ?? [])),
+  ];
+  const dashboardBases = new Map(
+    dashboardIds.length === 0
+      ? []
+      : (
+          await db
+            .selectFrom("dashboards")
+            .select(["id", "baseId"])
+            .where("id", "in", dashboardIds)
+            .execute()
+        ).map((dashboard) => [dashboard.id, dashboard.baseId]),
+  );
+  const placeBase = (place: (typeof page)[number]["place"]) =>
+    place?.baseId ?? dashboardBases.get(place?.dashboardId ?? "");
   // A base's file and an opening name their base itself, not a table of it.
   const baseIds = [
     ...new Set(
       page.flatMap(
         (row) =>
-          row.exported?.baseId ?? row.opened?.baseId ?? row.catalogBaseId ?? [],
+          row.exported?.baseId ??
+          row.opened?.baseId ??
+          placeBase(row.place) ??
+          [],
       ),
     ),
   ];
@@ -1322,7 +1352,7 @@ export async function instanceAudit(
         exported,
         purged,
         opened,
-        catalogBaseId,
+        place,
         occurredExact: _exact,
         ...row
       }) => ({
@@ -1331,7 +1361,7 @@ export async function instanceAudit(
         baseName:
           row.baseName ??
           baseNames.get(
-            exported?.baseId ?? opened?.baseId ?? catalogBaseId ?? "",
+            exported?.baseId ?? opened?.baseId ?? placeBase(place) ?? "",
           ) ??
           opened?.base ??
           null,

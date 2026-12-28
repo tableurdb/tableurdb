@@ -8,7 +8,7 @@ import {
   type DashboardChoices,
   dashboardChoiceSchema,
   type DashboardFilter,
-  type FilteredField,
+  filteredField,
   type FilterFamily,
   MAX_CHOSEN_VALUES,
   MAX_DASHBOARD_FILTERS,
@@ -50,29 +50,19 @@ export function withChoice(
   return Object.keys(next).length > 0 ? next : undefined;
 }
 
-/** A field, as a filter knows it. */
-export function filteredField(
-  column: Pick<
-    CatalogColumn,
-    "name" | "kind" | "fieldType" | "noCompare" | "relation"
-  >,
-): FilteredField {
-  return {
-    name: column.name,
-    kind: column.kind,
-    fieldType: column.fieldType,
-    noCompare: column.noCompare,
-    targetTableId: column.relation?.targetTableId,
-  };
-}
+/**
+ * A table a dashboard reads: as its reader's catalog holds it, or as a public
+ * link tells it.
+ */
+export type ReadTable = { id: string; columns: readonly CatalogColumn[] };
 
 /** A field of a table a filter reads. */
-export type FilterPlace = { table: CatalogTable; column: CatalogColumn };
+export type FilterPlace = { table: ReadTable; column: CatalogColumn };
 
 /** The fields a filter reads that are there to read. */
 export function placesOf(
   filter: Pick<DashboardFilter, "fields">,
-  tables: readonly CatalogTable[],
+  tables: readonly ReadTable[],
 ): FilterPlace[] {
   return filter.fields.flatMap((field) => {
     const table = tables.find((item) => item.id === field.tableId);
@@ -94,7 +84,9 @@ export function columnsAlong(
   others: readonly CatalogColumn[],
 ): CatalogColumn[] {
   return table.columns.filter(
-    (column) => sharedFamily([...others, column].map(filteredField)) !== null,
+    (column) =>
+      sharedFamily([...others, column].map((item) => filteredField(item))) !==
+      null,
   );
 }
 
@@ -175,7 +167,8 @@ export function withField(
     const alike = table.columns.find(
       (column) =>
         column.label.toLowerCase() === chosen.label.toLowerCase() &&
-        sharedFamily([chosen, column].map(filteredField)) === family,
+        sharedFamily([chosen, column].map((item) => filteredField(item))) ===
+          family,
     );
     if (alike) fields[table.id] = alike.name;
   }

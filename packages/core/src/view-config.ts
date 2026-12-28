@@ -241,7 +241,8 @@ type Shape = typeof shape;
  * to replace: an order, widths, sorts, groups, colours (they paint rows,
  * keep none out), a card's fields (a card holds what the view shows), the
  * dates a calendar reads, a search (a reader's own takes its place, and a
- * link applies none). One of those that no longer reads is dropped.
+ * view's link applies none: the figures of a dashboard's do, asked apart).
+ * One of those that no longer reads is dropped.
  */
 const NARROWING_KEYS = ["filter", "hiddenFields", "form"] as const;
 

@@ -34,7 +34,11 @@ export const ERRORS = {
   access_denied: [403, "Access denied"],
   view_linked: [
     403,
-    "This view has a public link: only someone who sees the whole table and may make public links can change what it shows",
+    "A public link shows this view, or a dashboard of its rows: only someone who sees the whole table and may make public links can change what it shows",
+  ],
+  dashboard_linked: [
+    403,
+    "This dashboard has a public link: only someone who sees the whole base and may make public links can change what it shows",
   ],
   view_limits: [
     403,

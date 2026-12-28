@@ -11,6 +11,7 @@ import { automationSeenBy } from "../automations.js";
 import { seesEveryField, tablesOfBase } from "../data/acl.js";
 import { webhookSeenBy } from "../webhooks.js";
 import { assertRulesHold } from "../data/rule-reads.js";
+import { assertMayChangeLinked } from "../data/dashboard-links.js";
 import { canEditView, viewAuthor } from "../data/views.js";
 import {
   listEarlier,
@@ -209,6 +210,21 @@ export const catalogRevertProcedures = {
         // A webhook sends the table's rows out of the instance: an export,
         // as its change asks.
         if (input.kind === "webhook") assertGrants(role, "data.export");
+        // What a dashboard's link shows changes with the version put back.
+        const dashboardId =
+          input.kind === "dashboard"
+            ? input.id
+            : input.kind === "widget"
+              ? loaded.current.dashboardId
+              : undefined;
+        if (typeof dashboardId === "string") {
+          await assertMayChangeLinked(
+            ctx.db,
+            { userId, bindings: await loadBindings(ctx.db, userId) },
+            role,
+            { id: dashboardId, baseId: loaded.baseId },
+          );
+        }
         await revertCatalog(
           ctx.db,
           userId,

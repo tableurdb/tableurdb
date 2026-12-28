@@ -71,7 +71,7 @@ export function usePermissionFamilies(): ReadonlyArray<{
         {
           permission: "publish",
           label: t`Publish`,
-          hint: t`Public links to a view, a form or a whole base.`,
+          hint: t`Public links to a view, a form, a dashboard or a whole base.`,
         },
       ],
     },

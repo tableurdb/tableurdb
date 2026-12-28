@@ -208,7 +208,10 @@ export function BaseAdminPage({ baseId }: { baseId: string }) {
                       ? t`Calendar feed`
                       : t`Webhook address`}{" "}
                   ·{" "}
-                  {[access.table, access.view ?? access.automation]
+                  {[
+                    access.table,
+                    access.view ?? access.automation ?? access.dashboard,
+                  ]
                     .filter(Boolean)
                     .join(" · ") || t`The whole base`}
                   {access.state === "suspended" ? ` · ${t`Suspended`}` : ""}

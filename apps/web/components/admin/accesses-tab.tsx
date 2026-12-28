@@ -61,6 +61,9 @@ export function AccessesTab() {
     if (access.automation)
       return `${access.automation} · ${access.table ?? ""}`;
     if (access.view) return `${access.view} · ${access.table ?? ""}`;
+    if (access.dashboard) {
+      return t`The dashboard ${{ name: access.dashboard }}`;
+    }
     if (access.base) return t`The whole base ${{ base: access.base }}`;
     return access.bases === null
       ? t`Every base of its author`
@@ -130,7 +133,8 @@ export function AccessesTab() {
                   </td>
                   <td className={adminCell()}>
                     <p>{reachLabel(access)}</p>
-                    {access.base && (access.view || access.automation) ? (
+                    {access.base &&
+                    (access.view || access.automation || access.dashboard) ? (
                       <p className="text-xs text-muted-foreground">
                         {access.base}
                       </p>

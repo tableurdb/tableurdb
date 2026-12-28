@@ -50,6 +50,7 @@ const SLOW_READS: ReadonlySet<string> = new Set([
   "rows.aggregate",
   "rows.find",
   "rows.place",
+  "share.dashboardWidget",
 ]);
 
 /**

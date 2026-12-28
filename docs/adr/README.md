@@ -79,21 +79,18 @@ record, whose number and file never change.
 
 ## Read engine and performance
 
-| #                                                           | Decision                                                            | Status                                              |
-| ----------------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------- |
-| [0005](0005-multi-dialect-read-engine.md)                   | Multi-dialect read engine, one SQL compiler per dialect             | Refusal rule amended by 0027; amended by 0097, 0187 |
-| [0027](0027-engine-limits-shown-not-refused.md)             | Engine-specific numeric limits surfaced instead of refused          | Accepted                                            |
-| [0035](0035-dashboard-charts.md)                            | Dashboard charts: aggregation in the source, rendering with ECharts | Accepted                                            |
-| [0110](0110-a-read-has-a-budget-in-bytes.md)                | Memory budget for reads                                             | Accepted; amended by 0132, 0161                     |
-| [0138](0138-the-sql-of-each-field-type-in-one-entry.md)     | One registry entry per field type for its SQL                       | Accepted                                            |
-| [0152](0152-a-pivot-table-on-a-dashboard.md)                | Pivot tables on dashboards                                          | Accepted                                            |
-| [0253](0253-a-filter-a-whole-dashboard-shares.md)           | A filter a whole dashboard shares, chosen by its reader             | Accepted (extends 0035, 0108)                       |
-| [0195](0195-a-views-sort-is-read-by-an-index.md)            | Index-backed view sorting                                           | Accepted; amended by 0224                           |
-| [0224](0224-a-text-sorts-by-its-start.md)                   | A text sorts by its first 500 characters                            | Accepted (amends 0195)                              |
-| [0258](0258-a-sort-a-clients-index-serves.md)               | A sort the client's own index serves                                | Accepted (extends 0195)                             |
-| [0259](0259-a-public-link-changes-and-keeps-its-address.md) | A public link changes, and keeps its address                        | Accepted (extends 0043, 0131, 0245)                 |
-| [0261](0261-a-public-link-for-signed-in-people.md)          | A public link may be for signed-in people only                      | Accepted (extends 0043, 0254, 0259)                 |
-| [0262](0262-a-form-asks-for-rows-of-another-table.md)       | A form asks for rows of another table                               | Accepted (extends 0043, 0198, 0211)                 |
+| #                                                       | Decision                                                            | Status                                              |
+| ------------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------- |
+| [0005](0005-multi-dialect-read-engine.md)               | Multi-dialect read engine, one SQL compiler per dialect             | Refusal rule amended by 0027; amended by 0097, 0187 |
+| [0027](0027-engine-limits-shown-not-refused.md)         | Engine-specific numeric limits surfaced instead of refused          | Accepted                                            |
+| [0035](0035-dashboard-charts.md)                        | Dashboard charts: aggregation in the source, rendering with ECharts | Accepted                                            |
+| [0110](0110-a-read-has-a-budget-in-bytes.md)            | Memory budget for reads                                             | Accepted; amended by 0132, 0161                     |
+| [0138](0138-the-sql-of-each-field-type-in-one-entry.md) | One registry entry per field type for its SQL                       | Accepted                                            |
+| [0152](0152-a-pivot-table-on-a-dashboard.md)            | Pivot tables on dashboards                                          | Accepted                                            |
+| [0253](0253-a-filter-a-whole-dashboard-shares.md)       | A filter a whole dashboard shares, chosen by its reader             | Accepted (extends 0035, 0108)                       |
+| [0195](0195-a-views-sort-is-read-by-an-index.md)        | Index-backed view sorting                                           | Accepted; amended by 0224                           |
+| [0224](0224-a-text-sorts-by-its-start.md)               | A text sorts by its first 500 characters                            | Accepted (amends 0195)                              |
+| [0258](0258-a-sort-a-clients-index-serves.md)           | A sort the client's own index serves                                | Accepted (extends 0195)                             |
 
 ## Fields, formulas, and row writes
 
@@ -345,12 +342,16 @@ record, whose number and file never change.
 
 ## Sharing
 
-| #                                     | Decision                            | Status                    |
-| ------------------------------------- | ----------------------------------- | ------------------------- |
-| [0062](0062-files-on-public-forms.md) | File uploads on public forms        | Accepted                  |
-| [0067](0067-embed-shared-views.md)    | Embedding shared views and forms    | Accepted                  |
-| [0068](0068-map-tiles.md)             | Operator-configured map tile server | Accepted                  |
-| [0153](0153-a-view-printed.md)        | Printable views                     | Accepted; amended by 0156 |
+| #                                                           | Decision                                                   | Status                                    |
+| ----------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------- |
+| [0062](0062-files-on-public-forms.md)                       | File uploads on public forms                               | Accepted                                  |
+| [0067](0067-embed-shared-views.md)                          | Embedding shared views and forms                           | Accepted                                  |
+| [0068](0068-map-tiles.md)                                   | Operator-configured map tile server                        | Accepted                                  |
+| [0153](0153-a-view-printed.md)                              | Printable views                                            | Accepted; amended by 0156                 |
+| [0259](0259-a-public-link-changes-and-keeps-its-address.md) | A public link changes, and keeps its address               | Accepted (extends 0043, 0131, 0245)       |
+| [0261](0261-a-public-link-for-signed-in-people.md)          | A public link may be for signed-in people only             | Accepted (extends 0043, 0254, 0259)       |
+| [0262](0262-a-form-asks-for-rows-of-another-table.md)       | A form asks for rows of another table                      | Accepted (extends 0043, 0198, 0211)       |
+| [0265](0265-a-public-link-of-a-dashboard.md)                | A public link of a dashboard gives its figures, and no row | Accepted (extends 0035, 0198, 0253, 0261) |
 
 ## User interface
 

@@ -299,6 +299,15 @@ Its address stays. Another password is asked of everyone, those who gave the
 last one included. A link shows what the person who made it reads, so nobody
 else changes it; whoever may publish the view still revokes it.
 
+A dashboard is opened by a link too: "Share", at the top of its page. Whoever
+opens it sees the metrics, the charts and the pivot tables as you do, chooses in
+the dashboard's filters, and reads no row. A widget that lists rows, one that
+reads a field of people, and an extension are left out: the dialog names each
+before you make the link. The figures are read again every five minutes, so the
+page can stay on a screen, or in a page of your own site if you name that site
+in the link. A filter gives a figure of what it keeps: with one by client,
+anyone reads the total of each client.
+
 "Only for signed-in people" keeps a link to those who have an account on the
 instance. They need no role on the base: they see what the link shows, and
 nothing more. A form opened that way tells who answers that their name is kept,

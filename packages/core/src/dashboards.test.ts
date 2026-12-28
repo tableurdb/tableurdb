@@ -18,6 +18,7 @@ import {
   forgetFieldInWidget,
   widgetConfigForReader,
   widgetConfigOn,
+  widgetFields,
   widgetSettings,
 } from "./dashboards";
 import { REMOVED_FIELD } from "./view-config";
@@ -249,6 +250,41 @@ describe("dashboard schemas", () => {
     expect(
       widgetConfigForReader(two, (name) => name === "salary"),
     ).not.toHaveProperty("secondColumn");
+  });
+
+  it("tells the fields a widget reads, each once", () => {
+    expect(
+      widgetFields({
+        tableId: id,
+        groupBy: "team",
+        splitBy: "team",
+        column: "pay",
+        fn: "sum",
+        secondColumn: "margin",
+        secondFn: "avg",
+      }).sort(),
+    ).toEqual(["margin", "pay", "team"]);
+    // A count reads no field, whatever its settings still name...
+    expect(
+      widgetFields({ tableId: id, column: "pay", fn: "count_all" }),
+    ).toEqual([]);
+    // ...but those it counts by, and the one a histogram makes its bins of.
+    expect(
+      widgetFields({
+        tableId: id,
+        groupBy: "team",
+        column: "pay",
+        fn: "count_all",
+      }),
+    ).toEqual(["team"]);
+    expect(
+      widgetFields({
+        tableId: id,
+        column: "pay",
+        fn: "count_all",
+        chartType: "histogram",
+      }),
+    ).toEqual(["pay"]);
   });
 
   it("marks a field deleted for good, in the widgets of its table", () => {

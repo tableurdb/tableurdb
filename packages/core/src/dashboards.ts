@@ -436,6 +436,22 @@ const WIDGET_FIELD_KEYS = [
   "columnsBy",
 ] as const;
 
+/**
+ * The fields of its table a widget reads, each once. A count of the rows
+ * reads none, whatever field its settings still name; a histogram counts
+ * them too, in bins of the field it names.
+ */
+export function widgetFields(
+  config: Readonly<Record<string, unknown>>,
+): string[] {
+  const counts = config.fn === "count_all" && config.chartType !== "histogram";
+  const named = WIDGET_FIELD_KEYS.flatMap((key) => {
+    const name = counts && key === "column" ? undefined : config[key];
+    return typeof name === "string" ? [name] : [];
+  });
+  return [...new Set(named)];
+}
+
 /** A widget's settings for a reader, without the fields hidden from them. */
 export function widgetConfigForReader(
   config: Record<string, unknown>,

@@ -50,8 +50,8 @@ export function EmergencySection() {
       id: "links",
       label: t`Turn public links off`,
       hint: linksOff
-        ? t`Public links are off: no link to a view or a form opens.`
-        : t`Every link to a view or a form stops opening at once. They open again when the policy below allows them.`,
+        ? t`Public links are off: none of them opens.`
+        : t`Every public link stops opening at once. They open again when the policy below allows them.`,
       disabled: !settings.data || linksOff,
     },
     {
@@ -110,7 +110,7 @@ export function EmergencySection() {
           danger
           onOpenChange={(open) => !open && setAsked(null)}
           title={t`Turn public links off?`}
-          description={t`Every link to a view or a form stops opening at once, password or not. Nothing is deleted: they open again when the policy allows them.`}
+          description={t`Every public link stops opening at once, password or not. Nothing is deleted: they open again when the policy allows them.`}
           confirmLabel={t`Turn off`}
           onConfirm={() =>
             run(async () => {

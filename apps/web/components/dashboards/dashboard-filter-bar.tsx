@@ -35,11 +35,12 @@ import { cellDisplay } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useCatalog } from "../../lib/session";
 import { useTRPC } from "../../lib/trpc";
-import type { CatalogTable, RowItem } from "../../lib/types";
+import type { RowItem } from "../../lib/types";
 import { periodLabel } from "../table/filter-builder";
 import {
   familyOfPlaces,
   type FilterPlace,
+  type ReadTable,
   optionsOffered,
   placesOf,
   toggled,
@@ -53,17 +54,18 @@ type ChoiceProps = {
   /** The field's own id, that its label names. */
   id: string;
   label: string;
-  baseId: string;
+  baseId: string | null;
   places: readonly FilterPlace[];
   choice: DashboardChoice | undefined;
   onChoose: Choose;
 };
 
 export function DashboardFilterBar(props: {
-  baseId: string;
+  /** Null on a public link, whose filters name nobody and no linked row. */
+  baseId: string | null;
   filters: readonly DashboardFilter[];
   choices: DashboardChoices;
-  tables: readonly CatalogTable[];
+  tables: readonly ReadTable[];
   onChoose: (id: string, choice: DashboardChoice | undefined) => void;
   onClear: () => void;
 }) {
@@ -399,9 +401,10 @@ const ME = "me";
 function PeopleChoice(props: ChoiceProps) {
   const { t } = useLingui();
   const api = useTRPC();
-  const collaborators = useQuery(
-    api.catalog.collaborators.queryOptions({ baseId: props.baseId }),
-  );
+  const collaborators = useQuery({
+    ...api.catalog.collaborators.queryOptions({ baseId: props.baseId ?? "" }),
+    enabled: props.baseId !== null,
+  });
   const people = collaborators.data?.users ?? [];
   const names = new Map(
     people.map((person) => [person.id, person.displayName] as const),

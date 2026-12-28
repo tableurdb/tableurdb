@@ -34,11 +34,12 @@ export type ListedAccess = {
   name: string;
   author: string;
   authorId: string;
-  /** What it reaches: a base, a table and a view, or an automation. */
+  /** What it reaches: a base, a table and a view, a dashboard, or an automation. */
   baseId: string | null;
   base: string | null;
   table: string | null;
   view: string | null;
+  dashboard: string | null;
   automation: string | null;
   /** A token's bases: how many, or null for every one of its author's. */
   bases: number | null;
@@ -93,11 +94,12 @@ export async function listAccesses(
     .innerJoin("users as u", "u.id", "a.authorId")
     .leftJoin("views as v", "v.id", "a.viewId")
     .leftJoin("automations as m", "m.id", "a.automationId")
+    .leftJoin("dashboards as d", "d.id", "a.dashboardId")
     .leftJoin("dataTables as t", (join) =>
       join.on(sql<boolean>`t.id = coalesce(v.table_id, m.table_id)`),
     )
     .leftJoin("bases as b", (join) =>
-      join.on(sql<boolean>`b.id = coalesce(a.base_id, t.base_id)`),
+      join.on(sql<boolean>`b.id = coalesce(a.base_id, d.base_id, t.base_id)`),
     )
     .$if(input.baseId !== undefined, (inner) =>
       inner.where("b.id", "=", input.baseId ?? ""),
@@ -118,6 +120,7 @@ export async function listAccesses(
         "b.name as base",
         "t.name as table",
         "v.name as view",
+        "d.name as dashboard",
         "m.name as automation",
         "a.baseIds",
         "a.createdAt",
@@ -134,7 +137,7 @@ export async function listAccesses(
           {
             what: sql`a.kind::text`,
             // The nearest thing it reaches, as the page names it.
-            reach: sql`lower(coalesce(m.name, v.name, b.name))`,
+            reach: sql`lower(coalesce(m.name, v.name, d.name, b.name))`,
             author: sortText("u.display_name"),
             created: sql`a.created_at`,
             state,
@@ -158,6 +161,7 @@ export async function listAccesses(
       base: row.base,
       table: row.table,
       view: row.view,
+      dashboard: row.dashboard,
       automation: row.automation,
       bases: Array.isArray(row.baseIds) ? row.baseIds.length : null,
       createdAt: row.createdAt.toISOString(),

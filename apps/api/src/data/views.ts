@@ -38,7 +38,7 @@ import {
   liveView,
   trashedColumnNames,
 } from "./live.js";
-import { hasOpenLink, offersRowsOf } from "./sharing.js";
+import { countedByOpenLink, hasOpenLink, offersRowsOf } from "./sharing.js";
 import { queueSortIndexes } from "./sort-indexes.js";
 import { clientFilter } from "../sources/control-plane-read-filter.js";
 
@@ -509,6 +509,14 @@ export async function updateView(
       throw new AppError("view_linked");
     }
     await assertMayChangeLimit(db, view.id, author.managesMembers);
+  }
+  // A view's link applies no search of its own: a dashboard's figures do.
+  if (
+    current.search !== next.search &&
+    !author.publishes &&
+    (await countedByOpenLink(db, view.id))
+  ) {
+    throw new AppError("view_linked");
   }
   // A condition on a field deleted for good stays until its filter is
   // saved without it: what else is saved meanwhile is still taken.

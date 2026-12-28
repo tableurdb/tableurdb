@@ -489,9 +489,9 @@ test("an administrator revokes every token and turns public links off", async ({
     await turnOff.click();
     await expect(page.getByText("Public links are off").first()).toBeVisible();
     await expect(linksOff).toBeDisabled();
-    await expect(
-      page.getByLabel("Public links to views and forms"),
-    ).toHaveValue("off");
+    await expect(page.getByLabel("Public links", { exact: true })).toHaveValue(
+      "off",
+    );
     expect(await accessibilityViolations(page)).toEqual([]);
 
     // The trail says who did it, for each account that had a token.
@@ -506,7 +506,7 @@ test("an administrator revokes every token and turns public links off", async ({
     // Back to the default for the journeys after this one.
     await openAdmin(page, "Security");
     await page
-      .getByLabel("Public links to views and forms")
+      .getByLabel("Public links", { exact: true })
       .selectOption("allowed");
     await expect(linksOff).toBeEnabled();
     expect(blocked).toEqual([]);

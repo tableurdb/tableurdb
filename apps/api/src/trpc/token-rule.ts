@@ -23,6 +23,7 @@ const SESSION_ONLY: ReadonlySet<string> = new Set([
   "auth.acceptInvitation",
   "catalog.createShare",
   "catalog.createBaseShare",
+  "catalog.createDashboardShare",
   "catalog.changeShare",
   "catalog.showFieldsOnShare",
   "catalog.renewCalendarFeed",

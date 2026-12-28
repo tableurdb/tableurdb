@@ -204,6 +204,16 @@ async function assertSharedHold(
               on.or([
                 on("a.viewId", "=", on.ref("v.id")),
                 on("a.baseId", "=", baseId),
+                // A dashboard's link, whose figures are of the view's rows.
+                on.exists(
+                  on
+                    .selectFrom("dashboardWidgets as w")
+                    .select("w.id")
+                    .whereRef("w.dashboardId", "=", "a.dashboardId")
+                    .where(
+                      sql<boolean>`w.config ->> 'viewId' = ${on.ref("v.id")}::text`,
+                    ),
+                ),
               ]),
             ),
         ),

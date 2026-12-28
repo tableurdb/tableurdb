@@ -481,7 +481,7 @@ function SecurityTab() {
         />
         <Choice
           id="policy-public-links"
-          label={t`Public links to views and forms`}
+          label={t`Public links`}
           value={data.publicLinks}
           options={[
             ["allowed", t`Allowed`],

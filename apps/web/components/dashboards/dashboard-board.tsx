@@ -2,10 +2,12 @@ import {
   type DashboardChoices,
   type DashboardFilter,
   dashboardFilterOn,
+  filteredField,
   NAME_CHARS,
   WIDGET_SIZES,
   firstFreeSpot,
   isLocale,
+  LINK_PERMISSIONS,
 } from "@tableurdb/core";
 import {
   Button,
@@ -30,26 +32,21 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
-  BarChart3,
-  Blocks,
   ChevronsDownUp,
   ChevronsLeftRight,
   ChevronsRightLeft,
   ChevronsUpDown,
-  FilterX,
-  Grid3x3,
-  Hash,
   History,
   LayoutDashboard,
   ListFilter,
   MoreHorizontal,
   Pencil,
   Plus,
-  Table2,
+  Share2,
   Trash2,
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCatalog } from "../../lib/session";
 import { LoadFailed } from "../shell/load-failed";
 import { BlockedSourcesBanner } from "../table/source-reach";
@@ -68,8 +65,9 @@ import {
   widgetCell,
 } from "./widget-layout";
 import { DashboardFilterBar } from "./dashboard-filter-bar";
-import { filteredField, withChoice } from "./dashboard-filter-model";
+import { withChoice } from "./dashboard-filter-model";
 import { DashboardFiltersForm } from "./dashboard-filters-form";
+import { ShareDashboard } from "./share-dashboard";
 import { ExtensionWidget } from "./extension-widget";
 import { ViewWidget } from "./view-widget";
 import { WidgetFaultNote } from "./widget-fault-note";
@@ -79,13 +77,14 @@ import {
   isWidgetKind,
   type WidgetDraft,
 } from "./widget-form-model";
+import { widgetFault } from "./widget-view";
 import {
-  lastValueText,
-  measuredColumn,
-  settingLabel,
-  widgetFault,
-} from "./widget-view";
-import { PivotView } from "./pivot-view";
+  FigureAwaited,
+  FigureUnread,
+  NotFilteredBy,
+  WidgetFigure,
+  WidgetKindIcon,
+} from "./widget-figure";
 import { DashboardHistory, type WidgetBody } from "./dashboard-history";
 import { useWidgetDrag, useWidgetDrop } from "./widget-drag";
 import { useUndo } from "../grid/use-undo";
@@ -93,17 +92,11 @@ import { tableTakesUndo, undoShortcut } from "../../lib/keyboard-undo";
 import { useLingui } from "@lingui/react/macro";
 import { reasonOf, useErrorText } from "../../lib/errors";
 import { unreadable } from "../../lib/failed-reads";
-import { formatAggregate, formatInstant } from "../../lib/format";
-import { useLocale } from "../../lib/i18n";
+import { formatInstant } from "../../lib/format";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useCatalogChanges, useTableChanges } from "../../lib/realtime";
 import { usePageTab } from "../../lib/page-tab";
 import { sayAndReport } from "../../lib/act";
-import { peopleOf } from "../../lib/people";
-// ECharts loads with the dashboards only (ADR 0035).
-const ChartView = lazy(() =>
-  import("./chart-view").then((module) => ({ default: module.ChartView })),
-);
 
 type WidgetModel = {
   id: string;
@@ -117,17 +110,6 @@ type WidgetModel = {
 };
 
 type OpenForm = { mode: "add" } | { mode: "edit"; widget: WidgetModel };
-
-/** Icon that matches the widget's kind: a figure, a chart, a pivot, a view. */
-function WidgetKindIcon({ kind }: { kind: string }) {
-  const className = "h-3.5 w-3.5 shrink-0 text-muted-foreground";
-  if (kind === "metric") return <Hash className={className} aria-hidden />;
-  if (kind === "pivot") return <Grid3x3 className={className} aria-hidden />;
-  if (kind === "view_embed")
-    return <Table2 className={className} aria-hidden />;
-  if (kind === "extension") return <Blocks className={className} aria-hidden />;
-  return <BarChart3 className={className} aria-hidden />;
-}
 
 function bodyOf(widget: WidgetModel): WidgetBody {
   if (!isWidgetKind(widget.kind)) throw new Error("Internal error");
@@ -214,6 +196,7 @@ function DashboardEditor(props: BoardProps) {
     ]);
   }
   const [renaming, setRenaming] = useState(false);
+  const [sharing, setSharing] = useState(false);
   /** The last size given to a widget, for a screen reader. */
   const [resized, setResized] = useState("");
   const undo = useUndo({ keepFailed: true });
@@ -463,6 +446,14 @@ function DashboardEditor(props: BoardProps) {
             </p>
           ) : null}
         </div>
+        {LINK_PERMISSIONS.dashboard.every((asked) =>
+          grants(base.role, asked),
+        ) && !modifying ? (
+          <Button size="sm" variant="outline" onClick={() => setSharing(true)}>
+            <Share2 className="h-4 w-4" aria-hidden />
+            {t`Share`}
+          </Button>
+        ) : null}
         {manage && !modifying ? (
           <>
             {undo.canUndo || undo.canRedo ? (
@@ -645,6 +636,12 @@ function DashboardEditor(props: BoardProps) {
           />
         </DialogContent>
       </Dialog>
+      {sharing ? (
+        <ShareDashboard
+          dashboard={dashboard}
+          onClose={() => setSharing(false)}
+        />
+      ) : null}
       <PromptDialog
         open={renaming}
         onOpenChange={setRenaming}
@@ -754,17 +751,13 @@ function WidgetCard(props: {
   choices: DashboardChoices;
 }) {
   const { t } = useLingui();
-  const errorText = useErrorText();
   const api = useTRPC();
   const [earlier, setEarlier] = useState(false);
   // On a phone widgets go one under another, across the whole page: a
   // size chosen there would be one nobody sees.
   const phone = useNarrowScreen();
-  const { locale } = useLocale();
   const catalog = useCatalog();
-  // A sum or a mean is written as its field is: euros stay euros.
   const tables = catalog.data?.find((item) => item.id === props.baseId)?.tables;
-  const measured = measuredColumn(tables, props.widget.config);
   const readId = configString(props.widget.config, "tableId");
   // What the dashboard's filters keep of its table's rows (ADR 0253), and
   // those that say nothing of them.
@@ -791,9 +784,6 @@ function WidgetCard(props: {
     placeholderData: keepPreviousData,
   });
   const fault = data.error ? widgetFault(reasonOf(data.error).code) : null;
-  // Groups of people come as their accounts, and their names beside them.
-  const named = data.data && "named" in data.data ? data.data.named : null;
-  const people = useMemo(() => peopleOf(named ?? []), [named]);
   // A figure and a chart follow their table: once its rows change, they
   // are read again. A view's widget reads its own rows, and follows them.
   useTableChanges(
@@ -909,48 +899,7 @@ function WidgetCard(props: {
           aria-busy={data.isPlaceholderData || undefined}
         >
           {data.isLoading ? (
-            <Loading className="h-full">
-              <Skeleton className="h-full" />
-            </Loading>
-          ) : shown?.kind === "metric" ? (
-            <p className="flex h-full items-center justify-center text-display font-semibold tabular-nums">
-              {shown.fn === "last"
-                ? lastValueText(shown.value, measured, locale)
-                : formatAggregate(shown.value, shown.fn, measured, locale, 2)}
-            </p>
-          ) : shown?.kind === "chart" ? (
-            <Suspense
-              fallback={
-                <Loading className="h-full">
-                  <Skeleton className="h-full" />
-                </Loading>
-              }
-            >
-              <ChartView
-                data={shown}
-                title={name}
-                measured={measured}
-                second={measuredColumn(
-                  tables,
-                  props.widget.config,
-                  "secondColumn",
-                )}
-                people={people}
-              />
-            </Suspense>
-          ) : shown?.kind === "pivot" ? (
-            <PivotView
-              data={shown}
-              title={name}
-              measured={measured}
-              rowsLabel={
-                settingLabel(tables, props.widget.config, "rowsBy") ?? "—"
-              }
-              columnsLabel={
-                settingLabel(tables, props.widget.config, "columnsBy") ?? "—"
-              }
-              people={people}
-            />
+            <FigureAwaited />
           ) : shown?.kind === "view_embed" ? (
             <ViewWidget
               baseId={props.baseId}
@@ -971,33 +920,25 @@ function WidgetCard(props: {
               options={shown.options}
               arranging={props.editing}
             />
+          ) : shown ? (
+            <WidgetFigure
+              data={shown}
+              title={name}
+              config={props.widget.config}
+              tables={tables}
+            />
           ) : fault ? (
             // What it reads is gone: trying again would answer the same.
             <WidgetFaultNote fault={fault} />
           ) : (
-            <div className="flex h-full flex-col items-start justify-center gap-2">
-              <p className="text-sm text-danger">{errorText(data.error)}</p>
-              <Button
-                size="xs"
-                variant="outline"
-                disabled={data.isFetching}
-                onClick={() => void data.refetch()}
-              >
-                {t`Try again`}
-              </Button>
-            </div>
+            <FigureUnread
+              error={data.error}
+              trying={data.isFetching}
+              onRetry={() => void data.refetch()}
+            />
           )}
         </div>
-        {apart.length > 0 ? (
-          <p className="flex items-center gap-1.5 border-t border-border px-3 py-1 text-xs text-muted-foreground">
-            <FilterX className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            <span className="min-w-0 truncate">
-              {t`Not filtered by: ${{
-                filters: apart.map(({ label }) => label).join(", "),
-              }}`}
-            </span>
-          </p>
-        ) : null}
+        <NotFilteredBy filters={apart} />
       </article>
       {earlier ? (
         <Dialog open onOpenChange={setEarlier}>

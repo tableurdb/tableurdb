@@ -511,6 +511,7 @@ export interface DelegatedAccesses {
   baseIds: string[] | null;
   clientId: string | null;
   createdAt: Generated<Timestamp>;
+  dashboardId: string | null;
   details: Generated<Record<string, unknown>>;
   embedOrigins: string[] | null;
   endsAt: Timestamp | null;

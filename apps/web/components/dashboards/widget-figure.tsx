@@ -1,0 +1,148 @@
+import { Button, Loading, Skeleton } from "@tableurdb/ui";
+import { useLingui } from "@lingui/react/macro";
+import {
+  BarChart3,
+  Blocks,
+  FilterX,
+  Grid3x3,
+  Hash,
+  Table2,
+} from "lucide-react";
+import { lazy, Suspense, useMemo } from "react";
+import { useErrorText } from "../../lib/errors";
+import { formatAggregate } from "../../lib/format";
+import { useLocale } from "../../lib/i18n";
+import { peopleOf } from "../../lib/people";
+import type { RouterOutputs } from "../../lib/trpc";
+import type { ReadTable } from "./dashboard-filter-model";
+import { PivotView } from "./pivot-view";
+import { lastValueText, measuredColumn, settingLabel } from "./widget-view";
+// ECharts loads with the dashboards only (ADR 0035).
+const ChartView = lazy(() =>
+  import("./chart-view").then((module) => ({ default: module.ChartView })),
+);
+
+/** What a widget works out of its rows, and never the rows themselves. */
+export type Figure = Extract<
+  RouterOutputs["dashboards"]["widgetData"],
+  { kind: "metric" | "chart" | "pivot" }
+>;
+
+/**
+ * A metric, a chart or a pivot table, drawn the same on its dashboard and on
+ * the dashboard's public link.
+ */
+export function WidgetFigure({
+  data,
+  title,
+  config,
+  tables,
+}: {
+  data: Figure;
+  title: string;
+  config: Record<string, unknown>;
+  /** Their fields say how a figure is written. */
+  tables: readonly ReadTable[] | undefined;
+}) {
+  const { locale } = useLocale();
+  // A sum or a mean is written as its field is: euros stay euros.
+  const measured = measuredColumn(tables, config);
+  // Groups of people come as their accounts, and their names beside them.
+  const named = "named" in data ? data.named : null;
+  const people = useMemo(() => peopleOf(named ?? []), [named]);
+  if (data.kind === "metric") {
+    return (
+      <p className="flex h-full items-center justify-center text-display font-semibold tabular-nums">
+        {data.fn === "last"
+          ? lastValueText(data.value, measured, locale)
+          : formatAggregate(data.value, data.fn, measured, locale, 2)}
+      </p>
+    );
+  }
+  if (data.kind === "chart") {
+    return (
+      <Suspense fallback={<FigureAwaited />}>
+        <ChartView
+          data={data}
+          title={title}
+          measured={measured}
+          second={measuredColumn(tables, config, "secondColumn")}
+          people={people}
+        />
+      </Suspense>
+    );
+  }
+  return (
+    <PivotView
+      data={data}
+      title={title}
+      measured={measured}
+      rowsLabel={settingLabel(tables, config, "rowsBy") ?? "—"}
+      columnsLabel={settingLabel(tables, config, "columnsBy") ?? "—"}
+      people={people}
+    />
+  );
+}
+
+/** A figure's place, until it is there. */
+export function FigureAwaited() {
+  return (
+    <Loading className="h-full">
+      <Skeleton className="h-full" />
+    </Loading>
+  );
+}
+
+/** A figure that could not be read this time, and may be the next. */
+export function FigureUnread(props: {
+  error: unknown;
+  trying: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useLingui();
+  const errorText = useErrorText();
+  return (
+    <div className="flex h-full flex-col items-start justify-center gap-2">
+      <p className="text-sm text-danger">{errorText(props.error)}</p>
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={props.trying}
+        onClick={props.onRetry}
+      >
+        {t`Try again`}
+      </Button>
+    </div>
+  );
+}
+
+/** Icon that matches the widget's kind: a figure, a chart, a pivot, a view. */
+export function WidgetKindIcon({ kind }: { kind: string }) {
+  const className = "h-3.5 w-3.5 shrink-0 text-muted-foreground";
+  if (kind === "metric") return <Hash className={className} aria-hidden />;
+  if (kind === "pivot") return <Grid3x3 className={className} aria-hidden />;
+  if (kind === "view_embed")
+    return <Table2 className={className} aria-hidden />;
+  if (kind === "extension") return <Blocks className={className} aria-hidden />;
+  return <BarChart3 className={className} aria-hidden />;
+}
+
+/** The filters chosen that say nothing of a widget's rows (ADR 0253). */
+export function NotFilteredBy({
+  filters,
+}: {
+  filters: ReadonlyArray<{ label: string }>;
+}) {
+  const { t } = useLingui();
+  if (filters.length === 0) return null;
+  return (
+    <p className="flex items-center gap-1.5 border-t border-border px-3 py-1 text-xs text-muted-foreground">
+      <FilterX className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      <span className="min-w-0 truncate">
+        {t`Not filtered by: ${{
+          filters: filters.map(({ label }) => label).join(", "),
+        }}`}
+      </span>
+    </p>
+  );
+}

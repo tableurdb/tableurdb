@@ -60,7 +60,7 @@ function visibleFields(
  * but for the fields that hold people. Whoever opens a link is a stranger,
  * told neither who works here nor an account's id.
  */
-function givenFields(engine: EngineCatalog): string[] {
+export function givenFields(engine: EngineCatalog): string[] {
   const people = fieldsHolding(engine, "people");
   return engine.table.columns
     .filter(

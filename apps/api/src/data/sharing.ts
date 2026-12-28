@@ -13,7 +13,7 @@ import {
   storedEmbedOrigins,
   ceilingOf,
 } from "@tableurdb/core";
-import type { Database, TableRow, ViewRow } from "@tableurdb/db";
+import type { DashboardRow, Database, TableRow, ViewRow } from "@tableurdb/db";
 import { sql } from "kysely";
 import { hashPassword, verifyPassword } from "../auth/argon2.js";
 import { accessEnd, liveAccess, sqlArray } from "../auth/delegated.js";
@@ -673,12 +673,13 @@ export async function assertMemberDomain(
 
 /**
  * A public link as the code reads it: a delegated access of the kind
- * `link` (ADR 0131, §5), which shows a view or a whole base.
+ * `link` (ADR 0131, §5), which shows a view, a whole base, or a dashboard.
  */
 export type ShareRow = {
   id: string;
   viewId: string | null;
   baseId: string | null;
+  dashboardId: string | null;
   createdBy: string;
   createdAt: Date;
   expiresAt: Date | null;
@@ -698,6 +699,7 @@ const LINK_COLUMNS = [
   "a.id",
   "a.viewId",
   "a.baseId",
+  "a.dashboardId",
   "a.authorId",
   "a.createdAt",
   "a.endsAt",
@@ -716,6 +718,7 @@ function linkOf(row: {
   id: string;
   viewId: string | null;
   baseId: string | null;
+  dashboardId: string | null;
   authorId: string;
   createdAt: Date;
   endsAt: Date | null;
@@ -732,6 +735,7 @@ function linkOf(row: {
     id: row.id,
     viewId: row.viewId,
     baseId: row.baseId,
+    dashboardId: row.dashboardId,
     createdBy: row.authorId,
     createdAt: row.createdAt,
     expiresAt: row.endsAt,
@@ -817,18 +821,26 @@ function opensNow(
   );
 }
 
-export async function createShare(
+/** What a link opens: one of the three. */
+export type LinkTarget =
+  { viewId: string } | { baseId: string } | { dashboardId: string };
+
+/** What whoever makes a link says of it, whatever it opens. */
+type LinkMade = {
+  createdBy: string;
+  password?: string;
+  /** Its life in days, within the instance's longest; that longest by default. */
+  days?: number;
+  signedInOnly?: boolean;
+};
+
+/** Makes a link within the instance's rule. Its token is given once. */
+async function makeLink(
   db: Database,
-  input: {
-    viewId: string;
-    createdBy: string;
-    password?: string;
-    /** Its life in days, within the instance's longest; that longest by default. */
-    days?: number;
-    allowCopy: boolean;
-    embedOrigins?: string[] | null;
-    signedInOnly?: boolean;
-  },
+  target: LinkTarget,
+  input: LinkMade & { allowCopy: boolean; embedOrigins?: string[] | null },
+  /** A view's: its table, whose fields of today the link may show. */
+  tableId?: string,
 ): Promise<{ id: string; token: string }> {
   const policy = await readGateSettings(db);
   const signedInOnly = input.signedInOnly === true;
@@ -842,22 +854,16 @@ export async function createShare(
   const passwordHash = input.password
     ? await hashPassword(input.password)
     : null;
-  const view = await db
-    .selectFrom("views")
-    .select("tableId")
-    .where("id", "=", input.viewId)
-    .executeTakeFirst();
-  if (!view) throw new AppError("invalid_view");
   const row = await withAudit(
     db,
-    { userId: input.createdBy, tableId: view.tableId, source: "web" },
+    { userId: input.createdBy, tableId, source: "web" },
     async (tx) =>
       tx
         .insertInto("delegatedAccesses")
         .values({
           kind: "link",
           name: "",
-          viewId: input.viewId,
+          ...target,
           secretHash: hashToken(token),
           passwordHash,
           passwordChangedAt: passwordHash ? new Date() : null,
@@ -867,7 +873,9 @@ export async function createShare(
           authorId: input.createdBy,
           endsAt,
           embedOrigins,
-          knownFields: sqlArray(await fieldIds(tx, view.tableId), "uuid"),
+          ...(tableId === undefined
+            ? {}
+            : { knownFields: sqlArray(await fieldIds(tx, tableId), "uuid") }),
         })
         .returning("id")
         .executeTakeFirst(),
@@ -878,21 +886,50 @@ export async function createShare(
   return { id: row.id, token };
 }
 
-/** Whether a view has a public link that opens, or will once links are on. */
+export async function createShare(
+  db: Database,
+  input: LinkMade & {
+    viewId: string;
+    allowCopy: boolean;
+    embedOrigins?: string[] | null;
+  },
+): Promise<{ id: string; token: string }> {
+  const view = await db
+    .selectFrom("views")
+    .select("tableId")
+    .where("id", "=", input.viewId)
+    .executeTakeFirst();
+  if (!view) throw new AppError("invalid_view");
+  return makeLink(db, { viewId: input.viewId }, input, view.tableId);
+}
+
+/** Whether the dashboard of the link `a` counts the rows a view keeps. */
+const countsRowsOf = (viewId: string) => sql<boolean>`exists (
+  select 1 from dashboard_widgets w
+  where w.dashboard_id = a.dashboard_id and w.config ->> 'viewId' = ${viewId}
+)`;
+
+/**
+ * Whether a public link that opens, or will once links are on, shows what a
+ * view keeps: its own, or that of a dashboard whose figures are of its rows.
+ */
 export async function hasOpenLink(
   db: Database,
   viewId: string,
 ): Promise<boolean> {
-  const link = await db
-    .selectFrom("delegatedAccesses as a")
-    .select("a.id")
-    .where("a.kind", "=", "link")
-    .where("a.viewId", "=", viewId)
-    .where("a.revokedAt", "is", null)
-    .where((eb) =>
-      eb.or([eb("a.endsAt", "is", null), eb("a.endsAt", ">", new Date())]),
-    )
-    .limit(1)
+  const link = await openLinks(db)
+    .where((eb) => eb.or([eb("a.viewId", "=", viewId), countsRowsOf(viewId)]))
+    .executeTakeFirst();
+  return link !== undefined;
+}
+
+/** Whether it is a dashboard's: the view's search says its figures too. */
+export async function countedByOpenLink(
+  db: Database,
+  viewId: string,
+): Promise<boolean> {
+  const link = await openLinks(db)
+    .where(countsRowsOf(viewId))
     .executeTakeFirst();
   return link !== undefined;
 }
@@ -971,9 +1008,36 @@ export async function filtersOffering(
     .execute();
 }
 
-export async function listShares(
+/** Whether someone else than `userId` has an open link to a dashboard. */
+export async function linkedByAnother(
   db: Database,
-  viewId: string,
+  dashboardId: string,
+  userId: string,
+): Promise<boolean> {
+  const link = await openLinks(db)
+    .where("a.dashboardId", "=", dashboardId)
+    .where("a.authorId", "<>", userId)
+    .executeTakeFirst();
+  return link !== undefined;
+}
+
+function openLinks(db: Database) {
+  return db
+    .selectFrom("delegatedAccesses as a")
+    .select("a.id")
+    .where("a.kind", "=", "link")
+    .where("a.revokedAt", "is", null)
+    .where((eb) =>
+      eb.or([eb("a.endsAt", "is", null), eb("a.endsAt", ">", new Date())]),
+    )
+    .limit(1);
+}
+
+/** The links to one thing, newest first, revoked ones too. */
+async function linksTo(
+  db: Database,
+  column: "viewId" | "baseId" | "dashboardId",
+  id: string,
   readerId: string,
 ) {
   const rows = await db
@@ -993,24 +1057,56 @@ export async function listShares(
       "u.displayName as createdBy",
     ])
     .where("a.kind", "=", "link")
-    .where("a.viewId", "=", viewId)
+    .where(`a.${column}`, "=", id)
     .orderBy("a.createdAt", "desc")
     .execute();
   return rows.map((row) => ({
-    id: row.id,
-    createdAt: row.createdAt.toISOString(),
-    expiresAt: row.endsAt?.toISOString() ?? null,
-    ended: row.endsAt !== null && row.endsAt < new Date(),
-    revoked: row.revokedAt !== null,
-    protected: row.passwordHash !== null,
+    /** What every link says of itself, whatever it opens. */
+    link: {
+      id: row.id,
+      createdAt: row.createdAt.toISOString(),
+      expiresAt: row.endsAt?.toISOString() ?? null,
+      ended: row.endsAt !== null && row.endsAt < new Date(),
+      revoked: row.revokedAt !== null,
+      protected: row.passwordHash !== null,
+      signedInOnly: row.signedInOnly,
+      createdBy: row.createdBy,
+      /** Its author's, who alone changes it (`changeShare`). */
+      mine: row.authorId === readerId,
+    },
     allowCopy: row.allowCopy ?? false,
     embedOrigins: storedEmbedOrigins(row.embedOrigins) ?? [],
-    signedInOnly: row.signedInOnly,
-    createdBy: row.createdBy,
-    /** Its author's, who alone changes it (`changeShare`). */
-    mine: row.authorId === readerId,
     knownFields: row.knownFields ?? [],
   }));
+}
+
+export async function listShares(
+  db: Database,
+  viewId: string,
+  readerId: string,
+) {
+  const links = await linksTo(db, "viewId", viewId, readerId);
+  return links.map(({ link, ...ofView }) => ({ ...link, ...ofView }));
+}
+
+/** A base's links, newest first, revoked ones too. */
+export async function listBaseShares(
+  db: Database,
+  baseId: string,
+  readerId: string,
+) {
+  const links = await linksTo(db, "baseId", baseId, readerId);
+  return links.map(({ link }) => link);
+}
+
+/** A dashboard's links, newest first, revoked ones too. */
+export async function listDashboardShares(
+  db: Database,
+  dashboardId: string,
+  readerId: string,
+) {
+  const links = await linksTo(db, "dashboardId", dashboardId, readerId);
+  return links.map(({ link, embedOrigins }) => ({ ...link, embedOrigins }));
 }
 
 /**
@@ -1078,16 +1174,16 @@ export async function changeShare(
   const link = await db
     .selectFrom("delegatedAccesses as a")
     .leftJoin("views as v", "v.id", "a.viewId")
-    .select(["a.authorId", "a.viewId", "v.tableId"])
+    .select(["a.authorId", "a.viewId", "a.baseId", "v.tableId"])
     .where("a.kind", "=", "link")
     .where("a.id", "=", shareId)
     .executeTakeFirst();
   if (!link) throw new AppError("no_row");
   if (link.authorId !== actorId) throw new AppError("access_denied");
-  // A whole base's link lets nothing be copied in, and is framed nowhere.
+  // Copying is a view's to allow, and a whole base's link is framed nowhere.
   if (
-    !link.viewId &&
-    (change.allowCopy !== undefined || change.embedOrigins !== undefined)
+    (!link.viewId && change.allowCopy !== undefined) ||
+    (link.baseId && change.embedOrigins !== undefined)
   ) {
     throw new AppError("invalid_input");
   }
@@ -1154,13 +1250,11 @@ export async function revokeShare(
   const share = await db
     .selectFrom("delegatedAccesses as a")
     .leftJoin("views as v", "v.id", "a.viewId")
-    .select(["a.viewId", "a.baseId", "v.tableId"])
+    .select("v.tableId")
     .where("a.kind", "=", "link")
     .where("a.id", "=", shareId)
     .executeTakeFirst();
-  if (!share || (!share.viewId && !share.baseId)) {
-    throw new AppError("no_row");
-  }
+  if (!share) throw new AppError("no_row");
   const row = await withAudit(
     db,
     { userId: actorId, tableId: share.tableId ?? undefined, source: "web" },
@@ -1195,19 +1289,20 @@ export async function shareEmbedOriginsForToken(
   return storedEmbedOrigins(row.embedOrigins);
 }
 
-/** What a link shows: a view, or a whole base. */
+/** What a link opens. */
 export async function shareTarget(
   db: Database,
   shareId: string,
-): Promise<{ viewId: string } | { baseId: string }> {
+): Promise<LinkTarget> {
   const row = await db
     .selectFrom("delegatedAccesses")
-    .select(["viewId", "baseId"])
+    .select(["viewId", "baseId", "dashboardId"])
     .where("kind", "=", "link")
     .where("id", "=", shareId)
     .executeTakeFirst();
   if (row?.viewId) return { viewId: row.viewId };
   if (row?.baseId) return { baseId: row.baseId };
+  if (row?.dashboardId) return { dashboardId: row.dashboardId };
   throw new AppError("no_row");
 }
 
@@ -1219,89 +1314,24 @@ export async function shareTarget(
  */
 export async function createBaseShare(
   db: Database,
-  input: {
-    baseId: string;
-    createdBy: string;
-    password?: string;
-    /** Its life in days, within the instance's longest; that longest by default. */
-    days?: number;
-    signedInOnly?: boolean;
-  },
+  input: LinkMade & { baseId: string },
 ): Promise<{ id: string; token: string }> {
-  const policy = await readGateSettings(db);
-  const signedInOnly = input.signedInOnly === true;
-  assertLinkAllowed(policy, {
-    protected: Boolean(input.password),
-    signedInOnly,
-  });
-  const endsAt = accessEnd(input.days, policy);
-  const token = newToken();
-  const passwordHash = input.password
-    ? await hashPassword(input.password)
-    : null;
-  const row = await withAudit(
-    db,
-    { userId: input.createdBy, source: "web" },
-    (tx) =>
-      tx
-        .insertInto("delegatedAccesses")
-        .values({
-          kind: "link",
-          name: "",
-          baseId: input.baseId,
-          secretHash: hashToken(token),
-          passwordHash,
-          passwordChangedAt: passwordHash ? new Date() : null,
-          passwordFailures: 0,
-          allowCopy: false,
-          signedInOnly,
-          authorId: input.createdBy,
-          endsAt,
-          embedOrigins: null,
-        })
-        .returning("id")
-        .executeTakeFirst(),
-  );
-  if (!row) {
-    throw new AppError("no_row");
-  }
-  return { id: row.id, token };
+  return makeLink(db, { baseId: input.baseId }, { ...input, allowCopy: false });
 }
 
-/** A base's links, newest first, revoked ones too. */
-export async function listBaseShares(
+/**
+ * A link to a dashboard (ADR 0265): its figures, its charts and its pivot
+ * tables, as its creator reads them, on the page and in the sites it names.
+ */
+export async function createDashboardShare(
   db: Database,
-  baseId: string,
-  readerId: string,
-) {
-  const rows = await db
-    .selectFrom("delegatedAccesses as a")
-    .innerJoin("users as u", "u.id", "a.authorId")
-    .select([
-      "a.id",
-      "a.createdAt",
-      "a.endsAt",
-      "a.revokedAt",
-      "a.passwordHash",
-      "a.signedInOnly",
-      "a.authorId",
-      "u.displayName as createdBy",
-    ])
-    .where("a.kind", "=", "link")
-    .where("a.baseId", "=", baseId)
-    .orderBy("a.createdAt", "desc")
-    .execute();
-  return rows.map((row) => ({
-    id: row.id,
-    createdAt: row.createdAt.toISOString(),
-    expiresAt: row.endsAt?.toISOString() ?? null,
-    ended: row.endsAt !== null && row.endsAt < new Date(),
-    revoked: row.revokedAt !== null,
-    protected: row.passwordHash !== null,
-    signedInOnly: row.signedInOnly,
-    createdBy: row.createdBy,
-    mine: row.authorId === readerId,
-  }));
+  input: LinkMade & { dashboardId: string; embedOrigins?: string[] | null },
+): Promise<{ id: string; token: string }> {
+  return makeLink(
+    db,
+    { dashboardId: input.dashboardId },
+    { ...input, allowCopy: false },
+  );
 }
 
 /** A link and the password it has now, which a proof is of. */
@@ -1471,6 +1501,29 @@ async function unlockShare(
   return { access: null, locked: true };
 }
 
+type OpenedLink = {
+  share: ShareRow;
+  access: string | null;
+  locked: boolean;
+};
+
+/** Opens a link found by its token, once what it shows is there to show. */
+async function enter(
+  db: Database,
+  door: LinkDoor,
+  share: ShareRow,
+  input: { password?: string; access?: string },
+): Promise<OpenedLink> {
+  if (!opensNow(await readGateSettings(db), share)) {
+    throw new AppError("unknown_share");
+  }
+  await visitorOf(door, share);
+  return {
+    share,
+    ...(await unlockShare(db, door.encryptionKey, share, input)),
+  };
+}
+
 /**
  * A live link to a whole base, by token, and the base it shows. It stops
  * while its base is in the trash, as a view's link does.
@@ -1479,12 +1532,7 @@ export async function resolveBaseShare(
   db: Database,
   door: LinkDoor,
   input: { token: string; password?: string; access?: string },
-): Promise<{
-  share: ShareRow;
-  base: { id: string; name: string };
-  access: string | null;
-  locked: boolean;
-}> {
+): Promise<OpenedLink & { base: { id: string; name: string } }> {
   if (!isToken(input.token)) throw new AppError("unknown_share");
   const share = await linkBySecret(db, input.token);
   const base = share?.baseId
@@ -1495,16 +1543,29 @@ export async function resolveBaseShare(
         .where(liveBase())
         .executeTakeFirst()
     : undefined;
-  const settings = await readGateSettings(db);
-  if (!share || !base || !opensNow(settings, share)) {
-    throw new AppError("unknown_share");
-  }
-  await visitorOf(door, share);
-  return {
-    share,
-    base,
-    ...(await unlockShare(db, door.encryptionKey, share, input)),
-  };
+  if (!share || !base) throw new AppError("unknown_share");
+  return { base, ...(await enter(db, door, share, input)) };
+}
+
+/** The same, for a link to a dashboard. */
+export async function resolveDashboardShare(
+  db: Database,
+  door: LinkDoor,
+  input: { token: string; password?: string; access?: string },
+): Promise<OpenedLink & { dashboard: DashboardRow }> {
+  if (!isToken(input.token)) throw new AppError("unknown_share");
+  const share = await linkBySecret(db, input.token);
+  const dashboard = share?.dashboardId
+    ? await db
+        .selectFrom("dashboards as d")
+        .innerJoin("bases as b", "b.id", "d.baseId")
+        .selectAll("d")
+        .where("d.id", "=", share.dashboardId)
+        .where(liveBase("b"))
+        .executeTakeFirst()
+    : undefined;
+  if (!share || !dashboard) throw new AppError("unknown_share");
+  return { dashboard, ...(await enter(db, door, share, input)) };
 }
 
 const SHARE_PASSWORD_ATTEMPTS = ceilingOf("link.password_attempts");
