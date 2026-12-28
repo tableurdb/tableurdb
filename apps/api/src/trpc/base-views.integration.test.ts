@@ -12,6 +12,8 @@ import { setTableAcl } from "../data/acl.js";
 import { grantMember, splitBaseRole } from "../data/members.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
 import { giveOnTableOnly } from "../data/sharing.test-helpers.js";
+import { loadBindings } from "../auth/access.js";
+import { listTables, type PublicApiDeps } from "../public-api/index.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
 import { errorCode, plainBrowsers } from "./caller.test-helpers.js";
@@ -145,6 +147,7 @@ describe("the views of a base, by name", () => {
       name: "Board",
       viewType: "kanban",
       tableId: visitsId,
+      personal: false,
     });
   });
 
@@ -170,6 +173,59 @@ describe("the views of a base, by name", () => {
     // A table their role does not narrow lists every shared view.
     expect(mine).toContain("Visits: Board");
     expect(mine).not.toContain("Patients: Owner's own");
+  });
+
+  it("tells a program the same, each view with the table it is of", async () => {
+    // A program reads through the roles of its token's account.
+    const deps = { db, publicUrl: "https://grid.example.org" } as PublicApiDeps;
+    const listed = async (name: string) => {
+      const user = await db
+        .selectFrom("users")
+        .select(["id", "email", "displayName"])
+        .where("email", "=", `${name}-${suffix}@example.org`)
+        .executeTakeFirstOrThrow();
+      const { tables } = await listTables(
+        deps,
+        {
+          user: {
+            ...user,
+            isAdmin: false,
+            isSupport: false,
+            isAuditor: false,
+            instanceRoles: [],
+          },
+          bindings: await loadBindings(db, user.id),
+        },
+        baseId,
+      );
+      return tables;
+    };
+    const named = (tables: Awaited<ReturnType<typeof listed>>) =>
+      tables.flatMap((table) =>
+        table.views.map((view) => `${table.name}: ${view.name}`),
+      );
+    expect(named(await listed("owner"))).toEqual(await told(ownerToken));
+    expect(named(await listed("nina"))).toEqual(await told(ninaToken));
+    expect(named(await listed("ed"))).toEqual(await told(edToken));
+    const patients = (await listed("nina")).find(
+      (table) => table.id === patientsId,
+    );
+    expect(patients?.views).toEqual([
+      {
+        id: northId,
+        name: "North",
+        type: "grid",
+        personal: false,
+        description: "Who the northern team calls",
+      },
+      {
+        id: expect.any(String),
+        name: "Nina's own",
+        type: "grid",
+        personal: true,
+        description: null,
+      },
+    ]);
   });
 
   it("tells a reader of one table that table's views alone", async () => {

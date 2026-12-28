@@ -213,6 +213,7 @@ export async function listBaseViews(
       name: row.name,
       viewType: row.viewType,
       tableId: row.tableId,
+      personal: row.ownerId !== null,
       ...(row.description ? { description: row.description } : {}),
     }));
 }

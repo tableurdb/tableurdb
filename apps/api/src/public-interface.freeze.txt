@@ -27,6 +27,13 @@ rest GET /bases/{base}/tables gives.tables[].fields[].required: boolean
 rest GET /bases/{base}/tables gives.tables[].fields[].unique: boolean
 rest GET /bases/{base}/tables gives.tables[].fields[].readOnly: boolean
 rest GET /bases/{base}/tables gives.tables[].fields[].config: object
+rest GET /bases/{base}/tables gives.tables[].views: array
+rest GET /bases/{base}/tables gives.tables[].views[]: object
+rest GET /bases/{base}/tables gives.tables[].views[].id: string uuid
+rest GET /bases/{base}/tables gives.tables[].views[].name: string
+rest GET /bases/{base}/tables gives.tables[].views[].type: string
+rest GET /bases/{base}/tables gives.tables[].views[].personal: boolean
+rest GET /bases/{base}/tables gives.tables[].views[].description: string|null
 rest GET /bases/{base}/tables answers 401
 rest GET /bases/{base}/tables answers 404
 rest GET /bases/{base}/tables answers 429

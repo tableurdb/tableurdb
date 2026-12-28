@@ -420,6 +420,11 @@ A base has a REST API, and an OpenAPI document of its own, tried from the
 base's **API and documentation** page. The same page gives the address of
 the MCP server, for an assistant you run: [`mcp.md`](mcp.md).
 
+`GET /api/v1/bases/{baseId}/tables` gives the tables a token reads, their
+fields, and their views. `?view=<id>`, on a table's records, keeps those the
+view's filter keeps, in its order: a list arranged on screen is read by a
+program without writing its filter again.
+
 A creation whose answer never came back is sent again without fear when it
 was named: `Idempotency-Key: <a UUID>` on `POST …/records`. The same request
 under the same key, within a day, adds nothing and answers the rows of the

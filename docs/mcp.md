@@ -87,7 +87,7 @@ in the last file above, or put the authority in the system's own store.
 | Tool                | Does                                                    | Over REST                                |
 | ------------------- | ------------------------------------------------------- | ---------------------------------------- |
 | `list_bases`        | The bases the token reaches, with its role on each      | `GET /api/v1/bases`                      |
-| `list_tables`       | A base's tables and their fields                        | `GET /api/v1/bases/:baseId/tables`       |
+| `list_tables`       | A base's tables, their fields and their views           | `GET /api/v1/bases/:baseId/tables`       |
 | `get_openapi`       | A base's OpenAPI 3.1 document                           | `GET /api/v1/bases/:baseId/openapi.json` |
 | `list_records`      | A page of rows, through a view, a filter, a sort, words | `GET /api/v1/tables/:tableId/records`    |
 | `get_record`        | One row                                                 | `GET …/records/:id`                      |
@@ -99,6 +99,10 @@ in the last file above, or put the authority in the system's own store.
 | `transition_record` | One step of a row's status circuit                      | `POST …/records/:id/transition`          |
 | `undo_change`       | One write it made, taken back whole                     | `POST …/changes/:change/undo`            |
 | `delete_records`    | Up to 100 rows by id                                    | `DELETE …/records`                       |
+
+`list_tables` names the views of each table your roles open, and what each is
+for where someone wrote it. A view's id, given as `view` to `list_records`,
+reads the rows its filter keeps, in its order.
 
 A page of `list_records` says in `next` what to send as `after` for the one
 that follows, and null after the last. Read without a sort, a table loses no
@@ -131,8 +135,8 @@ row, recorded on the trail under your name, and seen at once by whoever has
 the table open. A step that asks for a signature is taken in the
 application, since a token proves nothing of who holds it.
 
-Tables, fields, views, members, settings and Administration are out of
-reach, and so is SQL.
+Nothing but rows is written: tables, fields, views, members, settings and
+Administration are out of reach, and so is SQL.
 
 ## When something is refused
 
