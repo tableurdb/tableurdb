@@ -52,6 +52,20 @@ describe("commentNotifications", () => {
       }).map((item) => item.kind),
     ).toEqual(["mention"]);
   });
+
+  it("tells whoever follows the row, unless something nearer tells them", () => {
+    const items = commentNotifications({
+      ...base,
+      mentioned: [BOB],
+      thread: [{ userId: DAN, began: false }],
+      followers: [BOB, DAN, EVE],
+    });
+    expect(items.map((item) => [item.userId, item.kind, item.data])).toEqual([
+      [BOB, "mention", undefined],
+      [DAN, "reply", { thread: "joined" }],
+      [EVE, "reply", { thread: "followed" }],
+    ]);
+  });
 });
 
 describe("a comment on a field", () => {

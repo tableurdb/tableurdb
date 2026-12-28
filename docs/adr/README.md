@@ -107,6 +107,7 @@ record, whose number and file never change.
 | [0237](0237-a-change-proposed-to-a-row.md)              | A change proposed to a row, written once accepted             | Accepted; amended by 0238             |
 | [0238](0238-a-tables-proposals-that-wait.md)            | A table's proposals that wait, marked and listed              | Accepted (amends 0237)                |
 | [0248](0248-what-is-said-of-a-cell-and-what-it-held.md) | What is said of a cell, and what it held                      | Accepted (extends 0016, 0122)         |
+| [0257](0257-someone-follows-what-is-said-of-a-row.md)   | Someone follows what is said of a row                         | Accepted (extends 0123, 0248)         |
 
 ## Client databases (sources)
 

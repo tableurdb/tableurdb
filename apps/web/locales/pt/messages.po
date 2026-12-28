@@ -879,6 +879,10 @@ msgid "{actor} assigned you a row in {table} ({field})"
 msgstr "{actor} atribuiu-lhe uma linha em {table} ({field})"
 
 #: components/shell/notification-items.ts
+msgid "{actor} commented on a row you follow, in {table}"
+msgstr "{actor} comentou uma linha que segue, em {table}"
+
+#: components/shell/notification-items.ts
 msgid "{actor} declined the change you proposed in {table}"
 msgstr "{actor} recusou a alteração que propôs em {table}"
 
@@ -4345,6 +4349,10 @@ msgstr "como autor"
 #: components/admin/auth-labels.ts
 msgid "As an administrator"
 msgstr "Como administrador"
+
+#: lib/errors.ts
+msgid "As many people as can already follow this row"
+msgstr "Já segue esta linha o máximo de pessoas possível"
 
 #: components/admin/effective-rights.tsx
 msgid "As on the base"
@@ -8512,6 +8520,10 @@ msgstr "Pastas deixadas de fora:"
 #: components/admin/limits-tab.tsx
 msgid "Folders of a snapshot"
 msgstr "Pastas de um instantâneo"
+
+#: components/record/row-comments.tsx
+msgid "Follow"
+msgstr "Seguir"
 
 #: components/table/follow-address.tsx
 msgid "Follow {host}"
@@ -13614,6 +13626,10 @@ msgstr "Pessoas informadas de uma alteração proposta"
 msgid "People told of a reply in a thread"
 msgstr "Pessoas informadas de uma resposta numa conversa"
 
+#: components/admin/limits-tab.tsx
+msgid "People who follow the comments of a row"
+msgstr "Pessoas que seguem os comentários de uma linha"
+
 #: components/admin/admin-shell.tsx
 msgid "People, security, connections, sources, trails, and the instance itself."
 msgstr "Pessoas, segurança, ligações, fontes, registos e a própria instância."
@@ -14775,8 +14791,8 @@ msgid "Reply to {name}"
 msgstr "Responder a {name}"
 
 #: components/settings/person-event-labels.ts
-msgid "Reply to your comment, or in a thread you take part in"
-msgstr "Resposta ao seu comentário, ou numa conversa em que participa"
+msgid "Reply to your comment or in a thread you take part in, comment on a row you follow"
+msgstr "Resposta ao seu comentário ou numa conversa em que participa, comentário numa linha que segue"
 
 #: components/admin/backups-section.tsx
 msgid "reported"
@@ -22109,6 +22125,14 @@ msgstr "Está a agir como {0} até {until}."
 #: components/shell/pending-invitations.tsx
 msgid "You are invited to {base} as {role}"
 msgstr "Recebeu um convite para {base} como {role}"
+
+#: components/record/row-comments.tsx
+msgid "You are told of every comment on this row."
+msgstr "É avisado de cada comentário nesta linha."
+
+#: components/record/row-comments.tsx
+msgid "You are told of the answers to you, and when you are named."
+msgstr "É avisado das respostas que recebe e quando o nomeiam."
 
 #: components/settings/base-settings.tsx
 msgid "You become its {role} at once, and no longer manage it: its members, its settings, its tables and their fields. Only another owner can make you an owner again."

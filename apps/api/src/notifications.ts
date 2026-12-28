@@ -639,7 +639,8 @@ export async function handleAssignments(
 
 /**
  * Notifications for a new or edited comment: people newly mentioned, and
- * everyone who speaks in the thread it answers, told whether they began it.
+ * everyone who speaks in the thread it answers, told whether they began it,
+ * then whoever follows its row (ADR 0257). Each is told once.
  */
 export function commentNotifications(input: {
   tableId: string;
@@ -651,6 +652,7 @@ export function commentNotifications(input: {
   mentioned: readonly string[];
   alreadyMentioned?: readonly string[];
   thread?: ReadonlyArray<{ userId: string; began: boolean }>;
+  followers?: readonly string[];
 }): NotificationInput[] {
   const about = {
     actorId: input.authorId,
@@ -662,15 +664,25 @@ export function commentNotifications(input: {
   const fresh = input.mentioned.filter(
     (id) => !input.alreadyMentioned?.includes(id),
   );
+  const thread = input.thread ?? [];
+  const named = new Set([...fresh, ...thread.map((person) => person.userId)]);
   return [
     ...fresh.map((userId) => ({ ...about, userId, kind: "mention" as const })),
-    ...(input.thread ?? [])
+    ...thread
       .filter((person) => !fresh.includes(person.userId))
       .map(({ userId, began }) => ({
         ...about,
         userId,
         kind: "reply" as const,
         ...(began ? {} : { data: { thread: "joined" } }),
+      })),
+    ...(input.followers ?? [])
+      .filter((userId) => !named.has(userId))
+      .map((userId) => ({
+        ...about,
+        userId,
+        kind: "reply" as const,
+        data: { thread: "followed" },
       })),
   ];
 }

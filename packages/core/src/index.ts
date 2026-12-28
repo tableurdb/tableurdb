@@ -663,6 +663,7 @@ export {
   insertRowsInputSchema,
   moveRowsInputSchema,
   linkCandidatesInputSchema,
+  followRowInputSchema,
   listCommentsInputSchema,
   listBaseViewsInputSchema,
   listViewsInputSchema,

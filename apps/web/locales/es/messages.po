@@ -879,6 +879,10 @@ msgid "{actor} assigned you a row in {table} ({field})"
 msgstr "{actor} le ha asignado una fila en {table} ({field})"
 
 #: components/shell/notification-items.ts
+msgid "{actor} commented on a row you follow, in {table}"
+msgstr "{actor} ha comentado una fila que usted sigue, en {table}"
+
+#: components/shell/notification-items.ts
 msgid "{actor} declined the change you proposed in {table}"
 msgstr "{actor} ha rechazado el cambio que usted propuso en {table}"
 
@@ -4345,6 +4349,10 @@ msgstr "como autor"
 #: components/admin/auth-labels.ts
 msgid "As an administrator"
 msgstr "Como administrador"
+
+#: lib/errors.ts
+msgid "As many people as can already follow this row"
+msgstr "Ya sigue esta fila el máximo de personas posible"
 
 #: components/admin/effective-rights.tsx
 msgid "As on the base"
@@ -8512,6 +8520,10 @@ msgstr "Carpetas descartadas:"
 #: components/admin/limits-tab.tsx
 msgid "Folders of a snapshot"
 msgstr "Carpetas de una instantánea"
+
+#: components/record/row-comments.tsx
+msgid "Follow"
+msgstr "Seguir"
 
 #: components/table/follow-address.tsx
 msgid "Follow {host}"
@@ -13614,6 +13626,10 @@ msgstr "Personas avisadas de un cambio propuesto"
 msgid "People told of a reply in a thread"
 msgstr "Personas avisadas de una respuesta en un hilo"
 
+#: components/admin/limits-tab.tsx
+msgid "People who follow the comments of a row"
+msgstr "Personas que siguen los comentarios de una fila"
+
 #: components/admin/admin-shell.tsx
 msgid "People, security, connections, sources, trails, and the instance itself."
 msgstr "Personas, seguridad, conexiones, fuentes, registros y la propia instancia."
@@ -14775,8 +14791,8 @@ msgid "Reply to {name}"
 msgstr "Responder a {name}"
 
 #: components/settings/person-event-labels.ts
-msgid "Reply to your comment, or in a thread you take part in"
-msgstr "Respuesta a su comentario, o en un hilo en el que participa"
+msgid "Reply to your comment or in a thread you take part in, comment on a row you follow"
+msgstr "Respuesta a su comentario o en un hilo en el que participa, comentario en una fila que sigue"
 
 #: components/admin/backups-section.tsx
 msgid "reported"
@@ -22109,6 +22125,14 @@ msgstr "Está actuando como {0} hasta las {until}."
 #: components/shell/pending-invitations.tsx
 msgid "You are invited to {base} as {role}"
 msgstr "Tiene una invitación a {base} con el rol {role}"
+
+#: components/record/row-comments.tsx
+msgid "You are told of every comment on this row."
+msgstr "Se le avisa de cada comentario en esta fila."
+
+#: components/record/row-comments.tsx
+msgid "You are told of the answers to you, and when you are named."
+msgstr "Se le avisa de las respuestas que recibe y cuando se le nombra."
 
 #: components/settings/base-settings.tsx
 msgid "You become its {role} at once, and no longer manage it: its members, its settings, its tables and their fields. Only another owner can make you an owner again."

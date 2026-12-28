@@ -269,6 +269,7 @@ export const ACCOUNT_COLUMNS: Readonly<
   "recent_tables.user_id": { in: "preferences" },
   "relaxations.enabled_by": { out: ON_WRITES },
   "restore_points.created_by": { out: ON_WRITES },
+  "row_followers.user_id": { in: "preferences" },
   "row_proposals.decided_by": { in: "proposals" },
   "row_proposals.proposed_by": { in: "proposals" },
   "row_signatures.user_id": { in: "signatures" },
@@ -659,6 +660,7 @@ async function readAboutAccount(db: Database, userId: string, most: number) {
     mutes,
     alertOptOuts,
     pins,
+    followedRows,
     recentTables,
     views,
   ] = await Promise.all([
@@ -765,6 +767,13 @@ async function readAboutAccount(db: Database, userId: string, most: number) {
       .limit(most)
       .execute(),
     db
+      .selectFrom("rowFollowers")
+      .select(["tableId", "rowId", "createdAt"])
+      .where("userId", "=", userId)
+      .orderBy("createdAt")
+      .limit(most)
+      .execute(),
+    db
       .selectFrom("recentTables")
       .select(["tableId", "openedAt"])
       .where("userId", "=", userId)
@@ -843,6 +852,11 @@ async function readAboutAccount(db: Database, userId: string, most: number) {
       pins: pins.map((row) => ({
         baseId: row.baseId,
         tableId: row.tableId,
+        since: row.createdAt.toISOString(),
+      })),
+      followedRows: followedRows.map((row) => ({
+        tableId: row.tableId,
+        rowId: row.rowId,
         since: row.createdAt.toISOString(),
       })),
       recentTables: recentTables.map((row) => ({
@@ -979,7 +993,7 @@ export async function writeAccountDataFile(
         "accesses it gave: tokens, applications, links, feeds (never their secret)",
         "openings of a base as an administrator",
         "access reviews of its roles, or that it answered",
-        "its own choices: notifications, pins, recent tables, personal views",
+        "its own choices: notifications, pins, rows followed, recent tables, personal views",
         "sign-in and account events, as author or as subject",
         "comments it wrote or resolved (where and when; not their text)",
         "changes it proposed to a row or answered (where and when; not their values)",

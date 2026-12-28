@@ -104,6 +104,7 @@ const UNTRACED: Record<string, string> = {
   role_end_notices: COUNTED,
   recent_tables: OWN,
   pins: OWN,
+  row_followers: OWN,
   notification_preferences: OWN,
   notification_mutes: OWN,
   notification_defaults: SIGN_IN,

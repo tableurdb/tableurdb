@@ -879,6 +879,10 @@ msgid "{actor} assigned you a row in {table} ({field})"
 msgstr "{actor} assigned you a row in {table} ({field})"
 
 #: components/shell/notification-items.ts
+msgid "{actor} commented on a row you follow, in {table}"
+msgstr "{actor} commented on a row you follow, in {table}"
+
+#: components/shell/notification-items.ts
 msgid "{actor} declined the change you proposed in {table}"
 msgstr "{actor} declined the change you proposed in {table}"
 
@@ -4345,6 +4349,10 @@ msgstr "as actor"
 #: components/admin/auth-labels.ts
 msgid "As an administrator"
 msgstr "As an administrator"
+
+#: lib/errors.ts
+msgid "As many people as can already follow this row"
+msgstr "As many people as can already follow this row"
 
 #: components/admin/effective-rights.tsx
 msgid "As on the base"
@@ -8512,6 +8520,10 @@ msgstr "Folders left out:"
 #: components/admin/limits-tab.tsx
 msgid "Folders of a snapshot"
 msgstr "Folders of a snapshot"
+
+#: components/record/row-comments.tsx
+msgid "Follow"
+msgstr "Follow"
 
 #: components/table/follow-address.tsx
 msgid "Follow {host}"
@@ -13614,6 +13626,10 @@ msgstr "People told of a proposed change"
 msgid "People told of a reply in a thread"
 msgstr "People told of a reply in a thread"
 
+#: components/admin/limits-tab.tsx
+msgid "People who follow the comments of a row"
+msgstr "People who follow the comments of a row"
+
 #: components/admin/admin-shell.tsx
 msgid "People, security, connections, sources, trails, and the instance itself."
 msgstr "People, security, connections, sources, trails, and the instance itself."
@@ -14775,8 +14791,8 @@ msgid "Reply to {name}"
 msgstr "Reply to {name}"
 
 #: components/settings/person-event-labels.ts
-msgid "Reply to your comment, or in a thread you take part in"
-msgstr "Reply to your comment, or in a thread you take part in"
+msgid "Reply to your comment or in a thread you take part in, comment on a row you follow"
+msgstr "Reply to your comment or in a thread you take part in, comment on a row you follow"
 
 #: components/admin/backups-section.tsx
 msgid "reported"
@@ -22109,6 +22125,14 @@ msgstr "You are acting as {0} until {until}."
 #: components/shell/pending-invitations.tsx
 msgid "You are invited to {base} as {role}"
 msgstr "You are invited to {base} as {role}"
+
+#: components/record/row-comments.tsx
+msgid "You are told of every comment on this row."
+msgstr "You are told of every comment on this row."
+
+#: components/record/row-comments.tsx
+msgid "You are told of the answers to you, and when you are named."
+msgstr "You are told of the answers to you, and when you are named."
 
 #: components/settings/base-settings.tsx
 msgid "You become its {role} at once, and no longer manage it: its members, its settings, its tables and their fields. Only another owner can make you an owner again."

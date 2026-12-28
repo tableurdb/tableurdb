@@ -100,6 +100,9 @@ export function useDescribeNotification() {
       case "mention":
         return t`${actor} mentioned you in ${table}`;
       case "reply":
+        if (item.data?.thread === "followed") {
+          return t`${actor} commented on a row you follow, in ${table}`;
+        }
         return item.data?.thread === "joined"
           ? t`${actor} replied in a thread you take part in, in ${table}`
           : t`${actor} replied to your comment in ${table}`;

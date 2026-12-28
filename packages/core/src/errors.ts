@@ -141,6 +141,7 @@ export const ERRORS = {
   row_template_already_exists: [409, "Row template already exists"],
   too_many_row_templates: [BAD, "Too many row templates"],
   too_many_proposals: [BAD, "Too many proposals wait on this row"],
+  too_many_followers: [BAD, "Too many people follow this row"],
   proposal_decided: [409, "The proposal was already answered"],
   group_already_exists: [409, "Group already exists"],
   group_provisioned: [403, "Group kept by the identity provider"],

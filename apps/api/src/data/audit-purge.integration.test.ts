@@ -191,6 +191,10 @@ describe("the change trail kept for a time", () => {
         })
         .execute();
       await db
+        .insertInto("rowFollowers")
+        .values({ tableId, rowId, userId: admin })
+        .execute();
+      await db
         .insertInto("notifications")
         .values({
           userId: admin,
@@ -210,6 +214,7 @@ describe("the change trail kept for a time", () => {
       for (const table of [
         "comments",
         "rowProposals",
+        "rowFollowers",
         "notifications",
       ] as const) {
         const rows = await db
@@ -227,6 +232,7 @@ describe("the change trail kept for a time", () => {
     expect(await left()).toEqual({
       comments: all,
       rowProposals: all,
+      rowFollowers: all,
       notifications: all,
     });
     await purgeAuditEvents(db, 365, now);
@@ -234,6 +240,7 @@ describe("the change trail kept for a time", () => {
     expect(await left()).toEqual({
       comments: kept,
       rowProposals: kept,
+      rowFollowers: kept,
       notifications: kept,
     });
   });

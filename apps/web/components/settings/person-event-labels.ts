@@ -13,7 +13,7 @@ export function usePersonEventLabels(): {
   return {
     events: {
       mention: t`Mention in a comment`,
-      reply: t`Reply to your comment, or in a thread you take part in`,
+      reply: t`Reply to your comment or in a thread you take part in, comment on a row you follow`,
       assigned: t`Assigned to a row`,
       automation: t`Message sent by an automation`,
       automation_failed: t`Automation you authored failed`,

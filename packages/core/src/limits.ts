@@ -293,6 +293,8 @@ export const LIMITS = {
   "widget.rows": fixed("rows", 20, "view", "code", "display"),
   "comments.listed": fixed("items", 500, "request"),
   "comments.people_told": fixed("items", 100, "request"),
+  // People who follow what is said of one row (ADR 0257).
+  "row.followers": fixed("items", 100, "table"),
   // Changes proposed to a row (ADR 0237): those that wait, and those shown.
   "row.proposals_open": fixed("items", 20, "table"),
   "proposals.listed": fixed("items", 100, "request"),
