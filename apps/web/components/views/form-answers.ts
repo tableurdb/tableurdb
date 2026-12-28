@@ -123,6 +123,38 @@ export function answerLeftOut<Asked extends { column: { name: string } }>(
   );
 }
 
+/** An answer nobody gave: nothing typed, nothing picked, nothing ticked. */
+const blank = (answer: FormAnswer | undefined): FormAnswer | null =>
+  answer === undefined ||
+  answer === "" ||
+  answer === false ||
+  (Array.isArray(answer) && answer.length === 0)
+    ? null
+    : answer;
+
+/**
+ * What a form opened on a row changes of it: each field whose answer is no
+ * longer the one it opened on, as its field writes it, null for one emptied
+ * and false for a box no longer ticked. A field left as it was says nothing.
+ */
+export function valuesChanged(
+  asked: readonly { name: string }[],
+  opened: Readonly<Record<string, FormAnswer>>,
+  answered: Readonly<Record<string, FormAnswer>>,
+  written: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    asked.flatMap(({ name }) => {
+      const answer = ownValue(answered, name);
+      const before = blank(ownValue(opened, name));
+      const after = blank(answer);
+      if (JSON.stringify(before) === JSON.stringify(after)) return [];
+      if (after !== null) return [[name, ownValue(written, name) ?? null]];
+      return [[name, answer === false ? false : null]];
+    }),
+  );
+}
+
 /** The browser's time zone: conditions on relative dates read in it. */
 export const FORM_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 

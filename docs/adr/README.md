@@ -342,16 +342,17 @@ record, whose number and file never change.
 
 ## Sharing
 
-| #                                                           | Decision                                                   | Status                                    |
-| ----------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------- |
-| [0062](0062-files-on-public-forms.md)                       | File uploads on public forms                               | Accepted                                  |
-| [0067](0067-embed-shared-views.md)                          | Embedding shared views and forms                           | Accepted                                  |
-| [0068](0068-map-tiles.md)                                   | Operator-configured map tile server                        | Accepted                                  |
-| [0153](0153-a-view-printed.md)                              | Printable views                                            | Accepted; amended by 0156                 |
-| [0259](0259-a-public-link-changes-and-keeps-its-address.md) | A public link changes, and keeps its address               | Accepted (extends 0043, 0131, 0245)       |
-| [0261](0261-a-public-link-for-signed-in-people.md)          | A public link may be for signed-in people only             | Accepted (extends 0043, 0254, 0259)       |
-| [0262](0262-a-form-asks-for-rows-of-another-table.md)       | A form asks for rows of another table                      | Accepted (extends 0043, 0198, 0211)       |
-| [0265](0265-a-public-link-of-a-dashboard.md)                | A public link of a dashboard gives its figures, and no row | Accepted (extends 0035, 0198, 0253, 0261) |
+| #                                                           | Decision                                                    | Status                                          |
+| ----------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------- |
+| [0062](0062-files-on-public-forms.md)                       | File uploads on public forms                                | Accepted                                        |
+| [0067](0067-embed-shared-views.md)                          | Embedding shared views and forms                            | Accepted                                        |
+| [0068](0068-map-tiles.md)                                   | Operator-configured map tile server                         | Accepted                                        |
+| [0153](0153-a-view-printed.md)                              | Printable views                                             | Accepted; amended by 0156                       |
+| [0259](0259-a-public-link-changes-and-keeps-its-address.md) | A public link changes, and keeps its address                | Accepted (extends 0043, 0131, 0245)             |
+| [0261](0261-a-public-link-for-signed-in-people.md)          | A public link may be for signed-in people only              | Accepted (extends 0043, 0254, 0259)             |
+| [0262](0262-a-form-asks-for-rows-of-another-table.md)       | A form asks for rows of another table                       | Accepted (extends 0043, 0198, 0211)             |
+| [0265](0265-a-public-link-of-a-dashboard.md)                | A public link of a dashboard gives its figures, and no row  | Accepted (extends 0035, 0198, 0253, 0261)       |
+| [0266](0266-a-link-that-completes-a-row.md)                 | A link opens one row in a form, and its answer completes it | Accepted (extends 0043, 0062, 0103, 0198, 0262) |
 
 ## User interface
 

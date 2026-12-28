@@ -93,6 +93,14 @@ first.
   password, an end, signed-in people only, and the sites that may embed it.
   ([Decide who sees what](docs/guide.md#decide-who-sees-what))
 
+- **A row is completed by someone without an account** (ADR 0266): "Have it
+  completed by a link…", in an open row's menu. The link opens a form of the
+  table filled in with what the row holds, and the answer changes that row; it
+  adds none. Only what was changed is written, and never over what someone else
+  wrote meanwhile without saying so. It asks `rows.write`, `publish` and
+  `data.export`, and takes a password, an end, and signed-in people only.
+  ([Decide who sees what](docs/guide.md#decide-who-sees-what))
+
 ### Changed
 
 - **A client's table sorted by a number, a date, or a date and time is read

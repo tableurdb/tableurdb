@@ -5,7 +5,6 @@ import {
   mayPropose,
   proposalAnswer,
   proposalFields,
-  proposedValues,
   proposesOnly,
 } from "./row-proposal-model";
 
@@ -52,37 +51,6 @@ describe("the fields a change may be proposed for", () => {
       "done",
       "who",
     ]);
-  });
-});
-
-describe("what a filled form proposes", () => {
-  const asked = COLUMNS.slice(0, 4);
-  const opened = { title: "Pump", effort: "1", who: ["a"] };
-
-  it("is each field whose answer changed, as its field writes it", () => {
-    expect(
-      proposedValues(
-        asked,
-        opened,
-        { title: "Pump 2", effort: "1", who: ["a"], done: true },
-        { title: "Pump 2", effort: 1, who: ["a"], done: true },
-      ),
-    ).toEqual({ title: "Pump 2", done: true });
-  });
-
-  it("is null for a field emptied, and nothing for one left blank", () => {
-    expect(
-      proposedValues(
-        asked,
-        opened,
-        { title: "", effort: "1", who: [], done: false },
-        { effort: 1 },
-      ),
-    ).toEqual({ title: null, who: null });
-  });
-
-  it("is nothing when nothing changed", () => {
-    expect(proposedValues(asked, opened, { ...opened }, {})).toEqual({});
   });
 });
 

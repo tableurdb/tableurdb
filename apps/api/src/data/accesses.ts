@@ -51,6 +51,8 @@ export type ListedAccess = {
   protected: boolean;
   /** A link that opens for signed-in people alone. */
   signedInOnly: boolean;
+  /** A form's link that completes one row (ADR 0266). */
+  oneRow: boolean;
   /** A token that writes nothing. */
   readOnly: boolean;
 };
@@ -128,6 +130,7 @@ export async function listAccesses(
         "a.lastUsedAt",
         "a.permissions",
         "a.signedInOnly",
+        "a.recordId",
         sql<boolean>`a.password_hash is not null`.as("protected"),
         state.as("state"),
       ])
@@ -170,6 +173,7 @@ export async function listAccesses(
       state: row.state,
       protected: row.protected,
       signedInOnly: row.signedInOnly,
+      oneRow: row.recordId !== null,
       // An administration token's are scopes, not a base's permissions.
       readOnly:
         (row.kind === "api_token" || row.kind === "application") &&

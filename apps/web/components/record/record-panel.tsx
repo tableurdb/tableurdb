@@ -1,4 +1,10 @@
-import { cellText, ownValue, rowError, rowHidden } from "@tableurdb/core";
+import {
+  cellText,
+  LINK_PERMISSIONS,
+  ownValue,
+  rowError,
+  rowHidden,
+} from "@tableurdb/core";
 import {
   Button,
   cn,
@@ -25,6 +31,7 @@ import {
   Link as LinkIcon,
   History as HistoryIcon,
   LayoutTemplate,
+  Link2,
   MessageSquare,
   MoreHorizontal,
   Pencil,
@@ -66,6 +73,7 @@ import { FormattingHint } from "../fields/formatting-hint";
 import { cellLets } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
 import type { CommentDraft } from "../../lib/unsent-words";
+import { CompleteRowDialog } from "./complete-row";
 import { draftOn, fieldAbout } from "./field-notes";
 import { usePanelFocus } from "./panel-focus";
 import {
@@ -463,6 +471,11 @@ export function RecordPanel({
     tabStrip.current?.scrollIntoView({ block: "start" });
   };
   const offersProposing = proposesOnly(table.role, table.table);
+  // A copy of a client's table takes no change, a stranger's no more.
+  const mayLink =
+    LINK_PERMISSIONS.row.every((asked) => grants(table.role, asked)) &&
+    !table.table.external?.synced;
+  const [completing, setCompleting] = useState(false);
   const tabIds = useId();
   const tabId = (of: SideTab) => `${tabIds}-${of}-tab`;
   const panelId = (of: SideTab) => `${tabIds}-${of}-panel`;
@@ -622,6 +635,12 @@ export function RecordPanel({
               <DropdownMenuItem onSelect={onSaveTemplate}>
                 <LayoutTemplate className="h-4 w-4" aria-hidden />
                 {t`Save as a template…`}
+              </DropdownMenuItem>
+            ) : null}
+            {mayLink ? (
+              <DropdownMenuItem onSelect={() => setCompleting(true)}>
+                <Link2 className="h-4 w-4" aria-hidden />
+                {t`Have it completed by a link…`}
               </DropdownMenuItem>
             ) : null}
             {offersProposing ? (
@@ -822,6 +841,14 @@ export function RecordPanel({
             setTab("proposals");
             tabStrip.current?.scrollIntoView({ block: "start" });
           }}
+        />
+      ) : null}
+      {completing ? (
+        <CompleteRowDialog
+          key={row.id}
+          tableId={table.table.id}
+          rowId={row.id}
+          onClose={() => setCompleting(false)}
         />
       ) : null}
       {printing

@@ -30,7 +30,7 @@ export function NewLinkForm({
   title,
   make,
 }: {
-  opens: "form" | "rows" | "figures";
+  opens: "form" | "row" | "rows" | "figures";
   /** The title of the frame a site shows it in. */
   title: string;
   /** Makes it, and answers its address in the app. */
@@ -117,7 +117,7 @@ export function NewLinkForm({
         <SignedInOnly
           checked={signedInOnly}
           required={signInAsked}
-          form={opens === "form"}
+          form={opens === "form" || opens === "row"}
           onChange={setSignedInOnly}
         />
         {opens === "rows" ? (
@@ -129,21 +129,24 @@ export function NewLinkForm({
             {t`Allow copying the data`}
           </label>
         ) : null}
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="share-sites">
-            {t`Sites that may embed it (optional)`}
-          </Label>
-          <Input
-            id="share-sites"
-            value={sites}
-            placeholder="https://portal.example.com"
-            aria-describedby="share-sites-hint"
-            onChange={(event) => setSites(event.target.value)}
-          />
-          <p id="share-sites-hint" className="text-xs text-muted-foreground">
-            {t`The addresses of the sites that may show this link in a frame, each starting with https://. Without one, no site can.`}
-          </p>
-        </div>
+        {/* A link to a row is sent to someone: no site shows it. */}
+        {opens === "row" ? null : (
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="share-sites">
+              {t`Sites that may embed it (optional)`}
+            </Label>
+            <Input
+              id="share-sites"
+              value={sites}
+              placeholder="https://portal.example.com"
+              aria-describedby="share-sites-hint"
+              onChange={(event) => setSites(event.target.value)}
+            />
+            <p id="share-sites-hint" className="text-xs text-muted-foreground">
+              {t`The addresses of the sites that may show this link in a frame, each starting with https://. Without one, no site can.`}
+            </p>
+          </div>
+        )}
         {refusal ? (
           <p role="alert" className="text-sm text-danger">
             {refusal}

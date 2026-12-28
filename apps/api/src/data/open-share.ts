@@ -27,6 +27,7 @@ import { reachOf } from "../auth/access.js";
 import { readerEngine, type Reader } from "./acl.js";
 import type { CatalogRows } from "./engine.js";
 import { askableLinks } from "./form-links.js";
+import { type RowToComplete, rowToComplete } from "./row-completion.js";
 import { liveTable } from "./live.js";
 import { writeColumns } from "./rows.js";
 import { type LinkDoor, resolveBaseShare, resolveShare } from "./sharing.js";
@@ -53,6 +54,22 @@ function visibleFields(
     config.fieldOrder,
     primary,
   ).flatMap(({ name }) => (hidden.has(name) ? [] : [name]));
+}
+
+type FormField = NonNullable<NonNullable<ViewConfig["form"]>["fields"]>[number];
+
+/** A form's own fields, those its table requires marked so and none added. */
+function markedRequired(
+  fields: readonly FormField[] | undefined,
+  names: readonly string[],
+  required: readonly string[],
+): FormField[] {
+  const listed: readonly FormField[] = fields?.length
+    ? fields
+    : names.map((column) => ({ column }));
+  return listed.map((field) =>
+    required.includes(field.column) ? { ...field, required: true } : field,
+  );
 }
 
 /**
@@ -83,6 +100,8 @@ function linkedView(
   view: Pick<ViewRow, "config" | "viewType">,
   known: ReadonlySet<string> | null,
   bindings: readonly Binding[],
+  /** Whether its form completes a row, rather than add one. */
+  completes = false,
 ): { config: ViewConfig; unreadable: boolean; fields: string[] } {
   const form = view.viewType === "form";
   const normalized = normalizeViewConfig(view.config, view.viewType);
@@ -99,7 +118,7 @@ function linkedView(
         (column) =>
           known !== null &&
           !known.has(column.id) &&
-          !(form && (listed || mustBeAnswered(column))),
+          !(form && (listed || (!completes && mustBeAnswered(column)))),
       )
       .map((column) => column.name),
   );
@@ -137,11 +156,15 @@ function linkedView(
           ...normalized,
           form: {
             ...normalized.form,
-            fields: withRequiredFormFields(
-              normalized.form?.fields,
-              names,
-              required,
-            ),
+            // A row that is there holds what its table requires: asking for
+            // it would show a stranger what the form's author did not.
+            fields: completes
+              ? markedRequired(normalized.form?.fields, names, required)
+              : withRequiredFormFields(
+                  normalized.form?.fields,
+                  names,
+                  required,
+                ),
           },
         }
       : normalized;
@@ -192,6 +215,30 @@ export async function fieldsWaiting(
   };
 }
 
+/**
+ * What a link to a row would have its form ask of that row, made by `reader`
+ * now: undefined where the row is not there for them, or not theirs to
+ * change and to let out.
+ */
+export async function rowByForm(
+  db: Database,
+  reader: Reader,
+  view: Pick<ViewRow, "tableId" | "config" | "viewType">,
+  rowId: string,
+): Promise<RowToComplete | undefined> {
+  const loaded = await readerEngine(db, view.tableId, reader);
+  const reading = await readerEngine(db, view.tableId, {
+    ...reader,
+    bindings: takingOut(reader.bindings),
+  });
+  return rowToComplete(db, {
+    engine: loaded.engine,
+    reading: reading.engine,
+    rowId,
+    fields: linkedView(loaded, view, null, reader.bindings, true).fields,
+  });
+}
+
 export async function openShare(
   deps: { db: Database } & LinkDoor,
   input: { token: string; password?: string; access?: string },
@@ -209,7 +256,11 @@ export async function openShare(
     resolved.table.id,
     resolved.table.baseId,
   );
-  const kind = resolved.view.viewType === "form" ? "form" : "view";
+  const form = resolved.view.viewType === "form";
+  const rowId = resolved.share.recordId;
+  // A row is completed by a form: no other view takes an answer.
+  if (rowId !== null && !form) throw new AppError("unknown_share");
+  const kind = rowId !== null ? "row" : form ? "form" : "view";
   if (
     !granted(role, permission) ||
     !LINK_PERMISSIONS[kind].every((asked) => granted(role, asked))
@@ -220,7 +271,7 @@ export async function openShare(
   // row rules; a form's shows no row.
   const loaded = await readerEngine(deps.db, resolved.table.id, {
     userId: resolved.share.createdBy,
-    bindings: kind === "form" ? bindings : takingOut(bindings),
+    bindings: form ? bindings : takingOut(bindings),
   });
   const engine = loaded.engine;
   const { config, unreadable, fields } = linkedView(
@@ -228,21 +279,41 @@ export async function openShare(
     resolved.view,
     new Set(resolved.share.knownFields),
     bindings,
+    rowId !== null,
   );
   // What fields a link shows, or a form takes, is never guessed: settings
   // that say it and no longer read close the link until they are set again.
   if (unreadable) throw new AppError("invalid_view");
+  const maker = { userId: resolved.share.createdBy, bindings };
+  // The row as it is now, once the link's password is given: what it holds
+  // leaves the base, so that its maker must be able to take it out.
+  const completes =
+    rowId === null || resolved.locked
+      ? null
+      : await rowToComplete(deps.db, {
+          engine,
+          reading: await readerEngine(deps.db, resolved.table.id, {
+            userId: maker.userId,
+            bindings: takingOut(bindings),
+          }).then((read) => read.engine),
+          rowId,
+          fields,
+        });
+  if (completes === undefined) throw new AppError("unknown_share");
   return {
     ...resolved,
     engine,
     rows: loaded.rows,
     config,
-    fields,
-    maker: { userId: resolved.share.createdBy, bindings },
+    // What is asked of a row is what may still be changed there.
+    fields: completes ? completes.fields : fields,
+    /** The row this link completes, or null for one that adds rows. */
+    completes: completes?.row ?? null,
+    maker,
   };
 }
 
-type OpenedShare = Awaited<ReturnType<typeof openShare>>;
+export type OpenedShare = Awaited<ReturnType<typeof openShare>>;
 
 /**
  * Whether a file may be sent to `field` through this link: a form of a

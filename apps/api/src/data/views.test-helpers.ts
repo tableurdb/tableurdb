@@ -5,6 +5,7 @@ export const ownerOf = (userId: string): ViewAuthor => ({
   userId,
   hidden: new Set(),
   publishes: true,
+  completes: () => true,
   mayOffer: () => Promise.resolve(true),
   managesMembers: true,
 });

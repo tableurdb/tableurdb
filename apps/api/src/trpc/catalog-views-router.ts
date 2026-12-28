@@ -162,6 +162,7 @@ export const catalogViewProcedures = {
       "views.manage",
       "schema.manage",
       "publish",
+      "rows.write",
       "data.export",
       "members.manage",
     ],

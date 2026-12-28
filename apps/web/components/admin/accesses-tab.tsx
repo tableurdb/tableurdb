@@ -125,6 +125,7 @@ export function AccessesTab() {
                             : t`No password`
                           : "",
                         access.signedInOnly ? t`Signed-in people only` : "",
+                        access.oneRow ? t`Completes one row` : "",
                         access.readOnly ? t`Read only` : "",
                       ]
                         .filter(Boolean)

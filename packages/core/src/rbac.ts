@@ -223,10 +223,10 @@ export function tokenMay(permission: Permission): boolean {
 }
 
 /**
- * A public link: a form takes answers in; a view's or a base's shows rows, a
- * dashboard's what is worked out of them.
+ * A public link: a form takes answers in, or has one row completed; a view's
+ * or a base's shows rows, a dashboard's what is worked out of them.
  */
-export type LinkKind = "form" | "view" | "base" | "dashboard";
+export type LinkKind = "form" | "row" | "view" | "base" | "dashboard";
 
 /**
  * What a public link asks of its creator's role on its table or its base,
@@ -235,6 +235,7 @@ export type LinkKind = "form" | "view" | "base" | "dashboard";
  */
 export const LINK_PERMISSIONS: Record<LinkKind, readonly Permission[]> = {
   form: ["publish"],
+  row: ["rows.write", "publish", "data.export"],
   view: ["publish", "data.export"],
   base: ["base.manage", "publish", "data.export"],
   dashboard: ["dashboards.manage", "publish", "data.export"],

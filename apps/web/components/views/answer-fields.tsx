@@ -35,6 +35,8 @@ export function AnswerFields(props: {
   labelClassName?: string;
   /** Sends a file one of the fields takes. */
   send: (column: CatalogColumn, file: File) => Promise<SentFile>;
+  /** The files the row being completed holds already, by field: named. */
+  filesThere?: Readonly<Record<string, string[]>> | undefined;
   /** Where the rows its links may take are read, when it asks for some. */
   links?: LinkSource;
 }) {
@@ -67,6 +69,7 @@ export function AnswerFields(props: {
                   Boolean(problem),
                 )}
                 required={required}
+                there={ownValue(props.filesThere ?? {}, name) ?? []}
                 files={ownValue(answers.files, name) ?? []}
                 onChange={(files) => answers.answerFiles(name, files)}
                 send={(file) => props.send(column, file)}
@@ -113,6 +116,8 @@ export function AnswerFields(props: {
 export function AnswerSaved(props: {
   form: FormConfig;
   className: string;
+  /** The answer was a row's own: it is changed again, not given another. */
+  completes?: boolean;
   onAnother: () => void;
 }) {
   const { t } = useLingui();
@@ -129,7 +134,9 @@ export function AnswerSaved(props: {
       </p>
       {props.form.allowAnother !== false ? (
         <Button variant="outline" onClick={props.onAnother}>
-          {t`Submit another response`}
+          {props.completes === true
+            ? t`Change your response`
+            : t`Submit another response`}
         </Button>
       ) : null}
     </div>

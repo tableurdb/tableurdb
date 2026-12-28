@@ -19,6 +19,7 @@ export function FormFiles({
   labelId,
   descriptionId,
   required,
+  there,
   files,
   onChange,
   send,
@@ -29,6 +30,8 @@ export function FormFiles({
   labelId: string;
   descriptionId?: string;
   required: boolean;
+  /** The names of those the row holds already, which stay. */
+  there: readonly string[];
   files: readonly SentFile[];
   onChange: (files: SentFile[]) => void;
   send: (file: File) => Promise<SentFile>;
@@ -43,7 +46,7 @@ export function FormFiles({
   const refusal = useFileRefusal("form");
 
   async function add(list: FileList) {
-    const { fit, left } = filesThatFit([...list], files.length);
+    const { fit, left } = filesThatFit([...list], there.length + files.length);
     onBusy(true);
     setProblem(
       left > 0
@@ -77,8 +80,18 @@ export function FormFiles({
       className="flex flex-col gap-2"
     >
       {required ? <span className="sr-only">{t`Required`}</span> : null}
-      {files.length > 0 ? (
+      {there.length + files.length > 0 ? (
         <ul className="flex flex-col gap-1 text-sm">
+          {there.map((name, index) => (
+            // Two files may have one name.
+            <li key={index} className="flex min-w-0 items-center gap-2">
+              <Paperclip className="h-4 w-4 shrink-0 opacity-60" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{name}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {t`Already there`}
+              </span>
+            </li>
+          ))}
           {files.map((file) => (
             <li key={file.key} className="flex min-w-0 items-center gap-2">
               <Paperclip className="h-4 w-4 shrink-0 opacity-60" aria-hidden />
@@ -117,7 +130,7 @@ export function FormFiles({
         size="sm"
         variant="outline"
         className="self-start"
-        disabled={busy || files.length >= MAX_CELL_FILES}
+        disabled={busy || there.length + files.length >= MAX_CELL_FILES}
         onClick={() => input.current?.click()}
       >
         {busy ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden />}

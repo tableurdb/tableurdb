@@ -46,6 +46,8 @@ export function useAnswers(options: {
   begun?: Readonly<Record<string, FormAnswer>> | undefined;
   /** The fields a link fills and hides: sent, and not drawn. */
   hidden?: ReadonlySet<string>;
+  /** The files those answers sent already, by field. */
+  sent?: Readonly<Record<string, SentFile[]>> | undefined;
   /** What the rows it opens linked to are called, by the link's field. */
   linked?: Readonly<Record<string, readonly LinkValue[]>>;
   locale: Locale;
@@ -62,7 +64,9 @@ export function useAnswers(options: {
   });
   // The files each attachment field sent, shown by name; the answer names
   // their keys.
-  const [files, setFiles] = useState<Record<string, SentFile[]>>({});
+  const [files, setFiles] = useState<Record<string, SentFile[]>>({
+    ...options.sent,
+  });
   // The rows each link was given, by name; the answer holds their ids.
   const [linked, setLinked] = useState<Record<string, readonly LinkValue[]>>({
     ...options.linked,
@@ -80,6 +84,8 @@ export function useAnswers(options: {
   };
   return {
     values,
+    /** What its fields opened on. */
+    opened,
     files,
     linked,
     problems,
