@@ -20,6 +20,7 @@ import { searchTerms } from "../search-terms";
 import { LAST_DAY } from "./calendar";
 import type { ScalarKind } from "./expressions";
 import { POSTGRES, type SqlDialect } from "./dialect";
+import { likePattern } from "./like-pattern";
 import { quoteIdent, type SqlParams } from "./params";
 import { AppError } from "../errors";
 
@@ -73,7 +74,11 @@ export type ColumnRef = {
    */
   links?: {
     any: () => string;
-    labelLike: (pattern: string) => string;
+    /**
+     * A row it points to has a name that passes a test, told whether that
+     * name is a large object.
+     */
+    label: (test: (name: string, large: boolean) => string) => string;
     idIn: (ids: readonly string[]) => string;
   };
 };
@@ -117,27 +122,6 @@ export const COMPARING_OPERATORS: ReadonlySet<string> = new Set([
 
 export function refSql(name: string): string {
   return `q.${quoteIdent(name)}`;
-}
-
-/**
- * What LIKE reads as more than itself: SQL Server reads `[` as the start
- * of a set of characters too. Oracle refuses an escape before anything
- * but `%`, `_` and the escape itself, and has no set.
- */
-const LIKE_SPECIAL = /[\\%_]/g;
-const LIKE_SPECIAL_SQLSERVER = /[\\%_[]/g;
-
-function likePattern(
-  value: string,
-  mode: "contains" | "starts" | "ends",
-  d: SqlDialect,
-): string {
-  const special =
-    d.name === "sqlserver" ? LIKE_SPECIAL_SQLSERVER : LIKE_SPECIAL;
-  const escaped = value.replace(special, (char) => `\\${char}`);
-  if (mode === "starts") return `${escaped}%`;
-  if (mode === "ends") return `%${escaped}`;
-  return `%${escaped}%`;
 }
 
 export function emptySql(ref: ColumnRef, d: SqlDialect = POSTGRES): string {
@@ -604,15 +588,15 @@ export function compileCondition(
         case "is_not":
           return `(${x} is null or lower(${x}) <> lower(${d.textParam(ctx.params.bind(text))}))`;
         case "contains":
-          return `(${d.like(x, ctx.params.bind(likePattern(text, "contains", d)))})`;
+          return `(${d.like(x, ctx.params.bind(likePattern(text, "contains", d.name)))})`;
         case "not_contains":
           // Not `coalesce(x, '')`: Oracle takes '' for NULL, and refuses
           // to mix it with a national character column.
-          return `(${x} is null or not ${d.like(x, ctx.params.bind(likePattern(text, "contains", d)))})`;
+          return `(${x} is null or not ${d.like(x, ctx.params.bind(likePattern(text, "contains", d.name)))})`;
         case "starts_with":
-          return `(${d.like(x, ctx.params.bind(likePattern(text, "starts", d)))})`;
+          return `(${d.like(x, ctx.params.bind(likePattern(text, "starts", d.name)))})`;
         case "ends_with":
-          return `(${d.like(x, ctx.params.bind(likePattern(text, "ends", d)))})`;
+          return `(${d.like(x, ctx.params.bind(likePattern(text, "ends", d.name)))})`;
         default:
           throw new AppError("invalid_filter", condition.column);
       }
@@ -689,9 +673,9 @@ export function compileCondition(
       if (op === "contains" || op === "not_contains") {
         const text = textValue(value);
         if (text === undefined) return unusable(ctx, condition);
-        const pattern = ctx.params.bind(likePattern(text, "contains", d));
+        const pattern = ctx.params.bind(likePattern(text, "contains", d.name));
         const exists = ref.links
-          ? ref.links.labelLike(pattern)
+          ? ref.links.label((name) => d.like(name, pattern))
           : d.linksLabelLike(x, pattern);
         return op === "contains" ? exists : `(not ${exists})`;
       }
@@ -717,7 +701,7 @@ export function compileCondition(
           if (text === undefined) return unusable(ctx, condition);
           const like = d.listTextLike(
             x,
-            ctx.params.bind(likePattern(text, "contains", d)),
+            ctx.params.bind(likePattern(text, "contains", d.name)),
           );
           return op === "contains" ? like : `(not ${like})`;
         }
@@ -742,7 +726,7 @@ export function compileCondition(
       if (op === "contains" || op === "not_contains") {
         const text = textValue(value);
         if (text === undefined) return unusable(ctx, condition);
-        const pattern = ctx.params.bind(likePattern(text, "contains", d));
+        const pattern = ctx.params.bind(likePattern(text, "contains", d.name));
         const exists = `exists (select 1 from unnest(${asText}) v where v ilike ${pattern} escape '\\')`;
         return op === "contains" ? exists : `(not ${exists})`;
       }
@@ -870,40 +854,39 @@ function searchWord(
 ): string {
   const d = ctx.d;
   const bound = new Map<string, string>();
-  const holds = (looked: string) => {
-    const pattern =
-      bound.get(looked) ??
-      d.textParam(ctx.params.bind(likePattern(looked, "contains", d)));
-    bound.set(looked, pattern);
-    return pattern;
+  const bind = (pattern: string) => {
+    const held = bound.get(pattern) ?? d.textParam(ctx.params.bind(pattern));
+    bound.set(pattern, held);
+    return held;
   };
+  const word = () => d.search.pattern(text, bind);
+  // Neither a number nor a day is written with an accent.
+  const like = (looked: string) =>
+    bind(likePattern(looked, "contains", d.name));
+  const finds = (sql: string, large: boolean) =>
+    large && d.search.large
+      ? d.search.large(sql, word())
+      : d.search.finds(sql, word());
   const parts: string[] = [];
   for (const ref of searched) {
     const x = refSql(ref.name);
-    const pattern = holds(ref.kind === "number" ? number : text);
     switch (ref.kind) {
       case "text":
-        parts.push(d.like(x, pattern));
+        parts.push(finds(x, ref.noCompare === true));
         break;
       case "number":
-        parts.push(d.like(d.numberText(x), pattern));
+        parts.push(d.like(d.numberText(x), like(number)));
         break;
       case "date":
-        parts.push(d.like(d.dateText(x), pattern));
+        parts.push(d.like(d.dateText(x), like(text)));
         break;
       case "options":
       case "array":
-        parts.push(
-          d.name === "postgres"
-            ? `array_to_string(${x}, ' ') ilike ${pattern}`
-            : d.listTextLike(x, pattern),
-        );
+        parts.push(d.search.list(x, word()));
         break;
       case "links":
         parts.push(
-          ref.links
-            ? ref.links.labelLike(pattern)
-            : d.linksLabelLike(x, pattern),
+          ref.links ? ref.links.label(finds) : d.search.links(x, word()),
         );
         break;
       default:

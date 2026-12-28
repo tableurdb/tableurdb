@@ -129,6 +129,13 @@ describe("Oracle sources", () => {
       // A key asked for as the transaction commits, and not before.
       "create table orders (id number(10) primary key, customer number(10), constraint orders_customer foreign key (customer) references customers deferrable initially deferred)",
       "insert into orders values (1, 1)",
+      // Rows named by a large text, and those that lead to them.
+      "create table subjects (id number(10) primary key, title clob not null)",
+      "insert into subjects values (1, 'Le Société des eaux')",
+      "insert into subjects values (2, 'Bridges')",
+      "create table letters (id number(10) primary key, code varchar2(20), subject number(10) references subjects)",
+      "insert into letters values (1, 'L-1', 1)",
+      "insert into letters values (2, 'L-2', 2)",
     ]) {
       await owner.execute(statement);
     }
@@ -152,6 +159,8 @@ describe("Oracle sources", () => {
       "grant select on sales.shipments to grid",
       "grant select, update, delete on sales.papers to grid",
       "grant select, update on sales.orders to grid",
+      "grant select on sales.subjects to grid",
+      "grant select on sales.letters to grid",
       ...["visits", "stamps", "ratios", "moments"].flatMap((name) => [
         `grant select on sales.${name} to grid`,
         `grant update (note) on sales.${name} to grid`,
@@ -325,12 +334,14 @@ describe("Oracle sources", () => {
     });
     expect(tables.map((table) => `${table.schema}.${table.name}`)).toEqual([
       "SALES.CUSTOMERS",
+      "SALES.LETTERS",
       "SALES.MOMENTS",
       "SALES.ORDERS",
       "SALES.PAPERS",
       "SALES.RATIOS",
       "SALES.SHIPMENTS",
       "SALES.STAMPS",
+      "SALES.SUBJECTS",
       "SALES.VISITS",
     ]);
     const [customers] = tables;
@@ -606,6 +617,49 @@ describe("Oracle sources", () => {
     }
   }, 60_000);
 
+  it("searches rows whose link leads to one named by a large text", async () => {
+    const deps = { db, key, settings };
+    const local = new SourcePools({ db, key, settings, log: () => undefined });
+    setSourcePools(local);
+    try {
+      const source = await createSource(deps, admin, {
+        name: "Letters",
+        ...connection(),
+        connectionLimit: 2,
+        timeZone: "UTC",
+      });
+      const base = await insertBase(db, admin, { name: "Letters" });
+      const { tableIds } = await exposeTables(deps, admin, {
+        sourceId: source.id,
+        baseId: base.id,
+        tables: ["SUBJECTS", "LETTERS"].map((name) => ({
+          schema: "SALES",
+          name,
+        })),
+      });
+      const { engine } = await loadEngine(db, tableIds[1] ?? "", () => true);
+      const link = engine.table.columns.find(({ relation }) => relation);
+      expect(engine.tables.get(tableIds[0] ?? "")?.primaryColumn).toBeTruthy();
+      const read = async (search?: string) =>
+        (
+          await readPage(
+            db,
+            engine,
+            { limit: 10, timeZone: "UTC", ...(search ? { search } : {}) },
+            { total: false },
+          )
+        ).rows.map((row) => [row.id, row[link?.name ?? ""]]);
+      expect(await read()).toEqual([
+        ["1", [{ id: "1", label: "Le Société des eaux" }]],
+        ["2", [{ id: "2", label: "Bridges" }]],
+      ]);
+      expect((await read("BRIDGES")).map(([id]) => id)).toEqual(["2"]);
+      expect((await read("l-1")).map(([id]) => id)).toEqual(["1"]);
+    } finally {
+      setSourcePools(pools);
+      await local.close();
+    }
+  }, 180_000);
   it("reads a document as its text, and says a right the DBA took back", async () => {
     const deps = { db, key, settings };
     const local = new SourcePools({ db, key, settings, log: () => undefined });

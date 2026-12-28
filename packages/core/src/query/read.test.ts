@@ -1570,7 +1570,7 @@ describe("search", () => {
     expect(open.text).toContain(`q."status"`);
     expect(open.text).toContain(`from "t_clients"`);
     expect(open.text).toContain(`q."id"`);
-    expect(open.text).not.toContain(`e->>'label' ilike`);
+    expect(open.text).not.toContain(`e->>'label' ~*`);
     const count = buildCountRows(catalogFor(), { search: "secret" });
     expect(count.text).toContain(`from "t_clients"`);
     expect(count.text).not.toContain(`jsonb_agg`);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { accentPattern } from "../accents";
 import { AppError } from "../errors";
 import type {
   DateMode,
@@ -694,7 +695,7 @@ describe("compileSearch", () => {
   it("looks for a decimal typed with a comma where a number is, and as typed elsewhere", () => {
     const { sql, values } = search("11,5");
     expect(searched("11,5")).toEqual(["name", "age"]);
-    expect(values).toEqual(["%11,5%", "%11.5%"]);
+    expect(values).toEqual(["11,5", "%11.5%"]);
     expect(sql).toContain(`trim_scale(q."age")::text ilike $3`);
     expect(searched("11,")).toEqual(["name", "age"]);
     // Not a decimal: a list, a text.
@@ -704,20 +705,19 @@ describe("compileSearch", () => {
 
   it("finds each word in a column of its own", () => {
     const { sql, values } = search("dupont 2026 dupont");
-    expect(values).toEqual(["%dupont%", "%2026%"]);
+    expect(values).toEqual([accentPattern("dupont"), "2026", "%2026%"]);
     expect(sql).toBe(
       [
-        `((q."name" ilike $2::text escape '\\')`,
-        ` and (q."name" ilike $3::text escape '\\'`,
-        ` or trim_scale(q."age")::text ilike $3::text escape '\\'`,
-        ` or to_char(q."admitted", 'YYYY-MM-DD') ilike $3::text escape '\\'))`,
+        `((q."name" ~* $2::text)`,
+        ` and (q."name" ~* $3::text`,
+        ` or trim_scale(q."age")::text ilike $4::text escape '\\'`,
+        ` or to_char(q."admitted", 'YYYY-MM-DD') ilike $4::text escape '\\'))`,
       ].join(""),
     );
     // Between quotes, or a whole sentence: as written, in one column.
-    expect(search('"jean paul"').values).toEqual(["%jean paul%"]);
-    expect(search("a sentence of more than five words").values).toEqual([
-      "%a sentence of more than five words%",
-    ]);
+    expect(search('"jean paul"').values).toEqual([accentPattern("jean paul")]);
+    const sentence = "a sentence of more than five words";
+    expect(search(sentence).values).toEqual([accentPattern(sentence)]);
   });
 
   it("holds for no row, and binds nothing, when no column could hold the text", () => {

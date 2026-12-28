@@ -1381,6 +1381,7 @@ describe("conformance of formulas across engines", () => {
           ])
         : await (engine === "mysql" ? mysqlContainer : mariadbContainer)?.exec([
             engine,
+            "--default-character-set=utf8mb4",
             "-uroot",
             "-prootpass",
             "erp",
@@ -4390,6 +4391,9 @@ describe("conformance of formulas across engines", () => {
           "(2, 'Dupont Jean', 'Lyon', 12)",
           "(3, 'Paris Hall', 'Oslo', 204)",
           "(4, '100% \"cotton\"', 'Lyon', 7)",
+          "(5, 'Société Müller', 'Orléans', 31)",
+          "(6, 'Hohe Straße', 'Sacré-Cœur', 8)",
+          "(7, 'Hohe Strasse', 'Sacre-Coeur', 9)",
         ].map((row) => `insert into ${q("worded")} values ${row}`),
         `grant select on ${on}${q("worded")} to ${reader}`,
       ]);
@@ -4408,6 +4412,19 @@ describe("conformance of formulas across engines", () => {
       expect(await found('"jean dupont"')).toEqual(["1"]);
       expect(await found("dupont nowhere")).toEqual([]);
       expect(await found('100% "cotton')).toEqual(["4"]);
+      // Whatever the accents, typed or held, and the collation of the column.
+      expect(await found("societe orleans")).toEqual(["5"]);
+      expect(await found("MÜLLER")).toEqual(["5"]);
+      expect(await found("dùpont pâris")).toEqual(["1"]);
+      // Two letters written as one: MySQL and MariaDB compare one by one.
+      const apart = engine === "mysql" || engine === "mariadb";
+      for (const [two, one] of [
+        ["strasse", "STRAßE"],
+        ["coeur", "cœur"],
+      ] as const) {
+        expect(await found(two)).toEqual(apart ? ["7"] : ["6", "7"]);
+        expect(await found(one)).toEqual(apart ? ["6"] : ["6", "7"]);
+      }
       expect(await found("jean dupont of paris in room 204")).toEqual([]);
     },
     60_000,

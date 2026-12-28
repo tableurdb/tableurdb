@@ -6,6 +6,7 @@ import {
 import { t } from "@lingui/core/macro";
 import type { Reading } from "../../lib/cell-reading";
 import { cellDisplay } from "../../lib/format";
+import { holdsSearch } from "../../lib/found-parts";
 import { grants, type CatalogColumn, type CatalogTable } from "../../lib/types";
 import type { CellValue } from "../table/table-context";
 
@@ -107,7 +108,7 @@ export function linkChoices(input: {
   answered: boolean;
 }): { named: LinkItem[]; others: LinkItem[]; isNew: boolean } {
   const typed = input.typed.trim().toLowerCase();
-  const matches = ({ label }: LinkItem) => label.toLowerCase().includes(typed);
+  const matches = ({ label }: LinkItem) => holdsSearch(label, typed);
   const linked = new Set(input.picked.map(({ id }) => id));
   // A cell holds the names of its rows alone.
   const known = new Map(input.found.map((item) => [item.id, item]));

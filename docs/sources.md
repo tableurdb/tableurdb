@@ -127,6 +127,8 @@ TableurDB reads or writes.
 - A text is filtered and sorted by its column's collation: the usual ones
   take `e` for `É`. Use a `_bin` or `_as_cs` collation to tell them apart.
   Formulas always compare by code point.
+- A search compares letter by letter: `strasse` does not find `Straße`, nor
+  `coeur` `cœur`, which the other databases find.
 - On MySQL a link between tables needs `FOREIGN KEY … REFERENCES`: it
   ignores an inline `REFERENCES`, which MariaDB applies.
 - A view the server cannot open for the account is not listed: one whose
@@ -208,6 +210,7 @@ point, literals as written (`CURSOR_SHARING = EXACT`).
 | `DATE`                                                      | a day; writing the day keeps the time it held. Use `TIMESTAMP` to show a time                                   |
 | Links, and the values a lookup brings through them          | sorted, filtered and counted; they make no group and no distinct count                                          |
 | Formulas with a regular expression                          | refused: no lookahead, and `$` matches before a last line break                                                 |
+| A search in a `CLOB` or an `NCLOB`                          | puts case aside, not accents                                                                                    |
 | `RAW`, `BLOB`, intervals, `ROWID`, `XMLTYPE`, spatial types | a read-only text; `JSON`, a read-only long text                                                                 |
 
 ## When the connection is refused

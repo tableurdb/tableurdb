@@ -22,6 +22,7 @@ export {
 } from "./errors";
 
 export { cutAt, cutTo, holdsUnwritableText, trimEndRun } from "./plain-text";
+export { accentPattern, folded, literalPattern } from "./accents";
 export { searchTerms } from "./search-terms";
 
 export {

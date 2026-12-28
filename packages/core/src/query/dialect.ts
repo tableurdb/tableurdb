@@ -11,6 +11,7 @@
  * and NO_BACKSLASH_ESCAPES, so literals read as they do in PostgreSQL.
  * Placeholders are always `$n`; the driver of each engine rewrites them.
  */
+import { accentPattern, literalPattern } from "../accents";
 import { AppError } from "../errors";
 import { jsonPathText, jsonSteps, type JsonStep } from "./json-path";
 import type { PortableRegex, ReplacementPart } from "./regex";
@@ -28,6 +29,7 @@ import { ORACLE } from "./dialect-oracle";
 import { holdsOf } from "./field-sql";
 import { SQLSERVER } from "./dialect-sqlserver";
 import { groupedByKeys, groupKeyNames } from "./group-rows";
+import { likePattern } from "./like-pattern";
 import { exactMedian } from "./median";
 import { withoutGroups } from "../plain-text";
 import {
@@ -48,7 +50,26 @@ export type SortDirection = "asc" | "desc";
 /** A key column of a client's table, and the type its table declares. */
 export type KeyColumn = { sql: string; type?: string };
 
+/**
+ * How an engine finds a word typed in a search, its case and its accents put
+ * aside: "societe" finds "Société". A filter compares by `like`, which keeps
+ * the accents, and a rule of rows with it.
+ */
+export type SearchSql = {
+  /** The word as every other member reads it, what it holds bound. */
+  pattern: (word: string, bind: (pattern: string) => string) => string;
+  /** True when a text holds the word. */
+  finds: (sql: string, pattern: string) => string;
+  /** The same over a large object, where the engine compares one otherwise. */
+  large?: (sql: string, pattern: string) => string;
+  /** True when one of a list's values holds it. */
+  list: (sql: string, pattern: string) => string;
+  /** True when a link leads to a row whose name holds it. */
+  links: (sql: string, pattern: string) => string;
+};
+
 export interface SqlDialect {
+  readonly search: SearchSql;
   /** The server's version, when the catalog knows it (`[16, 4]`). */
   version?: readonly number[];
   readonly name: DialectName;
@@ -747,6 +768,13 @@ export const POSTGRES: SqlDialect = {
   daysBetween: (end, start) => `(${end} - ${start})`,
   secondsBetween: (end, start) => `extract(epoch from (${end} - ${start}))`,
   like: (sql, pattern) => `${sql} ilike ${pattern} escape '\\'`,
+  search: {
+    pattern: (word, bind) => bind(accentPattern(word)),
+    finds: (sql, pattern) => `${sql} ~* ${pattern}`,
+    list: (sql, pattern) => `array_to_string(${sql}, ' ') ~* ${pattern}`,
+    links: (sql, pattern) =>
+      `exists (select 1 from jsonb_array_elements(${sql}) e where e->>'label' ~* ${pattern})`,
+  },
   textList: (items, bind) =>
     `array(select jsonb_array_elements_text(${bind(JSON.stringify(items))}::text::jsonb))`,
   inTexts: (sql, list) => `${sql} = any(${list})`,
@@ -1430,6 +1458,13 @@ function mysqlPattern(regex: PortableRegex): string {
   return `${regex.caseless ? "(?i)" : "(?-i)"}${regex.pattern}`;
 }
 
+/** Puts case and accents aside, and tells one emoji from another. */
+const MYSQL_SEARCH = "utf8mb4_unicode_520_ci";
+
+/** JSON text compares as binary: the pattern says how to read it. */
+const mysqlListFinds = (sql: string, pattern: string) =>
+  `(json_search(${sql}, 'one', convert(${pattern} using utf8mb4) collate ${MYSQL_SEARCH}, '\\') is not null)`;
+
 /** U+FFFF in UTF-8, as a literal that needs no backslash. */
 const MYSQL_SENTINEL = "_utf8mb4 X'EFBFBF' collate utf8mb4_bin";
 
@@ -1640,6 +1675,14 @@ function mysqlDialect(name: "mysql" | "mariadb"): SqlDialect {
       `timestampdiff(microsecond, ${start}, ${end}) / 1000000`,
     // Filters follow the source's collation (ADR 0005).
     like: (sql, pattern) => `${sql} like ${pattern} escape '\\'`,
+    search: {
+      pattern: (word, bind) => bind(likePattern(word, "contains", name)),
+      finds: (sql, pattern) =>
+        `convert(${sql} using utf8mb4) collate ${MYSQL_SEARCH} like ${pattern} escape '\\'`,
+      list: mysqlListFinds,
+      links: (sql, pattern) =>
+        mysqlListFinds(`json_extract(${sql}, '$[*].label')`, pattern),
+    },
     textList: (items, bind) =>
       items.length === 0 ? "null" : items.map((item) => bind(item)).join(", "),
     inTexts: (sql, list) => `${sql} in (${list})`,
@@ -2036,6 +2079,21 @@ export function dialectOf(table: EngineTable): SqlDialect {
     : dialect;
 }
 
+/**
+ * A client's PostgreSQL, whose database may write its texts otherwise than in
+ * UTF-8. The pattern of a word whatever its accents names its letters by their
+ * numbers, which are other letters there: the word is looked for as typed. The
+ * server is asked once a statement which of the two it reads.
+ */
+const CLIENT_POSTGRES: SqlDialect = {
+  ...POSTGRES,
+  search: {
+    ...POSTGRES.search,
+    pattern: (word, bind) =>
+      `(select case when current_setting('server_encoding') = 'UTF8' then ${bind(accentPattern(word))} else ${bind(literalPattern(word))} end)`,
+  },
+};
+
 function baseDialect(table: EngineTable): SqlDialect {
   switch (table.external?.dialect) {
     case "mysql":
@@ -2047,6 +2105,7 @@ function baseDialect(table: EngineTable): SqlDialect {
     case "oracle":
       return ORACLE;
     case "postgres":
+      return CLIENT_POSTGRES;
     case undefined:
       return POSTGRES;
   }

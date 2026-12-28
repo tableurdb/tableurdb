@@ -1002,8 +1002,28 @@ function labelSql(
   ) {
     return ctx.d.keyText(idSql(table, alias, ctx.params));
   }
-  const typed = compileColumn(ctx, table, alias, primary, stack);
-  return `coalesce(${asText(ctx, typed)}, '')`;
+  const text = asText(ctx, compileColumn(ctx, table, alias, primary, stack));
+  // Oracle takes '' for NULL, and refuses it beside a large text.
+  return ctx.d.name === "oracle" ? text : `coalesce(${text}, '')`;
+}
+
+/** Whether a row of `table` is named by what its engine cannot compare. */
+function namedByLarge(ctx: ExprContext, table: EngineTable): boolean {
+  const primary = table.primaryColumn
+    ? findColumn(table, table.primaryColumn)
+    : undefined;
+  if (!primary) return false;
+  const expr = formulaExprOf(primary);
+  if (expr) {
+    return givesLargeObject(ctx, table, expr, [`${table.id}:${primary.name}`]);
+  }
+  const { physical } = primary;
+  return (
+    physical !== undefined &&
+    !physical.side &&
+    !physical.controlPlane &&
+    ctx.d.holdsLargeObject?.(physical) === true
+  );
 }
 
 /** Link cell as JSON: `[{"id": …, "label": …}]`, in row order. */
@@ -1064,7 +1084,7 @@ export function linksMatchSql(
   // Not every engine takes a bare `false` for a condition.
   const none = {
     any: () => "(1 = 0)",
-    labelLike: () => "(1 = 0)",
+    label: () => "(1 = 0)",
     idIn: () => "(1 = 0)",
   };
   const target = linkedTable(ctx, column);
@@ -1097,10 +1117,12 @@ export function linksMatchSql(
   const labels = [...stack, `${table.id}:${column.name}`];
   return {
     any: () => match(),
-    labelLike: (pattern) =>
-      match((inner) =>
-        ctx.d.like(labelSql(ctx, target, inner, labels), pattern),
-      ),
+    label: (test) => {
+      const large = namedByLarge(ctx, target);
+      return match((inner) =>
+        test(labelSql(ctx, target, inner, labels), large),
+      );
+    },
     idIn: (ids) => {
       const linked = match((inner) =>
         target.external

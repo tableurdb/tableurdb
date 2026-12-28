@@ -4,7 +4,7 @@
  * sentence, and example. Hovering or focusing a function shows its help;
  * choosing it writes `NAME()` with the cursor between the parentheses.
  */
-import type { FormulaFn } from "@tableurdb/core";
+import { folded, type FormulaFn } from "@tableurdb/core";
 import { cn, Input } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useMemo, useState } from "react";
@@ -15,14 +15,6 @@ import {
 } from "./formula-docs";
 
 const GROUPS = formulaGroups();
-
-/** Folds case and accents, so "decoupe" finds "Découpe". */
-function folded(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase();
-}
 
 export function FormulaHelpPanel(props: {
   onInsert: (text: string, options?: { back?: number }) => void;
