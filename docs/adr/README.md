@@ -313,33 +313,34 @@ record, whose number and file never change.
 
 ## Import, export, and backup
 
-| #                                                            | Decision                                                  | Status                                                    |
-| ------------------------------------------------------------ | --------------------------------------------------------- | --------------------------------------------------------- |
-| [0025](0025-isolated-xlsx-parsing.md)                        | XLSX parsing in an isolated worker                        | Accepted; amended by 0183, 0203                           |
-| [0037](0037-airtable-import.md)                              | Airtable import through its Web API                       | Accepted                                                  |
-| [0039](0039-snapshot-archives.md)                            | Base snapshots as ZIP archives, with files and members    | Accepted; amended by 0108                                 |
-| [0064](0064-imports-read-as-they-are-written.md)             | Streaming imports                                         | Accepted; amended by 0188, 0226                           |
-| [0065](0065-table-copies-in-sql.md)                          | Table copies executed in SQL                              | Accepted; amended by 0117                                 |
-| [0076](0076-snapshot-rows-as-lines.md)                       | Streaming base snapshots that preserve row numbers        | Accepted (extends 0039); amended by 0117                  |
-| [0077](0077-restore-points.md)                               | Restore points                                            | Accepted (extends 0076); amended by 0108, 0117, 0181      |
-| [0078](0078-workbook-as-a-base.md)                           | Workbook import: one table per sheet, with type inference | Accepted (extends 0064); amended by 0192                  |
-| [0108](0108-a-snapshot-carries-dashboards.md)                | Dashboards included in base snapshots                     | Accepted (amends 0039, 0077); amended by 0122             |
-| [0117](0117-a-copy-keeps-its-rows-state.md)                  | Copies and restores preserve dates and statuses           | Accepted (amends 0065, 0076, 0077); amended by 0122, 0167 |
-| [0122](0122-a-copy-keeps-its-rows-comments.md)               | Copies and restores preserve comments                     | Accepted (amends 0108, 0117)                              |
-| [0149](0149-an-import-taken-up-where-it-stopped.md)          | Resumable imports                                         | Accepted; amended by 0168, 0169, 0236                     |
-| [0156](0156-a-views-file-holds-the-page.md)                  | View exports match the settings on screen                 | Accepted (amends 0153)                                    |
-| [0160](0160-a-backup-holds-the-whole-database.md)            | Full database backup, restorable without a superuser      | Accepted; amended by 0197                                 |
-| [0169](0169-an-imports-file-is-kept-while-it-may-be-read.md) | Import files retained while in use                        | Accepted (amends 0149)                                    |
-| [0181](0181-groups-come-back-while-still-in-the-base.md)     | Restore points restore group access                       | Accepted (amends 0077)                                    |
-| [0183](0183-an-archive-is-counted-as-it-inflates.md)         | Decompression limits and bounded parsing concurrency      | Accepted (amends 0025)                                    |
-| [0203](0203-a-file-is-read-in-a-process-of-its-own.md)       | Uploaded files parsed in a confined child process         | Accepted (amends 0025)                                    |
-| [0188](0188-an-import-reads-a-file-from-a-link.md)           | Import from a URL                                         | Accepted (amends 0064, 0125); amended by 0192, 0226, 0227 |
-| [0192](0192-a-share-link-is-read-as-its-file.md)             | Import from file-sharing links, workbooks included        | Accepted (amends 0078, 0188); amended by 0226, 0227       |
-| [0226](0226-a-calendar-is-read-as-rows.md)                   | Import from calendar files, a row per date                | Accepted (amends 0064, 0188, 0192)                        |
-| [0227](0227-a-table-follows-an-address.md)                   | Tables kept up to date from a URL by an automation        | Accepted (amends 0188, 0192)                              |
-| [0197](0197-the-instance-makes-its-own-backups.md)           | Built-in scheduled backups                                | Accepted (amends 0160); amended by 0251                   |
-| [0251](0251-backups-without-a-container.md)                  | The backup service runs without a container               | Accepted (amends 0239, 0197)                              |
-| [0236](0236-an-import-into-a-clients-table-taken-up.md)      | Resumable imports into client tables                      | Accepted (amends 0149)                                    |
+| #                                                            | Decision                                                  | Status                                                     |
+| ------------------------------------------------------------ | --------------------------------------------------------- | ---------------------------------------------------------- |
+| [0025](0025-isolated-xlsx-parsing.md)                        | XLSX parsing in an isolated worker                        | Accepted; amended by 0183, 0203                            |
+| [0037](0037-airtable-import.md)                              | Airtable import through its Web API                       | Accepted                                                   |
+| [0039](0039-snapshot-archives.md)                            | Base snapshots as ZIP archives, with files and members    | Accepted; amended by 0108                                  |
+| [0064](0064-imports-read-as-they-are-written.md)             | Streaming imports                                         | Accepted; amended by 0188, 0226                            |
+| [0065](0065-table-copies-in-sql.md)                          | Table copies executed in SQL                              | Accepted; amended by 0117                                  |
+| [0076](0076-snapshot-rows-as-lines.md)                       | Streaming base snapshots that preserve row numbers        | Accepted (extends 0039); amended by 0117                   |
+| [0077](0077-restore-points.md)                               | Restore points                                            | Accepted (extends 0076); amended by 0108, 0117, 0181, 0263 |
+| [0078](0078-workbook-as-a-base.md)                           | Workbook import: one table per sheet, with type inference | Accepted (extends 0064); amended by 0192                   |
+| [0108](0108-a-snapshot-carries-dashboards.md)                | Dashboards included in base snapshots                     | Accepted (amends 0039, 0077); amended by 0122              |
+| [0117](0117-a-copy-keeps-its-rows-state.md)                  | Copies and restores preserve dates and statuses           | Accepted (amends 0065, 0076, 0077); amended by 0122, 0167  |
+| [0122](0122-a-copy-keeps-its-rows-comments.md)               | Copies and restores preserve comments                     | Accepted (amends 0108, 0117)                               |
+| [0149](0149-an-import-taken-up-where-it-stopped.md)          | Resumable imports                                         | Accepted; amended by 0168, 0169, 0236                      |
+| [0156](0156-a-views-file-holds-the-page.md)                  | View exports match the settings on screen                 | Accepted (amends 0153)                                     |
+| [0160](0160-a-backup-holds-the-whole-database.md)            | Full database backup, restorable without a superuser      | Accepted; amended by 0197                                  |
+| [0169](0169-an-imports-file-is-kept-while-it-may-be-read.md) | Import files retained while in use                        | Accepted (amends 0149)                                     |
+| [0181](0181-groups-come-back-while-still-in-the-base.md)     | Restore points restore group access                       | Accepted (amends 0077)                                     |
+| [0263](0263-a-base-keeps-itself.md)                          | A base may make its restore points by itself              | Accepted (amends 0077)                                     |
+| [0183](0183-an-archive-is-counted-as-it-inflates.md)         | Decompression limits and bounded parsing concurrency      | Accepted (amends 0025)                                     |
+| [0203](0203-a-file-is-read-in-a-process-of-its-own.md)       | Uploaded files parsed in a confined child process         | Accepted (amends 0025)                                     |
+| [0188](0188-an-import-reads-a-file-from-a-link.md)           | Import from a URL                                         | Accepted (amends 0064, 0125); amended by 0192, 0226, 0227  |
+| [0192](0192-a-share-link-is-read-as-its-file.md)             | Import from file-sharing links, workbooks included        | Accepted (amends 0078, 0188); amended by 0226, 0227        |
+| [0226](0226-a-calendar-is-read-as-rows.md)                   | Import from calendar files, a row per date                | Accepted (amends 0064, 0188, 0192)                         |
+| [0227](0227-a-table-follows-an-address.md)                   | Tables kept up to date from a URL by an automation        | Accepted (amends 0188, 0192)                               |
+| [0197](0197-the-instance-makes-its-own-backups.md)           | Built-in scheduled backups                                | Accepted (amends 0160); amended by 0251                    |
+| [0251](0251-backups-without-a-container.md)                  | The backup service runs without a container               | Accepted (amends 0239, 0197)                               |
+| [0236](0236-an-import-into-a-clients-table-taken-up.md)      | Resumable imports into client tables                      | Accepted (amends 0149)                                     |
 
 ## Sharing
 

@@ -269,6 +269,7 @@ export const ACCOUNT_COLUMNS: Readonly<
   "recent_tables.user_id": { in: "preferences" },
   "relaxations.enabled_by": { out: ON_WRITES },
   "restore_points.created_by": { out: ON_WRITES },
+  "restore_schedules.set_by": { out: ON_WRITES },
   "row_followers.user_id": { in: "preferences" },
   "row_proposals.decided_by": { in: "proposals" },
   "row_proposals.proposed_by": { in: "proposals" },

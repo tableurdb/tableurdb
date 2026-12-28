@@ -349,6 +349,29 @@ the file stays in the table, or goes to the trash if you choose so. A cell chang
 takes the file's value again at the next reading. What follows is an automation
 of the table, where it is changed, paused, or deleted.
 
+## Go back to an earlier state
+
+A restore point keeps what a base holds: its rows with their dates and
+authors, links, files, comments, views, dashboards, and who has access. Its
+automations, its webhooks and its public links are not in it: the base read back
+has none. Whoever manages the base makes one in its settings, under **Restore
+points**, before an import or any change they are not sure of.
+
+A base also makes them by itself: choose **Every day** or **Every week**, the
+time, and how many to keep. Past that number the oldest goes, and those made by
+hand stay. When nothing has changed since the last point, none is made: the
+seven kept are seven different states of the base. When one cannot be made,
+whoever asked for them is told, and the page says why.
+
+**Restore as a new base** makes another base beside this one, which is not
+changed: compare the two, and take back what you need. It takes the right to
+export the base. A point ends after the time the instance keeps them, thirty
+days unless an administrator chose another. Each takes the room of the whole
+base, files included.
+
+To put back a single row or a cell, open its history instead; what was deleted
+is in the trash.
+
 ## Run an automation
 
 An automation starts when something happens on a table, then does what

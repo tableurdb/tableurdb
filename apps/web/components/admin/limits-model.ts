@@ -224,6 +224,7 @@ export const FAMILY_OF = {
   "snapshot.link_pairs": "files",
   "write.rows_per_call": "content",
   "restore.points_per_base": "kept",
+  "restore.automatic_points_per_base": "kept",
   "write.links_per_cell": "content",
   "trail.links_listed": "kept",
   "display.table_activity": "reads",

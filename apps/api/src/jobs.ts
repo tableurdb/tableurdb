@@ -53,7 +53,10 @@ export class JobCancelled extends AppError {
   }
 }
 
-type JobProgress = (done: number, total?: number | null) => Promise<void>;
+export type JobProgress = (
+  done: number,
+  total?: number | null,
+) => Promise<void>;
 
 /**
  * What a job makes whole or not at all: a base, or a table. It is noted on
@@ -77,7 +80,7 @@ type JobRun = {
   making: (kind: Made["kind"]) => NoteMade;
 };
 
-type JobOutcome = {
+export type JobOutcome = {
   result?: Record<string, unknown>;
   fileKey?: string;
 };
@@ -219,7 +222,7 @@ export async function enqueueJob(
       .returningAll()
       .executeTakeFirst();
     if (!row) throw new AppError("no_row");
-    await queueProductJob(tx, row.id);
+    await queueProductJob(tx, row);
     return row;
   });
   await publishJob(deps.bus, job, deps.log);
@@ -236,8 +239,6 @@ export async function enqueueSystemJob(
   input: unknown,
   everyMs: number,
 ): Promise<JobRow | undefined> {
-  const parsed = jobInputSchemas[kind].safeParse(input);
-  if (!parsed.success) throw new AppError("invalid_job");
   const recent = await deps.db
     .selectFrom("jobs")
     .select("id")
@@ -246,15 +247,30 @@ export async function enqueueSystemJob(
     .where("createdAt", ">", new Date(Date.now() - everyMs))
     .executeTakeFirst();
   if (recent) return undefined;
-  return deps.db.transaction().execute(async (tx) => {
-    const job = await tx
-      .insertInto("jobs")
-      .values({ kind, userId: null, input: parsed.data })
-      .returningAll()
-      .executeTakeFirst();
-    if (job) await queueProductJob(tx, job.id);
-    return job;
-  });
+  return deps.db
+    .transaction()
+    .execute((tx) => queueSystemJob(tx, { kind, input }));
+}
+
+/** Queues a job without an author in the transaction that decides on it. */
+export async function queueSystemJob(
+  tx: Tx,
+  asked: { kind: JobKind; baseId?: string; input: unknown },
+): Promise<JobRow> {
+  const parsed = jobInputSchemas[asked.kind].safeParse(asked.input);
+  if (!parsed.success) throw new AppError("invalid_job");
+  const job = await tx
+    .insertInto("jobs")
+    .values({
+      kind: asked.kind,
+      userId: null,
+      baseId: asked.baseId ?? null,
+      input: parsed.data,
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+  await queueProductJob(tx, job);
+  return job;
 }
 
 /**
@@ -262,9 +278,14 @@ export async function enqueueSystemJob(
  * rows and files, and what may begin again is said by its kind
  * (`STARTED_AGAIN`), not by the queue. Each run takes a key of its own: the
  * queue keeps the entry of a run whose worker died, and would take a second
- * one under that key for the first.
+ * one under that key for the first. One nobody asked for waits for those
+ * people did: the bases' restore points are due together, on the hour.
  */
-function queueProductJob(executor: SqlExecutor, jobId: string, run = 0) {
+function queueProductJob(
+  executor: SqlExecutor,
+  { id: jobId, userId }: { id: string; userId: string | null },
+  run = 0,
+) {
   return addJob(
     executor,
     TASKS.productJob,
@@ -272,6 +293,7 @@ function queueProductJob(executor: SqlExecutor, jobId: string, run = 0) {
     {
       jobKey: run === 0 ? `job:${jobId}` : `job:${jobId}:${String(run)}`,
       jobKeyMode: "unsafe_dedupe",
+      afterItsLane: userId === null,
     },
   );
 }
@@ -519,7 +541,7 @@ async function goOn(
       .where("id", "=", job.id)
       .returningAll()
       .executeTakeFirst();
-    if (queued) await queueProductJob(tx, job.id, job.attempts);
+    if (queued) await queueProductJob(tx, job, job.attempts);
     return queued;
   });
 }
@@ -1019,7 +1041,7 @@ export async function retryJob(
       .executeTakeFirst();
     // Asked twice at once: the first one queued it.
     if (!row) throw new AppError("job_not_retryable");
-    await queueProductJob(tx, row.id, row.attempts);
+    await queueProductJob(tx, row, row.attempts);
     return row;
   });
   await publishJob(deps.bus, queued, deps.log);

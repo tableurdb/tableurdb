@@ -1,5 +1,17 @@
-import { MAX_RESTORE_POINTS, type RestorePoint } from "@tableurdb/core";
-import { Button, Input, Label, Loading, SkeletonRows } from "@tableurdb/ui";
+import {
+  MAX_AUTOMATIC_POINTS,
+  MAX_RESTORE_POINTS,
+  type RestorePoint,
+  type RestoreSchedule,
+} from "@tableurdb/core";
+import {
+  Button,
+  Input,
+  Label,
+  Loading,
+  Select,
+  SkeletonRows,
+} from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,13 +24,21 @@ import { formatDate } from "../../lib/format";
 import { useFormatBytes } from "../../lib/format-bytes";
 import { useLocale } from "../../lib/i18n";
 import { useTrackJob } from "../../lib/jobs";
+import { useLastChoice } from "../../lib/use-last-choice";
 import { useSnapshotGaps } from "../../lib/snapshot-report";
-import { trpc, useTRPC } from "../../lib/trpc";
+import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import { ConfirmDialog } from "../shell/dialogs";
 import { RuledSection } from "../shell/notebook-page";
 import { useInvalidateCatalog } from "../shell/sidebar";
 import { LoadFailed } from "../shell/load-failed";
+import { SavedHere, useSaving } from "../shell/save-state";
+import { Choice, ScheduleChoices } from "../shell/schedule-choices";
 import { sayAndReport } from "../../lib/act";
+
+type Schedule = RouterOutputs["catalog"]["restorePoints"]["schedule"];
+
+/** How many of its own a base keeps at first: a week of nights. */
+const FIRST_KEEP = 7;
 
 /**
  * A base's restore points (ADR 0077): the whole base kept on the instance
@@ -44,18 +64,30 @@ export function RestorePoints({
   const invalidate = useInvalidateCatalog();
   const navigate = useNavigate();
   const track = useTrackJob();
-  const listed = useQuery(api.catalog.restorePoints.queryOptions({ baseId }));
+  const listed = useQuery({
+    ...api.catalog.restorePoints.queryOptions({ baseId }),
+    refetchInterval: (query) =>
+      query.state.data?.schedule?.running ? 5_000 : false,
+  });
+  const saving = useSaving();
   const [note, setNote] = useState("");
   const [making, setMaking] = useState(false);
   const [removing, setRemoving] = useState<RestorePoint | null>(null);
   const points = listed.data?.points ?? [];
-  const full = points.length >= MAX_RESTORE_POINTS;
+  const full =
+    points.filter((point) => !point.automatic).length >= MAX_RESTORE_POINTS;
   const when = (point: RestorePoint) =>
     formatDate(point.createdAt, locale, undefined, true);
 
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: api.catalog.restorePoints.queryKey({ baseId }),
+    });
+
+  const plan = (schedule: RestoreSchedule | null) =>
+    saving.save("schedule", async () => {
+      await trpc.catalog.setRestoreSchedule.mutate({ baseId, schedule });
+      await refresh();
     });
 
   async function make() {
@@ -115,6 +147,7 @@ export function RestorePoints({
 
   return (
     <RuledSection
+      status={<SavedHere saving={saving} at="schedule" />}
       title={t`Restore points`}
       description={
         listed.data
@@ -158,6 +191,9 @@ export function RestorePoints({
           {t`A base keeps ${{ count: MAX_RESTORE_POINTS }} restore points at most: delete one to make another.`}
         </p>
       ) : null}
+      {listed.data && (hasTables || listed.data.schedule) ? (
+        <ByItself schedule={listed.data.schedule} onSave={plan} />
+      ) : null}
       {listed.isLoading ? (
         <Loading>
           <SkeletonRows />
@@ -178,14 +214,14 @@ export function RestorePoints({
               key={point.id}
               className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm"
             >
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-48">
                 <p className="truncate font-medium">
                   {when(point)}
                   {point.note ? ` · ${point.note}` : null}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {[
-                    point.createdBy?.name,
+                    point.automatic ? t`Made by itself` : point.createdBy?.name,
                     plural(point.rows, { one: "# row", other: "# rows" }),
                     formatBytes(point.size),
                     t`kept until ${{ date: formatDate(point.expiresAt, locale) }}`,
@@ -237,5 +273,83 @@ export function RestorePoints({
         }}
       />
     </RuledSection>
+  );
+}
+
+/** When the base makes a point by itself (ADR 0263), and how the last went. */
+function ByItself({
+  schedule,
+  onSave,
+}: {
+  schedule: Schedule;
+  onSave: (schedule: RestoreSchedule | null) => Promise<unknown>;
+}) {
+  const { t } = useLingui();
+  const { locale } = useLocale();
+  const errorText = useErrorText();
+  const when = (at: string) => formatDate(at, locale, undefined, true);
+  const [chosen, choose] = useLastChoice<RestoreSchedule | null>(
+    schedule && {
+      every: schedule.every,
+      at: schedule.at,
+      weekday: schedule.weekday,
+      timeZone: schedule.timeZone,
+      keep: schedule.keep,
+    },
+    onSave,
+  );
+  const last = schedule?.last;
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <ul className="flex flex-col gap-2">
+        <ScheduleChoices
+          id="restore-points-every"
+          label={t`Make one by itself`}
+          schedule={chosen}
+          onChange={(next) =>
+            choose(next && { ...next, keep: chosen?.keep ?? FIRST_KEEP })
+          }
+        />
+        {chosen ? (
+          <Choice
+            label={t`Keep the last`}
+            htmlFor="restore-points-keep"
+            hint={t`Those made by hand are kept beside them.`}
+          >
+            <Select
+              id="restore-points-keep"
+              className="w-44"
+              value={chosen.keep}
+              onChange={(event) =>
+                choose({ ...chosen, keep: Number(event.target.value) })
+              }
+            >
+              {Array.from({ length: MAX_AUTOMATIC_POINTS }, (_, index) => (
+                <option key={index} value={index + 1}>
+                  {index + 1}
+                </option>
+              ))}
+            </Select>
+          </Choice>
+        ) : null}
+      </ul>
+      {chosen && schedule ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          {schedule.running
+            ? t`One is being made now.`
+            : t`Next one: ${{ date: when(schedule.nextAt) }}. None is made when nothing has changed since the last.`}
+          {last?.outcome === "unchanged" ? (
+            <span className="block">
+              {t`Nothing had changed on ${{ date: when(last.at) }}.`}
+            </span>
+          ) : null}
+          {last?.outcome === "failed" ? (
+            <span className="block text-danger">
+              {t`None could be made on ${{ date: when(last.at) }}: ${{ error: errorText({ code: last.error ?? "internal_error" }) }}`}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+    </div>
   );
 }

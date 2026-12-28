@@ -121,6 +121,8 @@ const NOTIFICATION_SUBJECTS: Record<
       `Automation ${tableQuoted("en", automation)} failed in ${tableQuoted("en", table)}`,
     webhook_disabled: (table) =>
       `Webhook disabled on ${tableQuoted("en", table)}`,
+    restore_point_failed: (base) =>
+      `${tableQuoted("en", base)} could not make its restore point`,
     row_changed: (table, { instance }) =>
       `A sealed row in ${tableQuoted("en", table)} changed outside ${instance}`,
     proposal: (table) => `A change is proposed in ${tableQuoted("en", table)}`,
@@ -142,6 +144,8 @@ const NOTIFICATION_SUBJECTS: Record<
       `Automatisierung ${tableQuoted("de", automation)} in ${tableQuoted("de", table)} fehlgeschlagen`,
     webhook_disabled: (table) =>
       `Webhook in ${tableQuoted("de", table)} deaktiviert`,
+    restore_point_failed: (base) =>
+      `${tableQuoted("de", base)} konnte ihren Wiederherstellungspunkt nicht erstellen`,
     row_changed: (table, { instance }) =>
       `Eine versiegelte Zeile in ${tableQuoted("de", table)} hat sich außerhalb von ${instance} geändert`,
     proposal: (table) =>
@@ -166,6 +170,8 @@ const NOTIFICATION_SUBJECTS: Record<
       `La automatización ${tableQuoted("es", automation)} ha fallado en ${tableQuoted("es", table)}`,
     webhook_disabled: (table) =>
       `Webhook desactivado en ${tableQuoted("es", table)}`,
+    restore_point_failed: (base) =>
+      `No se ha podido crear el punto de restauración de ${tableQuoted("es", base)}`,
     row_changed: (table, { instance }) =>
       `Una fila sellada de ${tableQuoted("es", table)} ha cambiado fuera de ${instance}`,
     proposal: (table) => `Un cambio propuesto en ${tableQuoted("es", table)}`,
@@ -187,6 +193,8 @@ const NOTIFICATION_SUBJECTS: Record<
       `A automatização ${tableQuoted("pt", automation)} falhou em ${tableQuoted("pt", table)}`,
     webhook_disabled: (table) =>
       `Webhook desativado em ${tableQuoted("pt", table)}`,
+    restore_point_failed: (base) =>
+      `Não foi possível criar o ponto de restauro de ${tableQuoted("pt", base)}`,
     row_changed: (table, { instance }) =>
       `Uma linha selada de ${tableQuoted("pt", table)} mudou fora de ${instance}`,
     proposal: (table) =>
@@ -210,6 +218,8 @@ const NOTIFICATION_SUBJECTS: Record<
       `L’automatisation ${tableQuoted("fr", automation)} a échoué dans ${tableQuoted("fr", table)}`,
     webhook_disabled: (table) =>
       `Webhook désactivé sur ${tableQuoted("fr", table)}`,
+    restore_point_failed: (base) =>
+      `${tableQuoted("fr", base)} n’a pas pu créer son point de restauration`,
     row_changed: (table, { instance }) =>
       `Une ligne scellée de ${tableQuoted("fr", table)} a changé sans passer par ${instance}`,
     proposal: (table) =>

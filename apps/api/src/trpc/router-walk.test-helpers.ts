@@ -158,6 +158,10 @@ export const BY_HAND: Record<string, unknown> = {
     name: "Asked",
     columns: [{ name: "asked", fieldType: "text" }],
   },
+  "catalog.setRestoreSchedule": {
+    baseId: randomUUID(),
+    schedule: { every: "day", at: "02:00", timeZone: "Europe/Paris" },
+  },
   "catalog.createWebhook": {
     tableId: randomUUID(),
     kind: "http",

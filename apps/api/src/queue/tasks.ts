@@ -10,6 +10,10 @@ import { purgeSourceLoad } from "../source-load.js";
 import { purgeUsageDaily, snapshotUsage } from "../usage-stats.js";
 import { queueJobsReleased } from "../observability.js";
 import { releaseStoppedWorkers } from "./release.js";
+import {
+  queueDueRestorePoints,
+  settleRestorePoints,
+} from "../data/restore-schedules.js";
 import { runSortIndexes, sortIndexesWaiting } from "../data/sort-indexes.js";
 import type { RowEvent } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
@@ -295,6 +299,7 @@ export const INSTANCE_TASKS: ReadonlySet<string> = new Set<string>([
   TASKS.trailShip,
   TASKS.signInFeed,
   TASKS.jobsRecover,
+  TASKS.restoreSchedules,
   TASKS.queueRelease,
   TASKS.deliverySweep,
   TASKS.purge,
@@ -435,6 +440,10 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
     [TASKS.automationRun]: automationRun,
     [TASKS.automationSchedules]: async () => {
       await runDueSchedules(await automationDeps());
+    },
+    [TASKS.restoreSchedules]: async () => {
+      await settleRestorePoints(await notifyDeps());
+      await queueDueRestorePoints(deps.db);
     },
     [TASKS.jobsRecover]: async () => {
       await recoverJobs(queueDeps);
@@ -670,6 +679,12 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
       identifier: "automation_schedules",
     },
     {
+      task: TASKS.restoreSchedules,
+      match: "* * * * *",
+      options: often,
+      identifier: "restore_schedules",
+    },
+    {
       task: TASKS.jobsRecover,
       match: "* * * * *",
       options: often,
@@ -866,6 +881,7 @@ export const TASK_ASKS: Record<TaskName, Declaration> = {
   automation_import: AUTOMATION_RUN_ASKS,
   product_job: { exception: "instance" },
   automation_schedules: { exception: "instance" },
+  restore_schedules: { exception: "instance" },
   jobs_recover: { exception: "instance" },
   queue_release: { exception: "instance" },
   delivery_sweep: { exception: "instance" },

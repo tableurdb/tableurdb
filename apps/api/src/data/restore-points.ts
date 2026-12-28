@@ -55,7 +55,10 @@ async function keepDays(db: Database): Promise<number> {
   return (await readSettings(db)).restorePointDays;
 }
 
-/** Refuses a point past the ceiling of a base's points not yet ended. */
+/**
+ * Refuses a point made by hand past the ceiling of a base's not yet ended:
+ * those it makes by itself have a number of their own.
+ */
 async function assertRoomFor(
   db: Database,
   baseId: string,
@@ -66,6 +69,7 @@ async function assertRoomFor(
     .selectFrom("restorePoints as p")
     .select((eb) => eb.fn.countAll<string>().as("count"))
     .where("p.baseId", "=", baseId)
+    .where("p.automatic", "=", false)
     .where(endOf(days), ">", now)
     .executeTakeFirst();
   if (Number(kept?.count ?? 0) >= MAX_RESTORE_POINTS) {
@@ -92,6 +96,7 @@ export async function listRestorePoints(
       "p.rows",
       "p.files",
       "p.note",
+      "p.automatic",
       "u.id as authorId",
       "u.displayName as authorName",
     ])
@@ -112,6 +117,7 @@ export async function listRestorePoints(
     rows: Number(row.rows),
     files: row.files,
     note: row.note,
+    automatic: row.automatic,
   }));
 }
 
@@ -131,98 +137,219 @@ export async function findRestorePoint(
   return { ...found, size: Number(found.size) };
 }
 
+type PointDeps = { db: Database; files: FileStore; maxRows: number };
+type PointInput = {
+  /** Whom the change trail names for it. */
+  userId: string;
+  baseId: string;
+  onProgress?: (done: number, total: number | null) => Promise<void>;
+};
+type MadePoint = { id: string; rows: number; size: number; files: number };
+
 /**
  * Writes a base's snapshot with its data and files, keeps it in the store,
  * and lists it on the base, until the instance's `restorePointDays` pass.
- * A base keeps `MAX_RESTORE_POINTS` at most: one more is refused until one
- * is deleted or ends.
+ * A base keeps `MAX_RESTORE_POINTS` made by hand at most: one more is
+ * refused until one is deleted or ends.
  */
 export async function makeRestorePoint(
-  deps: { db: Database; files: FileStore; maxRows: number },
-  input: {
-    userId: string;
-    baseId: string;
-    note?: string;
-    onProgress?: (done: number, total: number | null) => Promise<void>;
-  },
-): Promise<{ id: string; rows: number; size: number; files: number }> {
-  const { db, files } = deps;
+  deps: PointDeps,
+  input: PointInput & { note?: string },
+): Promise<MadePoint> {
   const now = new Date();
-  const days = await keepDays(db);
+  const days = await keepDays(deps.db);
   // Asked first, before the snapshot is written, and again under the
   // base's lock with the point's line: two made at once are counted.
-  await assertRoomFor(db, input.baseId, days, now);
-  const id = randomUUID();
-  const key = restorePointKey(id);
+  await assertRoomFor(deps.db, input.baseId, days, now);
+  return withArchive(deps, input, (archive) =>
+    keepArchive(deps, input, archive, {
+      now,
+      days,
+      source: "web",
+      note: input.note ?? null,
+      automatic: false,
+      before: (tx) => assertRoomFor(tx, input.baseId, days, now),
+    }),
+  );
+}
+
+/**
+ * The point a base makes by itself (ADR 0263): kept when something changed
+ * since its last one, whoever made that one; null otherwise, or a base left
+ * alone for a week would hold the same thing seven times, and nothing from
+ * before. Past `keep`, the oldest it had made go with their files.
+ */
+export async function makeAutomaticPoint(
+  deps: PointDeps & { onFileError: (error: unknown) => void },
+  input: PointInput & {
+    keep: number;
+    /** When the next one is due: a point that ends before then has ended. */
+    nextAt: Date;
+  },
+): Promise<MadePoint | null> {
+  const now = new Date();
+  const days = await keepDays(deps.db);
+  return withArchive(deps, input, async (archive) => {
+    const last = await deps.db
+      .selectFrom("restorePoints as p")
+      .select("p.digest")
+      .where("p.baseId", "=", input.baseId)
+      .where(endOf(days), ">", input.nextAt)
+      .orderBy("p.createdAt", "desc")
+      .limit(1)
+      .executeTakeFirst();
+    if (last && last.digest === archive.digest) return null;
+    let gone: string[] = [];
+    const made = await keepArchive(deps, input, archive, {
+      now,
+      days,
+      source: "schedule",
+      note: null,
+      automatic: true,
+      after: async (tx) => {
+        gone = await dropPastKeep(tx, input.baseId, input.keep);
+      },
+    });
+    await deleteFiles(deps.files, gone, deps.onFileError);
+    return made;
+  });
+}
+
+/** Removes the oldest points a base made by itself past `keep`: their files. */
+async function dropPastKeep(
+  tx: AuditTx,
+  baseId: string,
+  keep: number,
+): Promise<string[]> {
+  const gone = await tx
+    .deleteFrom("restorePoints")
+    .where("id", "in", (eb) =>
+      eb
+        .selectFrom("restorePoints")
+        .select("id")
+        .where("baseId", "=", baseId)
+        .where("automatic", "=", true)
+        .orderBy("createdAt", "desc")
+        .orderBy("id", "desc")
+        .offset(keep),
+    )
+    .returning("fileKey")
+    .execute();
+  return gone.map((point) => point.fileKey);
+}
+
+type Archive = {
+  path: string;
+  size: number;
+  rows: number;
+  files: number;
+  digest: string | null;
+};
+
+/** Writes the base's archive in a folder of its own, gone once `use` ends. */
+async function withArchive<T>(
+  deps: PointDeps,
+  input: PointInput,
+  use: (archive: Archive) => Promise<T>,
+): Promise<T> {
   const folder = await localFolder("snapshot");
   try {
-    const written = await writeBaseSnapshot(db, files, input.baseId, {
-      withData: true,
-      folder: folder.path,
-      maxRows: deps.maxRows,
-      keepRowState: true,
-      ...(input.onProgress ? { onProgress: input.onProgress } : {}),
-    });
-    const { packed } = written;
+    const { packed, rows, files, digest } = await writeBaseSnapshot(
+      deps.db,
+      deps.files,
+      input.baseId,
+      {
+        withData: true,
+        folder: folder.path,
+        maxRows: deps.maxRows,
+        keepRowState: true,
+        ...(input.onProgress ? { onProgress: input.onProgress } : {}),
+      },
+    );
     if (packed.kind !== "zip") throw new AppError("invalid_snapshot");
-    // The file first, its line after: a file whose line never came, the
-    // process stopped between them, is the orphan sweep's.
-    await files.putFile(key, {
-      body: createReadStream(packed.path),
+    return await use({
+      path: packed.path,
       size: packed.size,
-      contentType: "application/zip",
+      rows,
+      files,
+      digest,
     });
-    try {
-      await withAudit(
-        db,
-        { userId: input.userId, source: "web" },
-        async (tx) => {
-          await sql`select pg_advisory_xact_lock(hashtext(${`restore_points:${input.baseId}`}))`.execute(
-            tx,
-          );
-          await assertRoomFor(tx, input.baseId, days, now);
-          await tx
-            .insertInto("restorePoints")
-            .values({
-              id,
-              baseId: input.baseId,
-              createdBy: input.userId,
-              createdAt: now,
-              expiresAt: new Date(now.getTime() + days * DAY_MS),
-              fileKey: key,
-              size: packed.size,
-              rows: written.rows,
-              files: written.files,
-              note: input.note ?? null,
-            })
-            .execute();
-          // A copy of the base's data, kept in the instance: on the trail as
-          // its exports are, by its kind and its rows.
-          await recordExport(tx, {
-            userId: input.userId,
-            source: "web",
-            export: {
-              kind: "restore_point",
-              format: "zip",
-              rows: written.rows,
-              baseId: input.baseId,
-            },
-          });
-        },
-      );
-    } catch (error) {
-      await files.delete(key).catch(() => undefined);
-      throw error;
-    }
-    return {
-      id,
-      rows: written.rows,
-      size: packed.size,
-      files: written.files,
-    };
   } finally {
     await folder.remove();
   }
+}
+
+/** Keeps an archive in the store, and its line on the base. */
+async function keepArchive(
+  { db, files }: PointDeps,
+  input: PointInput,
+  archive: Archive,
+  point: {
+    now: Date;
+    days: number;
+    source: string;
+    note: string | null;
+    automatic: boolean;
+    /** Before and after the line, under the lock of the base's points. */
+    before?: (tx: AuditTx) => Promise<void>;
+    after?: (tx: AuditTx) => Promise<void>;
+  },
+): Promise<MadePoint> {
+  const id = randomUUID();
+  const key = restorePointKey(id);
+  // The file first, its line after: a file whose line never came, the
+  // process stopped between them, is the orphan sweep's.
+  await files.putFile(key, {
+    body: createReadStream(archive.path),
+    size: archive.size,
+    contentType: "application/zip",
+  });
+  try {
+    await withAudit(
+      db,
+      { userId: input.userId, source: point.source },
+      async (tx) => {
+        await sql`select pg_advisory_xact_lock(hashtext(${`restore_points:${input.baseId}`}))`.execute(
+          tx,
+        );
+        await point.before?.(tx);
+        await tx
+          .insertInto("restorePoints")
+          .values({
+            id,
+            baseId: input.baseId,
+            createdBy: point.automatic ? null : input.userId,
+            createdAt: point.now,
+            expiresAt: new Date(point.now.getTime() + point.days * DAY_MS),
+            fileKey: key,
+            size: archive.size,
+            rows: archive.rows,
+            files: archive.files,
+            note: point.note,
+            automatic: point.automatic,
+            digest: archive.digest,
+          })
+          .execute();
+        await point.after?.(tx);
+        // A copy of the base's data, kept in the instance: on the trail as
+        // its exports are, by its kind and its rows.
+        await recordExport(tx, {
+          userId: input.userId,
+          source: point.source,
+          export: {
+            kind: "restore_point",
+            format: "zip",
+            rows: archive.rows,
+            baseId: input.baseId,
+          },
+        });
+      },
+    );
+  } catch (error) {
+    await files.delete(key).catch(() => undefined);
+    throw error;
+  }
+  return { id, rows: archive.rows, size: archive.size, files: archive.files };
 }
 
 /**
@@ -344,8 +471,9 @@ export async function deleteRestorePoint(
 /**
  * Removes the restore points that have ended, a thousand at most a run:
  * their lines, on the change trail under who made each (`retention`, as
- * the trail's own purge), then their files. A point whose author was
- * erased goes under the erased account.
+ * the trail's own purge), then their files. One the base made by itself goes
+ * under whoever set its schedule (ADR 0263); one nobody answers for any more,
+ * its author erased or its schedule stopped, under the erased account.
  */
 export async function purgeRestorePoints(
   db: Database,
@@ -356,14 +484,17 @@ export async function purgeRestorePoints(
   const ends = endOf(await keepDays(db));
   const due = await db
     .selectFrom("restorePoints as p")
-    .select(["p.id", "p.createdBy"])
+    .leftJoin("restoreSchedules as s", (join) =>
+      join.onRef("s.baseId", "=", "p.baseId").on("p.automatic", "=", true),
+    )
+    .select(["p.id", (eb) => eb.fn.coalesce("p.createdBy", "s.setBy").as("by")])
     .where(ends, "<=", now)
     .orderBy(ends)
     .limit(PURGE_BATCH)
     .execute();
   const byAuthor = new Map<string, string[]>();
   for (const point of due) {
-    const author = point.createdBy ?? ERASED_USER_ID;
+    const author = point.by ?? ERASED_USER_ID;
     byAuthor.set(author, [...(byAuthor.get(author) ?? []), point.id]);
   }
   let removed = 0;

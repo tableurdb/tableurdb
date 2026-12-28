@@ -169,6 +169,54 @@ describe("a base's restore points", () => {
     });
   });
 
+  describe("made by the base itself", () => {
+    const schedule = {
+      every: "week" as const,
+      at: "03:30",
+      weekday: 1,
+      timeZone: "Europe/Paris",
+      keep: 4,
+    };
+
+    it("are asked for, changed and stopped by who manages the base", async () => {
+      const set = (chosen: typeof schedule | null) =>
+        owner().catalog.setRestoreSchedule({
+          baseId: world.baseId,
+          schedule: chosen,
+        });
+      const read = async () =>
+        (await owner().catalog.restorePoints({ baseId: world.baseId }))
+          .schedule;
+      expect(await read()).toBeNull();
+      await set(schedule);
+      expect(await read()).toMatchObject({
+        ...schedule,
+        running: false,
+        last: null,
+      });
+      await set({ ...schedule, keep: 2 });
+      expect((await read())?.keep).toBe(2);
+      await set(null);
+      expect(await read()).toBeNull();
+    });
+
+    it("are not asked for by someone who does not manage it", async () => {
+      for (const who of [world.viewer, stranger]) {
+        expect(
+          await errorCode(
+            who
+              .call()
+              .catalog.setRestoreSchedule({ baseId: world.baseId, schedule }),
+          ),
+        ).toBe("access_denied");
+      }
+      const { schedule: kept } = await owner().catalog.restorePoints({
+        baseId: world.baseId,
+      });
+      expect(kept).toBeNull();
+    });
+  });
+
   describe("read back", () => {
     it("makes a new base of a point, owned by who asked, with its rows", async () => {
       const point = await madePoint();
