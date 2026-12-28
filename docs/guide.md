@@ -207,6 +207,13 @@ dropped in one is theirs; by a link, each row your cards are linked to has one.
 A kanban draws 200 columns, those that hold cards first. "Figures" puts a
 sum, an average or a count at the head of each column, of all its rows.
 
+What you change on a shared view changes it for everyone who opens it: its
+filter, its sort, its groups, the fields it shows. To look for something without
+moving the page under the others, choose "Set it for me alone" under one of these
+tools. The bar then says "For you alone", and what you set stays on your screen
+through the other views and back, until you leave the table. From there, save it
+for everyone, keep it in a copy of the view, or go back to the saved view.
+
 The search over a view keeps the rows that hold each word typed, whichever
 field each is in: `dupont paris` finds the Dupont of Paris. Neither case nor
 accents count: `societe` finds `Société`. Words between quotes are found
