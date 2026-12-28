@@ -942,6 +942,11 @@ function WidgetCard(props: {
                 data={shown}
                 title={name}
                 measured={measured}
+                second={measuredColumn(
+                  tables,
+                  props.widget.config,
+                  "secondColumn",
+                )}
                 people={people}
               />
             </Suspense>

@@ -145,6 +145,8 @@ const KEYS: Record<Key, MessageDescriptor> &
   // A dashboard, a widget.
   filters: msg`Filters`,
   fn: msg`Measure`,
+  secondFn: msg`Second measure`,
+  secondColumn: msg`Second measured field`,
   orderBy: msg`Rows ordered by`,
   seriesBy: msg`Series by`,
   chartType: msg`Chart`,
@@ -189,6 +191,7 @@ const PERIODS: Record<string, MessageDescriptor> = {
 const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
   op: OPERATOR_LABELS,
   fn: { ...AGGREGATE_LABELS, last: msg`Last value` },
+  secondFn: AGGREGATE_LABELS,
   aggregations: AGGREGATE_LABELS,
   conjunction: { and: msg`and`, or: msg`or` },
   direction: { asc: msg`A → Z`, desc: msg`Z → A` },

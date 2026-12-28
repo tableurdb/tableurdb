@@ -173,6 +173,31 @@ describe("dashboard schemas", () => {
     ).toBe(false);
   });
 
+  it("takes a second figure of a chart's groups, where one can be drawn", () => {
+    const chart = (config: object) =>
+      dashboardWidgetConfigSchema.safeParse({
+        kind: "chart",
+        config: { tableId: id, groupBy: "status", ...config },
+      }).success;
+    const margin = { secondFn: "avg", secondColumn: "margin" };
+    for (const chartType of ["bar", "line", "area"]) {
+      expect(chart({ chartType, ...margin }), chartType).toBe(true);
+    }
+    expect(chart({ secondFn: "count_all" })).toBe(true);
+    // Shares, steps and horizontal bars draw one; so does a chart of series.
+    for (const chartType of ["pie", "funnel", "bar_horizontal"]) {
+      expect(chart({ chartType, ...margin }), chartType).toBe(false);
+    }
+    expect(chart({ seriesBy: "town", ...margin })).toBe(false);
+    // A field no figure reads, a figure without its field, a median.
+    expect(chart({ secondColumn: "margin" })).toBe(false);
+    expect(chart({ secondFn: "avg" })).toBe(false);
+    expect(chart({ secondFn: "count_all", secondColumn: "margin" })).toBe(
+      false,
+    );
+    expect(chart({ secondFn: "median", secondColumn: "margin" })).toBe(false);
+  });
+
   it("takes a pivot table's lines, its columns, and what its cells measure", () => {
     const pivot = (config: Record<string, unknown>) =>
       dashboardWidgetConfigSchema.safeParse({
@@ -220,6 +245,10 @@ describe("dashboard schemas", () => {
       fn: "sum",
     });
     expect(widgetConfigForReader(config, () => false)).toEqual(config);
+    const two = { ...config, secondFn: "avg", secondColumn: "salary" };
+    expect(
+      widgetConfigForReader(two, (name) => name === "salary"),
+    ).not.toHaveProperty("secondColumn");
   });
 
   it("marks a field deleted for good, in the widgets of its table", () => {
@@ -229,6 +258,9 @@ describe("dashboard schemas", () => {
       ...config,
       groupBy: REMOVED_FIELD,
     });
+    expect(
+      forgetFieldInWidget({ ...config, secondColumn: "margin" }, id, "margin"),
+    ).toEqual({ ...config, secondColumn: REMOVED_FIELD });
     expect(forgetFieldInWidget(config, other, "team")).toBeNull();
     expect(forgetFieldInWidget(config, id, "sum")).toBeNull();
   });

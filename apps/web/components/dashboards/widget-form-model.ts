@@ -9,6 +9,7 @@ import {
   aggregateAddsUp,
   canGroupBy,
   canStackBy,
+  chartTakesSecond,
   DEFAULT_HISTOGRAM_BINS,
   type InstalledExtension,
   MAX_CHART_CATEGORIES,
@@ -91,6 +92,9 @@ export type WidgetChoice = {
   seriesBy: string;
   chartType: ChartStyle;
   fn: string;
+  /** A chart's second measure and the field it reads; none when empty. */
+  secondFn: string;
+  secondColumn: string;
   /** The field a figure's last value is the last by. */
   orderBy: string;
   byValue: boolean;
@@ -143,6 +147,8 @@ export function choiceOf(
       configString(config, "seriesBy") || configString(config, "columnsBy"),
     chartType: isChartStyle(style) ? style : "bar",
     fn: configString(config, "fn") || "count_all",
+    secondFn: configString(config, "secondFn"),
+    secondColumn: configString(config, "secondColumn"),
     orderBy: configString(config, "orderBy"),
     byValue: config.order === "value",
     shown: typeof config.limit === "number" ? String(config.limit) : "",
@@ -188,6 +194,7 @@ export function shownChoices(
   const measure = funnel && !aggregateAddsUp(asked) ? "count_all" : asked;
   const measurable = measurableFields(columns, measure);
   const ordering = orderingFields(columns);
+  const measured = fieldShown(measurable, choice.column);
   // What a histogram bins: a field that reads as a number. A duration is
   // left out: its bounds would be read as seconds.
   const binnable = columns.filter(
@@ -214,6 +221,11 @@ export function shownChoices(
         (item) => item.name !== grouped,
       );
   const series = fieldKept(seriesFields, choice.seriesBy);
+  // Series are values of one measure: a chart that has some draws no other.
+  const takesSecond =
+    choice.kind === "chart" && chartTakesSecond(choice.chartType) && !series;
+  const second = takesSecond ? choice.secondFn : "";
+  const secondFields = second ? measurableFields(columns, second) : [];
   // A field saved before the server refused it stays shown, and is changed
   // before the chart is saved again: it could not be drawn.
   const groupsBy = (name: string) =>
@@ -234,7 +246,18 @@ export function shownChoices(
     funnel,
     measure,
     measurable,
-    measured: fieldShown(measurable, choice.column),
+    measured,
+    takesSecond,
+    second,
+    secondFields,
+    /** Another field than the first measure's, until one is chosen. */
+    secondMeasured: fieldShown(
+      [
+        ...secondFields.filter((item) => item.name !== measured),
+        ...secondFields,
+      ],
+      choice.secondColumn,
+    ),
     /** A last value is the last by a field that puts the rows in order. */
     byLast: choice.kind === "metric" && measure === "last",
     ordering,
@@ -248,6 +271,8 @@ export function shownChoices(
     chartGroups: groupsBy(grouped) && (!series || groupsBy(series)),
     /** A measure that reads a field, on a table that has none it can read. */
     nothingToMeasure: measure !== "count_all" && measurable.length === 0,
+    noSecondToMeasure:
+      second !== "" && second !== "count_all" && secondFields.length === 0,
     /** Dates are grouped by day, or by more: a week, a month, a year. */
     dated: givesDates(grouped),
     seriesDated: givesDates(series),
@@ -334,7 +359,7 @@ export function widgetSavable(
   if (choice.kind === "chart" && choice.chartType === "histogram") {
     return shown.binnable.length > 0;
   }
-  if (shown.nothingToMeasure) return false;
+  if (shown.nothingToMeasure || shown.noSecondToMeasure) return false;
   if (shown.byLast && shown.ordering.length === 0) return false;
   return choice.kind === "metric" || shown.chartGroups;
 }
@@ -377,6 +402,8 @@ export function widgetConfig(
         chartType: choice.chartType,
         fn: shown.measure,
         ...measured,
+        ...(shown.second ? { secondFn: shown.second } : {}),
+        ...(shown.secondMeasured ? { secondColumn: shown.secondMeasured } : {}),
         ...(shown.series ? { seriesBy: shown.series } : {}),
         ...(shown.dated && period !== "day" ? { period } : {}),
         ...(shown.ordered && choice.byValue ? { order: "value" } : {}),

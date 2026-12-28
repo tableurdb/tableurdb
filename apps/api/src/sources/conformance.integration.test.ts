@@ -6802,6 +6802,7 @@ describe("conformance of formulas across engines", () => {
         // reader is: an instant is first a day there.
         span?: "week" | "month" | "quarter" | "year",
         timeZone = "UTC",
+        second?: { column: string; fn: "sum" | "count_all" | "avg" },
       ) => {
         const rows = await readTransaction(db, catalog, (run) =>
           run(
@@ -6811,6 +6812,7 @@ describe("conformance of formulas across engines", () => {
               {
                 groups,
                 item: { column, fn },
+                second,
                 spans: [span],
                 byValue: false,
                 limit: 40,
@@ -6824,6 +6826,7 @@ describe("conformance of formulas across engines", () => {
             groupBy: groups[0] ?? "",
             seriesBy: groups[1],
             fn,
+            secondFn: second?.fn,
             byValue: false,
             limit: 40,
           },
@@ -6892,6 +6895,11 @@ describe("conformance of formulas across engines", () => {
         ),
         // A span means nothing to a text: its groups are as they were.
         await chart([field("t")], field("id"), "count_all", "month"),
+        // Two figures of the same groups, of two fields.
+        await chart([field("b")], field("n"), "sum", undefined, "UTC", {
+          column: field("i"),
+          fn: "sum",
+        }),
       ]);
     }
     const reference = traces.get("postgres");
@@ -6942,6 +6950,12 @@ describe("conformance of formulas across engines", () => {
     expect(dated(12)).toEqual(["2024-10-01", "2026-01-01", null]);
     expect(dated(13)).toEqual(["2025-01-01", "2026-01-01", null]);
     expect(dated(14)).toEqual(["2025-01-01", "2026-01-01", null]);
+    expect(reference?.[16]).toEqual({
+      categories: ["false", "true"],
+      series: [{ name: "", values: [1000000.1, 7.25] }],
+      second: { fn: "sum", values: [-4, 3] },
+      omitted: { categories: 0, series: 0 },
+    });
     for (const engine of ["mysql", "mariadb", "sqlserver", "oracle"] as const) {
       expect(asRead(engine, traces.get(engine)), engine).toEqual(
         asRead(engine, reference),

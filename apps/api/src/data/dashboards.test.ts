@@ -51,6 +51,26 @@ describe("chart series", () => {
     expect(result.series).toEqual([{ name: "", values: [3, 1, 2] }]);
   });
 
+  it("gives a second figure of the categories drawn, none where a group has none", () => {
+    const rows = chosen([
+      [{ key: "Won", value: "40" }],
+      [{ key: "Lost", value: "12.5" }],
+      [{ key: "Open", value: "3" }],
+    ]).map((row, index) => ({ ...row, a1: ["0.25", null, "0.5"][index] }));
+    const config = { groupBy: "stage", fn: "sum", byValue: true } as const;
+    const two = chartSeries(
+      columns,
+      { ...config, secondFn: "avg", limit: 2 },
+      rows,
+    );
+    expect(two.categories).toEqual(["Won", "Lost"]);
+    expect(two.series).toEqual([{ name: "", values: [40, 12.5] }]);
+    expect(two.second).toEqual({ fn: "avg", values: [0.25, null] });
+    expect(
+      chartSeries(columns, { ...config, limit: 2 }, rows),
+    ).not.toHaveProperty("second");
+  });
+
   it("keeps the engine's order by value, and says how many it left", () => {
     const result = chartSeries(
       columns,

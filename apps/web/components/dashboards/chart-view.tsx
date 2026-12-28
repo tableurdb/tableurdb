@@ -3,7 +3,9 @@
  * dashboards only. Colours come from the theme's validated series tokens,
  * read again when the theme changes; marks follow fixed specs (bars at
  * most 24 px with a rounded data end, 2 px lines, a 2 px surface gap
- * between stacked segments); every value is also in a table view.
+ * between stacked segments); every value is also in a table view. Two
+ * figures of different units are drawn one above the other, each on its own
+ * scale: on one drawing, two scales show a likeness that is only theirs.
  */
 import { aggregateAddsUp, type ChartType } from "@tableurdb/core";
 import { TableScroll } from "@tableurdb/ui";
@@ -21,7 +23,8 @@ import { useLingui } from "@lingui/react/macro";
 import { watched } from "../../lib/narrow-screen";
 import { sortRows } from "../../lib/sort-rows";
 import { SortHeader, useColumnSort } from "../sort-header";
-import { axisFormat, durationAxis } from "./axis-format";
+import { durationAxis } from "./axis-format";
+import { type FigureWords, figureWords, sameScale } from "./chart-figures";
 import type { DateSpan } from "./span-label";
 import { ChartLegend } from "./chart-legend";
 import { FunnelView } from "./funnel-view";
@@ -35,14 +38,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import {
-  aggregateKeepsFormat,
-  durationFormatOf,
-  formatDuration,
-  formatNumber,
-  intlLocale,
-  numberFormatOf,
-} from "../../lib/format";
+import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
+import { intlLocale } from "../../lib/format";
+import { raw } from "../../lib/known-text";
 import { useLocale } from "../../lib/i18n";
 import type { CatalogColumn, Collaborator } from "../../lib/types";
 
@@ -76,6 +74,8 @@ type ChartData = {
   };
   /** The figure of every category, drawn or not, when it adds up. */
   total: number | null;
+  /** A second figure of the same categories. */
+  second?: { fn: string; values: Array<number | null> };
   /** A histogram's least and greatest value: its bins lie between them. */
   bounds?: { lo: number; hi: number } | null;
   /** Series side by side, where they would stand one on another. */
@@ -86,19 +86,14 @@ type ChartData = {
   states?: readonly RowStateName[] | null;
 };
 
-/** The same, its groups named in the reader's language. */
-export type NamedChart = Omit<ChartData, "categories" | "series"> & {
+/**
+ * The same, its groups named in the reader's language. A second figure is
+ * its second series, each named by what it measures.
+ */
+export type NamedChart = Omit<ChartData, "categories" | "series" | "second"> & {
   categories: string[];
   series: Array<{ name: string; values: Array<number | null> }>;
 };
-
-const PERCENT = new Set([
-  "percent_empty",
-  "percent_filled",
-  "percent_unique",
-  "percent_checked",
-  "percent_unchecked",
-]);
 
 /** A contrast theme of the system, which draws the page in its colours. */
 const contrastTheme = watched("(forced-colors: active)");
@@ -193,6 +188,8 @@ type ChartProps = {
   title: string;
   /** The format of the field the chart measures, if it sets one. */
   measured: CatalogColumn | undefined;
+  /** The same of the field its second figure measures. */
+  second: CatalogColumn | undefined;
   /** The base's people, who name the groups of a field that holds some. */
   people: ReadonlyMap<string, Collaborator>;
 };
@@ -238,18 +235,31 @@ function DrawnFunnel({ data, title, measured, people }: ChartProps) {
 function DrawnChart(props: ChartProps) {
   const { t, i18n } = useLingui();
   const { locale } = useLocale();
+  const frame = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const theme = useThemeName();
-  // The same values as a table, in the chart's place: never squeezed.
-  const [asTable, setAsTable] = useState(false);
+  // The same values as a table, in the chart's place: never squeezed. Null
+  // until its reader chooses.
+  const [chosen, setChosen] = useState<boolean | null>(null);
   // The series taken off the chart, by their keys: read again with one
   // more before them, the same ones stay off.
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
-  // The chart's own width: how much of a name its axis has room for.
+  // The chart's own width: how much of a name its axis has room for. Its
+  // height is what its bands share.
   const [width, setWidth] = useState(0);
+  const [height, setHeight] = useState(0);
+  // The room the widget has, whichever of the two is drawn in it.
+  const [room, setRoom] = useState(Infinity);
   const pie = props.data.chartType === "pie";
   const keyLabel = useKeyLabel(props.people, props.data.states);
+  const { measured, second } = props;
   const data = useMemo(() => {
+    const figure = (fn: string, column: CatalogColumn | undefined) =>
+      fn === "count_all"
+        ? t`Row count`
+        : [t(AGGREGATE_LABELS[fn] ?? raw(fn)), column?.label]
+            .filter(Boolean)
+            .join(" · ");
     const named: NamedChart = {
       ...props.data,
       // A histogram's bins are named here, by their bounds, in the
@@ -264,50 +274,61 @@ function DrawnChart(props: ChartProps) {
           : props.data.categories.map((key) =>
               keyLabel(key, props.data.keyTypes.category, props.data.period),
             ),
-      series: props.data.series.map((item) => ({
-        values: item.values,
-        name: item.others
-          ? t`Others`
-          : keyLabel(item.name, props.data.keyTypes.series),
-      })),
+      series: props.data.second
+        ? [
+            {
+              name: figure(props.data.fn, measured),
+              values: props.data.series[0]?.values ?? [],
+            },
+            {
+              name: figure(props.data.second.fn, second),
+              values: props.data.second.values,
+            },
+          ]
+        : props.data.series.map((item) => ({
+            values: item.values,
+            name: item.others
+              ? t`Others`
+              : keyLabel(item.name, props.data.keyTypes.series),
+          })),
     };
     if (!pie) return named;
     const others = String(props.data.omitted.categories);
     return shares(named, t`Others (${others})`);
-  }, [pie, props.data, keyLabel, i18n.locale, t]);
-  const percent = pie || PERCENT.has(props.data.fn);
-  // A sum or a mean of a field is written as the field is, euros as
-  // euros; a count or a share of rows is a number of its own.
-  const measured =
-    !pie && aggregateKeepsFormat(props.data.fn) ? props.measured : undefined;
-  const fieldFormat = numberFormatOf(measured);
-  const duration = durationFormatOf(measured);
-  const format = useMemo(
-    () => (value: number | null) => {
-      if (value === null) return "—";
-      if (duration) return formatDuration(value, locale, duration);
-      return `${formatNumber(value, locale, { ...fieldFormat, maxDecimals: 2 })}${percent ? " %" : ""}`;
-    },
-    [locale, percent, fieldFormat, duration],
+  }, [pie, props.data, measured, second, keyLabel, i18n.locale, t]);
+  const { fn } = props.data;
+  const secondFn = props.data.second?.fn;
+  const figures = useMemo(
+    () => [
+      figureWords(fn, measured, locale, pie),
+      ...(secondFn ? [figureWords(secondFn, second, locale)] : []),
+    ],
+    [fn, secondFn, measured, second, locale, pie],
   );
-  const compact = useMemo(
-    () =>
-      duration
-        ? (value: number) => formatDuration(value, locale, duration)
-        : axisFormat(intlLocale(locale), fieldFormat, percent),
-    [locale, percent, fieldFormat, duration],
-  );
+  const [figure, beside] = figures;
+  // Series of one figure are all written as it is.
+  const format = (place: number) => (beside && place === 1 ? beside : figure);
+  /** Two figures no scale is common to: a band of the chart for each. */
+  const apart =
+    figure !== undefined && beside !== undefined && !sameScale(figure, beside);
+  // Two bands squeezed in a low widget say nothing: its values are read.
+  const asTable = chosen ?? (apart && room < BANDS_LEAST);
 
   useEffect(() => {
     const node = ref.current;
-    if (!node) return;
+    const around = frame.current;
+    if (!node || !around) return;
     const chart = echarts.init(node, null, { renderer: "svg" });
     const resize = new ResizeObserver(() => {
+      setRoom(around.clientHeight);
       chart.resize();
       // None while the table stands in its place: it comes back as it was.
-      if (node.clientWidth > 0) setWidth(node.clientWidth);
+      if (node.clientWidth === 0) return;
+      setWidth(node.clientWidth);
+      setHeight(node.clientHeight);
     });
     resize.observe(node);
+    resize.observe(around);
     return () => {
       resize.disconnect();
       chart.dispose();
@@ -316,14 +337,22 @@ function DrawnChart(props: ChartProps) {
 
   const keys = useMemo(
     () =>
-      props.data.series.map((item) =>
-        item.others ? "others" : JSON.stringify(item.name),
-      ),
-    [props.data.series],
+      props.data.second
+        ? ["first", "second"]
+        : props.data.series.map((item) =>
+            item.others ? "others" : JSON.stringify(item.name),
+          ),
+    [props.data.series, props.data.second],
   );
   const hidden = useMemo(
-    () => new Set(keys.flatMap((key, place) => (off.has(key) ? [place] : []))),
-    [off, keys],
+    () =>
+      new Set(
+        // Bands have no legend to bring one back with.
+        apart
+          ? []
+          : keys.flatMap((key, place) => (off.has(key) ? [place] : [])),
+      ),
+    [off, keys, apart],
   );
 
   useEffect(() => {
@@ -331,25 +360,38 @@ function DrawnChart(props: ChartProps) {
     if (!node) return;
     const chart = echarts.getInstanceByDom(node);
     // Drawn once its width is known, not a first time without it.
-    if (!chart || width === 0) return;
+    if (!chart || width === 0 || !figure) return;
     chart.setOption(
       chartOption(data, {
         colors: tokens(),
-        format,
-        compact,
-        durations: duration !== undefined,
+        figure,
+        second: beside,
+        apart,
         // Series that add up stand one on another, unless they are set
         // side by side: money in and money out are compared, not summed.
-        stacked: aggregateAddsUp(data.fn) && !pie && !data.sideBySide,
+        stacked:
+          aggregateAddsUp(data.fn) && !pie && !data.sideBySide && !beside,
         title: props.title,
         width,
+        height,
         hidden,
         // A change of theme sets the option again: colours are read anew.
         dark: theme === "dark",
       }),
       true,
     );
-  }, [data, format, compact, duration, pie, props.title, theme, width, hidden]);
+  }, [
+    data,
+    figure,
+    beside,
+    apart,
+    pie,
+    props.title,
+    theme,
+    width,
+    height,
+    hidden,
+  ]);
 
   const tableSort = useColumnSort<string>();
   const tableRows = sortRows(
@@ -369,8 +411,9 @@ function DrawnChart(props: ChartProps) {
   // Among shares of the total, what is not drawn is a share of its own.
   const shared = pie && props.data.total !== null;
   return (
-    <div className="flex h-full min-h-0 flex-col gap-1">
-      {single || asTable ? null : (
+    <div ref={frame} className="flex h-full min-h-0 flex-col gap-1">
+      {/* Bands say their own names. */}
+      {single || asTable || apart ? null : (
         <ChartLegend
           names={data.series.map((item) => item.name)}
           hidden={hidden}
@@ -425,7 +468,7 @@ function DrawnChart(props: ChartProps) {
                   </th>
                   {data.series.map((item, index) => (
                     <td key={index} className="py-1 pr-2 text-right">
-                      {format(item.values[row.index] ?? null)}
+                      {format(index)?.format(item.values[row.index] ?? null)}
                     </td>
                   ))}
                 </tr>
@@ -439,7 +482,7 @@ function DrawnChart(props: ChartProps) {
           type="button"
           className="underline-offset-2 hover:text-foreground hover:underline"
           aria-pressed={asTable}
-          onClick={() => setAsTable(!asTable)}
+          onClick={() => setChosen(!asTable)}
         >
           {asTable ? t`Show the chart` : t`Show the table of values`}
         </button>
@@ -548,34 +591,116 @@ function barRadius(
   return value < 0 ? [0, 0, 4, 4] : [4, 4, 0, 0];
 }
 
+/** The least height of a widget whose chart is two bands, in pixels. */
+const BANDS_LEAST = 160;
+/**
+ * The room a band's name takes above it, in pixels: clear of the figure the
+ * band before ends on.
+ */
+const BAND_NAME = 30;
+/** The room the categories' names take under the last band, in pixels. */
+const BAND_FOOT = 24;
+
+/**
+ * Two figures of the same categories, one above the other, each with its
+ * own scale and its name. Their edges are set here rather than left to the
+ * library, which fits each drawing to its own figures: a category stands at
+ * one place in both, and is named once, under the last.
+ */
+function bandsOf<Category extends { axisLabel: object }>(
+  bands: ReadonlyArray<{
+    name: string;
+    axis: { axisLabel: object };
+    reach: { least: number; greatest: number };
+    compact: (value: number) => string;
+  }>,
+  drawing: {
+    categoryAxis: Category;
+    text: { color: string; fontSize: number };
+    width: number;
+    height: number;
+    right: number;
+  },
+) {
+  const { categoryAxis, text, right } = drawing;
+  const height = Math.max(
+    0,
+    Math.floor((drawing.height - BAND_FOOT) / bands.length) - BAND_NAME,
+  );
+  // The widest figure of either axis: its ends, or a step of a short one.
+  const left =
+    12 +
+    Math.max(
+      ...bands.flatMap(({ reach, compact }) =>
+        [reach.greatest, reach.least, reach.greatest / 5].map((value) =>
+          textWidth(compact(Number(value.toPrecision(2)))),
+        ),
+      ),
+    );
+  const last = bands.length - 1;
+  return {
+    grid: bands.map((_, index) => ({
+      left,
+      right,
+      top: BAND_NAME + index * (height + BAND_NAME),
+      height,
+      // Fitted to its figures by the library, each would have its own edges.
+      outerBoundsMode: "none",
+    })),
+    xAxis: bands.map((_, index) => ({
+      ...categoryAxis,
+      gridIndex: index,
+      ...(index === last
+        ? {}
+        : { axisLabel: { ...categoryAxis.axisLabel, show: false } }),
+    })),
+    yAxis: bands.map(({ name, axis }, index) => ({
+      ...axis,
+      gridIndex: index,
+      splitNumber: height < 60 ? 2 : 3,
+      axisLabel: { ...axis.axisLabel, hideOverlap: true },
+      name,
+      nameGap: 10,
+      nameTextStyle: { ...text, align: "left", padding: [0, 0, 0, 8 - left] },
+      nameTruncate: { maxWidth: drawing.width - 16 },
+    })),
+  };
+}
+
 /** What the charting library is asked to draw for these values. */
 export function chartOption(
   data: NamedChart,
   context: {
     colors: ReturnType<typeof tokens>;
-    format: (value: number | null) => string;
-    compact: (value: number) => string;
-    /** Whether the values are durations, whose axis goes by hours. */
-    durations: boolean;
+    figure: FigureWords;
+    /** How the second series is written, when it is another figure. */
+    second?: FigureWords | undefined;
+    /** Whether each series has a band of its own, with its own scale. */
+    apart?: boolean;
     stacked: boolean;
     title: string;
     dark: boolean;
     /** The chart's width, in pixels: what its names have room for. */
     width: number;
+    /** Its height, which its bands share. */
+    height: number;
     /** The places of the series its reader took off it. */
     hidden: ReadonlySet<number>;
   },
 ): EChartsCoreOption {
-  const { colors, format, compact, stacked, hidden } = context;
+  const { colors, figure, second, stacked, hidden } = context;
+  const apart = context.apart === true;
+  const wordsOf = (place: number) => (second && place === 1 ? second : figure);
   const horizontal =
     data.chartType === "bar_horizontal" || data.chartType === "pie";
   const line = data.chartType === "line" || data.chartType === "area";
   const histogram = data.chartType === "histogram";
-  const many = data.series.length > 1;
+  // Several series in one drawing: a band holds one.
+  const many = data.series.length > 1 && !apart;
   const text = { color: colors.muted, fontSize: 11 };
   // A value beside its mark is written as its field is, and short only
   // where it would be long.
-  const label = (value: number | null) => {
+  const label = (value: number | null, { format, compact }: FigureWords) => {
     if (value === null) return "";
     return Math.abs(value) < 10_000 ? format(value) : compact(value);
   };
@@ -613,7 +738,11 @@ export function chartOption(
   );
   const reach = drawnReach(drawn, stacked);
   const signed = reach.least < 0;
-  const valueAxis = {
+  const valueAxisOf = (
+    { least, greatest }: typeof reach,
+    { compact, durations }: FigureWords,
+    most = horizontal ? figures : 5,
+  ) => ({
     type: "value" as const,
     // Beside names that take two fifths of the width, a figure for each 50
     // pixels left to the bars. Shares go to 100 by even steps.
@@ -621,21 +750,52 @@ export function chartOption(
     ...(data.chartType === "pie"
       ? { max: 100, interval: figures >= 4 ? 25 : 50 }
       : {}),
-    ...(context.durations
-      ? durationAxis(reach.greatest, horizontal ? figures : 5, reach.least)
-      : {}),
-    splitLine: { lineStyle: { color: colors.grid, width: 1, type: "solid" } },
+    ...(durations ? durationAxis(greatest, most, least) : {}),
+    splitLine: {
+      lineStyle: { color: colors.grid, width: 1, type: "solid" as const },
+    },
     axisLabel: { ...text, formatter: compact },
-  };
+  });
+  const valueAxis = valueAxisOf(reach, figure);
   const last = drawn.length - 1;
+  // Each bar writes its value at its end while no two of them touch. Beside
+  // horizontal bars there is always room; in a band there is none to spare.
+  const room = context.width / Math.max(1, data.categories.length) - 8;
+  const valued =
+    !many &&
+    !apart &&
+    data.categories.length <= 12 &&
+    (horizontal ||
+      drawn.every((item) =>
+        item.values.every((value) => textWidth(label(value, figure)) <= room),
+      ));
   // Few curves write their last value at their end: one, across its last
   // point; several, past it.
   const ends = !line || data.series.length > 4 ? [] : drawn;
   const written = Math.max(
     0,
-    ...ends.map((item) => textWidth(label(lastHeld(item.values)))),
+    ...ends.map((item) =>
+      textWidth(label(lastHeld(item.values), wordsOf(item.place))),
+    ),
   );
   const beyond = many ? written + 8 : Math.ceil(written / 2);
+  const bands = apart
+    ? bandsOf(
+        drawn.map((item) => ({
+          name: item.name,
+          axis: valueAxisOf(drawnReach([item], false), wordsOf(item.place), 3),
+          reach: drawnReach([item], false),
+          compact: wordsOf(item.place).compact,
+        })),
+        {
+          categoryAxis,
+          text,
+          width: context.width,
+          height: context.height,
+          right: Math.max(16, beyond),
+        },
+      )
+    : null;
   return {
     color: colors.series,
     darkMode: context.dark,
@@ -643,18 +803,22 @@ export function chartOption(
     textStyle: { fontFamily: colors.font, color: colors.text },
     aria: { enabled: true, label: { description: context.title } },
     animationDuration: 300,
-    grid: {
+    // A category is pointed at in every band at once.
+    ...(bands ? { axisPointer: { link: [{ xAxisIndex: "all" }] } } : {}),
+    grid: bands?.grid ?? {
       // Room for the value at a horizontal bar's end, on either side of zero.
       left: horizontal && !many && signed ? 56 : 8,
       right: horizontal && !many ? 56 : Math.max(16, beyond),
       // A single curve writes its last value above or below the point.
       top: line && data.series.length === 1 ? 20 : 12,
       bottom: (!horizontal && !many && signed) || (line && signed) ? 20 : 8,
-      containLabel: true,
+      outerBoundsMode: "same",
+      outerBoundsContain: "axisLabel",
     },
     tooltip: {
-      trigger: line ? "axis" : "item",
-      ...(line
+      // Two figures of a category are read together.
+      trigger: line || second ? "axis" : "item",
+      ...(line || second
         ? { axisPointer: { type: "line", lineStyle: { color: colors.muted } } }
         : {}),
       backgroundColor: colors.surface,
@@ -664,6 +828,7 @@ export function chartOption(
       formatter: (raw: unknown) => {
         const items = (Array.isArray(raw) ? raw : [raw]) as Array<{
           name: string;
+          seriesId: string;
           seriesName: string;
           value: number | null;
           color: string;
@@ -671,21 +836,24 @@ export function chartOption(
         const head = escape(items[0]?.name ?? "");
         const rows = items.map(
           (item) =>
-            `<div style="display:flex;align-items:center;gap:6px"><span style="display:inline-block;width:12px;height:2px;background:${item.color}"></span><strong>${escape(format(item.value))}</strong>${many ? `<span style="opacity:.75">${escape(item.seriesName)}</span>` : ""}</div>`,
+            `<div style="display:flex;align-items:center;gap:6px"><span style="display:inline-block;width:12px;height:2px;background:${item.color}"></span><strong>${escape(wordsOf(Number(item.seriesId)).format(item.value))}</strong>${data.series.length > 1 ? `<span style="opacity:.75">${escape(item.seriesName)}</span>` : ""}</div>`,
         );
         return `<div style="opacity:.75;margin-bottom:2px">${head}</div>${rows.join("")}`;
       },
     },
-    xAxis: horizontal ? valueAxis : categoryAxis,
-    yAxis: horizontal ? categoryAxis : valueAxis,
+    xAxis: bands?.xAxis ?? (horizontal ? valueAxis : categoryAxis),
+    yAxis: bands?.yAxis ?? (horizontal ? categoryAxis : valueAxis),
     series: drawn.map((item, index) => {
       // Its own colour, whichever others are drawn.
       const color = colors.series[item.place % colors.series.length];
+      const words = wordsOf(item.place);
+      const band = bands ? { xAxisIndex: index, yAxisIndex: index } : {};
       if (line) {
         const labelled = data.series.length <= 4;
         const lastValue = lastHeld(item.values);
-        const single = data.series.length === 1;
+        const single = data.series.length === 1 || apart;
         return {
+          ...band,
           type: "line",
           id: String(item.place),
           name: item.name,
@@ -714,7 +882,7 @@ export function chartOption(
             color: colors.text,
             fontSize: 11,
             formatter: (params: { value: number | null }) =>
-              label(params.value),
+              label(params.value, words),
             ...(single && lastValue !== null
               ? {
                   align: "center" as const,
@@ -727,6 +895,7 @@ export function chartOption(
       }
       const rounded = !stacked || !many || index === last;
       return {
+        ...band,
         type: "bar",
         id: String(item.place),
         name: item.name,
@@ -753,11 +922,12 @@ export function chartOption(
         emphasis: { focus: "series" },
         // A value at each bar's outer end, for one series of few bars.
         label: {
-          show: !many && data.categories.length <= 12,
+          show: valued,
           position: "outside",
           color: colors.text,
           fontSize: 11,
-          formatter: (params: { value: number | null }) => label(params.value),
+          formatter: (params: { value: number | null }) =>
+            label(params.value, words),
         },
       };
     }),

@@ -4875,6 +4875,10 @@ msgstr "Negrito"
 msgid "Both included. Checked on every change, wherever it comes from; values already in the table stay until they are changed."
 msgstr "Ambos incluídos. Verificado a cada alteração, venha de onde vier; os valores já existentes na tabela mantêm-se até serem alterados."
 
+#: components/dashboards/widget-form.tsx
+msgid "Both share a scale when they are in one unit, such as euros. Otherwise each has its own, one above the other."
+msgstr "Ambas partilham a escala quando estão na mesma unidade, por exemplo euros. Caso contrário, cada uma tem a sua, uma por cima da outra."
+
 #: components/admin/account-page.tsx
 msgid "Bound to single sign-on"
 msgstr "Associada ao início de sessão único"
@@ -15265,6 +15269,7 @@ msgstr "Regras de linhas e de campos"
 msgid "Row condition (creations, updates, statuses, comments)"
 msgstr "Condição sobre a linha (criações, alterações, estados, comentários)"
 
+#: components/dashboards/chart-view.tsx
 #: components/dashboards/widget-form.tsx
 msgid "Row count"
 msgstr "Número de linhas"
@@ -15899,6 +15904,19 @@ msgstr "Segundos fatores removidos"
 #: components/admin/account-actions.tsx
 msgid "Second factors removed for {name}"
 msgstr "Segundos fatores de {name} removidos"
+
+#: components/history/setting-words.ts
+msgid "Second measure"
+msgstr "Segunda medida"
+
+#: components/dashboards/widget-form.tsx
+msgid "Second measure (optional)"
+msgstr "Segunda medida (opcional)"
+
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
+msgid "Second measured field"
+msgstr "Segundo campo medido"
 
 #: components/admin/limits-tab.tsx
 msgid "seconds"

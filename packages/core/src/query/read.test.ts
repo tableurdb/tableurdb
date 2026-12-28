@@ -2442,7 +2442,23 @@ describe("buildChartGroups", () => {
     );
   });
 
+  it("reads a second figure of the groups the first one chose", () => {
+    const text = built(["status"], { second: { column: "total", fn: "avg" } });
+    expect(text).toContain(`avg(q."tableurdb_measured0") as "r1"`);
+    // The order and the places are the first figure's alone.
+    expect(text).toContain(`"v0" as "w0"`);
+    expect(text).toContain(`as "a1"`);
+    expect(built(["status"])).not.toContain(`"r1"`);
+    // The series past the ones drawn are one: a second mean has none there.
+    expect(() =>
+      built(["status", "due"], { second: { column: "total", fn: "avg" } }),
+    ).toThrow(expect.objectContaining({ code: "invalid_group" }));
+  });
+
   it("refuses a median, no group, and a field that is not", () => {
+    expect(() =>
+      built(["status"], { second: { column: "total", fn: "median" } }),
+    ).toThrow(expect.objectContaining({ code: "invalid_aggregate" }));
     expect(() =>
       built(["status"], { item: { column: "total", fn: "median" } }),
     ).toThrow(expect.objectContaining({ code: "invalid_aggregate" }));
