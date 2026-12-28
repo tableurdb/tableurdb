@@ -1,22 +1,32 @@
-import { applyViewConfigPatch, ownValue } from "@tableurdb/core";
+import { applyViewConfigPatch } from "@tableurdb/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { useErrorText } from "../../lib/errors";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type { Grant, ViewConfig, ViewItem } from "../../lib/types";
 import { canEditView } from "./table-rights";
-import { saveQueue, withoutSaved } from "./view-patch";
+import {
+  changed,
+  givenUp,
+  left,
+  NONE_UNSTORED,
+  stored,
+  trying,
+  unstoredOf,
+} from "./unstored-settings";
+import { saveQueue } from "./view-patch";
 import type { ViewPatch } from "./view-toolbar";
 import { sayAndReport } from "../../lib/act";
 
-/** A view whose settings are as stored. */
 const NOTHING: ViewPatch = {};
 
 /**
  * A view's settings as the page shows them: what is stored, under what the
  * person changed and is not stored yet. A change shows at once and is
- * saved behind it; on a view the person may not change, it stays theirs
- * for as long as the table is open, through the other views and back.
+ * saved behind it, for everyone the view is shared with. It stays theirs,
+ * for as long as the table is open, through the other views and back, on a
+ * view they may not change, and on one they chose to set for themselves
+ * alone: they save that one for everyone, or give it up.
  */
 export function useViewSettings(input: {
   tableId: string;
@@ -28,19 +38,17 @@ export function useViewSettings(input: {
   const queryClient = useQueryClient();
   const errorText = useErrorText();
 
-  const editable = canEditView(view, role, true);
+  const mayEdit = canEditView(view, role, true);
+  const [held, setHeld] = useState(NONE_UNSTORED);
+  const alone = view !== undefined && held.tried.has(view.id);
+  const editable = mayEdit && !alone;
 
-  // Unsaved changes by view. One whose changes are stored starts clean
-  // when it is opened again; one that is only read keeps its reader's.
-  const [locals, setLocals] = useState<Readonly<Record<string, ViewPatch>>>({});
-  const [shown, setShown] = useState({ id: view?.id, editable });
-  if (shown.id !== view?.id || shown.editable !== editable) {
-    setShown({ id: view?.id, editable });
-    if (shown.id && shown.editable) {
-      setLocals({ ...locals, [shown.id]: NOTHING });
-    }
+  const [shown, setShown] = useState({ id: view?.id, mayEdit });
+  if (shown.id !== view?.id || shown.mayEdit !== mayEdit) {
+    setShown({ id: view?.id, mayEdit });
+    if (shown.id && shown.mayEdit) setHeld(left(held, shown.id));
   }
-  const local = (view && ownValue(locals, view.id)) ?? NOTHING;
+  const local = view ? unstoredOf(held, view.id) : NOTHING;
   const config: ViewConfig = useMemo(
     () => applyViewConfigPatch(view?.config ?? {}, local) as ViewConfig,
     [view?.config, local],
@@ -51,35 +59,62 @@ export function useViewSettings(input: {
   // same setting is neither undone nor saved first. A change waiting for
   // the save before it has not gone: leaving the page then asks first.
   const [queueSave] = useState(saveQueue);
-  const patch = useCallback(
-    async (change: ViewPatch) => {
-      if (!view) return;
-      const viewId = view.id;
-      const settle = (next: (current: ViewPatch) => ViewPatch) =>
-        setLocals((current) => ({
-          ...current,
-          [viewId]: next(ownValue(current, viewId) ?? NOTHING),
-        }));
-      settle((current) => ({ ...current, ...change }));
-      if (!editable) return;
-      await queueSave(async () => {
+  /** Stores a change of a view; whether it is. */
+  const store = useCallback(
+    (viewId: string, change: ViewPatch): Promise<boolean> =>
+      queueSave(async () => {
         try {
           await trpc.catalog.updateView.mutate({ viewId, patch: change });
           await queryClient.invalidateQueries({
             queryKey: api.catalog.views.queryKey({ tableId }),
           });
-          settle((current) => withoutSaved(current, change));
+          setHeld((now) => stored(now, viewId, change));
+          return true;
         } catch (cause) {
           sayAndReport(cause, errorText);
+          return false;
         }
-      });
+      }),
+    [queryClient, api, tableId, errorText, queueSave],
+  );
+  const patch = useCallback(
+    async (change: ViewPatch) => {
+      if (!view) return;
+      const viewId = view.id;
+      setHeld((now) => changed(now, viewId, change));
+      if (editable) await store(viewId, change);
     },
-    [view, editable, queryClient, api, tableId, errorText, queueSave],
+    [view, editable, store],
   );
 
-  /** What the page shows of a view beyond what is stored, by its id. */
-  const localOf = (viewId: string): ViewPatch =>
-    ownValue(locals, viewId) ?? NOTHING;
+  /**
+   * Setting the view for oneself alone: offered on a view others read too,
+   * to whoever may change it.
+   */
+  const trial =
+    view && mayEdit && !view.personal
+      ? {
+          alone,
+          changed: Object.keys(local).length > 0,
+          start: () => setHeld((now) => trying(now, view.id, true)),
+          giveUp: () => setHeld((now) => givenUp(now, view.id)),
+          // What is changed while it is saved goes the usual way, after it.
+          // Refused, it is theirs alone again, and is not lost.
+          save: async () => {
+            setHeld((now) => trying(now, view.id, false));
+            if (!(await store(view.id, local)))
+              setHeld((now) => trying(now, view.id, true));
+          },
+        }
+      : undefined;
 
-  return { config, local, localOf, editable, patch };
+  /** What the page shows of a view beyond what is stored, by its id. */
+  const localOf = (viewId: string): ViewPatch => unstoredOf(held, viewId);
+
+  return { config, local, localOf, editable, trial, patch };
 }
+
+/** Setting a view for oneself alone, as its bar offers it. */
+export type ViewTrial = NonNullable<
+  ReturnType<typeof useViewSettings>["trial"]
+>;

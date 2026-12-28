@@ -8002,6 +8002,10 @@ msgstr "Tous les autres"
 msgid "Everyone else is signed out"
 msgstr "Tous les autres sont déconnectés"
 
+#: components/table/view-audience.tsx
+msgid "Everyone sees this view as you set it."
+msgstr "Tout le monde voit cette vue comme vous la réglez."
+
 #: components/admin/roles-tab.tsx
 msgid "Everyone who holds a role gets what it gives now: a change takes effect at once. A role somebody holds, or that an invitation waits with, cannot be deleted."
 msgstr "Chacun reçoit ce que son rôle donne aujourd’hui : un changement vaut aussitôt. Un rôle que quelqu’un détient, ou qu’une invitation attend, ne peut pas être supprimé."
@@ -8732,6 +8736,10 @@ msgstr "Pour qui vous aide"
 msgid "For you"
 msgstr "Pour vous"
 
+#: components/table/view-actions.tsx
+msgid "For you alone"
+msgstr "Pour vous seulement"
+
 #: components/auth/auth-page.tsx
 msgid "Forgot your password?"
 msgstr "Mot de passe oublié ?"
@@ -9182,6 +9190,11 @@ msgstr "Donnée à une nouvelle ligne quand rien d’autre n’est dit. Les lign
 #: components/table/automations-page.tsx
 msgid "Gives {0} to the actions after this one."
 msgstr "Donne {0} aux actions qui suivent celle-ci."
+
+#: components/table/view-actions.tsx
+#: components/table/view-toolbar.tsx
+msgid "Go back to the saved view"
+msgstr "Revenir à la vue enregistrée"
 
 #: components/admin/open-base.tsx
 msgid "Go to the base"
@@ -15868,6 +15881,10 @@ msgstr "Enregistrer les modifications"
 msgid "Save failed"
 msgstr "Échec de l’enregistrement"
 
+#: components/table/view-actions.tsx
+msgid "Save for everyone"
+msgstr "Enregistrer pour tous"
+
 #: components/admin/account-attributes.tsx
 msgid "Save my attributes"
 msgstr "Enregistrer mes attributs"
@@ -15911,6 +15928,10 @@ msgstr "Enregistrer le nom et la note"
 #: components/table/row-templates.tsx
 msgid "Save the template"
 msgstr "Enregistrer le modèle"
+
+#: components/table/view-toolbar.tsx
+msgid "Save this view for everyone"
+msgstr "Enregistrer cette vue pour tous"
 
 #: components/shell/save-state.tsx
 msgid "Saved at {time}"
@@ -16518,6 +16539,10 @@ msgstr "Fixé dans l’environnement de l’instance"
 msgid "Set in the instance's environment: its operator changes it where the instance is installed."
 msgstr "Fixé dans l’environnement de l’instance : son opérateur le change là où l’instance est installée."
 
+#: components/table/view-audience.tsx
+msgid "Set it for me alone"
+msgstr "La régler pour moi seulement"
+
 #: components/auth/reset-page.tsx
 msgid "Set the password"
 msgstr "Enregistrer le mot de passe"
@@ -16525,6 +16550,10 @@ msgstr "Enregistrer le mot de passe"
 #: components/grid/grid-header.tsx
 msgid "Set the width…"
 msgstr "Régler la largeur…"
+
+#: components/table/view-toolbar.tsx
+msgid "Set this view for me alone"
+msgstr "Régler cette vue pour moi seulement"
 
 #: components/settings/second-factor.tsx
 msgid "Set up a code by email"
@@ -16742,6 +16771,10 @@ msgstr "Affiché sur les pages de connexion, en haut de l’application, dans l�
 #: components/shell/base-diagram.tsx
 msgid "shown there in {field}"
 msgstr "visible en retour dans {field}"
+
+#: components/table/view-audience.tsx
+msgid "Shown to you alone, until you save the view for everyone."
+msgstr "Visible de vous seulement, jusqu’à ce que vous enregistriez la vue pour tous."
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
@@ -19327,6 +19360,10 @@ msgstr "La signature et la note d’invitation de cette langue. L’enregistreme
 #: components/fields/formula-docs.ts
 msgid "The smallest value, number or date."
 msgstr "La plus petite valeur, nombre ou date."
+
+#: components/table/view-actions.tsx
+msgid "The sort, the filters and the fields you choose here are shown to you alone, until you save them for everyone or leave the table."
+msgstr "Le tri, les filtres et les champs que vous choisissez ici ne s’affichent que pour vous, jusqu’à ce que vous les enregistriez pour tous ou quittiez la table."
 
 #: components/admin/alerts-section.tsx
 msgid "The source {name} does not answer: its watched tables could not be read."

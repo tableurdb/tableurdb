@@ -8002,6 +8002,10 @@ msgstr "Everyone else"
 msgid "Everyone else is signed out"
 msgstr "Everyone else is signed out"
 
+#: components/table/view-audience.tsx
+msgid "Everyone sees this view as you set it."
+msgstr "Everyone sees this view as you set it."
+
 #: components/admin/roles-tab.tsx
 msgid "Everyone who holds a role gets what it gives now: a change takes effect at once. A role somebody holds, or that an invitation waits with, cannot be deleted."
 msgstr "Everyone who holds a role gets what it gives now: a change takes effect at once. A role somebody holds, or that an invitation waits with, cannot be deleted."
@@ -8732,6 +8736,10 @@ msgstr "For whoever helps you"
 msgid "For you"
 msgstr "For you"
 
+#: components/table/view-actions.tsx
+msgid "For you alone"
+msgstr "For you alone"
+
 #: components/auth/auth-page.tsx
 msgid "Forgot your password?"
 msgstr "Forgot your password?"
@@ -9182,6 +9190,11 @@ msgstr "Given to a new row when nothing else is said. Rows already in the table 
 #: components/table/automations-page.tsx
 msgid "Gives {0} to the actions after this one."
 msgstr "Gives {0} to the actions after this one."
+
+#: components/table/view-actions.tsx
+#: components/table/view-toolbar.tsx
+msgid "Go back to the saved view"
+msgstr "Go back to the saved view"
 
 #: components/admin/open-base.tsx
 msgid "Go to the base"
@@ -15868,6 +15881,10 @@ msgstr "Save changes"
 msgid "Save failed"
 msgstr "Save failed"
 
+#: components/table/view-actions.tsx
+msgid "Save for everyone"
+msgstr "Save for everyone"
+
 #: components/admin/account-attributes.tsx
 msgid "Save my attributes"
 msgstr "Save my attributes"
@@ -15911,6 +15928,10 @@ msgstr "Save the name and the note"
 #: components/table/row-templates.tsx
 msgid "Save the template"
 msgstr "Save the template"
+
+#: components/table/view-toolbar.tsx
+msgid "Save this view for everyone"
+msgstr "Save this view for everyone"
 
 #: components/shell/save-state.tsx
 msgid "Saved at {time}"
@@ -16518,6 +16539,10 @@ msgstr "Set in the instance's environment"
 msgid "Set in the instance's environment: its operator changes it where the instance is installed."
 msgstr "Set in the instance's environment: its operator changes it where the instance is installed."
 
+#: components/table/view-audience.tsx
+msgid "Set it for me alone"
+msgstr "Set it for me alone"
+
 #: components/auth/reset-page.tsx
 msgid "Set the password"
 msgstr "Set the password"
@@ -16525,6 +16550,10 @@ msgstr "Set the password"
 #: components/grid/grid-header.tsx
 msgid "Set the width…"
 msgstr "Set the width…"
+
+#: components/table/view-toolbar.tsx
+msgid "Set this view for me alone"
+msgstr "Set this view for me alone"
 
 #: components/settings/second-factor.tsx
 msgid "Set up a code by email"
@@ -16742,6 +16771,10 @@ msgstr "Shown on the sign-in pages, at the top of the app, in the browser's tab,
 #: components/shell/base-diagram.tsx
 msgid "shown there in {field}"
 msgstr "shown there in {field}"
+
+#: components/table/view-audience.tsx
+msgid "Shown to you alone, until you save the view for everyone."
+msgstr "Shown to you alone, until you save the view for everyone."
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
@@ -19327,6 +19360,10 @@ msgstr "The signature and the invitation note of this language. Saving keeps eve
 #: components/fields/formula-docs.ts
 msgid "The smallest value, number or date."
 msgstr "The smallest value, number or date."
+
+#: components/table/view-actions.tsx
+msgid "The sort, the filters and the fields you choose here are shown to you alone, until you save them for everyone or leave the table."
+msgstr "The sort, the filters and the fields you choose here are shown to you alone, until you save them for everyone or leave the table."
 
 #: components/admin/alerts-section.tsx
 msgid "The source {name} does not answer: its watched tables could not be read."

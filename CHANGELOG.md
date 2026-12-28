@@ -73,6 +73,13 @@ first.
   the MCP server do the same.
   ([From a program](docs/guide.md#from-a-program))
 
+- **A view is set for you alone first**: "Set it for me alone", under the
+  filter, the sort, the groups and the fields of a shared view. What you change
+  stays on your screen until you save it for everyone, keep it in a copy, or go
+  back to the saved view. Whoever may change a view moved it under the others as
+  soon as they looked for a row with a filter.
+  ([Choose a view](docs/guide.md#choose-a-view))
+
 ### Changed
 
 - **A client's table sorted by a number, a date, or a date and time is read

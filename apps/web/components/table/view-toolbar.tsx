@@ -17,11 +17,13 @@ import {
   GitPullRequestArrow,
   Group,
   LayoutTemplate,
+  MonitorSmartphone,
   Palette,
   Plus,
   Printer,
   Redo2,
   Rows3,
+  Save,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -31,7 +33,7 @@ import {
   Workflow,
   Zap,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useFoldedTools } from "../../lib/narrow-screen";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { ColorRulesEditor } from "./color-rules-editor";
@@ -57,6 +59,8 @@ import {
   useFilterDraft,
 } from "./view-tools";
 import type { People } from "../../lib/people";
+import type { ViewTrial } from "./use-view-settings";
+import { ViewAudience } from "./view-audience";
 
 /** The bar's tools that open a menu or a popover of their own. */
 type Tool = "fields" | "sort" | "group" | "height" | "colour";
@@ -113,9 +117,11 @@ export function ViewToolbar(props: {
   onSettingsOpen: (open: boolean) => void;
   /**
    * Set when the reader's settings are theirs alone: they may not change
-   * the view, which may be locked.
+   * the view, which may be locked, or chose to set it for themselves first.
    */
   localSettings?: LocalSettingsProps | undefined;
+  /** Set when they may choose so. */
+  trial?: ViewTrial | undefined;
   /** When the last change reached the database: the bar says so. */
   savedAt?: Date | null;
   saveStatus?: "idle" | "saving" | "saved" | "error";
@@ -131,6 +137,22 @@ export function ViewToolbar(props: {
     setSeenSearch(props.search);
     if (props.search === "") setSearchText("");
   }
+  // Saved for everyone or given up, what was theirs alone takes its mark off
+  // the bar, and the keyboard with it: the filter's button has it then.
+  const alone = props.localSettings?.why === "chosen";
+  const filterTool = useRef<HTMLSpanElement>(null);
+  const ending = useRef(false);
+  useEffect(() => {
+    if (alone || !ending.current) return;
+    ending.current = false;
+    filterTool.current?.querySelector("button")?.focus();
+  }, [alone]);
+  const ends = (act: (() => void) | undefined) =>
+    act &&
+    (() => {
+      ending.current = true;
+      act();
+    });
   const [rulesOpen, setRulesOpen] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
   const formatOn = (config.format?.length ?? 0) > 0;
@@ -172,8 +194,10 @@ export function ViewToolbar(props: {
   // The controls of the view, laid out in one line on a wide screen;
   // under it (`useFoldedTools`), the filter stays in the line and the
   // others fold behind one button, which unfolds them in a second band.
+  const audience = <ViewAudience trial={props.trial} />;
   const fieldsControl = (
     <FieldsControl
+      audience={audience}
       opened={opened("fields")}
       columns={columns}
       hidden={hidden}
@@ -184,6 +208,7 @@ export function ViewToolbar(props: {
   );
   const filterControl = (
     <FilterControl
+      audience={audience}
       filter={config.filter}
       disabled={config.filtersDisabled === true}
       columns={columns}
@@ -198,6 +223,7 @@ export function ViewToolbar(props: {
   );
   const sortControl = (
     <LevelsControl
+      audience={audience}
       opened={opened("sort")}
       icon={<ArrowDownUp className="h-3.5 w-3.5" aria-hidden />}
       label={
@@ -214,6 +240,7 @@ export function ViewToolbar(props: {
   );
   const groupControl = props.groups ? (
     <LevelsControl
+      audience={audience}
       opened={opened("group")}
       icon={<Group className="h-3.5 w-3.5" aria-hidden />}
       label={
@@ -312,6 +339,31 @@ export function ViewToolbar(props: {
       icon: Palette,
       run: () => openTool("colour"),
     });
+    offer(
+      props.trial &&
+        !props.trial.alone && {
+          id: "table.view-alone",
+          label: t`Set this view for me alone`,
+          icon: MonitorSmartphone,
+          run: props.trial.start,
+        },
+    );
+    offer(
+      props.localSettings?.onSave && {
+        id: "table.view-save",
+        label: t`Save this view for everyone`,
+        icon: Save,
+        run: props.localSettings.onSave,
+      },
+    );
+    offer(
+      props.localSettings?.onGiveUp && {
+        id: "table.view-give-up",
+        label: t`Go back to the saved view`,
+        icon: Undo2,
+        run: props.localSettings.onGiveUp,
+      },
+    );
     offer({
       id: "table.search",
       label: t`Search this view`,
@@ -453,7 +505,11 @@ export function ViewToolbar(props: {
         ) : null}
         {!drawsRows ? null : folded ? (
           <>
-            <span data-tour-anchor="filter" className="inline-flex">
+            <span
+              ref={filterTool}
+              data-tour-anchor="filter"
+              className="inline-flex"
+            >
               {filterControl}
             </span>
             <Tooltip content={t`View settings`}>
@@ -475,7 +531,11 @@ export function ViewToolbar(props: {
         ) : (
           <>
             {fieldsControl}
-            <span data-tour-anchor="filter" className="inline-flex">
+            <span
+              ref={filterTool}
+              data-tour-anchor="filter"
+              className="inline-flex"
+            >
               {filterControl}
             </span>
             {sortControl}
@@ -516,7 +576,11 @@ export function ViewToolbar(props: {
             compact
           />
           {props.localSettings ? (
-            <LocalSettings {...props.localSettings} />
+            <LocalSettings
+              {...props.localSettings}
+              onSave={ends(props.localSettings.onSave)}
+              onGiveUp={ends(props.localSettings.onGiveUp)}
+            />
           ) : null}
           <ToolButton
             aria-label={t`Undo`}

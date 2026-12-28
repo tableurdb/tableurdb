@@ -73,6 +73,8 @@ export function FieldsControl(props: {
    * columns: a board, cards, a calendar, and the grid on a phone.
    */
   onEditField?: ((column: CatalogColumn) => void) | undefined;
+  /** Whom the setting is for (`ViewAudience`). */
+  audience?: ReactNode;
 }) {
   const { t } = useLingui();
   const { columns, hidden } = props;
@@ -165,6 +167,7 @@ export function FieldsControl(props: {
             {t`Add a field`}
           </Button>
         ) : null}
+        {props.audience}
       </PopoverContent>
     </Popover>
   );
@@ -203,6 +206,8 @@ export function FilterControl(props: {
   onDraft: (group: FilterGroup) => void;
   onFilter: (filter: FilterGroup | null) => void;
   onDisabled: (disabled: true | null) => void;
+  /** Whom the setting is for (`ViewAudience`). */
+  audience?: ReactNode;
 }) {
   const { t } = useLingui();
   const { draft } = props;
@@ -283,6 +288,7 @@ export function FilterControl(props: {
             </div>
           </div>
         </form>
+        {props.audience}
       </PopoverContent>
     </Popover>
   );
@@ -393,6 +399,8 @@ export function LevelsControl(props: {
   max: number;
   addLabel: string;
   onLevels: (levels: RowSort[]) => void;
+  /** Whom the setting is for (`ViewAudience`). */
+  audience?: ReactNode;
 }) {
   const { t } = useLingui();
   const { levels, fields } = props;
@@ -481,6 +489,7 @@ export function LevelsControl(props: {
             {props.addLabel}
           </Button>
         ) : null}
+        {props.audience}
       </PopoverContent>
     </Popover>
   );

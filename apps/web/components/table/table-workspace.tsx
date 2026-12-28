@@ -687,14 +687,23 @@ function OpenTable({
           localSettings={
             !settings.editable && activeView
               ? {
-                  locked: activeView.locked,
+                  why: settings.trial
+                    ? "chosen"
+                    : activeView.locked
+                      ? "locked"
+                      : "not-theirs",
                   onKeep:
                     Object.keys(settings.local).length > 0
                       ? () => duplicateView(activeView.id)
                       : undefined,
+                  onSave: settings.trial?.changed
+                    ? () => void settings.trial?.save()
+                    : undefined,
+                  onGiveUp: settings.trial?.giveUp,
                 }
               : undefined
           }
+          trial={settings.trial}
           savedAt={writes.savedAt}
           saveStatus={writes.saveStatus}
         />

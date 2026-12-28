@@ -1,5 +1,6 @@
 import {
   Button,
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -26,39 +27,62 @@ import {
 import { ToolButton } from "./view-tools";
 
 export type LocalSettingsProps = {
-  locked: boolean;
+  /**
+   * Why they are theirs alone: the view is locked, is not theirs to change,
+   * or they chose to set it for themselves first.
+   */
+  why: "locked" | "not-theirs" | "chosen";
   /** Keeps what they changed in a copy of the view; unset with nothing to. */
   onKeep: (() => void) | undefined;
+  /** Saves it for everyone; set on a view they may change, once changed. */
+  onSave?: (() => void) | undefined;
+  /** Goes back to the view as stored; set where they chose. */
+  onGiveUp?: (() => void) | undefined;
 };
 
 /**
- * That what the reader sets on this view is theirs alone and does not last,
- * where they may not change the view itself: a mark of the bar, its reason
- * and the way to keep it a click away, rather than a band over the rows.
+ * That what the reader sets on this view is theirs alone and does not last:
+ * a mark of the bar, its reason and what can be done of it a click away,
+ * rather than a band over the rows.
  */
 export function LocalSettings(props: LocalSettingsProps) {
   const { t } = useLingui();
+  const chosen = props.why === "chosen";
+  const name = chosen ? t`For you alone` : t`Local settings`;
+  const reason = {
+    locked: t`This view is locked: the sort, the filters and the fields you choose here are shown to you alone, until you leave the table.`,
+    "not-theirs": t`This view is not yours to change: the sort, the filters and the fields you choose here are shown to you alone, until you leave the table.`,
+    chosen: t`The sort, the filters and the fields you choose here are shown to you alone, until you save them for everyone or leave the table.`,
+  }[props.why];
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="mr-1 inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className={cn(
+            "mr-1 inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+            chosen
+              ? "bg-accent text-accent-foreground"
+              : "text-muted-foreground",
+          )}
         >
           <MonitorSmartphone className="h-3.5 w-3.5" aria-hidden />
-          <span className="max-md:sr-only">{t`Local settings`}</span>
+          <span className="max-md:sr-only">{name}</span>
         </button>
       </PopoverTrigger>
-      <PopoverContent
-        aria-label={t`Local settings`}
-        className="max-w-xs text-sm"
-      >
+      <PopoverContent aria-label={name} className="max-w-xs text-sm">
         <div className="flex flex-col items-start gap-3">
-          <p>
-            {props.locked
-              ? t`This view is locked: the sort, the filters and the fields you choose here are shown to you alone, until you leave the table.`
-              : t`This view is not yours to change: the sort, the filters and the fields you choose here are shown to you alone, until you leave the table.`}
-          </p>
+          <p>{reason}</p>
+          {props.onSave ? (
+            <Button size="sm" onClick={props.onSave}>
+              {t`Save for everyone`}
+            </Button>
+          ) : null}
+          {props.onGiveUp ? (
+            <Button size="sm" variant="outline" onClick={props.onGiveUp}>
+              {t`Go back to the saved view`}
+            </Button>
+          ) : null}
           {props.onKeep ? (
             <Button size="sm" variant="outline" onClick={props.onKeep}>
               {t`Keep them in a copy of the view`}
