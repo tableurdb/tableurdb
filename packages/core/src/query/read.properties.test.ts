@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { AppError } from "../errors";
 import {
@@ -290,8 +290,8 @@ describe("a page read", () => {
     fc.constantFrom(Number.NaN, Infinity, -Infinity, 2 ** 53, 0.5, -0),
   );
 
-  it("asks for 1 to 1,000 rows, as many as said, or is refused", () => {
-    fc.assert(
+  it("asks for 1 to 1,000 rows, as many as said, or is refused", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(...ENGINES),
         anyNumber,
@@ -339,7 +339,7 @@ describe("a page read", () => {
     );
   });
 
-  it("binds every value a reader sends, and refuses a name no field has", () => {
+  it("binds every value a reader sends, and refuses a name no field has", async () => {
     const spec = fc.constantFrom(...ENGINES).chain((engine) => {
       const catalog = catalogOn(engine);
       const names = catalog.table.columns.map((column) => column.name);
@@ -366,7 +366,7 @@ describe("a page read", () => {
         ),
       });
     });
-    fc.assert(
+    await fc.assert(
       fc.property(spec, ({ engine, filter, search, sort, timeZone }) => {
         const catalog = catalogOn(engine);
         const asked = {

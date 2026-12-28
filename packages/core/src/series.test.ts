@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { isIsoDate } from "./iso-date";
 import { seriesAfter } from "./series";
@@ -78,11 +78,11 @@ describe("a series of days", () => {
     expect(after("date", ["2026-01-01", "2026-02-30"], 1)).toBeUndefined();
   });
 
-  it("gives days that exist, each as far from the one before", () => {
+  it("gives days that exist, each as far from the one before", async () => {
     const day = fc
       .integer({ min: 0, max: 40_000 })
       .map((n) => new Date(n * 86_400_000).toISOString().slice(0, 10));
-    fc.assert(
+    await fc.assert(
       fc.property(day, day, (first, second) => {
         const next = after("date", [first, second], 6) as string[];
         const all = [first, second, ...next];

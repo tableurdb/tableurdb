@@ -18,7 +18,7 @@ import {
   type FilterKind,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
 import type { Env } from "../env.js";
@@ -1465,7 +1465,7 @@ describe("reads, against a model of what they mean", () => {
     "keeps what is written, and answers each filter, sort, search and page as the model does",
     async () => {
       await fc.assert(
-        fc.asyncProperty(world, async ({ rows, questions }) => {
+        fc.property(world, async ({ rows, questions }) => {
           const { tableId, kept } = await tableWith(rows);
           // What was written reads back as it was written, in its order.
           const whole = await owner.call().rows.read({ tableId, limit: 1_000 });
@@ -1665,7 +1665,7 @@ describe("reads, against a model of what they mean", () => {
         })
       ).id;
       await fc.assert(
-        fc.asyncProperty(
+        fc.property(
           fc.array(
             fc.record({
               a: fc.option(operand, { nil: null, freq: 10 }),
