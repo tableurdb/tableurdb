@@ -23,19 +23,26 @@ test("a search changed or left stops in the database", async ({ page }) => {
       [tableId],
     );
     const table = `"${rows[0]?.physical_name ?? ""}"`;
-    /** The searches of this table under way in the database, by their text. */
-    const waiting = async () => {
+    /** The reads of this table that wait in the database. */
+    const waiting = async (what = "") => {
       const { rowCount } = await watcher.query(
-        `select 1 from pg_locks where relation = $1::regclass and not granted`,
-        [table],
+        `select 1 from pg_locks l join pg_stat_activity a using (pid)
+          where l.relation = $1::regclass and not l.granted
+            and position($2 in a.query) > 0`,
+        [table, what],
       );
       return rowCount;
     };
+    /**
+     * Those that search. The home page reads the table too, to say when it
+     * was last changed: that one waits for as long as the page is open.
+     */
+    const searching = () => waiting(" ilike ");
     await holder.query(`begin; lock table ${table} in access exclusive mode`);
     const search = page.getByLabel("Search this view");
     await search.fill("alpha");
-    await expect.poll(waiting).toBeGreaterThan(0);
-    const one = await waiting();
+    await expect.poll(searching).toBeGreaterThan(0);
+    const one = await searching();
     for (const text of ["alph", "alp", "al"]) {
       const asked = page.waitForRequest(
         (request) =>
@@ -46,11 +53,12 @@ test("a search changed or left stops in the database", async ({ page }) => {
       await asked;
     }
     // Each search took the place of the one before it, there too.
-    await expect.poll(waiting).toBe(one);
+    await expect.poll(searching).toBe(one);
     await page.goto("/");
-    await expect.poll(waiting).toBe(0);
+    await expect.poll(searching).toBe(0);
+    await expect.poll(() => waiting()).toBeGreaterThan(0);
     await page.goBack();
-    await expect.poll(waiting).toBeGreaterThan(0);
+    await expect.poll(() => waiting()).toBeGreaterThan(0);
     await holder.query("rollback");
     await expect(page.getByRole("gridcell", { name: "Alpha" })).toBeVisible();
   } finally {
