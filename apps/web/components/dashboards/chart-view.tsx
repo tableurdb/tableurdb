@@ -427,7 +427,13 @@ function DrawnChart(props: ChartProps) {
           }}
         />
       )}
-      <div ref={ref} className={asTable ? "hidden" : "min-h-0 flex-1"} />
+      {/* A browser that translates the page would put its words in a drawing,
+          which shows none: the labels stay as they are. */}
+      <div
+        ref={ref}
+        translate="no"
+        className={asTable ? "hidden" : "min-h-0 flex-1"}
+      />
       {asTable ? (
         <TableScroll
           label={props.title}

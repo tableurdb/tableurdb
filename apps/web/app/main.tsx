@@ -9,6 +9,7 @@ import { showLoadFailure } from "../lib/load-failure";
 import { lostPieces } from "../lib/lost-pieces";
 import { watchPressAfterDrag } from "../lib/press-after-drag";
 import { reportFailure, reportUncaught } from "../lib/report-failure";
+import { followTranslation } from "../lib/translated-page";
 import { queryClient, reads, trpc } from "../lib/trpc";
 import { hasUnsentChanges } from "../lib/unsent-changes";
 import { Providers } from "./providers";
@@ -17,6 +18,8 @@ import "./globals.css";
 
 // The press that follows a drag and drop reaches every control.
 watchPressAfterDrag(window);
+// What the app draws is seen where the browser translates the page.
+followTranslation(window);
 // What is being typed is kept when one goes back.
 endEditsOnBack(router.history, document);
 
