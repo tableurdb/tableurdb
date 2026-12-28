@@ -1,22 +1,17 @@
 import type { Locale } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
-import { useQuery } from "@tanstack/react-query";
 import { createContext, use, type ReactNode } from "react";
 import { useLocale } from "../../lib/i18n";
 import { useCatalog } from "../../lib/session";
-import { useTRPC } from "../../lib/trpc";
-import type {
-  CatalogColumn,
-  CatalogTable,
-  Collaborator,
-  Grant,
-} from "../../lib/types";
+import type { CatalogColumn, CatalogTable, Grant } from "../../lib/types";
 import { LoadFailed } from "../shell/load-failed";
 import { EmptyState, NotebookPage } from "../shell/notebook-page";
 import { NotShared } from "../shell/not-shared";
 import { fieldTakesChanges } from "./cell-lets";
 import { tableRights } from "./table-rights";
 import { BackLink } from "../shell/back-link";
+import type { People } from "../../lib/people";
+import { usePeople } from "../../lib/use-people";
 
 /** What a page of a table that is not one of its views reads of it. */
 export type TableFrame = {
@@ -24,7 +19,7 @@ export type TableFrame = {
   table: CatalogTable;
   tables: readonly CatalogTable[];
   columns: readonly CatalogColumn[];
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   locale: Locale;
   role: Grant | null;
   rights: TableRights;
@@ -58,11 +53,8 @@ export function TablePage(props: {
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
-  const api = useTRPC();
   const catalog = useCatalog();
-  const collaborators = useQuery(
-    api.catalog.collaborators.queryOptions({ baseId: props.baseId }),
-  );
+  const { people, failed } = usePeople(props.baseId);
   const base = catalog.data?.find((item) => item.id === props.baseId);
   const table = base?.tables.find((item) => item.id === props.tableId);
   if (!base || !table) {
@@ -88,9 +80,7 @@ export function TablePage(props: {
     table,
     tables: base.tables,
     columns: table.columns,
-    people: new Map(
-      (collaborators.data?.users ?? []).map((person) => [person.id, person]),
-    ),
+    people,
     locale,
     role,
     rights,
@@ -105,9 +95,7 @@ export function TablePage(props: {
       >
         {props.may(rights) ? (
           <TableFrameContext value={frame}>
-            {collaborators.isError && !collaborators.data ? (
-              <LoadFailed error={collaborators.error} part />
-            ) : null}
+            {failed ? <LoadFailed error={failed} part /> : null}
             {props.children}
           </TableFrameContext>
         ) : (

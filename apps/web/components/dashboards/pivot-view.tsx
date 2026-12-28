@@ -13,10 +13,11 @@ import { formatAggregate } from "../../lib/format";
 import { raw } from "../../lib/known-text";
 import { useLocale } from "../../lib/i18n";
 import { sortRows, type SortValue } from "../../lib/sort-rows";
-import type { CatalogColumn, Collaborator } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
 import { SortHeader, useColumnSort } from "../sort-header";
 import { type RowStateName, useKeyLabel } from "./key-label";
 import type { DateSpan } from "./span-label";
+import type { People } from "../../lib/people";
 
 type PivotData = {
   fn: string;
@@ -55,7 +56,7 @@ export function PivotView(props: {
   rowsLabel: string;
   columnsLabel: string;
   /** The base's people, who name the lines of a field that holds some. */
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();

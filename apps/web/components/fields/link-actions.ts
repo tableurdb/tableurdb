@@ -1,4 +1,8 @@
-import { coerceCellValue, type Locale } from "@tableurdb/core";
+import {
+  coerceCellValue,
+  type Locale,
+  type NamesOfPeople,
+} from "@tableurdb/core";
 import { t } from "@lingui/core/macro";
 import type { Reading } from "../../lib/cell-reading";
 import { cellDisplay } from "../../lib/format";
@@ -139,7 +143,7 @@ export function linkDetailText(
   target: CatalogTable | undefined,
   shown: {
     locale: Locale;
-    people: ReadonlyMap<string, { displayName: string }>;
+    people: NamesOfPeople;
   },
 ): string {
   return (details ?? [])

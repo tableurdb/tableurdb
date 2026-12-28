@@ -17,12 +17,7 @@ import { productTourDone } from "../../lib/product-tour";
 import { useChannel, useCommentChanges, usePresence } from "../../lib/realtime";
 import { useCatalog, useSession } from "../../lib/session";
 import { trpc, useTRPC } from "../../lib/trpc";
-import {
-  type CatalogColumn,
-  type Collaborator,
-  grants,
-  type RowItem,
-} from "../../lib/types";
+import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
 import type { FieldEditorTarget } from "../fields/field-editor";
 import { useCircuitStates } from "../fields/use-row-states";
 import { GridTips } from "../grid/grid-tips";
@@ -84,6 +79,7 @@ import { ViewToolbar, type ViewPatch } from "./view-toolbar";
 import { type SearchCourse, searchCourse } from "../../lib/kept-places";
 import { useKeptSearch } from "../../lib/kept-search";
 import { usePageTab } from "../../lib/page-tab";
+import { usePeople } from "../../lib/use-people";
 
 /** A table not read yet has no field: one list, the same every time. */
 const NO_COLUMNS: readonly CatalogColumn[] = [];
@@ -187,9 +183,7 @@ function OpenTable({
       }),
     ]),
   );
-  const collaborators = useQuery(
-    api.catalog.collaborators.queryOptions({ baseId }),
-  );
+  const { people, failed: peopleFault } = usePeople(baseId);
   const viewList = views.data?.views ?? [];
   const activeView = viewList.find((view) => view.id === viewId) ?? viewList[0];
   usePageTab(activeView?.name, table?.name, base?.name);
@@ -292,9 +286,6 @@ function OpenTable({
   if (openedWithRows === undefined && !rows.loading && !rows.error) {
     setOpenedWithRows(rows.total > 0);
   }
-  const people = new Map<string, Collaborator>(
-    (collaborators.data?.users ?? []).map((person) => [person.id, person]),
-  );
   // The row open in the panel. One opened by its address may sit outside
   // the pages read: the panel holds it, and a change or a copy of it starts
   // from there.
@@ -547,7 +538,7 @@ function OpenTable({
     role,
     view: activeView ?? null,
     people,
-    peopleFailed: collaborators.isError && !collaborators.data,
+    peopleFailed: peopleFault !== null,
     locale,
     search,
     updateCells: (updates) => writes.updateCells(updates),
@@ -619,9 +610,9 @@ function OpenTable({
         {table.external ? (
           <CopyNote external={table.external} locale={locale} />
         ) : null}
-        {collaborators.isError && !collaborators.data ? (
+        {peopleFault ? (
           <div className="border-b border-border px-4 py-2">
-            <LoadFailed error={collaborators.error} part />
+            <LoadFailed error={peopleFault} part />
           </div>
         ) : null}
         <ViewToolbar

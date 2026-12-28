@@ -14,7 +14,7 @@ import { whileUnsent } from "../../lib/unsent-changes";
 import { unsentWords } from "../../lib/unsent-words";
 import { cellDisplay } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
-import type { CatalogColumn, Collaborator, RowItem } from "../../lib/types";
+import type { CatalogColumn, RowItem } from "../../lib/types";
 import type { RowsState } from "../grid/use-rows";
 import { useUndo } from "../grid/use-undo";
 import { CellSaves } from "./cell-saves";
@@ -46,6 +46,7 @@ import type { CellValue } from "./table-context";
 import type { Reason } from "./use-reason";
 import { prefillFromFilter } from "./view-read";
 import { sayAndReport } from "../../lib/act";
+import type { People } from "../../lib/people";
 
 /** A promise settled from outside: a save's outcome, known later. */
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
@@ -68,7 +69,7 @@ export function useRowWrites(input: {
   rows: RowsState;
   rowsById: ReadonlyMap<string, RowItem>;
   /** Names the people a cell holds, where a notice writes what was typed. */
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   /** A client's table: a row deleted there has no trash to come back from. */
   external: boolean;
   /** A kanban's stacks: a card changed may belong to another stack. */

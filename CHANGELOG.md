@@ -97,6 +97,13 @@ first.
   another** on a phone or in a narrow widget: they are written while they fit.
   Pointing at a column tells its value, and so does the table of values.
 
+- **Someone who left a base is still named in it.** The rows they added or
+  were in charge of showed "?" in the grid, a chart and a print, an account's
+  identifier in an exported file and nothing in an automation's message. Each
+  says their name, as a row's history does. A cell that names them beside
+  others can be changed again, and they can be taken out of it; no other cell
+  takes them.
+
 ## 0.39.0 - 2026-12-28
 
 **Nothing to do by hand before upgrading from 0.38.0.** Migrations 0016 to

@@ -17,9 +17,10 @@ import {
 import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useLingui } from "@lingui/react/macro";
-import type { CatalogColumn, Collaborator } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
 import { OptionColorSwatches } from "../fields/option-color";
 import { FilterBuilder, newCondition } from "./filter-builder";
+import type { People } from "../../lib/people";
 
 function blankRule(column: CatalogColumn): FormatRule {
   return {
@@ -36,7 +37,7 @@ export function FormatRulesEditor(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   columns: readonly CatalogColumn[];
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   rules: readonly FormatRule[];
   onSave: (rules: FormatRule[]) => void;
 }) {

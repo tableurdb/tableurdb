@@ -121,6 +121,7 @@ import { fieldNames, readableView, settingsToRead } from "../data/views.js";
 import { proveSigner } from "../auth/proofs.js";
 import { recordExport } from "../data/export-audit.js";
 import { historyTitles } from "../data/history-links.js";
+import { peopleNamed, type PersonNamed } from "../data/people-named.js";
 import { readViewPrint } from "../data/view-print.js";
 import { linkedReading } from "../data/view-read.js";
 import { publishCatalog, publishComments } from "../realtime/channels.js";
@@ -408,6 +409,7 @@ export const rowsRouter = t.router({
             total: 0,
             totalEstimated: false,
             groups: [],
+            named: [] as PersonNamed[],
             offset: input.offset,
             viewFilterBroken: error.fault as FilterFault | undefined,
           };
@@ -424,6 +426,10 @@ export const rowsRouter = t.router({
           total: page.total,
           totalEstimated: page.totalEstimated,
           groups: page.groups,
+          named: await peopleNamed(ctx.db, engine, page.rows, {
+            by: spec.groupBy ?? [],
+            groups: page.groups,
+          }),
           offset: spec.offset ?? 0,
           viewFilterBroken: undefined as FilterFault | undefined,
         };
@@ -470,7 +476,10 @@ export const rowsRouter = t.router({
           visibleFields(engine),
           ctx.readBudget,
         );
-        return { rows: await withSignatures(ctx, engine, rows) };
+        return {
+          rows: await withSignatures(ctx, engine, rows),
+          named: await peopleNamed(ctx.db, engine, rows),
+        };
       }),
     ),
   /** Where a row stands among those a read gives, to scroll to it. */

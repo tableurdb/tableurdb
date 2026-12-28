@@ -386,7 +386,7 @@ export function useRangeEdits(input: {
         range: range
           ? { rows: range.r2 - range.r1 + 1, columns: range.c2 - range.c1 + 1 }
           : undefined,
-        people: peopleByName([...table.people.values()]),
+        people: peopleByName(table.people.members),
         mayAddOptions: table.addOptions !== undefined,
       });
     let plan = planOn(columns);

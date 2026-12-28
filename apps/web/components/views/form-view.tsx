@@ -46,7 +46,7 @@ import { useSession } from "../../lib/session";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { countConditions, FilterBuilder } from "../table/filter-builder";
 import { toast } from "sonner";
-import type { CatalogColumn, Collaborator, ViewConfig } from "../../lib/types";
+import type { CatalogColumn, ViewConfig } from "../../lib/types";
 import { editingOf, type Editing } from "../fields/field-editing";
 import { isEditableColumn } from "../grid/grid-clipboard";
 import { useTable } from "../table/table-context";
@@ -58,6 +58,7 @@ import { DRAFT_DAYS, TAB_DRAFT_MINUTES } from "../public/form-draft";
 import { FORM_TIME_ZONE } from "./form-answers";
 import { fieldsRead } from "../table/filter-values";
 import { useAnswers } from "./use-answers";
+import type { People } from "../../lib/people";
 
 /** A form as its view keeps it, and one of the fields it asks. */
 export type FormConfig = NonNullable<ViewConfig["form"]>;
@@ -524,7 +525,7 @@ function DisplayCondition(props: {
   label: string;
   showIf: FilterGroup | undefined;
   columns: readonly CatalogColumn[];
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   onChange: (showIf: FilterGroup | undefined) => void;
 }) {
   const { t } = useLingui();

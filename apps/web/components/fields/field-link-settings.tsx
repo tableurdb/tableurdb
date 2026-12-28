@@ -10,13 +10,12 @@ import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { raw } from "../../lib/known-text";
 import { distinctLimits, useLimitText } from "../../lib/limits";
-import type { CatalogTable, Collaborator } from "../../lib/types";
+import type { CatalogTable } from "../../lib/types";
 import { FilterBuilder } from "../table/filter-builder";
 import { DRAFT_SPOT_CONTROLS } from "./field-draft";
 import { Missing, missingProps, type SettingsProps } from "./field-settings";
 import { LimitNotice } from "./limit-notice";
-
-const NO_PEOPLE = new Map<string, Collaborator>();
+import { NO_PEOPLE } from "../../lib/people";
 
 const ROLLUP_LABELS: Record<string, MessageDescriptor> = {
   count: msg`Count of links`,

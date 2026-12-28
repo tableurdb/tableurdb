@@ -300,7 +300,7 @@ function offeredStacks(
   stack: CatalogColumn,
   { people, locale }: Pick<TableContextValue, "people" | "locale">,
 ): KanbanStack[] {
-  if (stack.fieldType === "user") return peopleStacks(people.values(), locale);
+  if (stack.fieldType === "user") return peopleStacks(people.members, locale);
   return optionStacks(optionsOf(stack));
 }
 

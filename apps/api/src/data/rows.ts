@@ -59,6 +59,7 @@ import {
   type WriteColumn,
   withExactNumbers,
   type FilterGroup,
+  keysIn,
   ownValue,
   rowChecks,
   rowHidden,
@@ -1720,35 +1721,68 @@ function withBorn(
     : rows;
 }
 
+/**
+ * Refuses a record that names someone with no role on the base. Someone a
+ * row already names in that field stays there (`rowIds`, the row each
+ * record changes): they left since, and what is written beside them, or
+ * takes them out, is not their coming in.
+ */
 async function assertUserValues(
   db: Database,
+  engine: EngineCatalog,
   baseId: string,
   columns: readonly WriteColumn[],
   rows: ReadonlyArray<Readonly<Record<string, CellValue>>>,
+  rowIds: ReadonlyArray<string | undefined> = [],
 ): Promise<void> {
   const userColumns = columns.filter((column) => column.fieldType === "user");
-  // Each account once, with the first record and field that name it.
-  const named = new Map<string, { record: number; field: string }>();
-  for (const [record, values] of rows.entries()) {
-    for (const { name } of userColumns) {
-      const value = ownValue(values, name);
-      if (!Array.isArray(value)) continue;
-      for (const id of value) {
-        const folded = id.toLowerCase();
-        if (!named.has(folded)) named.set(folded, { record, field: name });
-      }
-    }
-  }
-  if (named.size === 0) {
-    return;
-  }
+  const named = rows.flatMap((values, record) =>
+    userColumns.flatMap(({ name: field }) => {
+      const value = ownValue(values, field);
+      return Array.isArray(value)
+        ? value.map((id) => ({ id: id.toLowerCase(), record, field }))
+        : [];
+    }),
+  );
+  if (named.length === 0) return;
   const members = await baseCollaboratorIds(db, baseId);
-  for (const [id, { record, field }] of named) {
-    if (!members.has(id)) {
-      const refused = new AppError("invalid_cell", field);
-      throw Object.assign(refused, { record, field });
+  const outside = named.filter(({ id }) => !members.has(id));
+  if (outside.length === 0) return;
+  const held = await heldPeople(
+    db,
+    engine,
+    outside.flatMap(({ record }) => rowIds[record] ?? []),
+    [...new Set(outside.map(({ field }) => field))],
+  );
+  for (const { id, record, field } of outside) {
+    const rowId = rowIds[record]?.toLowerCase();
+    if (rowId !== undefined && held.get(rowId)?.[field]?.includes(id)) continue;
+    const refused = new AppError("invalid_cell", field);
+    throw Object.assign(refused, { record, field });
+  }
+}
+
+/** Whom these rows name in these fields, as the writer reads them. */
+async function heldPeople(
+  db: Database,
+  engine: EngineCatalog,
+  rowIds: readonly string[],
+  fields: readonly string[],
+): Promise<ReadonlyMap<string, Readonly<Record<string, string[]>>>> {
+  const held = new Map<string, Record<string, string[]>>();
+  const ids = [...new Set(rowIds)];
+  for (let at = 0; at < ids.length; at += MAX_READ_LIMIT) {
+    const page = ids.slice(at, at + MAX_READ_LIMIT);
+    for (const row of await readByIds(db, engine, page, "UTC", fields)) {
+      held.set(
+        row.id.toLowerCase(),
+        Object.fromEntries(
+          fields.map((name) => [name, keysIn(ownValue(row, name))]),
+        ),
+      );
     }
   }
+  return held;
 }
 
 async function lockRow(
@@ -2021,7 +2055,7 @@ export async function insertRows(
 ): Promise<string[]> {
   const columns = writeColumns(engine);
   const made = withBorn(context, rows);
-  await assertUserValues(db, context.baseId, columns, made);
+  await assertUserValues(db, engine, context.baseId, columns, made);
   const audit = {
     ...auditContext(context),
     ...(kept?.stamps ? { keepRowState: true } : {}),
@@ -2125,9 +2159,11 @@ export async function updateRows(
   const columns = writeColumns(engine);
   await assertUserValues(
     db,
+    engine,
     context.baseId,
     columns,
     updates.map((update) => update.values),
+    updates.map((update) => update.rowId),
   );
   const statements = updates.flatMap((update, record) =>
     Object.keys(update.values).length > 0
@@ -2253,7 +2289,14 @@ export async function saveRows(
     (update) => Object.keys(update.values).length > 0,
   );
   const written = [...changed.map((update) => update.values), ...inserts];
-  await assertUserValues(db, context.baseId, columns, written);
+  await assertUserValues(
+    db,
+    engine,
+    context.baseId,
+    columns,
+    written,
+    changed.map((update) => update.rowId),
+  );
   return withAudit(db, auditContext(context), async (tx) => {
     await holdFieldTypes(tx, engine, context, [
       keys.column.name,

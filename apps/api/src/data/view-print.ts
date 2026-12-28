@@ -24,6 +24,7 @@ import {
 import type { Database } from "@tableurdb/db";
 import { enrichAttachments } from "../attachments.js";
 import { readAll } from "./data-ops.js";
+import { peopleNamed, type PersonNamed } from "./people-named.js";
 import type { ReadBudget } from "../read-budget.js";
 import {
   aggregateByGroup,
@@ -48,6 +49,8 @@ export type ViewPrint = {
   /** Each group, with its rows' count and where they start. */
   groups: GroupRow[];
   rows: RowRecord[];
+  /** Whom the rows name. */
+  named: PersonNamed[];
   /** The view's footer: each field's figure, over every row printed. */
   totals: Array<{ column: string; fn: string; value: unknown }>;
   /** The same of each group, at every level, but what no group tells. */
@@ -157,6 +160,7 @@ export async function readViewPrint(
           ).groups
         : [];
     await enrichAttachments(within, fieldsHolding(engine, "files"), rows);
+    const named = await peopleNamed(within, engine, rows);
     const values =
       totals.length > 0
         ? await aggregateRows(within, engine, { ...read, fields }, totals)
@@ -175,6 +179,7 @@ export async function readViewPrint(
       groupBy,
       groups,
       rows,
+      named,
       totals: totals.map((item, index) => ({
         ...item,
         value: values[index] ?? null,

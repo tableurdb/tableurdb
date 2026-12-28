@@ -1,9 +1,9 @@
 import { useLingui } from "@lingui/react/macro";
 import { useMemo } from "react";
 import { intlLocale, peopleNames } from "../../lib/format";
-import type { Collaborator } from "../../lib/types";
 import { rowStateWord } from "../fields/use-row-states";
 import { groupsDates, spanLabel, type DateSpan } from "./span-label";
+import type { People } from "../../lib/people";
 
 /** A state of a circuit, by its key and the name the circuit gives it. */
 export type RowStateName = { key: string; label: string };
@@ -15,7 +15,7 @@ export type RowStateName = { key: string; label: string };
  * the group of rows that hold nothing (`null`) named so.
  */
 export function useKeyLabel(
-  people: ReadonlyMap<string, Collaborator>,
+  people: People,
   states?: readonly RowStateName[] | null,
 ): (
   key: string | null,
@@ -48,13 +48,4 @@ export function useKeyLabel(
       return key;
     };
   }, [i18n, people, states, t]);
-}
-
-/** Whether a widget's groups are people, whom their names must be read for. */
-export function groupsPeople(
-  data:
-    | { kind: string; keyTypes?: Readonly<Record<string, string | null>> }
-    | undefined,
-): boolean {
-  return Object.values(data?.keyTypes ?? {}).includes("user");
 }

@@ -102,6 +102,7 @@ import {
   writeColumns,
   type RowRecord,
 } from "./data/rows.js";
+import { addNamesOf } from "./data/people-named.js";
 import { sendMail, type SmtpConfig } from "./mail.js";
 import { type MessageStyle, messageValues, worded } from "./message-values.js";
 import { notify, type NotifyDeps, readersOf } from "./notifications.js";
@@ -1808,7 +1809,7 @@ type Run = {
   named: PeopleNamed;
   /** How its messages are written. */
   style: MessageStyle;
-  people: ReadonlyMap<string, string>;
+  people: Map<string, string>;
   /** Who a text it writes in a field of people may name. */
   byName: PeopleByName;
   /** What its writes say: the automation, its name, one level deeper. */
@@ -2260,6 +2261,8 @@ async function openRun(
       ? await deletedRow(deps.db, readEngine, request.deleted)
       : {};
   const rowId = tried?.id ?? request.rowId ?? "";
+  // Whoever the row names is named in a text, their role gone or not.
+  await addNamesOf(deps.db, people, readEngine, [row ?? before]);
   const values = {
     ...templateValues(
       readEngine,
@@ -2431,6 +2434,7 @@ async function runForEach(
   }
   const held = fieldsHolding(reading, "people");
   const files = await fileNames(deps.db, reading, rows);
+  await addNamesOf(deps.db, run.people, reading, rows);
   for (const [place, item] of rows.entries()) {
     // Each action is about the loop's row; the trigger's own keys stay.
     const stored = templateValues(reading, item, run.people, held, {

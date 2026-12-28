@@ -99,6 +99,7 @@ import { RunsList } from "./automation-runs";
 import { ScheduleEditor } from "./automation-schedule";
 import { type Trial, TrialResult } from "./automation-trial";
 import { useHeaderWords } from "./header-words";
+import { offered } from "../../lib/people";
 
 // CodeMirror and the JavaScript grammar load with the first script.
 const ScriptCodeEditor = lazy(() => import("./script-code-editor"));
@@ -816,7 +817,7 @@ function ActionEditor(props: {
             <legend className="mb-1 text-xs text-muted-foreground">
               {t`People to notify`}
             </legend>
-            {[...table.people.values()].map((person, index) => (
+            {offered(table.people, action.users).map((person, index) => (
               <label key={person.id} className="flex items-center gap-1">
                 <Checkbox
                   {...(index === 0 ? { id: users.id } : {})}

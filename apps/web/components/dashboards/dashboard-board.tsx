@@ -85,7 +85,6 @@ import {
   settingLabel,
   widgetFault,
 } from "./widget-view";
-import { groupsPeople } from "./key-label";
 import { PivotView } from "./pivot-view";
 import { DashboardHistory, type WidgetBody } from "./dashboard-history";
 import { useWidgetDrag, useWidgetDrop } from "./widget-drag";
@@ -100,6 +99,7 @@ import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useCatalogChanges, useTableChanges } from "../../lib/realtime";
 import { usePageTab } from "../../lib/page-tab";
 import { sayAndReport } from "../../lib/act";
+import { peopleOf } from "../../lib/people";
 // ECharts loads with the dashboards only (ADR 0035).
 const ChartView = lazy(() =>
   import("./chart-view").then((module) => ({ default: module.ChartView })),
@@ -791,19 +791,9 @@ function WidgetCard(props: {
     placeholderData: keepPreviousData,
   });
   const fault = data.error ? widgetFault(reasonOf(data.error).code) : null;
-  // Groups of people come as their accounts: the base's people name them.
-  const named = groupsPeople(data.data);
-  const collaborators = useQuery({
-    ...api.catalog.collaborators.queryOptions({ baseId: props.baseId }),
-    enabled: named,
-  });
-  const people = useMemo(
-    () =>
-      new Map(
-        (collaborators.data?.users ?? []).map((person) => [person.id, person]),
-      ),
-    [collaborators.data],
-  );
+  // Groups of people come as their accounts, and their names beside them.
+  const named = data.data && "named" in data.data ? data.data.named : null;
+  const people = useMemo(() => peopleOf(named ?? []), [named]);
   // A figure and a chart follow their table: once its rows change, they
   // are read again. A view's widget reads its own rows, and follows them.
   useTableChanges(
@@ -918,12 +908,10 @@ function WidgetCard(props: {
           )}
           aria-busy={data.isPlaceholderData || undefined}
         >
-          {data.isLoading || (named && collaborators.isLoading) ? (
+          {data.isLoading ? (
             <Loading className="h-full">
               <Skeleton className="h-full" />
             </Loading>
-          ) : named && collaborators.isError && !collaborators.data ? (
-            <LoadFailed error={collaborators.error} part />
           ) : shown?.kind === "metric" ? (
             <p className="flex h-full items-center justify-center text-display font-semibold tabular-nums">
               {shown.fn === "last"

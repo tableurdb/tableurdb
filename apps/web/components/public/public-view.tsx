@@ -37,7 +37,6 @@ import {
   copyGuard,
   type LinkRow,
   namedFields,
-  NO_PEOPLE,
   RowFields,
   SearchField,
   TIME_ZONE,
@@ -71,6 +70,7 @@ import {
   keepDraft,
   openDraft,
 } from "./form-draft";
+import { NO_PEOPLE } from "../../lib/people";
 
 /**
  * What a form says in place of its fields outside the time it takes

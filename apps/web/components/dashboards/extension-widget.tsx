@@ -15,7 +15,6 @@ import { useLocale } from "../../lib/i18n";
 import { useTableChanges } from "../../lib/realtime";
 import { useCatalog } from "../../lib/session";
 import { useTRPC } from "../../lib/trpc";
-import type { Collaborator } from "../../lib/types";
 import { orderColumns, visibleColumns } from "../table/column-layout";
 import {
   contextMessage,
@@ -24,8 +23,7 @@ import {
   rowsMessage,
   shownTheme,
 } from "./extension-frame";
-
-const NO_PEOPLE: ReadonlyMap<string, Collaborator> = new Map();
+import { NO_PEOPLE, peopleOf } from "../../lib/people";
 
 /** Calls back whenever the page's root says another theme. */
 function onThemeChange(changed: () => void): () => void {
@@ -110,10 +108,6 @@ function ExtensionFrame(props: {
     ...api.catalog.views.queryOptions({ tableId }),
     enabled: readsRows,
   });
-  const collaborators = useQuery({
-    ...api.catalog.collaborators.queryOptions({ baseId }),
-    enabled: readsRows,
-  });
   const read = useQuery({
     ...api.rows.read.queryOptions({
       tableId,
@@ -144,9 +138,7 @@ function ExtensionFrame(props: {
         view?.config.hiddenFields,
       )
     : undefined;
-  const people = collaborators.data
-    ? new Map(collaborators.data.users.map((person) => [person.id, person]))
-    : NO_PEOPLE;
+  const people = read.data ? peopleOf(read.data.named) : NO_PEOPLE;
   // The view says which fields are given: without it, none is.
   const given =
     readsRows && rows && columns && view

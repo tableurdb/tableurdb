@@ -13721,10 +13721,6 @@ msgstr "People already signed in with a password stay signed in until their sess
 msgid "people carried over as text (name and address)"
 msgstr "people carried over as text (name and address)"
 
-#: components/dashboards/view-widget.tsx
-msgid "People could not be read: their names are missing."
-msgstr "People could not be read: their names are missing."
-
 #: components/table/table-header.tsx
 msgid "People here"
 msgstr "People here"

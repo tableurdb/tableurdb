@@ -16,7 +16,7 @@ import {
 } from "@tableurdb/core";
 import { Button, Checkbox, cn, Input, Select, Textarea } from "@tableurdb/ui";
 import { Plus, Trash2 } from "lucide-react";
-import type { CatalogColumn, Collaborator } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
 import { useRowStates } from "../fields/use-row-states";
 import { useLingui } from "@lingui/react/macro";
@@ -42,6 +42,7 @@ import {
   withPeriod,
   type PeriodUnit,
 } from "./filter-values";
+import { offered, type People } from "../../lib/people";
 
 export const OPERATOR_LABELS: Record<FilterOperator, MessageDescriptor> = {
   is: msg`is`,
@@ -399,7 +400,7 @@ function ValueInput({
 }: {
   column: CatalogColumn;
   condition: FilterCondition;
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   onChange: (value: FilterValue | undefined) => void;
 }) {
   const { t } = useLingui();
@@ -523,7 +524,7 @@ function ValueInput({
     const choices = namesPeople(column)
       ? [
           { value: "me", label: t`Me` },
-          ...[...people.values()].map((person) => ({
+          ...offered(people, items).map((person) => ({
             value: person.id,
             label: person.displayName,
           })),
@@ -629,7 +630,7 @@ export function FilterBuilder({
 }: {
   group: FilterGroup;
   columns: readonly CatalogColumn[];
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   /** A rule's: the reader's attributes a condition may compare with. */
   attributes?: readonly RuleAttribute[];
   depth?: number;

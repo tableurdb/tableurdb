@@ -14,9 +14,10 @@ import {
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useLingui } from "@lingui/react/macro";
-import type { CatalogColumn, Collaborator } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
 import { OptionColorSwatches } from "../fields/option-color";
 import { FilterBuilder, newCondition } from "./filter-builder";
+import type { People } from "../../lib/people";
 
 type ColorRule = { filter: FilterGroup; color: OptionColor };
 
@@ -24,7 +25,7 @@ export function ColorRulesEditor(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   columns: readonly CatalogColumn[];
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   rules: readonly ColorRule[];
   onSave: (rules: ColorRule[]) => void;
 }) {

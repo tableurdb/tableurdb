@@ -21,7 +21,7 @@ import {
 import { isFormatted, shownText } from "../../lib/formatted-text";
 import { foundParts } from "../../lib/found-parts";
 import { telephoneHref } from "../../lib/telephone";
-import type { CatalogColumn, Collaborator } from "../../lib/types";
+import type { CatalogColumn } from "../../lib/types";
 import { CodeImage } from "./code-image";
 import {
   booleanAppearance,
@@ -32,6 +32,7 @@ import {
 import { drawingOf } from "./field-drawing";
 import { RatingControl } from "./rating-control";
 import { RowStateBadge } from "./row-state-badge";
+import type { People } from "../../lib/people";
 
 /** Loaded with the first text it draws. Without it, the text is as typed. */
 const FormattedText = lazy(() =>
@@ -117,7 +118,7 @@ export function CellValueView({
   value: unknown;
   column: CatalogColumn;
   locale: Locale;
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
   search?: string;
   wrap?: boolean;
   /**

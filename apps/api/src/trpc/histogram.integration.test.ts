@@ -82,6 +82,7 @@ describe("a histogram on a dashboard", () => {
       fn: "count_all",
       keyTypes: { category: "number", series: null },
       states: null,
+      named: [],
       bounds: { lo: 0, hi: 100 },
       // Bins stand each on its own: a histogram has no series.
       sideBySide: false,

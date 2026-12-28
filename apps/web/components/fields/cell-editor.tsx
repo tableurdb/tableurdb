@@ -101,6 +101,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useErrorText } from "../../lib/errors";
 import { LIST_PANEL_ATTRIBUTE } from "../../lib/keyboard-undo";
 import { sayAndReport } from "../../lib/act";
+import { offered } from "../../lib/people";
 
 type Move = "down" | "right" | "left";
 
@@ -985,7 +986,7 @@ function UserEditor({ column, row, initialText, onDone }: EditorProps) {
     setShown(current);
     setPicked(Array.isArray(current) ? current.map(String) : []);
   }
-  const options: PickerOption[] = [...people.values()].map((person) => ({
+  const options: PickerOption[] = offered(people, picked).map((person) => ({
     id: person.id,
     textValue: person.displayName,
     children: (

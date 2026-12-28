@@ -14,18 +14,13 @@ import {
 } from "@tableurdb/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Trash2, UsersRound } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useCopy } from "../../lib/clipboard";
 import { downloadJobFile, useTrackJob } from "../../lib/jobs";
 import { useCatalog, useSession } from "../../lib/session";
 import { trpc, useTRPC } from "../../lib/trpc";
-import {
-  type CatalogBase,
-  type Collaborator,
-  grants,
-  type Permission,
-} from "../../lib/types";
+import { type CatalogBase, grants, type Permission } from "../../lib/types";
 import { ConfirmDialog } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { LoadFailed } from "../shell/load-failed";
@@ -50,6 +45,8 @@ import { sayAndReport, useAct } from "../../lib/act";
 import { useErrorText } from "../../lib/errors";
 import { Earlier } from "../history/earlier";
 import { useWhen } from "../../lib/i18n";
+import type { People } from "../../lib/people";
+import { usePeople } from "../../lib/use-people";
 
 export function BaseSettings({ baseId }: { baseId: string }) {
   const { t } = useLingui();
@@ -72,21 +69,11 @@ export function BaseSettings({ baseId }: { baseId: string }) {
     ...api.catalog.members.queryOptions({ baseId }),
     enabled: manageMembers,
   });
-  const collaborators = useQuery({
-    ...api.catalog.collaborators.queryOptions({ baseId }),
-    enabled: manageMembers,
-  });
+  const { people, failed: peopleFault } = usePeople(baseId, manageMembers);
   const openAccess = useQuery({
     ...api.catalog.openAccess.queryOptions({ baseId }),
     enabled: manageMembers,
   });
-  const people = useMemo(
-    () =>
-      new Map(
-        (collaborators.data?.users ?? []).map((person) => [person.id, person]),
-      ),
-    [collaborators.data],
-  );
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<string>("editor");
   const [description, setDescription] = useState<string | null>(null);
@@ -432,9 +419,7 @@ export function BaseSettings({ baseId }: { baseId: string }) {
           title={t`Webhooks`}
           description={t`A signed HTTPS call (Standard Webhooks) or an email, on every write.`}
         >
-          {collaborators.isError && !collaborators.data ? (
-            <LoadFailed error={collaborators.error} part />
-          ) : null}
+          {peopleFault ? <LoadFailed error={peopleFault} part /> : null}
           {base.tables.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {t`Add a table before adding a webhook.`}
@@ -644,7 +629,7 @@ function TableAccess({
   name: string;
   columns: CatalogBase["tables"][number]["columns"];
   /** The base's people by id, to name those a cell or a condition holds. */
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
 }) {
   const { t } = useLingui();
   const errorText = useErrorText();

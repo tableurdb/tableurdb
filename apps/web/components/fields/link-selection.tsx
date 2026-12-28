@@ -3,8 +3,9 @@ import { Label, Select } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { useTRPC } from "../../lib/trpc";
-import type { CatalogTable, Collaborator } from "../../lib/types";
+import type { CatalogTable } from "../../lib/types";
 import { FilterBuilder } from "../table/filter-builder";
+import type { People } from "../../lib/people";
 
 const EMPTY: FilterGroup = { conjunction: "and", conditions: [] };
 
@@ -22,7 +23,7 @@ export function LinkSelectionEditor({
   value: LinkSelection | undefined;
   onChange: (value: LinkSelection | undefined) => void;
   target: CatalogTable;
-  people: ReadonlyMap<string, Collaborator>;
+  people: People;
 }) {
   const { t } = useLingui();
   const api = useTRPC();

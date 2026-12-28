@@ -7,46 +7,65 @@ import {
   selectOptionNames,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import { listCollaborators } from "./rows.js";
+import { addNames, type PersonNamed } from "./people-named.js";
 
 /** A field of the table a chart or a pivot table groups by. */
 export type GroupedColumn = {
   name: string;
   fieldType: string;
   config: Parameters<typeof selectOptionNames>[0];
-  /** When its values are people: their names, by account. */
-  people?: ReadonlyMap<string, string>;
+  /** When its values are people: their names, by account (`nameGroups`). */
+  people?: Map<string, string>;
   /** When it is the row's state: the keys of its circuit, in its order. */
   states?: readonly string[];
 };
 
 /**
- * The table's fields as a chart or a pivot table groups by `names`: with
- * the names of the base's people where one of them holds people, so that
- * its groups are put in the order their reader reads.
+ * The table's fields as a chart or a pivot table groups by `names`: one of
+ * people holds the names of those its groups are of, once they are read
+ * (`nameGroups`).
  */
-export async function groupedColumns(
-  db: Database,
+export function groupedColumns(
   engine: EngineCatalog,
-  baseId: string,
   names: ReadonlyArray<string | undefined>,
-): Promise<readonly GroupedColumn[]> {
+): readonly GroupedColumn[] {
   const held = fieldsHolding(engine, "people");
   const asked = (name: string) => held.has(name) && names.includes(name);
   const { states } = engine.table;
-  const columns = engine.table.columns.map((column) =>
-    column.fieldType === "row_state" && states ? { ...column, states } : column,
+  const people = new Map<string, string>();
+  return engine.table.columns.map((column) => {
+    const known =
+      column.fieldType === "row_state" && states
+        ? { ...column, states }
+        : column;
+    return asked(column.name) ? { ...known, people } : known;
+  });
+}
+
+/**
+ * Names the people the groups read of a field are of, so that they are put
+ * in the order their reader reads: whoever left the base is among them.
+ */
+export async function nameGroups(
+  db: Database,
+  columns: readonly GroupedColumn[],
+  name: string | undefined,
+  keys: Iterable<unknown>,
+): Promise<void> {
+  const people = columns.find((item) => item.name === name)?.people;
+  if (!people) return;
+  const held = [...keys].flatMap((key) => keysIn(key));
+  await addNames(db, people, held);
+}
+
+/** Everyone the groups of these fields are of, once named. */
+export function groupedPeople(
+  columns: readonly GroupedColumn[],
+): PersonNamed[] {
+  const named = new Map(
+    columns.flatMap((column) => [...(column.people ?? [])]),
   );
-  if (!columns.some((column) => asked(column.name))) return columns;
-  const people = new Map(
-    (await listCollaborators(db, baseId)).map((person) => [
-      person.id,
-      person.displayName,
-    ]),
-  );
-  return columns.map((column) =>
-    asked(column.name) ? { ...column, people } : column,
-  );
+  return [...named].map(([id, displayName]) => ({ id, displayName }));
 }
 
 /** A group's key as text, `null` for the rows that hold nothing. */
