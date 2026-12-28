@@ -80,11 +80,11 @@ function readSign(sign: string | undefined): string {
   return latinLetter(sign) ?? "";
 }
 
-/** The last sign of a letter: the accents typed apart from it are part of it. */
-function pastMarks(signs: readonly string[], letter: number): number {
-  let last = letter;
-  while (ONLY_MARKS.test(signs[last + 1] ?? "")) last += 1;
-  return last;
+/** Past the accents typed apart from a letter, which are part of it. */
+function pastMarks(signs: readonly string[], from: number): number {
+  let next = from;
+  while (ONLY_MARKS.test(signs[next] ?? "")) next += 1;
+  return next;
 }
 
 /**
@@ -99,8 +99,10 @@ export function accentPattern(text: string): string {
   const one = (letter: string) => patterns.get(letter) ?? letter;
   const signs = Array.from(text);
   const parts: string[] = [];
-  for (let at = 0; at < signs.length; at++) {
+  let at = 0;
+  while (at < signs.length) {
     const sign = signs[at] ?? "";
+    at += 1;
     let letters = readSign(sign);
     if (letters === "") {
       // A sigma that ends a word is one still.
@@ -108,7 +110,7 @@ export function accentPattern(text: string): string {
       continue;
     }
     at = pastMarks(signs, at);
-    const next = readSign(signs[at + 1]);
+    const next = readSign(signs[at]);
     if (next.length === 1 && JOINED.has(letters + next)) {
       letters += next;
       at = pastMarks(signs, at + 1);
