@@ -127,6 +127,13 @@ test.describe("the field dialog", () => {
     await dialog.getByLabel("Decimals").selectOption("2");
     await dialog.getByLabel("Currency", { exact: true }).last().fill("usd");
     await create();
+    // The next one starts in the currency the table's money is in.
+    await newField("Cost", "Number");
+    await dialog.getByLabel("Format").selectOption({ label: "Currency" });
+    await expect(
+      dialog.getByLabel("Currency", { exact: true }).last(),
+    ).toHaveValue("USD");
+    await create();
 
     // A day, written as the standard writes it.
     await newField("Due", "Date");
