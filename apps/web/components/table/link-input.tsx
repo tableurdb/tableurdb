@@ -13,6 +13,8 @@ import { useTable } from "./table-context";
 export function LinkInput(props: {
   column: CatalogColumn;
   value: string;
+  /** What the row it opens on is called, when it opens on one. */
+  opensOn?: string;
   onChange: (id: string, label: string) => void;
 }) {
   const { t } = useLingui();
@@ -22,7 +24,7 @@ export function LinkInput(props: {
   const target = linkTarget(props.column, tables);
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [label, setLabel] = useState("");
+  const [label, setLabel] = useState(props.opensOn ?? "");
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 200);
     return () => clearTimeout(timer);

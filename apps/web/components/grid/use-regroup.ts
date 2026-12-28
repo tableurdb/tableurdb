@@ -1,4 +1,3 @@
-import type { CellValue } from "@tableurdb/core";
 import { formerPlace, type RowPlace } from "../../lib/row-place";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { useTable } from "../table/table-context";
@@ -50,7 +49,7 @@ export function useRegroup(input: {
             ),
           }
         : undefined;
-    void carryRow(rowId, values as Record<string, CellValue>, to);
+    void carryRow(rowId, values, to);
   }
 
   return {

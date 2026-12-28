@@ -5,13 +5,14 @@ import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { optionsOf } from "../fields/cell-value";
 import { LoadFailed } from "../shell/load-failed";
 import { CardOpener } from "../views/card-opener";
-import { FoldedStack, OpenStack } from "../views/kanban-parts";
+import { FoldedStack, OpenStack, StacksLeftOut } from "../views/kanban-parts";
 import { boardCardFields, boardStacks } from "./link-board";
 import {
   copyGuard,
@@ -163,6 +164,7 @@ export function PublicKanban({
   allowCopy: boolean;
 }) {
   const { t } = useLingui();
+  const { locale } = useLocale();
   const api = useTRPC();
   // A phone's card lets its name go on to a second line.
   const narrow = useNarrowScreen();
@@ -189,10 +191,11 @@ export function PublicKanban({
   const { titleField, title, titleFormat } = useRowNames(columns, titleColumn);
   const stackColumn = columns.find((column) => column.name === kanban.stack);
   const total = counted.data?.total ?? 0;
-  const visible = boardStacks(
+  const { stacks: visible, cut } = boardStacks(
     stackColumn ? optionsOf(stackColumn) : [],
     counted.data?.stacks ?? [],
     kanban.hideEmpty,
+    locale,
   );
   const fields = boardCardFields(columns, {
     title: titleField,
@@ -293,6 +296,7 @@ export function PublicKanban({
               )}
             </LinkStack>
           ))}
+          {cut ? <StacksLeftOut searched /> : null}
         </div>
       ) : null}
       {opened ? (

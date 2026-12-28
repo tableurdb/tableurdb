@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn } from "../../lib/types";
-import { answersHolding, newRowDefaults, newRowFields } from "./new-row-fields";
+import {
+  answersHolding,
+  filledRow,
+  newRowDefaults,
+  newRowFields,
+} from "./new-row-fields";
 
 function column(name: string, more: Record<string, unknown>): CatalogColumn {
   return {
@@ -71,6 +76,12 @@ describe("answersHolding", () => {
     });
   });
 
+  it("answers a link to one row by the row a card's column is of", () => {
+    expect(
+      answersHolding([link], { lnk: [{ id: "a1", label: "Acme" }] }, "en"),
+    ).toEqual({ lnk: "a1" });
+  });
+
   it("leaves out an empty value and a field that is not there", () => {
     expect(
       answersHolding(columns, { title: null, gone: "x", constructor: 1 }, "en"),
@@ -116,5 +127,38 @@ describe("newRowDefaults", () => {
       newRowDefaults([given("lead", "user", "me")], { ...maker, me: null })
         .shown,
     ).toEqual({});
+  });
+});
+
+describe("filledRow", () => {
+  const asked = [{ column: { name: "must" } }, { column: { name: "status" } }];
+  const kept = () => false;
+
+  it("keeps what is known of a field nobody was asked, and the answers over it", () => {
+    expect(
+      filledRow(
+        asked,
+        { must: "A" },
+        { initial: { must: "B", lnk: [{ id: "a1" }] }, emptied: kept },
+      ),
+    ).toEqual({ must: "A", lnk: [{ id: "a1" }] });
+  });
+
+  it("says a field is empty where its place is, or a hand emptied it", () => {
+    const initial = { status: null };
+    expect(filledRow(asked, { must: "A" }, { initial, emptied: kept })).toEqual(
+      { must: "A", status: null },
+    );
+    // Answered all the same, it is what was answered.
+    expect(
+      filledRow(asked, { status: "Done" }, { initial, emptied: kept }),
+    ).toEqual({ status: "Done" });
+    expect(
+      filledRow(asked, {}, { initial: {}, emptied: (it) => it === "status" }),
+    ).toEqual({ status: null });
+  });
+
+  it("leaves out a field nothing was said of: it takes its default", () => {
+    expect(filledRow(asked, {}, { initial: {}, emptied: kept })).toEqual({});
   });
 });

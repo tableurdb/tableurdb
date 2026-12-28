@@ -2190,6 +2190,10 @@ msgstr "Un champ conservé dans TableurDB ne peut pas placer sur un calendrier l
 msgid "A field kept in TableurDB cannot place the rows of a live client table on a timeline."
 msgstr "Un champ conservé dans TableurDB ne peut pas placer sur une chronologie les lignes d’une table client lue en direct."
 
+#: components/views/kanban-view.tsx
+msgid "A field of one person, or a link to one row, arranges them too."
+msgstr "Un champ d’une seule personne, ou un lien vers une seule ligne, les organise aussi."
+
 #: components/fields/field-meta.tsx
 msgid "A field of the linked rows"
 msgstr "Un champ des lignes liées"
@@ -2330,9 +2334,17 @@ msgstr "La valeur d’un JSON à un chemin, comme $.client.nom ou $.lignes[0]."
 msgid "A JSON or calendar file imported"
 msgstr "Un fichier JSON ou un calendrier importé"
 
+#: components/views/kanban-parts.tsx
+msgid "A kanban draws {limit} columns, those that hold cards first: filter the view to see the others."
+msgstr "Un kanban affiche {limit} colonnes, d’abord celles qui ont des cartes : filtrez la vue pour voir les autres."
+
+#: components/views/kanban-parts.tsx
+msgid "A kanban draws {limit} columns, those that hold cards first: search to see the others."
+msgstr "Un kanban affiche {limit} colonnes, d’abord celles qui ont des cartes : faites une recherche pour voir les autres."
+
 #: components/views/kanban-view.tsx
-msgid "A kanban needs a single select field that the client's database holds."
-msgstr "Un kanban demande un champ « Choix unique » que la base du client contient."
+msgid "A kanban needs a single select field, or a link to one row, that the client's database holds."
+msgstr "Un kanban demande un champ « Choix unique », ou un lien vers une seule ligne, que la base du client contient."
 
 #: components/views/map-view.tsx
 msgid "A latitude and a longitude"
@@ -5746,6 +5758,10 @@ msgstr "Largeurs des colonnes"
 #: components/history/setting-words.ts
 msgid "Columns"
 msgstr "Colonnes"
+
+#: components/admin/limits-tab.tsx
+msgid "Columns a kanban draws"
+msgstr "Colonnes affichées par un kanban"
 
 #: components/history/setting-words.ts
 #: components/views/kanban-view.tsx
@@ -19705,6 +19721,7 @@ msgstr "Ce champ est conservé dans TableurDB : il ne peut pas trier ni grouper
 msgid "This field is kept in TableurDB: on a live client table it filters only a view, with conditions joined by AND"
 msgstr "Ce champ est conservé dans TableurDB : sur une table client lue en direct, il ne filtre qu’une vue, avec des conditions reliées par ET"
 
+#: components/views/kanban-view.tsx
 #: lib/errors.ts
 msgid "This field is read-only"
 msgstr "Ce champ est en lecture seule"

@@ -1,6 +1,7 @@
 import {
   cellText,
   coerceCellValue,
+  linksOneRow,
   readCellValue,
   MAX_CELL_FILES,
   parseColor,
@@ -1053,9 +1054,7 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
     setShown(current);
     setPicked(isLinkArray(current) ? current : []);
   }
-  const single =
-    column.fieldType === "relation_one_to_many" &&
-    column.relation?.direction !== "inverse";
+  const single = linksOneRow(column);
   const candidates = useQuery({
     ...api.rows.linkCandidates.queryOptions({
       tableId: table.id,

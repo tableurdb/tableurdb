@@ -196,7 +196,11 @@ grid or a gallery, puts its rows under a header for each value of a field,
 folded and unfolded by a click. "+" in a header adds a row to its group, and a
 row dropped on the header, or beside a row of the group, joins it: its fields
 take the group's values. The figure chosen under a field of a grid, on
-its last line, is told of each group too. "Figures", in the bar of a kanban, puts a
+its last line, is told of each group too. "Columns by", in the bar of a
+kanban, says which field makes its columns: a single select, a person, or a
+link to one row. By a person, everyone of the base has a column, and a card
+dropped in one is theirs; by a link, each row your cards are linked to has one.
+A kanban draws 200 columns, those that hold cards first. "Figures" puts a
 sum, an average or a count at the head of each column, of all its rows.
 
 The command palette (Ctrl K, or ⌘ K on a Mac) opens a base or a table by

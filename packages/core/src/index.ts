@@ -284,7 +284,13 @@ export {
   startField,
   type ShownDays,
 } from "./dated-views";
-export { canGroupBy, canSortBy, canStackBy, stackField } from "./field-roles";
+export {
+  canGroupBy,
+  canSortBy,
+  canStackBy,
+  linksOneRow,
+  stackField,
+} from "./field-roles";
 export { MCP_TOOLS } from "./mcp-tools";
 
 export {
@@ -792,6 +798,7 @@ export {
 export { listTemplatesInputSchema, localizeTemplate } from "./template-words";
 
 export {
+  MAX_KANBAN_COLUMNS,
   applyViewConfigPatch,
   filterNamesGone,
   filterWithin,

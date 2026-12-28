@@ -1,6 +1,9 @@
 import {
+  isLinkArray,
+  linksOneRow,
   liveDefaults,
   type Locale,
+  ownValue,
   type RowMaker,
   storedDefault,
 } from "@tableurdb/core";
@@ -25,11 +28,7 @@ const INPUTS: ReadonlySet<Editing["by"]> = new Set([
 
 /** A link the new row holds itself: a client's own foreign key. */
 export function isForwardLink(column: CatalogColumn): boolean {
-  return (
-    isLinkField(column.fieldType) &&
-    column.relation?.kind === "one_to_many" &&
-    column.relation.direction === "forward"
-  );
+  return isLinkField(column.fieldType) && linksOneRow(column);
 }
 
 /**
@@ -92,7 +91,11 @@ export function answersHolding(
   for (const [name, value] of Object.entries(values)) {
     const fieldType = types.get(name);
     if (fieldType === undefined) continue;
-    if (
+    const [link] = isLinkArray(value) ? value : [];
+    if (link) {
+      // A link to one row, answered by that row.
+      answers[name] = link.id;
+    } else if (
       typeof value === "boolean" ||
       (Array.isArray(value) && value.every((item) => typeof item === "string"))
     ) {
@@ -102,4 +105,37 @@ export function answersHolding(
     }
   }
   return answers;
+}
+
+/**
+ * The row a filled dialog adds. What its place or a template says of a field
+ * it does not ask is kept: a link, in a table of TableurDB's own. A field
+ * left empty is said to be, where a default would otherwise fill it: emptied
+ * by hand, or empty where the row is added, a kanban's column without a value.
+ */
+export function filledRow(
+  asked: ReadonlyArray<{ column: { name: string } }>,
+  answered: Readonly<Record<string, unknown>>,
+  opened: {
+    initial: Readonly<Record<string, unknown>>;
+    emptied: (name: string) => boolean;
+  },
+): Record<string, unknown> {
+  const names = new Set(asked.map(({ column }) => column.name));
+  const row: Record<string, unknown> = {
+    ...Object.fromEntries(
+      Object.entries(opened.initial).filter(([name]) => !names.has(name)),
+    ),
+    ...answered,
+  };
+  for (const name of names) {
+    if (
+      opened.emptied(name) ||
+      (!Object.hasOwn(answered, name) &&
+        ownValue(opened.initial, name) === null)
+    ) {
+      row[name] = null;
+    }
+  }
+  return row;
 }

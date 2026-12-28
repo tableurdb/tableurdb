@@ -218,7 +218,7 @@ export function layoutFromStarts(
     items.push({
       type: "group",
       key,
-      values: group.keys.slice(0, depth + 1),
+      values,
       column: level.column,
       value: group.keys[depth] ?? null,
       label,

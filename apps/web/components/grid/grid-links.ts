@@ -1,4 +1,4 @@
-import { MAX_LINKS_WRITTEN } from "@tableurdb/core";
+import { linksOneRow, MAX_LINKS_WRITTEN } from "@tableurdb/core";
 import { isLinkArray, type LinkValue } from "../../lib/format";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import type { CopiedCell } from "./copy-buffer";
@@ -56,10 +56,7 @@ export function linkRefusal(
   if (after.length > 0 && isExclusive(column)) return "exclusive";
   // What is written over must be something an undo can write back.
   if (Math.max(before.length, after.length) > MAX_LINKS_WRITTEN) return "many";
-  const single =
-    column.relation?.kind === "one_to_many" &&
-    column.relation.direction === "forward";
-  return single && after.length > 1 ? "one" : null;
+  return linksOneRow(column) && after.length > 1 ? "one" : null;
 }
 
 /** What a copied cell gives a link: rows of the table it names, or why not. */

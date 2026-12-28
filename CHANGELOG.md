@@ -41,8 +41,8 @@ first.
 - **A row is added to a group, and carried to another**, in a grid and a
   gallery: "+" in a group's header adds a row that holds the group's values,
   and a row dropped on a header, or beside a row of another group, takes
-  theirs. Not where a group is made by a formula, a link, or a field you may
-  not change.
+  theirs. Not where a group is made by a formula, a link to several rows, or a
+  field you may not change.
 
 - **A gallery groups its cards**, as a grid does its rows: up to five fields
   ("Group"), a header with its count for each value, folded and unfolded by a
@@ -56,7 +56,13 @@ first.
   status circuit. Groups that take too long to count are left out too, and the
   rows still come.
 
-<!-- kanban -->
+- **A kanban's columns are people, or the rows of another table**: "Columns by"
+  takes a field of one person and a link to one row, where it took a single
+  select alone. A card dropped in a column is that person's, or is linked to
+  that row, and one added there is from the start. In a client's database, a
+  foreign key makes the columns. A public link draws the board of a link, and
+  lists the rows of a board of people, whom it never names. A kanban draws 200
+  columns, those that hold cards first.
 
 - **A calendar shows a week or a day as well as a month** ("Scale", in its bar;
   the view keeps it, and a visitor to its link may choose another). For a date
@@ -260,7 +266,8 @@ first.
   its column and at its place: two were needed, and it came back after the
   cards it had stood before.
 
-<!-- kanban -->
+- **A card added to the column without a value stays there**, where the field's
+  default put it in another.
 
 - A ticked row that leaves the view (its value changed, someone deleted it) is
   no longer counted, copied or deleted with the others.

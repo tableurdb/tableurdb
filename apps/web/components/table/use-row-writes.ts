@@ -36,6 +36,7 @@ import {
   writeValues,
   type Along,
   type CellUpdate,
+  type HeldValue,
   type PartsWritten,
   WRITE_BATCH,
 } from "./row-writes";
@@ -784,7 +785,7 @@ export function useRowWrites(input: {
           {
             ...prefillFromFilter(input.filter, columns),
             ...input.linked,
-            ...(values as Record<string, CellValue>),
+            ...sentValues(values as Record<string, HeldValue>),
           },
         ],
         place,
@@ -841,7 +842,7 @@ export function useRowWrites(input: {
   const carryRow = useCallback(
     async (
       rowId: string,
-      values: Record<string, CellValue>,
+      values: Record<string, HeldValue>,
       to?: CarriedPlace,
     ): Promise<void> => {
       if (Object.keys(values).length === 0) {

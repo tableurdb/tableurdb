@@ -396,13 +396,17 @@ test("an administrator shows a client's tables in a base, read where they live",
     await expect(entry("Group by this field")).toBeVisible();
     await page.keyboard.press("Escape");
 
-    // A kanban stacks the rows by the client's own list, the only one it
-    // offers. A calendar and a timeline have no date of the client's to
-    // place rows by, and say so: each read "The rows could not be read".
+    // A kanban stacks the rows by the client's own list first, and offers
+    // the customer a foreign key links each row to. A calendar and a
+    // timeline have no date of the client's to place rows by, and say so:
+    // each read "The rows could not be read".
     await newView("Kanban");
-    await expect(page.getByLabel("Columns by").locator("option")).toHaveText([
+    const columnsBy = page.getByLabel("Columns by");
+    await expect(columnsBy.locator("option")).toHaveText([
+      "customer_id",
       "status",
     ]);
+    await expect(columnsBy.locator("option:checked")).toHaveText("status");
     await expect(page.getByRole("region", { name: "paid" })).toBeVisible();
     await newView("Calendar");
     await expect(
@@ -470,7 +474,7 @@ test("an administrator shows a client's tables in a base, read where they live",
     ).toBeVisible();
     await expect(
       page.getByText(
-        "A kanban needs a single select field that the client's database holds.",
+        "A kanban needs a single select field, or a link to one row, that the client's database holds.",
       ),
     ).toBeVisible();
     expect(blocked).toEqual([]);

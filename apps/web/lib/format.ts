@@ -39,6 +39,11 @@ export function intlLocale(language: string): string {
   return intlTag(language);
 }
 
+/** Which of two names comes first in a list, as the reader's language does. */
+export function byName(left: string, right: string, language: string): number {
+  return left.localeCompare(right, intlLocale(language));
+}
+
 type Instant = string | number | Date;
 
 /** An instant where the reader is: its day and its time, to the second. */

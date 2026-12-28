@@ -1,4 +1,4 @@
-import { ownValue } from "@tableurdb/core";
+import { isLinkArray, ownValue } from "@tableurdb/core";
 import { sendFile, tableFileUrl } from "../../lib/send-file";
 import {
   Button,
@@ -16,6 +16,7 @@ import type { CatalogColumn } from "../../lib/types";
 import { LinkInput } from "./link-input";
 import {
   answersHolding,
+  filledRow,
   isForwardLink,
   newRowDefaults,
   newRowFields,
@@ -23,6 +24,15 @@ import {
 import { useTable } from "./table-context";
 import { AnswerFields } from "../views/answer-fields";
 import { useAnswers } from "../views/use-answers";
+
+/** What a new row's first values call the row a link leads to, if any. */
+function nameOfLink(
+  initial: Readonly<Record<string, unknown>> | undefined,
+  name: string,
+): string {
+  const held = initial ? ownValue(initial, name) : undefined;
+  return (isLinkArray(held) && held[0]?.label) || "";
+}
 
 /**
  * A new row filled before it is sent: a client's database checks it as a
@@ -71,13 +81,12 @@ export function NewRowDialog(props: {
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    const out = answers.read(asked);
-    if (!out) return;
-    // Emptied by hand, a field stays empty: left out, it would take back
-    // the value the dialog opened it on.
-    for (const { column } of asked) {
-      if (answers.emptied(column.name)) out[column.name] = null;
-    }
+    const answered = answers.read(asked);
+    if (!answered) return;
+    const out = filledRow(asked, answered, {
+      initial: props.initial ?? {},
+      emptied: answers.emptied,
+    });
     setBusy(true);
     try {
       const id = await props.onCreate(out);
@@ -120,6 +129,7 @@ export function NewRowDialog(props: {
                 <LinkInput
                   column={column}
                   value={String(ownValue(answers.values, column.name) ?? "")}
+                  opensOn={nameOfLink(props.initial, column.name)}
                   onChange={(id) => answers.answer(column.name, id)}
                 />
               ) : null
