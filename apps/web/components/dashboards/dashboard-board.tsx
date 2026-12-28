@@ -53,7 +53,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useCatalog } from "../../lib/session";
 import { LoadFailed } from "../shell/load-failed";
 import { BlockedSourcesBanner } from "../table/source-reach";
-import { trpc, useTRPC } from "../../lib/trpc";
+import { trpc, useTRPC, WHILE_SHOWN } from "../../lib/trpc";
 import { grants } from "../../lib/types";
 import { PromptDialog } from "../shell/dialogs";
 import { Earlier } from "../history/earlier";
@@ -778,12 +778,15 @@ function WidgetCard(props: {
   const readsItself =
     props.widget.kind === "view_embed" || props.widget.kind === "extension";
   const data = useQuery({
-    ...api.dashboards.widgetData.queryOptions({
-      dashboardId: props.dashboardId,
-      widgetId: props.widget.id,
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      ...(filter && !readsItself ? { filter } : {}),
-    }),
+    ...api.dashboards.widgetData.queryOptions(
+      {
+        dashboardId: props.dashboardId,
+        widgetId: props.widget.id,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        ...(filter && !readsItself ? { filter } : {}),
+      },
+      WHILE_SHOWN,
+    ),
     // Another choice: what was drawn stays, faded, until the new is there.
     placeholderData: keepPreviousData,
   });

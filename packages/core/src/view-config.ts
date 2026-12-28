@@ -132,9 +132,9 @@ type FormFieldConfig = NonNullable<FormConfig["fields"]>[number];
 
 /**
  * A form's fields once the table's own rules apply: a field the table
- * requires is always on the form, always required, and never behind a
- * condition, wherever the form placed it. A form that lists no fields
- * shows every one it may (`names`).
+ * requires, and gives no default, is always on the form, always required,
+ * and never behind a condition, wherever the form placed it. A form that
+ * lists no fields shows every one it may (`names`).
  */
 export function withRequiredFormFields(
   fields: readonly FormFieldConfig[] | undefined,

@@ -12,6 +12,7 @@ import {
   cn,
   DatePicker,
   type DateValue,
+  getLocalTimeZone,
   keepKeyboard,
   ListPicker,
   Loading,
@@ -1097,7 +1098,10 @@ function LinkEditor({ column, row, initialText, onDone }: EditorProps) {
     if (!draft || creating) return;
     setCreating(true);
     try {
-      const { id } = await trpc.rows.insert.mutate(draft);
+      const { id } = await trpc.rows.insert.mutate({
+        ...draft,
+        timeZone: getLocalTimeZone(),
+      });
       setQuery("");
       await queryClient.invalidateQueries({
         queryKey: api.rows.linkCandidates.pathKey(),

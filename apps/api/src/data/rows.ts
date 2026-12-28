@@ -41,7 +41,9 @@ import {
   eachRecord,
   type EngineCatalog,
   type EngineColumn,
+  hasLiveDefault,
   isTimeZone,
+  liveDefaults,
   isWritableType,
   describeColumns,
   MAX_GROUPS,
@@ -67,6 +69,8 @@ import {
 import { type RawBuilder, sql } from "kysely";
 import { reachersOf } from "./attributions.js";
 import {
+  inSnapshot,
+  ReaderLeft,
   readWithin,
   runStatement,
   type Database,
@@ -175,6 +179,12 @@ export type WriteContext = {
    * another write has touched one of them since.
    */
   undoes?: string | undefined;
+  /**
+   * What a new row takes in the fields its writer says nothing of
+   * (`bornValues`). It is the field's setting, not the writer's word: no
+   * rule on what they may write is asked of it.
+   */
+  born?: Readonly<Record<string, CellValue>>;
 };
 
 export function writeColumns(engine: EngineCatalog): WriteColumn[] {
@@ -214,6 +224,9 @@ export async function readTransaction<T>(
     });
   }
   return readWithin(db, timeout, body).catch((error: unknown) => {
+    if (error instanceof ReaderLeft) {
+      throw new AppError("request_closed", { cause: error });
+    }
     // Stopped by its time limit: said as such, with a code a client can
     // act on, and not as a fault of the server.
     throw isStatementTimeout(error)
@@ -408,7 +421,7 @@ async function estimateRows(
  * Runs `body`'s reads in one snapshot of TableurDB's database, so a row
  * written meanwhile is in all of them or none, or in the transaction it is
  * already in. A client's live rows are read where they live, one statement
- * after another.
+ * after another. Like any read, they stop once their reader has left.
  */
 export function inOneSnapshot<T>(
   db: Database,
@@ -417,11 +430,7 @@ export function inOneSnapshot<T>(
 ): Promise<T> {
   const live = engine.table.external && !engine.table.external.synced;
   if (live || db.isTransaction) return body(db);
-  return db
-    .transaction()
-    .setIsolationLevel("repeatable read")
-    .setAccessMode("read only")
-    .execute(body);
+  return inSnapshot(db, body);
 }
 
 /** Tells apart the cursors of whole reads made in one transaction. */
@@ -1678,6 +1687,39 @@ export async function listCollaborators(db: Database, baseId: string) {
     .execute();
 }
 
+/**
+ * What a new row takes of the day and of who makes it (ADR 0254). A maker
+ * with no role on the base is nobody a field of its people may hold.
+ */
+export async function bornValues(
+  db: Database,
+  engine: EngineCatalog,
+  baseId: string,
+  maker: { me: string | null; timeZone: string | undefined },
+): Promise<Record<string, CellValue>> {
+  const columns = writeColumns(engine).filter(hasLiveDefault);
+  if (columns.length === 0) return {};
+  const named =
+    maker.me !== null &&
+    columns.some((column) => column.fieldType === "user") &&
+    (await baseCollaboratorIds(db, baseId)).has(maker.me);
+  return liveDefaults(columns, {
+    me: named ? maker.me : null,
+    timeZone: safeTimeZone(maker.timeZone),
+  });
+}
+
+/** Each new row, with what it takes where its writer said nothing. */
+function withBorn(
+  context: WriteContext,
+  rows: ReadonlyArray<Readonly<Record<string, CellValue>>>,
+): ReadonlyArray<Readonly<Record<string, CellValue>>> {
+  const { born } = context;
+  return born && Object.keys(born).length > 0
+    ? rows.map((row) => ({ ...born, ...row }))
+    : rows;
+}
+
 async function assertUserValues(
   db: Database,
   baseId: string,
@@ -1978,7 +2020,8 @@ export async function insertRows(
   kept?: KeptOrder,
 ): Promise<string[]> {
   const columns = writeColumns(engine);
-  await assertUserValues(db, context.baseId, columns, rows);
+  const made = withBorn(context, rows);
+  await assertUserValues(db, context.baseId, columns, made);
   const audit = {
     ...auditContext(context),
     ...(kept?.stamps ? { keepRowState: true } : {}),
@@ -1988,7 +2031,7 @@ export async function insertRows(
       tx,
       engine,
       context,
-      rows.flatMap((row) => Object.keys(row)),
+      made.flatMap((row) => Object.keys(row)),
     );
     if (context.claim) {
       await claimStagedAttachments(
@@ -2005,7 +2048,7 @@ export async function insertRows(
     const ids = await insertIn(tx, {
       table: context.physicalName,
       columns,
-      rows,
+      rows: made,
       positions,
       seqs: kept?.seqs,
       stamps: kept?.stamps,
@@ -2203,7 +2246,8 @@ export async function saveRows(
   },
   then: (tx: AuditTx, inserted: readonly string[]) => Promise<void>,
 ): Promise<string[]> {
-  const { keys, updates, inserts, fields } = save;
+  const { keys, updates, fields } = save;
+  const inserts = withBorn(context, save.inserts);
   const columns = writeColumns(engine);
   const changed = updates.filter(
     (update) => Object.keys(update.values).length > 0,

@@ -11,7 +11,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useCatalog } from "../../lib/session";
-import { useTRPC } from "../../lib/trpc";
+import { useTRPC, WHILE_SHOWN } from "../../lib/trpc";
 import { tableAddress } from "../../lib/table-address";
 
 /** What the server asks of a search: fewer characters match too much. */
@@ -59,10 +59,10 @@ function useRowSearch(
   const wanted = searches && typed.length >= SEARCH_CHARS;
   const ready = wanted && asked === typed;
   const found = useQuery({
-    ...api.rows.find.queryOptions({
-      ...(baseId ? { baseId } : {}),
-      search: asked,
-    }),
+    ...api.rows.find.queryOptions(
+      { ...(baseId ? { baseId } : {}), search: asked },
+      WHILE_SHOWN,
+    ),
     enabled: ready,
   });
   if (!wanted) return { state: "idle" };

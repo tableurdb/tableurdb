@@ -19,7 +19,8 @@ export function unanswered(error: unknown): boolean {
 /**
  * A connection's statements, and whether it was lost: a statement left
  * unanswered still holds it, so nothing more is sent on it, a rollback
- * included, and it is closed rather than given back.
+ * included, and it is closed rather than given back. So is one whose server
+ * was told to end its statement and did not answer: it may end the next.
  */
 export class Watched {
   lost = false;

@@ -40,6 +40,8 @@ import {
   conversionAsksFirst,
   conversionTimeZone,
   convertsValues,
+  DEFAULTED_TYPES,
+  defaultForType,
   DRAFT_SPOT_CONTROLS,
   draftOf,
   draftProblems,
@@ -60,6 +62,7 @@ import {
   CheckboxSettings,
   CodeSettings,
   DateSettings,
+  DefaultSettings,
   DurationSettings,
   LongTextSettings,
   Missing,
@@ -187,7 +190,11 @@ export function FieldEditor({
     typesChosen.current += 1;
     const chosen = typesChosen.current;
     const list = listToFill(draft, editing, next, proposed);
-    set({ fieldType: next, ...(list ? { options: [] } : {}) });
+    set({
+      fieldType: next,
+      defaultValue: defaultForType(draft, opened, next),
+      ...(list ? { options: [] } : {}),
+    });
     setProposal(list ? "reading" : "none");
     if (!list || !editing) return;
     let read: RouterOutputs["catalog"]["conversionOptions"];
@@ -502,6 +509,9 @@ export function FieldEditor({
                     </p>
                   ) : null}
                 </div>
+              ) : null}
+              {DEFAULTED_TYPES.has(fieldType) && !external ? (
+                <DefaultSettings {...settings} />
               ) : null}
               {fieldType === "formula" && !external ? (
                 <div className="flex flex-col gap-1">
