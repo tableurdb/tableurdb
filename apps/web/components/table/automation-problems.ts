@@ -31,6 +31,7 @@ export type AutomationPart =
   | "columns"
   | "key"
   | "called"
+  | "form"
   | "status"
   | "caller"
   | "last"
@@ -197,6 +198,8 @@ function stepProblems(
       return missing("code", !scripts);
     case "call_automation":
       return missing("called", step.automationId === "");
+    case "make_link":
+      return missing("form", step.viewId === "");
     case "answer":
       return missing("status", !isAnswerStatus(step.status));
     case "delete_record":

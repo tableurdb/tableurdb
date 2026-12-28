@@ -11,6 +11,8 @@ import {
   filterGap,
   answersCall,
   hasScript,
+  LINK_KEY,
+  makesLinks,
   madeNames,
   ROW_ACTIONS,
   triggerKeys,
@@ -78,6 +80,7 @@ import {
 import { AnswerEditor, CallEditor, Editing } from "./automation-calls";
 import { copyName } from "./automation-copy";
 import { PartMissing, Problems, usePart } from "./automation-part";
+import { LinkStepEditor } from "./link-step";
 import { circuitWord } from "../record/circuit-labels";
 import {
   ACTIONS,
@@ -271,6 +274,8 @@ function defaultStep(type: StepType, tableId: string): AutomationStep {
       return { type, code: FIRST_SCRIPT };
     case "call_automation":
       return { type, automationId: "" };
+    case "make_link":
+      return { type, viewId: "", days: 30 };
     case "answer":
       return { type, status: 200, body: "" };
   }
@@ -503,6 +508,15 @@ function ActionEditor(props: {
     case "call_automation":
       return (
         <CallEditor
+          at={at}
+          action={action}
+          tableId={props.rowsOf ?? table.table.id}
+          onChange={props.onChange}
+        />
+      );
+    case "make_link":
+      return (
+        <LinkStepEditor
           at={at}
           action={action}
           tableId={props.rowsOf ?? table.table.id}
@@ -1575,26 +1589,44 @@ function TriggerEditor(props: {
       );
     case "form_submitted":
       return (
-        <Select
-          aria-label={t`Form`}
-          className="h-8 w-64 text-xs"
-          value={trigger.viewId ?? ""}
-          onChange={(event) =>
-            props.onChange({
-              ...trigger,
-              viewId: event.target.value || undefined,
-            })
-          }
-        >
-          <option value="">{t`Any form of the table`}</option>
-          {(views.data?.views ?? [])
-            .filter((view) => view.viewType === "form")
-            .map((view) => (
-              <option key={view.id} value={view.id}>
-                {view.name}
-              </option>
-            ))}
-        </Select>
+        <div className="flex flex-wrap gap-2">
+          <Select
+            aria-label={t`Form`}
+            className="h-8 w-64 text-xs"
+            value={trigger.viewId ?? ""}
+            onChange={(event) =>
+              props.onChange({
+                ...trigger,
+                viewId: event.target.value || undefined,
+              })
+            }
+          >
+            <option value="">{t`Any form of the table`}</option>
+            {(views.data?.views ?? [])
+              .filter((view) => view.viewType === "form")
+              .map((view) => (
+                <option key={view.id} value={view.id}>
+                  {view.name}
+                </option>
+              ))}
+          </Select>
+          <Select
+            aria-label={t`Answers`}
+            className="h-8 w-64 text-xs"
+            value={trigger.completes ? "completes" : "adds"}
+            onChange={(event) => {
+              const { completes: _completes, ...rest } = trigger;
+              props.onChange(
+                event.target.value === "completes"
+                  ? { ...rest, completes: true }
+                  : rest,
+              );
+            }}
+          >
+            <option value="adds">{t`An answer that adds a row`}</option>
+            <option value="completes">{t`An answer that completes a row`}</option>
+          </Select>
+        </div>
       );
     case "schedule":
       return <ScheduleEditor trigger={trigger} onChange={props.onChange} />;
@@ -2084,6 +2116,7 @@ function AutomationEditor(props: {
                 ...(trigger.type === "webhook"
                   ? ["body", `body_<${t`field`}>`]
                   : []),
+                ...(makesLinks(actions) ? [LINK_KEY] : []),
                 ...(hasScript(actions) ? [`script_<${t`key`}>`] : []),
               ]}
             />

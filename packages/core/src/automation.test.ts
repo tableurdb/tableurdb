@@ -16,6 +16,7 @@ import {
   renderTemplate,
   scriptTemplateValues,
   isTrailAddressCut,
+  linksMade,
   restoreAddresses,
   secretNames,
   slackEscaped,
@@ -547,6 +548,72 @@ describe("a notification to the people a row names", () => {
         { type: "for_each", tableId: TABLE, limit: 5, actions: [named] },
       ]),
     ).toBe(true);
+  });
+});
+
+describe("an automation that has rows completed by a link", () => {
+  const OTHER = "22222222-2222-4222-8222-222222222222";
+  const FORM = "33333333-3333-4333-8333-333333333333";
+  const link = { type: "make_link" as const, viewId: FORM };
+  const saved = (trigger: object, action: object) =>
+    createAutomationInputSchema.safeParse({
+      tableId: TABLE,
+      name: "Asked",
+      trigger,
+      actions: [action],
+    }).success;
+
+  it("makes one for a row: the trigger's, or a loop's", () => {
+    const each = {
+      type: "for_each",
+      tableId: OTHER,
+      limit: 5,
+      actions: [link],
+    };
+    expect(saved({ type: "row_created" }, link)).toBe(true);
+    for (const type of ["webhook", "row_deleted"]) {
+      expect(saved({ type }, link)).toBe(false);
+      expect(saved({ type }, each)).toBe(true);
+    }
+  });
+
+  it("opens it for a year at most, to signed-in people when it says so", () => {
+    const asked = (more: object) =>
+      saved({ type: "row_created" }, { ...link, ...more });
+    expect(asked({ days: 1, signedInOnly: true })).toBe(true);
+    expect(asked({ days: 365 })).toBe(true);
+    expect(asked({ days: 0 })).toBe(false);
+    expect(asked({ days: 366 })).toBe(false);
+    expect(asked({ viewId: "" })).toBe(false);
+    expect(asked({ password: "kept in clear" })).toBe(false);
+  });
+
+  it("says which tables' rows it opens, and takes them out", () => {
+    const branch: AutomationAction = {
+      type: "branch",
+      when: { conjunction: "and", conditions: [] },
+      then: [link],
+    };
+    const each: AutomationAction = {
+      type: "for_each",
+      tableId: OTHER,
+      limit: 5,
+      actions: [link],
+    };
+    const made = (actions: AutomationAction[]) =>
+      linksMade(actions, TABLE).map(({ tableId }) => tableId);
+    expect(made([branch, each])).toEqual([TABLE, OTHER]);
+    expect(made([{ type: "delete_record" }])).toEqual([]);
+    expect(tablesTakenOut([branch], TABLE)).toEqual([TABLE]);
+    expect(tablesTakenOut([each], TABLE)).toContain(OTHER);
+  });
+
+  it("starts on an answer that completes a row only when it is asked to", () => {
+    const seen = { type: "notify", users: [OTHER], message: "Answered" };
+    expect(saved({ type: "form_submitted", completes: true }, seen)).toBe(true);
+    expect(saved({ type: "form_submitted", completes: false }, seen)).toBe(
+      false,
+    );
   });
 });
 

@@ -38,7 +38,8 @@ import {
 } from "../data/sharing.js";
 import { dashboardOnLink } from "../data/dashboard-links.js";
 import { loadDashboard } from "../data/dashboards.js";
-import { fieldsWaiting, rowByForm } from "../data/open-share.js";
+import { fieldsWaiting } from "../data/open-share.js";
+import { makeRowLink } from "../services/row-completion-links.js";
 import { resolveSmtp } from "../integrations/smtp.js";
 import { hiddenFrom, readerEngine, seesEveryField } from "../data/acl.js";
 import { readByIds } from "../data/rows.js";
@@ -268,27 +269,18 @@ export const catalogSharingProcedures = {
           "unknown_view",
         );
         assertGrantsAll(role, LINK_PERMISSIONS.row);
-        if (view.ownerId || view.viewType !== "form") {
-          throw new AppError("invalid_view");
-        }
-        const asked = await rowByForm(
+        return makeRowLink(
           ctx.db,
           { userId: user.id, bindings: actor.bindings },
-          view,
-          input.rowId,
+          {
+            tableId: view.tableId,
+            viewId: view.id,
+            rowId: input.rowId,
+            password: input.password,
+            days: input.expiresInDays,
+            signedInOnly: input.signedInOnly,
+          },
         );
-        if (!asked) throw new AppError("no_row");
-        // A form that would ask nothing of it is told now, to its maker.
-        if (asked.fields.length === 0) throw new AppError("row_locked");
-        return createShare(ctx.db, {
-          viewId: view.id,
-          recordId: asked.row.id,
-          createdBy: user.id,
-          password: input.password,
-          days: input.expiresInDays,
-          allowCopy: false,
-          signedInOnly: input.signedInOnly,
-        });
       }),
     ),
   /**

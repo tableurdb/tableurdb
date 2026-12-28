@@ -11,6 +11,8 @@
  * automation does not run.
  */
 import {
+  LINK_KEY,
+  makesLinks,
   stepsOf,
   tablesNamed,
   TEMPLATE_KEYS,
@@ -68,6 +70,7 @@ function stepTexts(step: AutomationStep): string[] {
     case "answer":
       return [step.body];
     case "delete_record":
+    case "make_link":
     case "run_script":
     case "call_automation":
       return [];
@@ -238,6 +241,7 @@ export function forgetFieldInAutomation(
       case "answer":
         return { ...item, body: text(item.body) };
       case "delete_record":
+      case "make_link":
       case "call_automation":
         return item;
     }
@@ -367,7 +371,8 @@ const PUT_IN = /\{\{([^{}]{1,200})\}\}/g;
 /**
  * What the automation's texts put in that nothing gives: no field of the
  * row they are about, no key of the run, no field of a webhook's body, no
- * value of a script. The run would leave a hole there, or the braces.
+ * value of a script, no link made before. The run would leave a hole there,
+ * or the braces.
  */
 export function unknownTextKeys(
   parts: AutomationParts,
@@ -379,6 +384,7 @@ export function unknownTextKeys(
   // Without a row, the table's fields have no value to give.
   const own = triggerRow(type) === "none" ? [] : [parts.tableId];
   const scripted = all.some((step) => step.type === "run_script");
+  const linked = makesLinks(parts.actions);
   const unknown = new Set<string>();
   const read = (
     list: readonly AutomationStep[],
@@ -402,7 +408,8 @@ export function unknownTextKeys(
             keys.includes(key) ||
             known.some((table) => table?.live.has(key)) ||
             (type === "webhook" && /^body(_\w+)?$/.test(key)) ||
-            (scripted && /^script_\w+$/.test(key));
+            (scripted && /^script_\w+$/.test(key)) ||
+            (linked && key === LINK_KEY);
           if (!gives) unknown.add(key);
         }
       }

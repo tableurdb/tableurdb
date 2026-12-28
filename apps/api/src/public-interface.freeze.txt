@@ -1003,6 +1003,7 @@ refusal workspace_keeps_owner 400
 refusal unknown_widget 400
 refusal unknown_extension 400
 refusal unknown_share 400
+refusal form_asks_all 400
 refusal form_closed 403
 refusal form_field_hidden 400
 refusal share_locked 429

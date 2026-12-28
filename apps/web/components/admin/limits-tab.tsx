@@ -120,6 +120,7 @@ function useLimitNames(): Record<LimitId, string> {
     "people.file_bases": t`Bases a file of people names`,
     "widget.rows": t`Rows a widget shows`,
     "retention.closed_alerts_days": t`An alert that has ended`,
+    "retention.row_links_days": t`A link that had a row completed, once it has ended`,
     "retention.backup_runs_days": t`A backup's report`,
     "backup.service_tick_ms": t`The backup service looks for a backup to make`,
     "backup.service_silence_ms": t`Silence after which the backup service is away`,

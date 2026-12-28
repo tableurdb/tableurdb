@@ -230,6 +230,7 @@ const WAYS_OUT = sql<{ baseId: string }>`(
     left join views v on v.id = s.view_id and ${liveView("v")}
     left join data_tables t on t.id = v.table_id and ${liveTable("t")}
    where s.kind in ('link', 'feed') and s.revoked_at is null
+     and (s.ends_at is null or s.ends_at > now())
 )`.as<"ways">(sql`ways`);
 
 /** What base `b` weighs, one column at a time, as the list shows it. */

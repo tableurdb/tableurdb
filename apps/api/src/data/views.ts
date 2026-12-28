@@ -42,6 +42,7 @@ import {
 import {
   countedByOpenLink,
   hasOpenLink,
+  makesRowLinksBy,
   offersRowsOf,
   openRowLinks,
 } from "./sharing.js";
@@ -510,11 +511,14 @@ export async function updateView(
     const offered = linksAsked(engine, next).filter(
       (name) => !before.has(name),
     );
+    const madeByRow = await makesRowLinksBy(db, view.id);
     if (
       (!(author.publishes && (await author.mayOffer(offered))) &&
-        ((await hasOpenLink(db, view.id)) ||
+        (madeByRow ||
+          (await hasOpenLink(db, view.id)) ||
           (await offersRowsOf(db, view.id)))) ||
-      ((await openRowLinks(db, view.id)) > 0 && !author.completes())
+      (!author.completes() &&
+        (madeByRow || (await openRowLinks(db, view.id)) > 0))
     ) {
       throw new AppError("view_linked");
     }

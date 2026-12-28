@@ -1063,6 +1063,7 @@ away a role, an invitation, and the members' list ask a person.
 | A dashboard's public link: its figures, no row                        | `dashboards.manage`, `publish`, `data.export`                           |
 | A webhook                                                             | `webhooks.manage`, `data.export`                                        |
 | An automation that mails, calls, posts, runs a script, or copies rows | `automations.manage`, `data.export` on each table it reads              |
+| An automation that makes links to have rows completed                 | the same, and `rows.write`, `publish` on the table of those rows        |
 | A table copied with its rows                                          | `schema.manage`, `data.export`, and no field or row rule there          |
 | A base copied, or a restore point read back as a new base             | `base.manage`, `data.export`                                            |
 
@@ -1078,7 +1079,8 @@ someone who could have made that link: `publish` (and `data.export` for
 rows), and no field or row rule on the table (ADR 0198). Anyone who may
 change the view changes the rest of it, and all of it once it has no link.
 A link that has a row completed (ADR 0266) counts among those of its form,
-which then asks `rows.write` too of whoever changes it.
+which then asks `rows.write` too of whoever changes it. So does an automation
+that makes such links (ADR 0267), switched off or not.
 An automation runs as whoever last saved it, and a webhook sends as
 whoever last said what it sends (its events, filter, fields and values):
 each then takes out what that person may, and pauses when they may not.

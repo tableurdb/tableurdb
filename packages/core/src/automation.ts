@@ -90,6 +90,11 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
       type: z.literal("form_submitted"),
       /** A form view of the table; any form when absent. */
       viewId: z.uuid().optional(),
+      /**
+       * An answer that completes a row, by a link to it (ADR 0266): without
+       * it, one that adds a row.
+       */
+      completes: z.literal(true).optional(),
     })
     .strict(),
   z
@@ -324,6 +329,21 @@ const automationStepSchema = z.discriminatedUnion("type", [
       error: "Invalid automation",
     }),
   /**
+   * Makes a link by which whoever receives it completes the row, through a
+   * form of its table (ADR 0267): `{{form_link}}` for the actions after it.
+   */
+  z
+    .object({
+      ...described,
+      type: z.literal("make_link"),
+      /** A shared form of the row's table. */
+      viewId: z.uuid(),
+      /** Days it opens; the longest the instance allows when absent. */
+      days: z.int().min(1).max(365).optional(),
+      signedInOnly: z.literal(true).optional(),
+    })
+    .strict(),
+  /**
    * Runs its author's JavaScript apart from the instance (ADR 0099). The
    * script reads `input`, reads and writes records with its author's
    * rights, and what it returns is `{{script_<key>}}` for the actions
@@ -417,7 +437,7 @@ export type AutomationAction = z.infer<typeof automationActionSchema>;
 /** Actions about the trigger's row, which some triggers have not. */
 export const ROW_ACTIONS: ReadonlySet<AutomationAction["type"]> = new Set<
   AutomationAction["type"]
->(["update_record", "delete_record", "call_automation", "branch"]);
+>(["update_record", "delete_record", "call_automation", "make_link", "branch"]);
 
 /**
  * What each trigger gives its actions of a row: the row it is about; one
@@ -868,6 +888,39 @@ export function tablesNamed(actions: readonly AutomationAction[]): string[] {
   ];
 }
 
+/** What a link made by an automation is called in the texts after it. */
+export const LINK_KEY = "form_link";
+
+/** Whether an automation makes links by which its rows are completed. */
+export function makesLinks(actions: readonly AutomationAction[]): boolean {
+  return stepsOf(actions).some((step) => step.type === "make_link");
+}
+
+/**
+ * The links an automation makes, each with the table whose row it opens: a
+ * loop's own, or the automation's.
+ */
+export function linksMade(
+  actions: readonly AutomationAction[],
+  tableId: string,
+): Array<{
+  tableId: string;
+  step: Extract<AutomationStep, { type: "make_link" }>;
+}> {
+  return actions.flatMap((action) =>
+    stepsOf([action]).flatMap((step) =>
+      step.type === "make_link"
+        ? [
+            {
+              tableId: action.type === "for_each" ? action.tableId : tableId,
+              step,
+            },
+          ]
+        : [],
+    ),
+  );
+}
+
 /** Whether an automation runs a script, at the top or inside a branch or a loop. */
 export function hasScript(actions: readonly AutomationAction[]): boolean {
   return stepsOf(actions).some((step) => step.type === "run_script");
@@ -886,6 +939,8 @@ const SENDS_OUT: Record<AutomationStep["type"], boolean> = {
   send_slack: true,
   send_teams: true,
   notify: false,
+  // It opens to whoever has it what its form asks of the row.
+  make_link: true,
   run_script: true,
   // The one called sends what its own author may.
   call_automation: false,

@@ -313,14 +313,34 @@ describe("everything that reaches the instance without a session, for an adminis
     // Its one table's newest event is the base's own.
     expect(base?.lastActivityAt).toEqual(expect.any(String));
     // A base's accesses: its live link, and the one of a view in the trash.
-    expect(
+    const listed = async (open: boolean) =>
       (
-        await listAccesses(db, { limit: 10, baseId: base?.id ?? "" })
-      ).accesses.map((item) => [item.view, item.state]),
-    ).toEqual([
+        await listAccesses(db, { limit: 10, baseId: base?.id ?? "", open })
+      ).accesses.map((item) => [item.view, item.state]);
+    const live = [
       ["Ouverte", "live"],
       ["Jetée", "suspended"],
-    ]);
+    ];
+    expect(await listed(false)).toEqual(live);
+    // One past its end opens nothing: it is no way out, and takes no place
+    // among those of the base's page.
+    const past = await createShare(db, {
+      viewId: shared.id,
+      createdBy: owner,
+      allowCopy: false,
+    });
+    await withAudit(db, { userId: owner, source: "web" }, (tx) =>
+      tx
+        .updateTable("delegatedAccesses")
+        .set({ endsAt: new Date(Date.now() - 60_000) })
+        .where("id", "=", past.id)
+        .execute(),
+    );
+    expect(await listed(false)).toEqual([["Ouverte", "ended"], ...live]);
+    expect(await listed(true)).toEqual(live);
+    expect((await listBaseOverview(db, { limit: 10 })).bases[0]?.outbound).toBe(
+      1,
+    );
   });
 
   it("keeps each base's weights to itself, and names three owners at most", async () => {
