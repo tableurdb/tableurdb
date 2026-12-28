@@ -7,7 +7,7 @@ import { trpc, useTRPC } from "../../lib/trpc";
 import { InstanceMark } from "../brand/instance-mark";
 import { AboutButton } from "../shell/about-dialog";
 import { PublicRows } from "./public-view";
-import { ShareOpened, useShareAccess } from "./share-access";
+import { ASK_LINK, ShareOpened, useShareAccess } from "./share-access";
 
 /**
  * A whole base shared read-only by one link (ROADMAP row 93): each table
@@ -21,7 +21,7 @@ export function PublicBase({ token }: { token: string }) {
   const [tableId, setTableId] = useState<string | null>(null);
   const opened = useQuery({
     ...api.share.openBase.queryOptions({ token, access: share.granted }),
-    retry: false,
+    ...ASK_LINK,
   });
   usePageTab(opened.data?.locked === false ? opened.data.base.name : undefined);
 

@@ -116,6 +116,8 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   public_links_disabled: msg`Public links are turned off on this instance`,
   share_locked: msg`This link is locked after too many wrong passwords. Try again later.`,
   share_password_required: msg`On this instance, a public link needs a password`,
+  share_sign_in_required: msg`On this instance, a public link is for signed-in people only`,
+  share_signed_out: msg`Sign in to open this link`,
   invalid_embed_origin: msg`A site that embeds a link is an address starting with https://, with no path and no wildcard: 20 at most`,
   unknown_share: msg`Share not found`,
   form_closed: msg`This form takes no answers at this time`,

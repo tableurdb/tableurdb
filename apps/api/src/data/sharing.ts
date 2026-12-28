@@ -688,6 +688,8 @@ export type ShareRow = {
   passwordHash: string | null;
   passwordFailures: number;
   passwordLockedUntil: Date | null;
+  /** Opens for the people signed in to the instance, and nobody else. */
+  signedInOnly: boolean;
   /** The fields a view's link may show: none added since, until accepted. */
   knownFields: string[];
 };
@@ -705,6 +707,7 @@ const LINK_COLUMNS = [
   "a.passwordHash",
   "a.passwordFailures",
   "a.passwordLockedUntil",
+  "a.signedInOnly",
   "a.knownFields",
 ] as const;
 
@@ -722,6 +725,7 @@ function linkOf(row: {
   passwordHash: string | null;
   passwordFailures: number | null;
   passwordLockedUntil: Date | null;
+  signedInOnly: boolean;
   knownFields: string[] | null;
 }): ShareRow {
   return {
@@ -737,6 +741,7 @@ function linkOf(row: {
     passwordHash: row.passwordHash,
     passwordFailures: row.passwordFailures ?? 0,
     passwordLockedUntil: row.passwordLockedUntil,
+    signedInOnly: row.signedInOnly,
     knownFields: row.knownFields ?? [],
   };
 }
@@ -766,15 +771,50 @@ async function linkBySecret(
   return row ? linkOf(row) : undefined;
 }
 
-/** What the instance asks of a link being made or changed (ADR 0043). */
-function assertLinkAllowed(
+/** What of a link the instance's rule for public links looks at. */
+type LinkGuard = { protected: boolean; signedInOnly: boolean };
+
+/** Why the instance's rule refuses a link, or null (ADRs 0043, 0261). */
+function linkRefusal(
   { publicLinks }: Pick<InstanceSettings, "publicLinks">,
-  isProtected: boolean,
-): void {
-  if (publicLinks === "off") throw new AppError("public_links_disabled");
-  if (publicLinks === "password" && !isProtected) {
-    throw new AppError("share_password_required");
+  link: LinkGuard,
+):
+  | "public_links_disabled"
+  | "share_password_required"
+  | "share_sign_in_required"
+  | null {
+  if (publicLinks === "off") return "public_links_disabled";
+  if (publicLinks === "password" && !link.protected) {
+    return "share_password_required";
   }
+  if (publicLinks === "signed_in" && !link.signedInOnly) {
+    return "share_sign_in_required";
+  }
+  return null;
+}
+
+/** What the instance asks of a link being made or changed. */
+function assertLinkAllowed(
+  settings: Pick<InstanceSettings, "publicLinks">,
+  link: LinkGuard,
+): void {
+  const refusal = linkRefusal(settings, link);
+  if (refusal) throw new AppError(refusal);
+}
+
+/** A link that opens: not revoked, not past its end, and within the rule. */
+function opensNow(
+  settings: Pick<InstanceSettings, "publicLinks">,
+  share: ShareRow,
+): boolean {
+  return (
+    !share.revokedAt &&
+    !(share.expiresAt && share.expiresAt < new Date()) &&
+    linkRefusal(settings, {
+      protected: share.passwordHash !== null,
+      signedInOnly: share.signedInOnly,
+    }) === null
+  );
 }
 
 export async function createShare(
@@ -787,10 +827,15 @@ export async function createShare(
     days?: number;
     allowCopy: boolean;
     embedOrigins?: string[] | null;
+    signedInOnly?: boolean;
   },
 ): Promise<{ id: string; token: string }> {
   const policy = await readGateSettings(db);
-  assertLinkAllowed(policy, Boolean(input.password));
+  const signedInOnly = input.signedInOnly === true;
+  assertLinkAllowed(policy, {
+    protected: Boolean(input.password),
+    signedInOnly,
+  });
   const endsAt = accessEnd(input.days, policy);
   const embedOrigins = normalizeEmbedOrigins(input.embedOrigins);
   const token = newToken();
@@ -818,6 +863,7 @@ export async function createShare(
           passwordChangedAt: passwordHash ? new Date() : null,
           passwordFailures: 0,
           allowCopy: input.allowCopy,
+          signedInOnly,
           authorId: input.createdBy,
           endsAt,
           embedOrigins,
@@ -867,6 +913,7 @@ export async function listShares(
       "a.passwordHash",
       "a.allowCopy",
       "a.embedOrigins",
+      "a.signedInOnly",
       "a.knownFields",
       "a.authorId",
       "u.displayName as createdBy",
@@ -884,6 +931,7 @@ export async function listShares(
     protected: row.passwordHash !== null,
     allowCopy: row.allowCopy ?? false,
     embedOrigins: storedEmbedOrigins(row.embedOrigins) ?? [],
+    signedInOnly: row.signedInOnly,
     createdBy: row.createdBy,
     /** Its author's, who alone changes it (`changeShare`). */
     mine: row.authorId === readerId,
@@ -939,6 +987,7 @@ export type ShareChange = {
   days?: number | null;
   allowCopy?: boolean;
   embedOrigins?: string[] | null;
+  signedInOnly?: boolean;
 };
 
 /**
@@ -991,6 +1040,9 @@ export async function changeShare(
     ...(change.embedOrigins === undefined
       ? {}
       : { embedOrigins: normalizeEmbedOrigins(change.embedOrigins) }),
+    ...(change.signedInOnly === undefined
+      ? {}
+      : { signedInOnly: change.signedInOnly }),
   };
   await withAudit(
     db,
@@ -998,17 +1050,18 @@ export async function changeShare(
     async (tx) => {
       const live = await tx
         .selectFrom("delegatedAccesses")
-        .select("passwordHash")
+        .select(["passwordHash", "signedInOnly"])
         .where("id", "=", shareId)
         .where("revokedAt", "is", null)
         .forUpdate()
         .executeTakeFirst();
       if (!live) throw new AppError("no_row");
-      assertLinkAllowed(
-        policy,
-        (passwordHash === undefined ? live.passwordHash : passwordHash) !==
+      assertLinkAllowed(policy, {
+        protected:
+          (passwordHash === undefined ? live.passwordHash : passwordHash) !==
           null,
-      );
+        signedInOnly: change.signedInOnly ?? live.signedInOnly,
+      });
       if (Object.keys(set).length === 0) return;
       await tx
         .updateTable("delegatedAccesses")
@@ -1098,10 +1151,15 @@ export async function createBaseShare(
     password?: string;
     /** Its life in days, within the instance's longest; that longest by default. */
     days?: number;
+    signedInOnly?: boolean;
   },
 ): Promise<{ id: string; token: string }> {
   const policy = await readGateSettings(db);
-  assertLinkAllowed(policy, Boolean(input.password));
+  const signedInOnly = input.signedInOnly === true;
+  assertLinkAllowed(policy, {
+    protected: Boolean(input.password),
+    signedInOnly,
+  });
   const endsAt = accessEnd(input.days, policy);
   const token = newToken();
   const passwordHash = input.password
@@ -1122,6 +1180,7 @@ export async function createBaseShare(
           passwordChangedAt: passwordHash ? new Date() : null,
           passwordFailures: 0,
           allowCopy: false,
+          signedInOnly,
           authorId: input.createdBy,
           endsAt,
           embedOrigins: null,
@@ -1150,6 +1209,7 @@ export async function listBaseShares(
       "a.endsAt",
       "a.revokedAt",
       "a.passwordHash",
+      "a.signedInOnly",
       "a.authorId",
       "u.displayName as createdBy",
     ])
@@ -1164,6 +1224,7 @@ export async function listBaseShares(
     ended: row.endsAt !== null && row.endsAt < new Date(),
     revoked: row.revokedAt !== null,
     protected: row.passwordHash !== null,
+    signedInOnly: row.signedInOnly,
     createdBy: row.createdBy,
     mine: row.authorId === readerId,
   }));
@@ -1243,31 +1304,60 @@ async function findShare(
 }
 
 /**
- * Finds a live share by token. A password-protected share needs either the
- * password (checked with Argon2id) or a valid access proof.
+ * What opens a link: the instance's keys, and who asks, looked up only for a
+ * link that wants to know. `visitor` is the person signed in, or null for
+ * nobody: an API token is nobody here.
+ */
+export type LinkDoor = {
+  encryptionKey: KeyRing;
+  visitor: () => Promise<Visitor | null>;
+};
+
+export type Visitor = { id: string; displayName: string };
+
+/**
+ * Finds a live share by token. One kept to signed-in people asks who opens it
+ * before anything else; a password-protected one needs either the password
+ * (checked with Argon2id) or a valid access proof.
  */
 export async function resolveShare(
   db: Database,
-  key: KeyRing,
+  door: LinkDoor,
   input: { token: string; password?: string; access?: string },
-): Promise<ResolvedShare & { access: string | null; locked: boolean }> {
+): Promise<
+  ResolvedShare & {
+    access: string | null;
+    locked: boolean;
+    /** Who opened it, for a link that asks: null for any other. */
+    visitor: Visitor | null;
+  }
+> {
   if (!isToken(input.token)) {
     throw new AppError("unknown_share");
   }
   const row = await findShare(db, input.token);
-  // Public links off, or only with a password (ADR 0043): the others stop.
-  const { publicLinks } = await readGateSettings(db);
-  if (
-    !row ||
-    row.share.revokedAt ||
-    (row.share.expiresAt && row.share.expiresAt < new Date()) ||
-    row.view.ownerId ||
-    publicLinks === "off" ||
-    (publicLinks === "password" && !row.share.passwordHash)
-  ) {
+  // Those the instance's rule refuses since they were made stop.
+  const settings = await readGateSettings(db);
+  if (!row || row.view.ownerId || !opensNow(settings, row.share)) {
     throw new AppError("unknown_share");
   }
-  return { ...row, ...(await unlockShare(db, key, row.share, input)) };
+  const visitor = await visitorOf(door, row.share);
+  return {
+    ...row,
+    ...(await unlockShare(db, door.encryptionKey, row.share, input)),
+    visitor,
+  };
+}
+
+/** Who opens a link kept to signed-in people: nobody signed in opens none. */
+async function visitorOf(
+  door: LinkDoor,
+  share: ShareRow,
+): Promise<Visitor | null> {
+  if (!share.signedInOnly) return null;
+  const visitor = await door.visitor();
+  if (!visitor) throw new AppError("share_signed_out");
+  return visitor;
 }
 
 /**
@@ -1313,7 +1403,7 @@ async function unlockShare(
  */
 export async function resolveBaseShare(
   db: Database,
-  key: KeyRing,
+  door: LinkDoor,
   input: { token: string; password?: string; access?: string },
 ): Promise<{
   share: ShareRow;
@@ -1331,18 +1421,16 @@ export async function resolveBaseShare(
         .where(liveBase())
         .executeTakeFirst()
     : undefined;
-  const { publicLinks } = await readGateSettings(db);
-  if (
-    !share ||
-    !base ||
-    share.revokedAt ||
-    (share.expiresAt && share.expiresAt < new Date()) ||
-    publicLinks === "off" ||
-    (publicLinks === "password" && !share.passwordHash)
-  ) {
+  const settings = await readGateSettings(db);
+  if (!share || !base || !opensNow(settings, share)) {
     throw new AppError("unknown_share");
   }
-  return { share, base, ...(await unlockShare(db, key, share, input)) };
+  await visitorOf(door, share);
+  return {
+    share,
+    base,
+    ...(await unlockShare(db, door.encryptionKey, share, input)),
+  };
 }
 
 const SHARE_PASSWORD_ATTEMPTS = ceilingOf("link.password_attempts");

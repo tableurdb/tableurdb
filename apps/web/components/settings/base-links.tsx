@@ -21,6 +21,7 @@ import { ChangeLink } from "../table/change-link";
 import type { LinkShown } from "../table/link-change";
 import { LinkLives } from "../table/link-lives";
 import { RevokeLink } from "../table/revoke-link";
+import { SignedInOnly } from "../table/signed-in-only";
 import { sayAndReport } from "../../lib/act";
 
 /**
@@ -40,6 +41,8 @@ export function BaseLinks({ baseId }: { baseId: string }) {
   const links = instance.data?.publicLinks ?? "allowed";
   const [password, setPassword] = useState("");
   const [days, setDays] = useState("");
+  const [signedInOnly, setSignedInOnly] = useState(false);
+  const signInAsked = links === "signed_in";
   const [link, setLink] = useState("");
   const [revoking, setRevoking] = useState<string | null>(null);
   const [changing, setChanging] = useState<LinkShown | null>(null);
@@ -70,6 +73,7 @@ export function BaseLinks({ baseId }: { baseId: string }) {
                 baseId,
                 password: password || undefined,
                 expiresInDays: days ? Number(days) : undefined,
+                signedInOnly: signedInOnly || signInAsked,
               });
               setLink(`${window.location.origin}/s/b/${created.token}`);
               setPassword("");
@@ -102,6 +106,14 @@ export function BaseLinks({ baseId }: { baseId: string }) {
             >
               <LinkLives />
             </Select>
+          </div>
+          <div className="w-full">
+            <SignedInOnly
+              checked={signedInOnly}
+              required={signInAsked}
+              form={false}
+              onChange={setSignedInOnly}
+            />
           </div>
           <Button type="submit" size="sm" variant="outline">
             <Link2 className="h-4 w-4" aria-hidden />
@@ -146,11 +158,18 @@ export function BaseLinks({ baseId }: { baseId: string }) {
                 <span className="block">
                   {t`Created by ${{ name: share.createdBy }} on ${{ date: when.instant(share.createdAt) }}`}
                 </span>
-                {share.expiresAt ? (
+                {share.expiresAt || share.signedInOnly ? (
                   <span className="block text-xs text-muted-foreground">
-                    {share.ended
-                      ? t`Expired on ${{ date: when.day(share.expiresAt) }}`
-                      : t`Expires on ${{ date: when.day(share.expiresAt) }}`}
+                    {[
+                      share.expiresAt
+                        ? share.ended
+                          ? t`Expired on ${{ date: when.day(share.expiresAt) }}`
+                          : t`Expires on ${{ date: when.day(share.expiresAt) }}`
+                        : null,
+                      share.signedInOnly ? t`Signed-in people only` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 ) : null}
               </span>
@@ -185,6 +204,7 @@ export function BaseLinks({ baseId }: { baseId: string }) {
       {changing ? (
         <ChangeLink
           link={changing}
+          form={false}
           onClose={() => setChanging(null)}
           onChanged={async () => {
             await refresh();

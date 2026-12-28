@@ -45,8 +45,8 @@ import { createRows } from "../services/rows.js";
 import { viewScope } from "../data/stored-filter.js";
 import { linkColumns, publicColumns } from "./catalog-shared.js";
 import type { Context } from "./context.js";
-import { handle } from "./guard.js";
-import { asking, t } from "./init.js";
+import { authorize, handle } from "./guard.js";
+import { asking, callSession, t } from "./init.js";
 import { logFault } from "../http.js";
 
 const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/);
@@ -130,16 +130,25 @@ function publicRows(
   );
 }
 
+/**
+ * What opens a link for this call. Whoever it is kept to signs in as for the
+ * rest of the instance: a second factor owed, or a maintenance, is said.
+ */
+function doorOf(ctx: Context) {
+  return {
+    db: ctx.db,
+    encryptionKey: ctx.env.AUTH_ENCRYPTION_KEY,
+    visitor: async () =>
+      (await callSession(ctx)) ? (await authorize(ctx)).user : null,
+  };
+}
+
 function openShare(
   ctx: Context,
   input: { token: string; password?: string; access?: string },
   permission: "rows.read" | "rows.write",
 ) {
-  return openLink(
-    { db: ctx.db, encryptionKey: ctx.env.AUTH_ENCRYPTION_KEY },
-    input,
-    permission,
-  );
+  return openLink(doorOf(ctx), input, permission);
 }
 
 /** What a link's page is drawn from, beyond its rows. */
@@ -194,10 +203,7 @@ export const shareRouter = t.router({
     .input(z.object({ token: tokenSchema, access: accessSchema }))
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
-        const opened = await openBaseShare(
-          { db: ctx.db, encryptionKey: ctx.env.AUTH_ENCRYPTION_KEY },
-          input,
-        );
+        const opened = await openBaseShare(doorOf(ctx), input);
         if (opened.locked) {
           return {
             locked: true as const,
@@ -242,10 +248,7 @@ export const shareRouter = t.router({
     )
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
-        const opened = await openBaseShare(
-          { db: ctx.db, encryptionKey: ctx.env.AUTH_ENCRYPTION_KEY },
-          input,
-        );
+        const opened = await openBaseShare(doorOf(ctx), input);
         if (opened.locked) throw new AppError("unknown_share");
         const { engine, fields } = await opened.read(input.tableId);
         const page = await readPage(
@@ -294,10 +297,7 @@ export const shareRouter = t.router({
     .input(passwordSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const opened = await openBaseShare(
-          { db: ctx.db, encryptionKey: ctx.env.AUTH_ENCRYPTION_KEY },
-          input,
-        );
+        const opened = await openBaseShare(doorOf(ctx), input);
         return opened.locked
           ? { locked: true as const, access: null }
           : { locked: false as const, access: opened.access };
@@ -320,6 +320,7 @@ export const shareRouter = t.router({
             table: null,
             columns: [],
             allowCopy: false,
+            visitor: null,
           };
         }
         return {
@@ -341,6 +342,9 @@ export const shareRouter = t.router({
           table: { name: opened.table.name },
           columns: linkColumns(opened.engine, opened.rows, opened.fields),
           allowCopy: opened.share.allowCopy,
+          // Who opened a link kept to signed-in people: their answer to its
+          // form is recorded under this name.
+          visitor: opened.visitor?.displayName ?? null,
         };
       }),
     ),
@@ -574,9 +578,9 @@ export const shareRouter = t.router({
               logFault(ctx.req, error, message),
           },
           {
-            actorId: opened.share.createdBy,
+            actorId: opened.visitor?.id ?? opened.share.createdBy,
             bindings: [],
-            form: true,
+            form: opened.visitor ? "signed_in" : "anyone",
             table: opened.table,
             engine: opened.engine,
             catalog: {

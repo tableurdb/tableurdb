@@ -118,9 +118,10 @@ export type RowScope = {
   bindings: readonly Binding[];
   /**
    * A public form's answer, written on its link's word with no role: it
-   * makes its row and nothing else, and links it to nothing.
+   * makes its row and nothing else, and links it to nothing. The actor is who
+   * sent it when its link asks them to sign in, else who made the link.
    */
-  form?: true;
+  form?: "anyone" | "signed_in";
   table: TableRow;
   engine: EngineCatalog;
   catalog: CatalogRows;
@@ -1122,7 +1123,8 @@ async function takenValue(
 
 /**
  * What new rows take of the day and of who makes them. A client's table
- * leaves it to its database, and a form's visitor is nobody of the base.
+ * leaves it to its database, and a form's visitor nobody asked to sign in is
+ * nobody of the base.
  */
 async function bornOf(
   deps: RowServiceDeps,
@@ -1131,7 +1133,7 @@ async function bornOf(
 ): Promise<Record<string, CellValue>> {
   if (isExternal(scope)) return {};
   return bornValues(deps.db, scope.engine, scope.table.baseId, {
-    me: scope.form ? null : scope.actorId,
+    me: scope.form === "anyone" ? null : scope.actorId,
     timeZone: meta.timeZone,
   });
 }

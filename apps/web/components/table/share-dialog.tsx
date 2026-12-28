@@ -24,6 +24,7 @@ import { ChangeLink } from "./change-link";
 import { type LinkShown, parseEmbedSites } from "./link-change";
 import { LinkLives } from "./link-lives";
 import { RevokeLink } from "./revoke-link";
+import { SignedInOnly } from "./signed-in-only";
 import { LoadFailed } from "../shell/load-failed";
 
 /** What a site pastes to show the link in a frame. */
@@ -51,6 +52,9 @@ export function ShareDialog({
   const [password, setPassword] = useState("");
   const [days, setDays] = useState("");
   const [allowCopy, setAllowCopy] = useState(false);
+  const [signedInOnly, setSignedInOnly] = useState(false);
+  const signInAsked = links === "signed_in";
+  const forSignedIn = signedInOnly || signInAsked;
   const [sites, setSites] = useState("");
   const [link, setLink] = useState("");
   const [embedded, setEmbedded] = useState(false);
@@ -99,6 +103,7 @@ export function ShareDialog({
                   password: password || undefined,
                   expiresInDays: days ? Number(days) : undefined,
                   allowCopy,
+                  signedInOnly: forSignedIn,
                   embedOrigins: parseEmbedSites(sites),
                 });
                 setLink(`${window.location.origin}/s/${created.token}`);
@@ -138,6 +143,12 @@ export function ShareDialog({
               </Select>
             </div>
           </div>
+          <SignedInOnly
+            checked={signedInOnly}
+            required={signInAsked}
+            form={view.viewType === "form"}
+            onChange={setSignedInOnly}
+          />
           {view.viewType !== "form" ? (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
@@ -240,7 +251,7 @@ export function ShareDialog({
                 <span className="block">
                   {t`Created by ${{ name: share.createdBy }} on ${{ date: when.instant(share.createdAt) }}`}
                 </span>
-                {share.expiresAt || share.allowCopy ? (
+                {share.expiresAt || share.allowCopy || share.signedInOnly ? (
                   <span className="block text-xs text-muted-foreground">
                     {[
                       share.expiresAt
@@ -248,6 +259,7 @@ export function ShareDialog({
                           ? t`Expired on ${{ date: when.day(share.expiresAt) }}`
                           : t`Expires on ${{ date: when.day(share.expiresAt) }}`
                         : null,
+                      share.signedInOnly ? t`Signed-in people only` : null,
                       share.allowCopy ? t`Copying allowed` : null,
                     ]
                       .filter(Boolean)
@@ -332,6 +344,7 @@ export function ShareDialog({
         {changing ? (
           <ChangeLink
             link={changing}
+            form={view.viewType === "form"}
             onClose={() => setChanging(null)}
             onChanged={async () => {
               await refresh();

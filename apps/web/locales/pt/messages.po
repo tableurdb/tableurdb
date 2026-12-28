@@ -3989,6 +3989,10 @@ msgstr "Um administrador a agir como outra pessoa"
 msgid "An administrator already can"
 msgstr "Um administrador já pode"
 
+#: components/table/signed-in-only.tsx
+msgid "An administrator asks it of every public link on this instance."
+msgstr "Um administrador exige-o a todos os links públicos desta instância."
+
 #: components/grid/rows-error.tsx
 msgid "An administrator can put it right: tell them."
 msgstr "Um administrador pode resolver isto: avise-o."
@@ -4263,6 +4267,14 @@ msgstr "Quem tem um papel na Administração precisa sempre de uma aplicação d
 #: components/admin/security-tab.tsx
 msgid "Anyone with a password"
 msgstr "Qualquer pessoa com palavra-passe"
+
+#: components/table/signed-in-only.tsx
+msgid "Anyone with an account on this instance, with or without a role here."
+msgstr "Qualquer pessoa com uma conta nesta instância, com ou sem papel aqui."
+
+#: components/table/signed-in-only.tsx
+msgid "Anyone with an account on this instance, with or without a role here. Each answer is recorded under the name of whoever sends it."
+msgstr "Qualquer pessoa com uma conta nesta instância, com ou sem papel aqui. Cada resposta é registada em nome de quem a envia."
 
 #: components/table/share-dialog.tsx
 msgid "Anyone with the link can submit a response, recorded under your name."
@@ -13007,6 +13019,10 @@ msgid "on the table"
 msgstr "na tabela"
 
 #: lib/errors.ts
+msgid "On this instance, a public link is for signed-in people only"
+msgstr "Nesta instância, um link público é só para pessoas com sessão iniciada"
+
+#: lib/errors.ts
 msgid "On this instance, a public link needs a password"
 msgstr "Nesta instância, um link público precisa de uma palavra-passe"
 
@@ -13058,6 +13074,10 @@ msgstr "Quando já não contiver nenhuma base. Uma base no lixo ainda conta até
 #: components/table/automations-page.tsx
 msgid "Once saved, this copy stays off until you switch it on in the list."
 msgstr "Depois de guardada, esta cópia fica desativada até a ativar na lista."
+
+#: components/public/share-access.tsx
+msgid "Once signed in, come back here."
+msgstr "Depois de iniciar sessão, volte aqui."
 
 #: components/fields/field-meta.tsx
 msgid "One line of text"
@@ -13146,6 +13166,11 @@ msgstr "Só um administrador da instância o pode permitir."
 #: components/record/record-panel.tsx
 msgid "Only changes made in TableurDB show here: those of other applications stay in the client's database."
 msgstr "Só aparecem aqui as alterações feitas no TableurDB: as de outras aplicações ficam na base de dados do cliente."
+
+#: components/admin/security-tab.tsx
+#: components/table/signed-in-only.tsx
+msgid "Only for signed-in people"
+msgstr "Só para pessoas com sessão iniciada"
 
 #: components/fields/field-editor.tsx
 msgid "Only formulas, lookups, rollups, and buttons can be added on this table."
@@ -16702,6 +16727,10 @@ msgstr "Iniciar sessão"
 msgid "Sign in to continue"
 msgstr "Inicie sessão para continuar"
 
+#: lib/errors.ts
+msgid "Sign in to open this link"
+msgstr "Inicie sessão para abrir este link"
+
 #: components/auth/auth-page.tsx
 msgid "Sign in with GitHub"
 msgstr "Iniciar sessão com o GitHub"
@@ -16908,6 +16937,12 @@ msgstr "Assinado com a palavra-passe"
 #: components/table/circuit-editor.tsx
 msgid "Signed with the password or a second factor"
 msgstr "Assinado com a palavra-passe ou um segundo fator"
+
+#: components/admin/accesses-tab.tsx
+#: components/settings/base-links.tsx
+#: components/table/share-dialog.tsx
+msgid "Signed-in people only"
+msgstr "Só pessoas com sessão iniciada"
 
 #: components/admin/integrations-tab.tsx
 msgid "Signing certificate"
@@ -20146,6 +20181,10 @@ msgstr "Este tipo de ficheiro não se importa: use um ficheiro CSV, TSV, JSON, E
 msgid "This link does not exist, has expired, or was revoked."
 msgstr "Este link não existe, expirou ou foi revogado."
 
+#: components/public/share-access.tsx
+msgid "This link is for people signed in to this instance."
+msgstr "Este link é para pessoas com sessão iniciada nesta instância."
+
 #: components/oauth/consent-page.tsx
 msgid "This link is incomplete. Open it again from the application."
 msgstr "Este link está incompleto. Abra-o de novo a partir da aplicação."
@@ -22311,6 +22350,10 @@ msgstr "Administra a instância, e este papel dá-lhe entrada na base. Os propri
 #: lib/errors.ts
 msgid "You already have a role on this base: open it as its member"
 msgstr "Já tem um papel nesta base: abra-a como membro"
+
+#: components/public/public-view.tsx
+msgid "You answer as {name}: your answer is recorded under this name."
+msgstr "Responde como {name}: a sua resposta é registada com este nome."
 
 #: components/admin/open-base.tsx
 msgid "You are a member of this base: open it as its members do."

@@ -100,6 +100,15 @@ describe("opening a public link", () => {
         data: undefined,
       }),
     ).toEqual({ step: "unknown" });
+    // One kept to signed-in people is there, for whoever signs in.
+    expect(
+      openingOf({
+        isLoading: false,
+        isError: true,
+        error: { data: { reason: { code: "share_signed_out" } } },
+        data: undefined,
+      }),
+    ).toEqual({ step: "signed_out" });
     // A link cut short when it was copied holds no link at all.
     expect(
       openingOf({

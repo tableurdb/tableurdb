@@ -14,7 +14,11 @@ import {
   Select,
   SkeletonRows,
 } from "@tableurdb/ui";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect, useState, type SubmitEvent } from "react";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
@@ -28,7 +32,7 @@ import type { FormConfig } from "../views/form-view";
 import { editingOf } from "../fields/field-editing";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { reasonOf, useErrorText } from "../../lib/errors";
+import { reasonOf, refusedAs, useErrorText } from "../../lib/errors";
 import { InstanceMark } from "../brand/instance-mark";
 import { AboutButton } from "../shell/about-dialog";
 import { SortHeader } from "../sort-header";
@@ -52,7 +56,7 @@ import { useGroupWordsOf } from "../grid/group-words";
 import { type GridItem, itemsRead } from "../grid/group-layout";
 import { PublicCalendar } from "./public-calendar";
 import { PublicKanban } from "./public-kanban";
-import { ShareOpened, useShareAccess } from "./share-access";
+import { ASK_LINK, ShareOpened, useShareAccess } from "./share-access";
 import { useLocale } from "../../lib/i18n";
 import { intlLocale } from "../../lib/format";
 import { useNarrowScreen } from "../../lib/narrow-screen";
@@ -123,13 +127,18 @@ function PublicForm({
   access,
   columns,
   form,
+  visitor,
 }: {
   token: string;
   access: string | undefined;
   columns: CatalogColumn[];
   form: FormConfig;
+  /** Who is signed in, for a link kept to those who are. */
+  visitor: string | null;
 }) {
   const { t } = useLingui();
+  const api = useTRPC();
+  const client = useQueryClient();
   const { locale } = useLocale();
   const errorText = useErrorText();
   // A link may fill fields of the form, and hide the ones it fills; the
@@ -243,6 +252,11 @@ function PublicForm({
       setHidden([]);
       answers.clear();
     } catch (cause) {
+      // Signed out meanwhile: the page asks them to sign in, and what they
+      // answered waits for them as any answer begun does.
+      if (refusedAs(cause, "share_signed_out")) {
+        void client.invalidateQueries(api.share.open.queryFilter({ token }));
+      }
       const { code, field } = reasonOf(cause);
       if (code === "form_field_hidden" && field) {
         setNow(new Date());
@@ -290,6 +304,11 @@ function PublicForm({
   const noteFirst = draft !== undefined || onDevice;
   return (
     <form className="mt-6 flex flex-col gap-4" noValidate onSubmit={submit}>
+      {visitor === null ? null : (
+        <p className="text-sm text-muted-foreground">
+          {t`You answer as ${{ name: visitor }}: your answer is recorded under this name.`}
+        </p>
+      )}
       {noteFirst ? note : null}
       <AnswerFields
         asked={drawn}
@@ -700,7 +719,7 @@ export function PublicView({ token }: { token: string }) {
   const share = useShareAccess(token);
   const opened = useQuery({
     ...api.share.open.queryOptions({ token, access: share.granted }),
-    retry: false,
+    ...ASK_LINK,
   });
   // A visitor's tab says which link it holds, as a signed-in page's does.
   const held = opened.data?.locked === false ? opened.data : undefined;
@@ -752,6 +771,7 @@ export function PublicView({ token }: { token: string }) {
                       access={access}
                       columns={columns}
                       form={config.form ?? {}}
+                      visitor={data.visitor}
                     />
                   ) : (
                     <FormClosed

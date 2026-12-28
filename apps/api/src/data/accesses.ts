@@ -48,6 +48,8 @@ export type ListedAccess = {
   state: AccessState;
   /** A link that asks a password. */
   protected: boolean;
+  /** A link that opens for signed-in people alone. */
+  signedInOnly: boolean;
   /** A token that writes nothing. */
   readOnly: boolean;
 };
@@ -80,7 +82,8 @@ export async function listAccesses(
       and ${settings.apiTokens === "admins"} and not ${isAdminOf("u.id")}
       then 'suspended'
     when a.kind = 'link' and (${settings.publicLinks === "off"}
-      or (${settings.publicLinks === "password"} and a.password_hash is null))
+      or (${settings.publicLinks === "password"} and a.password_hash is null)
+      or (${settings.publicLinks === "signed_in"} and not a.signed_in_only))
       then 'suspended'
     when v.deleted_at is not null or t.deleted_at is not null
       or b.deleted_at is not null then 'suspended'
@@ -121,6 +124,7 @@ export async function listAccesses(
         "a.endsAt",
         "a.lastUsedAt",
         "a.permissions",
+        "a.signedInOnly",
         sql<boolean>`a.password_hash is not null`.as("protected"),
         state.as("state"),
       ])
@@ -161,6 +165,7 @@ export async function listAccesses(
       lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
       state: row.state,
       protected: row.protected,
+      signedInOnly: row.signedInOnly,
       // An administration token's are scopes, not a base's permissions.
       readOnly:
         (row.kind === "api_token" || row.kind === "application") &&

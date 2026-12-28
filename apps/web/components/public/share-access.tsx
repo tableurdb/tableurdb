@@ -1,9 +1,11 @@
 import { Button, Input, Label, Spinner, textLink } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
-import { Lock } from "lucide-react";
+import { Lock, UserRound } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { refusedAs, useErrorText } from "../../lib/errors";
+import { useTRPC } from "../../lib/trpc";
 import { LoadFailed } from "../shell/load-failed";
 
 type ProofStorage = Pick<Storage, "getItem" | "setItem">;
@@ -57,6 +59,7 @@ export type ShareOpening<T> =
   | { step: "loading" }
   | { step: "failed"; error: unknown }
   | { step: "unknown" }
+  | { step: "signed_out" }
   | { step: "locked"; data: T }
   | { step: "open"; data: T };
 
@@ -69,6 +72,9 @@ export function openingOf<T extends { locked: boolean }>(
   opened: OpenedShare<T>,
 ): ShareOpening<T> {
   if (opened.isLoading) return { step: "loading" };
+  if (opened.isError && refusedAs(opened.error, "share_signed_out")) {
+    return { step: "signed_out" };
+  }
   if (
     opened.isError &&
     !refusedAs(opened.error, "unknown_share", "invalid_input")
@@ -101,6 +107,16 @@ export async function tryPassword(
     return { why: "refused", error };
   }
 }
+
+/**
+ * How a link's page asks for it: once, and again when its window is come back
+ * to after a refusal, as someone who signed in beside it does.
+ */
+export const ASK_LINK = {
+  retry: false,
+  refetchOnWindowFocus: (query: { state: { status: string } }) =>
+    query.state.status === "error",
+} as const;
 
 export function useShareAccess(token: string) {
   // An access proof outlives a reload of the tab, not the tab itself.
@@ -181,6 +197,7 @@ export function ShareOpened<
       </main>
     );
   }
+  if (opening.step === "signed_out") return <ShareSignedOut />;
   if (opening.step === "locked") {
     return (
       <ShareLocked
@@ -193,6 +210,47 @@ export function ShareOpened<
     );
   }
   return props.children(opening.data as Extract<T, { locked: false }>, access);
+}
+
+/**
+ * A link kept to signed-in people, opened by nobody signed in. They come back
+ * to it as it was given, what fills its form included. Shown in a frame, it
+ * opens the sign-in pages beside the site, which no frame may hold.
+ */
+function ShareSignedOut() {
+  const { t } = useLingui();
+  const api = useTRPC();
+  const client = useQueryClient();
+  // The server has just said it: a session the page still remembers would
+  // send them back here from the sign-in page.
+  useEffect(() => {
+    client.setQueryData(api.session.current.queryKey(), null);
+  }, [client, api]);
+  const framed = window.self !== window.top;
+  return (
+    <main className="flex h-screen items-center justify-center p-6">
+      <div className="flex w-full max-w-sm flex-col gap-3 rounded-sm border border-border bg-card p-6">
+        <UserRound className="h-6 w-6 text-primary" aria-hidden />
+        <p role="status" className="text-sm">
+          {t`This link is for people signed in to this instance.`}
+        </p>
+        <Button asChild>
+          <Link
+            to="/login"
+            search={{ next: window.location.pathname + window.location.search }}
+            target={framed ? "_blank" : undefined}
+          >
+            {t`Sign in`}
+          </Link>
+        </Button>
+        {framed ? (
+          <p className="text-xs text-muted-foreground">
+            {t`Once signed in, come back here.`}
+          </p>
+        ) : null}
+      </div>
+    </main>
+  );
 }
 
 /** A link's password asked, before anything it shows. */

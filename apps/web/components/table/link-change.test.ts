@@ -13,6 +13,7 @@ const link: LinkShown = {
   ended: false,
   allowCopy: false,
   embedOrigins: ["https://portal.example.org"],
+  signedInOnly: false,
 };
 const untouched: LinkForm = {
   password: "",
@@ -20,6 +21,7 @@ const untouched: LinkForm = {
   days: "same",
   allowCopy: false,
   sites: ["https://portal.example.org"],
+  signedInOnly: false,
 };
 
 describe("linkChange", () => {
@@ -57,6 +59,15 @@ describe("linkChange", () => {
     });
     expect(linkChange(link, { ...untouched, sites: [] })).toEqual({
       embedOrigins: [],
+    });
+  });
+
+  it("sends whom it opens for when that differs, both ways", () => {
+    expect(linkChange(link, { ...untouched, signedInOnly: true })).toEqual({
+      signedInOnly: true,
+    });
+    expect(linkChange({ ...link, signedInOnly: true }, untouched)).toEqual({
+      signedInOnly: false,
     });
   });
 });

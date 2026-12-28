@@ -133,6 +133,10 @@ export const ERRORS = {
   share_locked: [429, "Share locked"],
   public_links_disabled: [403, "Public links disabled"],
   share_password_required: [BAD, "Share password required"],
+  /** The instance asks every link to be kept to signed-in people (ADR 0261). */
+  share_sign_in_required: [BAD, "Share for signed-in people required"],
+  /** A link kept to signed-in people, opened by nobody signed in. */
+  share_signed_out: [401, "Share opened by nobody signed in"],
   invalid_embed_origin: [BAD, "Invalid embedding site"],
   unknown_template: [BAD, "Unknown template"],
   table_already_exists: [409, "Table already exists"],

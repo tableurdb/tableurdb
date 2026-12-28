@@ -92,6 +92,7 @@ record, whose number and file never change.
 | [0224](0224-a-text-sorts-by-its-start.md)                   | A text sorts by its first 500 characters                            | Accepted (amends 0195)                              |
 | [0258](0258-a-sort-a-clients-index-serves.md)               | A sort the client's own index serves                                | Accepted (extends 0195)                             |
 | [0259](0259-a-public-link-changes-and-keeps-its-address.md) | A public link changes, and keeps its address                        | Accepted (extends 0043, 0131, 0245)                 |
+| [0261](0261-a-public-link-for-signed-in-people.md)          | A public link may be for signed-in people only                      | Accepted (extends 0043, 0254, 0259)                 |
 
 ## Fields, formulas, and row writes
 
