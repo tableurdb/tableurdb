@@ -13,6 +13,7 @@ import {
   conversionOptionsInputSchema,
   deleteColumnInputSchema,
   duplicateColumnInputSchema,
+  fieldUsesInputSchema,
   previewConversionInputSchema,
   readsWhole,
   writesWhole,
@@ -34,11 +35,16 @@ import {
   updateColumn,
 } from "../data/schema-ops.js";
 import { assertRulesHold } from "../data/rule-reads.js";
+import { fieldUses } from "../data/field-uses.js";
 import { trashColumn } from "../data/trash.js";
 import { enqueueJob } from "../jobs.js";
 import { publishCatalog, publishViews } from "../realtime/channels.js";
 import type { Context } from "./context.js";
-import { hiddenColumnNames, readableTables } from "../data/acl.js";
+import {
+  fieldsNamedTo,
+  hiddenColumnNames,
+  readableTables,
+} from "../data/acl.js";
 import { guardTable, handle } from "./guard.js";
 import { queueDeps } from "./jobs-router.js";
 import { asking, requestNames } from "./init.js";
@@ -222,16 +228,43 @@ export const catalogFieldProcedures = {
           : { names: [], tooMany: false };
       }),
     ),
-  deleteColumn: asking({ asks: ["schema.manage"] })
-    .input(deleteColumnInputSchema)
-    .mutation(({ ctx, input }) =>
+  /** What uses a field: asked before it is deleted, and changes nothing. */
+  fieldUses: asking({ asks: ["schema.manage"] })
+    .input(fieldUsesInputSchema)
+    .query(({ ctx, input }) =>
       handle(ctx, async () => {
-        const { user, table } = await guardTable(
+        const { user, bindings, table } = await guardTable(
           ctx,
           input.tableId,
           "schema.manage",
         );
-        await trashColumn(ctx.db, user.id, table, input.name);
+        return fieldUses(ctx.db, table, input.name, {
+          userId: user.id,
+          bindings,
+        });
+      }),
+    ),
+  deleteColumn: asking({ asks: ["schema.manage"] })
+    .input(deleteColumnInputSchema)
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const { user, bindings, table } = await guardTable(
+          ctx,
+          input.tableId,
+          "schema.manage",
+        );
+        await trashColumn(
+          ctx.db,
+          user.id,
+          table,
+          input.name,
+          await fieldsNamedTo(
+            ctx.db,
+            { userId: user.id, bindings },
+            table.baseId,
+            [...(await tablesOfBase(ctx, table.baseId)).keys()],
+          ),
+        );
         await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
         return { ok: true as const };
       }),

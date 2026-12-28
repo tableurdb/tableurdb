@@ -368,7 +368,8 @@ test.describe("a field's menu", () => {
     const deleting = page.getByRole("dialog", {
       name: "Delete the field “Amount (copy)”?",
     });
-    await expect(deleting).toContainText("go");
+    // What stops without it is named before it goes.
+    await expect(deleting).toContainText("Views and forms that use it: Grid");
     expect(await accessibilityViolations(page)).toEqual([]);
     await deleting.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("Field moved to the trash")).toBeVisible();

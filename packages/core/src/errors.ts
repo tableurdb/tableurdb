@@ -148,6 +148,7 @@ export const ERRORS = {
   folder_wrong_base: [BAD, "Folder is not in this base"],
   column_already_exists: [409, "Column already exists"],
   column_in_use: [BAD, "Column in use"],
+  column_in_use_elsewhere: [BAD, "Column in use by a table you do not read"],
   column_is_read_only: [BAD, "Column is read-only"],
   duplicate_column: [BAD, "Duplicate column"],
   duplicate_values: [BAD, "Duplicate values"],

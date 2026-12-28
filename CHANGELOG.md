@@ -47,6 +47,12 @@ first.
   the table's are in or, when it has none, most of the base's. It started in
   euros each time.
 
+- **What uses a field is named before it is deleted**: the views and forms, the
+  automations, the dashboards, the webhooks and the access rules that stop or
+  change without it, and the fields that must let go of it first. For a program:
+  a deletion held back by fields of tables its caller does not read alone is
+  refused as `column_in_use_elsewhere`, and `column_in_use` names those they
+  read.
 - **A program finds the views of a table**: the list of a base's tables, by the
   REST API and by `list_tables`, gives each table's views, with the identifier
   that `view` takes. It was read in the address of a page until now.

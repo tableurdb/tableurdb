@@ -649,6 +649,7 @@ export {
   deleteBaseInputSchema,
   addOptionsInputSchema,
   deleteColumnInputSchema,
+  fieldUsesInputSchema,
   deleteCommentInputSchema,
   deleteRowsInputSchema,
   deleteTableInputSchema,
