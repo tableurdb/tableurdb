@@ -1421,6 +1421,33 @@ export function sortIndexOf(
   return indexed ? { column: ref.name, direction: term.direction } : undefined;
 }
 
+/**
+ * The client's columns whose index would give a view's rows in its order, in
+ * place of a sort of the whole table at each page (ADR 0258), or `undefined`
+ * where none would: a group, an empty cell to put last, a text, two
+ * directions, a copy. Oracle sorts by its key whatever the index.
+ */
+export function clientSortIndexOf(
+  catalog: EngineCatalog,
+  order: { groupBy?: readonly GroupSpec[]; sort?: readonly RowSort[] },
+): string[] | undefined {
+  const { external } = catalog.table;
+  if (!external || external.dialect === "oracle") return undefined;
+  if (order.groupBy?.length || !order.sort?.length) return undefined;
+  const prepared = prepare(catalog, { limit: 1 });
+  const columns: string[] = [];
+  for (const term of order.sort) {
+    const ref = prepared.columns.get(term.column);
+    const name = ref?.column.physical?.name;
+    if (!ref?.neverEmpty || name === undefined) return undefined;
+    if (term.direction !== order.sort[0]?.direction) return undefined;
+    if (!columns.includes(name)) columns.push(name);
+    // Nothing is left to order past a key: no two rows hold the same.
+    if (external.key.length === 1 && external.key[0] === name) break;
+  }
+  return columns;
+}
+
 /** Aggregates whose result has the column's own precision. */
 const EXACT_AGGREGATES = new Set([
   "sum",

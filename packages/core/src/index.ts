@@ -1144,6 +1144,7 @@ export {
   rowError,
   rowHidden,
   describeColumns,
+  clientSortIndexOf,
   fieldsHolding,
   firstOrderTerm,
   sortIndexOf,

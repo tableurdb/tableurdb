@@ -9,6 +9,7 @@ import {
   buildAggregates,
   buildGroupAggregates,
   buildReadRows,
+  clientSortIndexOf,
   describeColumns,
   type ReadSpec,
 } from "./read";
@@ -131,12 +132,11 @@ describe("a sort the client's own index serves", () => {
     },
   } as const;
   type Name = keyof typeof TYPES;
-  const orderOf = (
+  const catalogOf = (
     dialect: Name,
-    sort: NonNullable<ReadSpec["sort"]>,
     access?: EngineCatalog["access"],
     synced = false,
-  ): string => {
+  ): EngineCatalog => {
     const types = TYPES[dialect];
     const field = (
       name: string,
@@ -172,15 +172,23 @@ describe("a sort the client's own index serves", () => {
         field("label", "text", physical("label", "varchar(20)")),
       ],
     };
-    const { text } = buildReadRows(
-      {
-        table,
-        tables: new Map([["i", table]]),
-        readable: () => true,
-        ...(access ? { access } : {}),
-      },
-      { limit: 10, sort },
-    );
+    return {
+      table,
+      tables: new Map([["i", table]]),
+      readable: () => true,
+      ...(access ? { access } : {}),
+    };
+  };
+  const orderOf = (
+    dialect: Name,
+    sort: NonNullable<ReadSpec["sort"]>,
+    access?: EngineCatalog["access"],
+    synced = false,
+  ): string => {
+    const { text } = buildReadRows(catalogOf(dialect, access, synced), {
+      limit: 10,
+      sort,
+    });
     return (
       /^(.*?)(?: limit | offset |$)/s.exec(
         text.split(" order by ").at(-1) ?? "",
@@ -264,6 +272,59 @@ describe("a sort the client's own index serves", () => {
     expect(orderOf("postgres", by("due"), undefined, true)).toContain(
       "nulls last",
     );
+  });
+
+  describe("the index a view would use", () => {
+    const wanted = (
+      dialect: Name,
+      sort: NonNullable<ReadSpec["sort"]>,
+      synced = false,
+    ) => clientSortIndexOf(catalogOf(dialect, undefined, synced), { sort });
+
+    it("is of the columns it sorts by, whichever way", () => {
+      for (const engine of [
+        "postgres",
+        "mysql",
+        "mariadb",
+        "sqlserver",
+      ] as const) {
+        expect(wanted(engine, by("due")), engine).toEqual(["due"]);
+        expect(wanted(engine, by("at", "asc")), engine).toEqual(["at"]);
+        expect(wanted(engine, [...by("due"), ...by("at")]), engine).toEqual([
+          "due",
+          "at",
+        ]);
+      }
+    });
+
+    it("ends with a key, which no two rows share", () => {
+      expect(
+        wanted("mysql", [...by("due"), ...by("number"), ...by("at")]),
+      ).toEqual(["due", "no"]);
+    });
+
+    it("is none where an index would not give that order", () => {
+      expect(wanted("oracle", by("due"))).toBeUndefined();
+      expect(wanted("postgres", [])).toBeUndefined();
+      // One that may be empty, a text, a field that is gone.
+      for (const column of ["paid", "seen", "label", "nothing"]) {
+        expect(wanted("postgres", by(column)), column).toBeUndefined();
+        expect(
+          wanted("mysql", [...by("due"), ...by(column)]),
+          column,
+        ).toBeUndefined();
+      }
+      expect(
+        wanted("mysql", [...by("due", "asc"), ...by("at", "desc")]),
+      ).toBeUndefined();
+      expect(wanted("postgres", by("due"), true)).toBeUndefined();
+      expect(
+        clientSortIndexOf(catalogOf("mysql"), {
+          sort: by("due"),
+          groupBy: by("at"),
+        }),
+      ).toBeUndefined();
+    });
   });
 });
 

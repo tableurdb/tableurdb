@@ -22,6 +22,7 @@ import {
   buildGroupAggregates,
   buildHistogram,
   buildReadRows,
+  clientSortIndexOf,
   decimalToNumber,
   describeColumns,
   type EngineCatalog,
@@ -82,6 +83,7 @@ import {
 } from "../services/rows.js";
 import { revertRow } from "../services/revert-row.js";
 import { exposeTables, refreshExposedTable, setTableWrites } from "./expose.js";
+import { indexAdvice } from "./index-advice.js";
 import { loadTableCircuit, saveTableCircuit } from "../data/status-circuits.js";
 import { setSourcePools, sourcePools, SourcePools } from "./pools.js";
 import {
@@ -4296,6 +4298,99 @@ describe("conformance of formulas across engines", () => {
       );
     },
     120_000,
+  );
+
+  it.each(["postgres", "mysql", "mariadb", "sqlserver"] as const)(
+    "names the index a view's sort lacks on %s, and takes it once made",
+    async (engine) => {
+      const { catalog, field } = await exposedTable(engine, "unserved", [
+        "create table unserved (id int primary key, due date not null, qty int not null, kept int not null)",
+        "create index unserved_kept on unserved (kept, id)",
+        {
+          postgres: "grant select on unserved to conformance_reader",
+          mysql: "grant select on erp.unserved to 'reader'@'%'",
+          mariadb: "grant select on erp.unserved to 'reader'@'%'",
+          sqlserver: "grant select on unserved to reader",
+        }[engine],
+      ]);
+      const source = declared.get(engine);
+      const advice = async (...columns: string[]) => {
+        const sorted = clientSortIndexOf(catalog, {
+          sort: columns.map((column) => ({
+            column: field(column),
+            direction: "desc" as const,
+          })),
+        });
+        const { tables } = await listSourceTables(
+          { db, key, settings },
+          source?.sourceId ?? "",
+          {
+            scope: {
+              only: [{ schema: source?.schema ?? "", name: "unserved" }],
+            },
+          },
+        );
+        return tables.flatMap((table) =>
+          indexAdvice(
+            engine,
+            { ...table, estimatedRows: null },
+            { linked: () => false, sorted: sorted ? [sorted] : [] },
+          ),
+        );
+      };
+      for (const columns of [["id"], ["kept"], ["kept", "id"]]) {
+        expect(await advice(...columns), columns.join()).toEqual([]);
+      }
+      const [asked, ...others] = await advice("due", "qty");
+      expect(others).toEqual([]);
+      expect(asked).toMatchObject({ serves: "sort", columns: ["due", "qty"] });
+      await outside(engine, asked?.statement ?? "");
+      expect(await advice("due", "qty")).toEqual([]);
+      expect(await advice("due")).toEqual([]);
+      expect(await advice("qty")).toHaveLength(1);
+    },
+    120_000,
+  );
+
+  it.each(["mysql", "mariadb"] as const)(
+    "tells which indexes of %s find a row by a column",
+    async (engine) => {
+      await exposedTable(engine, "indexed", [
+        [
+          "create table indexed (id int primary key, owner int, code varchar(80), note text, qty int, fulltext (note))",
+          "create index by_code on indexed (code(10), qty)",
+          "create index by_qty on indexed (qty, code)",
+          "alter table indexed add foreign key (owner) references indexed (id)",
+          // MariaDB has none on an expression.
+          ...(engine === "mysql"
+            ? ["create index by_sum on indexed ((qty + 1), owner)"]
+            : []),
+          "grant select on erp.indexed to 'reader'@'%'",
+        ].join("; "),
+      ]);
+      const source = declared.get(engine);
+      const { tables } = await listSourceTables(
+        { db, key, settings },
+        source?.sourceId ?? "",
+        {
+          scope: { only: [{ schema: source?.schema ?? "", name: "indexed" }] },
+        },
+      );
+      expect(
+        tables
+          .flatMap((table) => table.indexes.map((one) => one.join()))
+          .sort(),
+      ).toEqual(
+        [
+          ",qty",
+          ...(engine === "mysql" ? [",owner"] : []),
+          "id",
+          "owner",
+          "qty,code",
+        ].sort(),
+      );
+    },
+    60_000,
   );
 
   it.each(["mysql", "mariadb"] as const)(

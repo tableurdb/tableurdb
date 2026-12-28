@@ -107,10 +107,9 @@ export type SourceTable = {
   }>;
   /**
    * The columns of each index that finds a row by them, in its order, an
-   * expression as an empty name. Absent on MySQL and MariaDB, which index
-   * their foreign keys by themselves.
+   * expression as an empty name.
    */
-  indexes?: string[][];
+  indexes: string[][];
   /** PostgreSQL: cut into partitions. */
   partitioned?: boolean;
 };

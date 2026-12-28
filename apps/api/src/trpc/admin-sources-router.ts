@@ -16,6 +16,7 @@ import {
 } from "../sources/expose.js";
 import { setTableWatch, watchColumns } from "../sources/watch.js";
 import { indexAdvice } from "../sources/index-advice.js";
+import { sortedColumns } from "../sources/sorted-columns.js";
 import type { TableName } from "../sources/types.js";
 import { setTableSync, syncNow } from "../sources/sync.js";
 import { sourceImpact, sourceReachable } from "../sources/impact.js";
@@ -92,33 +93,47 @@ async function presentedTables(ctx: Context, id: string, search?: string) {
       .execute(),
   ]);
   const keys = new Map(keyed.map((table) => [table.id, table.externalKey]));
+  const nameOf = (table: TableName) => `${table.schema}.${table.name}`;
   const live = (table: TableName) =>
-    (exposed.get(`${table.schema}.${table.name}`) ?? []).filter(
-      (exposure) => !exposure.sync,
-    );
+    (exposed.get(nameOf(table)) ?? []).filter((exposure) => !exposure.sync);
+  const sorted = await sortedColumns(
+    ctx.db,
+    new Map(
+      listing.tables.flatMap((table) =>
+        live(table).map(({ tableId }) => [tableId, nameOf(table)] as const),
+      ),
+    ),
+    (error) => {
+      logFault(ctx.req, error, "sorts of a client's table not read");
+    },
+  );
   return {
     truncated: listing.truncated,
     tables: listing.tables.map(({ indexes, partitioned, ...table }) => ({
       ...table,
-      // What its links are read without, where it is read live (a copy has
-      // its own indexes) beside the table whose primary key they hold.
+      // What its links and its views' sorts are read without, where it is
+      // read live (a copy has its own indexes): a link, beside the table
+      // whose primary key it holds.
       indexAdvice: indexAdvice(
         source.engine,
-        { ...table, indexes, partitioned },
-        ({ target, targetColumns: [column] }) =>
-          live(target).some(({ baseId, tableId }) => {
-            const key = keys.get(tableId);
-            return (
-              key?.length === 1 &&
-              key[0] === column &&
-              live(table).some((one) => one.baseId === baseId)
-            );
-          }),
+        { ...table, indexes, ...(partitioned ? { partitioned } : {}) },
+        {
+          linked: ({ target, targetColumns: [column] }) =>
+            live(target).some(({ baseId, tableId }) => {
+              const key = keys.get(tableId);
+              return (
+                key?.length === 1 &&
+                key[0] === column &&
+                live(table).some((one) => one.baseId === baseId)
+              );
+            }),
+          sorted: sorted.get(nameOf(table)) ?? [],
+        },
       ),
       changeTracking: table.changeTracking ?? false,
       // Columns that can tell changes made elsewhere (ADR 0031).
       watchColumns: watchColumns(source.engine, table),
-      exposedIn: exposed.get(`${table.schema}.${table.name}`) ?? [],
+      exposedIn: exposed.get(nameOf(table)) ?? [],
     })),
   };
 }

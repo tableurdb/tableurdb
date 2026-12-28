@@ -379,11 +379,11 @@ describe("Oracle sources", () => {
       const [table] = tables;
       if (!table) throw new Error("no table");
       return {
-        indexes: table.indexes?.map((index) => index.join()).sort(),
+        indexes: table.indexes.map((index) => index.join()).sort(),
         advice: indexAdvice(
           "oracle",
           { ...table, estimatedRows: null },
-          () => true,
+          { linked: () => true },
         ),
       };
     };

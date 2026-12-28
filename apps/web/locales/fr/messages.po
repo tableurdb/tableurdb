@@ -12427,6 +12427,10 @@ msgid "No identity provider answers at this address. Check it, and that this ins
 msgstr "Aucun fournisseur d’identité ne répond à cette adresse. Vérifiez-la, et que cette instance peut l’atteindre."
 
 #: components/admin/sources-tab.tsx
+msgid "No index on {columns}: each page of a view sorted this way sorts this whole table. The database's administrator can run:"
+msgstr "Aucun index sur {columns} : chaque page d’une vue ainsi triée trie toute cette table. L’administrateur de la base de données peut lancer :"
+
+#: components/admin/sources-tab.tsx
 msgid "No index on {columns}: finding the rows of a link reads this whole table. The database's administrator can run:"
 msgstr "Aucun index sur {columns} : trouver les lignes d’un lien lit toute cette table. L’administrateur de la base de données peut lancer :"
 

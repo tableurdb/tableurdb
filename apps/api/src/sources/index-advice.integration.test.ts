@@ -55,11 +55,11 @@ describe("the indexes of a client's PostgreSQL", () => {
     const [table] = tables;
     if (!table) throw new Error("no table");
     return {
-      indexes: table.indexes?.map((index) => index.join()).sort(),
+      indexes: table.indexes.map((index) => index.join()).sort(),
       advice: indexAdvice(
         "postgres",
         { ...table, estimatedRows: null },
-        () => true,
+        { linked: () => true },
       ),
     };
   }

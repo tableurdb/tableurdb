@@ -35,7 +35,13 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { MoreHorizontal, Plus, ShieldAlert, Table2 } from "lucide-react";
 import { sortRows } from "../../lib/sort-rows";
 import { useColumnSort } from "../sort-header";
-import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SubmitEvent,
+} from "react";
 import { toast } from "sonner";
 import { sayAndReport, useAct } from "../../lib/act";
 import { useErrorText } from "../../lib/errors";
@@ -695,9 +701,7 @@ function SourceTables(props: { source: Source }) {
                   <RefreshFields tableId={exposure.tableId} />
                 </div>
               ) : null}
-              {table.indexAdvice.length > 0 ? (
-                <LinksWithoutIndex advice={table.indexAdvice} />
-              ) : null}
+              <WithoutIndex advice={table.indexAdvice} />
               {exposure ? (
                 <TableSync
                   exposure={exposure}
@@ -1170,18 +1174,40 @@ function TableWatch(props: {
 }
 
 /**
- * The foreign keys no index serves, and what the client's own administrator
- * would run: TableurDB changes nothing in a database it reads.
+ * The links and the views' sorts no index serves, and what the client's own
+ * administrator would run: TableurDB changes nothing in a database it reads.
  */
-function LinksWithoutIndex(props: { advice: SourceTableItem["indexAdvice"] }) {
+function WithoutIndex(props: { advice: SourceTableItem["indexAdvice"] }) {
   const { t } = useLingui();
-  const columns = props.advice.map((one) => one.columns.join(" + ")).join(", ");
+  const lacking = (serves: "link" | "sort") => {
+    const advice = props.advice.filter((one) => one.serves === serves);
+    return {
+      columns: advice.map((one) => one.columns.join(" + ")).join(", "),
+      statements: advice.map((one) => one.statement).join("\n"),
+    };
+  };
+  const [links, sorts] = [lacking("link"), lacking("sort")];
+  return (
+    <>
+      {links.columns ? (
+        <IndexesToMake statements={links.statements}>
+          {t`No index on ${{ columns: links.columns }}: finding the rows of a link reads this whole table. The database's administrator can run:`}
+        </IndexesToMake>
+      ) : null}
+      {sorts.columns ? (
+        <IndexesToMake statements={sorts.statements}>
+          {t`No index on ${{ columns: sorts.columns }}: each page of a view sorted this way sorts this whole table. The database's administrator can run:`}
+        </IndexesToMake>
+      ) : null}
+    </>
+  );
+}
+
+function IndexesToMake(props: { statements: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 basis-full flex-col gap-1 pr-3 pb-2">
-      <p className="text-xs text-muted-foreground">
-        {t`No index on ${{ columns }}: finding the rows of a link reads this whole table. The database's administrator can run:`}
-      </p>
-      <CodeSample text={props.advice.map((one) => one.statement).join("\n")} />
+      <p className="text-xs text-muted-foreground">{props.children}</p>
+      <CodeSample text={props.statements} />
     </div>
   );
 }
