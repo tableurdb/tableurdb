@@ -131,6 +131,11 @@ function writable(column: SourceTable["columns"][number]): boolean {
 
 type SourceColumn = SourceTable["columns"][number];
 
+/** What a sort is told of the column, as of the last read of its table. */
+function neverEmpty(column: SourceColumn): boolean {
+  return !column.nullable && !column.maybeZero;
+}
+
 /** A select's options, keeping the colors of those it had. */
 function optionsConfig(
   options: readonly string[],
@@ -210,6 +215,7 @@ async function addClientColumn(
       externalType: column.type,
       externalWritable: writable(column),
       externalInsertable: !column.field.readOnly && column.canInsert,
+      externalNeverEmpty: neverEmpty(column),
       fieldType,
       config: clientConfig(table, column, fieldType),
       position,
@@ -289,6 +295,7 @@ function storedFields(tx: AuditTx, tableId: string) {
       "externalType",
       "externalWritable",
       "externalInsertable",
+      "externalNeverEmpty",
       "position",
       "deletedAt",
       "externalSide",
@@ -347,6 +354,7 @@ async function linkFields(
         externalType: column.type,
         externalWritable: writable(column),
         externalInsertable: !column.field.readOnly && column.canInsert,
+        externalNeverEmpty: neverEmpty(column),
         isPrimary: false,
       })
       .where("id", "=", field.id)
@@ -1049,13 +1057,15 @@ async function refreshOne(
           next.externalInsertable === field.externalInsertable &&
           JSON.stringify(next.config ?? {}) ===
             JSON.stringify(field.config ?? {});
-        if (same) continue;
+        const externalNeverEmpty = neverEmpty(column);
+        if (same && externalNeverEmpty === field.externalNeverEmpty) continue;
         await tx
           .updateTable("dataColumns")
-          .set(next)
+          .set({ ...next, externalNeverEmpty })
           .where("id", "=", field.id)
           .execute();
-        result.changed.push(field.label);
+        // What the column refuses changes how it is sorted, not the field.
+        if (!same) result.changed.push(field.label);
       }
       for (const link of made) await linkBack(tx, link);
       // A client column that is gone: its field would break every read.

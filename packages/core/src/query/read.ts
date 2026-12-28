@@ -194,6 +194,12 @@ type ProjectedColumn = ColumnRef & {
   linked?: true;
   /** Blank on every row: a formula that is only a blank or an error. */
   blank?: true;
+  /** What a sort reads in place of the value: the client's column itself. */
+  ordered?: string;
+  /** Holds a value on every row: a sort has no empty cells to put last. */
+  neverEmpty?: true;
+  /** The one of `orderKeys` that is this column of the client's. */
+  orderKey?: string;
 };
 
 type Prepared = {
@@ -905,6 +911,31 @@ function prepare(
       projected.storedNumber = `q.${storedNumberColumn(index)}`;
     }
   });
+  // A client's column its sorts can read as it is stored, where the read
+  // writes it otherwise, so that its index serves them. One declared never
+  // empty has no empty cells to put last, which no index is laid out for.
+  [...columns.values()].forEach((projected, index) => {
+    const { physical, fieldType } = projected.column;
+    // A text sorts by a form of it, which no plain index holds.
+    const direct = ["number", "date", "datetime"].includes(projected.kind);
+    if (!isLive(table) || !direct || !physical || physical.missing) return;
+    const stored = storedColumnSql(table, "r", physical.name);
+    const asIs = projected.sql === stored;
+    if (!asIs) {
+      // On the rows that hide it, the field reads empty.
+      if (
+        asShown(projected.column, stored) !== stored ||
+        !d.ordersAsStored?.(fieldType, physical)
+      ) {
+        return;
+      }
+      items.push([orderedColumn(index), stored]);
+      projected.ordered = `q.${orderedColumn(index)}`;
+    }
+    if (physical.neverEmpty) projected.neverEmpty = true;
+    const key = stable.indexOf(stored);
+    if (key >= 0) projected.orderKey = orderKeyName(key);
+  });
   // A client's link is matched on the rows it leads to, from the key the
   // row holds: its filters no longer make every row's list of links first.
   [...columns.values()].forEach((projected, index) => {
@@ -1028,7 +1059,7 @@ function prepare(
     params,
     d,
     orderKeys: [
-      ...stable.map((_, index) => `tableurdb_order_${String(index)}`),
+      ...stable.map((_, index) => orderKeyName(index)),
       ...(table.external ? [] : ["tableurdb_seq"]),
     ],
     derived: ROWS,
@@ -1285,6 +1316,11 @@ function jsonKind(ref: ProjectedColumn): JsonKind {
  * texts a collation calls equal, lists that start alike) are told apart
  * by their key, so each group's rows follow each other and a group
  * starts at one place only.
+ *
+ * On a client's table sorted by a column that is never empty, the rows that
+ * hold the same value follow their key in the direction of the sort: the
+ * column's index, which holds the key too on some engines, is then read
+ * backwards for the greatest first as it is forwards for the least.
  */
 function orderClause(
   prepared: Prepared,
@@ -1308,15 +1344,25 @@ function orderClause(
     if (key !== order) parts.push(prepared.d.groupKeyOrder(key));
     seen.add(group.column);
   }
+  const placed: SortDirection = spec.newestFirst ? "desc" : "asc";
+  let made = placed;
+  const keys = new Set(prepared.orderKeys);
   for (const sort of spec.sort ?? []) {
     if (seen.has(sort.column)) continue;
     const ref = lookupRef(prepared, sort.column, "sort");
     if (ref.blank) continue;
-    parts.push(prepared.d.orderTerm(orderSql(prepared, ref), sort.direction));
+    const order = ref.ordered ?? orderSql(prepared, ref);
+    parts.push(
+      ref.neverEmpty
+        ? `${order} ${sort.direction}`
+        : prepared.d.orderTerm(order, sort.direction),
+    );
+    made = ref.neverEmpty ? sort.direction : placed;
+    // Named twice, a key's column keeps MariaDB from its index.
+    if (ref.orderKey) keys.delete(ref.orderKey);
     seen.add(sort.column);
   }
-  const made = spec.newestFirst ? "desc" : "asc";
-  for (const key of prepared.orderKeys) parts.push(`q."${key}" ${made}`);
+  for (const key of keys) parts.push(`q."${key}" ${made}`);
   return ` order by ${parts.join(", ")}`;
 }
 
@@ -1515,6 +1561,16 @@ function storedNumberColumn(index: number): string {
 /** The column of `q` that holds what the `index`th column's link compares. */
 function linkColumn(index: number): string {
   return `"tableurdb_l${String(index)}"`;
+}
+
+/** The column of `q` that holds the `index`th part of the stable order. */
+function orderKeyName(index: number): string {
+  return `tableurdb_order_${String(index)}`;
+}
+
+/** The column of `q` that a sort by the `index`th column reads. */
+function orderedColumn(index: number): string {
+  return `"tableurdb_o${String(index)}"`;
 }
 
 function storedDayColumn(index: number): string {

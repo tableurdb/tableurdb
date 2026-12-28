@@ -90,6 +90,7 @@ record, whose number and file never change.
 | [0253](0253-a-filter-a-whole-dashboard-shares.md)       | A filter a whole dashboard shares, chosen by its reader             | Accepted (extends 0035, 0108)                       |
 | [0195](0195-a-views-sort-is-read-by-an-index.md)        | Index-backed view sorting                                           | Accepted; amended by 0224                           |
 | [0224](0224-a-text-sorts-by-its-start.md)               | A text sorts by its first 500 characters                            | Accepted (amends 0195)                              |
+| [0258](0258-a-sort-a-clients-index-serves.md)           | A sort the client's own index serves                                | Accepted (extends 0195)                             |
 
 ## Fields, formulas, and row writes
 

@@ -788,6 +788,25 @@ describe("PostgreSQL sources", () => {
       changed: [],
       removed: [],
     });
+    // A column that takes no empty value any more is sorted otherwise, and
+    // its field is the same: nobody is told that it changed.
+    const neverEmpty = async () =>
+      (await loadEngine(db, ticketsId, () => true)).engine.table.columns.find(
+        (column) => column.name === "assignee",
+      )?.physical?.neverEmpty ?? false;
+    expect(await neverEmpty()).toBe(false);
+    await dba(
+      "update tickets set assignee = 'nobody'; alter table tickets alter column assignee set not null",
+    );
+    expect(await refreshExposedTable(deps, admin, ticketsId)).toMatchObject({
+      added: [],
+      changed: [],
+      removed: [],
+    });
+    expect(await neverEmpty()).toBe(true);
+    await dba("alter table tickets alter column assignee drop not null");
+    await refreshExposedTable(deps, admin, ticketsId);
+    expect(await neverEmpty()).toBe(false);
   });
 
   it("does not elect a boolean as the primary field on expose", async () => {

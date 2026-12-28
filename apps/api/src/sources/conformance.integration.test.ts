@@ -4207,6 +4207,170 @@ describe("conformance of formulas across engines", () => {
     expect(found).toHaveLength(1);
   }, 120_000);
 
+  const SORTED = (
+    [
+      ["postgres", "timestamp", "conformance_reader"],
+      ["mysql", "datetime", "'reader'@'%'"],
+      ["mariadb", "datetime", "'reader'@'%'"],
+      ["sqlserver", "datetime2", "reader"],
+      ["oracle", "timestamp(6)", "reader"],
+    ] as const
+  ).map(([engine, instant, reader]) => {
+    const q = (name: string) => (engine === "oracle" ? `"${name}"` : name);
+    const on = engine === "mysql" || engine === "mariadb" ? "erp." : "";
+    const whole = engine === "oracle" ? "number(10)" : "int";
+    return {
+      engine,
+      statements: [
+        `create table ${q("sorted")} (${q("id")} ${whole} primary key, ${q("due")} date not null, ${q("paid")} date, ${q("at")} ${instant} not null, ${q("qty")} ${whole} not null)`,
+        ...[
+          "(1, '2026-03-01', '2026-03-02', '2026-03-29 03:00:00', 5)",
+          "(2, '2026-01-01', null, '2026-03-29 01:59:59', 7)",
+          "(3, '2026-03-01', '2026-03-01', '2026-10-25 02:30:00', 5)",
+          "(4, '2026-02-01', null, '2025-12-31 23:59:59', 10)",
+        ].map((row) => `insert into ${q("sorted")} values ${row}`),
+        `create index ${q("sorted_due")} on ${q("sorted")} (${q("due")})`,
+        `grant select on ${on}${q("sorted")} to ${reader}`,
+      ],
+    };
+  });
+
+  it.each(SORTED)(
+    "sorts a client's column that is never empty by its index on $engine",
+    async ({ engine, statements }) => {
+      const { tableId, catalog, field } = await exposedTable(
+        engine,
+        "sorted",
+        statements,
+      );
+      const paris = inZone(catalog, "Europe/Paris");
+      const sorted = async (
+        ...sort: Array<[column: string, direction: "asc" | "desc"]>
+      ) =>
+        (
+          await readPage(
+            db,
+            paris,
+            {
+              limit: 10,
+              timeZone: "UTC",
+              sort: sort.map(([column, direction]) => ({
+                column: field(column),
+                direction,
+              })),
+            },
+            { total: false },
+          )
+        ).rows.map((row) => row.id);
+      // Rows of one value follow their key in the direction of the sort.
+      expect(await sorted(["due", "asc"])).toEqual(["2", "4", "1", "3"]);
+      // Oracle's DATE holds a time too: its day is worked out, no index holds
+      // it, and ties stay as they were.
+      expect(await sorted(["due", "desc"])).toEqual(
+        engine === "oracle" ? ["1", "3", "4", "2"] : ["3", "1", "4", "2"],
+      );
+      expect(await sorted(["at", "asc"])).toEqual(["4", "2", "1", "3"]);
+      expect(await sorted(["at", "desc"])).toEqual(["3", "1", "2", "4"]);
+      expect(await sorted(["qty", "desc"])).toEqual(["4", "2", "3", "1"]);
+      expect(await sorted(["id", "desc"])).toEqual(["4", "3", "2", "1"]);
+      expect(await sorted(["due", "desc"], ["at", "asc"])).toEqual([
+        "1",
+        "3",
+        "4",
+        "2",
+      ]);
+      // Empty cells stay last, both ways.
+      expect(await sorted(["paid", "asc"])).toEqual(["3", "1", "2", "4"]);
+      expect(await sorted(["paid", "desc"])).toEqual(["1", "3", "2", "4"]);
+      expect(
+        await db
+          .selectFrom("dataColumns")
+          .select("physicalName")
+          .where("tableId", "=", tableId)
+          .where("externalNeverEmpty", "=", true)
+          .orderBy("physicalName")
+          .execute(),
+      ).toEqual(
+        ["at", "due", "id", "qty"].map((physicalName) => ({ physicalName })),
+      );
+    },
+    120_000,
+  );
+
+  it.each(["mysql", "mariadb"] as const)(
+    "sorts the zero dates of %s as they are read",
+    async (engine) => {
+      const { catalog, field } = await exposedTable(engine, "zeroes", [
+        // One connection for all of it: the mode is its own.
+        [
+          "set sql_mode = ''",
+          "create table zeroes (id int primary key, seen datetime not null default '0000-00-00 00:00:00', made datetime not null)",
+          "insert into zeroes values (1, '2026-01-02 10:00', '2026-01-01'), (2, '0000-00-00 00:00', '2026-01-02'), (3, '2026-01-01 10:00', '2026-01-03')",
+          "grant select on erp.zeroes to 'reader'@'%'",
+        ].join("; "),
+      ]);
+      const paris = inZone(catalog, "Europe/Paris");
+      const never = paris.table.columns.map((column) => [
+        column.physical?.name,
+        column.physical?.neverEmpty ?? false,
+      ]);
+      expect(never).toEqual([
+        ["id", true],
+        ["seen", false],
+        ["made", true],
+      ]);
+      // MariaDB reads one as an empty cell, last both ways; MySQL as the
+      // first instant there is.
+      for (const [direction, ids] of [
+        ["asc", engine === "mysql" ? ["2", "3", "1"] : ["3", "1", "2"]],
+        ["desc", ["1", "3", "2"]],
+      ] as const) {
+        const { rows: page } = await readPage(
+          db,
+          paris,
+          {
+            limit: 10,
+            timeZone: "UTC",
+            sort: [{ column: field("seen"), direction }],
+          },
+          { total: false },
+        );
+        expect(page.map((row) => row.id)).toEqual(ids);
+      }
+    },
+    60_000,
+  );
+
+  it("reads the greatest first from a PostgreSQL index, backwards", async () => {
+    const { catalog, field } = await exposedTable("postgres", "by_index", [
+      "create table by_index (id int primary key, at timestamp not null, qty bigint not null)",
+      "insert into by_index select g, timestamp '2026-01-01' + g * interval '1 minute', g from generate_series(1, 5000) g",
+      "create index on by_index (at)",
+      "create index on by_index (qty)",
+      "analyze by_index",
+      "grant select on by_index to conformance_reader",
+    ]);
+    const client = new pg.Client({ connectionString: erpUrl });
+    await client.connect();
+    try {
+      for (const column of ["at", "qty"]) {
+        const { text, values } = buildReadRows(inZone(catalog, "Asia/Tokyo"), {
+          limit: 10,
+          sort: [{ column: field(column), direction: "desc" }],
+        });
+        const { rows: plan } = await client.query<Record<string, string>>(
+          `explain (costs off) ${text}`,
+          values,
+        );
+        const said = plan.map((line) => line["QUERY PLAN"]).join("\n");
+        expect(said, column).toMatch(/Index Scan Backward using by_index/);
+        expect(said, column).not.toContain("Seq Scan");
+      }
+    } finally {
+      await client.end();
+    }
+  }, 60_000);
+
   it("reads and writes a PostgreSQL source as its role's settings would not", async () => {
     // The role reads days day first, intervals the SQL standard's way,
     // bytes escaped, and starts each transaction serializable

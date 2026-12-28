@@ -489,6 +489,14 @@ changed.
   TableurDB never runs it. PostgreSQL makes the index while the table is
   written to; SQL Server and Oracle hold the writes until it is made, so choose
   a quiet hour, or add their `online` option where the edition has it.
+- **A sort by a number, a date, or a date and time is served by the column's
+  own index, both ways, when the column is `NOT NULL`** (ADR 0258), on
+  PostgreSQL, MySQL, MariaDB and SQL Server: there are no empty cells to put
+  last. Rows that hold the same value then follow their key in the direction of
+  the sort. Oracle sorts the whole table, but by its key. So do the others for
+  a column that may be empty, its empty cells put last; PostgreSQL's index
+  still serves the least first. A text is sorted by a form of it that no plain
+  index holds. A column made `NOT NULL` later counts after **Refresh fields**.
 
 - **A date and time without a zone** is read in the source's, UTC unless the
   form says otherwise, whatever the year. On MySQL and MariaDB, outside 1970

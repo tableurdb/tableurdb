@@ -293,6 +293,7 @@ function toEngineTable(
                     type: column.externalType,
                     zone:
                       rows.sources.get(external.sourceId)?.timeZone ?? "UTC",
+                    ...(column.externalNeverEmpty ? { neverEmpty: true } : {}),
                   },
             }
           : {}),

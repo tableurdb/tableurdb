@@ -460,6 +460,7 @@ export interface DataColumns {
   description: string | null;
   externalControlPlane: Generated<boolean>;
   externalInsertable: Generated<boolean>;
+  externalNeverEmpty: Generated<boolean>;
   externalSide: Generated<boolean>;
   externalType: string | null;
   externalWritable: Generated<boolean>;

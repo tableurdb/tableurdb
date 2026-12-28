@@ -28,7 +28,13 @@ first.
 
 ### Changed
 
-<!-- clients-sorts -->
+- **A client's table sorted by a number, a date, or a date and time is read
+  through the client's own index**, from the greatest as from the least, where
+  the column is `NOT NULL` (ADR 0258): a page of 50 rows among 200,000 takes 1
+  to 3 ms on PostgreSQL, MySQL, MariaDB and SQL Server, and took up to 49. Rows
+  that hold the same value follow their key in the direction of the sort.
+  **What to do:** "Refresh fields" once on the tables already exposed
+  (**Administration › Sources › Tables**).
 
 - **A field of money starts in the currency of the others**: the one most of
   the table's are in or, when it has none, most of the base's. It started in

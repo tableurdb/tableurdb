@@ -57,6 +57,8 @@ export type PhysicalColumn = {
    * the last refresh. It reads empty until the next one.
    */
   missing?: boolean;
+  /** Declared never empty: a sort by it has no empty cells to put last. */
+  neverEmpty?: boolean;
 };
 
 /**

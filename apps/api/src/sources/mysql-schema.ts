@@ -28,6 +28,7 @@ type ColumnRow = {
   name: string;
   type: string;
   nullable: string;
+  zero: string | number | null;
   comment: string | null;
   extra: string | null;
   privileges: string | null;
@@ -119,6 +120,7 @@ async function readSchema(
     source,
     `select table_name as \`table\`, column_name as name, column_type as type,
             is_nullable as nullable, nullif(column_comment, '') as comment,
+            column_default like '%0000-00-00%' as zero,
             extra as extra, privileges as privileges
        from information_schema.columns
       where table_schema = database()
@@ -243,6 +245,7 @@ async function readSchema(
           name: column.name,
           type: column.type,
           nullable: column.nullable === "YES",
+          ...(Number(column.zero) === 1 ? { maybeZero: true as const } : {}),
           comment: column.comment,
           canUpdate: rights(column).has("update") && !generated,
           // AUTO_INCREMENT takes a value of ours; a generated column none.
