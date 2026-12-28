@@ -27,8 +27,11 @@ export { purgeCreationKeys, readCreationKey } from "./creation-key.js";
 export {
   type Actor,
   changesQuerySchema,
+  filterArgument,
+  filterText,
   listQuerySchema,
   type PublicApiDeps,
+  queryOfBody,
   readQuery,
   recordQuerySchema,
   summaryQuerySchema,

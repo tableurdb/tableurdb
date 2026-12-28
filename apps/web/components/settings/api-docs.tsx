@@ -200,7 +200,7 @@ export function ApiDocs({ baseId }: { baseId: string }) {
             </RuledSection>
             <RuledSection
               title={t`Read rows`}
-              description={t`Parameters: limit (1000 at most), after, offset, view, sort (list, - for descending), fields, search, fieldKey=label, filter (JSON tree). To read every row, send back the next of each page as after, until it is null: without a sort, none is missed when others are deleted meanwhile.`}
+              description={t`Parameters: limit (1000 at most), after, offset, view, sort (list, - for descending), fields, search, fieldKey=label, filter (JSON tree). To read every row, send back the next of each page as after, until it is null: without a sort, none is missed when others are deleted meanwhile. A filter too long for an address goes in a body, with the same parameters: POST to records/query.`}
             >
               <CodeSample
                 text={`curl -H "Authorization: Bearer $TABLEURDB_TOKEN" \\\n  "${origin}/api/v1/tables/${table.id}/records?limit=50&sort=-${table.columns[0]?.name ?? "id"}"`}

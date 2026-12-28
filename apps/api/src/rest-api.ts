@@ -35,6 +35,7 @@ import {
   recordIds,
   saveRecords,
   summarizeRecords,
+  queryOfBody,
   readQuery,
   recordQuerySchema,
   transitionRecord,
@@ -97,6 +98,8 @@ async function run(
   reply: FastifyReply,
   deps: Deps,
   body: (actor: Actor) => Promise<unknown>,
+  /** A read stops once nobody waits for it, whatever its method. */
+  reads = request.method === "GET",
 ) {
   let result: unknown;
   try {
@@ -113,9 +116,7 @@ async function run(
     const readBudget = budgetFor(reply.raw);
     const work = () => body({ ...actor, readBudget });
     // A write goes to its end, whoever still waits for it.
-    result = await (request.method === "GET"
-      ? readBudget.during(work)
-      : work());
+    result = await (reads ? readBudget.during(work) : work());
   } catch (error) {
     const { status, body: failed } = failure(error);
     if (status >= 500) logFault(request, error, "api request failed");
@@ -198,6 +199,47 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
         const { tableId } = read(tableParams, request.params);
         return summarizeRecords(shared, actor, tableId, request.query);
       }),
+  );
+
+  // The same two reads, asked in a body: a long filter, percent-encoded in
+  // an address, passes what a proxy or this server takes there.
+  app.post(
+    "/api/v1/tables/:tableId/records/query",
+    declaredRoute(OPERATION_ASKS.listRecords),
+    (request, reply) =>
+      run(
+        request,
+        reply,
+        deps,
+        async (actor) => {
+          const { tableId } = read(tableParams, request.params);
+          readQuery(noQuery, request.query);
+          return listRecords(shared, actor, tableId, queryOfBody(request.body));
+        },
+        true,
+      ),
+  );
+
+  app.post(
+    "/api/v1/tables/:tableId/summary/query",
+    declaredRoute(OPERATION_ASKS.summarizeRecords),
+    (request, reply) =>
+      run(
+        request,
+        reply,
+        deps,
+        async (actor) => {
+          const { tableId } = read(tableParams, request.params);
+          readQuery(noQuery, request.query);
+          return summarizeRecords(
+            shared,
+            actor,
+            tableId,
+            queryOfBody(request.body),
+          );
+        },
+        true,
+      ),
   );
 
   app.get(

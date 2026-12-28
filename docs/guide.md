@@ -472,6 +472,11 @@ fields, and their views. `?view=<id>`, on a table's records, keeps those the
 view's filter keeps, in its order: a list arranged on screen is read by a
 program without writing its filter again.
 
+A filter too long for an address goes in a body: `POST …/records/query` and
+`POST …/summary/query` take what the same reads take in their query, as JSON,
+`filter` as the group itself. They change nothing, and a token that only reads
+may send them.
+
 A creation whose answer never came back is sent again without fear when it
 was named: `Idempotency-Key: <a UUID>` on `POST …/records`. The same request
 under the same key, within a day, adds nothing and answers the rows of the

@@ -1,6 +1,5 @@
 import {
   AppError,
-  filterNote,
   publicError,
   rowIdSchema,
   REASON_CHARS,
@@ -15,6 +14,8 @@ import {
   createRecords,
   deleteRecords,
   changesQuerySchema,
+  filterArgument,
+  filterText,
   getRecord,
   listBases,
   listChanges,
@@ -84,22 +85,6 @@ function ok(data: unknown) {
     content: [{ type: "text" as const, text: JSON.stringify(data) }],
     structuredContent: data as Record<string, unknown>,
   };
-}
-
-/**
- * A filter as a tool takes it: the JSON text a query carries, or the group
- * itself, which a model often writes as it is. Both are read alike.
- */
-const filterArgument = z
-  .union([listQuerySchema.shape.filter.unwrap(), z.looseObject({})])
-  .optional()
-  .describe(`${filterNote()} The group itself, not in a text, is read alike.`);
-
-/** The filter as the text a query carries, which bounds and reads it. */
-function filterText(
-  filter: z.infer<typeof filterArgument>,
-): string | undefined {
-  return typeof filter === "object" ? JSON.stringify(filter) : filter;
 }
 
 /** A write's body as REST takes it, with the table and a reason beside it. */

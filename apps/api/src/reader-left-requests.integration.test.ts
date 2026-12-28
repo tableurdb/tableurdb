@@ -173,6 +173,17 @@ describe("a request whose client leaves", () => {
         ),
     ],
     [
+      "a page asked in a body",
+      () => send("POST", `/api/v1/tables/${tableId}/records/query`, {}),
+    ],
+    [
+      "a summary asked in a body",
+      () =>
+        send("POST", `/api/v1/tables/${tableId}/summary/query`, {
+          groupBy: "name",
+        }),
+    ],
+    [
       "a file asked for",
       () => send("GET", `/api/export/${tableId}?format=csv`),
     ],

@@ -16,9 +16,11 @@ import { z } from "zod";
 import { tableIdentifiers } from "./openapi-names.js";
 import {
   changesQuerySchema,
+  listBodySchema,
   listQuerySchema,
   MAX_RECORDS,
   recordQuerySchema,
+  summaryBodySchema,
   summaryQuerySchema,
 } from "./types.js";
 
@@ -45,6 +47,14 @@ function queryParameters(schema: z.ZodType): Record<string, unknown> {
       ],
     ),
   );
+}
+
+/** The same read asked in a body, as the schema it is read with has it. */
+function queryBody(schema: z.ZodType): Record<string, unknown> {
+  const { $schema: _dialect, ...described } = z.toJSONSchema(schema, {
+    io: "input",
+  });
+  return described;
 }
 
 /** A query's parameters, each by its name among the components. */
@@ -269,6 +279,8 @@ const IDEMPOTENCY_KEY: Schema = {
 
 /** What describes the bases and their tables, and what records share. */
 const SCHEMAS: Record<string, Schema> = {
+  RecordQuery: queryBody(listBodySchema),
+  SummaryQuery: queryBody(summaryBodySchema),
   ApiError: API_ERROR,
   Attachment: answer({ key: FILE_KEY, label: TEXT, ...FILE }),
   Base: answer({
@@ -865,6 +877,17 @@ function tablePaths(
           }
         : {}),
     },
+    [`${records}/query`]: {
+      post: {
+        operationId: `query${name}Records`,
+        summary: `List ${table.name}, asked in a body`,
+        description:
+          "Answers as the list does, and changes nothing: for a filter too long for an address.",
+        tags,
+        requestBody: body(ref("RecordQuery")),
+        responses: answers("Records", `${name}Page`),
+      },
+    },
     [`/tables/${table.id}/summary`]: {
       get: {
         operationId: `summarize${name}Records`,
@@ -873,6 +896,16 @@ function tablePaths(
           "Computed over every record that matches, where the records live: what a program needs when it would read them all to add them up.",
         tags,
         parameters: namedParameters(summaryQuerySchema, summaryParameter),
+        responses: answers("The groups and their figures", "Summary"),
+      },
+    },
+    [`/tables/${table.id}/summary/query`]: {
+      post: {
+        operationId: `query${name}Summary`,
+        summary: `Count, sum or average ${table.name} records, asked in a body`,
+        description: "Answers as the summary does, and changes nothing.",
+        tags,
+        requestBody: body(ref("SummaryQuery")),
         responses: answers("The groups and their figures", "Summary"),
       },
     },

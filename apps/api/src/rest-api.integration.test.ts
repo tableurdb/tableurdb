@@ -244,6 +244,77 @@ describe("a request its caller got wrong", () => {
     );
   });
 
+  it("answers a read asked in a body as the same one in a query", async () => {
+    await create("asked for");
+    const filter = {
+      conjunction: "and",
+      conditions: [{ column: "name", op: "is", value: "asked for" }],
+    };
+    const text = JSON.stringify(filter);
+    const list = `/tables/${tableId}/records`;
+    const listed = await call(
+      "GET",
+      `${list}?limit=5&sort=-name&filter=${encodeURIComponent(text)}`,
+    );
+    expect(listed.statusCode, listed.body).toBe(200);
+    expect(listed.json<{ total: number }>().total).toBe(1);
+    // The group itself, or the text a query carries.
+    for (const asked of [filter, text]) {
+      const answer = await call("POST", `${list}/query`, {
+        body: { limit: 5, sort: "-name", filter: asked },
+      });
+      expect(answer.statusCode, answer.body).toBe(200);
+      expect(answer.json()).toEqual(listed.json());
+    }
+    const summed = await call("POST", `/tables/${tableId}/summary/query`, {
+      body: { groupBy: "name", filter },
+    });
+    expect(summed.json()).toMatchObject({
+      groups: [{ by: { name: "asked for" }, measures: { count_all: 1 } }],
+      total: 1,
+    });
+    // Longer than an address may be, and still within what a filter holds.
+    const long = {
+      ...filter,
+      conditions: Array.from({ length: 20 }, (_, index) => ({
+        column: "name",
+        op: "is_not",
+        value: `${String(index)} ${"é".repeat(800)}`,
+      })),
+    };
+    const kept = await call("POST", `${list}/query`, {
+      body: { filter: long },
+    });
+    expect(kept.statusCode, kept.body).toBe(200);
+  });
+
+  it("refuses in a body what it refuses in a query, and a body that asks nothing", async () => {
+    const list = `/tables/${tableId}/records/query`;
+    const summary = `/tables/${tableId}/summary/query`;
+    const wrong: Array<[string, unknown, string]> = [
+      [list, { filters: {} }, "invalid_query"],
+      [list, { limit: 0 }, "invalid_query"],
+      [list, { limit: "1e3" }, "invalid_query"],
+      [list, { filter: 3 }, "invalid_query"],
+      [list, { filter: "not a filter" }, "invalid_filter"],
+      [list, { filter: { conjunction: "and" } }, "invalid_filter"],
+      [list, { filter: "x".repeat(20_001) }, "invalid_query"],
+      [list, [], "invalid_body"],
+      [list, null, "invalid_body"],
+      [summary, { measure: "count_all" }, "invalid_query"],
+    ];
+    for (const [url, body, code] of wrong) {
+      expect(
+        await refusal(call("POST", url, { body })),
+        JSON.stringify(body).slice(0, 60),
+      ).toEqual([400, code]);
+    }
+    expect(
+      await refusal(call("POST", `${list}?limit=5`, { body: {} })),
+    ).toEqual([400, "invalid_query"]);
+    expect((await call("POST", list, { body: {} })).statusCode).toBe(200);
+  });
+
   it("keeps a reason as it was sent when it does not decode", async () => {
     const reasonOf = async (id: string) =>
       (
