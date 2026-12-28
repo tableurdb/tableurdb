@@ -173,6 +173,12 @@ describe("the rows a link offers", () => {
       ids.town,
       ids.lyon,
     ]);
+    // A name and a town, each where it is.
+    expect(said(await offered("lyon martin"))).toEqual([
+      ["Martin", "Lyon", expect.anything(), "1980-02-01", "by detail"],
+    ]);
+    expect(await offered("lyon zoe")).toEqual([]);
+    expect(await offered('"lyon martin"')).toEqual([]);
     // Not by a field that is not shown: nobody would know why it answers.
     expect(await offered("Paris")).toEqual([]);
     expect(await offered("B-1")).toEqual([]);

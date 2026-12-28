@@ -47,6 +47,14 @@ first.
   the table's are in or, when it has none, most of the base's. It started in
   euros each time.
 
+- **A search finds each of its words in any field**: `dupont paris` finds the
+  row whose name holds one and whose town the other, in a view, in the list a
+  link is chosen from, in the palette, and by the API's `search`. It was looked
+  for whole in each field. Words between quotes are still found together, and
+  so are more than five. Every word found is marked in the cells, choices
+  included. A date is found from four characters on (`2026`, `12-24`): the 11
+  of `Task 11` was in every day of November.
+
 ### Fixed
 
 - **Digits stay text in Safari on a phone.** It turned a reference, an amount

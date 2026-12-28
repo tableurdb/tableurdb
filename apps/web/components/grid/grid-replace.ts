@@ -1,5 +1,6 @@
 import { readCellValue } from "@tableurdb/core";
 import type { Reading } from "../../lib/cell-reading";
+import { literalPattern } from "../../lib/found-parts";
 import type { CatalogColumn, RowItem } from "../../lib/types";
 import { cellLets } from "../table/cell-lets";
 import type { CellUpdate } from "../table/row-writes";
@@ -58,7 +59,7 @@ export function isReplaceable(column: CatalogColumn): boolean {
 
 /** What was typed, looked for as it is: none of it is a pattern. */
 function patternOf({ find, matchCase, wholeCell }: Replacement): RegExp {
-  const literal = find.replace(/[\\^$.*+?()[\]{}|/]/g, String.raw`\$&`);
+  const literal = literalPattern(find);
   return new RegExp(
     wholeCell ? `^${literal}$` : literal,
     matchCase ? "gu" : "giu",

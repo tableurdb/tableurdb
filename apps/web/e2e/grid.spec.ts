@@ -3246,8 +3246,18 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     await page.setViewportSize({ width: 1280, height: 720 });
 
     // A row that leaves the view is no longer one of them.
-    await page.getByLabel("Search this view").fill("Row 24");
+    // Each word is looked for by itself, in any field, and marked where it
+    // is; between quotes, they are looked for together.
+    const search = page.getByLabel("Search this view");
+    await search.fill("draft 24");
+    await expect(grid).toHaveAttribute("aria-rowcount", "15");
+    await expect(nameCell(page).locator("mark")).toHaveText("24");
+    await expect(
+      page.locator('[role="gridcell"][data-column="stage"] mark').first(),
+    ).toHaveText("Draft");
+    await search.fill('"Row 24"');
     await expect(grid).toHaveAttribute("aria-rowcount", "13");
+    await expect(nameCell(page).locator("mark")).toHaveText("Row 24");
     await box(1).check();
     await box(3).click({ modifiers: ["Shift"] });
     await expect(page.getByText("3 rows selected")).toBeVisible();

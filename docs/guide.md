@@ -207,6 +207,12 @@ dropped in one is theirs; by a link, each row your cards are linked to has one.
 A kanban draws 200 columns, those that hold cards first. "Figures" puts a
 sum, an average or a count at the head of each column, of all its rows.
 
+The search over a view keeps the rows that hold each word typed, whichever
+field each is in: `dupont paris` finds the Dupont of Paris. Words between
+quotes are found together, as written: `"north sea"`. More than five words are
+looked for as one sentence. A date is found by its year, or by more of it as
+the database writes it: `2026`, `12-24`, `2026-12-24`.
+
 The command palette (Ctrl K, or ⌘ K on a Mac) opens a base or a table by
 its name, a view of the base you are in by its own, and finds a row by a
 word in it, in the tables you may read. A base and a view are found by a word

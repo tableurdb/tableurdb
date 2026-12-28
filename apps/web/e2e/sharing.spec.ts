@@ -1204,7 +1204,7 @@ test("a kanban's link shows its columns, each card in its own, and opens a row's
   await expect(opener).toBeVisible();
   await expect(reader.getByText("1 row", { exact: true })).toBeVisible();
   // A column that holds some of what is found shows those, and counts them.
-  await reader.getByLabel("Search").fill("Crowd 1");
+  await reader.getByLabel("Search").fill('"Crowd 1"');
   await expect(cardsOf("To do")).toHaveCount(11);
   await expect(column("To do").getByText("11", { exact: true })).toBeVisible();
   await expect(cardsOf("In progress")).toHaveCount(0);
@@ -1387,8 +1387,9 @@ test("a grouped view's link tells its groups, each with its rows under it", asyn
   await reader.getByRole("button", { name: "Status" }).click();
   await expect(table.getByRole("row").nth(1)).toHaveText("Done1");
   await reader.getByLabel("Search").fill("Task 11");
-  await expect(group("To do 10")).toBeVisible();
-  await expect(table.getByRole("row")).toHaveCount(13);
+  await expect(group("To do 11")).toBeVisible();
+  // The columns, the group, its two days, and eleven tasks.
+  await expect(table.getByRole("row")).toHaveCount(15);
 
   // On a phone the rows are cards, under the same headers.
   await reader.setViewportSize({ width: 320, height: 700 });

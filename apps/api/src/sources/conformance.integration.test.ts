@@ -4371,6 +4371,48 @@ describe("conformance of formulas across engines", () => {
     }
   }, 60_000);
 
+  it.each([
+    ["postgres", "conformance_reader"],
+    ["mysql", "'reader'@'%'"],
+    ["mariadb", "'reader'@'%'"],
+    ["sqlserver", "reader"],
+    ["oracle", "reader"],
+  ] as const)(
+    "finds each word of a search in a field of its own on %s",
+    async (engine, reader) => {
+      const q = (name: string) => (engine === "oracle" ? `"${name}"` : name);
+      const on = engine === "mysql" || engine === "mariadb" ? "erp." : "";
+      const whole = engine === "oracle" ? "number(10)" : "int";
+      const { catalog } = await exposedTable(engine, "worded", [
+        `create table ${q("worded")} (${q("id")} ${whole} primary key, ${q("name")} varchar(40), ${q("town")} varchar(40), ${q("room")} ${whole})`,
+        ...[
+          "(1, 'Jean Dupont', 'Paris', 204)",
+          "(2, 'Dupont Jean', 'Lyon', 12)",
+          "(3, 'Paris Hall', 'Oslo', 204)",
+          "(4, '100% \"cotton\"', 'Lyon', 7)",
+        ].map((row) => `insert into ${q("worded")} values ${row}`),
+        `grant select on ${on}${q("worded")} to ${reader}`,
+      ]);
+      const found = async (search: string) =>
+        (
+          await readPage(
+            db,
+            catalog,
+            { limit: 10, timeZone: "UTC", search },
+            { total: false },
+          )
+        ).rows.map((row) => row.id);
+      expect(await found("dupont paris")).toEqual(["1"]);
+      expect(await found("PARIS 204")).toEqual(["1", "3"]);
+      expect(await found("jean dupont")).toEqual(["1", "2"]);
+      expect(await found('"jean dupont"')).toEqual(["1"]);
+      expect(await found("dupont nowhere")).toEqual([]);
+      expect(await found('100% "cotton')).toEqual(["4"]);
+      expect(await found("jean dupont of paris in room 204")).toEqual([]);
+    },
+    60_000,
+  );
+
   it("reads and writes a PostgreSQL source as its role's settings would not", async () => {
     // The role reads days day first, intervals the SQL standard's way,
     // bytes escaped, and starts each transaction serializable
@@ -8851,7 +8893,7 @@ describe("conformance of formulas across engines", () => {
       readPage(
         db,
         catalog,
-        { limit: 10, timeZone: "UTC", search: "1" },
+        { limit: 10, timeZone: "UTC", search: "2026" },
         { total: false },
       ),
     );
