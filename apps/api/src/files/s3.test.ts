@@ -34,8 +34,7 @@ vi.mock("@tableurdb/core", async (actual) => {
 const config: S3Config = {
   endpoint: "https://s3.example.com",
   region: "eu-west-3",
-  accessKey: "a",
-  secretKey: "b",
+  credentials: { accessKey: "a", secretKey: "b" },
   bucket: "files",
 };
 const KEY = `att${"a".repeat(32)}`;
@@ -432,6 +431,77 @@ describe("S3Store, a store that cannot serve", () => {
     try {
       await service.store.check();
       expect(asked).toEqual(["HEAD", "PUT"]);
+    } finally {
+      await service.close();
+    }
+  });
+});
+
+describe("S3Store, opened by the machine's role", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("asks the machine for its keys, once, and signs each call with them", async () => {
+    let asked = 0;
+    const machine = await serviceAt((_request, response) => {
+      asked += 1;
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          AccessKeyId: "ROLEKEY",
+          SecretAccessKey: "role-secret",
+          Token: "role-token",
+          Expiration: new Date(Date.now() + 3_600_000).toISOString(),
+        }),
+      );
+    });
+    const signed: Array<[string | undefined, unknown]> = [];
+    const service = await serviceAt((request, response) => {
+      signed.push([
+        /Credential=([^/]+)/.exec(request.headers.authorization ?? "")?.[1],
+        request.headers["x-amz-security-token"],
+      ]);
+      response.writeHead(200).end();
+    });
+    vi.stubEnv("AWS_CONTAINER_CREDENTIALS_FULL_URI", machine.endpoint);
+    try {
+      const store = new S3Store({
+        ...config,
+        endpoint: service.endpoint,
+        credentials: "machine",
+      });
+      await store.check();
+      await store.put(KEY, Buffer.from("x"), "text/plain");
+      expect(signed).toEqual([
+        ["ROLEKEY", "role-token"],
+        ["ROLEKEY", "role-token"],
+      ]);
+      expect(asked).toBe(1);
+    } finally {
+      await service.close();
+      await machine.close();
+    }
+  });
+
+  it("says the machine gives no role, and leaves the store alone", async () => {
+    let called = 0;
+    const service = await serviceAt((_request, response) => {
+      called += 1;
+      response.writeHead(200).end();
+    });
+    // Nothing listens there: what a machine without the service answers.
+    vi.stubEnv("AWS_EC2_METADATA_SERVICE_ENDPOINT", "http://127.0.0.1:9");
+    try {
+      const store = new S3Store({
+        ...config,
+        endpoint: service.endpoint,
+        credentials: "machine",
+      });
+      const failure = await store.check().catch((error: unknown) => error);
+      expect(failure).toMatchObject({ code: "storage_unavailable" });
+      expect(storeTrouble(failure)?.kind).toBe("no_role");
+      expect(called).toBe(0);
     } finally {
       await service.close();
     }

@@ -29,8 +29,11 @@ import { storeTrouble } from "./trouble.js";
 export type S3Config = {
   endpoint: string;
   region: string;
-  accessKey: string;
-  secretKey: string;
+  /**
+   * What opens the store: a pair of keys, or the role of the machine this
+   * runs on, whose short-lived keys the client asks for and renews.
+   */
+  credentials: { accessKey: string; secretKey: string } | "machine";
   bucket: string;
   /**
    * A private authority, as PEM, that signed the store's certificate:
@@ -84,10 +87,16 @@ export class S3Store implements FileStore {
         requestTimeout: SILENCE_MS,
         ...(config.tlsCa ? { httpsAgent: agentTrusting(config.tlsCa) } : {}),
       }),
-      credentials: {
-        accessKeyId: config.accessKey,
-        secretAccessKey: config.secretKey,
-      },
+      // Without keys, the client asks the machine: a task's or a pod's
+      // role, then the instance's, each given a second to answer.
+      ...(config.credentials === "machine"
+        ? {}
+        : {
+            credentials: {
+              accessKeyId: config.credentials.accessKey,
+              secretAccessKey: config.credentials.secretKey,
+            },
+          }),
     });
   }
 

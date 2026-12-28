@@ -5,7 +5,13 @@ import { isUnverified } from "../outbound/redact.js";
  * can mend it, with the code the store or the network gave.
  */
 export type StoreTrouble = {
-  kind: "unreachable" | "untrusted" | "refused" | "no_bucket" | "failed";
+  kind:
+    | "unreachable"
+    | "untrusted"
+    | "no_role"
+    | "refused"
+    | "no_bucket"
+    | "failed";
   code: string;
 };
 
@@ -22,8 +28,14 @@ const NO_ANSWER = new Set([
   "EPROTO",
 ]);
 
+/** What the client fails with when the machine gave it no keys. */
+const NO_ROLE = new Set(["CredentialsProviderError", "ProviderError"]);
+
 function troubleOf(error: object): StoreTrouble | undefined {
   const name = "name" in error ? String(error.name) : "";
+  // First: it carries the code of the machine's own service, which did not
+  // answer, and the store was never called.
+  if (NO_ROLE.has(name)) return { kind: "no_role", code: name };
   const code = "code" in error ? error.code : undefined;
   if (typeof code === "string") {
     if (NO_ANSWER.has(code) || code.startsWith("ERR_SSL")) {
@@ -42,8 +54,9 @@ function troubleOf(error: object): StoreTrouble | undefined {
 /**
  * Why a call to the store failed, when the store is why: no answer came (it
  * is down, unreachable, or kept the call waiting past its deadline), its
- * certificate is not one this instance trusts, it answered that it failed,
- * or it refused the call, for its keys, its region or its bucket. Whoever
+ * certificate is not one this instance trusts, the machine gave no role to
+ * open it with, it answered that it failed, or it refused the call, for its
+ * keys, its region or its bucket. Whoever
  * sent or opened a file can do nothing about any of them. Nothing for a
  * failure of what an upload reads from.
  */

@@ -18003,8 +18003,8 @@ msgid "The browser refused to copy: select the text and copy it."
 msgstr "The browser refused to copy: select the text and copy it."
 
 #: components/admin/health-tab.tsx
-msgid "The bucket S3_BUCKET names does not exist, and this key may not create it."
-msgstr "The bucket S3_BUCKET names does not exist, and this key may not create it."
+msgid "The bucket S3_BUCKET names does not exist, and this instance may not create it."
+msgstr "The bucket S3_BUCKET names does not exist, and this instance may not create it."
 
 #: components/admin/support-tab.tsx
 msgid "The bundle holds the version, health checks, counts, and which features are set up: no data, no address, no secret. Who has access is exported from Security."
@@ -18259,12 +18259,16 @@ msgid "The file storage does not answer. Files cannot be sent or opened; rows ar
 msgstr "The file storage does not answer. Files cannot be sent or opened; rows are still written. Check S3_ENDPOINT and the network between them."
 
 #: components/admin/health-tab.tsx
-msgid "The file storage refuses this instance. Check S3_ACCESS_KEY, S3_SECRET_KEY, S3_REGION and what the key may do: list, read, write and delete in its bucket."
-msgstr "The file storage refuses this instance. Check S3_ACCESS_KEY, S3_SECRET_KEY, S3_REGION and what the key may do: list, read, write and delete in its bucket."
+msgid "The file storage refuses this instance. Check S3_ACCESS_KEY, S3_SECRET_KEY and S3_REGION, or the machine's role, and what they may do: list, read, write and delete in the bucket."
+msgstr "The file storage refuses this instance. Check S3_ACCESS_KEY, S3_SECRET_KEY and S3_REGION, or the machine's role, and what they may do: list, read, write and delete in the bucket."
 
 #: components/admin/health-tab.tsx
 msgid "The file storage shows a certificate this instance does not trust. When an authority of your own signed it, name that authority in S3_CA_FILE."
 msgstr "The file storage shows a certificate this instance does not trust. When an authority of your own signed it, name that authority in S3_CA_FILE."
+
+#: components/admin/health-tab.tsx
+msgid "The file storage was not asked: S3_CREDENTIALS=machine, and this machine gives the instance no role. Give it one, and let its containers reach the machine's metadata service."
+msgstr "The file storage was not asked: S3_CREDENTIALS=machine, and this machine gives the instance no role. Give it one, and let its containers reach the machine's metadata service."
 
 #: components/table/import-page.tsx
 msgid "The file's first rows, each value as the file holds it, under the field it goes to."

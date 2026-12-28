@@ -51,6 +51,8 @@ export type Env = {
   S3_REGION?: string;
   S3_ACCESS_KEY?: string;
   S3_SECRET_KEY?: string;
+  /** What opens the store: the two keys above, or the machine's role. */
+  S3_CREDENTIALS: "keys" | "machine";
   S3_BUCKET?: string;
   S3_SERVER_SIDE_ENCRYPTION?: "AES256" | "aws:kms";
   S3_KMS_KEY_ID?: string;
@@ -570,6 +572,15 @@ export function readFileSettings(
 ): FileSettings {
   const accessKey = secretFromEnv(source, "S3_ACCESS_KEY");
   const secretKey = secretFromEnv(source, "S3_SECRET_KEY");
+  const credentials = source.S3_CREDENTIALS || "keys";
+  if (credentials !== "keys" && credentials !== "machine") {
+    throw new SettingRefused("S3_CREDENTIALS must be keys or machine");
+  }
+  if (credentials === "machine" && (accessKey || secretKey)) {
+    throw new SettingRefused(
+      "S3_CREDENTIALS=machine takes neither S3_ACCESS_KEY nor S3_SECRET_KEY",
+    );
+  }
   const s3Configured = Boolean(
     source.S3_ENDPOINT && accessKey && secretKey && source.S3_BUCKET,
   );
@@ -602,6 +613,7 @@ export function readFileSettings(
     S3_REGION: source.S3_REGION || undefined,
     S3_ACCESS_KEY: accessKey,
     S3_SECRET_KEY: secretKey,
+    S3_CREDENTIALS: credentials,
     S3_BUCKET: source.S3_BUCKET || undefined,
     S3_SERVER_SIDE_ENCRYPTION: encryption,
     S3_KMS_KEY_ID: source.S3_KMS_KEY_ID || undefined,

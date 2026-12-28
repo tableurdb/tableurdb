@@ -3,6 +3,8 @@
  * compose overlay runs. Other services speak the same protocol.
  */
 import { mkdtemp } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -11,7 +13,7 @@ import {
   Wait,
   type StartedTestContainer,
 } from "testcontainers";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DiskStore } from "./disk.js";
 import { S3Store } from "./s3.js";
 import { readFile, type FileStore, type KeyFolder } from "./store.js";
@@ -33,8 +35,10 @@ describe("S3 file store", () => {
     return {
       endpoint: `http://${container.getHost()}:${String(container.getMappedPort(9000))}`,
       region: "us-east-1",
-      accessKey: "tableurdbtest",
-      secretKey: "tableurdbtestsecret",
+      credentials: {
+        accessKey: "tableurdbtest",
+        secretKey: "tableurdbtestsecret",
+      },
       bucket: "tableurdb-test",
     };
   };
@@ -60,6 +64,42 @@ describe("S3 file store", () => {
 
   afterAll(async () => {
     await container?.stop();
+  });
+
+  it("opens it with the keys the machine's role gives", async () => {
+    const { credentials } = settings();
+    // The service a task or a pod asks for its role's keys.
+    const machine = createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          AccessKeyId: credentials.accessKey,
+          SecretAccessKey: credentials.secretKey,
+          Token: "",
+          Expiration: new Date(Date.now() + 3_600_000).toISOString(),
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => {
+      machine.listen(0, "127.0.0.1", resolve);
+    });
+    const { port } = machine.address() as AddressInfo;
+    vi.stubEnv(
+      "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+      `http://127.0.0.1:${String(port)}/role`,
+    );
+    try {
+      const store = new S3Store({ ...settings(), credentials: "machine" });
+      await store.check();
+      const key = `att${"d".repeat(32)}`;
+      await store.put(key, Buffer.from("by its role"), "text/plain");
+      const read = await readFile(files, key, 100);
+      expect(read?.bytes.toString()).toBe("by its role");
+      await store.delete(key);
+    } finally {
+      vi.unstubAllEnvs();
+      machine.close();
+    }
   });
 
   it("lists a bucket not created yet as empty", async () => {

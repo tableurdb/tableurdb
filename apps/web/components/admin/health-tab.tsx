@@ -56,8 +56,9 @@ type ReleaseStatusView = {
 const STORE_TROUBLE: Record<StoreTroubleKind, MessageDescriptor> = {
   unreachable: msg`The file storage does not answer. Files cannot be sent or opened; rows are still written. Check S3_ENDPOINT and the network between them.`,
   untrusted: msg`The file storage shows a certificate this instance does not trust. When an authority of your own signed it, name that authority in S3_CA_FILE.`,
-  refused: msg`The file storage refuses this instance. Check S3_ACCESS_KEY, S3_SECRET_KEY, S3_REGION and what the key may do: list, read, write and delete in its bucket.`,
-  no_bucket: msg`The bucket S3_BUCKET names does not exist, and this key may not create it.`,
+  no_role: msg`The file storage was not asked: S3_CREDENTIALS=machine, and this machine gives the instance no role. Give it one, and let its containers reach the machine's metadata service.`,
+  refused: msg`The file storage refuses this instance. Check S3_ACCESS_KEY, S3_SECRET_KEY and S3_REGION, or the machine's role, and what they may do: list, read, write and delete in the bucket.`,
+  no_bucket: msg`The bucket S3_BUCKET names does not exist, and this instance may not create it.`,
   failed: msg`The file storage answers that it failed. Files cannot be sent or opened until it recovers; its own log says why.`,
 };
 

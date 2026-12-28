@@ -18003,8 +18003,8 @@ msgid "The browser refused to copy: select the text and copy it."
 msgstr "Le navigateur a refusé la copie : sélectionnez le texte et copiez-le."
 
 #: components/admin/health-tab.tsx
-msgid "The bucket S3_BUCKET names does not exist, and this key may not create it."
-msgstr "Le bucket que nomme S3_BUCKET n’existe pas, et cette clé n’a pas le droit de le créer."
+msgid "The bucket S3_BUCKET names does not exist, and this instance may not create it."
+msgstr "Le bucket que nomme S3_BUCKET n’existe pas, et cette instance ne peut pas le créer."
 
 #: components/admin/support-tab.tsx
 msgid "The bundle holds the version, health checks, counts, and which features are set up: no data, no address, no secret. Who has access is exported from Security."
@@ -18259,12 +18259,16 @@ msgid "The file storage does not answer. Files cannot be sent or opened; rows ar
 msgstr "Le stockage des fichiers ne répond pas. Aucun fichier ne peut être envoyé ni ouvert ; les lignes s’enregistrent toujours. Vérifiez S3_ENDPOINT et le réseau qui y mène."
 
 #: components/admin/health-tab.tsx
-msgid "The file storage refuses this instance. Check S3_ACCESS_KEY, S3_SECRET_KEY, S3_REGION and what the key may do: list, read, write and delete in its bucket."
-msgstr "Le stockage des fichiers refuse cette instance. Vérifiez S3_ACCESS_KEY, S3_SECRET_KEY, S3_REGION et les droits de la clé : lister, lire, écrire et supprimer dans son bucket."
+msgid "The file storage refuses this instance. Check S3_ACCESS_KEY, S3_SECRET_KEY and S3_REGION, or the machine's role, and what they may do: list, read, write and delete in the bucket."
+msgstr "Le stockage des fichiers refuse cette instance. Vérifiez S3_ACCESS_KEY, S3_SECRET_KEY et S3_REGION, ou le rôle de la machine, et leurs droits : lister, lire, écrire et supprimer dans le bucket."
 
 #: components/admin/health-tab.tsx
 msgid "The file storage shows a certificate this instance does not trust. When an authority of your own signed it, name that authority in S3_CA_FILE."
 msgstr "Le stockage des fichiers présente un certificat auquel cette instance ne fait pas confiance. S’il est signé par votre propre autorité, nommez-la dans S3_CA_FILE."
+
+#: components/admin/health-tab.tsx
+msgid "The file storage was not asked: S3_CREDENTIALS=machine, and this machine gives the instance no role. Give it one, and let its containers reach the machine's metadata service."
+msgstr "Le stockage des fichiers n’a pas été appelé : S3_CREDENTIALS=machine, et cette machine ne donne aucun rôle à l’instance. Donnez-lui-en un, et laissez ses conteneurs joindre le service de métadonnées de la machine."
 
 #: components/table/import-page.tsx
 msgid "The file's first rows, each value as the file holds it, under the field it goes to."
