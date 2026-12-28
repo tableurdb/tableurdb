@@ -6,6 +6,7 @@
 import { randomBytes } from "node:crypto";
 import type { AutomationAction } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
+import { sql } from "kysely";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
@@ -703,6 +704,91 @@ describe("putting a value back", () => {
         }),
       ),
     ).toBe("revert_unavailable");
+  });
+
+  it("keeps no key of an address, whatever the step and wherever it stands", async () => {
+    const steps = (word: string) => [
+      { type: "call_webhook", url: "https://1.1.1.1/call?k=k3y", body: word },
+      {
+        type: "send_slack",
+        url: "https://1.1.1.1/services/T0/k3y",
+        message: word,
+      },
+      {
+        type: "send_teams",
+        url: "https://1.0.0.1/invoke?sig=k3y",
+        message: word,
+      },
+    ];
+    const actions = (word: string) =>
+      [
+        ...steps(word),
+        {
+          type: "branch",
+          when: {
+            conjunction: "and",
+            conditions: [{ column: "title", op: "is", value: "x" }],
+          },
+          then: steps(word),
+          otherwise: steps(word),
+        },
+        { type: "for_each", tableId, limit: 5, actions: steps(word) },
+      ] as AutomationAction[];
+    const file = (key: string) =>
+      [
+        {
+          type: "import_file",
+          url: "https://1.1.1.1/list.csv?k=k3y",
+          fields: [{ header: key, column: "title" }],
+          key: "title",
+          addOptions: true,
+        },
+      ] as AutomationAction[];
+    for (const [name, trigger, before, after] of [
+      ["Every step", { type: "row_created" }, actions("a"), actions("b")],
+      [
+        "A file",
+        { type: "schedule", every: "day", at: "09:00", timeZone: "UTC" },
+        file("Id"),
+        file("Title"),
+      ],
+    ] as const) {
+      const as = { name, enabled: false, trigger };
+      const { id } = await owner
+        .call()
+        .automations.create({ ...as, tableId, actions: before });
+      await owner
+        .call()
+        .automations.update({ ...as, automationId: id, actions: after });
+      const events = await db
+        .selectFrom("auditEvents")
+        .select(["oldValue", "newValue"])
+        .where("catalogTable", "=", "automations")
+        .where(sql<string>`new_value ->> 'id'`, "=", id)
+        .execute();
+      expect(events).toHaveLength(2);
+      expect(JSON.stringify(events)).toContain("https://1.1.1.1/");
+      expect(JSON.stringify(events)).not.toContain("k3y");
+      // What the trail left out is the automation's own: the change goes back.
+      const history = await owner
+        .call()
+        .catalog.earlier({ kind: "automation", id });
+      const now = (
+        await owner.call().automations.list({ tableId })
+      ).automations.find((item) => item.id === id)?.actions;
+      expect(now).toEqual(after);
+      await owner.call().catalog.revert({
+        kind: "automation",
+        id,
+        eventId: history.events[0]?.id ?? "",
+        field: "actions",
+        seen: { actions: now },
+      });
+      const { automations } = await owner.call().automations.list({ tableId });
+      expect(automations.find((item) => item.id === id)?.actions).toEqual(
+        before,
+      );
+    }
   });
 
   it("puts back only the object its event is of, and only a field the trail lets go back", async () => {

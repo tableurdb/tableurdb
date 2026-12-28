@@ -401,7 +401,7 @@ export {
   fillSecrets,
   hasScript,
   isTrailAddressCut,
-  restoreCalls,
+  restoreAddresses,
   ROW_ACTIONS,
   triggerKeys,
   triggerRow,

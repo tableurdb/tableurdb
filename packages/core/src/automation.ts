@@ -964,34 +964,46 @@ export function fillSecrets(
   };
 }
 
-/** The calls among these actions, those of a branch and a loop included. */
-function callsIn(
-  actions: readonly AutomationAction[],
-): Array<Extract<AutomationStep, { type: "call_webhook" }>> {
-  return stepsOf(actions).filter((step) => step.type === "call_webhook");
+/** A step or an action that names an address: a call, a chat's, a file's. */
+type Addressed = Extract<AutomationAction | AutomationStep, { url: string }>;
+
+/** Those among these actions, the steps of a branch and a loop included. */
+function addressedIn(actions: readonly AutomationAction[]): Addressed[] {
+  return actions
+    .flatMap((action): Array<AutomationAction | AutomationStep> =>
+      action.type === "import_file" ? [action] : stepsOf([action]),
+    )
+    .filter((action): action is Addressed => "url" in action);
 }
 
 /** How an address whose end the change trail left out finishes there. */
-const LEFT_OUT = "?…";
+const LEFT_OUT = "…";
 
-/** An address as the change trail keeps it: nothing of what follows `?`. */
-function trailAddress(url: string): string {
+/**
+ * An address as the change trail keeps it: nothing of what follows `?`, which
+ * may be a key. A chat's is one from its path on, and leaves its host alone.
+ */
+function trailAddress({ type, url }: Addressed): string {
+  if (type === "send_slack" || type === "send_teams") {
+    return `${/^https:\/\/[^/?#]*/.exec(url)?.[0] ?? ""}/${LEFT_OUT}`;
+  }
   const query = url.indexOf("?");
-  return query < 0 ? url : url.slice(0, query) + LEFT_OUT;
+  return query < 0 ? url : `${url.slice(0, query)}?${LEFT_OUT}`;
 }
 
 /** Whether the change trail left out the end of this address. */
 export function isTrailAddressCut(address: unknown): boolean {
-  return typeof address === "string" && address.endsWith(LEFT_OUT);
+  return typeof address === "string" && /[?/]…$/.test(address);
 }
 
 /**
- * Gives the calls of `earlier`, actions read on the change trail, what the
- * trail does not hold: the end of an address, and the value of a header
- * (ADR 0223), as `current` has them for the same address. False when one
- * cannot be told: put back as it is, the call would go out without its key.
+ * Gives the addresses of `earlier`, actions read on the change trail, what
+ * the trail does not hold (ADR 0244, 0250): the end of an address, and the
+ * value of a call's header (ADR 0223), as `current` has them for the same
+ * kind of step and the same address. False when one cannot be told: put back
+ * as it is, the step would go out without its key.
  */
-export function restoreCalls(
+export function restoreAddresses(
   earlier: readonly AutomationAction[],
   current: readonly AutomationAction[],
 ): boolean {
@@ -1004,28 +1016,29 @@ export function restoreCalls(
     const [value, ...others] = known.get(JSON.stringify(place)) ?? [];
     return others.length === 0 ? value : undefined;
   };
-  for (const { url, headers } of callsIn(current)) {
-    const address = trailAddress(url);
-    keep(url, address);
-    for (const [name, value] of Object.entries(headers ?? {})) {
-      keep(value, address, name.toLowerCase());
+  for (const step of addressedIn(current)) {
+    const address = trailAddress(step);
+    keep(step.url, step.type, address);
+    if (step.type !== "call_webhook") continue;
+    for (const [name, value] of Object.entries(step.headers ?? {})) {
+      keep(value, step.type, address, name.toLowerCase());
     }
   }
-  for (const call of callsIn(earlier)) {
-    const address = trailAddress(call.url);
-    if (isTrailAddressCut(call.url)) {
-      const url = told(address);
+  for (const step of addressedIn(earlier)) {
+    const address = trailAddress(step);
+    if (isTrailAddressCut(step.url)) {
+      const url = told(step.type, address);
       if (url === undefined) return false;
-      call.url = url;
+      step.url = url;
     }
-    if (!call.headers) continue;
+    if (step.type !== "call_webhook" || !step.headers) continue;
     const filled: Record<string, string> = {};
-    for (const name of Object.keys(call.headers)) {
-      const value = told(address, name.toLowerCase());
+    for (const name of Object.keys(step.headers)) {
+      const value = told(step.type, address, name.toLowerCase());
       if (value === undefined) return false;
       filled[name] = value;
     }
-    call.headers = filled;
+    step.headers = filled;
   }
   return true;
 }

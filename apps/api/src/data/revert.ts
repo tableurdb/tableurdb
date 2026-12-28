@@ -19,7 +19,7 @@ import {
   filterGroupSchema,
   normalizeViewConfig,
   isTrailAddressCut,
-  restoreCalls,
+  restoreAddresses,
   REVERT_CATALOG_TABLE,
   type RevertKind,
   sameDocument,
@@ -391,7 +391,7 @@ function eventGates(
       .safeParse(auditValue(old, "actions"));
     if (
       !then.success ||
-      !restoreCalls(then.data, current.actions as AutomationAction[])
+      !restoreAddresses(then.data, current.actions as AutomationAction[])
     ) {
       blocked.add("actions");
     }
@@ -684,7 +684,7 @@ async function applyRevert(
       if (!parsed.success) throw new AppError("revert_unavailable");
       if (
         fields.includes("actions") &&
-        !restoreCalls(
+        !restoreAddresses(
           parsed.data.actions,
           loaded.current.actions as AutomationAction[],
         )

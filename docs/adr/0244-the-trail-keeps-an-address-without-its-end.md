@@ -1,6 +1,6 @@
 # 0244 — The change trail keeps an address without its end, and says so
 
-- Status: Accepted
+- Status: Accepted; amended by 0250
 - Date: 2026-12-27
 - Amends: 0223
 - Relates to: 0089 (putting a value back)
