@@ -195,12 +195,6 @@ first.
   looked for by the text of its key, which no index serves; it is looked for by
   the key itself. On 500,000 rows of PostgreSQL, a row takes 0.2 ms where it
   took 24, a hundred rows 0.6 ms where they took 315.
-- **Filtering, or searching, by a link no longer makes every row's list of
-  links first**: 0.3 ms where it took 900 on the same rows, for the rows linked
-  to one other. "Is empty" on a link is quicker too, on TableurDB's own tables
-  as on a client's. **What to do:** on PostgreSQL, SQL Server and Oracle, ask
-  for an index on the foreign keys of large tables (docs/sources.md, "How
-  TableurDB uses the database").
 
 - **A page of a MySQL table with links, lookups or rollups no longer reads the
   whole table**: 2 ms where it took 294 on 200,000 rows, and 9 where a page
