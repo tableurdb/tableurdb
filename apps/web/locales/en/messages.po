@@ -1806,6 +1806,10 @@ msgstr "{size} MiB"
 msgid "{size} TiB"
 msgstr "{size} TiB"
 
+#: components/table/automation-runs.tsx
+msgid "{stopped, plural, one {# run stopped} other {# runs stopped}}"
+msgstr "{stopped, plural, one {# run stopped} other {# runs stopped}}"
+
 #: components/shell/base-diagram.tsx
 msgid "{table} and what it is linked to"
 msgstr "{table} and what it is linked to"
@@ -1906,6 +1910,10 @@ msgstr "{waiting, plural, one {# change not sent yet.} other {# changes not sent
 #: components/admin/security-tab.tsx
 msgid "{waiting, plural, one {More than # change not sent yet.} other {More than # changes not sent yet.}}"
 msgstr "{waiting, plural, one {More than # change not sent yet.} other {More than # changes not sent yet.}}"
+
+#: components/table/automation-runs.tsx
+msgid "{waiting, plural, one {Stop the # run that waits?} other {Stop the # runs that wait?}}"
+msgstr "{waiting, plural, one {Stop the # run that waits?} other {Stop the # runs that wait?}}"
 
 #: components/table/view-print.tsx
 msgid "{way}, empty first"
@@ -2205,6 +2213,10 @@ msgstr "A call to the object store"
 #: components/table/automation-part.tsx
 msgid "A caller does not wait for a file to be imported: remove this action, and the call is answered at once that the run is queued."
 msgstr "A caller does not wait for a file to be imported: remove this action, and the call is answered at once that the run is queued."
+
+#: components/table/automation-part.tsx
+msgid "A caller does not wait that long: remove this action, and the call is answered at once that the run is queued."
+msgstr "A caller does not wait that long: remove this action, and the call is answered at once that the run is queued."
 
 #: components/admin/limits-tab.tsx
 msgid "A cell"
@@ -3166,6 +3178,10 @@ msgstr "A view's rows, as {format}"
 #: components/admin/trails.tsx
 msgid "A view's rows, printed"
 msgstr "A view's rows, printed"
+
+#: components/table/automation-part.tsx
+msgid "A wait is for the actions after it: add one, or remove this one."
+msgstr "A wait is for the actions after it: add one, or remove this one."
 
 #: components/fields/field-meta.tsx
 msgid "A web address, as a link"
@@ -6971,6 +6987,8 @@ msgid "Day of the month"
 msgstr "Day of the month"
 
 #: components/admin/limits-tab.tsx
+#: components/history/setting-words.ts
+#: components/table/wait-step.tsx
 msgid "days"
 msgstr "days"
 
@@ -7010,6 +7028,10 @@ msgstr "Days of a calendar imported ahead"
 #: components/admin/limits-tab.tsx
 msgid "Days of usage Health shows"
 msgstr "Days of usage Health shows"
+
+#: components/admin/limits-tab.tsx
+msgid "Days one action of an automation waits"
+msgstr "Days one action of an automation waits"
 
 #: components/admin/limits-tab.tsx
 msgid "Days, hours or minutes a filter counts from now"
@@ -9652,6 +9674,10 @@ msgstr "Go to the trash"
 msgid "Go to…"
 msgstr "Go to…"
 
+#: components/table/automation-trial.tsx
+msgid "Goes on"
+msgstr "Goes on"
+
 #: components/fields/option-color.tsx
 msgid "Green"
 msgstr "Green"
@@ -9947,6 +9973,8 @@ msgid "Hourly purge"
 msgstr "Hourly purge"
 
 #: components/admin/limits-tab.tsx
+#: components/history/setting-words.ts
+#: components/table/wait-step.tsx
 msgid "hours"
 msgstr "hours"
 
@@ -9981,6 +10009,11 @@ msgstr "How long one request goes on pressing a button"
 #: components/admin/limits-tab.tsx
 msgid "How long things are kept"
 msgstr "How long things are kept"
+
+#: components/history/setting-words.ts
+#: components/table/wait-step.tsx
+msgid "How long to wait"
+msgstr "How long to wait"
 
 #: components/fields/formula-docs.ts
 msgid "How many values are filled."
@@ -10304,6 +10337,7 @@ msgid "Integration errors"
 msgstr "Integration errors"
 
 #: lib/errors.ts
+#: lib/known-text.ts
 msgid "Internal error"
 msgstr "Internal error"
 
@@ -10631,6 +10665,10 @@ msgstr "It goes for good, with its teams. Nobody loses a base: it holds none."
 #: components/admin/base-admin-page.tsx
 msgid "It goes to the trash for {days} days with its data, where its owners and administrators can restore it, then it is deleted permanently."
 msgstr "It goes to the trash for {days} days with its data, where its owners and administrators can restore it, then it is deleted permanently."
+
+#: components/table/automation-runs.tsx
+msgid "It had just gone on: nothing was stopped"
+msgstr "It had just gone on: nothing was stopped"
 
 #: components/admin/health-tab.tsx
 msgid "it has no extension.json"
@@ -11964,6 +12002,8 @@ msgid "Minimum length"
 msgstr "Minimum length"
 
 #: components/admin/limits-tab.tsx
+#: components/history/setting-words.ts
+#: components/table/wait-step.tsx
 msgid "minutes"
 msgstr "minutes"
 
@@ -13080,6 +13120,10 @@ msgstr "No rows yet."
 msgid "No rule names it."
 msgstr "No rule names it."
 
+#: components/table/automation-runs.tsx
+msgid "No run is waiting."
+msgstr "No run is waiting."
+
 #: components/shell/jobs-menu.tsx
 msgid "No running tasks"
 msgstr "No running tasks"
@@ -13293,6 +13337,18 @@ msgstr "Not checked yet"
 #: lib/known-text.ts
 msgid "Not configured"
 msgstr "Not configured"
+
+#: lib/known-text.ts
+msgid "Not continued: someone else has saved the automation since, and may not be handed what it had read or the link it had made"
+msgstr "Not continued: someone else has saved the automation since, and may not be handed what it had read or the link it had made"
+
+#: lib/known-text.ts
+msgid "Not continued: the automation was switched off when its wait ended"
+msgstr "Not continued: the automation was switched off when its wait ended"
+
+#: lib/known-text.ts
+msgid "Not continued: this wait is no longer in the automation"
+msgstr "Not continued: this wait is no longer in the automation"
 
 #: components/admin/sources-tab.tsx
 msgid "Not encrypted"
@@ -13878,6 +13934,10 @@ msgstr "Only the rows linked to a row that cannot be found ({table}, {field})"
 #: components/settings/table-rules-panel.tsx
 msgid "Only the rows that match"
 msgstr "Only the rows that match"
+
+#: components/table/automation-runs.tsx
+msgid "Only the runs that wait: {count}"
+msgstr "Only the runs that wait: {count}"
 
 #: components/oauth/consent-page.tsx
 msgid "Only these tables: {tables}"
@@ -16470,6 +16530,10 @@ msgstr "Runs"
 msgid "runs a minute"
 msgstr "runs a minute"
 
+#: components/admin/limits-tab.tsx
+msgid "Runs of one automation that wait at once"
+msgstr "Runs of one automation that wait at once"
+
 #: components/admin/sources-tab.tsx
 msgid "s"
 msgstr "s"
@@ -18212,6 +18276,7 @@ msgstr "Steps the trial of an automation tells"
 
 #: components/grid/press-rows-dialog.tsx
 #: components/shell/notices.tsx
+#: components/table/automation-runs.tsx
 msgid "Stop"
 msgstr "Stop"
 
@@ -18244,6 +18309,14 @@ msgstr "Stop being an owner of this workspace?"
 msgid "Stop filling {field}"
 msgstr "Stop filling {field}"
 
+#: components/table/automation-runs.tsx
+msgid "Stop the run started on {date}"
+msgstr "Stop the run started on {date}"
+
+#: components/table/automation-runs.tsx
+msgid "Stop them all"
+msgstr "Stop them all"
+
 #: components/public/unsubscribe-page.tsx
 msgid "Stop these emails"
 msgstr "Stop these emails"
@@ -18252,9 +18325,17 @@ msgstr "Stop these emails"
 msgid "Stop these notices by email. Every other choice stays as it is, and you can change them all again from your account."
 msgstr "Stop these notices by email. Every other choice stays as it is, and you can change them all again from your account."
 
+#: components/table/automation-runs.tsx
+msgid "Stop this run?"
+msgstr "Stop this run?"
+
 #: components/admin/auth-labels.ts
 msgid "Stopped acting as this person"
 msgstr "Stopped acting as this person"
+
+#: lib/known-text.ts
+msgid "Stopped by hand while it waited"
+msgstr "Stopped by hand while it waited"
 
 #: lib/known-text.ts
 msgid "Stopped: automation loop"
@@ -18879,6 +18960,10 @@ msgstr "The account may read no table: grant it SELECT on the tables to expose."
 msgid "The account with your address is linked to another identity of your organization. Ask an administrator to unlink its single sign-on."
 msgstr "The account with your address is linked to another identity of your organization. Ask an administrator to unlink its single sign-on."
 
+#: components/table/wait-step.tsx
+msgid "The actions after this one are done then, on the row as it will be: put a condition first to act only if nothing has changed. Switched off when the wait ends, the automation does nothing more."
+msgstr "The actions after this one are done then, on the row as it will be: put a condition first to act only if nothing has changed. Switched off when the wait ends, the automation does nothing more."
+
 #: components/admin/limits-tab.tsx
 msgid "The address an application introduces itself by"
 msgstr "The address an application introduces itself by"
@@ -18955,10 +19040,13 @@ msgstr "The automation it calls was deleted, or is not one another starts on thi
 msgid "The automation open"
 msgstr "The automation open"
 
-#: components/table/automation-runs.tsx
-#: components/table/automations-page.tsx
+#: components/table/automation-labels.ts
 msgid "The automation ran"
 msgstr "The automation ran"
+
+#: components/table/automation-labels.ts
+msgid "The automation ran as far as its wait. The rest comes later."
+msgstr "The automation ran as far as its wait. The rest comes later."
 
 #: lib/errors.ts
 msgid "The backup service does not answer: no backup was asked for"
@@ -21878,6 +21966,10 @@ msgid "Too many rows (100,000 at most)"
 msgstr "Too many rows (100,000 at most)"
 
 #: lib/errors.ts
+msgid "Too many runs of this automation are waiting already"
+msgstr "Too many runs of this automation are waiting already"
+
+#: lib/errors.ts
 msgid "Too much is being read right now. Try again in a moment."
 msgstr "Too much is being read right now. Try again in a moment."
 
@@ -22228,6 +22320,11 @@ msgstr "Unique list"
 msgid "Unique values"
 msgstr "Unique values"
 
+#: components/history/setting-words.ts
+#: components/table/wait-step.tsx
+msgid "Unit of the wait"
+msgstr "Unit of the wait"
+
 #: components/admin/health-tab.tsx
 msgid "Unknown"
 msgstr "Unknown"
@@ -22320,6 +22417,7 @@ msgid "Unreadable base file"
 msgstr "Unreadable base file"
 
 #: components/admin/effective-rights.tsx
+#: components/table/automation-runs.tsx
 msgid "until {date}"
 msgstr "until {date}"
 
@@ -22580,6 +22678,15 @@ msgstr "Views of a table in a snapshot"
 msgid "Views this member may open"
 msgstr "Views this member may open"
 
+#: components/table/automation-labels.ts
+msgid "Wait"
+msgstr "Wait"
+
+#: components/table/automation-runs.tsx
+msgctxt "a run of an automation"
+msgid "Waiting"
+msgstr "Waiting"
+
 #: components/record/row-proposals.tsx
 msgid "Waiting for an answer"
 msgstr "Waiting for an answer"
@@ -22738,6 +22845,10 @@ msgstr "What changed since a place (GET)"
 #: lib/errors.ts
 msgid "What changed since can no longer be told: start again from the whole table"
 msgstr "What changed since can no longer be told: start again from the whole table"
+
+#: components/table/automation-runs.tsx
+msgid "What comes after its wait will not be done. What was done before it stays."
+msgstr "What comes after its wait will not be done. What was done before it stays."
 
 #: components/fields/formula-docs.ts
 msgid "What comes after the first delimiter; blank when it is not there."

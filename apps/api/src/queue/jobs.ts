@@ -187,7 +187,7 @@ export async function addJob(
  */
 export async function addJobs(
   executor: SqlExecutor,
-  jobs: ReadonlyArray<{ task: QueuedTask; payload: unknown }>,
+  jobs: ReadonlyArray<{ task: QueuedTask; payload: unknown; runAt?: Date }>,
 ): Promise<void> {
   if (jobs.length === 0) return;
   const specs = JSON.stringify(
@@ -195,6 +195,7 @@ export async function addJobs(
       identifier: job.task,
       payload: job.payload,
       max_attempts: TASK_ATTEMPTS[job.task],
+      ...(job.runAt ? { run_at: job.runAt.toISOString() } : {}),
       ...(AFTER_ITS_LANE.has(job.task) ? { priority: 1 } : {}),
     })),
   );

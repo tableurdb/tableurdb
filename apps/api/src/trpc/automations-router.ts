@@ -20,9 +20,11 @@ import {
   assertCalled,
   automationSeenBy,
   automationTableId,
+  countWaiting,
   deleteAutomation,
   listAutomations,
   readsWhole,
+  endWaits,
   listRuns,
   pressButton,
   runAutomation,
@@ -406,12 +408,14 @@ export const automationsRouter = t.router({
       z.object({
         automationId: z.uuid(),
         limit: z.int().min(1).max(200).default(50),
+        // Those that wait alone, the first to go on first.
+        waiting: z.boolean().default(false),
       }),
     )
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
         const access = await automationAccess(ctx, input.automationId);
-        const runs = await listRuns(ctx.db, input.automationId, input.limit);
+        const runs = await listRuns(ctx.db, input.automationId, input);
         const whole = await readsWholeBase(
           ctx.db,
           { userId: access.user.id, bindings: access.bindings },
@@ -424,6 +428,8 @@ export const automationsRouter = t.router({
         );
         const readInLoop = await loopRowsTheyRead(ctx, access, runs);
         return {
+          // How many wait, whether or not they are among those listed.
+          waiting: await countWaiting(ctx.db, input.automationId),
           // A run on a row their rule keeps from them: when, how it was
           // started and whether it held, not which row nor what its
           // scripts wrote of it. On any other, what its scripts wrote is
@@ -454,6 +460,19 @@ export const automationsRouter = t.router({
             };
           }),
         };
+      }),
+    ),
+  /**
+   * Ends runs that wait before what is left of them is done: one, or all
+   * those of the automation. Answers how many: one that has just gone on is
+   * not among them.
+   */
+  stopWaiting: asking({ asks: ["automations.manage"] })
+    .input(z.object({ automationId: z.uuid(), runId: z.uuid().optional() }))
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        await automationAccess(ctx, input.automationId);
+        return { stopped: await endWaits(ctx.db, input, "Stopped by hand") };
       }),
     ),
   /**

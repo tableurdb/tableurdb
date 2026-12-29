@@ -598,6 +598,8 @@ export const ERRORS = {
   /** The automation one calls is gone, or is not one another starts here. */
   automation_not_callable: [BAD, "The automation it calls cannot be called"],
   automation_switched_off: [BAD, "The automation it calls is switched off"],
+  /** As many runs of the automation wait as may (`automation.waiting_runs`). */
+  too_many_waiting: [BAD, "Too many runs of this automation are waiting"],
   /** The run took longer than its caller waits (`automation.answer_ms`). */
   answer_too_late: [BAD, "The caller no longer waited for the answer"],
   /** An automation's call to an address that is not public HTTPS. */

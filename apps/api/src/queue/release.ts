@@ -29,6 +29,7 @@ const leftRun = z.object({
     .pick({ rowId: true, actorId: true, depth: true })
     .optional(),
   called: calledSchema.optional(),
+  resumed: z.uuid().optional(),
 });
 
 /**
@@ -88,7 +89,24 @@ export async function releaseStoppedWorkers(
       if (!runs.has(job.id)) continue;
       const run = leftRun.safeParse(job.payload);
       if (!run.success) continue;
-      const { automationId, event, called } = run.data;
+      const { automationId, event, called, resumed } = run.data;
+      await sql`
+        update automations
+        set last_run_at = now(), last_run_status = 'failed'
+        where id = ${automationId}
+      `.execute(tx);
+      if (resumed) {
+        // What followed its wait: the line of the history it goes on with.
+        await sql`
+          with gone as (
+            delete from automation_waits where run_id = ${resumed}
+          )
+          update automation_runs
+          set status = 'failed', error = ${PROCESS_STOPPED}, finished_at = now()
+          where id = ${resumed} and status = 'waiting'
+        `.execute(tx);
+        continue;
+      }
       const by = called?.triggeredBy ?? event?.actorId ?? null;
       await sql`
         insert into automation_runs

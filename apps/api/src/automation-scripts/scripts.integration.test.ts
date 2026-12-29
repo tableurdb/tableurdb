@@ -429,6 +429,22 @@ describe("scripts in automations", () => {
     await setAutomationEnabled(db, owner, saved.id, false);
   });
 
+  it("keeps in the history a failure whose message PostgreSQL would refuse", async () => {
+    const saved = await automation(owner, "Unspeakable", { type: "webhook" }, [
+      script(`throw new Error("not\\u0000today");`),
+    ]);
+    await call(saved.webhookToken);
+    await work();
+    expect(await lastRun(saved.id)).toMatchObject({
+      status: "failed",
+      error: "Error: not\uFFFDtoday (line 1)",
+      steps: [
+        { type: "1.run_script", error: "Error: not\uFFFDtoday (line 1)" },
+      ],
+    });
+    await setAutomationEnabled(db, owner, saved.id, false);
+  });
+
   it("runs once per row of a loop, each with that row", async () => {
     const saved = await automation(owner, "Each", { type: "webhook" }, [
       {

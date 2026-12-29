@@ -39,6 +39,8 @@ export type AutomationPart =
   | "caller"
   | "last"
   | "slow"
+  | "waits"
+  | "after"
   | "secretName"
   | "secretHost"
   | "secretValue"
@@ -140,7 +142,12 @@ function isFileAddress(url: string): boolean {
 }
 
 /** Why an automation cannot answer its caller, as the editor says it. */
-const NO_ANSWER = { trigger: "caller", last: "last", import: "slow" } as const;
+const NO_ANSWER = {
+  trigger: "caller",
+  last: "last",
+  import: "slow",
+  wait: "waits",
+} as const;
 
 /** What an import of a file at an address still needs. */
 function importProblems(
@@ -314,6 +321,11 @@ export function automationProblems(
         return;
       }
       found.push(...importProblems(action, at));
+      return;
+    }
+    if (action.type === "wait") {
+      // What it waits for is what comes after it.
+      if (index === draft.actions.length - 1) found.push({ at, part: "after" });
       return;
     }
     const steps = (list: readonly AutomationStep[], where: string) =>

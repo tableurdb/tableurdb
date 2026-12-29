@@ -1,6 +1,7 @@
 # 0267 — An automation makes the link that completes its row
 
-- Status: Accepted
+- Status: Accepted; amended by [0278](0278-an-automation-waits.md) (its address
+  is kept, sealed, while a run waits)
 - Date: 2026-12-28
 - Extends: 0198 (who changes a view that has a link), 0266 (a link that
   completes a row)

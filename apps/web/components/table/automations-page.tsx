@@ -51,6 +51,7 @@ import {
   X,
 } from "lucide-react";
 import { lazy, Suspense, useId, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
@@ -84,6 +85,7 @@ import { MailStepEditor } from "./automation-mail";
 import { PartMissing, Problems, usePart } from "./automation-part";
 import { RowFields } from "./automation-row-fields";
 import { LinkStepEditor } from "./link-step";
+import { WaitStepEditor } from "./wait-step";
 import { circuitWord } from "../record/circuit-labels";
 import {
   ACTIONS,
@@ -93,6 +95,7 @@ import {
   TRIGGERS,
   type TriggerType,
   useLabels,
+  useRan,
 } from "./automation-labels";
 import { ChangeEditor, changingFields } from "./automation-change";
 import {
@@ -118,6 +121,7 @@ const BY_TRIGGER: ReadonlySet<AutomationPart> = new Set<AutomationPart>([
   "caller",
   "last",
   "slow",
+  "waits",
 ]);
 
 type Automation = RouterOutputs["automations"]["list"]["automations"][number];
@@ -236,6 +240,8 @@ function defaultAction(type: ActionType, tableId: string): AutomationAction {
         addOptions: true,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       };
+    case "wait":
+      return { type, id: crypto.randomUUID(), amount: 1, unit: "days" };
     case "branch":
       return {
         type,
@@ -371,8 +377,12 @@ function ActionPicker<Type extends ActionType>(props: {
   const caller = usePart(props.at, "caller");
   const last = usePart(props.at, "last");
   const slow = usePart(props.at, "slow");
+  const waits = usePart(props.at, "waits");
+  const after = usePart(props.at, "after");
   const wrong =
-    [row, clock, caller, last, slow].find((part) => part.missing) ?? script;
+    [row, clock, caller, last, slow, waits, after].find(
+      (part) => part.missing,
+    ) ?? script;
   return (
     <Select
       aria-label={t`Action`}
@@ -504,6 +514,10 @@ function ActionEditor(props: {
     case "import_file":
       return (
         <ImportFileEditor at={at} action={action} onChange={props.onChange} />
+      );
+    case "wait":
+      return (
+        <WaitStepEditor at={at} action={action} onChange={props.onChange} />
       );
     case "call_automation":
       return (
@@ -1751,7 +1765,8 @@ function AutomationEditor(props: {
     // under that part, which takes the keyboard.
     const first = found[0];
     if (first) {
-      setRefused(true);
+      // Drawn first: an action's menu bears the name of what it lacks.
+      flushSync(() => setRefused(true));
       document.getElementById(partControl(first.at, first.part))?.focus();
       return;
     }
@@ -1981,6 +1996,8 @@ function AutomationEditor(props: {
               <PartMissing at={`a${String(index)}`} part="caller" />
               <PartMissing at={`a${String(index)}`} part="last" />
               <PartMissing at={`a${String(index)}`} part="slow" />
+              <PartMissing at={`a${String(index)}`} part="waits" />
+              <PartMissing at={`a${String(index)}`} part="after" />
               <ActionEditor
                 at={`a${String(index)}`}
                 action={action}
@@ -2144,6 +2161,7 @@ export function AutomationsPage(props: {
   const navigate = useNavigate();
   const table = useTableFrame();
   const labels = useLabels();
+  const ran = useRan();
   const options = api.automations.list.queryOptions({
     tableId: table.table.id,
   });
@@ -2383,8 +2401,8 @@ export function AutomationsPage(props: {
                                 automationId: automation.id,
                               },
                             );
-                            if (result.status === "success")
-                              toast.success(t`The automation ran`);
+                            const done = ran(result.status);
+                            if (done) toast.success(done);
                             else
                               refusal.show(
                                 t`Failed: ${{ error: result.error ? errorText(result.error) : "—" }}`,

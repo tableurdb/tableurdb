@@ -216,6 +216,7 @@ describe("everything that reaches the instance without a session, for an adminis
         automationId: automation.id,
         status: "failed",
         trigger: "row_created",
+        finishedAt: new Date(),
       })
       .execute();
 

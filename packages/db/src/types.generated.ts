@@ -51,7 +51,7 @@ export type AuthAction =
   | "tokens_revoked"
   | "trail_purged";
 
-export type AutomationRunStatus = "failed" | "skipped" | "success";
+export type AutomationRunStatus = "failed" | "skipped" | "success" | "waiting";
 
 export type DashboardWidgetKind =
   "chart" | "extension" | "metric" | "pivot" | "view_embed";
@@ -357,6 +357,7 @@ export interface Automations {
   failureToldAt: Timestamp | null;
   id: Generated<string>;
   lastRunAt: Timestamp | null;
+  lastRunStatus: AutomationRunStatus | null;
   name: string;
   nextRunAt: Timestamp | null;
   secrets: Generated<Json>;
@@ -365,6 +366,17 @@ export interface Automations {
   tableId: string;
   trigger: unknown;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface AutomationWaits {
+  automationId: string;
+  contextCiphertext: Buffer;
+  contextNonce: Buffer;
+  queuedAt: Timestamp | null;
+  resumeAt: Timestamp;
+  runId: string;
+  stepId: string;
+  takenAt: Timestamp | null;
 }
 
 export interface BackupCodes {
@@ -1446,6 +1458,7 @@ export interface DB {
   automationRunPace: AutomationRunPace;
   automationRuns: AutomationRuns;
   automations: Automations;
+  automationWaits: AutomationWaits;
   backupCodes: BackupCodes;
   backupRuns: BackupRuns;
   backupService: BackupService;

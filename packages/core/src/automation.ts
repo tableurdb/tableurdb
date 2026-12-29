@@ -29,6 +29,8 @@ export const MAX_SCRIPT_LENGTH = ceilingOf("automation.max_script_chars");
 export const MAX_AUTOMATION_SECRETS = ceilingOf("automation.max_secrets");
 /** People one step notifies, at most: those it names and those its row does. */
 export const MAX_NOTIFIED_PEOPLE = ceilingOf("automation.notified_people");
+/** Days one step waits, at most. */
+export const MAX_WAIT_DAYS = ceilingOf("automation.wait_days");
 
 const templateSchema = z.string().max(10_000);
 
@@ -396,6 +398,28 @@ const automationStepSchema = z.discriminatedUnion("type", [
 
 export type AutomationStep = z.infer<typeof automationStepSchema>;
 
+/** What a wait is counted in, each with how many make a day. */
+export const WAIT_UNITS = { minutes: 1_440, hours: 24, days: 1 } as const;
+export type WaitUnit = keyof typeof WAIT_UNITS;
+
+/**
+ * Leaves the actions after it for later (ADR 0278): the run then reads the
+ * row again, and finds its place by the wait's `id`, whatever was changed
+ * around it meanwhile.
+ */
+const waitSchema = z
+  .object({
+    ...described,
+    type: z.literal("wait"),
+    id: z.uuid(),
+    amount: z.int().min(1),
+    unit: z.enum(["minutes", "hours", "days"]),
+  })
+  .strict()
+  .refine(({ amount, unit }) => amount <= MAX_WAIT_DAYS * WAIT_UNITS[unit], {
+    error: "Invalid automation",
+  });
+
 /** What a branch or a loop holds: a call is answered once, at the end. */
 const stepsSchema = (min: number) =>
   z
@@ -436,9 +460,11 @@ export const automationActionSchema = z.union([
     })
     .strict(),
   importFileSchema,
+  waitSchema,
 ]);
 
 export type AutomationAction = z.infer<typeof automationActionSchema>;
+export type WaitAction = Extract<AutomationAction, { type: "wait" }>;
 
 /** Actions about the trigger's row, which some triggers have not. */
 export const ROW_ACTIONS: ReadonlySet<AutomationAction["type"]> = new Set<
@@ -561,17 +587,37 @@ const automationShape = {
 /**
  * Why an automation cannot answer whoever calls it, or null when it can,
  * or answers nothing: no call starts it, the answer is not its last action,
- * or it imports a file, which takes longer than a caller waits.
+ * or it imports a file or waits, which takes longer than a caller does.
  */
 export function answerRefusal(input: {
   trigger: AutomationTrigger;
   actions: readonly AutomationAction[];
-}): "trigger" | "last" | "import" | null {
+}): "trigger" | "last" | "import" | "wait" | null {
   const at = input.actions.findIndex((action) => action.type === "answer");
   if (at === -1) return null;
   if (input.trigger.type !== "webhook") return "trigger";
   if (at !== input.actions.length - 1) return "last";
+  if (waitsIn(input.actions).length > 0) return "wait";
   return importsFile(input.actions) ? "import" : null;
+}
+
+/** The waits among an automation's actions, in their order. */
+export function waitsIn(actions: readonly AutomationAction[]): WaitAction[] {
+  return actions.filter((action) => action.type === "wait");
+}
+
+/**
+ * Where a run goes on once a wait is over: the place of the action after it,
+ * or null when the wait has been taken out of the automation meanwhile.
+ */
+export function placeAfterWait(
+  actions: readonly AutomationAction[],
+  waitId: string,
+): number | null {
+  const at = actions.findIndex(
+    (action) => action.type === "wait" && action.id === waitId,
+  );
+  return at === -1 ? null : at + 1;
 }
 
 /** Whether an action tells the people, or mails the files, a row's fields hold. */
@@ -607,6 +653,14 @@ function checkShape(
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
   if (answerRefusal(input) !== null) {
+    context.addIssue({ code: "custom", message: "Invalid automation" });
+  }
+  // A wait is for what comes after it, and each is found by its own name.
+  const waits = waitsIn(input.actions);
+  if (
+    input.actions.at(-1)?.type === "wait" ||
+    new Set(waits.map((wait) => wait.id)).size !== waits.length
+  ) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
   // What a row names or holds is that row's: a loop's, where none started it.
@@ -865,9 +919,9 @@ export function trashesGoneRows(actions: readonly AutomationAction[]): boolean {
 
 /**
  * The steps these actions run: an action that is one, those on either side
- * of a branch, those of a loop. A file's import runs none. Whatever reads
- * every step of an automation reads them here: a kind of action that holds
- * steps, added later, does not compile until it gives them.
+ * of a branch, those of a loop. A file's import and a wait run none.
+ * Whatever reads every step of an automation reads them here: a kind of
+ * action that holds steps, added later, does not compile until it gives them.
  */
 export function stepsOf(
   actions: readonly AutomationAction[],
@@ -879,6 +933,7 @@ export function stepsOf(
       case "for_each":
         return action.actions;
       case "import_file":
+      case "wait":
         return [];
       default:
         return [action];
@@ -1299,6 +1354,33 @@ export function nextScheduleRun(trigger: Schedule, after: Date): Date {
     if (candidate.getTime() > after.getTime()) return candidate;
   }
   throw new AppError("invalid_automation");
+}
+
+/**
+ * When a wait begun at `from` is over: so many days are the same time of day
+ * in the automation's zone, whichever way the clocks moved in between.
+ */
+export function waitOver(
+  wait: Pick<WaitAction, "amount" | "unit">,
+  from: Date,
+  timeZone: string,
+): Date {
+  if (wait.unit !== "days") {
+    const minutes = wait.amount * (wait.unit === "hours" ? 60 : 1);
+    return new Date(from.getTime() + minutes * 60_000);
+  }
+  const local = new Date(
+    from.getTime() + offsetMinutes(timeZone, from) * 60_000,
+  );
+  const minute = zonedTime(
+    timeZone,
+    local.getUTCFullYear(),
+    local.getUTCMonth(),
+    local.getUTCDate() + wait.amount,
+    local.getUTCHours(),
+    local.getUTCMinutes(),
+  );
+  return new Date(minute.getTime() + (from.getTime() % 60_000));
 }
 
 /** What a chat service shows of one message, however long the row's values make it. */

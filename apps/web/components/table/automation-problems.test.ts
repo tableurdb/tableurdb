@@ -108,6 +108,15 @@ describe("automationProblems", () => {
     expect(lacks("row_created", answer())).toEqual(["a0:caller"]);
     expect(lacks("webhook", answer(), seen)).toEqual(["a0:last"]);
     expect(lacks("webhook", file, answer())).toEqual(["a1:slow"]);
+    const wait: AutomationAction = {
+      type: "wait",
+      id: "44444444-4444-4444-8444-444444444444",
+      amount: 1,
+      unit: "days",
+    };
+    expect(lacks("webhook", wait, answer())).toEqual(["a1:waits"]);
+    expect(lacks("webhook", wait, seen)).toEqual([]);
+    expect(lacks("webhook", seen, wait)).toEqual(["a1:after"]);
     expect(lacks("row_created", call)).toEqual(["a0:called"]);
     expect(lacks("webhook", call)).toEqual(["a0:row"]);
   });

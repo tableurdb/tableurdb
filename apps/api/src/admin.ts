@@ -1189,7 +1189,7 @@ export async function instanceHealth(deps: {
     .selectFrom("automationRuns")
     .select(value)
     .where("status", "=", "failed")
-    .where("startedAt", ">", since)
+    .where("finishedAt", ">", since)
     .executeTakeFirst();
   const jobCounts = await deps.db
     .selectFrom("jobs")

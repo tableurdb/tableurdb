@@ -412,6 +412,46 @@ describe("an upgrade from each released version", () => {
   );
 });
 
+// 0033 keeps beside the date of an automation's last run how that run went.
+it("an upgrade says how each automation's last run went, and nothing for one that never ran", async () => {
+  const { db, pool, close } = await emptyDatabase();
+  const earlier = await mkdtemp(join(tmpdir(), "migrations-"));
+  try {
+    for (const file of await filesBefore("0033")) {
+      await copyFile(join(MIGRATIONS, file), join(earlier, file));
+    }
+    await migrateDb(pool, earlier);
+    await db.transaction().execute(async (tx) => {
+      // The automations alone, without their table nor the trail.
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`
+        insert into automations (table_id, name, trigger, actions)
+        select gen_random_uuid(), name, '{}', '[]'
+          from unnest(array['Failed since', 'Never ran']) as name
+      `.execute(tx);
+      await sql`
+        insert into automation_runs (automation_id, status, trigger, depth, started_at)
+        select a.id, r.status::automation_run_status, 'manual', 0, r.at::timestamptz
+          from automations a,
+               (values ('success', '2026-12-01'), ('failed', '2026-12-03'),
+                       ('skipped', '2026-12-02')) as r (status, at)
+         where a.name = 'Failed since'
+      `.execute(tx);
+    });
+    await migrateDb(pool);
+    const { rows } = await sql`
+      select name, last_run_status as status from automations order by name
+    `.execute(db);
+    expect(rows).toEqual([
+      { name: "Failed since", status: "failed" },
+      { name: "Never ran", status: null },
+    ]);
+  } finally {
+    await close();
+    await rm(earlier, { recursive: true, force: true });
+  }
+});
+
 // A migration may refuse a database (ADR 0106): it asks before any
 // pending migration runs, so that a refusal changes nothing.
 describe("a migration that asks before it runs", () => {

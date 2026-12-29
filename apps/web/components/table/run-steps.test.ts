@@ -35,6 +35,16 @@ describe("readRunSteps", () => {
     ]);
   });
 
+  it("keeps when a wait was to end, and nothing else in its place", () => {
+    const until = "2026-12-30T09:00:00.000Z";
+    expect(readRunSteps([{ type: "2.wait", ok: true, until }])).toEqual([
+      { type: "2.wait", ok: true, until },
+    ]);
+    expect(readRunSteps([{ type: "2.wait", ok: true, until: 3 }])).toEqual([
+      { type: "2.wait", ok: true },
+    ]);
+  });
+
   it("keeps the row a loop stopped at", () => {
     const row = { tableId: "t", id: "r", title: "Two lamps" };
     const step = { type: "1[4].1.send_email", ok: false, error: "x", row };

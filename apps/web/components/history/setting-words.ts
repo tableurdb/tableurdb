@@ -28,7 +28,8 @@ type KeysOf<T> = T extends unknown ? keyof T : never;
 type Key = Exclude<
   KeysOf<AutomationTrigger> | KeysOf<AutomationAction> | keyof ViewConfig,
   // What only a version that no longer reads holds, and the key below.
-  "unreadable" | "then"
+  // A wait's own name, which nobody chose, stays as it is kept.
+  "unreadable" | "then" | "id"
 >;
 
 /** Apart from the others: an object with a `then` is taken for a promise. */
@@ -90,6 +91,8 @@ const KEYS: Record<Key, MessageDescriptor> &
   locale: msg`Language`,
   decimalMark: msg`Decimal mark`,
   dayOrder: msg`Order of a date`,
+  amount: msg`How long to wait`,
+  unit: msg`Unit of the wait`,
   stripTextGuard: msg`Text guards removed`,
   // A condition, an order.
   conjunction: msg`Conditions joined by`,
@@ -217,6 +220,7 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     added: msg`A comment or a reply is added`,
     resolved: msg`A thread is resolved`,
   },
+  unit: { minutes: msg`minutes`, hours: msg`hours`, days: msg`days` },
   accepts: FILE_KIND_NAMES,
   period: PERIODS,
   rowsPeriod: PERIODS,

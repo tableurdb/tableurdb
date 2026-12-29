@@ -76,6 +76,10 @@ import {
   peopleByName,
   type PeopleByName,
   rowHidden,
+  placeAfterWait,
+  rowEventSchema,
+  type WaitAction,
+  waitOver,
 } from "@tableurdb/core";
 import { granted } from "./access/declaration.js";
 import {
@@ -105,6 +109,7 @@ import { loadEngine, type TableRow } from "./data/engine.js";
 import { importableColumns } from "./data/import-columns.js";
 import { rowAddress } from "./data/row-address.js";
 import { MAX_COPY_ROWS, readAll } from "./data/data-ops.js";
+import { ERASED_USER_ID } from "./data/erasure.js";
 import { loadTableCircuit } from "./data/status-circuits.js";
 import {
   hiddenInPast,
@@ -155,7 +160,8 @@ import {
   automationRunPaced,
   automationScriptCounted,
 } from "./observability.js";
-import { addJob, type calledSchema, TASKS } from "./queue/jobs.js";
+import { addJob, addJobs, type calledSchema, TASKS } from "./queue/jobs.js";
+import { PROCESS_STOPPED } from "./queue/release.js";
 import { RunSeats } from "./run-seats.js";
 import { acquireLock, isLocked, releaseLock } from "./realtime/locks.js";
 import {
@@ -208,6 +214,7 @@ const MAX_EMAIL_FILE_BYTES = ceilingOf("automation.email_file_bytes");
 const MAX_TRIAL_STEPS = ceilingOf("automation.trial_steps");
 const MAX_COMMENTS_TRIED = ceilingOf("automation.trial_comments");
 const MAX_TRIAL_TEXT_CHARS = ceilingOf("automation.trial_text_chars");
+const MAX_WAITING_RUNS = ceilingOf("automation.waiting_runs");
 /**
  * The rows a condition may hold when its automation is saved and still
  * have each of them noted: as many as a copy reads whole.
@@ -478,7 +485,7 @@ export async function assertAutomation(
         throw new AppError("invalid_automation");
       }
     } else {
-      await assertSteps([action], engine);
+      await assertSteps(stepsOf([action]), engine);
     }
   }
   const all = await tableFields(db, automationTables(saved));
@@ -585,20 +592,8 @@ export async function listAutomations(db: Database, tableId: string) {
   const rows = await db
     .selectFrom("automations as a")
     .leftJoin("users as u", "u.id", "a.createdBy")
-    // The first line of `automation_runs_automation_idx` for each.
-    .leftJoinLateral(
-      (eb) =>
-        eb
-          .selectFrom("automationRuns as r")
-          .select("r.status")
-          .whereRef("r.automationId", "=", "a.id")
-          .orderBy("r.startedAt", "desc")
-          .limit(1)
-          .as("last"),
-      (join) => join.onTrue(),
-    )
     .selectAll("a")
-    .select(["u.displayName as createdByName", "last.status as lastRunStatus"])
+    .select("u.displayName as createdByName")
     .where("a.tableId", "=", tableId)
     .orderBy("a.createdAt", "asc")
     .execute();
@@ -634,7 +629,7 @@ export async function listAutomations(db: Database, tableId: string) {
       createdBy,
       nextRunAt: automation.nextRunAt?.toISOString() ?? null,
       lastRunAt: automation.lastRunAt?.toISOString() ?? null,
-      /** How its last run ended; null once the history no longer holds it. */
+      /** How the run of `lastRunAt` went, the last to end or to begin waiting. */
       lastRunStatus: automation.lastRunStatus,
       fieldsGone: gone.fields,
       scriptFields: gone.script,
@@ -1445,14 +1440,21 @@ export function withoutScriptWords<
   };
 }
 
+/**
+ * The runs of an automation, the last first; or those that wait alone, the
+ * first to go on first. `resumesAt` is said of a run that can be stopped.
+ */
 export async function listRuns(
   db: Database,
   automationId: string,
-  limit: number,
+  { limit, waiting }: { limit: number; waiting: boolean },
 ) {
   const rows = await db
     .selectFrom("automationRuns as r")
     .leftJoin("users as u", "u.id", "r.triggeredBy")
+    .leftJoin("automationWaits as w", (join) =>
+      join.onRef("w.runId", "=", "r.id").on("w.takenAt", "is", null),
+    )
     .select([
       "r.id",
       "r.rowId",
@@ -1464,17 +1466,22 @@ export async function listRuns(
       "r.finishedAt",
       "u.displayName as triggeredBy",
       "r.triggeredBy as starterId",
+      "w.resumeAt",
     ])
     .where("r.automationId", "=", automationId)
+    .$if(waiting, (query) =>
+      query.where("w.resumeAt", "is not", null).orderBy("w.resumeAt"),
+    )
     .orderBy("r.startedAt", "desc")
     .limit(limit)
     .execute();
-  return rows.map((row) => {
+  return rows.map(({ resumeAt, ...row }) => {
     // As `logRun` keeps them.
     const steps: Step[] | null = row.steps;
     return {
       ...row,
       steps,
+      resumesAt: resumeAt?.toISOString() ?? null,
       startedAt: row.startedAt.toISOString(),
       finishedAt: row.finishedAt?.toISOString() ?? null,
     };
@@ -1660,6 +1667,7 @@ function giveValues(frame: Frame, output: Record<string, string>): void {
   Object.assign(frame.values, output);
   Object.assign(frame.days, output);
   Object.assign(frame.shown, output);
+  Object.assign(frame.given, output);
 }
 
 /** Turns templated text into cell values; a value that does not fit fails the step. */
@@ -1719,6 +1727,8 @@ export type Would = {
   /** Where it would call or post, and the headers it would set there: their names alone. */
   address?: string;
   headers?: string[];
+  /** When it would go on, had it waited. */
+  until?: string;
 };
 
 /** A row a step was about: by its title too, for a trial, whose reader reads it. */
@@ -1734,6 +1744,8 @@ export type Step = {
   log?: string[];
   /** What an import wrote and refused. */
   report?: FollowedReport;
+  /** When the run was to go on, for a wait. */
+  until?: string;
   /** The loop's row it stopped at, or, in a trial, was about. */
   row?: StepRow;
   would?: Would;
@@ -1893,6 +1905,11 @@ type RunRequest = {
   /** It waited past the limit of a delay: it is logged, and does nothing. */
   dropped?: boolean;
   /**
+   * The run it goes on with, the wait of its automation that is over, and
+   * whom it acted as until then.
+   */
+  resumed?: { runId: string; stepId: string; by: string };
+  /**
    * A trial: it reads and evaluates, and neither writes, sends, calls,
    * nor keeps a run in the history. It finds its row itself.
    */
@@ -1902,7 +1919,27 @@ type RunRequest = {
 /** The row a trial was on: `meets` is false when none meets its condition, and it took another. */
 type TriedRow = { id: string; title: string; meets: boolean };
 
-type RunStatus = "success" | "failed" | "skipped";
+type RunStatus = "success" | "failed" | "skipped" | "waiting";
+
+/** Where a run stopped: at a wait, what it needs to go on being kept. */
+type RunEnd = {
+  status: RunStatus;
+  error?: string;
+  wait?: { stepId: string; resumeAt: Date; context: WaitContext };
+};
+
+/**
+ * What a run that waits keeps of what it knew: all that reading its row again
+ * does not tell. `given` is what its call's body, and its steps, gave the
+ * texts of those after them; `by`, whom it acted as when they did.
+ */
+const waitContextSchema = z.object({
+  by: z.uuid(),
+  deleted: z.object({ auditId: z.uuid().optional() }).optional(),
+  comment: rowEventSchema.shape.comment,
+  given: z.record(z.string(), z.string()),
+});
+type WaitContext = z.infer<typeof waitContextSchema>;
 
 /** What every action of one run reads and writes with. */
 type Run = {
@@ -1910,6 +1947,10 @@ type Run = {
   automation: RunnableAutomation;
   request: RunRequest;
   actions: readonly AutomationAction[];
+  /** The place of its first action: what is before a wait that is over is done. */
+  from: number;
+  /** What its steps, and what started it, gave the texts after them. */
+  given: Record<string, string>;
   /**
    * Whom it acts as, with their rights as they are now: its author, or
    * whoever started it now.
@@ -1968,6 +2009,8 @@ type Frame = {
   days: Record<string, string>;
   files: Readonly<Record<string, string>>;
   shown: Record<string, string>;
+  /** What steps gave those after them, to be kept while the run waits. */
+  given: Record<string, string>;
   /** Whom its row names, by field of people. */
   named: KeysHeld;
   /** The files its row holds, by field of files. */
@@ -2091,28 +2134,38 @@ async function executeRun(
   steps: Step[];
   row?: TriedRow;
 }> {
-  const opened = await openRun(deps, automation, request);
+  let opened: Awaited<ReturnType<typeof openRun>>;
+  try {
+    opened = await openRun(deps, automation, request);
+  } catch (error) {
+    // Whoever tries it, or has just started it, is told on the spot.
+    if (request.trial || (request.as && !request.resumed)) throw error;
+    // Its row could not be read: said as a step that fails is.
+    opened = {
+      startedAt: request.startedAt,
+      refused: "failed",
+      error: shownError(deps, error, "automation run not opened"),
+    };
+  }
   const startedAt = opened.startedAt ?? request.startedAt;
-  const finish = (status: RunStatus, steps: Step[], error?: string) =>
-    request.trial
-      ? Promise.resolve({
-          status,
-          steps,
-          ...(error ? { error } : {}),
-          ...("run" in opened && opened.run.tried
-            ? { row: opened.run.tried }
-            : {}),
-        })
-      : logRun(deps, automation, request, startedAt, status, steps, error).then(
-          (logged) => ({ ...logged, steps }),
-        );
-  if ("refused" in opened) return finish(opened.refused, [], opened.error);
+  const finish = async (end: RunEnd, steps: Step[]) => {
+    const { status, error } = end;
+    if (!request.trial) {
+      await logRun(deps, automation, request, { ...end, startedAt, steps });
+    }
+    return {
+      status,
+      steps,
+      ...(error ? { error } : {}),
+      ...("run" in opened && opened.run.tried ? { row: opened.run.tried } : {}),
+    };
+  };
+  if ("refused" in opened) {
+    return finish({ status: opened.refused, error: opened.error }, []);
+  }
   const { run } = opened;
   try {
-    const failed = await runActions(run);
-    return failed === null
-      ? await finish("success", run.steps)
-      : await finish("failed", run.steps, failed);
+    return await finish(await runActions(run), run.steps);
   } finally {
     // The scripts' process ends with the run.
     run.scripts.close();
@@ -2204,38 +2257,87 @@ async function rowToTry(
     : { row: await first({}), meets: false };
 }
 
-/** Writes the run in the automation's history, and when it last ran. */
+/**
+ * `value` with no NUL character in its texts: PostgreSQL keeps none, and an
+ * error's message may hold one that a script or another host wrote.
+ */
+function withoutNul<Value>(value: Value): Value {
+  return JSON.parse(
+    JSON.stringify(value, (_key, item: unknown) =>
+      typeof item === "string" ? item.replaceAll("\u0000", "\uFFFD") : item,
+    ),
+  ) as Value;
+}
+
+/**
+ * Writes the run in the automation's history, and when it last ran. A run
+ * that waits stays one line of it: what it did after its wait is added there.
+ */
 async function logRun(
   deps: AutomationDeps,
   automation: RunnableAutomation,
   request: RunRequest,
-  startedAt: Date | undefined,
-  status: RunStatus,
-  steps: Step[],
-  error?: string,
-): Promise<{ status: RunStatus; error?: string }> {
-  await deps.db
-    .insertInto("automationRuns")
-    .values({
-      automationId: automation.id,
-      rowId: request.rowId ?? null,
-      trigger: request.trigger,
-      status,
-      steps,
-      error: error ?? null,
-      depth: request.depth,
-      triggeredBy: request.triggeredBy ?? null,
-      ...(startedAt ? { startedAt } : {}),
-      finishedAt: new Date(),
-    })
-    .execute();
+  end: RunEnd & { startedAt: Date | undefined; steps: Step[] },
+): Promise<void> {
+  const { status, wait, startedAt } = end;
+  const { error, steps } = withoutNul({ error: end.error, steps: end.steps });
+  const told = {
+    status,
+    error: error ?? null,
+    finishedAt: wait ? null : new Date(),
+  };
+  await deps.db.transaction().execute(async (tx) => {
+    // One dropped before it went on is still held by its wait.
+    if (request.resumed) {
+      await tx
+        .deleteFrom("automationWaits")
+        .where("runId", "=", request.resumed.runId)
+        .execute();
+    }
+    const logged = request.resumed
+      ? await tx
+          .updateTable("automationRuns")
+          .set({
+            ...told,
+            steps: sql`coalesce(steps, '[]') || ${JSON.stringify(steps)}::jsonb`,
+          })
+          .where("id", "=", request.resumed.runId)
+          .where("status", "=", "waiting")
+          .returning("id")
+          .executeTakeFirst()
+      : await tx
+          .insertInto("automationRuns")
+          .values({
+            ...told,
+            automationId: automation.id,
+            rowId: request.rowId ?? null,
+            trigger: request.trigger,
+            steps,
+            depth: request.depth,
+            triggeredBy: request.triggeredBy ?? null,
+            ...(startedAt ? { startedAt } : {}),
+          })
+          .returning("id")
+          .executeTakeFirst();
+    // Deleted while the rest of it ran: its history went with it.
+    if (!wait || !logged) return;
+    await tx
+      .insertInto("automationWaits")
+      .values({
+        runId: logged.id,
+        automationId: automation.id,
+        stepId: wait.stepId,
+        resumeAt: wait.resumeAt,
+        ...sealContext(deps, wait.context),
+      })
+      .execute();
+  });
   await deps.db
     .updateTable("automations")
-    .set({ lastRunAt: new Date() })
+    .set({ lastRunAt: new Date(), lastRunStatus: status })
     .where("id", "=", automation.id)
     .execute();
   if (status === "failed") await tellFailure(deps, automation, request, error);
-  return { status, error };
 }
 
 /** How long an automation that keeps failing says nothing more: a day. */
@@ -2243,7 +2345,8 @@ const FAILURE_TOLD_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Tells an automation's author that it failed, once a day at most. A run
- * started by hand says so to whoever started it, on the spot.
+ * started by hand says so to whoever started it: on the spot, or by a notice
+ * once it has waited.
  */
 async function tellFailure(
   deps: AutomationDeps,
@@ -2251,8 +2354,16 @@ async function tellFailure(
   request: RunRequest,
   error: string | undefined,
 ): Promise<void> {
-  if (request.trigger === "manual") return;
+  const why = {
+    code: "failed",
+    ...(error === undefined ? {} : { error: cutTo(error, 300) }),
+  };
+  if (request.trigger === "manual" && !request.resumed) return;
   try {
+    if (request.trigger === "manual") {
+      await tell(deps, automation, request.triggeredBy, why);
+      return;
+    }
     const first = await deps.db
       .updateTable("automations")
       .set({ failureToldAt: new Date() })
@@ -2266,22 +2377,20 @@ async function tellFailure(
       .returning("id")
       .executeTakeFirst();
     if (!first) return;
-    await tellAuthor(deps, automation, {
-      code: "failed",
-      ...(error === undefined ? {} : { error: cutTo(error, 300) }),
-    });
+    await tell(deps, automation, automation.createdBy, why);
   } catch (cause) {
     deps.log(cause, "failed automation notice failed");
   }
 }
 
-/** A notice to whoever made the automation, about the automation itself. */
-async function tellAuthor(
+/** A notice about the automation itself: to whoever made it, or started it. */
+async function tell(
   deps: AutomationDeps,
   automation: RunnableAutomation,
+  userId: string | null | undefined,
   data: Record<string, string>,
 ): Promise<void> {
-  if (!automation.createdBy) return;
+  if (!userId) return;
   await notify(
     {
       db: deps.db,
@@ -2293,7 +2402,7 @@ async function tellAuthor(
     },
     [
       {
-        userId: automation.createdBy,
+        userId,
         kind: "automation_failed",
         actorId: null,
         tableId: automation.tableId,
@@ -2337,6 +2446,11 @@ async function openRun(
     heldBack(deps, automation);
     return { refused: "failed", error: heldError(gone) };
   }
+  // Its wait is no longer one of its actions: nothing says what is after it.
+  const from = request.resumed
+    ? placeAfterWait(parsed.actions, request.resumed.stepId)
+    : 0;
+  if (from === null) return { refused: "skipped", error: "Wait removed" };
   if (request.depth >= MAX_EVENT_DEPTH) {
     return { refused: "skipped", error: "Loop limit" };
   }
@@ -2363,6 +2477,15 @@ async function openRun(
   // rules keep from them.
   const creatorId = request.as ?? automation.createdBy;
   if (!creatorId) return denied;
+  // What a script read, and the link a step made, were for the one it acted
+  // as: whoever saved the automation since is not handed them.
+  if (
+    request.resumed &&
+    request.resumed.by !== creatorId &&
+    Object.keys(request.extra ?? {}).some(givenByStep)
+  ) {
+    return { startedAt, refused: "failed", error: "Author changed" };
+  }
   const own = await creatorEngine(deps.db, creatorId, automation.tableId);
   if (!own) return denied;
   const takenOut = tablesTakenOut(parsed.actions, automation.tableId);
@@ -2479,6 +2602,8 @@ async function openRun(
       automation,
       request,
       actions: parsed.actions,
+      from,
+      given: { ...request.extra },
       creatorId,
       own,
       readEngine,
@@ -2512,8 +2637,12 @@ async function openRun(
   };
 }
 
-/** The run's actions in order: the first that fails stops it, and says why. */
-async function runActions(run: Run): Promise<string | null> {
+/**
+ * The run's actions in order: the first that fails stops it, and says why. A
+ * wait leaves those after it for later, unless the run is a trial, which says
+ * when they would go on and tries them now.
+ */
+async function runActions(run: Run): Promise<RunEnd> {
   const top: Frame = {
     scope: run.own,
     row: run.row,
@@ -2521,11 +2650,18 @@ async function runActions(run: Run): Promise<string | null> {
     days: run.days,
     files: run.files,
     shown: run.shown,
+    given: run.given,
     named: run.named,
     attached: run.attached,
   };
   for (const [index, action] of run.actions.entries()) {
+    if (index < run.from) continue;
     const path = String(index + 1);
+    if (action.type === "wait") {
+      const end = await beginWait(run, action, `${path}.wait`);
+      if (end) return end;
+      continue;
+    }
     const failed =
       action.type === "branch"
         ? await runBranch(run, action, top, path)
@@ -2534,9 +2670,79 @@ async function runActions(run: Run): Promise<string | null> {
           : action.type === "import_file"
             ? await runImportFile(run, action, path)
             : await runSteps(run, [action], top, "", index);
-    if (failed !== null) return failed;
+    if (failed !== null) return { status: "failed", error: failed };
   }
-  return null;
+  return { status: "success" };
+}
+
+/** Whether a key of the texts is one that a step gave, not its call's body. */
+function givenByStep(key: string): boolean {
+  return key === LINK_KEY || key.startsWith("script_");
+}
+
+/**
+ * What a run keeps while it waits, sealed: a call's body, what a script read,
+ * the address of a link, which nothing else keeps.
+ */
+function sealContext(
+  { key }: AutomationDeps,
+  context: WaitContext,
+): { contextCiphertext: Buffer; contextNonce: Buffer } {
+  if (!key) throw new AppError("internal_error");
+  const text = JSON.stringify(context);
+  const { ciphertext, nonce } = encryptSecret(text, key, "automation");
+  return { contextCiphertext: ciphertext, contextNonce: nonce };
+}
+
+function openContext(
+  { key }: AutomationDeps,
+  kept: { contextCiphertext: Buffer; contextNonce: Buffer },
+): WaitContext {
+  if (!key) throw new AppError("internal_error");
+  const { contextCiphertext, contextNonce } = kept;
+  return waitContextSchema.parse(
+    JSON.parse(
+      decryptSecret(contextCiphertext, contextNonce, key, "automation"),
+    ),
+  );
+}
+
+/** Where a wait stops the run; null in a trial, which goes on at once. */
+async function beginWait(
+  run: Run,
+  action: WaitAction,
+  type: string,
+): Promise<RunEnd | null> {
+  const { automation, deps, request } = run;
+  const resumeAt = waitOver(action, deps.clock?.() ?? new Date(), run.timeZone);
+  const until = resumeAt.toISOString();
+  if (request.trial) {
+    run.steps.push({ type, ok: true, would: { until } });
+    return null;
+  }
+  try {
+    if ((await countWaiting(deps.db, automation.id)) >= MAX_WAITING_RUNS) {
+      throw new AppError("too_many_waiting");
+    }
+  } catch (thrown) {
+    const error = shownError(deps, thrown, "waiting runs not counted");
+    run.steps.push({ type, ok: false, error });
+    return { status: "failed", error };
+  }
+  run.steps.push({ type, ok: true, until });
+  return {
+    status: "waiting",
+    wait: {
+      stepId: action.id,
+      resumeAt,
+      context: {
+        by: run.creatorId,
+        given: run.given,
+        ...(request.deleted ? { deleted: request.deleted } : {}),
+        ...(request.comment ? { comment: request.comment } : {}),
+      },
+    },
+  };
 }
 
 /** The steps a branch takes, the condition read where the row lives. */
@@ -2641,6 +2847,8 @@ async function runForEach(
         ...messageValues(reading, item, run.people, run.style),
         ...files[place],
       },
+      // What a loop's steps give ends with each of its rows.
+      given: {},
       named: keysHeld(reading, item, "people"),
       attached: filesHeld(reading, item),
       at: {
@@ -2919,7 +3127,7 @@ async function runScriptStep(
         ...(run.request.trial ? { trial: true } : {}),
       },
     ),
-    (error) => scriptRefusal(deps, error),
+    (error) => shownError(deps, error, "automation script call failed"),
   ).catch((error: unknown) => {
     if (error instanceof ScriptFailure) said.log = [...error.logs];
     throw error;
@@ -2991,12 +3199,16 @@ async function countedScript(
   }
 }
 
-/** What a script is refused, in words it may show; the rest is logged. */
-function scriptRefusal(deps: AutomationDeps, error: unknown): string {
+/** What failed, in words that may be shown; anything else is logged. */
+function shownError(
+  deps: AutomationDeps,
+  error: unknown,
+  logged: string,
+): string {
   if (error instanceof AppError && error.code !== "internal_error") {
     return stepError(error);
   }
-  deps.log(error, "automation script call failed");
+  deps.log(error, logged);
   return "Internal error";
 }
 
@@ -3672,6 +3884,10 @@ export async function runQueuedAutomation(
   deps: AutomationDeps,
   input: QueuedRun,
 ): Promise<void> {
+  if (input.resumed) {
+    await resumeRun(deps, { ...input, resumed: input.resumed });
+    return;
+  }
   const automation = await deps.db
     .selectFrom("automations")
     .selectAll()
@@ -3716,11 +3932,202 @@ export async function runQueuedAutomation(
       { db: deps.db, key: deps.key, log: deps.log },
       `automation:${automation.id}`,
       run,
-      ({ status }) => status !== "success",
+      ({ status }) => status !== "success" && status !== "waiting",
     );
   } else {
     await run();
   }
+}
+
+/**
+ * What is left of a run whose wait is over, its automation and its row being
+ * as they are now. What fails before it is taken is queued again by the
+ * scheduler: nothing of it was done.
+ */
+async function resumeRun(
+  deps: AutomationDeps,
+  input: QueuedRun & { resumed: string },
+): Promise<void> {
+  let taken: Awaited<ReturnType<typeof takeRest>>;
+  try {
+    taken = await takeRest(deps, input);
+  } catch (error) {
+    await putBack(deps.db, input.resumed);
+    throw error;
+  }
+  if (taken) await runAutomation(deps, taken.automation, taken.request);
+}
+
+/** Leaves the rest of a run to the scheduler's next minute. */
+async function putBack(db: Database, runId: string): Promise<void> {
+  await db
+    .updateTable("automationWaits")
+    .set({ queuedAt: null })
+    .where("runId", "=", runId)
+    .execute();
+}
+
+/**
+ * Takes the rest of a run, or answers null: stopped, held by the pace, its
+ * automation switched off, or its table in the trash. Whoever takes the wait
+ * has the run: this, or a person who stops it; so it is taken once the run has
+ * its place, before any of its actions, and goes when the run ends.
+ */
+async function takeRest(
+  deps: AutomationDeps,
+  input: QueuedRun & { resumed: string },
+): Promise<{ automation: AutomationRow; request: RunRequest } | null> {
+  const { automationId, resumed: runId } = input;
+  const automation = await deps.db
+    .selectFrom("automations")
+    .selectAll()
+    .where("id", "=", automationId)
+    .executeTakeFirst();
+  const left = await deps.db
+    .selectFrom("automationWaits as w")
+    .innerJoin("automationRuns as r", "r.id", "w.runId")
+    .select(["w.stepId", "w.contextCiphertext", "w.contextNonce"])
+    .select(["r.rowId", "r.depth", "r.trigger", "r.triggeredBy"])
+    .where("w.runId", "=", runId)
+    .where("w.automationId", "=", automationId)
+    .executeTakeFirst();
+  if (!automation || !left) return null;
+  if (!automation.enabled) {
+    await endWaits(deps.db, { automationId, runId }, "Switched off");
+    return null;
+  }
+  const inTrash = !(await liveTables(deps.db)
+    .where("t.id", "=", automation.tableId)
+    .executeTakeFirst());
+  if (inTrash) {
+    await putBack(deps.db, runId);
+    return null;
+  }
+  const { by, given, deleted, comment } = openContext(deps, left);
+  const { rowId, depth, trigger, triggeredBy } = left;
+  const request: RunRequest = {
+    ...(rowId === null ? {} : { rowId }),
+    depth,
+    trigger,
+    ...(triggeredBy === null ? {} : { triggeredBy }),
+    // Started by hand, it goes on as whoever started it, or as no one once
+    // they are gone: never as its author instead.
+    ...(trigger === "manual" ? { as: triggeredBy ?? ERASED_USER_ID } : {}),
+    ...(deleted ? { deleted } : {}),
+    ...(comment ? { comment } : {}),
+    extra: given,
+    resumed: { runId, stepId: left.stepId, by },
+  };
+  const startedAt = await takePlace(deps, automation, input, request);
+  if (!startedAt) return null;
+  const taken = await deps.db
+    .updateTable("automationWaits")
+    .set({ takenAt: new Date() })
+    .where("runId", "=", runId)
+    .where("takenAt", "is", null)
+    .returning("runId")
+    .executeTakeFirst();
+  return taken ? { automation, request: { ...request, startedAt } } : null;
+}
+
+/**
+ * Ends runs that wait, saying why: one, or all those of an automation. One
+ * whose rest has begun is no longer there to end. Answers how many ended.
+ */
+export async function endWaits(
+  db: Database,
+  { automationId, runId }: { automationId: string; runId?: string | undefined },
+  why: "Stopped by hand" | "Switched off",
+): Promise<number> {
+  const ended = await db
+    .with("gone", (cte) =>
+      cte
+        .deleteFrom("automationWaits")
+        .where("automationId", "=", automationId)
+        .where("takenAt", "is", null)
+        .$if(runId !== undefined, (query) =>
+          query.where("runId", "=", runId ?? ""),
+        )
+        .returning("runId"),
+    )
+    .updateTable("automationRuns")
+    .set({ status: "skipped", error: why, finishedAt: new Date() })
+    .where("id", "in", (eb) => eb.selectFrom("gone").select("runId"))
+    .returning("id")
+    .execute();
+  return ended.length;
+}
+
+/** How many runs of an automation wait, counted no further than their ceiling. */
+export async function countWaiting(
+  db: Database,
+  automationId: string,
+): Promise<number> {
+  const { count } = await db
+    .selectFrom((eb) =>
+      eb
+        .selectFrom("automationWaits")
+        .select("runId")
+        .where("automationId", "=", automationId)
+        .where("takenAt", "is", null)
+        .limit(MAX_WAITING_RUNS)
+        .as("w"),
+    )
+    .select((eb) => eb.fn.countAll<string>().as("count"))
+    .executeTakeFirstOrThrow();
+  return Number(count);
+}
+
+/** How many waits one transaction claims. */
+const WAITS_CLAIMED = 100;
+/** How far ahead waits are claimed: to the next time the scheduler looks. */
+const WAITS_AHEAD_MS = 60_000;
+
+/**
+ * Queues the rest of every run whose wait is over before the scheduler looks
+ * again, each for its own moment, the longest over first. The wait stays until
+ * the run has its place, so that it can be stopped until then.
+ */
+export async function queueOverWaits(deps: AutomationDeps): Promise<void> {
+  const now = deps.clock?.() ?? new Date();
+  const ahead = new Date(now.getTime() + WAITS_AHEAD_MS);
+  let claimed: number;
+  do {
+    claimed = await deps.db.transaction().execute(async (tx) => {
+      const over = await tx
+        .selectFrom("automationWaits as w")
+        .innerJoin("automations as a", "a.id", "w.automationId")
+        .select(["w.runId", "w.automationId", "w.resumeAt", "a.actions"])
+        .where("w.queuedAt", "is", null)
+        .where("w.resumeAt", "<=", ahead)
+        // Those of a table in the trash wait for it to come back.
+        .where("a.tableId", "in", liveTables(tx))
+        .orderBy("w.resumeAt")
+        .limit(WAITS_CLAIMED)
+        .forUpdate("w")
+        .skipLocked()
+        .execute();
+      if (over.length === 0) return 0;
+      await tx
+        .updateTable("automationWaits")
+        .set({ queuedAt: now })
+        .where(
+          "runId",
+          "in",
+          over.map((wait) => wait.runId),
+        )
+        .execute();
+      await addJobs(
+        tx,
+        over.map(({ automationId, runId, resumeAt, actions }) => ({
+          task: runTask(actions),
+          payload: { automationId, resumed: runId } satisfies QueuedRun,
+          runAt: resumeAt,
+        })),
+      );
+      return over.length;
+    });
+  } while (claimed === WAITS_CLAIMED);
 }
 
 type QueuedRun = {
@@ -3729,6 +4136,8 @@ type QueuedRun = {
   /** The row another automation calls it about, and how deep that is. */
   called?: z.infer<typeof calledSchema>;
   values?: Record<string, string>;
+  /** The run it goes on with, whose wait is over. */
+  resumed?: string;
   /** When the run was first asked for: set once it has had to wait. */
   queuedAt?: string;
 };
@@ -3801,7 +4210,7 @@ async function dropRun(
   if (!(await firstDropToTell(deps.db, automation.id, at))) return;
   deps.log(null, "automation runs dropped past their longest wait");
   try {
-    await tellAuthor(deps, automation, {
+    await tell(deps, automation, automation.createdBy, {
       code: "runs_dropped",
       waitMinutes: String(pace.maxDelayMinutes),
     });
@@ -3986,6 +4395,16 @@ export async function runDueSchedules(deps: AutomationDeps): Promise<number> {
   }
 }
 
+/** The tables that are out of the trash, as their base is. */
+function liveTables(db: Database | AuditTx) {
+  return db
+    .selectFrom("dataTables as t")
+    .innerJoin("bases as b", "b.id", "t.baseId")
+    .select("t.id")
+    .where(liveTable("t"))
+    .where(liveBase("b"));
+}
+
 /**
  * Queues the runs of some scheduled automations that are due. Each is claimed
  * by moving its next run, and its run is queued in the same transaction:
@@ -4002,14 +4421,7 @@ async function claimSchedules(deps: AutomationDeps): Promise<number> {
       .where("nextRunAt", "is not", null)
       .where("nextRunAt", "<=", new Date())
       // Schedules of a table in the trash wait for it to come back.
-      .where("tableId", "in", (eb) =>
-        eb
-          .selectFrom("dataTables as t")
-          .innerJoin("bases as b", "b.id", "t.baseId")
-          .select("t.id")
-          .where(liveTable("t"))
-          .where(liveBase("b")),
-      )
+      .where("tableId", "in", liveTables(tx))
       .orderBy("nextRunAt")
       .limit(SCHEDULES_CLAIMED)
       .forUpdate()
@@ -4177,13 +4589,38 @@ async function takePress(
   throw new AppError("button_inactive");
 }
 
+/** Deletes the runs that ended too long ago: one that waits has not ended. */
 export async function purgeRuns(db: Database): Promise<void> {
+  await endLostRests(db);
+  const before = new Date(Date.now() - RUN_RETENTION_DAYS * 24 * 60 * 60_000);
   await db
     .deleteFrom("automationRuns")
-    .where(
-      "startedAt",
-      "<",
-      new Date(Date.now() - RUN_RETENTION_DAYS * 24 * 60 * 60 * 1000),
+    .where("startedAt", "<", before)
+    .where("status", "<>", "waiting")
+    .where((eb) =>
+      eb.or([eb("finishedAt", "is", null), eb("finishedAt", "<", before)]),
     )
+    .execute();
+}
+
+/** How long the rest of a run may take before it is said to have stopped. */
+const REST_LOST_MS = 24 * 60 * 60_000;
+
+/**
+ * Ends the runs whose rest was taken long ago and never said how it ended:
+ * the database left as it was about to.
+ */
+async function endLostRests(db: Database): Promise<void> {
+  await db
+    .with("lost", (cte) =>
+      cte
+        .deleteFrom("automationWaits")
+        .where("takenAt", "<", new Date(Date.now() - REST_LOST_MS))
+        .returning("runId"),
+    )
+    .updateTable("automationRuns")
+    .set({ status: "failed", error: PROCESS_STOPPED, finishedAt: new Date() })
+    .where("id", "in", (eb) => eb.selectFrom("lost").select("runId"))
+    .where("status", "=", "waiting")
     .execute();
 }

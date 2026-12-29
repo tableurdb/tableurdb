@@ -91,6 +91,8 @@ describe("what one press came to", () => {
   it("tells the automation that did not run before those that did", () => {
     const ran = { status: "success" as const };
     expect(pressOutcome([ran, ran])).toBe("ran");
+    // What comes before its wait is done: the rest was asked for later.
+    expect(pressOutcome([ran, { status: "waiting" }])).toBe("ran");
     expect(pressOutcome([{ status: "running" }])).toBe("running");
     expect(pressOutcome([ran, { status: "skipped", error: "No row" }])).toEqual(
       { error: "No row" },

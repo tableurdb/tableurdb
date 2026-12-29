@@ -38,20 +38,21 @@ export function buttonState(
 
 /** What the server says of one automation behind a button that was pressed. */
 type PressResult = {
-  status: "success" | "failed" | "skipped" | "running" | "paced";
+  status: "success" | "waiting" | "failed" | "skipped" | "running" | "paced";
   error?: string | undefined;
 };
 
 /**
  * What one press came to, of all the automations behind the button: the fault
  * of one is told before the others' success, and any that did not run says why.
+ * One that waits did what comes before its wait, as it was asked to.
  */
 export function pressOutcome(
   results: readonly PressResult[],
 ): "ran" | "running" | { error: string | undefined } {
   const undone =
     results.find(({ status }) => status === "failed") ??
-    results.find(({ status }) => status !== "success");
+    results.find(({ status }) => !["success", "waiting"].includes(status));
   if (!undone) return "ran";
   return undone.status === "running" ? "running" : { error: undone.error };
 }

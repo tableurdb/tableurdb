@@ -236,7 +236,7 @@ async function alertFacts(deps: AlertDeps, now: Date): Promise<AlertFacts> {
       .selectFrom("automationRuns")
       .select(count)
       .where("status", "=", "failed")
-      .where("startedAt", ">", since)
+      .where("finishedAt", ">", since)
       .executeTakeFirst(),
   ]);
   const expires = deps.certificateExpires();
