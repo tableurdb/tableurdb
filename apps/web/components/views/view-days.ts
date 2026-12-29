@@ -1,4 +1,10 @@
-import { dayInZone, MAX_GROUPS, type ShownDays } from "@tableurdb/core";
+import {
+  dayInZone,
+  daysIntoWeek,
+  MAX_GROUPS,
+  type ShownDays,
+  type WeekStart,
+} from "@tableurdb/core";
 import { getLocalTimeZone, parseAbsolute } from "@tableurdb/ui";
 
 /**
@@ -251,7 +257,7 @@ export function countsAcross(
 }
 
 /**
- * The days of a week, Monday first: what stands over their column, and the
+ * The days of a week, from its first: what stands over their column, and the
  * whole name, which is read out. Over a phone's columns, their first letter:
  * a language may write its short names whole ("segunda"), and each ran into
  * the next.
@@ -259,13 +265,15 @@ export function countsAcross(
 export function weekdayNames(
   intl: string,
   narrow: boolean,
+  weekStart: WeekStart,
 ): Array<{ shown: string; whole: string }> {
   const shown = new Intl.DateTimeFormat(intl, {
     weekday: narrow ? "narrow" : "short",
   });
   const whole = new Intl.DateTimeFormat(intl, { weekday: "long" });
   return Array.from({ length: 7 }, (_, index) => {
-    const day = new Date(2024, 0, 1 + index);
+    // The first of January 2024 is a Monday.
+    const day = new Date(2024, 0, 1 - daysIntoWeek(1, weekStart) + index);
     return { shown: shown.format(day), whole: whole.format(day) };
   });
 }

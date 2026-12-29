@@ -110,6 +110,7 @@ export const ADMIN_SETTINGS: Partial<
     { id: "setting-domains", name: msg`Sign-up domains` },
     { id: "setting-locale", name: msg`Default language` },
     { id: "setting-time-zone", name: msg`Time zone` },
+    { id: "setting-week-start", name: msg`A week starts on` },
     { id: "setting-attachment-mb", name: msg`Largest attachment` },
     {
       id: "setting-attachment-refused-ext",

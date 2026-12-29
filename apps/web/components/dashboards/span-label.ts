@@ -23,7 +23,7 @@ export function quarterOf(key: string): number {
 
 /**
  * A category of dates as people read it, from the first day it is named
- * by: a week by its Monday, a month by its name and year, a quarter as
+ * by: a week by its first day, a month by its name and year, a quarter as
  * `quarter` writes it, a year by its number.
  */
 export function spanLabel(

@@ -13,9 +13,11 @@ import {
   parseServerVersion,
   SYNC_SCHEMA,
   ceilingOf,
+  type WeekStart,
 } from "@tableurdb/core";
 import type { ColumnRow, Database, RelationRow, TableRow } from "@tableurdb/db";
 import { sql } from "kysely";
+import { readGateSettings } from "../settings.js";
 import { liveColumn, liveTable } from "./live.js";
 
 export type { ColumnRow, TableRow };
@@ -46,6 +48,8 @@ export type CatalogRows = {
   >;
   /** The version of TableurDB's own PostgreSQL, which reads its tables. */
   controlVersion?: readonly number[];
+  /** The day a week starts on, for the whole instance (ADR 0275). */
+  weekStart?: WeekStart;
   /**
    * Client tables read from their copy (ADR 0034): the copy's columns and
    * types. Absent for a read that must reach the client's database.
@@ -397,7 +401,12 @@ export function assembleEngine(
   if (!own) {
     throw new AppError("unknown_table");
   }
-  return { table: own, tables: index.engineTables, readable };
+  return {
+    table: own,
+    tables: index.engineTables,
+    readable,
+    ...(rows.weekStart ? { weekStart: rows.weekStart } : {}),
+  };
 }
 
 /**
@@ -619,6 +628,7 @@ export async function loadCatalogRows(
     relations: allRelations,
     states,
     ...(control ? { controlVersion: control } : {}),
+    weekStart: (await readGateSettings(db)).weekStart,
     sources: new Map(sources.map((source) => [source.id, source])),
     syncs: new Map(
       syncs.map((sync) => [

@@ -11,6 +11,7 @@ import {
   type DateFilterValue,
   type FilterCondition,
   type FilterEvalContext,
+  type WeekStart,
   type FilterGroup,
   type FilterOperator,
   type FilterValue,
@@ -58,12 +59,14 @@ export function rowContext(
   >[],
   timeZone: string,
   me: string | undefined,
+  weekStart: WeekStart,
 ): FilterEvalContext {
   return {
     ...fieldsRead(columns),
     people: new Set(columns.filter(namesPeople).map((column) => column.name)),
     timeZone,
     me,
+    weekStart,
   };
 }
 

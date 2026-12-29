@@ -9,6 +9,7 @@ import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
+import { useWeekStart } from "../../lib/week";
 import { LoadFailed } from "../shell/load-failed";
 import { dayField } from "../table/field-roles";
 import {
@@ -115,7 +116,8 @@ export function PublicCalendar({
   const [pickedDay, setPickedDay] = useState<string | null>(null);
   const [opened, setOpened] = useState<LinkRow | null>(null);
   const search = useSearch();
-  const period = calendarPeriod(focus, scale);
+  const weekStart = useWeekStart();
+  const period = calendarPeriod(focus, scale, weekStart);
   // The rows shown stay while those of another period, or of a search, are
   // read: a day draws only the rows that fall on it.
   const read = useQuery({
@@ -243,13 +245,15 @@ export function PublicCalendar({
         <PeriodSteps
           day={focus}
           scale={scale}
-          onDay={(day) => setOpensOn(day && openedOn(day, scale, todayKey))}
+          onDay={(day) =>
+            setOpensOn(day && openedOn(day, scale, todayKey, weekStart))
+          }
         />
         <ScalePicker
           scale={scale}
           onScale={(next) => {
             setScale(next);
-            setOpensOn(openedOn(chosenKey, next, todayKey));
+            setOpensOn(openedOn(chosenKey, next, todayKey, weekStart));
           }}
         />
         {/* Beside the period where there is room, under it on a phone. */}

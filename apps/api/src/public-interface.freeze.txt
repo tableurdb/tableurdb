@@ -582,6 +582,7 @@ administration GET /settings gives.maintenance: boolean
 administration GET /settings gives.banner: string|null
 administration GET /settings gives.defaultLocale: string
 administration GET /settings gives.defaultTimeZone: string
+administration GET /settings gives.weekStart: string
 administration GET /settings gives.attachmentMaxBytes: integer|null
 administration GET /settings gives.releaseCheck: boolean
 administration GET /settings gives.alertBackupHours: integer
@@ -604,6 +605,10 @@ administration PATCH /settings takes.defaultLocale? = de
 administration PATCH /settings takes.defaultLocale? = es
 administration PATCH /settings takes.defaultLocale? = pt
 administration PATCH /settings takes.defaultTimeZone?: string
+administration PATCH /settings takes.weekStart?: string
+administration PATCH /settings takes.weekStart? = monday
+administration PATCH /settings takes.weekStart? = sunday
+administration PATCH /settings takes.weekStart? = saturday
 administration PATCH /settings takes.attachmentMaxBytes?: null|integer
 administration PATCH /settings takes.releaseCheck?: boolean
 administration PATCH /settings takes.alertBackupHours?: number|integer
@@ -617,6 +622,7 @@ administration PATCH /settings gives.maintenance: boolean
 administration PATCH /settings gives.banner: string|null
 administration PATCH /settings gives.defaultLocale: string
 administration PATCH /settings gives.defaultTimeZone: string
+administration PATCH /settings gives.weekStart: string
 administration PATCH /settings gives.attachmentMaxBytes: integer|null
 administration PATCH /settings gives.releaseCheck: boolean
 administration PATCH /settings gives.alertBackupHours: integer

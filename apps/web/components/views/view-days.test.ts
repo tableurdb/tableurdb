@@ -16,7 +16,7 @@ import {
   undrawnOnDay,
   weekdayNames,
 } from "./view-days";
-import { MAX_GROUPS } from "@tableurdb/core";
+import { MAX_GROUPS, type WeekStart } from "@tableurdb/core";
 
 describe("isoDay", () => {
   it("writes the day where the reader is, not the day in UTC", () => {
@@ -433,21 +433,23 @@ describe("partOn", () => {
 describe("weekdayNames", () => {
   it("names a phone's columns by one letter, read out whole", () => {
     // Portuguese writes its short names whole: too wide for a phone's day.
-    expect(weekdayNames("pt-PT", false)[0]?.shown).toBe("segunda");
-    const phone = weekdayNames("pt-PT", true);
+    expect(weekdayNames("pt-PT", false, "monday")[0]?.shown).toBe("segunda");
+    const phone = weekdayNames("pt-PT", true, "monday");
     expect(phone.map(({ shown }) => shown).join("")).toBe("STQQSSD");
     expect(phone[0]?.whole).toBe("segunda-feira");
   });
 
   it("keeps the short names where there is room, Monday first", () => {
-    expect(weekdayNames("en-GB", false).map(({ shown }) => shown)).toEqual([
-      "Mon",
-      "Tue",
-      "Wed",
-      "Thu",
-      "Fri",
-      "Sat",
-      "Sun",
-    ]);
+    expect(
+      weekdayNames("en-GB", false, "monday").map(({ shown }) => shown),
+    ).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+  });
+
+  it("starts with the day the instance's weeks start on", () => {
+    const first = (weekStart: WeekStart) =>
+      weekdayNames("en-GB", false, weekStart).map(({ shown }) => shown);
+    expect(first("sunday").slice(0, 2)).toEqual(["Sun", "Mon"]);
+    expect(first("saturday").slice(0, 3)).toEqual(["Sat", "Sun", "Mon"]);
+    expect(first("saturday")).toHaveLength(7);
   });
 });

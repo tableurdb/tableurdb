@@ -22,16 +22,16 @@ describe("calendarScale", () => {
 describe("calendarPeriod", () => {
   it("draws the six weeks around a month, from a Monday", () => {
     // November 2026 begins on a Sunday: its page opens on Monday 26 October.
-    expect(calendarPeriod("2026-11-17", "month")).toEqual({
+    expect(calendarPeriod("2026-11-17", "month", "monday")).toEqual({
       own: { from: "2026-11-01", to: "2026-11-30" },
       drawn: { from: "2026-10-26", to: "2026-12-06" },
     });
     // June 2026 begins on a Monday: its page opens on that day.
-    expect(calendarPeriod("2026-06-01", "month").drawn).toEqual({
+    expect(calendarPeriod("2026-06-01", "month", "monday").drawn).toEqual({
       from: "2026-06-01",
       to: "2026-07-12",
     });
-    expect(calendarPeriod("2028-02-17", "month").own).toEqual({
+    expect(calendarPeriod("2028-02-17", "month", "monday").own).toEqual({
       from: "2028-02-01",
       to: "2028-02-29",
     });
@@ -40,13 +40,40 @@ describe("calendarPeriod", () => {
   it("draws a week from its Monday to its Sunday, over the end of a year too", () => {
     const week = { from: "2026-12-28", to: "2027-01-03" };
     for (const day of ["2026-12-28", "2026-12-31", "2027-01-03"]) {
-      expect(calendarPeriod(day, "week")).toEqual({ own: week, drawn: week });
+      expect(calendarPeriod(day, "week", "monday")).toEqual({
+        own: week,
+        drawn: week,
+      });
+    }
+  });
+
+  it("draws weeks from the day the instance says", () => {
+    // 1 November 2026 is a Sunday.
+    expect(calendarPeriod("2026-11-17", "month", "sunday").drawn).toEqual({
+      from: "2026-11-01",
+      to: "2026-12-12",
+    });
+    expect(calendarPeriod("2026-11-17", "month", "saturday").drawn).toEqual({
+      from: "2026-10-31",
+      to: "2026-12-11",
+    });
+    for (const day of ["2026-11-15", "2026-11-21"]) {
+      expect(calendarPeriod(day, "week", "sunday").own).toEqual({
+        from: "2026-11-15",
+        to: "2026-11-21",
+      });
+    }
+    for (const day of ["2026-11-14", "2026-11-20"]) {
+      expect(calendarPeriod(day, "week", "saturday").own).toEqual({
+        from: "2026-11-14",
+        to: "2026-11-20",
+      });
     }
   });
 
   it("draws the day alone", () => {
     const day = { from: "2026-03-29", to: "2026-03-29" };
-    expect(calendarPeriod("2026-03-29", "day")).toEqual({
+    expect(calendarPeriod("2026-03-29", "day", "monday")).toEqual({
       own: day,
       drawn: day,
     });
@@ -55,7 +82,7 @@ describe("calendarPeriod", () => {
   it("asks a link for days it takes, whatever the month", () => {
     for (let month = 1; month <= 12; month += 1) {
       const day = `2026-${String(month).padStart(2, "0")}-15`;
-      const { drawn } = calendarPeriod(day, "month");
+      const { drawn } = calendarPeriod(day, "month", "monday");
       expect(shownDaysSchema.safeParse(drawn).success).toBe(true);
     }
   });
@@ -74,10 +101,18 @@ describe("stepPeriod", () => {
 describe("openedOn", () => {
   it("keeps nothing of a period that holds today", () => {
     // Back on this month from its first day: it is today's, tomorrow too.
-    expect(openedOn("2026-07-01", "month", "2026-07-15")).toBeUndefined();
-    expect(openedOn("2026-07-01", "week", "2026-07-15")).toBe("2026-07-01");
-    expect(openedOn("2026-07-13", "week", "2026-07-15")).toBeUndefined();
-    expect(openedOn("2026-07-14", "day", "2026-07-15")).toBe("2026-07-14");
+    expect(
+      openedOn("2026-07-01", "month", "2026-07-15", "monday"),
+    ).toBeUndefined();
+    expect(openedOn("2026-07-01", "week", "2026-07-15", "monday")).toBe(
+      "2026-07-01",
+    );
+    expect(
+      openedOn("2026-07-13", "week", "2026-07-15", "monday"),
+    ).toBeUndefined();
+    expect(openedOn("2026-07-14", "day", "2026-07-15", "monday")).toBe(
+      "2026-07-14",
+    );
   });
 });
 
@@ -88,9 +123,9 @@ describe("daysShown", () => {
       "2026-03-29",
       "2026-03-30",
     ]);
-    expect(daysShown(calendarPeriod("2026-10-05", "month").drawn)).toHaveLength(
-      42,
-    );
+    expect(
+      daysShown(calendarPeriod("2026-10-05", "month", "monday").drawn),
+    ).toHaveLength(42);
   });
 });
 

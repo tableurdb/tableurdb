@@ -12,6 +12,7 @@ import {
   savedHere,
   signUp,
   signUpWithTable,
+  makingAs,
   uniqueStamp,
   watchPolicy,
 } from "./setup";
@@ -830,17 +831,6 @@ test("a link asks its password, and says when guesses have locked it", async ({
   );
   await someone.close();
 });
-
-/** What a signed-in page asks the API to make, and what it made. */
-const makingAs = (page: Page) => async (procedure: string, data: object) => {
-  const answer = await page.request.post(`/trpc/${procedure}`, { data });
-  expect(answer.ok(), await answer.text()).toBe(true);
-  return (
-    (await answer.json()) as {
-      result: { data: { id: string; token: string } };
-    }
-  ).result.data;
-};
 
 /** Whether a copy started on what is shown is refused by its page. */
 const copyRefused = (shown: Locator) =>

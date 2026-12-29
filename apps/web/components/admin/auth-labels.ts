@@ -171,6 +171,7 @@ export function useAuthLabels() {
     signup: t`Sign-ups`,
     defaultLocale: t`Default language`,
     defaultTimeZone: t`Time zone`,
+    weekStart: t`A week starts on`,
     banner: t`Announcement`,
     mfaScope: t`Who needs a second factor`,
     ssoMfa: t`Second factor after single sign-on`,

@@ -3155,6 +3155,12 @@ msgstr "A view's rows, printed"
 msgid "A web address, as a link"
 msgstr "A web address, as a link"
 
+#: components/admin/admin-settings.ts
+#: components/admin/auth-labels.ts
+#: components/admin/settings-tab.tsx
+msgid "A week starts on"
+msgstr "A week starts on"
+
 #: components/grid/number-prompt.tsx
 msgid "A whole number from {min} to {max}."
 msgstr "A whole number from {min} to {max}."
@@ -9082,6 +9088,10 @@ msgstr "For each row of…"
 msgid "For ever"
 msgstr "For ever"
 
+#: components/admin/settings-tab.tsx
+msgid "For everyone: calendars, conditions such as \"this week\", charts and groups by week, and what the API answers. Week numbers stay those of ISO 8601, from Monday."
+msgstr "For everyone: calendars, conditions such as \"this week\", charts and groups by week, and what the API answers. Week numbers stay those of ISO 8601, from Monday."
+
 #: components/record/take-step.tsx
 msgid "For example: Approved, Verified, Reviewed"
 msgstr "For example: Approved, Verified, Reviewed"
@@ -10979,8 +10989,8 @@ msgid "Language"
 msgstr "Language"
 
 #: components/admin/settings-tab.tsx
-msgid "Language and time zone"
-msgstr "Language and time zone"
+msgid "Language, time zone and week"
+msgstr "Language, time zone and week"
 
 #: components/table/format-rules-editor.tsx
 msgid "Large"
@@ -11900,6 +11910,7 @@ msgstr "mode"
 msgid "Mode"
 msgstr "Mode"
 
+#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
 msgid "Monday"
@@ -16388,6 +16399,7 @@ msgstr "Same as primary when empty"
 msgid "SAML"
 msgstr "SAML"
 
+#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
 msgid "Saturday"
@@ -18271,6 +18283,7 @@ msgstr "Summary"
 msgid "Summary of {field}"
 msgstr "Summary of {field}"
 
+#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
 msgid "Sunday"

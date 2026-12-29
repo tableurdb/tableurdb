@@ -208,7 +208,9 @@ others keep the filter and the fields you set.
 Save a view to open that arrangement of the table again. A calendar
 places each row on the day of a date field; give it a second date as its
 "End" and a row is on every day from one to the other. "Scale" shows a
-month, a week or a day. By the week or by the day, a date and time runs down
+month, a week or a day. A week starts on the day an administrator sets under
+**Administration**, **Settings**, for "this week" in a condition and for charts too:
+Monday, Sunday or Saturday. By the week or by the day, a date and time runs down
 the page by its hours: drop a row where it should start, or press an hour
 twice to add one there. A row without a date is on no day: the bar of a
 calendar and of a timeline counts those, and lists them beside the days.
@@ -661,7 +663,8 @@ back, with the same token.
 A program that needs totals does not read every row to add them up:
 `GET /api/v1/tables/{tableId}/summary?groupBy=due:month&measures=count_all,sum:amount&sort=-sum:amount`
 answers the figures of each group, computed over every row that matches. One
-or two fields make the groups, a date's by day, week, month, quarter or year;
+or two fields make the groups, a date's by day, week, month, quarter or year,
+each named by its first day, a week by the one the instance starts it on;
 without `groupBy`, the whole table is one. `view`, `filter` and `search`
 choose the rows as they do for a list. A sum, a mean or an extreme of exact
 numbers comes as a text, which keeps every digit.

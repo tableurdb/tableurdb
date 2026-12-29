@@ -3155,6 +3155,12 @@ msgstr "Die Zeilen einer Ansicht, gedruckt"
 msgid "A web address, as a link"
 msgstr "Eine Webadresse, als Link"
 
+#: components/admin/admin-settings.ts
+#: components/admin/auth-labels.ts
+#: components/admin/settings-tab.tsx
+msgid "A week starts on"
+msgstr "Eine Woche beginnt am"
+
 #: components/grid/number-prompt.tsx
 msgid "A whole number from {min} to {max}."
 msgstr "Eine ganze Zahl von {min} bis {max}."
@@ -9082,6 +9088,10 @@ msgstr "Für jede Zeile von…"
 msgid "For ever"
 msgstr "Unbegrenzt"
 
+#: components/admin/settings-tab.tsx
+msgid "For everyone: calendars, conditions such as \"this week\", charts and groups by week, and what the API answers. Week numbers stay those of ISO 8601, from Monday."
+msgstr "Für alle: Kalender, Bedingungen wie „diese Woche“, Diagramme und Gruppen nach Woche und die Antworten der API. Die Wochennummern bleiben die der ISO 8601, ab Montag."
+
 #: components/record/take-step.tsx
 msgid "For example: Approved, Verified, Reviewed"
 msgstr "Zum Beispiel: Genehmigt, Überprüft, Gelesen"
@@ -10979,8 +10989,8 @@ msgid "Language"
 msgstr "Sprache"
 
 #: components/admin/settings-tab.tsx
-msgid "Language and time zone"
-msgstr "Sprache und Zeitzone"
+msgid "Language, time zone and week"
+msgstr "Sprache, Zeitzone und Woche"
 
 #: components/table/format-rules-editor.tsx
 msgid "Large"
@@ -11900,6 +11910,7 @@ msgstr "Modus"
 msgid "Mode"
 msgstr "Modus"
 
+#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
 msgid "Monday"
@@ -16388,6 +16399,7 @@ msgstr "Wie beim Primärserver, wenn leer"
 msgid "SAML"
 msgstr "SAML"
 
+#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
 msgid "Saturday"
@@ -18271,6 +18283,7 @@ msgstr "Auswertung"
 msgid "Summary of {field}"
 msgstr "Auswertung von {field}"
 
+#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
 msgid "Sunday"

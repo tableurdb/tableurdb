@@ -20,6 +20,7 @@ import {
   buildAggregates,
   buildChartGroups,
   buildGroupAggregates,
+  type WeekStart,
   buildHistogram,
   buildReadRows,
   clientSortIndexOf,
@@ -7114,6 +7115,111 @@ describe("conformance of formulas across engines", () => {
       expect(asRead(engine, traces.get(engine)), engine).toEqual(
         asRead(engine, reference),
       );
+    }
+  }, 300_000);
+
+  it("cuts a week from the day the instance says, where the rows live", async () => {
+    // The first and the last days an engine has are what "nothing yet" and
+    // "never" are written as: neither may refuse the chart of all the others.
+    const days = [
+      ...["0001-01-01", "0001-01-05", "0001-01-06", "0001-01-07"],
+      ...["2026-02-21", "2026-02-22", "2026-02-23", "2026-02-28"],
+      "9999-12-31",
+    ];
+    for (const [engine, { sourceId, schema }] of declared) {
+      const [target, to] =
+        engine === "mysql" || engine === "mariadb"
+          ? ["erp.weeks", "'reader'@'%'"]
+          : ["weeks", engine === "postgres" ? "conformance_reader" : "reader"];
+      await outside(
+        engine,
+        "create table weeks (id int primary key, due date)",
+      );
+      await outside(engine, `grant select on ${target} to ${to}`);
+      const rows = days.map((day, at) => `(${String(at + 1)}, '${day}')`);
+      await outside(engine, `insert into weeks values ${rows.join(", ")}`);
+      const base = await insertBase(db, actorId, {
+        name: `Weeks ${engine}`,
+      });
+      const {
+        tableIds: [weeksId = ""],
+      } = await exposeTables({ db, key, settings }, actorId, {
+        sourceId,
+        baseId: base.id,
+        tables: [{ schema, name: engine === "oracle" ? "WEEKS" : "weeks" }],
+      });
+      const { catalog: bare, field } = await casesCatalog(weeksId);
+      const day = field("due");
+      const label = bare.table.columns.find(({ name }) => name === day)?.label;
+      const formula = await addColumn(db, actorId, weeksId, {
+        label: "Same week",
+        fieldType: "formula",
+        formulaSource: `IS_SAME({${label ?? ""}}, "2026-02-22", "week")`,
+      });
+      const { catalog } = await casesCatalog(weeksId);
+      const read = async (weekStart: WeekStart) => {
+        const said = { ...catalog, weekStart };
+        const weeks = await readTransaction(db, said, (run) =>
+          run(
+            buildGroupAggregates(
+              said,
+              { timeZone: "UTC" },
+              {
+                groups: [day],
+                item: { column: day, fn: "count_all" },
+                spans: ["week"],
+              },
+            ),
+          ),
+        );
+        const page = await readPage(db, said, { limit: 10 }, { total: false });
+        return {
+          weeks: Object.fromEntries(
+            weeks.map((row) => [row.k0, Number(row.a0)]).sort(),
+          ),
+          same: page.rows
+            .filter((row) => row[formula.name] === true)
+            .map((row) => String(row[day]).slice(0, 10))
+            .sort(),
+        };
+      };
+      // 2026-02-22 is a Sunday, 9999-12-31 a Friday, and the first day of all
+      // a Monday; but on Oracle, whose calendar is Julian before 1582, a
+      // Saturday.
+      const julian = engine === "oracle";
+      expect(await read("monday"), engine).toEqual({
+        weeks: {
+          ...(julian
+            ? { "0001-01-01": 1, "0001-01-03": 3 }
+            : { "0001-01-01": 4 }),
+          "2026-02-16": 2,
+          "2026-02-23": 2,
+          "9999-12-27": 1,
+        },
+        same: ["2026-02-21", "2026-02-22"],
+      });
+      expect(await read("sunday"), engine).toEqual({
+        weeks: {
+          ...(julian
+            ? { "0001-01-01": 1, "0001-01-02": 3 }
+            : { "0001-01-01": 3, "0001-01-07": 1 }),
+          "2026-02-15": 1,
+          "2026-02-22": 3,
+          "9999-12-26": 1,
+        },
+        same: ["2026-02-22", "2026-02-23", "2026-02-28"],
+      });
+      expect(await read("saturday"), engine).toEqual({
+        weeks: {
+          ...(julian
+            ? { "0001-01-01": 4 }
+            : { "0001-01-01": 2, "0001-01-06": 2 }),
+          "2026-02-21": 3,
+          "2026-02-28": 1,
+          "9999-12-25": 1,
+        },
+        same: ["2026-02-21", "2026-02-22", "2026-02-23"],
+      });
     }
   }, 300_000);
 

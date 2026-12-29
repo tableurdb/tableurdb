@@ -27,7 +27,6 @@ import type {
   JsonKind,
   SortDirection,
   SqlDialect,
-  TimeUnit,
   WallClockShape,
   HashAlgorithm,
 } from "./dialect";
@@ -528,9 +527,11 @@ export const ORACLE: SqlDialect = {
   addDays: (date, days) => `(${date} + ${days})`,
   addPeriod: (date, amount, unit) =>
     monthsLater(date, String(unit === "month" ? amount : amount * 12), true),
-  startOf: (date, unit) =>
+  // The calendar is Julian before 1582, and opens on a Saturday: a week that
+  // starts before it is named by its first day.
+  startOf: (date, unit, shift = 0) =>
     unit === "week"
-      ? `(${date} - mod(to_number(to_char(${date}, 'D')) + 5, 7))`
+      ? `greatest(${date} - mod(to_number(to_char(${date}, 'D')) + ${String(5 + shift)}, 7), date '0001-01-01')`
       : unit === "month"
         ? `trunc(${date}, 'MM')`
         : unit === "quarter"
@@ -765,21 +766,19 @@ export const ORACLE: SqlDialect = {
       date ? `cast((${sql} + ${interval}) as date)` : `(${sql} + ${interval})`,
     );
   },
-  sameUnit: (a, b, unit: TimeUnit) => {
+  sameUnit: (a, b, unit) => {
     const fmt =
       unit === "year"
         ? "YYYY"
         : unit === "month"
           ? "YYYY-MM"
-          : unit === "week"
-            ? "IYYY-IW"
-            : unit === "day"
-              ? "YYYY-MM-DD"
-              : unit === "hour"
-                ? "YYYY-MM-DD HH24"
-                : unit === "minute"
-                  ? "YYYY-MM-DD HH24:MI"
-                  : "YYYY-MM-DD HH24:MI:SS";
+          : unit === "day"
+            ? "YYYY-MM-DD"
+            : unit === "hour"
+              ? "YYYY-MM-DD HH24"
+              : unit === "minute"
+                ? "YYYY-MM-DD HH24:MI"
+                : "YYYY-MM-DD HH24:MI:SS";
     return `(to_char(${a}, '${fmt}') = to_char(${b}, '${fmt}'))`;
   },
   formatTimestamp,

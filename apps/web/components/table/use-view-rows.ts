@@ -11,6 +11,7 @@ import { KeptMonths } from "../../lib/kept-places";
 import { useChannel, useTableChanges } from "../../lib/realtime";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogColumn, ViewConfig, ViewItem } from "../../lib/types";
+import { useWeekStart } from "../../lib/week";
 import { useRows } from "../grid/use-rows";
 import { calendarPeriod, calendarScale } from "../views/calendar-period";
 import { placeColumns, placeFilter } from "../views/map-places";
@@ -77,9 +78,10 @@ export function useViewRows(input: {
   );
   const calendarFocus = calendarDay ?? today;
   const calendarAt = calendarScale(config.calendarScale);
+  const weekStart = useWeekStart();
   const calendarShown = useMemo(
-    () => calendarPeriod(calendarFocus, calendarAt),
-    [calendarFocus, calendarAt],
+    () => calendarPeriod(calendarFocus, calendarAt, weekStart),
+    [calendarFocus, calendarAt, weekStart],
   );
   // Where its rows end, when the view names another date for it: a row is
   // then on every day from its start to that one.

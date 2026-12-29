@@ -21,6 +21,7 @@ import { useCatalog, useSession } from "../../lib/session";
 import { formatClass } from "../table/cell-format";
 import { useTRPC } from "../../lib/trpc";
 import type { RowItem } from "../../lib/types";
+import { useWeekStart } from "../../lib/week";
 import { CellValueView } from "../fields/cell-value";
 import { orderColumns, visibleColumns } from "../table/column-layout";
 import { rowContext } from "../table/filter-values";
@@ -75,9 +76,10 @@ export function ViewWidget(props: {
   );
   const people = read.data ? peopleOf(read.data.named) : NO_PEOPLE;
   const session = useSession();
+  const weekStart = useWeekStart();
   const formatOf = cellFormatter(
     view?.config.format,
-    rowContext(table?.columns ?? [], timeZone, session.data?.id),
+    rowContext(table?.columns ?? [], timeZone, session.data?.id, weekStart),
   );
   const open = {
     to: "/b/$baseId/t/$tableId/{-$viewId}",

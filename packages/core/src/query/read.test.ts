@@ -2297,6 +2297,28 @@ describe("buildGroupAggregates", () => {
     );
   });
 
+  it("groups by weeks that start where the instance says", () => {
+    const weeks = (weekStart: "monday" | "sunday" | "saturday") =>
+      buildGroupAggregates(
+        { ...catalogFor(), weekStart },
+        {},
+        {
+          groups: ["due"],
+          item: { column: "total", fn: "sum" },
+          spans: ["week"],
+        },
+      ).text;
+    expect(weeks("monday")).toBe(keyOf("due", "week"));
+    // The calendar opens on a Monday: its first week starts there.
+    const opens = `q."due" between date '0001-01-01' and date '0001-01-0`;
+    expect(weeks("sunday")).toContain(
+      `(case when ${opens}6' then date '0001-01-01' else (date_trunc('week', q."due" + 1)::date - 1) end)`,
+    );
+    expect(weeks("saturday")).toContain(
+      `(case when ${opens}5' then date '0001-01-01' else (date_trunc('week', q."due" + 2)::date - 2) end)`,
+    );
+  });
+
   it("returns as many groups as asked, never more than the ceiling", () => {
     const limitOf = (limit?: number) =>
       buildGroupAggregates(

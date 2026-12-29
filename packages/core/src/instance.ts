@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ATTACHMENT_REFUSABLE_KINDS } from "./attachment-types";
 import { isTimeZone } from "./field-config";
+import { WEEK_STARTS } from "./week";
 import { LOCALES, type Locale } from "./locales";
 import { ageRecipientSchema, backupScheduleSchema } from "./backups";
 import { boundsOf, ceilingOf, limitValuesSchema } from "./limits";
@@ -201,6 +202,8 @@ const fields = {
    * its automations, a row a program adds (ADR 0273).
    */
   defaultTimeZone: z.string().max(64).refine(isTimeZone),
+  /** The day a week starts on, for everyone (ADR 0275). */
+  weekStart: z.enum(WEEK_STARTS),
   /** Only administrators may work while it is on (ADR 0042). */
   maintenance: z.boolean(),
   /** A short announcement every signed-in person sees; null shows none. */
@@ -370,6 +373,7 @@ export const INSTANCE_DEFAULTS: InstanceSettings = {
   signup: "open",
   defaultLocale: "en",
   defaultTimeZone: "UTC",
+  weekStart: "monday",
   maintenance: false,
   banner: null,
   mfaScope: "owners",
@@ -454,6 +458,7 @@ export const API_SETTING_KEYS = [
   "banner",
   "defaultLocale",
   "defaultTimeZone",
+  "weekStart",
   "attachmentMaxBytes",
   "releaseCheck",
   "alertBackupHours",

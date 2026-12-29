@@ -24,6 +24,7 @@ const kinds = new Map<string, FilterKind>([
 const context = {
   kinds,
   timeZone: "Europe/Paris",
+  weekStart: undefined,
   me: "u1",
   // Monday 9 March 2026, 00:30 in Paris (23:30 UTC the day before).
   now: new Date("2026-03-08T23:30:00Z"),

@@ -187,6 +187,7 @@ async function readAnswer(
           ),
         ),
         timeZone: safeTimeZone(sent.timeZone),
+        weekStart: opened.engine.weekStart,
       },
     ),
   );

@@ -23,6 +23,7 @@ import {
 import { compareDecimals, numberToDecimal } from "./decimal";
 import { dayInZone, isIsoDate, plusDays } from "./iso-date";
 import { readInstantText, readNumberText } from "./typed-text";
+import { daysIntoWeek, type WeekStart } from "./week";
 
 export type FilterEvalContext = {
   /** The kind of each field the filter may name. */
@@ -33,6 +34,8 @@ export type FilterEvalContext = {
   zones?: ReadonlyMap<string, string>;
   /** The reader's id, for `me` on a field of people. */
   me?: string;
+  /** The day a week starts on: Monday where none is said (ADR 0275). */
+  weekStart: WeekStart | undefined;
   /** The computed fields among them whose values are people's keys. */
   people?: ReadonlySet<string>;
   /** Now, for tests; the clock otherwise. */
@@ -109,7 +112,8 @@ function evaluateCondition(
       const now = context.now ?? new Date();
       const span = clockSpan(kind, op, value);
       if (span) return clockCondition(op, x, span, zone, now);
-      return dateCondition(op, dayOf(x, zone), value, zone, now);
+      const today = dayInZone(now, zone);
+      return dateCondition(op, dayOf(x, zone), value, today, context.weekStart);
     }
     case "user": {
       const items = listValue(value, context.me);
@@ -317,12 +321,14 @@ function plusMonths(day: string, months: number): string {
   return target.toISOString().slice(0, 10);
 }
 
-function startOf(day: string, unit: "week" | "month" | "year"): string {
+function startOf(
+  day: string,
+  unit: "week" | "month" | "year",
+  weekStart: WeekStart | undefined,
+): string {
   if (unit === "year") return `${day.slice(0, 4)}-01-01`;
   if (unit === "month") return `${day.slice(0, 7)}-01`;
-  // Weeks start on Monday.
-  const weekday = (toUtc(day).getUTCDay() + 6) % 7;
-  return plusDays(day, -weekday);
+  return plusDays(day, -daysIntoWeek(toUtc(day).getUTCDay(), weekStart));
 }
 
 type Range = { start: string; end: string };
@@ -332,6 +338,7 @@ function dayRange(
   value: FilterValue | undefined,
   within: boolean,
   today: string,
+  weekStart: WeekStart | undefined,
 ): Range | undefined {
   let spec: DateFilterValue | undefined;
   if (typeof value === "string") {
@@ -349,7 +356,7 @@ function dayRange(
   if (!spec) return undefined;
   const days = spec.days ?? 0;
   const period = (unit: "week" | "month" | "year", offset: number): Range => {
-    const first = startOf(today, unit);
+    const first = startOf(today, unit, weekStart);
     const start =
       offset === 0
         ? first
@@ -436,8 +443,8 @@ function dateCondition(
   op: FilterCondition["op"],
   day: string | null,
   value: FilterValue | undefined,
-  timeZone: string,
-  now: Date,
+  today: string,
+  weekStart: WeekStart | undefined,
 ): boolean | null {
   if (op === "is_between") {
     if (!Array.isArray(value) || value.length !== 2) return null;
@@ -449,8 +456,7 @@ function dateCondition(
     if (!from && !to) return null;
     return day !== null && (!from || day >= from) && (!to || day <= to);
   }
-  const today = dayInZone(now, timeZone);
-  const range = dayRange(value, op === "is_within", today);
+  const range = dayRange(value, op === "is_within", today, weekStart);
   if (!range) return null;
   const inside = day !== null && day >= range.start && day < range.end;
   switch (op) {

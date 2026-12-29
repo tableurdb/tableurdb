@@ -14,6 +14,7 @@ const context: FilterEvalContext = {
     ["note", "text"],
   ]),
   timeZone: "UTC",
+  weekStart: undefined,
 };
 
 const row = { tension: "14.2", age: "70", note: "suivi" };

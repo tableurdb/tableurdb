@@ -3155,6 +3155,12 @@ msgstr "Las filas de una vista, impresas"
 msgid "A web address, as a link"
 msgstr "Una dirección web, como enlace"
 
+#: components/admin/admin-settings.ts
+#: components/admin/auth-labels.ts
+#: components/admin/settings-tab.tsx
+msgid "A week starts on"
+msgstr "La semana empieza el"
+
 #: components/grid/number-prompt.tsx
 msgid "A whole number from {min} to {max}."
 msgstr "Un número entero de {min} a {max}."
@@ -9082,6 +9088,10 @@ msgstr "Para cada fila de…"
 msgid "For ever"
 msgstr "Para siempre"
 
+#: components/admin/settings-tab.tsx
+msgid "For everyone: calendars, conditions such as \"this week\", charts and groups by week, and what the API answers. Week numbers stay those of ISO 8601, from Monday."
+msgstr "Para todos: los calendarios, las condiciones como «esta semana», los gráficos y los grupos por semana, y lo que responde la API. Los números de semana siguen siendo los de la ISO 8601, a partir del lunes."
+
 #: components/record/take-step.tsx
 msgid "For example: Approved, Verified, Reviewed"
 msgstr "Por ejemplo: Aprobada, Verificada, Revisada"
@@ -10979,8 +10989,8 @@ msgid "Language"
 msgstr "Idioma"
 
 #: components/admin/settings-tab.tsx
-msgid "Language and time zone"
-msgstr "Idioma y zona horaria"
+msgid "Language, time zone and week"
+msgstr "Idioma, zona horaria y semana"
 
 #: components/table/format-rules-editor.tsx
 msgid "Large"
@@ -11900,6 +11910,7 @@ msgstr "modo"
 msgid "Mode"
 msgstr "Modo"
 
+#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
 msgid "Monday"
@@ -16388,6 +16399,7 @@ msgstr "Igual que la principal si está vacío"
 msgid "SAML"
 msgstr "SAML"
 
+#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
 msgid "Saturday"
@@ -18271,6 +18283,7 @@ msgstr "Resumen"
 msgid "Summary of {field}"
 msgstr "Resumen de {field}"
 
+#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
 msgid "Sunday"

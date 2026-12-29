@@ -362,22 +362,23 @@ record, whose number and file never change.
 
 ## User interface
 
-| #                                                | Decision                                                            | Status                                                      |
-| ------------------------------------------------ | ------------------------------------------------------------------- | ----------------------------------------------------------- |
-| [0011](0011-vite-spa.md)                         | Vite single-page app served by the API                              | Accepted                                                    |
-| [0012](0012-react-aria-and-dom-grid.md)          | React Aria Components and a DOM-based grid                          | Accepted; amended by 0045 and 0102                          |
-| [0013](0013-lingui-and-error-codes.md)           | Lingui for translation; stable error codes                          | Accepted; source language superseded by 0041                |
-| [0041](0041-english-source-locale.md)            | English as the source language, French through PO files and Weblate | Accepted (supersedes 0013 source); amended by 0216 and 0219 |
-| [0216](0216-more-interface-languages.md)         | More interface languages, each kept complete                        | Accepted (amends 0041); amended by 0225                     |
-| [0225](0225-mail-texts-in-each-language.md)      | Mail signatures and invitation notes in each language               | Accepted (amends 0072, 0216)                                |
-| [0219](0219-mail-in-its-readers-language.md)     | Mail in the language its reader reads the app in                    | Accepted (amends 0041); amended by 0241                     |
-| [0241](0241-the-language-follows-the-account.md) | The language follows the account                                    | Accepted (amends 0219)                                      |
-| [0274](0274-the-last-change-of-chosen-fields.md) | When, and by whom, chosen fields of a row last changed              | Accepted                                                    |
-| [0273](0273-an-instance-has-a-time-zone.md)      | The zone an instance tells the time in, where nobody's browser does | Accepted (amends 0233, 0254)                                |
-| [0045](0045-cell-editors-and-exact-numbers.md)   | Cell editors on React Aria; exact numbers edited as text            | Accepted (amends 0012)                                      |
-| [0191](0191-long-work-is-a-page.md)              | Long-running tasks as pages instead of dialogs                      | Accepted                                                    |
-| [0217](0217-a-view-paints-cells-by-rules.md)     | A view paints cells by rules                                        | Accepted                                                    |
-| [0240](0240-extensions-an-operator-installs.md)  | Extensions an operator installs, framed on a dashboard              | Accepted                                                    |
+| #                                                     | Decision                                                            | Status                                                      |
+| ----------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------- |
+| [0011](0011-vite-spa.md)                              | Vite single-page app served by the API                              | Accepted                                                    |
+| [0012](0012-react-aria-and-dom-grid.md)               | React Aria Components and a DOM-based grid                          | Accepted; amended by 0045 and 0102                          |
+| [0013](0013-lingui-and-error-codes.md)                | Lingui for translation; stable error codes                          | Accepted; source language superseded by 0041                |
+| [0041](0041-english-source-locale.md)                 | English as the source language, French through PO files and Weblate | Accepted (supersedes 0013 source); amended by 0216 and 0219 |
+| [0216](0216-more-interface-languages.md)              | More interface languages, each kept complete                        | Accepted (amends 0041); amended by 0225                     |
+| [0225](0225-mail-texts-in-each-language.md)           | Mail signatures and invitation notes in each language               | Accepted (amends 0072, 0216)                                |
+| [0219](0219-mail-in-its-readers-language.md)          | Mail in the language its reader reads the app in                    | Accepted (amends 0041); amended by 0241                     |
+| [0241](0241-the-language-follows-the-account.md)      | The language follows the account                                    | Accepted (amends 0219)                                      |
+| [0275](0275-a-week-starts-where-the-instance-says.md) | A week starts on the day the instance says                          | Accepted                                                    |
+| [0274](0274-the-last-change-of-chosen-fields.md)      | When, and by whom, chosen fields of a row last changed              | Accepted                                                    |
+| [0273](0273-an-instance-has-a-time-zone.md)           | The zone an instance tells the time in, where nobody's browser does | Accepted (amends 0233, 0254)                                |
+| [0045](0045-cell-editors-and-exact-numbers.md)        | Cell editors on React Aria; exact numbers edited as text            | Accepted (amends 0012)                                      |
+| [0191](0191-long-work-is-a-page.md)                   | Long-running tasks as pages instead of dialogs                      | Accepted                                                    |
+| [0217](0217-a-view-paints-cells-by-rules.md)          | A view paints cells by rules                                        | Accepted                                                    |
+| [0240](0240-extensions-an-operator-installs.md)       | Extensions an operator installs, framed on a dashboard              | Accepted                                                    |
 
 ## Observability and limits
 

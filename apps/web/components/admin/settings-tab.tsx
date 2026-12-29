@@ -13,9 +13,11 @@ import {
   LOCALES,
   LOCALE_ENDONYMS,
   isTimeZone,
+  WEEK_STARTS,
   type InstanceSettings,
   type InstanceSettingsPatch,
   type Locale,
+  type WeekStart,
 } from "@tableurdb/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -44,6 +46,11 @@ export function SettingsTab() {
   const [domains, setDomains] = useState<string | null>(null);
   const [zone, setZone] = useState<string | null>(null);
   const [maintenance, setMaintenance] = useState<boolean | null>(null);
+  const weekStarts: Record<WeekStart, string> = {
+    monday: t`Monday`,
+    sunday: t`Sunday`,
+    saturday: t`Saturday`,
+  };
   const saving = useSaving();
   const [run] = useState(inTurn);
   const leave = useLeaveGuard(
@@ -226,7 +233,7 @@ export function SettingsTab() {
       </RuledSection>
       <RuledSection
         status={<SavedHere saving={saving} at="language" />}
-        title={t`Language and time zone`}
+        title={t`Language, time zone and week`}
       >
         <div className="flex flex-col gap-1">
           <Label htmlFor="setting-locale">{t`Default language`}</Label>
@@ -293,6 +300,31 @@ export function SettingsTab() {
               </Button>
             ) : null}
           </div>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="setting-week-start">{t`A week starts on`}</Label>
+          <Select
+            id="setting-week-start"
+            aria-describedby="setting-week-start-hint"
+            value={settings.data.weekStart}
+            onChange={(event) =>
+              void save("language", {
+                weekStart: event.target.value as WeekStart,
+              })
+            }
+          >
+            {WEEK_STARTS.map((value) => (
+              <option key={value} value={value}>
+                {weekStarts[value]}
+              </option>
+            ))}
+          </Select>
+          <p
+            id="setting-week-start-hint"
+            className="text-xs text-muted-foreground"
+          >
+            {t`For everyone: calendars, conditions such as "this week", charts and groups by week, and what the API answers. Week numbers stay those of ISO 8601, from Monday.`}
+          </p>
         </div>
       </RuledSection>
       <RuledSection

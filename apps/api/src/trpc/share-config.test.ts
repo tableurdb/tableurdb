@@ -117,6 +117,7 @@ describe("a view's settings on a public link", () => {
     // What a browser knows: the kinds of the fields the link shows.
     const context = {
       timeZone: "UTC",
+      weekStart: undefined,
       kinds: new Map<string, FilterKind>([
         ["name", "text"],
         ["note", "text"],
@@ -151,6 +152,7 @@ describe("a view's settings on a public link", () => {
     });
     const context = {
       timeZone: "UTC",
+      weekStart: undefined,
       kinds: new Map<string, FilterKind>([["name", "text"]]),
     };
     expect(

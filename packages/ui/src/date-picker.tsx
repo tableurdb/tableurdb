@@ -5,7 +5,7 @@
  * and the calendar is a grid of days under its month's name.
  */
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, use } from "react";
 import {
   Button as AriaButton,
   Calendar,
@@ -36,6 +36,10 @@ export {
   toCalendarDate,
   toZoned,
 } from "@internationalized/date";
+
+/** The day a calendar's weeks start on; its language's own when undefined. */
+type FirstDay = "mon" | "sun" | "sat";
+const FirstDayContext = createContext<FirstDay | undefined>(undefined);
 
 type DatePickerProps = {
   value: DateValue | null;
@@ -82,6 +86,7 @@ const dayClass =
 
 export function DatePicker(props: DatePickerProps) {
   const cell = props.variant === "cell";
+  const firstDay = use(FirstDayContext);
   const picker = (
     <AriaDatePicker
       value={props.value}
@@ -132,7 +137,7 @@ export function DatePicker(props: DatePickerProps) {
         className="z-menu rounded-sm border border-border bg-card p-3 text-foreground shadow-lg outline-none"
       >
         <AriaDialog className="outline-none">
-          <Calendar>
+          <Calendar firstDayOfWeek={firstDay}>
             <header className="flex items-center justify-between gap-2 pb-2">
               <AriaButton slot="previous" className={navButton}>
                 <ChevronLeft className="h-4 w-4" aria-hidden />
@@ -159,11 +164,17 @@ export function DatePicker(props: DatePickerProps) {
 
 /**
  * The language of every React Aria component below it: their own words
- * (a calendar button's name) and how they write dates.
+ * (a calendar button's name) and how they write dates; and the day the
+ * weeks of their calendars start on.
  */
 export function AriaLocaleProvider(props: {
   locale: string;
+  firstDay: FirstDay;
   children: ReactNode;
 }) {
-  return <I18nProvider locale={props.locale}>{props.children}</I18nProvider>;
+  return (
+    <I18nProvider locale={props.locale}>
+      <FirstDayContext value={props.firstDay}>{props.children}</FirstDayContext>
+    </I18nProvider>
+  );
 }

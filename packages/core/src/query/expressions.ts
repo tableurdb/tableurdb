@@ -15,6 +15,7 @@ import {
   type ValueKind,
 } from "../field-types";
 import { fieldStampOf } from "../field-stamp";
+import { weekShift } from "../week";
 import { FIELD_SQL, formulaExprOf, rollupFnOf } from "./field-sql";
 import {
   FORMULA_FN_SPECS,
@@ -2739,6 +2740,7 @@ function linkedFilterSql(
     {
       params: ctx.params,
       d: ctx.d,
+      weekStart: ctx.catalog.weekStart,
       columns,
       get tz() {
         return ctx.tz;
@@ -4654,6 +4656,12 @@ function compileCall(
     }
     case "is_same": {
       const unit = normalizeUnit(literalString(rawArgs[2], "day"));
+      if (unit === "week") {
+        const shift = weekShift(ctx.catalog.weekStart);
+        const first = (typed: Typed) =>
+          d.startOf(asDate(ctx, typed), unit, shift);
+        return bool(`(${first(lazy(0))} = ${first(lazy(1))})`);
+      }
       return bool(
         d.sameUnit(wallClock(ctx, lazy(0)), wallClock(ctx, lazy(1)), unit),
       );

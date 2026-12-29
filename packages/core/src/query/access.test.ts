@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FilterGroup } from "../filter";
 import { parseFormula } from "../formula";
+import type { WeekStart } from "../week";
 import type { EngineAccess, EngineCatalog, EngineTable } from "./engine";
 import {
   CLIENTS_ID,
@@ -530,6 +531,45 @@ describe("row access", () => {
     }
     // Unsaid, it is UTC's, and still not its reader's.
     expect(read({ rowFilter }).values).not.toContain("America/Lima");
+  });
+
+  it("reads the rule's week as the instance does, in a formula too", () => {
+    const base = catalogFor();
+    const read = (weekStart: WeekStart, kept: FilterGroup) =>
+      buildReadRows(
+        {
+          ...withAccess({
+            rowFilter: (tableId) => (tableId === ORDERS_ID ? kept : undefined),
+          }),
+          table: {
+            ...base.table,
+            columns: [
+              ...base.table.columns,
+              {
+                id: "c-turn",
+                name: "turn",
+                label: "Turn",
+                fieldType: "formula",
+                config: {
+                  expr: parseFormula('IS_SAME({due}, "2026-02-22", "week")', [
+                    { name: "due", label: "Due" },
+                  ]),
+                },
+              },
+            ],
+          },
+          weekStart,
+        },
+        { limit: 10, fields: ["status"] },
+      ).text;
+    for (const kept of [
+      rule("due", "is", { mode: "this_week" }),
+      rule("turn", "is", true),
+    ]) {
+      expect(read("monday", kept)).toContain("date_trunc('week', ");
+      expect(read("monday", kept)).not.toContain("::date - 1)");
+      expect(read("sunday", kept)).toContain("::date - 1)");
+    }
   });
 
   it("keeps no row when the rule no longer compiles", () => {

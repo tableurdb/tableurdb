@@ -18,6 +18,7 @@ import { useChannel, useCommentChanges, usePresence } from "../../lib/realtime";
 import { useCatalog, useSession } from "../../lib/session";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
+import { useWeekStart } from "../../lib/week";
 import type { FieldEditorTarget } from "../fields/field-editor";
 import { useCircuitStates } from "../fields/use-row-states";
 import { GridTips } from "../grid/grid-tips";
@@ -256,6 +257,7 @@ function OpenTable({
     allColumns,
     Intl.DateTimeFormat().resolvedOptions().timeZone,
     session.data?.id,
+    useWeekStart(),
   );
   const read = useViewRows({
     baseId,
