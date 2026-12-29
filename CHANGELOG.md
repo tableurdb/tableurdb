@@ -71,6 +71,9 @@ first.
   be read as it began, its database being away.
 - In the editor of an automation, a refused save puts the keyboard on the action it is
   about, the first time too.
+- Rows of a client's table are grouped, and drawn in a chart or a pivot table, by two
+  fields that refused it: on MariaDB, a text kept in a character set older than UTF-8
+  (`latin1`); on SQL Server, a formula that is always blank or always an error.
 - The small calendar a date is picked from starts its weeks as the calendar view does:
   it followed the reader's language, and could disagree with the page behind it.
 - A field that no longer reads, a formula of a field deleted since, says why in the

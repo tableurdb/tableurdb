@@ -1737,7 +1737,7 @@ describe("count, groups, aggregates", () => {
       bind: () => "$1",
     };
     const digest =
-      /select s\.\*, if\(char_length\("k0"\) > 240, sha2\("k0", 256\), "k0"\) as "g0", if\(.*\) as "g1" from \(select 1 limit 18446744073709551615\) s/;
+      /select s\.\*, if\(char_length\("k0"\) > 240, hex\(unhex\(sha2\("k0", 256\)\)\), "k0"\) as "g0", if\(.*\) as "g1" from \(select 1 limit 18446744073709551615\) s/;
     const counted = MARIADB.groupCounts({ ...input, starts: true });
     expect(counted).toMatch(digest);
     expect(counted).toContain(`group by "g0", "g1" with rollup`);

@@ -7668,15 +7668,19 @@ describe("conformance of formulas across engines", () => {
         mysql: "'reader'@'%'",
         mariadb: "'reader'@'%'",
       };
+      // Written before the database spoke UTF-8, as many a table is.
+      const old = ["mysql", "mariadb"].includes(engine)
+        ? " character set latin1"
+        : "";
       const { catalog, field } = await exposedTable(engine, "sales", [
-        `create table sales (id int primary key, amount ${double}, weight ${single}, town varchar(20), sold date)`,
+        `create table sales (id int primary key, amount ${double}, weight ${single}, town varchar(20), team varchar(20)${old}, sold date)`,
         ...kept.map(
           (row, at) =>
-            `insert into sales values (${[String(at + 1), number(row.amount), row.weight ?? "null", quoted(row.town), quoted(row.sold)].join(", ")})`,
+            `insert into sales values (${[String(at + 1), number(row.amount), row.weight ?? "null", quoted(row.town), quoted(row.town), quoted(row.sold)].join(", ")})`,
         ),
         `grant select on sales to ${grants[engine]}`,
       ]);
-      for (const by of ["amount", "weight", "town"]) {
+      for (const by of ["amount", "weight", "town", "team"]) {
         const firsts = async (count: number, sortedBy = "sold") => {
           const page = await readPage(
             db,
@@ -7713,7 +7717,9 @@ describe("conformance of formulas across engines", () => {
         const all = await firsts(1000);
         // Sorted by the very field, the greatest first in each: two an engine
         // rounds to one group are not one value.
-        const greatest = by === "town" ? undefined : await firsts(1000, by);
+        const greatest = ["town", "team"].includes(by)
+          ? undefined
+          : await firsts(1000, by);
         const found: Array<{ rows: number; latest: unknown }> = [];
         let from = 0;
         for (const group of groups) {
@@ -7746,6 +7752,49 @@ describe("conformance of formulas across engines", () => {
         expect(await firsts(1), `${engine} ${by}`).toEqual(heads);
       }
       await outside(engine, "drop table sales");
+    }
+  }, 300_000);
+
+  it("makes one group of a formula that is always blank, or always an error", async () => {
+    for (const [engine, { sourceId, schema }] of declared) {
+      const casesId = await exposedCases(sourceId, schema, `Blanks ${engine}`);
+      for (const [name, formulaSource] of [
+        ["nothing", "BLANK()"],
+        ["broken", "ERROR()"],
+      ] as const) {
+        await addColumn(db, actorId, casesId, {
+          name,
+          label: name,
+          fieldType: "formula",
+          formulaSource,
+        });
+      }
+      const { catalog, field } = await casesCatalog(casesId);
+      const { total } = await readPage(
+        db,
+        catalog,
+        { limit: 1, timeZone: "UTC" },
+        { total: true },
+      );
+      for (const groups of [["nothing"], ["broken"], ["nothing", "broken"]]) {
+        const { rows } = await readSummary(
+          db,
+          catalog,
+          { timeZone: "UTC" },
+          {
+            groups,
+            spans: [],
+            items: [{ column: field("id"), fn: "count_all" }],
+            order: [],
+            limit: 100,
+            offset: 0,
+          },
+        );
+        expect(
+          rows.map((row) => Number(row.a0)),
+          `${engine} ${groups.join(" ")}`,
+        ).toEqual([total]);
+      }
     }
   }, 300_000);
 

@@ -531,7 +531,10 @@ function projectColumn(
       errorSql &&
       typed.kind !== "null"
         ? `(case when ${errorSql} is null then ${typed.sql} end)`
-        : typed.sql;
+        : typed.kind === "null"
+          ? // Of a type, as SQL Server folds no bare null into a group.
+            ctx.d.nullOf("text")
+          : typed.sql;
     const duration = computedDuration(ctx, table, column);
     const numberFormat = computedNumberFormat(ctx, table, column);
     const dateFormat = computedDateFormat(ctx, table, column);
