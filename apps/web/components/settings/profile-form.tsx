@@ -4,15 +4,14 @@ import { useLingui } from "@lingui/react/macro";
 import { useState, type SubmitEvent } from "react";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { SavedHere, useSaving } from "../shell/save-state";
+import { OWN_ADDRESS_HINT } from "./own-address";
 
 /**
- * The person's name, which they change themselves; their address, which
- * an administrator changes. An identity provider that provisions the
- * account keeps both.
+ * The person's name, which they change themselves, unless an identity
+ * provider that provisions the account keeps it.
  */
 export function ProfileForm(props: {
   displayName: string;
-  email: string;
   nameManaged: boolean;
 }) {
   const { t } = useLingui();
@@ -52,7 +51,7 @@ export function ProfileForm(props: {
             value={name}
             readOnly={props.nameManaged}
             aria-describedby={
-              props.nameManaged ? "profile-email-hint" : "profile-name-hint"
+              props.nameManaged ? OWN_ADDRESS_HINT : "profile-name-hint"
             }
             onChange={(event) => setName(event.target.value)}
           />
@@ -68,20 +67,6 @@ export function ProfileForm(props: {
           </p>
         )}
         <SavedHere saving={saving} at="name" />
-      </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="profile-email">{t`Email`}</Label>
-        <Input
-          id="profile-email"
-          readOnly
-          value={props.email}
-          aria-describedby="profile-email-hint"
-        />
-        <p id="profile-email-hint" className="text-xs text-muted-foreground">
-          {props.nameManaged
-            ? t`Your organization's directory keeps your name and address: change them there.`
-            : t`An administrator changes the address.`}
-        </p>
       </div>
     </form>
   );

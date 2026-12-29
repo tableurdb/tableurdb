@@ -1,7 +1,6 @@
 import { isAdminOf } from "../auth/instance-roles.js";
 import { sql } from "kysely";
 import type { Database, Tx } from "@tableurdb/db";
-import { z } from "zod";
 import { AppError } from "@tableurdb/core";
 import { closeDisabled, recordAuthEvent } from "../auth/auth-events.js";
 import { assertKeepsPasswordAdmin } from "../auth/sso-only.js";
@@ -10,15 +9,6 @@ import { soleOwnerBases } from "./base-owners.js";
 import { handBase } from "./members.js";
 import { leaveWorkspaces } from "./workspaces.js";
 import { withTransactionRetry } from "./retry.js";
-
-/**
- * The proof of deleting one's own account: each part is asked when the
- * account has it (`auth/erase-proof.ts`).
- */
-export const eraseAccountInputSchema = z.object({
-  password: z.string().min(1).max(128).optional(),
-  factorCode: z.string().min(1).max(64).optional(),
-});
 
 /** One account every erased person becomes in the audit trail. */
 export const ERASED_USER_ID = "00000000-0000-0000-0000-000000000000";

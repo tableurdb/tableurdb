@@ -5,7 +5,7 @@ import { verifyPassword } from "./argon2.js";
 import { consumeBackupCode } from "./backup-store.js";
 import type { KeyRing } from "./key-ring.js";
 import { hashSessionToken, isSessionToken, SESSION_COOKIE } from "./session.js";
-import { sessionStartedAt } from "./erase-proof.js";
+import { sessionStartedAt } from "./own-account-proof.js";
 import type { ProofFound } from "./proofs.js";
 import { consumeTotpCode } from "./totp.js";
 import type { Context } from "../trpc/context.js";

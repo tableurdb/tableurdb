@@ -37,6 +37,8 @@ describe("rateBucket", () => {
       "auth.totp.confirm",
       "auth.email.begin",
       "auth.email.disable",
+      "auth.address.begin",
+      "auth.address.confirm",
       "auth.webauthn.registerBegin",
       "auth.webauthn.remove",
       "admin.stepUp",

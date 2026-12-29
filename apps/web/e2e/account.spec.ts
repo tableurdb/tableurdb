@@ -6,6 +6,7 @@ import {
   enableTotp,
   failReads,
   mailedCode,
+  mailedMessage,
   nextTotp,
   openAccountSettings,
   openBaseSettings,
@@ -84,6 +85,76 @@ test("a person deletes their own account with their password and a code", async 
   // The account is gone: its address and password open nothing.
   await signIn(page, email, password);
   await expect(page.getByRole("alert")).toHaveText("Invalid email or password");
+  expect(blocked).toEqual([]);
+});
+
+// One's own address (ADR 0270): the new mailbox proves itself with a code,
+// behind the password; what is refused is said in the form, and the person
+// signs in with the new address from then on.
+test("a person moves their account to another address", async ({ page }) => {
+  const blocked = watchPolicy(page);
+  const stamp = uniqueStamp();
+  const email = `e2e-moving-${stamp}@example.com`;
+  const next = `e2e-moved-${stamp}@example.com`;
+  const password = "correct-horse-battery";
+  await signUp(page, { email, name: `Moving ${stamp}`, password });
+
+  await openAccountSettings(page);
+  const change = page.getByRole("button", { name: "Change the address" });
+  await change.click();
+  await expect(change).toHaveAttribute("aria-expanded", "true");
+  const address = page.getByLabel("New address");
+  await expect(address).toBeFocused();
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Escape is no way out of a form in the page: its button is, and the
+  // keyboard goes back to what opened it.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(address).toBeHidden();
+  await expect(change).toBeFocused();
+
+  await change.click();
+  const send = page.getByRole("button", { name: "Send the code" });
+  await address.fill(email.toUpperCase());
+  await send.click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "This is already the address of your account.",
+  );
+  await address.fill(next);
+  await send.click();
+  await expect(page.getByRole("alert")).toHaveText("Enter your password.");
+  const proof = page.getByLabel("Your password, to confirm it is you");
+  await expect(proof).toBeFocused();
+  await proof.fill("not-the-password-at-all");
+  await send.click();
+  await expect(page.getByRole("alert")).toHaveText("Wrong password");
+  await expect(proof).toBeFocused();
+  await proof.fill(password);
+  await send.click();
+
+  await expect(page.getByText(`A mail was sent to ${next}.`)).toBeVisible();
+  const code = await mailedCode(next, "confirmation code");
+  const field = page.getByLabel("Code received by email");
+  await expect(field).toBeFocused();
+  await field.fill(code === "000000" ? "111111" : "000000");
+  await page.getByRole("button", { name: "Confirm the code" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "This code is wrong, or works no longer",
+  );
+  await expect(field).toBeFocused();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await field.fill(code);
+  await page.getByRole("button", { name: "Confirm the code" }).click();
+  await expect(
+    page.getByText("The address of your account is changed."),
+  ).toBeVisible();
+  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(next);
+  await expect(change).toBeFocused();
+  await mailedMessage(email, "the address of your account was changed");
+
+  await page.context().clearCookies();
+  await signIn(page, next, password);
+  await expect(page).not.toHaveURL(/\/login/);
   expect(blocked).toEqual([]);
 });
 

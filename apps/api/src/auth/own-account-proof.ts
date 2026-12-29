@@ -1,4 +1,5 @@
 import { ceilingOf } from "@tableurdb/core";
+import { z } from "zod";
 import type { KeyRing } from "./key-ring.js";
 import type { Database } from "@tableurdb/db";
 import { factorMethods } from "./access.js";
@@ -7,6 +8,17 @@ import { consumeBackupCode } from "./backup-store.js";
 import type { ProofFound } from "./proofs.js";
 import { hashSessionToken, isSessionToken } from "./session.js";
 import { consumeTotpCode } from "./totp.js";
+
+/** The proof itself: each part is asked when the account has it. */
+export const ownAccountProofSchema = z.object({
+  password: z.string().min(1).max(128).optional(),
+  factorCode: z.string().min(1).max(64).optional(),
+});
+
+/** Where one's own account moves to, with that proof. */
+export const newAddressSchema = ownAccountProofSchema.extend({
+  email: z.email().max(254),
+});
 
 /** How old a sign-in may be to stand where nothing else can be asked. */
 export const FRESH_SIGN_IN_MS = ceilingOf("protocol.erase_sign_in_ms");
@@ -27,14 +39,14 @@ export async function sessionStartedAt(
 }
 
 /**
- * Deleting one's own account asks what a sensitive action asks:
- * the password, when the account has one; a code from its authenticator
- * (or a backup code), when it has one; and a sign-in less than ten
- * minutes old where neither can be asked: an account that signs in
- * through its provider only, or whose second factor is a passkey or a
- * code by email, which a sign-in alone checks.
+ * Deleting one's own account, or moving it to another address, asks what a
+ * sensitive action asks: the password, when the account has one; a code
+ * from its authenticator (or a backup code), when it has one; and a
+ * sign-in less than ten minutes old where neither can be asked: an account
+ * that signs in through its provider only, or whose second factor is a
+ * passkey or a code by email, which a sign-in alone checks.
  */
-export async function proveOwnErasure(
+export async function proveOwnAccount(
   db: Database,
   key: KeyRing,
   input: {

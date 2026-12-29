@@ -1,7 +1,6 @@
 /**
- * What a person changes of their own account: the name others see. The
- * address stays with an administrator, who corrects it (`admin.ts`): a new
- * one would need its mailbox proved first.
+ * What a person changes of their own account at once: the name others see,
+ * and the language they read. Their address asks more (`own-address.ts`).
  */
 import { AppError, type Locale } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";

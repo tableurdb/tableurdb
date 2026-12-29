@@ -3,6 +3,7 @@
  * runs as the token's administrator, audited with the source `scim`.
  */
 import { isAdminOf } from "../auth/instance-roles.js";
+import { endMailedAccess } from "../auth/own-address.js";
 import { isLastPasswordAdmin } from "../auth/sso-only.js";
 import { dropAccountTokens } from "../auth/tokens.js";
 import {
@@ -344,9 +345,11 @@ async function saveAccount(
       method: "scim",
     });
   }
-  // A new address ends sessions and API tokens, so a reset link for the
-  // old address cannot be redirected, and a stolen token does not outlive
-  // the change. A deactivated account is signed out the same way.
+  // A new address ends sessions and API tokens, so a stolen one does not
+  // outlive the change, and what was mailed to the old one: a reset link
+  // there would still open the account. A deactivated account is signed out
+  // the same way.
+  if (next.email !== account.email) await endMailedAccess(tx, account.id);
   if (next.email !== account.email || !next.active) {
     await signOut(tx, context, account.id);
   }

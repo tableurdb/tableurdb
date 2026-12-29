@@ -46,6 +46,27 @@ export function proofNeeded(
 }
 
 /**
+ * What the server asks before one's own account is deleted or moves to
+ * another address: the password and the authenticator's code when the
+ * account has them, a recent sign-in where neither can be asked (a
+ * passkey, a code by email, which a sign-in alone checks).
+ */
+export function ownAccountProof(account: {
+  mfaMethods: readonly MfaMethod[];
+  hasPassword: boolean;
+}): { password: boolean; code: boolean; recentSignIn: boolean } {
+  const { mfaMethods: methods, hasPassword: password } = account;
+  const code = methods.includes("totp");
+  return {
+    password,
+    code,
+    recentSignIn:
+      !password ||
+      ((methods.includes("webauthn") || methods.includes("email")) && !code),
+  };
+}
+
+/**
  * Sends a change with its proof. A wrong one is said as what was asked:
  * the sentence of a sign-in names an address, which nobody typed here.
  */

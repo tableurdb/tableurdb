@@ -104,6 +104,13 @@ export const ERRORS = {
   account_out_of_reach: [403, "Account out of reach"],
   /** `ADMIN_EMAILS` lists it, and the caller may not make an administrator. */
   administrator_address: [403, "This address makes an administrator"],
+  /** `ADMIN_EMAILS` lists the one an account has: free, anyone could take it. */
+  address_listed: [
+    BAD,
+    "This account's address is listed as an administrator's",
+  ],
+  /** A directory's, or an administrator's to change, not the person's own. */
+  address_kept: [403, "This account's address is not its holder's to change"],
   invalid_invitation: [BAD, "Invalid invitation"],
   invalid_origin: [BAD, "Invalid origin"],
   invalid_totp_secret: [BAD, "Invalid totp secret"],

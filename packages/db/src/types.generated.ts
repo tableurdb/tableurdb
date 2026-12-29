@@ -56,7 +56,7 @@ export type AutomationRunStatus = "failed" | "skipped" | "success";
 export type DashboardWidgetKind =
   "chart" | "extension" | "metric" | "pivot" | "view_embed";
 
-export type EmailOtpPurpose = "enroll" | "login";
+export type EmailOtpPurpose = "address" | "enroll" | "login";
 
 export type ExternalWatchMethod = "change_tracking" | "column";
 
@@ -567,6 +567,7 @@ export interface EmailOtpCodes {
   attempts: Generated<number>;
   codeHash: string;
   expiresAt: Timestamp;
+  newAddress: string | null;
   purpose: EmailOtpPurpose;
   sendCount: Generated<number>;
   sentAt: Generated<Timestamp>;

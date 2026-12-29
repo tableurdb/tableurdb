@@ -20,6 +20,11 @@ import { insertBase } from "../data/schema-ops.js";
 import { createTestDatabase } from "../test-database.js";
 import { setGroupRole } from "./groups.js";
 import { registerScim } from "./routes.js";
+import {
+  ACCOUNT_LINK_TTL_MS,
+  createResetLink,
+  findResetLink,
+} from "../auth/password-reset.js";
 import { createApiToken, findApiToken } from "../auth/tokens.js";
 import { createScimToken, revokeScimToken } from "./tokens.js";
 
@@ -385,6 +390,16 @@ describe("SCIM 2.0", () => {
       })
       .execute();
     const { token: apiToken } = await createApiToken(db, grace, "sync");
+    // It keeps a password here too: a link mailed to its address sets one.
+    await db
+      .insertInto("passwordHashes")
+      .values({ userId: grace, hash: "made-up" })
+      .execute();
+    const { token: link } = await createResetLink(db, {
+      userId: grace,
+      createdBy: admin,
+      ttlMs: ACCOUNT_LINK_TTL_MS,
+    });
     const held = async () => ({
       sessions: (
         await db
@@ -394,6 +409,7 @@ describe("SCIM 2.0", () => {
           .execute()
       ).length,
       token: (await findApiToken(db, `Bearer ${apiToken}`)) !== null,
+      link: (await findResetLink(db, link)) !== null,
     });
     await call("PATCH", `/Users/${grace}`, {
       schemas: [PATCH],
@@ -410,8 +426,8 @@ describe("SCIM 2.0", () => {
     });
     expect(moved.status).toBe(200);
     expect([renamed, await held()]).toEqual([
-      { sessions: 1, token: true },
-      { sessions: 0, token: false },
+      { sessions: 1, token: true, link: true },
+      { sessions: 0, token: false, link: false },
     ]);
     expect(
       await db

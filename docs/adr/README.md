@@ -228,6 +228,7 @@ record, whose number and file never change.
 | [0194](0194-a-saml-response-signed-where-its-provider-signs.md)    | SAML signature accepted on the response or the assertion                    | Accepted (amends 0050)                               |
 | [0204](0204-an-identity-provider-of-ones-own.md)                   | Self-hosted identity providers: private CA, SAML begun at the provider      | Accepted (amends 0053)                               |
 | [0230](0230-sign-in-with-a-github-account.md)                      | Sign-in with a GitHub account, held to an organization                      | Accepted (extends 0053, 0114)                        |
+| [0270](0270-ones-own-address.md)                                   | A person moves their account to another address, proved by a code           | Accepted (amends 0165)                               |
 
 ## Administration
 
@@ -248,7 +249,7 @@ record, whose number and file never change.
 | [0126](0126-delegated-administration.md)                        | Delegated administration: account manager, source manager                     | Accepted (amends 0006, 0091); superseded in part by 0131; its list of what each part opens superseded by 0134; amended by 0163, 0165, 0269 |
 | [0140](0140-one-place-for-what-is-relaxed.md)                   | Central registry of relaxed security requirements                             | Accepted (amends 0125, 0139); amended by 0161                                                                                              |
 | [0163](0163-every-role-of-administration-has-its-own-factor.md) | A personal second factor required for every administration role               | Accepted (amends 0043, 0054, 0071, 0085, 0126)                                                                                             |
-| [0165](0165-a-listed-address-is-an-administrator-s.md)          | Administrator role bound to `ADMIN_EMAILS`                                    | Accepted (amends 0050, 0126)                                                                                                               |
+| [0165](0165-a-listed-address-is-an-administrator-s.md)          | Administrator role bound to `ADMIN_EMAILS`                                    | Accepted (amends 0050, 0126); amended by 0270                                                                                              |
 | [0177](0177-taking-bases-is-a-way-in.md)                        | Reason and owner notification when an administrator takes over bases          | Accepted (amends 0059, 0074, 0075)                                                                                                         |
 | [0185](0185-the-map-tile-server-is-set-on-screen.md)            | Map tile server configured in the UI only                                     | Accepted (amends 0086)                                                                                                                     |
 | [0186](0186-acting-gives-the-administrator-no-role.md)          | No privilege gain while impersonating                                         | Accepted (amends 0091)                                                                                                                     |

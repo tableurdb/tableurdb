@@ -18,7 +18,7 @@ import { inTurn } from "./guess-turns.js";
 import { alertLock } from "./lock-alerts.js";
 import { countFailure, lockOf } from "./lockout.js";
 import { sendSecurityNotice } from "./security-mail.js";
-import { sessionStartedAt } from "./erase-proof.js";
+import { sessionStartedAt } from "./own-account-proof.js";
 import { SESSION_COOKIE } from "./session.js";
 import { proveSignature } from "./signature-proof.js";
 import { logFault } from "../http.js";

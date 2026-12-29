@@ -1,6 +1,6 @@
 # 0165 — An address ADMIN_EMAILS lists is an administrator's
 
-- Status: Accepted
+- Status: Accepted; amended by 0270
 - Date: 2026-11-30
 - Amends: 0050 (`ADMIN_EMAILS` beside what Administration gives), 0126
   (the addresses an account manager gives)

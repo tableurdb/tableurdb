@@ -34,6 +34,8 @@ import {
   actingAsBasesMailSubject,
   adminAccessMailBody,
   adminAccessMailSubject,
+  addressCodeMailBody,
+  addressTakenMailBody,
   emailOtpMailBody,
   emailOtpMailSubject,
   hasSubject,
@@ -394,6 +396,23 @@ describe("security mails", () => {
     );
     expect(emailOtpMailBody(EN, enroll)).toContain("nothing changes");
     expect(emailOtpMailBody(EN, enroll)).not.toContain("password");
+  });
+
+  it("mails the code of a new address as the others, and none where it is taken", () => {
+    for (const voice of [EN, FR]) {
+      const body = addressCodeMailBody(voice, {
+        code: "042137",
+        expiresAt: until,
+      });
+      expect(body.split("\n")).toContain("042137");
+      expect(body).not.toMatch(/https?:\/\//);
+      expect(body).toContain("10:15 UTC");
+      const taken = addressTakenMailBody(voice, {
+        loginUrl: "https://grid.example.org/login",
+      });
+      expect(taken).toContain("https://grid.example.org/login");
+      expect(taken).not.toMatch(/\d{6}/);
+    }
   });
 
   it("sends a reset link that works once, and leaves factors alone", () => {
@@ -1021,6 +1040,8 @@ function everyMail(voice: MailVoice): string[] {
       emailOtpMailSubject(voice, purpose),
       emailOtpMailBody(voice, { code: "123456", expiresAt: at, purpose }),
     ]),
+    addressCodeMailBody(voice, { code: "123456", expiresAt: at }),
+    addressTakenMailBody(voice, { loginUrl: link }),
     welcomeMailSubject(voice),
     welcomeMailBody(voice, { creatorName: "Ada", link, expiresAt: at }),
   ];

@@ -31,7 +31,6 @@ import type { Bus } from "./realtime/bus.js";
 import { factorMethods } from "./auth/access.js";
 import { assertKeepsPasswordAdmin } from "./auth/sso-only.js";
 import { createApiToken, listApiTokens, tokenDays } from "./auth/tokens.js";
-import { queueAddressChanged } from "./auth/security-mail.js";
 import { type AuditTx, withAudit } from "./data/audit-context.js";
 import { ERASED_USER_ID } from "./data/erasure.js";
 import { basesReached, liveBase, liveTable } from "./data/live.js";
@@ -45,6 +44,7 @@ import {
   giveListedRole,
   isListedAdmin,
 } from "./auth/listed-administrators.js";
+import { leaveAddress } from "./auth/own-address.js";
 import {
   holdsAnyInstanceRole,
   instanceRolesOf,
@@ -405,9 +405,9 @@ type UpdateAccountInput = z.infer<typeof updateAccountInputSchema>;
  * Corrects an account's name or address, the administrator's own included.
  * An identity provider keeps the accounts it provisions: it would write
  * its values back. A link mailed to the old address stops working, so the
- * mailbox left behind cannot open the account, and is told so. An address `ADMIN_EMAILS`
- * lists brings administration (ADR 0165). The sign-in trail names what
- * changed, never the values.
+ * mailbox left behind cannot open the account, and is told so. An address
+ * `ADMIN_EMAILS` lists brings administration (ADR 0165), and is not left
+ * while it is listed. The sign-in trail names what changed, never the values.
  */
 export async function updateAccount(
   db: Database,
@@ -457,15 +457,11 @@ export async function updateAccount(
           .where("id", "=", input.userId)
           .execute();
         if (changed.email) {
-          await tx
-            .deleteFrom("passwordResets")
-            .where("userId", "=", input.userId)
-            .where("usedAt", "is", null)
-            .execute();
-          await queueAddressChanged(tx, {
-            userId: input.userId,
-            address: account.email,
-          });
+          await leaveAddress(
+            tx,
+            { userId: input.userId, address: account.email },
+            giver.adminEmails,
+          );
         }
         for (const detail of [
           changed.displayName ? ("display_name" as const) : null,
