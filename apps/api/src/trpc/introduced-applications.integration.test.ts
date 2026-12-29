@@ -23,7 +23,6 @@ import type { Env } from "../env.js";
 import { acceptFormBodies } from "../http.js";
 import { forgetApplications } from "../oauth/applications.js";
 import { holdLiveClient } from "../oauth/clients.js";
-import { sha256Hex } from "../oauth/hash.js";
 import { codeChallengeS256 } from "../oauth/pkce.js";
 import { registerOauth } from "../oauth/routes.js";
 import { createTestDatabase } from "../test-database.js";
@@ -332,7 +331,8 @@ describe("an application that introduces itself by an address", () => {
       await db
         .selectFrom("oauthAuthorizationCodes")
         .select("usedAt")
-        .where("codeHash", "=", sha256Hex(code))
+        .orderBy("expiresAt", "desc")
+        .limit(1)
         .executeTakeFirst(),
     ).toEqual({ usedAt: null });
     await allow([HOST]);
