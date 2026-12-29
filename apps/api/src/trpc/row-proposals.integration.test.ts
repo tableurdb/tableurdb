@@ -12,6 +12,7 @@ import type { Database } from "@tableurdb/db";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createApiToken } from "../auth/tokens.js";
 import { setTableAcl } from "../data/acl.js";
+import { freeFormerNames } from "../data/former-fields.test-helpers.js";
 import { ERASED_USER_ID, eraseAccount } from "../data/erasure.js";
 import { grantMember, splitBaseRole } from "../data/members.js";
 import { addColumn, insertBase, insertTable } from "../data/schema-ops.js";
@@ -641,6 +642,8 @@ describe("a change proposed to a row", () => {
       { db, files: new DiskStore(folder), log: () => undefined },
       { kind: "column", id: columnId, actorId: people.owner },
     );
+    // What named it is asked to take up nothing by itself.
+    await freeFormerNames(db);
     await addColumn(db, people.owner, tableId, {
       name: "effort",
       label: "Effort",

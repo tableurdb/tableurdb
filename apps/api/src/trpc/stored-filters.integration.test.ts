@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { requestActor } from "../auth/access.js";
 import { createApiToken } from "../auth/tokens.js";
 import { withAudit } from "../data/audit-context.js";
+import { freeFormerNames } from "../data/former-fields.test-helpers.js";
 import { calendarFeedDocument } from "../data/calendar-feeds.js";
 import { DiskStore } from "../files/index.js";
 import { jobRunners } from "../job-runners.js";
@@ -151,6 +152,22 @@ describe("a stored filter whose field changed or went", () => {
         .where("name", "=", name)
         .execute(),
     );
+    await purgeDue();
+  }
+
+  /** The same for a table. */
+  async function purgeTable(id: string) {
+    await withAudit(db, { userId: ownerId, source: "web" }, (tx) =>
+      tx
+        .updateTable("dataTables")
+        .set({ deletedAt: new Date(Date.now() - 90 * DAY) })
+        .where("id", "=", id)
+        .execute(),
+    );
+    await purgeDue();
+  }
+
+  async function purgeDue() {
     const job: JobRow = await db
       .insertInto("jobs")
       .values({
@@ -174,6 +191,8 @@ describe("a stored filter whose field changed or went", () => {
       new AbortController().signal,
     );
     expect(done?.status).toBe("done");
+    // What named it is asked to take up nothing by itself.
+    await freeFormerNames(db);
   }
 
   describe("by a role that may change fields, not views", () => {
@@ -1375,6 +1394,400 @@ describe("a stored filter whose field changed or went", () => {
       columns: [],
     });
     expect(await read(regional)).toEqual({ Ana: "100", Ben: "200" });
+  });
+
+  it("a field that led to a table deleted for good leaves nothing to a field made under its name", async () => {
+    serial += 1;
+    const reader = browser();
+    const readerId = await signUpProved(reader, db, account("follower"));
+    await enrollTotp(reader);
+    const groupId = (
+      await createLocalGroup(db, ownerId, {
+        displayName: "Followers",
+        description: null,
+      })
+    ).id;
+    await addLocalGroupMember(db, ownerId, { groupId, userId: readerId });
+    const as = owner.call();
+    const text = { fieldType: "text" as const };
+    const clients = await as.catalog.createTable({
+      baseId,
+      name: `Clients ${String(serial)}`,
+      columns: [{ name: "name", label: "Name", ...text }],
+    });
+    const acme = await as.rows.insert({
+      tableId: clients.id,
+      values: { name: "Acme" },
+    });
+    const { id } = await as.catalog.createTable({
+      baseId,
+      name: `Notes ${String(serial)}`,
+      columns: [{ name: "title", label: "Title", ...text }],
+    });
+    const link = await as.catalog.addRelation({
+      tableId: id,
+      name: "client",
+      label: "Client",
+      kind: "one_to_many",
+      targetTableId: clients.id,
+    });
+    expect(link.name).toBe("client");
+    await as.rows.insert({ tableId: id, values: { title: "Open" } });
+    await as.rows.insert({
+      tableId: id,
+      values: { title: "Kept", client: acme.id },
+    });
+    const free = { column: "client", op: "is_empty" as const };
+    const unlinked = { conjunction: "and" as const, conditions: [free] };
+    const view = await as.catalog.createView({
+      tableId: id,
+      name: "Without a client",
+      viewType: "grid",
+    });
+    await as.catalog.updateView({
+      viewId: view.id,
+      config: { filter: unlinked },
+    });
+    const { token } = await as.catalog.createShare({ viewId: view.id });
+    await as.catalog.setTableRole({ tableId: id, groupId, role: "viewer" });
+    await as.catalog.setTableAcl({
+      tableId: id,
+      groupId,
+      rowFilter: unlinked,
+      columns: [
+        { column: "title", access: "read" },
+        { column: "client", access: "read" },
+      ],
+    });
+    const read = async () =>
+      (await reader.call().rows.read({ tableId: id, limit: 100 })).rows;
+    expect((await read()).map((row) => row.title)).toEqual(["Open"]);
+    expect(await shown(token)).toBe(1);
+
+    await as.catalog.deleteTable({ tableId: clients.id });
+    await purgeTable(clients.id);
+    expect(await read()).toEqual([]);
+    expect(await refusal(token)).toBe("invalid_filter");
+
+    await keeper.call().catalog.addColumn({
+      tableId: id,
+      name: "client",
+      label: "Client",
+      ...text,
+    });
+    expect(await read()).toEqual([]);
+    expect(await refusal(token)).toBe("invalid_filter");
+    // What the rule gave of the first field gives nothing of the second.
+    const { fieldAccess } = await db
+      .selectFrom("attributions")
+      .select("fieldAccess")
+      .where("scopeId", "=", id)
+      .executeTakeFirstOrThrow();
+    expect(fieldAccess).toEqual({ title: "read", tableurdb_removed: "hide" });
+  });
+
+  it.each([
+    ["a field", "office_region", "contains", "EU"],
+    ["a formula", "place", "is", "somewhere"],
+  ] as const)(
+    "%s that read a link to a table deleted for good reads none made under its name",
+    async (_, column, op, value) => {
+      serial += 1;
+      const reader = browser();
+      const readerId = await signUpProved(reader, db, account(column));
+      await enrollTotp(reader);
+      const groupId = (
+        await createLocalGroup(db, ownerId, {
+          displayName: `Readers by ${column}`,
+          description: null,
+        })
+      ).id;
+      await addLocalGroupMember(db, ownerId, { groupId, userId: readerId });
+      const as = owner.call();
+      const text = { fieldType: "text" as const };
+      /** A table of places, and the row of one, in the EU. */
+      const places = async (name: string) => {
+        const { id } = await as.catalog.createTable({
+          baseId,
+          name: `${name} ${String(serial)}`,
+          columns: [
+            { name: "name", label: "Name", ...text },
+            { name: "region", label: "Region", ...text },
+          ],
+        });
+        const row = await as.rows.insert({
+          tableId: id,
+          values: { name: "Lyon", region: "EU" },
+        });
+        return { id, rowId: row.id };
+      };
+      const first = await places("Offices");
+      const { id } = await as.catalog.createTable({
+        baseId,
+        name: `Cases of offices ${String(serial)}`,
+        columns: [{ name: "title", label: "Title", ...text }],
+      });
+      const linkTo = (targetTableId: string) =>
+        as.catalog.addRelation({
+          tableId: id,
+          name: "office",
+          label: "Office",
+          kind: "one_to_many",
+          targetTableId,
+        });
+      await linkTo(first.id);
+      await as.catalog.addLookup({
+        tableId: id,
+        name: "office_region",
+        label: "Region",
+        relation: "office",
+        target: "region",
+      });
+      await as.catalog.addColumn({
+        tableId: id,
+        name: "place",
+        label: "Place",
+        fieldType: "formula",
+        formulaSource: 'IF({Office} = BLANK(), "nowhere", "somewhere")',
+      });
+      const shownRow = await as.rows.insert({
+        tableId: id,
+        values: { title: "Theirs", office: first.rowId },
+      });
+      const kept = await as.rows.insert({
+        tableId: id,
+        values: { title: "Not theirs" },
+      });
+      await as.catalog.setTableRole({ tableId: id, groupId, role: "viewer" });
+      await as.catalog.setTableAcl({
+        tableId: id,
+        groupId,
+        rowFilter: { conjunction: "and", conditions: [{ column, op, value }] },
+        columns: [],
+      });
+      const read = async () =>
+        (await reader.call().rows.read({ tableId: id, limit: 100 })).rows.map(
+          (row) => row.title,
+        );
+      expect(await read()).toEqual(["Theirs"]);
+
+      await as.catalog.deleteTable({ tableId: first.id });
+      await purgeTable(first.id);
+      expect(await read()).toEqual([]);
+
+      const second = await places("Rooms");
+      await linkTo(second.id);
+      await as.rows.updateMany({
+        tableId: id,
+        updates: [shownRow.id, kept.id].map((rowId) => ({
+          rowId,
+          values: { office: second.rowId },
+        })),
+      });
+      expect(await read()).toEqual([]);
+      // Kept as it is, it may be called something else.
+      expect(
+        await errorCode(
+          as.catalog.updateColumn({
+            tableId: id,
+            name: column,
+            label: "Once read",
+          }),
+        ),
+      ).toBe("ok");
+    },
+  );
+
+  const TEXT = { fieldType: "text" as const };
+  const addText = (tableId: string, name: string) =>
+    owner.call().catalog.addColumn({ tableId, name, label: name, ...TEXT });
+  /** What the catalog keeps of a field, the trash included. */
+  const configOf = async (tableId: string, name: string) =>
+    (
+      await db
+        .selectFrom("dataColumns")
+        .select("config")
+        .where("tableId", "=", tableId)
+        .where("name", "=", name)
+        .executeTakeFirstOrThrow()
+    ).config;
+
+  it("a webhook that waits for a field, and a button's address, take up none made under its name", async () => {
+    const as = owner.call();
+    const { id } = await as.catalog.createTable({
+      baseId,
+      name: "Waited for, then purged",
+      columns: [
+        { name: "title", label: "Title", ...TEXT },
+        { name: "code", label: "Code", ...TEXT },
+      ],
+    });
+    const row = await as.rows.insert({ tableId: id, values: { title: "One" } });
+    const hook = async (name: string, watchColumns: string[]) =>
+      (
+        await as.catalog.createWebhook({
+          tableId: id,
+          name,
+          kind: "smtp",
+          target: `${name}@example.org`,
+          events: ["update"],
+          includeValues: false,
+          watchColumns,
+        })
+      ).id;
+    const alone = await hook("alone", ["code"]);
+    const both = await hook("both", ["title", "code"]);
+    await as.catalog.addColumn({
+      tableId: id,
+      name: "open",
+      label: "Open",
+      fieldType: "button",
+      config: {
+        button: {
+          label: "Open",
+          action: "open_url",
+          url: "https://example.org/{{ title }}?c={{code}}",
+        },
+      },
+    });
+    await as.catalog.deleteColumn({ tableId: id, name: "code" });
+    await purgeTrash(id, "code");
+    await addText(id, "code");
+
+    const sentFor = async (columns: string[]) => {
+      await handleWebhookEvent(
+        { db, key: new Map() as never, smtp: {}, log: () => undefined },
+        { tableId: id, rowId: row.id, event: "update", columns } as never,
+      );
+      const sent = await db
+        .deleteFrom("deliveries")
+        .where("webhookId", "in", [alone, both])
+        .returning("webhookId")
+        .execute();
+      return sent.map((delivery) => delivery.webhookId).sort();
+    };
+    expect(await sentFor(["code"])).toEqual([]);
+    expect(await sentFor(["title"])).toEqual([both]);
+    // Changed since, it may keep the one that went, and take no other.
+    const follow = (webhookId: string, watchColumns: string[]) =>
+      errorCode(as.catalog.updateWebhook({ webhookId, watchColumns }));
+    expect(await follow(alone, ["tableurdb_removed", "title"])).toBe("ok");
+    expect(await follow(both, ["title", "nowhere"])).toBe("invalid_webhook");
+    expect(await sentFor(["code"])).toEqual([]);
+    expect(await sentFor(["title"])).toEqual([alone, both]);
+    expect(await configOf(id, "open")).toMatchObject({
+      button: {
+        label: "Open",
+        url: "https://example.org/{{ title }}?c={{tableurdb_removed}}",
+      },
+    });
+  });
+
+  it("a table's circuit opens no closed row to a field made under a deleted one's name, and waits for none", async () => {
+    const as = owner.call();
+    const { id } = await as.catalog.createTable({
+      baseId,
+      name: "Reviewed, then purged",
+      columns: [
+        { name: "title", label: "Title", ...TEXT },
+        { name: "note", label: "Note", ...TEXT },
+        { name: "seen", label: "Seen", ...TEXT },
+      ],
+    });
+    const state = (key: string, writableFields: string[] | null) => ({
+      key,
+      label: key,
+      initial: key === "draft",
+      writable: true,
+      writableFields,
+      delete: true,
+      seal: false,
+    });
+    const step = (key: string, from: string, to: string, fields: string[]) => ({
+      key,
+      label: key,
+      from,
+      to,
+      reason: false,
+      fields,
+      signature: "none" as const,
+      fourEyes: false,
+      roles: ["owner" as const],
+      madeRoles: [],
+    });
+    await as.catalog.saveCircuit({
+      tableId: id,
+      circuit: {
+        name: "Review",
+        states: [
+          state("draft", null),
+          state("review", ["note", "seen"]),
+          state("done", ["note"]),
+        ],
+        steps: [
+          step("submit", "draft", "review", []),
+          step("finish", "review", "done", ["note", "seen"]),
+        ],
+      },
+    });
+    const row = await as.rows.insert({ tableId: id, values: { title: "One" } });
+    const take = (transitionKey: string) =>
+      errorCode(
+        as.rows.transition({ tableId: id, rowId: row.id, transitionKey }),
+      );
+    const write = (values: Record<string, string>) =>
+      errorCode(
+        as.rows.updateMany({
+          tableId: id,
+          updates: [{ rowId: row.id, values }],
+        }),
+      );
+    expect(await take("submit")).toBe("ok");
+    await as.catalog.deleteColumn({ tableId: id, name: "note" });
+    await purgeTrash(id, "note");
+    await addText(id, "note");
+
+    expect(await write({ note: "x" })).toBe("row_locked");
+    expect(await take("finish")).toBe("value_required");
+    expect(await write({ seen: "x" })).toBe("ok");
+    // The first field, which nobody could fill, is no longer waited for.
+    expect(await take("finish")).toBe("ok");
+    // A state that opened that field alone opens none, rather than each.
+    expect(await write({ note: "x" })).toBe("row_locked");
+    expect(await write({ title: "x" })).toBe("row_locked");
+  });
+
+  it("a field that reads another table takes up none made there under its target's name", async () => {
+    const { people, cases } = await assigning(true);
+    const as = owner.call();
+    await as.catalog.addLookup({
+      tableId: cases.id,
+      name: "secrets",
+      label: "Secrets",
+      relation: "person",
+      target: "secret",
+    });
+    await as.catalog.addLookup({
+      tableId: cases.id,
+      name: "titles",
+      label: "Titles",
+      relation: "person",
+      target: "title",
+    });
+    // In the trash, it no longer keeps its target from going.
+    await as.catalog.deleteColumn({ tableId: cases.id, name: "secrets" });
+    await as.catalog.deleteColumn({ tableId: people.id, name: "secret" });
+    await purgeTrash(people.id, "secret");
+    await addText(people.id, "secret");
+
+    expect(await configOf(cases.id, "secrets")).toMatchObject({
+      relation: "person",
+      target: "tableurdb_removed",
+    });
+    expect(await configOf(cases.id, "titles")).toMatchObject({
+      relation: "person",
+      target: "title",
+    });
   });
 
   describe("a stored setting that no longer reads", () => {

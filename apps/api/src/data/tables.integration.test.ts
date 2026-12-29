@@ -23,7 +23,7 @@ import { withAudit } from "./audit-context.js";
 import { loadEngine } from "./engine.js";
 import { insertRows } from "./rows.js";
 import { insertBase, insertTable } from "./schema-ops.js";
-import { columnAttachmentKeys } from "./tables.js";
+import { columnAttachmentKeys } from "./column-files.js";
 
 const suffix = randomBytes(6).toString("hex");
 

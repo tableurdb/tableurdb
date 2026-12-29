@@ -463,6 +463,11 @@ describe("the fields of a copy", () => {
         target: "city",
       });
       await addFormula(teams, "cities", col("city"));
+      await addFormula(teams, "placed", {
+        op: "call",
+        fn: "is_blank",
+        args: [col("place")],
+      });
 
       await change(tasks, { name: "qty", fieldType: "text" });
       await change(tasks, { name: "due", fieldType: "text" });
@@ -491,14 +496,17 @@ describe("the fields of a copy", () => {
         "kept_count",
         "city",
         "cities",
+        "placed",
       ]);
       // Each reads as it did, or says the same error, but for the name of
       // the field the copy does not have.
       expect(before.get("kept_count")).toBe("Unknown column: gone");
+      expect(before.get("placed")).toBe("Unknown column: place");
       expect(after).toEqual(
         new Map([
           ...before,
           ["kept_count", `Unknown column: ${REMOVED_FIELD}`],
+          ["placed", `Unknown column: ${REMOVED_FIELD}`],
         ]),
       );
       expect(after.get("total")).toBe("Invalid formula");
@@ -512,6 +520,8 @@ describe("the fields of a copy", () => {
         teamsNow.find((item) => item.name === name);
       expect(field("kept_count")?.config.filter).toEqual(removed);
       expect(field("tasks")?.offers).toEqual({ filter: removed });
+      expect(field("city")?.config.relation).toBe(REMOVED_FIELD);
+      expect(field("cities")?.config.expr).toEqual(col("city"));
       expect(
         (await fieldsOf(target.tasks)).find((item) => item.name === "team")
           ?.offers,

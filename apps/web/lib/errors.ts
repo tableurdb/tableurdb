@@ -134,7 +134,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   form_field_hidden: msg`This form no longer asks for one of your answers: it would be lost. Look at the form again, then send it.`,
   unknown_template: msg`Unknown template`,
   table_already_exists: msg`A table already has this name`,
-  column_already_exists: msg`A field already has this name`,
+  column_already_exists: msg`A field has this name, or had it before it was deleted`,
   column_in_use: msg`Field used by`,
   column_in_use_elsewhere: msg`A field of a table you do not read uses it`,
   column_is_read_only: msg`This field is read-only`,

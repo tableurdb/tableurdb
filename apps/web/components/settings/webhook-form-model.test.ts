@@ -42,7 +42,7 @@ describe("webhookDraft", () => {
     });
   });
 
-  it("leaves out what names a field that went", () => {
+  it("leaves out a condition on a field that went, and keeps one it waits for", () => {
     const draft = webhookDraft(
       {
         ...saved,
@@ -61,7 +61,7 @@ describe("webhookDraft", () => {
       },
       fields,
     );
-    expect(draft.watch).toEqual(["status"]);
+    expect(draft.watch).toEqual(["status", "gone"]);
     expect(draft.filter).toEqual({
       conjunction: "or",
       conditions: [{ column: "name", op: "is", value: "z" }],

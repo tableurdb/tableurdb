@@ -9,6 +9,7 @@ import { REMOVED_FIELD } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withAudit } from "../data/audit-context.js";
+import { freeFormerNames } from "../data/former-fields.test-helpers.js";
 import { insertBase, insertTable, purgeColumn } from "../data/schema-ops.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
@@ -143,6 +144,8 @@ describe("a deleted field under a rule", () => {
       .where("name", "=", name)
       .executeTakeFirstOrThrow();
     await purgeColumn(db, ids.owner, field.id);
+    // What named it is asked to take up nothing by itself.
+    await freeFormerNames(db);
   };
 
   it("keeps its past from the rows it was hidden on, in the trash and once gone", async () => {

@@ -12,7 +12,8 @@ const TRAILS = [
 /**
  * What the row trigger takes its rules from (a table's status circuit, ADR
  * 0124): the application reads it, and changes it only through the owner's
- * `tableurdb_save_status_circuit`, which keeps a sealed row sealed.
+ * `tableurdb_save_status_circuit`, which keeps a sealed row sealed, and
+ * `tableurdb_forget_status_field`, which takes out a field that is gone.
  */
 const RULES = [
   "status_circuits",

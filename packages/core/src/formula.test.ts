@@ -5,6 +5,7 @@ import {
   formulaExprSchema,
   formulaField,
   formulaFunction,
+  formulaReading,
   formulaReferences,
   formulaTokens,
   parseFormula,
@@ -93,6 +94,33 @@ describe("parseFormula", () => {
     expect(() => parseFormula("(1", refs)).toThrow(/parenthesis/);
     expect(() => parseFormula("'open", refs)).toThrow(/Unterminated/);
     expect(() => parseFormula("", refs)).toThrow(/Invalid formula/);
+  });
+});
+
+describe("formulaReading", () => {
+  const fields = [
+    { name: "price", label: "Price" },
+    { name: "tax", label: "Tax" },
+    { name: "gone", label: "Gone" },
+  ];
+  const reading = (source: string) =>
+    formatFormula(
+      formulaReading(parseFormula(source, fields), "price", "gone"),
+      fields,
+    );
+
+  it("reads another field wherever it read the first, however deep", () => {
+    expect(
+      reading('IF({Price} > 1, ROUND(-{Price} * {Tax}, 2), {Price} & "Price")'),
+    ).toBe('IF({Gone} > 1, ROUND(-{Gone} * {Tax}, 2), {Gone} & "Price")');
+    expect(reading("IF({Tax} > 1, {Tax}, {Price})")).toBe(
+      "IF({Tax} > 1, {Tax}, {Gone})",
+    );
+  });
+
+  it("leaves a formula that does not read it as it is", () => {
+    const expr = parseFormula('{Tax} & "price"', fields);
+    expect(formulaReading(expr, "price", "gone")).toEqual(expr);
   });
 });
 

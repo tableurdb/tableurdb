@@ -11,6 +11,7 @@ import {
   type EngineTable,
   type FieldType,
   isSideFieldType,
+  type ParameterizedSql,
   sideColumnType,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
@@ -24,6 +25,27 @@ import { sourcePools } from "./pools.js";
 /** The side table of an exposed table: a name only TableurDB uses. */
 function sideTableName(tableId: string): string {
   return `tableurdb_t_${tableId.replace(/-/g, "")}`;
+}
+
+/**
+ * The columns a table's fields have, or had until they were deleted for good:
+ * a side table keeps those, and their values.
+ */
+async function columnsTaken(
+  db: Database,
+  tableId: string,
+): Promise<Set<string>> {
+  const named = (from: "dataColumns" | "formerFields") =>
+    db
+      .selectFrom(from)
+      .select("physicalName")
+      .where("tableId", "=", tableId)
+      .execute();
+  const rows = [
+    ...(await named("dataColumns")),
+    ...(await named("formerFields")),
+  ];
+  return new Set(rows.map((row) => row.physicalName.toLowerCase()));
 }
 
 /** A side column's name, apart from every client column's. */
@@ -112,8 +134,10 @@ type SideField = {
 /**
  * Adds a field to a client's table in its side table: the side table first
  * if it has none, then its column, in the client's database; then the
- * field in TableurDB's catalog. A side column left by a failure after the
- * DDL stays unused, and is taken again by its name.
+ * field in TableurDB's catalog. A side column the catalog does not know (one
+ * left by a failure after the DDL, or made since the backup TableurDB was
+ * restored from) may hold values: it stays unused, and the field takes the
+ * next name.
  */
 export async function addSideField(
   db: Database,
@@ -126,11 +150,12 @@ export async function addSideField(
   if (!isSideFieldType(sideType)) {
     throw new AppError("external_table_schema");
   }
-  if (!table.sourceId) throw new AppError("unknown_table");
+  const { sourceId } = table;
+  if (!sourceId) throw new AppError("unknown_table");
   const source = await db
     .selectFrom("sources")
     .select(["engine", "sideSchema"])
-    .where("id", "=", table.sourceId)
+    .where("id", "=", sourceId)
     .executeTakeFirstOrThrow();
   const { engine } = await loadEngine(db, table.id, () => true);
   const external = engine.table.external;
@@ -152,15 +177,7 @@ export async function addSideField(
           .where("position", ">=", position)
           .where("position", "<", 10_000)
           .execute();
-        const taken = new Set(
-          (
-            await tx
-              .selectFrom("dataColumns")
-              .select("physicalName")
-              .where("tableId", "=", table.id)
-              .execute()
-          ).map((row) => row.physicalName.toLowerCase()),
-        );
+        const taken = await columnsTaken(tx, table.id);
         for (const key of external.key) taken.add(key.toLowerCase());
         const column = sideColumnName(planned.name, taken);
         return tx
@@ -191,30 +208,25 @@ export async function addSideField(
     ...engine.table,
     external: { ...external, side: { schema, name: sideName } },
   };
-  const taken = new Set(
-    engine.table.columns.flatMap((column) =>
-      column.physical ? [column.physical.name.toLowerCase()] : [],
-    ),
-  );
+  const taken = await columnsTaken(db, table.id);
   for (const key of external.key) taken.add(key.toLowerCase());
-  const column = sideColumnName(planned.name, taken);
-  try {
-    await sourcePools().write(table.sourceId, async (run) => {
-      if (!table.externalSide) {
-        await run(buildSideTable(sided)).catch((error: unknown) => {
-          if (!alreadyThere(error)) throw error;
-          return [];
-        });
+  // Each in a write of its own: PostgreSQL ends the one a refusal is in.
+  const made = async (statement: ParameterizedSql) => {
+    try {
+      await sourcePools().write(sourceId, (run) => run(statement));
+      return true;
+    } catch (error) {
+      if (alreadyThere(error instanceof AppError ? error.cause : error)) {
+        return false;
       }
-      await run(buildSideColumn(sided, column, sideType)).catch(
-        (error: unknown) => {
-          if (!alreadyThere(error)) throw error;
-          return [];
-        },
-      );
-    });
-  } catch (error) {
-    throw sideError(error, schema);
+      throw sideError(error, schema);
+    }
+  };
+  if (!table.externalSide) await made(buildSideTable(sided));
+  let column = sideColumnName(planned.name, taken);
+  while (!(await made(buildSideColumn(sided, column, sideType)))) {
+    taken.add(column.toLowerCase());
+    column = sideColumnName(planned.name, taken);
   }
   return withAudit(
     db,

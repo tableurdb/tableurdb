@@ -31,6 +31,7 @@ import {
   type EngineCatalog,
   type FieldType,
   type FormulaRef,
+  formulaReading,
   formulaReferences,
   hasPhysicalColumn,
   isConvertible,
@@ -50,6 +51,8 @@ import {
   type AutomationParts,
   dashboardFiltersSchema,
   forgetFieldInAutomation,
+  forgetInNames,
+  forgetInText,
   forgetFieldInDashboard,
   forgetFieldInWidget,
   viewConfigColumns,
@@ -100,9 +103,9 @@ import { sql as sqlTag } from "kysely";
 import { forgetFieldAccess, rewriteRules } from "./acl.js";
 import { runRows, withAudit, type AuditTx } from "./audit-context.js";
 import { lockColumnPositions } from "./column-lock.js";
-import { liveColumn, liveTable, trashedColumnNames } from "./live.js";
+import { heldColumnNames, liveColumn, liveTable } from "./live.js";
 import { filesInComments } from "./comment-files.js";
-import { columnAttachmentKeys } from "./tables.js";
+import { columnAttachmentKeys } from "./column-files.js";
 import { addSideField } from "../sources/enrich.js";
 import {
   assembleEngine,
@@ -165,7 +168,7 @@ function assertUniqueLabel(
 function planColumn(
   definition: ColumnDefinition,
   existing: readonly { name: string; label: string }[],
-  /** Names still held by fields in the trash, which keep their storage. */
+  /** Names no new field takes, those in the trash included. */
   reserved: readonly string[] = [],
 ): PlannedColumn {
   const label = definition.label ?? definition.name ?? "";
@@ -764,7 +767,7 @@ export async function assertColumnsAddable(
 ): Promise<void> {
   if (definitions.length === 0) return;
   const { table, rows } = await tableRows(db, tableId);
-  const trashed = await trashedColumnNames(db, table.id);
+  const reserved = await heldColumnNames(db, table.id);
   const held: { name: string; label: string }[] = [
     ...ownColumns(rows, table.id),
   ];
@@ -772,7 +775,7 @@ export async function assertColumnsAddable(
     if (held.length >= MAX_TABLE_FIELDS) {
       throw new AppError("invalid_column_count");
     }
-    const planned = planColumn(definition, held, trashed);
+    const planned = planColumn(definition, held, reserved);
     if (
       table.storage === "external" &&
       !isHomeTable(table) &&
@@ -801,7 +804,7 @@ export async function addColumn(
   const planned = planColumn(
     definition,
     existing,
-    await trashedColumnNames(db, table.id),
+    await heldColumnNames(db, table.id),
   );
   if (!asItWas) {
     assertButtonReads(
@@ -1072,20 +1075,54 @@ async function renameKeptOptions(
  * Every place an automation of the base names it does too: its trigger,
  * its conditions, the fields it writes, the texts it fills, and a script
  * that may read it (`forgetFieldInAutomation`). So does every widget and
- * filter of a dashboard. Removed, a condition would keep fewer rows out;
- * under its old name, a field made later would take it up.
+ * filter of a dashboard, and every formula or field that read it: a field in
+ * use is not deleted, a link is with the table it leads to. Removed, a
+ * condition would keep fewer rows out; under its old name, which no field takes
+ * again (ADR 0281), nothing would say why it holds on none. A webhook that waits for a change of the field and
+ * a button's address name `REMOVED_FIELD` too. The states of the table's
+ * circuit let one field less change, and its steps wait for one less.
  */
-async function forgetColumn(
+export async function forgetColumn(
   tx: AuditTx,
   tableId: string,
   name: string,
 ): Promise<void> {
+  // One at a time in a base: each goes through its automations, then its
+  // dashboards, and two would wait for one another.
+  const base = tx
+    .selectFrom("bases as b")
+    .innerJoin("dataTables as t", "t.baseId", "b.id")
+    .select("b.id")
+    .where("t.id", "=", tableId);
+  await base.forNoKeyUpdate("b").execute();
+  const namedElsewhere = await tx
+    .selectFrom("dataColumns as c")
+    .innerJoin("dataTables as t", "t.id", "c.tableId")
+    .select("c.id")
+    .where("t.baseId", "=", base)
+    .where("t.id", "<>", tableId)
+    .where("t.deletedAt", "is", null)
+    .where("c.deletedAt", "is", null)
+    .where("c.name", "=", name)
+    .limit(1)
+    .executeTakeFirst();
   await rewriteSettings(tx, tableId, name, {
     view: (config) => forgetColumnInConfig(config, name),
     filter: (filter) => filterRenaming(filter, name, REMOVED_FIELD),
-    automation: (parts) => forgetFieldInAutomation(parts, tableId, name),
+    automation: (parts) =>
+      forgetFieldInAutomation(
+        parts,
+        tableId,
+        name,
+        namedElsewhere !== undefined,
+      ),
   });
+  await forgetFieldInReaders(tx, tableId, name);
+  await forgetFieldInWebhooks(tx, tableId, name);
   await forgetFieldInDashboards(tx, tableId, name);
+  await sqlTag`select tableurdb_forget_status_field(${tableId}::uuid, ${name})`.execute(
+    tx,
+  );
   await forgetFieldAccess(tx, tableId, (field) => field === name);
   await tx
     .updateTable("rowTemplates")
@@ -1107,6 +1144,75 @@ async function forgetColumn(
     .where("tableId", "=", tableId)
     .where(sqlTag<boolean>`field_values = '{}'::jsonb`)
     .execute();
+}
+
+/** The same for what a webhook of the table waits for a change of. */
+async function forgetFieldInWebhooks(
+  tx: AuditTx,
+  tableId: string,
+  name: string,
+): Promise<void> {
+  const hooks = await tx
+    .selectFrom("webhooks")
+    .select(["id", "watchColumns"])
+    .where("tableId", "=", tableId)
+    .where(sqlTag<boolean>`watch_columns ? ${name}`)
+    .execute();
+  for (const hook of hooks) {
+    // Never fewer: a webhook that names no field follows every one.
+    await tx
+      .updateTable("webhooks")
+      .set({
+        watchColumns: forgetInNames(hook.watchColumns ?? [], name),
+      })
+      .where("id", "=", hook.id)
+      .execute();
+  }
+}
+
+/**
+ * The same for the table's formulas, the addresses of its buttons, its fields
+ * read through a link, and those that read this table through one.
+ */
+async function forgetFieldInReaders(
+  tx: AuditTx,
+  tableId: string,
+  name: string,
+): Promise<void> {
+  const links = await tx
+    .selectFrom("relations as r")
+    .innerJoin("dataColumns as c", "c.id", "r.fromColumnId")
+    .select(["c.tableId", "c.name"])
+    .where("r.toTableId", "=", tableId)
+    .execute();
+  const readers = await tx
+    .selectFrom("dataColumns")
+    .select(["id", "tableId", "fieldType", "config"])
+    .where("tableId", "in", [tableId, ...links.map((link) => link.tableId)])
+    .where("fieldType", "in", ["formula", "lookup", "rollup", "button"])
+    .execute();
+  for (const reader of readers) {
+    const { button, expr, relation, target } = columnConfig(reader);
+    const own = reader.tableId === tableId;
+    const through = links.some(
+      (link) => link.tableId === reader.tableId && link.name === relation,
+    );
+    const url = own && button?.url ? forgetInText(button.url, name) : undefined;
+    const marked = {
+      ...(own && relation === name ? { relation: REMOVED_FIELD } : {}),
+      ...(through && target === name ? { target: REMOVED_FIELD } : {}),
+      ...(own && expr && formulaReferences(expr).includes(name)
+        ? { expr: formulaReading(expr, name, REMOVED_FIELD) }
+        : {}),
+      ...(url !== button?.url ? { button: { ...button, url } } : {}),
+    };
+    if (Object.keys(marked).length === 0) continue;
+    await tx
+      .updateTable("dataColumns")
+      .set({ config: { ...reader.config, ...marked } })
+      .where("id", "=", reader.id)
+      .execute();
+  }
 }
 
 /** The same for the dashboards of the base: their widgets, their filters. */
@@ -2034,10 +2140,12 @@ export async function planColumnUpdate(
       item.id === column.id ? { ...item, fieldType, config: config } : item,
     ),
   };
+  // One left as it is may no longer read: its label still changes.
   if (
-    fieldType === "formula" ||
-    fieldType === "lookup" ||
-    fieldType === "rollup"
+    (fieldType === "formula" ||
+      fieldType === "lookup" ||
+      fieldType === "rollup") &&
+    (converting || !isDeepStrictEqual(config, current))
   ) {
     assertCompiles(trial, table.id, column.name);
   }

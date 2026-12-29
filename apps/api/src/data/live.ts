@@ -36,7 +36,7 @@ export function basesReached(holder: RawBuilder<boolean>): RawBuilder<number> {
   )`;
 }
 
-/** Names of a table's fields in the trash: new fields must not take them. */
+/** Names of a table's fields in the trash. */
 export async function trashedColumnNames(
   db: Database,
   tableId: string,
@@ -48,6 +48,50 @@ export async function trashedColumnNames(
     .where("deletedAt", "is not", null)
     .execute();
   return rows.map((row) => row.name);
+}
+
+/**
+ * Names a table's fields had until they were deleted for good (ADR 0281):
+ * what still holds a value under one is never another field's.
+ */
+export async function formerColumnNames(
+  db: Database,
+  tableId: string,
+): Promise<string[]> {
+  const rows = await db
+    .selectFrom("formerFields")
+    .select("name")
+    .where("tableId", "=", tableId)
+    .execute();
+  return rows.map((row) => row.name);
+}
+
+/**
+ * The names a client's columns had, by column: one read again after its field
+ * was deleted for good is the same column, and takes its own again.
+ */
+export async function returningColumnNames(
+  db: Database,
+  tableId: string,
+): Promise<Map<string, string>> {
+  const rows = await db
+    .selectFrom("formerFields")
+    .select(["physicalName", "name"])
+    .where("tableId", "=", tableId)
+    .where("comesBack", "=", true)
+    .execute();
+  return new Map(rows.map((row) => [row.physicalName, row.name]));
+}
+
+/** Names no new field takes, besides those of the fields outside the trash. */
+export async function heldColumnNames(
+  db: Database,
+  tableId: string,
+): Promise<string[]> {
+  return [
+    ...(await trashedColumnNames(db, tableId)),
+    ...(await formerColumnNames(db, tableId)),
+  ];
 }
 
 /** Names of a table's fields outside the trash. */

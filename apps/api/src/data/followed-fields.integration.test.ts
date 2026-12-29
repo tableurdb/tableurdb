@@ -31,6 +31,7 @@ import { runConversion } from "./conversion-job.js";
 import { duplicateTable } from "./data-ops.js";
 import { loadEngine } from "./engine.js";
 import { stampsOf } from "./field-stamps.js";
+import { freeFormerNames } from "./former-fields.test-helpers.js";
 import { addRelation, setLinks } from "./relations.js";
 import { makeRestorePoint, restoreFromPoint } from "./restore-points.js";
 import {
@@ -286,6 +287,7 @@ describe("a field that follows others", () => {
     const id = await add({ name: "Acme", stage: "New" });
     const held = await row(id);
     expect(held?.moved).not.toBeNull();
+    await freeFormerNames(db);
     await addColumn(db, ada, tableId, {
       name: "price",
       label: "Price",

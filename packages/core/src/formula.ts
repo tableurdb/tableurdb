@@ -320,6 +320,36 @@ export function formulaReferences(expr: FormulaExpr): string[] {
   return [...seen];
 }
 
+/** The formula, reading the field `to` wherever it read `name`. */
+export function formulaReading(
+  expr: FormulaExpr,
+  name: string,
+  to: string,
+): FormulaExpr {
+  const inside = (node: FormulaExpr) => formulaReading(node, name, to);
+  switch (expr.op) {
+    case "num":
+    case "str":
+    case "bool":
+      return expr;
+    case "col":
+      return expr.name === name ? { ...expr, name: to } : expr;
+    case "neg":
+      return { ...expr, arg: inside(expr.arg) };
+    case "if":
+      return {
+        ...expr,
+        cond: inside(expr.cond),
+        then: inside(expr.then), // NOSONAR: a formula node's key, never a function
+        else: inside(expr.else),
+      };
+    case "call":
+      return { ...expr, args: expr.args.map(inside) };
+    default:
+      return { ...expr, left: inside(expr.left), right: inside(expr.right) };
+  }
+}
+
 export type FormulaRef = { name: string; label: string };
 
 /**

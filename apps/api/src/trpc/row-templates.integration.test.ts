@@ -14,6 +14,7 @@ import { setTableAcl } from "../data/acl.js";
 import { withAudit } from "../data/audit-context.js";
 import { importBaseSnapshot } from "../data/base-snapshot.js";
 import { duplicateTable } from "../data/data-ops.js";
+import { freeFormerNames } from "../data/former-fields.test-helpers.js";
 import { grantMember, revokeMember, splitBaseRole } from "../data/members.js";
 import { addColumn, insertBase, insertTable } from "../data/schema-ops.js";
 import { snapshotOf } from "../data/snapshot.test-helpers.js";
@@ -242,6 +243,7 @@ describe("row templates", () => {
       { db, files: new DiskStore(folder), log: () => undefined },
       { kind: "column", id: columnId, actorId: people.owner },
     );
+    await freeFormerNames(db);
     await addColumn(db, people.owner, tableId, {
       name: "effort",
       label: "Effort",

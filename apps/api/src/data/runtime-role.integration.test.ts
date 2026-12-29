@@ -290,6 +290,66 @@ describe("the role the application signs in as", () => {
       expect(await circuitEvents()).toBe((before ?? 0) + 1);
       expect(await held()).toEqual({ amount: "10", status: "signed" });
     });
+
+    it("has it forget a field its catalog no longer holds, and no other", async () => {
+      await withAudit(db, { userId, tableId }, (tx) =>
+        tx
+          .insertInto("dataColumns")
+          .values({
+            tableId,
+            name: "kept",
+            physicalName: "kept",
+            label: "Kept",
+            fieldType: "text",
+            position: 0,
+          })
+          .execute(),
+      );
+      await replace("compliance", {}, (circuit) => {
+        for (const state of circuit.states) {
+          if (!state.seal) state.writableFields = ["kept", "gone"];
+        }
+        for (const step of circuit.steps) step.fields = ["gone", "kept"];
+      });
+      const named = async () => {
+        const { rows } = await ownerPool.query<{ fields: string }>(
+          `select distinct array_to_string(s.writable_fields, ' ') as fields
+             from status_states s join status_circuits c on c.id = s.circuit_id
+            where c.table_id = $1 and not s.seal
+            union all
+           select distinct array_to_string(t.require_fields, ' ')
+             from status_transitions t
+             join status_circuits c on c.id = t.circuit_id
+            where c.table_id = $1`,
+          [tableId],
+        );
+        return rows.map((row) => row.fields);
+      };
+      const forget = (field: string) =>
+        withAudit(db, { userId, tableId }, (tx) =>
+          sql`select tableurdb_forget_status_field(${tableId}::uuid, ${field})`.execute(
+            tx,
+          ),
+        );
+      expect(await named()).toEqual(["kept gone", "gone kept"]);
+      const before = (await circuitEvents()) ?? 0;
+
+      await expect(forget("kept")).rejects.toThrow();
+      await expect(
+        pool.query("select tableurdb_forget_status_field($1, 'gone')", [
+          tableId,
+        ]),
+      ).rejects.toThrow(/Audit context required/);
+      expect(await named()).toEqual(["kept gone", "gone kept"]);
+      expect(await circuitEvents()).toBe(before);
+
+      await forget("gone");
+      expect(await named()).toEqual(["kept", "kept"]);
+      expect(await circuitEvents()).toBe(before + 1);
+      // Nothing named it any more: nothing changed, and nothing is said.
+      await forget("gone");
+      expect(await circuitEvents()).toBe(before + 1);
+    });
   });
 
   // A name a function leaves unqualified is looked up among the session's

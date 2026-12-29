@@ -80,12 +80,17 @@ import {
 import { assertStoredFilter } from "../data/stored-filter.js";
 import { logFault } from "../http.js";
 
-/** Watched columns must exist and a filter must compile against the table. */
+/**
+ * Watched columns must exist and a filter must compile against the table. One
+ * of `watched`, which the webhook waits for already, may be gone since: taken
+ * out with nothing left, it would have the webhook follow every field.
+ */
 export async function assertWebhookColumns(
   ctx: Context,
   tableId: string,
   userId: string,
   input: { filter?: FilterGroup; watchColumns?: string[] },
+  watched: readonly string[] = [],
 ): Promise<void> {
   if (!input.filter && !input.watchColumns?.length) return;
   const { engine } = await loadEngine(ctx.db, tableId, () => true);
@@ -98,7 +103,7 @@ export async function assertWebhookColumns(
       .filter((name) => !hidden(tableId, name)),
   );
   const named = [
-    ...(input.watchColumns ?? []),
+    ...(input.watchColumns ?? []).filter((name) => !watched.includes(name)),
     ...(input.filter ? filterColumnNames(input.filter) : []),
   ];
   if (named.some((name) => !names.has(name))) {
@@ -620,10 +625,21 @@ export const catalogSharingProcedures = {
         );
         await webhookSeenBy(ctx.db, user.id, input.webhookId);
         assertGrants(role, "data.export");
-        await assertWebhookColumns(ctx, tableId, user.id, {
-          filter: input.filter ?? undefined,
-          watchColumns: input.watchColumns ?? undefined,
-        });
+        const { watchColumns } = await ctx.db
+          .selectFrom("webhooks")
+          .select("watchColumns")
+          .where("id", "=", input.webhookId)
+          .executeTakeFirstOrThrow(() => new AppError("no_row"));
+        await assertWebhookColumns(
+          ctx,
+          tableId,
+          user.id,
+          {
+            filter: input.filter ?? undefined,
+            watchColumns: input.watchColumns ?? undefined,
+          },
+          watchColumns ?? [],
+        );
         await updateWebhook(
           ctx.db,
           ctx.env.AUTH_ENCRYPTION_KEY,

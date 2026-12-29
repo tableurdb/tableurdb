@@ -104,6 +104,7 @@ record, whose number and file never change.
 | [0233](0233-a-formula-is-a-rule-of-its-rows.md)         | A formula is a rule of its rows: false refuses the write      | Accepted (amends 0141); amended by 0273                    |
 | [0228](0228-a-new-row-starts-from-a-template.md)        | A new row may start from a template of its table              | Accepted                                                   |
 | [0254](0254-a-new-row-takes-what-its-fields-give.md)    | A new row takes a value, the day or its maker from its fields | Accepted (amends 0141); amended by 0273                    |
+| [0281](0281-a-deleted-fields-name-stays-taken.md)       | A field deleted for good leaves its name to no other          | Accepted (amends 0032)                                     |
 | [0229](0229-settings-follow-a-renamed-option.md)        | What names an option follows it when it is renamed            | Accepted                                                   |
 | [0237](0237-a-change-proposed-to-a-row.md)              | A change proposed to a row, written once accepted             | Accepted; amended by 0238                                  |
 | [0238](0238-a-tables-proposals-that-wait.md)            | A table's proposals that wait, marked and listed              | Accepted (amends 0237)                                     |
@@ -120,7 +121,7 @@ record, whose number and file never change.
 | [0026](0026-source-connections.md)                      | Source connections: dedicated account, verified TLS               | Accepted; amended by 0102, 0139                                       |
 | [0028](0028-writes-to-client-tables.md)                 | Writes to client tables: compare under lock, three-step record    | Accepted                                                              |
 | [0031](0031-changes-made-elsewhere.md)                  | Detecting external changes: version column or Change Tracking     | Accepted                                                              |
-| [0032](0032-fields-added-to-client-tables.md)           | Enrichment fields in a side table of the client database          | Accepted; amended by 0046                                             |
+| [0032](0032-fields-added-to-client-tables.md)           | Enrichment fields in a side table of the client database          | Accepted; amended by 0046, 0281                                       |
 | [0034](0034-synced-tables.md)                           | Synced tables: refreshed copies of source tables                  | Accepted                                                              |
 | [0046](0046-control-plane-enrichment.md)                | Enrichment fields in the control plane when no side schema exists | Accepted (amends 0032); amended by 0182                               |
 | [0047](0047-oracle-dialect-spike.md)                    | Oracle dialect: thin driver, five-engine conformance suite        | Accepted                                                              |

@@ -89,7 +89,7 @@ import {
 import { stampsOf } from "./field-stamps.js";
 import { selectionFilter } from "./link-selection.js";
 import { moveTableToFolder } from "./folders.js";
-import { liveBase, liveView, trashedColumnNames } from "./live.js";
+import { heldColumnNames, liveBase, liveView } from "./live.js";
 import { addRelation, setLinks } from "./relations.js";
 import { readAlike, readMoving } from "./live-reads.js";
 import {
@@ -1412,7 +1412,7 @@ export async function duplicateColumn(
         label,
         new Set([
           ...own.map((item) => item.name),
-          ...(await trashedColumnNames(db, table.id)),
+          ...(await heldColumnNames(db, table.id)),
         ]),
       ),
       label,
