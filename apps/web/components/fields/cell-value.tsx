@@ -18,6 +18,7 @@ import {
   isLinkArray,
   peopleNames,
 } from "../../lib/format";
+import { useErrorText } from "../../lib/errors";
 import { isFormatted, shownText } from "../../lib/formatted-text";
 import { foundParts } from "../../lib/found-parts";
 import { telephoneHref } from "../../lib/telephone";
@@ -61,6 +62,12 @@ function spaced(chips: readonly ReactElement[]): ReactNode[] {
 export function optionsOf(column: CatalogColumn): Option[] {
   const config = column.config as { options?: Option[] };
   return config.options ?? [];
+}
+
+/** Why a field no longer reads: what it read was deleted, or changed. */
+function UnreadField({ error }: { error: string }) {
+  const errorText = useErrorText();
+  return <span className="text-xs text-danger">#{errorText(error)}</span>;
 }
 
 /** The words searched for, marked where the text holds them. */
@@ -167,9 +174,7 @@ export function CellValueView({
     : inColumn || oneLine
       ? "truncate"
       : "line-clamp-3 break-words";
-  if (column.error) {
-    return <span className="text-xs text-danger">#{column.error}</span>;
-  }
+  if (column.error) return <UnreadField error={column.error} />;
   if (error !== null) {
     return (
       <span className="text-xs text-danger" title={t`Formula error`}>

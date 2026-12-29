@@ -73,6 +73,8 @@ first.
   about, the first time too.
 - The small calendar a date is picked from starts its weeks as the calendar view does:
   it followed the reader's language, and could disagree with the page behind it.
+- A field that no longer reads, a formula of a field deleted since, says why in the
+  reader's language: it was in English for everybody.
 - `IS_SAME(…, "week")` over a SQL Server table no longer refuses the page of all its
   rows when one holds the first of January of the year 1, which many programs write
   for "no date".

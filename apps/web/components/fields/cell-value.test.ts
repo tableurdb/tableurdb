@@ -56,6 +56,13 @@ function textOf(value: unknown, of: CatalogColumn): string {
 }
 
 describe("CellValueView", () => {
+  it("says in the reader's language why a field no longer reads", () => {
+    const formula = (error: string) =>
+      textOf(null, column({ fieldType: "formula", error }));
+    expect(formula("Unknown column: price")).toBe("#Unknown field: price");
+    expect(formula("Unknown column: tableurdb_removed")).toBe("#Deleted field");
+  });
+
   it("parts the things a cell holds by a space, as its name does by a comma", () => {
     expect(
       textOf(
