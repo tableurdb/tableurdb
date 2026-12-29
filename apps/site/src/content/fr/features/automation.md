@@ -19,8 +19,9 @@ Elles démarrent quand une ligne est ajoutée, modifiée, supprimée ou remplit 
 condition, quand un formulaire est envoyé, un bouton pressé, un webhook reçu, ou
 à heure fixe. Elles écrivent des lignes, envoient un email, préviennent
 quelqu’un, publient dans Slack ou Teams, ou appellent une adresse HTTPS, avec
-une clé gardée scellée. Ajoutez des conditions et des boucles, ou un script si
-votre administrateur les autorise.
+une clé gardée scellée. Elles attendent trois jours, puis relancent qui n’a pas
+répondu. Ajoutez des conditions et des boucles, ou un script si votre
+administrateur les autorise.
 
 Essayez une automatisation avant de l’activer : elle dit, étape par étape, ce
 qui réussirait et ce qui échouerait, sans rien écrire ni envoyer. Chaque

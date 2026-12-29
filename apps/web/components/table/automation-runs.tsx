@@ -1,8 +1,18 @@
 import { type AutomationTrigger, triggerRow } from "@tableurdb/core";
-import { Button, Loading, SkeletonRows, TableScroll } from "@tableurdb/ui";
+import {
+  Button,
+  Checkbox,
+  Loading,
+  SkeletonRows,
+  TableScroll,
+} from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
@@ -12,7 +22,7 @@ import { type RouterOutputs, trpc, useTRPC } from "../../lib/trpc";
 import { ConfirmDialog, Refusal, useRefusal } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import { useColumnSort } from "../sort-header";
-import { useLabels } from "./automation-labels";
+import { useLabels, useRan } from "./automation-labels";
 import {
   ImportRefusals,
   importNotes,
@@ -40,13 +50,38 @@ export function RunsList(props: {
   const api = useTRPC();
   const queryClient = useQueryClient();
   const refusal = useRefusal();
+  const ran = useRan();
   // The run about to be started again, once that is confirmed.
   const [again, setAgain] = useState<LoggedRun | null>(null);
-  const options = api.automations.runs.queryOptions({
-    automationId,
-    limit: 50,
+  // What is about to be stopped: a run that waits, or all of them.
+  const [stopping, setStopping] = useState<LoggedRun | "all" | null>(null);
+  const [onlyWaiting, setOnlyWaiting] = useState(false);
+  const runs = useQuery({
+    ...api.automations.runs.queryOptions({
+      automationId,
+      limit: 50,
+      waiting: onlyWaiting,
+    }),
+    placeholderData: keepPreviousData,
   });
-  const runs = useQuery(options);
+  const waiting = runs.data?.waiting ?? 0;
+  const refresh = () =>
+    queryClient.invalidateQueries({
+      queryKey: api.automations.runs.queryKey({ automationId }),
+    });
+  async function stop(which: LoggedRun | "all") {
+    const { stopped } = await trpc.automations.stopWaiting.mutate({
+      automationId,
+      ...(which === "all" ? {} : { runId: which.id }),
+    });
+    if (stopped === 0) toast.info(t`It had just gone on: nothing was stopped`);
+    else {
+      toast.success(
+        plural(stopped, { one: "# run stopped", other: "# runs stopped" }),
+      );
+    }
+    await refresh();
+  }
   async function runAgain(run: LoggedRun) {
     refusal.clear();
     const result = await trpc.automations.runNow.mutate({
@@ -55,14 +90,15 @@ export function RunsList(props: {
         ? { rowId: run.row.id }
         : {}),
     });
-    if (result.status === "success") toast.success(t`The automation ran`);
+    const done = ran(result.status);
+    if (done) toast.success(done);
     else {
       refusal.show(
         t`Failed: ${{ error: result.error ? errorText(result.error) : "—" }}`,
       );
     }
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: options.queryKey }),
+      refresh(),
       // The list beside it says how the automation fares.
       queryClient.invalidateQueries({
         queryKey: api.automations.list.queryKey({ tableId: table.table.id }),
@@ -87,10 +123,32 @@ export function RunsList(props: {
       ? t`Succeeded`
       : value === "failed"
         ? t`Failed`
-        : t`Skipped`;
+        : value === "waiting"
+          ? t({ message: "Waiting", context: "a run of an automation" })
+          : t`Skipped`;
   return (
     <>
       <Refusal text={refusal.text} />
+      {waiting > 0 || onlyWaiting ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <label className="flex items-center gap-2">
+            <Checkbox
+              checked={onlyWaiting}
+              onChange={(event) => setOnlyWaiting(event.target.checked)}
+            />
+            {t`Only the runs that wait: ${{ count: waiting }}`}
+          </label>
+          {waiting > 1 ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setStopping("all")}
+            >
+              {t`Stop them all`}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <TableScroll label={t`Runs`} both>
         {runs.isLoading ? (
           <Loading>
@@ -131,9 +189,23 @@ export function RunsList(props: {
                   <td className="px-2 py-1">{labels.started(run.trigger)}</td>
                   <td className="px-2 py-1">
                     {status(run.status)}
+                    {run.resumesAt
+                      ? ` · ${t`until ${{ date: when.instant(run.resumesAt) }}`}`
+                      : ""}
                     {run.error ? ` · ${errorText(run.error)}` : ""}
                     <RunSteps steps={run.steps} />
                     <ScriptLog steps={run.steps ?? []} />
+                    {run.resumesAt ? (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="mt-1 block whitespace-nowrap"
+                        aria-label={t`Stop the run started on ${{ date: when.instant(run.startedAt) }}`}
+                        onClick={() => setStopping(run)}
+                      >
+                        {t`Stop`}
+                      </Button>
+                    ) : null}
                     {canRunAgain(run, trigger) ? (
                       <Button
                         size="xs"
@@ -153,7 +225,9 @@ export function RunsList(props: {
           </table>
         ) : null}
         {runs.data?.runs.length === 0 ? (
-          <p className="p-3 text-sm text-muted-foreground">{t`No runs yet.`}</p>
+          <p className="p-3 text-sm text-muted-foreground">
+            {onlyWaiting ? t`No run is waiting.` : t`No runs yet.`}
+          </p>
         ) : null}
       </TableScroll>
       {again ? (
@@ -167,6 +241,24 @@ export function RunsList(props: {
         >
           <DoneAlready steps={again.steps} />
         </ConfirmDialog>
+      ) : null}
+      {stopping ? (
+        <ConfirmDialog
+          open
+          danger
+          onOpenChange={(open) => !open && setStopping(null)}
+          title={
+            stopping === "all"
+              ? plural(waiting, {
+                  one: "Stop the # run that waits?",
+                  other: "Stop the # runs that wait?",
+                })
+              : t`Stop this run?`
+          }
+          description={t`What comes after its wait will not be done. What was done before it stays.`}
+          confirmLabel={t`Stop`}
+          onConfirm={() => stop(stopping)}
+        />
       ) : null}
     </>
   );
@@ -247,6 +339,7 @@ function RunSteps({ steps }: { steps: unknown }) {
   const { t } = useLingui();
   const errorText = useErrorText();
   const stepName = useStepName();
+  const when = useWhen();
   const table = useTableFrame();
   const shown = readRunSteps(steps);
   if (shown.length === 0) return null;
@@ -260,7 +353,11 @@ function RunSteps({ steps }: { steps: unknown }) {
         <li key={`${step.type}:${String(index)}`}>
           {stepName(step.type, sizes)}
           {" · "}
-          {step.ok ? t`Succeeded` : t`Failed`}
+          {step.ok
+            ? step.until
+              ? t`until ${{ date: when.instant(step.until) }}`
+              : t`Succeeded`
+            : t`Failed`}
           {step.error ? ` · ${errorText(step.error)}` : ""}
           {step.tries ? ` · ${t`tried ${{ count: step.tries }} times`}` : ""}
           {step.row ? (

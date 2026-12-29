@@ -131,6 +131,8 @@ describe("the catalogue of limits", () => {
       "automation.email_files": 20,
       "automation.email_file_bytes": 10_485_760,
       "automation.notified_people": 50,
+      "automation.wait_days": 365,
+      "automation.waiting_runs": 10_000,
       "automation.address_chars": 8_000,
       "automation.pressed_rows": 100,
       "automation.pressing_ms": 1000,

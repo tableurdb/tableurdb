@@ -4,6 +4,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { ReactNode } from "react";
 import { useErrorText } from "../../lib/errors";
+import { useWhen } from "../../lib/i18n";
 import type { RouterOutputs } from "../../lib/trpc";
 import { ScriptLog, useStepName } from "./automation-runs";
 import { RowLink } from "./row-link";
@@ -129,6 +130,7 @@ export function TrialResult(props: {
 /** What one step would have written, sent or called, line by line. */
 function WouldDo({ kind, would }: { kind: string; would: Would }) {
   const { t } = useLingui();
+  const when = useWhen();
   const lines: Array<{ label: string; value: ReactNode }> = [
     ...(would.automation === undefined
       ? []
@@ -180,6 +182,9 @@ function WouldDo({ kind, would }: { kind: string; would: Would }) {
             value: would.text,
           },
         ]),
+    ...(would.until === undefined
+      ? []
+      : [{ label: t`Goes on`, value: when.instant(would.until) }]),
     ...(would.files === undefined
       ? []
       : [{ label: t`Files attached`, value: would.files.join(", ") }]),

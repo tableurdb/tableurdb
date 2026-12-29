@@ -30,8 +30,12 @@ import {
   webhookTemplateValues,
   writeSlackMessage,
   writeTeamsMessage,
+  MAX_WAIT_DAYS,
+  placeAfterWait,
   triggerRow,
   tryAutomationInputSchema,
+  WAIT_UNITS,
+  waitOver,
   type AutomationTrigger,
 } from "./automation";
 
@@ -734,6 +738,90 @@ describe("an automation that calls another, or answers its caller", () => {
   });
 });
 
+describe("an automation that waits", () => {
+  const id = "44444444-4444-4444-8444-444444444444";
+  const other = "55555555-5555-4555-8555-555555555555";
+  const wait = { type: "wait", id, amount: 3, unit: "hours" };
+  const write = { type: "update_record", values: { state: "late" } };
+  const created = { type: "row_created" };
+  const saved = (trigger: object, actions: object[]) =>
+    createAutomationInputSchema.safeParse({
+      tableId: TABLE,
+      name: "Reminder",
+      trigger,
+      actions,
+    }).success;
+
+  it("waits before other actions, whatever starts it, as often as it names", () => {
+    expect(saved(created, [write, wait, write])).toBe(true);
+    expect(saved(created, [wait, write, { ...wait, id: other }, write])).toBe(
+      true,
+    );
+    const mail = {
+      type: "send_email",
+      to: "ada@example.org",
+      subject: "Late",
+      body: "",
+    };
+    expect(saved({ type: "webhook" }, [wait, mail])).toBe(true);
+  });
+
+  it("is refused last, held by another action, twice by one name, or before an answer", () => {
+    expect(saved(created, [write, wait])).toBe(false);
+    expect(saved(created, [wait, write, wait, write])).toBe(false);
+    const when = { conjunction: "and", conditions: [] };
+    expect(
+      saved(created, [{ type: "branch", when, then: [wait, write] }]),
+    ).toBe(false);
+    expect(
+      saved(created, [
+        { type: "for_each", tableId: TABLE, actions: [wait, write] },
+      ]),
+    ).toBe(false);
+    const answer = { type: "answer", status: 200, body: "" };
+    const actions = [wait, answer] as AutomationAction[];
+    expect(saved({ type: "webhook" }, actions)).toBe(false);
+    expect(answerRefusal({ trigger: { type: "webhook" }, actions })).toBe(
+      "wait",
+    );
+  });
+
+  it("lasts a minute to a year, in whole units", () => {
+    const lasts = (amount: number, unit: string) =>
+      saved(created, [{ ...wait, amount, unit }, write]);
+    for (const [unit, inADay] of Object.entries(WAIT_UNITS)) {
+      expect(lasts(1, unit)).toBe(true);
+      expect(lasts(MAX_WAIT_DAYS * inADay, unit)).toBe(true);
+      expect(lasts(MAX_WAIT_DAYS * inADay + 1, unit)).toBe(false);
+    }
+    expect(lasts(0, "days")).toBe(false);
+    expect(lasts(1.5, "hours")).toBe(false);
+    expect(lasts(1, "weeks")).toBe(false);
+  });
+
+  it("finds its place by the wait's name, wherever it now stands", () => {
+    const actions = [write, wait, write] as AutomationAction[];
+    expect(placeAfterWait(actions, id)).toBe(2);
+    expect(placeAfterWait(actions.slice(1), id)).toBe(1);
+    expect(placeAfterWait(actions, other)).toBeNull();
+  });
+
+  it("is over at the same time of day, some days on, when the clocks change", () => {
+    const at = (amount: number, unit: "minutes" | "hours" | "days") =>
+      waitOver(
+        { amount, unit },
+        // Noon and thirty seconds in Paris, the day before summer time.
+        new Date("2026-03-28T11:00:30.500Z"),
+        "Europe/Paris",
+      ).toISOString();
+    expect(at(1, "days")).toBe("2026-03-29T10:00:30.500Z");
+    expect(at(24, "hours")).toBe("2026-03-29T11:00:30.500Z");
+    expect(at(5, "minutes")).toBe("2026-03-28T11:05:30.500Z");
+    // A month's end is no end.
+    expect(at(4, "days")).toBe("2026-04-01T10:00:30.500Z");
+  });
+});
+
 describe("what each trigger gives its actions of a row", () => {
   // One of each: a trigger added to the schema has its line here, or the
   // record does not compile.
@@ -1225,8 +1313,14 @@ describe("the steps of an automation, wherever they stand", () => {
     ]);
   });
 
-  it("are none for a file's import, and none for no action", () => {
-    expect(stepsOf([file])).toEqual([]);
+  it("are none for a file's import or a wait, and none for no action", () => {
+    const wait: AutomationAction = {
+      type: "wait",
+      id: SECOND,
+      amount: 1,
+      unit: "days",
+    };
+    expect(stepsOf([file, wait])).toEqual([]);
     expect(stepsOf([])).toEqual([]);
   });
 

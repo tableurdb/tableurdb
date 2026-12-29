@@ -193,6 +193,60 @@ describe("the jobs of a stopped process", () => {
     expect(await releaseStoppedWorkers(db)).toEqual({ retried: 0, failed: 0 });
   });
 
+  it("says on its own line of the history that the rest of a run that waited stopped", async () => {
+    const { rows } = await pool.query<{ id: string }>(
+      `insert into automation_runs (automation_id, trigger, status, steps)
+       values ($1, 'row_created', 'waiting', '[{"type":"1.wait","ok":true}]')
+       returning id`,
+      [automationId],
+    );
+    const resumed = rows[0]?.id ?? "";
+    // Its process stopped before it had taken its wait, or after.
+    await pool.query(
+      `insert into automation_waits
+         (run_id, automation_id, step_id, resume_at, context_ciphertext, context_nonce, queued_at)
+       values ($1, $2, gen_random_uuid(), now(), '\\x00', '\\x00', now())`,
+      [resumed, automationId],
+    );
+    const count = async () =>
+      (
+        await pool.query(
+          "select 1 from automation_runs where automation_id = $1",
+          [automationId],
+        )
+      ).rowCount;
+    const before = await count();
+    await pool.query(
+      "update automations set last_run_status = 'waiting', last_run_at = '2026-01-01' where id = $1",
+      [automationId],
+    );
+    await taken("worker-resuming", {
+      task: TASKS.automationRun,
+      payload: { automationId, resumed },
+      once: true,
+    });
+    expect(await releaseStoppedWorkers(db)).toEqual({ retried: 0, failed: 1 });
+    expect(await count()).toBe(before);
+    const line = await db
+      .selectFrom("automationRuns as r")
+      .leftJoin("automationWaits as w", "w.runId", "r.id")
+      .select(["r.status", "r.error", "r.steps", "w.runId as left"])
+      .where("r.id", "=", resumed)
+      .executeTakeFirst();
+    expect(line).toEqual({
+      status: "failed",
+      error: PROCESS_STOPPED,
+      steps: [{ type: "1.wait", ok: true }],
+      left: null,
+    });
+    // And the list of automations says so.
+    const { rows: listed } = await pool.query(
+      "select last_run_status as status, last_run_at > now() - interval '1 minute' as fresh from automations where id = $1",
+      [automationId],
+    );
+    expect(listed).toEqual([{ status: "failed", fresh: true }]);
+  });
+
   it("says a stopped import stopped, as any run", async () => {
     await taken("worker-left", {
       task: TASKS.automationImport,

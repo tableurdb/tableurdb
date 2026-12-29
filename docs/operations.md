@@ -1323,6 +1323,9 @@ copies (failure not undoable; the key is first tried and the structure
 restored, empty, beside the database in service). `--keep-store-files` for
 backups without object-store files. `RESTORE_START_SECONDS` default 600.
 
+What the backup held as still to come is done once more, though it was done
+since: the runs an automation had waiting, a mail or a delivery in the queue.
+
 ### What others add to the database
 
 A backup holds all of it: an extension, a view or a schema for reports. It

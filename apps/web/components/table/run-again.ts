@@ -23,7 +23,8 @@ const GIVEN: ReadonlySet<string> = new Set<TriggerType>([
  * starts the automation now, which may have changed since.
  */
 export function canRunAgain(run: RunShown, trigger: TriggerType): boolean {
-  if (run.status === "success" || GIVEN.has(run.trigger)) return false;
+  if (["success", "waiting"].includes(run.status)) return false;
+  if (GIVEN.has(run.trigger)) return false;
   if (triggerRow(trigger) === "none") return true;
   return (
     triggerRow(trigger) === "row" &&

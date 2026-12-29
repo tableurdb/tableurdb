@@ -28,12 +28,16 @@ first.
   registered by hand finds its way too. Migration 0032. New refusals:
   `application_host_refused`, `application_unreachable`, `application_unreadable`.
   ADR 0276.
-
 - **A program changes or deletes every record a filter matches, in one call**, by
   REST (`POST …/records/matching/update`, `…/matching/delete`) and by MCP
   (`update_matching_records`, `delete_matching_records`). It says how many it
   counted: when another number matches, nothing is written. A thousand at most, all
   or none, and one call takes them back. New refusal: `matches_differ`. ADR 0277.
+- **An automation waits.** The action "Wait" leaves those after it for some minutes,
+  hours or days later, a year at most: three days after a request, remind whoever has
+  not answered. They act on the row as it is then. The run is listed as waiting, with
+  when it goes on, and can be stopped. What it keeps until then is sealed with
+  `AUTH_ENCRYPTION_KEY`. Migration 0033. New refusal: `too_many_waiting`. ADR 0278.
 
 ### Changed
 
@@ -52,6 +56,12 @@ first.
   what it had: look at it in Account settings.
 - The settings of a "Created time" or a "Last modified time" field no longer offer an
   earliest and a latest date, which were refused.
+- The list of automations says how the run that ended last went, not the one that
+  started last. A run whose script fails with a NUL character in its message is in the
+  history, and told to its author: it was in neither. So is one whose row could not
+  be read as it began, its database being away.
+- In the editor of an automation, a refused save puts the keyboard on the action it is
+  about, the first time too.
 - The small calendar a date is picked from starts its weeks as the calendar view does:
   it followed the reader's language, and could disagree with the page behind it.
 - `IS_SAME(…, "week")` over a SQL Server table no longer refuses the page of all its

@@ -470,6 +470,12 @@ export {
   type AutomationStep,
   type AutomationTrigger,
   type ImportFileAction,
+  MAX_WAIT_DAYS,
+  placeAfterWait,
+  type WaitAction,
+  waitOver,
+  WAIT_UNITS,
+  type WaitUnit,
 } from "./automation";
 export {
   automationFieldsGone,

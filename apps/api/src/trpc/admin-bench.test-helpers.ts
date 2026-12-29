@@ -47,7 +47,8 @@ export function adminBench(name: string, password: string) {
       .select("id")
       .where("email", "=", account("admin").email)
       .executeTakeFirstOrThrow();
-    return { db: created.db, close: created.close, admin, adminId };
+    const { url, close, owner } = created;
+    return { db: created.db, ownerDb: owner.db, url, close, admin, adminId };
   }
   return { suffix, env, browser, account, start };
 }

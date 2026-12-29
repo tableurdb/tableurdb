@@ -572,6 +572,9 @@ export const LIMITS = {
   "automation.email_files": fixed("items", 20, "automation"),
   "automation.email_file_bytes": fixed("bytes", 10_485_760, "automation"),
   "automation.notified_people": fixed("accounts", 50, "automation"),
+  // How long one step waits, and how many of its runs wait at once.
+  "automation.wait_days": fixed("days", 365, "automation"),
+  "automation.waiting_runs": fixed("items", 10_000, "automation"),
   // A call's address once the row's values are in it.
   "automation.address_chars": fixed("characters", 8_000, "automation"),
   // A button pressed on many rows: those one request names, and how long it

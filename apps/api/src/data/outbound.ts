@@ -137,7 +137,7 @@ export async function listInstanceHooks(
             .select((inner) => inner.fn.countAll<string>().as("count"))
             .whereRef("r.automationId", "=", "a.id")
             .where("r.status", "=", "failed")
-            .where("r.startedAt", ">=", since)
+            .where("r.finishedAt", ">=", since)
             .as("failures"),
         ])
         .where(liveTable("t"))

@@ -1,6 +1,6 @@
 # 0268 — A call of an automation nobody took is made again
 
-- Status: Accepted
+- Status: Accepted; amended by 0278
 - Date: 2026-12-28
 - Amends: 0115 (a burst of automation runs waits its turn)
 

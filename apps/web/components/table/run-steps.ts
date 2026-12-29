@@ -17,6 +17,8 @@ export type RunStepShown = {
   report?: Record<string, unknown>;
   /** The loop's row the run stopped at. */
   row?: LoopRow;
+  /** When the run was to go on, for a wait. */
+  until?: string;
 };
 
 /** Steps the runs query returned, ignoring anything that is not a step. */
@@ -24,13 +26,14 @@ export function readRunSteps(steps: unknown): RunStepShown[] {
   if (!Array.isArray(steps)) return [];
   return steps.flatMap((step) => {
     if (!step || typeof step !== "object") return [];
-    const { type, ok, error, tries, report, row } = step as {
+    const { type, ok, error, tries, report, row, until } = step as {
       type?: unknown;
       ok?: unknown;
       error?: unknown;
       tries?: unknown;
       report?: unknown;
       row?: unknown;
+      until?: unknown;
     };
     if (typeof type !== "string" || typeof ok !== "boolean") return [];
     return [
@@ -43,6 +46,7 @@ export function readRunSteps(steps: unknown): RunStepShown[] {
           ? { report: report as Record<string, unknown> }
           : {}),
         ...(row && typeof row === "object" ? { row: row as LoopRow } : {}),
+        ...(typeof until === "string" ? { until } : {}),
       },
     ];
   });

@@ -480,7 +480,7 @@ is in the trash.
 An automation starts when something happens on a table, then does what
 its author asked: change a row, create or delete one, send mail, notify
 people, call an HTTPS address, post to Slack or to Teams, import a file
-from an address, make a link that has the row completed, take a branch, go
+from an address, make a link that has the row completed, wait, take a branch, go
 through other rows, run a script, call another automation, or answer the program
 that called it.
 
@@ -560,6 +560,22 @@ whoever made the automation, or under their own when the link is for signed-in
 people. To go on from there, make another that starts when
 a form is submitted, and choose **An answer that completes a row**. An open row
 lists its links, and revokes them; they leave the list 90 days after they end.
+
+**Wait** leaves the actions after it for later: some minutes, hours or days, a
+year at most. "Ask, and three days on, remind whoever has not answered" is a
+mail, a wait of three days, then **If… then… otherwise…** on the field the
+answer fills. What comes after the wait reads the row as it is then, and the
+automation as it is then too: a text corrected meanwhile is the one that is
+sent. A day counts from one hour to the same hour, to the minute. The run stays
+one line under **Runs**, "Waiting", with the moment it goes on; **Stop** ends it
+there, and **Stop them all** every one that waits. Nothing more is done when the
+row has been deleted, when the wait has been taken out of the automation, or
+when the automation is switched off as the wait ends: the run says which. Up to
+10,000 runs of an automation wait at once. Those of a table in the trash go on
+once it is back. What a call, a script or a link gave is kept, sealed, until the
+run goes on, and no longer; when someone else saves the automation meanwhile, a
+run that holds what a script or a link gave ends there, and says so. An
+automation that answers its caller does not wait, nor does a branch or a loop.
 
 A mail is sent to ten people at most, those it is copied to included: they see
 each other's address. It leaves from the instance's own address, which nobody

@@ -36,6 +36,7 @@ const KNOWN: Record<string, MessageDescriptor> = {
   "Proxy unreachable": msg`Proxy unreachable`,
   "TLS error": msg`TLS error`,
   "Network error": msg`Network error`,
+  "Internal error": msg`Internal error`,
   "Answer too large": msg`Answer too large`,
   "Mail is not configured": msg`Mail is not configured`,
   "Sealed with a lost key": msg`The instance no longer holds the key that sealed its secret: give it again`,
@@ -46,6 +47,10 @@ const KNOWN: Record<string, MessageDescriptor> = {
   // The wait is set in Administration, an hour to a week; a run keeps no
   // figure of it.
   "Delayed too long": msg`Dropped: it waited for its turn longer than this instance allows`,
+  "Stopped by hand": msg`Stopped by hand while it waited`,
+  "Switched off": msg`Not continued: the automation was switched off when its wait ended`,
+  "Wait removed": msg`Not continued: this wait is no longer in the automation`,
+  "Author changed": msg`Not continued: someone else has saved the automation since, and may not be handed what it had read or the link it had made`,
   "Process stopped": msg`Stopped: the instance stopped while it ran, and it was not run again`,
   "Invalid email settings": msg`Invalid email settings`,
   "Scripts disabled": msg`Scripts in automations are turned off on this instance`,

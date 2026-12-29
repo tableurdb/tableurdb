@@ -62,6 +62,8 @@ export function PartMissing(props: {
     caller: t`Only a call to the automation's address is answered: choose that trigger, or another action.`,
     last: t`The answer ends the automation: remove what follows it, or this action.`,
     slow: t`A caller does not wait for a file to be imported: remove this action, and the call is answered at once that the run is queued.`,
+    waits: t`A caller does not wait that long: remove this action, and the call is answered at once that the run is queued.`,
+    after: t`A wait is for the actions after it: add one, or remove this one.`,
     secretName: t`A secret's name starts with a letter, holds only letters, digits and _, and is given once.`,
     secretHost: t`Give the host alone, such as api.example.com.`,
     secretValue: t`Give the secret's value.`,

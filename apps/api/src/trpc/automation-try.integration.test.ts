@@ -221,6 +221,7 @@ describe("a trial of an automation", () => {
       make_link: "automation-links.integration.test.ts",
       call_automation: "automation-calls.integration.test.ts",
       answer: "automation-calls.integration.test.ts",
+      wait: "automation-waits.integration.test.ts",
     };
     const played = Object.values(KINDS).filter(
       (step): step is object => typeof step === "object",

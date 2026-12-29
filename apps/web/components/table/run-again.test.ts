@@ -14,7 +14,10 @@ describe("canRunAgain", () => {
     ).toBe(true);
   });
 
-  it("leaves one that succeeded, and one whose row is gone or not shown", () => {
+  it("leaves one that succeeded or still waits, and one whose row is gone or not shown", () => {
+    expect(canRunAgain({ ...failed, status: "waiting" }, "row_created")).toBe(
+      false,
+    );
     expect(canRunAgain({ ...failed, status: "success" }, "row_created")).toBe(
       false,
     );

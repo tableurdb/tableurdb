@@ -24,6 +24,7 @@ import { z } from "zod";
 import {
   handleAutomationEvent,
   purgeRuns,
+  queueOverWaits,
   runDueSchedules,
   runQueuedAutomation,
   type AutomationDeps,
@@ -223,6 +224,8 @@ const automationRunPayloadSchema = eventPayloadSchema.partial().extend({
   values: z.record(z.string().max(63), z.string().max(10_000)).optional(),
   // Another automation's call carries its row, and no event either.
   called: calledSchema.optional(),
+  // The run it goes on with, once its automation has waited.
+  resumed: z.uuid().optional(),
   // Set on a run that has had to wait for a minute of its own.
   queuedAt: z.iso.datetime().optional(),
 });
@@ -452,7 +455,9 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
     ),
     [TASKS.automationRun]: automationRun,
     [TASKS.automationSchedules]: async () => {
-      await runDueSchedules(await automationDeps());
+      const automations = await automationDeps();
+      await runDueSchedules(automations);
+      await queueOverWaits(automations);
     },
     [TASKS.restoreSchedules]: async () => {
       await settleRestorePoints(await notifyDeps());

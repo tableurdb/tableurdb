@@ -52,6 +52,7 @@ export const ACTIONS: ActionType[] = [
   ...STEPS,
   ...offered<Exclude<ActionType, StepType>>({
     import_file: true,
+    wait: true,
     branch: true,
     for_each: true,
   }),
@@ -90,6 +91,7 @@ export function useLabels() {
       call_automation: t`Call another automation`,
       answer: t`Answer the call`,
       import_file: t`Import a file from an address`,
+      wait: t`Wait`,
       branch: t`If… then… otherwise…`,
       for_each: t`For each row of…`,
     })[type];
@@ -105,4 +107,18 @@ export function useLabels() {
     return known ? trigger(known) : by;
   };
   return { trigger, action, step, started };
+}
+
+/**
+ * What a run started by hand is told as when it did all it could for now;
+ * null when it failed, or did nothing.
+ */
+export function useRan(): (status: string) => string | null {
+  const { t } = useLingui();
+  return (status) =>
+    status === "success"
+      ? t`The automation ran`
+      : status === "waiting"
+        ? t`The automation ran as far as its wait. The rest comes later.`
+        : null;
 }

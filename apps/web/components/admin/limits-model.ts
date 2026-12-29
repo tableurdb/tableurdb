@@ -153,6 +153,8 @@ export const FAMILY_OF = {
   "automation.email_files": "automations",
   "automation.email_file_bytes": "automations",
   "automation.notified_people": "automations",
+  "automation.wait_days": "automations",
+  "automation.waiting_runs": "automations",
   "automation.address_chars": "automations",
   "automation.pressed_rows": "automations",
   "automation.pressing_ms": "automations",

@@ -153,3 +153,79 @@ test("an automation answers whoever calls its address", async ({ page }) => {
   await main.getByRole("link", { name: "Runs" }).click();
   await expect(main.getByText(/201/).first()).toBeVisible();
 });
+
+test("an automation waits, says until when, and is stopped", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Patient Author");
+  const tableId = tableIdOf(page);
+  const main = page.getByRole("main");
+  await openAutomations(page);
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("Name").fill("Remind later");
+  await main.getByLabel("When").selectOption("row_created");
+  const action = main.getByLabel("Action", { exact: true });
+  await action.selectOption({ label: "Wait" });
+
+  // A wait is for what comes after it: alone, it is refused where it stands.
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(
+    main.getByText(/A wait is for the actions after it/),
+  ).toBeVisible();
+  await expect(action).toBeFocused();
+  await main.getByRole("button", { name: "Add an action" }).click();
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  await main.getByLabel("Value", { exact: true }).fill("Late: {{name}}");
+  await expect(
+    main.getByText(/A wait is for the actions after it/),
+  ).toBeHidden();
+
+  // Another unit keeps the wait within a year.
+  const amount = main.getByLabel("How long to wait");
+  const unit = main.getByLabel("Unit of the wait");
+  await unit.selectOption({ label: "hours" });
+  await amount.fill("8760");
+  await unit.selectOption({ label: "days" });
+  await expect(amount).toHaveValue("365");
+  await amount.fill("3");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // A trial does not wait: it says when it would go on, and what it would do.
+  await send(page, "rows.insert", { tableId, values: { name: "Alpha" } });
+  await main.getByRole("button", { name: "Try", exact: true }).click();
+  const trial = main.getByRole("region", { name: "Trial" });
+  await expect(trial.getByText("Goes on")).toBeVisible();
+  await expect(trial.getByText("Late: Alpha")).toBeVisible();
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+
+  for (const name of ["Bravo", "Charlie"]) {
+    await send(page, "rows.insert", { tableId, values: { name } });
+  }
+  await main.getByRole("link", { name: "Runs" }).click();
+  const only = main.getByLabel("Only the runs that wait: 2");
+  await expect(async () => {
+    await page.reload();
+    await expect(only).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(main.getByText(/Waiting · until /)).toHaveCount(2);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  const dialog = page.getByRole("dialog");
+  await main
+    .getByRole("row", { name: /Charlie/ })
+    .getByRole("button", { name: /^Stop the run/ })
+    .click();
+  await dialog.getByRole("button", { name: "Stop" }).click();
+  await expect(main.getByText(/Stopped by hand while it waited/)).toBeVisible();
+  await main.getByLabel("Only the runs that wait: 1").check();
+  await expect(main.getByRole("row", { name: /Charlie/ })).toBeHidden();
+  await expect(main.getByRole("row", { name: /Bravo/ })).toBeVisible();
+});

@@ -283,6 +283,7 @@ export function forgetFieldInAutomation(
     if (action.type === "import_file") {
       return own ? forgetInImport(action, name) : action;
     }
+    if (action.type === "wait") return action;
     return step(action, parts.tableId, own);
   });
   const next = { trigger, actions };
@@ -375,7 +376,7 @@ export function automationFieldsGone(
         own,
         action.fields.map((field) => field.column),
       );
-    } else steps([action], own, [own]);
+    } else if (action.type !== "wait") steps([action], own, [own]);
   }
   return { fields: gone, script: [...script] };
 }
@@ -442,7 +443,7 @@ export function unknownTextKeys(
         [action.tableId, ...own],
         [...TEMPLATE_KEYS, ...keys],
       );
-    } else if (action.type !== "import_file") read([action], own, keys);
+    } else read(stepsOf([action]), own, keys);
   }
   return [...unknown];
 }
@@ -489,7 +490,7 @@ export function withoutScriptMarks(
     if (action.type === "for_each") {
       return { ...action, actions: action.actions.map(clean) };
     }
-    if (action.type === "import_file") return action;
+    if (action.type === "import_file" || action.type === "wait") return action;
     return clean(action);
   });
 }

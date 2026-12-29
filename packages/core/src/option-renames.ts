@@ -392,7 +392,7 @@ export function automationOptionsRenamed(
         },
       ];
     }
-    return action.type === "import_file"
+    return action.type === "import_file" || action.type === "wait"
       ? [action]
       : steps([action], parts.tableId);
   });

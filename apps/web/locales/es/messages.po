@@ -1806,6 +1806,10 @@ msgstr "{size} MiB"
 msgid "{size} TiB"
 msgstr "{size} TiB"
 
+#: components/table/automation-runs.tsx
+msgid "{stopped, plural, one {# run stopped} other {# runs stopped}}"
+msgstr "{stopped, plural, one {# ejecución detenida} other {# ejecuciones detenidas}}"
+
 #: components/shell/base-diagram.tsx
 msgid "{table} and what it is linked to"
 msgstr "{table} y lo que tiene vinculado"
@@ -1906,6 +1910,10 @@ msgstr "{waiting, plural, one {# cambio todavía sin enviar.} other {# cambios t
 #: components/admin/security-tab.tsx
 msgid "{waiting, plural, one {More than # change not sent yet.} other {More than # changes not sent yet.}}"
 msgstr "{waiting, plural, one {Más de # cambio todavía sin enviar.} other {Más de # cambios todavía sin enviar.}}"
+
+#: components/table/automation-runs.tsx
+msgid "{waiting, plural, one {Stop the # run that waits?} other {Stop the # runs that wait?}}"
+msgstr "{waiting, plural, one {¿Detener la # ejecución en espera?} other {¿Detener las # ejecuciones en espera?}}"
 
 #: components/table/view-print.tsx
 msgid "{way}, empty first"
@@ -2205,6 +2213,10 @@ msgstr "Llamada al almacén de objetos"
 #: components/table/automation-part.tsx
 msgid "A caller does not wait for a file to be imported: remove this action, and the call is answered at once that the run is queued."
 msgstr "Quien llama no espera a que se importe un archivo: quite esta acción y la llamada recibirá de inmediato la respuesta de que la ejecución está en cola."
+
+#: components/table/automation-part.tsx
+msgid "A caller does not wait that long: remove this action, and the call is answered at once that the run is queued."
+msgstr "Quien llama no espera tanto: quite esta acción y la llamada recibirá enseguida la respuesta de que la ejecución está en cola."
 
 #: components/admin/limits-tab.tsx
 msgid "A cell"
@@ -3166,6 +3178,10 @@ msgstr "Las filas de una vista, en {format}"
 #: components/admin/trails.tsx
 msgid "A view's rows, printed"
 msgstr "Las filas de una vista, impresas"
+
+#: components/table/automation-part.tsx
+msgid "A wait is for the actions after it: add one, or remove this one."
+msgstr "Una espera sirve a las acciones que la siguen: añada una o quite esta."
 
 #: components/fields/field-meta.tsx
 msgid "A web address, as a link"
@@ -6971,6 +6987,8 @@ msgid "Day of the month"
 msgstr "Día del mes"
 
 #: components/admin/limits-tab.tsx
+#: components/history/setting-words.ts
+#: components/table/wait-step.tsx
 msgid "days"
 msgstr "días"
 
@@ -7010,6 +7028,10 @@ msgstr "Días de un calendario importados por adelantado"
 #: components/admin/limits-tab.tsx
 msgid "Days of usage Health shows"
 msgstr "Días de uso que muestra Salud"
+
+#: components/admin/limits-tab.tsx
+msgid "Days one action of an automation waits"
+msgstr "Días que espera una acción de una automatización"
 
 #: components/admin/limits-tab.tsx
 msgid "Days, hours or minutes a filter counts from now"
@@ -9652,6 +9674,10 @@ msgstr "Van a la papelera"
 msgid "Go to…"
 msgstr "Ir a…"
 
+#: components/table/automation-trial.tsx
+msgid "Goes on"
+msgstr "Continúa"
+
 #: components/fields/option-color.tsx
 msgid "Green"
 msgstr "Verde"
@@ -9947,6 +9973,8 @@ msgid "Hourly purge"
 msgstr "Purga cada hora"
 
 #: components/admin/limits-tab.tsx
+#: components/history/setting-words.ts
+#: components/table/wait-step.tsx
 msgid "hours"
 msgstr "horas"
 
@@ -9981,6 +10009,11 @@ msgstr "Tiempo durante el que una solicitud sigue pulsando un botón"
 #: components/admin/limits-tab.tsx
 msgid "How long things are kept"
 msgstr "Cuánto tiempo se conserva cada cosa"
+
+#: components/history/setting-words.ts
+#: components/table/wait-step.tsx
+msgid "How long to wait"
+msgstr "Duración de la espera"
 
 #: components/fields/formula-docs.ts
 msgid "How many values are filled."
@@ -10304,6 +10337,7 @@ msgid "Integration errors"
 msgstr "Errores de integración"
 
 #: lib/errors.ts
+#: lib/known-text.ts
 msgid "Internal error"
 msgstr "Error interno"
 
@@ -10631,6 +10665,10 @@ msgstr "Se elimina para siempre, con sus equipos. Nadie pierde ninguna base: no 
 #: components/admin/base-admin-page.tsx
 msgid "It goes to the trash for {days} days with its data, where its owners and administrators can restore it, then it is deleted permanently."
 msgstr "Va a la papelera durante {days} días con sus datos, donde sus propietarios y los administradores pueden restaurarla; después se elimina definitivamente."
+
+#: components/table/automation-runs.tsx
+msgid "It had just gone on: nothing was stopped"
+msgstr "Acababa de continuar: no se ha detenido nada"
 
 #: components/admin/health-tab.tsx
 msgid "it has no extension.json"
@@ -11964,6 +12002,8 @@ msgid "Minimum length"
 msgstr "Longitud mínima"
 
 #: components/admin/limits-tab.tsx
+#: components/history/setting-words.ts
+#: components/table/wait-step.tsx
 msgid "minutes"
 msgstr "minutos"
 
@@ -13080,6 +13120,10 @@ msgstr "Todavía no hay ninguna fila."
 msgid "No rule names it."
 msgstr "Ninguna regla lo nombra."
 
+#: components/table/automation-runs.tsx
+msgid "No run is waiting."
+msgstr "Ninguna ejecución está en espera."
+
 #: components/shell/jobs-menu.tsx
 msgid "No running tasks"
 msgstr "Ninguna tarea en curso"
@@ -13293,6 +13337,18 @@ msgstr "Todavía sin comprobar"
 #: lib/known-text.ts
 msgid "Not configured"
 msgstr "Sin configurar"
+
+#: lib/known-text.ts
+msgid "Not continued: someone else has saved the automation since, and may not be handed what it had read or the link it had made"
+msgstr "No ha continuado: otra persona ha guardado la automatización desde entonces, y lo que había leído o el enlace que había creado no es para ella"
+
+#: lib/known-text.ts
+msgid "Not continued: the automation was switched off when its wait ended"
+msgstr "No ha continuado: la automatización estaba desactivada al terminar la espera"
+
+#: lib/known-text.ts
+msgid "Not continued: this wait is no longer in the automation"
+msgstr "No ha continuado: esta espera ya no está en la automatización"
 
 #: components/admin/sources-tab.tsx
 msgid "Not encrypted"
@@ -13878,6 +13934,10 @@ msgstr "Solo las filas vinculadas a una fila que no se encuentra ({table}, {fiel
 #: components/settings/table-rules-panel.tsx
 msgid "Only the rows that match"
 msgstr "Solo las filas que coinciden"
+
+#: components/table/automation-runs.tsx
+msgid "Only the runs that wait: {count}"
+msgstr "Solo las ejecuciones en espera: {count}"
 
 #: components/oauth/consent-page.tsx
 msgid "Only these tables: {tables}"
@@ -16470,6 +16530,10 @@ msgstr "Ejecuciones"
 msgid "runs a minute"
 msgstr "ejecuciones por minuto"
 
+#: components/admin/limits-tab.tsx
+msgid "Runs of one automation that wait at once"
+msgstr "Ejecuciones de una automatización en espera a la vez"
+
 #: components/admin/sources-tab.tsx
 msgid "s"
 msgstr "s"
@@ -18212,6 +18276,7 @@ msgstr "Pasos que detalla la prueba de una automatización"
 
 #: components/grid/press-rows-dialog.tsx
 #: components/shell/notices.tsx
+#: components/table/automation-runs.tsx
 msgid "Stop"
 msgstr "Detener"
 
@@ -18244,6 +18309,14 @@ msgstr "¿Dejar de ser propietario de este espacio?"
 msgid "Stop filling {field}"
 msgstr "Dejar de rellenar {field}"
 
+#: components/table/automation-runs.tsx
+msgid "Stop the run started on {date}"
+msgstr "Detener la ejecución iniciada el {date}"
+
+#: components/table/automation-runs.tsx
+msgid "Stop them all"
+msgstr "Detenerlas todas"
+
 #: components/public/unsubscribe-page.tsx
 msgid "Stop these emails"
 msgstr "Dejar de recibir estos correos"
@@ -18252,9 +18325,17 @@ msgstr "Dejar de recibir estos correos"
 msgid "Stop these notices by email. Every other choice stays as it is, and you can change them all again from your account."
 msgstr "Deje de recibir estos avisos por correo. Todas las demás opciones quedan como están, y puede volver a cambiarlas desde su cuenta."
 
+#: components/table/automation-runs.tsx
+msgid "Stop this run?"
+msgstr "¿Detener esta ejecución?"
+
 #: components/admin/auth-labels.ts
 msgid "Stopped acting as this person"
 msgstr "Ha dejado de actuar como esta persona"
+
+#: lib/known-text.ts
+msgid "Stopped by hand while it waited"
+msgstr "Detenida a mano durante la espera"
 
 #: lib/known-text.ts
 msgid "Stopped: automation loop"
@@ -18879,6 +18960,10 @@ msgstr "La cuenta no puede leer ninguna tabla: concédale SELECT en las tablas q
 msgid "The account with your address is linked to another identity of your organization. Ask an administrator to unlink its single sign-on."
 msgstr "La cuenta con su dirección está vinculada a otra identidad de su organización. Pida a un administrador que desvincule su inicio de sesión único."
 
+#: components/table/wait-step.tsx
+msgid "The actions after this one are done then, on the row as it will be: put a condition first to act only if nothing has changed. Switched off when the wait ends, the automation does nothing more."
+msgstr "Las acciones siguientes se hacen entonces, sobre la fila tal como esté: empiece por una condición para actuar solo si nada ha cambiado. Si está desactivada al terminar la espera, la automatización no hace nada más."
+
 #: components/admin/limits-tab.tsx
 msgid "The address an application introduces itself by"
 msgstr "La dirección con la que se presenta una aplicación"
@@ -18955,10 +19040,13 @@ msgstr "La automatización a la que llama se eliminó, o no es de las que otra i
 msgid "The automation open"
 msgstr "La automatización abierta"
 
-#: components/table/automation-runs.tsx
-#: components/table/automations-page.tsx
+#: components/table/automation-labels.ts
 msgid "The automation ran"
 msgstr "La automatización se ha ejecutado"
+
+#: components/table/automation-labels.ts
+msgid "The automation ran as far as its wait. The rest comes later."
+msgstr "La automatización se ha ejecutado hasta su espera. El resto vendrá después."
 
 #: lib/errors.ts
 msgid "The backup service does not answer: no backup was asked for"
@@ -21878,6 +21966,10 @@ msgid "Too many rows (100,000 at most)"
 msgstr "Demasiadas filas (100 000 como máximo)"
 
 #: lib/errors.ts
+msgid "Too many runs of this automation are waiting already"
+msgstr "Ya hay demasiadas ejecuciones de esta automatización en espera"
+
+#: lib/errors.ts
 msgid "Too much is being read right now. Try again in a moment."
 msgstr "Se está leyendo demasiado en este momento. Vuelva a intentarlo dentro de un momento."
 
@@ -22228,6 +22320,11 @@ msgstr "Lista sin duplicados"
 msgid "Unique values"
 msgstr "Valores únicos"
 
+#: components/history/setting-words.ts
+#: components/table/wait-step.tsx
+msgid "Unit of the wait"
+msgstr "Unidad de la espera"
+
 #: components/admin/health-tab.tsx
 msgid "Unknown"
 msgstr "Desconocido"
@@ -22320,6 +22417,7 @@ msgid "Unreadable base file"
 msgstr "Archivo de base ilegible"
 
 #: components/admin/effective-rights.tsx
+#: components/table/automation-runs.tsx
 msgid "until {date}"
 msgstr "hasta el {date}"
 
@@ -22580,6 +22678,15 @@ msgstr "Vistas de una tabla en una instantánea"
 msgid "Views this member may open"
 msgstr "Vistas que puede abrir este miembro"
 
+#: components/table/automation-labels.ts
+msgid "Wait"
+msgstr "Esperar"
+
+#: components/table/automation-runs.tsx
+msgctxt "a run of an automation"
+msgid "Waiting"
+msgstr "En espera"
+
 #: components/record/row-proposals.tsx
 msgid "Waiting for an answer"
 msgstr "A la espera de una respuesta"
@@ -22738,6 +22845,10 @@ msgstr "Lo que ha cambiado desde un punto (GET)"
 #: lib/errors.ts
 msgid "What changed since can no longer be told: start again from the whole table"
 msgstr "Ya no se puede decir qué ha cambiado desde entonces: vuelva a empezar desde la tabla entera"
+
+#: components/table/automation-runs.tsx
+msgid "What comes after its wait will not be done. What was done before it stays."
+msgstr "Lo que sigue a la espera no se hará. Lo hecho antes se queda."
 
 #: components/fields/formula-docs.ts
 msgid "What comes after the first delimiter; blank when it is not there."
