@@ -1123,9 +1123,13 @@ function mysqlKeyOrder(sql: string): string {
   return `cast(concat(left(cast(${sql} as char), ${String(MYSQL_KEY_CHARS)}), sha2(${sql}, 256)) as binary)`;
 }
 
-/** A key as MariaDB groups by it: its text, under the collation it is in. */
+/**
+ * A key as MariaDB groups by it: its text, under the collation it is in. A
+ * digest is a text of the connection's, which it refuses beside one of an
+ * older character set (`latin1`); written from its bytes, it takes the key's.
+ */
 function mariadbGroup(sql: string): string {
-  return `if(char_length(${sql}) > ${String(MYSQL_KEY_CHARS)}, sha2(${sql}, 256), ${sql})`;
+  return `if(char_length(${sql}) > ${String(MYSQL_KEY_CHARS)}, hex(unhex(sha2(${sql}, 256))), ${sql})`;
 }
 
 /** A limit that leaves no row out: the engines have no word for it. */
