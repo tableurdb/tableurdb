@@ -114,6 +114,22 @@ describe("the estimated total of a large table", () => {
     });
   });
 
+  it("is counted for the first rows of each group: the statistics say the whole table's", async () => {
+    const { engine } = await loadEngine(db, tableId, () => true);
+    expect(
+      await readPage(
+        db,
+        engine,
+        {
+          groupBy: [{ column: "k", direction: "asc" }],
+          firstOfGroups: 3,
+          limit: 100,
+        },
+        { total: true, groups: "none" },
+      ),
+    ).toMatchObject({ total: 12_000, totalEstimated: false });
+  });
+
   it("is counted for a program that reads by the total, and said when it is not", async () => {
     const deps = {
       db,

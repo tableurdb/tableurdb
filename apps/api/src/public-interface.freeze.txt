@@ -50,6 +50,8 @@ rest GET /tables/{table}/records query offset?: integer
 rest GET /tables/{table}/records query exactTotal?: boolean
 rest GET /tables/{table}/records query view?: string uuid
 rest GET /tables/{table}/records query sort?: string
+rest GET /tables/{table}/records query groupBy?: string
+rest GET /tables/{table}/records query perGroup?: integer
 rest GET /tables/{table}/records query filter?: string
 rest GET /tables/{table}/records query search?: string
 rest GET /tables/{table}/records query fields?: string
@@ -244,6 +246,8 @@ rest POST /tables/{table}/records/query takes.offset?: integer
 rest POST /tables/{table}/records/query takes.exactTotal?: boolean
 rest POST /tables/{table}/records/query takes.view?: string uuid
 rest POST /tables/{table}/records/query takes.sort?: string
+rest POST /tables/{table}/records/query takes.groupBy?: string
+rest POST /tables/{table}/records/query takes.perGroup?: integer
 rest POST /tables/{table}/records/query takes.filter?: string|object
 rest POST /tables/{table}/records/query takes.search?: string
 rest POST /tables/{table}/records/query takes.fields?: string
@@ -885,6 +889,8 @@ tool list_records.offset?: integer
 tool list_records.exactTotal?: boolean
 tool list_records.view?: string uuid
 tool list_records.sort?: string
+tool list_records.groupBy?: string
+tool list_records.perGroup?: integer
 tool list_records.filter?: string|object
 tool list_records.search?: string
 tool list_records.fields?: string

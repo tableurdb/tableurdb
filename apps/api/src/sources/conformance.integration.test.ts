@@ -68,6 +68,7 @@ import {
   rowPlace,
   readSummary,
   readTransaction,
+  type RowRecord,
   visibleFields,
 } from "../data/rows.js";
 import { addColumn, insertBase } from "../data/schema-ops.js";
@@ -7525,7 +7526,225 @@ describe("conformance of formulas across engines", () => {
         latest.map((row) => row.k0),
         engine,
       ).toEqual([null, "2026-06-01", "2026-05-01"]);
+
+      // The first rows of each group and no others, in the order asked:
+      // chosen over the whole table, then read page after page.
+      const firsts = async (
+        spec: Omit<ReadSpec, "limit" | "timeZone">,
+        size = 100,
+      ) => {
+        const ids: number[] = [];
+        for (let offset = 0; ; offset += size) {
+          const page = await readPage(
+            db,
+            catalog,
+            { ...spec, limit: size, offset, timeZone: "UTC" },
+            { total: true, groups: "none" },
+          );
+          ids.push(...page.rows.map((row) => Number(row[field("id")])));
+          if (page.rows.length < size) {
+            expect(page.total, engine).toBe(ids.length);
+            return ids;
+          }
+        }
+      };
+      const chosen = (
+        rows: Sale[],
+        keyOf: (row: Sale) => string | null,
+        compare: (a: Sale, b: Sale) => number,
+        count: number,
+      ) =>
+        [...new Set(rows.map(keyOf))].sort(last).flatMap((key) =>
+          rows
+            .filter((row) => keyOf(row) === key)
+            .sort((a, b) => compare(a, b) || a.id - b.id)
+            .slice(0, count)
+            .map((row) => row.id),
+        );
+      // Its latest three sales, those without a day after them.
+      const latestFirst = (a: Sale, b: Sale) =>
+        a.sold === null || b.sold === null
+          ? Number(a.sold === null) - Number(b.sold === null)
+          : last(b.sold, a.sold);
+      const byTown = {
+        groupBy: [{ column: field("town"), direction: "asc" as const }],
+        sort: [{ column: field("sold"), direction: "desc" as const }],
+        firstOfGroups: 3,
+      };
+      const ofTowns = chosen(sales, (row) => row.town, latestFirst, 3);
+      expect(ofTowns, engine).toHaveLength(39);
+      expect(await firsts(byTown), engine).toEqual(ofTowns);
+      expect(await firsts(byTown, 7), engine).toEqual(ofTowns);
+      // A filter chooses before the rows are numbered, not after.
+      expect(
+        await firsts({
+          ...byTown,
+          filter: {
+            conjunction: "and",
+            conditions: [{ column: field("amount"), op: "lt", value: 50 }],
+          },
+        }),
+        engine,
+      ).toEqual(
+        chosen(
+          sales.filter((row) => row.amount !== null && row.amount < 50),
+          (row) => row.town,
+          latestFirst,
+          3,
+        ),
+      );
+      // Two fields, a day by its month; a group that has fewer gives them all.
+      expect(
+        await firsts({
+          groupBy: [
+            { column: field("sold"), span: "month", direction: "asc" },
+            { column: field("seller"), direction: "asc" },
+          ],
+          sort: [{ column: field("amount"), direction: "desc" }],
+          firstOfGroups: 1,
+        }),
+        engine,
+      ).toEqual(
+        [...new Set(sales.map((row) => row.sold?.slice(0, 7) ?? null))]
+          .sort(last)
+          .flatMap((month) =>
+            chosen(
+              sales.filter((row) => (row.sold?.slice(0, 7) ?? null) === month),
+              (row) => row.seller,
+              (a, b) =>
+                a.amount === null || b.amount === null
+                  ? Number(a.amount === null) - Number(b.amount === null)
+                  : b.amount - a.amount,
+              1,
+            ),
+          ),
+      );
       await outside(engine, `drop table ${name}`);
+    }
+  }, 300_000);
+
+  it("keeps the first rows of the very groups a summary counts", async () => {
+    // Floats an engine rounds before it groups them, or cannot write out;
+    // texts its collation calls one.
+    const kept = [
+      { amount: "0.1", weight: "1234567", town: "Oslo", sold: "2026-01-01" },
+      {
+        amount: "0.10000000001",
+        weight: "1234568",
+        town: "OSLO",
+        sold: "2026-02-01",
+      },
+      {
+        amount: "0.1",
+        weight: "1234567",
+        town: "\u00d6slo",
+        sold: "2026-03-01",
+      },
+      { amount: "2.5", weight: "2", town: "Paris", sold: "2026-01-05" },
+      { amount: "1e300", weight: "1234568", town: "Oslo", sold: "2026-02-07" },
+      { amount: null, weight: null, town: null, sold: "2026-02-08" },
+      { amount: "1e300", weight: "2", town: "paris", sold: "2026-02-09" },
+      { amount: "-2.5", weight: "0.1", town: "Bonn", sold: "2026-02-10" },
+    ];
+    const floats: Record<Engine, [string, string]> = {
+      postgres: ["double precision", "real"],
+      sqlserver: ["float", "real"],
+      oracle: ["binary_double", "binary_float"],
+      mysql: ["double", "float"],
+      mariadb: ["double", "float"],
+    };
+    for (const engine of declared.keys()) {
+      const [double, single] = floats[engine];
+      const quoted = (value: string | null) =>
+        value === null ? "null" : `'${value}'`;
+      // Without its letter, Oracle reads the literal as a NUMBER.
+      const number = (value: string | null) =>
+        value === null ? "null" : engine === "oracle" ? `${value}d` : value;
+      const grants: Record<Engine, string> = {
+        postgres: "conformance_reader",
+        sqlserver: "reader",
+        oracle: "reader",
+        mysql: "'reader'@'%'",
+        mariadb: "'reader'@'%'",
+      };
+      const { catalog, field } = await exposedTable(engine, "sales", [
+        `create table sales (id int primary key, amount ${double}, weight ${single}, town varchar(20), sold date)`,
+        ...kept.map(
+          (row, at) =>
+            `insert into sales values (${[String(at + 1), number(row.amount), row.weight ?? "null", quoted(row.town), quoted(row.sold)].join(", ")})`,
+        ),
+        `grant select on sales to ${grants[engine]}`,
+      ]);
+      for (const by of ["amount", "weight", "town"]) {
+        const firsts = async (count: number, sortedBy = "sold") => {
+          const page = await readPage(
+            db,
+            catalog,
+            {
+              limit: 100,
+              timeZone: "UTC",
+              groupBy: [{ column: field(by), direction: "asc" }],
+              sort: [{ column: field(sortedBy), direction: "desc" }],
+              firstOfGroups: count,
+            },
+            { total: true, groups: "none" },
+          );
+          expect(page.total, `${engine} ${by}`).toBe(page.rows.length);
+          return page.rows.map((row) => Number(row[field("id")]));
+        };
+        const { rows: groups } = await readSummary(
+          db,
+          catalog,
+          { timeZone: "UTC" },
+          {
+            groups: [field(by)],
+            spans: [],
+            items: [
+              { column: field("id"), fn: "count_all" },
+              { column: field("sold"), fn: "latest" },
+            ],
+            order: [],
+            limit: 100,
+            offset: 0,
+          },
+        );
+        // Every row, a group after the other, the latest first in each.
+        const all = await firsts(1000);
+        // Sorted by the very field, the greatest first in each: two an engine
+        // rounds to one group are not one value.
+        const greatest = by === "town" ? undefined : await firsts(1000, by);
+        const found: Array<{ rows: number; latest: unknown }> = [];
+        let from = 0;
+        for (const group of groups) {
+          const ids = all.slice(from, from + Number(group.a0));
+          const days = ids.map((id) => kept[id - 1]?.sold ?? "");
+          expect(days, `${engine} ${by} ${String(all)}`).toEqual(
+            [...days].sort((a, b) => (a < b ? 1 : -1)),
+          );
+          found.push({ rows: ids.length, latest: days[0] });
+          const values = greatest
+            ?.slice(from, from + Number(group.a0))
+            .map((id) =>
+              Number(kept[id - 1]?.[by === "amount" ? by : "weight"]),
+            );
+          expect(values, `${engine} ${by} ${String(greatest)}`).toEqual(
+            values && [...values].sort((a, b) => b - a),
+          );
+          from += ids.length;
+        }
+        expect(from, `${engine} ${by}`).toBe(kept.length);
+        expect(found, `${engine} ${by} ${String(all)}`).toEqual(
+          groups.map((group) => ({ rows: Number(group.a0), latest: group.a1 })),
+        );
+        const heads: Array<number | undefined> = [];
+        let head = 0;
+        for (const group of groups) {
+          heads.push(all[head]);
+          head += Number(group.a0);
+        }
+        expect(await firsts(1), `${engine} ${by}`).toEqual(heads);
+      }
+      await outside(engine, "drop table sales");
     }
   }, 300_000);
 
@@ -9364,6 +9583,27 @@ describe("conformance of formulas across engines", () => {
           { total: false },
         );
         expect(holders.rows.length, engine).toBeGreaterThan(0);
+        // The first rows of each group carry their links as any page does.
+        const first = catalog.table.columns.find(
+          (column) =>
+            column.fieldType === "text" && column.physical?.missing !== true,
+        );
+        if (!first) throw new Error(`${engine}: a text expected`);
+        const everyOne = await readPage(
+          db,
+          catalog,
+          {
+            limit: 20,
+            timeZone: "UTC",
+            groupBy: [{ column: first.name, direction: "asc" }],
+            firstOfGroups: 1000,
+          },
+          { total: true, groups: "none" },
+        );
+        const byId = (a: RowRecord, b: RowRecord) => (a.id < b.id ? -1 : 1);
+        expect([...everyOne.rows].sort(byId), engine).toEqual(
+          [...holders.rows].sort(byId),
+        );
         for (const row of holders.rows) {
           const cell = (row[link.name] ?? []) as Array<{ id: string }>;
           const opened = await readPage(

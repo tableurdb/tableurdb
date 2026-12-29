@@ -199,7 +199,7 @@ export function registerPublicApiTools(
     {
       title: "List records",
       description:
-        "A page of a table's records, filtered, sorted and searched on the server, with the total that matches (an estimate when totalEstimated says so). `next`, sent back as `after`, gives the page that follows. A field left out of a record is empty.",
+        "A page of a table's records, filtered, sorted and searched on the server, with the total that matches (an estimate when totalEstimated says so). `next`, sent back as `after`, gives the page that follows. With `groupBy` and `perGroup`, only the first records of each group, the last order of every client: a page of them, as of any list. A field left out of a record is empty.",
       inputSchema: z.strictObject({
         tableId: z.uuid(),
         ...listQuerySchema.shape,

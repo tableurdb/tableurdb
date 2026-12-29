@@ -540,6 +540,7 @@ function readsEveryRow(engine: EngineCatalog, spec: ReadSpec): boolean {
     !spec.rowIds &&
     !spec.linkedFrom &&
     !spec.excludeRowIds?.length &&
+    spec.firstOfGroups === undefined &&
     !engine.access?.rowFilter(engine.table.id)
   );
 }

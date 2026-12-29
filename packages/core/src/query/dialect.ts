@@ -164,6 +164,21 @@ export interface SqlDialect {
    * order as equal, so ordering by it keeps each group's rows together.
    */
   groupKeyOrder(sql: string): string;
+  /**
+   * A group's key as the engine groups by it, where its order tells apart
+   * two that a summary counts as one. Absent, `groupKeyOrder` says it.
+   */
+  groupIdentity?(sql: string): string;
+  /**
+   * A number as its group's key says it, where the engine rounds one on the
+   * way: two values of one group then order alike. Absent, the value itself.
+   */
+  groupNumber?(sql: string): string;
+  /**
+   * A list of numbers with each written one way, where the engine keeps how
+   * one was typed: `5` and `5.00` make one group, and two texts to sort by.
+   */
+  groupNumbers?(sql: string): string;
   /** An empty link list. */
   emptyLinks(): string;
   /** Links `[{id, label}]` of the rows `from … where …`, in order. */
@@ -814,6 +829,8 @@ export const POSTGRES: SqlDialect = {
       .join(", "),
   groupKey: (sql) => `to_jsonb(${sql})`,
   groupKeyOrder: (sql) => sql,
+  groupNumbers: (sql) =>
+    `array(select trim_scale(u.v) from unnest(${sql}) with ordinality u(v, i) order by u.i)`,
   emptyLinks: () => "'[]'::jsonb",
   linksAgg: ({ id, label, from, where, order }) =>
     `coalesce((select jsonb_agg(jsonb_build_object('id', ${id}, 'label', ${label}) order by ${order.join(", ")}) from ${from} where ${where}), '[]'::jsonb)`,
@@ -1106,6 +1123,11 @@ function mysqlKeyOrder(sql: string): string {
   return `cast(concat(left(cast(${sql} as char), ${String(MYSQL_KEY_CHARS)}), sha2(${sql}, 256)) as binary)`;
 }
 
+/** A key as MariaDB groups by it: its text, under the collation it is in. */
+function mariadbGroup(sql: string): string {
+  return `if(char_length(${sql}) > ${String(MYSQL_KEY_CHARS)}, sha2(${sql}, 256), ${sql})`;
+}
+
 /** A limit that leaves no row out: the engines have no word for it. */
 const MYSQL_EVERY_ROW = "18446744073709551615";
 
@@ -1127,9 +1149,10 @@ function mysqlGrouping(
   if (mysql && !nested) return { by: [...names], keys: [...names], source };
   const by = names.map((_, index) => `"g${String(index)}"`);
   const marks = names.map((key, index) => {
-    const text = mysql ? `cast(${key} as char)` : key;
-    const whole = mysql ? `cast(${key} as binary)` : key;
-    return `if(char_length(${text}) > ${String(MYSQL_KEY_CHARS)}, sha2(${key}, 256), ${whole}) as ${by[index] ?? ""}`;
+    const mark = mysql
+      ? `if(char_length(cast(${key} as char)) > ${String(MYSQL_KEY_CHARS)}, sha2(${key}, 256), cast(${key} as binary))`
+      : mariadbGroup(key);
+    return `${mark} as ${by[index] ?? ""}`;
   });
   return {
     by,
@@ -1723,6 +1746,9 @@ function mysqlDialect(name: "mysql" | "mariadb"): SqlDialect {
       `json_object(${entries.map(([name, sql]) => `'${name}', ${sql}`).join(", ")}) as "tableurdb_row"`,
     groupKey: (sql, kind) => `json_array(${mysqlJson(sql, kind)})`,
     groupKeyOrder: mysqlKeyOrder,
+    ...(name === "mariadb" ? { groupIdentity: mariadbGroup } : {}),
+    // A FLOAT is written with six digits, and compared with all it holds.
+    groupNumber: (sql) => `cast(${mysqlNumberText(sql)} as decimal(65,30))`,
     emptyLinks: () => "'[]'",
     // GROUP_CONCAT keeps the order it is given, which JSON_ARRAYAGG does
     // not. The list is JSON text; `json` reads it back as JSON.

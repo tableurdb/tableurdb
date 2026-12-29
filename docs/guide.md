@@ -685,6 +685,12 @@ without `groupBy`, the whole table is one. `view`, `filter` and `search`
 choose the rows as they do for a list. A sum, a mean or an extreme of exact
 numbers comes as a text, which keeps every digit.
 
+To know which row it was, a list keeps the first ones of each group:
+`GET /api/v1/tables/{tableId}/records?groupBy=client&perGroup=1&sort=-date`
+answers the last order of every client, by pages as any list. `groupBy` is written
+as a summary's, and `perGroup` says how many rows of each group, a thousand at
+most, in the order `sort` asks. A script's `records.list` takes them too.
+
 A program that keeps a copy of a table asks what changed since it last
 asked: `GET /api/v1/tables/{tableId}/changes`. Called once without `since`, it
 answers `next`, the place of now. The program then reads the table whole, and

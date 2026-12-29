@@ -14329,8 +14329,8 @@ msgid "Parameters"
 msgstr "Parámetros"
 
 #: components/settings/api-docs.tsx
-msgid "Parameters: limit (1000 at most), after, offset, view, sort (list, - for descending), fields, search, fieldKey=label, filter (JSON tree). To read every row, send back the next of each page as after, until it is null: without a sort, none is missed when others are deleted meanwhile. A filter too long for an address goes in a body, with the same parameters: POST to records/query."
-msgstr "Parámetros: limit (1000 como máximo), after, offset, view, sort (lista, - para orden descendente), fields, search, fieldKey=label, filter (árbol JSON). Para leer todas las filas, devuelva el next de cada página como after, hasta que sea null: sin un orden, no se pierde ninguna aunque mientras tanto se eliminen otras. Un filtro demasiado largo para una dirección va en un cuerpo, con los mismos parámetros: POST a records/query."
+msgid "Parameters: limit (1000 at most), after, offset, view, sort (list, - for descending), fields, search, fieldKey=label, filter (JSON tree). To read every row, send back the next of each page as after, until it is null: without a sort or groupBy, none is missed when others are deleted meanwhile. With groupBy, written as below, and perGroup, only the first rows of each group, in the order of sort: the last order of every client. A filter too long for an address goes in a body, with the same parameters: POST to records/query."
+msgstr "Parámetros: limit (1000 como máximo), after, offset, view, sort (lista, - para orden descendente), fields, search, fieldKey=label, filter (árbol JSON). Para leer todas las filas, devuelva el next de cada página como after, hasta que sea null: sin un orden ni groupBy, no se pierde ninguna aunque mientras tanto se eliminen otras. Con groupBy, escrito como más abajo, y perGroup, solo las primeras filas de cada grupo, en el orden de sort: el último pedido de cada cliente. Un filtro demasiado largo para una dirección va en un cuerpo, con los mismos parámetros: POST a records/query."
 
 #: components/fields/formula-docs.ts
 msgid "Part of the list, counted from 1; -1 is the last value."

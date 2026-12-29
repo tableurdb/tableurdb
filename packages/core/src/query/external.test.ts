@@ -569,7 +569,7 @@ describe("reading a client's table", () => {
     const page = (from: EngineCatalog, spec: Partial<ReadSpec> = {}) => {
       const { text, values } = buildReadRows(from, { limit: 10, ...spec });
       const [, first, then] =
-        /^with "tableurdb_page" as \((.*?)\) (select json_object\(.*)$/.exec(
+        /^with "tableurdb_page" as \((.*?)\) (select \(?(?:json_object\(|select ).*)$/.exec(
           text,
         ) ?? [];
       return { text, values, first, then };
@@ -618,6 +618,31 @@ describe("reading a client's table", () => {
       one(on("sqlserver"));
       one(on("oracle"));
       one(catalog);
+    });
+
+    it("numbers the rows of each group by what orders them alone", () => {
+      const plain = invoices.columns.filter((column) => !column.relation);
+      const spec: Partial<ReadSpec> = {
+        groupBy: [{ column: "amount", direction: "asc" }],
+        sort: [{ column: "issued", direction: "desc" }],
+        firstOfGroups: 1,
+      };
+      // Oracle compares none of the types these fields have.
+      for (const dialect of ["mysql", "mariadb", "sqlserver"] as const) {
+        const { first, then } = page(on(dialect, ["invoice_no"], plain), spec);
+        expect(first, dialect).toContain("row_number()");
+        expect(first, dialect).toContain(`r."issued"`);
+        expect(first, dialect).not.toContain(`r."status"`);
+        expect(then, dialect).toContain(`r."status"`);
+        // Nothing is left to read: one statement.
+        expect(
+          page(on(dialect, ["invoice_no"], plain), {
+            ...spec,
+            fields: ["amount", "issued"],
+          }).text,
+          dialect,
+        ).toMatch(/^select /);
+      }
     });
 
     it("keeps the reader's rows in the page's own search", () => {

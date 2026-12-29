@@ -25,6 +25,7 @@ import {
   rowAfter,
   sortIndexOf,
 } from "./read";
+import { AppError } from "../errors";
 import { ceilingOf } from "../limits";
 import {
   catalogFor,
@@ -405,6 +406,51 @@ describe("the rows a page links to, computed once", () => {
   };
   const bound = (values: readonly unknown[]) =>
     values.filter((value) => value === "-x").length;
+
+  it("keeps the first rows of each group, numbered before the page is cut", () => {
+    const statement = buildReadRows(catalogFor(), {
+      limit: 20,
+      fields: ["status"],
+      groupBy: [{ column: "status", direction: "asc" }],
+      sort: [{ column: "price", direction: "desc" }],
+      firstOfGroups: 3,
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "price", op: "gt", value: 10 }],
+      },
+    });
+    // The rows' ids alone are found among all of them; the fields nothing
+    // chooses by are read on the page's.
+    const [, first = "", then = ""] =
+      /^with "tableurdb_page" as materialized \((.*?)\) select (.*)$/.exec(
+        statement.text,
+      ) ?? [];
+    expect(first).toMatch(
+      /^select q\."id" from \(select w\.\* from \(select q\.\*, row_number\(\) over \(partition by .* order by q\."price" desc nulls last, .*\) as "tableurdb_nth" from \(select .*\) q where .*q\."price" > .*\) w where w\."tableurdb_nth" <= 3\) q order by .* limit \$\d+/,
+    );
+    expect(first).not.toContain(`r."qty"`);
+    expect(then).not.toContain("row_number");
+    expect(statement.text.match(/q\."price" > /g)).toHaveLength(1);
+    // Its count is of the rows kept.
+    expect(
+      buildCountRows(catalogFor(), {
+        groupBy: [{ column: "status", direction: "asc" }],
+        firstOfGroups: 3,
+      }).text,
+    ).toMatch(/count\(\*\).* from \(select w\.\* from .*<= 3\) q$/);
+  });
+
+  it("refuses the first rows of no group, or none of each", () => {
+    const groupBy = [{ column: "status", direction: "asc" as const }];
+    const read = (spec: Partial<ReadSpec>) => () =>
+      buildReadRows(catalogFor(), { limit: 20, ...spec });
+    expect(read({ firstOfGroups: 3 })).toThrow(new AppError("invalid_group"));
+    for (const firstOfGroups of [0, 1.5, MAX_READ_LIMIT + 1]) {
+      expect(read({ groupBy, firstOfGroups })).toThrow(
+        new AppError("invalid_limit"),
+      );
+    }
+  });
 
   it("computes a linked row's formula once for the page, for every field that reads it", () => {
     const statement = buildReadRows(

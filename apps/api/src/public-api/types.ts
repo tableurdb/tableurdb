@@ -25,10 +25,15 @@ export const MAX_RECORDS = ceilingOf("api.records_per_call");
  */
 function wholeNumber(bounds: { min: number; max: number; fallback: number }) {
   return z.preprocess(
-    (value) =>
-      typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value,
+    digitsRead,
     z.number().int().min(bounds.min).max(bounds.max).default(bounds.fallback),
   );
+}
+
+function digitsRead(value: unknown): unknown {
+  return typeof value === "string" && /^\d+$/.test(value)
+    ? Number(value)
+    : value;
 }
 
 /** A yes or no as a query writes one, or as a tool's argument is one. */
@@ -73,6 +78,19 @@ export const listQuerySchema = z.object({
     .describe(
       "Comma list of fields, `-` before one for descending, such as `-due,title`. Records where a field is empty come last, or first with `:empty_first` after it, such as `due:empty_first`",
     ),
+  groupBy: z
+    .string()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe(
+      "With `perGroup`: comma list of one or two fields, the records that share their values being one group. A date's groups are its days, or `due:week`, `due:month`, `due:quarter`, `due:year`. The records where they are empty are a group too. The groups come one after the other, in their fields' own order",
+    ),
+  perGroup: z
+    .preprocess(digitsRead, z.number().int().min(1).max(1000).optional())
+    .describe(
+      "Only the first records of each group of `groupBy`, this many at most, in the order `sort` asks: `groupBy=client&perGroup=3&sort=-date` gives the last three orders of every client. `total` counts the records given in all",
+    ),
   filter: z.string().min(1).max(20_000).optional().describe(filterNote()),
   search: z
     .string()
@@ -93,14 +111,14 @@ export const listQuerySchema = z.object({
     .enum(["name", "label"])
     .default("name")
     .describe(
-      "Whether `sort`, `fields` and the records answered key a field by its name or by its label; a filter takes names",
+      "Whether `sort`, `fields`, `groupBy` and the records answered key a field by its name or by its label; a filter takes names",
     ),
   timeZone: z
     .string()
     .max(64)
     .optional()
     .describe(
-      "IANA time zone a filter's dates are read in, but for a field that keeps its own; UTC when absent or unknown",
+      "IANA time zone the days of an instant are counted in, a filter's dates included, but for a field that keeps its own; UTC when absent or unknown",
     ),
 });
 
