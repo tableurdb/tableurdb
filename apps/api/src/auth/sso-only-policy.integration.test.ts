@@ -309,9 +309,16 @@ describe("single sign-on only", () => {
         provider: "oidc",
       });
       const adminTab = (await signIn(second.email)).page;
+      await administrator.call().admin.stepUp({ password: PASSWORD });
+      // No password ever opened a program: an administrator made its token.
+      const program = await administrator
+        .call()
+        .admin.createProgram({ displayName: "Nightly", memberships: [] });
+      await administrator
+        .call()
+        .admin.createProgramToken({ userId: program.userId, name: "Feed" });
       await saveInstanceSettings(deps(), actor(), { ssoOnly: true });
 
-      await administrator.call().admin.stepUp({ password: PASSWORD });
       const ended = await administrator.call().admin.endPasswordAccess();
       expect(ended.sessions).toBeGreaterThanOrEqual(1);
       expect(ended.tokens).toBeGreaterThanOrEqual(1);
@@ -326,6 +333,14 @@ describe("single sign-on only", () => {
         .execute();
       expect(tokens).toEqual([]);
       expect(token).toBeTruthy();
+      expect(
+        await db
+          .selectFrom("delegatedAccesses")
+          .select("name")
+          .where("authorId", "=", program.userId)
+          .where("revokedAt", "is", null)
+          .execute(),
+      ).toEqual([{ name: "Feed" }]);
       const kept = await db
         .selectFrom("sessions")
         .select("id")

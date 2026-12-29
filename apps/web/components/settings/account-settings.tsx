@@ -1,18 +1,9 @@
-import {
-  Button,
-  Input,
-  Label,
-  Loading,
-  notice,
-  SkeletonRows,
-} from "@tableurdb/ui";
+import { Button, Input, Loading, notice, SkeletonRows } from "@tableurdb/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, Trash2 } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { useCopy } from "../../lib/clipboard";
 import { mayRead, useCatalog, useSession } from "../../lib/session";
-import { useSubmitGuard } from "../../lib/submit-guard";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { ConfirmDialog, Refusal } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
@@ -23,8 +14,8 @@ import { NotificationPreferences } from "./notification-preferences";
 import { PasswordForm } from "./password-form";
 import { ProfileForm } from "./profile-form";
 import { SecondFactorSetup } from "./second-factor";
+import { TokenForm } from "./token-form";
 import { useLingui } from "@lingui/react/macro";
-import { useAct } from "../../lib/act";
 import { onceDialogCloses } from "../../lib/dialog-focus";
 import { refusedAs } from "../../lib/errors";
 import { type Need, useNeeds } from "../../lib/form-needs";
@@ -32,7 +23,6 @@ import { useWhen } from "../../lib/i18n";
 
 export function AccountSettings() {
   const { t } = useLingui();
-  const copy = useCopy();
   const navigate = useNavigate();
   const api = useTRPC();
   const queryClient = useQueryClient();
@@ -41,16 +31,7 @@ export function AccountSettings() {
   // Until the second factor the policy asks for is set up, the server
   // answers about the account alone: nothing else is asked of it.
   const reads = mayRead(session.data);
-  const [tokenName, setTokenName] = useState("");
-  const needs = useNeeds();
-  const [tokenBases, setTokenBases] = useState<string[]>([]);
-  // A new token reads only unless asked, and one that writes does not
-  // delete unless asked (ADR 0079).
-  const [tokenReadOnly, setTokenReadOnly] = useState(true);
-  const [tokenAllowDelete, setTokenAllowDelete] = useState(false);
   const catalog = useCatalog();
-  const [newToken, setNewToken] = useState("");
-  const [tokenDays, setTokenDays] = useState("");
   const instance = useQuery(api.auth.instance.queryOptions());
   const tokenMaxDays = instance.data?.tokenMaxDays ?? 365;
   const minLength = instance.data?.passwordMinLength ?? 12;
@@ -64,11 +45,8 @@ export function AccountSettings() {
   );
   const when = useWhen();
   const user = session.data;
-  // A secret made once per click: a second, made while the first was on
-  // its way, would live with a secret nobody was shown.
-  const creatingToken = useSubmitGuard();
-
-  const { run } = useAct();
+  const readTokens = () =>
+    queryClient.invalidateQueries({ queryKey: api.auth.tokens.queryKey() });
 
   if (!user) return null;
 
@@ -145,134 +123,23 @@ export function AccountSettings() {
             description={t`A token acts with your rights, on the REST API and on MCP. It is shown once and lives the days you choose, ${{ max: tokenMaxDays }} at most on this instance. A read-only token is enough to explore; one that writes deletes rows only if you allow it.`}
           >
             {user.canCreateTokens ? (
-              <form
-                className="flex flex-wrap items-end gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const named = needs.met([
-                    {
-                      missing: !tokenName.trim(),
-                      say: t`Give the token a name.`,
-                      field: "token-name",
-                    },
-                  ]);
-                  if (!named) return;
-                  void creatingToken.guard(() =>
-                    run(async () => {
-                      const created = await trpc.auth.createToken.mutate({
-                        name: tokenName,
-                        baseIds: tokenBases.length > 0 ? tokenBases : undefined,
-                        readOnly: tokenReadOnly,
-                        allowDelete: tokenReadOnly
-                          ? undefined
-                          : tokenAllowDelete,
-                        days: tokenDays ? Number(tokenDays) : undefined,
-                      });
-                      setNewToken(created.token);
-                      setTokenName("");
-                      setTokenDays("");
-                      setTokenBases([]);
-                      setTokenReadOnly(true);
-                      setTokenAllowDelete(false);
-                      await queryClient.invalidateQueries({
-                        queryKey: api.auth.tokens.queryKey(),
-                      });
-                    }),
-                  );
+              <TokenForm
+                bases={catalog.data ?? []}
+                basesError={
+                  catalog.isError && !catalog.data ? catalog.error : undefined
+                }
+                maxDays={tokenMaxDays}
+                onMake={async (asked) => {
+                  const { token } = await trpc.auth.createToken.mutate(asked);
+                  await readTokens();
+                  return token;
                 }}
-              >
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="token-name">{t`Token name`}</Label>
-                  <Input
-                    id="token-name"
-                    aria-invalid={needs.invalid("token-name")}
-                    placeholder={t`Token name`}
-                    value={tokenName}
-                    onChange={(event) => setTokenName(event.target.value)}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="token-days">{t`Days`}</Label>
-                  <Input
-                    id="token-days"
-                    type="number"
-                    className="w-28"
-                    placeholder={t`${{ days: Math.min(30, tokenMaxDays) }} days`}
-                    min={1}
-                    max={tokenMaxDays}
-                    value={tokenDays}
-                    onChange={(event) => setTokenDays(event.target.value)}
-                  />
-                </div>
-                <Button type="submit" disabled={creatingToken.busy}>
-                  {t`Create`}
-                </Button>
-                <div className="flex w-full flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                  <span>{t`Reachable bases:`}</span>
-                  {catalog.isError && !catalog.data ? (
-                    <LoadFailed error={catalog.error} part />
-                  ) : tokenBases.length === 0 ? (
-                    <span>{t`All bases`}</span>
-                  ) : null}
-                  {(catalog.data ?? []).map((base) => (
-                    <label key={base.id} className="flex items-center gap-1">
-                      <input
-                        type="checkbox"
-                        checked={tokenBases.includes(base.id)}
-                        onChange={(event) =>
-                          setTokenBases((current) =>
-                            event.target.checked
-                              ? [...current, base.id]
-                              : current.filter((id) => id !== base.id),
-                          )
-                        }
-                      />
-                      {base.name}
-                    </label>
-                  ))}
-                  <label className="ml-auto flex items-center gap-1">
-                    <input
-                      type="checkbox"
-                      checked={tokenReadOnly}
-                      onChange={(event) => {
-                        setTokenReadOnly(event.target.checked);
-                        if (event.target.checked) setTokenAllowDelete(false);
-                      }}
-                    />
-                    {t`Read only`}
-                  </label>
-                  {tokenReadOnly ? null : (
-                    <label className="flex items-center gap-1">
-                      <input
-                        type="checkbox"
-                        checked={tokenAllowDelete}
-                        onChange={(event) =>
-                          setTokenAllowDelete(event.target.checked)
-                        }
-                      />
-                      {t`Allow deleting rows`}
-                    </label>
-                  )}
-                </div>
-                <Refusal text={needs.said} className="mt-0 basis-full" />
-              </form>
+              />
             ) : (
               <p role="status" className={notice()}>
                 {t`On this instance, only administrators create API tokens. The tokens below stop working while it is so.`}
               </p>
             )}
-            {newToken ? (
-              <div className="flex items-center gap-2 rounded-md border border-primary/40 bg-accent/40 p-2">
-                <code className="flex-1 truncate text-xs">{newToken}</code>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => copy(newToken)}
-                >
-                  {t`Copy`}
-                </Button>
-              </div>
-            ) : null}
             {tokens.isError && !tokens.data ? (
               <LoadFailed error={tokens.error} part />
             ) : null}
@@ -404,9 +271,7 @@ export function AccountSettings() {
             confirmLabel={t`Revoke`}
             onConfirm={async () => {
               await trpc.auth.revokeToken.mutate({ tokenId: revoking.id });
-              await queryClient.invalidateQueries({
-                queryKey: api.auth.tokens.queryKey(),
-              });
+              await readTokens();
             }}
           />
         ) : null}

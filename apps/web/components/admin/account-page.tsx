@@ -31,7 +31,7 @@ import { Refusal, useRefusal } from "../shell/dialogs";
 import { DrawnTogether } from "../shell/drawn-together";
 import { LoadFailed } from "../shell/load-failed";
 import {
-  ACCOUNT_ACTIONS,
+  actionsOn,
   useAccountActions,
   type AccountAction,
   type AccountTarget,
@@ -39,6 +39,7 @@ import {
 import { AccountBases } from "./account-bases";
 import { AccountExport } from "./account-export";
 import { AccountInstanceRoles } from "./account-instance-roles";
+import { AccountTokens } from "./account-tokens";
 import { useAuthLabels } from "./auth-labels";
 import { RightsAt } from "./rights-at";
 import { BackLink } from "../shell/back-link";
@@ -92,6 +93,9 @@ export function AccountAdminPage({ userId }: { userId: string }) {
     );
   const account = detail.data;
   const self = account.id === session.data?.id;
+  const isAdmin = session.data?.isAdmin === true;
+  // Nobody signs in to it: what its page says of signing in is left out.
+  const program = account.origin === "program";
   const target: AccountTarget = {
     id: account.id,
     displayName: account.displayName,
@@ -105,6 +109,7 @@ export function AccountAdminPage({ userId }: { userId: string }) {
     hasPassword: account.hasPassword,
     signOn: account.identities.length > 0,
     managed: account.provisioned && !account.deprovisioned,
+    program,
   };
   const origin =
     account.origin === "scim"
@@ -113,12 +118,17 @@ export function AccountAdminPage({ userId }: { userId: string }) {
         : t`Managed by your identity provider (SCIM)`
       : account.origin === "sso"
         ? t`Bound to single sign-on`
-        : t`Made here`;
-  const signsIn = account.hasPassword
-    ? t`With a password`
-    : account.origin === "local"
-      ? t`No password yet: the first link sets one`
-      : t`Through the identity provider only`;
+        : program
+          ? t`Made for a program`
+          : t`Made here`;
+  const signsIn = program
+    ? t`Nobody: a program acts with its API tokens`
+    : account.hasPassword
+      ? t`With a password`
+      : account.origin === "local"
+        ? t`No password yet: the first link sets one`
+        : t`Through the identity provider only`;
+  const reached = [...account.bases, ...account.tableBases];
   return (
     <div className="flex flex-col gap-5">
       {back}
@@ -129,6 +139,7 @@ export function AccountAdminPage({ userId }: { userId: string }) {
             {account.email}
           </p>
           <p className="mt-1 flex flex-wrap gap-1 text-xs">
+            {program ? <Badge>{t`Program`}</Badge> : null}
             {account.isAdmin ? <Badge>{t`Administrator`}</Badge> : null}
             {account.isSupport ? <Badge>{t`Support`}</Badge> : null}
             {account.isAuditor ? <Badge>{t`Auditor`}</Badge> : null}
@@ -142,8 +153,9 @@ export function AccountAdminPage({ userId }: { userId: string }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          {session.data?.isAdmin &&
+          {isAdmin &&
           !self &&
+          !program &&
           !account.isAdmin &&
           !account.isSupport &&
           !account.isAuditor &&
@@ -166,7 +178,7 @@ export function AccountAdminPage({ userId }: { userId: string }) {
               <MoreHorizontal className="h-4 w-4" aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent>
-              {ACCOUNT_ACTIONS.map((action) =>
+              {actionsOn(target).map((action) =>
                 actions.menuItem(action, target),
               )}
             </DropdownMenuContent>
@@ -199,11 +211,13 @@ export function AccountAdminPage({ userId }: { userId: string }) {
         </Fact>
         <Fact label={t`Origin`}>{origin}</Fact>
         <Fact label={t`Signs in`}>{signsIn}</Fact>
-        <Fact label={t`Second factor`}>
-          {account.factors.length > 0
-            ? account.factors.map(labels.method).join(", ")
-            : t`None`}
-        </Fact>
+        {program ? null : (
+          <Fact label={t`Second factor`}>
+            {account.factors.length > 0
+              ? account.factors.map(labels.method).join(", ")
+              : t`None`}
+          </Fact>
+        )}
         <Fact label={t`Created`}>{date(account.createdAt)}</Fact>
       </Facts>
 
@@ -211,40 +225,51 @@ export function AccountAdminPage({ userId }: { userId: string }) {
           after the account: shown with the rest, they move nothing. */}
       <DrawnTogether>
         <div className="flex flex-col gap-5">
-          <AccountInstanceRoles
-            userId={account.id}
-            held={[
-              ...(account.isAdmin ? (["administrator"] as const) : []),
-              ...(account.isSupport ? (["support"] as const) : []),
-              ...(account.isAuditor ? (["auditor"] as const) : []),
-              ...account.instanceRoles,
-            ]}
-            ends={account.roleEnds}
-            canChange={session.data?.isAdmin === true}
-          />
+          {program ? (
+            // Before all else: without a token it does nothing.
+            <AccountTokens
+              userId={account.id}
+              tokens={account.tokens}
+              bases={reached}
+              makes={isAdmin && !account.disabledAt}
+              canChange={isAdmin}
+            />
+          ) : (
+            <AccountInstanceRoles
+              userId={account.id}
+              held={[
+                ...(account.isAdmin ? (["administrator"] as const) : []),
+                ...(account.isSupport ? (["support"] as const) : []),
+                ...(account.isAuditor ? (["auditor"] as const) : []),
+                ...account.instanceRoles,
+              ]}
+              ends={account.roleEnds}
+              canChange={isAdmin}
+            />
+          )}
 
           <AccountBases
             userId={account.id}
             name={account.displayName}
             bases={account.bases}
             tableBases={account.tableBases}
-            canChange={session.data?.isAdmin === true}
+            program={program}
+            canChange={isAdmin}
           />
 
-          {session.data?.isAdmin === true ||
-          session.data?.isAuditor === true ? (
+          {isAdmin || session.data?.isAuditor === true ? (
             <AccountAttributes
               userId={account.id}
               managed={account.provisioned && !account.deprovisioned}
               signedOn={account.identities.some(
                 (identity) => identity.provider !== "github",
               )}
-              canChange={session.data.isAdmin}
+              canChange={isAdmin}
             />
           ) : null}
 
           <RightsAt userId={account.id} />
-          <AccountExport userId={account.id} />
+          {program ? null : <AccountExport userId={account.id} />}
 
           {account.identities.length > 0 ? (
             <Part title={t`Single sign-on`} empty={null}>
@@ -259,46 +284,33 @@ export function AccountAdminPage({ userId }: { userId: string }) {
             </Part>
           ) : null}
 
-          <Part
-            title={t`Sessions`}
-            empty={
-              account.sessions.length === 0
-                ? t`No session open right now.`
-                : null
-            }
-          >
-            <ul className="text-xs text-muted-foreground">
-              {account.sessions.map((row) => (
-                <li key={row.id}>
-                  {t`Opened ${{ opened: date(row.createdAt) }}, ends ${{ ends: date(row.expiresAt) }}`}
-                </li>
-              ))}
-            </ul>
-          </Part>
-
-          <Part
-            title={t`API tokens`}
-            empty={account.tokens.length === 0 ? t`No API token.` : null}
-          >
-            <ul className="divide-y divide-border rounded-sm border border-border text-xs">
-              {account.tokens.map((token) => (
-                <li
-                  key={token.id}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-                >
-                  <span className="truncate">
-                    {token.name}
-                    {token.readOnly ? ` · ${t`read only`}` : ""}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {token.lastUsedAt
-                      ? t`Last used ${{ date: date(token.lastUsedAt) }}`
-                      : t`Never used`}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Part>
+          {program ? null : (
+            <>
+              <Part
+                title={t`Sessions`}
+                empty={
+                  account.sessions.length === 0
+                    ? t`No session open right now.`
+                    : null
+                }
+              >
+                <ul className="text-xs text-muted-foreground">
+                  {account.sessions.map((row) => (
+                    <li key={row.id}>
+                      {t`Opened ${{ opened: date(row.createdAt) }}, ends ${{ ends: date(row.expiresAt) }}`}
+                    </li>
+                  ))}
+                </ul>
+              </Part>
+              <AccountTokens
+                userId={account.id}
+                tokens={account.tokens}
+                bases={reached}
+                makes={false}
+                canChange={isAdmin}
+              />
+            </>
+          )}
 
           <Part
             title={t`Last sign-in events`}

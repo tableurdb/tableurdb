@@ -24,6 +24,7 @@ French translations live in `apps/web/locales/fr/messages.po`. German, Spanish, 
 | Instance          | Instance                                                 | The deployment                                                                                                                   |
 | Locale / language | Language                                                 | User-facing menu label                                                                                                           |
 | Account create    | Add a person                                             | Administration accounts; not “Create account” there                                                                              |
+| Program           | Add a program                                            | An account a script, a connector or an assistant acts as (French: programme); not “service account”, “bot”, or “robot”           |
 | Account erase     | Delete                                                   | Not “Erase”; confirmation still types the email. “Erased account” stays as the name the trail and signatures keep: it is data    |
 | Second factor     | Second factor                                            | Not “two-factor authentication”, “2FA”, or “MFA”                                                                                 |
 | Sign-up           | Create an account                                        | “Sign-up” is the noun (sign-up domains); the action is “create an account”, not “sign up” or “register”                          |
@@ -79,6 +80,7 @@ with no space inside.
 | workbook / sheet                   | Arbeitsmappe / Blatt                            | libro / hoja                                      | livro / folha                                       |
 | instance                           | Instanz                                         | instancia                                         | instância                                           |
 | account / person                   | Konto / Person                                  | cuenta / persona                                  | conta / pessoa                                      |
+| program (its account)              | Programm                                        | programa                                          | programa                                            |
 | team / group / member              | Team / Gruppe / Mitglied                        | equipo / grupo / miembro                          | equipa / grupo / membro                             |
 | role                               | Rolle                                           | rol                                               | papel                                               |
 | owner, editor, commenter, viewer   | Eigentümer, Bearbeiter, Kommentator, Betrachter | propietario, editor, comentarista, observador     | proprietário, editor, comentador, observador        |

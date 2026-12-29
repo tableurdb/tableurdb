@@ -5,9 +5,14 @@
  * goes with its last owner. A base keeps an owner whatever a team loses.
  */
 import { randomBytes } from "node:crypto";
+import { programAddress } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addLocalGroupMember, createLocalGroup } from "../scim/groups.js";
+import {
+  addLocalGroupMember,
+  createLocalGroup,
+  setGroupRole,
+} from "../scim/groups.js";
 import { type BaseWorld, baseWorld } from "../trpc/base-world.test-helpers.js";
 import { errorCode } from "../trpc/caller.test-helpers.js";
 import { withAudit } from "./audit-context.js";
@@ -44,6 +49,22 @@ describe("a workspace's owners", () => {
       .returning("id")
       .executeTakeFirstOrThrow();
     return { id, email };
+  }
+
+  /** An account a program acts as; its id comes before any person's. */
+  async function program(name: string) {
+    made += 1;
+    const { id } = await db
+      .insertInto("users")
+      .values({
+        id: `00000000-0000-4000-8000-${String(made).padStart(12, "0")}`,
+        email: programAddress(name, `${made}-${suffix}`),
+        displayName: name,
+        program: true,
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    return { id };
   }
 
   async function ownBase(userId: string, name: string) {
@@ -267,6 +288,53 @@ describe("a workspace's owners", () => {
         }),
       ),
     ).toBe("ok");
+  });
+
+  it("is run by no program, made an owner or left as one", async () => {
+    const owner = world.owner.call();
+    const { workspaceId, id } = await ownBase(world.ownerId, "Feeds");
+    const feed = await program("Feed");
+    await give(world.ownerId, feed.id, "editor", id);
+    const seat = { workspaceId, userId: feed.id };
+    expect(
+      await errorCode(
+        owner.catalog.setWorkspaceMember({ ...seat, role: "owner" }),
+      ),
+    ).toBe("program_account");
+    // Were it one all the same, nobody would be there to run it.
+    await withAudit(db, { userId: world.ownerId, source: "test" }, (tx) =>
+      tx
+        .updateTable("workspaceMembers")
+        .set({ role: "owner" })
+        .where("workspaceId", "=", workspaceId)
+        .where("userId", "=", feed.id)
+        .execute(),
+    );
+    expect(
+      await errorCode(
+        owner.catalog.setWorkspaceMember({
+          workspaceId,
+          userId: world.ownerId,
+          role: "member",
+        }),
+      ),
+    ).toBe("workspace_keeps_owner");
+  });
+
+  it("passes to a person of the group that owns its base, not to its program", async () => {
+    const leaving = await person("Departing");
+    const { id, workspaceId } = await ownBase(leaving.id, "Depot");
+    const staying = await person("Staying");
+    const { id: groupId } = await createLocalGroup(db, world.ownerId, {
+      displayName: `Depot ${suffix}`,
+      description: null,
+    });
+    for (const { id: userId } of [await program("Depot feed"), staying]) {
+      await addLocalGroupMember(db, world.ownerId, { groupId, userId });
+    }
+    await setGroupRole(db, leaving.id, { baseId: id, groupId, role: "owner" });
+    await eraseAccount(db, leaving.id);
+    expect(await seats(workspaceId)).toEqual(new Map([[staying.id, "owner"]]));
   });
 
   it("lets go a base its owner holds through a group, never one without an owner", async () => {

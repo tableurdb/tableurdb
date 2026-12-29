@@ -24,12 +24,16 @@ function lead(days: InstanceSettings["inactiveDays"]): number {
   return Math.min(7, Math.floor(days / 4)) * DAY;
 }
 
-/** Accounts this policy may disable: enabled, not admin, not SCIM's. */
+/**
+ * Accounts this policy may disable: enabled, not admin, not SCIM's. A
+ * program's is left: its tokens end by themselves, and no mail warns it.
+ */
 function eligible(db: Database) {
   return db
     .selectFrom("users")
     .where("disabledAt", "is", null)
     .where((eb) => eb.not(isAdminOf("users.id")))
+    .where("program", "=", false)
     .where("scimUserName", "is", null)
     .where("deprovisionedAt", "is", null);
 }

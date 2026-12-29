@@ -12,8 +12,9 @@ import { liveBase } from "./live.js";
 
 /**
  * Who owns the base, by their own role or a group's, and can still sign
- * in: an owner whose account is disabled runs it for nobody, and a base
- * that had someone to run it keeps them.
+ * in: an owner whose account is disabled runs it for nobody, nor does a
+ * program a group counts among its own (ADR 0269), and a base that had
+ * someone to run it keeps them.
  */
 export async function ownerIds(
   db: Pick<Database, "selectFrom">,
@@ -31,6 +32,7 @@ export async function ownerIds(
     .where("a.scopeId", "=", baseId)
     .where("a.role", "=", "owner")
     .where("u.disabledAt", "is", null)
+    .where("u.program", "=", false)
     .where(liveAttribution)
     .execute();
   return rows.map((row) => row.id);
@@ -69,6 +71,7 @@ export async function soleOwnerBases(
             .where("other.scope", "=", "base")
             .where("other.role", "=", "owner")
             .where("u.disabledAt", "is", null)
+            .where("u.program", "=", false)
             .where("u.id", "<>", userId),
         ),
       ),
@@ -116,6 +119,7 @@ async function basesWithOwner(
     .where("a.scopeId", "in", baseIds)
     .where("a.role", "=", "owner")
     .where("u.disabledAt", "is", null)
+    .where("u.program", "=", false)
     .where(liveAttribution)
     .execute();
   return new Set(

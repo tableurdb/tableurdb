@@ -1,6 +1,6 @@
 import { isLoopback } from "./env.js";
 import nodemailer from "nodemailer";
-import { AppError } from "@tableurdb/core";
+import { AppError, isProgramAddress } from "@tableurdb/core";
 
 export type SmtpConfig = {
   SMTP_HOST?: string;
@@ -130,7 +130,8 @@ type OutgoingMail = {
  * its signature are added once, for all of them. It says that a program
  * wrote it (`Auto-Submitted`, RFC 3834): a mailbox's out-of-office rule
  * answers a person's mail, and answered each of these to the instance's
- * own address.
+ * own address. A program's address leads to no mailbox (ADR 0269): it is
+ * left out and counted as the relay counts one it refuses.
  */
 export async function sendMail(
   config: SmtpConfig,
@@ -141,19 +142,20 @@ export async function sendMail(
   if (!SMTP_HOST || !SMTP_FROM) {
     throw new AppError("smtp_not_configured");
   }
+  const to = withoutPrograms(message.to);
+  const cc = withoutPrograms(message.cc ?? "");
+  const reached =
+    message.only === "to" ? [to] : message.only === "cc" ? [cc] : [to, cc];
+  const recipients = reached.map((one) => one.kept).filter(Boolean);
+  if (recipients.length === 0) throw new AppError("program_account");
   const transport = transportFor({ ...config, SMTP_HOST });
   try {
     const sent = await transport.sendMail({
       from: mailFrom(SMTP_FROM, identity),
-      to: message.to,
-      ...(message.cc ? { cc: message.cc } : {}),
+      to: to.kept,
+      ...(cc.kept ? { cc: cc.kept } : {}),
       ...(message.only
-        ? {
-            envelope: {
-              from: addressOf(SMTP_FROM),
-              to: message[message.only] ?? "",
-            },
-          }
+        ? { envelope: { from: addressOf(SMTP_FROM), to: recipients } }
         : {}),
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
       subject: message.subject,
@@ -175,10 +177,22 @@ export async function sendMail(
         : { headers: { "Auto-Submitted": "auto-generated" } }),
     });
     // The relay took it for the others: refused for all, it throws.
-    return { refused: sent.rejected.length };
+    return {
+      refused: reached.reduce(
+        (sum, one) => sum + one.left,
+        sent.rejected.length,
+      ),
+    };
   } finally {
     transport.close();
   }
+}
+
+/** Addresses parted by commas, those of programs left out and counted. */
+function withoutPrograms(addresses: string): { kept: string; left: number } {
+  const all = addresses.split(",");
+  const kept = all.filter((address) => !isProgramAddress(address));
+  return { kept: kept.join(",").trim(), left: all.length - kept.length };
 }
 
 /** What follows the "@" of an address; the address itself if it has none. */

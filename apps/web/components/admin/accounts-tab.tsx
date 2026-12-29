@@ -1,4 +1,3 @@
-import { ceilingOf } from "@tableurdb/core";
 import type { InstanceRole } from "@tableurdb/core";
 import {
   Avatar,
@@ -12,18 +11,16 @@ import {
   DropdownMenuTrigger,
   Input,
   Label,
-  ListPicker,
   Loading,
   ReadOnly,
   Select,
   SkeletonRows,
-  SkeletonText,
 } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { FileUp, LockKeyhole, MoreHorizontal, Plus, X } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { Bot, FileUp, LockKeyhole, MoreHorizontal, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
@@ -35,7 +32,7 @@ import { SortHeader } from "../sort-header";
 import { ConfirmDialog, Refusal, useRefusal } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import {
-  ACCOUNT_ACTIONS,
+  actionsOn,
   useAccountActions,
   type AccountTarget,
 } from "./account-actions";
@@ -55,10 +52,11 @@ import {
   AdminTableHead,
 } from "./admin-list";
 import { useAdminPageSize } from "./admin-page-size";
-import { BaseName, useBaseChoices } from "./base-choices";
+import { AddProgramDialog } from "./add-program-dialog";
+import { FirstBases, type FirstBase } from "./first-bases";
 import { InvitationsPanel } from "./invitations-panel";
 import { PeopleFileDialog } from "./people-file-dialog";
-import { RoleOptions } from "../settings/role-options";
+import { ProgramMark } from "./program-mark";
 import { useReadsAll } from "./admin-access";
 
 /** The fields an action needs, from a row of the list. */
@@ -76,6 +74,7 @@ function accountTarget(user: {
   signOn: boolean;
   provisioned: boolean;
   deprovisioned: boolean;
+  origin: string;
 }): AccountTarget {
   return {
     id: user.id,
@@ -90,6 +89,7 @@ function accountTarget(user: {
     hasPassword: user.hasPassword,
     signOn: user.signOn,
     managed: user.provisioned && !user.deprovisioned,
+    program: user.origin === "program",
   };
 }
 
@@ -119,7 +119,9 @@ export function AccountsTab({
     isAdmin || session.data?.instanceRoles.includes("account_manager") === true;
   const readsAll = useReadsAll();
   const [adding, setAdding] = useState(false);
+  const [addingProgram, setAddingProgram] = useState(false);
   const [fromFile, setFromFile] = useState(false);
+  const navigate = useNavigate();
   const [text, setText] = useState(search.q ?? "");
   const [pageSize, setPageSize] = useAdminPageSize();
   const changePageSize = (size: typeof pageSize) => {
@@ -250,10 +252,19 @@ export function AccountsTab({
               </Button>
             ) : null}
             {isAdmin ? (
-              <Button variant="outline" onClick={() => setFromFile(true)}>
-                <FileUp className="h-4 w-4" aria-hidden />
-                {t`Add from a file`}
-              </Button>
+              <>
+                <Button variant="outline" onClick={() => setFromFile(true)}>
+                  <FileUp className="h-4 w-4" aria-hidden />
+                  {t`Add from a file`}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setAddingProgram(true)}
+                >
+                  <Bot className="h-4 w-4" aria-hidden />
+                  {t`Add a program`}
+                </Button>
+              </>
             ) : null}
             <Button onClick={() => setAdding(true)}>
               <Plus className="h-4 w-4" aria-hidden />
@@ -360,6 +371,7 @@ export function AccountsTab({
             <option value="local">{t`Made here`}</option>
             <option value="sso">{t`Single sign-on`}</option>
             <option value="scim">{t`Identity provider (SCIM)`}</option>
+            <option value="program">{t`Program`}</option>
           </Select>
         </div>
       </div>
@@ -439,6 +451,7 @@ export function AccountsTab({
                             {t`Administrator`}
                           </span>
                         ) : null}
+                        {target.program ? <ProgramMark /> : null}
                         {/* Beside the name: the status has a column of its
                             own, out of sight until the list is scrolled. */}
                         {user.disabledAt ? (
@@ -467,7 +480,7 @@ export function AccountsTab({
                     {date(user.lastSeen)}
                   </td>
                   <td className={adminCell("text-xs")}>
-                    {user.mfa ? t`Yes` : t`No`}
+                    {target.program ? "—" : user.mfa ? t`Yes` : t`No`}
                   </td>
                   <td className={adminCell("text-right text-xs tabular-nums")}>
                     {user.bases}
@@ -492,7 +505,7 @@ export function AccountsTab({
                           <MoreHorizontal className="h-4 w-4" aria-hidden />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent>
-                          {ACCOUNT_ACTIONS.map((action) =>
+                          {actionsOn(target).map((action) =>
                             actions.menuItem(action, target),
                           )}
                         </DropdownMenuContent>
@@ -532,6 +545,17 @@ export function AccountsTab({
           onClose={() => setAdding(false)}
           onHanded={(name, link) => actions.hand({ name, link })}
           onAdded={() => void list.refetch()}
+        />
+      ) : null}
+      {addingProgram ? (
+        <AddProgramDialog
+          onClose={() => setAddingProgram(false)}
+          onAdded={(userId) =>
+            void navigate({
+              to: "/admin/people/accounts/$userId",
+              params: { userId },
+            })
+          }
         />
       ) : null}
       {fromFile ? (
@@ -605,18 +629,6 @@ function StatusText({
   );
 }
 
-/** A base chosen for the person, with the role they get on it. */
-type Membership = {
-  baseId: string;
-  name: string;
-  owners: string;
-  /** One of the four by its key, or a made role by its id. */
-  role: string;
-};
-
-/** At most this many bases at creation, as the server allows. */
-const MAX_BASES = ceilingOf("people.file_bases");
-
 /**
  * Adding a person (ROADMAP #67): who they are, whether they administer
  * the instance, and the bases they reach from the start, found by name
@@ -642,31 +654,10 @@ function AddPersonDialog({
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [admin, setAdmin] = useState(false);
-  const [memberships, setMemberships] = useState<Membership[]>([]);
-  const [picking, setPicking] = useState(false);
-  const [typed, setTyped] = useState("");
+  const [memberships, setMemberships] = useState<FirstBase[]>([]);
   const [busy, setBusy] = useState(false);
   const needs = useNeeds();
   const refusal = useRefusal();
-  const bases = useBaseChoices(typed, picking);
-  const found = bases.found;
-  const toggle = (baseId: string) => {
-    if (memberships.some((row) => row.baseId === baseId)) {
-      setMemberships((rows) => rows.filter((row) => row.baseId !== baseId));
-      return;
-    }
-    const base = found.find((row) => row.id === baseId);
-    if (!base || memberships.length >= MAX_BASES) return;
-    setMemberships((rows) => [
-      ...rows,
-      {
-        baseId,
-        name: base.name,
-        owners: base.owners.join(", "),
-        role: "viewer",
-      },
-    ]);
-  };
 
   async function add() {
     const displayName = name.trim();
@@ -779,94 +770,11 @@ function AddPersonDialog({
               </label>
             ) : null}
             {full ? (
-              <fieldset className="flex flex-col gap-2">
-                <legend className="mb-1 text-sm font-medium">{t`Bases`}</legend>
-                {memberships.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t`Optional: the bases they reach from the start, and their role on each. Any base of the instance; each role is on the change trail under your name.`}
-                  </p>
-                ) : (
-                  <ul className="flex flex-col gap-1.5">
-                    {memberships.map((row) => (
-                      <li key={row.baseId} className="flex items-center gap-2">
-                        <span className="min-w-0 flex-1">
-                          <BaseName name={row.name} owners={row.owners} />
-                        </span>
-                        <Select
-                          aria-label={t`Role on ${{ base: row.name }}`}
-                          className="w-36"
-                          value={row.role}
-                          onChange={(event) =>
-                            setMemberships((rows) =>
-                              rows.map((other) =>
-                                other.baseId === row.baseId
-                                  ? {
-                                      ...other,
-                                      role: event.target.value,
-                                    }
-                                  : other,
-                              ),
-                            )
-                          }
-                        >
-                          <RoleOptions />
-                        </Select>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label={t`Remove ${{ base: row.name }}`}
-                          onClick={() => toggle(row.baseId)}
-                        >
-                          <X className="h-4 w-4" aria-hidden />
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {picking ? (
-                  <div className="flex flex-col rounded-sm border border-border">
-                    <ListPicker
-                      label={t`Find a base`}
-                      listLabel={t`Bases of the instance`}
-                      inputValue={typed}
-                      onInputChange={setTyped}
-                      options={bases.options}
-                      selectionMode="multiple"
-                      selected={memberships.map((row) => row.baseId)}
-                      onToggle={toggle}
-                      className="max-h-48"
-                      empty={
-                        bases.loading ? (
-                          <Loading>
-                            <SkeletonText lines={2} />
-                          </Loading>
-                        ) : (
-                          bases.empty
-                        )
-                      }
-                    />
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="self-end"
-                      onClick={() => setPicking(false)}
-                    >
-                      {t`Done`}
-                    </Button>
-                  </div>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="self-start"
-                    disabled={memberships.length >= MAX_BASES}
-                    onClick={() => setPicking(true)}
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden />
-                    {t`Add bases`}
-                  </Button>
-                )}
-              </fieldset>
+              <FirstBases
+                chosen={memberships}
+                onChange={setMemberships}
+                hint={t`Optional: the bases they reach from the start, and their role on each. Any base of the instance; each role is on the change trail under your name.`}
+              />
             ) : null}
           </div>
           <Refusal text={needs.said ?? refusal.text} />

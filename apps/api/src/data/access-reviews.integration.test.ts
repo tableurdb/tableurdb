@@ -6,7 +6,7 @@
  * answer; whoever has lines to answer is told, and again before the end.
  */
 import { randomBytes } from "node:crypto";
-import { AppError } from "@tableurdb/core";
+import { AppError, programAddress } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -14,7 +14,12 @@ import { setInstanceAttribution } from "../auth/instance-roles.js";
 import { keyRing } from "../auth/key-ring.js";
 import { fakeSmtp, mailText } from "../mail.test-helpers.js";
 import { queuedMail } from "../notify/person-mail.test-helpers.js";
-import { createLocalGroup, setGroupRole } from "../scim/groups.js";
+import {
+  addLocalGroupMember,
+  createLocalGroup,
+  deleteLocalGroup,
+  setGroupRole,
+} from "../scim/groups.js";
 import { createTestDatabase } from "../test-database.js";
 import {
   remindReviews,
@@ -474,6 +479,33 @@ describe("a review of who has access", () => {
     expect(await answer("owner", night, "keep")).toBe("review_own_role");
     // Lola could not give that role either: an administrator's to answer.
     expect((await whoAnswers(db, reviewId)).alone).toContain(night.id);
+    // A program among a base's owners answers for nobody (ADR 0269).
+    const program = await db
+      .insertInto("users")
+      .values({
+        email: programAddress("Ward feed", suffix),
+        displayName: "Ward feed",
+        program: true,
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    const machines = await createLocalGroup(db, ids.owner, {
+      displayName: "Machines",
+      description: null,
+    });
+    await addLocalGroupMember(db, ids.owner, {
+      groupId: machines.id,
+      userId: program.id,
+    });
+    await setGroupRole(db, ids.owner, {
+      baseId: bases.ward,
+      groupId: machines.id,
+      role: "owner",
+    });
+    const { managers, alone } = await whoAnswers(db, reviewId);
+    expect([...managers.keys()]).not.toContain(program.id);
+    expect(alone).toContain(night.id);
+    await deleteLocalGroup(db, ids.owner, machines.id);
     const listed = await readLines(
       db,
       { reviewId, show: "all", limit: 100 },

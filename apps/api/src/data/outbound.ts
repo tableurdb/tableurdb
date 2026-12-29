@@ -215,9 +215,9 @@ type BaseOverview = {
 
 /**
  * An owner of base `b` who can still act: an account that is not
- * disabled, with the role itself or through a group.
+ * disabled nor a program's, with the role itself or through a group.
  */
-const LIVE_OWNER = sql<boolean>`exists (select 1 from attributions r left join group_members gm on gm.group_id = r.group_id join users u on u.id = coalesce(r.user_id, gm.user_id) where r.scope = 'base' and r.scope_id = b.id and r.role = 'owner' and (r.ends_at is null or r.ends_at > now()) and u.disabled_at is null)`;
+const LIVE_OWNER = sql<boolean>`exists (select 1 from attributions r left join group_members gm on gm.group_id = r.group_id join users u on u.id = coalesce(r.user_id, gm.user_id) where r.scope = 'base' and r.scope_id = b.id and r.role = 'owner' and (r.ends_at is null or r.ends_at > now()) and u.disabled_at is null and not u.program)`;
 
 /**
  * The live links and feeds, each with its base: a whole base's, a dashboard's,

@@ -27,6 +27,9 @@ describe("the accounts list's address", () => {
       sort: "lastSeen",
       page: 3,
     });
+    expect(accountsSearchSchema.parse({ origin: "program" })).toEqual({
+      origin: "program",
+    });
     expect(accountsSearchSchema.parse({ page: "1" })).toEqual({});
     expect(accountsSearchSchema.parse({ page: "-4" })).toEqual({});
     expect(accountsSearchSchema.parse({ q: "x".repeat(101) })).toEqual({});

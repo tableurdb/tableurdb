@@ -12,6 +12,7 @@ import {
   normalizeViewConfig,
   type Permission,
   resolveAttributes,
+  type Role,
   ROLES,
   roleGrants,
   ruleOfView,
@@ -26,7 +27,6 @@ import { bindingsFrom, MADE_COLUMNS } from "./made-roles.js";
 
 /** What a read of attributions selects as `a`, beside `MADE_COLUMNS`. */
 const ATTRIBUTION_COLUMNS = [
-  "a.role",
   "a.scope",
   "a.scopeId",
   "a.rowFilter",
@@ -55,6 +55,16 @@ export function endOfChanged(role: Given) {
     : sql<Date | null>`case when attributions.ends_at > now() then attributions.ends_at end`;
 }
 
+/**
+ * The role an attribution gives whoever holds it. A program owns no base
+ * (ADR 0269), and a group that owns one may count it among its own: it
+ * holds there what comes next.
+ */
+const HELD_ROLE = sql<Role | null>`case
+  when a.role = 'owner' and a.group_id is not null and exists (
+    select 1 from users u where u.id = gm.user_id and u.program
+  ) then 'editor' else a.role end`.as("role");
+
 /** For each person, what reaches them now, their groups' included. */
 export async function attributionsOf(
   db: Pick<Database, "selectFrom">,
@@ -68,6 +78,7 @@ export async function attributionsOf(
     .leftJoin("madeRoles as m", "m.id", "a.madeRoleId")
     .select([
       sql<string>`coalesce(a.user_id, gm.user_id)`.as("holder"),
+      HELD_ROLE,
       ...ATTRIBUTION_COLUMNS,
       ...MADE_COLUMNS,
     ])

@@ -56,7 +56,10 @@ export const operatorMailPayloadSchema = z.object({
 
 type OperatorMailPayload = z.infer<typeof operatorMailPayloadSchema>;
 
-/** Active accounts, or the chosen ids that still exist (never the tombstone). */
+/**
+ * People with an active account, or the chosen ids that still exist: never
+ * the tombstone, nor a program, which reads no mail.
+ */
 export async function resolveOperatorRecipients(
   db: Database,
   recipients: OperatorMailRecipients,
@@ -66,6 +69,7 @@ export async function resolveOperatorRecipients(
       .selectFrom("users")
       .select(["id", "email"])
       .where("id", "<>", ERASED_USER_ID)
+      .where("program", "=", false)
       .where("disabledAt", "is", null)
       .orderBy("createdAt", "asc")
       .execute();
@@ -80,6 +84,7 @@ export async function resolveOperatorRecipients(
     .selectFrom("users")
     .select(["id", "email"])
     .where("id", "<>", ERASED_USER_ID)
+    .where("program", "=", false)
     .where("id", "in", unique)
     .orderBy("createdAt", "asc")
     .execute();

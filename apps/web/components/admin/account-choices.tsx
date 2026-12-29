@@ -9,6 +9,8 @@ export type AccountChoice = {
   id: string;
   displayName: string;
   email: string;
+  /** One nobody signs in to, which owns no base. */
+  program: boolean;
 };
 
 /**
@@ -35,6 +37,7 @@ export function useAccountChoices(typed: string, enabled: boolean) {
     id: user.id,
     displayName: user.displayName,
     email: user.email,
+    program: user.origin === "program",
   }));
   const options: PickerOption[] = found.map((account) => ({
     id: account.id,

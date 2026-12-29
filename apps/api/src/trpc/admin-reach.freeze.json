@@ -39,6 +39,8 @@
   "admin.checkRelease": ["administrator"],
   "admin.clearFactors": ["administrator", "support", "account_manager"],
   "admin.createAccount": ["administrator", "account_manager"],
+  "admin.createProgram": ["administrator"],
+  "admin.createProgramToken": ["administrator"],
   "admin.disableAccounts": ["administrator", "account_manager"],
   "admin.dismissRelease": ["administrator"],
   "admin.endOtherSessions": ["administrator", "support"],

@@ -20,6 +20,7 @@ import {
   FAR_ROW_NUMBER,
   type FieldType,
   filterWithin,
+  isProgramAddress,
   type KeptRowStamp,
   type LinkSelection,
   type MadeNames,
@@ -1622,7 +1623,12 @@ async function restoreMembers(
     else if (id === restoring.userId) continue;
     // A role that has ended since is not given back (ADR 0146).
     else if (endsAt === "ended") report.membersLeft += 1;
-    else if (!given || restoring.unmatched.has(email)) {
+    else if (
+      !given ||
+      restoring.unmatched.has(email) ||
+      // A program owns no base (ADR 0269), whatever the file says.
+      (given.role === "owner" && isProgramAddress(email))
+    ) {
       report.membersRoleMissing += 1;
     } else if (ruled.has(email)) held.set(id, { ...given, endsAt });
     else grants.set(id, { ...given, endsAt });

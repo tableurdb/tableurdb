@@ -200,7 +200,7 @@ function SecurityTab() {
           danger
           onOpenChange={(open) => !open && setOfferEnd(false)}
           title={t`End password access now?`}
-          description={t`People already signed in with a password stay signed in until their session ends, and their API tokens keep working. You can end those sessions and revoke the API tokens of everyone but administrators: scripts and integrations that use them stop working.`}
+          description={t`People already signed in with a password stay signed in until their session ends, and their API tokens keep working. You can end those sessions and revoke the API tokens of everyone but administrators: scripts and integrations that use them stop working. Programs keep theirs.`}
           confirmLabel={t`End sessions and revoke tokens`}
           onConfirm={endPasswordAccess}
         />

@@ -50,6 +50,7 @@ export async function countUsageNow(
       .selectFrom("users")
       .select((eb) => eb.fn.countAll<string>().as("n"))
       .where("id", "<>", ERASED_USER_ID)
+      .where("program", "=", false)
       .where("activeAt", ">", since)
       .executeTakeFirstOrThrow(),
     sql<{ n: string }>`
@@ -65,6 +66,7 @@ export async function countUsageNow(
         .selectFrom("users")
         .select((eb) => eb.fn.countAll<string>().as("n"))
         .where("id", "<>", ERASED_USER_ID)
+        .where("program", "=", false)
         .executeTakeFirstOrThrow(),
       db
         .selectFrom("bases")

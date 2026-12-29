@@ -21,6 +21,11 @@ An administrator can keep tokens to administrators: Administration, Policy,
 **Who can create API tokens**. The tokens others made stop working while it
 is so.
 
+For an assistant or a job that several people rely on, make it an account of
+its own: an administrator, in Administration, Accounts, **Add a program**. It
+holds the roles you give it and no more, signs its changes with its own name,
+and goes on when the person who set it up leaves.
+
 An application can also ask each person for a token of their own:
 [Applications (OAuth)](integrations/oauth.md).
 

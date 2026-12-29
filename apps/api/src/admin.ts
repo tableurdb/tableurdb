@@ -1,9 +1,12 @@
 import { purgeRecordOf } from "./data/audit-purge.js";
 import { accessRecordOf } from "./data/emergency-access.js";
 import { exportRecordOf } from "./data/export-audit.js";
+import { randomBytes } from "node:crypto";
 import {
   lockMinutes,
   AppError,
+  assertPersonAddress,
+  createApiTokenInputSchema,
   emailDomainAllowed,
   type InstanceCaller,
   type SignInDetail,
@@ -12,6 +15,7 @@ import {
   lockState,
   memberDomainAllowed,
   givenRoleSchema,
+  programAddress,
   signupAllowed,
 } from "@tableurdb/core";
 import type { AuditAction, Database } from "@tableurdb/db";
@@ -26,7 +30,7 @@ import {
 import type { Bus } from "./realtime/bus.js";
 import { factorMethods } from "./auth/access.js";
 import { assertKeepsPasswordAdmin } from "./auth/sso-only.js";
-import { listApiTokens } from "./auth/tokens.js";
+import { createApiToken, listApiTokens, tokenDays } from "./auth/tokens.js";
 import { queueAddressChanged } from "./auth/security-mail.js";
 import { type AuditTx, withAudit } from "./data/audit-context.js";
 import { ERASED_USER_ID } from "./data/erasure.js";
@@ -67,20 +71,32 @@ import { changedKeys } from "./data/audit-keys.js";
  * administer the instance, and the bases they reach from the start, with
  * their role on each, one base at most once.
  */
+const membershipsSchema = z
+  .array(z.object({ baseId: z.uuid(), role: givenRoleSchema }).strict())
+  .max(20)
+  .default([])
+  .refine(
+    (rows) => new Set(rows.map((row) => row.baseId)).size === rows.length,
+    "A base appears once",
+  );
+
 export const createAccountInputSchema = z
   .object({
     email: z.email().max(254),
     displayName: labelSchema,
     admin: z.boolean().default(false),
-    memberships: z
-      .array(z.object({ baseId: z.uuid(), role: givenRoleSchema }).strict())
-      .max(20)
-      .default([])
-      .refine(
-        (rows) => new Set(rows.map((row) => row.baseId)).size === rows.length,
-        "A base appears once",
-      ),
+    memberships: membershipsSchema,
   })
+  .strict();
+
+/** A token made for a program: what a person asks for theirs, and whose. */
+export const programTokenInputSchema = createApiTokenInputSchema
+  .extend({ userId: z.uuid() })
+  .strict();
+
+/** An account a program acts as (ADR 0269): its name, and its first roles. */
+export const createProgramInputSchema = z
+  .object({ displayName: labelSchema, memberships: membershipsSchema })
   .strict();
 
 /* ------------------------------------------------------------------ */
@@ -159,7 +175,7 @@ export const listUsersInputSchema = z.object({
   admin: z.boolean().optional(),
   /** Whether the account has a second factor of TableurDB's own. */
   mfa: z.boolean().optional(),
-  origin: z.enum(["local", "sso", "scim"]).optional(),
+  origin: z.enum(["local", "sso", "scim", "program"]).optional(),
   sort: z
     .enum(["name", "email", "created", "lastSeen", "mfa", "bases", "status"])
     .default("created"),
@@ -231,7 +247,10 @@ export async function listUsers(
       )
       .$if(query.mfa === true, (q) => q.where(hasFactor))
       .$if(query.mfa === false, (q) =>
-        q.where(sqlTag<boolean>`not ${hasFactor}`),
+        // A program signs in nowhere: it lacks no factor.
+        q
+          .where("u.program", "=", false)
+          .where(sqlTag<boolean>`not ${hasFactor}`),
       )
       .$if(query.origin === "scim", (q) =>
         q.where("u.scimUserName", "is not", null),
@@ -242,8 +261,10 @@ export async function listUsers(
       .$if(query.origin === "local", (q) =>
         q
           .where("u.scimUserName", "is", null)
+          .where("u.program", "=", false)
           .where(sqlTag<boolean>`not ${signOn}`),
-      );
+      )
+      .$if(query.origin === "program", (q) => q.where("u.program", "=", true));
   const order = {
     name: sqlTag`lower(u.display_name)`,
     email: sqlTag`lower(u.email)`,
@@ -268,6 +289,7 @@ export async function listUsers(
       "u.scimUserName",
       "u.deprovisionedAt",
       "u.lockedAt",
+      "u.program",
       "u.disabledReason",
       sqlTag<boolean>`exists (select 1 from password_hashes p where p.user_id = u.id)`.as(
         "hasPassword",
@@ -293,7 +315,7 @@ export async function listUsers(
     .select(sqlTag<number>`count(*)::int`.as("value"))
     .executeTakeFirst();
   const users = rows.map(
-    ({ scimUserName, deprovisionedAt, lockedAt, ...row }) => ({
+    ({ scimUserName, deprovisionedAt, lockedAt, program, ...row }) => ({
       ...row,
       instanceRoles: knownInstanceRoles(row.instanceRoles),
       // Locked by failed sign-ins (ADR 0043); `until: null` waits for an
@@ -307,11 +329,7 @@ export async function listUsers(
       // Managed by an identity provider (SCIM), or removed by it.
       provisioned: scimUserName !== null,
       deprovisioned: deprovisionedAt !== null,
-      origin: (scimUserName !== null
-        ? "scim"
-        : row.signOn
-          ? "sso"
-          : "local") satisfies AccountOrigin,
+      origin: originOf({ program, scimUserName, signOn: row.signOn }),
       createdAt: row.createdAt.toISOString(),
       disabledAt: row.disabledAt?.toISOString() ?? null,
       lastSeen: row.lastSeen ? new Date(row.lastSeen).toISOString() : null,
@@ -408,7 +426,13 @@ export async function updateAccount(
       async (tx) => {
         const account = await tx
           .selectFrom("users")
-          .select(["email", "displayName", "scimUserName", "deprovisionedAt"])
+          .select([
+            "email",
+            "displayName",
+            "scimUserName",
+            "deprovisionedAt",
+            "program",
+          ])
           .where("id", "=", input.userId)
           .forUpdate()
           .executeTakeFirst();
@@ -420,6 +444,11 @@ export async function updateAccount(
           displayName: account.displayName !== input.displayName,
           email: account.email !== email,
         };
+        // Its address is no mailbox: only its name changes.
+        if (account.program && changed.email) {
+          throw new AppError("program_account");
+        }
+        if (changed.email) assertPersonAddress(email);
         if (!changed.displayName && !changed.email) return changed;
         const makesAdmin = changed.email && bringsAdmin(email, giver);
         await tx
@@ -488,6 +517,7 @@ export async function createAccount(
   method: "admin" | "admin_token" = "admin",
 ): Promise<{ id: string; email: string; displayName: string }> {
   const email = input.email.toLowerCase();
+  assertPersonAddress(email);
   const { memberships } = input;
   const admin = bringsAdmin(email, giver) || input.admin;
   if (memberships.length > 0) await assertMemberDomain(db, email);
@@ -496,21 +526,6 @@ export async function createAccount(
       db,
       { userId: actorId, source: "web" },
       async (tx) => {
-        if (memberships.length > 0) {
-          const live = await tx
-            .selectFrom("bases")
-            .select("id")
-            .where(
-              "id",
-              "in",
-              memberships.map((row) => row.baseId),
-            )
-            .where(liveBase())
-            .execute();
-          if (live.length !== memberships.length) {
-            throw new AppError("not_found");
-          }
-        }
         const row = await tx
           .insertInto("users")
           .values({ email, displayName: input.displayName })
@@ -525,14 +540,7 @@ export async function createAccount(
             givenBy: actorId,
           });
         }
-        for (const membership of memberships) {
-          await bindRole(
-            tx,
-            row.id,
-            await resolveGiven(tx, membership.role),
-            membership.baseId,
-          );
-        }
+        await giveFirstRoles(tx, row.id, memberships);
         await recordAuthEvent(tx, {
           action: "account_created",
           userId: row.id,
@@ -551,8 +559,105 @@ export async function createAccount(
   }
 }
 
-/** Where an account comes from: made here, bound to a sign-on, or provisioned. */
-type AccountOrigin = "local" | "sso" | "scim";
+/** The roles an account starts with, each on a live base. */
+async function giveFirstRoles(
+  tx: AuditTx,
+  userId: string,
+  memberships: z.infer<typeof membershipsSchema>,
+): Promise<void> {
+  if (memberships.length === 0) return;
+  const live = await tx
+    .selectFrom("bases")
+    .select("id")
+    .where(
+      "id",
+      "in",
+      memberships.map((row) => row.baseId),
+    )
+    .where(liveBase())
+    .execute();
+  if (live.length !== memberships.length) throw new AppError("not_found");
+  for (const { baseId, role } of memberships) {
+    await bindRole(tx, userId, await resolveGiven(tx, role), baseId);
+  }
+}
+
+/**
+ * Creates an account a program acts as (ADR 0269): a name, roles as any
+ * account has them, and tokens an administrator makes for it. Nobody signs
+ * in to it, so it goes on when whoever made it leaves.
+ */
+export async function createProgram(
+  db: Database,
+  actorId: string,
+  input: z.infer<typeof createProgramInputSchema>,
+): Promise<{ id: string; email: string }> {
+  return withAudit(db, { userId: actorId, source: "web" }, async (tx) => {
+    const row = await tx
+      .insertInto("users")
+      .values({
+        email: programAddress(
+          input.displayName,
+          randomBytes(4).toString("hex"),
+        ),
+        displayName: input.displayName,
+        program: true,
+      })
+      .returning(["id", "email"])
+      .executeTakeFirst();
+    if (!row) throw new AppError("no_row");
+    await giveFirstRoles(tx, row.id, input.memberships);
+    await recordAuthEvent(tx, {
+      action: "account_created",
+      userId: row.id,
+      actorId,
+      method: "admin",
+      detail: "for_program",
+    });
+    return row;
+  });
+}
+
+/**
+ * Makes a token for a program, shown once to the administrator who asks for
+ * it. A person's tokens are their own: nobody else makes one.
+ */
+export async function createProgramToken(
+  db: Database,
+  actorId: string,
+  { userId, name, days, ...scope }: z.infer<typeof programTokenInputSchema>,
+) {
+  const account = await db
+    .selectFrom("users")
+    .select(["program", "disabledAt"])
+    .where("id", "=", userId)
+    .executeTakeFirst();
+  if (!account) throw new AppError("unknown_account");
+  if (!account.program) throw new AppError("invalid_account");
+  if (account.disabledAt) throw new AppError("account_disabled");
+  return createApiToken(db, userId, name, {
+    ...scope,
+    days: tokenDays(days, await readSettings(db)),
+    detail: "for_program",
+    madeBy: actorId,
+  });
+}
+
+/**
+ * Where an account comes from: made here, bound to a sign-on, provisioned,
+ * or made for a program.
+ */
+type AccountOrigin = "local" | "sso" | "scim" | "program";
+
+function originOf(account: {
+  program: boolean;
+  scimUserName: string | null;
+  signOn: boolean;
+}): AccountOrigin {
+  if (account.program) return "program";
+  if (account.scimUserName !== null) return "scim";
+  return account.signOn ? "sso" : "local";
+}
 
 /**
  * One account as Administration opens it (ROADMAP #19): identity, status,
@@ -578,6 +683,7 @@ export async function getAccountDetail(db: Database, userId: string) {
       "u.scimUserName",
       "u.deprovisionedAt",
       "u.lockedAt",
+      "u.program",
       sqlTag<boolean>`exists (select 1 from password_hashes p where p.user_id = u.id)`.as(
         "hasPassword",
       ),
@@ -678,12 +784,6 @@ export async function getAccountDetail(db: Database, userId: string) {
       .execute(),
   ]);
   const lock = lockState(account.lockedAt, policy, account.isAdmin);
-  const origin: AccountOrigin =
-    account.scimUserName !== null
-      ? "scim"
-      : identities.length > 0
-        ? "sso"
-        : "local";
   return {
     id: account.id,
     email: account.email,
@@ -700,7 +800,7 @@ export async function getAccountDetail(db: Database, userId: string) {
           : [],
       ),
     ) as Partial<Record<InstanceCaller, string>>,
-    origin,
+    origin: originOf({ ...account, signOn: identities.length > 0 }),
     hasPassword: account.hasPassword,
     provisioned: account.scimUserName !== null,
     deprovisioned: account.deprovisionedAt !== null,

@@ -84,6 +84,7 @@ export async function listAccesses(
       and not ${isAdminOf("u.id")} then 'suspended'
     when a.kind in ('api_token', 'application')
       and ${settings.apiTokens === "admins"} and not ${isAdminOf("u.id")}
+      and not u.program
       then 'suspended'
     when a.kind = 'link' and (${settings.publicLinks === "off"}
       or (${settings.publicLinks === "password"} and a.password_hash is null)

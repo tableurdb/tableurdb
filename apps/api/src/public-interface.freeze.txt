@@ -486,6 +486,7 @@ administration GET /accounts query origin?: string
 administration GET /accounts query origin? = local
 administration GET /accounts query origin? = sso
 administration GET /accounts query origin? = scim
+administration GET /accounts query origin? = program
 administration GET /accounts query sort?: string
 administration GET /accounts query sort? = name
 administration GET /accounts query sort? = email
@@ -978,6 +979,7 @@ refusal page_too_large 400
 refusal unknown_account 404
 refusal account_already_exists 409
 refusal invalid_account 400
+refusal program_account 400
 refusal account_out_of_reach 403
 refusal administrator_address 403
 refusal invalid_invitation 400

@@ -538,6 +538,12 @@ A base has a REST API, and an OpenAPI document of its own, tried from the
 base's **API and documentation** page. The same page gives the address of
 the MCP server, for an assistant you run: [`mcp.md`](mcp.md).
 
+A token made in your settings acts as you, and stops with your account. For a
+job that must go on without you, ask an administrator to **Add a program**, in
+Administration, Accounts: an account of its own, with its own tokens, whose name
+stands beside what it changes. Give it a role in a base as you do a person, by
+the address its page shows; it cannot own one.
+
 `GET /api/v1/bases/{baseId}/tables` gives the tables a token reads, their
 fields, and their views. `?view=<id>`, on a table's records, keeps those the
 view's filter keeps, in its order: a list arranged on screen is read by a

@@ -66,6 +66,7 @@ export function AccountBases({
   name,
   bases,
   tableBases,
+  program,
   canChange,
 }: {
   userId: string;
@@ -73,6 +74,8 @@ export function AccountBases({
   bases: readonly Membership[];
   /** The bases they reach by a role on some tables alone (ADR 0131). */
   tableBases: readonly { id: string; name: string; tables: number }[];
+  /** An account a program acts as: it owns no base (ADR 0269). */
+  program: boolean;
   canChange: boolean;
 }) {
   const { t } = useLingui();
@@ -139,7 +142,7 @@ export function AccountBases({
                           void setOn(base.id, next);
                         }}
                       >
-                        <RoleOptions />
+                        <RoleOptions program={program} />
                       </Select>
                       {givenValue(base.role) !== "owner" ? (
                         <RoleEnd
@@ -205,7 +208,9 @@ export function AccountBases({
         </ul>
       )}
 
-      {canChange ? <GiveRoleOnBase held={own} give={setOn} /> : null}
+      {canChange ? (
+        <GiveRoleOnBase held={own} program={program} give={setOn} />
+      ) : null}
 
       {removing ? (
         <ConfirmDialog

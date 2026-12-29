@@ -68,7 +68,9 @@ export function WorkspaceMembers(props: {
                 );
               }}
             >
-              <option value="owner">{t`Owner`}</option>
+              {member.program ? null : (
+                <option value="owner">{t`Owner`}</option>
+              )}
               <option value="member">{t`Member`}</option>
             </Select>
             <Tooltip content={t`Remove ${{ name: member.displayName }}`}>

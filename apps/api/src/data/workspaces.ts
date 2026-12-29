@@ -6,6 +6,7 @@
 import { AppError } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
+import { assertNoProgram } from "../auth/instance-roles.js";
 import { liveAttribution, rolesInBase } from "./attributions.js";
 import { type AuditTx, withAudit } from "./audit-context.js";
 import {
@@ -133,7 +134,7 @@ async function makeOwner(
 
 /**
  * The workspace's owners who can still sign in: one whose account is
- * disabled runs it for nobody, as for a base.
+ * disabled runs it for nobody, as for a base, nor does a program.
  */
 async function activeOwners(
   tx: AuditTx,
@@ -146,6 +147,7 @@ async function activeOwners(
     .where("m.workspaceId", "=", workspaceId)
     .where("m.role", "=", "owner")
     .where("u.disabledAt", "is", null)
+    .where("u.program", "=", false)
     .execute();
   return rows.map((row) => row.userId);
 }
@@ -337,7 +339,7 @@ export async function readWorkspace(
   const members = await db
     .selectFrom("workspaceMembers as m")
     .innerJoin("users as u", "u.id", "m.userId")
-    .select(["u.id", "u.displayName", "m.role"])
+    .select(["u.id", "u.displayName", "u.program", "m.role"])
     .where("m.workspaceId", "=", workspaceId)
     .where("u.id", "<>", ERASED_USER_ID)
     .$if(!owner, (query) => query.where("u.id", "=", userId))
@@ -388,6 +390,8 @@ export async function readWorkspace(
       id: row.id,
       displayName: row.displayName,
       role: row.role,
+      /** An account a program acts as: it runs nothing (ADR 0269). */
+      program: row.program,
     })),
     teams: teams.map((row) => ({
       id: row.id,
@@ -479,6 +483,7 @@ export async function setWorkspaceMember(
       .where("userId", "=", input.userId)
       .executeTakeFirst();
     if (!member) throw new AppError("unknown_account");
+    if (input.role === "owner") await assertNoProgram(tx, input.userId);
     if (member.role === "owner" && input.role !== "owner") {
       await assertOtherOwner(tx, input.workspaceId, input.userId);
     }
@@ -712,6 +717,7 @@ export async function leaveWorkspaces(
       .where("b.workspaceId", "=", workspaceId)
       .where("u.id", "<>", userId)
       .where("u.disabledAt", "is", null)
+      .where("u.program", "=", false)
       .where(liveAttribution)
       .orderBy(sql`b.deleted_at is not null`)
       .orderBy("a.createdAt")

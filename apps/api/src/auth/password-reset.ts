@@ -50,9 +50,10 @@ export async function hasPassword(
  * How an account proves who it is: with its password (`set`), with the
  * password its first link will set (`unset`: an administrator made it),
  * or through an identity provider that binds or provisions it
- * (`provider`), which has no password to set.
+ * (`provider`), which has no password to set. A program's account
+ * (`program`) proves nothing: it signs in nowhere (ADR 0269).
  */
-type PasswordState = "set" | "unset" | "provider";
+type PasswordState = "set" | "unset" | "provider" | "program";
 
 export async function passwordState(
   db: Database,
@@ -68,12 +69,21 @@ export async function passwordState(
         "signOn",
       ),
       "u.scimUserName",
+      "u.program",
     ])
     .where("u.id", "=", userId)
     .executeTakeFirst();
   if (!row) throw new AppError("unknown_account");
+  if (row.program) return "program";
   if (row.hasPassword) return "set";
   return row.signOn || row.scimUserName !== null ? "provider" : "unset";
+}
+
+/** Refuses to give a password to an account that keeps none here. */
+async function assertKeepsPassword(db: Database, userId: string) {
+  const state = await passwordState(db, userId);
+  if (state === "provider") throw new AppError("sso_account");
+  if (state === "program") throw new AppError("program_account");
 }
 
 type ResetLink = { token: string; expiresAt: Date };
@@ -86,9 +96,7 @@ export async function createResetLink(
   db: Database,
   input: { userId: string; createdBy: string | null; ttlMs: number },
 ): Promise<ResetLink> {
-  if ((await passwordState(db, input.userId)) === "provider") {
-    throw new AppError("sso_account");
-  }
+  await assertKeepsPassword(db, input.userId);
   return db.transaction().execute((tx) => writeResetLink(tx, input));
 }
 
@@ -102,7 +110,8 @@ export async function createAskedResetLink(
   db: Database,
   userId: string,
 ): Promise<ResetLink | null> {
-  if ((await passwordState(db, userId)) === "provider") return null;
+  const state = await passwordState(db, userId);
+  if (state === "provider" || state === "program") return null;
   return db.transaction().execute(async (tx) => {
     // Requests racing for one account wait for each other.
     await sql`select pg_advisory_xact_lock(hashtext(${`tableurdb_reset:${userId}`}))`.execute(
@@ -206,9 +215,7 @@ export async function resetPassword(
   if (!link) throw new AppError("invalid_reset_link");
   assertPasswordPolicy(password, policy, link.email);
   // Bound to a provider since the link was made: it keeps no password.
-  if ((await passwordState(db, link.userId)) === "provider") {
-    throw new AppError("sso_account");
-  }
+  await assertKeepsPassword(db, link.userId);
   const hash = await hashPassword(password);
   // Its tokens are revoked on the change trail, in the person's name.
   await withAudit(db, { userId: link.userId, source: "web" }, async (tx) => {

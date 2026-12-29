@@ -13,16 +13,17 @@ function useMadeRoles() {
 /**
  * The options of a list that gives a role: the four, then the roles made
  * in Administration, each by its id. A made role is chosen as the four
- * are; the server refuses one that gives more than the giver holds.
+ * are; the server refuses one that gives more than the giver holds. A
+ * program is not offered to own a base (ADR 0269).
  */
-export function RoleOptions() {
+export function RoleOptions({ program }: { program?: boolean }) {
   const { t } = useLingui();
   const roleLabel = useRoleLabel();
   const made = useMadeRoles();
   const roles = made.data?.roles ?? [];
   return (
     <>
-      {ROLES.map((value) => (
+      {ROLES.filter((value) => !program || value !== "owner").map((value) => (
         <option key={value} value={value}>
           {roleLabel(value)}
         </option>

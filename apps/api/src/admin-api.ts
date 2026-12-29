@@ -54,7 +54,7 @@ const accountsQuerySchema = z
     status: z.enum(["active", "disabled", "locked"]).optional(),
     admin: flag.optional(),
     mfa: flag.optional(),
-    origin: z.enum(["local", "sso", "scim"]).optional(),
+    origin: z.enum(["local", "sso", "scim", "program"]).optional(),
     sort: z.enum(["name", "email", "created", "lastSeen"]).optional(),
     direction: z.enum(["asc", "desc"]).optional(),
     offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
@@ -301,7 +301,7 @@ const ACCOUNT = {
   },
   provisioned: { ...FLAG, description: "Managed by SCIM" },
   deprovisioned: { ...FLAG, description: "Removed by SCIM" },
-  origin: { ...TEXT, description: "local, sso or scim" },
+  origin: { ...TEXT, description: "local, sso, scim or program" },
 };
 
 const INVITATION = {

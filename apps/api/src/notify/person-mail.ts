@@ -70,8 +70,8 @@ export type PersonMailDeps = {
 };
 
 /**
- * One try of one mail. Nothing goes to an account deleted since, to one
- * disabled since unless the mail is about that, or once mail is no longer
+ * One try of one mail. Nothing goes to a program, which has no mailbox (ADR
+ * 0269), to an account deleted since, to one disabled since unless the mail is about that, or once mail is no longer
  * set up. A try the relay did not take throws, and the queue tries again
  * later, unless the relay refused the mail for good or this was the last
  * try: such a mail is counted, logged and dropped, its text not kept.
@@ -87,6 +87,7 @@ async function deliverPersonMail(
     .select(["email", "disabledAt"])
     .where("id", "=", payload.userId)
     .where("id", "<>", ERASED_USER_ID)
+    .where("program", "=", false)
     .executeTakeFirst();
   if (!account) return "dropped";
   if (account.disabledAt !== null && !payload.toDisabled) return "dropped";

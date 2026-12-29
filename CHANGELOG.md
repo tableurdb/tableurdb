@@ -10,6 +10,18 @@ first.
 
 ### Added
 
+- **A program has an account of its own**: Administration, Accounts, "Add a
+  program". A nightly import, a connector or an assistant holds the roles you
+  give it, signs its changes with its own name, and goes on when the person who
+  set it up leaves. Nobody signs in to it: it acts with the tokens an
+  administrator makes on its page. It receives no mail, owns no base and never
+  administers (ADR 0269). An API client may receive a new code,
+  `program_account`; the accounts' `origin` has a new value, `program`.
+  Migration 0028, quick.
+
+- **An administrator revokes one API token of an account** from its page, where
+  only all of them could be.
+
 - **An automation's mail is copied to others, and answered where you say**:
   "Copy to" and "Replies go to", each an address or a field that holds one.
   Until now an answer went to the instance's own address, which often nobody

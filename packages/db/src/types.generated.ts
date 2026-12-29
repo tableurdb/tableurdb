@@ -1356,6 +1356,7 @@ export interface Users {
   lastSignInAt: Timestamp | null;
   locale: string | null;
   lockedAt: Timestamp | null;
+  program: Generated<boolean>;
   scimExternalId: string | null;
   scimFamilyName: string | null;
   scimGivenName: string | null;

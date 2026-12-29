@@ -170,7 +170,8 @@ export async function mfaGate(
 ): Promise<"ok" | "enroll"> {
   const policy = await readGateSettings(db);
   const factors = known ?? (await readFactors(db, user.id));
-  if (countsFactor(factors)) return "ok";
+  // A program has no second factor to give: its token is all it is known by.
+  if (factors.program || countsFactor(factors)) return "ok";
   const providerFactor =
     policy.ssoMfa === "provider" &&
     !(await db

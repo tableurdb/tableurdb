@@ -1727,6 +1727,138 @@ test("an account manager adds a person, and reaches nothing else", async ({
   }
 });
 
+// An account a program acts as (ADR 0269): added with its bases, given its
+// token on its page, and offered nothing of signing in.
+test("an administrator adds a program, which writes with its token until it is disabled", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const blocked = watchPolicy(page);
+  const control = new pg.Client({ connectionString: controlUrl });
+  await control.connect();
+  try {
+    const stamp = uniqueStamp();
+    const ownBase = `Works ${stamp}`;
+    const name = `Nightly ${stamp}`;
+    const { email } = await signUpWithTable(page, "Polly Program", {
+      base: ownBase,
+    });
+    const [, baseId = "", tableId = ""] =
+      /\/b\/([^/]+)\/t\/([0-9a-f-]+)/.exec(page.url()) ?? [];
+    await control.query(MAKE_ADMINISTRATOR, [email]);
+
+    await page.goto("/admin/people/accounts");
+    await page.getByRole("button", { name: "Add a program" }).click();
+    const adding = page.getByRole("dialog", { name: "Add a program" });
+    const add = adding.getByRole("button", { name: "Add", exact: true });
+    await add.click();
+    await expect(adding.getByText("Give the program a name.")).toBeVisible();
+    await adding.getByLabel("Name", { exact: true }).fill(name);
+    await adding.getByRole("button", { name: "Add bases" }).click();
+    await adding.getByLabel("Find a base").fill(ownBase);
+    await adding.getByRole("option", { name: new RegExp(ownBase) }).click();
+    await adding.getByRole("button", { name: "Done" }).click();
+    // It owns no base: that role is not offered.
+    const role = adding.getByLabel(`Role on ${ownBase}`);
+    await expect(role.getByRole("option", { name: "Owner" })).toHaveCount(0);
+    await role.selectOption("editor");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await add.click();
+    await proveItIsYou(page);
+
+    // Its page opens, on what it lacks first: a token, shown once.
+    await page.waitForURL(/\/admin\/people\/accounts\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await expect(
+      page.getByText("Nobody: a program acts with its API tokens"),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "No API token: the program does nothing until it has one.",
+      ),
+    ).toBeVisible();
+    for (const act of ["Act as this person", "Send the first link"]) {
+      await expect(page.getByRole("button", { name: act })).toHaveCount(0);
+    }
+    for (const part of ["Sessions", "Roles of Administration"]) {
+      await expect(page.getByRole("heading", { name: part })).toHaveCount(0);
+    }
+    await page.getByLabel("Token name").fill("Loader");
+    await page.getByLabel("Read only").uncheck();
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    const token = (await page.getByText(/^tdb_/).textContent()) ?? "";
+    await expect(
+      page.getByRole("button", { name: "Revoke Loader" }),
+    ).toBeVisible();
+
+    const program = await playwright.request.newContext({
+      ...(baseURL ? { baseURL } : {}),
+      extraHTTPHeaders: { authorization: `Bearer ${token}` },
+    });
+    const write = async (row: string) => {
+      const answer = await program.post(`/api/v1/tables/${tableId}/records`, {
+        data: { records: [{ fields: { name: row } }] },
+      });
+      return answer.status();
+    };
+    try {
+      expect(await write("Loaded at night")).toBe(200);
+
+      // Its menu holds what there is to do on it, and no way of signing in.
+      await page.getByRole("button", { name: "More actions" }).click();
+      await expect(page.getByRole("menuitem")).toHaveText([
+        "Edit the name",
+        "Disable",
+        "Revoke its API tokens",
+        "Hand over what it owns…",
+        "Delete account…",
+      ]);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Disable", exact: true }).click();
+      const disabling = page.getByRole("dialog", {
+        name: `Disable ${name}'s account?`,
+      });
+      await expect(
+        disabling.getByText("Its API tokens stop working at once"),
+      ).toBeVisible();
+      await disabling
+        .getByRole("button", { name: "Disable", exact: true })
+        .click();
+      await expect(disabling).toBeHidden();
+      expect(await write("Loaded too late")).toBe(401);
+      await expect(page.getByLabel("Token name")).toHaveCount(0);
+      await page.getByRole("button", { name: "Enable", exact: true }).click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Enable", exact: true })
+        .click();
+      await expect(page.getByLabel("Token name")).toBeVisible();
+      expect(await write("Loaded again")).toBe(200);
+    } finally {
+      await program.dispose();
+    }
+
+    // The list tells it from the people, and its base's owner sees what it is.
+    await page.goto("/admin/people/accounts?origin=program");
+    const line = page.getByRole("row", { name: new RegExp(name) });
+    await expect(line.getByText("Program", { exact: true })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Polly Program/ })).toHaveCount(
+      0,
+    );
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await openBaseSettings(page, `/b/${baseId}`);
+    const given = page.getByLabel(`Role for ${name}`);
+    await expect(given).toHaveValue("editor");
+    await expect(given.getByRole("option", { name: "Owner" })).toHaveCount(0);
+    await expect(page.getByText("Program", { exact: true })).toBeVisible();
+    expect(blocked).toEqual([]);
+  } finally {
+    await control.end();
+  }
+});
+
 // An administrator's way into a base (ADR 0074): Administration shows what
 // a base is made of, never its rows. To read them, an administrator opens
 // the base for an hour and says why; they read and change nothing, and the

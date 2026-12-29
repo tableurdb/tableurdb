@@ -158,6 +158,16 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               priority: 0.4,
             },
+            // What the pages of accounts, groups and bases share, with a
+            // base's settings: merged with its nearest, it rode with a
+            // table's own parts.
+            {
+              name: "administration",
+              test: /[\\/]components[\\/](?:admin[\\/](?:account|base-choices|entity-tab|first-bases|give|program-mark|refresh-account|review)[\w-]*|settings[\\/]role-options)\.tsx?$/,
+              includeDependenciesRecursively: false,
+              minShareCount: 2,
+              priority: 0.3,
+            },
             {
               name: "shared",
               minShareCount: 2,

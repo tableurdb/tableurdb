@@ -95,8 +95,14 @@ function HandoffForm({
   // accounts, and the one who takes over is known by name.
   const searching = typed.trim() !== "";
   const choices = useAccountChoices(typed, successor === null && searching);
+  // A program takes over nobody's bases (ADR 0269).
+  const programs = new Set(
+    choices.found.flatMap((account) => (account.program ? [account.id] : [])),
+  );
   const options = searching
-    ? choices.options.filter((option) => option.id !== target.id)
+    ? choices.options.filter(
+        (option) => option.id !== target.id && !programs.has(option.id),
+      )
     : [];
   const name = target.displayName;
   // An owner's role an administrator gives themselves asks why (ADR 0074).

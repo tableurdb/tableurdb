@@ -6,6 +6,7 @@ const none = {
   factorWebauthn: false,
   factorEmail: false,
   factorAdministration: false,
+  factorProgram: false,
 };
 
 describe("the factors a row holds", () => {
@@ -16,6 +17,7 @@ describe("the factors a row holds", () => {
       own: ["totp", "webauthn"],
       email: false,
       administration: false,
+      program: false,
     });
     expect(factorsIn({ ...none, factorWebauthn: true }).own).toEqual([
       "webauthn",
@@ -25,12 +27,17 @@ describe("the factors a row holds", () => {
   it("keeps a code by email and a role of Administration apart from them", () => {
     expect(
       factorsIn({ ...none, factorEmail: true, factorAdministration: true }),
-    ).toEqual({ own: [], email: true, administration: true });
+    ).toEqual({ own: [], email: true, administration: true, program: false });
     expect(factorsIn({ ...none, factorEmail: true })).toEqual({
       own: [],
       email: true,
       administration: false,
+      program: false,
     });
+  });
+
+  it("says a program's account is one", () => {
+    expect(factorsIn({ ...none, factorProgram: true }).program).toBe(true);
   });
 
   it("gives an account that was not found no factor at all", () => {
@@ -38,11 +45,13 @@ describe("the factors a row holds", () => {
       own: [],
       email: false,
       administration: false,
+      program: false,
     });
     expect(factorsIn(none)).toEqual({
       own: [],
       email: false,
       administration: false,
+      program: false,
     });
   });
 });

@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { madeNames } from "@tableurdb/core";
+import { madeNames, programAddress } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import sharp from "sharp";
 import {
@@ -21,6 +21,7 @@ import { accountStorage } from "../files/release.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
 import { listTableAcls } from "./acl.js";
+import { reachersOf } from "./attributions.js";
 import { narrowOn } from "./rules.test-helpers.js";
 import { withAudit } from "./audit-context.js";
 import { importBaseSnapshot } from "./base-snapshot.js";
@@ -359,6 +360,57 @@ describe("snapshots with files and people", () => {
           maxRows: IMPORT_ROWS,
         }),
       ).rejects.toMatchObject({ name: "ZodError" });
+    }
+  });
+
+  it("makes no program the owner a file says it is", async () => {
+    const { folder, packed } = await exported();
+    try {
+      if (packed.kind !== "zip") throw new Error("not an archive");
+      const program = await db
+        .insertInto("users")
+        .values({
+          email: programAddress("Files", suffix),
+          displayName: "Files",
+          program: true,
+        })
+        .returning(["id", "email"])
+        .executeTakeFirstOrThrow();
+      const staged = await stageSnapshotFile(db, files, {
+        userId: owner,
+        path: packed.path,
+        size: packed.size,
+        filename: packed.filename,
+        maxRows: IMPORT_ROWS,
+      });
+      const opened = await openStagedSnapshot(
+        db,
+        files,
+        staged.snapshotId,
+        owner,
+        IMPORT_ROWS,
+      );
+      const { baseId: made, report } = await importBaseSnapshot(
+        db,
+        files,
+        owner,
+        {
+          ...opened.snapshot,
+          members: [{ email: program.email, role: "owner" }],
+        },
+        {
+          name: "Sans propriétaire de plus",
+          restoreMembers: true,
+          readFile: opened.readFile,
+          readLines: opened.readLines,
+          maxRows: 1_000_000,
+        },
+      );
+      await opened.close();
+      expect(report).toMatchObject({ members: 0, membersRoleMissing: 1 });
+      expect([...(await reachersOf(db, made))]).not.toContain(program.id);
+    } finally {
+      await folder.remove();
     }
   });
 
