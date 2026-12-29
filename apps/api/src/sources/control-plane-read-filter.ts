@@ -174,6 +174,7 @@ export async function applyControlPlaneReadSpec(
       tableId,
       column,
       condition,
+      rowIds: spec.rowIds,
       limit: MAX_READ_LIMIT + 1,
       timeZone: spec.timeZone,
       me: spec.me,

@@ -6,6 +6,7 @@ import {
   clockSpan,
   filterNumber,
   isFilterGroup,
+  keepsOutLostOption,
   type ClockSpan,
   type DateFilterValue,
   type FilterCondition,
@@ -205,31 +206,13 @@ function dateParam(ctx: FilterContext, date: string): string {
     : `cast(${bound} as date)`;
 }
 
-/** Operators that keep out the rows holding what they name. */
-const EXCLUDING: ReadonlySet<string> = new Set([
-  "is_not",
-  "is_none_of",
-  "has_none_of",
-]);
-
-/**
- * Refuses, where filters are checked, a condition that keeps out an option
- * the field no longer has ("is not", "is none of", "has none of"): renamed,
- * its rows hold the new name, and the condition keeps none of them out. The
- * other operators keep fewer rows for a name no row holds, never more.
- * "Is not" compares without case, as it reads.
- */
+/** Refuses, where filters are checked, a condition on an option that is gone. */
 function assertOptionsHeld(
   ctx: FilterContext,
   ref: ColumnRef,
   condition: FilterCondition,
-  items: readonly string[],
 ): void {
-  if (!ctx.check || !EXCLUDING.has(condition.op) || !ref.options) return;
-  const folded = condition.op === "is_not";
-  const fold = (name: string) => (folded ? name.toLowerCase() : name);
-  const held = new Set(ref.options.map(fold));
-  if (items.some((item) => !held.has(fold(item)))) {
+  if (ctx.check && keepsOutLostOption(condition, ref.options)) {
     throw new AppError("invalid_filter", condition.column);
   }
 }
@@ -571,7 +554,7 @@ export function compileCondition(
       if (op === "is_any_of" || op === "is_none_of") {
         const items = listValue(value);
         if (!items) return unusable(ctx, condition);
-        assertOptionsHeld(ctx, ref, condition, items);
+        assertOptionsHeld(ctx, ref, condition);
         const list = d.textList(items, (item) => ctx.params.bind(item));
         return op === "is_any_of"
           ? `(${d.inTexts(x, list)})`
@@ -581,7 +564,7 @@ export function compileCondition(
       if (text === undefined) {
         return unusable(ctx, condition);
       }
-      if (op === "is_not") assertOptionsHeld(ctx, ref, condition, [text]);
+      if (op === "is_not") assertOptionsHeld(ctx, ref, condition);
       switch (op) {
         case "is":
           return `(lower(${x}) = lower(${d.textParam(ctx.params.bind(text))}))`;
@@ -707,7 +690,7 @@ export function compileCondition(
         }
         const items = listValue(value, ref.people ? ctx.me : undefined);
         if (!items) return unusable(ctx, condition);
-        assertOptionsHeld(ctx, ref, condition, items);
+        assertOptionsHeld(ctx, ref, condition);
         const test = {
           has_any_of: "any",
           has_all_of: "all",
@@ -735,7 +718,7 @@ export function compileCondition(
         ref.kind === "users" || ref.people ? ctx.me : undefined,
       );
       if (!items) return unusable(ctx, condition);
-      assertOptionsHeld(ctx, ref, condition, items);
+      assertOptionsHeld(ctx, ref, condition);
       const list = ctx.params.bindTextArray(items);
       switch (op) {
         case "has_any_of":

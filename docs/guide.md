@@ -485,6 +485,18 @@ its own.
 An automation, and each of its actions, takes a description: why it is there,
 for whoever changes it next.
 
+A button may act on some rows alone: its settings take a condition on the fields
+of its row, such as a status that is "Submitted" or an approver who is "Me",
+whoever presses. Elsewhere it is greyed, and says why when it is pressed. It may
+also ask a question first: "Send the contract to the client?". The condition is
+read again as the button is pressed, whole, even where it names a field hidden
+from whoever presses: they are then told that the row does not meet it, and no
+more. Once a field it names is deleted, the button acts on no row until the
+condition is set again. Before a button that opens an address, a condition is a
+reminder: nothing is run that it could hold back. A condition is written, and
+changed, by someone who reads all it reads: a field that looks up a salary kept
+from them is refused as the salary is.
+
 It may start when a row is created, changed, deleted, or first meets a
 filter; when a single select goes from one of its options to another, such as
 back from "Done"; when a form is submitted; when a button on a row is clicked;

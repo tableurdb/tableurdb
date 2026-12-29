@@ -433,7 +433,13 @@ export function FieldEditor({
               {fieldType === "attachment" ? (
                 <FilesSettings {...settings} />
               ) : null}
-              {fieldType === "button" ? <ButtonSettings {...settings} /> : null}
+              {fieldType === "button" ? (
+                <ButtonSettings
+                  {...settings}
+                  columns={table.columns}
+                  untold={editing?.conditionUntold === true}
+                />
+              ) : null}
               {fieldType === "link" && isNew ? (
                 <NewLinkSettings {...settings} table={table} tables={tables} />
               ) : null}

@@ -1317,6 +1317,10 @@ msgstr "{label} ({percent}%)"
 msgid "{label}: {color}"
 msgstr "{label}: {color}"
 
+#: components/fields/button-cell.tsx
+msgid "{label}: {reason}"
+msgstr "{label}: {reason}"
+
 #: components/dashboards/dashboard-filter-bar.tsx
 msgid "{label}: from"
 msgstr "{label}: a partir de"
@@ -1324,10 +1328,6 @@ msgstr "{label}: a partir de"
 #: components/dashboards/dashboard-filter-bar.tsx
 msgid "{label}: until"
 msgstr "{label}: até"
-
-#: components/fields/button-cell.tsx
-msgid "{label}: your role does not let you run this automation"
-msgstr "{label}: o seu papel não lhe permite executar esta automatização"
 
 #: components/settings/second-factor.tsx
 msgid "{left, plural, one {# backup code is left.} other {# backup codes are left.}}"
@@ -2639,8 +2639,8 @@ msgid "A public HTTPS address that downloads the file. A share link from Google 
 msgstr "Um endereço HTTPS público que transfira o ficheiro. Também funciona um link de partilha do Google Sheets (a folha que mostra), Google Drive, Dropbox, SharePoint, GitHub ou GitLab, desde que o ficheiro esteja partilhado com quem tenha o link. É lido agora; depois de importadas as suas linhas, a tabela pode acompanhá-lo."
 
 #: lib/errors.ts
-msgid "A public link, a calendar feed, a webhook or an automation that sends values out filters on this field: someone who may change that filter changes how the field is worked out"
-msgstr "Uma ligação pública, um feed de calendário, um webhook ou uma automatização que envia valores para fora filtra por este campo: só alguém que pode mudar esse filtro muda a forma como o campo é calculado"
+msgid "A public link, a calendar feed, a webhook, a button or an automation that sends values out filters on this field: someone who may change that filter changes how the field is worked out"
+msgstr "Uma ligação pública, um feed de calendário, um webhook, um botão ou uma automatização que envia valores para fora filtra por este campo: só alguém que pode mudar esse filtro muda a forma como o campo é calculado"
 
 #: lib/errors.ts
 msgid "A public link, or one an automation makes, shows this view or a dashboard of its rows: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
@@ -3425,6 +3425,10 @@ msgstr "Ativa: {name}"
 #: components/shell/base-home.tsx
 msgid "Activity"
 msgstr "Atividade"
+
+#: components/fields/field-settings.tsx
+msgid "Acts only on the rows that match"
+msgstr "Só age nas linhas que correspondem"
 
 #: components/admin/accounts-tab.tsx
 #: components/admin/add-program-dialog.tsx
@@ -5155,6 +5159,10 @@ msgstr "botão não importado"
 #: components/fields/field-settings.tsx
 msgid "Button text"
 msgstr "Texto do botão"
+
+#: components/table/delete-field-dialog.tsx
+msgid "Buttons whose condition names it, which will act on no row: {names}"
+msgstr "Botões cuja condição o nomeia, que não agirão em nenhuma linha: {names}"
 
 #: components/admin/sign-in-trail.tsx
 #: components/table/automation-runs.tsx
@@ -11071,6 +11079,10 @@ msgstr "Sair sem guardar?"
 msgid "Left empty, it takes the moment the row is added."
 msgstr "Se ficar vazio, recebe o momento em que a linha é adicionada."
 
+#: components/fields/field-settings.tsx
+msgid "Left empty, the button acts as soon as it is pressed."
+msgstr "Se ficar vazia, o botão age assim que é premido."
+
 #: components/table/change-link.tsx
 msgid "Left empty, the link keeps the one it has. Another is asked of everyone, those who gave the last one included."
 msgstr "Deixada vazia, o link mantém a sua. É pedida outra a todas as pessoas, incluindo as que deram a anterior."
@@ -14769,6 +14781,11 @@ msgstr "Quantidade"
 msgid "Quarter"
 msgstr "Trimestre"
 
+#: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
+msgid "Question asked first"
+msgstr "Pergunta feita antes"
+
 #: components/admin/support-tab.tsx
 #: components/shell/jobs-menu.tsx
 msgid "Queued"
@@ -16812,6 +16829,10 @@ msgstr "Enviar o código"
 msgid "Send the comment; @ to mention"
 msgstr "Enviar o comentário; @ para mencionar"
 
+#: components/fields/field-settings.tsx
+msgid "Send the contract to the client?"
+msgstr "Enviar o contrato ao cliente?"
+
 #: components/admin/account-actions.tsx
 msgid "Send the first link"
 msgstr "Enviar o primeiro link"
@@ -18834,6 +18855,11 @@ msgstr "O pacote contém a versão, as verificações de saúde, contagens e as 
 msgid "The button's automations ran"
 msgstr "As automatizações do botão foram executadas"
 
+#: components/fields/button-cell.tsx
+#: lib/errors.ts
+msgid "The button’s condition names a field that is gone or has changed: whoever manages the table can set it again."
+msgstr "A condição do botão nomeia um campo que já não existe ou que mudou: quem gere a tabela pode voltar a defini-la."
+
 #: lib/errors.ts
 msgid "The caller had stopped waiting for the answer"
 msgstr "Quem chamava já não esperava pela resposta"
@@ -20461,6 +20487,11 @@ msgstr "Esta base não está disponível."
 msgid "This base keeps as many restore points as it may: delete one to make another"
 msgstr "Esta base já conserva todos os pontos de restauro que pode ter: elimine um para criar outro"
 
+#: components/fields/field-settings.tsx
+#: lib/errors.ts
+msgid "This button acts under a condition on what is kept from you: someone it is not kept from changes it."
+msgstr "Este botão age sob uma condição sobre algo que lhe está oculto: altera-a alguém a quem não está oculto."
+
 #. placeholder {0}: "{{body_name}}"
 #: components/table/automations-page.tsx
 msgid "This call gives the name Ana to the automation, as {0}."
@@ -21046,6 +21077,11 @@ msgstr "Este papel já não existe"
 #: components/record/row-not-shown.tsx
 msgid "This row could not be opened."
 msgstr "Não foi possível abrir esta linha."
+
+#: components/fields/button-cell.tsx
+#: lib/errors.ts
+msgid "This row does not meet the button’s condition."
+msgstr "Esta linha não cumpre a condição do botão."
 
 #: components/record/row-status.tsx
 msgid "This row has disappeared from the client's database since it was sealed."
@@ -22924,6 +22960,10 @@ msgstr "Retirar o convite para {email}?"
 msgid "Without"
 msgstr "Sem"
 
+#: components/fields/field-settings.tsx
+msgid "Without a condition, it acts on every row. Where it does not act, it is greyed, and says why when it is pressed."
+msgstr "Sem condição, age em todas as linhas. Onde não age fica esbatido e diz porquê quando é premido."
+
 #: components/admin/sources-tab.tsx
 msgid "Without a primary key, this table stays read-only."
 msgstr "Sem chave primária, esta tabela mantém-se só de leitura."
@@ -23313,6 +23353,10 @@ msgstr "O seu papel {role} dura até {day}"
 #: components/views/form-view.tsx
 msgid "Your role does not let you add a row from this form."
 msgstr "O seu papel não lhe permite adicionar uma linha a partir deste formulário."
+
+#: components/fields/button-cell.tsx
+msgid "Your role does not let you run this automation."
+msgstr "O seu papel não lhe permite executar esta automatização."
 
 #: components/shell/notification-items.ts
 msgid "Your role on {where} ({role}) lasts until {day}"

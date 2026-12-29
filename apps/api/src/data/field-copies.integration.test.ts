@@ -759,6 +759,8 @@ describe("the fields of a copy", () => {
               color: "teal",
               action: "open_url",
               url: "https://example.org/{code}",
+              when: on("price", "gt", 1),
+              confirm: "Sure?",
             },
           },
         },

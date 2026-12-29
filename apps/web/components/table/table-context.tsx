@@ -1,4 +1,4 @@
-import type { FormatStyle, Locale } from "@tableurdb/core";
+import type { FilterEvalContext, FormatStyle, Locale } from "@tableurdb/core";
 import { createContext, useContext } from "react";
 import type { LinkValue } from "../../lib/format";
 import type { CarriedPlace } from "../../lib/row-place";
@@ -14,6 +14,14 @@ import type { PanelTab } from "../record/panel-tab";
 import type { People } from "../../lib/people";
 
 export type CellValue = string | number | boolean | null | string[];
+
+/** What a button does once the question it asks is answered. */
+export type AskedPress = {
+  label: string;
+  question: string;
+  /** Throws what it could not do. */
+  act: () => Promise<void>;
+};
 
 export type TableContextValue = {
   baseId: string;
@@ -64,6 +72,10 @@ export type TableContextValue = {
         names: readonly string[],
       ) => Promise<CatalogColumn | null>)
     | undefined;
+  /** What a condition read on this page takes, of all the table's fields. */
+  reading: FilterEvalContext;
+  /** Asks what a button asks before it acts. */
+  askFirst: (press: AskedPress) => void;
   /** Opens a row's panel, on one of its tabs when asked so. */
   openRecord: (rowId: string, on?: PanelTab) => void;
   rowsById: ReadonlyMap<string, RowItem>;

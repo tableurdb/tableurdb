@@ -286,6 +286,122 @@ describe("the fields a rule reads", () => {
     expect(await formula(owner, names.tag, `{${names.zone}}`)).toBe("ok");
   });
 
+  describe("a button's condition", () => {
+    const button = (label: string, column?: string, value = "2") => ({
+      button: {
+        label,
+        action: "run_automation" as const,
+        ...(column === undefined
+          ? {}
+          : {
+              when: {
+                conjunction: "and" as const,
+                conditions: [{ column, op: "is" as const, value }],
+              },
+            }),
+      },
+    });
+    const adds = (who: TestBrowser, name: string, column: string) =>
+      errorCode(
+        who.call().catalog.addColumn({
+          tableId: sites,
+          name,
+          label: name,
+          fieldType: "button",
+          config: button("Go", column),
+        }),
+      );
+    const changes = (
+      who: TestBrowser,
+      name: string,
+      config: ReturnType<typeof button>,
+    ) =>
+      errorCode(
+        who.call().catalog.updateColumn({ tableId: sites, name, config }),
+      );
+    const kept = async (name: string) => {
+      const { config } = await db
+        .selectFrom("dataColumns")
+        .select("config")
+        .where("tableId", "=", sites)
+        .where("name", "=", name)
+        .executeTakeFirstOrThrow();
+      return (config as Partial<ReturnType<typeof button>>).button;
+    };
+
+    it("is refused on a field they are not shown on every row, or on what is worked out from it", async () => {
+      // Pressed, it would say of any row whether its salary is the one named.
+      expect(await adds(auditor, "guess", "salary")).toBe("unknown_column");
+      expect(await adds(auditor, "greet", "title")).toBe("ok");
+      const cost = (
+        await owner.call().catalog.addColumn({
+          tableId: sites,
+          label: "Cost",
+          fieldType: "formula",
+          formulaSource: "{salary}",
+        })
+      ).name;
+      expect(await adds(auditor, "guess", cost)).toBe("unknown_column");
+      expect(await adds(owner, "charge", cost)).toBe("ok");
+    });
+
+    it("stays as it was under the settings of someone it is kept from", async () => {
+      expect(await adds(owner, "pay", "salary")).toBe("ok");
+      const { when } = button("Pay", "salary").button;
+      expect(await changes(auditor, "pay", button("Pay"))).toBe("ok");
+      expect(await kept("pay")).toMatchObject({ label: "Pay", when });
+      // Theirs would take its place without a word.
+      for (const column of ["salary", "title"]) {
+        expect(await changes(auditor, "pay", button("Pay", column, "3"))).toBe(
+          "condition_untold",
+        );
+      }
+      expect(await changes(owner, "pay", button("Pay"))).toBe("ok");
+      expect((await kept("pay"))?.when).toBeUndefined();
+    });
+
+    it("stays as it was once the field it names is in the trash", async () => {
+      await owner.call().catalog.addColumn({
+        tableId: sites,
+        name: "bonus",
+        label: "Bonus",
+        fieldType: "text",
+      });
+      expect(await adds(owner, "grant", "bonus")).toBe("ok");
+      await owner
+        .call()
+        .catalog.deleteColumn({ tableId: sites, name: "bonus" });
+      expect(await changes(auditor, "grant", button("Give"))).toBe("ok");
+      expect(await kept("grant")).toMatchObject({
+        label: "Give",
+        when: button("Give", "bonus").button.when,
+      });
+    });
+
+    it("is not led to what is kept from them by a field worked out otherwise", async () => {
+      expect(await adds(owner, "cheer", names.shout)).toBe("ok");
+      expect(await formula(auditor, names.shout, "{salary}")).toBe(
+        "field_in_shared_filter",
+      );
+      expect(await formula(auditor, names.shout, "UPPER({title})")).toBe("ok");
+      expect(await formula(owner, names.shout, "{salary}")).toBe("ok");
+      expect(await formula(owner, names.shout, "UPPER({title})")).toBe("ok");
+    });
+
+    it("is not read in the earlier settings of the button by someone it is kept from", async () => {
+      const { id } = await db
+        .selectFrom("dataColumns")
+        .select("id")
+        .where("tableId", "=", sites)
+        .where("name", "=", "pay")
+        .executeTakeFirstOrThrow();
+      const earlier = (who: TestBrowser) =>
+        errorCode(who.call().catalog.earlier({ kind: "column", id }));
+      expect(await earlier(auditor)).toBe("access_denied");
+      expect(await earlier(owner)).toBe("ok");
+    });
+  });
+
   it("refuses, when it runs, a conversion the rule would follow", async () => {
     const { bus } = recordingBus();
     const job = await enqueueJob(

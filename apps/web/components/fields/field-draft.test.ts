@@ -1,6 +1,7 @@
 import {
   FIELD_LABEL_CHARS,
   type FieldType,
+  type FilterGroup,
   OPTION_COLORS,
 } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
@@ -213,10 +214,13 @@ describe("draftOf", () => {
             action: "run_automation",
             url: "https://example.org/a",
             color: "red",
+            confirm: "Sure?",
           },
         },
       }),
     ).toMatchObject({
+      buttonConfirm: "Sure?",
+      buttonWhen: { conjunction: "and", conditions: [] },
       buttonLabel: "Send",
       buttonAction: "run_automation",
       buttonUrl: "https://example.org/a",
@@ -417,6 +421,22 @@ describe("configOf", () => {
         {},
       ).button,
     ).toEqual({ label: "Action", color: "blue", action: "run_automation" });
+    // The rows it acts on, and what it asks, when they are said.
+    const when: FilterGroup = {
+      conjunction: "and",
+      conditions: [{ column: "state", op: "is", value: "Submitted" }],
+    };
+    expect(
+      configOf(
+        fresh({
+          fieldType: "button",
+          buttonAction: "run_automation",
+          buttonWhen: when,
+          buttonConfirm: " Sure? ",
+        }),
+        {},
+      ).button,
+    ).toMatchObject({ when, confirm: "Sure?" });
     expect(
       configOf(fresh({ fieldType: "date", dateFormat: "iso" }), {}),
     ).toEqual({ date: { format: "iso" } });

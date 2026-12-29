@@ -1,5 +1,6 @@
 import {
   BOOLEAN_APPEARANCES,
+  BUTTON_CONFIRM_CHARS,
   FILE_KINDS,
   MAX_FIELD_OPTIONS,
   MAX_MASK_LENGTH,
@@ -24,6 +25,9 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { FILE_KIND_NAMES } from "../../lib/file-kinds";
 import { timeZonesWith } from "../../lib/time-zones";
+import type { CatalogColumn } from "../../lib/types";
+import { FilterBuilder } from "../table/filter-builder";
+import { useTable } from "../table/table-context";
 import {
   codeAppearance,
   DRAFT_SPOT_CONTROLS,
@@ -849,9 +853,23 @@ export function DefaultSettings({ draft, set, problems }: SettingsProps) {
   );
 }
 
-/** A button: what it says, its colour, and what a press does. */
-export function ButtonSettings({ draft, set, problems }: SettingsProps) {
+/**
+ * A button: what it says, its colour, what a press does, on which rows of its
+ * table (`columns`), and what it asks first.
+ */
+export function ButtonSettings({
+  draft,
+  set,
+  problems,
+  columns,
+  untold,
+}: SettingsProps & {
+  columns: readonly CatalogColumn[];
+  /** It has a condition already, on what is kept from whoever reads this. */
+  untold: boolean;
+}) {
   const { t } = useLingui();
+  const { people } = useTable();
   return (
     <div className="flex flex-col gap-2">
       <div className="grid grid-cols-2 gap-2">
@@ -921,6 +939,48 @@ export function ButtonSettings({ draft, set, problems }: SettingsProps) {
           {t`Then create an automation triggered by this button, from the view menu.`}
         </p>
       )}
+      <div
+        role="group"
+        aria-labelledby="button-when"
+        aria-describedby="button-when-hint"
+        className="flex flex-col gap-1"
+      >
+        <span
+          id="button-when"
+          className="text-xs font-medium text-muted-foreground"
+        >
+          {t`Acts only on the rows that match`}
+        </span>
+        {untold ? null : (
+          <div className="rounded-md border border-border p-2">
+            <FilterBuilder
+              group={draft.buttonWhen}
+              columns={columns}
+              people={people}
+              onChange={(buttonWhen) => set({ buttonWhen })}
+            />
+          </div>
+        )}
+        <p id="button-when-hint" className="text-xs text-muted-foreground">
+          {untold
+            ? t`This button acts under a condition on what is kept from you: someone it is not kept from changes it.`
+            : t`Without a condition, it acts on every row. Where it does not act, it is greyed, and says why when it is pressed.`}
+        </p>
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="button-confirm">{t`Question asked first`}</Label>
+        <Input
+          id="button-confirm"
+          aria-describedby="button-confirm-hint"
+          maxLength={BUTTON_CONFIRM_CHARS}
+          placeholder={t`Send the contract to the client?`}
+          value={draft.buttonConfirm}
+          onChange={(event) => set({ buttonConfirm: event.target.value })}
+        />
+        <p id="button-confirm-hint" className="text-xs text-muted-foreground">
+          {t`Left empty, the button acts as soon as it is pressed.`}
+        </p>
+      </div>
     </div>
   );
 }

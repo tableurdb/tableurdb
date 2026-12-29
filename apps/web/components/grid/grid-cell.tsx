@@ -1,6 +1,7 @@
 import { rowError, rowHidden } from "@tableurdb/core";
 import { formatClass } from "../table/cell-format";
 import { cn } from "@tableurdb/ui";
+import type { I18n } from "@lingui/core";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { EyeOff } from "lucide-react";
@@ -9,10 +10,10 @@ import { shownText } from "../../lib/formatted-text";
 import { rowStateWord } from "../fields/use-row-states";
 import type { Presence } from "../../lib/presence";
 import type { CatalogColumn, RowItem } from "../../lib/types";
-import { ButtonCell } from "../fields/button-cell";
+import { ButtonCell, buttonOf } from "../fields/button-cell";
 import { CellEditor } from "../fields/cell-editor";
 import { CellValueView } from "../fields/cell-value";
-import { useTable } from "../table/table-context";
+import { type TableContextValue, useTable } from "../table/table-context";
 import { isEditableColumn } from "./grid-clipboard";
 import { isEditableLink } from "./grid-links";
 import {
@@ -28,6 +29,19 @@ import {
 } from "./selection";
 
 export type EditDirection = "down" | "right" | "left" | undefined;
+
+/** The words a cell is read by: those it shows, a button's own included. */
+function wordsOf(
+  value: unknown,
+  column: CatalogColumn,
+  table: TableContextValue,
+  i18n: I18n,
+): string {
+  if (column.fieldType === "button") return buttonOf(column)?.label ?? "";
+  return column.fieldType === "row_state" && typeof value === "string"
+    ? rowStateWord(table.states, value, i18n)
+    : shownText(value, column, table.locale, table.people);
+}
 
 /**
  * One cell of the ARIA grid. It reads its own selection flags, so a move
@@ -102,10 +116,7 @@ export function GridCell(props: {
                 hiddenHere
                   ? t`hidden on this row`
                   : error === null
-                    ? column.fieldType === "row_state" &&
-                      typeof value === "string"
-                      ? rowStateWord(table.states, value, i18n)
-                      : shownText(value, column, table.locale, table.people)
+                    ? wordsOf(value, column, table, i18n)
                     : t`error, ${error}`
               }${
                 props.comments > 0
@@ -159,6 +170,9 @@ export function GridCell(props: {
           className={cn(
             "flex min-w-0 flex-1 overflow-hidden",
             props.wrap ? "items-start" : "items-center",
+            // A button is taller than a line of text: it takes the cell's own
+            // margin rather than be cut at the bottom of a short row.
+            column.fieldType === "button" && "-my-1",
           )}
         >
           {hiddenHere ? (

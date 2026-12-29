@@ -34,7 +34,11 @@ import {
   setPrimaryColumn,
   updateColumn,
 } from "../data/schema-ops.js";
-import { assertRulesHold } from "../data/rule-reads.js";
+import {
+  assertConditionSeen,
+  conditionUntold,
+  assertRulesHold,
+} from "../data/rule-reads.js";
 import { fieldUses } from "../data/field-uses.js";
 import { trashColumn } from "../data/trash.js";
 import { enqueueJob } from "../jobs.js";
@@ -95,6 +99,12 @@ export const catalogFieldProcedures = {
           input.tableId,
           "schema.manage",
         );
+        await assertConditionSeen(
+          ctx.db,
+          { userId: user.id, bindings: await loadBindings(ctx.db, user.id) },
+          table,
+          input.config,
+        );
         const created = await addColumn(
           ctx.db,
           user.id,
@@ -128,6 +138,14 @@ export const catalogFieldProcedures = {
           ...input,
           readsWhole: readsField(ctx, bindings, table, input.name),
           writesWhole: writesWhole(bindings, table, input.name),
+          conditionUntold:
+            input.config?.button !== undefined &&
+            (await conditionUntold(
+              ctx.db,
+              { userId: user.id, bindings },
+              table,
+              input.name,
+            )),
         };
         // A long conversion goes to the background: its job says when it ends.
         const long = await planLongConversion(ctx.db, table, change);

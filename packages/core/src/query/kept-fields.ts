@@ -42,6 +42,8 @@ export function buildKeptRows(input: {
   tableId: string;
   column: Pick<EngineColumn, "id" | "name" | "fieldType" | "config">;
   condition: FilterCondition;
+  /** The only rows asked about, when their reader names them. */
+  rowIds?: readonly string[] | undefined;
   /** One more than the rows its caller takes, to tell there are too many. */
   limit: number;
   timeZone?: string | undefined;
@@ -89,8 +91,11 @@ export function buildKeptRows(input: {
   );
   if (answers === null) return null;
   const leavesOut = blankAnswers(condition);
+  const among = input.rowIds
+    ? ` and "row_id" = any(${params.bindTextArray(input.rowIds)})`
+    : "";
   return {
-    text: `select q."row_id" from (select "row_id", ${value} as ${quoteIdent(column.name)} from "external_enrichment_values" where "table_id" = ${params.bind(input.tableId)}::uuid) q where ${answers} is ${leavesOut ? "not true" : "true"} order by q."row_id" limit ${params.bind(input.limit)}::int`,
+    text: `select q."row_id" from (select "row_id", ${value} as ${quoteIdent(column.name)} from "external_enrichment_values" where "table_id" = ${params.bind(input.tableId)}::uuid${among}) q where ${answers} is ${leavesOut ? "not true" : "true"} order by q."row_id" limit ${params.bind(input.limit)}::int`,
     values: params.values,
     leavesOut,
   };

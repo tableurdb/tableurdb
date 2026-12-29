@@ -95,6 +95,7 @@ import {
 import { ScriptFailure, ScriptRunner } from "./automation-scripts/sandbox.js";
 import { hiddenFrom, readerEngine } from "./data/acl.js";
 import { withAudit, type AuditTx } from "./data/audit-context.js";
+import { buttonActs } from "./data/button-condition.js";
 import { loadEngine, type TableRow } from "./data/engine.js";
 import { importableColumns } from "./data/import-columns.js";
 import { rowAddress } from "./data/row-address.js";
@@ -145,7 +146,7 @@ import {
 } from "./observability.js";
 import { addJob, type calledSchema, TASKS } from "./queue/jobs.js";
 import { RunSeats } from "./run-seats.js";
-import { acquireLock } from "./realtime/locks.js";
+import { acquireLock, isLocked, releaseLock } from "./realtime/locks.js";
 import {
   createRows,
   deleteRows,
@@ -3971,52 +3972,96 @@ async function claimSchedules(deps: AutomationDeps): Promise<number> {
   return due.length;
 }
 
+/** A button pressed on a row, by whom, and the zone its days are in. */
+type ButtonPress = {
+  userId: string;
+  table: TableRow;
+  rowId: string;
+  column: string;
+  timeZone?: string | undefined;
+};
+
+type PressResult = {
+  status: "success" | "failed" | "skipped";
+  error?: string;
+};
+
 /**
  * Runs the automations behind a button cell. The clicking user must be
- * able to write the table; each automation still acts as its creator.
+ * able to write the table; each automation still acts as its creator. The
+ * row meets the button's condition when the press is taken: what a first
+ * automation writes does not stop the second.
  */
 export async function pressButton(
   deps: AutomationDeps,
-  input: { userId: string; table: TableRow; rowId: string; column: string },
-): Promise<
-  Array<{ status: "success" | "failed" | "skipped"; error?: string }>
-> {
+  press: ButtonPress,
+): Promise<PressResult[]> {
   const list = await deps.db
     .selectFrom("automations")
     .selectAll()
-    .where("tableId", "=", input.table.id)
+    .where("tableId", "=", press.table.id)
     .where("enabled", "=", true)
     .execute();
   const linked = list.filter((automation) => {
     const parsed = parseStored(automation);
     return (
       parsed?.trigger.type === "button" &&
-      parsed.trigger.column === input.column
+      parsed.trigger.column === press.column
     );
   });
   if (linked.length === 0) throw new AppError("button_unused");
-  const results = [];
+  if (!(await takePress(deps.db, press))) {
+    return linked.map(() => ({ status: "skipped", error: "Rate limit" }));
+  }
+  const results: PressResult[] = [];
   for (const automation of linked) {
-    // One press per row every two seconds, so a double click runs once.
-    const lock = await acquireLock(deps.db, {
-      key: `button:${automation.id}:${input.rowId}`,
-      owner: randomUUID(),
-      ttlSeconds: 2,
-    });
-    if (!lock) {
-      results.push({ status: "skipped" as const, error: "Rate limit" });
-      continue;
-    }
     results.push(
       await runAutomation(deps, automation, {
-        rowId: input.rowId,
+        rowId: press.rowId,
         depth: 0,
         trigger: "button",
-        triggeredBy: input.userId,
+        triggeredBy: press.userId,
       }),
     );
   }
   return results;
+}
+
+/**
+ * Takes a press for all the automations behind the button, or says that one
+ * is running: one a row every two seconds, so a double click runs once. A row
+ * that does not meet the condition is refused (`button_inactive`) before the
+ * press is taken, so that whoever may not press never holds back whoever may,
+ * and once more after: another press may have changed the row in between.
+ */
+async function takePress(db: Database, press: ButtonPress): Promise<boolean> {
+  const lock = {
+    key: `button:${press.table.id}:${press.column}:${press.rowId}`,
+    owner: randomUUID(),
+  };
+  const { engine } = await loadEngine(db, press.table.id, () => true);
+  const pressed = engine.table.columns.find(
+    (column) => column.name === press.column,
+  );
+  const isMet = () =>
+    buttonActs(db, engine, pressed?.config.button?.when, {
+      rowId: press.rowId,
+      me: press.userId,
+      timeZone: press.timeZone ?? "UTC",
+    });
+  if (!(await isMet())) {
+    // The second of a double click finds the row as the first one left it.
+    if (await isLocked(db, lock.key)) return false;
+    throw new AppError("button_inactive");
+  }
+  if (!(await acquireLock(db, { ...lock, ttlSeconds: 2 }))) return false;
+  const met = await isMet().catch(async (error: unknown) => {
+    await releaseLock(db, lock);
+    throw error;
+  });
+  if (met) return true;
+  await releaseLock(db, lock);
+  throw new AppError("button_inactive");
 }
 
 export async function purgeRuns(db: Database): Promise<void> {

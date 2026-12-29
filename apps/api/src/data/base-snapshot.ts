@@ -678,6 +678,14 @@ async function describeBase(
           .map((column) => column.name),
       );
     const held = new Set(stored.map((column) => column.name));
+    // A link whose table does not come along does not either.
+    const kept = new Set(
+      engine.table.columns
+        .filter(
+          ({ relation }) => !relation || placed.has(relation.targetTableId),
+        )
+        .map((column) => column.name),
+    );
     const rowTemplates = await rowTemplatesToCopy(
       db,
       table,
@@ -698,7 +706,19 @@ async function describeBase(
         folder: table.folderId ? folderName.get(table.folderId) : undefined,
         ...(table.trailReads ? { trailReads: true as const } : {}),
         ...(rowTemplates.length > 0 ? { rowTemplates } : {}),
-        columns: stored.map(definitionOf),
+        columns: stored.map((column) => {
+          const definition = definitionOf(column);
+          const { button } = columnConfig(column);
+          return button?.when
+            ? {
+                ...definition,
+                config: {
+                  ...definition.config,
+                  button: { ...button, when: filterWithin(button.when, kept) },
+                },
+              }
+            : definition;
+        }),
         primary,
         ...keptOrder(own),
         views: shared.map((view) => ({

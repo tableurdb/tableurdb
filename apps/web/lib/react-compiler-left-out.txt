@@ -26,7 +26,6 @@ components/admin/trails.tsx ChangesTrail
 components/auth/auth-page.tsx AuthPage
 components/brand/instance-mark.tsx InstanceMark
 components/dashboards/dashboard-list.tsx DashboardList
-components/fields/button-cell.tsx ButtonCell
 components/fields/cell-editor.tsx AttachmentEditor
 components/fields/cell-editor.tsx LinkEditor
 components/fields/cell-editor.tsx ListPanel

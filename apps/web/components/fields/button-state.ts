@@ -1,0 +1,37 @@
+import {
+  type ButtonConfig,
+  evaluateFilter,
+  type FilterEvalContext,
+  filterConditions,
+  keepsOutLostOption,
+} from "@tableurdb/core";
+import type { CatalogColumn, RowItem } from "../../lib/types";
+
+/**
+ * What a button does on a row: it acts, the row does not meet its condition,
+ * or the condition no longer reads, as when a field it names was deleted.
+ */
+export type ButtonState = "acts" | "unmet" | "unread";
+
+/**
+ * Whether a button acts on a row, read as the server will before it runs
+ * anything. A condition on what is kept from the reader is not sent to them:
+ * the button is offered, and the server answers.
+ */
+export function buttonState(
+  when: ButtonConfig["when"],
+  row: RowItem,
+  reading: FilterEvalContext,
+  columns: readonly Pick<CatalogColumn, "name" | "options">[],
+): ButtonState {
+  if (!when) return "acts";
+  for (const condition of filterConditions(when)) {
+    if (!reading.kinds.has(condition.column)) return "unread";
+    const field = columns.find((column) => column.name === condition.column);
+    if (keepsOutLostOption(condition, field?.options ?? undefined)) {
+      return "unread";
+    }
+  }
+  const met = evaluateFilter(when, row, reading);
+  return met === null ? "unread" : met ? "acts" : "unmet";
+}

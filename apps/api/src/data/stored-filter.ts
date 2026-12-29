@@ -13,6 +13,7 @@ import {
   AppError,
   checkFilter,
   type EngineCatalog,
+  type FilterCheck,
   type FilterGroup,
   filterNamesGone,
   type ReadSpec,
@@ -44,18 +45,19 @@ export class StoredFilterRefused extends AppError {
 /**
  * Refuses a stored filter that does not read as it was written on
  * `engine`. A value a condition still waits for is skipped, as it was when
- * the filter was saved and shown.
+ * the filter was saved and shown; under the check `rule`, it is refused too.
  */
 export function assertStoredFilter(
   engine: EngineCatalog,
   filter: FilterGroup | undefined,
   me?: string,
+  check: FilterCheck = "values",
 ): void {
   if (!filter) return;
   try {
     // Fields kept in TableurDB filter a client's rows apart (ADR 0046).
-    const own = clientFilter(engine, filter, { check: "values", me });
-    if (own) checkFilter(engine, own, "values", me);
+    const own = clientFilter(engine, filter, { check, me });
+    if (own) checkFilter(engine, own, check, me);
   } catch (error) {
     if (error instanceof AppError && UNREAD.has(error.code)) {
       throw new AppError("invalid_filter", { cause: error });

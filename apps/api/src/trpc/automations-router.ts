@@ -11,6 +11,7 @@ import {
   rowIdSchema,
   trashesGoneRows,
   tablesTakenOut,
+  timeZoneInputSchema,
 } from "@tableurdb/core";
 import { z } from "zod";
 import {
@@ -476,6 +477,7 @@ export const automationsRouter = t.router({
         tableId: z.uuid(),
         rowId: rowIdSchema,
         column: z.string().max(63),
+        timeZone: timeZoneInputSchema.optional(),
       }),
     )
     .mutation(({ ctx, input }) =>
@@ -504,6 +506,7 @@ export const automationsRouter = t.router({
           table,
           rowId: input.rowId,
           column: input.column,
+          timeZone: input.timeZone,
         });
         return { results };
       }),

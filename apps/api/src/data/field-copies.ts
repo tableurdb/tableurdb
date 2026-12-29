@@ -8,6 +8,7 @@
 import {
   type ColumnDefinition,
   type EngineCatalog,
+  type FilterGroup,
   filterColumnNames,
   formulaReferences,
   type LinkSelection,
@@ -180,6 +181,27 @@ export async function keepLinkSettings(
           : {}),
       })
       .where("id", "=", field.id)
+      .execute(),
+  );
+}
+
+/** Gives a button copied with its table the condition it keeps there. */
+export async function keepButtonCondition(
+  db: Database,
+  userId: string,
+  field: { tableId: string; name: string },
+  when: FilterGroup,
+): Promise<void> {
+  await withAudit(db, { userId, tableId: field.tableId, source: "web" }, (tx) =>
+    tx
+      .updateTable("dataColumns")
+      .set({
+        config: sql<
+          Record<string, unknown>
+        >`jsonb_set(config, '{button,when}', ${JSON.stringify(when)}::jsonb)`,
+      })
+      .where("tableId", "=", field.tableId)
+      .where("name", "=", field.name)
       .execute(),
   );
 }

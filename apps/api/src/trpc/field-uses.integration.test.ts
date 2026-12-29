@@ -30,6 +30,7 @@ const NONE = {
   automations: [],
   dashboards: [],
   choosing: [],
+  buttons: [],
   webhooks: 0,
   rules: 0,
   elsewhere: 0,
@@ -145,6 +146,15 @@ describe("what uses a field", () => {
       name: "patient",
       config: { selectFrom: { filter: NORTH } },
     });
+    await owner.call().catalog.addColumn({
+      tableId: patients,
+      name: "call",
+      label: "Call",
+      fieldType: "button",
+      config: {
+        button: { label: "Call", action: "run_automation", when: NORTH },
+      },
+    });
     await owner.call().catalog.addLookup({
       tableId: visits,
       name: "its_remark",
@@ -204,6 +214,7 @@ describe("what uses a field", () => {
       automations: [{ id: flow, name: "Admit" }],
       dashboards: [{ id: board, name: "Wards" }],
       choosing: [{ tableId: visits, name: "patient", label: "Patient" }],
+      buttons: [{ tableId: patients, name: "call", label: "Call" }],
       webhooks: 1,
       rules: 1,
       elsewhere: 0,
@@ -240,6 +251,7 @@ describe("what uses a field", () => {
       // Every widget of it reads a table they read.
       dashboards: [{ id: board, name: "Wards" }],
       choosing: [],
+      buttons: [{ tableId: patients, name: "call", label: "Call" }],
       webhooks: 1,
       rules: 1,
       elsewhere: 2,

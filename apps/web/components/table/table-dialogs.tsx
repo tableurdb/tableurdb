@@ -1,6 +1,7 @@
 import type { CatalogColumn, CatalogTable } from "../../lib/types";
 import { FieldEditor, type FieldEditorTarget } from "../fields/field-editor";
 import { ProposalsWaitingDialog } from "../record/proposals-waiting-dialog";
+import { ConfirmDialog } from "../shell/dialogs";
 import { DeleteFieldDialog } from "./delete-field-dialog";
 import {
   RowTemplateDialog,
@@ -8,6 +9,7 @@ import {
   type TemplateDraft,
 } from "./row-templates";
 import { RowTrashDialog } from "./row-trash-dialog";
+import type { AskedPress } from "./table-context";
 import { TakeSettingsDialog, type ShownView } from "./take-settings";
 import type { ReasonAnswer } from "./use-reason";
 import type { ViewTrial } from "./use-view-settings";
@@ -17,6 +19,7 @@ import type { ViewPatch } from "./view-toolbar";
 export type TableDialog =
   | { kind: "field"; target: FieldEditorTarget }
   | { kind: "delete-field"; column: CatalogColumn }
+  | { kind: "press"; press: AskedPress }
   | { kind: "trash" }
   | { kind: "proposals" }
   | { kind: "take-settings" }
@@ -70,6 +73,17 @@ export function TableDialogs(props: {
           tables={props.tables}
           onClose={onClose}
           onDelete={props.removeField}
+        />
+      );
+    case "press":
+      return (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && onClose()}
+          title={dialog.press.label}
+          description={dialog.press.question}
+          confirmLabel={dialog.press.label}
+          onConfirm={dialog.press.act}
         />
       );
     case "trash":

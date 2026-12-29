@@ -4,7 +4,13 @@
  * to another table leaves the names it showed.
  */
 import { randomUUID } from "node:crypto";
-import { AppError, CELL_TEXT_LIMITS, listItems } from "@tableurdb/core";
+import {
+  AppError,
+  CELL_TEXT_LIMITS,
+  listItems,
+  parseColumnConfig,
+  REMOVED_FIELD,
+} from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auditEventsCsv } from "../admin-control.js";
@@ -417,6 +423,87 @@ describe("a table copied into another base", () => {
     const made = await copied({ baseId: ids.archive, withData: false });
     expect(await read(made.tableId)).toEqual([]);
     expect(await fieldsOf(made.tableId)).toContain("team: long_text");
+  });
+
+  it("keeps a button's condition, which acts on no row where it names a field that stayed", async () => {
+    const { catalog } = owner.call();
+    const { id: tableId } = await catalog.createTable({
+      baseId: ids.sales,
+      name: "Calls",
+      columns: [{ name: "title", label: "Title", fieldType: "text" }],
+    });
+    await addRelation(db, ownerId, {
+      tableId,
+      name: "team",
+      label: "Team",
+      kind: "one_to_many",
+      targetTableId: ids.teams,
+    });
+    for (const column of ["title", "team"]) {
+      await catalog.addColumn({
+        tableId,
+        name: `by_${column}`,
+        label: `By ${column}`,
+        fieldType: "button",
+        config: {
+          button: {
+            label: "Call",
+            action: "run_automation",
+            when: {
+              conjunction: "and",
+              conditions: [{ column, op: "is_not_empty" }],
+            },
+          },
+        },
+      });
+    }
+    const conditions = async (baseId: string) =>
+      conditionsOf(
+        (await copied({ tableId, baseId, withData: false })).tableId,
+      );
+    const conditionsOf = async (copyId: string) => {
+      const fields = await db
+        .selectFrom("dataColumns")
+        .select(["name", "config"])
+        .where("tableId", "=", copyId)
+        .where("fieldType", "=", "button")
+        .orderBy("position")
+        .execute();
+      return fields.map(({ config }) => {
+        const { button } = parseColumnConfig("button", config);
+        return button?.when?.conditions.flatMap((node) =>
+          "column" in node ? [node.column] : [],
+        );
+      });
+    };
+    expect(await conditions(ids.sales)).toEqual([["title"], ["team"]]);
+    // There the link is a text of the names it showed.
+    expect(await conditions(ids.archive)).toEqual([["title"], [REMOVED_FIELD]]);
+
+    // The copy would tell what its taker was not told: the teams they do
+    // not read.
+    const manager = `manager-${randomUUID()}@example.org`;
+    const { id: userId } = await db
+      .insertInto("users")
+      .values({ email: manager, displayName: "Manager" })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await withAudit(db, { userId: ownerId }, (tx) =>
+      tx
+        .insertInto("attributions")
+        .values({ userId, role: "editor", scope: "table", scopeId: tableId })
+        .execute(),
+    );
+    const taken = await duplicateTable(db, ownerId, await tableOf(tableId), {
+      name: "Taken",
+      withData: false,
+      into: {
+        baseId: ids.sales,
+        reader: { userId, bindings: await loadBindings(db, userId) },
+      },
+    });
+    expect(await conditionsOf(taken.id)).toEqual([["title"], [REMOVED_FIELD]]);
+    await catalog.deleteTable({ tableId });
   });
 
   it("is a plain copy when the base named is its own", async () => {

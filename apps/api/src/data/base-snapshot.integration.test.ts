@@ -6,7 +6,13 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { madeNames, programAddress } from "@tableurdb/core";
+import {
+  filterColumnNames,
+  madeNames,
+  parseColumnConfig,
+  programAddress,
+  REMOVED_FIELD,
+} from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import sharp from "sharp";
 import {
@@ -42,9 +48,11 @@ import {
   listFolders,
   moveTableToFolder,
 } from "./folders.js";
+import { addRelation } from "./relations.js";
 import { insertRows, readPage } from "./rows.js";
 import { addColumn, insertBase, insertTable } from "./schema-ops.js";
 import { openStagedSnapshot, stageSnapshotFile } from "./snapshot-stage.js";
+import { trashColumn, trashTable } from "./trash.js";
 import { createView } from "./views.js";
 import { isZip, ZipReader } from "./zip.js";
 
@@ -201,6 +209,71 @@ describe("snapshots with files and people", () => {
       ).rejects.toMatchObject({ code: "snapshot_too_many_tables" });
     }
   }, 120_000);
+
+  it("closes a button whose condition names what does not come along", async () => {
+    const from = (await insertBase(db, owner, { name: "Steps" })).id;
+    const named = async (name: string) =>
+      (
+        await insertTable(db, owner, {
+          baseId: from,
+          name,
+          columns: [{ name: "title", label: "Title", fieldType: "text" }],
+        })
+      ).id;
+    const tableId = await named("Tasks");
+    const teams = await named("Teams");
+    await addColumn(db, owner, tableId, {
+      name: "step",
+      label: "Step",
+      fieldType: "text",
+    });
+    await addRelation(db, owner, {
+      tableId,
+      name: "team",
+      label: "Team",
+      kind: "one_to_many",
+      targetTableId: teams,
+    });
+    for (const column of ["title", "step", "team"]) {
+      await addColumn(db, owner, tableId, {
+        name: `by_${column}`,
+        label: `By ${column}`,
+        fieldType: "button",
+        config: {
+          button: {
+            label: "Go",
+            action: "run_automation",
+            when: {
+              conjunction: "and",
+              conditions: [{ column, op: "is_empty" }],
+            },
+          },
+        },
+      });
+    }
+    const row = (id: string) =>
+      db
+        .selectFrom("dataTables")
+        .selectAll()
+        .where("id", "=", id)
+        .executeTakeFirstOrThrow();
+    await trashColumn(db, owner, await row(tableId), "step");
+    await trashTable(db, owner, await row(teams));
+    // A field called "step" there would else wake a button that acts nowhere.
+    const { snapshot } = await snapshotOf(db, files, from, { withData: false });
+    const conditions = snapshot.tables
+      .flatMap((table) => table.columns)
+      .filter(({ fieldType }) => fieldType === "button")
+      .flatMap(({ name, config }) => {
+        const { button } = parseColumnConfig("button", config);
+        return button?.when ? [[name, filterColumnNames(button.when)]] : [];
+      });
+    expect(conditions).toEqual([
+      ["by_title", ["title"]],
+      ["by_step", [REMOVED_FIELD]],
+      ["by_team", [REMOVED_FIELD]],
+    ]);
+  });
 
   it("takes a table with more fields and views than most, and brings them all back", async () => {
     const wide = (await insertBase(db, owner, { name: "Wide" })).id;

@@ -211,6 +211,27 @@ describe("a field kept beside a client's rows", () => {
     expect(compared).toBeGreaterThan(0);
   });
 
+  it("asks about the rows named and no other, however many match", async () => {
+    const column = engine.table.columns.find(({ name }) => name === "f_text");
+    if (!column) throw new Error("no column");
+    const among = async (rowIds?: readonly string[]) => {
+      const read = buildKeptRows({
+        tableId,
+        column,
+        condition: { column: "f_text", op: "is_not_empty" },
+        rowIds,
+        limit: 100,
+      });
+      if (!read) throw new Error("nothing asked");
+      const found = await runStatement<{ row_id: string }>(world.db, read);
+      return found.map((row) => row.row_id);
+    };
+    const every = await among();
+    expect(every.length).toBeGreaterThan(1);
+    expect(await among(every.slice(0, 1))).toEqual(every.slice(0, 1));
+    expect(await among([])).toEqual([]);
+  });
+
   it("counts the days of a field that keeps its own zone there", async () => {
     const on = (op: FilterOperator, date: string) => ({
       column: "f_there",

@@ -409,10 +409,43 @@ export const filterInputSchema: z.ZodType<FilterGroup> =
     visit(group);
   });
 
+/** The conditions of a filter, those of its groups included. */
+export function filterConditions(group: FilterGroup): FilterCondition[] {
+  return group.conditions.flatMap((node) =>
+    isFilterGroup(node) ? filterConditions(node) : [node],
+  );
+}
+
 /** The fields a filter names, at any depth. */
 export function filterColumnNames(group: FilterGroup): string[] {
-  return group.conditions.flatMap((node) =>
-    isFilterGroup(node) ? filterColumnNames(node) : [node.column],
+  return filterConditions(group).map((condition) => condition.column);
+}
+
+/** Operators that keep out the rows holding what they name. */
+const EXCLUDING: ReadonlySet<FilterOperator> = new Set([
+  "is_not",
+  "is_none_of",
+  "has_none_of",
+]);
+
+/**
+ * Whether a condition keeps out an option its field no longer has ("is not",
+ * "is none of", "has none of"): renamed, its rows hold the new name, and the
+ * condition keeps none of them out. The other operators keep fewer rows for a
+ * name no row holds, never more. "Is not" compares without case, as it reads.
+ */
+export function keepsOutLostOption(
+  { op, value }: FilterCondition,
+  options: readonly string[] | undefined,
+): boolean {
+  if (!options || !EXCLUDING.has(op)) return false;
+  const fold = (name: string) => (op === "is_not" ? name.toLowerCase() : name);
+  const held = new Set(options.map(fold));
+  const named = Array.isArray(value) ? value : [value];
+  return named.some(
+    (item) =>
+      (typeof item === "string" || typeof item === "number") &&
+      !held.has(fold(String(item))),
   );
 }
 
