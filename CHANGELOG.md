@@ -8,6 +8,12 @@ first.
 
 ## Unreleased
 
+### Fixed
+
+- **A row that holds files is duplicated with them.** "Duplicate row" was
+  refused as soon as one of its fields held a file, and so was the row's own
+  copy from its panel.
+
 ## 0.40.0 - 2026-12-29
 
 **One thing to look at before upgrading from 0.39.0: a form whose fields already
