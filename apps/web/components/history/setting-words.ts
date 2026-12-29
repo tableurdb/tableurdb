@@ -62,6 +62,8 @@ const KEYS: Record<Key, MessageDescriptor> &
   values: msg`Values`,
   tableId: msg`Table`,
   to: msg`Recipients`,
+  cc: msg`Copy to`,
+  replyTo: msg`Replies go to`,
   subject: msg`Subject`,
   body: msg`Message`,
   url: msg`URL`,

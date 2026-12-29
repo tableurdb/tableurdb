@@ -8,6 +8,13 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **An automation's mail is copied to others, and answered where you say**:
+  "Copy to" and "Replies go to", each an address or a field that holds one.
+  Until now an answer went to the instance's own address, which often nobody
+  reads.
+
 ## 0.40.0 - 2026-12-29
 
 **One thing to look at before upgrading from 0.39.0: a form whose fields already

@@ -19,6 +19,8 @@ export type AutomationPart =
   | "name"
   | "values"
   | "to"
+  | "cc"
+  | "replyTo"
   | "subject"
   | "url"
   | "header"
@@ -83,14 +85,26 @@ export function isPostAddress(url: string): boolean {
  * is not known until it does.
  */
 function areRecipients(typed: string): boolean {
-  const written = typed
+  const written = addressesTyped(typed);
+  return written.length > 0 && written.every(mayBeAddress);
+}
+
+/** One address, or a field's value that will give it. */
+function isOneAddress(typed: string): boolean {
+  const written = addressesTyped(typed);
+  return written.length === 1 && written.every(mayBeAddress);
+}
+
+/** The addresses typed, each field's value among them as `{{}}`. */
+function addressesTyped(typed: string): string[] {
+  return typed
     .replace(/\{\{[^{}]*\}\}/g, "{{}}")
     .split(/[,;\s]+/)
     .filter(Boolean);
-  return (
-    written.length > 0 &&
-    written.every((item) => item.includes("{{}}") || isEmail(item))
-  );
+}
+
+function mayBeAddress(written: string): boolean {
+  return written.includes("{{}}") || isEmail(written);
 }
 
 /**
@@ -167,6 +181,11 @@ function stepProblems(
     case "send_email":
       return [
         ...missing("to", !areRecipients(step.to)),
+        ...missing("cc", step.cc !== undefined && !areRecipients(step.cc)),
+        ...missing(
+          "replyTo",
+          step.replyTo !== undefined && !isOneAddress(step.replyTo),
+        ),
         ...missing("subject", !step.subject.trim()),
       ];
     case "call_webhook": {

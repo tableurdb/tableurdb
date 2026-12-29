@@ -2006,7 +2006,17 @@ test("an automation keeps its actions, says what they lack, and tells its author
   await trigger.selectOption("row_created");
   await action.selectOption("send_email");
   await main.getByLabel("Recipients", { exact: true }).fill("ada@example.com");
+  await main.getByLabel("Copy to", { exact: true }).fill("bo@example.com");
+  await main.getByLabel("Replies go to", { exact: true }).fill("sales");
   await main.getByLabel("Subject", { exact: true }).fill("{{Full name}}");
+  await main.getByRole("button", { name: "Save" }).click();
+  // Nor is what answers cannot go to.
+  const unreachable = main.getByText("Give one email address, or a field");
+  await expect(unreachable).toBeVisible();
+  await main
+    .getByLabel("Replies go to", { exact: true })
+    .fill("sales@example.com");
+  await expect(unreachable).toBeHidden();
   await main.getByRole("button", { name: "Save" }).click();
   await expect(
     main.getByText(/A text puts in \{\{Full name\}\}, which nothing gives/),

@@ -428,6 +428,51 @@ describe("forgetFieldInAutomation, in what a message carries", () => {
   });
 });
 
+describe("a text of a step", () => {
+  // One of each kind, every text it fills given, or the record does not
+  // compile: a text left out of these walks would keep a deleted field's name,
+  // and take up the field made later under it.
+  const named = "{{owner}}";
+  const url = `${HOOK}/${named}`;
+  const STEPS: Record<AutomationStep["type"], object> = {
+    update_record: { values: { title: named } },
+    create_record: { tableId: LOG, values: { title: named } },
+    delete_record: {},
+    send_email: {
+      to: named,
+      cc: named,
+      replyTo: named,
+      subject: named,
+      body: named,
+    },
+    call_webhook: { url, body: named, headers: { "X-Owner": named } },
+    send_slack: { url: HOOK, message: named },
+    send_teams: { url: HOOK, title: named, message: named },
+    notify: { users: [OWN], message: named },
+    make_link: { viewId: OWN, days: 1 },
+    run_script: { code: "return {};" },
+    call_automation: { automationId: OWN },
+    answer: { status: 200, body: named },
+  };
+
+  it.each(Object.entries(STEPS))(
+    "of the kind %s forgets a deleted field, wherever it names it",
+    (type, step) => {
+      const automation = parts({ type: "row_created" }, [
+        { type, ...step } as AutomationAction,
+      ]);
+      const names = JSON.stringify(automation.actions).includes(named);
+      const next = forgetFieldInAutomation(automation, OWN, "owner");
+      expect(next !== null).toBe(names);
+      expect(JSON.stringify(next?.actions ?? [])).not.toContain(named);
+      // And what it names is seen, wherever it stands.
+      expect(
+        unknownTextKeys(automation, tables({ live: ["title"] })).length > 0,
+      ).toBe(names);
+    },
+  );
+});
+
 describe("automationFieldsGone", () => {
   const flow = parts({ type: "enters_filter", filter: is("state", "a") }, [
     {

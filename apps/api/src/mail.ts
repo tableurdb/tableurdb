@@ -97,6 +97,10 @@ export function signedText(text: string, identity: MailIdentity): string {
 /** A mail to send. */
 type OutgoingMail = {
   to: string;
+  /** Who else is sent it, seen by all; none when absent. */
+  cc?: string;
+  /** Where an answer goes, when it is not to the sender. */
+  replyTo?: string;
   subject: string;
   text: string;
   /**
@@ -133,6 +137,8 @@ export async function sendMail(
     const sent = await transport.sendMail({
       from: mailFrom(SMTP_FROM, identity),
       to: message.to,
+      ...(message.cc ? { cc: message.cc } : {}),
+      ...(message.replyTo ? { replyTo: message.replyTo } : {}),
       subject: message.subject,
       text: signedText(message.text, identity),
       ...(message.id

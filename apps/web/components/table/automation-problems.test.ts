@@ -145,6 +145,42 @@ describe("automationProblems", () => {
   });
 });
 
+describe("a mail's copy and the address its answers go to", () => {
+  const lacks = (more: { cc?: string; replyTo?: string }) =>
+    automationProblems(
+      {
+        name: "Tell",
+        actions: [
+          {
+            type: "send_email",
+            to: "ada@example.org",
+            subject: "x",
+            body: "",
+            ...more,
+          },
+        ],
+      },
+      true,
+    ).map((problem) => problemKey(problem.at, problem.part));
+
+  it("are left out, or addresses, or what a row will put in", () => {
+    expect(lacks({})).toEqual([]);
+    expect(
+      lacks({ cc: "bo@example.org, {{owner}}", replyTo: "{{owner}}" }),
+    ).toEqual([]);
+    expect(lacks({ cc: "Bo", replyTo: "sales" })).toEqual([
+      "a0:cc",
+      "a0:replyTo",
+    ]);
+  });
+
+  it("name one address alone for the answers", () => {
+    expect(lacks({ replyTo: "a@example.org, b@example.org" })).toEqual([
+      "a0:replyTo",
+    ]);
+  });
+});
+
 describe("a mail's recipients", () => {
   const lacks = (to: string) =>
     automationProblems(

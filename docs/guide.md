@@ -460,6 +460,12 @@ people. To go on from there, make another that starts when
 a form is submitted, and choose **An answer that completes a row**. An open row
 lists its links, and revokes them; they leave the list 90 days after they end.
 
+A mail is sent to ten people at most, those it is copied to included: they see
+each other's address. It leaves from the instance's own address, which nobody
+may read: give in **Replies go to** the one address that answers it, or a field
+that holds it, such as `{{owner_email}}`. A row that leaves either empty is
+mailed all the same.
+
 What several automations do alike is written once. Make one that starts when
 **Another automation calls it**, and give the others the action **Call another
 automation**: it runs about the same row, or about each row of a loop, in its

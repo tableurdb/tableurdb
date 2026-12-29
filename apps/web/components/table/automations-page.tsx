@@ -79,6 +79,7 @@ import {
 } from "./automation-problems";
 import { AnswerEditor, CallEditor, Editing } from "./automation-calls";
 import { copyName } from "./automation-copy";
+import { MailStepEditor } from "./automation-mail";
 import { PartMissing, Problems, usePart } from "./automation-part";
 import { LinkStepEditor } from "./link-step";
 import { circuitWord } from "../record/circuit-labels";
@@ -486,8 +487,6 @@ function ActionEditor(props: {
   const table = useTableFrame();
   const { action, at } = props;
   const columns = props.columns ?? table.columns;
-  const to = usePart(at, "to");
-  const subject = usePart(at, "subject");
   const url = usePart(at, "url");
   const message = usePart(at, "message");
   const users = usePart(at, "users");
@@ -687,46 +686,7 @@ function ActionEditor(props: {
     }
     case "send_email":
       return (
-        <div className="flex flex-col gap-1">
-          <Input
-            aria-label={t`Recipients`}
-            {...to.props}
-            placeholder={t`Recipients, separated by commas`}
-            className="h-8 text-xs"
-            value={action.to}
-            onChange={(event) =>
-              props.onChange({ ...action, to: event.target.value })
-            }
-          />
-          <PartMissing
-            at={at}
-            part="to"
-            wrong={
-              action.to.trim()
-                ? t`One of these is not an email address.`
-                : undefined
-            }
-          />
-          <Input
-            aria-label={t`Subject`}
-            {...subject.props}
-            placeholder={t`Subject`}
-            className="h-8 text-xs"
-            value={action.subject}
-            onChange={(event) =>
-              props.onChange({ ...action, subject: event.target.value })
-            }
-          />
-          <PartMissing at={at} part="subject" />
-          <Textarea
-            aria-label={t`Message`}
-            className="min-h-20 text-xs"
-            value={action.body}
-            onChange={(event) =>
-              props.onChange({ ...action, body: event.target.value })
-            }
-          />
-        </div>
+        <MailStepEditor at={at} action={action} onChange={props.onChange} />
       );
     case "call_webhook":
       return (

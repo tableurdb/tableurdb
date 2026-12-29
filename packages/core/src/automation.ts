@@ -274,6 +274,10 @@ const automationStepSchema = z.discriminatedUnion("type", [
       ...described,
       type: z.literal("send_email"),
       to: z.string().trim().min(1).max(500),
+      /** Who is sent the same mail, seen by all; counted with `to`. */
+      cc: z.string().trim().min(1).max(500).optional(),
+      /** The one address an answer goes to, rather than the instance's own. */
+      replyTo: z.string().trim().min(1).max(200).optional(),
       subject: z.string().trim().min(1).max(200),
       body: templateSchema,
     })

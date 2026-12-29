@@ -153,6 +153,12 @@ function WouldDo({ kind, would }: { kind: string; would: Would }) {
     ...(would.to === undefined
       ? []
       : [{ label: t`Recipients`, value: would.to.join(", ") || t`nobody` }]),
+    ...(would.cc === undefined
+      ? []
+      : [{ label: t`Copy to`, value: would.cc.join(", ") }]),
+    ...(would.replyTo === undefined
+      ? []
+      : [{ label: t`Replies go to`, value: would.replyTo }]),
     ...(would.subject === undefined
       ? []
       : [

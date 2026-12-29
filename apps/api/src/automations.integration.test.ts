@@ -36,7 +36,7 @@ import { narrowOn } from "./data/rules.test-helpers.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import { readEnv } from "./env.js";
 import { DiskStore } from "./files/index.js";
-import { fakeSmtp } from "./mail.test-helpers.js";
+import { fakeSmtp, mailText } from "./mail.test-helpers.js";
 import { taskGroups } from "./queue/tasks.js";
 import { recordingBus } from "./realtime/recording-bus.test-helpers.js";
 import {
@@ -1186,6 +1186,72 @@ describe("automations run by the queue", () => {
         expect((await played(both, smtp))?.steps).toEqual([
           { type: "1.send_email:1", ok: true },
         ]);
+      } finally {
+        await relay.close();
+      }
+    });
+
+    it("is copied to others, and answered where it says", async () => {
+      const relay = await fakeSmtp();
+      try {
+        const smtp = {
+          SMTP_HOST: "127.0.0.1",
+          SMTP_PORT: relay.port,
+          SMTP_FROM: "no-reply@example.org",
+        };
+        const mail = {
+          type: "send_email" as const,
+          to: "ada@example.org",
+          subject: "Order",
+          body: "Ready.",
+        };
+        const copied = await automation("Copied", byHand, [
+          {
+            ...mail,
+            cc: "bo@example.org; cy@example.org",
+            replyTo: "sales@example.org",
+          },
+        ]);
+        expect(await played(copied, smtp)).toMatchObject({ status: "success" });
+        const sent = await relay.next("cy@example.org");
+        expect(sent.to).toEqual([
+          "ada@example.org",
+          "bo@example.org",
+          "cy@example.org",
+        ]);
+        const text = mailText(sent);
+        expect(text).toMatch(/^To: ada@example\.org$/m);
+        expect(text).toMatch(/^Cc: bo@example\.org, cy@example\.org$/m);
+        expect(text).toMatch(/^Reply-To: sales@example\.org$/m);
+
+        // What puts nothing in leaves the mail as it was.
+        const alone = await automation("Alone", byHand, [
+          { ...mail, cc: "{{nobody}}", replyTo: "{{nobody}}" },
+        ]);
+        expect(await played(alone, smtp)).toMatchObject({ status: "success" });
+        const plain = mailText(await relay.next("ada@example.org"));
+        expect(plain).not.toMatch(/^(Cc|Reply-To):/m);
+
+        // One address alone, and ten people in all.
+        const two = await automation("Two answers", byHand, [
+          { ...mail, replyTo: "sales@example.org, bo@example.org" },
+        ]);
+        expect(await played(two, smtp)).toMatchObject({
+          status: "failed",
+          error: expect.stringContaining("reply address") as string,
+        });
+        const many = Array.from(
+          { length: 10 },
+          (_, at) => `p${String(at)}@example.org`,
+        );
+        const eleven = await automation("Eleven", byHand, [
+          { ...mail, cc: many.join(", ") },
+        ]);
+        expect(await played(eleven, smtp)).toMatchObject({
+          status: "failed",
+          error: expect.stringContaining("Recipients that are not") as string,
+        });
+        expect(relay.received).toEqual([]);
       } finally {
         await relay.close();
       }
