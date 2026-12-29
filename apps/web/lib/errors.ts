@@ -3,7 +3,12 @@
  * and, sometimes, a detail such as a field name; this file holds the
  * message of every code. The English text of a failure is never read.
  */
-import { ERRORS, isErrorCode, type ErrorCode } from "@tableurdb/core";
+import {
+  ERRORS,
+  isErrorCode,
+  REMOVED_FIELD,
+  type ErrorCode,
+} from "@tableurdb/core";
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { useLingui } from "@lingui/react";
@@ -690,6 +695,9 @@ export function errorSaid(
       ? SAID_OF_INPUT[field]
       : undefined;
     if (takes) return { message: takes };
+  }
+  if (reason.code === "unknown_column" && reason.detail === REMOVED_FIELD) {
+    return { message: msg`Deleted field` };
   }
   const sentence = SAID_WITH[reason.code];
   if (sentence && reason.detail !== undefined) {

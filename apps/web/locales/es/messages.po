@@ -7311,6 +7311,7 @@ msgstr "Las bases, las tablas, los campos y las vistas eliminados esperan allí 
 #: components/table/automation-row-fields.tsx
 #: components/table/automations-page.tsx
 #: components/table/filter-builder.tsx
+#: lib/errors.ts
 msgid "Deleted field"
 msgstr "Campo eliminado"
 

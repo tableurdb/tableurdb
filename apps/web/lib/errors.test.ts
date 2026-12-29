@@ -1,4 +1,4 @@
-import { labelSchema, sourceInputSchema } from "@tableurdb/core";
+import { labelSchema, REMOVED_FIELD, sourceInputSchema } from "@tableurdb/core";
 import { msg } from "@lingui/core/macro";
 import { TRPCClientError } from "@trpc/client";
 import { describe, expect, it } from "vitest";
@@ -329,6 +329,11 @@ describe("what a failure says", () => {
   it("knows the text an older record stored, with what it was about", () => {
     expect(said("Unknown column: price")).toEqual(["Unknown field", "price"]);
     expect(said("Unknown column")).toEqual(["Unknown field", undefined]);
+    // Its name went with it.
+    expect(said(`Unknown column: ${REMOVED_FIELD}`)).toEqual([
+      "Deleted field",
+      undefined,
+    ]);
     // A text no message knows is shown as it was stored.
     expect(said("Something else: price")).toBe("Something else: price");
     expect(said(": price")).toBe(": price");

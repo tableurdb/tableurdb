@@ -7311,6 +7311,7 @@ msgstr "Gelöschte Basen, Tabellen, Felder und Ansichten warten dort mit ihren D
 #: components/table/automation-row-fields.tsx
 #: components/table/automations-page.tsx
 #: components/table/filter-builder.tsx
+#: lib/errors.ts
 msgid "Deleted field"
 msgstr "Gelöschtes Feld"
 
