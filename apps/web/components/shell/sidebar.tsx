@@ -17,6 +17,7 @@ import { Earlier } from "../history/earlier";
 import {
   ArrowDown,
   ArrowUp,
+  BookCopy,
   ChevronsDownUp,
   ChevronsUpDown,
   ChevronDown,
@@ -76,6 +77,8 @@ import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogBase, CatalogTable } from "../../lib/types";
 import { grants, type Permission } from "../../lib/types";
 import { InstanceMark, InstanceName } from "../brand/instance-mark";
+import { CopyTableDialog } from "./copy-table-dialog";
+import { copyTargets } from "./copy-table-model";
 import { ConfirmDialog, PromptDialog } from "./dialogs";
 import { LoadFailed } from "./load-failed";
 import { NewTableDialog } from "./new-table-dialog";
@@ -105,6 +108,7 @@ type Dialog =
   | { kind: "rename-folder"; base: CatalogBase; folder: CatalogFolder }
   | { kind: "delete-folder"; base: CatalogBase; folder: CatalogFolder }
   | { kind: "rename-table"; table: CatalogTable }
+  | { kind: "copy-table"; table: CatalogTable; base: CatalogBase }
   | { kind: "delete-table"; table: CatalogTable; base: CatalogBase }
   | { kind: "trash"; base: CatalogBase }
   | null;
@@ -162,6 +166,8 @@ function SidebarTableRow(props: {
   onRename: () => void;
   onMove: (delta: number) => void;
   onDuplicate: (withData: boolean) => void;
+  /** Absent where no other base may take a copy. */
+  onCopyElsewhere: (() => void) | undefined;
   onDelete: () => void;
   onMoveToFolder: (folderId: string | null) => void;
 }) {
@@ -178,6 +184,7 @@ function SidebarTableRow(props: {
     onRename,
     onMove,
     onDuplicate,
+    onCopyElsewhere,
     onDelete,
     onMoveToFolder,
   } = props;
@@ -247,17 +254,28 @@ function SidebarTableRow(props: {
                     ))}
                 </>
               ) : null}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => onDuplicate(false)}>
-                <Copy className="h-4 w-4" aria-hidden />
-                {t`Duplicate structure`}
-              </DropdownMenuItem>
-              {grants(table.role, "data.export") ? (
-                <DropdownMenuItem onSelect={() => onDuplicate(true)}>
-                  <CopyPlus className="h-4 w-4" aria-hidden />
-                  {t`Duplicate with rows`}
-                </DropdownMenuItem>
-              ) : null}
+              {/* A table that lives in a source is not copied from here. */}
+              {table.external ? null : (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => onDuplicate(false)}>
+                    <Copy className="h-4 w-4" aria-hidden />
+                    {t`Duplicate structure`}
+                  </DropdownMenuItem>
+                  {grants(table.role, "data.export") ? (
+                    <DropdownMenuItem onSelect={() => onDuplicate(true)}>
+                      <CopyPlus className="h-4 w-4" aria-hidden />
+                      {t`Duplicate with rows`}
+                    </DropdownMenuItem>
+                  ) : null}
+                  {onCopyElsewhere ? (
+                    <DropdownMenuItem onSelect={onCopyElsewhere}>
+                      <BookCopy className="h-4 w-4" aria-hidden />
+                      {t`Copy to another base…`}
+                    </DropdownMenuItem>
+                  ) : null}
+                </>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem danger onSelect={onDelete}>
                 <Trash2 className="h-4 w-4" aria-hidden />
@@ -486,30 +504,31 @@ export function Sidebar({
     });
   }
 
-  async function duplicate(
+  /** Copies a table into a base, its own or another; a refusal is thrown. */
+  async function copyTable(
     base: CatalogBase,
     table: CatalogTable,
     withData: boolean,
   ) {
-    let jobId: string;
-    try {
-      ({ jobId } = await trpc.catalog.duplicateTable.mutate({
-        tableId: table.id,
-        withData,
-      }));
-    } catch (cause) {
-      sayAndReport(cause, errorText);
-      return;
-    }
-    await trackJob(jobId, {
-      label: t`Duplicating ${{ name: table.name }}…`,
+    const own = base.tables.some((item) => item.id === table.id);
+    const { jobId } = await trpc.catalog.duplicateTable.mutate({
+      tableId: table.id,
+      withData,
+      ...(own ? {} : { baseId: base.id }),
+    });
+    void trackJob(jobId, {
+      label: own
+        ? t`Duplicating ${{ name: table.name }}…`
+        : t`Copying ${{ name: table.name }}…`,
       onDone: (job) => {
         void invalidate();
         const copy = job.result?.tableId;
         const gaps = snapshotGaps(job.result);
         if (gaps.length > 0) toast.warning(gaps.join(" · "));
         return {
-          message: t`Table duplicated`,
+          message: own
+            ? t`Table duplicated`
+            : t`Table copied to ${{ base: base.name }}`,
           action:
             typeof copy === "string"
               ? {
@@ -524,6 +543,18 @@ export function Sidebar({
         };
       },
     });
+  }
+
+  async function duplicate(
+    base: CatalogBase,
+    table: CatalogTable,
+    withData: boolean,
+  ) {
+    try {
+      await copyTable(base, table, withData);
+    } catch (cause) {
+      sayAndReport(cause, errorText);
+    }
   }
 
   async function moveTable(
@@ -766,6 +797,7 @@ export function Sidebar({
                       setDialog={setDialog}
                       duplicateBase={duplicateBase}
                       duplicate={duplicate}
+                      mayCopyElsewhere={copyTargets(bases, base.id).length > 0}
                       moveTable={moveTable}
                       moveFolder={moveFolder}
                       act={act}
@@ -1012,6 +1044,17 @@ export function Sidebar({
           />
         </PromptDialog>
       ) : null}
+      {dialog?.kind === "copy-table" ? (
+        <CopyTableDialog
+          table={dialog.table}
+          siblings={dialog.base.tables}
+          targets={copyTargets(bases, dialog.base.id)}
+          onCopy={(target, withData) =>
+            copyTable(target, dialog.table, withData)
+          }
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
       {dialog?.kind === "delete-table" ? (
         <ConfirmDialog
           open
@@ -1051,6 +1094,7 @@ function SidebarBase({
   setDialog,
   duplicateBase,
   duplicate,
+  mayCopyElsewhere,
   moveTable,
   moveFolder,
   act,
@@ -1067,6 +1111,8 @@ function SidebarBase({
     table: CatalogTable,
     withData: boolean,
   ) => Promise<unknown>;
+  /** Whether another base may take a copy of its tables. */
+  mayCopyElsewhere: boolean;
   moveTable: (
     base: CatalogBase,
     table: CatalogTable,
@@ -1369,6 +1415,12 @@ function SidebarBase({
                         onDuplicate={(withData) =>
                           void duplicate(base, table, withData)
                         }
+                        onCopyElsewhere={
+                          mayCopyElsewhere
+                            ? () =>
+                                setDialog({ kind: "copy-table", table, base })
+                            : undefined
+                        }
                         onDelete={() =>
                           setDialog({
                             kind: "delete-table",
@@ -1413,6 +1465,11 @@ function SidebarBase({
                 onMove={(delta) => void moveTable(base, table, root, delta)}
                 onDuplicate={(withData) =>
                   void duplicate(base, table, withData)
+                }
+                onCopyElsewhere={
+                  mayCopyElsewhere
+                    ? () => setDialog({ kind: "copy-table", table, base })
+                    : undefined
                 }
                 onDelete={() =>
                   setDialog({

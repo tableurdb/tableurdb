@@ -559,24 +559,55 @@ const runDuplicate =
       input.tableId,
       "schema.manage",
     );
+    const baseId = input.baseId ?? table.baseId;
     demand(roleFor(bindings, "base", table.baseId), "schema.manage");
+    demand(roleFor(bindings, "base", baseId), "schema.manage");
     if (input.withData) {
       assertMayCopyRows({ userId, bindings }, table);
     }
+    // Rows that leave their base are read by whoever reads the other, from
+    // the first page of them: a copy that stops has let those out too.
+    const leaves = input.withData && baseId !== table.baseId;
+    let gone = 0;
+    const tellTrail = (rows: number) =>
+      recordExport(deps.db, {
+        userId,
+        tableId: table.id,
+        source: "web",
+        export: { kind: "table", format: "copy", rows, baseId },
+      });
     const created = await duplicateTable(deps.db, userId, table, {
       name: input.name,
       withData: input.withData,
+      into: {
+        baseId,
+        // The names of the rows linked leave with them: through the roles
+        // that export, as in a file (ADR 0129).
+        reader: { userId, bindings: leaves ? takingOut(bindings) : bindings },
+      },
       onCreated: making("table"),
-      onProgress: progress,
+      onProgress: (done, total) => {
+        gone = done;
+        return progress(done, total);
+      },
+    }).catch(async (error: unknown) => {
+      if (leaves && gone > 0) await tellTrail(gone);
+      throw error;
     });
-    await catalogChanged(deps, table.baseId);
+    if (leaves) await tellTrail(created.rows);
+    await catalogChanged(deps, baseId);
+    const { signaturesLeft, peopleDropped, textsCut, left } = created;
+    const report = {
+      ...(signaturesLeft ? { signaturesLeft } : {}),
+      ...(peopleDropped ? { peopleDropped } : {}),
+      ...(textsCut ? { textsCut } : {}),
+      ...(left.length > 0 ? { fieldsLeft: left } : {}),
+    };
     return {
       result: {
         tableId: created.id,
-        baseId: table.baseId,
-        ...(created.signaturesLeft
-          ? { report: { signaturesLeft: created.signaturesLeft } }
-          : {}),
+        baseId,
+        ...(Object.keys(report).length > 0 ? { report } : {}),
       },
     };
   };

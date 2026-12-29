@@ -119,6 +119,8 @@ export type AccountExportJobInput = z.infer<typeof accountExportJobInputSchema>;
 export const duplicateJobInputSchema = z
   .object({
     tableId: z.uuid(),
+    /** The base the copy goes to, when it is not the table's. */
+    baseId: z.uuid().optional(),
     name: labelSchema,
     withData: z.boolean(),
   })

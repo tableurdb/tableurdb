@@ -250,6 +250,26 @@ A base of many tables is easier to read around one of them: choose it in
 those that link the tables. Below, each link is told in words. You see the
 tables and the fields you may read, as everywhere else.
 
+## Copy a table
+
+A table's menu, in the navigation, has **Duplicate structure** and **Duplicate
+with rows**: the copy lands beside it, with the settings of its first shared
+view, its statuses and its comments. Files are not copied, and a signed row
+comes without its signature. A filter of that view goes too, unless it asks for
+a field the copy does not have.
+
+**Copy to another base…** makes the copy in another base whose tables you may
+change: to put a finished year aside, or start from another team's register.
+Links to other tables become text there, the names they showed, and the fields
+that read through them are left out: the task's result names them. So is a link
+to a table you may not export. A person who has no access to that base is left
+out of its **Collaborator** fields; the authors of rows and comments keep their
+names. Whoever reads that base reads the rows copied and their comments, so it
+takes the right to export them, and the trail says who did it.
+
+To move a table, copy it, look at the copy, then delete the first: the trash
+keeps it.
+
 ## Gather bases in a workspace
 
 A workspace holds bases and teams, and the navigation lists your bases

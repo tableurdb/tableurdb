@@ -80,7 +80,12 @@ describe("exports on the change trail", () => {
         table: null,
         source: "web",
         fields: [],
-        exported: { kind: "access_report", format: "csv", rows: null },
+        exported: {
+          kind: "access_report",
+          format: "csv",
+          rows: null,
+          into: null,
+        },
       },
       {
         // A base's file names its base, though no table of it.
@@ -89,7 +94,7 @@ describe("exports on the change trail", () => {
         table: null,
         source: "web",
         fields: [],
-        exported: { kind: "base", format: "zip", rows: null },
+        exported: { kind: "base", format: "zip", rows: null, into: null },
       },
       {
         who: "Olive",
@@ -97,7 +102,7 @@ describe("exports on the change trail", () => {
         table: "Clients",
         source: "api",
         fields: [],
-        exported: { kind: "view", format: "xlsx", rows: 1_200 },
+        exported: { kind: "view", format: "xlsx", rows: 1_200, into: null },
       },
     ]);
     const lines = auditEventsCsv(events).trim().split(/\r?\n/);

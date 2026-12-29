@@ -87,6 +87,7 @@ export function ChangesTrail({
     kind: string;
     format: string;
     rows: number | null;
+    into: string | null;
   }) => {
     const format = item.format.toUpperCase();
     const what =
@@ -94,6 +95,9 @@ export function ChangesTrail({
         view: t`A view's rows, as ${{ format }}`,
         print: t`A view's rows, printed`,
         files: t`A view's files, as ${{ format }}`,
+        table: item.into
+          ? t`The table's rows, copied into ${{ base: item.into }}`
+          : t`The table's rows, copied into another base`,
         base: t`The base's file, as ${{ format }}`,
         access_report: t`Who has access, as ${{ format }}`,
         access_review: t`An access review, as ${{ format }}`,

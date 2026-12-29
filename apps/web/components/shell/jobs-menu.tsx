@@ -247,7 +247,9 @@ export function JobsMenu() {
             })
           : t`File expired`;
       case "duplicate_table":
-        return t`Table created`;
+        return snapshotGaps(job.result).length > 0
+          ? t`Table created, with gaps`
+          : t`Table created`;
       case "trash_purge":
         return plural(resultNumber(job, "purged"), {
           one: "# item deleted",
@@ -333,14 +335,16 @@ export function JobsMenu() {
       job.kind === "duplicate_table"
         ? resultText(job, "tableId")
         : (job.tableId ?? undefined);
-    if (!job.baseId || !tableId) {
+    // A table copied into another base is opened there.
+    const baseId = resultText(job, "baseId") ?? job.baseId;
+    if (!baseId || !tableId) {
       toast.error(t`This result cannot be opened.`);
       return;
     }
     setOpen(false);
     void navigate({
       to: "/b/$baseId/t/$tableId/{-$viewId}",
-      params: tableAddress(job.baseId, tableId),
+      params: tableAddress(baseId, tableId),
     });
   }
 
@@ -515,6 +519,7 @@ export function JobsMenu() {
                   ) : null}
                   {job.status === "done" &&
                   (job.kind === "import_snapshot" ||
+                    job.kind === "duplicate_table" ||
                     job.kind === "duplicate_base" ||
                     job.kind === "restore_base") ? (
                     <SnapshotGapsReport gaps={snapshotGaps(job.result)} />

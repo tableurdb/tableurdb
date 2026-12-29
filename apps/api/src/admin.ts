@@ -1457,7 +1457,11 @@ export async function instanceAudit(
         baseName:
           row.baseName ??
           baseNames.get(
-            exported?.baseId ?? opened?.baseId ?? placeBase(place) ?? "",
+            // Rows copied elsewhere name the base they went to, not theirs.
+            (exported?.kind === "table" ? undefined : exported?.baseId) ??
+              opened?.baseId ??
+              placeBase(place) ??
+              "",
           ) ??
           opened?.base ??
           null,
@@ -1476,6 +1480,11 @@ export async function instanceAudit(
               kind: exported.kind,
               format: exported.format,
               rows: exported.rows ?? null,
+              // Null once the base the rows went to is gone.
+              into:
+                exported.kind === "table"
+                  ? (baseNames.get(exported.baseId ?? "") ?? null)
+                  : null,
             }
           : null,
         // What acts without a session is one table: its kind names it.

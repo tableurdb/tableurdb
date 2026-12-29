@@ -37,7 +37,11 @@ import {
   updateFolderInputSchema,
 } from "../data/folders.js";
 import { insertTable, reorderTables, updateTable } from "../data/schema-ops.js";
-import { assertMayCopyRows, nameForCopy } from "../data/data-ops.js";
+import {
+  assertMayCopyRows,
+  assertTakesCopies,
+  nameForCopy,
+} from "../data/data-ops.js";
 import { trashTable } from "../data/trash.js";
 import { publishCatalog } from "../realtime/channels.js";
 import {
@@ -104,7 +108,12 @@ export const catalogTableProcedures = {
           input.tableId,
           "schema.manage",
         );
+        const baseId = input.baseId ?? table.baseId;
         await guardBase(ctx, table.baseId, "schema.manage");
+        if (baseId !== table.baseId) {
+          await guardBase(ctx, baseId, "schema.manage");
+          await assertTakesCopies(ctx.db, baseId);
+        }
         if (input.withData) {
           assertMayCopyRows({ userId: user.id, bindings }, table);
         }
@@ -115,12 +124,12 @@ export const catalogTableProcedures = {
           tableId: table.id,
           input: {
             tableId: table.id,
-            name: await nameForCopy(
-              ctx.db,
-              table,
-              input.name,
-              await requestNames(ctx),
-            ),
+            baseId,
+            name: await nameForCopy(ctx.db, table, {
+              baseId,
+              name: input.name,
+              names: await requestNames(ctx),
+            }),
             withData: input.withData,
           },
         });

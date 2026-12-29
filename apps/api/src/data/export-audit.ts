@@ -8,13 +8,14 @@ import { actingUserId } from "./acting-context.js";
 
 /**
  * What was exported: a view's rows, as a file or printed, or the files they
- * hold, a base's file, a
- * copy of the base kept as a restore point, or a report.
+ * hold, a table's rows copied into another base, a base's file, a copy of
+ * the base kept as a restore point, or a report.
  */
 const EXPORT_KINDS = [
   "view",
   "files",
   "print",
+  "table",
   "base",
   "restore_point",
   "access_report",
@@ -27,11 +28,12 @@ type ExportKind = (typeof EXPORT_KINDS)[number];
 /** An export as the trail keeps it, in the event's `new_value`. */
 type ExportRecord = {
   kind: ExportKind;
-  /** `csv`, `json`, `xlsx`, `zip`, or `print` on paper. */
+  /** `csv`, `json`, `xlsx`, `zip`, `copy`, or `print` on paper. */
   format: string;
   /** Rows written, when the export counts rows. */
   rows?: number;
   viewId?: string;
+  /** The base exported; of a table's rows, the one they were copied into. */
   baseId?: string;
 };
 
