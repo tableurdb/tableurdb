@@ -8703,6 +8703,10 @@ msgstr "Procurar uma base"
 msgid "Find a base, a table, or an action"
 msgstr "Procurar uma base, uma tabela ou uma ação"
 
+#: components/table/view-tools.tsx
+msgid "Find a field"
+msgstr "Encontrar um campo"
+
 #: components/admin/admin-nav.tsx
 msgid "Find a setting"
 msgstr "Procurar uma definição"
@@ -9574,6 +9578,10 @@ msgstr "Ocultar as concluídas"
 #: components/grid/grid-tips.tsx
 msgid "Hide the tips"
 msgstr "Ocultar as dicas"
+
+#: components/table/view-tools.tsx
+msgid "Hide those found"
+msgstr "Ocultar os encontrados"
 
 #: lib/known-text.ts
 msgid "Hiring"
@@ -12418,6 +12426,10 @@ msgstr "Nenhum evento corresponde. Os inícios de sessão, as falhas e o que os 
 #: components/dashboards/widget-form.tsx
 msgid "No extension is installed on this instance."
 msgstr "Não há nenhuma extensão instalada nesta instância."
+
+#: components/table/view-tools.tsx
+msgid "No field has that in its name."
+msgstr "Nenhum campo tem isso no nome."
 
 #: components/settings/table-rules-panel.tsx
 msgid "No field is visible to this member."
@@ -16959,6 +16971,10 @@ msgstr "Mostrá-los no link criado por {name}"
 #: components/shell/shortcut-list.ts
 msgid "Show this help (or ?, outside a cell)"
 msgstr "Mostrar esta ajuda (ou ?, fora de uma célula)"
+
+#: components/table/view-tools.tsx
+msgid "Show those found"
+msgstr "Mostrar os encontrados"
 
 #: components/views/stack-figures.tsx
 msgid "Shown at the head of each column"

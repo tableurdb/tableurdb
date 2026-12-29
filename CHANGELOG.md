@@ -21,6 +21,10 @@ first.
   import and by the API (`file_not_taken`). Files such a field already holds
   stay, and go with a copy of their row.
 
+- **A view of many fields finds one by its name**: past ten, the list where they
+  are shown or hidden is searched, and "Show those found" and "Hide those found"
+  act on them together.
+
 ### Fixed
 
 - **A row that holds files is duplicated with them.** "Duplicate row" was

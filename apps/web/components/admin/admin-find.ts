@@ -1,4 +1,4 @@
-import { folded } from "@tableurdb/core";
+import { holdsWords } from "../../lib/words-typed";
 import type { AdminSection } from "./admin-sections";
 
 /**
@@ -12,15 +12,11 @@ export function findSettings(
   sections: readonly AdminSection[],
   typed: string,
 ): AdminSection[] {
-  const words = folded(typed).split(/\s+/).filter(Boolean);
-  const holds = (text: string) => {
-    const read = folded(text);
-    return words.every((word) => read.includes(word));
-  };
+  const holds = holdsWords(typed);
   return sections.flatMap((section) => {
     const pages = section.pages.flatMap((page) => {
       const settings =
-        words.length === 0
+        typed.trim() === ""
           ? []
           : (page.settings ?? []).filter((setting) => holds(setting.name));
       const named = `${section.label} ${page.label} ${page.keywords ?? ""}`;
