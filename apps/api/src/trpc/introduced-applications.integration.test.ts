@@ -386,22 +386,29 @@ describe("an application that introduces itself by an address", () => {
         }),
       };
     });
-    const answers = Array.from({ length: 20 }, (_, at) =>
-      errorCode(
-        person.call().auth.oauthClient({
-          clientId: `https://${HOST}/clients/${String(at)}.json`,
-        }),
-      ),
-    );
-    await vi.waitFor(() => {
-      expect(asked).toHaveBeenCalledTimes(1);
+    const said: string[] = [];
+    const answers = Array.from({ length: 20 }, async (_, at) => {
+      said.push(
+        await errorCode(
+          person.call().auth.oauthClient({
+            clientId: `https://${HOST}/clients/${String(at)}.json`,
+          }),
+        ),
+      );
     });
-    answer();
-    const said = await Promise.all(answers);
-    expect(said.filter((code) => code === "ok")).toHaveLength(5);
-    expect(said.filter((code) => code === "too_many_attempts")).toHaveLength(
-      15,
+    // Every question has come before the first is answered: those that wait
+    // for their turn say nothing yet, and the others are told at once.
+    await vi.waitFor(
+      () => {
+        expect(said).toHaveLength(15);
+      },
+      { timeout: 10_000 },
     );
+    expect(new Set(said)).toEqual(new Set(["too_many_attempts"]));
+    expect(asked).toHaveBeenCalledTimes(1);
+    answer();
+    await Promise.all(answers);
+    expect(said.slice(15)).toEqual(["ok", "ok", "ok", "ok", "ok"]);
     expect(asked).toHaveBeenCalledTimes(5);
 
     const { access_token: token } = await granted();
