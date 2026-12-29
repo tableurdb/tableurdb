@@ -1,6 +1,6 @@
 # 0125 — One outbound service for every call that leaves the instance
 
-- Status: Accepted; amended by 0135, 0140, 0175, 0188, 0220, 0260
+- Status: Accepted; amended by 0135, 0140, 0175, 0188, 0220, 0260, 0283
 - Date: 2026-11-24
 - Amends: 0092 (its deliveries, their journal and the check of their
   addresses)

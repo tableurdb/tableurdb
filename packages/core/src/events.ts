@@ -33,15 +33,33 @@ export const rowEventSchema = z.object({
 
 export type RowEvent = z.infer<typeof rowEventSchema>;
 
-/** Delays before the 2nd, 3rd, and 4th attempts; then the delivery fails. */
-const RETRY_DELAYS_SECONDS = [60, 300, 1_800] as const;
+/**
+ * Seconds before each attempt after the first; then the delivery fails. A
+ * webhook's outlast a day (ADR 0283), so that a night's outage loses nothing.
+ * A channel's stay within the hour: an alert a day late misleads.
+ */
+const RETRY_DELAYS_SECONDS = {
+  webhook: [60, 300, 1_800, 7_200, 18_000, 36_000, 36_000],
+  integration: [60, 300, 1_800],
+} as const;
 
-export function nextRetryDelay(attempts: number): number | null {
-  return RETRY_DELAYS_SECONDS[attempts - 1] ?? null;
+export function nextRetryDelay(
+  origin: keyof typeof RETRY_DELAYS_SECONDS,
+  attempts: number,
+): number | null {
+  return RETRY_DELAYS_SECONDS[origin][attempts - 1] ?? null;
 }
 
-/** Consecutive failed deliveries before a webhook switches itself off. */
-export const WEBHOOK_FAILURE_LIMIT = ceilingOf("webhook.failures_before_off");
+const SHORTEST_QUIET_MS = 60_000;
+const LONGEST_QUIET_MS = ceilingOf("webhook.quiet_ms");
+
+/**
+ * How long an address that does not answer is left alone, after it has been
+ * failing for `failingMs`: as long again, a minute at least, an hour at most.
+ */
+export function quietAfter(failingMs: number): number {
+  return Math.min(Math.max(failingMs, SHORTEST_QUIET_MS), LONGEST_QUIET_MS);
+}
 
 /**
  * Whether a webhook or automation watching `watched` cares about an update

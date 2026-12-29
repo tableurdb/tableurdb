@@ -133,15 +133,15 @@ export function WebhooksTab() {
                           {hook.on ? t`Switched on` : t`Switched off`}
                           {hook.failures > 0 ? (
                             <span className="block text-warning">
-                              {kind === "webhook"
-                                ? plural(hook.failures, {
-                                    one: "# failure",
-                                    other: "# failures in a row",
-                                  })
-                                : plural(hook.failures, {
-                                    one: "# failed run in 24 hours",
-                                    other: "# failed runs in 24 hours",
-                                  })}
+                              {plural(hook.failures, {
+                                one: "# failed run in 24 hours",
+                                other: "# failed runs in 24 hours",
+                              })}
+                            </span>
+                          ) : null}
+                          {hook.failingSince ? (
+                            <span className="block text-warning">
+                              {t`Nothing has got through since ${{ date: date(hook.failingSince) }}`}
                             </span>
                           ) : null}
                         </td>

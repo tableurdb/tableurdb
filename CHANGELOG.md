@@ -25,6 +25,16 @@ first.
   of a list, `{{body_order_lines_0_price}}`, where it read two and no list. When two
   fields come out under one name, such as `user_id` and the `id` inside `user`, the one
   nearer the top is given, where it was the last.
+- **A webhook outlives an outage of its address.** A call that fails is tried for a
+  little more than a day, eight times, where it was given up after 36 minutes. While the
+  address does not answer, one call at a time asks whether it is back and the others
+  wait, so that a dead address no longer holds up automations and notifications; they
+  leave once it answers. `Retry-After` is followed. The webhook switches itself off
+  after five days without a call that goes through, no longer after ten given up in a
+  row, or at once on a 410. Its maker is told after two hours: a new event, "Webhook you
+  created whose address does not answer", in each person's notification settings. A
+  receiver may be given an event a day after it happened: `occurredAt` says when.
+  Migration 0035. ADR 0283.
 
 ## 0.42.0 - 2026-12-30
 

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { nextRetryDelay, rowEventSchema, touchesWatched } from "./events";
+import {
+  nextRetryDelay,
+  quietAfter,
+  rowEventSchema,
+  touchesWatched,
+} from "./events";
 
 describe("rowEventSchema", () => {
   it("accepts a row change", () => {
@@ -27,7 +32,38 @@ describe("rowEventSchema", () => {
 
 describe("nextRetryDelay", () => {
   it("backs off, then gives up", () => {
-    expect([1, 2, 3, 4].map(nextRetryDelay)).toEqual([60, 300, 1_800, null]);
+    const delays = (origin: "webhook" | "integration") =>
+      [1, 2, 3, 4, 5, 6, 7, 8].map((tries) => nextRetryDelay(origin, tries));
+    expect(delays("integration").slice(0, 4)).toEqual([60, 300, 1_800, null]);
+    expect(delays("webhook")).toEqual([
+      60,
+      300,
+      1_800,
+      7_200,
+      18_000,
+      36_000,
+      36_000,
+      null,
+    ]);
+  });
+
+  it("tries a webhook's delivery for more than a day", () => {
+    let seconds = 0;
+    for (let tries = 1; ; tries += 1) {
+      const delay = nextRetryDelay("webhook", tries);
+      if (delay === null) break;
+      seconds += delay;
+    }
+    expect(seconds).toBeGreaterThan(24 * 3_600);
+  });
+});
+
+describe("quietAfter", () => {
+  it("waits as long as it has been failing, a minute to an hour", () => {
+    const minute = 60_000;
+    expect(
+      [0, 30_000, 5 * minute, 600 * minute].map((ms) => quietAfter(ms)),
+    ).toEqual([minute, minute, 5 * minute, 60 * minute]);
   });
 });
 

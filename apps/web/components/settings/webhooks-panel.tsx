@@ -102,7 +102,7 @@ function DeliveriesDialog(props: {
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent
         title={t`Delivery log`}
-        description={t`Deliveries are kept for 30 days. A failed delivery is retried three times.`}
+        description={t`Deliveries are kept for 30 days. One that fails is tried again for a day, then given up.`}
         wide
       >
         {deliveries.isLoading ? (
@@ -144,7 +144,14 @@ function DeliveriesDialog(props: {
                       )}
                     </td>
                     <td className="px-2 py-1">{eventLabel(delivery.event)}</td>
-                    <td className="px-2 py-1">{outcomeText(delivery)}</td>
+                    <td className="px-2 py-1">
+                      {outcomeText(delivery)}
+                      {delivery.nextAttemptAt ? (
+                        <span className="block text-muted-foreground">
+                          {t`Next try: ${{ date: when.instant(delivery.nextAttemptAt) }}`}
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="px-2 py-1 tabular-nums">
                       {delivery.attempts}
                     </td>
@@ -540,6 +547,7 @@ export function WebhooksPanel(props: {
   people: People;
 }) {
   const { t } = useLingui();
+  const when = useWhen();
   const errorText = useErrorText();
   const api = useTRPC();
   const queryClient = useQueryClient();
@@ -723,14 +731,15 @@ export function WebhooksPanel(props: {
             ) : null}
             {!hook.active && hook.disabledReason ? (
               <p className="text-xs text-danger">
-                {t`Turned off after ${{ count: hook.failureCount }} failures in a row.`}
+                {hook.disabledReason === "gone"
+                  ? t`Turned off: its address says it is gone.`
+                  : hook.failingSince
+                    ? t`Turned off: nothing had got through since ${{ date: when.instant(hook.failingSince) }}.`
+                    : t`Turned off after repeated failures.`}
               </p>
-            ) : hook.failureCount > 0 ? (
+            ) : hook.failingSince ? (
               <p className="text-xs text-warning">
-                {plural(hook.failureCount, {
-                  one: "# failure",
-                  other: "# failures in a row",
-                })}
+                {t`Nothing has got through since ${{ date: when.instant(hook.failingSince) }}: its calls wait, and are tried again.`}
               </p>
             ) : null}
             {made?.hook === hook.id ? (

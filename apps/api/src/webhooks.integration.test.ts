@@ -5,9 +5,16 @@
 import { randomBytes } from "node:crypto";
 import type { Agent } from "node:https";
 import type { IncomingMessage } from "node:http";
-import { WEBHOOK_FAILURE_LIMIT } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { keyRing } from "./auth/key-ring.js";
 import {
   closeLocalHttps,
@@ -15,6 +22,11 @@ import {
   localHttps,
   pinAgent,
 } from "./outbound/local-https.test-helpers.js";
+import {
+  addDeliveries,
+  retryDelivery,
+  runDelivery,
+} from "./outbound/deliveries.js";
 import { expectSigned } from "./outbound/signed.test-helpers.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import { createTestDatabase } from "./test-database.js";
@@ -65,6 +77,9 @@ describe("a table's webhook, as its receiver gets it", () => {
   let tableId = "";
   let ownerId = "";
   let answer = 204;
+  let asked: string | undefined;
+  /** What happens here while a call is with its receiver. */
+  let meanwhile: (() => Promise<unknown>) | undefined;
   const deps = () => ({ db, key, smtp: {}, log: () => undefined });
 
   beforeAll(async () => {
@@ -76,7 +91,11 @@ describe("a table's webhook, as its receiver gets it", () => {
           headers: request.headers,
           body: Buffer.concat(chunks).toString("utf8"),
         });
-        response.writeHead(answer).end();
+        void (meanwhile?.() ?? Promise.resolve()).then(() =>
+          response
+            .writeHead(answer, asked ? { "retry-after": asked } : {})
+            .end(),
+        );
       });
     });
     dial.agent = pinAgent(port, ca);
@@ -261,8 +280,8 @@ describe("a table's webhook, as its receiver gets it", () => {
     const delivery = { webhookId: hook.id, payload } as unknown as Parameters<
       typeof attempt
     >[0];
-    answer = 503;
-    expect(await attempt(delivery)).toMatchObject({ sent: false, status: 503 });
+    answer = 500;
+    expect(await attempt(delivery)).toMatchObject({ sent: false, status: 500 });
     answer = 204;
     expect(await attempt(delivery)).toMatchObject({ sent: true, status: 204 });
     const calls = received.splice(0);
@@ -273,23 +292,357 @@ describe("a table's webhook, as its receiver gets it", () => {
     for (const call of calls) expectSigned(call, hook.secret);
   });
 
-  it("tells its maker once that it was switched off, whatever gives up after", async () => {
-    const told: string[] = [];
-    const { gaveUp } = webhookDestination({
-      ...deps(),
-      notify: (notices) => {
-        told.push(...notices.map((notice) => notice.kind));
-        return Promise.resolve();
-      },
+  describe("while its address is out of order", () => {
+    const MINUTE = 60_000;
+    const HOUR = 60 * MINUTE;
+    const DAY = 24 * HOUR;
+    const ago = (ms: number) => new Date(Date.now() - ms);
+    const told: Array<[string, string | undefined]> = [];
+    const destination = () => ({
+      webhook: webhookDestination({
+        ...deps(),
+        notify: (notices) => {
+          told.push(
+            ...notices.map((notice): [string, string | undefined] => [
+              notice.kind,
+              notice.data?.reason,
+            ]),
+          );
+          return Promise.resolve();
+        },
+      }),
     });
-    const delivery = { webhookId: hook.id } as unknown as Parameters<
-      NonNullable<typeof gaveUp>
-    >[0];
-    for (let i = 1; i < WEBHOOK_FAILURE_LIMIT; i += 1) {
-      await gaveUp?.(delivery, "HTTP 503");
+    const run = (id: string) => runDelivery(db, destination(), id);
+    const state = () =>
+      db
+        .selectFrom("webhooks")
+        .select([
+          "active",
+          "disabledReason",
+          "failingSince",
+          "failingToldAt",
+          "quietUntil",
+        ])
+        .where("id", "=", hook.id)
+        .executeTakeFirstOrThrow();
+    const failing = (patch: {
+      failingSince?: Date | null;
+      failingToldAt?: Date | null;
+      quietUntil?: Date | null;
+    }) =>
+      db.updateTable("webhooks").set(patch).where("id", "=", hook.id).execute();
+    const delivery = (id: string) =>
+      db
+        .selectFrom("deliveries")
+        .selectAll()
+        .where("id", "=", id)
+        .executeTakeFirstOrThrow();
+    async function added(createdAt = new Date()): Promise<string> {
+      const [id] = await addDeliveries(db, [
+        {
+          webhookId: hook.id,
+          event: "insert",
+          payload: { id: "event", event: "insert" },
+          createdAt,
+        },
+      ]);
+      if (!id) throw new Error("not added");
+      return id;
     }
-    expect(told).toEqual([]);
-    for (let i = 0; i < 3; i += 1) await gaveUp?.(delivery, "HTTP 503");
-    expect(told).toEqual(["webhook_disabled"]);
+
+    beforeEach(async () => {
+      answer = 503;
+      asked = undefined;
+      meanwhile = undefined;
+      received.length = 0;
+      told.length = 0;
+      await db.deleteFrom("deliveries").execute();
+      await updateWebhook(db, key, ownerId, hook.id, { active: true });
+    });
+
+    it("leaves it alone, and the deliveries that wait spend no attempt", async () => {
+      const first = await added();
+      const second = await added();
+      await run(first);
+      const { failingSince, quietUntil } = await state();
+      expect(failingSince).toBeInstanceOf(Date);
+      const quiet = Number(quietUntil) - Date.now();
+      expect(quiet).toBeGreaterThan(MINUTE - 10_000);
+      expect(quiet).toBeLessThanOrEqual(MINUTE);
+      await run(second);
+      expect(received).toHaveLength(1);
+      const waiting = await delivery(second);
+      expect(waiting).toMatchObject({ status: "pending", attempts: 0 });
+      expect(Number(waiting.nextAttemptAt)).toBeGreaterThanOrEqual(
+        Number(quietUntil),
+      );
+    });
+
+    it("puts off to the end of the quiet, however long", async () => {
+      const quietUntil = new Date(Date.now() + HOUR);
+      await failing({ failingSince: ago(HOUR), quietUntil });
+      const id = await added();
+      await run(id);
+      expect(received).toEqual([]);
+      expect(Number((await delivery(id)).nextAttemptAt)).toBeGreaterThanOrEqual(
+        Number(quietUntil),
+      );
+    });
+
+    it("holds nothing against another address, nor after a call that went through meanwhile", async () => {
+      const moves = (path: string) => () =>
+        updateWebhook(db, key, ownerId, hook.id, {
+          target: `https://${HOST}/${path}`,
+        });
+      meanwhile = moves("moved");
+      await run(await added());
+      expect((await state()).failingSince).toBeNull();
+      await failing({ failingSince: ago(6 * DAY), quietUntil: null });
+      meanwhile = () => failing({ failingSince: null });
+      await run(await added(ago(2 * DAY)));
+      expect((await state()).active).toBe(true);
+      // The address it had says that it is gone: the new one is not.
+      answer = 410;
+      meanwhile = moves("orders");
+      await run(await added());
+      expect((await state()).active).toBe(true);
+      expect(told).toEqual([]);
+    });
+
+    it("lets one call ask whether it is back, whoever else is due", async () => {
+      const ids = await Promise.all([added(), added(), added(), added()]);
+      await failing({ failingSince: ago(HOUR / 2), quietUntil: ago(1) });
+      await Promise.all(ids.map(run));
+      expect(received).toHaveLength(1);
+      const tries = await Promise.all(ids.map(delivery));
+      expect(tries.map((one) => one.attempts).sort()).toEqual([0, 0, 0, 1]);
+      // Failing for half an hour: left alone as long again.
+      const quiet = Number((await state()).quietUntil) - Date.now();
+      expect(quiet).toBeGreaterThan(HOUR / 2 - MINUTE);
+      expect(quiet).toBeLessThan(HOUR / 2 + MINUTE);
+    });
+
+    it("sends what waited once a call goes through", async () => {
+      const spent = await added();
+      const probe = await added();
+      await db
+        .updateTable("deliveries")
+        .set({ attempts: 6, nextAttemptAt: new Date(Date.now() + 9 * HOUR) })
+        .where("id", "=", spent)
+        .execute();
+      await failing({
+        failingSince: ago(9 * HOUR),
+        failingToldAt: ago(6 * HOUR),
+        quietUntil: ago(1),
+      });
+      answer = 204;
+      await run(probe);
+      expect(await state()).toMatchObject({
+        failingSince: null,
+        failingToldAt: null,
+        quietUntil: null,
+      });
+      const woken = await delivery(spent);
+      expect(woken).toMatchObject({ status: "pending", attempts: 6 });
+      expect(Number(woken.nextAttemptAt)).toBeLessThan(Date.now() + MINUTE);
+    });
+
+    it("leaves its own time to one refused for what it says, whatever goes through beside it", async () => {
+      const refused = await added();
+      const put = await added();
+      for (const [out, status] of [
+        // Refused alone, however long ago.
+        [{ failingSince: ago(9 * HOUR), quietUntil: null }, 500],
+        // Or the address away, not for long.
+        [{ failingSince: ago(HOUR / 2), quietUntil: ago(1) }, 503],
+      ] as const) {
+        const wait = new Date(Date.now() + 5 * HOUR);
+        await db
+          .updateTable("deliveries")
+          .set({ nextAttemptAt: wait, responseStatus: status })
+          .where("id", "in", [refused, put])
+          .execute();
+        await db
+          .updateTable("deliveries")
+          .set({ attempts: 4 })
+          .where("id", "=", refused)
+          .execute();
+        await failing(out);
+        answer = 204;
+        await run(await added());
+        expect((await state()).failingSince).toBeNull();
+        expect((await delivery(refused)).nextAttemptAt).toEqual(wait);
+        // One put off has nothing to lose.
+        expect(Number((await delivery(put)).nextAttemptAt)).toBeLessThan(
+          Date.now() + MINUTE,
+        );
+      }
+    });
+
+    it("sends what waited, tried or not, once it is given another address, other headers, or switched on again", async () => {
+      const id = await added();
+      const wait = new Date(Date.now() + 5 * HOUR);
+      const changed = async (
+        input: Parameters<typeof updateWebhook>[4],
+      ): Promise<boolean> => {
+        await db
+          .updateTable("deliveries")
+          .set({ attempts: 4, nextAttemptAt: wait })
+          .where("id", "=", id)
+          .execute();
+        await updateWebhook(db, key, ownerId, hook.id, input);
+        return Number((await delivery(id)).nextAttemptAt) < Number(wait);
+      };
+      expect(await changed({ name: "Same" })).toBe(false);
+      expect(await changed({ target: `https://${HOST}/orders` })).toBe(true);
+      expect(await changed({ headers: { "X-Team": "ops" } })).toBe(true);
+      // Off, it would be given up.
+      expect(
+        await changed({ active: false, headers: { "X-Team": "ops" } }),
+      ).toBe(false);
+      expect(await changed({ active: true })).toBe(true);
+    });
+
+    it("is not said to fail by a call that was under way when another went through", async () => {
+      await failing({ failingSince: ago(3 * HOUR), quietUntil: null });
+      meanwhile = () => failing({ failingSince: null });
+      await run(await added());
+      expect(await state()).toMatchObject({
+        failingSince: null,
+        quietUntil: null,
+      });
+      // Nor for hours, when it has only begun to fail again since.
+      await failing({ failingSince: ago(3 * HOUR) });
+      meanwhile = () => failing({ failingSince: new Date() });
+      await run(await added());
+      expect(told).toEqual([]);
+      await failing({ failingSince: null });
+      // Nor by one made with the headers it had.
+      meanwhile = () =>
+        updateWebhook(db, key, ownerId, hook.id, {
+          headers: { "X-Team": "ops" },
+        });
+      await run(await added());
+      expect((await state()).failingSince).toBeNull();
+      expect(told).toEqual([]);
+    });
+
+    it("goes on with the others when it refuses one for what it says", async () => {
+      answer = 500;
+      const first = await added();
+      const second = await added();
+      await run(first);
+      await run(second);
+      expect(received).toHaveLength(2);
+      expect(await state()).toMatchObject({
+        failingSince: expect.any(Date),
+        quietUntil: null,
+      });
+    });
+
+    it("waits as long as it asks, a day at most", async () => {
+      asked = "7200";
+      const id = await added();
+      await run(id);
+      expect(Number((await state()).quietUntil) - Date.now()).toBeGreaterThan(
+        2 * HOUR - MINUTE,
+      );
+      expect(
+        Number((await delivery(id)).nextAttemptAt) - Date.now(),
+      ).toBeGreaterThan(2 * HOUR - MINUTE);
+      await failing({ quietUntil: null });
+      asked = String((30 * DAY) / 1_000);
+      await run(await added());
+      expect(Number((await state()).quietUntil) - Date.now()).toBeLessThan(
+        DAY + MINUTE,
+      );
+    });
+
+    it("tells its maker after two hours, once until a call goes through", async () => {
+      await failing({ failingSince: ago(HOUR) });
+      await run(await added());
+      expect(told).toEqual([]);
+      for (let time = 0; time < 2; time += 1) {
+        await failing({ failingSince: ago(3 * HOUR), quietUntil: null });
+        await run(await added());
+      }
+      expect(told).toEqual([["webhook_failing", undefined]]);
+    });
+
+    it("is switched off after days without a call that goes through, and says so once", async () => {
+      await failing({
+        failingSince: ago(6 * DAY),
+        failingToldAt: ago(5 * DAY),
+      });
+      // A first failure after a quiet week has its own day of tries.
+      await run(await added());
+      expect((await state()).active).toBe(true);
+      const old = await added(ago(2 * DAY));
+      const next = await added(ago(2 * DAY));
+      await failing({ quietUntil: null });
+      await run(old);
+      await run(next);
+      expect(await state()).toMatchObject({
+        active: false,
+        disabledReason: "failing",
+      });
+      expect(told).toEqual([["webhook_disabled", "failing"]]);
+      expect(await delivery(next)).toMatchObject({
+        status: "failed",
+        error: "Webhook disabled",
+        // Kept, to be sent again.
+        payload: expect.any(Object),
+      });
+    });
+
+    it("is switched off at once when its address says it is gone", async () => {
+      answer = 410;
+      const id = await added();
+      await run(id);
+      expect(await delivery(id)).toMatchObject({
+        status: "failed",
+        attempts: 1,
+        responseStatus: 410,
+      });
+      expect(await state()).toMatchObject({
+        active: false,
+        disabledReason: "gone",
+      });
+      expect(told).toEqual([["webhook_disabled", "gone"]]);
+    });
+
+    it("forgets what failed once it is sent elsewhere, tested, or asked to send again", async () => {
+      const out = {
+        failingSince: ago(DAY),
+        quietUntil: new Date(Date.now() + HOUR),
+      };
+      await failing(out);
+      await updateWebhook(db, key, ownerId, hook.id, { name: "Same" });
+      expect((await state()).failingSince).not.toBeNull();
+      await updateWebhook(db, key, ownerId, hook.id, {
+        target: `https://${HOST}/orders`,
+      });
+      expect(await state()).toMatchObject({
+        failingSince: null,
+        quietUntil: null,
+      });
+      await failing(out);
+      await testWebhook(deps(), hook.id);
+      expect((await state()).failingSince).not.toBeNull();
+      answer = 204;
+      await testWebhook(deps(), hook.id);
+      expect((await state()).failingSince).toBeNull();
+      const id = await added();
+      await db
+        .updateTable("deliveries")
+        .set({ status: "failed" })
+        .where("id", "=", id)
+        .execute();
+      await failing(out);
+      await retryDelivery(db, id, { webhookId: hook.id });
+      const asks = await state();
+      expect(asks.failingSince).toBeInstanceOf(Date);
+      expect(Number(asks.quietUntil)).toBeLessThanOrEqual(Date.now());
+    });
   });
 });

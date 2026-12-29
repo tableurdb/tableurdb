@@ -613,6 +613,45 @@ it("an upgrade leaves a circuit no field deleted for good, and each other one in
   }
 });
 
+// 0035 says why a webhook is off by a word of its own.
+it("an upgrade keeps off a webhook that had stopped, and says why it had", async () => {
+  const { db, pool, close } = await emptyDatabase();
+  const earlier = await mkdtemp(join(tmpdir(), "migrations-"));
+  try {
+    for (const file of await filesBefore("0035")) {
+      await copyFile(join(MIGRATIONS, file), join(earlier, file));
+    }
+    await migrateDb(pool, earlier);
+    await db.transaction().execute(async (tx) => {
+      // The webhooks alone, without their table nor the trail.
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`
+        insert into webhooks (table_id, name, kind, target, events, active,
+               secret_ciphertext, secret_nonce, failure_count, disabled_reason)
+        select gen_random_uuid(), name, 'http', 'https://hooks.example.org/in',
+               '["insert"]', active, '', '', failures, reason
+          from (values ('Failing', true, 3, null),
+                       ('Stopped', false, 10, 'Too many failed deliveries'),
+                       ('Switched off', false, 0, null))
+               as w (name, active, failures, reason)
+      `.execute(tx);
+    });
+    await migrateDb(pool);
+    const { rows } = await sql`
+      select name, active, disabled_reason as reason, failing_since as since
+        from webhooks order by name
+    `.execute(db);
+    expect(rows).toEqual([
+      { name: "Failing", active: true, reason: null, since: null },
+      { name: "Stopped", active: false, reason: "failing", since: null },
+      { name: "Switched off", active: false, reason: null, since: null },
+    ]);
+  } finally {
+    await close();
+    await rm(earlier, { recursive: true, force: true });
+  }
+});
+
 // A migration may refuse a database (ADR 0106): it asks before any
 // pending migration runs, so that a refusal changes nothing.
 describe("a migration that asks before it runs", () => {

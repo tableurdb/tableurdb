@@ -153,7 +153,8 @@ export type NotificationKind =
   | "role_ending"
   | "role_given"
   | "row_changed"
-  | "webhook_disabled";
+  | "webhook_disabled"
+  | "webhook_failing";
 
 export type RelationKind = "many_to_many" | "one_to_many";
 
@@ -1421,7 +1422,8 @@ export interface Webhooks {
   createdBy: string | null;
   disabledReason: string | null;
   events: string[];
-  failureCount: Generated<number>;
+  failingSince: Timestamp | null;
+  failingToldAt: Timestamp | null;
   filter: unknown;
   headersCiphertext: Buffer | null;
   headersNonce: Buffer | null;
@@ -1429,6 +1431,7 @@ export interface Webhooks {
   includeValues: Generated<boolean>;
   kind: WebhookKind;
   name: Generated<string>;
+  quietUntil: Timestamp | null;
   secretCiphertext: Buffer;
   secretNonce: Buffer;
   tableId: string;

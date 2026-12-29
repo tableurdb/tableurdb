@@ -899,6 +899,7 @@ const BELL_KINDS = [
   "automation",
   "automation_failed",
   "webhook_disabled",
+  "webhook_failing",
   "restore_point_failed",
   "row_changed",
   "proposal",

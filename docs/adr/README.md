@@ -260,17 +260,18 @@ record, whose number and file never change.
 
 ## Transport and network security
 
-| #                                                           | Decision                                               | Status                                                                |
-| ----------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
-| [0029](0029-https-only.md)                                  | HTTPS only, with a built-in certificate authority      | Accepted; amended by 0196, 0199                                       |
-| [0030](0030-every-connection-encrypted.md)                  | Verified TLS on every outbound connection              | Accepted; amended by 0139                                             |
-| [0125](0125-one-outbound-service.md)                        | Central outbound request service                       | Accepted (amends 0092); amended by 0135, 0140, 0175, 0188, 0220, 0260 |
-| [0135](0135-the-last-calls-through-the-outbound-service.md) | Remaining outbound calls moved to the outbound service | Accepted (amends 0125); amended by 0260                               |
-| [0260](0260-calls-leave-by-the-operators-proxy.md)          | Outbound calls through a corporate proxy               | Accepted (amends 0125, 0135)                                          |
-| [0207](0207-one-signature-for-what-leaves.md)               | Outbound calls signed as Standard Webhooks             | Accepted (amends 0056); amended by 0222                               |
-| [0139](0139-plaintext-source-opt-in.md)                     | Opt-in plaintext connections per source                | Accepted (amends 0026, 0030); amended by 0140                         |
-| [0196](0196-the-instances-port-speaks-http2.md)             | HTTP/2 support                                         | Accepted (amends 0029)                                                |
-| [0199](0199-a-declared-proxy-may-forward-in-clear.md)       | Opt-in plain HTTP from a trusted reverse proxy         | Accepted (amends 0029)                                                |
+| #                                                           | Decision                                               | Status                                                                      |
+| ----------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------- |
+| [0029](0029-https-only.md)                                  | HTTPS only, with a built-in certificate authority      | Accepted; amended by 0196, 0199                                             |
+| [0030](0030-every-connection-encrypted.md)                  | Verified TLS on every outbound connection              | Accepted; amended by 0139                                                   |
+| [0125](0125-one-outbound-service.md)                        | Central outbound request service                       | Accepted (amends 0092); amended by 0135, 0140, 0175, 0188, 0220, 0260, 0283 |
+| [0283](0283-a-webhook-outlives-an-outage.md)                | A webhook outlives an outage of its address            | Accepted (amends 0125)                                                      |
+| [0135](0135-the-last-calls-through-the-outbound-service.md) | Remaining outbound calls moved to the outbound service | Accepted (amends 0125); amended by 0260                                     |
+| [0260](0260-calls-leave-by-the-operators-proxy.md)          | Outbound calls through a corporate proxy               | Accepted (amends 0125, 0135)                                                |
+| [0207](0207-one-signature-for-what-leaves.md)               | Outbound calls signed as Standard Webhooks             | Accepted (amends 0056); amended by 0222                                     |
+| [0139](0139-plaintext-source-opt-in.md)                     | Opt-in plaintext connections per source                | Accepted (amends 0026, 0030); amended by 0140                               |
+| [0196](0196-the-instances-port-speaks-http2.md)             | HTTP/2 support                                         | Accepted (amends 0029)                                                      |
+| [0199](0199-a-declared-proxy-may-forward-in-clear.md)       | Opt-in plain HTTP from a trusted reverse proxy         | Accepted (amends 0029)                                                      |
 
 ## API, tokens, and MCP
 
