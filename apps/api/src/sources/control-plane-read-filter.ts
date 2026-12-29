@@ -106,6 +106,7 @@ export function clientFilter(
         limit: 1,
         check,
         me,
+        weekStart: engine.weekStart,
       });
     }
   }
@@ -178,6 +179,7 @@ export async function applyControlPlaneReadSpec(
       limit: MAX_READ_LIMIT + 1,
       timeZone: spec.timeZone,
       me: spec.me,
+      weekStart: engine.weekStart,
       check: spec.filterCheck,
     });
     if (!asked) continue;

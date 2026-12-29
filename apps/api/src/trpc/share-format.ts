@@ -30,6 +30,7 @@ export function paintedShareRows(
   const formatOf = cellFormatter(told, {
     ...filterFields(describeColumns(engine)),
     timeZone,
+    weekStart: engine.weekStart,
   });
   return rows.map((row) => {
     const styles = fields.flatMap((name): Array<[string, FormatStyle]> => {

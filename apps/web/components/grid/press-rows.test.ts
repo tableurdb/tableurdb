@@ -13,6 +13,7 @@ import {
 const reading: FilterEvalContext = {
   kinds: new Map([["state", "text"]]),
   timeZone: "UTC",
+  weekStart: undefined,
   now: new Date("2026-03-04T10:00:00Z"),
 };
 const table = { reading, columns: [] };

@@ -1118,6 +1118,7 @@ export {
   isIsoDateTime,
   zonedInstantSchema,
 } from "./iso-date";
+export { daysIntoWeek, WEEK_STARTS, type WeekStart } from "./week";
 export {
   SEAL_FORMAT,
   sealDrift,

@@ -19,10 +19,11 @@ import {
   stopArms,
   stopsAtTheEnds,
   staysInCalendar,
+  weekFrom,
 } from "./calendar";
 import type { PhysicalColumn } from "./engine";
 import type { ScalarKind } from "./expressions";
-import type { Bind, JsonKind, SqlDialect, TimeUnit } from "./dialect";
+import type { Bind, JsonKind, SqlDialect } from "./dialect";
 import { holdsOf } from "./field-sql";
 import { groupedByKeys } from "./group-rows";
 import { jsonPathText } from "./json-path";
@@ -422,13 +423,6 @@ function monthsBetween(end: string, start: string): string {
   return `(select case when m.e >= m.s then n.d - (case when ${offset("m.e")} < ${offset("m.s")} then 1 else 0 end) else n.d + (case when ${offset("m.e")} > ${offset("m.s")} then 1 else 0 end) end from (values (${end}, ${start})) m(e, s) cross apply (values (datediff(month, m.s, m.e))) n(d))`;
 }
 
-/** Whether two timestamps fall in the same unit; weeks start on Monday. */
-function sameUnit(a: string, b: string, unit: TimeUnit): string {
-  return unit === "week"
-    ? `(datediff_big(week, dateadd(day, -1, ${a}), dateadd(day, -1, ${b})) = 0)`
-    : `(datediff_big(${unit}, ${a}, ${b}) = 0)`;
-}
-
 /** Whether a float is one a decimal text of a cell can write out whole. */
 function floatFits(ref: string): string {
   return `abs(${ref}) < 1e28 and (${ref} = 0 or abs(${ref}) >= 1e-30)`;
@@ -517,10 +511,15 @@ export const SQLSERVER: SqlDialect = {
   addDays: (date, days) => `dateadd(day, ${days}, ${date})`,
   addPeriod: (date, amount, unit) =>
     `dateadd(${unit}, ${String(amount)}, ${date})`,
-  // Monday, whatever DATEFIRST the session has.
-  startOf: (date, unit) =>
+  // From Monday, whatever DATEFIRST the session has.
+  startOf: (date, unit, shift = 0) =>
     unit === "week"
-      ? `dateadd(day, -((datepart(weekday, ${date}) + @@datefirst - 2) % 7), ${date})`
+      ? weekFrom(
+          date,
+          `dateadd(day, -((datepart(weekday, ${date}) + @@datefirst + ${String(5 + shift)}) % 7), ${date})`,
+          shift,
+          (day) => `cast('${day}' as date)`,
+        )
       : unit === "month"
         ? `datefromparts(year(${date}), month(${date}), 1)`
         : unit === "quarter"
@@ -743,7 +742,7 @@ export const SQLSERVER: SqlDialect = {
     );
     return `(case when ${stays} then dateadd(${unit}, ${amount}, ${sql}) end)`;
   },
-  sameUnit,
+  sameUnit: (a, b, unit) => `(datediff_big(${unit}, ${a}, ${b}) = 0)`,
   formatTimestamp,
   concatAll: (parts) => `concat(${parts.join(", ")}, '')`,
   trim: (sql) => `trim(${sql})`,

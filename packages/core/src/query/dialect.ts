@@ -22,7 +22,12 @@ import {
   physicalSqlType,
   type FieldType,
 } from "../field-types";
-import { stopArms, stopsAtTheEnds, staysInCalendar } from "./calendar";
+import {
+  stopArms,
+  stopsAtTheEnds,
+  staysInCalendar,
+  weekFrom,
+} from "./calendar";
 import type { EngineTable, PhysicalColumn } from "./engine";
 import type { ScalarKind } from "./expressions";
 import { ORACLE } from "./dialect-oracle";
@@ -115,8 +120,13 @@ export interface SqlDialect {
   addDays(date: string, days: string): string;
   /** A date moved by whole months or years. */
   addPeriod(date: string, amount: number, unit: "month" | "year"): string;
-  /** The first day of the week (Monday), month, quarter, or year of a date. */
-  startOf(date: string, unit: DateSpan): string;
+  /**
+   * The first day of the week, month, quarter, or year of a date. A week
+   * starts `shift` days before Monday (`weekShift`): the day's place in it is
+   * moved, never the date, which may be the engine's last. The first week of
+   * all starts on the first day there is (`weekFrom`).
+   */
+  startOf(date: string, unit: DateSpan, shift?: number): string;
   /** Days from `start` to `end`, two dates. */
   daysBetween(end: string, start: string): string;
   /** Seconds from `start` to `end`, two instants. */
@@ -386,7 +396,7 @@ export interface SqlDialect {
    */
   addUnit(sql: string, amount: string, unit: TimeUnit, date: boolean): string;
   /** True when two wall-clock timestamps fall in the same unit. */
-  sameUnit(a: string, b: string, unit: TimeUnit): string;
+  sameUnit(a: string, b: string, unit: Exclude<TimeUnit, "week">): string;
   /** A wall-clock timestamp formatted by a `YYYY-MM-DD`-style pattern. */
   formatTimestamp(sql: string, pattern: string, bind: Bind): string;
   /** Texts joined, nulls skipped. */
@@ -768,7 +778,15 @@ export const POSTGRES: SqlDialect = {
   addDays: (date, days) => `(${date} + ${days})`,
   addPeriod: (date, amount, unit) =>
     `(${date} ${amount < 0 ? "-" : "+"} interval '${String(Math.abs(amount))} ${unit}')::date`,
-  startOf: (date, unit) => `date_trunc('${unit}', ${date})::date`,
+  startOf: (date, unit, shift = 0) =>
+    unit === "week" && shift > 0
+      ? weekFrom(
+          date,
+          `(date_trunc('week', ${date} + ${String(shift)})::date - ${String(shift)})`,
+          shift,
+          (day) => `date '${day}'`,
+        )
+      : `date_trunc('${unit}', ${date})::date`,
   daysBetween: (end, start) => `(${end} - ${start})`,
   secondsBetween: (end, start) => `extract(epoch from (${end} - ${start}))`,
   like: (sql, pattern) => `${sql} ilike ${pattern} escape '\\'`,
@@ -1374,11 +1392,10 @@ function mysqlIsoInstant(
   return `(select case when ${s} regexp ${MYSQL_ISO} then case when ${valid} then case when ${zone} = '' then ${mysqlZoned(name, local, tz, named, "toUtc")} else date_sub(${local}, interval ${minutes} minute) end end end from ${mysqlBound(name, `trim(${text})`, "longtext", "p")})`;
 }
 
-/** MySQL's `date_format` field of each IS_SAME unit, the week aside. */
-const MYSQL_UNIT_FORMAT: Record<TimeUnit, string> = {
+/** MySQL's `date_format` field of each IS_SAME unit. */
+const MYSQL_UNIT_FORMAT: Record<Exclude<TimeUnit, "week">, string> = {
   year: "%Y",
   month: "%Y-%m",
-  week: "",
   day: "%Y-%m-%d",
   hour: "%Y-%m-%d %H",
   minute: "%Y-%m-%d %H:%i",
@@ -1667,9 +1684,14 @@ function mysqlDialect(name: "mysql" | "mariadb"): SqlDialect {
     addDays: (date, days) => `date_add(${date}, interval ${days} day)`,
     addPeriod: (date, amount, unit) =>
       `date_add(${date}, interval ${String(amount)} ${unit})`,
-    startOf: (date, unit) =>
+    startOf: (date, unit, shift = 0) =>
       unit === "week"
-        ? `date_sub(${date}, interval weekday(${date}) day)`
+        ? weekFrom(
+            date,
+            `date_sub(${date}, interval ${shift > 0 ? `(weekday(${date}) + ${String(shift)}) % 7` : `weekday(${date})`} day)`,
+            shift,
+            (day) => `cast('${day}' as date)`,
+          )
         : unit === "month"
           ? `date_sub(${date}, interval dayofmonth(${date}) - 1 day)`
           : unit === "quarter"
@@ -1847,9 +1869,7 @@ function mysqlDialect(name: "mysql" | "mariadb"): SqlDialect {
     },
     sameUnit: (a, b, unit) => {
       const key = (sql: string) =>
-        unit === "week"
-          ? `yearweek(${sql}, 3)`
-          : `date_format(${sql}, '${MYSQL_UNIT_FORMAT[unit]}')`;
+        `date_format(${sql}, '${MYSQL_UNIT_FORMAT[unit]}')`;
       return `(${key(a)} = ${key(b)})`;
     },
     formatTimestamp: (sql, pattern, bind) => {

@@ -55,7 +55,7 @@ const CHART_ORDERS = ["field", "value"] as const;
 export type ChartOrder = (typeof CHART_ORDERS)[number];
 /**
  * What a category of dates covers: each day, or the days of a week (from
- * Monday), a month, a quarter, or a year together.
+ * the instance's first), a month, a quarter, or a year together.
  */
 const CHART_PERIODS = ["day", "week", "month", "quarter", "year"] as const;
 export type ChartPeriod = (typeof CHART_PERIODS)[number];

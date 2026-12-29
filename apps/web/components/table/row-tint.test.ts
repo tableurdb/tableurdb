@@ -16,7 +16,7 @@ const status = {
 } as CatalogColumn;
 
 const kinds = new Map([["status", "text" as const]]);
-const context = { kinds, timeZone: "UTC" };
+const context = { kinds, timeZone: "UTC", weekStart: undefined };
 
 describe("resolveRowTint", () => {
   it("tints from a select field", () => {

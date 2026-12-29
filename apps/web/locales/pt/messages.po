@@ -3155,6 +3155,12 @@ msgstr "As linhas de uma vista, impressas"
 msgid "A web address, as a link"
 msgstr "Um endereço web, como link"
 
+#: components/admin/admin-settings.ts
+#: components/admin/auth-labels.ts
+#: components/admin/settings-tab.tsx
+msgid "A week starts on"
+msgstr "Uma semana começa em"
+
 #: components/grid/number-prompt.tsx
 msgid "A whole number from {min} to {max}."
 msgstr "Um número inteiro de {min} a {max}."
@@ -9082,6 +9088,10 @@ msgstr "Para cada linha de…"
 msgid "For ever"
 msgstr "Sem limite"
 
+#: components/admin/settings-tab.tsx
+msgid "For everyone: calendars, conditions such as \"this week\", charts and groups by week, and what the API answers. Week numbers stay those of ISO 8601, from Monday."
+msgstr "Para todos: os calendários, as condições como «esta semana», os gráficos e os grupos por semana, e o que a API responde. Os números da semana continuam a ser os da ISO 8601, a partir de segunda-feira."
+
 #: components/record/take-step.tsx
 msgid "For example: Approved, Verified, Reviewed"
 msgstr "Por exemplo: Aprovado, Verificado, Revisto"
@@ -10979,8 +10989,8 @@ msgid "Language"
 msgstr "Idioma"
 
 #: components/admin/settings-tab.tsx
-msgid "Language and time zone"
-msgstr "Idioma e fuso horário"
+msgid "Language, time zone and week"
+msgstr "Idioma, fuso horário e semana"
 
 #: components/table/format-rules-editor.tsx
 msgid "Large"
@@ -11900,6 +11910,7 @@ msgstr "modo"
 msgid "Mode"
 msgstr "Modo"
 
+#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
 msgid "Monday"
@@ -16388,6 +16399,7 @@ msgstr "Igual ao primário se vazio"
 msgid "SAML"
 msgstr "SAML"
 
+#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
 msgid "Saturday"
@@ -18271,6 +18283,7 @@ msgstr "Resumo"
 msgid "Summary of {field}"
 msgstr "Resumo de {field}"
 
+#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
 msgid "Sunday"

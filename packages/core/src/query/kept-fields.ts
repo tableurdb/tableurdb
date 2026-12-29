@@ -2,6 +2,7 @@
  * Fields TableurDB keeps for a client's rows in its own database (ADR 0046):
  * one JSON document a row, by field id, beside rows no query of it reads.
  */
+import type { WeekStart } from "../week";
 import { AppError } from "../errors";
 import { selectOptionNames } from "../field-config";
 import { isComputedType, storedValueKind } from "../field-types";
@@ -48,6 +49,8 @@ export function buildKeptRows(input: {
   limit: number;
   timeZone?: string | undefined;
   me?: string | undefined;
+  /** The day a week starts on, as the table's catalog says (ADR 0275). */
+  weekStart: WeekStart | undefined;
   check?: FilterCheck | undefined;
 }): (ParameterizedSql & { leavesOut: boolean }) | null {
   const { column, condition } = input;
@@ -69,6 +72,7 @@ export function buildKeptRows(input: {
       check: input.check,
       d: POSTGRES,
       me: input.me,
+      weekStart: input.weekStart,
       columns: new Map([
         [
           column.name,

@@ -378,6 +378,7 @@ describe("rowContext", () => {
       ],
       "Europe/Paris",
       undefined,
+      "monday",
     );
     expect([...(context.zones ?? [])]).toEqual([["opens", "Asia/Tokyo"]]);
   });
@@ -392,10 +393,12 @@ describe("rowContext", () => {
       ],
       "UTC",
       "u1",
+      "sunday",
     );
     expect([...(context.people ?? [])]).toEqual(["owner", "their_owners"]);
     expect(context.kinds.get("title")).toBe("text");
     expect([...(context.zones ?? [])]).toEqual([]);
     expect(context.me).toBe("u1");
+    expect(context.weekStart).toBe("sunday");
   });
 });

@@ -1,4 +1,9 @@
-import { MONTH_PAGE_WEEKS, type ShownDays } from "@tableurdb/core";
+import {
+  daysIntoWeek,
+  MONTH_PAGE_WEEKS,
+  type ShownDays,
+  type WeekStart,
+} from "@tableurdb/core";
 import type { ViewConfig } from "../../lib/types";
 import { addDays, dayDate, daysBetween, isoDay } from "./view-days";
 
@@ -20,9 +25,9 @@ export type CalendarPeriod = {
   drawn: ShownDays;
 };
 
-/** The Monday of a day's week. */
-function monday(day: string): string {
-  return addDays(day, -((dayDate(day).getDay() + 6) % 7));
+/** The first day of a day's week. */
+function weekOf(day: string, weekStart: WeekStart): string {
+  return addDays(day, -daysIntoWeek(dayDate(day).getDay(), weekStart));
 }
 
 /** The first day of the month `by` months from a day's. */
@@ -35,18 +40,19 @@ function monthFrom(day: string, by: number): Date {
 export function calendarPeriod(
   day: string,
   scale: CalendarScale,
+  weekStart: WeekStart,
 ): CalendarPeriod {
   if (scale === "day") {
     const own = { from: day, to: day };
     return { own, drawn: own };
   }
   if (scale === "week") {
-    const from = monday(day);
+    const from = weekOf(day, weekStart);
     const own = { from, to: addDays(from, 6) };
     return { own, drawn: own };
   }
   const first = isoDay(monthFrom(day, 0));
-  const from = monday(first);
+  const from = weekOf(first, weekStart);
   return {
     own: { from: first, to: addDays(isoDay(monthFrom(day, 1)), -1) },
     drawn: { from, to: addDays(from, MONTH_PAGE_WEEKS * 7 - 1) },
@@ -71,8 +77,11 @@ export function openedOn(
   day: string,
   scale: CalendarScale,
   today: string,
+  weekStart: WeekStart,
 ): string | undefined {
-  return holdsDay(calendarPeriod(day, scale).own, today) ? undefined : day;
+  return holdsDay(calendarPeriod(day, scale, weekStart).own, today)
+    ? undefined
+    : day;
 }
 
 /** Every day from the first shown to the last. */

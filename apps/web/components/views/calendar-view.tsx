@@ -7,6 +7,7 @@ import { useRowDrag, useRowDrop } from "../../lib/drag";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useTRPC } from "../../lib/trpc";
+import { useWeekStart } from "../../lib/week";
 import type { RowsQuery } from "../grid/use-rows";
 import { LoadFailed } from "../shell/load-failed";
 import type { RowItem } from "../../lib/types";
@@ -456,7 +457,8 @@ export function CalendarView(
   const dated = props.allColumns.filter(canDateBy);
   const start = startField(props.config, props.allColumns);
   const scale = calendarScale(props.config.calendarScale);
-  const period = calendarPeriod(props.focus, scale);
+  const weekStart = useWeekStart();
+  const period = calendarPeriod(props.focus, scale, weekStart);
   if (!start) {
     // A date is there, kept in TableurDB beside a client's rows: it
     // cannot choose the rows of a month, and another one would not either.
@@ -524,7 +526,7 @@ export function CalendarView(
   function onScale(next: CalendarScale) {
     const picked = props.pickedDay === tabStop;
     props.onPatch({ calendarScale: next });
-    props.onFocus(openedOn(tabStop, next, todayKey));
+    props.onFocus(openedOn(tabStop, next, todayKey, weekStart));
     if (picked) props.onPickDay(tabStop);
   }
   function move(rowId: string, day: string, from: string | undefined) {
@@ -658,7 +660,9 @@ export function CalendarView(
         <PeriodSteps
           day={props.focus}
           scale={scale}
-          onDay={(day) => props.onFocus(day && openedOn(day, scale, todayKey))}
+          onDay={(day) =>
+            props.onFocus(day && openedOn(day, scale, todayKey, weekStart))
+          }
         />
         <ViewChoices>
           <ScalePicker scale={scale} onScale={onScale} />

@@ -18,6 +18,7 @@ import { formFileUrl, type SentFile, sendFile } from "../../lib/send-file";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
+import { useWeekStart } from "../../lib/week";
 import { editingOf } from "../fields/field-editing";
 import { isLinkField } from "../fields/field-meta";
 import { fieldsRead } from "../table/filter-values";
@@ -236,6 +237,7 @@ function FormFilled({
   const [done, setDone] = useState<{ message: string | undefined }>();
   const [error, setError] = useState(reading.said ?? "");
   const sending = useSubmitGuard();
+  const weekStart = useWeekStart();
   // When the conditions are read, as one may count minutes from now, and the
   // fields the server hides by its own clock: both until the next answer.
   const [now, setNow] = useState(() => new Date());
@@ -295,7 +297,12 @@ function FormFilled({
             ),
           ),
         },
-        { ...fieldsRead(columns), timeZone: FORM_TIME_ZONE, now: moment },
+        {
+          ...fieldsRead(columns),
+          weekStart,
+          timeZone: FORM_TIME_ZONE,
+          now: moment,
+        },
       ),
     );
     // Nobody's people are shown to a stranger: a link asks for none.

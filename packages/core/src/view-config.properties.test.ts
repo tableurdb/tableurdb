@@ -70,6 +70,7 @@ const ROWS = Array.from({ length: 2 ** FIELDS.length }, (_, bits) =>
 const context = {
   kinds: new Map(FIELDS.map((name) => [name, "text" as const])),
   timeZone: "UTC",
+  weekStart: undefined,
 };
 
 /** The rows a filter keeps, by their place in `ROWS`; all without one. */

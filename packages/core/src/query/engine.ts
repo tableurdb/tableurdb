@@ -2,6 +2,7 @@ import type { ColumnConfig } from "../field-config";
 import type { FieldType } from "../field-types";
 import type { FilterGroup } from "../filter";
 import type { Permission } from "../rbac";
+import type { WeekStart } from "../week";
 
 /**
  * How a link column reaches its rows. `forward` columns own the foreign
@@ -189,6 +190,8 @@ export type EngineCatalog = {
    * primary holds now, which a replica may not hold yet.
    */
   primary?: boolean;
+  /** The day a week starts on, where the instance says (ADR 0275): Monday. */
+  weekStart?: WeekStart | undefined;
 };
 
 export function findColumn(

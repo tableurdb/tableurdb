@@ -16,11 +16,20 @@ first.
   sorts, filters and groups as any date does, whichever way the change came. Rows
   already there take a date at their next change. New refusal:
   `field_not_followed`. ADR 0274.
+- **A week starts on a Monday, a Sunday or a Saturday**, as an administrator says in
+  Administration, Settings: for "this week" in a condition, charts and groups by
+  week, calendars, `IS_SAME(…, "week")`, and what the API answers. Monday until it is
+  changed, as before. Week numbers stay those of ISO 8601. ADR 0275.
 
 ### Fixed
 
 - The settings of a "Created time" or a "Last modified time" field no longer offer an
   earliest and a latest date, which were refused.
+- The small calendar a date is picked from starts its weeks as the calendar view does:
+  it followed the reader's language, and could disagree with the page behind it.
+- `IS_SAME(…, "week")` over a SQL Server table no longer refuses the page of all its
+  rows when one holds the first of January of the year 1, which many programs write
+  for "no date".
 
 ## 0.41.0 - 2026-12-29
 

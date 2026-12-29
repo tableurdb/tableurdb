@@ -20,6 +20,22 @@ const CALENDAR_ENDS = {
   end: `${LAST_DAY} 23:59:59.999999`,
 } as const;
 
+/**
+ * The first day of a date's week, `first`, for a week that starts `shift` days
+ * before Monday. The calendar opens on a Monday: the week it opens in then
+ * starts on that very day, for one of a day or two before is out of it.
+ */
+export function weekFrom(
+  date: string,
+  first: string,
+  shift: number,
+  day: (text: string) => string,
+): string {
+  if (shift === 0) return first;
+  const opening = day("0001-01-01");
+  return `(case when ${date} between ${opening} and ${day(`0001-01-0${String(7 - shift)}`)} then ${opening} else ${first} end)`;
+}
+
 /** The whole seconds of each unit whose length never changes. */
 const SECONDS = {
   week: 604_800,

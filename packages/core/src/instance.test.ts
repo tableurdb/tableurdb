@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { LOCALES } from "./locales";
+import { WEEK_STARTS } from "./week";
 import { ATTACHMENT_REFUSABLE_KINDS } from "./attachment-types";
 import {
   ADMIN_LOCK_MINUTES,
@@ -525,6 +526,16 @@ describe("what an administrator may set, value by value", () => {
         maintenance: true,
       }),
     ).toMatchObject({ defaultTimeZone: "UTC", maintenance: true });
+  });
+
+  it("starts a week on Monday until another day is said", () => {
+    expect(INSTANCE_DEFAULTS.weekStart).toBe("monday");
+    for (const weekStart of WEEK_STARTS) {
+      expect(parsed({ weekStart }).weekStart).toBe(weekStart);
+    }
+    for (const weekStart of ["friday", "Monday", 1, null]) {
+      refused({ weekStart });
+    }
   });
 
   it("takes addresses and ranges for sign-in, once each", () => {

@@ -18,6 +18,7 @@ import { ownZone } from "../cell-values";
 import type { ColumnConfig } from "../field-config";
 import { isIsoDate } from "../iso-date";
 import { searchTerms } from "../search-terms";
+import { type WeekStart, weekShift } from "../week";
 import { LAST_DAY } from "./calendar";
 import type { ScalarKind } from "./expressions";
 import { POSTGRES, type SqlDialect } from "./dialect";
@@ -110,6 +111,8 @@ export type FilterContext = {
   zone?: string;
   /** Session user id, substituted for `me`. */
   me?: string;
+  /** The day a week starts on: Monday where none is said (ADR 0275). */
+  weekStart: WeekStart | undefined;
   columns: ReadonlyMap<string, ColumnRef>;
 };
 
@@ -396,7 +399,7 @@ function dateRange(
     unit: "week" | "month" | "year",
     offset: number,
   ): DateRange => {
-    const first = d.startOf(today(), unit);
+    const first = d.startOf(today(), unit, weekShift(ctx.weekStart));
     const start =
       offset === 0
         ? first

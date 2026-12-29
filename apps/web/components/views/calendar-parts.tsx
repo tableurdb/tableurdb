@@ -22,6 +22,7 @@ import {
 import { intlLocale } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useNarrowScreen } from "../../lib/narrow-screen";
+import { useWeekStart } from "../../lib/week";
 import {
   calendarPeriod,
   calendarScale,
@@ -45,7 +46,7 @@ export const NAMED_ON_DAY = 6;
 function usePeriodName(day: string, scale: CalendarScale): string {
   const { locale } = useLocale();
   const intl = intlLocale(locale);
-  const { own } = calendarPeriod(day, scale);
+  const { own } = calendarPeriod(day, scale, useWeekStart());
   switch (scale) {
     case "month":
       return new Intl.DateTimeFormat(intl, {
@@ -140,10 +141,14 @@ export function ScalePicker({
   );
 }
 
-/** The days of a week over the month's page, Monday first. */
+/** The days of a week over the month's page, from its first. */
 export function Weekdays() {
   const { locale } = useLocale();
-  const weekdays = weekdayNames(intlLocale(locale), useNarrowScreen());
+  const weekdays = weekdayNames(
+    intlLocale(locale),
+    useNarrowScreen(),
+    useWeekStart(),
+  );
   return (
     <div className="grid grid-cols-7 border-b border-l border-b-strong-border border-l-rule bg-head text-xs text-muted-foreground">
       {weekdays.map(({ whole, shown }) => (

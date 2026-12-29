@@ -4,7 +4,9 @@ import pg from "pg";
 import {
   accessibilityViolations,
   MAKE_ADMINISTRATOR,
+  makingAs,
   proveItIsYou,
+  savedHere,
   signUp,
   signUpWithTable,
   uniqueStamp,
@@ -170,6 +172,109 @@ test("an administrator schedules the backups, and asks for one", async ({
     ]);
     await control.query(
       "delete from instance_settings where key in ('backupSchedule', 'backupRecipient')",
+    );
+    await control.end();
+  }
+});
+
+// The day a week starts on is the whole instance's (ADR 0275): changed here,
+// after every other journey, and put back.
+test("an administrator says which day a week starts on, for every screen", async ({
+  page,
+}) => {
+  const control = new pg.Client({ connectionString: controlUrl });
+  await control.connect();
+  try {
+    const { email } = await signUpWithTable(page, "Admin Weeks");
+    await control.query(MAKE_ADMINISTRATOR, [email]);
+    const table = page.url();
+    const tableId = /\/t\/([0-9a-f-]{36})/.exec(table)?.[1] ?? "";
+    const made = makingAs(page);
+    // A day of this week when it starts on a Sunday, and of another when it
+    // starts on a Monday: the last Sunday, or tomorrow on a Sunday.
+    const day = new Date();
+    day.setDate(day.getDate() + (day.getDay() === 0 ? 1 : -day.getDay()));
+    const due = `${String(day.getFullYear())}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+    await made("catalog.addColumn", {
+      tableId,
+      name: "due",
+      label: "Due",
+      fieldType: "date",
+    });
+    await made("rows.insertMany", {
+      tableId,
+      rows: [{ name: "Turning day", due }],
+    });
+    const week = await made("catalog.createView", {
+      tableId,
+      name: "This week",
+      viewType: "grid",
+    });
+    await made("catalog.updateView", {
+      viewId: week.id,
+      patch: {
+        filter: {
+          conjunction: "and",
+          conditions: [
+            { column: "due", op: "is", value: { mode: "this_week" } },
+          ],
+        },
+      },
+    });
+    const agenda = await made("catalog.createView", {
+      tableId,
+      name: "Agenda",
+      viewType: "calendar",
+    });
+    await made("catalog.updateView", {
+      viewId: agenda.id,
+      patch: { startColumn: "due" },
+    });
+    const open = async (view: string) => {
+      await page.goto(`${table.split("/t/")[0] ?? ""}/t/${tableId}/${view}`);
+    };
+    const kept = page.getByRole("gridcell", { name: "Turning day" });
+    const firstDay = page.getByText(/^(Mon|Sun|Satur)day$/).first();
+
+    await open(week.id);
+    await expect(page.getByRole("grid")).toBeVisible();
+    await expect(kept).toHaveCount(0);
+    await open(agenda.id);
+    await expect(firstDay).toHaveText("Monday");
+
+    await page.goto("/admin/instance");
+    const starts = page.getByLabel("A week starts on");
+    await expect(starts).toHaveValue("monday");
+    await starts.selectOption({ label: "Sunday" });
+    // A change made in Administration asks for the proof (ADR 0073).
+    await proveItIsYou(page);
+    await expect(savedHere(page)).toBeVisible();
+    await expect(starts).toHaveValue("sunday");
+    expect(await accessibilityViolations(page)).toEqual([]);
+
+    await open(week.id);
+    await expect(kept).toBeVisible();
+    // The small calendar a date is picked from says the same.
+    await page
+      .locator('[role="gridcell"][data-column="due"]')
+      .first()
+      .dblclick();
+    await page.getByRole("button", { name: /^Calendar/ }).click();
+    await expect(
+      page.getByRole("dialog").locator("thead th").first(),
+    ).toHaveText("S");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await open(agenda.id);
+    await expect(firstDay).toHaveText("Sunday");
+    // Its week goes from that Sunday, and holds the row.
+    await page.getByRole("combobox", { name: "Scale" }).selectOption("week");
+    await expect(
+      page.getByRole("button", { name: /Turning day/ }),
+    ).toBeVisible();
+  } finally {
+    await control.query(
+      "delete from instance_settings where key = 'weekStart'",
     );
     await control.end();
   }

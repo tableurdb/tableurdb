@@ -63,6 +63,43 @@ describe("the rows a public link is given", () => {
     expect(painted([rule])).toEqual([undefined, undefined]);
   });
 
+  it("are painted for the week of the instance", () => {
+    // The last Sunday, or tomorrow on a Sunday: of this week when it starts
+    // on a Sunday, and of another when it starts on a Monday.
+    const day = new Date();
+    const weekday = day.getUTCDay();
+    day.setUTCDate(day.getUTCDate() + (weekday === 0 ? 1 : -weekday));
+    const rule: FormatRule = {
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "due", op: "is", value: { mode: "this_week" } }],
+      },
+      fields: "row",
+      style: { fill: "red" },
+    };
+    const due = {
+      id: "due",
+      name: "due",
+      label: "due",
+      fieldType: "date" as const,
+      config: {},
+    };
+    const styled = (weekStart: "monday" | "sunday") =>
+      paintedShareRows(
+        [{ id: "1", due: day.toISOString().slice(0, 10) }],
+        {
+          ...engine,
+          table: { ...engine.table, columns: [due] },
+          weekStart,
+        },
+        ["due"],
+        [rule],
+        "UTC",
+      )[0]?.tableurdb_format;
+    expect(styled("sunday")).toEqual({ due: { fill: "red" } });
+    expect(styled("monday")).toBeUndefined();
+  });
+
   it("say nothing of a field it does not show that a rule paints too", () => {
     const rule: FormatRule = {
       filter: past("tension", 14),

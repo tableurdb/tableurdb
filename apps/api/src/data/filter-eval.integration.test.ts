@@ -227,7 +227,7 @@ const VALUES: Record<string, FilterValue[]> = {
 };
 
 describe("a filter read in the application keeps the rows PostgreSQL keeps", () => {
-  const catalog: EngineCatalog = {
+  let catalog: EngineCatalog = {
     table,
     tables: new Map([[targetId, target]]),
     readable: () => true,
@@ -382,6 +382,7 @@ describe("a filter read in the application keeps the rows PostgreSQL keeps", () 
               kinds,
               people,
               timeZone: ZONE,
+              weekStart: undefined,
               me: ME,
               now,
             });
@@ -400,4 +401,37 @@ describe("a filter read in the application keeps the rows PostgreSQL keeps", () 
     }
     expect(differences).toEqual([]);
   }, 300_000);
+
+  it.each(["monday", "sunday", "saturday"] as const)(
+    "over the weeks of an instance whose weeks start on a %s",
+    async (weekStart) => {
+      const rows = await read();
+      const whole = catalog;
+      catalog = { ...catalog, weekStart };
+      try {
+        for (const column of ["due", "at"]) {
+          const kinds = new Map(
+            describeColumns(catalog).map((item) => [item.name, item.kind]),
+          );
+          for (const mode of ["this_week", "last_week", "next_week"] as const) {
+            const condition = { column, op: "is" as const, value: { mode } };
+            const kept = await keptBy(condition);
+            const alone = {
+              conjunction: "and" as const,
+              conditions: [condition],
+            };
+            const context = { kinds, timeZone: ZONE, me: ME, weekStart };
+            const here = rows.filter((row) =>
+              evaluateFilter(alone, row, context),
+            );
+            // Seven days at least: the rows around today are one a day.
+            expect(here.length).toBeGreaterThan(6);
+            expect(new Set(here.map((row) => row.id))).toEqual(kept);
+          }
+        }
+      } finally {
+        catalog = whole;
+      }
+    },
+  );
 });

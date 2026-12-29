@@ -178,6 +178,7 @@ describe("a field kept beside a client's rows", () => {
       tableId,
       column,
       condition,
+      weekStart: engine.weekStart,
       limit: 100,
       ...asked,
       me: world.ownerId,
@@ -211,6 +212,26 @@ describe("a field kept beside a client's rows", () => {
     expect(compared).toBeGreaterThan(0);
   });
 
+  it.each(["monday", "sunday", "saturday"] as const)(
+    "reads the weeks of an instance whose weeks start on a %s",
+    async (weekStart) => {
+      const whole = engine;
+      engine = { ...engine, weekStart };
+      try {
+        for (const mode of ["this_week", "last_week", "next_week"] as const) {
+          const condition = {
+            column: "f_date",
+            op: "is" as const,
+            value: { mode },
+          };
+          expect(await kept(condition)).toEqual(await own(condition));
+        }
+      } finally {
+        engine = whole;
+      }
+    },
+  );
+
   it("asks about the rows named and no other, however many match", async () => {
     const column = engine.table.columns.find(({ name }) => name === "f_text");
     if (!column) throw new Error("no column");
@@ -220,6 +241,7 @@ describe("a field kept beside a client's rows", () => {
         column,
         condition: { column: "f_text", op: "is_not_empty" },
         rowIds,
+        weekStart: undefined,
         limit: 100,
       });
       if (!read) throw new Error("nothing asked");
@@ -266,6 +288,7 @@ describe("a field kept beside a client's rows", () => {
         tableId,
         column,
         condition: { column: "f_number", op: "contains", value: "1" },
+        weekStart: undefined,
         limit: 1,
       }),
     ).toThrow(expect.objectContaining({ code: "invalid_filter" }));

@@ -26,6 +26,7 @@ function compile(op: "is" | "is_within", mode: DateMode | WithinMode) {
       params,
       d: POSTGRES,
       tz: params.bind("Europe/Paris"),
+      weekStart: undefined,
       columns: new Map<string, ColumnRef>([
         ["due", { name: "due", kind: "date" }],
       ]),
@@ -116,7 +117,14 @@ describe("the conditions a rule keeps rows by, compiled", () => {
   const run = (condition: FilterCondition) => {
     const params = new SqlParams();
     const sql = compileCondition(
-      { params, d: POSTGRES, tz: params.bind("UTC"), columns, me: "u-1" },
+      {
+        params,
+        d: POSTGRES,
+        tz: params.bind("UTC"),
+        weekStart: undefined,
+        columns,
+        me: "u-1",
+      },
       condition,
     );
     return { sql, values: params.values.slice(1) };
@@ -322,6 +330,7 @@ describe("a condition whose value its field cannot use", () => {
       params,
       d: POSTGRES,
       tz: params.bind("UTC"),
+      weekStart: undefined,
       columns,
       ...(check ? { check } : {}),
     };
@@ -451,6 +460,7 @@ describe("a stored condition its field no longer reads as written", () => {
         ...(check ? { check } : {}),
         d,
         tz: params.bind("UTC"),
+        weekStart: undefined,
         columns,
       },
       condition,
@@ -521,6 +531,7 @@ describe("a rule's condition on the reader's attribute (ADR 0142)", () => {
         ...(check ? { check } : {}),
         d: POSTGRES,
         tz: params.bind("UTC"),
+        weekStart: undefined,
         columns,
       },
       condition,
@@ -562,6 +573,7 @@ describe("a text compared by a part of it", () => {
         params,
         d: POSTGRES,
         tz: params.bind("UTC"),
+        weekStart: undefined,
         columns: new Map<string, ColumnRef>([
           ["code", { name: "code", kind: "text" }],
         ]),
@@ -601,6 +613,7 @@ describe("a bracket in a text compared by a part of it", () => {
         params,
         d,
         tz: params.bind("UTC"),
+        weekStart: undefined,
         columns: new Map<string, ColumnRef>([
           ["code", { name: "code", kind: "text" }],
         ]),
@@ -624,6 +637,7 @@ describe("a bracket in a text compared by a part of it", () => {
         params,
         d: SQLSERVER,
         tz: params.bind("UTC"),
+        weekStart: undefined,
         columns: new Map<string, ColumnRef>([
           ["code", { name: "code", kind: "text" }],
         ]),
@@ -655,6 +669,7 @@ describe("compileSearch", () => {
         params,
         d: POSTGRES,
         tz: params.bind("UTC"),
+        weekStart: undefined,
         columns: new Map(
           columns.map(([name, kind]): [string, ColumnRef] => [
             name,

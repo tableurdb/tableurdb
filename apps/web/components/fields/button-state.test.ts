@@ -11,6 +11,7 @@ const reading = {
     ["starts", "datetime"],
   ] as const),
   timeZone: "UTC",
+  weekStart: undefined,
   me: "ada",
 };
 /** The fields' options, as the catalog gives them: none for a number. */

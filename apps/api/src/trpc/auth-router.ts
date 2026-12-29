@@ -568,6 +568,8 @@ export const authRouter = t.router({
       // The basemap of map views, and the credit it asks for (ADR 0068).
       mapTileUrl: settings.mapTileUrl,
       mapTileCredit: settings.mapTileCredit,
+      // The day a week starts on, for everyone (ADR 0275).
+      weekStart: settings.weekStart,
       // WebAuthn RP ID needs a hostname in PUBLIC_URL (ADR 0029).
       passkeysEligible: passkeysEligible(ctx.env.PUBLIC_URL),
     };

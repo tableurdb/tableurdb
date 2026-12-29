@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { DateMode, FilterKind, WithinMode } from "./filter";
 import { evaluateFilter, filterFields } from "./filter-eval";
 import type { FilterCondition } from "./filter";
+import type { WeekStart } from "./week";
 
 const context = {
   kinds: new Map<string, FilterKind>([["due", "date"]]),
   timeZone: "Europe/Paris",
+  weekStart: undefined as WeekStart | undefined,
   // Monday 9 March 2026, 00:30 in Paris (23:30 UTC the day before).
   now: new Date("2026-03-08T23:30:00Z"),
 };
@@ -14,6 +16,7 @@ function matches(
   op: "is" | "is_within",
   mode: DateMode | WithinMode,
   due: string,
+  weekStart?: WeekStart,
 ) {
   return evaluateFilter(
     {
@@ -21,7 +24,7 @@ function matches(
       conditions: [{ column: "due", op, value: { mode } }],
     },
     { due },
-    context,
+    { ...context, weekStart },
   );
 }
 
@@ -44,6 +47,7 @@ describe("an instant's day, read in the application", () => {
       {
         ...filterFields([{ name: "at", kind: "datetime" }]),
         timeZone: "Europe/Paris",
+        weekStart: undefined,
         now: new Date("2026-03-09T02:00:00Z"),
         ...(zones ? { zones } : {}),
       },
@@ -98,6 +102,26 @@ describe("a date condition's calendar periods, read in the application", () => {
     },
   );
 
+  it.each([
+    ["sunday", "2026-03-08", "2026-03-14"],
+    ["saturday", "2026-03-07", "2026-03-13"],
+  ] as const)(
+    "a week that starts on a %s runs from %s to %s",
+    (weekStart, first, last) => {
+      for (const day of [first, last]) {
+        expect(matches("is", "this_week", day, weekStart)).toBe(true);
+        expect(matches("is", "last_week", shift(day, -7), weekStart)).toBe(
+          true,
+        );
+        expect(matches("is_within", "this_week", day, weekStart)).toBe(true);
+      }
+      expect(matches("is", "this_week", shift(first, -1), weekStart)).toBe(
+        false,
+      );
+      expect(matches("is", "this_week", shift(last, 1), weekStart)).toBe(false);
+    },
+  );
+
   it("within next_month is a month from today, not the month after this one", () => {
     expect(matches("is_within", "next_month", "2026-03-09")).toBe(true);
     expect(matches("is_within", "next_month", "2026-04-09")).toBe(true);
@@ -110,6 +134,7 @@ describe("a number condition, read in the application as the SQL reads it", () =
   const numbers = {
     kinds: new Map<string, FilterKind>([["n", "number"]]),
     timeZone: "UTC",
+    weekStart: undefined,
   };
   const test = (answer: unknown, op: string, value: unknown) =>
     evaluateFilter(
@@ -180,6 +205,7 @@ describe("a condition on a value of each kind", () => {
       {
         kinds: new Map([["x", kind]]),
         timeZone: "Pacific/Auckland",
+        weekStart: undefined,
         me: ME,
         // 10 March 2026, 01:00 in Auckland, still the 9th in UTC.
         now: new Date("2026-03-09T12:00:00Z"),
@@ -393,7 +419,7 @@ describe("a group read in the application", () => {
     evaluateFilter(
       { conjunction, conditions },
       { x: "a" },
-      { kinds, timeZone: "UTC" },
+      { kinds, timeZone: "UTC", weekStart: undefined },
     );
 
   it("asks for all of its conditions, or for one, and leaves out the blank ones", () => {
@@ -424,6 +450,7 @@ describe("a condition on a field that holds several values", () => {
         kinds: new Map([[condition.column, kind]]),
         people: new Set(["their_owners"]),
         timeZone: "UTC",
+        weekStart: undefined,
         me: "u-1",
       },
     );

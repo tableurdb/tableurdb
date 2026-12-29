@@ -658,3 +658,15 @@ export const MAKE_ADMINISTRATOR = `
   select id, 'instance', 'administrator' from who where said is not null
   on conflict (user_id, instance_role) where instance_role is not null
   do nothing`;
+
+/** What a signed-in page asks the API to make, and what it made. */
+export const makingAs =
+  (page: Page) => async (procedure: string, data: object) => {
+    const answer = await page.request.post(`/trpc/${procedure}`, { data });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    return (
+      (await answer.json()) as {
+        result: { data: { id: string; token: string } };
+      }
+    ).result.data;
+  };

@@ -53,6 +53,7 @@ import { countConditions, FilterBuilder } from "../table/filter-builder";
 import { toast } from "sonner";
 import { trpc } from "../../lib/trpc";
 import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
+import { useWeekStart } from "../../lib/week";
 import { editingOf, type Editing } from "../fields/field-editing";
 import { isEditableColumn } from "../grid/grid-clipboard";
 import { useTable } from "../table/table-context";
@@ -126,11 +127,13 @@ export function FormView(props: ViewProps) {
   const links = useTableLinks();
   const session = useSession();
   const me = session.data?.id;
+  const weekStart = useWeekStart();
   const read = useMemo(() => fieldsRead(props.allColumns), [props.allColumns]);
   // Fields hidden by their condition are not shown, required, or sent.
   const visible = new Set(
     visibleFormFields(fields, answers.values, {
       ...read,
+      weekStart,
       timeZone: FORM_TIME_ZONE,
       ...(me ? { me } : {}),
     }),

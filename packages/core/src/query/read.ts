@@ -84,6 +84,7 @@ import { groupKeyNames, rankedGroups } from "./group-rows";
 import { rowsNamedSql } from "./row-names";
 import type { SourceLimit } from "./limits";
 import { ceilingOf } from "../limits";
+import { weekShift } from "../week";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -691,7 +692,12 @@ function rulePredicate(
     tz: () => string,
   ): string => {
     const privileged: ExprContext = {
-      catalog: { table, tables: ctx.catalog.tables, readable: () => true },
+      catalog: {
+        table,
+        tables: ctx.catalog.tables,
+        readable: () => true,
+        weekStart: ctx.catalog.weekStart,
+      },
       d: ctx.d,
       params,
       aliases: ctx.aliases,
@@ -716,6 +722,7 @@ function rulePredicate(
         check: "rule",
         d: ctx.d,
         me,
+        weekStart: ctx.catalog.weekStart,
         columns,
         get tz() {
           return tz();
@@ -990,6 +997,7 @@ function prepare(
     check: spec.filterCheck,
     d,
     me: spec.me,
+    weekStart: catalog.weekStart,
     columns,
     get tz() {
       return tz();
@@ -1004,6 +1012,7 @@ function prepare(
         params: filterContext.params,
         d: filterContext.d,
         me: filterContext.me,
+        weekStart: filterContext.weekStart,
         columns: new Map(
           [...columns].filter(([name]) => visible.includes(name)),
         ),
@@ -1293,7 +1302,12 @@ function groupKeySql(
   if (ref.kind === "datetime" || (ref.kind === "date" && span)) {
     const day =
       ref.kind === "datetime" ? dayShown(prepared.filterContext, ref, x) : x;
-    return d.groupKey(span ? d.startOf(day, span) : day, "date");
+    return d.groupKey(
+      span
+        ? d.startOf(day, span, weekShift(prepared.filterContext.weekStart))
+        : day,
+      "date",
+    );
   }
   // An exact number's key is its canonical text: as a JSON number, two
   // large values would round to one label (ADR 0023). A count or a

@@ -14,6 +14,10 @@ import { createClient, queryClient, TRPCProvider, useTRPC } from "../lib/trpc";
 import { intlLocale } from "../lib/format";
 import { languageToTell, useKeepLanguage, useSession } from "../lib/session";
 import { sayUncaughtRefusals } from "../lib/uncaught-refusals";
+import { useWeekStart } from "../lib/week";
+
+/** The days a week may start on, as React Aria names them. */
+const FIRST_DAYS = { monday: "mon", sunday: "sun", saturday: "sat" } as const;
 
 /**
  * The words the shared components say, in the person's language: ours,
@@ -23,8 +27,12 @@ import { sayUncaughtRefusals } from "../lib/uncaught-refusals";
 function UiTexts({ children }: { children: ReactNode }) {
   const { t } = useLingui();
   const { locale } = useLocale();
+  const weekStart = useWeekStart();
   return (
-    <AriaLocaleProvider locale={intlLocale(locale)}>
+    <AriaLocaleProvider
+      locale={intlLocale(locale)}
+      firstDay={FIRST_DAYS[weekStart]}
+    >
       <UiTextProvider
         close={t`Close`}
         loading={t`Loading`}
