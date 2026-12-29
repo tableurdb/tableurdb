@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSection,
   DropdownMenuTrigger,
+  Input,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -36,6 +37,7 @@ import {
   shownFilterValue,
   unreadValue,
 } from "./filter-values";
+import { fieldsFound, FIELDS_READ_AT_ONCE, hiddenAfter } from "./view-fields";
 import type { People } from "../../lib/people";
 
 /** A button of the view's bar, marked while what it sets is in use. */
@@ -59,9 +61,7 @@ export function ToolButton({
 /** A tool's menu or popover opened by the bar, when the palette asks. */
 export type Opened = { open: boolean; onOpenChange: (open: boolean) => void };
 
-/** The fields a view hides, each shown or hidden by its box. */
-export function FieldsControl(props: {
-  opened?: Opened;
+type FieldsProps = {
   columns: readonly CatalogColumn[];
   hidden: ReadonlySet<string>;
   /** The fields to hide; null shows them all. */
@@ -75,14 +75,17 @@ export function FieldsControl(props: {
   onEditField?: ((column: CatalogColumn) => void) | undefined;
   /** Whom the setting is for (`ViewAudience`). */
   audience?: ReactNode;
-}) {
+};
+
+/** The fields a view hides, each shown or hidden by its box. */
+export function FieldsControl({
+  opened,
+  ...props
+}: FieldsProps & { opened?: Opened }) {
   const { t } = useLingui();
-  const { columns, hidden } = props;
+  const { hidden } = props;
   return (
-    <Popover
-      open={props.opened?.open}
-      onOpenChange={props.opened?.onOpenChange}
-    >
+    <Popover open={opened?.open} onOpenChange={opened?.onOpenChange}>
       <PopoverTrigger>
         <ToolButton active={hidden.size > 0}>
           <EyeOff className="h-3.5 w-3.5" aria-hidden />
@@ -95,81 +98,112 @@ export function FieldsControl(props: {
         </ToolButton>
       </PopoverTrigger>
       <PopoverContent className="w-72">
-        <ul className="flex flex-col gap-0.5">
-          {columns.map((column) => (
-            <li key={column.name} className="flex items-center gap-1">
-              <label
-                className={cn(
-                  "flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted",
-                  column.isPrimary && "opacity-70",
-                )}
-              >
-                {/* The primary field names the row: it always shows. */}
-                <Checkbox
-                  checked={column.isPrimary || !hidden.has(column.name)}
-                  disabled={column.isPrimary}
-                  onChange={(event) => {
-                    const next = new Set(hidden);
-                    if (event.target.checked) next.delete(column.name);
-                    else next.add(column.name);
-                    props.onHidden([...next]);
-                  }}
-                />
-                <FieldIcon fieldType={column.fieldType} />
-                <span className="truncate">{column.label}</span>
-              </label>
-              {props.onEditField ? (
-                <Tooltip content={t`Edit field`}>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-6 w-6 shrink-0"
-                    aria-label={t`Edit the field ${{ name: column.label }}`}
-                    onClick={() => props.onEditField?.(column)}
-                  >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden />
-                  </Button>
-                </Tooltip>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <FieldsList {...props} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * The list itself, searched past what is read at once: "Show" and "Hide" then
+ * act on the fields found. What was typed goes with the list, closed.
+ */
+function FieldsList(props: FieldsProps) {
+  const { t } = useLingui();
+  const { columns, hidden } = props;
+  const [typed, setTyped] = useState("");
+  const searching = typed.trim() !== "";
+  const found = fieldsFound(columns, typed);
+  return (
+    <>
+      {columns.length > FIELDS_READ_AT_ONCE ? (
+        <Input
+          reads
+          type="search"
+          className="mb-2"
+          aria-label={t`Find a field`}
+          placeholder={t`Find a field`}
+          maxLength={100}
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+        />
+      ) : null}
+      <p role="status" className="text-sm text-muted-foreground">
+        {found.length === 0 ? t`No field has that in its name.` : null}
+      </p>
+      <ul className="flex flex-col gap-0.5">
+        {found.map((column) => (
+          <li key={column.name} className="flex items-center gap-1">
+            <label
+              className={cn(
+                "flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted",
+                column.isPrimary && "opacity-70",
+              )}
+            >
+              {/* The primary field names the row: it always shows. */}
+              <Checkbox
+                checked={column.isPrimary || !hidden.has(column.name)}
+                disabled={column.isPrimary}
+                onChange={(event) =>
+                  props.onHidden(
+                    hiddenAfter(hidden, [column], event.target.checked),
+                  )
+                }
+              />
+              <FieldIcon fieldType={column.fieldType} />
+              <span className="truncate">{column.label}</span>
+            </label>
+            {props.onEditField ? (
+              <Tooltip content={t`Edit field`}>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-6 w-6 shrink-0"
+                  aria-label={t`Edit the field ${{ name: column.label }}`}
+                  onClick={() => props.onEditField?.(column)}
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden />
+                </Button>
+              </Tooltip>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {found.length > 0 ? (
         <div className="mt-2 flex gap-2">
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => props.onHidden(null)}
-          >
-            {t`Show all`}
-          </Button>
           <Button
             size="xs"
             variant="outline"
             onClick={() =>
               props.onHidden(
-                columns
-                  .filter((column) => !column.isPrimary)
-                  .map((column) => column.name),
+                searching ? hiddenAfter(hidden, found, true) : null,
               )
             }
           >
-            {t`Hide all`}
+            {searching ? t`Show those found` : t`Show all`}
           </Button>
-        </div>
-        {props.onAddField ? (
           <Button
             size="xs"
-            variant="ghost"
-            className="mt-2 w-full justify-start"
-            onClick={props.onAddField}
+            variant="outline"
+            onClick={() => props.onHidden(hiddenAfter(hidden, found, false))}
           >
-            <Plus className="h-3.5 w-3.5" aria-hidden />
-            {t`Add a field`}
+            {searching ? t`Hide those found` : t`Hide all`}
           </Button>
-        ) : null}
-        {props.audience}
-      </PopoverContent>
-    </Popover>
+        </div>
+      ) : null}
+      {props.onAddField ? (
+        <Button
+          size="xs"
+          variant="ghost"
+          className="mt-2 w-full justify-start"
+          onClick={props.onAddField}
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden />
+          {t`Add a field`}
+        </Button>
+      ) : null}
+      {props.audience}
+    </>
   );
 }
 

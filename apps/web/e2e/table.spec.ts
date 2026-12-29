@@ -1607,7 +1607,7 @@ test.describe("the grid", () => {
       await send(page, "catalog.addColumn", {
         tableId,
         name: `extra_${index}`,
-        label: `Extra ${index}`,
+        label: index < 4 ? `Après ${index}` : `Extra ${index}`,
         fieldType: "text",
       });
     }
@@ -1625,6 +1625,31 @@ test.describe("the grid", () => {
       page.getByRole("menuitem", { name, exact: true });
     await expect(notesMenu).toBeVisible();
     await expect(cells(page, "name").first()).toHaveText("Row 0-0");
+
+    // The list where so many fields are hidden is searched, and hides those
+    // found together.
+    await page.getByRole("button", { name: "Fields", exact: true }).click();
+    const fields = page.getByRole("dialog");
+    const box = (name: string) => fields.getByRole("checkbox", { name });
+    const search = fields.getByRole("searchbox", { name: "Find a field" });
+    await search.fill("apres");
+    await expect(fields.getByRole("checkbox")).toHaveCount(4);
+    await fields.getByRole("button", { name: "Hide those found" }).click();
+    await expect(box("Après 3")).not.toBeChecked();
+    await search.fill("extra 4");
+    await expect(box("Extra 4")).toBeChecked();
+    await search.fill("nowhere");
+    await expect(fields.getByRole("status")).toHaveText(
+      "No field has that in its name.",
+    );
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await search.fill("");
+    await fields.getByRole("button", { name: "Show all" }).click();
+    await expect(box("Après 3")).toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("button", { name: "Fields", exact: true }),
+    ).toBeVisible();
 
     // The active cell's field has scrolled away: its menu still opens.
     await grid.focus();
