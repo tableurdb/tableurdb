@@ -27,6 +27,13 @@ describe("accentPattern", () => {
     ["й", "Йод"],
     ["οδοσ", "οδος"],
     ["οδος", "ΟΔΟΣ"],
+    ["ǆ", "ǅ"],
+    ["ǅ", "Ǆ"],
+    ["10 kΩ", "10 k\u2126"],
+    ["10 k\u2126", "10 kω"],
+    ["å", "5 \u212b"],
+    ["300 k", "300 \u212a"],
+    ["ϑ", "ϑ"],
   ])("finds, for %s, %s", (typed, text) => {
     expect(finds(typed, text)).toBe(true);
     // Accents may be written apart from their letters, on either side.
