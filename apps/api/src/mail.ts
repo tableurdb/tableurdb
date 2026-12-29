@@ -99,6 +99,13 @@ type OutgoingMail = {
   to: string;
   /** Who else is sent it, seen by all; none when absent. */
   cc?: string;
+  /**
+   * Whom this sending is for, when it is not for all of them: the mail is
+   * the same, and names them all. The relay takes a mail as soon as it takes
+   * one recipient: sent at once, one refused by whom it is written to would
+   * pass for sent, a copy having left.
+   */
+  only?: "to" | "cc";
   /** Where an answer goes, when it is not to the sender. */
   replyTo?: string;
   subject: string;
@@ -138,6 +145,14 @@ export async function sendMail(
       from: mailFrom(SMTP_FROM, identity),
       to: message.to,
       ...(message.cc ? { cc: message.cc } : {}),
+      ...(message.only
+        ? {
+            envelope: {
+              from: addressOf(SMTP_FROM),
+              to: message[message.only] ?? "",
+            },
+          }
+        : {}),
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
       subject: message.subject,
       text: signedText(message.text, identity),

@@ -2984,7 +2984,8 @@ async function sendEmailStep(
   }
   if (run.request.trial) return;
   const { sender } = await readMailVoice(run.deps.db);
-  const mail = () =>
+  const id = randomUUID();
+  const mail = (only?: "to" | "cc") =>
     sendMail(
       run.deps.smtp,
       { sender, signature: null },
@@ -2994,11 +2995,45 @@ async function sendEmailStep(
         ...(replyTo ? { replyTo } : {}),
         subject,
         text,
+        id,
+        ...(only ? { only } : {}),
         unmarked: true,
       },
     );
-  const { refused } = await untilTaken(run, said, mail, mailNotTaken);
-  if (refused > 0) said.detail = String(refused);
+  // The copies leave once the mail is taken for one it is written to: until
+  // then it fails, or is sent again, as it does without them.
+  const { refused } = await untilTaken(
+    run,
+    said,
+    () => mail(cc.length > 0 ? "to" : undefined),
+    mailNotTaken,
+  );
+  const missed =
+    refused + (cc.length > 0 ? await copiesRefused(run, mail, cc.length) : 0);
+  if (missed > 0) said.detail = String(missed);
+}
+
+/**
+ * Sends a mail's copies, and says how many were refused: all of them when
+ * none left. The mail itself has: a step that failed here would have it sent
+ * a second time by who starts the run again.
+ */
+async function copiesRefused(
+  run: Run,
+  mail: (only: "cc") => Promise<{ refused: number }>,
+  copies: number,
+): Promise<number> {
+  try {
+    const { refused } = await run.patience.untilTaken(
+      () => mail("cc"),
+      mailNotTaken,
+      () => undefined,
+    );
+    return refused;
+  } catch (error) {
+    run.deps.log(error, "automation mail's copies not sent");
+    return copies;
+  }
 }
 
 /** Its body as written, or a summary of the row as JSON. */

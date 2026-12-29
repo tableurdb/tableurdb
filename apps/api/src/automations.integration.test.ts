@@ -1213,16 +1213,23 @@ describe("automations run by the queue", () => {
           },
         ]);
         expect(await played(copied, smtp)).toMatchObject({ status: "success" });
-        const sent = await relay.next("cy@example.org");
-        expect(sent.to).toEqual([
-          "ada@example.org",
-          "bo@example.org",
-          "cy@example.org",
+        // One mail, given to the relay twice: whom it is written to first.
+        expect(relay.received.map((one) => one.to)).toEqual([
+          ["ada@example.org"],
+          ["bo@example.org", "cy@example.org"],
         ]);
-        const text = mailText(sent);
-        expect(text).toMatch(/^To: ada@example\.org$/m);
-        expect(text).toMatch(/^Cc: bo@example\.org, cy@example\.org$/m);
-        expect(text).toMatch(/^Reply-To: sales@example\.org$/m);
+        const [sent, copy] = [
+          mailText(await relay.next("ada@example.org")),
+          mailText(await relay.next("cy@example.org")),
+        ];
+        for (const text of [sent, copy]) {
+          expect(text).toMatch(/^To: ada@example\.org$/m);
+          expect(text).toMatch(/^Cc: bo@example\.org, cy@example\.org$/m);
+          expect(text).toMatch(/^Reply-To: sales@example\.org$/m);
+        }
+        const id = /^Message-ID: .+$/im;
+        expect(id.exec(sent)?.[0]).toBeTruthy();
+        expect(id.exec(copy)?.[0]).toBe(id.exec(sent)?.[0]);
 
         // What puts nothing in leaves the mail as it was.
         const alone = await automation("Alone", byHand, [
@@ -1252,6 +1259,50 @@ describe("automations run by the queue", () => {
           error: expect.stringContaining("Recipients that are not") as string,
         });
         expect(relay.received).toEqual([]);
+      } finally {
+        await relay.close();
+      }
+    });
+
+    it("fails, and copies nobody, while whom it is written to is refused it", async () => {
+      const relay = await fakeSmtp();
+      try {
+        const smtp = {
+          SMTP_HOST: "127.0.0.1",
+          SMTP_PORT: relay.port,
+          SMTP_FROM: "no-reply@example.org",
+        };
+        const copied = await automation("Copied to one", byHand, [
+          {
+            type: "send_email" as const,
+            to: "ada@example.org",
+            cc: "bo@example.org, cy@example.org",
+            subject: "Order",
+            body: "Ready.",
+          },
+        ]);
+        // For good: the run says so, as it does without a copy.
+        relay.refuse("ada@example.org", "550 no such mailbox", 1);
+        expect(await played(copied, smtp)).toMatchObject({ status: "failed" });
+        expect(relay.received).toEqual([]);
+
+        // For now: sent again to that one, and copied once.
+        relay.refuse("ada@example.org", "451 later", 1);
+        expect(await played(copied, smtp)).toMatchObject({ status: "success" });
+        expect(relay.received.map((one) => one.to)).toEqual([
+          ["ada@example.org"],
+          ["bo@example.org", "cy@example.org"],
+        ]);
+        relay.received.length = 0;
+
+        // Copies refused fail nothing: the mail has left, and it is said.
+        for (const [index, who] of ["bo", "cy"].entries()) {
+          relay.refuse(`${who}@example.org`, "550 no such mailbox");
+          expect(await played(copied, smtp)).toMatchObject({
+            status: "success",
+            steps: [{ ok: true, type: `1.send_email:${String(index + 1)}` }],
+          });
+        }
       } finally {
         await relay.close();
       }
