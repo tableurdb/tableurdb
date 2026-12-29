@@ -773,6 +773,7 @@ const oauthConsentRoute = createRoute({
     redirect_uri: addressText.default(""),
     code_challenge: addressText.default(""),
     state: addressText.optional(),
+    refused: addressText.optional(),
   }),
   component: drawing([OauthConsentPage], function OauthConsent() {
     const search = oauthConsentRoute.useSearch();

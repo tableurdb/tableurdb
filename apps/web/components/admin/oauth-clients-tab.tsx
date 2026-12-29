@@ -1,4 +1,9 @@
-import { isRedirectAddress, redirectAddresses } from "@tableurdb/core";
+import {
+  HOST_NAME,
+  isRedirectAddress,
+  redirectAddresses,
+  typedHosts,
+} from "@tableurdb/core";
 import {
   Button,
   Input,
@@ -19,15 +24,97 @@ import { useSubmitGuard } from "../../lib/submit-guard";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { useWhen } from "../../lib/i18n";
 import { ConfirmDialog, Refusal } from "../shell/dialogs";
+import { useLeaveGuard } from "../shell/leave-guard";
 import { LoadFailed } from "../shell/load-failed";
 import { RuledSection } from "../shell/notebook-page";
 import { adminCell, AdminTableHead } from "./admin-list";
 import { CopyField } from "../shell/copy-field";
+import { SavedHere, useSaving } from "../shell/save-state";
 import { sayAndReport } from "../../lib/act";
 
 /**
+ * The hosts whose applications introduce themselves (ADR 0276): an
+ * administrator names them, and registers none of their applications.
+ */
+function ApplicationHosts() {
+  const { t } = useLingui();
+  const api = useTRPC();
+  const queryClient = useQueryClient();
+  const settings = useQuery(api.admin.settings.queryOptions());
+  const [draft, setDraft] = useState<string | null>(null);
+  const needs = useNeeds();
+  const saving = useSaving();
+  const saved = settings.data?.applicationHosts ?? [];
+  const hosts = draft === null ? saved : typedHosts(draft);
+  const leave = useLeaveGuard(hosts.join("\n") !== saved.join("\n"));
+  if (unreadable(settings)) return <LoadFailed error={settings.error} />;
+  return (
+    <RuledSection
+      status={<SavedHere saving={saving} at="hosts" />}
+      title={t`Applications that introduce themselves`}
+      description={t`An assistant such as Claude or Visual Studio Code says what it is at an address of its own. Nobody registers it here nor copies a secret: name the hosts you trust, and their applications may ask people for access.`}
+    >
+      {leave.guard}
+      <form
+        className="flex flex-col items-start gap-1"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const wrong = hosts.find((host) => !HOST_NAME.test(host));
+          const ready = needs.met([
+            {
+              missing: wrong !== undefined,
+              say: t`${{ host: wrong ?? "" }} is not the name of a host: write it as app.example.org.`,
+              field: "application-hosts",
+            },
+          ]);
+          if (!ready) return;
+          void saving
+            .save("hosts", async () => {
+              await trpc.admin.updateSettings.mutate({
+                applicationHosts: hosts,
+              });
+              await Promise.all(
+                [api.admin.settings, api.admin.oauthClients.list].map(
+                  (procedure) =>
+                    queryClient.invalidateQueries({
+                      queryKey: procedure.queryKey(),
+                    }),
+                ),
+              );
+            })
+            .then((done) => done && setDraft(null));
+        }}
+      >
+        <Label htmlFor="application-hosts">{t`Hosts allowed`}</Label>
+        <Textarea
+          id="application-hosts"
+          rows={3}
+          className="font-mono text-xs"
+          aria-describedby="application-hosts-help"
+          aria-invalid={needs.invalid("application-hosts")}
+          placeholder={"claude.ai\nvscode.dev"}
+          value={draft ?? saved.join("\n")}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <p
+          id="application-hosts-help"
+          className="text-xs text-muted-foreground"
+        >
+          {t`One per line. Empty: none. Taking a host out ends the access people gave its applications.`}
+        </p>
+        <Refusal text={needs.said} className="mt-0" />
+        <Button type="submit" size="sm" className="mt-1">
+          {t`Save the hosts`}
+        </Button>
+      </form>
+    </RuledSection>
+  );
+}
+
+/**
  * Applications that ask a person for access (ADR 0094): an administrator
- * registers each one with its redirect URIs; the secret is shown once.
+ * registers each one with its redirect URIs, the secret shown once; or
+ * allows the hosts of those that introduce themselves (ADR 0276).
  */
 export function OauthClientsTab() {
   const { t } = useLingui();
@@ -54,6 +141,17 @@ export function OauthClientsTab() {
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: api.admin.oauthClients.list.queryKey(),
+    });
+
+  /** Lets a revoked application that introduces itself ask people again. */
+  const letBack = (clientId: string) =>
+    creating.guard(async () => {
+      try {
+        await trpc.admin.oauthClients.restore.mutate({ clientId });
+        await refresh();
+      } catch (cause) {
+        sayAndReport(cause, errorText);
+      }
     });
 
   if (unreadable(listed)) {
@@ -108,7 +206,7 @@ export function OauthClientsTab() {
 
         {live.length === 0 ? (
           <p className="text-muted-foreground">
-            {t`No application yet. Register one below.`}
+            {t`No application yet. Register one below, or allow the host of one that introduces itself.`}
           </p>
         ) : (
           <TableScroll label={t`Applications`}>
@@ -239,16 +337,31 @@ export function OauthClientsTab() {
         </form>
       </RuledSection>
 
+      <ApplicationHosts />
+
       {gone.length > 0 ? (
         <RuledSection title={t`Revoked`}>
           <ul className="divide-y divide-border text-xs text-muted-foreground">
             {gone.map((client) => (
-              <li key={client.id} className="flex gap-3 py-1.5">
+              <li
+                key={client.id}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5"
+              >
                 <span className="font-medium text-foreground">
                   {client.name}
                 </span>
-                <span className="font-mono">{client.clientId}</span>
+                <span className="font-mono break-all">{client.clientId}</span>
                 <span className="ml-auto">{date(client.revokedAt)}</span>
+                {client.host === null ? null : (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    aria-label={t`Let ${{ name: client.name }} ask again`}
+                    onClick={() => void letBack(client.id)}
+                  >
+                    {t`Let it ask again`}
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

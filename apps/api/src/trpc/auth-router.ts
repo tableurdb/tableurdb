@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   acceptedLocale,
   AppError,
+  APPLICATION_ADDRESS_MAX_LENGTH,
   createApiTokenInputSchema,
   isLocale,
   isTimeZone,
@@ -16,6 +17,7 @@ import {
 } from "@tableurdb/core";
 import { previewOauthClient } from "../oauth/clients.js";
 import { issueAuthorizationCode } from "../oauth/flow.js";
+import { issuerOf } from "../oauth/routes.js";
 import { isCodeChallenge } from "../oauth/pkce.js";
 import { tokenReach } from "../oauth/reach.js";
 import { TRPCError } from "@trpc/server";
@@ -523,6 +525,13 @@ function pageLocale(ctx: Context): Locale | null {
     acceptedLocale(Array.isArray(header) ? header.join(",") : header) ?? null
   );
 }
+
+/** An application's id: one of ours, or the address it introduces itself by. */
+const applicationIdSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(APPLICATION_ADDRESS_MAX_LENGTH);
 
 export const authRouter = t.router({
   /**
@@ -1430,12 +1439,25 @@ export const authRouter = t.router({
         mapProcedureError(error, ctx.req.log);
       }
     }),
-  /** A live client's name and redirect URIs for the consent page. */
+  /**
+   * The application a person is asked to allow, for the consent page, and
+   * the name the instance signs its answer with (RFC 9207).
+   */
   oauthClient: asking({ exception: "ownAccount" })
-    .input(z.object({ clientId: z.string().trim().min(1).max(200) }).strict())
+    .input(z.object({ clientId: applicationIdSchema }).strict())
     .query(async ({ ctx, input }) => {
-      await requireUser(ctx);
-      return previewOauthClient(ctx.db, input.clientId);
+      const user = await requireUser(ctx);
+      try {
+        refuseApiToken(ctx);
+        const client = await previewOauthClient(
+          ctx.db,
+          user.id,
+          input.clientId,
+        );
+        return client && { ...client, issuer: issuerOf(ctx.env.PUBLIC_URL) };
+      } catch (error) {
+        mapProcedureError(error, ctx.req.log);
+      }
     }),
   /**
    * The bases an application may be given, and what its token reaches in
@@ -1464,7 +1486,7 @@ export const authRouter = t.router({
     .input(
       z
         .object({
-          clientId: z.string().trim().min(1).max(200),
+          clientId: applicationIdSchema,
           redirectUri: z.string().trim().min(1).max(2_000),
           codeChallenge: z.string().trim().min(43).max(128),
           baseIds: z.array(z.uuid()).min(1).max(100),

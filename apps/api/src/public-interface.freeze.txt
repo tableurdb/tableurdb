@@ -1268,6 +1268,9 @@ refusal admin_token_scope 403
 refusal admin_token_setting 403
 refusal sign_in_address_left_out 400
 refusal sign_in_address_denied 403
+refusal application_host_refused 403
+refusal application_unreachable 400
+refusal application_unreadable 400
 refusal invalid_webhook 400
 refusal invalid_integration 400
 refusal unknown_integration 404

@@ -20,9 +20,28 @@ first.
   Administration, Settings: for "this week" in a condition, charts and groups by
   week, calendars, `IS_SAME(…, "week")`, and what the API answers. Monday until it is
   changed, as before. Week numbers stay those of ISO 8601. ADR 0275.
+- **An assistant connects by the address alone.** Given `https://<instance>/mcp`, it
+  opens the instance, where its person signs in and chooses the bases: no token to
+  make, nothing to copy. An administrator first allows the host it introduces itself
+  from (Administration, Applications); none is allowed by default. The MCP endpoint
+  now says whom to ask for access, as the protocol requires, so that an application
+  registered by hand finds its way too. Migration 0032. New refusals:
+  `application_host_refused`, `application_unreachable`, `application_unreadable`.
+  ADR 0276.
+
+### Changed
+
+- **An application comes back to its person's own computer on any port.** An address
+  registered as `http://127.0.0.1:8123/done` or `http://localhost/done` is matched
+  without its port, which a program takes as it finds it free.
+- An application revoked loses the codes it had not exchanged yet.
 
 ### Fixed
 
+- The page where an application asks for access says whether it may delete rows. With
+  "Read only" unticked it could, and the page did not say so: it is now a choice of
+  its own, off at first, as for a token made by hand. An access already given keeps
+  what it had: look at it in Account settings.
 - The settings of a "Created time" or a "Last modified time" field no longer offer an
   earliest and a latest date, which were refused.
 - The small calendar a date is picked from starts its weeks as the calendar view does:

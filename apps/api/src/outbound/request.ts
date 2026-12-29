@@ -36,6 +36,11 @@ export type OutboundCall = {
    * its status and a few words of it to show.
    */
   tooLarge?: "refuse" | "cut";
+  /**
+   * False: a redirect is an answer like another, for a caller to whom the
+   * address says who speaks. Otherwise one is followed, on the same origin.
+   */
+  followRedirect?: boolean;
   /** A private address only when an administrator has said so. */
   allowPrivate?: boolean;
   /** Authority PEM for verifying the peer (tests pin their own CA). */
@@ -335,9 +340,10 @@ export async function requestOutbound(
     assertOutboundTarget(call.url, { allowPrivate, resolve: call.resolve }),
   );
   let response = await once(url, call);
-  const follow = REDIRECT.has(response.status)
-    ? followWith(response.status, call)
-    : null;
+  const follow =
+    call.followRedirect !== false && REDIRECT.has(response.status)
+      ? followWith(response.status, call)
+      : null;
   if (follow && response.location && response.location.length < 2_000) {
     const within = redirectWithinOrigin(url, response.location);
     if (within !== null) {

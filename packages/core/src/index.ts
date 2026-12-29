@@ -35,7 +35,16 @@ export {
 
 export { firstPageInputSchema, mayRead } from "./first-page";
 
-export { isRedirectAddress, redirectAddresses } from "./oauth-redirect";
+export {
+  APPLICATION_ADDRESS_MAX_LENGTH,
+  applicationHost,
+  HOST_NAME,
+  isLoopbackAddress,
+  isRedirectAddress,
+  isRegisteredRedirect,
+  redirectAddresses,
+  typedHosts,
+} from "./oauth-redirect";
 
 export { onSignIn, returnPath, safeNext, signInPage } from "./return-path";
 

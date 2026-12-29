@@ -976,7 +976,7 @@ export interface OauthClients {
   name: string;
   redirectUris: string[];
   revokedAt: Timestamp | null;
-  secretHash: string;
+  secretHash: string | null;
 }
 
 export interface OauthRefreshTokens {

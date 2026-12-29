@@ -348,6 +348,10 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   sign_in_address_left_out: msg`This list leaves out the address you are saving it from, and would refuse your next sign-in. Add it, or check the trusted proxies if it is not yours`,
   sign_in_address_denied: msg`Sign-in is not allowed from this network address`,
 
+  application_host_refused: msg`The applications of this host are not allowed here. An administrator allows them under Administration, Applications.`,
+  application_unreachable: msg`This application's host did not say what it is. Try again in a moment.`,
+  application_unreadable: msg`What this application says of itself is not enough to let it in. Tell whoever makes it.`,
+
   invalid_webhook: msg`Invalid webhook: a public HTTPS address or an email is required`,
   invalid_integration: msg`This integration is not valid. Check the address, the secret, and the events.`,
   unknown_integration: msg`This integration no longer exists`,
@@ -492,6 +496,9 @@ const WITH_DETAIL = msg`${{ message: "" }}: ${{ detail: "" }}`;
  */
 const SAID_WITH: Partial<Record<ErrorCode, MessageDescriptor>> = {
   form_field_hidden: msg`This form no longer asks for “${{ detail: "" }}”: your answer there would be lost. Look at the form again, then send it.`,
+  application_host_refused: msg`This application introduces itself from ${{ detail: "" }}, whose applications are not allowed here. An administrator allows them under Administration, Applications.`,
+  application_unreachable: msg`${{ detail: "" }} did not say what this application is. Try again in a moment. If it lasts, the instance may not reach that host.`,
+  application_unreadable: msg`What this application says of itself at ${{ detail: "" }} is not enough to let it in. Tell whoever makes it.`,
   invalid_formula: msg`Not expected here: ${{ detail: "" }}`,
   formula_too_large: msg`Formula too long once the fields it reads are written out in it, most of all ${{ detail: "" }}`,
   unknown_text_key: msg`A text puts in ${{ detail: "" }}, which nothing gives. Use the names listed under the actions.`,

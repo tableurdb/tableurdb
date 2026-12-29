@@ -1191,6 +1191,10 @@ msgstr "{days, plural, one {# jour} other {# jours}}"
 msgid "{days} days"
 msgstr "{days} jours"
 
+#: lib/errors.ts
+msgid "{detail} did not say what this application is. Try again in a moment. If it lasts, the instance may not reach that host."
+msgstr "{detail} n’a pas dit ce qu’est cette application. Réessayez dans un instant. Si cela dure, l’instance n’atteint peut-être pas cet hôte."
+
 #: components/admin/accounts-tab.tsx
 msgid "{disabled} disabled; {refused} could not be: read the list again."
 msgstr "{disabled} désactivés ; {refused} n’ont pas pu l’être : relisez la liste."
@@ -1311,6 +1315,10 @@ msgstr "{from}–{to} sur {total}"
 #: components/table/import-page.tsx
 msgid "{guardedInText, plural, one {Remove the apostrophe before =, +, - or @ in # text value (a CSV export adds it)} other {Remove the apostrophe before =, +, - or @ in # text values (a CSV export adds it)}}"
 msgstr "{guardedInText, plural, one {Retirer l’apostrophe devant =, +, - ou @ dans # valeur de texte (un export CSV l’ajoute)} other {Retirer l’apostrophe devant =, +, - ou @ dans # valeurs de texte (un export CSV l’ajoute)}}"
+
+#: components/admin/oauth-clients-tab.tsx
+msgid "{host} is not the name of a host: write it as app.example.org."
+msgstr "{host} n’est pas un nom d’hôte : écrivez-le comme app.example.org."
 
 #: components/shell/notification-items.ts
 msgid "{hours, plural, one {# hour} other {# hours}}"
@@ -1517,6 +1525,14 @@ msgstr "{name} répond (version {version})"
 #: components/settings/api-docs.tsx
 msgid "{name} API"
 msgstr "API de {name}"
+
+#: components/oauth/consent-page.tsx
+msgid "{name} asks for access in a way this server does not give. Nothing is allowed."
+msgstr "{name} demande l’accès d’une façon que ce serveur ne permet pas. Rien n’est autorisé."
+
+#: components/oauth/consent-page.tsx
+msgid "{name} asks for access to another server than this one. Nothing is allowed: check the address you gave it."
+msgstr "{name} demande l’accès à un autre serveur que celui-ci. Rien n’est autorisé : vérifiez l’adresse que vous lui avez donnée."
 
 #: components/oauth/consent-page.tsx
 msgid "{name} asks to reach bases you choose, through the API and MCP. Your answer is sent to {host}."
@@ -4052,6 +4068,7 @@ msgstr "Autoriser la vérification d’une version plus récente sur GitHub (dé
 msgid "Allow copying the data"
 msgstr "Autoriser la copie des données"
 
+#: components/oauth/consent-page.tsx
 #: components/settings/token-form.tsx
 msgid "Allow deleting rows"
 msgstr "Autoriser la suppression de lignes"
@@ -4255,12 +4272,28 @@ msgid "An application's code or renewal used twice"
 msgstr "Code ou renouvellement d’une application utilisé deux fois"
 
 #: components/admin/limits-tab.tsx
+msgid "An application's description"
+msgstr "La description d’une application"
+
+#: components/admin/limits-tab.tsx
+msgid "An application's description, kept once read"
+msgstr "La description d’une application, gardée une fois lue"
+
+#: components/admin/limits-tab.tsx
 msgid "An application's renewal"
 msgstr "Renouvellement d’une application"
 
 #: components/admin/limits-tab.tsx
 msgid "An application's tokens"
 msgstr "Jetons d’une application"
+
+#: components/admin/oauth-clients-tab.tsx
+msgid "An assistant such as Claude or Visual Studio Code says what it is at an address of its own. Nobody registers it here nor copies a secret: name the hosts you trust, and their applications may ask people for access."
+msgstr "Un assistant comme Claude ou Visual Studio Code dit ce qu’il est à une adresse à lui. Personne ne l’enregistre ici ni ne copie de secret : nommez les hôtes auxquels vous faites confiance, et leurs applications peuvent demander un accès aux personnes."
+
+#: components/settings/api-docs.tsx
+msgid "An assistant that signs you in by itself takes the address alone: it opens this instance, where you choose the bases it reaches. An administrator first allows its host, under Administration, Applications."
+msgstr "Un assistant qui vous connecte de lui-même ne prend que l’adresse : il ouvre cette instance, où vous choisissez les bases qu’il atteint. Un administrateur autorise d’abord son hôte, dans Administration, Applications."
 
 #: components/settings/second-factor.tsx
 msgid "An authenticator app is set up."
@@ -4560,6 +4593,10 @@ msgid "Application"
 msgstr "Application"
 
 #: components/admin/auth-labels.ts
+msgid "Application let back"
+msgstr "Application de nouveau admise"
+
+#: components/admin/auth-labels.ts
 msgid "Application registered"
 msgstr "Application enregistrée"
 
@@ -4572,6 +4609,10 @@ msgstr "Application retirée"
 #: components/admin/trails.tsx
 msgid "Applications"
 msgstr "Applications"
+
+#: components/admin/oauth-clients-tab.tsx
+msgid "Applications that introduce themselves"
+msgstr "Applications qui se présentent elles-mêmes"
 
 #: components/grid/number-prompt.tsx
 #: components/table/take-settings.tsx
@@ -4664,6 +4705,10 @@ msgstr "Demandé par la personne"
 #: components/admin/backups-section.tsx
 msgid "asked for"
 msgstr "demandée"
+
+#: components/admin/limits-tab.tsx
+msgid "Asking an application's host what it is"
+msgstr "Demander à l’hôte d’une application ce qu’elle est"
 
 #: components/admin/limits-tab.tsx
 msgid "Asking for a newer version"
@@ -7352,6 +7397,10 @@ msgstr "Description de {field}"
 msgid "Description of the action"
 msgstr "Description de l’action"
 
+#: components/admin/limits-tab.tsx
+msgid "Descriptions of applications kept at once"
+msgstr "Descriptions d’applications gardées à la fois"
+
 #: components/grid/grid-checked-bar.tsx
 msgid "Deselect"
 msgstr "Désélectionner"
@@ -9574,6 +9623,10 @@ msgstr "Donnée à une nouvelle ligne quand rien d’autre n’est dit. Les lign
 msgid "Gives {0} to the actions after this one."
 msgstr "Donne {0} aux actions qui suivent celle-ci."
 
+#: components/oauth/consent-page.tsx
+msgid "Go back to {host}"
+msgstr "Revenir à {host}"
+
 #: components/table/view-actions.tsx
 #: components/table/view-toolbar.tsx
 msgid "Go back to the saved view"
@@ -9876,6 +9929,14 @@ msgstr "Hôte non autorisé"
 #: components/table/automations-page.tsx
 msgid "Host the secret is sent to"
 msgstr "Hôte auquel le secret est envoyé"
+
+#: components/admin/oauth-clients-tab.tsx
+msgid "Hosts allowed"
+msgstr "Hôtes autorisés"
+
+#: components/admin/auth-labels.ts
+msgid "Hosts of applications"
+msgstr "Hôtes des applications"
 
 #: components/admin/notify-common.tsx
 msgid "Hourly purge"
@@ -10575,6 +10636,10 @@ msgstr "il n’a pas de fichier extension.json"
 msgid "It has not been read yet."
 msgstr "Elle n’a pas encore été lue."
 
+#: components/oauth/consent-page.tsx
+msgid "It introduces itself from {host}, a host your administrator allowed."
+msgstr "Elle se présente depuis {host}, un hôte que votre administrateur a autorisé."
+
 #: components/dashboards/widget-form.tsx
 msgid "It is given none of the base's rows."
 msgstr "Elle ne reçoit aucune ligne de la base."
@@ -11170,6 +11235,14 @@ msgstr "Laissés en dehors du lien :"
 #: components/admin/limits-tab.tsx
 msgid "Length of a text typed for an extension"
 msgstr "Longueur d’un texte saisi pour une extension"
+
+#: components/admin/oauth-clients-tab.tsx
+msgid "Let {name} ask again"
+msgstr "Laisser {name} demander de nouveau"
+
+#: components/admin/oauth-clients-tab.tsx
+msgid "Let it ask again"
+msgstr "La laisser demander de nouveau"
 
 #: components/admin/logs-tab.tsx
 msgid "Level"
@@ -12564,8 +12637,8 @@ msgid "No API token."
 msgstr "Aucun jeton d’API."
 
 #: components/admin/oauth-clients-tab.tsx
-msgid "No application yet. Register one below."
-msgstr "Aucune application pour l’instant. Enregistrez-en une ci-dessous."
+msgid "No application yet. Register one below, or allow the host of one that introduces itself."
+msgstr "Pas encore d’application. Enregistrez-en une ci-dessous, ou autorisez l’hôte d’une application qui se présente elle-même."
 
 #: components/admin/attributes-tab.tsx
 msgid "No attribute yet."
@@ -13688,6 +13761,10 @@ msgstr "Une par ligne (par exemple .exe). Vide : toutes les extensions sont acc
 #: components/admin/oauth-clients-tab.tsx
 msgid "One per line, as the application sends it. HTTPS, or http on 127.0.0.1 / localhost for development."
 msgstr "Une par ligne, telle que l’application l’envoie. HTTPS, ou http sur 127.0.0.1 / localhost pour le développement."
+
+#: components/admin/oauth-clients-tab.tsx
+msgid "One per line. Empty: none. Taking a host out ends the access people gave its applications."
+msgstr "Un par ligne. Vide : aucun. Retirer un hôte met fin à l’accès que les personnes ont donné à ses applications."
 
 #: components/shell/base-diagram.tsx
 msgid "one row"
@@ -16484,6 +16561,10 @@ msgstr "Enregistrer les attributs"
 msgid "Save the filter without it"
 msgstr "Enregistrer le filtre sans ce champ"
 
+#: components/admin/oauth-clients-tab.tsx
+msgid "Save the hosts"
+msgstr "Enregistrer les hôtes"
+
 #: components/admin/identity-tab.tsx
 msgid "Save the mail settings"
 msgstr "Enregistrer les réglages des emails"
@@ -18790,6 +18871,10 @@ msgstr "Le compte ne peut lire aucune table : accordez-lui SELECT sur les table
 msgid "The account with your address is linked to another identity of your organization. Ask an administrator to unlink its single sign-on."
 msgstr "Le compte qui porte votre adresse est lié à une autre identité de votre organisation. Demandez à un administrateur de délier son authentification unique."
 
+#: components/admin/limits-tab.tsx
+msgid "The address an application introduces itself by"
+msgstr "L’adresse par laquelle une application se présente"
+
 #: components/views/calendar-feed.tsx
 msgid "The address given to your calendar application stops at once, and the calendars subscribed to it are no longer updated."
 msgstr "L’adresse donnée à votre application de calendrier cesse aussitôt de répondre, et les calendriers qui y sont abonnés ne sont plus mis à jour."
@@ -18837,6 +18922,10 @@ msgstr "L’API, MCP et les applications autorisées agissent ici avec ce rôle.
 #: components/admin/oauth-clients-tab.tsx
 msgid "The application can no longer get new tokens. Tokens it already holds stop working."
 msgstr "L’application ne peut plus obtenir de nouveaux jetons. Ceux qu’elle détient déjà cessent de fonctionner."
+
+#: lib/errors.ts
+msgid "The applications of this host are not allowed here. An administrator allows them under Administration, Applications."
+msgstr "Les applications de cet hôte ne sont pas autorisées ici. Un administrateur les autorise dans Administration, Applications."
 
 #: components/table/automations-page.tsx
 msgid "The automation acts with your access; every write is recorded in the audit trail."
@@ -20542,9 +20631,17 @@ msgstr "Cette adresse ouvre une page web, pas un fichier. Utilisez le lien qui t
 msgid "This API token may not delete rows"
 msgstr "Ce jeton d’API ne peut pas supprimer de lignes"
 
+#: lib/errors.ts
+msgid "This application introduces itself from {detail}, whose applications are not allowed here. An administrator allows them under Administration, Applications."
+msgstr "Cette application se présente depuis {detail}, dont les applications ne sont pas autorisées ici. Un administrateur les autorise dans Administration, Applications."
+
 #: components/oauth/consent-page.tsx
 msgid "This application is unknown or no longer allowed."
 msgstr "Cette application est inconnue ou n’est plus autorisée."
+
+#: lib/errors.ts
+msgid "This application's host did not say what it is. Try again in a moment."
+msgstr "L’hôte de cette application n’a pas dit ce qu’elle est. Réessayez dans un instant."
 
 #: lib/errors.ts
 msgid "This attribute is not one the instance knows"
@@ -22747,6 +22844,14 @@ msgstr "Ce qu’il possédait transmis à une personne qui reste"
 msgid "What this action is there for"
 msgstr "À quoi sert cette action"
 
+#: lib/errors.ts
+msgid "What this application says of itself at {detail} is not enough to let it in. Tell whoever makes it."
+msgstr "Ce que cette application dit d’elle-même sur {detail} ne suffit pas pour l’admettre. Dites-le à qui la fait."
+
+#: lib/errors.ts
+msgid "What this application says of itself is not enough to let it in. Tell whoever makes it."
+msgstr "Ce que cette application dit d’elle-même ne suffit pas pour l’admettre. Dites-le à qui la fait."
+
 #: components/settings/table-rules-panel.tsx
 msgid "What this member may do with {field}"
 msgstr "Ce que ce membre peut faire de {field}"
@@ -23097,6 +23202,10 @@ msgstr "Sans condition, il agit sur chaque ligne. Là où il n’agit pas, il es
 msgid "Without a primary key, this table stays read-only."
 msgstr "Sans clé primaire, cette table reste en lecture seule."
 
+#: components/settings/api-docs.tsx
+msgid "Without a token"
+msgstr "Sans jeton"
+
 #: components/admin/bases-tab.tsx
 msgid "Without an active owner"
 msgstr "Sans propriétaire actif"
@@ -23378,6 +23487,10 @@ msgstr "Votre compte a été désactivé pour inactivité"
 #: components/settings/person-event-labels.ts
 msgid "Your account will soon be disabled"
 msgstr "Votre compte sera bientôt désactivé"
+
+#: components/oauth/consent-page.tsx
+msgid "Your answer goes to a program on this computer. Allow it only if you have just asked that program to connect."
+msgstr "Votre réponse va à un programme de cet ordinateur. N’autorisez que si vous venez de demander à ce programme de se connecter."
 
 #: components/shell/product-tour.tsx
 msgid "Your bases"

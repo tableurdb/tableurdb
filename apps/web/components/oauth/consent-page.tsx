@@ -1,3 +1,4 @@
+import { isLoopbackAddress, isRegisteredRedirect } from "@tableurdb/core";
 import { Button, Checkbox, Loading, SkeletonText } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
@@ -16,6 +17,8 @@ export type OauthConsentSearch = {
   redirect_uri: string;
   code_challenge: string;
   state?: string;
+  /** Why nothing may be allowed: what was asked is not given here. */
+  refused?: string;
 };
 
 /**
@@ -26,14 +29,35 @@ export function returnAddressHost(
   asked: string,
   registered: readonly string[],
 ): string | null {
-  if (!registered.includes(asked) || !URL.canParse(asked)) return null;
+  if (!isRegisteredRedirect(asked, registered)) return null;
   return new URL(asked).host;
 }
 
 /**
- * A person allows an application access to bases they choose (ADR 0094).
- * The application sent them here with client_id, redirect_uri,
- * code_challenge, and state; after consent they go back with a code.
+ * The address the person's answer is sent to: what it is, the application's
+ * own `state`, and whose answer it is (RFC 9207), for an application that
+ * asks several instances.
+ */
+export function answerAddress(
+  redirectUri: string,
+  answer: { code: string } | { error: string },
+  said: { state: string | undefined; issuer: string },
+): string {
+  const back = new URL(redirectUri);
+  for (const [name, value] of Object.entries(answer)) {
+    back.searchParams.set(name, value);
+  }
+  if (said.state) back.searchParams.set("state", said.state);
+  back.searchParams.set("iss", said.issuer);
+  return back.toString();
+}
+
+/**
+ * A person allows an application access to bases they choose (ADR 0094),
+ * one an administrator registered or one that introduces itself by an
+ * address (ADR 0276). The application sent them here with client_id,
+ * redirect_uri, code_challenge, and state; after consent they go back with
+ * a code.
  */
 export function OauthConsentPage({ search }: { search: OauthConsentSearch }) {
   const { t } = useLingui();
@@ -43,6 +67,7 @@ export function OauthConsentPage({ search }: { search: OauthConsentSearch }) {
   const api = useTRPC();
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [readOnly, setReadOnly] = useState(true);
+  const [allowDelete, setAllowDelete] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const clientId = search.client_id;
@@ -92,7 +117,15 @@ export function OauthConsentPage({ search }: { search: OauthConsentSearch }) {
     );
   }
 
-  if (client.isError || !client.data) {
+  if (client.isError) {
+    return (
+      <NotebookPage title={t`Allow access`}>
+        <LoadFailed error={client.error} />
+      </NotebookPage>
+    );
+  }
+
+  if (!client.data) {
     return (
       <NotebookPage title={t`Allow access`}>
         <p className="text-sm text-muted-foreground">
@@ -101,6 +134,7 @@ export function OauthConsentPage({ search }: { search: OauthConsentSearch }) {
       </NotebookPage>
     );
   }
+  const { host: introducedBy, issuer } = client.data;
 
   // Both answers send the person to this address: it is one the
   // application registered, or the page sends them nowhere.
@@ -115,12 +149,46 @@ export function OauthConsentPage({ search }: { search: OauthConsentSearch }) {
     );
   }
 
+  if (search.refused !== undefined) {
+    return (
+      <NotebookPage title={t`Allow access`}>
+        <div className="flex max-w-lg flex-col items-start gap-4 text-sm">
+          <p>
+            {search.refused === "invalid_target"
+              ? t`${{ name: clientName }} asks for access to another server than this one. Nothing is allowed: check the address you gave it.`
+              : t`${{ name: clientName }} asks for access in a way this server does not give. Nothing is allowed.`}
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              window.location.assign(
+                answerAddress(
+                  redirectUri,
+                  { error: search.refused ?? "" },
+                  { state, issuer },
+                ),
+              );
+            }}
+          >
+            {t`Go back to ${{ host: returnHost }}`}
+          </Button>
+        </div>
+      </NotebookPage>
+    );
+  }
+
   return (
     <NotebookPage
       title={t`Allow access`}
       description={t`${{ name: clientName }} asks to reach bases you choose, through the API and MCP. Your answer is sent to ${{ host: returnHost }}.`}
     >
       <div className="flex max-w-lg flex-col gap-4 text-sm">
+        {introducedBy === null ? null : (
+          <p>{t`It introduces itself from ${{ host: introducedBy }}, a host your administrator allowed.`}</p>
+        )}
+        {isLoopbackAddress(redirectUri) ? (
+          <p>{t`Your answer goes to a program on this computer. Allow it only if you have just asked that program to connect.`}</p>
+        ) : null}
         {bases.length === 0 ? (
           <p className="text-muted-foreground">
             {t`You have no base to share yet.`}
@@ -158,21 +226,38 @@ export function OauthConsentPage({ search }: { search: OauthConsentSearch }) {
             ))}
           </ul>
         )}
-        <label className="flex items-center gap-2">
-          <Checkbox
-            checked={readOnly}
-            onChange={(event) => setReadOnly(event.target.checked)}
-          />
-          <span>{t`Read only`}</span>
-        </label>
+        <div className="flex flex-col gap-2">
+          <label className="flex items-center gap-2">
+            <Checkbox
+              checked={readOnly}
+              onChange={(event) => {
+                setReadOnly(event.target.checked);
+                if (event.target.checked) setAllowDelete(false);
+              }}
+            />
+            <span>{t`Read only`}</span>
+          </label>
+          {readOnly ? null : (
+            <label className="flex items-center gap-2">
+              <Checkbox
+                checked={allowDelete}
+                onChange={(event) => setAllowDelete(event.target.checked)}
+              />
+              <span>{t`Allow deleting rows`}</span>
+            </label>
+          )}
+        </div>
         <div className="flex gap-2">
           <Button
             variant="outline"
             onClick={() => {
-              const deny = new URL(redirectUri);
-              deny.searchParams.set("error", "access_denied");
-              if (state) deny.searchParams.set("state", state);
-              window.location.assign(deny.toString());
+              window.location.assign(
+                answerAddress(
+                  redirectUri,
+                  { error: "access_denied" },
+                  { state, issuer },
+                ),
+              );
             }}
           >
             {t`Deny`}
@@ -196,11 +281,11 @@ export function OauthConsentPage({ search }: { search: OauthConsentSearch }) {
                     codeChallenge,
                     baseIds: [...chosen],
                     readOnly,
+                    allowDelete,
                   });
-                  const next = new URL(redirectUri);
-                  next.searchParams.set("code", code);
-                  if (state) next.searchParams.set("state", state);
-                  window.location.assign(next.toString());
+                  window.location.assign(
+                    answerAddress(redirectUri, { code }, { state, issuer }),
+                  );
                 } catch (cause) {
                   sayAndReport(cause, errorText);
                   setBusy(false);

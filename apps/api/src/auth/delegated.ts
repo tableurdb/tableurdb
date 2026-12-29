@@ -39,8 +39,8 @@ export type TokenSwitches = { readOnly?: boolean; allowDelete?: boolean };
 
 /**
  * What a token is entrusted of its author's permissions on a base: a
- * read-only one what a viewer may, one kept from deleting all but that;
- * null, all its author holds.
+ * read-only one what a viewer may, one kept from deleting all but that (and
+ * what `tokenMayCall` adds to it); null, all its author holds.
  */
 export function entrustedOf(switches: TokenSwitches): Permission[] | null {
   if (switches.readOnly === true) return rolePermissions("viewer");

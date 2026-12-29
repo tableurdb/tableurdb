@@ -273,24 +273,25 @@ record, whose number and file never change.
 
 ## API, tokens, and MCP
 
-| #                                                      | Decision                                                   | Status                             |
-| ------------------------------------------------------ | ---------------------------------------------------------- | ---------------------------------- |
-| [0040](0040-mcp-server.md)                             | MCP server over HTTP and an interactive API reference      | Accepted                           |
-| [0205](0205-the-apis-document-writes-programs.md)      | OpenAPI documents written for client generators            | Accepted                           |
-| [0221](0221-records-written-by-their-key.md)           | Records created or updated by a unique field, in one call  | Accepted                           |
-| [0247](0247-a-creation-sent-again.md)                  | A creation sent again under its key makes nothing twice    | Accepted                           |
-| [0208](0208-a-list-goes-on-from-its-last-record.md)    | Records listed page after page without missing any         | Accepted; amended by 0218          |
-| [0218](0218-a-list-counts-its-records-once.md)         | A list's total counted on its first page, not on each      | Accepted (amends 0208)             |
-| [0232](0232-what-changed-since.md)                     | What changed in a table since a place, for a kept copy     | Accepted                           |
-| [0243](0243-figures-by-group-for-a-program.md)         | Counts, sums and means by group, for a program             | Accepted                           |
-| [0255](0255-a-program-undoes-its-own-write.md)         | A write of the API undone by the change it answered        | Accepted                           |
-| [0264](0264-comments-for-programs.md)                  | What is said of a row, read and written by a program       | Accepted (extends 0040, 0248)      |
-| [0079](0079-api-token-allow-delete.md)                 | API tokens with write access but no delete                 | Accepted; amended by 0269          |
-| [0094](0094-oauth-for-applications.md)                 | OAuth 2.0 applications: authorization code with PKCE       | Accepted; amended by 0098, 0212    |
-| [0098](0098-oauth-discovery-and-client-proof.md)       | OAuth metadata discovery and client authentication methods | Accepted (amends 0094)             |
-| [0178](0178-a-token-makes-nothing-that-outlives-it.md) | Tokens cannot manage automations or webhooks               | Accepted (amends 0151)             |
-| [0269](0269-accounts-for-programs.md)                  | An account a program acts as, and nobody signs in to       | Accepted (amends 0079, 0126, 0131) |
-| [0212](0212-connectors-live-beside-the-product.md)     | Connectors for automation services kept in the repository  | Accepted (amends 0094)             |
+| #                                                      | Decision                                                              | Status                                  |
+| ------------------------------------------------------ | --------------------------------------------------------------------- | --------------------------------------- |
+| [0040](0040-mcp-server.md)                             | MCP server over HTTP and an interactive API reference                 | Accepted                                |
+| [0205](0205-the-apis-document-writes-programs.md)      | OpenAPI documents written for client generators                       | Accepted                                |
+| [0221](0221-records-written-by-their-key.md)           | Records created or updated by a unique field, in one call             | Accepted                                |
+| [0247](0247-a-creation-sent-again.md)                  | A creation sent again under its key makes nothing twice               | Accepted                                |
+| [0208](0208-a-list-goes-on-from-its-last-record.md)    | Records listed page after page without missing any                    | Accepted; amended by 0218               |
+| [0218](0218-a-list-counts-its-records-once.md)         | A list's total counted on its first page, not on each                 | Accepted (amends 0208)                  |
+| [0232](0232-what-changed-since.md)                     | What changed in a table since a place, for a kept copy                | Accepted                                |
+| [0243](0243-figures-by-group-for-a-program.md)         | Counts, sums and means by group, for a program                        | Accepted                                |
+| [0255](0255-a-program-undoes-its-own-write.md)         | A write of the API undone by the change it answered                   | Accepted                                |
+| [0264](0264-comments-for-programs.md)                  | What is said of a row, read and written by a program                  | Accepted (extends 0040, 0248)           |
+| [0079](0079-api-token-allow-delete.md)                 | API tokens with write access but no delete                            | Accepted; amended by 0269               |
+| [0094](0094-oauth-for-applications.md)                 | OAuth 2.0 applications: authorization code with PKCE                  | Accepted; amended by 0098, 0212, 0276   |
+| [0098](0098-oauth-discovery-and-client-proof.md)       | OAuth metadata discovery and client authentication methods            | Accepted (amends 0094); amended by 0276 |
+| [0276](0276-an-application-introduces-itself.md)       | An application introduces itself, from a host an administrator allows | Accepted (amends 0094, 0098)            |
+| [0178](0178-a-token-makes-nothing-that-outlives-it.md) | Tokens cannot manage automations or webhooks                          | Accepted (amends 0151)                  |
+| [0269](0269-accounts-for-programs.md)                  | An account a program acts as, and nobody signs in to                  | Accepted (amends 0079, 0126, 0131)      |
+| [0212](0212-connectors-live-beside-the-product.md)     | Connectors for automation services kept in the repository             | Accepted (amends 0094)                  |
 
 ## Automations, jobs, and realtime
 

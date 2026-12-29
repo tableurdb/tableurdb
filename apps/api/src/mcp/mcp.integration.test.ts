@@ -687,7 +687,11 @@ describe("the MCP server", () => {
       anonymous.status,
       anonymous.headers.get("www-authenticate"),
       anonymous.body.code,
-    ]).toEqual([401, 'Bearer realm="tableurdb"', "unauthenticated"]);
+    ]).toEqual([
+      401,
+      `Bearer realm="tableurdb", resource_metadata="${PUBLIC_URL}/.well-known/oauth-protected-resource/mcp"`,
+      "unauthenticated",
+    ]);
     expect(
       (
         await rpc(
@@ -698,7 +702,12 @@ describe("the MCP server", () => {
         )
       ).status,
     ).toBe(401);
-    expect((await rpc("tdb_unknown", "tools/list")).status).toBe(401);
+    // A token that no longer works says so: the client renews it, or asks.
+    const unknown = await rpc("tdb_unknown", "tools/list");
+    expect(unknown.status).toBe(401);
+    expect(unknown.headers.get("www-authenticate")).toContain(
+      'error="invalid_token"',
+    );
     const foreign = await rpc(
       writer,
       "tools/list",

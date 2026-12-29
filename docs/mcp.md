@@ -2,10 +2,42 @@
 
 An assistant that speaks the [Model Context
 Protocol](https://modelcontextprotocol.io) can read and write the rows of
-an instance, with a token you give it. TableurDB holds no model and calls
+an instance, with the access you give it. TableurDB holds no model and calls
 none (ADR 0040): the assistant is yours, and comes to the instance.
 
-## 1. Make a token
+Two ways: the address alone, for an assistant that signs you in by itself, or a token
+you make and hand to it.
+
+## By its address alone
+
+Give the assistant `https://<instance>/mcp` and nothing else. It opens the instance in
+your browser, where you sign in, choose the bases it reaches, and whether it only
+reads. No token is copied, and it renews its access by itself until the longest the
+instance lets a token live.
+
+An administrator first allows the host the assistant introduces itself from, once for
+everyone: Administration, Connections, Applications, **Applications that introduce
+themselves**.
+
+| Assistant          | Host                                                     | What to give it                                                               |
+| ------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Claude Code        | `claude.ai`                                              | the two commands below                                                        |
+| Claude, on the web | `claude.ai`                                              | the address, as a custom connector; the instance must be reachable from there |
+| Visual Studio Code | `vscode.dev`                                             | the address, with **MCP: Add Server**                                         |
+| Another            | the host of its client id, which its documentation gives | the address                                                                   |
+
+```bash
+claude mcp add --transport http tableurdb https://grid.example.org/mcp
+claude mcp login tableurdb
+```
+
+The access is among your tokens (Account settings), named after the assistant: revoke
+it there. How it works, for whoever writes one:
+[Applications (OAuth)](integrations/oauth.md).
+
+## With a token
+
+### 1. Make it
 
 Account settings, **API tokens**: a name, how many days it lives, the
 bases it reaches. It is shown once.
@@ -26,10 +58,7 @@ its own: an administrator, in Administration, Accounts, **Add a program**. It
 holds the roles you give it and no more, signs its changes with its own name,
 and goes on when the person who set it up leaves.
 
-An application can also ask each person for a token of their own:
-[Applications (OAuth)](integrations/oauth.md).
-
-## 2. Tell the assistant
+### 2. Tell the assistant
 
 The address is `https://<instance>/mcp` (Streamable HTTP). In the
 application, a base's menu, **API and documentation**, **MCP (AI)** gives
@@ -79,7 +108,7 @@ For Claude Desktop, and other clients that only start a program,
 A model you run yourself (Ollama, for one) is reached the same way, through
 the client you run it with.
 
-### If the instance made its own certificate
+## If the instance made its own certificate
 
 The assistant refuses the connection ("self-signed certificate in
 certificate chain") until it knows the instance's authority (ADR 0029).

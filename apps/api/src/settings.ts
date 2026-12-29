@@ -11,11 +11,13 @@ import {
   type MadeNames,
   parseInstanceSettings,
 } from "@tableurdb/core";
-import type { Database } from "@tableurdb/db";
+import type { Database, Tx } from "@tableurdb/db";
 import { recordAuthEvent } from "./auth/auth-events.js";
 import { mailVoice, type MailLocale, type MailVoice } from "./mail-i18n.js";
 
-export async function readSettings(db: Database): Promise<InstanceSettings> {
+export async function readSettings(
+  db: Database | Tx,
+): Promise<InstanceSettings> {
   const rows = await db.selectFrom("instanceSettings").selectAll().execute();
   return parseInstanceSettings(
     Object.fromEntries(rows.map((row) => [row.key, row.value])),

@@ -560,6 +560,14 @@ export const ERRORS = {
   /** Interactive sign-in from an address outside the allowlist. */
   sign_in_address_denied: [403, "Sign-in is not allowed from this address"],
 
+  // Applications that introduce themselves by an address (ADR 0276).
+  /** The address is on a host no administrator allowed. */
+  application_host_refused: [403, "Applications of this host are not allowed"],
+  /** Its address did not answer. */
+  application_unreachable: [BAD, "The application's address did not answer"],
+  /** Its address answered something else than what it is, or not enough. */
+  application_unreadable: [BAD, "The application's description is unusable"],
+
   // Integrations.
   invalid_webhook: [BAD, "Invalid webhook"],
   invalid_integration: [BAD, "Invalid integration"],

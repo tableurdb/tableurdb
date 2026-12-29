@@ -86,6 +86,7 @@
   "admin.notify.update": ["administrator"],
   "admin.oauthClients.create": ["administrator"],
   "admin.oauthClients.list": ["administrator", "auditor"],
+  "admin.oauthClients.restore": ["administrator"],
   "admin.oauthClients.revoke": ["administrator"],
   "admin.oidc.clear": ["administrator"],
   "admin.oidc.get": ["administrator", "auditor"],

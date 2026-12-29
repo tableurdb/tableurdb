@@ -19,6 +19,7 @@ import type { KeyRing } from "../auth/key-ring.js";
 import type { Bus } from "../realtime/bus.js";
 import { createTableurDbMcpServer } from "./server.js";
 import { logFault } from "../http.js";
+import { mcpChallenge } from "../oauth/routes.js";
 import { responseGone } from "../response-gone.js";
 
 type Deps = {
@@ -89,7 +90,13 @@ export function registerMcp(app: FastifyInstance, deps: Deps): void {
     if (!actor) {
       return reply
         .code(401)
-        .header("www-authenticate", 'Bearer realm="tableurdb"')
+        .header(
+          "www-authenticate",
+          mcpChallenge(
+            deps.publicUrl,
+            namesApiToken(request.headers.authorization),
+          ),
+        )
         .send(errorBody(new AppError("unauthenticated")));
     }
 
