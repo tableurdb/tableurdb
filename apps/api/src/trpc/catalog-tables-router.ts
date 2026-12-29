@@ -7,6 +7,7 @@ import {
   deleteTableInputSchema,
   duplicateTableInputSchema,
   assertCircuitDefinition,
+  definitionOf,
   getTableCircuitInputSchema,
   isPrimaryType,
   isWritableType,
@@ -303,8 +304,20 @@ export const catalogTableProcedures = {
               .filter((column) => isWritableType(column.fieldType))
               .map((column) => column.name),
           );
-          if (named.some((name) => !stored.has(name))) {
-            throw new AppError("invalid_column");
+          const unknown = named.filter((name) => !stored.has(name));
+          if (unknown.length > 0) {
+            // One the circuit names already may be in the trash since: the
+            // screen does not show it, and it is kept until it is put back.
+            const { states, steps } = definitionOf(
+              await loadTableCircuit(ctx.db, table.id),
+            );
+            const kept = new Set([
+              ...states.flatMap((state) => state.writableFields ?? []),
+              ...steps.flatMap((step) => step.fields),
+            ]);
+            if (unknown.some((name) => !kept.has(name))) {
+              throw new AppError("invalid_column");
+            }
           }
         }
         const made = [

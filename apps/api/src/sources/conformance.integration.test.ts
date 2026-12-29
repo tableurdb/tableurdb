@@ -5278,7 +5278,8 @@ describe("conformance of formulas across engines", () => {
           state("approved", { writable: false, delete: false, seal: true }),
         ],
         steps: [
-          step("send", "draft", "review", { fields: [field("label")] }),
+          // A field that went, which nobody can fill, is not waited for.
+          step("send", "draft", "review", { fields: ["gone", field("label")] }),
           step("approve", "review", "approved", {
             reason: true,
             fourEyes: true,

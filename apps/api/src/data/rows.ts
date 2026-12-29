@@ -3037,7 +3037,8 @@ export async function transitionRow(
       }
       if (transition.requireFields.length > 0) {
         // What the row holds now, under its lock: the step's fields are
-        // filled there, or the step waits for them.
+        // filled there, or the step waits for them. One in the trash, which
+        // nobody can fill, is not waited for until it is put back.
         const values = await storedRow(
           tx,
           input.table.physicalName,
@@ -3052,10 +3053,12 @@ export async function transitionRow(
             .select(["name", "label"])
             .where("tableId", "=", input.table.id)
             .where("name", "in", blank)
+            .where(liveColumn())
             .execute();
-          const label = (field: string) =>
-            named.find((column) => column.name === field)?.label ?? field;
-          throw new AppError("value_required", label(blank[0] ?? ""));
+          const first = blank.flatMap(
+            (field) => named.find((column) => column.name === field) ?? [],
+          )[0];
+          if (first) throw new AppError("value_required", first.label);
         }
       }
       if (transition.fourEyes) {

@@ -584,22 +584,24 @@ export async function transitionExternalRow(
   return moved;
 }
 
-/** The row is there, and its fields a step asks for are filled. */
+/**
+ * The row is there, and its fields a step asks for are filled. One in the
+ * trash, which nobody can fill, is not waited for until it is put back.
+ */
 async function assertRowHolds(
   db: Database,
   input: StepInput,
-  fields: readonly string[],
+  asked: readonly string[],
 ): Promise<void> {
   const { engine } = await sealEngine(db, input.table.id);
-  const [row] = await readByIds(db, engine, [input.rowId], "UTC", fields);
+  const fields = asked.flatMap(
+    (name) => engine.table.columns.find((column) => column.name === name) ?? [],
+  );
+  const names = fields.map((field) => field.name);
+  const [row] = await readByIds(db, engine, [input.rowId], "UTC", names);
   if (!row) throw new AppError("source_row_missing");
-  const blank = fields.find((field) => isBlankCell(ownValue(row, field)));
-  if (blank !== undefined) {
-    const label =
-      engine.table.columns.find((column) => column.name === blank)?.label ??
-      blank;
-    throw new AppError("value_required", label);
-  }
+  const blank = fields.find((field) => isBlankCell(ownValue(row, field.name)));
+  if (blank) throw new AppError("value_required", blank.label);
 }
 
 /** A step that asks two people refuses the one who took the step before. */
