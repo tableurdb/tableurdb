@@ -104,7 +104,7 @@ export function LinkAnswer(props: {
             props.described,
             props.invalid,
           )}
-          className="h-auto min-h-9 w-full justify-between whitespace-normal px-3 text-left font-normal"
+          className="w-full justify-between px-3 text-left font-normal"
         >
           <span id={`${id}-chosen`} className="min-w-0 break-words">
             {chosen.length > 0 ? (

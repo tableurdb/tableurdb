@@ -157,6 +157,10 @@ first.
 - **A button in a short row is drawn whole**, where its bottom was cut, and a
   screen reader says its words with its cell.
 
+- **On a phone, a button grows with words that take two lines**, which left its
+  frame in the longer languages; and the instance's health, the settings a
+  deployment fixes and a formula's editor hold in the screen's width.
+
 ## 0.40.0 - 2026-12-29
 
 **One thing to look at before upgrading from 0.39.0: a form whose fields already

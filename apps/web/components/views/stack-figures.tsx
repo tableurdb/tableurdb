@@ -41,7 +41,7 @@ export function FiguresPicker({
         <Button
           size="xs"
           variant={asked.size > 0 ? "outline" : "ghost"}
-          className="h-7 gap-1 text-xs"
+          className="gap-1"
         >
           <Sigma className="h-3.5 w-3.5" aria-hidden />
           {t`Figures`}

@@ -219,7 +219,7 @@ export function HealthTab() {
         <ExtensionsSection held={data.extensions} />
       ) : null}
       {data ? (
-        <dl className="grid grid-cols-[16rem_1fr] gap-y-1 text-sm">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm sm:grid-cols-[16rem_minmax(0,1fr)] sm:gap-x-0">
           <dt className="text-muted-foreground">{t`Version`}</dt>
           <dd>
             <span className="tabular-nums">{data.build.version}</span>
@@ -425,7 +425,7 @@ function UsageSection({
   const dayLabel = (day: string) => days.format(new Date(`${day}T00:00:00Z`));
   return (
     <RuledSection id="health-usage" title={t`Usage`} className="text-sm">
-      <dl className="grid grid-cols-[16rem_1fr] gap-y-1">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-[16rem_minmax(0,1fr)] sm:gap-x-0">
         <dt className="text-muted-foreground">
           {t`Accounts active (30 days)`}
         </dt>

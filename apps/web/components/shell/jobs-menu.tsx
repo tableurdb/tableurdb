@@ -371,10 +371,10 @@ export function JobsMenu() {
           <div className="min-w-0 flex-1 text-sm font-semibold">{t`Tasks`}</div>
           {finished > 0 ? (
             <Button
-              size="sm"
+              size="xs"
               variant="ghost"
               className={cn(
-                "h-7 shrink-0 px-2 text-xs",
+                "shrink-0",
                 hideFinished
                   ? "bg-marked text-foreground"
                   : "text-muted-foreground",

@@ -597,9 +597,8 @@ export function WebhooksPanel(props: {
               </span>
               {hooks.data?.earlier ? (
                 <Button
-                  size="sm"
+                  size="xs"
                   variant="ghost"
-                  className="h-7 px-2 text-xs"
                   onClick={() =>
                     setOpenEarlier(openEarlier === hook.id ? null : hook.id)
                   }
