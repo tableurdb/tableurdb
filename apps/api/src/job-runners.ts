@@ -577,6 +577,7 @@ const runDuplicate =
         export: { kind: "table", format: "copy", rows, baseId },
       });
     const created = await duplicateTable(deps.db, userId, table, {
+      files: deps.files,
       name: input.name,
       withData: input.withData,
       into: {
@@ -597,10 +598,13 @@ const runDuplicate =
     if (leaves) await tellTrail(created.rows);
     await catalogChanged(deps, baseId);
     const { signaturesLeft, peopleDropped, textsCut, left } = created;
+    const { filesMissing, filesNoRoom } = created;
     const report = {
       ...(signaturesLeft ? { signaturesLeft } : {}),
       ...(peopleDropped ? { peopleDropped } : {}),
       ...(textsCut ? { textsCut } : {}),
+      ...(filesMissing ? { filesMissing } : {}),
+      ...(filesNoRoom ? { filesNoRoom } : {}),
       ...(left.length > 0 ? { fieldsLeft: left } : {}),
     };
     return {

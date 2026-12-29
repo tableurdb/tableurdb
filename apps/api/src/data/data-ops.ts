@@ -10,6 +10,9 @@ import {
   buildDuplicateJunction,
   buildDuplicateComments,
   buildDuplicateRows,
+  buildFilesHeld,
+  buildFilesOfComments,
+  buildFilesOfRows,
   buildDuplicateSelfLinks,
   buildDuplicateStates,
   buildDuplicateTexts,
@@ -66,6 +69,7 @@ import {
   startCircuitCopy,
 } from "./circuit-copy.js";
 import { insertComputed } from "./computed.js";
+import { FilesOfCopy } from "./copied-files.js";
 import {
   columnConfig,
   loadEngine,
@@ -97,6 +101,7 @@ import {
   type RowRecord,
   type WriteContext,
 } from "./rows.js";
+import type { FileStore } from "../files/store.js";
 import type { ReadBudget } from "../read-budget.js";
 import { insertNativeBatch, updateNativeBatch } from "../services/rows.js";
 import { updateExternalRows } from "../sources/writes.js";
@@ -503,17 +508,28 @@ async function readPages(
   if (beyond.rows.length > 0) throw new AppError(over);
 }
 
+const NOTHING_COPIED = {
+  copied: 0,
+  signed: 0,
+  peopleDropped: 0,
+  textsCut: 0,
+  filesMissing: 0,
+  filesNoRoom: 0,
+};
+
 /**
  * Copies a table's rows into its copy in SQL, `DUPLICATE_CHUNK` rows a
  * transaction, under the audit triggers (ADR 0065). A link to another
  * table is copied with its row; a link to the table itself, or a
  * many-to-many one, once every row exists, through the sequence number
- * each copied row keeps. Files stay with the table they were sent to.
+ * each copied row keeps. The files its rows hold are copied too, each into a
+ * file of the copy's own (ADR 0280).
  */
 async function copyRows(
   db: Database,
   userId: string,
   input: {
+    files: FileStore;
     source: TableRow;
     engine: EngineCatalog;
     copyId: string;
@@ -532,6 +548,8 @@ async function copyRows(
   signed: number;
   peopleDropped: number;
   textsCut: number;
+  filesMissing: number;
+  filesNoRoom: number;
 }> {
   const target = await loadEngine(db, input.copyId, () => true);
   const physical = target.rows.tables.find((item) => item.id === input.copyId);
@@ -539,17 +557,39 @@ async function copyRows(
     throw new AppError("no_row");
   }
   const own = new Set(writeColumns(input.engine).map((column) => column.name));
-  const columns = writeColumns(target.engine)
-    .filter(
-      (column) =>
-        column.fieldType !== "attachment" &&
-        own.has(column.name) &&
-        !input.named?.columns.some((link) => link.name === column.name),
-    )
+  const taken = writeColumns(target.engine).filter(
+    (column) =>
+      own.has(column.name) &&
+      !input.named?.columns.some((link) => link.name === column.name),
+  );
+  const [holds] = await runStatement(
+    db,
+    buildFilesHeld({
+      table: input.source.physicalName,
+      tableId: input.source.id,
+      toTableId: input.copyId,
+      columns: taken
+        .filter((column) => column.fieldType === "attachment")
+        .map((column) => column.name),
+    }),
+  );
+  const files = new FilesOfCopy(db, input.files, {
+    from: input.source.id,
+    to: input.copyId,
+    userId,
+  });
+  // All of them, or none: a copy does not fill what is left of a quota.
+  const withFiles = await files.fit({
+    count: Number(holds?.count ?? 0),
+    size: Number(holds?.size ?? 0),
+  });
+  const columns = taken
+    .filter((column) => withFiles || column.fieldType !== "attachment")
     .map((column) => ({
       from: column.name,
       to: column.name,
       holdsPeople: column.fieldType === "user",
+      holdsFiles: column.fieldType === "attachment",
     }));
   const holding = columns.filter((column) => column.holdsPeople);
   const linked = [...input.links].flatMap(([oldName, newName]) => {
@@ -574,6 +614,7 @@ async function copyRows(
         from: link.from.fkColumn,
         to: link.to.fkColumn,
         holdsPeople: false,
+        holdsFiles: false,
       });
     }
   }
@@ -585,7 +626,7 @@ async function copyRows(
     source: "duplicate",
     keepRowState: true,
   };
-  const nothing = { copied: 0, signed: 0, peopleDropped: 0, textsCut: 0 };
+  const nothing = { ...NOTHING_COPIED, ...files.left };
   // What the table holds now: a row it gains meanwhile stays with it. The
   // copy numbers its own past those from the start, as it is there to be
   // written while it fills.
@@ -604,41 +645,75 @@ async function copyRows(
   const ranges: Array<{ after: string; upto: string }> = [];
   let after = "0";
   let done = 0;
+  // The rows are there: only a cancellation is asked about.
+  const stillWanted = async () => input.onProgress?.(done, input.total);
+  const ofFiles = columns.filter((column) => column.holdsFiles);
   for (;;) {
-    const [chunk] = await withAudit(db, audit, (tx) =>
-      runRows(
-        tx,
-        buildDuplicateRows({
-          from: input.source.physicalName,
-          to: physical.physicalName,
-          columns,
-          stamps,
-          people: input.people,
-          after,
-          upto,
-          limit: DUPLICATE_CHUNK,
-        }),
-      ),
+    // The files first: a row names none the copy does not have.
+    const [next] =
+      ofFiles.length > 0
+        ? await runStatement(
+            db,
+            buildFilesOfRows({
+              from: input.source.physicalName,
+              columns: ofFiles.map((column) => column.from),
+              after,
+              upto,
+              limit: DUPLICATE_CHUNK,
+            }),
+          )
+        : [];
+    const chunk = await files.carry(next?.files, stillWanted, (settle) =>
+      withAudit(db, audit, async (tx) => {
+        const [written] = await runRows(
+          tx,
+          buildDuplicateRows({
+            from: input.source.physicalName,
+            to: physical.physicalName,
+            toTableId: input.copyId,
+            columns,
+            stamps,
+            people: input.people,
+            after,
+            upto: typeof next?.last === "string" ? next.last : upto,
+            limit: DUPLICATE_CHUNK,
+          }),
+        );
+        settle(written);
+        return written;
+      }),
     );
-    const count = Number(chunk?.count ?? 0);
-    const last = typeof chunk?.last === "string" ? chunk.last : undefined;
-    if (count === 0 || !last) break;
+    // From the last row written: one put back since their files were listed
+    // leaves the last of them for the next turn. When all of them went
+    // meanwhile, the copy goes on past them.
+    const last = chunk?.last ?? next?.last;
+    if (typeof last !== "string") break;
     ranges.push({ after, upto: last });
     after = last;
-    done += count;
+    done += Number(chunk?.count ?? 0);
     await input.onProgress?.(done, input.total);
   }
   if (ranges.length === 0) return nothing;
   // Each copied row's comments come along, on the row of its number.
   for (const range of ranges) {
-    await runStatement(
-      db,
-      buildDuplicateComments({
-        from: input.source.physicalName,
-        to: physical.physicalName,
-        fromTableId: input.source.id,
-        toTableId: input.copyId,
-        ...range,
+    const said = {
+      from: input.source.physicalName,
+      to: physical.physicalName,
+      fromTableId: input.source.id,
+      toTableId: input.copyId,
+      ...range,
+    };
+    const [carried] = withFiles
+      ? await runStatement(db, buildFilesOfComments(said))
+      : [];
+    await files.carry(carried?.files, stillWanted, (settle) =>
+      db.transaction().execute(async (tx) => {
+        const [written] = await runRows(
+          tx,
+          buildDuplicateComments({ ...said, withFiles }),
+        );
+        settle(written);
+        return written;
       }),
     );
   }
@@ -686,8 +761,7 @@ async function copyRows(
     ? await copyNames(db, audit, input.named, {
         to: physical.physicalName,
         upto,
-        // The rows are there: only a cancellation is asked about.
-        onPage: async () => input.onProgress?.(done, input.total),
+        onPage: stillWanted,
       })
     : 0;
   // Each row's state last: a locked row takes no link.
@@ -730,7 +804,7 @@ async function copyRows(
     );
     peopleDropped = Number(outside?.count ?? 0);
   }
-  return { copied: done, signed, peopleDropped, textsCut };
+  return { copied: done, signed, peopleDropped, textsCut, ...files.left };
 }
 
 /**
@@ -952,14 +1026,16 @@ export async function assertTakesCopies(
  * with a role on that base. With `withData`, rows and their
  * links come too, audited as inserts with source `duplicate`, with their
  * dates, authors, and status: a row is as closed in the copy, and comes
- * without its signature (ADR 0167). Attachment cells are left empty: a file belongs to
- * exactly one table.
+ * without its signature (ADR 0167). A file belongs to exactly one table: the
+ * copy has its own of each, where there is room for them all (ADR 0280).
  */
 export async function duplicateTable(
   db: Database,
   userId: string,
   source: TableRow,
   input: {
+    /** Where the files its rows hold are, and those of the copy go. */
+    files: FileStore;
     name: string;
     withData: boolean;
     /** Another base than the table's, and who takes the copy there. */
@@ -977,6 +1053,10 @@ export async function duplicateTable(
   peopleDropped?: number;
   /** Cells whose links have more names than a text holds: cut. */
   textsCut?: number;
+  /** Files the store no longer has. */
+  filesMissing?: number;
+  /** Files a quota has no room for: left with the table they are in. */
+  filesNoRoom?: number;
   /** The fields a copy in another base lacks, by their labels. */
   left: string[];
 }> {
@@ -1223,8 +1303,11 @@ export async function duplicateTable(
     signed: signaturesLeft,
     peopleDropped,
     textsCut,
+    filesMissing,
+    filesNoRoom,
   } = input.withData
     ? await copyRows(db, userId, {
+        files: input.files,
         source,
         engine,
         copyId: created.id,
@@ -1237,7 +1320,7 @@ export async function duplicateTable(
         total,
         onProgress: input.onProgress,
       })
-    : { copied: 0, signed: 0, peopleDropped: 0, textsCut: 0 };
+    : NOTHING_COPIED;
   await endCircuitCopy(db, circuit);
   return {
     id: created.id,
@@ -1245,6 +1328,8 @@ export async function duplicateTable(
     ...(signaturesLeft > 0 ? { signaturesLeft } : {}),
     ...(peopleDropped > 0 ? { peopleDropped } : {}),
     ...(textsCut > 0 ? { textsCut } : {}),
+    ...(filesMissing > 0 ? { filesMissing } : {}),
+    ...(filesNoRoom > 0 ? { filesNoRoom } : {}),
     left: elsewhere
       ? own
           .filter((column) => !shown.has(column.name))

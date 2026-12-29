@@ -246,6 +246,7 @@ describe("the catalogue of limits", () => {
       "timeout.mcp_call_ms": 60_000,
       "timeout.object_store_ms": 60_000,
       "timeout.object_store_connect_ms": 10_000,
+      "timeout.object_store_copy_mib_ms": 1_000,
       "timeout.outbound_ms": 10_000,
       "timeout.provider_ms": 10_000,
       "timeout.syslog_ms": 5000,

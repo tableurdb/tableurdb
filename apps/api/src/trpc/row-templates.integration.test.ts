@@ -22,6 +22,7 @@ import { DiskStore } from "../files/disk.js";
 import { findLiveTable } from "../services/rows.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
+import { emptyStore } from "../files/store.test-helpers.js";
 import { errorCode, plainBrowsers } from "./caller.test-helpers.js";
 
 const suffix = randomBytes(6).toString("hex");
@@ -293,6 +294,7 @@ describe("row templates", () => {
     await make("Bug", { kind: "Bug", who: [people.owner] }, "owner");
     expect((await list("owner"))[0]?.values).toHaveProperty("who");
     const copy = await duplicateTable(db, people.owner, await row(), {
+      files: emptyStore,
       name: "Requests again",
       withData: false,
     });

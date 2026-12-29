@@ -24,6 +24,7 @@ import {
   vi,
 } from "vitest";
 import { DiskStore } from "../files/index.js";
+import { emptyStore } from "../files/store.test-helpers.js";
 import { createTestDatabase } from "../test-database.js";
 import { lockColumnPositions } from "./column-lock.js";
 import { runConversion } from "./conversion-job.js";
@@ -513,6 +514,7 @@ describe("a field that follows others", () => {
 
     // A copy follows its own link, with the dates of the rows it copies.
     const copy = await duplicateTable(db, ada, await tableOf(), {
+      files: emptyStore,
       name: "Copy",
       withData: true,
     });
@@ -527,6 +529,7 @@ describe("a field that follows others", () => {
     await write(ada, id, { name: "Acme" });
     const held = await row(id);
     const copy = await duplicateTable(db, ada, await tableOf(), {
+      files: emptyStore,
       name: "Copy",
       withData: true,
     });

@@ -33,7 +33,7 @@ describe("what a copy in another base has otherwise", () => {
     ...(relation ? { relation: relation as never } : {}),
   });
 
-  it("names the links to other tables, those that stay apart, and tells files and people", () => {
+  it("names the links to other tables, those that stay apart, and tells people", () => {
     expect(
       changedElsewhere(
         {
@@ -65,7 +65,6 @@ describe("what a copy in another base has otherwise", () => {
     ).toEqual({
       links: ["Team"],
       linksLeft: ["Payer"],
-      files: true,
       people: true,
     });
   });
@@ -76,6 +75,6 @@ describe("what a copy in another base has otherwise", () => {
         { id: "orders", columns: [field("Title", "text")] },
         () => true,
       ),
-    ).toEqual({ links: [], linksLeft: [], files: false, people: false });
+    ).toEqual({ links: [], linksLeft: [], people: false });
   });
 });

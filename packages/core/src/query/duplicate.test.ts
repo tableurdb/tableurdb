@@ -6,6 +6,9 @@ import {
   buildDuplicateSelfLinks,
   buildDuplicateStates,
   buildDuplicateTexts,
+  buildFilesHeld,
+  buildFilesOfComments,
+  buildFilesOfRows,
   buildLastNumber,
   buildPeopleOutside,
   buildSequenceAfter,
@@ -23,6 +26,7 @@ describe("copying a table's rows in SQL", () => {
     const statement = buildDuplicateRows({
       from: "t_tasks",
       to: "t_copy",
+      toTableId: TABLE,
       columns: [
         { from: "title", to: "title" },
         { from: "team", to: "team_2" },
@@ -96,6 +100,7 @@ describe("copying a table's rows in SQL", () => {
     const statement = buildDuplicateRows({
       from: "t_tasks",
       to: "t_copy",
+      toTableId: TABLE,
       columns: [{ from: "title", to: "title" }],
       after: "0",
       upto: "10",
@@ -134,6 +139,7 @@ describe("copying a table's rows in SQL", () => {
     const copy = {
       from: "t_tasks",
       to: "t_copy",
+      toTableId: TABLE,
       columns: [
         { from: "title", to: "title" },
         { from: "who", to: "who", holdsPeople: true },
@@ -171,6 +177,89 @@ describe("copying a table's rows in SQL", () => {
     });
   });
 
+  it("names the files the copy has, by the keys they take there, and tells the others", () => {
+    const copy = {
+      from: "t_tasks",
+      to: "t_copy",
+      toTableId: TABLE,
+      columns: [
+        { from: "who", to: "who", holdsPeople: true },
+        { from: "scans", to: "scans", holdsFiles: true },
+        { from: "bills", to: "bills_2", holdsFiles: true },
+      ],
+      after: "0",
+      upto: "10",
+      limit: 10,
+    };
+    const statement = buildDuplicateRows({ ...copy, people: [USER] });
+    expect(statement.values).toEqual(["0", "10", 10, TABLE, [USER]]);
+    // The table and the key it had make it, so a file on two rows has one.
+    const key = `'att' || translate(rtrim(encode(sha256(convert_to($4::uuid::text || ':' || f.key, 'UTF8')), 'base64'), '='), '+/', '-_')`;
+    expect(statement.text).toContain(
+      `nullif(array(select a."key" from unnest(s."scans") with ordinality as f(key, place) join "attachments" a on a."key" = ${key} and a."table_id" = $4::uuid order by f.place), '{}')`,
+    );
+    expect(statement.text).toContain(`p.id = any($5::uuid[])`);
+    // Those of the rows the same statement copied, no others.
+    expect(statement.text).toContain(
+      `array(select distinct f.key from "t_tasks" s, unnest(coalesce(s."scans", '{}') || coalesce(s."bills", '{}')) as f(key) where s."tableurdb_seq" > $1::bigint and s."tableurdb_seq" <= c."last" and not exists (select from "attachments" a where a."key" = ${key} and a."table_id" = $4::uuid)) as "files"`,
+    );
+    // With no field of files, none is told, and the copy is not bound.
+    const plain = buildDuplicateRows({
+      ...copy,
+      columns: [{ from: "title", to: "title" }],
+    });
+    expect(plain.text).toContain(`'{}'::text[] as "files"`);
+    expect(plain.values).toEqual(["0", "10", 10]);
+  });
+
+  it("lists the files of the next rows, and the last of these", () => {
+    const next = { after: "3", upto: "10", limit: 5, from: "t_tasks" };
+    const listed = buildFilesOfRows({ ...next, columns: ["scans", "bills"] });
+    expect(listed.values).toEqual(["3", "10", 5]);
+    expect(listed.text).toContain(
+      `coalesce(s."scans", '{}') || coalesce(s."bills", '{}') as "files" from "t_tasks" s where s."tableurdb_seq" > $1::bigint and s."tableurdb_seq" <= $2::bigint order by s."tableurdb_seq" limit $3`,
+    );
+    for (const wrong of [
+      { from: 't"; drop table x; --' },
+      { columns: ["a b"] },
+      { columns: [] },
+      { after: "1 or 1" },
+      { upto: "x" },
+      { limit: 0 },
+      { limit: 1.5 },
+    ]) {
+      expect(() =>
+        buildFilesOfRows({ ...next, columns: ["scans"], ...wrong }),
+      ).toThrow();
+    }
+  });
+
+  it("counts the files a copy would take: those of cells and of comments, each once", () => {
+    const held = buildFilesHeld({
+      table: "t_tasks",
+      tableId: TABLE,
+      toTableId: USER,
+      columns: ["scans"],
+    });
+    expect(held.values).toEqual([TABLE, USER]);
+    expect(held.text).toContain(`select unnest(s."scans") from "t_tasks" s`);
+    expect(held.text).toContain(`c."deleted_at" is null`);
+    for (const wrong of [
+      { table: 't"; drop table x; --' },
+      { columns: ["a b"] },
+    ]) {
+      expect(() =>
+        buildFilesHeld({
+          table: "t_tasks",
+          tableId: TABLE,
+          toTableId: USER,
+          columns: ["scans"],
+          ...wrong,
+        }),
+      ).toThrow();
+    }
+  });
+
   it("writes texts into the copied rows of the same numbers, bound as one value", () => {
     const rows = [
       { seq: "1", texts: ["Red", null] },
@@ -189,6 +278,7 @@ describe("copying a table's rows in SQL", () => {
       buildDuplicateRows({
         from: 't"; drop table x; --',
         to: "t_copy",
+        toTableId: TABLE,
         columns: [],
         after: "0",
         upto: "10",
@@ -199,6 +289,7 @@ describe("copying a table's rows in SQL", () => {
       buildDuplicateRows({
         from: "t_tasks",
         to: "t_copy",
+        toTableId: TABLE,
         columns: [{ from: "title", to: "a b" }],
         after: "0",
         upto: "10",
@@ -219,6 +310,7 @@ describe("copying a table's rows in SQL", () => {
       buildDuplicateRows({
         from: "t_tasks",
         to: "t_copy",
+        toTableId: TABLE,
         columns: [],
         after: "0",
         upto: "10",
@@ -239,6 +331,7 @@ describe("copying the comments of a table's rows", () => {
       from: "t_notes",
       to: "t_notes_copy",
       ...ids,
+      withFiles: false,
       after: "0",
       upto: "5000",
     });
@@ -264,11 +357,37 @@ describe("copying the comments of a table's rows", () => {
     );
   });
 
+  it("carries those of their files the copy has, and lets them go without", () => {
+    const base = {
+      from: "t_notes",
+      to: "t_copy",
+      ...ids,
+      after: "0",
+      upto: "9",
+    };
+    const carrying = buildDuplicateComments({ ...base, withFiles: true });
+    expect(carrying.text).toContain(
+      `c."copy_column", array(select a."key" from unnest(c."files")`,
+    );
+    const carried = `select array(select distinct f.key from source c, unnest(c."files") as f(key) where c."deleted_at" is null`;
+    expect(carrying.text).toContain(
+      `${carried} and not exists (select from "attachments" a where a."key" = 'att' ||`,
+    );
+    // Those to copy first, of the same comments.
+    const listed = buildFilesOfComments(base);
+    expect(listed.text.endsWith(`${carried}) as "files"`)).toBe(true);
+    expect(listed.values).toEqual(carrying.values);
+    const without = buildDuplicateComments({ ...base, withFiles: false });
+    expect(without.text).not.toContain("sha256");
+    expect(without.text).toMatch(/select '\{\}'::text\[\] as "files"$/);
+  });
+
   it("refuses a name, a number, or a table id it cannot bind", () => {
     const base = {
       from: "t_notes",
       to: "t_copy",
       ...ids,
+      withFiles: true,
       after: "0",
       upto: "9",
     };
@@ -288,6 +407,7 @@ describe("what a copy's statements refuse, field by field", () => {
         to: "t_b",
         fromTableId: TABLE,
         toTableId: USER,
+        withFiles: true,
         after: "0",
         upto: "10",
         ...change,
@@ -296,6 +416,7 @@ describe("what a copy's statements refuse, field by field", () => {
       buildDuplicateRows({
         from: "t_a",
         to: "t_b",
+        toTableId: TABLE,
         columns: [{ from: "title", to: "title" }],
         after: "0",
         upto: "10",

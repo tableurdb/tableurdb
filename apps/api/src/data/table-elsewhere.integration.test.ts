@@ -495,6 +495,7 @@ describe("a table copied into another base", () => {
         .execute(),
     );
     const taken = await duplicateTable(db, ownerId, await tableOf(tableId), {
+      files: emptyStore,
       name: "Taken",
       withData: false,
       into: {
@@ -721,6 +722,7 @@ describe("a table copied into another base", () => {
     let copyId = "";
     let raced = false;
     const made = await duplicateTable(db, ownerId, await tableOf(ids.orders), {
+      files: emptyStore,
       name: "Raced",
       withData: true,
       into: {

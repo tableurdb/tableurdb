@@ -29,6 +29,7 @@ import { createMadeRole, deleteMadeRole } from "./made-roles.js";
 import { makeRestorePoint, restoreFromPoint } from "./restore-points.js";
 import { insertRows, transitionRow, updateRows } from "./rows.js";
 import { insertBase, insertTable, updateTable } from "./schema-ops.js";
+import { emptyStore } from "../files/store.test-helpers.js";
 import {
   listCircuitTemplates,
   loadTableCircuit,
@@ -246,6 +247,7 @@ describe("what a table's copies keep of its status circuit", () => {
       .where("id", "=", from)
       .executeTakeFirstOrThrow();
     const copied = await duplicateTable(db, owner, source, {
+      files: emptyStore,
       name: `Letters ${randomBytes(3).toString("hex")}`,
       withData,
     });
@@ -523,6 +525,7 @@ describe("what a table's copies keep of its status circuit", () => {
       .executeTakeFirstOrThrow();
     let written = false;
     const copied = await duplicateTable(db, owner, source, {
+      files: emptyStore,
       name: "Moving (copy)",
       withData: true,
       onProgress: async (done) => {

@@ -40,6 +40,7 @@ import {
 } from "./schema-ops.js";
 import { snapshotOf } from "./snapshot.test-helpers.js";
 import { trashColumn, trashTable } from "./trash.js";
+import { emptyStore } from "../files/store.test-helpers.js";
 import { createView } from "./views.js";
 
 const on = (
@@ -800,6 +801,7 @@ describe("the fields of a copy", () => {
     );
     expect(source.templates).toHaveLength(1);
     const copy = await duplicateTable(db, owner, await tableRow(things), {
+      files: emptyStore,
       name: "Things copy",
       withData: false,
     });
@@ -857,6 +859,7 @@ describe("the fields of a copy", () => {
       config: { selectFrom: { view: own.id } },
     });
     const copy = await duplicateTable(db, owner, await tableRow(tasks), {
+      files: emptyStore,
       name: "Tasks copy",
       withData: false,
     });
@@ -889,6 +892,7 @@ describe("the fields of a copy", () => {
       .executeTakeFirstOrThrow();
     await setView(teams, first.id, { config: { filter: on("more", "gt", 1) } });
     const other = await duplicateTable(db, owner, await tableRow(teams), {
+      files: emptyStore,
       name: "Teams copy",
       withData: false,
     });

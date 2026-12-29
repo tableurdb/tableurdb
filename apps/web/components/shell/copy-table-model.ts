@@ -30,15 +30,12 @@ type Field = Pick<CatalogTable["columns"][number], "fieldType" | "label"> & {
  * What a table's copy in another base has otherwise than the table: the
  * links to other tables, which become text, or stay where the names of the
  * rows they lead to are not its reader's to take out (`namesGo`), and
- * whether some fields hold files or people. A link to its own rows goes as
- * it is.
+ * whether some fields hold people. A link to its own rows goes as it is.
  */
 export function changedElsewhere(
   table: { id: string; columns: readonly Field[] },
   namesGo: (tableId: string) => boolean,
-): { links: string[]; linksLeft: string[]; files: boolean; people: boolean } {
-  const holds = (fieldType: string) =>
-    table.columns.some((column) => column.fieldType === fieldType);
+): { links: string[]; linksLeft: string[]; people: boolean } {
   const links = (go: boolean) =>
     table.columns.flatMap(({ label, relation }) =>
       relation?.direction === "forward" &&
@@ -50,7 +47,6 @@ export function changedElsewhere(
   return {
     links: links(true),
     linksLeft: links(false),
-    files: holds("attachment"),
-    people: holds("user"),
+    people: table.columns.some((column) => column.fieldType === "user"),
   };
 }

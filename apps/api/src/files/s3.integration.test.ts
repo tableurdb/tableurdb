@@ -107,6 +107,27 @@ describe("S3 file store", () => {
     expect(await keysOf(absent)).toEqual([]);
   });
 
+  it("copies a file under another key, with its type, and says when there is none", async () => {
+    const [from, to] = ["e", "f"].map(
+      (letter) => `att${letter.repeat(32)}`,
+    ) as [string, string];
+    await files.put(from, Buffer.from("png bytes"), "image/png");
+    expect(await files.copy(from, to, 9)).toBe(true);
+    await files.delete(from);
+    expect(await readFile(files, to, 100)).toEqual({
+      bytes: Buffer.from("png bytes"),
+      contentType: "image/png",
+    });
+    expect(await files.copy(from, `att${"g".repeat(32)}`, 9)).toBe(false);
+    expect(await keysOf(files)).toEqual([to]);
+    await expect(files.copy("../x", to, 9)).rejects.toThrow("Invalid file");
+    await expect(files.copy(to, "../x", 9)).rejects.toThrow("Invalid file");
+    // A bucket that is not there is no missing file: it is said.
+    const absent = new S3Store({ ...settings(), bucket: "tableurdb-absent" });
+    await expect(absent.copy(to, from, 9)).rejects.toThrow();
+    await files.delete(to);
+  });
+
   it("writes, streams, lists, and deletes files with their type", async () => {
     const attachment = `att${"a".repeat(32)}`;
     await files.put(attachment, Buffer.from("png bytes"), "image/png");

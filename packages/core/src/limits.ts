@@ -529,6 +529,8 @@ export const LIMITS = {
   "timeout.mcp_call_ms": fixed("milliseconds", 60_000, "request"),
   "timeout.object_store_ms": fixed("milliseconds", 60_000, "request"),
   "timeout.object_store_connect_ms": fixed("milliseconds", 10_000, "request"),
+  // Beside the wait for an answer: a MiB a second, a store's slowest disks.
+  "timeout.object_store_copy_mib_ms": fixed("milliseconds", 1_000, "file"),
   "timeout.outbound_ms": fixed("milliseconds", 10_000, "request"),
   "timeout.provider_ms": fixed("milliseconds", 10_000, "request"),
   "timeout.syslog_ms": fixed("milliseconds", 5000, "request"),

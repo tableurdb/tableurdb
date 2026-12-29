@@ -51,6 +51,12 @@ export interface FileStore {
   putFile(key: string, file: StoredFile): Promise<void>;
   /** The file, or undefined when there is none under that key. */
   open(key: string): Promise<StoredFile | undefined>;
+  /**
+   * Writes under `to` the file kept under `from`, by the store itself: its
+   * bytes do not come through here. `size` is the file's, by which a store is
+   * given its time. False when there is none under `from`.
+   */
+  copy(from: string, to: string, size: number): Promise<boolean>;
   /** Removes a file; a missing one is not an error. */
   delete(key: string): Promise<void>;
   /**

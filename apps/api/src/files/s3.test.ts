@@ -221,6 +221,30 @@ describe("S3Store transfers", () => {
     }
   });
 
+  it("gives a store that copies a file the time its size asks, and no more", async () => {
+    // It says it works, a space at a time, and is done past the deadline.
+    const service = await serviceAt((_request, response) => {
+      response.writeHead(200, { "content-type": "application/xml" });
+      const saying = setInterval(() => response.write(" "), 100);
+      const done = setTimeout(() => {
+        response.end('<CopyObjectResult><ETag>"a"</ETag></CopyObjectResult>');
+      }, SILENCE + 300);
+      response.on("close", () => {
+        clearInterval(saying);
+        clearTimeout(done);
+      });
+    });
+    const to = `att${"b".repeat(32)}`;
+    try {
+      expect(await service.store.copy(KEY, to, 1_048_576)).toBe(true);
+      await expect(service.store.copy(KEY, to, 1_024)).rejects.toMatchObject({
+        code: "storage_unavailable",
+      });
+    } finally {
+      await service.close();
+    }
+  });
+
   it("sends a file the store takes longer than the deadline to take, while it keeps taking it", async () => {
     let received = 0;
     const service = await serviceAt((request, response) => {

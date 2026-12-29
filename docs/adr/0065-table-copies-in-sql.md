@@ -1,6 +1,6 @@
 # 0065 — Table copies in SQL
 
-- Status: Accepted; amended by 0117, 0271
+- Status: Accepted; amended by 0117, 0271, 0280
 - Date: 2026-11-13
 
 ## Context

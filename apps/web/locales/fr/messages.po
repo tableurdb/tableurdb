@@ -479,6 +479,11 @@ msgstr "{0, plural, one {# champ mis à jour} other {# champs mis à jour}}"
 msgid "{0, plural, one {# field} other {# fields}}"
 msgstr "{0, plural, one {# champ} other {# champs}}"
 
+#. placeholder {0}: report.filesNoRoom
+#: lib/snapshot-report.ts
+msgid "{0, plural, one {# file left out: no room for it in the base's storage, or in yours} other {# files left out: no room for them in the base's storage, or in yours}}"
+msgstr "{0, plural, one {# fichier laissé de côté : il n’y a pas la place dans le stockage de la base, ou dans le vôtre} other {# fichiers laissés de côté : il n’y a pas la place dans le stockage de la base, ou dans le vôtre}}"
+
 #. placeholder {0}: report.filesMissing
 #: lib/snapshot-report.ts
 msgid "{0, plural, one {# file missing or damaged} other {# files missing or damaged}}"
@@ -2303,6 +2308,10 @@ msgstr "Une connexion"
 #: components/admin/limits-tab.tsx
 msgid "A connection's first bytes"
 msgstr "Premiers octets d’une connexion"
+
+#: components/admin/limits-tab.tsx
+msgid "A copy inside the object store, for each MiB, beside its call"
+msgstr "Copie à l’intérieur du stockage d’objets, pour chaque Mio, en plus de son appel"
 
 #: components/admin/limits-tab.tsx
 msgid "A CSV or text file imported"
@@ -10823,10 +10832,6 @@ msgstr "Sa condition porte sur un champ supprimé : il reste masqué tant qu’
 #: components/admin/health-tab.tsx
 msgid "its extension.json does not describe an extension"
 msgstr "son fichier extension.json ne décrit pas une extension"
-
-#: components/shell/copy-table-dialog.tsx
-msgid "Its files stay here."
-msgstr "Ses fichiers restent ici."
 
 #: components/admin/health-tab.tsx
 msgid "its folder’s name must be lowercase letters, digits and hyphens"
@@ -23215,8 +23220,8 @@ msgid "Whoever opens the form's link can search the names of the rows this field
 msgstr "Toute personne qui ouvre le lien du formulaire peut chercher les noms des lignes que ce champ propose."
 
 #: components/shell/copy-table-dialog.tsx
-msgid "Whoever reads the base “{base}” will read these rows and their comments."
-msgstr "Qui lit la base « {base} » lira ces lignes et leurs commentaires."
+msgid "Whoever reads the base “{base}” will read these rows, their files and their comments."
+msgstr "Qui lit la base « {base} » lira ces lignes, leurs fichiers et leurs commentaires."
 
 #: components/dashboards/widget-form.tsx
 msgid "Whole table"
