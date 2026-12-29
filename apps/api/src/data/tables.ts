@@ -8,6 +8,8 @@ import {
 import { runStatement, type Database } from "@tableurdb/db";
 import { deleteFiles, type FileStore } from "../files/index.js";
 import { runRows, withAudit } from "./audit-context.js";
+import { lockColumnPositions } from "./column-lock.js";
+import { forgetFollowed } from "./field-stamps.js";
 
 /**
  * Attachment keys held by some columns of a table: those a release keeps,
@@ -99,7 +101,16 @@ export async function removeTable(
     .where("c.tableId", "=", table.id)
     .execute();
 
+  const others = new Map(
+    incoming
+      .filter((link) => link.sourceTableId !== table.id)
+      .filter((link) => link.sourceStorage === "native")
+      .map((link) => [link.sourceTableId, link.sourcePhysical]),
+  );
   await withAudit(db, { userId, tableId: table.id }, async (tx) => {
+    for (const id of [...others.keys()].sort()) {
+      await lockColumnPositions(tx, id);
+    }
     for (const link of incoming) {
       if (link.junctionName) {
         await runRows(tx, buildDropTable(link.junctionName));
@@ -121,6 +132,11 @@ export async function removeTable(
         .deleteFrom("dataColumns")
         .where("id", "=", link.columnId)
         .execute();
+      const physicalName = others.get(link.sourceTableId);
+      if (physicalName) {
+        const source = { id: link.sourceTableId, physicalName };
+        await forgetFollowed(tx, source, link.columnName);
+      }
     }
 
     for (const link of outgoing) {

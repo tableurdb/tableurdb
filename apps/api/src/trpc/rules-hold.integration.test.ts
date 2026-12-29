@@ -493,6 +493,32 @@ describe("the fields a rule reads", () => {
       expect(await dated(guest, "raised")).toEqual([]);
     });
 
+    it("is in no history, which would tell who it is empty for", async () => {
+      const [row] = await db
+        .selectFrom("auditEvents")
+        .select(["recordId", "newValue"])
+        .where("tableId", "=", sites)
+        .where("action", "=", "update")
+        .orderBy("occurredAt", "desc")
+        .limit(1)
+        .execute();
+      // The trail keeps it, for a deleted row to come back with.
+      expect(Object.keys(row?.newValue ?? {})).toContain("tableurdb_at_raised");
+      const told = async (who: TestBrowser) => {
+        const { events } = await who.call().rows.audit({
+          tableId: sites,
+          recordId: row?.recordId ?? "",
+        });
+        expect(events.length).toBeGreaterThan(0);
+        return JSON.stringify(events);
+      };
+      for (const who of [owner, guest]) {
+        expect(await told(who)).not.toContain("tableurdb_at_");
+      }
+      expect(await told(owner)).toContain("salary");
+      expect(await told(guest)).not.toContain("salary");
+    });
+
     it("does not follow a field kept from whoever asks", async () => {
       expect(await follows(guest, "guess", ["salary"])).toBe("unknown_column");
       expect(await follows(guest, "renamed", ["title"])).toBe("ok");
@@ -507,6 +533,27 @@ describe("the fields a rule reads", () => {
       expect(await stored("raised")).toEqual({ watch: ["title", "salary"] });
       expect(await changes(owner, "raised", ["salary"])).toBe("ok");
       expect(await stored("raised")).toEqual({ watch: ["salary"] });
+    });
+
+    it("goes on following a hidden link whose table is in the trash", async () => {
+      const crews = await owner.call().catalog.createTable({
+        baseId,
+        name: "Crews",
+        columns: [{ name: "name", label: "Name", fieldType: "text" }],
+      });
+      const crew = await owner.call().catalog.addRelation({
+        tableId: sites,
+        label: "Crew",
+        kind: "one_to_many",
+        targetTableId: crews.id,
+      });
+      // The guest is shown the fields there were: neither the salary, nor it.
+      expect(await follows(owner, "joined", ["title", crew.name])).toBe("ok");
+      await owner.call().catalog.deleteTable({ tableId: crews.id });
+      expect(await changes(guest, "joined", ["region"])).toBe("ok");
+      expect(await stored("joined")).toEqual({ watch: ["region", crew.name] });
+      expect(await changes(owner, "joined", ["title"])).toBe("ok");
+      expect(await stored("joined")).toEqual({ watch: ["title"] });
     });
 
     it("is not followed otherwise by whoever a rule keeps by it", async () => {

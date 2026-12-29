@@ -13,9 +13,15 @@ import {
 } from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
-async function send(page: Page, path: string, data: unknown): Promise<void> {
+async function send<T = { id: string; name: string }>(
+  page: Page,
+  path: string,
+  data: unknown,
+): Promise<T> {
   const response = await page.request.post(`/trpc/${path}`, { data });
-  expect(response.ok(), await response.text()).toBe(true);
+  const body = await response.text();
+  expect(response.ok(), body).toBe(true);
+  return (JSON.parse(body) as { result: { data: T } }).result.data;
 }
 
 const cells = (page: Page, column: string) =>
@@ -581,7 +587,8 @@ test("a field tells when the fields chosen last changed, and by whom", async ({
   page,
 }) => {
   await signUpWithTable(page, "Flora Follows");
-  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const [, baseId = "", tableId = ""] =
+    /\/b\/([0-9a-f-]{36})\/t\/([0-9a-f-]{36})/.exec(page.url()) ?? [];
   for (const label of ["Stage", "Note"]) {
     await send(page, "catalog.addColumn", {
       tableId,
@@ -641,6 +648,38 @@ test("a field tells when the fields chosen last changed, and by whom", async ({
   await followed.getByLabel("Note", { exact: true }).check();
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
+
+  // A link it follows goes with the table it leads to: the field still
+  // tells the rest, and says what it follows no more.
+  const clients = await send(page, "catalog.createTable", {
+    baseId,
+    name: "Clients",
+    columns: [{ name: "name", label: "Name", fieldType: "text" }],
+  });
+  const link = await send(page, "catalog.addRelation", {
+    tableId,
+    label: "Client",
+    kind: "one_to_many",
+    targetTableId: clients.id,
+  });
+  await send(page, "catalog.updateColumn", {
+    tableId,
+    name: "moved",
+    config: { watch: ["stage", link.name] },
+  });
+  await send(page, "catalog.deleteTable", { tableId: clients.id });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.reload();
+  await expect(cell("moved")).not.toHaveText("");
+  await page.getByRole("button", { name: "Moved field menu" }).click();
+  await page.getByRole("menuitem", { name: "Edit field" }).click();
+  await expect(followed.getByLabel("Deleted field")).toBeChecked();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await followed.getByLabel("Deleted field").click();
+  await expect(followed.getByLabel("Deleted field")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(cell("moved")).not.toHaveText("");
 });
 
 // Rows of another table are chosen the same way wherever a row is filled

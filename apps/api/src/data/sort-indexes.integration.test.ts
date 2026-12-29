@@ -255,6 +255,17 @@ describe("the indexes a view's sort is read by", () => {
     await updateColumn(db, owner, table, { name: "moved", config: {} });
     expect(await indexes()).toEqual({});
     expect(await sync()).toMatchObject({ built: 0, failed: 0 });
+    // Following again, its column is a new one: the index is asked for.
+    const jobs = sql`graphile_worker._private_jobs`;
+    await sql`delete from ${jobs}`.execute(db);
+    await updateColumn(db, owner, table, {
+      name: "moved",
+      config: { watch: ["age"] },
+    });
+    const asked = await sql`select 1 from ${jobs}`.execute(db);
+    expect(asked.rows).toHaveLength(1);
+    expect(await sync()).toMatchObject({ built: 1, failed: 0 });
+    await updateColumn(db, owner, table, { name: "moved", config: {} });
   });
 
   it("reads the same rows, in the same order, with the index as without it", async () => {

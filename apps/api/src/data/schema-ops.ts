@@ -116,7 +116,12 @@ import {
 import { rewriteField, tallyConversion } from "./conversion-rows.js";
 import { assertButtonReads } from "./button-condition.js";
 import { assertSelectionConfig } from "./link-selection.js";
-import { assertFollowable, settleStamps } from "./field-stamps.js";
+import {
+  assertFollowable,
+  forgetFollowed,
+  keepingStamps,
+  settleStamps,
+} from "./field-stamps.js";
 import { postgresCode } from "./pg-error.js";
 import { queueSortIndexes } from "./sort-indexes.js";
 import { placesMoved } from "./whole-order.js";
@@ -1556,6 +1561,7 @@ export async function purgeColumn(
     db,
     { userId, tableId: table.id, source: "trash" },
     async (tx) => {
+      if (native) await lockColumnPositions(tx, table.id);
       if (relation && !config.inverseOf) {
         if (relation.junctionName) {
           await runRows(tx, buildDropTable(relation.junctionName));
@@ -1587,6 +1593,7 @@ export async function purgeColumn(
       await tx.deleteFrom("dataColumns").where("id", "=", column.id).execute();
       await forgetColumn(tx, table.id, column.name);
       if (config.watch) await settleStamps(tx, table);
+      if (native) await forgetFollowed(tx, table, column.name);
     },
   );
   return { attachmentKeys };
@@ -1976,8 +1983,8 @@ export async function planColumnUpdate(
     current,
     input.hidden,
   );
-  assertFollowable(own, config.watch);
   // One kept as it is may name a field since deleted: its label still changes.
+  assertFollowable(own, config.watch, current.watch);
   if (!isDeepStrictEqual(config.button?.when, current.button?.when)) {
     assertButtonReads(
       assembleEngine(table.id, rows, () => true),
@@ -2089,6 +2096,7 @@ export async function applyColumnUpdate(
 ): Promise<void> {
   const { column, own, fieldType, converting, unique, renames } = plan;
   let { config } = plan;
+  const { watch } = columnConfig(column);
   await withAudit(
     db,
     { userId, tableId: table.id, reason: input.reason ?? null, source },
@@ -2096,6 +2104,7 @@ export async function applyColumnUpdate(
       // The switch waits briefly for the table, and is tried again: a long
       // wait here would hold every reader behind it.
       if (filled) await sqlTag`set local lock_timeout = '3s'`.execute(tx);
+      if (watch ?? config.watch) await lockColumnPositions(tx, table.id);
       const rewrites =
         converting &&
         hasPhysicalColumn(column.fieldType) &&
@@ -2122,7 +2131,7 @@ export async function applyColumnUpdate(
           multiple: column.fieldType === "multi_select",
           renames,
         });
-        if (renamed) await runRows(tx, renamed);
+        if (renamed) await keepingStamps(tx, () => runRows(tx, renamed));
       }
       if (rewrites && filled) {
         for (const statement of buildConversionSwitch({
@@ -2230,9 +2239,8 @@ export async function applyColumnUpdate(
         })
         .where("id", "=", column.id)
         .execute();
-      if (!isDeepStrictEqual(config.watch, columnConfig(column).watch)) {
-        await settleStamps(tx, table);
-      }
+      const refollowed = !isDeepStrictEqual(config.watch, watch);
+      if (refollowed) await settleStamps(tx, table);
       if (isListType(column.fieldType)) {
         // As asked, not as planned: a job has renamed the rows' already.
         const asked = input.optionRenames ?? [];
@@ -2263,8 +2271,9 @@ export async function applyColumnUpdate(
         }
       }
       // A converted field's column is a new one, without the index its
-      // views were sorted by; and a choice no longer sorts by its value.
-      if (converting) await queueSortIndexes(tx, table.id);
+      // views were sorted by, as is the one that keeps the last change of
+      // chosen fields; and a choice no longer sorts by its value.
+      if (converting || refollowed) await queueSortIndexes(tx, table.id);
     },
   );
 }

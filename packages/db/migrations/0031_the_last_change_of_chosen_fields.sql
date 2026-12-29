@@ -29,9 +29,10 @@ BEGIN
   IF TG_OP = 'INSERT' AND current_setting('tableurdb.source', true) = 'restore' THEN
     RETURN NEW;
   END IF;
-  -- A row put back as it was keeps the dates it is given; a conversion
-  -- changes what a field is, not what somebody wrote in it.
+  -- A row put back as it was keeps the dates it is given; a conversion, or
+  -- an option's new name, changes what a field is, not what somebody wrote.
   IF coalesce(current_setting('tableurdb.keep_row_state', true), '') = 'on'
+     OR coalesce(current_setting('tableurdb.keep_stamps', true), '') = 'on'
      OR nullif(current_setting('tableurdb.converting', true), '') IS NOT NULL THEN
     IF TG_OP = 'INSERT' THEN
       RETURN NEW;

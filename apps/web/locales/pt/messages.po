@@ -7219,6 +7219,7 @@ msgid "Deleted bases, tables, fields, and views wait there with their data, and 
 msgstr "As bases, as tabelas, os campos e as vistas eliminados esperam aí com os seus dados, tal como as linhas eliminadas das tabelas de uma fonte, até serem purgados de vez."
 
 #: components/dashboards/dashboard-filters-form.tsx
+#: components/fields/field-settings.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-change.tsx
 #: components/table/automation-row-fields.tsx

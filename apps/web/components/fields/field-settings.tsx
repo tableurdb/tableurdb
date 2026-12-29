@@ -665,6 +665,10 @@ export function FollowedSettings({
 }: SettingsProps & { columns: readonly CatalogColumn[]; untold: boolean }) {
   const { t } = useLingui();
   const offered = columns.filter((column) => isFollowable(column.fieldType));
+  // Deleted for good, or in the trash with the table they link to.
+  const gone = draft.watch.filter(
+    (name) => !columns.some((column) => column.name === name),
+  );
   return (
     <fieldset
       className="flex min-w-0 flex-col gap-2 border-0 p-0"
@@ -685,6 +689,17 @@ export function FollowedSettings({
               }
             />
             <span className="min-w-0 break-words">{label}</span>
+          </label>
+        ))}
+        {gone.map((name) => (
+          <label key={name} className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked
+              onChange={() =>
+                set({ watch: draft.watch.filter((item) => item !== name) })
+              }
+            />
+            <span className="min-w-0 text-muted-foreground">{t`Deleted field`}</span>
           </label>
         ))}
       </div>

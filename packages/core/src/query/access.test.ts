@@ -312,8 +312,18 @@ describe("the last change of chosen fields", () => {
     expect(sorted([])).toBeUndefined();
   });
 
-  it("is empty when a field it follows is gone", () => {
-    expect(told(["status", "gone"])).not.toContain("tableurdb_at_moved");
+  it("goes on without a field that is gone, unless a rule may have kept it", () => {
+    const kept = 'r."tableurdb_at_moved" as "moved"';
+    expect(told(["status", "gone"])).toContain(kept);
+    expect(told(["status", "gone"], { narrowsFields: () => false })).toContain(
+      kept,
+    );
+    // Nothing says any more whether it was hidden from them.
+    const narrowed = told(["status", "gone"], {
+      narrowsFields: (tableId) => tableId === ORDERS_ID,
+    });
+    expect(narrowed).not.toContain("tableurdb_at_moved");
+    expect(narrowed).toContain('null::timestamptz as "moved"');
   });
 });
 

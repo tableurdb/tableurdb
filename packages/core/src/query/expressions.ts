@@ -1252,7 +1252,9 @@ function storedTyped(
 
 /**
  * The field, and those whose last change it tells (ADR 0274): undefined when
- * the reader is kept from one, or when one is gone, which may have been.
+ * the reader is kept from one. One that is gone, or in the trash with the
+ * table it links to, may have been: it is told only to a reader whose rules
+ * keep no field from them.
  */
 function toldBy(
   ctx: ExprContext,
@@ -1262,8 +1264,8 @@ function toldBy(
   const told = [column];
   for (const name of fieldStampOf(column)?.fields ?? []) {
     const followed = findColumn(table, name);
-    if (!followed) return undefined;
-    told.push(followed);
+    if (followed) told.push(followed);
+    else if (ctx.catalog.access?.narrowsFields?.(table.id)) return undefined;
   }
   return told.some((one) => isHidden(ctx, table, one)) ? undefined : told;
 }

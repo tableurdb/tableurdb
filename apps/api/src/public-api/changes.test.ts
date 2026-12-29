@@ -70,6 +70,8 @@ describe("the rows a page of events tells of", () => {
         [
           row("only-hidden", ["cost", ...stamps]),
           row("both-hidden", ["cost", "margin"]),
+          // What keeps its last change says no more of it (ADR 0274).
+          row("stamped", ["cost", "tableurdb_at_raised", "tableurdb_by_x_2"]),
           row("seen-too", ["cost", "n"]),
           row("state", ["cost", "tableurdb_status"]),
           row("stamps", stamps),

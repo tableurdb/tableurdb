@@ -34,7 +34,7 @@ import {
   rowsOf,
   storedFieldAccess,
 } from "./made-roles.js";
-import { liveColumn, liveColumnNames } from "./live.js";
+import { liveColumn, liveColumnNames, trashedColumnNames } from "./live.js";
 import {
   assembleEngine,
   indexCatalog,
@@ -653,6 +653,8 @@ export async function hiddenColumnNames(
   db: Database,
   reader: Reader,
   table: { id: string; baseId: string },
+  /** Those in the trash too, which their rules still hold. */
+  trashed = false,
 ): Promise<ReadonlySet<string>> {
   const access = readerAccess(
     reader,
@@ -661,6 +663,9 @@ export async function hiddenColumnNames(
   );
   if (!access) return new Set();
   const names = await liveColumnNames(db, table.id);
+  if (trashed) {
+    for (const name of await trashedColumnNames(db, table.id)) names.add(name);
+  }
   return new Set([...names].filter((name) => access.hidden(table.id, name)));
 }
 

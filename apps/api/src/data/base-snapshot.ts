@@ -71,6 +71,7 @@ import {
   widgetSettings,
   writeSnapshotLine,
   ownValue,
+  REMOVED_FIELD,
 } from "@tableurdb/core";
 import { createHash, type Hash, randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -123,7 +124,7 @@ import {
   placeFields,
   type ReadingField,
 } from "./field-copies.js";
-import { stampsOf } from "./field-stamps.js";
+import { stampsOf, watchWithin } from "./field-stamps.js";
 import { createFolder, listFolders, moveTableToFolder } from "./folders.js";
 import { liveAttribution } from "./attributions.js";
 import { groupsOpenTo } from "./group-roles.js";
@@ -709,16 +710,24 @@ async function describeBase(
         ...(rowTemplates.length > 0 ? { rowTemplates } : {}),
         columns: stored.map((column) => {
           const definition = definitionOf(column);
-          const { button } = columnConfig(column);
-          return button?.when
-            ? {
-                ...definition,
-                config: {
-                  ...definition.config,
-                  button: { ...button, when: filterWithin(button.when, kept) },
-                },
-              }
-            : definition;
+          const { button, watch } = columnConfig(column);
+          return {
+            ...definition,
+            config: {
+              ...definition.config,
+              ...(button?.when
+                ? {
+                    button: {
+                      ...button,
+                      when: filterWithin(button.when, kept),
+                    },
+                  }
+                : {}),
+              ...(watch
+                ? { watch: watchWithin(watch, (name) => kept.has(name)) }
+                : {}),
+            },
+          };
         }),
         primary,
         ...keptOrder(own),
@@ -2519,11 +2528,14 @@ async function makeTables(
                 fieldType: "text",
               },
             ],
-      later: run.parsed.links.flatMap((link) =>
-        link.from === table.key && !link.multiple && link.name
-          ? [link.name]
-          : [],
-      ),
+      later: [
+        REMOVED_FIELD,
+        ...run.parsed.links.flatMap((link) =>
+          link.from === table.key && !link.multiple && link.name
+            ? [link.name]
+            : [],
+        ),
+      ],
       viewName: names.grid,
     });
     run.ids.set(table.key, made.id);

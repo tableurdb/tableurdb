@@ -3,18 +3,34 @@
  * (ADR 0274), through the life of a table: made, changed, deleted, put
  * back, copied, and read from a restore point.
  */
+import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ColumnDefinition, madeNames } from "@tableurdb/core";
+import {
+  type ColumnDefinition,
+  madeNames,
+  REMOVED_FIELD,
+} from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { sql } from "kysely";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { DiskStore } from "../files/index.js";
 import { createTestDatabase } from "../test-database.js";
+import { lockColumnPositions } from "./column-lock.js";
+import { runConversion } from "./conversion-job.js";
 import { duplicateTable } from "./data-ops.js";
 import { loadEngine } from "./engine.js";
 import { stampsOf } from "./field-stamps.js";
-import { addRelation } from "./relations.js";
+import { addRelation, setLinks } from "./relations.js";
 import { makeRestorePoint, restoreFromPoint } from "./restore-points.js";
 import {
   deleteRows,
@@ -30,7 +46,8 @@ import {
   purgeColumn,
   updateColumn,
 } from "./schema-ops.js";
-import { restoreColumn, trashColumn } from "./trash.js";
+import { removeTable } from "./tables.js";
+import { restoreColumn, trashColumn, trashTable } from "./trash.js";
 
 const columns: ColumnDefinition[] = [
   { name: "name", label: "Name", fieldType: "text" },
@@ -75,7 +92,7 @@ describe("a field that follows others", () => {
   };
   const row = async (id: string) =>
     (await rowsOf()).find((item) => item.id === id);
-  const add = async (values: Record<string, string>) => {
+  const add = async (values: Record<string, string | string[]>) => {
     const { engine } = await loadEngine(db, tableId, () => true);
     const [id = ""] = await insertRows(db, engine, await context(ada), [
       values,
@@ -99,6 +116,15 @@ describe("a field that follows others", () => {
         .where("name", "=", name)
         .executeTakeFirstOrThrow()
     ).id;
+  const followed = async (name: string, id = tableId) =>
+    (
+      await db
+        .selectFrom("dataColumns")
+        .select("config")
+        .where("tableId", "=", id)
+        .where("name", "=", name)
+        .executeTakeFirstOrThrow()
+    ).config?.watch;
   const change = async (name: string, config: Record<string, unknown>) =>
     updateColumn(db, ada, await tableOf(), { name, config });
 
@@ -238,7 +264,7 @@ describe("a field that follows others", () => {
     await write(sam, id, { price: "12" });
   });
 
-  it("does not come back without a field it followed", async () => {
+  it("comes back once a field it followed is put back, or gone for good", async () => {
     const table = await tableOf();
     const [movedId, moverId] = [
       await columnId("moved"),
@@ -252,12 +278,203 @@ describe("a field that follows others", () => {
       code: "unknown_column",
     });
     await purgeColumn(db, ada, price);
-    await expect(restoreColumn(db, ada, movedId)).rejects.toMatchObject({
-      code: "unknown_column",
+    await restoreColumn(db, ada, movedId);
+    expect(await followed("moved")).toEqual([REMOVED_FIELD, "stage"]);
+    // What is gone is no longer looked at, nor is a field made since under
+    // its name.
+    const id = await add({ name: "Acme", stage: "New" });
+    const held = await row(id);
+    expect(held?.moved).not.toBeNull();
+    await addColumn(db, ada, tableId, {
+      name: "price",
+      label: "Price",
+      fieldType: "number",
     });
-    // The rows are still written: what is gone is no longer looked at.
-    const id = await add({ name: "Acme" });
+    await write(sam, id, { price: "12" });
+    expect((await row(id))?.moved).toBe(held?.moved);
     await write(sam, id, { stage: "Won" });
+    expect((await row(id))?.moved).not.toBe(held?.moved);
+    // Nobody asks for that mark: it is the server's.
+    await expect(
+      change("mover", { watch: [REMOVED_FIELD] }),
+    ).rejects.toMatchObject({ code: "unknown_column" });
+  });
+
+  it("goes on without a link whose table is in the trash, then gone", async () => {
+    const clients = await insertTable(db, ada, {
+      baseId,
+      name: "Clients",
+      columns: [{ name: "name", label: "Name", fieldType: "text" }],
+    });
+    const link = await addRelation(db, ada, {
+      tableId,
+      label: "Client",
+      kind: "one_to_many",
+      targetTableId: clients.id,
+    });
+    await change("moved", { watch: ["price", link.name] });
+    await change("mover", { watch: [link.name] });
+    const id = await add({ price: "10" });
+    const held = await row(id);
+    expect(held?.moved).not.toBeNull();
+
+    await trashTable(db, ada, await tableOf(clients.id));
+    expect((await row(id))?.moved).toBe(held?.moved);
+    // Its settings still change, and it can be told to let the link go.
+    await updateColumn(db, ada, await tableOf(), {
+      name: "moved",
+      label: "Moved on",
+    });
+    expect(await followed("moved")).toEqual(["price", link.name]);
+
+    // A restore point carries what is there: the link is not, the date is.
+    const point = await makeRestorePoint(
+      { db, files, maxRows: 1_000 },
+      { userId: ada, baseId },
+    );
+    const { baseId: back } = await restoreFromPoint(
+      { db, files, maxRows: 1_000, maxFileBytes: 1_000, names: madeNames() },
+      { userId: ada, restorePointId: point.id },
+    );
+    const { id: restored } = await db
+      .selectFrom("dataTables")
+      .select("id")
+      .where("baseId", "=", back)
+      .executeTakeFirstOrThrow();
+    expect(await rowsOf(restored)).toMatchObject([{ moved: held?.moved }]);
+    expect(await followed("moved", restored)).toEqual(["price", REMOVED_FIELD]);
+    expect(await followed("mover", restored)).toEqual([REMOVED_FIELD]);
+
+    await removeTable(db, files, ada, clients.id, () => undefined);
+    expect(await followed("moved")).toEqual(["price", REMOVED_FIELD]);
+    expect(await followed("mover")).toEqual([REMOVED_FIELD]);
+    await write(sam, id, { price: "11" });
+    expect((await row(id))?.moved).not.toBe(held?.moved);
+    await change("moved", { watch: ["price"] });
+    expect(await followed("moved")).toEqual(["price"]);
+  });
+
+  it("keeps what each of two fields follows, changed at once", async () => {
+    /** Asked while another change of the table's fields is not over. */
+    const waitsFor = async (work: () => Promise<unknown>) => {
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let begun: () => void = () => undefined;
+      const started = new Promise<void>((resolve) => {
+        begun = resolve;
+      });
+      const first = db.transaction().execute(async (tx) => {
+        await lockColumnPositions(tx, tableId);
+        begun();
+        await held;
+      });
+      await started;
+      let done = false;
+      const second = work().finally(() => {
+        done = true;
+      });
+      await vi.waitFor(async () => {
+        const { rows } = await sql<{ count: number }>`
+          select count(*)::int as count from pg_stat_activity
+           where datname = current_database() and wait_event_type = 'Lock'`.execute(
+          db,
+        );
+        expect(done || (rows[0]?.count ?? 0) > 0).toBe(true);
+      });
+      expect(done).toBe(false);
+      release();
+      await Promise.all([first, second]);
+    };
+    await waitsFor(() => change("moved", { watch: ["name"] }));
+    await change("mover", { watch: ["stage"] });
+    const price = await columnId("price");
+    await trashColumn(db, ada, await tableOf(), "price");
+    await waitsFor(() => purgeColumn(db, ada, price));
+    const clients = await insertTable(db, ada, {
+      baseId,
+      name: "Clients",
+      columns: [{ name: "name", label: "Name", fieldType: "text" }],
+    });
+    await addRelation(db, ada, {
+      tableId,
+      label: "Client",
+      kind: "one_to_many",
+      targetTableId: clients.id,
+    });
+    await waitsFor(() =>
+      removeTable(db, files, ada, clients.id, () => undefined),
+    );
+
+    // Two that change at once: neither drops the column of the other.
+    for (let round = 0; round < 5; round += 1) {
+      await Promise.all([change("moved", {}), change("mover", {})]);
+      await Promise.all([
+        change("moved", { watch: ["name"] }),
+        change("mover", { watch: ["stage"] }),
+      ]);
+      await rowsOf();
+    }
+  });
+
+  it("is not moved by an option's new name", async () => {
+    const options = (first: string) => [
+      { name: first, color: "gray" },
+      { name: "Sent", color: "green" },
+    ];
+    for (const [name, fieldType] of [
+      ["state", "single_select"],
+      ["tags", "multi_select"],
+    ] as const) {
+      await addColumn(db, ada, tableId, {
+        name,
+        label: name,
+        fieldType,
+        config: { options: options("Waiting") },
+      });
+    }
+    await change("moved", { watch: ["state", "tags"] });
+    await change("mover", { watch: ["state", "tags"] });
+    const id = await add({ state: "Waiting", tags: ["Waiting"] });
+    const held = await row(id);
+    for (const name of ["state", "tags"]) {
+      await updateColumn(db, sam, await tableOf(), {
+        name,
+        config: { options: options("On hold") },
+        optionRenames: [{ from: "Waiting", to: "On hold" }],
+      });
+    }
+    const renamed = await row(id);
+    expect(renamed).toMatchObject({
+      state: "On hold",
+      tags: ["On hold"],
+      moved: held?.moved,
+      mover: ada,
+    });
+    // Nor by one given in a conversion that a job runs.
+    const long = {
+      tableId,
+      name: "tags",
+      fieldType: "single_select",
+      config: { options: options("Later") },
+      optionRenames: [{ from: "On hold", to: "Later" }],
+    };
+    await runConversion(db, {
+      userId: sam,
+      table: await tableOf(),
+      job: { id: randomUUID(), input: long },
+      progress: () => Promise.resolve(),
+      writesWhole: true,
+    });
+    expect(await row(id)).toMatchObject({
+      tags: "Later",
+      moved: held?.moved,
+      mover: ada,
+    });
+    // Another choice is a change, by whoever made it.
+    await write(sam, id, { state: "Sent" });
+    expect((await row(id))?.mover).toBe(sam);
   });
 
   it("keeps the fields someone could not see when they change the others", async () => {
@@ -321,6 +538,35 @@ describe("a field that follows others", () => {
     const { engine } = await loadEngine(db, tableId, () => true);
     await restoreRows(db, engine, await context(ada), [id]);
     expect(await row(id)).toMatchObject({ moved: held?.moved, mover: sam });
+  });
+
+  it("keeps the dates of rows linked to each other, put back together", async () => {
+    const link = await addRelation(db, ada, {
+      tableId,
+      label: "Parent",
+      kind: "one_to_many",
+      targetTableId: tableId,
+    });
+    await change("moved", { watch: [link.name] });
+    await change("mover", { watch: [link.name] });
+    const parent = await add({ name: "Parent" });
+    const child = await add({ name: "Child" });
+    const { engine } = await loadEngine(db, tableId, () => true);
+    const column = engine.table.columns.find((item) => item.name === link.name);
+    if (!column) throw new Error("no link");
+    await setLinks(db, engine, {
+      ...(await context(sam)),
+      column,
+      rowId: child,
+      targetIds: [parent],
+    });
+    const held = await row(child);
+    expect(held).toMatchObject({ mover: sam });
+    expect(held?.moved).not.toBeNull();
+    // The child first: its parent is not there yet when it comes back.
+    await deleteRows(db, await context(ada), [child, parent]);
+    await restoreRows(db, engine, await context(ada), [child, parent]);
+    expect(await row(child)).toMatchObject({ moved: held?.moved, mover: sam });
   });
 
   it("comes back from a restore point as it was", async () => {

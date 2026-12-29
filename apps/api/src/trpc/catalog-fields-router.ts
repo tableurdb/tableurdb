@@ -144,6 +144,7 @@ export const catalogFieldProcedures = {
               ctx.db,
               { userId: user.id, bindings },
               table,
+              true,
             )),
           ],
           conditionUntold:

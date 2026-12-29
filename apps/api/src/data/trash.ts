@@ -5,6 +5,7 @@ import {
   isHomeTable,
   purgeCutoff,
   purgeDate,
+  REMOVED_FIELD,
   restoredName,
   type TrashItem,
 } from "@tableurdb/core";
@@ -391,7 +392,7 @@ export async function restoreColumn(
       throw new AppError("unknown_column", config.target ?? "");
     }
   }
-  assertFollowable(own, columnConfig(column).watch);
+  assertFollowable(own, columnConfig(column).watch, [REMOVED_FIELD]);
   const restored = { ...column, label, deletedAt: null };
   const trial = {
     ...catalog,
