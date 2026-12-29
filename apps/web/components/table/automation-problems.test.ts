@@ -117,6 +117,16 @@ describe("automationProblems", () => {
     expect(lacks("webhook", wait, answer())).toEqual(["a1:waits"]);
     expect(lacks("webhook", wait, seen)).toEqual([]);
     expect(lacks("webhook", seen, wait)).toEqual(["a1:after"]);
+    const until = (value: string): AutomationAction => ({
+      ...wait,
+      until: {
+        conjunction: "and",
+        conditions: [{ column: "state", op: "is", value }],
+      },
+    });
+    expect(lacks("row_created", until("done"), seen)).toEqual([]);
+    expect(lacks("row_created", until(""), seen)).toEqual(["a0:condition"]);
+    expect(lacks("webhook", until("done"), seen)).toEqual(["a0:until"]);
     expect(lacks("row_created", call)).toEqual(["a0:called"]);
     expect(lacks("webhook", call)).toEqual(["a0:row"]);
   });

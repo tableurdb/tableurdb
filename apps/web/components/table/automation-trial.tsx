@@ -104,10 +104,7 @@ export function TrialResult(props: {
                 <p className="text-xs text-danger">{errorText(step.error)}</p>
               ) : null}
               {step.would ? (
-                <WouldDo
-                  kind={stepPlaceAndKind(step.type).kind}
-                  would={step.would}
-                />
+                <WouldDo type={step.type} would={step.would} />
               ) : null}
               <ScriptLog steps={[step]} />
             </li>
@@ -132,8 +129,9 @@ export function TrialResult(props: {
 }
 
 /** What one step would have written, sent or called, line by line. */
-function WouldDo({ kind, would }: { kind: string; would: Would }) {
+function WouldDo({ type, would }: { type: string; would: Would }) {
   const { t } = useLingui();
+  const { kind, detail } = stepPlaceAndKind(type);
   const when = useWhen();
   const lines: Array<{ label: string; value: ReactNode }> = [
     ...(would.automation === undefined
@@ -195,7 +193,12 @@ function WouldDo({ kind, would }: { kind: string; would: Would }) {
         ]),
     ...(would.until === undefined
       ? []
-      : [{ label: t`Goes on`, value: when.instant(would.until) }]),
+      : [
+          {
+            label: detail === "most" ? t`Goes on at the latest` : t`Goes on`,
+            value: when.instant(would.until),
+          },
+        ]),
     ...(would.files === undefined
       ? []
       : [{ label: t`Files attached`, value: would.files.join(", ") }]),

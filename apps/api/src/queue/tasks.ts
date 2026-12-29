@@ -24,6 +24,7 @@ import { z } from "zod";
 import {
   handleAutomationEvent,
   purgeRuns,
+  lookAtWaits,
   queueOverWaits,
   runDueSchedules,
   runQueuedAutomation,
@@ -211,7 +212,8 @@ export function consumerTasks(
   ) {
     tasks.push(TASKS.assignmentsEvent);
   }
-  if (consumers.automations && event.rowId) {
+  // An import names no row: what it wrote may end a wait all the same.
+  if (consumers.automations && (event.rowId || event.event === "import")) {
     tasks.push(TASKS.automationsEvent);
   }
   return tasks;
@@ -459,6 +461,9 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
       await runDueSchedules(automations);
       await queueOverWaits(automations);
     },
+    [TASKS.automationWaits]: async () => {
+      await lookAtWaits(await automationDeps());
+    },
     [TASKS.restoreSchedules]: async () => {
       await settleRestorePoints(await notifyDeps());
       await queueDueRestorePoints(deps.db);
@@ -680,6 +685,13 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
       identifier: "automation_schedules",
     },
     {
+      // One at a time: a client's database slow to answer holds one worker.
+      task: TASKS.automationWaits,
+      match: "* * * * *",
+      options: { ...often, queueName: TASKS.automationWaits },
+      identifier: "automation_waits",
+    },
+    {
       task: TASKS.restoreSchedules,
       match: "* * * * *",
       options: often,
@@ -888,6 +900,11 @@ export const TASK_ASKS: Record<TaskName, Declaration> = {
   automation_import: AUTOMATION_RUN_ASKS,
   product_job: { exception: "instance" },
   automation_schedules: { exception: "instance" },
+  // The conditions runs wait for are read as those they act as.
+  automation_waits: {
+    exception: "instance",
+    also: ["rows.write", "data.export"],
+  },
   restore_schedules: { exception: "instance" },
   jobs_recover: { exception: "instance" },
   queue_release: { exception: "instance" },

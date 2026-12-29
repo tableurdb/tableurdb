@@ -869,6 +869,27 @@ describe("an automation that waits", () => {
     expect(lasts(1, "weeks")).toBe(false);
   });
 
+  it("may end as its row meets a condition, where a row starts it", () => {
+    const until = {
+      conjunction: "and",
+      conditions: [{ column: "state", op: "is", value: "done" }],
+    };
+    const mail = {
+      type: "send_email",
+      to: "ada@example.org",
+      subject: "Late",
+      body: "",
+    };
+    const waits = (trigger: object, condition: unknown = until) =>
+      saved(trigger, [{ ...wait, until: condition }, mail]);
+    expect(waits(created)).toBe(true);
+    expect(waits({ type: "commented", on: "added" })).toBe(true);
+    expect(waits({ type: "webhook" })).toBe(false);
+    // Deleted, it changes no more.
+    expect(waits({ type: "row_deleted" })).toBe(false);
+    expect(waits(created, "done")).toBe(false);
+  });
+
   it("finds its place by the wait's name, wherever it now stands", () => {
     const actions = [write, wait, write] as AutomationAction[];
     expect(placeAfterWait(actions, id)).toBe(2);
@@ -1473,13 +1494,15 @@ describe("the tables an automation takes values out of", () => {
   const loop = (tableId: string, actions: AutomationAction[]) =>
     ({ type: "for_each", tableId, limit: 1, actions }) as AutomationAction;
 
-  it("follows filters of the trigger, of a branch and of a loop, each on its table", () => {
+  it("follows filters of the trigger, of a branch, a wait and a loop, each on its table", () => {
     const by = (column: string) => ({
       conjunction: "and" as const,
       conditions: [{ column, op: "is" as const, value: "x" }],
     });
     const actions = [
       { type: "branch", when: by("b"), then: [] },
+      { type: "wait", id: TABLE, amount: 1, unit: "days", until: by("d") },
+      { type: "wait", id: OTHER, amount: 1, unit: "days" },
       { type: "for_each", tableId: OTHER, filter: by("c"), actions: [] },
       loop(OTHER, []),
       { type: "delete_record" },
@@ -1493,6 +1516,7 @@ describe("the tables an automation takes values out of", () => {
     ).toEqual([
       { tableId: TABLE, filter: by("a") },
       { tableId: TABLE, filter: by("b") },
+      { tableId: TABLE, filter: by("d") },
       { tableId: OTHER, filter: by("c") },
     ]);
     expect(

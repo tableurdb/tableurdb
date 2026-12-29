@@ -9,12 +9,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type AutomationAction,
+  type AutomationStep,
   type AutomationTrigger,
   ceilingOf,
+  type FilterGroup,
   WAIT_UNITS,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import type { TaskList } from "graphile-worker";
+import { runOnce, type TaskList } from "graphile-worker";
 import { sql } from "kysely";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -54,6 +56,21 @@ vi.mock("../outbound/index.js", async (original) => ({
       body: JSON.stringify({ id: "A-7", lines: "x".repeat(50_000) }),
     }),
 }));
+
+/** What happens once a condition has been read, and before it is acted on. */
+const between = vi.hoisted(() => ({ run: [] as Array<() => Promise<void>> }));
+vi.mock("../data/rows.js", async (original) => {
+  const actual = await original<typeof import("../data/rows.js")>();
+  return {
+    ...actual,
+    readPage: async (...asked: Parameters<typeof actual.readPage>) => {
+      const page = await actual.readPage(...asked);
+      // Which rows meet a condition, and nothing of them.
+      if (asked[2].fields?.length === 0) await between.run.shift()?.();
+      return page;
+    },
+  };
+});
 
 const PASSWORD = "correct horse battery staple";
 const HOUR = 3_600_000;
@@ -110,7 +127,8 @@ describe("an automation that waits", () => {
   /** The scheduler's minute, and the jobs it queues. */
   const tick = async () => {
     await pool.query(
-      "select graphile_worker.add_job('automation_schedules', '{}')",
+      `select graphile_worker.add_job('automation_schedules', '{}'),
+              graphile_worker.add_job('automation_waits', '{}')`,
     );
     await work();
   };
@@ -1041,5 +1059,482 @@ describe("an automation that waits", () => {
         )
       ).rowCount,
     ).toBe(0);
+  });
+
+  describe("for its row to meet a condition", () => {
+    const is = (column: string, value: string): FilterGroup => ({
+      conjunction: "and",
+      conditions: [{ column, op: "is", value }],
+    });
+    const until = (
+      condition: FilterGroup,
+    ): Extract<AutomationAction, { type: "wait" }> => ({
+      ...wait(3, "days"),
+      until: condition,
+    });
+    const answered = until(is("state", "answered"));
+    /** What the history says of the run about a row: its steps, and how it goes. */
+    const told = async (automationId: string, rowId: string) => {
+      const run = (await history(automationId)).runs.find(
+        (item) => item.row?.id === rowId,
+      );
+      return [run?.status, ...(run?.steps ?? []).map(({ type }) => type)];
+    };
+    /** A change nobody is told of: another program's, or a day that goes by. */
+    const changeUnseen = async (tableId: string, state: string) => {
+      const { physicalName } = await db
+        .selectFrom("dataTables")
+        .select("physicalName")
+        .where("id", "=", tableId)
+        .executeTakeFirstOrThrow();
+      await withAudit(db, { userId: ownerId, tableId, source: "web" }, (tx) =>
+        sql`update ${sql.table(physicalName)} set state = ${state}`.execute(tx),
+      );
+    };
+    /** The conditions were last read so long ago. */
+    const lookedAt = (automationId: string, minutes: number) =>
+      pool.query(
+        `update automation_waits set looked_at = now() - make_interval(mins => $2)
+          where automation_id = $1`,
+        [automationId, minutes],
+      );
+
+    it("goes on as soon as it does, and only then", async () => {
+      const tableId = await newTable();
+      const { id } = await save(tableId, [
+        answered,
+        writes({ note: "thanks {{title}}" }),
+      ]);
+      const rowId = await add(tableId, "Ada");
+      const silent = await add(tableId, "Bo");
+      await work();
+      expect(await told(id, rowId)).toEqual(["waiting", "1.wait:most"]);
+      await edit(tableId, rowId, { state: "read", title: "Eva" });
+      await work();
+      expect(await told(id, rowId)).toEqual(["waiting", "1.wait:most"]);
+      await edit(tableId, rowId, { state: "answered" });
+      await work();
+      expect(await told(id, rowId)).toEqual([
+        "success",
+        "1.wait:most",
+        "1.wait:met",
+        "2.update_record",
+      ]);
+      expect((await rowOf(tableId, rowId))?.note).toBe("thanks Eva");
+      // Each row's run waits for its own.
+      expect(await told(id, silent)).toEqual(["waiting", "1.wait:most"]);
+      // Met once, it is done once.
+      await edit(tableId, rowId, { state: "open", note: "" });
+      await edit(tableId, rowId, { state: "answered" });
+      await letWait(id);
+      expect((await rowOf(tableId, rowId))?.note).toBe("");
+      // The other's time was up.
+      expect(await told(id, silent)).toEqual([
+        "success",
+        "1.wait:most",
+        "1.wait:late",
+        "2.update_record",
+      ]);
+    });
+
+    it("ends as it begins where its row meets it already, as a trial says", async () => {
+      const tableId = await newTable();
+      const actions = [answered, writes({ note: "thanks" })];
+      const { id } = await save(tableId, actions);
+      const { id: rowId } = await owner.call().rows.insert({
+        tableId,
+        values: { title: "Ada", state: "answered" },
+      });
+      await work();
+      expect(await told(id, rowId)).toEqual([
+        "success",
+        "1.wait:most",
+        "1.wait:met",
+        "2.update_record",
+      ]);
+      const trying = async () =>
+        (
+          await owner.call().automations.try({
+            tableId,
+            name: "On screen",
+            trigger: CREATED,
+            actions,
+          })
+        ).steps;
+      expect((await trying())[0]).toEqual({ type: "1.wait:met", ok: true });
+      await edit(tableId, rowId, { state: "open" });
+      expect(await trying()).toMatchObject([
+        { type: "1.wait:most", ok: true, would: { until: expect.anything() } },
+        { type: "2.update_record" },
+      ]);
+    });
+
+    it("reads the row again even so, for what follows to write it as it is", async () => {
+      const tableId = await newTable();
+      const { id } = await save(tableId, [
+        writes({ state: "answered", title: "{{title}} L." }),
+        answered,
+        writes({ note: "thanks {{title}}" }),
+      ]);
+      const rowId = await add(tableId, "Ada");
+      await work();
+      expect((await told(id, rowId))[0]).toBe("success");
+      expect((await rowOf(tableId, rowId))?.note).toBe("thanks Ada L.");
+    });
+
+    it("tells of the run before what is left of it may end", async () => {
+      const tableId = await newTable();
+      const { id } = await save(tableId, [answered, writes({ note: "x" })]);
+      const seen: unknown[] = [];
+      between.run = [
+        async () => {
+          const { rows } = await pool.query(
+            "select last_run_status as status from automations where id = $1",
+            [id],
+          );
+          seen.push(rows[0]);
+        },
+      ];
+      await add(tableId, "Ada");
+      await work();
+      expect(seen).toEqual([{ status: "waiting" }]);
+    });
+
+    it("ends the wait whose condition was read, never the next one", async () => {
+      const tableId = await newTable();
+      const { id } = await save(tableId, [
+        answered,
+        writes({ note: "thanks" }),
+        until(is("state", "closed")),
+        writes({ note: "goodbye" }),
+      ]);
+      const rowId = await add(tableId, "Ada");
+      await work();
+      await changeUnseen(tableId, "answered");
+      await lookedAt(id, 16);
+      // Another change wakes the run meanwhile, which goes on to its second wait.
+      between.run = [
+        async () => {
+          await edit(tableId, rowId, { title: "Eva" });
+          // The job that looks is held meanwhile: the others alone end.
+          await runOnce({ pgPool: pool, taskList: tasks });
+          expect((await told(id, rowId)).at(-1)).toBe("3.wait:most");
+        },
+      ];
+      await pool.query(
+        "select graphile_worker.add_job('automation_waits', '{}')",
+      );
+      await work();
+      expect((await rowOf(tableId, rowId))?.note).toBe("thanks");
+      expect((await told(id, rowId)).at(-1)).toBe("3.wait:most");
+    });
+
+    it("is looked at within the minute after an import, which names no row", async () => {
+      const tableId = await newTable();
+      const { id } = await save(tableId, [answered, writes({ note: "x" })]);
+      const rowId = await add(tableId, "Ada");
+      await work();
+      await changeUnseen(tableId, "answered");
+      const event = {
+        tableId,
+        event: "import",
+        count: 1,
+        actorId: ownerId,
+        source: "import",
+        at: new Date().toISOString(),
+      };
+      await pool.query(
+        "select graphile_worker.add_job('automations_event', $1::json)",
+        [JSON.stringify({ event })],
+      );
+      await work();
+      await tick();
+      expect((await told(id, rowId))[0]).toBe("success");
+    });
+
+    it("knows the row whichever way whoever started the run wrote it", async () => {
+      const tableId = await newTable();
+      const { id } = await save(tableId, [answered, writes({ note: "x" })], {
+        type: "row_updated",
+        columns: ["title"],
+      });
+      const rowId = await add(tableId, "Ada");
+      await owner.call().automations.runNow({
+        automationId: id,
+        rowId: rowId.toUpperCase(),
+      });
+      await edit(tableId, rowId, { state: "answered" });
+      await work();
+      expect((await rowOf(tableId, rowId))?.note).toBe("x");
+    });
+
+    it("sees a change made between its reading of the row and its wait", async () => {
+      const tableId = await newTable();
+      const { id } = await save(tableId, [
+        answered,
+        writes({ note: "thanks" }),
+      ]);
+      const { physicalName } = await db
+        .selectFrom("dataTables")
+        .select("physicalName")
+        .where("id", "=", tableId)
+        .executeTakeFirstOrThrow();
+      // Made in the very transaction that keeps the wait, told to no one.
+      await sql`create function public.answered_meanwhile() returns trigger
+          language plpgsql set search_path = public, pg_temp as $$
+          begin
+            perform set_config('tableurdb.user_id', ${sql.lit(ownerId)}, true),
+                    set_config('tableurdb.table_id', ${sql.lit(tableId)}, true),
+                    set_config('tableurdb.source', 'web', true);
+            update ${sql.table(physicalName)} set state = 'answered';
+            return new;
+          end $$`.execute(ownerDb);
+      await sql`create trigger answered_meanwhile after insert on automation_waits
+          for each row execute function public.answered_meanwhile()`.execute(
+        ownerDb,
+      );
+      const rowId = await add(tableId, "Ada");
+      try {
+        await work();
+      } finally {
+        await sql`drop trigger answered_meanwhile on automation_waits`.execute(
+          ownerDb,
+        );
+        await sql`drop function public.answered_meanwhile()`.execute(ownerDb);
+      }
+      expect(await told(id, rowId)).toEqual([
+        "success",
+        "1.wait:most",
+        "1.wait:met",
+        "2.update_record",
+      ]);
+    });
+
+    it("is looked at again every quarter of an hour, whoever changed what", async () => {
+      const tableId = await newTable();
+      const { id } = await save(tableId, [
+        answered,
+        writes({ note: "thanks" }),
+      ]);
+      const rowId = await add(tableId, "Ada");
+      await work();
+      await changeUnseen(tableId, "answered");
+      await lookedAt(id, 14);
+      await tick();
+      expect(await told(id, rowId)).toEqual(["waiting", "1.wait:most"]);
+      await lookedAt(id, 16);
+      await tick();
+      expect((await told(id, rowId))[0]).toBe("success");
+
+      // One that is not met waits for its next turn, and one that is off for its own.
+      const other = await add(tableId, "Bo");
+      await work();
+      await changeUnseen(tableId, "open");
+      await lookedAt(id, 16);
+      await tick();
+      await changeUnseen(tableId, "answered");
+      await tick();
+      expect((await told(id, other))[0]).toBe("waiting");
+      await owner.call().automations.setEnabled({
+        automationId: id,
+        enabled: false,
+      });
+      await lookedAt(id, 16);
+      await tick();
+      expect((await told(id, other))[0]).toBe("waiting");
+      await owner.call().automations.setEnabled({
+        automationId: id,
+        enabled: true,
+      });
+      await tick();
+      expect((await told(id, other))[0]).toBe("success");
+    });
+
+    it("looks at more runs than one reading takes", async () => {
+      const tableId = await newTable();
+      const { id } = await save(tableId, [
+        answered,
+        writes({ note: "thanks" }),
+      ]);
+      const rowId = await add(tableId, "Ada");
+      await work();
+      await changeUnseen(tableId, "answered");
+      // Older, and about rows that are gone.
+      await pool.query(
+        `with more as (
+           insert into automation_runs (automation_id, row_id, trigger, status)
+           select $1, gen_random_uuid()::text, 'row_created', 'waiting'
+             from generate_series(1, 700)
+           returning id, row_id)
+         insert into automation_waits
+           (run_id, automation_id, step_id, resume_at, context_ciphertext, context_nonce, row_id, looked_at)
+         select m.id, $1, w.step_id, w.resume_at, w.context_ciphertext, w.context_nonce, m.row_id,
+                now() - interval '1 hour'
+           from more m, automation_waits w where w.automation_id = $1`,
+        [id],
+      );
+      await pool.query(
+        "update automation_waits set looked_at = now() - interval '16 minutes' where row_id = $1",
+        [rowId],
+      );
+      await tick();
+      expect((await rowOf(tableId, rowId))?.note).toBe("thanks");
+    });
+
+    it("is left in the queue where its last moment had put it", async () => {
+      const tableId = await newTable();
+      const { id } = await save(tableId, [
+        answered,
+        writes({ note: "thanks" }),
+      ]);
+      const rowId = await add(tableId, "Ada");
+      await work();
+      await pool.query(
+        "update automation_waits set resume_at = now() + interval '45 seconds' where automation_id = $1",
+        [id],
+      );
+      await tick();
+      await edit(tableId, rowId, { state: "answered" });
+      await work();
+      const queued = await pool.query(
+        "select 1 from graphile_worker._private_jobs where payload->>'automationId' = $1",
+        [id],
+      );
+      expect(queued.rowCount).toBe(1);
+      await pool.query(
+        "update graphile_worker._private_jobs set run_at = now()",
+      );
+      await work();
+      expect(await told(id, rowId)).toEqual([
+        "success",
+        "1.wait:most",
+        "1.wait:met",
+        "2.update_record",
+      ]);
+    });
+
+    it("goes on, met, once its table is back from the trash", async () => {
+      const tableId = await newTable();
+      const { id } = await save(tableId, [
+        answered,
+        writes({ note: "thanks" }),
+      ]);
+      const rowId = await add(tableId, "Ada");
+      await work();
+      const inTrash = (deletedAt: Date | null) =>
+        withAudit(db, { userId: ownerId, source: "web" }, (tx) =>
+          tx
+            .updateTable("dataTables")
+            .set({ deletedAt })
+            .where("id", "=", tableId)
+            .execute(),
+        );
+      await edit(tableId, rowId, { state: "answered" });
+      // The change is told, and the rest of the run queued, before the trash.
+      await runJobs(pool, { ...tasks, automation_run: () => undefined });
+      await pool.query(
+        `select graphile_worker.add_job('automation_run',
+           json_build_object('automationId', automation_id, 'resumed', run_id))
+         from automation_waits where automation_id = $1`,
+        [id],
+      );
+      await inTrash(new Date());
+      await work();
+      expect(
+        (
+          await pool.query(
+            "select 1 from automation_waits where automation_id = $1 and met and queued_at is null",
+            [id],
+          )
+        ).rowCount,
+      ).toBe(1);
+      await inTrash(null);
+      await tick();
+      expect((await told(id, rowId))[0]).toBe("success");
+    });
+
+    it("reads it as whoever the run acts as, and after a run of its own", async () => {
+      const tableId = await newTable();
+      const { id } = await save(
+        tableId,
+        [answered, writes({ note: "thanks" })],
+        { type: "row_updated", columns: ["title"] },
+      );
+      const reader = browser();
+      const readerId = await signUpProved(reader, db, account("reader"));
+      await enrollTotp(reader);
+      await joinBase(db, { baseId, userId: readerId, role: "owner" });
+      const rowId = await add(tableId, "Ada");
+      await work();
+      await reader.call().automations.runNow({ automationId: id, rowId });
+      // Their role ended: the row meets it for its author, not for them.
+      await joinBase(db, { baseId, userId: readerId, role: "viewer" });
+      await edit(tableId, rowId, { state: "answered" });
+      await work();
+      expect((await told(id, rowId))[0]).toBe("waiting");
+      await joinBase(db, { baseId, userId: readerId, role: "owner" });
+      await edit(tableId, rowId, { state: "answered", note: "x" });
+      await work();
+      expect((await told(id, rowId))[0]).toBe("success");
+
+      // What another run of the same automation writes meets it as well.
+      const chained = await save(tableId, [
+        {
+          type: "branch",
+          when: is("title", "Second"),
+          then: [writes({ state: "answered" }) as AutomationStep],
+          otherwise: [],
+        },
+        answered,
+        writes({ note: "thanks" }),
+      ]);
+      const first = await add(tableId, "First");
+      await work();
+      expect((await told(chained.id, first))[0]).toBe("waiting");
+    });
+
+    it("is refused without a row, or a value, or on a field that is not there", async () => {
+      const tableId = await newTable();
+      const saving = (
+        condition: FilterGroup,
+        trigger: AutomationTrigger = CREATED,
+      ) =>
+        errorCode(
+          save(
+            tableId,
+            [
+              until(condition),
+              {
+                type: "create_record",
+                tableId,
+                values: { title: "x" },
+              },
+            ],
+            trigger,
+          ),
+        );
+      expect(await saving(is("state", "answered"))).toBe("ok");
+      expect(await saving(is("state", "answered"), { type: "webhook" })).toBe(
+        "BAD_REQUEST",
+      );
+      expect(await saving(is("state", ""))).toBe("invalid_filter");
+      expect(await saving(is("nowhere", "x"))).toBe("invalid_automation");
+    });
+
+    it("stops, saying so, once the field of its condition is gone", async () => {
+      const tableId = await newTable();
+      const { id } = await save(tableId, [
+        answered,
+        writes({ note: "thanks" }),
+      ]);
+      const rowId = await add(tableId, "Ada");
+      await work();
+      await owner.call().catalog.deleteColumn({ tableId, name: "state" });
+      await lookedAt(id, 16);
+      await tick();
+      expect((await told(id, rowId))[0]).toBe("waiting");
+      await letWait(id);
+      expect((await told(id, rowId))[0]).toBe("failed");
+    });
   });
 });

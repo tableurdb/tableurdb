@@ -441,7 +441,8 @@ export type WaitUnit = keyof typeof WAIT_UNITS;
 /**
  * Leaves the actions after it for later (ADR 0278): the run then reads the
  * row again, and finds its place by the wait's `id`, whatever was changed
- * around it meanwhile.
+ * around it meanwhile. With `until`, it is over as soon as its row meets that
+ * condition (ADR 0285), and its amount is the longest it waits.
  */
 const waitSchema = z
   .object({
@@ -450,6 +451,7 @@ const waitSchema = z
     id: z.uuid(),
     amount: z.int().min(1),
     unit: z.enum(["minutes", "hours", "days"]),
+    until: filterGroupSchema.optional(),
   })
   .strict()
   .refine(({ amount, unit }) => amount <= MAX_WAIT_DAYS * WAIT_UNITS[unit], {
@@ -697,6 +699,13 @@ function checkShape(
   if (
     triggerRow(input.trigger.type) !== "row" &&
     input.actions.some((action) => ROW_ACTIONS.has(action.type))
+  ) {
+    context.addIssue({ code: "custom", message: "Invalid automation" });
+  }
+  // A condition is met by a row.
+  if (
+    triggerRow(input.trigger.type) !== "row" &&
+    waitsIn(input.actions).some((wait) => wait.until !== undefined)
   ) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
@@ -1233,7 +1242,8 @@ export function tablesTakenOut(
 
 /**
  * The filters that decide which rows an automation takes up, each with the
- * table whose fields it reads: its trigger's, its branches' and its loops'.
+ * table whose fields it reads: its trigger's, and those of its branches, its
+ * waits and its loops.
  */
 export function automationFilters(automation: {
   tableId: string;
@@ -1247,6 +1257,9 @@ export function automationFilters(automation: {
       : []),
     ...actions.flatMap((action) => {
       if (action.type === "branch") return [{ tableId, filter: action.when }];
+      if (action.type === "wait") {
+        return action.until ? [{ tableId, filter: action.until }] : [];
+      }
       return action.type === "for_each" && action.filter
         ? [{ tableId: action.tableId, filter: action.filter }]
         : [];

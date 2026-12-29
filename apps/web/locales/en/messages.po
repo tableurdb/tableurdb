@@ -3579,6 +3579,10 @@ msgid "Add a condition, or remove this action."
 msgstr "Add a condition, or remove this action."
 
 #: components/table/automations-page.tsx
+msgid "Add a condition, or untick the box above."
+msgstr "Add a condition, or untick the box above."
+
+#: components/table/automations-page.tsx
 msgid "Add a condition."
 msgstr "Add a condition."
 
@@ -6345,6 +6349,10 @@ msgstr "Computed from other fields"
 #: components/fields/field-link-settings.tsx
 msgid "Concatenate"
 msgstr "Concatenate"
+
+#: components/table/automations-page.tsx
+msgid "Condition that ends the wait"
+msgstr "Condition that ends the wait"
 
 #: components/history/setting-words.ts
 msgid "Conditions"
@@ -9703,6 +9711,11 @@ msgstr "Go back to {host}"
 msgid "Go back to the saved view"
 msgstr "Go back to the saved view"
 
+#: components/history/setting-words.ts
+#: components/table/wait-step.tsx
+msgid "Go on as soon as the row matches"
+msgstr "Go on as soon as the row matches"
+
 #: components/admin/open-base.tsx
 msgid "Go to the base"
 msgstr "Go to the base"
@@ -9726,6 +9739,10 @@ msgstr "Goes on"
 #: components/history/setting-words.ts
 msgid "Goes on after a failure"
 msgstr "Goes on after a failure"
+
+#: components/table/automation-trial.tsx
+msgid "Goes on at the latest"
+msgstr "Goes on at the latest"
 
 #: components/fields/option-color.tsx
 msgid "Green"
@@ -19023,6 +19040,10 @@ msgstr "That folder is not in this base"
 msgid "That is not the schema's name, so the base was not deleted."
 msgstr "That is not the schema's name, so the base was not deleted."
 
+#: components/table/wait-step.tsx
+msgid "That is the longest it waits: the actions after this one are done as soon as the row matches, or once the time is up. Put a condition after it to tell one from the other. Switched off when the wait ends, the automation does nothing more."
+msgstr "That is the longest it waits: the actions after this one are done as soon as the row matches, or once the time is up. Put a condition after it to tell one from the other. Switched off when the wait ends, the automation does nothing more."
+
 #: components/table/automations-page.tsx
 msgid "That match"
 msgstr "That match"
@@ -20181,6 +20202,10 @@ msgstr "The row is added in the client's database, which checks the values. A fi
 msgid "The row is still there: it was tried as if just deleted."
 msgstr "The row is still there: it was tried as if just deleted."
 
+#: components/table/automation-runs.tsx
+msgid "the row matched"
+msgstr "the row matched"
+
 #: lib/errors.ts
 msgid "The row names more people than one action notifies"
 msgstr "The row names more people than one action notifies"
@@ -20464,6 +20489,10 @@ msgstr "The time between the date and now, as FROMNOW gives."
 #: components/admin/settings-tab.tsx
 msgid "The time the instance's mail tells, and what \"today\" is for an automation, a subscribed calendar, or a row a program adds. On screen, everyone reads the time of their own browser."
 msgstr "The time the instance's mail tells, and what \"today\" is for an automation, a subscribed calendar, or a row a program adds. On screen, everyone reads the time of their own browser."
+
+#: components/table/automation-runs.tsx
+msgid "the time was up"
+msgstr "the time was up"
 
 #: components/dashboards/pivot-view.tsx
 msgid "The totals count them."
@@ -21697,6 +21726,10 @@ msgstr "This token does not have the scope the request asks for"
 msgid "This transition needs a reason, kept in the audit trail."
 msgstr "This transition needs a reason, kept in the audit trail."
 
+#: components/table/automation-part.tsx
+msgid "This trigger gives no row to match: untick the box above, or choose another trigger."
+msgstr "This trigger gives no row to match: untick the box above, or choose another trigger."
+
 #: lib/errors.ts
 msgid "This value already exists in the client's database"
 msgstr "This value already exists in the client's database"
@@ -22543,6 +22576,10 @@ msgstr "Unreadable base file"
 #: components/table/automation-runs.tsx
 msgid "until {date}"
 msgstr "until {date}"
+
+#: components/table/automation-runs.tsx
+msgid "until {date} at the latest"
+msgstr "until {date} at the latest"
 
 #: components/settings/role-end.tsx
 msgid "Until {day}"

@@ -29,6 +29,7 @@ export type AutomationPart =
   | "users"
   | "code"
   | "row"
+  | "until"
   | "clock"
   | "fileUrl"
   | "columns"
@@ -324,6 +325,16 @@ export function automationProblems(
       return;
     }
     if (action.type === "wait") {
+      // Its condition is met by the row that started the run.
+      if (
+        action.until &&
+        draft.trigger &&
+        triggerRow(draft.trigger.type) !== "row"
+      ) {
+        found.push({ at, part: "until" });
+        return;
+      }
+      found.push(...filterProblems(action.until, at));
       // What it waits for is what comes after it.
       if (index === draft.actions.length - 1) found.push({ at, part: "after" });
       return;

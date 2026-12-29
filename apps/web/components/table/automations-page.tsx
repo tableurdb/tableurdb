@@ -114,6 +114,7 @@ const ScriptCodeEditor = lazy(() => import("./script-code-editor"));
 /** What the trigger or the order of the actions rules out: said at once. */
 const BY_TRIGGER: ReadonlySet<AutomationPart> = new Set<AutomationPart>([
   "row",
+  "until",
   "clock",
   "caller",
   "last",
@@ -488,8 +489,8 @@ function ActionEditor(props: {
   columns?: readonly CatalogColumn[];
   /** The table of those rows, when it is a loop's. */
   rowsOf?: string;
-  /** Whether no row started the run: none names anyone to notify. */
-  rowless?: boolean;
+  /** What starts the run gives of a row: with none, no one is named to notify. */
+  about?: ReturnType<typeof triggerRow>;
   onChange: (action: AutomationAction) => void;
 }) {
   const { t } = useLingui();
@@ -515,7 +516,31 @@ function ActionEditor(props: {
       );
     case "wait":
       return (
-        <WaitStepEditor at={at} action={action} onChange={props.onChange} />
+        <WaitStepEditor
+          at={at}
+          action={action}
+          onRow={props.about === "row"}
+          onChange={props.onChange}
+        >
+          {action.until ? (
+            <FilterPart
+              at={at}
+              label={t`Condition that ends the wait`}
+              group={action.until}
+              columns={table.columns}
+              empty={t`Add a condition, or untick the box above.`}
+            >
+              <FilterBuilder
+                group={action.until}
+                columns={table.columns}
+                people={table.people}
+                onChange={(until: FilterGroup) =>
+                  props.onChange({ ...action, until })
+                }
+              />
+            </FilterPart>
+          ) : null}
+        </WaitStepEditor>
       );
     case "call_automation":
       return (
@@ -704,7 +729,7 @@ function ActionEditor(props: {
           at={at}
           action={action}
           columns={columns}
-          rowless={props.rowless === true}
+          rowless={props.about === "none"}
           onChange={props.onChange}
         />
       );
@@ -797,7 +822,7 @@ function ActionEditor(props: {
             holding="people"
             legend={t`And whoever the row names in`}
             columns={columns}
-            rowless={props.rowless === true}
+            rowless={props.about === "none"}
             named={action.columns ?? []}
             onChange={(named) => {
               const { columns: _named, ...rest } = action;
@@ -1865,7 +1890,7 @@ function AutomationEditor(props: {
               <ActionEditor
                 at={`a${String(index)}`}
                 action={action}
-                rowless={triggerRow(trigger.type) === "none"}
+                about={triggerRow(trigger.type)}
                 onChange={(next) => put(index, next)}
               />
               <GoOnField

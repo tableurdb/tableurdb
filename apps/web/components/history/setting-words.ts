@@ -94,6 +94,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   dayOrder: msg`Order of a date`,
   amount: msg`How long to wait`,
   unit: msg`Unit of the wait`,
+  until: msg`Go on as soon as the row matches`,
   stripTextGuard: msg`Text guards removed`,
   // A condition, an order.
   conjunction: msg`Conditions joined by`,

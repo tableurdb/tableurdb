@@ -34,6 +34,7 @@ import { canRunAgain } from "./run-again";
 import {
   failedSteps,
   loopSizes,
+  mayGoOnBefore,
   readRunSteps,
   stepPlaceAndKind,
 } from "./run-steps";
@@ -121,6 +122,7 @@ export function RunsList(props: {
     },
     (run) => run.id,
   );
+  const waitText = useWaitText();
   const passedText = (failed: number) =>
     failed === 0
       ? ""
@@ -203,7 +205,7 @@ export function RunsList(props: {
                       ? ""
                       : passedText(failedSteps(run.steps))}
                     {run.resumesAt
-                      ? ` · ${t`until ${{ date: when.instant(run.resumesAt) }}`}`
+                      ? ` · ${waitText(run.resumesAt, mayGoOnBefore(run.steps))}`
                       : ""}
                     {run.error ? ` · ${errorText(run.error)}` : ""}
                     <RunSteps steps={run.steps} />
@@ -317,6 +319,10 @@ export function useStepName(): (
     if (kind === "for_each") {
       return plural(Number(detail), { one: "# row", other: "# rows" });
     }
+    if (kind === "wait") {
+      if (detail === "met") return t`the row matched`;
+      return detail === "late" ? t`the time was up` : undefined;
+    }
     if (kind === "answer") return detail;
     if (kind === "send_email") {
       return plural(Number(detail), {
@@ -347,12 +353,22 @@ export function useStepName(): (
   };
 }
 
+/** When a wait is over, or that moment at the latest where its row may end it. */
+function useWaitText(): (instant: string, atMost: boolean) => string {
+  const { t } = useLingui();
+  const when = useWhen();
+  return (instant, atMost) => {
+    const date = when.instant(instant);
+    return atMost ? t`until ${{ date }} at the latest` : t`until ${{ date }}`;
+  };
+}
+
 /** Each action of a run: its name, whether it held, and why it failed. */
 function RunSteps({ steps }: { steps: unknown }) {
   const { t } = useLingui();
   const errorText = useErrorText();
   const stepName = useStepName();
-  const when = useWhen();
+  const waitText = useWaitText();
   const table = useTableFrame();
   const shown = readRunSteps(steps);
   if (shown.length === 0) return null;
@@ -368,7 +384,7 @@ function RunSteps({ steps }: { steps: unknown }) {
           {" · "}
           {step.ok
             ? step.until
-              ? t`until ${{ date: when.instant(step.until) }}`
+              ? waitText(step.until, mayGoOnBefore([step]))
               : t`Succeeded`
             : t`Failed`}
           {step.error ? ` · ${errorText(step.error)}` : ""}

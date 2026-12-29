@@ -392,7 +392,14 @@ export function automationOptionsRenamed(
         },
       ];
     }
-    return action.type === "import_file" || action.type === "wait"
+    if (action.type === "wait") {
+      return [
+        action.until
+          ? { ...action, until: on(action.until, parts.tableId) }
+          : action,
+      ];
+    }
+    return action.type === "import_file"
       ? [action]
       : steps([action], parts.tableId);
   });

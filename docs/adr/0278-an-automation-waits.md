@@ -1,6 +1,6 @@
 # 0278 — An automation leaves the rest of its run for later
 
-- Status: Accepted; amended by 0282
+- Status: Accepted; amended by 0282 and 0285
 - Date: 2026-12-29
 - Amends: [0115](0115-a-burst-of-runs-waits-its-turn.md) (a run waits for its
   turn), [0267](0267-an-automation-sends-each-row-its-link.md) (a link's

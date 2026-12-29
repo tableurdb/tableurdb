@@ -2,9 +2,11 @@ import { expect, test, type Page } from "./journey";
 import { accessibilityViolations, signUpWithTable } from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
-async function send(page: Page, path: string, data: unknown): Promise<void> {
+async function send(page: Page, path: string, data: unknown): Promise<unknown> {
   const response = await page.request.post(`/trpc/${path}`, { data });
   expect(response.ok(), await response.text()).toBe(true);
+  const { result } = (await response.json()) as { result: { data: unknown } };
+  return result.data;
 }
 
 const tableIdOf = (page: Page) =>
@@ -281,4 +283,70 @@ test("an automation goes on after an action that failed, where its author asks",
   await expect(
     page.locator('[role="gridcell"][data-column="notes"]').first(),
   ).toHaveText("Seen: Bravo");
+});
+
+test("an automation waits until its row matches, and says how the wait ended", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Waits For");
+  const tableId = tableIdOf(page);
+  const main = page.getByRole("main");
+  await openAutomations(page);
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("Name").fill("Thank whoever answers");
+  await main.getByLabel("When").selectOption("row_created");
+  const action = main.getByLabel("Action", { exact: true });
+  await action.selectOption({ label: "Wait" });
+  await main.getByLabel("How long to wait").fill("3");
+  const ends = main.getByLabel("Go on as soon as the row matches", {
+    exact: true,
+  });
+  await ends.check();
+  await main.getByRole("button", { name: "Add an action" }).click();
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  await main.getByLabel("Value", { exact: true }).fill("Thanks {{name}}");
+  // Ticked with no condition, it would match every row: it is asked for.
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(
+    main.getByText("Add a condition, or untick the box above."),
+  ).toBeVisible();
+  await main.getByRole("button", { name: "Add a condition" }).click();
+  const condition = main.getByRole("group", {
+    name: "Condition that ends the wait",
+  });
+  await condition.getByLabel("Field").selectOption({ label: "Name" });
+  await condition.getByLabel("Value").fill("Answered");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await page.reload();
+  await expect(ends).toBeChecked();
+
+  const row = (await send(page, "rows.insert", {
+    tableId,
+    values: { name: "Asked" },
+  })) as { id: string };
+  await main.getByRole("link", { name: "Runs" }).click();
+  const steps = main.getByRole("list", { name: "Steps of this run" });
+  await expect(async () => {
+    await page.reload();
+    await expect(steps.getByText(/Wait · until .* at the latest/)).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 30_000 });
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [{ rowId: row.id, values: { name: "Answered" } }],
+  });
+  await expect(async () => {
+    await page.reload();
+    await expect(
+      steps.getByText("Wait · the row matched · Succeeded"),
+    ).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(steps.getByRole("listitem")).toHaveCount(3);
+  expect(await accessibilityViolations(page)).toEqual([]);
 });

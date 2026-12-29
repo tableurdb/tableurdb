@@ -24,6 +24,12 @@ first.
   ninety after it. What a call was refused with can be written by the next action. The
   history says how many actions failed, and why. New refusals: `failures_too_long`,
   `every_row_failed`. ADR 0284.
+- **A wait ends as soon as its row is ready:** ask a client, thank them once they have
+  answered, remind them after three days otherwise, in one automation. The action "Wait"
+  takes a condition on the row, and its time is then the longest it waits. The condition
+  is read as soon as the row changes, within a minute of an import, and every quarter of
+  an hour, so that a date of the row can be waited for too. The history says whether the
+  row matched or the time was up. Migration 0036. ADR 0285.
 
 ### Changed
 

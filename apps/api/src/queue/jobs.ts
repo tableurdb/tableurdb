@@ -34,6 +34,8 @@ export const TASKS = {
   productJob: "product_job",
   /** Periodic work, from the crontab. */
   automationSchedules: "automation_schedules",
+  /** The conditions that runs wait for, read again (ADR 0285). */
+  automationWaits: "automation_waits",
   /** The restore points bases make by themselves (ADR 0263). */
   restoreSchedules: "restore_schedules",
   jobsRecover: "jobs_recover",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   failedSteps,
   loopSizes,
+  mayGoOnBefore,
   readRunSteps,
   stepPlaceAndKind,
 } from "./run-steps";
@@ -125,4 +126,14 @@ describe("loopSizes", () => {
     expect([...loopSizes(steps.map((type) => ({ type })))]).toEqual([["2", 5]]);
     expect(loopSizes([{ type: "2.for_each" }]).size).toBe(0);
   });
+});
+
+it("tells a wait that its row may end from one that lasts", () => {
+  const ends = (...types: string[]) =>
+    mayGoOnBefore(types.map((type) => ({ type, ok: true })));
+  expect(ends("1.update_record", "2.wait:most")).toBe(true);
+  expect(ends("2.wait")).toBe(false);
+  // Over: the history says how.
+  expect(ends("2.wait:most", "2.wait:met")).toBe(false);
+  expect(mayGoOnBefore(null)).toBe(false);
 });

@@ -88,6 +88,7 @@ import {
   rowEventSchema,
   type WaitAction,
   waitOver,
+  waitsIn,
 } from "@tableurdb/core";
 import { granted } from "./access/declaration.js";
 import {
@@ -485,7 +486,9 @@ export async function assertAutomation(
     }
   };
   for (const action of input.actions) {
-    if (action.type === "branch") {
+    if (action.type === "wait") {
+      if (action.until) assertFilter(engine, action.until);
+    } else if (action.type === "branch") {
       assertFilter(engine, action.when);
       await assertSteps([...action.then, ...(action.otherwise ?? [])], engine);
     } else if (action.type === "for_each") {
@@ -2069,6 +2072,8 @@ type RunRequest = {
     by: string;
     /** For one started by hand, the actions its starter saw (`actionsSeen`). */
     seen: string | undefined;
+    /** Its row met the condition it waited for, before its time was up. */
+    met: boolean;
   };
   /**
    * A trial: it reads and evaluates, and neither writes, sends, makes a
@@ -2087,7 +2092,14 @@ type RunStatus = "success" | "failed" | "skipped" | "waiting";
 type RunEnd = {
   status: RunStatus;
   error?: string;
-  wait?: { stepId: string; resumeAt: Date; context: WaitContext };
+  wait?: {
+    stepId: string;
+    resumeAt: Date;
+    rowId: string | null;
+    context: WaitContext;
+    /** It may be over before: a change of its row since is looked for. */
+    until: boolean;
+  };
 };
 
 /**
@@ -2474,7 +2486,7 @@ async function logRun(
     error: error ?? null,
     finishedAt: wait ? null : new Date(),
   };
-  await deps.db.transaction().execute(async (tx) => {
+  const kept = await deps.db.transaction().execute(async (tx) => {
     // One dropped before it went on is still held by its wait.
     if (request.resumed) {
       await tx
@@ -2507,8 +2519,14 @@ async function logRun(
           })
           .returning("id")
           .executeTakeFirst();
+    // With the run: what is left of it may go on, and end, at once.
+    await tx
+      .updateTable("automations")
+      .set({ lastRunAt: new Date(), lastRunStatus: status })
+      .where("id", "=", automation.id)
+      .execute();
     // Deleted while the rest of it ran: its history went with it.
-    if (!wait || !logged) return;
+    if (!wait || !logged) return null;
     await tx
       .insertInto("automationWaits")
       .values({
@@ -2516,15 +2534,24 @@ async function logRun(
         automationId: automation.id,
         stepId: wait.stepId,
         resumeAt: wait.resumeAt,
+        rowId: wait.rowId,
         ...sealContext(deps, wait.context),
       })
       .execute();
+    return logged.id;
   });
-  await deps.db
-    .updateTable("automations")
-    .set({ lastRunAt: new Date(), lastRunStatus: status })
-    .where("id", "=", automation.id)
-    .execute();
+  if (wait?.until && kept) {
+    // Its row may have changed between the reading of the condition and now:
+    // that change found no run that waited.
+    await wakeMet(deps, automation, [
+      {
+        runId: kept,
+        stepId: wait.stepId,
+        rowId: wait.rowId,
+        by: wait.context.by,
+      },
+    ]);
+  }
   if (status === "failed") await tellFailure(deps, automation, request, error);
 }
 
@@ -2608,6 +2635,17 @@ async function zoneOf(
   return trigger.type === "schedule"
     ? trigger.timeZone
     : (await readGateSettings(db)).defaultTimeZone;
+}
+
+/** What the history says of a wait for a condition, once it is over. */
+function overBy(
+  action: AutomationAction | undefined,
+  resumed: RunRequest["resumed"],
+  place: number,
+): Step[] {
+  if (!resumed || action?.type !== "wait" || !action.until) return [];
+  const how = resumed.met ? "met" : "late";
+  return [{ type: `${String(place)}.wait:${how}`, ok: true }];
 }
 
 /**
@@ -2833,7 +2871,7 @@ async function openRun(
       failedMs: 0,
       ends: false,
       scripts: new ScriptRunner(),
-      steps: [],
+      steps: overBy(parsed.actions[from - 1], request.resumed, from),
     },
   };
 }
@@ -2947,7 +2985,11 @@ function openContext(
   );
 }
 
-/** Where a wait stops the run; null in a trial, which goes on at once. */
+/**
+ * Where a wait stops the run; null in a trial, which goes on at once. A row
+ * that meets already what it waits for ends the wait as it begins (`logRun`):
+ * what follows then reads the row again, as after any wait.
+ */
 async function beginWait(
   run: Run,
   action: WaitAction,
@@ -2958,27 +3000,37 @@ async function beginWait(
   const { automation, deps, request } = run;
   const resumeAt = waitOver(action, deps.clock?.() ?? new Date(), run.timeZone);
   const until = resumeAt.toISOString();
-  if (request.trial) {
-    run.steps.push({ type, ok: true, would: { until } });
-    return null;
-  }
+  // With a condition, that is the longest it waits.
+  const said = action.until ? `${type}:most` : type;
   try {
+    if (request.trial) {
+      const met = action.until && (await rowMeets(run, action.until));
+      run.steps.push(
+        met
+          ? { type: `${type}:met`, ok: true }
+          : { type: said, ok: true, would: { until } },
+      );
+      return null;
+    }
     // Known now, and not once it goes on: what was cut is not kept.
     assertAnswerRead(top, run.actions.slice(index + 1));
     if ((await countWaiting(deps.db, automation.id)) >= MAX_WAITING_RUNS) {
       throw new AppError("too_many_waiting");
     }
   } catch (thrown) {
-    const error = shownError(deps, thrown, "waiting runs not counted");
+    const error = shownError(deps, thrown, "a wait not begun");
     run.steps.push({ type, ok: false, error });
     return { status: "failed", error };
   }
-  run.steps.push({ type, ok: true, until });
+  run.steps.push({ type: said, ok: true, until });
   return {
     status: "waiting",
     wait: {
       stepId: action.id,
       resumeAt,
+      // As its table writes it: whoever started the run may have written it otherwise.
+      rowId: run.row?.id ?? null,
+      until: action.until !== undefined,
       context: {
         by: run.creatorId,
         given: givenOn(run),
@@ -3004,7 +3056,26 @@ function givenOn({ actions, given }: Run): Record<string, string> {
   );
 }
 
-/** The steps a branch takes, the condition read where the row lives. */
+/** Whether the run's row meets a condition, read where the row lives. */
+async function rowMeets(run: Run, condition: FilterGroup): Promise<boolean> {
+  if (!run.row) throw new AppError("no_row");
+  const page = await readPage(
+    run.deps.db,
+    run.readEngine,
+    {
+      rowIds: [run.row.id],
+      filter: condition,
+      filterCheck: "rule",
+      limit: 1,
+      timeZone: run.timeZone,
+      me: run.creatorId,
+    },
+    { total: false },
+  );
+  return page.rows.length > 0;
+}
+
+/** The steps a branch takes, its condition read on the run's row. */
 async function runBranch(
   run: Run,
   action: Extract<AutomationAction, { type: "branch" }>,
@@ -3013,22 +3084,7 @@ async function runBranch(
 ): Promise<string | null> {
   let taken: readonly AutomationStep[];
   try {
-    if (!run.row) throw new AppError("no_row");
-    // The condition reads the row where it lives, as a filter does.
-    const page = await readPage(
-      run.deps.db,
-      run.readEngine,
-      {
-        rowIds: [run.row.id],
-        filter: action.when,
-        filterCheck: "rule",
-        limit: 1,
-        timeZone: run.timeZone,
-        me: run.creatorId,
-      },
-      { total: false },
-    );
-    const matches = page.rows.length > 0;
+    const matches = await rowMeets(run, action.when);
     taken = matches ? action.then : (action.otherwise ?? []);
     run.steps.push({
       type: `${path}.branch:${matches ? "then" : "otherwise"}`,
@@ -4153,28 +4209,43 @@ async function rowMatches(
   actions: readonly AutomationAction[],
   rowId: string,
 ): Promise<boolean> {
-  if (!automation.createdBy) return false;
-  const engine = await conditionEngine(deps.db, {
-    createdBy: automation.createdBy,
-    tableId: automation.tableId,
-    actions,
-  });
-  if (!engine) return false;
+  const { createdBy, tableId } = automation;
+  if (!createdBy) return false;
+  const of = { createdBy, tableId, trigger, actions };
+  return (await rowsMeeting(deps, of, trigger.filter, [rowId])).length > 0;
+}
+
+/** Those of these rows that meet a condition of an automation, as `createdBy` reads them. */
+async function rowsMeeting(
+  deps: AutomationDeps,
+  of: {
+    createdBy: string;
+    tableId: string;
+    trigger: AutomationTrigger;
+    actions: readonly AutomationAction[];
+  },
+  filter: FilterGroup,
+  rowIds: readonly string[],
+): Promise<string[]> {
+  const engine = await conditionEngine(deps.db, of);
+  if (!engine) return [];
   try {
     const page = await readPage(
       deps.db,
       engine,
       {
-        rowIds: [rowId],
-        filter: trigger.filter,
+        rowIds,
+        // Which they are is all that is asked.
+        fields: [],
+        filter,
         filterCheck: "rule",
-        limit: 1,
-        timeZone: await zoneOf(deps.db, trigger),
-        me: automation.createdBy,
+        limit: rowIds.length,
+        timeZone: await zoneOf(deps.db, of.trigger),
+        me: of.createdBy,
       },
       { total: false },
     );
-    return page.rows.length > 0;
+    return page.rows.map((row) => row.id);
   } catch (error) {
     if (!(error instanceof AppError && error.code === "invalid_filter")) {
       throw error;
@@ -4183,7 +4254,7 @@ async function rowMatches(
       error,
       "an automation's filter holds a condition without its value",
     );
-    return false;
+    return [];
   }
 }
 
@@ -4270,10 +4341,21 @@ export async function handleAutomationEvent(
   event: RowEvent,
 ): Promise<void> {
   const rowId = event.rowId;
-  if (!rowId) return;
+  if (!rowId) return lookSoon(deps.db, event.tableId);
   const depth = event.depth ?? 0;
+  const list = await deps.db
+    .selectFrom("automations")
+    .selectAll()
+    .where("tableId", "=", event.tableId)
+    .where("enabled", "=", true)
+    .execute();
+  const listening = await notHeld(deps, list);
+  if (ROW_CHANGES.has(event.event)) await wakeByRow(deps, listening, rowId);
   await deps.db.transaction().execute(async (tx) => {
-    const fired = await matchAutomations(deps, tx, { ...event, rowId });
+    const fired = await matchAutomations(deps, tx, listening, {
+      ...event,
+      rowId,
+    });
     for (const automationId of fired) {
       await addJob(
         tx,
@@ -4396,7 +4478,7 @@ async function takeRest(
   const left = await deps.db
     .selectFrom("automationWaits as w")
     .innerJoin("automationRuns as r", "r.id", "w.runId")
-    .select(["w.stepId", "w.contextCiphertext", "w.contextNonce"])
+    .select(["w.stepId", "w.met", "w.contextCiphertext", "w.contextNonce"])
     .select(["r.rowId", "r.depth", "r.trigger", "r.triggeredBy"])
     .where("w.runId", "=", runId)
     .where("w.automationId", "=", automationId)
@@ -4426,7 +4508,7 @@ async function takeRest(
     ...(deleted ? { deleted } : {}),
     ...(comment ? { comment } : {}),
     extra: given,
-    resumed: { runId, stepId: left.stepId, by, seen },
+    resumed: { runId, stepId: left.stepId, by, seen, met: left.met },
   };
   const startedAt = await takePlace(deps, automation, input, request);
   if (!startedAt) return null;
@@ -4486,6 +4568,255 @@ export async function countWaiting(
     .select((eb) => eb.fn.countAll<string>().as("count"))
     .executeTakeFirstOrThrow();
   return Number(count);
+}
+
+/** A run that waits for its row to meet a condition. */
+type Waiting = {
+  runId: string;
+  stepId: string;
+  rowId: string | null;
+  /** Whom the rest of it acts as. */
+  by: string | null;
+};
+
+/** The waits of an automation that a condition may end, each by its name. */
+function conditionsAwaited(
+  actions: readonly AutomationAction[],
+): ReadonlyMap<string, FilterGroup> {
+  return new Map(
+    waitsIn(actions).flatMap(({ id, until }) =>
+      until ? [[id, until] as const] : [],
+    ),
+  );
+}
+
+/** The runs that wait and whose condition was not met yet, each as it will act. */
+function waitingRuns(db: Database) {
+  return db
+    .selectFrom("automationWaits as w")
+    .innerJoin("automationRuns as r", "r.id", "w.runId")
+    .innerJoin("automations as a", "a.id", "w.automationId")
+    .select(["w.runId", "w.stepId", "w.rowId", "w.automationId"])
+    .select(
+      sql<string | null>`case when r.trigger = 'manual' then r.triggered_by
+        else a.created_by end`.as("by"),
+    )
+    .where("w.takenAt", "is", null)
+    .where("w.met", "=", false);
+}
+
+/** Ends the waits of the automations of a row that has just changed. */
+async function wakeByRow(
+  deps: AutomationDeps,
+  listening: readonly Listening[],
+  rowId: string,
+): Promise<void> {
+  const awaiting = listening.filter(
+    ({ parsed }) => conditionsAwaited(parsed.actions).size > 0,
+  );
+  if (awaiting.length === 0) return;
+  const waits = await waitingRuns(deps.db)
+    .where("w.rowId", "=", rowId)
+    .where(
+      "w.automationId",
+      "in",
+      awaiting.map(({ automation }) => automation.id),
+    )
+    .execute();
+  for (const { automation } of awaiting) {
+    await wakeMet(
+      deps,
+      automation,
+      waits.filter((wait) => wait.automationId === automation.id),
+    );
+  }
+}
+
+/**
+ * Queues the rest of those of these runs whose row meets now what they wait
+ * for, read with the rights of whom each will act as. One already in the queue
+ * for its last moment is left there. What cannot be read is left to the next
+ * look, and to the end of its wait: answers whether all was read.
+ */
+async function wakeMet(
+  deps: AutomationDeps,
+  automation: RunnableAutomation,
+  waits: readonly Waiting[],
+): Promise<boolean> {
+  const parsed = parseStored(automation);
+  if (!parsed) return true;
+  let read = true;
+  const awaited = conditionsAwaited(parsed.actions);
+  // Those of one wait that act as one person are read together.
+  const together = new Map<string, Waiting[]>();
+  for (const wait of waits) {
+    const key = `${wait.stepId} ${String(wait.by)}`;
+    const some = together.get(key);
+    if (some) some.push(wait);
+    else together.set(key, [wait]);
+  }
+  for (const some of together.values()) {
+    const stepId = some[0]?.stepId ?? "";
+    const condition = awaited.get(stepId);
+    const by = some[0]?.by;
+    const rowIds = [
+      ...new Set(some.flatMap(({ rowId }) => (rowId ? [rowId] : []))),
+    ];
+    if (!condition || !by || rowIds.length === 0) continue;
+    try {
+      const met = new Set(
+        await rowsMeeting(
+          deps,
+          { createdBy: by, tableId: automation.tableId, ...parsed },
+          condition,
+          rowIds,
+        ),
+      );
+      await queueMet(
+        deps,
+        { automationId: automation.id, actions: parsed.actions, stepId },
+        some.flatMap(({ runId, rowId }) =>
+          rowId !== null && met.has(rowId) ? [runId] : [],
+        ),
+      );
+    } catch (error) {
+      deps.log(error, "a condition a run waits for not read");
+      read = false;
+    }
+  }
+  return read;
+}
+
+/** Notes that these runs wait no more, and queues what is left of them, once. */
+async function queueMet(
+  deps: AutomationDeps,
+  {
+    automationId,
+    actions,
+    stepId,
+  }: {
+    automationId: string;
+    actions: readonly AutomationAction[];
+    /** The wait whose condition was read: a run may be at the next one since. */
+    stepId: string;
+  },
+  runIds: readonly string[],
+): Promise<void> {
+  if (runIds.length === 0) return;
+  const now = deps.clock?.() ?? new Date();
+  await deps.db.transaction().execute(async (tx) => {
+    const waits = await tx
+      .selectFrom("automationWaits")
+      .select(["runId", "queuedAt"])
+      .where("runId", "in", runIds)
+      .where("stepId", "=", stepId)
+      .where("takenAt", "is", null)
+      .where("met", "=", false)
+      .orderBy("runId")
+      .forUpdate()
+      .execute();
+    if (waits.length === 0) return;
+    await tx
+      .updateTable("automationWaits")
+      .set({
+        met: true,
+        resumeAt: sql`least(resume_at, ${now})`,
+        queuedAt: sql`coalesce(queued_at, ${now})`,
+      })
+      .where(
+        "runId",
+        "in",
+        waits.map(({ runId }) => runId),
+      )
+      .execute();
+    await addJobs(
+      tx,
+      waits.flatMap(({ runId, queuedAt }) =>
+        queuedAt === null
+          ? [
+              {
+                task: runTask(actions),
+                payload: { automationId, resumed: runId } satisfies QueuedRun,
+              },
+            ]
+          : [],
+      ),
+    );
+  });
+}
+
+/**
+ * How long a condition a run waits for goes unread when its row does not
+ * change: a day that comes, a row of another table, or a client's own write
+ * may meet it too.
+ */
+const LOOK_AGAIN_MS = 15 * 60_000;
+/** How many runs are looked at together. */
+const WAITS_LOOKED_AT = 500;
+
+/** Has the rows that runs wait for in a table looked at within a minute: an import names none of those it wrote. */
+async function lookSoon(db: Database, tableId: string): Promise<void> {
+  await db
+    .updateTable("automationWaits")
+    .set({ lookedAt: new Date(0) })
+    .where("rowId", "is not", null)
+    .where("queuedAt", "is", null)
+    .where("automationId", "in", (eb) =>
+      eb.selectFrom("automations").select("id").where("tableId", "=", tableId),
+    )
+    .execute();
+}
+
+/** Reads again the conditions that runs wait for, those unread the longest first. */
+export async function lookAtWaits(deps: AutomationDeps): Promise<void> {
+  const now = deps.clock?.() ?? new Date();
+  const before = new Date(now.getTime() - LOOK_AGAIN_MS);
+  const list = await deps.db
+    .selectFrom("automations as a")
+    .selectAll("a")
+    .where("a.enabled", "=", true)
+    .where("a.tableId", "in", liveTables(deps.db))
+    .where(
+      sql<boolean>`jsonb_path_exists(a.actions, '$[*] ? (@.type == "wait").until')`,
+    )
+    .execute();
+  for (const { automation, parsed } of await notHeld(deps, list, "looking")) {
+    const stepIds = [...conditionsAwaited(parsed.actions).keys()];
+    let looked: number;
+    do {
+      // Noted first: a condition that cannot be read waits for its turn too.
+      const claimed = await deps.db
+        .updateTable("automationWaits")
+        .set({ lookedAt: now })
+        .where("runId", "in", (eb) =>
+          eb
+            .selectFrom("automationWaits")
+            .select("runId")
+            .where("automationId", "=", automation.id)
+            .where("stepId", "in", stepIds)
+            .where("lookedAt", "<=", before)
+            .where("queuedAt", "is", null)
+            .orderBy("lookedAt")
+            .limit(WAITS_LOOKED_AT)
+            .forUpdate()
+            .skipLocked(),
+        )
+        .returning("runId")
+        .execute();
+      looked = claimed.length;
+      if (looked > 0) {
+        const waits = await waitingRuns(deps.db)
+          .where(
+            "w.runId",
+            "in",
+            claimed.map(({ runId }) => runId),
+          )
+          .execute();
+        // A table that cannot be read now is not asked for the others' rows.
+        if (!(await wakeMet(deps, automation, waits))) break;
+      }
+    } while (looked === WAITS_LOOKED_AT);
+  }
 }
 
 /** How many waits one transaction claims. */
@@ -4629,48 +4960,60 @@ async function dropRun(
   }
 }
 
+/** What an event does to its row that a condition may tell. */
+const ROW_CHANGES: ReadonlySet<string> = new Set([
+  "insert",
+  "update",
+  "status",
+]);
+
+type Listening = {
+  automation: AutomationRow;
+  parsed: NonNullable<ReturnType<typeof parseStored>>;
+};
+
+/**
+ * These automations as they are stored, without those held by a field they
+ * name that went: nothing they read now says what they would have read, so
+ * their rows inside a filter stay as they were, and the read that would refuse
+ * the field never stops the others.
+ */
+async function notHeld(
+  deps: AutomationDeps,
+  list: readonly AutomationRow[],
+  /** One held is counted when an event would have started it, not at each look. */
+  why: "event" | "looking" = "event",
+): Promise<Listening[]> {
+  const read = list.flatMap((automation) => {
+    const parsed = parseStored(automation);
+    return parsed ? [{ automation, parsed }] : [];
+  });
+  const named = ({ automation, parsed }: Listening) => ({
+    tableId: automation.tableId,
+    ...parsed,
+  });
+  const fields = await tableFields(
+    deps.db,
+    read.flatMap((one) => automationTables(named(one))),
+  );
+  return read.filter((one) => {
+    const gone = held(automationFieldsGone(named(one), fields));
+    if (gone && why === "event") heldBack(deps, one.automation);
+    return !gone;
+  });
+}
+
 /** The enabled automations of the event's table that it triggers. */
 async function matchAutomations(
   deps: AutomationDeps,
   tx: AuditTx,
+  listening: readonly Listening[],
   event: RowEvent & { rowId: string },
 ): Promise<string[]> {
   const fired: string[] = [];
-  const list = await deps.db
-    .selectFrom("automations")
-    .selectAll()
-    .where("tableId", "=", event.tableId)
-    .where("enabled", "=", true)
-    .execute();
-  const parsedList = list.map((automation) => parseStored(automation));
-  const fields = await tableFields(
-    deps.db,
-    list.flatMap((automation, index) => {
-      const parts = parsedList[index];
-      return parts
-        ? automationTables({ tableId: automation.tableId, ...parts })
-        : [];
-    }),
-  );
-  for (const [index, automation] of list.entries()) {
+  for (const { automation, parsed } of listening) {
     // An automation never reacts to its own writes.
     if (event.source === `automation:${automation.id}`) continue;
-    const parsed = parsedList[index];
-    if (!parsed) continue;
-    // Held by a field it names that went: nothing it reads now says what
-    // it would have read, so its rows inside a filter stay as they were,
-    // and the read that would refuse the field never stops the others.
-    if (
-      held(
-        automationFieldsGone(
-          { tableId: automation.tableId, ...parsed },
-          fields,
-        ),
-      )
-    ) {
-      heldBack(deps, automation);
-      continue;
-    }
     const trigger = parsed.trigger;
     let fire = false;
     switch (trigger.type) {
@@ -4729,7 +5072,7 @@ async function matchAutomations(
             .execute();
           break;
         }
-        if (!["insert", "update", "status"].includes(event.event)) break;
+        if (!ROW_CHANGES.has(event.event)) break;
         const inside = await rowMatches(
           deps,
           automation,
