@@ -406,6 +406,40 @@ describe("the steps of a table's circuit", () => {
     expect(await statusOf(tableId, row)).toBe("submitted");
   });
 
+  it("waits for no field in the trash until it is put back, whatever is saved meanwhile", async () => {
+    const tableId = await newTable("Fields that went");
+    await ask(tableId, "submit", { requireFields: ["ref"] });
+    const catalog = () => owner.call().catalog;
+    const saved = async (fields: string[]) => {
+      const circuit = definitionOf(await catalog().getCircuit({ tableId }));
+      for (const item of circuit.steps) {
+        if (item.key === "submit") item.fields = fields;
+      }
+      return errorCode(catalog().saveCircuit({ tableId, circuit }));
+    };
+    expect(await saved(["ref"])).toBe("ok");
+    const [first, second] = [
+      await addRow(tableId, null),
+      await addRow(tableId, null),
+    ];
+    await catalog().deleteColumn({ tableId, name: "ref" });
+    await step(editor, tableId, first, "submit");
+    expect(await statusOf(tableId, first)).toBe("submitted");
+
+    expect(await saved(["ref"])).toBe("ok");
+    expect(await saved(["ref", "nowhere"])).toBe("invalid_column");
+    const { id } = await db
+      .selectFrom("dataColumns")
+      .select("id")
+      .where("tableId", "=", tableId)
+      .where("name", "=", "ref")
+      .executeTakeFirstOrThrow();
+    await catalog().restore({ kind: "column", id });
+    expect(await errorCode(step(editor, tableId, second, "submit"))).toBe(
+      "value_required",
+    );
+  });
+
   it("signs with its signer's password and meaning, or not at all", async () => {
     const tableId = await newTable("Signatures");
     const row = await addRow(tableId, "A");

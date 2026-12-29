@@ -75,6 +75,9 @@ first.
   it followed the reader's language, and could disagree with the page behind it.
 - A field that no longer reads, a formula of a field deleted since, says why in the
   reader's language: it was in English for everybody.
+- A step that asks for a field put in the trash since can be taken: it waited for a
+  value nobody could give, and the table's statuses could no longer be saved. The step
+  asks for the field again once it is put back.
 - `IS_SAME(…, "week")` over a SQL Server table no longer refuses the page of all its
   rows when one holds the first of January of the year 1, which many programs write
   for "no date".
