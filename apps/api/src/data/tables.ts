@@ -108,7 +108,7 @@ export async function removeTable(
       .map((link) => [link.sourceTableId, link.sourcePhysical]),
   );
   await withAudit(db, { userId, tableId: table.id }, async (tx) => {
-    for (const id of [...others.keys()].sort()) {
+    for (const id of [...others.keys()].sort((a, b) => (a < b ? -1 : 1))) {
       await lockColumnPositions(tx, id);
     }
     for (const link of incoming) {
