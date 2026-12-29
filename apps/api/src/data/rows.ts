@@ -16,6 +16,7 @@ import {
   buildGroupCounts,
   buildInserts,
   buildMoveRows,
+  type FieldStamp,
   type KeptRowStamp,
   buildOrderLock,
   buildReadCells,
@@ -112,6 +113,7 @@ import {
   reattachLinks,
   recordKeyReturns,
 } from "./row-links.js";
+import { stampsOf } from "./field-stamps.js";
 import { liveColumn } from "./live.js";
 import { exactInstant, HISTORY_PAGE } from "../trail-cursor.js";
 import { claimStagedAttachments } from "./staged-attachments.js";
@@ -139,6 +141,8 @@ export type KeptOrder = {
   positions?: readonly string[];
   /** Their dates and authors, from a copy the instance made (ADR 0117). */
   stamps?: readonly KeptRowStamp[];
+  /** The table's columns that keep the last change of chosen fields. */
+  followed?: readonly FieldStamp[];
 };
 
 export type WriteContext = {
@@ -2094,6 +2098,7 @@ export async function insertRows(
       positions,
       seqs: kept?.seqs,
       stamps: kept?.stamps,
+      followed: kept?.followed,
     });
     await context.also?.(tx, ids);
     await assertChecksHold(tx, engine, ids, (index) => index);
@@ -2804,6 +2809,7 @@ export async function restoreRows(
     .filter((column) => column.relation?.direction !== "inverse")
     .map(({ name, fieldType, config }) => ({ name, fieldType, config }));
   const restoring = { ...context, source: "restore" };
+  const stamps = await stampsOf(db, context.tableId);
   const outcome = await withAudit(
     db,
     { ...auditContext(context), source: "restore" },
@@ -2863,6 +2869,7 @@ export async function restoreRows(
             buildRestoreRow({
               table: context.physicalName,
               columns,
+              stamps,
               values,
               id: item.recordId,
               event: item.eventId,

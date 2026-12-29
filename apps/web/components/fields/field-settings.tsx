@@ -2,6 +2,7 @@ import {
   BOOLEAN_APPEARANCES,
   BUTTON_CONFIRM_CHARS,
   FILE_KINDS,
+  isFollowable,
   MAX_FIELD_OPTIONS,
   MAX_MASK_LENGTH,
   MULTI_SELECT_APPEARANCES,
@@ -596,54 +597,105 @@ export function DateSettings({ draft, set, problems }: SettingsProps) {
           </p>
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2">
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={DRAFT_SPOT_CONTROLS.dateMin}>{t`Earliest`}</Label>
-          <Input
-            id={DRAFT_SPOT_CONTROLS.dateMin}
-            type={instant ? "text" : "date"}
-            placeholder={instant ? "2026-01-01T00:00:00Z" : undefined}
-            value={draft.dateMin}
-            onChange={(event) => set({ dateMin: event.target.value })}
-            {...missingProps(
-              DRAFT_SPOT_CONTROLS.dateMin,
-              problems?.has("dateMin") === true,
-            )}
-          />
-          {problems?.has("dateMin") ? (
-            <Missing control={DRAFT_SPOT_CONTROLS.dateMin} text={empty} />
-          ) : null}
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={DRAFT_SPOT_CONTROLS.dateMax}>{t`Latest`}</Label>
-          <Input
-            id={DRAFT_SPOT_CONTROLS.dateMax}
-            type={instant ? "text" : "date"}
-            placeholder={instant ? "2026-12-31T23:59:59Z" : undefined}
-            value={draft.dateMax}
-            onChange={(event) => set({ dateMax: event.target.value })}
-            {...missingProps(
-              DRAFT_SPOT_CONTROLS.dateMax,
-              problems?.has("dateMax") === true,
-            )}
-          />
-          {problems?.has("dateMax") ? (
-            <Missing
-              control={DRAFT_SPOT_CONTROLS.dateMax}
-              text={
-                typedWhen(draft.dateMax, instant ? "datetime" : "date") ===
-                undefined
-                  ? empty
-                  : t`The latest is before the earliest.`
+      {instant || draft.fieldType === "date" ? (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={DRAFT_SPOT_CONTROLS.dateMin}>{t`Earliest`}</Label>
+              <Input
+                id={DRAFT_SPOT_CONTROLS.dateMin}
+                type={instant ? "text" : "date"}
+                placeholder={instant ? "2026-01-01T00:00:00Z" : undefined}
+                value={draft.dateMin}
+                onChange={(event) => set({ dateMin: event.target.value })}
+                {...missingProps(
+                  DRAFT_SPOT_CONTROLS.dateMin,
+                  problems?.has("dateMin") === true,
+                )}
+              />
+              {problems?.has("dateMin") ? (
+                <Missing control={DRAFT_SPOT_CONTROLS.dateMin} text={empty} />
+              ) : null}
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={DRAFT_SPOT_CONTROLS.dateMax}>{t`Latest`}</Label>
+              <Input
+                id={DRAFT_SPOT_CONTROLS.dateMax}
+                type={instant ? "text" : "date"}
+                placeholder={instant ? "2026-12-31T23:59:59Z" : undefined}
+                value={draft.dateMax}
+                onChange={(event) => set({ dateMax: event.target.value })}
+                {...missingProps(
+                  DRAFT_SPOT_CONTROLS.dateMax,
+                  problems?.has("dateMax") === true,
+                )}
+              />
+              {problems?.has("dateMax") ? (
+                <Missing
+                  control={DRAFT_SPOT_CONTROLS.dateMax}
+                  text={
+                    typedWhen(draft.dateMax, instant ? "datetime" : "date") ===
+                    undefined
+                      ? empty
+                      : t`The latest is before the earliest.`
+                  }
+                />
+              ) : null}
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {t`Both included. Checked on every change, wherever it comes from; values already in the table stay until they are changed.`}
+          </p>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * What a "Last modified" or a "Last modified by" follows (ADR 0274): the
+ * whole row, or the last change of the fields ticked. `untold`: it follows
+ * some, and none that whoever opens the dialog may be told of.
+ */
+export function FollowedSettings({
+  draft,
+  set,
+  columns,
+  untold,
+}: SettingsProps & { columns: readonly CatalogColumn[]; untold: boolean }) {
+  const { t } = useLingui();
+  const offered = columns.filter((column) => isFollowable(column.fieldType));
+  return (
+    <fieldset
+      className="flex min-w-0 flex-col gap-2 border-0 p-0"
+      aria-describedby="followed-hint"
+    >
+      <legend className="mb-1 text-xs font-medium text-muted-foreground">{t`Fields followed`}</legend>
+      <div className="flex max-h-48 flex-col gap-2 overflow-y-auto">
+        {offered.map(({ name, label }) => (
+          <label key={name} className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={draft.watch.includes(name)}
+              onChange={(event) =>
+                set({
+                  watch: event.target.checked
+                    ? [...draft.watch, name]
+                    : draft.watch.filter((item) => item !== name),
+                })
               }
             />
-          ) : null}
-        </div>
+            <span className="min-w-0 break-words">{label}</span>
+          </label>
+        ))}
       </div>
-      <p className="text-xs text-muted-foreground">
-        {t`Both included. Checked on every change, wherever it comes from; values already in the table stay until they are changed.`}
+      <p id="followed-hint" className="text-xs text-muted-foreground">
+        {draft.watch.length > 0
+          ? t`Tells the last change of the fields ticked, from now on. A row keeps nothing until one of them changes.`
+          : untold
+            ? t`It follows fields hidden from you, and goes on following them.`
+            : t`With nothing ticked, it tells the last change of any field of the row.`}
       </p>
-    </div>
+    </fieldset>
   );
 }
 

@@ -3,6 +3,7 @@ import {
   earlierInputSchema,
   type ErrorCode,
   type FieldType,
+  followsFields,
   isComputedType,
   isRelationType,
   type Permission,
@@ -76,6 +77,7 @@ const CHANGE_ASKS = {
 /** Whether a field's settings name others, here or through a link. */
 const readsOthers = (fieldType: FieldType) =>
   fieldType === "button" ||
+  followsFields(fieldType) ||
   isComputedType(fieldType) ||
   isRelationType(fieldType);
 

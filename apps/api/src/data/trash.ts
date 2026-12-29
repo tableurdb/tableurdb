@@ -21,6 +21,7 @@ import {
   loadCatalogRows,
   type TableRow,
 } from "./engine.js";
+import { assertFollowable } from "./field-stamps.js";
 import { liveBase, liveColumn, liveFolder, liveTable } from "./live.js";
 import {
   assertRowsNamed,
@@ -390,6 +391,7 @@ export async function restoreColumn(
       throw new AppError("unknown_column", config.target ?? "");
     }
   }
+  assertFollowable(own, columnConfig(column).watch);
   const restored = { ...column, label, deletedAt: null };
   const trial = {
     ...catalog,

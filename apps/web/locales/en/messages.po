@@ -8634,6 +8634,10 @@ msgstr "Fields a view keeps in place"
 msgid "Fields are kept in this side schema: it cannot change while they exist"
 msgstr "Fields are kept in this side schema: it cannot change while they exist"
 
+#: components/fields/field-settings.tsx
+msgid "Fields followed"
+msgstr "Fields followed"
+
 #: components/table/circuit-editor.tsx
 msgid "Fields it needs filled"
 msgstr "Fields it needs filled"
@@ -10531,6 +10535,10 @@ msgstr "It comes back there for {days} days, or until it is sent. Leave it off w
 #: components/shell/about-dialog.tsx
 msgid "It comes with no warranty, to the extent the law allows."
 msgstr "It comes with no warranty, to the extent the law allows."
+
+#: components/fields/field-settings.tsx
+msgid "It follows fields hidden from you, and goes on following them."
+msgstr "It follows fields hidden from you, and goes on following them."
 
 #: components/admin/rights-at.tsx
 msgid "It gave then: {permissions}"
@@ -18627,6 +18635,10 @@ msgstr "Tell administrators"
 msgid "Tell me about"
 msgstr "Tell me about"
 
+#: components/fields/field-settings.tsx
+msgid "Tells the last change of the fields ticked, from now on. A row keeps nothing until one of them changes."
+msgstr "Tells the last change of the fields ticked, from now on. A row keeps nothing until one of them changes."
+
 #: components/table/row-templates.tsx
 msgid "Template name"
 msgstr "Template name"
@@ -19473,6 +19485,10 @@ msgstr "The largest, and the others as one share. Empty: up to {most}."
 #: components/admin/alerts-section.tsx
 msgid "The last backup failed, on {when}."
 msgstr "The last backup failed, on {when}."
+
+#: lib/errors.ts
+msgid "The last change of this field is not kept: its values come from elsewhere than the row"
+msgstr "The last change of this field is not kept: its values come from elsewhere than the row"
 
 #: components/fields/formula-docs.ts
 msgid "The last characters."
@@ -22823,10 +22839,6 @@ msgid "When single sign-on only is on, other people use the identity provider. A
 msgstr "When single sign-on only is on, other people use the identity provider. Administrators keep a password so the instance is not locked out if the provider fails."
 
 #: components/fields/field-meta.tsx
-msgid "When the row last changed"
-msgstr "When the row last changed"
-
-#: components/fields/field-meta.tsx
 msgid "When the row was created"
 msgstr "When the row was created"
 
@@ -22837,6 +22849,10 @@ msgstr "When the row was created."
 #: components/fields/formula-docs.ts
 msgid "When the row was last changed."
 msgstr "When the row was last changed."
+
+#: components/fields/field-meta.tsx
+msgid "When the row, or fields you choose, last changed"
+msgstr "When the row, or fields you choose, last changed"
 
 #: components/table/filter-builder.tsx
 msgid "Where"
@@ -22904,8 +22920,8 @@ msgid "who has access, recertification, evidence"
 msgstr "who has access, recertification, evidence"
 
 #: components/fields/field-meta.tsx
-msgid "Who last changed the row"
-msgstr "Who last changed the row"
+msgid "Who last changed the row, or fields you choose"
+msgstr "Who last changed the row, or fields you choose"
 
 #: components/admin/security-tab.tsx
 msgid "Who may create what, whom owners may invite, and what happens to accounts nobody uses."
@@ -23038,6 +23054,10 @@ msgstr "With an alternative (|) or a lazy repeat (*?), {engine} keeps the first 
 #: components/shell/copy-table-dialog.tsx
 msgid "With its rows"
 msgstr "With its rows"
+
+#: components/fields/field-settings.tsx
+msgid "With nothing ticked, it tells the last change of any field of the row."
+msgstr "With nothing ticked, it tells the last change of any field of the row."
 
 #: components/fields/field-settings.tsx
 msgid "With nothing ticked, the field takes every file."

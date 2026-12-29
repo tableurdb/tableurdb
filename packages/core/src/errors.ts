@@ -169,6 +169,8 @@ export const ERRORS = {
   column_in_use_elsewhere: [BAD, "Column in use by a table you do not read"],
   column_is_read_only: [BAD, "Column is read-only"],
   duplicate_column: [BAD, "Duplicate column"],
+  /** A formula, a rollup, a link to several rows: the row does not hold it. */
+  field_not_followed: [BAD, "The last change of this field is not kept"],
   duplicate_values: [BAD, "Duplicate values"],
   value_duplicate: [409, "Value already used in another row"],
   /** A text past what the index of a field of unique values holds. */

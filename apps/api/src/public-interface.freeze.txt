@@ -1047,6 +1047,7 @@ refusal column_in_use 400
 refusal column_in_use_elsewhere 400
 refusal column_is_read_only 400
 refusal duplicate_column 400
+refusal field_not_followed 400
 refusal duplicate_values 400
 refusal value_duplicate 409
 refusal unique_value_too_long 400

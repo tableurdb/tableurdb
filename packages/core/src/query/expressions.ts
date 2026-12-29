@@ -14,6 +14,7 @@ import {
   storedValueKind,
   type ValueKind,
 } from "../field-types";
+import { fieldStampOf } from "../field-stamp";
 import { FIELD_SQL, formulaExprOf, rollupFnOf } from "./field-sql";
 import {
   FORMULA_FN_SPECS,
@@ -1214,7 +1215,10 @@ function storedTyped(
 ): Typed {
   // A client column may be stored under another name than its own.
   const ref = isSystemType(column.fieldType)
-    ? col(alias, SYSTEM_COLUMN[column.fieldType])
+    ? col(
+        alias,
+        fieldStampOf(column)?.column ?? SYSTEM_COLUMN[column.fieldType],
+      )
     : columnSql(alias, column, ctx.d);
   switch (kind) {
     case "text":
@@ -1247,6 +1251,24 @@ function storedTyped(
 }
 
 /**
+ * The field, and those whose last change it tells (ADR 0274): undefined when
+ * the reader is kept from one, or when one is gone, which may have been.
+ */
+function toldBy(
+  ctx: ExprContext,
+  table: EngineTable,
+  column: EngineColumn,
+): EngineColumn[] | undefined {
+  const told = [column];
+  for (const name of fieldStampOf(column)?.fields ?? []) {
+    const followed = findColumn(table, name);
+    if (!followed) return undefined;
+    told.push(followed);
+  }
+  return told.some((one) => isHidden(ctx, table, one)) ? undefined : told;
+}
+
+/**
  * A column's value as a typed SQL expression over `alias`. A field the
  * reader may not see keeps its kind but compiles to empty, so nothing that
  * reads it (a formula, a lookup, a filter, a sort) can reveal its values.
@@ -1258,13 +1280,12 @@ export function compileColumn(
   column: EngineColumn,
   stack: readonly string[],
 ): Typed {
-  if (!isHidden(ctx, table, column)) {
+  const told = toldBy(ctx, table, column);
+  if (told) {
     const own = ownOf(ctx, table, alias);
-    return onlyWhereShown(
-      ctx,
-      table,
-      alias,
-      column,
+    // That a field changed is told to who reads it, on the rows they do.
+    return told.reduce<Typed>(
+      (typed, one) => onlyWhereShown(ctx, table, alias, one, typed),
       (own && ownValue(ctx, own, column, stack)) ??
         compileVisibleColumn(ctx, table, alias, column, stack),
     );

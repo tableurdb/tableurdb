@@ -358,6 +358,8 @@ describe("a field's settings, value by value", () => {
     ["long_text", { richText: true, defaultValue: "Hello" }],
     ["created_time", { date: { format: "iso" } }],
     ["last_modified_time", { date: { format: "relative" } }],
+    ["last_modified_time", { watch: ["status", "due"] }],
+    ["last_modified_by", { watch: ["status"] }],
     [
       "single_select",
       { options: [{ name: "Red", color: "red" }], defaultValue: "Red" },
@@ -371,6 +373,19 @@ describe("a field's settings, value by value", () => {
     ],
   ] as const)("takes a %s's own settings: %j", (fieldType, config) => {
     expect(parseColumnConfig(fieldType, config)).toEqual(config);
+  });
+
+  it("follows each field once, and keeps no empty list of them", () => {
+    expect(
+      parseColumnConfig("last_modified_time", { watch: ["due", "due"] }),
+    ).toEqual({ watch: ["due"] });
+    expect(parseColumnConfig("last_modified_by", { watch: [] })).toEqual({});
+  });
+
+  it("refuses to follow what is no field's name, or from another type", () => {
+    refused("last_modified_time")({ watch: ['due"; drop'] });
+    refused("last_modified_by")({ watch: "due" });
+    refused("created_time")({ watch: ["due"] });
   });
 
   it("refuses a default a number cannot hold, and choices that are no list", () => {
@@ -574,6 +589,16 @@ describe("a field's settings under a reader's field rules", () => {
   it("keeps a formula on fields the reader sees", () => {
     const config = { expr: { op: "col", name: "title" } } as never;
     expect(readerColumnConfig(config, rules)).toEqual(config);
+  });
+
+  it("names the fields followed that the reader sees, and says there are some", () => {
+    expect(readerColumnConfig({ watch: ["title", "salary"] }, rules)).toEqual({
+      watch: ["title"],
+    });
+    expect(readerColumnConfig({ watch: ["salary"] }, rules)).toEqual({
+      watch: [],
+    });
+    expect(readerColumnConfig({}, rules)).toEqual({});
   });
 
   it("takes out a formula that reads a hidden field beside others", () => {

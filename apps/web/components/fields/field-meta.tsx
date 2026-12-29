@@ -171,7 +171,7 @@ const FIELD_UI = {
   last_modified_time: {
     icon: Clock,
     label: msg`Last modified time`,
-    description: msg`When the row last changed`,
+    description: msg`When the row, or fields you choose, last changed`,
   },
   created_by: {
     icon: User,
@@ -181,7 +181,7 @@ const FIELD_UI = {
   last_modified_by: {
     icon: UserCheck,
     label: msg`Last modified by`,
-    description: msg`Who last changed the row`,
+    description: msg`Who last changed the row, or fields you choose`,
   },
   autonumber: {
     icon: Binary,

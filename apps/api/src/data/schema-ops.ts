@@ -55,6 +55,7 @@ import {
   viewConfigColumns,
   filterNamesGone,
   filterOptionsRenamed,
+  fieldStampOf,
   filterRenaming,
   type FilterGroup,
   type OptionRename,
@@ -115,6 +116,7 @@ import {
 import { rewriteField, tallyConversion } from "./conversion-rows.js";
 import { assertButtonReads } from "./button-condition.js";
 import { assertSelectionConfig } from "./link-selection.js";
+import { assertFollowable, settleStamps } from "./field-stamps.js";
 import { postgresCode } from "./pg-error.js";
 import { queueSortIndexes } from "./sort-indexes.js";
 import { placesMoved } from "./whole-order.js";
@@ -462,6 +464,8 @@ export async function insertTable(
     /** Its opens are on the trail from its first moment (ADR 0093). */
     trailReads?: boolean;
     columns: readonly ColumnDefinition[];
+    /** A copy's links, made once it exists, which its fields may follow. */
+    later?: readonly string[];
     /** The first view's name, in the asker's language; English otherwise. */
     viewName?: string;
     /** In the transaction that makes it: a job notes what it is making. */
@@ -471,6 +475,10 @@ export async function insertTable(
   const planned: PlannedColumn[] = [];
   for (const definition of input.columns) {
     planned.push(planColumn(definition, planned));
+  }
+  const following = planned.filter((column) => column.config.watch);
+  for (const { config } of following) {
+    assertFollowable(planned, config.watch, input.later);
   }
   const physicalName = physicalTableName();
   const draftTable: TableRow = {
@@ -603,6 +611,7 @@ export async function insertTable(
         await runRows(tx, statement);
       }
       await createPhysicalColumns(tx, table, planned);
+      if (following.length > 0) await settleStamps(tx, table);
       await input.onCreated?.(tx, table.id);
       return { id: table.id };
     });
@@ -795,6 +804,7 @@ export async function addColumn(
       planned.config.button?.when,
     );
   }
+  assertFollowable(existing, planned.config.watch);
   // TableurDB never changes a client's table: on one, a field that stores
   // something lives in the side table (ADR 0032); a formula, a button, or
   // the row's id stores nothing. A table this product created in a schema
@@ -923,6 +933,7 @@ export async function addColumn(
             );
           }
         }
+        if (planned.config.watch) await settleStamps(tx, table);
         return { id, name: planned.name };
       },
     );
@@ -954,6 +965,8 @@ export function dependents(
       if (config.expr && formulaReferences(config.expr).includes(column.name))
         return true;
       if (config.relation === column.name) return true;
+      if (fieldStampOf({ ...other, config })?.fields.includes(column.name))
+        return true;
       if (config.inverseOf === column.id) return false;
     }
     if (other.fieldType === "lookup" || other.fieldType === "rollup") {
@@ -1573,6 +1586,7 @@ export async function purgeColumn(
       }
       await tx.deleteFrom("dataColumns").where("id", "=", column.id).execute();
       await forgetColumn(tx, table.id, column.name);
+      if (config.watch) await settleStamps(tx, table);
     },
   );
   return { attachmentKeys };
@@ -1642,6 +1656,8 @@ export type ColumnUpdate = {
   writesWhole?: boolean;
   /** They were not told of a button's condition (`conditionUntold`). */
   conditionUntold?: boolean;
+  /** The table's fields hidden from them, which a field may follow. */
+  hidden?: readonly string[];
 };
 
 /** Past this many rows a conversion runs in the background, by batches. */
@@ -1832,6 +1848,21 @@ function keepingCondition(
   return { ...config, button: { ...config.button, when } };
 }
 
+/**
+ * The settings with the fields it followed that whoever sends them was not
+ * told of: left out of what they send, they would no longer be followed.
+ */
+function keepingFollowed(
+  config: ColumnConfig,
+  current: ColumnConfig,
+  hidden: readonly string[] = [],
+): ColumnConfig {
+  const untold = (current.watch ?? []).filter((name) => hidden.includes(name));
+  return untold.length === 0
+    ? config
+    : { ...config, watch: [...new Set([...(config.watch ?? []), ...untold])] };
+}
+
 /** What a change of a field was checked to be, ready to apply. */
 export type ColumnPlan = {
   column: ColumnRow;
@@ -1934,13 +1965,18 @@ export async function planColumnUpdate(
             }
           : {}),
       });
-  const config = keepingCondition(
-    fieldType === "single_select"
-      ? withOptionDefault(settled, current.defaultValue, renames)
-      : settled,
+  const config = keepingFollowed(
+    keepingCondition(
+      fieldType === "single_select"
+        ? withOptionDefault(settled, current.defaultValue, renames)
+        : settled,
+      current,
+      input.conditionUntold,
+    ),
     current,
-    input.conditionUntold,
+    input.hidden,
   );
+  assertFollowable(own, config.watch);
   // One kept as it is may name a field since deleted: its label still changes.
   if (!isDeepStrictEqual(config.button?.when, current.button?.when)) {
     assertButtonReads(
@@ -2194,6 +2230,9 @@ export async function applyColumnUpdate(
         })
         .where("id", "=", column.id)
         .execute();
+      if (!isDeepStrictEqual(config.watch, columnConfig(column).watch)) {
+        await settleStamps(tx, table);
+      }
       if (isListType(column.fieldType)) {
         // As asked, not as planned: a job has renamed the rows' already.
         const asked = input.optionRenames ?? [];

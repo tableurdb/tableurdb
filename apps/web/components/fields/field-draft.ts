@@ -112,6 +112,8 @@ export type FieldDraft = {
   notify: boolean;
   /** The kinds of file a field of files takes; none ticked, any. */
   accepts: FileKind[];
+  /** The fields a "Last modified" follows; the whole row when none is. */
+  watch: string[];
   formula: string;
   /** A formula that is a rule of its rows: false refuses the row (ADR 0233). */
   check: boolean;
@@ -259,6 +261,7 @@ export function draftOf(
     multiple: (config.multiple as boolean | undefined) ?? false,
     notify: (config.notify as boolean | undefined) ?? true,
     accepts: (config.accepts as FileKind[] | undefined) ?? [],
+    watch: (config.watch as string[] | undefined) ?? [],
     formula: editing?.formulaSource ?? "",
     check: editing?.fieldType === "formula" && config.check === true,
     buttonLabel: button.label ?? "",
@@ -398,14 +401,21 @@ const liveDefault: Settings = ({ fieldType, defaultValue }) =>
     ? { defaultValue }
     : {};
 
+/** How a date reads: all there is to say of one the row is given. */
+const written: Settings = ({ dateFormat, dateZone }) => ({
+  date: {
+    format: dateFormat,
+    ...(dateZone ? { timeZone: dateZone } : {}),
+  },
+});
+
+const followed: Settings = ({ watch }) => (watch.length > 0 ? { watch } : {});
+
 const dated: Settings = (draft, stored) => {
   const kind = draft.fieldType === "datetime" ? "datetime" : "date";
   return {
     ...liveDefault(draft, stored),
-    date: {
-      format: draft.dateFormat,
-      ...(draft.dateZone ? { timeZone: draft.dateZone } : {}),
-    },
+    ...written(draft, stored),
     ...whenBound("min", draft.dateMin, kind),
     ...whenBound("max", draft.dateMax, kind),
   };
@@ -531,10 +541,13 @@ const SETTINGS: Record<FieldType, Settings> = {
   formula: NO_SETTINGS,
   lookup: NO_SETTINGS,
   rollup: NO_SETTINGS,
-  created_time: dated,
-  last_modified_time: dated,
+  created_time: written,
+  last_modified_time: (draft, stored) => ({
+    ...written(draft, stored),
+    ...followed(draft, stored),
+  }),
   created_by: NO_SETTINGS,
-  last_modified_by: NO_SETTINGS,
+  last_modified_by: followed,
   autonumber: drawn,
   row_id: drawn,
   row_state: NO_SETTINGS,
@@ -582,6 +595,7 @@ const CONTROLLED: ReadonlySet<string> = new Set<keyof ColumnConfig>([
   "multiple",
   "notify",
   "accepts",
+  "watch",
   "button",
 ]);
 const CONTROLLED_IN: Record<"number" | "date", ReadonlySet<string>> = {

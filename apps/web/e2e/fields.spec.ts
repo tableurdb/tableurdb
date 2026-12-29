@@ -575,6 +575,74 @@ test("a new row takes the values its fields give it", async ({ page }) => {
   ).not.toHaveCount(0);
 });
 
+// What has waited the longest is read from the last change of one field, not
+// of the row: corrected elsewhere, the row's own date would say it moved.
+test("a field tells when the fields chosen last changed, and by whom", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Flora Follows");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  for (const label of ["Stage", "Note"]) {
+    await send(page, "catalog.addColumn", {
+      tableId,
+      label,
+      fieldType: "text",
+    });
+  }
+  await send(page, "rows.insertMany", { tableId, rows: [{ name: "Apollo" }] });
+  await page.reload();
+  await page.getByRole("grid").waitFor();
+
+  const dialog = page.getByRole("dialog", { name: /field$/ });
+  const followed = dialog.getByRole("group", { name: "Fields followed" });
+  for (const [name, type] of [
+    ["Moved", "Last modified time"],
+    ["Mover", "Last modified by"],
+  ] as const) {
+    await page.getByRole("button", { name: "Add a field" }).click();
+    await dialog.getByLabel("Field name").fill(name);
+    await pickFieldType(page, dialog, type);
+    await expect(followed).toContainText("With nothing ticked");
+    await followed.getByLabel("Stage").check();
+    await expect(followed).toContainText("from now on");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await dialog.getByRole("button", { name: "Create field" }).click();
+    await expect(dialog).toBeHidden();
+  }
+
+  const cell = (column: string) => cells(page, column).first();
+  const type = async (column: string, value: string) => {
+    await cell(column).click();
+    const written = page.waitForResponse(/rows\.updateMany/);
+    await page.keyboard.type(value);
+    await page.keyboard.press("Enter");
+    expect((await written).ok()).toBe(true);
+    await expect(cell(column)).toHaveText(value);
+  };
+  await type("note", "Called back");
+  await expect(cell("moved")).toHaveText("");
+  await expect(cell("mover")).toHaveText("");
+  await type("stage", "Signed");
+  await expect(cell("moved")).toContainText(
+    new Intl.DateTimeFormat("en-GB").format(new Date()),
+  );
+  await expect(cell("mover")).toContainText("Flora Follows");
+
+  // What it follows is read and changed again, at a phone's width too.
+  await page.getByRole("button", { name: "Moved field menu" }).click();
+  await page.getByRole("menuitem", { name: "Edit field" }).click();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(followed.getByLabel("Stage")).toBeChecked();
+  await expect(followed.getByLabel("Note", { exact: true })).not.toBeChecked();
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await followed.getByLabel("Note", { exact: true }).check();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+});
+
 // Rows of another table are chosen the same way wherever a row is filled
 // before it is written: a new row, and one field changed in several.
 test("a new row and several rows at once take rows of another table", async ({

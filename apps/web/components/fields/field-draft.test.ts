@@ -393,6 +393,24 @@ describe("configOf", () => {
     expect(
       configOf(fresh({ fieldType: "user", multiple: true, notify: false }), {}),
     ).toEqual({ multiple: true, notify: false });
+    const changed = fresh({ fieldType: "last_modified_by" });
+    expect(configOf(changed, {})).toEqual({});
+    expect(configOf({ ...changed, watch: ["price"] }, {})).toEqual({
+      watch: ["price"],
+    });
+    // A date the row is given has no bounds: the server takes none.
+    const dated = fresh({
+      fieldType: "last_modified_time",
+      watch: ["price"],
+      dateMin: "2026-01-01",
+    });
+    expect(configOf(dated, {})).toEqual({
+      date: { format: "eu" },
+      watch: ["price"],
+    });
+    expect(configOf({ ...dated, fieldType: "created_time" }, {})).toEqual({
+      date: { format: "eu" },
+    });
     const files = fresh({ fieldType: "attachment" });
     expect(configOf(files, {})).toEqual({});
     expect(configOf({ ...files, accepts: ["image", "pdf"] }, {})).toEqual({

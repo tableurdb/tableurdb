@@ -36,6 +36,7 @@ import {
 } from "../data/schema-ops.js";
 import {
   assertConditionSeen,
+  assertFollowedSeen,
   conditionUntold,
   assertRulesHold,
 } from "../data/rule-reads.js";
@@ -99,12 +100,12 @@ export const catalogFieldProcedures = {
           input.tableId,
           "schema.manage",
         );
-        await assertConditionSeen(
-          ctx.db,
-          { userId: user.id, bindings: await loadBindings(ctx.db, user.id) },
-          table,
-          input.config,
-        );
+        const reader = {
+          userId: user.id,
+          bindings: await loadBindings(ctx.db, user.id),
+        };
+        await assertConditionSeen(ctx.db, reader, table, input.config);
+        await assertFollowedSeen(ctx.db, reader, table, input.config);
         const created = await addColumn(
           ctx.db,
           user.id,
@@ -138,6 +139,13 @@ export const catalogFieldProcedures = {
           ...input,
           readsWhole: readsField(ctx, bindings, table, input.name),
           writesWhole: writesWhole(bindings, table, input.name),
+          hidden: [
+            ...(await hiddenColumnNames(
+              ctx.db,
+              { userId: user.id, bindings },
+              table,
+            )),
+          ],
           conditionUntold:
             input.config?.button !== undefined &&
             (await conditionUntold(

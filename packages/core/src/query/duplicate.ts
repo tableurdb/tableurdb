@@ -88,6 +88,8 @@ export function buildDuplicateRows(input: {
     to: string;
     holdsPeople?: boolean;
   }>;
+  /** The columns that keep the last change of chosen fields, alike in both. */
+  stamps?: readonly string[];
   people?: readonly string[] | undefined;
   after: string;
   upto: string;
@@ -105,6 +107,7 @@ export function buildDuplicateRows(input: {
     `"tableurdb_seq"`,
     `"tableurdb_position"`,
     ...KEPT_STAMPS.map((column) => `"${column}"`),
+    ...names(input.stamps ?? []),
     ...names(input.columns.map((column) => column.to)),
   ].join(", ");
   const values = [
@@ -112,6 +115,7 @@ export function buildDuplicateRows(input: {
     `s."tableurdb_seq"`,
     `s."tableurdb_position"`,
     ...KEPT_STAMPS.map((column) => `s."${column}"`),
+    ...names(input.stamps ?? []).map((column) => `s.${column}`),
     ...names(input.columns.map((column) => column.from)).map((column, index) =>
       input.people && input.columns[index]?.holdsPeople
         ? `nullif(array(select p.id from unnest(s.${column}) with ordinality as p(id, place) where p.id = any($4::uuid[]) order by p.place), '{}')`

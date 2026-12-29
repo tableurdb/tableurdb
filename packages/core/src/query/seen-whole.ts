@@ -42,6 +42,7 @@ function inputsOf(
   if (config.expr) {
     inputs.push({ table, names: formulaReferences(config.expr) });
   }
+  if (config.watch) inputs.push({ table, names: config.watch });
   const link =
     config.relation === undefined
       ? undefined

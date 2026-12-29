@@ -123,6 +123,7 @@ import {
   placeFields,
   type ReadingField,
 } from "./field-copies.js";
+import { stampsOf } from "./field-stamps.js";
 import { createFolder, listFolders, moveTableToFolder } from "./folders.js";
 import { liveAttribution } from "./attributions.js";
 import { groupsOpenTo } from "./group-roles.js";
@@ -893,6 +894,7 @@ async function* tableLines(
   circuit: CircuitDefinition | undefined,
 ): AsyncGenerator<string> {
   const fields = [...table.writable, ...table.links.map((link) => link.name)];
+  const followed = circuit ? await stampsOf(db, table.id) : [];
   let after = "0";
   for (;;) {
     const keys = await runStatement(
@@ -902,6 +904,7 @@ async function* tableLines(
         after,
         limit: SNAPSHOT_PAGE,
         state: circuit !== undefined,
+        followed,
       }),
     );
     const last = keys.at(-1);
@@ -948,6 +951,13 @@ async function* tableLines(
                 updatedAt: key.updatedAt,
                 createdBy: key.createdBy,
                 updatedBy: key.updatedBy,
+                ...(followed.length > 0
+                  ? {
+                      fields: Object.fromEntries(
+                        followed.map(({ column }) => [column, key[column]]),
+                      ),
+                    }
+                  : {}),
               }),
             }
           : {}),
@@ -2073,8 +2083,8 @@ function rowStateOf(line: SnapshotLine): SnapshotRowState {
 }
 
 function stampOf(line: SnapshotLine): KeptRowStamp {
-  const { createdAt, updatedAt, createdBy, updatedBy } = rowStateOf(line);
-  return { createdAt, updatedAt, createdBy, updatedBy };
+  const { status: _status, ...stamp } = rowStateOf(line);
+  return stamp;
 }
 
 /**
@@ -2509,6 +2519,11 @@ async function makeTables(
                 fieldType: "text",
               },
             ],
+      later: run.parsed.links.flatMap((link) =>
+        link.from === table.key && !link.multiple && link.name
+          ? [link.name]
+          : [],
+      ),
       viewName: names.grid,
     });
     run.ids.set(table.key, made.id);
@@ -2691,6 +2706,7 @@ async function importLinesOf(
 ): Promise<void> {
   const { db, userId, input } = run;
   const { tableId, physicalName } = into;
+  const followed = run.keepState ? await stampsOf(db, tableId) : [];
   let batch: SnapshotLine[] = [];
   let weight = 0;
   let count = 0;
@@ -2706,7 +2722,7 @@ async function importLinesOf(
       await insertNativeBatch(db, into.engine, into.context, values, {
         seqs: batch.map((line) => line.__seq),
         positions: batch.map((line) => line.__position),
-        ...(run.keepState ? { stamps: batch.map(stampOf) } : {}),
+        ...(run.keepState ? { stamps: batch.map(stampOf), followed } : {}),
       });
     } catch (error) {
       // Two lines with one number, or a value twice in a field that

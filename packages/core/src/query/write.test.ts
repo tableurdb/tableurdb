@@ -223,6 +223,39 @@ describe("write builders", () => {
     }
   });
 
+  it("keeps the last change of chosen fields beside them", () => {
+    const at = "2026-01-02T03:04:05.000006Z";
+    const by = "0190f0a0-0000-7000-8000-000000000001";
+    const kept = (fields: Record<string, string | null>) =>
+      buildInserts({
+        table: "t_orders",
+        columns: [{ name: "title", fieldType: "text", config: {} }],
+        rows: [{ title: "A" }],
+        stamps: [
+          {
+            createdAt: at,
+            updatedAt: at,
+            createdBy: null,
+            updatedBy: null,
+            fields,
+          },
+        ],
+        followed: [
+          { column: "tableurdb_at_moved", keeps: "at", fields: ["title"] },
+          { column: "tableurdb_by_mover", keeps: "by", fields: ["title"] },
+        ],
+      })[0]?.statement;
+    const sql = kept({ tableurdb_at_moved: at, tableurdb_by_mover: by });
+    expect(sql?.text).toContain(
+      '"tableurdb_updated_by", "tableurdb_at_moved", "tableurdb_by_mover") select "c0", "kc", "ku", "kb", "kw", "k0", "k1"',
+    );
+    expect(sql?.values).toEqual(["A", at, at, at, by]);
+    expect(kept({})?.text).toContain("null::timestamptz, null::uuid, 0)");
+    expect(() => kept({ tableurdb_at_moved: "yesterday" })).toThrow(
+      "Invalid body",
+    );
+  });
+
   it("keeps each row's dates and authors when asked, and refuses bad ones", () => {
     const author = "11111111-1111-4111-8111-111111111111";
     const stamp = {
