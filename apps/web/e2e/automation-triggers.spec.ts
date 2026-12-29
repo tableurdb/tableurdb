@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "./journey";
-import { accessibilityViolations, signUpWithTable } from "./setup.ts";
+import {
+  accessibilityViolations,
+  pickFieldType,
+  signUpWithTable,
+} from "./setup.ts";
 
 /** Sends a change to the API with the page's session, as the app does. */
 async function send(
@@ -259,4 +263,118 @@ test("an automation starts on a comment, and on a thread resolved", async ({
   await expect(notes.filter({ hasText: /^Settled, Comment/ })).toHaveCount(1, {
     timeout: 30_000,
   });
+});
+
+test("a button acts on the rows its condition keeps, asks first, and says why elsewhere", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Button Keeper");
+  const tableId = tableIdOf(page);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Roof", status: "To do" },
+      { name: "Door", status: "Done" },
+    ],
+  });
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Add a field" }).click();
+  await dialog.getByLabel("Field name").fill("Sign off");
+  await pickFieldType(page, dialog, "Button");
+  await dialog.getByLabel("Button text").fill("Approve");
+  await dialog
+    .getByLabel("Action", { exact: true })
+    .selectOption({ label: "Run an automation" });
+  const condition = dialog.getByRole("group", {
+    name: "Acts only on the rows that match",
+  });
+  await condition.getByRole("button", { name: "Add a condition" }).click();
+  await condition
+    .getByLabel("Field", { exact: true })
+    .selectOption({ label: "Status" });
+  await condition
+    .getByLabel("Value", { exact: true })
+    .selectOption({ label: "Done" });
+  await dialog
+    .getByLabel("Question asked first")
+    .fill("Is this row right to the last cent?");
+  await fitsAPhone(page);
+  await dialog.getByRole("button", { name: "Create field" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Automations" }).click();
+  const main = await newAutomation(page, "Sign");
+  await main.getByLabel("When").selectOption({ label: "A button is clicked" });
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  await main.getByLabel("Value", { exact: true }).fill("Signed: {{name}}");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await page
+    .getByRole("navigation", { name: "Bases" })
+    .getByRole("link", { name: "Samples" })
+    .click();
+
+  // Greyed where the row is not done, still reached, and it says why.
+  const reason = "This row does not meet the button’s condition.";
+  const refused = page.getByRole("button", { name: `Approve: ${reason}` });
+  await expect(refused).toHaveCount(1);
+  await expect(refused).toHaveAttribute("aria-disabled", "true");
+  const told = page.locator("[data-sonner-toast]").filter({ hasText: reason });
+  // Pressed all the same, by a pointer and by a key.
+  await refused.click({ force: true });
+  await expect(told).toHaveCount(1);
+  await refused.press("Enter");
+  await expect(told).toHaveCount(2);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  const signed = page
+    .locator('[role="gridcell"][data-column="notes"]')
+    .filter({ hasText: "Signed: " });
+  const offered = page.getByRole("button", { name: "Run Approve" });
+  await expect(offered).toHaveCount(1);
+  const question = page.getByRole("dialog", { name: "Approve" });
+  await offered.click();
+  await expect(question).toContainText("Is this row right to the last cent?");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toBeHidden();
+  await expect(signed).toHaveCount(0);
+  await offered.click();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await question.getByRole("button", { name: "Approve" }).click();
+  await expect(question).toBeHidden();
+  await expect(signed).toHaveText("Signed: Door");
+
+  // Its settings opened again say them, and a new option of the condition
+  // is followed at once by the rows on the page.
+  await page.getByRole("button", { name: "Sign off field menu" }).click();
+  await page.getByRole("menuitem", { name: "Edit field" }).click();
+  await expect(
+    condition.getByLabel("Value", { exact: true }).locator("option:checked"),
+  ).toHaveText("Done");
+  await expect(dialog.getByLabel("Question asked first")).toHaveValue(
+    "Is this row right to the last cent?",
+  );
+  await dialog.getByLabel("Question asked first").fill("");
+  await condition
+    .getByLabel("Value", { exact: true })
+    .selectOption({ label: "To do" });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await offered.click();
+  await expect(signed).toHaveText(["Signed: Roof", "Signed: Door"]);
+
+  // The field it names deleted, the buttons act nowhere, and say so.
+  await page.getByRole("button", { name: "Status field menu" }).click();
+  await page.getByRole("menuitem", { name: "Delete field" }).click();
+  await expect(dialog).toContainText(
+    "Buttons whose condition names it, which will act on no row: Sign off",
+  );
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("button", {
+      name: "Approve: The button’s condition names a field that is gone",
+    }),
+  ).toHaveCount(2);
 });

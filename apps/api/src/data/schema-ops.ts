@@ -113,6 +113,7 @@ import {
   type TableRow,
 } from "./engine.js";
 import { rewriteField, tallyConversion } from "./conversion-rows.js";
+import { assertButtonReads } from "./button-condition.js";
 import { assertSelectionConfig } from "./link-selection.js";
 import { postgresCode } from "./pg-error.js";
 import { queueSortIndexes } from "./sort-indexes.js";
@@ -788,6 +789,12 @@ export async function addColumn(
     existing,
     await trashedColumnNames(db, table.id),
   );
+  if (!asItWas) {
+    assertButtonReads(
+      assembleEngine(table.id, rows, () => true),
+      planned.config.button?.when,
+    );
+  }
   // TableurDB never changes a client's table: on one, a field that stores
   // something lives in the side table (ADR 0032); a formula, a button, or
   // the row's id stores nothing. A table this product created in a schema
@@ -1303,9 +1310,9 @@ export type SettingsRewrite = {
 /**
  * Writes again each setting of the base that names the field `name` of a
  * table and that `rewrite` changes: its views, its webhooks, its row rules,
- * the filters of the fields that read the table through a link, and the
- * automations of the base. A `rewrite` that hands each back as it is writes
- * nothing, and has read them all.
+ * the filters of the fields that read the table through a link, the
+ * conditions of its buttons, and the automations of the base. A `rewrite`
+ * that hands each back as it is writes nothing, and has read them all.
  */
 export async function rewriteSettings(
   tx: AuditTx,
@@ -1399,6 +1406,22 @@ export async function rewriteSettings(
           ...(counted ? { filter: counted } : {}),
         },
       })
+      .where("id", "=", column.id)
+      .execute();
+  }
+  const buttons = await tx
+    .selectFrom("dataColumns")
+    .select(["id", "fieldType", "config"])
+    .where("tableId", "=", tableId)
+    .where("fieldType", "=", "button")
+    .execute();
+  for (const column of buttons) {
+    const { button } = columnConfig(column);
+    const when = refiltered(button?.when, { kind: "field", id: column.id });
+    if (!when) continue;
+    await tx
+      .updateTable("dataColumns")
+      .set({ config: { ...column.config, button: { ...button, when } } })
       .where("id", "=", column.id)
       .execute();
   }
@@ -1617,6 +1640,8 @@ export type ColumnUpdate = {
    * they merge let no stored filter keep more rows.
    */
   writesWhole?: boolean;
+  /** They were not told of a button's condition (`conditionUntold`). */
+  conditionUntold?: boolean;
 };
 
 /** Past this many rows a conversion runs in the background, by batches. */
@@ -1783,6 +1808,30 @@ export async function planLongConversion(
   return input;
 }
 
+/**
+ * The fields a field's formula may name. The field itself comes last: a label
+ * it shares means the other field.
+ */
+export function formulaRefs(own: readonly ColumnRow[], column: ColumnRow) {
+  return [...own.filter((item) => item.id !== column.id), column].map(
+    (item) => ({ name: item.name, label: item.label }),
+  );
+}
+
+/**
+ * A button's settings with the condition it had, where whoever sends them was
+ * not told of it: sent without one, they would take it off unseen.
+ */
+function keepingCondition(
+  config: ColumnConfig,
+  current: ColumnConfig,
+  untold = false,
+): ColumnConfig {
+  const when = current.button?.when;
+  if (!untold || !config.button || config.button.when || !when) return config;
+  return { ...config, button: { ...config.button, when } };
+}
+
 /** What a change of a field was checked to be, ready to apply. */
 export type ColumnPlan = {
   column: ColumnRow;
@@ -1849,16 +1898,12 @@ export async function planColumnUpdate(
         ? {}
         : { ...current };
   if (fieldType === "formula") {
-    // The field itself comes last: a label it shares means the other field.
-    const refs = [...own.filter((item) => item.id !== column.id), column].map(
-      (item) => ({ name: item.name, label: item.label }),
-    );
     // Drop keys a round-trip of the catalog may put in config: only the
     // AST is stored, and top-level formulaSource is the authority when set.
     delete raw.formulaSource;
     delete raw.formula;
     if (input.formulaSource) {
-      raw.expr = parseFormula(input.formulaSource, refs);
+      raw.expr = parseFormula(input.formulaSource, formulaRefs(own, column));
     } else if (raw.expr === undefined) {
       raw.expr = current.expr;
     }
@@ -1889,10 +1934,20 @@ export async function planColumnUpdate(
             }
           : {}),
       });
-  const config =
+  const config = keepingCondition(
     fieldType === "single_select"
       ? withOptionDefault(settled, current.defaultValue, renames)
-      : settled;
+      : settled,
+    current,
+    input.conditionUntold,
+  );
+  // One kept as it is may name a field since deleted: its label still changes.
+  if (!isDeepStrictEqual(config.button?.when, current.button?.when)) {
+    assertButtonReads(
+      assembleEngine(table.id, rows, () => true),
+      config.button?.when,
+    );
+  }
   // A selection names a shared view of the linked table, or a filter on it.
   if (isRelationType(fieldType) && config.selectFrom) {
     const engine = assembleEngine(table.id, rows, () => true);

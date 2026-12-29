@@ -119,6 +119,10 @@ export type FieldDraft = {
   buttonAction: "open_url" | "run_automation";
   buttonUrl: string;
   buttonColor: string;
+  /** The rows it acts on, when a condition says which. */
+  buttonWhen: FilterGroup;
+  /** What it asks before it acts; empty, nothing. */
+  buttonConfirm: string;
   /** A lookup or a rollup: the link it goes through, the field it reads. */
   relation: string;
   targetColumn: string;
@@ -132,6 +136,8 @@ export type FieldDraft = {
   /** The rows an existing link offers and accepts. */
   selection: LinkSelection | undefined;
 };
+
+const NO_CONDITION: FilterGroup = { conjunction: "and", conditions: [] };
 
 /** What may be added to a client's table: fields that store nothing. */
 const COMPUTED_ON_CLIENT = new Set([
@@ -189,6 +195,8 @@ export function draftOf(
     action?: string;
     url?: string;
     color?: string;
+    when?: FilterGroup;
+    confirm?: string;
   };
   return {
     label: editing?.label ?? "",
@@ -258,13 +266,12 @@ export function draftOf(
       button.action === "run_automation" ? "run_automation" : "open_url",
     buttonUrl: button.url ?? "",
     buttonColor: button.color ?? "blue",
+    buttonWhen: button.when ?? NO_CONDITION,
+    buttonConfirm: button.confirm ?? "",
     relation: (config.relation as string | undefined) ?? "",
     targetColumn: (config.target as string | undefined) ?? "",
     rollupFn: (config.fn as string | undefined) ?? "count",
-    linkedFilter: (config.filter as FilterGroup | undefined) ?? {
-      conjunction: "and",
-      conditions: [],
-    },
+    linkedFilter: (config.filter as FilterGroup | undefined) ?? NO_CONDITION,
     linkTable: tables.find((item) => item.id !== table.id)?.id ?? table.id,
     linkMultiple: true,
     twoWay: true,
@@ -329,11 +336,9 @@ export function codeAppearance(draft: FieldDraft): "qr" | "barcode" | null {
     : null;
 }
 
-/** A lookup's or rollup's condition, when it holds one. */
-function linkedCondition(draft: FieldDraft): FilterGroup | undefined {
-  return countConditions(draft.linkedFilter) > 0
-    ? draft.linkedFilter
-    : undefined;
+/** A condition, when it holds one. */
+function condition(group: FilterGroup): FilterGroup | undefined {
+  return countConditions(group) > 0 ? group : undefined;
 }
 
 function optionsOf(draft: FieldDraft): Array<{ name: string; color: string }> {
@@ -540,6 +545,10 @@ const SETTINGS: Record<FieldType, Settings> = {
       action: draft.buttonAction,
       ...(draft.buttonAction === "open_url"
         ? { url: draft.buttonUrl.trim() }
+        : {}),
+      ...(condition(draft.buttonWhen) ? { when: draft.buttonWhen } : {}),
+      ...(draft.buttonConfirm.trim()
+        ? { confirm: draft.buttonConfirm.trim() }
         : {}),
     },
   }),
@@ -826,7 +835,7 @@ export function fieldRequest(
           label: name || undefined,
           relation: draft.relation,
           target: draft.targetColumn,
-          filter: linkedCondition(draft),
+          filter: condition(draft.linkedFilter),
         },
       };
     }
@@ -839,7 +848,7 @@ export function fieldRequest(
           relation: draft.relation,
           target: draft.targetColumn,
           fn: draft.rollupFn as (typeof ROLLUP_FNS)[number],
-          filter: linkedCondition(draft),
+          filter: condition(draft.linkedFilter),
         },
       };
     }
@@ -887,14 +896,14 @@ export function fieldRequest(
       ? { selectFrom: draft.selection }
       : {};
   // The server keeps a lookup's link, field, and aggregation.
-  const condition = linkedCondition(draft);
+  const linked = condition(draft.linkedFilter);
   const settings =
     fieldType === "link"
       ? selection
       : fieldType === "lookup" || fieldType === "rollup"
         ? {
             ...(stored.number ? { number: stored.number } : {}),
-            ...(condition ? { filter: condition } : {}),
+            ...(linked ? { filter: linked } : {}),
           }
         : formula
           ? formulaConfigOf(draft, stored)

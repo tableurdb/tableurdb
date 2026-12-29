@@ -5,12 +5,19 @@
  * a table's automations does each; who only writes its rows presses a
  * button, and the automation still acts as its author.
  */
-import type { AutomationAction, AutomationTrigger } from "@tableurdb/core";
+import {
+  type AutomationAction,
+  type AutomationTrigger,
+  type FilterGroup,
+  REMOVED_FIELD,
+} from "@tableurdb/core";
 import { randomBytes } from "node:crypto";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
+import { narrowOn } from "../data/rules.test-helpers.js";
+import { purgeColumn } from "../data/schema-ops.js";
 import type { Env } from "../env.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
@@ -566,5 +573,230 @@ describe("an automation run, listed, turned off, deleted, and pressed", () => {
     ).toBe("button_unused");
     expect(await stateOf(tableId, rowId)).toBeNull();
     expect(await runsOf(id)).toEqual([]);
+  });
+
+  describe("on some rows alone", () => {
+    const idOf = async (who: string) =>
+      (
+        await db
+          .selectFrom("users")
+          .select("id")
+          .where("email", "=", account(who, "").email)
+          .executeTakeFirstOrThrow()
+      ).id;
+    /** One condition, or both. */
+    const all = (...conditions: FilterGroup["conditions"]): FilterGroup => ({
+      conjunction: "and",
+      conditions,
+    });
+    const settle = (tableId: string, name: string, when?: FilterGroup) =>
+      owner.call().catalog.updateColumn({
+        tableId,
+        name,
+        config: {
+          button: {
+            label: "Check",
+            action: "run_automation",
+            ...(when ? { when } : {}),
+          },
+        },
+      });
+    const write = (tableId: string, rowId: string, values: object) =>
+      owner.call().rows.updateMany({
+        tableId,
+        updates: [
+          { rowId, values: values as Record<string, string | string[]> },
+        ],
+      });
+    const buttonOf = async (who: typeof owner, tableId: string) =>
+      (await who.call().catalog.list())
+        .find((base) => base.id === baseId)
+        ?.tables.find((item) => item.id === tableId)
+        ?.columns.find((column) => column.fieldType === "button")?.config
+        .button;
+
+    it("runs where the row meets its condition, for who presses, and says so elsewhere", async () => {
+      const { tableId, button, rowId } = await table();
+      await owner.call().catalog.addColumn({
+        tableId,
+        name: "buyer",
+        label: "Buyer",
+        fieldType: "user",
+      });
+      const id = await automation(tableId, { type: "button", column: button });
+      await settle(
+        tableId,
+        button,
+        all(
+          { column: "title", op: "contains", value: "report" },
+          { column: "buyer", op: "has_any_of", value: ["me"] },
+        ),
+      );
+      const attempt = () => errorCode(press(tableId, rowId, button));
+      expect(await attempt()).toBe("button_inactive");
+      await write(tableId, rowId, { buyer: [await idOf("owner")] });
+      expect(await attempt()).toBe("button_inactive");
+      expect(await stateOf(tableId, rowId)).toBeNull();
+      expect(await runsOf(id)).toEqual([]);
+      await write(tableId, rowId, { buyer: [await idOf("editor")] });
+      // One refused ran nothing: it holds no other back.
+      expect(await press(tableId, rowId, button)).toEqual({
+        results: [{ status: "success" }],
+      });
+      expect(await stateOf(tableId, rowId)).toBe("checked");
+    });
+
+    it("runs every automation behind it, whatever the first one writes", async () => {
+      const { tableId, button, rowId } = await table();
+      await automation(tableId, { type: "button", column: button });
+      await automation(tableId, { type: "button", column: button });
+      await settle(tableId, button, all({ column: "state", op: "is_empty" }));
+      expect(await press(tableId, rowId, button)).toEqual({
+        results: [{ status: "success" }, { status: "success" }],
+      });
+      // Its row left it behind: the second of a double click runs nothing.
+      expect(await press(tableId, rowId, button)).toEqual({
+        results: [
+          { status: "skipped", error: "Rate limit" },
+          { status: "skipped", error: "Rate limit" },
+        ],
+      });
+      await sql`delete from ephemeral_locks`.execute(db);
+      expect(await errorCode(press(tableId, rowId, button))).toBe(
+        "button_inactive",
+      );
+      // Two at once: all of them for the one, none for the other.
+      const { id: next } = await owner
+        .call()
+        .rows.insert({ tableId, values: { title: "Send it" } });
+      const both = await Promise.all([
+        press(tableId, next, button),
+        press(tableId, next, button),
+      ]);
+      expect(
+        both
+          .map(({ results }) => results.map((result) => result.status))
+          .sort(),
+      ).toEqual([
+        ["skipped", "skipped"],
+        ["success", "success"],
+      ]);
+    });
+
+    it("takes no condition that would let every row through", async () => {
+      const { tableId, button } = await table();
+      for (const [wrong, code] of [
+        [all({ column: "nowhere", op: "is", value: "x" }), "unknown_column"],
+        [all({ column: "title", op: "gt", value: 3 }), "invalid_filter"],
+        // A value still to be given, a group without one, a rule's own word.
+        [all({ column: "title", op: "contains", value: "" }), "invalid_filter"],
+        [all(), "invalid_filter"],
+        [
+          all(
+            { column: "title", op: "is_not_empty" },
+            { conjunction: "or", conditions: [] },
+          ),
+          "invalid_filter",
+        ],
+        [
+          all({ column: "title", op: "is", value: { attribute: "ward" } }),
+          "invalid_filter",
+        ],
+      ] as const) {
+        expect(await errorCode(settle(tableId, button, wrong))).toBe(code);
+        expect(
+          await errorCode(
+            owner.call().catalog.addColumn({
+              tableId,
+              label: "Other",
+              fieldType: "button",
+              config: {
+                button: { label: "Go", action: "run_automation", when: wrong },
+              },
+            }),
+          ),
+        ).toBe(code);
+      }
+    });
+
+    it("follows an option renamed, and acts on no row once a field it names is gone", async () => {
+      const { tableId, button, rowId } = await table();
+      const step = (names: readonly string[]) => ({
+        options: names.map((name) => ({ name, color: "gray" })),
+      });
+      await owner.call().catalog.addColumn({
+        tableId,
+        name: "step",
+        label: "Step",
+        fieldType: "single_select",
+        config: step(["Draft", "Submitted"]),
+      });
+      await write(tableId, rowId, { step: "Submitted" });
+      await automation(tableId, { type: "button", column: button });
+      await settle(
+        tableId,
+        button,
+        all({ column: "step", op: "is", value: "Submitted" }),
+      );
+      await owner.call().catalog.updateColumn({
+        tableId,
+        name: "step",
+        config: step(["Draft", "Sent"]),
+        optionRenames: [{ from: "Submitted", to: "Sent" }],
+      });
+      expect((await buttonOf(owner, tableId))?.when).toEqual(
+        all({ column: "step", op: "is", value: "Sent" }),
+      );
+      expect((await press(tableId, rowId, button)).results).toEqual([
+        { status: "success" },
+      ]);
+
+      await owner.call().catalog.deleteColumn({ tableId, name: "step" });
+      await sql`delete from ephemeral_locks`.execute(db);
+      expect(await errorCode(press(tableId, rowId, button))).toBe(
+        "button_unread",
+      );
+      // Its label still changes, its condition as it was.
+      await owner
+        .call()
+        .catalog.updateColumn({ tableId, name: button, label: "Verify" });
+      const { items } = await owner.call().catalog.trash({ baseId });
+      const gone = items.find((item) => item.tableId === tableId);
+      await purgeColumn(db, await idOf("owner"), gone?.id ?? "");
+      expect((await buttonOf(owner, tableId))?.when?.conditions).toEqual([
+        { column: REMOVED_FIELD, op: "is", value: "Sent" },
+      ]);
+      expect(await errorCode(press(tableId, rowId, button))).toBe(
+        "button_unread",
+      );
+    });
+
+    it("holds by a field hidden from who presses, and tells them no more than that", async () => {
+      const { tableId, button, rowId } = await table();
+      await automation(tableId, { type: "button", column: button });
+      const when = all({ column: "state", op: "is", value: "ready" });
+      await settle(tableId, button, when);
+      await narrowOn(db, await idOf("owner"), {
+        tableId,
+        userId: await idOf("editor"),
+        rowFilter: null,
+        columns: [
+          // One the rule does not name is hidden: the state.
+          { column: "title", access: "write" },
+          { column: button, access: "read" },
+        ],
+      });
+      const told = await buttonOf(editor, tableId);
+      expect(told).toMatchObject({ label: "Check" });
+      expect(told).not.toHaveProperty("when");
+      expect((await buttonOf(owner, tableId))?.when).toEqual(when);
+      expect(await errorCode(press(tableId, rowId, button))).toBe(
+        "button_inactive",
+      );
+      await write(tableId, rowId, { state: "ready" });
+      expect((await press(tableId, rowId, button)).results).toEqual([
+        { status: "success" },
+      ]);
+    });
   });
 });

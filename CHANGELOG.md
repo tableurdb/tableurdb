@@ -10,6 +10,16 @@ first.
 
 ### Added
 
+- **A button acts where you say, and asks first if you wish**: a condition on
+  the row's own fields, "Status is Submitted", or "Approver is me", greys it on
+  the others, where it says why; and a question may come before a mail leaves.
+  The server holds the press to the condition, whatever the page shows. An
+  option renamed is followed, and the deletion of a field says which buttons
+  name it. **What to do**: nothing; a button that has no condition acts on every
+  row, as before. An API client may receive new codes: `button_inactive`,
+  `button_unread` once the condition no longer reads, and `condition_untold` for
+  whoever changes a condition on what is kept from them.
+
 - **A comment carries files**: paste a capture of the screen, drop a file or
   choose one, ten at most, with or without a word. It takes the right to comment,
   not to write, and whoever reads the comment reads them (ADR 0272). Over the
@@ -115,6 +125,9 @@ first.
   of a personal one its owner had put before. A filter on a field the copy does
   not have no longer leaves it empty, and a row written in the copy while it
   fills no longer stops it.
+
+- **A button in a short row is drawn whole**, where its bottom was cut, and a
+  screen reader says its words with its cell.
 
 ## 0.40.0 - 2026-12-29
 

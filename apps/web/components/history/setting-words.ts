@@ -187,6 +187,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   selectFrom: msg`Rows offered`,
   button: msg`Button`,
   action: msg`Action`,
+  confirm: msg`Question asked first`,
 };
 
 /** Keys whose value is one of a few words, and those words. */
@@ -284,6 +285,7 @@ const WRITTEN = new Set([
   "subject",
   "body",
   "message",
+  "confirm",
   "headers",
   "code",
   "search",

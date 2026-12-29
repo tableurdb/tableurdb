@@ -171,6 +171,7 @@ export {
 export {
   type ButtonConfig,
   BOOLEAN_APPEARANCES,
+  BUTTON_CONFIRM_CHARS,
   MULTI_SELECT_APPEARANCES,
   OPTION_COLORS,
   RATING_ICONS,
@@ -265,7 +266,9 @@ export {
   filterNumber,
   filterAttributes,
   filterColumnNames,
+  filterConditions,
   filterGap,
+  keepsOutLostOption,
   filterGroupSchema,
   filterInputSchema,
   filterOperatorsFor,
@@ -961,6 +964,8 @@ export {
   restoredCell,
   type StoredCell,
 } from "./cell-conversion";
+
+export { definitionSeenWhole, fieldsSeenWhole } from "./query/seen-whole";
 
 export {
   type EngineAccess,

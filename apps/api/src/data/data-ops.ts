@@ -26,6 +26,7 @@ import {
   type EngineCatalog,
   type ErrorCode,
   type FieldType,
+  fieldsSeenWhole,
   type FilterGroup,
   filterColumnNames,
   filterWithin,
@@ -49,6 +50,7 @@ import {
 import { demand } from "../access/declaration.js";
 import { runStatement, type Database } from "@tableurdb/db";
 import { sql } from "kysely";
+import { isDeepStrictEqual } from "node:util";
 import { type Reader, readerEngine } from "./acl.js";
 import {
   type AuditContext,
@@ -73,6 +75,7 @@ import {
   type TableRow,
 } from "./engine.js";
 import {
+  keepButtonCondition,
   addReadingFields,
   keepLinkSettings,
   OFFERS_NONE,
@@ -1088,6 +1091,25 @@ export async function duplicateTable(
             : selectFrom,
       },
     );
+  }
+  // A button acts on no row of the copy where its condition names a field
+  // that stayed, rather than on them all; and where whoever takes the copy
+  // was not told of it, since the copy would tell them.
+  const conditions = stored.flatMap((column) => {
+    const when = columnConfig(column).button?.when;
+    return when ? [{ name: column.name, when }] : [];
+  });
+  const reads =
+    conditions.length > 0 && input.into
+      ? (await readerEngine(db, source, input.into.reader)).engine
+      : undefined;
+  for (const { name, when } of conditions) {
+    const told = !reads || fieldsSeenWhole(reads, filterColumnNames(when));
+    const within = told ? filterWithin(when, kept) : OFFERS_NONE.filter;
+    if (!isDeepStrictEqual(within, when)) {
+      const copied = { tableId: created.id, name };
+      await keepButtonCondition(db, userId, copied, within);
+    }
   }
   await placeFields(
     db,

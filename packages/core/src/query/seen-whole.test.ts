@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+import type { ColumnConfig } from "../field-config";
+import { parseFormula } from "../formula";
+import type {
+  EngineAccess,
+  EngineCatalog,
+  EngineColumn,
+  EngineTable,
+} from "./engine";
+import { definitionSeenWhole, fieldsSeenWhole } from "./seen-whole";
+
+const field = (
+  name: string,
+  fieldType: EngineColumn["fieldType"] = "text",
+  config: ColumnConfig = {},
+  relation?: EngineColumn["relation"],
+): EngineColumn => ({
+  id: name,
+  name,
+  label: name,
+  fieldType,
+  config,
+  ...(relation ? { relation } : {}),
+});
+
+const formula = (name: string, source: string, refs: readonly string[]) =>
+  field(name, "formula", {
+    expr: parseFormula(
+      source,
+      refs.map((ref) => ({ name: ref, label: ref })),
+    ),
+  });
+
+const people: EngineTable = {
+  id: "people",
+  storage: "native",
+  physicalName: "t_people",
+  primaryColumn: "name",
+  columns: [
+    field("name"),
+    field("team"),
+    field("salary", "number"),
+    formula("band", "{salary} * 2", ["salary"]),
+  ],
+};
+
+const through = (config: ColumnConfig) => ({ relation: "who", ...config });
+
+const tasks: EngineTable = {
+  id: "tasks",
+  storage: "native",
+  physicalName: "t_tasks",
+  primaryColumn: "title",
+  columns: [
+    field("title"),
+    field("bonus", "number"),
+    field(
+      "who",
+      "relation_one_to_many",
+      {},
+      {
+        kind: "one_to_many",
+        direction: "forward",
+        targetTableId: "people",
+        fkColumn: "who",
+      },
+    ),
+    field("team", "lookup", through({ target: "team" })),
+    field("pay", "lookup", through({ target: "salary" })),
+    field("deep", "lookup", through({ target: "band" })),
+    field(
+      "paid",
+      "lookup",
+      through({
+        target: "name",
+        filter: {
+          conjunction: "and",
+          conditions: [{ column: "salary", op: "gt", value: 5000 }],
+        },
+      }),
+    ),
+    formula("said", "{pay} * 1", ["pay"]),
+    formula("again", "{said} * 1", ["said"]),
+    formula("plain", "{bonus} * 2", ["bonus"]),
+    formula("lost", "{gone} * 2", ["gone"]),
+  ],
+};
+
+const engine = (
+  access?: Partial<EngineAccess>,
+  readable: EngineCatalog["readable"] = () => true,
+): EngineCatalog => ({
+  table: tasks,
+  tables: new Map([
+    ["tasks", tasks],
+    ["people", people],
+  ]),
+  readable,
+  ...(access
+    ? {
+        access: {
+          hidden: () => false,
+          readOnly: () => false,
+          rowFilter: () => undefined,
+          ...access,
+        },
+      }
+    : {}),
+});
+
+const mine = {
+  conjunction: "and" as const,
+  conditions: [{ column: "name", op: "is" as const, value: "Ann" }],
+};
+
+const seen = (catalog: EngineCatalog) =>
+  tasks.columns
+    .map((column) => column.name)
+    .filter((name) => fieldsSeenWhole(catalog, [name]));
+
+describe("fieldsSeenWhole", () => {
+  it("lets by whoever nothing is kept from, a field that is gone included", () => {
+    expect(fieldsSeenWhole(engine(), ["title", "nowhere"])).toBe(true);
+    expect(seen(engine())).toHaveLength(tasks.columns.length);
+  });
+
+  it("follows a hidden field through lookups, their conditions and formulas", () => {
+    const salary = engine({
+      hidden: (table, name) => table === "people" && name === "salary",
+    });
+    expect(seen(salary)).toEqual(["title", "bonus", "who", "team", "plain"]);
+    expect(fieldsSeenWhole(salary, ["title", "again"])).toBe(false);
+  });
+
+  it("holds a field shown on some rows only as one that is not", () => {
+    const some = engine({
+      shownOn: (table, name) =>
+        table === "tasks" && name === "bonus" ? mine : undefined,
+    });
+    expect(seen(some)).not.toContain("bonus");
+    expect(seen(some)).not.toContain("plain");
+    expect(seen(some)).toContain("pay");
+  });
+
+  it("holds back what a link reads where some of its rows, or its table, are", () => {
+    const own = ["title", "bonus", "plain"];
+    expect(
+      seen(
+        engine({
+          rowFilter: (table) => (table === "people" ? mine : undefined),
+        }),
+      ),
+    ).toEqual(own);
+    expect(seen(engine(undefined, (table) => table === "tasks"))).toEqual(own);
+    // The rows of the table itself are those the reader reaches.
+    expect(
+      seen(
+        engine({
+          rowFilter: (table) => (table === "tasks" ? mine : undefined),
+        }),
+      ),
+    ).toContain("pay");
+  });
+
+  it("says nothing of a field that is gone to someone under a rule", () => {
+    expect(fieldsSeenWhole(engine({}), ["nowhere"])).toBe(false);
+    expect(fieldsSeenWhole(engine({}), ["lost"])).toBe(false);
+  });
+
+  it("reads a definition not saved yet", () => {
+    const salary = engine({
+      hidden: (table, name) => table === "people" && name === "salary",
+    });
+    expect(
+      definitionSeenWhole(salary, { config: through({ target: "salary" }) }),
+    ).toBe(false);
+    expect(
+      definitionSeenWhole(salary, { config: through({ target: "team" }) }),
+    ).toBe(true);
+  });
+});

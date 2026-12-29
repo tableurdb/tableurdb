@@ -265,9 +265,13 @@ export type ColumnConfig = {
 
 const textDefault = z.string().max(4_000).optional();
 
+/** What a button asks before it acts, in characters. */
+export const BUTTON_CONFIRM_CHARS = 200;
+
 /**
  * A button opens a URL built from a template, or runs the automations
- * whose trigger is this button.
+ * whose trigger is this button. It may act on the rows a condition keeps
+ * alone (`when`), and ask first (`confirm`).
  */
 const buttonConfigSchema = z
   .object({
@@ -276,6 +280,9 @@ const buttonConfigSchema = z
     action: z.enum(["open_url", "run_automation"]),
     url: z.string().trim().min(1).max(2_000).optional(),
     automationId: z.uuid().optional(),
+    // Lazy, as a link field's selection is.
+    when: z.lazy(() => filterGroupSchema).optional(),
+    confirm: z.string().trim().min(1).max(BUTTON_CONFIRM_CHARS).optional(),
   })
   .strict()
   .refine(
@@ -680,13 +687,15 @@ export function linkColumnConfig(config: ColumnConfig): ColumnConfig {
  * A field's settings for a reader under field rules: a formula, a lookup,
  * or a condition that names a field hidden from them says what that field
  * is for, and the values it is compared to. `hidden` asks of this table,
- * `linkedHidden` of the table the field links to.
+ * `linkedHidden` of the table the field links to, and `seenWhole` whether
+ * nothing these fields are worked out from is kept from the reader.
  */
 export function readerColumnConfig(
   config: ColumnConfig,
   rules: {
     hidden: (name: string) => boolean;
     linkedHidden: (name: string) => boolean;
+    seenWhole: (names: readonly string[]) => boolean;
   },
 ): ColumnConfig {
   const next: ColumnConfig = { ...config };
@@ -712,6 +721,15 @@ export function readerColumnConfig(
         (name) => !rules.linkedHidden(name),
       ),
     };
+  }
+  if (
+    next.button?.when &&
+    !rules.seenWhole(filterColumnNames(next.button.when))
+  ) {
+    // Read by them, it would say that the button acts where it does not. The
+    // server reads it whole, and says it when it is pressed (`button_inactive`).
+    next.button = { ...next.button };
+    delete next.button.when;
   }
   if (next.button?.url) {
     next.button = {

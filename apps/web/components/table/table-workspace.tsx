@@ -250,8 +250,9 @@ function OpenTable({
   const ordered = orderColumns(allColumns, config.fieldOrder);
   const visible = visibleColumns(ordered, config.hiddenFields);
   const groupBy = groupsRows(viewType) ? (config.groupBy ?? []) : [];
-  // A field the view does not show still colours its rows: the rows hold it.
-  const tintContext = rowContext(
+  // A field the view does not show still colours its rows, and holds its
+  // buttons: the rows have it.
+  const reading = rowContext(
     allColumns,
     Intl.DateTimeFormat().resolvedOptions().timeZone,
     session.data?.id,
@@ -563,17 +564,19 @@ function OpenTable({
     setLinks: (row, column, targetIds) =>
       writes.setLinks(row, column, targetIds),
     addOptions: rights.manage ? addOptions : undefined,
+    reading,
+    askFirst: (press) => setDialog({ kind: "press", press }),
     openRecord,
     rowsById,
     rowNow: writes.rowNow,
     choicesFolded: narrow && !settingsOpen,
     saveStatus: writes.saveStatus,
     states,
-    formatOf: cellFormatter(config.format, tintContext),
+    formatOf: cellFormatter(config.format, reading),
   };
 
   const tintOf = (row: RowItem) =>
-    resolveRowTint(row, allColumns, config.color, tintContext);
+    resolveRowTint(row, allColumns, config.color, reading);
   const viewProps: ViewProps = {
     ...(activeView
       ? { placeOf: { view: activeView.id, reading: rows.reading } }

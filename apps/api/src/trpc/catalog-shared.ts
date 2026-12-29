@@ -7,6 +7,7 @@ import {
   isComputedType,
   describeColumns,
   type EngineCatalog,
+  fieldsSeenWhole,
   formatFormula,
   heldIn,
   instantDigitsOf,
@@ -88,6 +89,7 @@ export function publicColumns(
       linkedHidden: (name) =>
         linked !== undefined &&
         (!engine.readable(linked) || (access?.hidden(linked, name) ?? false)),
+      seenWhole: (names) => fieldsSeenWhole(engine, names),
     });
     return {
       id: column.id,
@@ -152,6 +154,9 @@ export function publicColumns(
       holds: engineColumn ? (heldIn(engine, engineColumn)?.keys ?? null) : null,
       noGroup: described?.noGroup === true,
       noCompare: described?.noCompare === true,
+      /** A button acts under a condition that reads what is kept from them. */
+      conditionUntold:
+        stored.button?.when !== undefined && config.button?.when === undefined,
       formulaSource: config.expr ? formatFormula(config.expr, refs) : null,
       relation: relation
         ? {
@@ -205,6 +210,7 @@ export function linkColumns(
             formulaSource: null,
             formula: null,
             computed: null,
+            conditionUntold: false,
           },
         ]
       : [];

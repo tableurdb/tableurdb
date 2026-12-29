@@ -5,10 +5,14 @@ import {
   automationTriggerSchema,
   type Binding,
   can,
+  type ColumnConfig,
+  definitionSeenWhole,
+  fieldsSeenWhole,
   filterColumnNames,
   filterGroupSchema,
   isComputedType,
   isRelationType,
+  parseFormula,
   type Permission,
   PERMISSIONS,
   tableRules,
@@ -19,10 +23,15 @@ import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import type { Reader } from "./acl.js";
+import { type Reader, readerEngine } from "./acl.js";
 import { type CatalogRows, columnConfig, type ColumnRow } from "./engine.js";
 import { mayOffer } from "./form-links.js";
-import { dependents, loadBaseRows, ownColumns } from "./schema-ops.js";
+import {
+  dependents,
+  formulaRefs,
+  loadBaseRows,
+  ownColumns,
+} from "./schema-ops.js";
 import { filtersOffering, offersRowsBy } from "./sharing.js";
 
 /** What, in a change of a field, changes how its values are worked out. */
@@ -59,7 +68,9 @@ export async function assertRulesHold(
   // A name the table does not have is said by the change itself.
   if (!column) return;
   await assertOfferHeld(db, reader, column, change);
+  await assertConditionSeen(db, reader, table, change.config, column);
   const reached = workedOutFrom(rows, column);
+  await assertButtonsHold(db, reader, rows, reached, change);
   const read = new Map<string, ReadonlySet<string>>();
   for (const item of reached) {
     const names =
@@ -103,6 +114,112 @@ async function assertOfferHeld(
   ) {
     throw new AppError("link_offered", column.label);
   }
+}
+
+/**
+ * Refuses a button's condition on a field its author does not see on every
+ * row, or that is worked out from what is kept from them, as on one the
+ * table does not have: the button would act or not by a value they do not
+ * read, and so tell it. One left as it was is not theirs, and one they were
+ * not told of is not theirs to change.
+ */
+export async function assertConditionSeen(
+  db: Database,
+  reader: Reader,
+  table: { id: string },
+  config: unknown,
+  column?: ColumnRow,
+): Promise<void> {
+  // A condition that does not read is refused by the change itself.
+  const asked = z
+    .object({ button: z.object({ when: filterGroupSchema }) })
+    .safeParse(config);
+  if (!asked.success) return;
+  const { when } = asked.data.button;
+  const current = column && columnConfig(column).button?.when;
+  if (isDeepStrictEqual(when, current)) return;
+  const { engine } = await readerEngine(db, table.id, reader);
+  if (current && !fieldsSeenWhole(engine, filterColumnNames(current))) {
+    throw new AppError("condition_untold");
+  }
+  const unseen = filterColumnNames(when).find(
+    (name) => !fieldsSeenWhole(engine, [name]),
+  );
+  if (unseen !== undefined) throw new AppError("unknown_column", unseen);
+}
+
+/**
+ * Whether a button's condition reads what is kept from someone: they are not
+ * told of it, and their settings of the button come without it.
+ */
+export async function conditionUntold(
+  db: Database,
+  reader: Reader,
+  table: { id: string },
+  name: string,
+): Promise<boolean> {
+  const { engine } = await readerEngine(db, table.id, reader);
+  const button = engine.table.columns.find((item) => item.name === name);
+  const when = button?.config.button?.when;
+  return (
+    when !== undefined && !fieldsSeenWhole(engine, filterColumnNames(when))
+  );
+}
+
+/**
+ * Refuses to work out a field otherwise from what is kept from whoever asks,
+ * where a button's condition reads it, here or through a link: the button
+ * would act by it, as if the condition had been written on it.
+ */
+async function assertButtonsHold(
+  db: Database,
+  reader: Reader,
+  rows: CatalogRows,
+  reached: readonly ColumnRow[],
+  change: FieldChange,
+): Promise<void> {
+  const [column] = reached;
+  if (!column || !isComputedType(column.fieldType)) return;
+  if (!redefines(column, change)) return;
+  const read = rows.columns.some((button) => {
+    if (button.fieldType !== "button") return false;
+    const when = columnConfig(button).button?.when;
+    const names = when ? filterColumnNames(when) : [];
+    return reached.some(
+      (field) => field.tableId === button.tableId && names.includes(field.name),
+    );
+  });
+  if (!read) return;
+  const { engine } = await readerEngine(db, column.tableId, reader);
+  const definition = {
+    config: definedBy(column, change, ownColumns(rows, column.tableId)),
+  };
+  if (!definitionSeenWhole(engine, definition)) {
+    throw new AppError("field_in_shared_filter");
+  }
+}
+
+/** What a computed field would be worked out from once changed. */
+function definedBy(
+  column: ColumnRow,
+  change: FieldChange,
+  own: readonly ColumnRow[],
+): ColumnConfig {
+  const given = z
+    .record(z.string(), z.unknown())
+    .catch({})
+    .parse(change.config);
+  const { formulaSource } = change;
+  return columnConfig({
+    fieldType: column.fieldType,
+    config: {
+      ...column.config,
+      ...given,
+      ...(typeof formulaSource === "string" && formulaSource !== ""
+        ? { expr: parseFormula(formulaSource, formulaRefs(own, column)) }
+        : {}),
+    },
+  });
 }
 
 const now = () => sql<Date>`now()`;

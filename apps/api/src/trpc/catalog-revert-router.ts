@@ -138,6 +138,13 @@ async function guarded(
     } else if (kind === "webhook") {
       await webhookSeenBy(ctx.db, user.id, id);
       await assertSeesEvery(ctx, user.id, [loaded.tableId]);
+    } else if (loaded.column?.fieldType === "button") {
+      // What its condition reads may be worked out from any table of the base.
+      await assertSeesEvery(
+        ctx,
+        user.id,
+        await tablesOfBase(ctx.db, loaded.baseId),
+      );
     }
     return { userId: user.id, role, loaded };
   }

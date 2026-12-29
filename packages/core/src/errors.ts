@@ -599,6 +599,12 @@ export const ERRORS = {
   mail_file_gone: [BAD, "A file the mail carries is no longer kept"],
   /** A button pressed that no active automation answers. */
   button_unused: [BAD, "No automation answers this button"],
+  /** A button pressed on a row its condition does not keep. */
+  button_inactive: [409, "The row does not meet the button's condition"],
+  /** A button pressed whose condition names what is gone or has changed. */
+  button_unread: [409, "The button's condition no longer reads"],
+  /** A button's condition changed by someone it is kept from. */
+  condition_untold: [403, "The button's condition reads what is kept from you"],
   /** An automation with a script, while the instance runs none (ADR 0099). */
   scripts_disabled: [403, "Scripts disabled"],
   /** A script names a secret its automation does not keep (ADR 0101). */

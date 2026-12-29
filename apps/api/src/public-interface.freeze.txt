@@ -1283,6 +1283,9 @@ refusal mail_reply_to 400
 refusal mail_files 400
 refusal mail_file_gone 400
 refusal button_unused 400
+refusal button_inactive 409
+refusal button_unread 409
+refusal condition_untold 403
 refusal scripts_disabled 403
 refusal unknown_secret 400
 refusal secret_for_another_host 400

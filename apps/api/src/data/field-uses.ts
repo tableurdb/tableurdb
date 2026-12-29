@@ -36,11 +36,13 @@ export type FieldUses = {
   dashboards: Named[];
   /** The fields that choose the rows they offer or count by it. */
   choosing: NamedField[];
+  /** The buttons whose condition names it: they act on no row without it. */
+  buttons: NamedField[];
   /** The webhooks that choose or watch by it. */
   webhooks: number;
   /** The access rules that keep rows by it: those they limit read none without it. */
   rules: number;
-  /** Views, automations, dashboards and choosing fields they are not told the name of. */
+  /** Views, automations, dashboards, choosing fields and buttons they are not told the name of. */
   elsewhere: number;
 };
 
@@ -129,12 +131,14 @@ export async function fieldUses(
         ...dashboards.keys(),
       ]);
   const opened = [...dashboards.values()].filter(({ id }) => open.has(id));
-  const choosing = rows.columns.filter((item) => kept.field.has(item.id));
+  const keeping = rows.columns.filter((item) => kept.field.has(item.id));
+  const acting = keeping.filter((item) => item.fieldType === "button");
+  const choosing = keeping.filter((item) => item.fieldType !== "button");
   const named = await fieldsNamedTo(
     db,
     reader,
     table.baseId,
-    [...blocking, ...choosing].map((item) => item.tableId),
+    [...blocking, ...keeping].map((item) => item.tableId),
   );
   const told = (columns: readonly ColumnRow[]): NamedField[] =>
     columns.filter(named).map(({ tableId, name: field, label }) => ({
@@ -142,7 +146,11 @@ export async function fieldUses(
       name: field,
       label,
     }));
-  const fields = { blocking: told(blocking), choosing: told(choosing) };
+  const fields = {
+    blocking: told(blocking),
+    choosing: told(choosing),
+    buttons: told(acting),
+  };
   const opening = [...views.values()].filter((view) => view.told);
   return {
     ...fields,
@@ -153,8 +161,8 @@ export async function fieldUses(
     webhooks: kept.webhook.size,
     rules: kept.rule.size,
     elsewhere:
-      choosing.length -
-      fields.choosing.length +
+      keeping.length -
+      (fields.choosing.length + fields.buttons.length) +
       (views.size - opening.length) +
       (listed.length - manages.length) +
       (dashboards.size - opened.length),

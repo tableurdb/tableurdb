@@ -4,10 +4,16 @@ import { toast } from "sonner";
 import { cellDisplay } from "../../lib/format";
 import { trpc } from "../../lib/trpc";
 import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
-import { useTable } from "../table/table-context";
+import { type TableContextValue, useTable } from "../table/table-context";
 import { useLingui } from "@lingui/react/macro";
 import { useErrorText } from "../../lib/errors";
 import { sayAndReport } from "../../lib/act";
+import { buttonState } from "./button-state";
+
+/** What a button field is set to be, or undefined for any other field. */
+export function buttonOf(column: CatalogColumn): ButtonConfig | undefined {
+  return (column.config as { button?: ButtonConfig }).button;
+}
 
 /** The URL a button opens for a row, or null unless it is http(s). */
 export function buttonUrl(
@@ -30,7 +36,35 @@ export function buttonUrl(
   }
 }
 
-/** A button cell: opens its URL for the row, or runs the automations behind it. */
+/** Opens a button's address, filled from a row; false when it is no address. */
+function openAddress(
+  template: string,
+  row: RowItem,
+  table: TableContextValue,
+): boolean {
+  const values: Record<string, string> = {
+    record_id: row.id,
+    table: table.table.name,
+  };
+  for (const item of table.columns) {
+    values[item.name] = cellDisplay(
+      row[item.name as keyof RowItem],
+      item,
+      table.locale,
+      table.people,
+    );
+  }
+  const url = buttonUrl(template, values);
+  if (!url) return false;
+  window.open(url, "_blank", "noopener,noreferrer");
+  return true;
+}
+
+/**
+ * A button cell: opens its URL for the row, or runs the automations behind
+ * it. Where it does not act, it says why when it is pressed, to a finger and
+ * a keyboard as to a mouse.
+ */
 export function ButtonCell({
   column,
   row,
@@ -41,75 +75,84 @@ export function ButtonCell({
   const { t } = useLingui();
   const errorText = useErrorText();
   const table = useTable();
-  const config = (column.config as { button?: ButtonConfig }).button;
+  const config = buttonOf(column);
   if (!config) return null;
+  const { label, url, confirm: question } = config;
   const runs = config.action === "run_automation";
-  const disabled = runs && !grants(table.role, "rows.write");
+  /** Why it does not act now, or null: its condition may be on the hour. */
+  function whyRefused(): string | null {
+    if (runs && !grants(table.role, "rows.write")) {
+      return t`Your role does not let you run this automation.`;
+    }
+    switch (buttonState(config?.when, row, table.reading, table.columns)) {
+      case "acts":
+        return null;
+      case "unmet":
+        return t`This row does not meet the button’s condition.`;
+      case "unread":
+        return t`The button’s condition names a field that is gone or has changed: whoever manages the table can set it again.`;
+    }
+  }
 
-  async function press() {
-    if (config?.action === "open_url" && config.url) {
-      const values: Record<string, string> = {
-        record_id: row.id,
-        table: table.table.name,
-      };
-      for (const item of table.columns) {
-        values[item.name] = cellDisplay(
-          row[item.name as keyof RowItem],
-          item,
-          table.locale,
-          table.people,
-        );
-      }
-      const url = buttonUrl(config.url, values);
-      if (!url) {
-        toast.error(t`Invalid link`);
-        return;
-      }
-      window.open(url, "_blank", "noopener,noreferrer");
+  const refused = whyRefused();
+
+  /** Throws what the server refused; says the rest itself. */
+  async function act() {
+    if (!runs) {
+      if (!openAddress(url ?? "", row, table)) toast.error(t`Invalid link`);
       return;
     }
-    try {
-      const { results } = await trpc.automations.pressButton.mutate({
-        tableId: table.table.id,
-        rowId: row.id,
-        column: column.name,
-      });
-      const failed = results.find((result) => result.status === "failed");
-      if (failed)
-        toast.error(
-          t`Failed: ${{ error: failed.error ? errorText(failed.error) : "—" }}`,
-        );
-      else if (results.every((result) => result.status === "skipped")) {
-        toast.info(t`Already running`);
-      } else toast.success(t`The button's automations ran`);
-    } catch (cause) {
-      sayAndReport(cause, errorText);
+    const { results } = await trpc.automations.pressButton.mutate({
+      tableId: table.table.id,
+      rowId: row.id,
+      column: column.name,
+      timeZone: table.reading.timeZone,
+    });
+    const failed = results.find((result) => result.status === "failed");
+    if (failed)
+      toast.error(
+        t`Failed: ${{ error: failed.error ? errorText(failed.error) : "—" }}`,
+      );
+    else if (results.every((result) => result.status === "skipped")) {
+      toast.info(t`Already running`);
+    } else toast.success(t`The button's automations ran`);
+  }
+
+  function press() {
+    // Read again: the page may have been open since before the hour came.
+    const reason = whyRefused();
+    if (reason !== null) {
+      toast.info(reason);
+    } else if (question) {
+      table.askFirst({ label, question, act });
+    } else {
+      act().catch((cause: unknown) => sayAndReport(cause, errorText));
     }
   }
 
   return (
     <button
       type="button"
-      disabled={disabled}
+      aria-disabled={refused !== null || undefined}
       onPointerDown={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation();
-        void press();
+        press();
       }}
       className={cn(
         `opt-${config.color ?? "blue"}`,
-        "max-w-full truncate rounded-md border border-border/60 px-2.5 py-1 text-xs font-semibold ring-1 ring-foreground/10 hover:brightness-95 disabled:opacity-50",
+        "max-w-full truncate rounded-md border border-border/60 px-2.5 py-1 text-xs font-semibold ring-1 ring-foreground/10 hover:brightness-95 aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:brightness-100",
       )}
       aria-label={
-        runs
-          ? disabled
-            ? t`${{ label: config.label }}: your role does not let you run this automation`
-            : t`Run ${{ label: config.label }}`
-          : t`Open link: ${{ label: config.label }}`
+        refused !== null
+          ? t`${{ label }}: ${{ reason: refused }}`
+          : runs
+            ? t`Run ${{ label }}`
+            : t`Open link: ${{ label }}`
       }
     >
-      {config.label}
+      {label}
     </button>
   );
 }

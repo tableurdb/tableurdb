@@ -150,6 +150,9 @@ function Affected({ uses }: { uses: Uses }) {
     uses.choosing.length > 0
       ? t`Fields that choose linked rows by it: ${{ names: names(uses.choosing.map((field) => field.label)) }}`
       : null,
+    uses.buttons.length > 0
+      ? t`Buttons whose condition names it, which will act on no row: ${{ names: names(uses.buttons.map((field) => field.label)) }}`
+      : null,
     uses.webhooks > 0
       ? plural(uses.webhooks, {
           one: "# webhook that waits for it",

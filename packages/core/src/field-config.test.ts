@@ -412,6 +412,16 @@ describe("a button's settings", () => {
       { label: "Run", action: "run_automation", automationId },
       // The automations whose trigger is this button.
       { label: "Run", action: "run_automation" },
+      // On some rows alone, and once it has asked.
+      {
+        label: "Approve",
+        action: "run_automation",
+        when: {
+          conjunction: "and",
+          conditions: [{ column: "state", op: "is", value: "Submitted" }],
+        },
+        confirm: "x".repeat(200),
+      },
     ]) {
       expect(parseColumnConfig("button", { button })).toEqual({ button });
     }
@@ -435,6 +445,18 @@ describe("a button's settings", () => {
       { label: "Open", action: "open_url", url: "x".repeat(2_001) },
     ],
     ["another action", { label: "Open", action: "close", url }],
+    [
+      "a question too long",
+      { label: "Open", action: "open_url", url, confirm: "x".repeat(201) },
+    ],
+    [
+      "an empty question",
+      { label: "Open", action: "open_url", url, confirm: " " },
+    ],
+    [
+      "a condition that is none",
+      { label: "Open", action: "open_url", url, when: { column: "state" } },
+    ],
   ])("refuses %s", (_, button) => {
     expect(() => parseColumnConfig("button", { button })).toThrow(
       "Invalid column",
@@ -526,6 +548,7 @@ describe("a field's settings under a reader's field rules", () => {
   const rules = {
     hidden: (name: string) => name === "salary",
     linkedHidden: (name: string) => name === "secret",
+    seenWhole: (names: readonly string[]) => !names.includes("salary"),
   };
   const onSecret = {
     conjunction: "and" as const,
@@ -613,6 +636,39 @@ describe("a field's settings under a reader's field rules", () => {
       },
     };
     expect(readerColumnConfig(config, rules)).toEqual(config);
+  });
+
+  it("keeps a button but not its condition on a hidden field", () => {
+    const button = {
+      label: "Approve",
+      action: "run_automation" as const,
+      confirm: "Sure?",
+    };
+    const seen = {
+      conjunction: "and" as const,
+      conditions: [{ column: "title", op: "is" as const, value: "A" }],
+    };
+    expect(
+      readerColumnConfig({ button: { ...button, when: seen } }, rules),
+    ).toEqual({ button: { ...button, when: seen } });
+    // Part of it would say that it acts where it does not.
+    expect(
+      readerColumnConfig(
+        {
+          button: {
+            ...button,
+            when: {
+              conjunction: "and",
+              conditions: [
+                ...seen.conditions,
+                { column: "salary", op: "gt", value: 91234 },
+              ],
+            },
+          },
+        },
+        rules,
+      ),
+    ).toEqual({ button });
   });
 
   it("keeps a link's selection without its conditions on a hidden field", () => {
