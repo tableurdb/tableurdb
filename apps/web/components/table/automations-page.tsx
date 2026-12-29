@@ -51,7 +51,6 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useId, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { toast } from "sonner";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { FilterBuilder } from "./filter-builder";
@@ -102,6 +101,7 @@ import {
   inPlaceOf,
   StepDescription,
 } from "./automation-description";
+import { GoOnField } from "./automation-go-on";
 import { RunsList } from "./automation-runs";
 import { ScheduleEditor } from "./automation-schedule";
 import { type Trial, TrialResult } from "./automation-trial";
@@ -456,6 +456,7 @@ function StepsEditor(props: {
               rowsOf={props.tableId}
               onChange={(next) => put(next as AutomationStep)}
             />
+            <GoOnField action={step} onChange={put} />
           </div>
         );
       })}
@@ -1589,6 +1590,10 @@ function AutomationEditor(props: {
     setActions((current) =>
       current.map((item, at) => (at === index ? { ...item, ...change } : item)),
     );
+  const put = (index: number, next: AutomationAction) =>
+    setActions((current) =>
+      current.map((item, at) => (at === index ? next : item)),
+    );
   const rowless = triggerRow(trigger.type) !== "row";
   const scripts = useScriptsOn();
   // Once a save or a trial was refused here, each part still missing says so; what
@@ -1861,11 +1866,12 @@ function AutomationEditor(props: {
                 at={`a${String(index)}`}
                 action={action}
                 rowless={triggerRow(trigger.type) === "none"}
-                onChange={(next) =>
-                  setActions((current) =>
-                    current.map((item, at) => (at === index ? next : item)),
-                  )
-                }
+                onChange={(next) => put(index, next)}
+              />
+              <GoOnField
+                action={action}
+                last={index === actions.length - 1}
+                onChange={(next) => put(index, next)}
               />
             </section>
           ))}
@@ -2263,12 +2269,11 @@ export function AutomationsPage(props: {
                                 automationId: automation.id,
                               },
                             );
-                            const done = ran(result.status);
-                            if (done) toast.success(done);
-                            else
+                            if (!ran(result)) {
                               refusal.show(
                                 t`Failed: ${{ error: result.error ? errorText(result.error) : "—" }}`,
                               );
+                            }
                           });
                           setRunningId(null);
                         })

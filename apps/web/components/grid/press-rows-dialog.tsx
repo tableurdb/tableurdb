@@ -104,7 +104,7 @@ export function PressRowsDialog(props: PressProps) {
     } else if (refused !== null) {
       refusal.say(refused);
     }
-    if (last.ran > 0 && last.ran === rowIds.length) {
+    if (last.ran > 0 && last.ran === rowIds.length && last.passed === 0) {
       toast.success(
         plural(last.ran, {
           one: "The button ran on # row.",
@@ -291,6 +291,14 @@ function Told(props: {
           other: "The button ran on # rows.",
         })}
       </p>
+      {tally.passed > 0 ? (
+        <p>
+          {plural(tally.passed, {
+            one: "On # row, an action failed and what follows was done.",
+            other: "On # rows, an action failed and what follows was done.",
+          })}
+        </p>
+      ) : null}
       {tally.left > 0 ? (
         <p>
           {plural(tally.left, {

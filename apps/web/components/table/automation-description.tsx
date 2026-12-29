@@ -1,19 +1,31 @@
 /** What an automation, or one of its steps, is there for: words its author leaves to the next. */
-import { type AutomationAction, DESCRIPTION_CHARS } from "@tableurdb/core";
+import {
+  type AutomationAction,
+  DESCRIPTION_CHARS,
+  goesOn,
+  mayGoOn,
+} from "@tableurdb/core";
 import { Button, Label, Textarea, Tooltip } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { NotebookPen } from "lucide-react";
 
 type Described = Pick<AutomationAction, "description">;
 
-/** An action of another kind in the place of `last`: it is there for the same reason. */
+/**
+ * An action of another kind in the place of `last`: it is there for the same
+ * reason, and what comes after goes on without it as before.
+ */
 export function inPlaceOf<Action extends AutomationAction>(
   next: Action,
-  last: Described,
+  last: AutomationAction,
 ): Action {
-  return last.description === undefined
-    ? next
-    : { ...next, description: last.description };
+  return {
+    ...next,
+    ...(last.description === undefined
+      ? {}
+      : { description: last.description }),
+    ...(goesOn(last) && mayGoOn(next.type) ? { goOn: true } : {}),
+  };
 }
 
 /** Opens a step's description, until it has one. */

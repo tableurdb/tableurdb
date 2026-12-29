@@ -18,7 +18,16 @@ import type { Database } from "@tableurdb/db";
 import type { TaskList } from "graphile-worker";
 import { runJobs } from "./queue/run-once.test-helpers.js";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { sql } from "kysely";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { storeAttachment } from "./attachments.js";
 import { loadBindings } from "./auth/access.js";
 import { keyRing } from "./auth/key-ring.js";
@@ -117,6 +126,7 @@ const meta = { source: "web" };
 describe("automations run by the queue", () => {
   let db: Database;
   let close: (() => Promise<void>) | undefined;
+  let ownerDb: Database;
   let pool: pg.Pool;
   let tasks: TaskList;
   let owner = "";
@@ -127,6 +137,7 @@ describe("automations run by the queue", () => {
   beforeAll(async () => {
     const created = await createTestDatabase("automations");
     db = created.db;
+    ownerDb = created.owner.db;
     close = created.close;
     pool = applicationPool(created.url, 4);
     const person = await db
@@ -1423,6 +1434,9 @@ describe("automations run by the queue", () => {
 
   describe("what nobody took", () => {
     const waits: number[] = [];
+    /** What whoever started the last one by hand is answered. */
+    let ended: Awaited<ReturnType<typeof runAutomation>> | undefined;
+    const logged: string[] = [];
 
     /** Runs one now, its waits noted and not waited. */
     async function played(
@@ -1430,6 +1444,7 @@ describe("automations run by the queue", () => {
       smtp: { SMTP_HOST?: string; SMTP_PORT?: number; SMTP_FROM?: string } = {},
       rowId?: string,
       deleted?: { auditId: string },
+      trigger: "manual" | "webhook" = "manual",
     ) {
       waits.length = 0;
       const stored = await db
@@ -1437,14 +1452,16 @@ describe("automations run by the queue", () => {
         .selectAll()
         .where("id", "=", saved.id)
         .executeTakeFirstOrThrow();
-      await runAutomation(
+      ended = await runAutomation(
         {
           db,
           bus,
           smtp,
           files,
           webOrigin: "https://grid.example.org",
-          log: () => undefined,
+          log: (_error, message) => {
+            logged.push(message);
+          },
           pause: (ms) => {
             waits.push(ms);
             return Promise.resolve();
@@ -1453,7 +1470,7 @@ describe("automations run by the queue", () => {
         stored,
         {
           depth: 0,
-          trigger: "manual",
+          trigger,
           ...(rowId ? { rowId } : {}),
           ...(deleted ? { deleted } : {}),
         },
@@ -1740,6 +1757,401 @@ describe("automations run by the queue", () => {
           expect(await played(again)).toMatchObject({ status: "success" });
           expect(called(`${api}/long/chat`).at(-1)?.body).toContain("No. 8");
         });
+      });
+    });
+
+    describe("and its author asked to go on without", () => {
+      const api = "https://hooks.example.org/go-on";
+      const refused = (status = 404, body = "") => ({
+        status,
+        headers: {},
+        body,
+      });
+      const asks = (path: string, goOn?: true) => ({
+        type: "call_webhook" as const,
+        method: "GET" as const,
+        url: `${api}/${path}`,
+        ...(goOn ? { goOn } : {}),
+      });
+      const tells = (message: string, goOn?: true) => ({
+        type: "send_slack" as const,
+        url: `${api}/chat`,
+        message,
+        ...(goOn ? { goOn } : {}),
+      });
+      const told = () =>
+        posted
+          .filter((post) => post.url === `${api}/chat`)
+          .map(
+            (post) => (JSON.parse(post.body ?? "") as { text: string }).text,
+          );
+      const steps = (run: { steps: unknown } | undefined) =>
+        (run?.steps as Array<{ type: string; ok: boolean }>).map(
+          ({ type, ok }) => [type, ok],
+        );
+
+      beforeEach(() => {
+        posted.length = 0;
+        answers.length = 0;
+      });
+
+      it("does what follows, says how many failed, and tells nobody of it", async () => {
+        const saved = await automation("Goes on", byHand, [
+          asks("first", true),
+          tells("after"),
+        ]);
+        answers.push(refused());
+        const run = await played(saved);
+        expect(run).toMatchObject({
+          status: "success",
+          error: null,
+          steps: [
+            { type: "1.call_webhook", ok: false, error: "HTTP 404" },
+            { type: "2.send_slack", ok: true },
+          ],
+        });
+        expect(ended).toEqual({ status: "success", passed: 1 });
+        expect(told()).toEqual(["after"]);
+        // Its author hears of one that stopped, and not of what they let pass.
+        const heard = async () =>
+          (
+            await db
+              .selectFrom("notifications")
+              .select("data")
+              .where("userId", "=", owner)
+              .where("kind", "=", "automation_failed")
+              .execute()
+          ).map(({ data }) => (data as { automationId?: string }).automationId);
+        const started = async (goOn?: true) => {
+          const made = await automation("On its own", byHand, [
+            asks("first", goOn),
+            tells("after"),
+          ]);
+          answers.push(refused());
+          await played(made, {}, undefined, undefined, "webhook");
+          return made.id;
+        };
+        const passed = await started(true);
+        const stopped = await started();
+        expect(await heard()).toContain(stopped);
+        expect(await heard()).not.toContain(passed);
+        posted.length = 0;
+        // Without the word of its author, the same failure ends the run.
+        const stops = await automation("Stops", byHand, [
+          asks("first"),
+          tells("after"),
+        ]);
+        answers.push(refused());
+        expect(steps(await played(stops))).toEqual([["1.call_webhook", false]]);
+        expect(ended).toEqual({ status: "failed", error: "HTTP 404" });
+        expect(told()).toEqual([]);
+      });
+
+      it("reads what the call that failed was answered, and nothing of the one before", async () => {
+        const saved = await automation("Reads a refusal", byHand, [
+          asks("found"),
+          asks("missing", true),
+          tells("{{http_status}} [{{response_id}}] {{response_why}}"),
+          // One whose address cannot be written is answered nothing.
+          { ...asks("", true), url: `${api}/{{response_id}}` },
+          tells("[{{http_status}}{{response_why}}]"),
+        ]);
+        answers.push(
+          refused(200, '{"id":"7"}'),
+          refused(404, '{"why":"gone"}'),
+        );
+        expect(await played(saved)).toMatchObject({ status: "success" });
+        expect(told()).toEqual(["404 [] gone", "[]"]);
+        expect(ended?.passed).toBe(2);
+      });
+
+      it("goes on after a condition whose action failed, and not among its actions", async () => {
+        const branch = (goOn: { inside?: true; whole?: true }) => ({
+          type: "branch" as const,
+          when: statusIs("done"),
+          then: [asks("in", goOn.inside), tells("inside")],
+          otherwise: [],
+          ...(goOn.whole ? { goOn: true as const } : {}),
+        });
+        const [rowId] = await createRows(
+          { db, bus, log: () => undefined },
+          await scope(tasksId),
+          [{ values: { name: "Ada", status: "done" } }],
+          meta,
+        );
+        await work();
+        const run = async (
+          name: string,
+          asked: Parameters<typeof branch>[0],
+        ) => {
+          posted.length = 0;
+          answers.push(refused());
+          const saved = await automation(name, byHand, [
+            branch(asked),
+            tells("after"),
+          ]);
+          return (await played(saved, {}, rowId))?.status;
+        };
+        expect(await run("Whole", { whole: true })).toBe("success");
+        expect(told()).toEqual(["after"]);
+        expect(await run("Inside", { inside: true })).toBe("success");
+        expect(told()).toEqual(["inside", "after"]);
+        expect(await run("Neither", {})).toBe("failed");
+        expect(told()).toEqual([]);
+      });
+
+      it("leaves a loop's row where it failed, and begins the next", async () => {
+        const table = await insertTable(db, owner, {
+          baseId: (await scope(tasksId)).table.baseId,
+          name: `Passed over ${suffix}`,
+          columns: [{ name: "who", label: "Who", fieldType: "text" }],
+        });
+        const rows = await createRows(
+          { db, bus, log: () => undefined },
+          await scope(table.id),
+          ["Ada", "Bo", "Cy"].map((who) => ({ values: { who } })),
+          meta,
+        );
+        const loop = (goOn?: true) => ({
+          type: "for_each" as const,
+          tableId: table.id,
+          limit: 3,
+          actions: [asks("of/{{who}}"), tells("{{who}}")],
+          ...(goOn ? { goOn } : {}),
+        });
+        const saved = await automation("Each", byHand, [
+          loop(true),
+          tells("end"),
+        ]);
+        answers.push(refused(200), refused(200), refused(), refused(200));
+        const run = await played(saved);
+        expect(run).toMatchObject({ status: "success" });
+        // The answers alternate: a call, then what says it.
+        expect(steps(run)).toEqual([
+          ["1.for_each:3", true],
+          ["1[1].1.call_webhook", true],
+          ["1[1].2.send_slack", true],
+          ["1[2].1.call_webhook", false],
+          ["1[3].1.call_webhook", true],
+          ["1[3].2.send_slack", true],
+          ["2.send_slack", true],
+        ]);
+        expect(told()).toHaveLength(3);
+        expect(told()[2]).toBe("end");
+        // The run's log says which row it was.
+        const failed = (
+          run?.steps as Array<{ ok: boolean; row?: unknown }>
+        ).find(({ ok }) => !ok);
+        expect(rows).toContain((failed?.row as { id: string }).id);
+        // An address given up on for a row is not waited for on the next.
+        posted.length = 0;
+        answers.push(refused(503), refused(503), refused(503), refused(503));
+        const down = await played(saved);
+        const calls = (
+          down?.steps as Array<{ type: string; ok: boolean; tries?: number }>
+        ).filter(({ type }) => type.endsWith("call_webhook"));
+        expect(calls.map(({ ok, tries }) => [ok, tries ?? 1])).toEqual([
+          [false, 3],
+          [false, 1],
+          [true, 1],
+        ]);
+        // A loop none of whose rows could be done has failed, whatever it says.
+        posted.length = 0;
+        answers.push(refused(), refused(), refused());
+        expect(await played(saved)).toMatchObject({
+          status: "failed",
+          error: "Every row of the loop failed",
+        });
+        expect(told()).toEqual([]);
+        // So has one that could not read its rows: another base's.
+        const { id: elsewhere } = await insertTable(db, owner, {
+          baseId: (await insertBase(db, owner, { name: "Elsewhere" })).id,
+          name: "Theirs",
+          columns: [{ name: "who", label: "Who", fieldType: "text" }],
+        });
+        const lost = await automation("No loop", byHand, [
+          { ...loop(true), tableId: elsewhere },
+          tells("end"),
+        ]);
+        expect(await played(lost)).toMatchObject({
+          status: "failed",
+          steps: [{ type: "1.for_each", ok: false }],
+        });
+        expect(told()).toEqual([]);
+        // One that found none has nothing to say.
+        const none = await automation("No row", byHand, [
+          {
+            ...loop(true),
+            filter: {
+              conjunction: "and",
+              conditions: [{ column: "who", op: "is", value: "Zed" }],
+            },
+          },
+          tells("end"),
+        ]);
+        expect(await played(none)).toMatchObject({ status: "success" });
+        expect(told()).toEqual(["end"]);
+      });
+
+      it("stops at a condition that cannot be read, which is none of its actions", async () => {
+        const [rowId] = await createRows(
+          { db, bus, log: () => undefined },
+          await scope(tasksId),
+          [{ values: { name: "Ada", status: "done" } }],
+          meta,
+        );
+        await work();
+        const saved = await automation("Unread", byHand, [
+          {
+            type: "branch",
+            goOn: true,
+            when: {
+              conjunction: "and",
+              conditions: [{ column: "points", op: "gt", value: "many" }],
+            },
+            then: [tells("inside")],
+          },
+          tells("after"),
+        ]);
+        expect(await played(saved, {}, rowId)).toMatchObject({
+          status: "failed",
+          steps: [{ type: "1.branch", ok: false }],
+        });
+        expect(told()).toEqual([]);
+      });
+
+      it("stops at a fault of the instance's own, and logs it", async () => {
+        const table = await insertTable(db, owner, {
+          baseId: (await scope(tasksId)).table.baseId,
+          name: `Broken ${suffix}`,
+          columns: [{ name: "who", label: "Who", fieldType: "text" }],
+        });
+        const physical = (await scope(table.id)).table.physicalName;
+        await sql
+          .raw(`alter table "${physical}" rename column "who" to "whom"`)
+          .execute(ownerDb);
+        const saved = await automation("Broken", byHand, [
+          {
+            type: "create_record",
+            tableId: table.id,
+            values: { who: "Ada" },
+            goOn: true,
+          },
+          tells("after"),
+        ]);
+        logged.length = 0;
+        expect(await played(saved)).toMatchObject({ status: "failed" });
+        expect(told()).toEqual([]);
+        expect(logged).toEqual(["automation action failed"]);
+        // What a step is refused is no fault, and is not logged.
+        const refusal = await automation("Refused value", byHand, [
+          {
+            type: "create_record",
+            tableId: tasksId,
+            values: { points: "many" },
+            goOn: true,
+          },
+          tells("after"),
+        ]);
+        expect(await played(refusal)).toMatchObject({ status: "success" });
+        expect(logged).toHaveLength(1);
+      });
+
+      it("makes the next call again when it is not taken, whatever the one before was", async () => {
+        const saved = await automation("Tried on its own", byHand, [
+          asks("down", true),
+          asks("busy"),
+        ]);
+        answers.push(refused(503), refused(503), refused(503), refused(503));
+        expect(await played(saved)).toMatchObject({
+          status: "success",
+          steps: [
+            { ok: false, tries: 3 },
+            { ok: true, tries: 2 },
+          ],
+        });
+      });
+
+      it("reads nothing where the call that failed could not be written", async () => {
+        const saved = await automation("Too long, then on", byHand, [
+          asks("long"),
+          { ...asks("", true), url: `${api}/{{response_id}}` },
+          tells("[{{http_status}}]"),
+        ]);
+        const long = { ...refused(200, '{"id":"'), cut: true };
+        answers.push(long);
+        expect(await played(saved)).toMatchObject({
+          status: "success",
+          steps: [{ ok: true }, { ok: false }, { ok: true }],
+        });
+        expect(told()).toEqual(["[]"]);
+      });
+
+      it("stops once its failures have held it a minute in all", async () => {
+        const now = performance.now.bind(performance);
+        let ahead = 0;
+        const clock = vi
+          .spyOn(performance, "now")
+          .mockImplementation(() => now() + ahead);
+        const slow = (ms: number, status = 500) => ({
+          headers: {},
+          get status() {
+            ahead += ms;
+            return status;
+          },
+        });
+        try {
+          const saved = await automation("Slow", byHand, [
+            asks("1", true),
+            asks("2", true),
+            asks("3", true),
+            tells("after"),
+          ]);
+          answers.push(slow(25_000), slow(40_000, 200), slow(25_000));
+          expect(await played(saved)).toMatchObject({ status: "success" });
+          expect(told()).toEqual(["after"]);
+          answers.push(slow(25_000), slow(25_000), slow(25_000));
+          expect(await played(saved)).toMatchObject({
+            status: "failed",
+            error: expect.stringContaining("more than a minute") as string,
+          });
+          expect(told()).toEqual(["after"]);
+          // What went well beside them is not counted, however long it took.
+          const table = await insertTable(db, owner, {
+            baseId: (await scope(tasksId)).table.baseId,
+            name: `Slow rows ${suffix}`,
+            columns: [{ name: "to", label: "To", fieldType: "text" }],
+          });
+          await createRows(
+            { db, bus, log: () => undefined },
+            await scope(table.id),
+            ["a", "b", "c", "d/.."].map((to) => ({ values: { to } })),
+            meta,
+          );
+          const rows = await automation("Slow rows", byHand, [
+            {
+              type: "for_each",
+              tableId: table.id,
+              limit: 4,
+              actions: [asks("well"), asks("then")],
+              goOn: true,
+            },
+          ]);
+          const well = () => slow(25_000, 200);
+          answers.push(
+            ...[well(), refused(), well(), refused()],
+            ...[well(), refused(), well(), well()],
+          );
+          expect(await played(rows)).toMatchObject({ status: "success" });
+          expect(ended?.passed).toBe(3);
+          // And what failed is counted once, in a row passed over or not.
+          answers.push(
+            ...[slow(25_000), slow(25_000), well(), well(), slow(5_000)],
+          );
+          expect(await played(rows)).toMatchObject({ status: "success" });
+        } finally {
+          clock.mockRestore();
+        }
       });
     });
 

@@ -20,6 +20,8 @@ type PressedRow = {
    */
   status: "success" | "failed" | "running" | "left";
   error?: string;
+  /** How many actions failed and were passed over, where it ran. */
+  passed?: number;
 };
 
 export type PressedRows = {
@@ -98,5 +100,10 @@ function pressedRow(rowId: string, results: Results): PressedRow {
     };
   }
   const running = results.some(({ status }) => status === "running");
-  return { rowId, status: running ? "running" : "success" };
+  const passed = results.reduce((all, one) => all + (one.passed ?? 0), 0);
+  return {
+    rowId,
+    status: running ? "running" : "success",
+    ...(passed > 0 ? { passed } : {}),
+  };
 }

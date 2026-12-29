@@ -604,6 +604,11 @@ export const ERRORS = {
     BAD,
     "The answer to the call is longer than what is read: none of its fields can be written",
   ],
+  every_row_failed: [BAD, "Every row of the loop failed"],
+  failures_too_long: [
+    BAD,
+    "What failed took more than a minute in all: the run stopped",
+  ],
   /** The run took longer than its caller waits (`automation.answer_ms`). */
   answer_too_late: [BAD, "The caller no longer waited for the answer"],
   /** An automation's call to an address that is not public HTTPS. */

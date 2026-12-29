@@ -314,6 +314,7 @@ record, whose number and file never change.
 | [0268](0268-a-call-nobody-took-is-made-again.md)             | A call of an automation nobody took is made again           | Accepted (amends 0115); amended by 0278, 0282             |
 | [0278](0278-an-automation-waits.md)                          | An automation leaves the rest of its run for later          | Accepted (amends 0115, 0267, 0268); amended by 0282       |
 | [0282](0282-a-calls-answer-goes-to-the-actions-after-it.md)  | What a call is answered goes to the actions after it        | Accepted (amends 0268, 0278)                              |
+| [0284](0284-an-automation-goes-on-after-a-failure.md)        | An automation goes on after an action that failed           | Accepted                                                  |
 | [0168](0168-a-jobs-run-holds-what-it-makes.md)               | Fencing of background job runs                              | Accepted (amends 0149); amended by 0242                   |
 | [0242](0242-an-interrupted-job-goes-on.md)                   | An interrupted job goes on by itself                        | Accepted (amends 0168)                                    |
 | [0170](0170-a-stopped-process-lets-go-of-its-jobs.md)        | Job recovery after a process crash                          | Accepted (amends 0008)                                    |

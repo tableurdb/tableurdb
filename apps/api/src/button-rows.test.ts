@@ -36,6 +36,19 @@ describe("a button pressed on several rows", () => {
     }
   });
 
+  it("counts the actions passed over on a row that ran, and none on another", async () => {
+    const press = (rowId: string) =>
+      Promise.resolve(
+        rowId === "a"
+          ? [{ ...ran, passed: 2 }, ran, { ...ran, passed: 1 }]
+          : [ran],
+      );
+    expect((await pressInTurn(["a", "b"], press)).rows).toEqual([
+      { rowId: "a", status: "success", passed: 3 },
+      { rowId: "b", status: "success" },
+    ]);
+  });
+
   it("stops at the row this minute has no place for, and does not answer for it", async () => {
     const press = (rowId: string) =>
       Promise.resolve([

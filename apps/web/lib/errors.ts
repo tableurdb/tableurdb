@@ -381,6 +381,8 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   automation_switched_off: msg`The automation it calls is switched off`,
   too_many_waiting: msg`Too many runs of this automation are waiting already`,
   answer_too_long: msg`The answer to the call is longer than 256 kB, so none of its fields can be read. Ask the service for less, by the address`,
+  every_row_failed: msg`Every row of the loop failed`,
+  failures_too_long: msg`What failed took more than a minute in all, so the run stopped`,
   answer_too_late: msg`The caller had stopped waiting for the answer`,
   call_address_refused: msg`An automation calls public HTTPS addresses only: this one is on a private network, or its name leads nowhere.`,
   mail_recipients: msg`The recipients must be 1 to 10 email addresses, separated by commas: they are empty, too many, or one is not an email address.`,

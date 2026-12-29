@@ -200,6 +200,30 @@ describe("an automation that sends a row's link", () => {
     expect(companies.sort()).toEqual(["One", "Two"]);
   });
 
+  it("leaves no link where it failed and was passed over, not the one made before", async () => {
+    const { id: gone } = await world.owner.call().catalog.createView({
+      tableId,
+      name: "A form that goes",
+      viewType: "form",
+      config: { form: { fields: [{ column: "phone" }] } },
+    });
+    const [link, mail] = send();
+    if (!link || !mail) throw new Error("no actions");
+    const { id } = await save([
+      link,
+      { type: "make_link", viewId: gone, goOn: true },
+      mail,
+    ]);
+    await world.owner.call().catalog.deleteView({ viewId: gone });
+    const rowId = await add({ company: "Last", email: "last@example.org" });
+    expect(await automations().runNow({ automationId: id, rowId })).toEqual({
+      status: "success",
+      passed: 1,
+    });
+    expect(smtp.received.at(-1)?.to).toEqual(["last@example.org"]);
+    expect(mailed()).toBe("");
+  });
+
   it("makes no link in a trial, and says which form it would open", async () => {
     const rowId = await add({ company: "Tried", email: "try@example.org" });
     const before = smtp.received.length;

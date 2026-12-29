@@ -31,7 +31,12 @@ import {
 } from "./import-report";
 import { RowLink } from "./row-link";
 import { canRunAgain } from "./run-again";
-import { loopSizes, readRunSteps, stepPlaceAndKind } from "./run-steps";
+import {
+  failedSteps,
+  loopSizes,
+  readRunSteps,
+  stepPlaceAndKind,
+} from "./run-steps";
 import { useTableFrame } from "./table-page";
 
 type LoggedRun = RouterOutputs["automations"]["runs"]["runs"][number];
@@ -90,9 +95,7 @@ export function RunsList(props: {
         ? { rowId: run.row.id }
         : {}),
     });
-    const done = ran(result.status);
-    if (done) toast.success(done);
-    else {
+    if (!ran(result)) {
       refusal.show(
         t`Failed: ${{ error: result.error ? errorText(result.error) : "—" }}`,
       );
@@ -118,6 +121,13 @@ export function RunsList(props: {
     },
     (run) => run.id,
   );
+  const passedText = (failed: number) =>
+    failed === 0
+      ? ""
+      : ` · ${plural(failed, {
+          one: "# action failed, and it went on",
+          other: "# actions failed, and it went on",
+        })}`;
   const status = (value: string) =>
     value === "success"
       ? t`Succeeded`
@@ -189,6 +199,9 @@ export function RunsList(props: {
                   <td className="px-2 py-1">{labels.started(run.trigger)}</td>
                   <td className="px-2 py-1">
                     {status(run.status)}
+                    {run.status === "failed"
+                      ? ""
+                      : passedText(failedSteps(run.steps))}
                     {run.resumesAt
                       ? ` · ${t`until ${{ date: when.instant(run.resumesAt) }}`}`
                       : ""}
@@ -362,7 +375,7 @@ function RunSteps({ steps }: { steps: unknown }) {
           {step.tries ? ` · ${t`tried ${{ count: step.tries }} times`}` : ""}
           {step.row ? (
             <p>
-              {t`The run stopped at this row:`}{" "}
+              {t`On this row:`}{" "}
               <RowLink
                 baseId={table.baseId}
                 tableId={step.row.tableId}

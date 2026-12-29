@@ -69,6 +69,7 @@ import {
   writeTeamsMessage,
   jsonCellText,
   ceilingOf,
+  goesOn,
   takingOut,
   ownValue,
   fieldsHolding,
@@ -184,6 +185,7 @@ import {
   type RowServiceDeps,
 } from "./services/rows.js";
 import { lastComments } from "./data/comments.js";
+import { databaseFailure } from "./data/pg-error.js";
 import { commentTold, type ToldComment } from "./services/row-comments.js";
 import {
   assertRowLink,
@@ -227,6 +229,7 @@ const MAX_TRIAL_TEXT_CHARS = ceilingOf("automation.trial_text_chars");
 const MAX_WAITING_RUNS = ceilingOf("automation.waiting_runs");
 const MAX_TRIAL_CALLS = ceilingOf("automation.trial_calls");
 const TRIAL_CALLS_A_MINUTE = ceilingOf("automation.trial_calls_a_minute");
+const MAX_PASSED_MS = ceilingOf("automation.passed_ms");
 const RESPONSE_BYTES = ceilingOf("automation.response_bytes");
 /** How much of what a step gives a trial tells: so many keys, each cut there. */
 const GIVEN_TOLD = { keys: 20, chars: 200 };
@@ -1448,8 +1451,14 @@ export function withoutScriptWords<
           ? { type: step.type, ok: step.ok, ...(step.row && { row: step.row }) }
           : step,
       ) ?? null,
-    // A run stops at the step that fails, and repeats its error.
-    error: run.steps?.some((step) => isScript(step) && !step.ok)
+    // A run repeats the error of the step it stopped at; one that was passed
+    // over is not that step.
+    error: run.steps?.some(
+      (step) =>
+        isScript(step) &&
+        !step.ok &&
+        (step.error === undefined || step.error === run.error),
+    )
       ? null
       : run.error,
   };
@@ -1847,6 +1856,11 @@ export type Step = {
 
 /** Short, displayable reason for a failed step. */
 export function stepError(error: unknown): string {
+  return refusalText(error) ?? failureText(error);
+}
+
+/** What refused a step, in words of its own; null for any other failure. */
+function refusalText(error: unknown): string | null {
   // A script's own error, or the ceiling it reached, in its own words.
   if (error instanceof ScriptFailure) return cutTo(error.message, 300);
   // A public error keeps its words, which the app translates from its code:
@@ -1872,7 +1886,24 @@ export function stepError(error: unknown): string {
       return "Mail is not configured";
     if (error.message === "Invalid webhook") return "Invalid email settings";
   }
-  return failureText(error);
+  return null;
+}
+
+/** The actions that fail as another server answers, or does not. */
+const CALLS_OUT: ReadonlySet<AutomationAction["type"]> = new Set<
+  AutomationAction["type"]
+>(["call_webhook", "send_slack", "send_teams", "send_email", "import_file"]);
+
+/**
+ * Whether a failure is the instance's own: its database away or full, or a
+ * bug. Nobody asked to go on past that, and its log says it.
+ */
+function isOwnFault(type: AutomationAction["type"], error: unknown): boolean {
+  const own = databaseFailure(error);
+  if (own) {
+    return ["database_unreachable", "database_full"].includes(own.code);
+  }
+  return refusalText(error) === null && !CALLS_OUT.has(type);
 }
 
 /**
@@ -1944,7 +1975,7 @@ function untilTaken<T>(
   call: () => Promise<T>,
   notTaken: (error: unknown) => boolean,
 ): Promise<T> {
-  return run.patience.untilTaken(call, notTaken, (tries) => {
+  return run.patience.untilTaken(said.place, call, notTaken, (tries) => {
     said.tries = tries;
   });
 }
@@ -2130,6 +2161,10 @@ type Run = {
   patience: Patience;
   /** The calls a trial may still make for real. */
   trialCalls: number;
+  /** What its actions that failed took, those before a wait left out. */
+  failedMs: number;
+  /** Set by a failure that nobody asked to go on past. */
+  ends: boolean;
   /** The process its scripts share: started by the first of them. */
   scripts: ScriptRunner;
   steps: Step[];
@@ -2160,6 +2195,8 @@ type Frame = {
 
 /** What a step says of itself, as it goes: kept when it fails halfway. */
 type Said = {
+  /** Which action it is, whatever the row of its loop. */
+  place: string;
   /** What its kind is followed by: how many it told, or were refused its mail. */
   detail?: string;
   tries?: number;
@@ -2217,24 +2254,31 @@ function message(
 
 /**
  * Runs the actions of one automation in order, as its creator, and logs
- * the run. The first failing action stops the run. Writes it makes are
- * audited with source `automation:<id>` and may trigger other automations,
- * one level deeper each time, up to the depth limit.
+ * the run. The first failing action stops the run, unless its author asked
+ * that the next go on: `passed` counts those. Writes it makes are audited with
+ * source `automation:<id>` and may trigger other automations, one level deeper
+ * each time, up to the depth limit.
  */
 export async function runAutomation(
   deps: AutomationDeps,
   automation: AutomationRow,
   request: RunRequest,
-): Promise<{ status: RunStatus; error?: string }> {
-  const done = await executeRun(deps, automation, request);
-  return { status: done.status, ...(done.error ? { error: done.error } : {}) };
+): Promise<{ status: RunStatus; error?: string; passed?: number }> {
+  const { status, error, steps } = await executeRun(deps, automation, request);
+  const passed =
+    status === "failed" ? 0 : steps.filter((step) => !step.ok).length;
+  return {
+    status,
+    ...(error ? { error } : {}),
+    ...(passed ? { passed } : {}),
+  };
 }
 
 /**
  * Tries an automation without writing, sending, or keeping a run, nor making
- * a call that does more than read, and says what each step would have done. `more` counts the steps passed
- * over once `automation.trial_steps` are told: the one that failed is told
- * wherever it stands.
+ * a call that does more than read, and says what each step would have done.
+ * `more` counts the steps left out once `automation.trial_steps` are told: the
+ * last that failed, as many again, are told wherever they stand.
  */
 export async function tryAutomation(
   deps: AutomationDeps,
@@ -2246,20 +2290,25 @@ export async function tryAutomation(
   row: TriedRow | null;
   steps: Step[];
   more: number;
+  /** How many of all its steps failed, told or not. */
+  failed: number;
 }> {
   const done = await executeRun(deps, automation, {
     ...request,
     trigger: "manual",
     trial: true,
   });
-  const steps = done.steps.filter(
-    (step, index) => index < MAX_TRIAL_STEPS || !step.ok,
-  );
+  const told = new Set([
+    ...done.steps.slice(0, MAX_TRIAL_STEPS),
+    ...done.steps.filter((step) => !step.ok).slice(-MAX_TRIAL_STEPS),
+  ]);
+  const steps = done.steps.filter((step) => told.has(step));
   return {
     ...done,
     row: done.row ?? null,
     steps,
     more: done.steps.length - steps.length,
+    failed: done.steps.filter((step) => !step.ok).length,
   };
 }
 
@@ -2781,6 +2830,8 @@ async function openRun(
       rowDeps: { db: deps.db, bus: deps.bus, log: deps.log },
       patience: new Patience(automation.id, deps.pause),
       trialCalls: MAX_TRIAL_CALLS,
+      failedMs: 0,
+      ends: false,
       scripts: new ScriptRunner(),
       steps: [],
     },
@@ -2788,9 +2839,41 @@ async function openRun(
 }
 
 /**
- * The run's actions in order: the first that fails stops it, and says why. A
- * wait leaves those after it for later, unless the run is a trial, which says
- * when they would go on and tries them now.
+ * Why a run stops at an action that failed, or null when its author asked
+ * that what comes after go on (ADR 0284). Failures passed over hold a worker
+ * as any step does: past a minute of them in all, the run stops.
+ */
+function stopsWith(
+  run: Run,
+  action: AutomationAction,
+  error: string,
+): string | null {
+  if (run.ends || !goesOn(action)) return error;
+  if (run.failedMs <= MAX_PASSED_MS) return null;
+  run.ends = true;
+  return stepError(new AppError("failures_too_long"));
+}
+
+/** What failed, in words for the history, once it is counted and judged. */
+function failedAt(
+  run: Run,
+  type: AutomationAction["type"],
+  /** When it began. */
+  began: number,
+  cause: unknown,
+): string {
+  run.failedMs += performance.now() - began;
+  if (isOwnFault(type, cause)) {
+    run.ends = true;
+    run.deps.log(cause, "automation action failed");
+  }
+  return stepError(cause);
+}
+
+/**
+ * The run's actions in order: the first that fails stops it, and says why,
+ * unless it may be passed over. A wait leaves those after it for later, unless
+ * the run is a trial, which says when they would go on and tries them now.
  */
 async function runActions(run: Run): Promise<RunEnd> {
   const top: Frame = {
@@ -2821,7 +2904,8 @@ async function runActions(run: Run): Promise<RunEnd> {
           : action.type === "import_file"
             ? await runImportFile(run, action, path)
             : await runSteps(run, [action], top, "", index);
-    if (failed !== null) return { status: "failed", error: failed };
+    const error = failed && stopsWith(run, action, failed);
+    if (error !== null) return { status: "failed", error };
   }
   return { status: "success" };
 }
@@ -2953,6 +3037,8 @@ async function runBranch(
   } catch (error) {
     const message = stepError(error);
     run.steps.push({ type: `${path}.branch`, ok: false, error: message });
+    // Its actions may be passed over, not the question of which to do.
+    run.ends = true;
     return message;
   }
   return runSteps(run, taken, top, `${path}.`);
@@ -2997,12 +3083,15 @@ async function runForEach(
   } catch (error) {
     const message = stepError(error);
     run.steps.push({ type: `${path}.for_each`, ok: false, error: message });
+    // A row may be passed over, not the reading of them all.
+    run.ends = true;
     return message;
   }
   const held = fieldsHolding(reading, "people");
   const instants = instantFields(reading);
   const files = await fileNames(deps.db, reading, rows);
   await addNamesOf(deps.db, run.people, reading, rows);
+  let left = 0;
   for (const [place, item] of rows.entries()) {
     // Each action is about the loop's row; the trigger's own keys stay.
     const stored = templateValues(reading, item, run.people, held, {
@@ -3042,9 +3131,16 @@ async function runForEach(
       frame,
       `${path}[${String(place + 1)}].`,
     );
-    if (failed !== null) return failed;
+    if (failed === null) continue;
+    // The rest of this row is left as it is, and the next one begins.
+    const error = stopsWith(run, action, failed);
+    if (error !== null) return error;
+    left += 1;
   }
-  return null;
+  // As a file whose every line is refused: what is wrong is no row's.
+  if (left === 0 || left < rows.length) return null;
+  run.ends = true;
+  return stepError(new AppError("every_row_failed"));
 }
 
 /** The runs a person waits for, made in their request and not by the queue. */
@@ -3058,6 +3154,7 @@ async function runImportFile(
 ): Promise<string | null> {
   const { deps, own } = run;
   const type = `${path}.import_file`;
+  const began = performance.now();
   try {
     const report = await importFollowed(deps, {
       automationId: run.automation.id,
@@ -3084,13 +3181,16 @@ async function runImportFile(
     run.steps.push({ type, ok: false, error, ...said });
     return error;
   } catch (cause) {
-    const error = stepError(cause);
+    const error = failedAt(run, action.type, began, cause);
     run.steps.push({ type, ok: false, error });
     return error;
   }
 }
 
-/** A list of steps, each logged; the first that fails stops it, and says why. */
+/**
+ * A list of steps, each logged; the first that fails and may not be passed
+ * over stops it, and says why.
+ */
 async function runSteps(
   run: Run,
   list: readonly AutomationStep[],
@@ -3101,7 +3201,7 @@ async function runSteps(
 ): Promise<string | null> {
   for (const [index, action] of list.entries()) {
     const kind = `${path}${String(first + index + 1)}.${action.type}`;
-    const said: Said = {};
+    const said: Said = { place: kind.replace(/\[\d+\]/, "") };
     const step = (ok: boolean, rest: Partial<Step>): Step => ({
       type: said.detail === undefined ? kind : `${kind}:${said.detail}`,
       ok,
@@ -3111,17 +3211,19 @@ async function runSteps(
       ...(said.would ? { would: said.would } : {}),
     });
     const { at } = frame;
+    const began = performance.now();
     try {
       await runStep(run, action, frame, said);
       run.steps.push(step(true, run.request.trial && at ? { row: at } : {}));
     } catch (cause) {
-      const error = stepError(cause);
+      const error = failedAt(run, action.type, began, cause);
       // Kept by its id alone: whoever reads the history may not read it.
       const row = at && {
         row: run.request.trial ? at : { tableId: at.tableId, id: at.id },
       };
       run.steps.push(step(false, { error, ...row }));
-      return error;
+      const stop = stopsWith(run, action, error);
+      if (stop !== null) return stop;
     }
   }
   return null;
@@ -3134,7 +3236,8 @@ async function runStep(
   frame: Frame,
   said: Said,
 ): Promise<void> {
-  assertAnswerRead(frame, [action]);
+  // A call says itself what one that failed leaves.
+  if (action.type !== "call_webhook") assertAnswerRead(frame, [action]);
   switch (action.type) {
     case "make_link":
       return makeLinkStep(run, action, frame, said);
@@ -3310,6 +3413,8 @@ async function runScriptStep(
     (error) => shownError(deps, error, "automation script call failed"),
   ).catch((error: unknown) => {
     if (error instanceof ScriptFailure) said.log = [...error.logs];
+    // Passed over, it returned nothing: not what the one before it did.
+    giveValues(frame, scriptTemplateValues(""));
     throw error;
   });
   said.log = [...result.logs];
@@ -3331,6 +3436,8 @@ async function makeLinkStep(
   said: Said,
 ): Promise<void> {
   const { db, webOrigin } = run.deps;
+  // Passed over, it leaves no link: never the one another step made.
+  giveValues(frame, { [LINK_KEY]: "" });
   if (!frame.row) throw new AppError("no_row");
   const maker = {
     userId: run.creatorId,
@@ -3532,7 +3639,8 @@ async function sendEmailStep(
     mailNotTaken,
   );
   const missed =
-    refused + (cc.length > 0 ? await copiesRefused(run, mail, cc.length) : 0);
+    refused +
+    (cc.length > 0 ? await copiesRefused(run, said, mail, cc.length) : 0);
   if (missed > 0) said.detail = String(missed);
 }
 
@@ -3543,11 +3651,13 @@ async function sendEmailStep(
  */
 async function copiesRefused(
   run: Run,
+  { place }: Said,
   mail: (only: "cc") => Promise<{ refused: number }>,
   copies: number,
 ): Promise<number> {
   try {
     const { refused } = await run.patience.untilTaken(
+      place,
       () => mail("cc"),
       mailNotTaken,
       () => undefined,
@@ -3606,12 +3716,34 @@ async function filesRead(store: FileStore, files: readonly AttachmentMeta[]) {
   return read;
 }
 
-/** Its body as written, or a summary of the row as JSON. */
+/** What a call was answered, and whether that was more than is read. */
+type Heard = { answer: Record<string, string>; cut: boolean };
+
 async function callWebhookStep(
   run: Run,
   action: StepOf<"call_webhook">,
   frame: Frame,
   said: Said,
+): Promise<void> {
+  const heard: Heard = { answer: {}, cut: false };
+  try {
+    assertAnswerRead(frame, [action]);
+    await makeCall(run, action, frame, said, heard);
+  } catch (error) {
+    // Passed over, what follows reads what this call was answered, a 404
+    // for one, or nothing: never what the one before it was.
+    giveResponse(run, frame, heard.answer, heard);
+    throw error;
+  }
+}
+
+/** Its body as written, or a summary of the row as JSON. */
+async function makeCall(
+  run: Run,
+  action: StepOf<"call_webhook">,
+  frame: Frame,
+  said: Said,
+  heard: Heard,
 ): Promise<void> {
   const method = action.method ?? "POST";
   const filled = renderAddress(action.url, frame.values);
@@ -3650,8 +3782,6 @@ async function callWebhookStep(
     run.trialCalls -= 1;
     said.would.made = true;
   }
-  let answer: Record<string, string> = {};
-  let cut = false;
   const { would } = said;
   await callFromAutomation(
     run,
@@ -3670,13 +3800,13 @@ async function callWebhookStep(
       tell: (answered) => {
         // An address that says back what it was sent is not a way to read a
         // secret, which is never shown again.
-        answer = responseValues(answered, secretsOut(held));
-        cut = answered.cut === true;
-        if (would) said.would = { ...would, ...toldGiven(answer) };
+        heard.answer = responseValues(answered, secretsOut(held));
+        heard.cut = answered.cut === true;
+        if (would) said.would = { ...would, ...toldGiven(heard.answer) };
       },
     },
   );
-  giveResponse(run, frame, answer, { cut });
+  giveResponse(run, frame, heard.answer, heard);
 }
 
 /** The calls each person's trials made in the minute under way, in this process. */
@@ -4748,6 +4878,8 @@ type ButtonPress = {
 type PressResult = {
   status: RunStatus | "running" | "paced";
   error?: string;
+  /** How many of its actions failed and were passed over. */
+  passed?: number;
 };
 
 /**

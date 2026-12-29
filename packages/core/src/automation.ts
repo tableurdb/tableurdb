@@ -45,6 +45,12 @@ const described = {
     .optional(),
 };
 
+/**
+ * What comes after goes on when it fails (ADR 0284): the next action; for a
+ * branch, what is after it; for a loop, its next row. Absent, the run stops.
+ */
+const passable = { goOn: z.literal(true).optional() };
+
 /** Headers one HTTPS call of an automation may set (ADR 0223). */
 const automationHeadersSchema = z
   .record(z.string(), headerValueSchema(1_000))
@@ -196,6 +202,7 @@ const fileAddressSchema = z
 const importFileSchema = z
   .object({
     ...described,
+    ...passable,
     type: z.literal("import_file"),
     url: fileAddressSchema,
     /** Where each column of the file goes. */
@@ -261,15 +268,19 @@ const automationStepSchema = z.discriminatedUnion("type", [
   z
     .object({
       ...described,
+      ...passable,
       type: z.literal("update_record"),
       values: valuesSchema,
     })
     .strict(),
   /** Deletes the row the run is about: the triggering one, or a loop's. */
-  z.object({ ...described, type: z.literal("delete_record") }).strict(),
+  z
+    .object({ ...described, ...passable, type: z.literal("delete_record") })
+    .strict(),
   z
     .object({
       ...described,
+      ...passable,
       type: z.literal("create_record"),
       tableId: z.uuid(),
       values: valuesSchema,
@@ -278,6 +289,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   z
     .object({
       ...described,
+      ...passable,
       type: z.literal("send_email"),
       to: z.string().trim().min(1).max(500),
       /** Who is sent the same mail, seen by all; counted with `to`. */
@@ -294,6 +306,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   z
     .object({
       ...described,
+      ...passable,
       type: z.literal("call_webhook"),
       method: z.enum(CALL_METHODS).optional(),
       /** Its path and its query may hold keys (`renderAddress`). */
@@ -323,6 +336,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   z
     .object({
       ...described,
+      ...passable,
       type: z.literal("send_slack"),
       url: postAddressSchema,
       message: chatMessageSchema,
@@ -331,6 +345,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   z
     .object({
       ...described,
+      ...passable,
       type: z.literal("send_teams"),
       url: postAddressSchema,
       message: chatMessageSchema,
@@ -343,6 +358,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   z
     .object({
       ...described,
+      ...passable,
       type: z.literal("notify"),
       users: z.array(z.uuid()).max(20),
       /** Fields of the step's row that hold people. */
@@ -360,6 +376,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   z
     .object({
       ...described,
+      ...passable,
       type: z.literal("make_link"),
       /** A shared form of the row's table. */
       viewId: z.uuid(),
@@ -377,6 +394,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   z
     .object({
       ...described,
+      ...passable,
       type: z.literal("run_script"),
       code: z.string().min(1).max(MAX_SCRIPT_LENGTH),
       /**
@@ -394,6 +412,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   z
     .object({
       ...described,
+      ...passable,
       type: z.literal("call_automation"),
       automationId: z.uuid(),
     })
@@ -456,6 +475,7 @@ export const automationActionSchema = z.union([
   z
     .object({
       ...described,
+      ...passable,
       type: z.literal("branch"),
       when: filterGroupSchema,
       then: stepsSchema(1), // NOSONAR: a stored JSON key holding steps, never a function
@@ -469,6 +489,7 @@ export const automationActionSchema = z.union([
   z
     .object({
       ...described,
+      ...passable,
       type: z.literal("for_each"),
       tableId: z.uuid(),
       filter: filterGroupSchema.optional(),
@@ -482,6 +503,21 @@ export const automationActionSchema = z.union([
 
 export type AutomationAction = z.infer<typeof automationActionSchema>;
 export type WaitAction = Extract<AutomationAction, { type: "wait" }>;
+
+/**
+ * The actions that may be passed over when they fail: a wait does not, and
+ * nothing follows an answer.
+ */
+export function mayGoOn(
+  type: AutomationAction["type"],
+): type is Exclude<AutomationAction["type"], "wait" | "answer"> {
+  return type !== "wait" && type !== "answer";
+}
+
+/** Whether what comes after an action goes on when it fails. */
+export function goesOn(action: AutomationAction): boolean {
+  return "goOn" in action && action.goOn === true;
+}
 
 /** Actions about the trigger's row, which some triggers have not. */
 export const ROW_ACTIONS: ReadonlySet<AutomationAction["type"]> = new Set<

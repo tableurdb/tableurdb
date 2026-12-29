@@ -608,15 +608,15 @@ msgstr "{0, plural, one {Mais # link faz completar uma linha com este formulári
 msgid "{0, plural, one {# more series is not shown.} other {# more series are not shown.}}"
 msgstr "{0, plural, one {Mais # série não é mostrada.} other {Mais # séries não são mostradas.}}"
 
+#. placeholder {0}: trial.more
+#: components/table/automation-trial.tsx
+msgid "{0, plural, one {# more step is not listed here.} other {# more steps are not listed here.}}"
+msgstr "{0, plural, one {# outro passo não aparece aqui.} other {# outros passos não aparecem aqui.}}"
+
 #. placeholder {0}: props.omitted
 #: components/dashboards/funnel-view.tsx
 msgid "{0, plural, one {# more step is not shown.} other {# more steps are not shown.}}"
 msgstr "{0, plural, one {# passo adicional não é mostrado.} other {# passos adicionais não são mostrados.}}"
-
-#. placeholder {0}: trial.more
-#: components/table/automation-trial.tsx
-msgid "{0, plural, one {# more step would succeed, not listed here.} other {# more steps would succeed, not listed here.}}"
-msgstr "{0, plural, one {Mais # passo teria êxito, não listado aqui.} other {Mais # passos teriam êxito, não listados aqui.}}"
 
 #. placeholder {0}: data.administratorsAlone
 #: components/admin/review-page.tsx
@@ -876,6 +876,11 @@ msgstr "{0, plural, one {Já estava em execução em # linha.} other {Já estava
 #: components/grid/press-rows-dialog.tsx
 msgid "{0, plural, one {No answer came for # row: the button may have run on it. Look at it before you press again.} other {No answer came for # rows: the button may have run on some of them. Look at them before you press again.}}"
 msgstr "{0, plural, one {Não chegou resposta para # linha: o botão pode ter agido nela. Veja-a antes de premir de novo.} other {Não chegou resposta para # linhas: o botão pode ter agido em algumas. Veja-as antes de premir de novo.}}"
+
+#. placeholder {0}: tally.passed
+#: components/grid/press-rows-dialog.tsx
+msgid "{0, plural, one {On # row, an action failed and what follows was done.} other {On # rows, an action failed and what follows was done.}}"
+msgstr "{0, plural, one {Em # linha, uma ação falhou e o que se segue foi feito.} other {Em # linhas, uma ação falhou e o que se segue foi feito.}}"
 
 #. placeholder {0}: rowIds.length
 #: components/grid/press-rows-dialog.tsx
@@ -1232,6 +1237,14 @@ msgstr "{events, plural, one {# evento anterior a {before} eliminado: o registo 
 #: components/dashboards/widget-form.tsx
 msgid "{extensionGone} (not installed)"
 msgstr "{extensionGone} (não instalada)"
+
+#: components/table/automation-runs.tsx
+msgid "{failed, plural, one {# action failed, and it went on} other {# actions failed, and it went on}}"
+msgstr "{failed, plural, one {# ação falhou, e continuou} other {# ações falharam, e continuou}}"
+
+#: components/table/automation-trial.tsx
+msgid "{failed, plural, one {# action would fail, and the automation would go on.} other {# actions would fail, and the automation would go on.}}"
+msgstr "{failed, plural, one {# ação falharia, e a automatização continuaria.} other {# ações falhariam, e a automatização continuaria.}}"
 
 #: components/table/import-report.tsx
 msgid "{failed, plural, one {# rejected row} other {# rejected rows}}"
@@ -1723,6 +1736,14 @@ msgstr "{others, plural, one {Linha {row}, «{value}» e mais #: {reason}} other
 #: components/admin/admin-overview.tsx
 msgid "{ownerlessCount, plural, one {base without an active owner} other {bases without an active owner}}"
 msgstr "{ownerlessCount, plural, one {base sem proprietário ativo} other {bases sem proprietário ativo}}"
+
+#: components/table/automation-labels.ts
+msgid "{passed, plural, one {It ran, but # action failed: its history says why} other {It ran, but # actions failed: its history says why}}"
+msgstr "{passed, plural, one {Foi executada, mas # ação falhou: o seu histórico diz porquê} other {Foi executada, mas # ações falharam: o seu histórico diz porquê}}"
+
+#: components/fields/button-cell.tsx
+msgid "{passed, plural, one {The button's automations ran, but # action failed} other {The button's automations ran, but # actions failed}}"
+msgstr "{passed, plural, one {As automatizações do botão foram executadas, mas # ação falhou} other {As automatizações do botão foram executadas, mas # ações falharam}}"
 
 #: components/admin/admin-overview.tsx
 msgid "{pending, plural, one {invitation waiting} other {invitations waiting}}"
@@ -8329,6 +8350,10 @@ msgstr "Todas as linhas"
 msgid "Every row of {table}"
 msgstr "Todas as linhas de {table}"
 
+#: lib/errors.ts
+msgid "Every row of the loop failed"
+msgstr "Todas as linhas do ciclo falharam"
+
 #: components/admin/account-actions.tsx
 msgid "Every session of this account ends now. The person can sign in again."
 msgstr "Todas as sessões desta conta terminam agora. A pessoa pode voltar a iniciar sessão."
@@ -9698,6 +9723,10 @@ msgstr "Ir para…"
 msgid "Goes on"
 msgstr "Continua"
 
+#: components/history/setting-words.ts
+msgid "Goes on after a failure"
+msgstr "Continua após uma falha"
+
 #: components/fields/option-color.tsx
 msgid "Green"
 msgstr "Verde"
@@ -10106,9 +10135,21 @@ msgstr "fornecedor de identidade, sincronização, tokens, grupos"
 msgid "Ids, separated by commas"
 msgstr "ID, separados por vírgulas"
 
+#: components/table/automation-go-on.tsx
+msgid "If a row fails, leave it there and go on with the next"
+msgstr "Se uma linha falhar, deixá-la aí e passar à seguinte"
+
 #: components/auth/auth-page.tsx
 msgid "If an account uses this address, a link to choose a new password is on its way. It works once, for an hour."
 msgstr "Se houver uma conta com este endereço, segue um link para escolher uma nova palavra-passe. Funciona uma única vez, durante uma hora."
+
+#: components/table/automation-go-on.tsx
+msgid "If it fails, go on with what follows"
+msgstr "Se falhar, continuar com o que se segue"
+
+#: components/table/automation-go-on.tsx
+msgid "If one of its actions fails, go on after the condition"
+msgstr "Se uma das suas ações falhar, continuar depois da condição"
 
 #: components/settings/api-docs.tsx
 msgid "If the instance uses its own certificate authority, tell the client about it: download it, then start the client with NODE_EXTRA_CA_CERTS pointing at that file."
@@ -13814,6 +13855,7 @@ msgstr "Nesta instância, quem tem este endereço é administrador: só um admin
 msgid "On this phone? Open it in your authenticator app."
 msgstr "Neste telemóvel? Abra-o na sua aplicação de autenticação."
 
+#: components/table/automation-runs.tsx
 #: components/table/automation-trial.tsx
 msgid "On this row:"
 msgstr "Nesta linha:"
@@ -20199,10 +20241,6 @@ msgstr "As linhas que correspondem a um filtro"
 msgid "The rows you deleted come back as drafts, with their original number. Rows others deleted are not listed here."
 msgstr "As linhas que eliminou voltam como rascunhos, com o seu número original. As linhas eliminadas por outros não aparecem nesta lista."
 
-#: components/table/automation-runs.tsx
-msgid "The run stopped at this row:"
-msgstr "A execução parou nesta linha:"
-
 #: components/grid/press-rows-dialog.tsx
 msgid "The runs of this minute are all taken: the rest waits for the next one."
 msgstr "As execuções deste minuto estão todas ocupadas: o resto espera pelo seguinte."
@@ -21796,6 +21834,10 @@ msgstr "Ocorrências com gravidade, responsável e um formulário de comunicaç�
 msgid "Time"
 msgstr "Hora"
 
+#: components/admin/limits-tab.tsx
+msgid "Time a run spends on failures it passes over"
+msgstr "Tempo que uma execução gasta com falhas que não a param"
+
 #: components/admin/source-page.tsx
 msgid "Time limit per query (seconds)"
 msgstr "Tempo limite por consulta SQL (segundos)"
@@ -22962,6 +23004,10 @@ msgstr "O que difere desta vista"
 #: components/admin/notification-defaults-section.tsx
 msgid "What each account inherits until they change their own preferences. Security notices keep immediate email."
 msgstr "O que cada conta herda até alterar as suas próprias preferências. Os avisos de segurança continuam a seguir de imediato por e-mail."
+
+#: lib/errors.ts
+msgid "What failed took more than a minute in all, so the run stopped"
+msgstr "As falhas demoraram mais de um minuto no total, por isso a execução parou"
 
 #: components/table/call-step.tsx
 msgid "What follows the host may hold values too:"

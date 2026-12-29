@@ -128,6 +128,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   timelineScale: msg`Scale`,
   calendarScale: msg`Scale`,
   description: msg`Description`,
+  goOn: msg`Goes on after a failure`,
   placeColumn: msg`Place`,
   latitudeColumn: msg`Latitude`,
   longitudeColumn: msg`Longitude`,

@@ -15,7 +15,7 @@ export type RunStepShown = {
   tries?: number;
   /** What an import wrote and refused, as `importReport` reads it. */
   report?: Record<string, unknown>;
-  /** The loop's row the run stopped at. */
+  /** The loop's row it failed on. */
   row?: LoopRow;
   /** When the run was to go on, for a wait. */
   until?: string;
@@ -50,6 +50,11 @@ export function readRunSteps(steps: unknown): RunStepShown[] {
       },
     ];
   });
+}
+
+/** How many of a run's steps failed: passed over, where the run did not. */
+export function failedSteps(steps: unknown): number {
+  return readRunSteps(steps).filter((step) => !step.ok).length;
 }
 
 /**

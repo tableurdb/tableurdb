@@ -596,6 +596,9 @@ export const LIMITS = {
   // them, all its steps together. It holds a worker meanwhile.
   "automation.call_tries": fixed("items", 3, "automation"),
   "automation.call_again_ms": fixed("milliseconds", 30_000, "automation"),
+  // What a run may spend on actions that fail and that it passes over: an
+  // address that does not answer, asked for each row of a loop.
+  "automation.passed_ms": fixed("milliseconds", 60_000, "automation"),
   // How long a call waits for the answer of the automation it starts.
   "automation.answer_ms": fixed("milliseconds", 30_000, "automation"),
   // The runs that answer a call and are under way in one process: they are

@@ -3,7 +3,9 @@ import type {
   AutomationStep,
   AutomationTrigger,
 } from "@tableurdb/core";
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { toast } from "sonner";
 
 export type TriggerType = AutomationTrigger["type"];
 export type ActionType = AutomationAction["type"];
@@ -110,15 +112,29 @@ export function useLabels() {
 }
 
 /**
- * What a run started by hand is told as when it did all it could for now;
- * null when it failed, or did nothing.
+ * Tells whoever started a run by hand that it did all it could for now.
+ * False when it failed, or did nothing: the caller says why.
  */
-export function useRan(): (status: string) => string | null {
+export function useRan(): (run: {
+  status: string;
+  passed?: number | undefined;
+}) => boolean {
   const { t } = useLingui();
-  return (status) =>
-    status === "success"
-      ? t`The automation ran`
-      : status === "waiting"
-        ? t`The automation ran as far as its wait. The rest comes later.`
-        : null;
+  return ({ status, passed = 0 }) => {
+    if (status !== "success" && status !== "waiting") return false;
+    if (passed > 0) {
+      toast.info(
+        plural(passed, {
+          one: "It ran, but # action failed: its history says why",
+          other: "It ran, but # actions failed: its history says why",
+        }),
+      );
+    } else if (status === "success") toast.success(t`The automation ran`);
+    else {
+      toast.success(
+        t`The automation ran as far as its wait. The rest comes later.`,
+      );
+    }
+    return true;
+  };
 }

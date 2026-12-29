@@ -229,3 +229,56 @@ test("an automation waits, says until when, and is stopped", async ({
   await expect(main.getByRole("row", { name: /Charlie/ })).toBeHidden();
   await expect(main.getByRole("row", { name: /Bravo/ })).toBeVisible();
 });
+
+test("an automation goes on after an action that failed, where its author asks", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Goes On");
+  const tableId = tableIdOf(page);
+  const main = page.getByRole("main");
+  await openAutomations(page);
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("Name").fill("Mail, then note");
+  await main.getByLabel("When").selectOption("row_created");
+  const action = main.getByLabel("Action", { exact: true });
+  await action.selectOption({ label: "Send an email" });
+  await main.getByLabel("Recipients").fill("{{name}}");
+  await main.getByLabel("Subject").fill("Hello");
+  await main.getByLabel("Message").fill("Hello {{name}}");
+  // Nothing follows it yet: there is nothing to go on with.
+  const goesOn = main.getByLabel("If it fails, go on with what follows");
+  await expect(goesOn).toHaveCount(0);
+  await main.getByRole("button", { name: "Add an action" }).click();
+  await expect(goesOn).toHaveCount(1);
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  await main.getByLabel("Value", { exact: true }).fill("Seen: {{name}}");
+  await goesOn.check();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await page.reload();
+  await expect(goesOn).toBeChecked();
+
+  // The name is no address: the mail fails, and the note is written.
+  await send(page, "rows.insert", { tableId, values: { name: "Bravo" } });
+  await main.getByRole("link", { name: "Runs" }).click();
+  await expect(async () => {
+    await page.reload();
+    await expect(
+      main.getByText(/Succeeded · 1 action failed, and it went on/),
+    ).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  const steps = main.getByRole("list", { name: "Steps of this run" });
+  await expect(steps.getByRole("listitem")).toHaveCount(2);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page
+    .getByRole("navigation", { name: "Bases" })
+    .getByRole("link", { name: "Samples" })
+    .click();
+  await expect(
+    page.locator('[role="gridcell"][data-column="notes"]').first(),
+  ).toHaveText("Seen: Bravo");
+});
