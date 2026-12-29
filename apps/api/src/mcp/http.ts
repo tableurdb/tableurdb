@@ -19,6 +19,7 @@ import type { KeyRing } from "../auth/key-ring.js";
 import type { Bus } from "../realtime/bus.js";
 import { createTableurDbMcpServer } from "./server.js";
 import { logFault } from "../http.js";
+import { responseGone } from "../response-gone.js";
 
 type Deps = {
   db: Database;
@@ -125,11 +126,12 @@ export function registerMcp(app: FastifyInstance, deps: Deps): void {
       reply.raw.setHeader("retry-after", "30");
       reply.raw.end(JSON.stringify(errorBody(new AppError("read_timeout"))));
     }, MCP_REQUEST_MS);
-    reply.raw.on("close", () => {
+    const end = () => {
       clearTimeout(timer);
       void transport.close();
       void server.close();
-    });
+    };
+    reply.raw.once("close", end);
     try {
       await transport.handleRequest(request.raw, reply.raw, request.body);
     } catch (error) {
@@ -144,6 +146,9 @@ export function registerMcp(app: FastifyInstance, deps: Deps): void {
       await transport.close();
       await server.close();
     }
+    // Its client left before anything listened: what it asked to write is
+    // written all the same, and nothing is left open after it.
+    if (responseGone(reply.raw)) end();
   };
 
   app.post("/mcp", declaredRoute({ exception: "tools" }), handle);

@@ -214,6 +214,10 @@ first.
   and pushed down the links under them as one was pressed.
 - **Administration counts the links to a whole base** among a base's ways out:
   its list of bases said none where a base had only that one.
+- **A read given up at once stops in the database too.** One left in the first
+  instants, before it had begun there, went on to its end or its time limit and
+  held its connection. An export given up as its file was being finished left
+  that file in the server's temporary folder until the next start.
 
 ## 0.39.0 - 2026-12-28
 

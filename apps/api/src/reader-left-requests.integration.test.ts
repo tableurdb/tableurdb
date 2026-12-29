@@ -5,8 +5,11 @@
  * so that each request waits in the database until told otherwise.
  */
 import { randomBytes } from "node:crypto";
-import { request } from "node:http";
-import { join } from "node:path";
+import { once } from "node:events";
+import { readdir } from "node:fs/promises";
+import { request, type ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { type Database, readingUntil } from "@tableurdb/db";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
@@ -19,7 +22,7 @@ import { createDashboard, upsertWidget } from "./data/dashboards.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import { readEnv } from "./env.js";
 import { createFileStore } from "./files/index.js";
-import { localFolder } from "./files/local-folder.js";
+import { folderPrefix, localFolder } from "./files/local-folder.js";
 import { processLog } from "./process-log.js";
 import { recordingBus } from "./realtime/recording-bus.test-helpers.js";
 import { createApp } from "./server.js";
@@ -37,6 +40,9 @@ describe("a request whose client leaves", () => {
   let editorId = "";
   let dashboardId = "";
   let widgetId = "";
+  /** What each request waits for before anything answers it. */
+  let before: (response: ServerResponse) => Promise<void> = () =>
+    Promise.resolve();
 
   beforeAll(async () => {
     const created = await createTestDatabase("reader_left_requests");
@@ -101,6 +107,7 @@ describe("a request whose client leaves", () => {
       bus: recordingBus().bus,
       files: createFileStore(env),
     });
+    app.addHook("onRequest", (_request, reply) => before(reply.raw));
     port = Number(
       new URL(await app.listen({ host: "127.0.0.1", port: 0 })).port,
     );
@@ -120,12 +127,19 @@ describe("a request whose client leaves", () => {
     return Number(rows[0]?.count);
   };
 
-  /** Holds the table while `work` runs. */
-  const holding = async (work: () => Promise<void>) => {
+  const rowsNamed = async (name: string) =>
+    (
+      await owner.query(`select 1 from "${physicalName}" where name = $1`, [
+        name,
+      ])
+    ).rowCount;
+
+  /** Holds the table, or another, while `work` runs. */
+  const holding = async (work: () => Promise<void>, table = physicalName) => {
     const holder = await owner.connect();
     try {
       await holder.query(
-        `begin; lock table "${physicalName}" in access exclusive mode`,
+        `begin; lock table "${table}" in access exclusive mode`,
       );
       await work();
     } finally {
@@ -216,6 +230,47 @@ describe("a request whose client leaves", () => {
     expect(processLog.list({ level: "error", limit: 1 }).total).toBe(errors);
   });
 
+  it.each([
+    [
+      "the app's own reads",
+      () => send("GET", `/trpc/rows.read?input=${input()}`),
+    ],
+    [
+      "a page of the API",
+      () => send("GET", `/api/v1/tables/${tableId}/records`),
+    ],
+    [
+      "a file asked for",
+      () => send("GET", `/api/export/${tableId}?format=csv`),
+    ],
+  ])(
+    "is not begun for a client gone before it was looked at: %s",
+    async (_name, ask) => {
+      let leave: () => void = () => undefined;
+      const looked = new Promise<void>((resolve) => {
+        before = async (response) => {
+          const gone = once(response, "close");
+          leave();
+          await gone;
+          resolve();
+        };
+      });
+      try {
+        await holding(async () => {
+          leave = ask();
+          await looked;
+          // Long enough for a read to reach the table, were one begun.
+          for (let turn = 0; turn < 10; turn += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            expect(await waiting()).toBe(0);
+          }
+        });
+      } finally {
+        before = () => Promise.resolve();
+      }
+    },
+  );
+
   it("is stopped in the database: a file whose rows are counted already", async () => {
     const page = new AbortController();
     const folder = await localFolder("export");
@@ -266,6 +321,57 @@ describe("a request whose client leaves", () => {
     }
   });
 
+  /** A tool called, whose client leaves while its token is being read. */
+  const leftAtTheDoor = (name: string, given: Record<string, unknown>) =>
+    holding(async () => {
+      const leave = send("POST", "/mcp", {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name, arguments: { tableId, ...given } },
+      });
+      await expect.poll(waiting, { timeout: 5_000 }).toBe(1);
+      leave();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }, "delegated_accesses");
+
+  it("is not begun for an assistant gone while its token was read", async () => {
+    await holding(async () => {
+      await leftAtTheDoor("list_records", {});
+      for (let turn = 0; turn < 10; turn += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(await waiting()).toBe(0);
+      }
+    });
+  });
+
+  it("is written for an assistant gone while its token was read", async () => {
+    await leftAtTheDoor("create_records", {
+      records: [{ fields: { name: "Asked" } }],
+    });
+    await expect.poll(() => rowsNamed("Asked"), { timeout: 5_000 }).toBe(1);
+  });
+
+  it("leaves no file behind for a client gone while it was written", async () => {
+    const folders = async () =>
+      (await readdir(tmpdir())).filter((name) =>
+        name.startsWith(basename(folderPrefix("export"))),
+      );
+    const before = await folders();
+    const errors = processLog.list({ level: "error", limit: 1 }).total;
+    // The trail's line is what comes between the file and its sending.
+    await holding(async () => {
+      const leave = send("GET", `/api/export/${tableId}?format=csv`);
+      await expect.poll(waiting, { timeout: 5_000 }).toBe(1);
+      expect(await folders()).toHaveLength(before.length + 1);
+      leave();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }, "audit_events");
+    await expect.poll(folders, { timeout: 5_000 }).toEqual(before);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(processLog.list({ level: "error", limit: 1 }).total).toBe(errors);
+  });
+
   it("goes to its end when it writes", async () => {
     await holding(async () => {
       const leave = send("POST", `/api/v1/tables/${tableId}/records`, {
@@ -276,12 +382,6 @@ describe("a request whose client leaves", () => {
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect(await waiting()).toBe(1);
     });
-    await expect
-      .poll(
-        async () =>
-          (await owner.query(`select name from "${physicalName}"`)).rows,
-        { timeout: 5_000 },
-      )
-      .toEqual([{ name: "Kept" }]);
+    await expect.poll(() => rowsNamed("Kept"), { timeout: 5_000 }).toBe(1);
   });
 });
