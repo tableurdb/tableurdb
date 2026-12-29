@@ -567,6 +567,77 @@ describe("a client database, as Administration declares it", () => {
     expect(await advice()).toEqual([[]]);
   });
 
+  it("names the indexes the views of a table read live sort without", async () => {
+    await client?.query(
+      [
+        "create table parcels (id int primary key, sent date not null, weight int not null, seen date)",
+        "insert into parcels select g, date '2026-01-01' + g % 300, g % 50, null from generate_series(1, 12000) g",
+        "analyze parcels",
+        `grant select on parcels to ${reader}`,
+      ].join("; "),
+    );
+    const { id: parcelsBase } = await admin
+      .call()
+      .catalog.createBase({ name: "Parcels" });
+    await callIn(admin).admin.sources.expose({
+      sourceId,
+      baseId: parcelsBase,
+      tables: [{ schema: "public", name: "parcels" }],
+    });
+    const parcels = await tableOf("parcels");
+    const fields = await db
+      .selectFrom("dataColumns")
+      .select(["name", "physicalName"])
+      .where("tableId", "=", parcels)
+      .execute();
+    const view = async (name: string, ...sorts: string[]) =>
+      (
+        await admin.call().catalog.createView({
+          tableId: parcels,
+          name,
+          viewType: "grid",
+          config: {
+            sort: sorts.map((stored) => ({
+              column:
+                fields.find((field) => field.physicalName === stored)?.name ??
+                "",
+              direction: "desc",
+            })),
+          },
+        })
+      ).id;
+    const advice = async () =>
+      (
+        await callIn(admin).admin.sources.tableListing({
+          id: sourceId,
+          search: "parcels",
+        })
+      ).tables.flatMap((table) =>
+        table.indexAdvice.map(({ serves, columns }) => [serves, ...columns]),
+      );
+    expect(await advice()).toEqual([]);
+
+    // One by a field that may be empty: no index gives that order.
+    await view("Seen", "seen");
+    expect(await advice()).toEqual([]);
+    const heavy = await view("Heavy", "weight");
+    await view("Last", "sent");
+    await view("Last ones", "sent");
+    // What most views sort by comes first.
+    expect(await advice()).toEqual([
+      ["sort", "sent"],
+      ["sort", "weight"],
+    ]);
+    await admin.call().catalog.deleteView({ viewId: heavy });
+    expect(await advice()).toEqual([["sort", "sent"]]);
+
+    await callIn(admin).admin.sources.setSync({
+      tableId: parcels,
+      intervalMinutes: 60,
+    });
+    expect(await advice()).toEqual([]);
+  });
+
   it("brings a copied table's next refresh to now", async () => {
     await prove();
     await callIn(admin).admin.sources.setSync({

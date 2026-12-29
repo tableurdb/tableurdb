@@ -33,6 +33,11 @@ first.
 - **The command palette finds a base or a view by a word of its description**
   too, after those whose name matches, and shows the words it found.
 
+- **Administration names the index a client's table lacks for the sorts of its
+  views**, beside those it lacks for its links, with the statement to run, on
+  PostgreSQL, MySQL, MariaDB and SQL Server. TableurDB makes none itself.
+  ([Client databases](docs/sources.md))
+
 - **An instance leaves its network through a proxy**: name it in
   `TABLEURDB_OUTBOUND_PROXY`, and webhooks, automations' calls, single sign-on,
   an S3 store, imports from a link and the release check go through it (ADR

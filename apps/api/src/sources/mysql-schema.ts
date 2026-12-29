@@ -44,6 +44,13 @@ type KeyRow = {
   target_column: string | null;
 };
 
+type IndexRow = {
+  table: string;
+  index: string;
+  column: string | null;
+  part: string | number | null;
+};
+
 type PrivilegeRow = { privilege: string; table: string | null };
 
 export async function introspectMysql(
@@ -144,6 +151,17 @@ async function readSchema(
         and (constraint_name = 'PRIMARY' or referenced_table_name is not null)
       order by table_name, constraint_name, ordinal_position`,
   );
+  // One its administrator hides from the engine is among them: they know of
+  // it, and need not be told to make it.
+  const indexed = await rows<IndexRow>(
+    connection,
+    source,
+    `select table_name as \`table\`, index_name as \`index\`,
+            column_name as \`column\`, sub_part as part
+       from information_schema.statistics
+      where table_schema = database() and index_type in ('BTREE', 'HASH')
+      order by table_name, index_name, seq_in_index`,
+  );
   // DELETE is granted on a table, its schema, or everything; the other
   // rights also show per column.
   const deletable = await rows<PrivilegeRow>(
@@ -209,6 +227,17 @@ async function readSchema(
     keysOf.set(key.table, table);
   }
 
+  const indexesOf = new Map<string, Map<string, string[]>>();
+  for (const { table, index, column, part } of indexed) {
+    const own = indexesOf.get(table) ?? new Map<string, string[]>();
+    // An expression has no name, and the start of a text is not the text.
+    own.set(index, [
+      ...(own.get(index) ?? []),
+      part === null ? (column ?? "") : "",
+    ]);
+    indexesOf.set(table, own);
+  }
+
   const read = tables.map((table): SourceTable => {
     const own = (byTable.get(table.name) ?? []).filter((column) =>
       rights(column).has("select"),
@@ -263,6 +292,7 @@ async function readSchema(
           },
           targetColumns: parts.map((part) => part.target_column ?? ""),
         })),
+      indexes: [...(indexesOf.get(table.name)?.values() ?? [])],
     };
   });
   return { tables: read, truncated };

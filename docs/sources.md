@@ -487,11 +487,7 @@ changed.
   the columns' own types, so that the database's indexes serve them. MySQL and
   MariaDB index a foreign key by themselves; PostgreSQL, SQL Server and Oracle
   do not. Without an index on it, finding the rows that point to a row reads
-  the whole table. **Administration › Sources › Tables** names each such key of
-  a table of 1,000 rows or more, with the statement the DBA would run.
-  TableurDB never runs it. PostgreSQL makes the index while the table is
-  written to; SQL Server and Oracle hold the writes until it is made, so choose
-  a quiet hour, or add their `online` option where the edition has it.
+  the whole table.
 - **A sort by a number, a date, or a date and time is served by the column's
   own index, both ways, when the column is `NOT NULL`** (ADR 0258), on
   PostgreSQL, MySQL, MariaDB and SQL Server: there are no empty cells to put
@@ -500,6 +496,14 @@ changed.
   a column that may be empty, its empty cells put last; PostgreSQL's index
   still serves the least first. A text is sorted by a form of it that no plain
   index holds. A column made `NOT NULL` later counts after **Refresh fields**.
+- **Administration › Sources › Tables names the indexes a table lacks**, with
+  the statement the DBA would run: for its links, from 1,000 rows, and for what
+  its views sort by, from 10,000, the most used first. A view that groups its
+  rows, or sorts by a column no index would serve, asks for none. TableurDB
+  never makes one: each is also one more to keep at every write. PostgreSQL,
+  MySQL and MariaDB make an index while the table is written to; SQL Server and
+  Oracle hold the writes until it is made, so choose a quiet hour, or add their
+  `online` option where the edition has it.
 
 - **A date and time without a zone** is read in the source's, UTC unless the
   form says otherwise, whatever the year. On MySQL and MariaDB, outside 1970

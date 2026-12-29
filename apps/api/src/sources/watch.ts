@@ -127,7 +127,7 @@ export async function queueWatch(
 /** The columns a table's changes can be told by, as the admin page offers them. */
 export function watchColumns(
   engine: string,
-  table: SourceTable,
+  table: Pick<SourceTable, "columns">,
 ): Array<{ name: string; type: string }> {
   const dialect = engine as Parameters<typeof watchKind>[0];
   return table.columns
