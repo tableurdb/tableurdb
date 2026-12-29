@@ -8,6 +8,7 @@ import {
   firstFreeSpot,
   isLocale,
   LINK_PERMISSIONS,
+  madeNames,
 } from "@tableurdb/core";
 import {
   Button,
@@ -36,6 +37,7 @@ import {
   ChevronsLeftRight,
   ChevronsRightLeft,
   ChevronsUpDown,
+  Copy,
   History,
   LayoutDashboard,
   ListFilter,
@@ -97,6 +99,7 @@ import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useCatalogChanges, useTableChanges } from "../../lib/realtime";
 import { usePageTab } from "../../lib/page-tab";
 import { sayAndReport } from "../../lib/act";
+import { copyName } from "../../lib/copy-name";
 
 type WidgetModel = {
   id: string;
@@ -199,6 +202,8 @@ function DashboardEditor(props: BoardProps) {
   const [sharing, setSharing] = useState(false);
   /** The last size given to a widget, for a screen reader. */
   const [resized, setResized] = useState("");
+  /** The widget just made from another, which takes the keyboard. */
+  const [copied, setCopied] = useState("");
   const undo = useUndo({ keepFailed: true });
   const [history] = useState(() => new DashboardHistory(undo));
   const undoLast = undo.undo;
@@ -410,6 +415,19 @@ function DashboardEditor(props: BoardProps) {
     );
   }
 
+  /** The same widget under another name, at the first place that holds it. */
+  async function copyWidget(widget: WidgetModel) {
+    const body = bodyOf(widget);
+    const title = copyName(
+      body.title,
+      widgets.map((other) => other.title),
+      madeNames(boardLocale),
+      NAME_CHARS,
+    );
+    const spot = firstFreeSpot(widgets, body);
+    setCopied(await history.add({ ...body, ...spot, title }, t`Duplicate`));
+  }
+
   async function removeWidget(widget: WidgetModel) {
     await history.remove(widget.id, bodyOf(widget), t`Delete`);
   }
@@ -555,6 +573,8 @@ function DashboardEditor(props: BoardProps) {
               }}
               onResize={(step) => void run(() => resize(widget, step))}
               onEdit={() => setForm({ mode: "edit", widget })}
+              onCopy={() => void run(() => copyWidget(widget))}
+              copied={widget.id === copied}
               onReverted={() => void reread(widget.id)}
               onDelete={() => void run(() => removeWidget(widget))}
               onDropWidget={(draggedId) => {
@@ -742,6 +762,9 @@ function WidgetCard(props: {
   onMove: (by: -1 | 1) => void;
   onResize: (step: WidgetStep) => void;
   onEdit: () => void;
+  onCopy: () => void;
+  /** Just made from another: it is shown, and takes the keyboard. */
+  copied: boolean;
   /** An earlier version was put back from the trail (ADR 0089). */
   onReverted: () => void;
   onDelete: () => void;
@@ -804,6 +827,11 @@ function WidgetCard(props: {
     props.editing,
   );
   const ref = useRef<HTMLElement>(null);
+  // It may stand under all the others, out of the page.
+  const { copied } = props;
+  useEffect(() => {
+    if (copied) ref.current?.focus();
+  }, [copied]);
   const { dropProps, isDropTarget } = useWidgetDrop(
     ref,
     props.widget.id,
@@ -857,6 +885,10 @@ function WidgetCard(props: {
                 <DropdownMenuItem onSelect={props.onEdit}>
                   <Pencil className="h-4 w-4" aria-hidden />
                   {t`Edit`}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={props.onCopy}>
+                  <Copy className="h-4 w-4" aria-hidden />
+                  {t`Duplicate`}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setEarlier(true)}>
                   <History className="h-4 w-4" aria-hidden />
