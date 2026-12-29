@@ -86,10 +86,17 @@ jobs:
       - name: Translation catalogs match the sources
         run: pnpm --filter @tableurdb/web i18n:verify
 
+  # In two parts, each on a machine and a PostgreSQL of its own: the files
+  # share one server and are played one after the other, and there are too
+  # many for one job's time.
   integration:
-    name: integration
+    name: integration ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/2", "2/2"]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -114,26 +121,29 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-integration-${{ github.sha }}
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-integration-${{ matrix.part }}-${{ github.sha }}
           restore-keys: |
-            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-integration-
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-integration-${{ matrix.part }}-
             turbo-${{ runner.os }}-
 
       - name: Integration tests
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
-        run: scripts/ci-turbo.sh test:integration:app:coverage
+          PART: ${{ matrix.part }}
+        run: scripts/ci-turbo.sh test:integration:app:coverage -- "--shard=$PART"
 
       - name: Coverage of the integration tests
         if: ${{ !cancelled() }}
-        run: node scripts/coverage-summary.mjs integration >> "$GITHUB_STEP_SUMMARY"
+        env:
+          PART: ${{ matrix.part }}
+        run: node scripts/coverage-summary.mjs integration "$PART" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the integration tests' coverage
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-integration
+          name: coverage-integration-${{ strategy.job-index }}
           path: apps/*/coverage/integration
           if-no-files-found: ignore
           retention-days: 14
