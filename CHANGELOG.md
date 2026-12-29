@@ -33,6 +33,11 @@ first.
 - **The command palette finds a base or a view by a word of its description**
   too, after those whose name matches, and shows the words it found.
 
+- **Administration names the index a client's table lacks for the sorts of its
+  views**, beside those it lacks for its links, with the statement to run, on
+  PostgreSQL, MySQL, MariaDB and SQL Server. TableurDB makes none itself.
+  ([Client databases](docs/sources.md))
+
 - **An instance leaves its network through a proxy**: name it in
   `TABLEURDB_OUTBOUND_PROXY`, and webhooks, automations' calls, single sign-on,
   an S3 store, imports from a link and the release check go through it (ADR
@@ -93,6 +98,22 @@ first.
   password, an end, signed-in people only, and the sites that may embed it.
   ([Decide who sees what](docs/guide.md#decide-who-sees-what))
 
+- **A row is completed by someone without an account** (ADR 0266): "Have it
+  completed by a link…", in an open row's menu. The link opens a form of the
+  table filled in with what the row holds, and the answer changes that row; it
+  adds none. Only what was changed is written, and never over what someone else
+  wrote meanwhile without saying so. It asks `rows.write`, `publish` and
+  `data.export`, and takes a password, an end, and signed-in people only.
+  ([Decide who sees what](docs/guide.md#decide-who-sees-what))
+- **An automation sends each row the link that completes it** (ADR 0267): the
+  action "Make a link to complete the row" makes one, and the mail, the message
+  or the call after it writes `{{form_link}}`. "A form is submitted" now starts
+  on an answer that completes a row too, when it is asked to. Whoever saves such
+  an automation needs `rows.write`, `publish` and `data.export` on the table,
+  and the form names the fields it asks: one that asks them all would ask those
+  added later too. Links to a row leave its list 90 days after they ended.
+  ([Run an automation](docs/guide.md#run-an-automation))
+
 ### Changed
 
 - **A client's table sorted by a number, a date, or a date and time is read
@@ -119,6 +140,14 @@ first.
 - **A failed run of an automation is started again** from the list of its runs,
   on the same row: "Run again" says which steps had succeeded, and will be done
   once more.
+- **An automation calls again what did not take its call** (ADR 0268): an
+  address that answers 429 or 503, a mail server that says "not now", or one that
+  is not reached is tried twice more, as long after as it asks and 30 seconds in
+  all. One such answer stopped the run. Nothing is sent twice: a call that may
+  have been taken is not made again. The run says how many times it tried, and
+  how many of a mail's addresses were refused while the others had it. What to
+  do: a program that waits for an automation's answer may get a 504 where it
+  got a 500; the run goes on, and calling again would start another.
 - **An automation is duplicated**: "Duplicate", beside it in the list, opens a
   new one with the same start and the same steps, to be changed before it is
   saved. It stays off until it is switched on. The values of its secrets are
@@ -168,6 +197,11 @@ first.
   another** on a phone or in a narrow widget: they are written while they fit.
   Pointing at a column tells its value, and so does the table of values.
 
+- **A page the browser translates shows what changes on it.** Once Chrome, Edge
+  or another had translated a page, a cell went on showing the value of before
+  after another was saved, a count of rows stayed at the last one, and a page
+  could stop on an error. What a chart draws is left untranslated.
+
 - **Someone who left a base is still named in it.** The rows they added or
   were in charge of showed "?" in the grid, a chart and a print, an account's
   identifier in an exported file and nothing in an automation's message. Each
@@ -175,8 +209,15 @@ first.
   others can be changed again, and they can be taken out of it; no other cell
   takes them.
 
+- **An account's page in Administration stays still while it is read**: its
+  attributes, its rights of the day and what it did came one after the other,
+  and pushed down the links under them as one was pressed.
 - **Administration counts the links to a whole base** among a base's ways out:
   its list of bases said none where a base had only that one.
+- **A read given up at once stops in the database too.** One left in the first
+  instants, before it had begun there, went on to its end or its time limit and
+  held its connection. An export given up as its file was being finished left
+  that file in the server's temporary folder until the next start.
 
 ## 0.39.0 - 2026-12-28
 

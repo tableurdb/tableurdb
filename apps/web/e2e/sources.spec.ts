@@ -39,7 +39,8 @@ test("an administrator shows a client's tables in a base, read where they live",
         id bigint primary key,
         customer_id int references customers(id),
         amount numeric(14,2),
-        status invoice_status not null default 'draft'
+        status invoice_status not null default 'draft',
+        rank int not null default 1
       );
       insert into customers (name) values ('Ada'), ('Bob');
       insert into invoices values
@@ -289,6 +290,15 @@ test("an administrator shows a client's tables in a base, read where they live",
       1,
     );
 
+    // Kept in the view: each of its pages sorts the client's table by it.
+    const sorted = await page.request.post("/trpc/catalog.updateView", {
+      data: {
+        viewId: new URL(page.url()).pathname.split("/").at(-1),
+        patch: { sort: [{ column: "rank", direction: "desc" }] },
+      },
+    });
+    expect(sorted.ok(), await sorted.text()).toBe(true);
+
     // Writes (ADR 0028): the DBA grants a column, an administrator enables
     // editing on the table, and a cell changes in the client's database.
     const grants = new pg.Client({ connectionString: erpUrl.toString() });
@@ -313,7 +323,16 @@ test("an administrator shows a client's tables in a base, read where they live",
         'create index concurrently "IX_invoices_customer_id" on "public"."invoices" ("customer_id");',
       ),
     ).toBeVisible();
-    await expect(dialog.getByText(/^No index on /)).toHaveCount(1);
+    // Nor has what its view sorts by.
+    await expect(
+      invoices.getByText(/^No index on rank: each page of a view /),
+    ).toBeVisible();
+    await expect(
+      invoices.getByText(
+        'create index concurrently "IX_invoices_rank" on "public"."invoices" ("rank");',
+      ),
+    ).toBeVisible();
+    await expect(dialog.getByText(/^No index on /)).toHaveCount(2);
     expect(await accessibilityViolations(page)).toEqual([]);
     // The account may not add rows: that switch stays off.
     await expect(invoices.getByLabel("Add rows")).toBeDisabled();

@@ -330,6 +330,9 @@ function answering(client: pg.PoolClient, stop: Stop): PostgresPoolClient {
         return [answer].flat().at(-1) ?? answer;
       });
     }
+    // A cursor asks its question as it is made, before any read of it: one
+    // made for a reader who has left would have nothing to stop it.
+    if (stoppable.getStore()?.left.aborted) throw new ReaderLeft();
     const cursor = sent.query(asked);
     return {
       read: (rows) => answered(() => cursor.read(rows)),

@@ -1,11 +1,4 @@
-import {
-  formWindowNeverOpens,
-  rowError,
-  rowFormat,
-  rowHidden,
-  visibleFormFields,
-  ownValue,
-} from "@tableurdb/core";
+import { rowError, rowFormat, rowHidden, ownValue } from "@tableurdb/core";
 import {
   Button,
   cn,
@@ -14,26 +7,16 @@ import {
   Select,
   SkeletonRows,
 } from "@tableurdb/ui";
-import {
-  keepPreviousData,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { useEffect, useState, type SubmitEvent } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
 import { formatClass } from "../table/cell-format";
 import { calendarScale } from "../views/calendar-period";
-import { formPrefill } from "../views/form-prefill";
-import { formRedirectAfterSubmit } from "../views/form-redirect";
-import { formFileUrl, sendFile } from "../../lib/send-file";
-import type { FormConfig } from "../views/form-view";
-import { editingOf } from "../fields/field-editing";
 import { plural } from "@lingui/core/macro";
 import { useSearch } from "../../lib/use-search";
 import { useLingui } from "@lingui/react/macro";
-import { reasonOf, refusedAs, useErrorText } from "../../lib/errors";
 import { InstanceMark } from "../brand/instance-mark";
 import { AboutButton } from "../shell/about-dialog";
 import { SortHeader } from "../sort-header";
@@ -55,302 +38,13 @@ import {
 import { useGroupWordsOf } from "../grid/group-words";
 import { type GridItem, itemsRead } from "../grid/group-layout";
 import { PublicCalendar } from "./public-calendar";
+import { FormClosed, PublicForm } from "./public-form";
 import { PublicKanban } from "./public-kanban";
 import { ASK_LINK, ShareOpened, useShareAccess } from "./share-access";
 import { useLocale } from "../../lib/i18n";
-import { intlLocale } from "../../lib/format";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { usePageTab } from "../../lib/page-tab";
-import { AnswerFields, AnswerSaved } from "../views/answer-fields";
-import { answerLeftOut, FORM_TIME_ZONE } from "../views/form-answers";
-import { focusFormField } from "../views/form-field";
-import { fieldsRead } from "../table/filter-values";
-import { useAnswers } from "../views/use-answers";
-import { DraftNote } from "./draft-note";
-import {
-  draftStore,
-  dropOldDrafts,
-  forgetDraft,
-  keepDraft,
-  openDraft,
-} from "./form-draft";
 import { NO_PEOPLE } from "../../lib/people";
-
-/**
- * What a form says in place of its fields outside the time it takes
- * answers: when it opens, or that it has closed, in the reader's own
- * words for a date. One that has closed takes no answer begun either.
- */
-function FormClosed({
-  token,
-  window,
-  form,
-}: {
-  token: string;
-  window: "not_yet" | "ended";
-  form: FormConfig;
-}) {
-  const { t } = useLingui();
-  const { locale } = useLocale();
-  useEffect(() => {
-    dropOldDrafts();
-    if (window === "ended") forgetDraft(token);
-  }, [token, window]);
-  const said = (instant: string | undefined) =>
-    instant === undefined
-      ? undefined
-      : new Date(instant).toLocaleString(intlLocale(locale), {
-          dateStyle: "long",
-          timeStyle: "short",
-        });
-  const opens = said(form.openFrom);
-  // A window that never opens has no day it closed on.
-  const closed = formWindowNeverOpens(form) ? undefined : said(form.openUntil);
-  return (
-    <p
-      role="status"
-      className="mt-6 rounded-sm border border-border bg-muted/40 p-4 text-sm"
-    >
-      {window === "not_yet"
-        ? opens
-          ? t`This form takes answers from ${{ when: opens }}.`
-          : t`This form does not take answers yet.`
-        : closed
-          ? t`This form took answers until ${{ when: closed }}. It is closed.`
-          : t`This form is closed.`}
-    </p>
-  );
-}
-
-function PublicForm({
-  token,
-  access,
-  columns,
-  form,
-  visitor,
-}: {
-  token: string;
-  access: string | undefined;
-  columns: CatalogColumn[];
-  form: FormConfig;
-  /** Who is signed in, for a link kept to those who are. */
-  visitor: string | null;
-}) {
-  const { t } = useLingui();
-  const api = useTRPC();
-  const client = useQueryClient();
-  const { locale } = useLocale();
-  const errorText = useErrorText();
-  // A link may fill fields of the form, and hide the ones it fills; the
-  // server checks the answer as if it had been typed.
-  const [prefill] = useState(() =>
-    formPrefill(
-      window.location.search,
-      columns.filter(
-        (column) =>
-          !form.fields?.length ||
-          form.fields.some((field) => field.column === column.name),
-      ),
-    ),
-  );
-  const [done, setDone] = useState(false);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  // When the conditions are read, as one may count minutes from now, and the
-  // fields the server hides by its own clock: both until the next answer.
-  const [now, setNow] = useState(() => new Date());
-  const [hidden, setHidden] = useState<readonly string[]>([]);
-  const fieldOf = (name: string) =>
-    form.fields?.find((field) => field.column === name);
-  const onDevice = form.keepOnDevice === true;
-  const [draft, setDraft] = useState(() =>
-    openDraft({ token, locale, given: prefill.values, columns }, onDevice),
-  );
-  const answers = useAnswers({
-    given: prefill.values,
-    begun: draft?.answers,
-    hidden: prefill.hidden,
-    locale,
-    // What the last try said is old.
-    onAnswer: () => {
-      setError("");
-      setNow(new Date());
-      setHidden([]);
-    },
-  });
-  const { values } = answers;
-  useEffect(() => {
-    keepDraft(
-      draftStore(onDevice),
-      { token, locale, given: prefill.values, columns },
-      values,
-    );
-  }, [values, onDevice, token, locale, prefill.values, columns]);
-  const forget = () => {
-    forgetDraft(token);
-    setDraft(undefined);
-  };
-  // Fields hidden by their condition are not shown, required, or sent;
-  // the server decides the same way.
-  const usableAt = (moment: Date) => {
-    const visible = new Set(
-      visibleFormFields(
-        form.fields?.length
-          ? form.fields.map((field) =>
-              hidden.includes(field.column)
-                ? { ...field, hidden: true }
-                : field,
-            )
-          : columns.map((column) => ({ column: column.name })),
-        answers.values,
-        { ...fieldsRead(columns), timeZone: FORM_TIME_ZONE, now: moment },
-      ),
-    );
-    // Nobody's people are shown to a stranger: a link asks for none.
-    return columns
-      .filter(
-        (column) =>
-          editingOf(column.fieldType).by !== "people" &&
-          visible.has(column.name),
-      )
-      .map((column) => {
-        const field = fieldOf(column.name);
-        return {
-          column,
-          label: field?.label || column.label,
-          description: field?.description || column.description,
-          required: field?.required === true,
-        };
-      });
-  };
-  const usable = usableAt(now);
-  async function submit(event: SubmitEvent) {
-    event.preventDefault();
-    setError("");
-    const sentAt = new Date();
-    setNow(sentAt);
-    const asked = usableAt(sentAt);
-    const left = answerLeftOut(usable, asked, answers.values);
-    if (left) {
-      setError(errorText({ code: "form_field_hidden", detail: left.label }));
-      return;
-    }
-    // A field the link fills and hides is not drawn: it is said at the foot.
-    const out = answers.read(asked, setError);
-    if (!out) return;
-    setBusy(true);
-    try {
-      await trpc.share.submit.mutate({
-        token,
-        access,
-        values: out as never,
-        timeZone: FORM_TIME_ZONE,
-      });
-      forget();
-      if (formRedirectAfterSubmit(form.redirectUrl)) return;
-      setDone(true);
-      setHidden([]);
-      answers.clear();
-    } catch (cause) {
-      // Signed out meanwhile: the page asks them to sign in, and what they
-      // answered waits for them as any answer begun does.
-      if (refusedAs(cause, "share_signed_out")) {
-        void client.invalidateQueries(api.share.open.queryFilter({ token }));
-      }
-      const { code, field } = reasonOf(cause);
-      if (code === "form_field_hidden" && field) {
-        setNow(new Date());
-        setHidden((current) => [...current, field]);
-      }
-      setError(errorText(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const drawn = usable.filter(({ column }) => !prefill.hidden.has(column.name));
-  if (done) {
-    return (
-      <AnswerSaved
-        form={form}
-        className="py-10"
-        onAnother={() => setDone(false)}
-      />
-    );
-  }
-  if (drawn.length === 0 && prefill.hidden.size === 0) {
-    return (
-      <p role="status" className="mt-6 text-sm text-muted-foreground">
-        {t`This form asks nothing of a visitor.`}
-      </p>
-    );
-  }
-  const note = (
-    <DraftNote
-      draft={draft}
-      onDevice={onDevice}
-      answered={answers.changed}
-      onStartOver={() => {
-        forget();
-        answers.clear();
-        setError("");
-        const first = drawn[0]?.column.name;
-        // Once the dialog has given the keyboard back.
-        if (first) setTimeout(() => focusFormField(first), 50);
-      }}
-    />
-  );
-  // One that comes with the first answer goes under the fields: above, it
-  // would push them away from whoever is filling them.
-  const noteFirst = draft !== undefined || onDevice;
-  return (
-    <form className="mt-6 flex flex-col gap-4" noValidate onSubmit={submit}>
-      {visitor === null ? null : (
-        <p className="text-sm text-muted-foreground">
-          {t`You answer as ${{ name: visitor }}: your answer is recorded under this name.`}
-        </p>
-      )}
-      {noteFirst ? note : null}
-      <AnswerFields
-        asked={drawn}
-        answers={answers}
-        people={NO_PEOPLE}
-        labelClassName="text-sm text-foreground"
-        links={{
-          key: ["form-links", token],
-          read: async (column, asked) => {
-            const { rows } = await trpc.share.linkRows.query({
-              token,
-              access,
-              column: column.name,
-              ...asked,
-            });
-            return rows;
-          },
-        }}
-        send={(column, file) =>
-          sendFile(
-            formFileUrl(token, column.name),
-            file,
-            access ? { "x-share-access": access } : undefined,
-          )
-        }
-      />
-      {noteFirst ? null : note}
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
-      <Button
-        type="submit"
-        disabled={busy || answers.sending}
-        className="self-start"
-      >
-        {form.submitLabel || t`Submit`}
-      </Button>
-    </form>
-  );
-}
 
 /** The order a visitor chose for a link's rows, if any. */
 type RowsOrder = { column: string; direction: "asc" | "desc" } | null;
@@ -784,6 +478,7 @@ export function PublicView({ token }: { token: string }) {
                       columns={columns}
                       form={config.form ?? {}}
                       visitor={data.visitor}
+                      row={data.row}
                     />
                   ) : (
                     <FormClosed

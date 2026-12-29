@@ -292,6 +292,16 @@ field in its address, `?prefill_client=<id>`, with the row's id, the one an open
 row's own address ends with, and add `&hide_client=true` for the visitor not to
 see it.
 
+A form can also complete a row you already have: a supplier's missing number, a
+candidate's last paper. Open the row, choose "Have it completed by a link…" in
+its menu, then the form, and send the link. Whoever opens it finds the form
+filled in with what the row holds, and what they send changes that row, under
+your name; no row is added. They see the fields the form asks, less those you
+may not change there, and can add files but not open or remove those already in
+place. If someone changed a field meanwhile, they are told what it holds now
+before they replace it. The link serves again until its end or until you revoke
+it, and the same window says when it was last answered.
+
 Whoever made a link changes it without sending another: "Change", beside it in
 the sharing dialog, gives it another password or takes it off, moves its end,
 past or to come, and says whether its data is copied and which sites embed it.
@@ -399,8 +409,9 @@ is in the trash.
 An automation starts when something happens on a table, then does what
 its author asked: change a row, create or delete one, send mail, notify
 people, call an HTTPS address, post to Slack or to Teams, import a file
-from an address, take a branch, go through other rows, run a script, call
-another automation, or answer the program that called it.
+from an address, make a link that has the row completed, take a branch, go
+through other rows, run a script, call another automation, or answer the program
+that called it.
 
 Open the table, then **Rules**, then **Automations**. Name it, choose
 when it starts, and what it does. A text can take a field of the row as
@@ -439,6 +450,16 @@ One that starts on a comment writes `{{comment_text}}`, `{{comment_by}}` and
 thread, and the field it is about. Its author is told of no comment on a row or
 a field they may not read, and a comment changed afterwards starts nothing.
 
+To ask people for what a row lacks, start with the action **Make a link to
+complete the row**: choose a form of the table, whose fields you chose, and how
+long the link opens. A mail after it writes `{{form_link}}` where the address goes, and each row gets a
+link of its own, inside a loop too. Whoever opens it finds the form filled in
+with what the row holds, and their answer changes the row, under the name of
+whoever made the automation, or under their own when the link is for signed-in
+people. To go on from there, make another that starts when
+a form is submitted, and choose **An answer that completes a row**. An open row
+lists its links, and revokes them; they leave the list 90 days after they end.
+
 What several automations do alike is written once. Make one that starts when
 **Another automation calls it**, and give the others the action **Call another
 automation**: it runs about the same row, or about each row of a loop, in its
@@ -463,6 +484,13 @@ that failed or was skipped, starts another on the same row, from the first step
 and with your own access: it names the steps that will be done twice. A run
 that a call, a comment, or a deleted row started has no such button: what it was
 given is not kept.
+
+A call, a message to a channel or a mail that nobody took is sent again by
+itself, twice at most: the other end answers that it takes no more for now (429
+or 503, a mail server's "not now"), or it is not reached. The run waits as long
+as it is asked to, 30 seconds in all, and its step says how many times it tried.
+Any other failure stops the run at once: an answer that never came may hide an
+order already placed.
 
 A secret belongs to one automation and to one host. Its value is never
 shown again after it is saved. A header of a call, or a script, writes

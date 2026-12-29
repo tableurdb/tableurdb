@@ -2705,7 +2705,8 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     // The view, read again once the first filter is stored, comes back
     // while the next one is typed: what is typed stays. It was put back to
     // the filter just stored, and Enter applied that one again.
-    const viewRead = "**/trpc/catalog.views?**";
+    // It may go with another read, in one request.
+    const viewRead = /\/trpc\/[^?]*\bcatalog\.views\b/;
     const heldReads: Request[] = [];
     let release = () => {};
     const released = new Promise<void>((resolve) => {

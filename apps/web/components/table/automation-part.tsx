@@ -55,6 +55,7 @@ export function PartMissing(props: {
     key: t`Choose the field that finds each row again: it must be one of the fields filled.`,
     row: t`This action needs a row, and this trigger gives none: choose another action, or another trigger.`,
     called: t`Choose the automation to call.`,
+    form: t`Choose the form the link opens.`,
     status: t`Give a status from 200 to 299 or from 400 to 599, other than 204 and 205.`,
     caller: t`Only a call to the automation's address is answered: choose that trigger, or another action.`,
     last: t`The answer ends the automation: remove what follows it, or this action.`,

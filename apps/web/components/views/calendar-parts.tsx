@@ -457,7 +457,7 @@ export function MoreOfDay({
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <button
           type="button"
           // The name holds the count as it is written (WCAG 2.5.3).

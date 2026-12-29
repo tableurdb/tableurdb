@@ -21,15 +21,14 @@ function invoices(over: Partial<SourceTable> = {}): SourceTable {
   };
 }
 
+const linked = (key: SourceTable["foreignKeys"][number]) =>
+  key.target.name === "customers";
+
 const advised = (
   over: Partial<SourceTable> = {},
   engine: SourceEngine = "postgres",
 ) =>
-  indexAdvice(
-    engine,
-    invoices(over),
-    (key) => key.target.name === "customers",
-  ).map((one) => one.statement);
+  indexAdvice(engine, invoices(over), { linked }).map((one) => one.statement);
 
 describe("the indexes a client's table lacks", () => {
   it("writes what each engine's administrator would run", () => {
@@ -49,11 +48,10 @@ describe("the indexes a client's table lacks", () => {
     ]);
   });
 
-  it("asks nothing of the engines that index their foreign keys", () => {
-    expect(advised({}, "mysql")).toEqual([]);
-    expect(advised({}, "mariadb")).toEqual([]);
-    // Nor where the indexes were not read.
-    expect(advised({ indexes: undefined })).toEqual([]);
+  it("asks nothing where a key has its index, as MySQL makes them", () => {
+    expect(advised({ indexes: [["id"], ["customer_id"]] }, "mysql")).toEqual(
+      [],
+    );
   });
 
   it("takes an index that begins with the key", () => {
@@ -119,5 +117,62 @@ describe("the indexes a client's table lacks", () => {
       expect(Buffer.byteLength(name)).toBeLessThanOrEqual(63);
       expect(name).toMatch(/^IX_é+_[12]$/);
     }
+  });
+
+  describe("for the sorts of its views", () => {
+    const asked = (
+      sorted: string[][],
+      over: Partial<SourceTable> = {},
+      engine: SourceEngine = "mysql",
+    ) =>
+      indexAdvice(engine, invoices({ foreignKeys: [], ...over }), {
+        linked,
+        sorted,
+      }).map((one) => one.statement);
+
+    it("writes one of all the columns a view sorts by", () => {
+      expect(asked([["issued"], ["issued", "no"]])).toEqual([
+        "create index `IX_invoices_issued_no` on `erp`.`invoices` (`issued`, `no`);",
+      ]);
+      expect(asked([["a`b"]], { name: "c`d" }, "mariadb")).toEqual([
+        "create index `IX_c``d_a``b` on `erp`.`c``d` (`a``b`);",
+      ]);
+    });
+
+    it("takes an index that begins with them, in their order", () => {
+      expect(asked([["issued"]], { indexes: [["issued", "no"]] })).toEqual([]);
+      const reversed = { indexes: [["no", "issued"]] };
+      expect(asked([["issued", "no"]], reversed)).toHaveLength(1);
+      // The rows of one day are few: PostgreSQL sorts them alone.
+      const first = { indexes: [["issued"]] };
+      expect(asked([["issued", "no"]], first)).toHaveLength(1);
+      expect(asked([["issued", "no"]], first, "postgres")).toEqual([]);
+    });
+
+    it("leaves out a table sorted at once, and a view, which holds no index", () => {
+      expect(asked([["issued"]], { estimatedRows: 9_999 })).toEqual([]);
+      expect(asked([["issued"]], { estimatedRows: 10_000 })).toHaveLength(1);
+      expect(asked([["issued"]], { kind: "view" })).toEqual([]);
+    });
+
+    it("asks once for what a link and a sort share, and says which it is for", () => {
+      expect(
+        indexAdvice("postgres", invoices(), {
+          linked,
+          sorted: [["customer_id"], ["issued"]],
+        }).map(({ serves, columns }) => [serves, ...columns]),
+      ).toEqual([
+        ["link", "customer_id"],
+        ["sort", "issued"],
+      ]);
+      // One of two columns, where it takes both to sort.
+      const both = (engine: SourceEngine) =>
+        indexAdvice(engine, invoices(), {
+          linked,
+          sorted: [["customer_id", "issued"]],
+        }).map(({ serves, columns }) => [serves, ...columns]);
+      expect(both("mysql")).toEqual([["link", "customer_id", "issued"]]);
+      expect(both("postgres")).toEqual([["link", "customer_id"]]);
+    });
   });
 });

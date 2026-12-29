@@ -6,6 +6,7 @@ import {
 } from "@tableurdb/core";
 import { publicFailure } from "./data/pg-error.js";
 import { isLoopback } from "./env.js";
+import { type Leaving, responseGone } from "./response-gone.js";
 
 type HeaderReply = {
   header: (name: string, value: string) => void;
@@ -262,21 +263,15 @@ export function foreignSessionWrite(
  * failure with the client still there is the server's: a stream it was
  * sending broke.
  */
-export function failureOf(
-  error: unknown,
-  response: {
-    destroyed?: boolean;
-    /** Over HTTP/2, the request's own stream: the response says nothing. */
-    stream?: { destroyed: boolean };
-  },
-): unknown {
+export function failureOf(error: unknown, response: Leaving): unknown {
   const prematureClose =
     typeof error === "object" &&
     error !== null &&
     "code" in error &&
     error.code === "ERR_STREAM_PREMATURE_CLOSE";
-  const gone = response.destroyed ?? response.stream?.destroyed ?? false;
-  return prematureClose && gone ? new AppError("request_closed") : error;
+  return prematureClose && responseGone(response)
+    ? new AppError("request_closed")
+    : error;
 }
 
 export function publicErrorStatus(statusCode: number | undefined): number {

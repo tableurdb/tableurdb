@@ -388,7 +388,11 @@ export const adminBaseProcedures = {
           const [members, tables, outbound, open] = await Promise.all([
             listMembers(ctx.db, input.baseId),
             listBaseTables(ctx.db, input.baseId),
-            listAccesses(ctx.db, { limit: 100, baseId: input.baseId }),
+            listAccesses(ctx.db, {
+              limit: 100,
+              baseId: input.baseId,
+              open: true,
+            }),
             listOpenAccess(ctx.db, input.baseId),
           ]);
           return {

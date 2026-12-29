@@ -57,6 +57,21 @@ describe("automationProblems", () => {
     ).toEqual(["fileUrl", "columns", "key"]);
   });
 
+  it("names the form a link lacks, and the row it needs", () => {
+    const lacks = (type: "webhook" | "row_created", viewId: string) =>
+      automationProblems(
+        {
+          name: "Ask",
+          trigger: { type },
+          actions: [{ type: "make_link", viewId }],
+        },
+        true,
+      ).map(({ at, part }) => `${at}:${part}`);
+    expect(lacks("row_created", PERSON)).toEqual([]);
+    expect(lacks("row_created", "")).toEqual(["a0:form"]);
+    expect(lacks("webhook", PERSON)).toEqual(["a0:row"]);
+  });
+
   it("names what a call or an answer lacks, or what keeps an answer from its caller", () => {
     const answer = (status = 200): AutomationAction => ({
       type: "answer",

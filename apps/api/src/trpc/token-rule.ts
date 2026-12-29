@@ -24,6 +24,7 @@ const SESSION_ONLY: ReadonlySet<string> = new Set([
   "catalog.createShare",
   "catalog.createBaseShare",
   "catalog.createDashboardShare",
+  "catalog.createRowShare",
   "catalog.changeShare",
   "catalog.showFieldsOnShare",
   "catalog.renewCalendarFeed",

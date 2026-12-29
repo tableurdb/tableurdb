@@ -1,6 +1,7 @@
 import { getHeapStatistics } from "node:v8";
 import { AppError } from "@tableurdb/core";
 import { readingUntil } from "@tableurdb/db";
+import { onceGone } from "./response-gone.js";
 
 /**
  * What one request may hold of the rows it reads. A page of the grid, 100
@@ -71,12 +72,12 @@ export class ReadBudget {
   }
 }
 
-/** A budget that ends with the response it serves. */
-export function budgetFor(response: {
-  once: (event: "close", listener: () => void) => unknown;
-}): ReadBudget {
+/** A budget that ends with the response it serves, were it gone already. */
+export function budgetFor(
+  response: Parameters<typeof onceGone>[0],
+): ReadBudget {
   const budget = new ReadBudget();
-  response.once("close", () => {
+  onceGone(response, () => {
     budget.release();
   });
   return budget;

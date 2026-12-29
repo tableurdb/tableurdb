@@ -15,6 +15,7 @@ import {
   listWebhooksInputSchema,
   MAX_TABLE_FIELDS,
   retryDeliveryInputSchema,
+  rowIdSchema,
   updateWebhookInputSchema,
   webhookDeliveriesInputSchema,
   webhookIdInputSchema,
@@ -28,7 +29,9 @@ import {
   type LinkTarget,
   listBaseShares,
   listDashboardShares,
+  listRowShares,
   listShares,
+  openRowLinks,
   revokeShare,
   shareTarget,
   showFieldsOnShare,
@@ -36,8 +39,10 @@ import {
 import { dashboardOnLink } from "../data/dashboard-links.js";
 import { loadDashboard } from "../data/dashboards.js";
 import { fieldsWaiting } from "../data/open-share.js";
+import { makeRowLink } from "../services/row-completion-links.js";
 import { resolveSmtp } from "../integrations/smtp.js";
-import { hiddenFrom, seesEveryField } from "../data/acl.js";
+import { hiddenFrom, readerEngine, seesEveryField } from "../data/acl.js";
+import { readByIds } from "../data/rows.js";
 import { loadEngine } from "../data/engine.js";
 import { loadView, viewAuthor } from "../data/views.js";
 import {
@@ -130,7 +135,8 @@ async function linkManager(
       "publish",
       "no_row",
     );
-    return { role, kind: view.viewType === "form" ? "form" : "view" };
+    const form = view.viewType === "form" ? "form" : "view";
+    return { role, kind: target.recordId === undefined ? form : "row" };
   }
   const kind = "baseId" in target ? "base" : "dashboard";
   const { role } = await baseAccess(
@@ -201,7 +207,80 @@ export const catalogSharingProcedures = {
           })),
           /** Whether they may have a link show them (`showFieldsOnShare`). */
           mayShowFields: publishes,
+          /** Links by which this form completes a row, listed on that row. */
+          rowLinks: await openRowLinks(ctx.db, view.id),
         };
+      }),
+    ),
+  /** The links by which a form of its table completes a row (ADR 0266). */
+  rowShares: asking({ asks: ["publish"], also: ["rows.read"] })
+    .input(z.object({ tableId: z.uuid(), rowId: rowIdSchema }))
+    .query(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const actor = await authorize(ctx);
+        const { user, table } = await tableAccess(
+          ctx,
+          actor,
+          input.tableId,
+          "publish",
+          "unknown_table",
+        );
+        const { engine } = await readerEngine(ctx.db, table, {
+          userId: user.id,
+          bindings: actor.bindings,
+        });
+        const [row] = await readByIds(ctx.db, engine, [input.rowId], "UTC", []);
+        if (!row) throw new AppError("no_row");
+        return {
+          shares: await listRowShares(
+            ctx.db,
+            { tableId: table.id, recordId: row.id },
+            user.id,
+          ),
+        };
+      }),
+    ),
+  /**
+   * Makes a link by which whoever holds it completes a row, through a form
+   * opened on what it holds: a write of that row, and an export of it.
+   */
+  createRowShare: asking({
+    asks: ["publish"],
+    also: ["rows.write", "data.export"],
+  })
+    .input(
+      z.object({
+        viewId: z.uuid(),
+        rowId: rowIdSchema,
+        password: linkPassword.optional(),
+        expiresInDays: linkDays.optional(),
+        signedInOnly: z.boolean().optional(),
+      }),
+    )
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const actor = await authorize(ctx);
+        const view = await loadView(ctx.db, input.viewId);
+        const { user, role } = await tableAccess(
+          ctx,
+          actor,
+          view.tableId,
+          "publish",
+          "unknown_view",
+        );
+        assertGrantsAll(role, LINK_PERMISSIONS.row);
+        return makeRowLink(
+          ctx.db,
+          { userId: user.id, bindings: actor.bindings },
+          {
+            tableId: view.tableId,
+            viewId: view.id,
+            rowId: input.rowId,
+            password: input.password,
+            days: input.expiresInDays,
+            signedInOnly: input.signedInOnly,
+          },
+        );
       }),
     ),
   /**
@@ -344,7 +423,7 @@ export const catalogSharingProcedures = {
    */
   changeShare: asking({
     asks: ["publish", "data.export"],
-    also: ["base.manage", "dashboards.manage"],
+    also: ["rows.write", "base.manage", "dashboards.manage"],
   })
     .input(
       z.object({

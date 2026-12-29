@@ -141,6 +141,33 @@ describe("a read whose reader has left", () => {
     expect(await running()).toEqual([]);
   });
 
+  it("begins no read a few rows at a time once its reader has left", async () => {
+    // The server reads a cursor's question as it is made, and waits there
+    // for a table that another session holds.
+    const held = { text: "select a from held", values: [] };
+    await owner.query("create table held (a int)");
+    const holder = await owner.connect();
+    try {
+      await holder.query("begin; lock table held in access exclusive mode");
+      const page = new AbortController();
+      const read = failure(
+        readingUntil(page.signal, () =>
+          readWithin(db, "15s", async (run, stream) => {
+            await run(one);
+            page.abort();
+            for await (const rows of stream(held, 4)) expect(rows).toEqual([]);
+          }),
+        ),
+      );
+      expect(await settledWithin(read, 5_000)).toBeInstanceOf(ReaderLeft);
+      expect(pool.totalCount).toBe(pool.idleCount);
+    } finally {
+      await holder.query("rollback");
+      holder.release();
+      await owner.query("drop table held");
+    }
+  });
+
   it("is stopped too in a snapshot it shares, which begins no other", async () => {
     const page = new AbortController();
     let asked = 0;

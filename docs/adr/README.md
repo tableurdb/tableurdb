@@ -291,23 +291,24 @@ record, whose number and file never change.
 
 ## Automations, jobs, and realtime
 
-| #                                                            | Decision                                                    | Status                                           |
-| ------------------------------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------ |
-| [0008](0008-graphile-worker.md)                              | graphile-worker for events and jobs                         | Accepted; amended by 0115, 0170                  |
-| [0049](0049-realtime-gaps.md)                                | Realtime gap recovery and heartbeat                         | Accepted (completes 0009); amended by 0103, 0193 |
-| [0099](0099-scripts-in-automations.md)                       | Sandboxed scripts in automations                            | Accepted; amended by 0101, 0179                  |
-| [0101](0101-a-script-calls-an-address.md)                    | Outbound calls from scripts, with secrets kept out of reach | Accepted (amends 0099); amended by 0223          |
-| [0223](0223-a-call-carries-a-secret.md)                      | A call of an automation may carry a secret of its own       | Accepted (amends 0101); amended by 0244          |
-| [0244](0244-the-trail-keeps-an-address-without-its-end.md)   | An address on the change trail, without what follows its ?  | Accepted (amends 0223); amended by 0250          |
-| [0250](0250-every-address-on-the-trail.md)                   | A file's address and a chat's, on the change trail          | Accepted (amends 0244)                           |
-| [0113](0113-a-socket-hears-what-its-account-may-read-now.md) | WebSocket permissions re-checked while connected            | Accepted                                         |
-| [0115](0115-a-burst-of-runs-waits-its-turn.md)               | Queueing of automation bursts                               | Accepted (amends 0008); amended by 0132, 0249    |
-| [0249](0249-an-automation-calls-another-or-answers.md)       | An automation calls another, or answers its caller          | Accepted (amends 0115)                           |
-| [0168](0168-a-jobs-run-holds-what-it-makes.md)               | Fencing of background job runs                              | Accepted (amends 0149); amended by 0242          |
-| [0242](0242-an-interrupted-job-goes-on.md)                   | An interrupted job goes on by itself                        | Accepted (amends 0168)                           |
-| [0170](0170-a-stopped-process-lets-go-of-its-jobs.md)        | Job recovery after a process crash                          | Accepted (amends 0008)                           |
-| [0193](0193-a-first-subscription-asks-what-it-missed.md)     | Missed changes detected on first subscription               | Accepted (amends 0049)                           |
-| [0220](0220-a-mail-nobody-waits-for-is-queued.md)            | Mail nobody waits for sent by the queue, and tried again    | Accepted (amends 0123, 0125)                     |
+| #                                                            | Decision                                                    | Status                                              |
+| ------------------------------------------------------------ | ----------------------------------------------------------- | --------------------------------------------------- |
+| [0008](0008-graphile-worker.md)                              | graphile-worker for events and jobs                         | Accepted; amended by 0115, 0170                     |
+| [0049](0049-realtime-gaps.md)                                | Realtime gap recovery and heartbeat                         | Accepted (completes 0009); amended by 0103, 0193    |
+| [0099](0099-scripts-in-automations.md)                       | Sandboxed scripts in automations                            | Accepted; amended by 0101, 0179                     |
+| [0101](0101-a-script-calls-an-address.md)                    | Outbound calls from scripts, with secrets kept out of reach | Accepted (amends 0099); amended by 0223             |
+| [0223](0223-a-call-carries-a-secret.md)                      | A call of an automation may carry a secret of its own       | Accepted (amends 0101); amended by 0244             |
+| [0244](0244-the-trail-keeps-an-address-without-its-end.md)   | An address on the change trail, without what follows its ?  | Accepted (amends 0223); amended by 0250             |
+| [0250](0250-every-address-on-the-trail.md)                   | A file's address and a chat's, on the change trail          | Accepted (amends 0244)                              |
+| [0113](0113-a-socket-hears-what-its-account-may-read-now.md) | WebSocket permissions re-checked while connected            | Accepted                                            |
+| [0115](0115-a-burst-of-runs-waits-its-turn.md)               | Queueing of automation bursts                               | Accepted (amends 0008); amended by 0132, 0249, 0268 |
+| [0249](0249-an-automation-calls-another-or-answers.md)       | An automation calls another, or answers its caller          | Accepted (amends 0115)                              |
+| [0268](0268-a-call-nobody-took-is-made-again.md)             | A call of an automation nobody took is made again           | Accepted (amends 0115)                              |
+| [0168](0168-a-jobs-run-holds-what-it-makes.md)               | Fencing of background job runs                              | Accepted (amends 0149); amended by 0242             |
+| [0242](0242-an-interrupted-job-goes-on.md)                   | An interrupted job goes on by itself                        | Accepted (amends 0168)                              |
+| [0170](0170-a-stopped-process-lets-go-of-its-jobs.md)        | Job recovery after a process crash                          | Accepted (amends 0008)                              |
+| [0193](0193-a-first-subscription-asks-what-it-missed.md)     | Missed changes detected on first subscription               | Accepted (amends 0049)                              |
+| [0220](0220-a-mail-nobody-waits-for-is-queued.md)            | Mail nobody waits for sent by the queue, and tried again    | Accepted (amends 0123, 0125)                        |
 
 ## Import, export, and backup
 
@@ -342,16 +343,18 @@ record, whose number and file never change.
 
 ## Sharing
 
-| #                                                           | Decision                                                   | Status                                    |
-| ----------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------- |
-| [0062](0062-files-on-public-forms.md)                       | File uploads on public forms                               | Accepted                                  |
-| [0067](0067-embed-shared-views.md)                          | Embedding shared views and forms                           | Accepted                                  |
-| [0068](0068-map-tiles.md)                                   | Operator-configured map tile server                        | Accepted                                  |
-| [0153](0153-a-view-printed.md)                              | Printable views                                            | Accepted; amended by 0156                 |
-| [0259](0259-a-public-link-changes-and-keeps-its-address.md) | A public link changes, and keeps its address               | Accepted (extends 0043, 0131, 0245)       |
-| [0261](0261-a-public-link-for-signed-in-people.md)          | A public link may be for signed-in people only             | Accepted (extends 0043, 0254, 0259)       |
-| [0262](0262-a-form-asks-for-rows-of-another-table.md)       | A form asks for rows of another table                      | Accepted (extends 0043, 0198, 0211)       |
-| [0265](0265-a-public-link-of-a-dashboard.md)                | A public link of a dashboard gives its figures, and no row | Accepted (extends 0035, 0198, 0253, 0261) |
+| #                                                           | Decision                                                    | Status                                          |
+| ----------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------- |
+| [0062](0062-files-on-public-forms.md)                       | File uploads on public forms                                | Accepted                                        |
+| [0067](0067-embed-shared-views.md)                          | Embedding shared views and forms                            | Accepted                                        |
+| [0068](0068-map-tiles.md)                                   | Operator-configured map tile server                         | Accepted                                        |
+| [0153](0153-a-view-printed.md)                              | Printable views                                             | Accepted; amended by 0156                       |
+| [0259](0259-a-public-link-changes-and-keeps-its-address.md) | A public link changes, and keeps its address                | Accepted (extends 0043, 0131, 0245)             |
+| [0261](0261-a-public-link-for-signed-in-people.md)          | A public link may be for signed-in people only              | Accepted (extends 0043, 0254, 0259)             |
+| [0262](0262-a-form-asks-for-rows-of-another-table.md)       | A form asks for rows of another table                       | Accepted (extends 0043, 0198, 0211)             |
+| [0265](0265-a-public-link-of-a-dashboard.md)                | A public link of a dashboard gives its figures, and no row  | Accepted (extends 0035, 0198, 0253, 0261)       |
+| [0266](0266-a-link-that-completes-a-row.md)                 | A link opens one row in a form, and its answer completes it | Accepted (extends 0043, 0062, 0103, 0198, 0262) |
+| [0267](0267-an-automation-sends-each-row-its-link.md)       | An automation makes the link that completes its row         | Accepted (extends 0198, 0266)                   |
 
 ## User interface
 

@@ -28,6 +28,7 @@ import { useSession } from "../../lib/session";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { useWhen } from "../../lib/i18n";
 import { Refusal, useRefusal } from "../shell/dialogs";
+import { DrawnTogether } from "../shell/drawn-together";
 import { LoadFailed } from "../shell/load-failed";
 import {
   ACCOUNT_ACTIONS,
@@ -206,113 +207,124 @@ export function AccountAdminPage({ userId }: { userId: string }) {
         <Fact label={t`Created`}>{date(account.createdAt)}</Fact>
       </Facts>
 
-      <AccountInstanceRoles
-        userId={account.id}
-        held={[
-          ...(account.isAdmin ? (["administrator"] as const) : []),
-          ...(account.isSupport ? (["support"] as const) : []),
-          ...(account.isAuditor ? (["auditor"] as const) : []),
-          ...account.instanceRoles,
-        ]}
-        ends={account.roleEnds}
-        canChange={session.data?.isAdmin === true}
-      />
+      {/* The attributes, the rights of the day and what they did are read
+          after the account: shown with the rest, they move nothing. */}
+      <DrawnTogether>
+        <div className="flex flex-col gap-5">
+          <AccountInstanceRoles
+            userId={account.id}
+            held={[
+              ...(account.isAdmin ? (["administrator"] as const) : []),
+              ...(account.isSupport ? (["support"] as const) : []),
+              ...(account.isAuditor ? (["auditor"] as const) : []),
+              ...account.instanceRoles,
+            ]}
+            ends={account.roleEnds}
+            canChange={session.data?.isAdmin === true}
+          />
 
-      <AccountBases
-        userId={account.id}
-        name={account.displayName}
-        bases={account.bases}
-        tableBases={account.tableBases}
-        canChange={session.data?.isAdmin === true}
-      />
+          <AccountBases
+            userId={account.id}
+            name={account.displayName}
+            bases={account.bases}
+            tableBases={account.tableBases}
+            canChange={session.data?.isAdmin === true}
+          />
 
-      {session.data?.isAdmin === true || session.data?.isAuditor === true ? (
-        <AccountAttributes
-          userId={account.id}
-          managed={account.provisioned && !account.deprovisioned}
-          signedOn={account.identities.some(
-            (identity) => identity.provider !== "github",
-          )}
-          canChange={session.data.isAdmin}
-        />
-      ) : null}
+          {session.data?.isAdmin === true ||
+          session.data?.isAuditor === true ? (
+            <AccountAttributes
+              userId={account.id}
+              managed={account.provisioned && !account.deprovisioned}
+              signedOn={account.identities.some(
+                (identity) => identity.provider !== "github",
+              )}
+              canChange={session.data.isAdmin}
+            />
+          ) : null}
 
-      <RightsAt userId={account.id} />
-      <AccountExport userId={account.id} />
+          <RightsAt userId={account.id} />
+          <AccountExport userId={account.id} />
 
-      {account.identities.length > 0 ? (
-        <Part title={t`Single sign-on`} empty={null}>
-          <ul className="text-xs text-muted-foreground">
-            {account.identities.map((identity) => (
-              <li key={`${identity.provider}:${identity.issuer}`}>
-                {identity.provider.toUpperCase()} · {identity.issuer} ·{" "}
-                {t`last seen ${{ date: date(identity.lastSeenAt) }}`}
-              </li>
-            ))}
-          </ul>
-        </Part>
-      ) : null}
+          {account.identities.length > 0 ? (
+            <Part title={t`Single sign-on`} empty={null}>
+              <ul className="text-xs text-muted-foreground">
+                {account.identities.map((identity) => (
+                  <li key={`${identity.provider}:${identity.issuer}`}>
+                    {identity.provider.toUpperCase()} · {identity.issuer} ·{" "}
+                    {t`last seen ${{ date: date(identity.lastSeenAt) }}`}
+                  </li>
+                ))}
+              </ul>
+            </Part>
+          ) : null}
 
-      <Part
-        title={t`Sessions`}
-        empty={
-          account.sessions.length === 0 ? t`No session open right now.` : null
-        }
-      >
-        <ul className="text-xs text-muted-foreground">
-          {account.sessions.map((row) => (
-            <li key={row.id}>
-              {t`Opened ${{ opened: date(row.createdAt) }}, ends ${{ ends: date(row.expiresAt) }}`}
-            </li>
-          ))}
-        </ul>
-      </Part>
+          <Part
+            title={t`Sessions`}
+            empty={
+              account.sessions.length === 0
+                ? t`No session open right now.`
+                : null
+            }
+          >
+            <ul className="text-xs text-muted-foreground">
+              {account.sessions.map((row) => (
+                <li key={row.id}>
+                  {t`Opened ${{ opened: date(row.createdAt) }}, ends ${{ ends: date(row.expiresAt) }}`}
+                </li>
+              ))}
+            </ul>
+          </Part>
 
-      <Part
-        title={t`API tokens`}
-        empty={account.tokens.length === 0 ? t`No API token.` : null}
-      >
-        <ul className="divide-y divide-border rounded-sm border border-border text-xs">
-          {account.tokens.map((token) => (
-            <li
-              key={token.id}
-              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+          <Part
+            title={t`API tokens`}
+            empty={account.tokens.length === 0 ? t`No API token.` : null}
+          >
+            <ul className="divide-y divide-border rounded-sm border border-border text-xs">
+              {account.tokens.map((token) => (
+                <li
+                  key={token.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                >
+                  <span className="truncate">
+                    {token.name}
+                    {token.readOnly ? ` · ${t`read only`}` : ""}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {token.lastUsedAt
+                      ? t`Last used ${{ date: date(token.lastUsedAt) }}`
+                      : t`Never used`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Part>
+
+          <Part
+            title={t`Last sign-in events`}
+            empty={
+              account.signIns.length === 0 ? t`No sign-in event yet.` : null
+            }
+          >
+            <ul className="text-xs text-muted-foreground">
+              {account.signIns.map((event) => (
+                <li key={event.id}>
+                  {date(event.occurredAt)} · {labels.action(event.action)}
+                  {event.method ? ` · ${labels.method(event.method)}` : ""}
+                  {event.ip ? ` · ${event.ip}` : ""}
+                </li>
+              ))}
+            </ul>
+            <Link
+              to="/admin/trails/sign-ins"
+              search={{ user: account.id }}
+              className={textLink("mt-1 w-fit text-xs")}
             >
-              <span className="truncate">
-                {token.name}
-                {token.readOnly ? ` · ${t`read only`}` : ""}
-              </span>
-              <span className="text-muted-foreground">
-                {token.lastUsedAt
-                  ? t`Last used ${{ date: date(token.lastUsedAt) }}`
-                  : t`Never used`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Part>
-
-      <Part
-        title={t`Last sign-in events`}
-        empty={account.signIns.length === 0 ? t`No sign-in event yet.` : null}
-      >
-        <ul className="text-xs text-muted-foreground">
-          {account.signIns.map((event) => (
-            <li key={event.id}>
-              {date(event.occurredAt)} · {labels.action(event.action)}
-              {event.method ? ` · ${labels.method(event.method)}` : ""}
-              {event.ip ? ` · ${event.ip}` : ""}
-            </li>
-          ))}
-        </ul>
-        <Link
-          to="/admin/trails/sign-ins"
-          search={{ user: account.id }}
-          className={textLink("mt-1 w-fit text-xs")}
-        >
-          {t`Their whole sign-in trail`}
-        </Link>
-      </Part>
+              {t`Their whole sign-in trail`}
+            </Link>
+          </Part>
+        </div>
+      </DrawnTogether>
 
       {actions.dialogs}
       {opening ? (

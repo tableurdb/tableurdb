@@ -1,6 +1,6 @@
 # 0115 — A burst of automation runs waits its turn
 
-- Status: Accepted; amended by 0132, 0249
+- Status: Accepted; amended by 0132, 0249, 0268
 - Date: 2026-11-22
 - Amends: 0008 (events and automations run on the queue)
 

@@ -37,7 +37,6 @@ components/grid/grid-skeleton.tsx GridSkeleton
 components/grid/grid-view.tsx GridView
 components/history/earlier.tsx Earlier
 components/history/earlier.tsx EarlierList
-components/public/public-view.tsx PublicForm
 components/record/record-panel.tsx FieldRow
 components/settings/api-console.tsx ApiConsole
 components/settings/base-links.tsx BaseLinks

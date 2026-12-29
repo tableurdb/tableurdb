@@ -9,6 +9,7 @@ import {
   keepUnseenParts,
   letsOutOtherwise,
   LINK_PERMISSIONS,
+  type LinkKind,
   normalizeViewConfig,
   pruneViewConfig,
   REMOVED_FIELD,
@@ -38,7 +39,13 @@ import {
   liveView,
   trashedColumnNames,
 } from "./live.js";
-import { countedByOpenLink, hasOpenLink, offersRowsOf } from "./sharing.js";
+import {
+  countedByOpenLink,
+  hasOpenLink,
+  makesRowLinksBy,
+  offersRowsOf,
+  openRowLinks,
+} from "./sharing.js";
 import { queueSortIndexes } from "./sort-indexes.js";
 import { clientFilter } from "../sources/control-plane-read-filter.js";
 
@@ -291,6 +298,11 @@ export type ViewAuthor = {
    * show as much: one made by someone else opens with its maker's rights.
    */
   publishes: boolean;
+  /**
+   * Whether they could make a link to a row by the form themselves, which
+   * gives what the row holds in the fields the form asks (ADR 0266).
+   */
+  completes: () => boolean;
   /** Whether they could have a form offer the rows of these links itself. */
   mayOffer: (links: readonly string[]) => Promise<boolean>;
   /** Whether they manage the table's members, some of whom a view may limit. */
@@ -333,21 +345,18 @@ export async function viewAuthor(
   /** Whether they manage the members, as a person (`grantedToPerson`). */
   managesMembers: boolean,
 ): Promise<ViewAuthor> {
-  const form = view.viewType === "form";
-  const rules = readerAccess(
-    form
-      ? reader
-      : { userId: reader.userId, bindings: takingOut(reader.bindings) },
-    [table],
-  );
+  const makes = (kind: LinkKind, bindings: readonly Binding[]) =>
+    readerAccess({ userId: reader.userId, bindings }, [table]) === undefined &&
+    LINK_PERMISSIONS[kind].every((asked) => granted(role, asked));
+  const letOut = takingOut(reader.bindings);
   return {
     userId: reader.userId,
     hidden: await hiddenColumnNames(db, reader, table),
     publishes:
-      rules === undefined &&
-      LINK_PERMISSIONS[form ? "form" : "view"].every((asked) =>
-        granted(role, asked),
-      ),
+      view.viewType === "form"
+        ? makes("form", reader.bindings)
+        : makes("view", letOut),
+    completes: () => makes("row", letOut),
     mayOffer: (links) => mayOffer(db, reader, table.id, links),
     managesMembers,
   };
@@ -502,9 +511,14 @@ export async function updateView(
     const offered = linksAsked(engine, next).filter(
       (name) => !before.has(name),
     );
+    const madeByRow = await makesRowLinksBy(db, view.id);
     if (
-      !(author.publishes && (await author.mayOffer(offered))) &&
-      ((await hasOpenLink(db, view.id)) || (await offersRowsOf(db, view.id)))
+      (!(author.publishes && (await author.mayOffer(offered))) &&
+        (madeByRow ||
+          (await hasOpenLink(db, view.id)) ||
+          (await offersRowsOf(db, view.id)))) ||
+      (!author.completes() &&
+        (madeByRow || (await openRowLinks(db, view.id)) > 0))
     ) {
       throw new AppError("view_linked");
     }

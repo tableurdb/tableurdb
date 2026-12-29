@@ -356,6 +356,11 @@ msgstr "{0, plural, one {# règle d’accès choisit des lignes par lui : ceux 
 msgid "{0, plural, one {# account holds a value} other {# accounts hold a value}}"
 msgstr "{0, plural, one {# compte a une valeur} other {# comptes ont une valeur}}"
 
+#. placeholder {0}: Number(detail)
+#: components/table/automation-runs.tsx
+msgid "{0, plural, one {# address refused by the mail relay} other {# addresses refused by the mail relay}}"
+msgstr "{0, plural, one {# adresse refusée par le relais de courrier} other {# adresses refusées par le relais de courrier}}"
+
 #. placeholder {0}: result.tokensRevoked
 #: components/admin/account-handoff.tsx
 msgid "{0, plural, one {# API token revoked} other {# API tokens revoked}}"
@@ -581,6 +586,11 @@ msgstr "{0, plural, one {# colonne de plus n’est pas affichée.} other {# colo
 #: components/dashboards/pivot-view.tsx
 msgid "{0, plural, one {# more line is not shown.} other {# more lines are not shown.}}"
 msgstr "{0, plural, one {# ligne de plus n’est pas affichée.} other {# lignes de plus ne sont pas affichées.}}"
+
+#. placeholder {0}: shares.data.rowLinks
+#: components/table/share-dialog.tsx
+msgid "{0, plural, one {# more link has a row completed by this form: it is listed on that row.} other {# more links each have a row completed by this form: they are listed on those rows.}}"
+msgstr "{0, plural, one {# autre lien fait compléter une ligne par ce formulaire : il est listé sur cette ligne.} other {# autres liens font chacun compléter une ligne par ce formulaire : ils sont listés sur ces lignes.}}"
 
 #. placeholder {0}: props.data.omitted.series
 #: components/dashboards/chart-view.tsx
@@ -1193,6 +1203,14 @@ msgstr "{failingCount, plural, one {intégration ne reçoit plus d’événement
 msgid "{failures, plural, one {failure in the last 24 hours} other {failures in the last 24 hours}}"
 msgstr "{failures, plural, one {échec ces dernières 24 heures} other {échecs ces dernières 24 heures}}"
 
+#: components/public/public-form.tsx
+msgid "{field} (now “{value}”)"
+msgstr "{field} (maintenant « {value} »)"
+
+#: components/public/public-form.tsx
+msgid "{field} (now empty)"
+msgstr "{field} (maintenant vide)"
+
 #: components/table/delete-field-dialog.tsx
 msgid "{field}, in {table}"
 msgstr "{field}, dans {table}"
@@ -1229,6 +1247,14 @@ msgstr "{filterCount, plural, one {# filtre} other {# filtres}}"
 #: components/dashboards/dashboard-filter-bar.tsx
 msgid "{first} and {count} more"
 msgstr "{first} et {count} de plus"
+
+#: components/record/complete-row.tsx
+msgid "{form}: answered on {date}"
+msgstr "{form} : réponse reçue le {date}"
+
+#: components/record/complete-row.tsx
+msgid "{form}: no answer yet"
+msgstr "{form} : pas encore de réponse"
 
 #: components/admin/admin-list.tsx
 msgid "{from}–{to} of {total}"
@@ -2439,6 +2465,10 @@ msgstr "Un lien peut remplir des champs : ajoutez ?prefill_nom_du_champ=valeur 
 msgid "A link locked after too many tries"
 msgstr "Lien verrouillé après trop d’essais"
 
+#: components/admin/limits-tab.tsx
+msgid "A link that had a row completed, once it has ended"
+msgstr "Lien qui faisait compléter une ligne, une fois terminé"
+
 #: components/admin/security-tab.tsx
 msgid "A link works once: an hour when the person asks, a day when an administrator sends it. Second factors stay in place."
 msgstr "Un lien sert une fois : une heure quand la personne le demande, un jour quand un administrateur l’envoie. Les seconds facteurs restent en place."
@@ -2564,12 +2594,12 @@ msgid "A public HTTPS address that downloads the file. A share link from Google 
 msgstr "Une adresse HTTPS publique qui télécharge le fichier. Un lien de partage de Google Sheets (la feuille qu’il montre), Google Drive, Dropbox, SharePoint, GitHub ou GitLab convient aussi, une fois le fichier partagé avec toute personne qui a le lien. Il est lu maintenant ; une fois ses lignes importées, la table peut le suivre."
 
 #: lib/errors.ts
-msgid "A public link shows this view, or a dashboard of its rows: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
-msgstr "Un lien public montre cette vue, ou un tableau de bord de ses lignes : seule une personne qui voit toute la table, et celles dont son formulaire propose des lignes, et peut créer des liens publics peut changer son filtre, ses champs masqués ou son formulaire"
-
-#: lib/errors.ts
 msgid "A public link, a calendar feed, a webhook or an automation that sends values out filters on this field: someone who may change that filter changes how the field is worked out"
 msgstr "Un lien public, un flux de calendrier, un webhook ou une automatisation qui envoie des valeurs au-dehors filtre sur ce champ : seul quelqu’un qui peut changer ce filtre change la façon de calculer le champ"
+
+#: lib/errors.ts
+msgid "A public link, or one an automation makes, shows this view or a dashboard of its rows: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
+msgstr "Un lien public, ou un lien qu’une automatisation crée, montre cette vue ou un tableau de bord de ses lignes : seule une personne qui voit toute la table, et celles dont son formulaire propose des lignes, et peut créer des liens publics peut changer son filtre, ses champs masqués ou son formulaire"
 
 #: lib/errors.ts
 msgid "A quotation mark is opened in this file and never closed"
@@ -3956,6 +3986,10 @@ msgstr "déjà dans cette base"
 msgid "Already running"
 msgstr "Déjà en cours"
 
+#: components/views/form-files.tsx
+msgid "Already there"
+msgstr "Déjà présent"
+
 #: components/fields/field-link-settings.tsx
 msgid "Also create the inverse field in the other table"
 msgstr "Créer aussi le champ inverse dans l’autre table"
@@ -4043,6 +4077,7 @@ msgid "An administrator locked out"
 msgstr "Administrateur verrouillé"
 
 #: components/settings/base-links.tsx
+#: components/table/link-step.tsx
 #: components/table/new-link.tsx
 msgid "An administrator turned public links off on this instance. Links made before no longer open."
 msgstr "Un administrateur a désactivé les liens publics sur cette instance. Les liens créés avant ne s’ouvrent plus."
@@ -4078,6 +4113,15 @@ msgstr "Une réponse commencée sur un formulaire public, sur l’appareil de so
 #: components/admin/limits-tab.tsx
 msgid "An answer of an import from another product"
 msgstr "Réponse d’un import depuis un autre produit"
+
+#: components/table/automations-page.tsx
+msgid "An answer that adds a row"
+msgstr "Une réponse qui ajoute une ligne"
+
+#: components/history/setting-words.ts
+#: components/table/automations-page.tsx
+msgid "An answer that completes a row"
+msgstr "Une réponse qui complète une ligne"
 
 #: components/admin/limits-tab.tsx
 msgid "An API token, unless its maker says"
@@ -4285,6 +4329,10 @@ msgstr "Réponse trop grande"
 msgid "Answered"
 msgstr "Revus"
 
+#: components/table/automations-page.tsx
+msgid "Answers"
+msgstr "Réponses"
+
 #: components/admin/security-tab.tsx
 msgid "Any address"
 msgstr "Toute adresse"
@@ -4320,6 +4368,10 @@ msgstr "Toute personne qui a un compte sur cette instance, avec ou sans rôle ic
 #: components/table/share-dialog.tsx
 msgid "Anyone with the link can submit a response, recorded under your name."
 msgstr "Toute personne qui a le lien peut envoyer une réponse, enregistrée en votre nom."
+
+#: components/record/complete-row.tsx
+msgid "Anyone with the link opens a form filled in with what this row holds, and their answer changes the row, under your name. They see nothing else of the table."
+msgstr "Toute personne qui a le lien ouvre un formulaire rempli avec ce que cette ligne contient, et sa réponse modifie la ligne, sous votre nom. Elle ne voit rien d’autre de la table."
 
 #: components/settings/base-links.tsx
 msgid "Anyone with the link reads every table of the base, as you read them, and changes nothing. Files stay out."
@@ -5341,6 +5393,10 @@ msgstr "journal des modifications, audit, historique, export, CSV"
 msgid "Change your own attributes?"
 msgstr "Changer vos propres attributs ?"
 
+#: components/views/answer-fields.tsx
+msgid "Change your response"
+msgstr "Modifier votre réponse"
+
 #: components/shell/home-page.tsx
 msgid "Changed {when} by {name}"
 msgstr "Modifiée {when} par {name}"
@@ -5348,6 +5404,10 @@ msgstr "Modifiée {when} par {name}"
 #: components/shell/home-page.tsx
 msgid "Changed {when} by you"
 msgstr "Modifiée {when} par vous"
+
+#: components/public/public-form.tsx
+msgid "Changed by someone else meanwhile: {fields}. Your answers are kept: send them again to replace what is there."
+msgstr "Modifié entre-temps par quelqu’un d’autre : {fields}. Vos réponses sont gardées : envoyez-les à nouveau pour remplacer ce qui s’y trouve."
 
 #: components/grid/grid-rows.tsx
 msgid "Changed outside TableurDB since it was sealed"
@@ -5519,6 +5579,10 @@ msgstr "Choisissez un champ à remplir."
 msgid "Choose a file"
 msgstr "Choisir un fichier"
 
+#: components/table/link-step.tsx
+msgid "Choose a form"
+msgstr "Choisir un formulaire"
+
 #: components/auth/reset-page.tsx
 msgid "Choose a new password"
 msgstr "Choisir un nouveau mot de passe"
@@ -5594,6 +5658,10 @@ msgstr "Choisissez le champ qui retrouve chaque ligne : ce doit être un des ch
 #: components/views/map-view.tsx
 msgid "Choose the fields that hold the latitude and the longitude."
 msgstr "Choisissez les champs qui portent la latitude et la longitude."
+
+#: components/table/automation-part.tsx
+msgid "Choose the form the link opens."
+msgstr "Choisissez le formulaire que le lien ouvre."
 
 #: components/settings/role-end.tsx
 msgid "Choose the last day the role gives."
@@ -5994,6 +6062,11 @@ msgstr "Entreprises, contacts et affaires, avec un pipeline en kanban."
 #: components/table/filter-builder.tsx
 msgid "Compared with"
 msgstr "Comparé à"
+
+#: components/admin/accesses-tab.tsx
+#: components/admin/base-admin-page.tsx
+msgid "Completes one row"
+msgstr "Complète une seule ligne"
 
 #: components/fields/formula-editor.tsx
 msgid "Completions"
@@ -6684,6 +6757,10 @@ msgstr "Jours qu’un flux de calendrier anticipe"
 #: components/admin/limits-tab.tsx
 msgid "Days a calendar feed reaches back"
 msgstr "Jours qu’un flux de calendrier remonte"
+
+#: components/history/setting-words.ts
+msgid "Days a link opens"
+msgstr "Jours pendant lesquels un lien s’ouvre"
 
 #: components/admin/limits-tab.tsx
 msgid "Days an account counts as active"
@@ -8105,6 +8182,7 @@ msgid "Expires on {date}"
 msgstr "Expire le {date}"
 
 #: components/settings/base-links.tsx
+#: components/table/link-step.tsx
 #: components/table/new-link.tsx
 msgid "Expiry"
 msgstr "Expiration"
@@ -8778,7 +8856,10 @@ msgid "Forgot your password?"
 msgstr "Mot de passe oublié ?"
 
 #: components/history/setting-words.ts
+#: components/record/complete-row.tsx
+#: components/table/automation-trial.tsx
 #: components/table/automations-page.tsx
+#: components/table/link-step.tsx
 #: components/table/view-kinds.ts
 #: components/views/form-view.tsx
 msgid "Form"
@@ -9359,6 +9440,14 @@ msgstr "contient l’un de"
 #: components/table/filter-builder.tsx
 msgid "has none of"
 msgstr "ne contient aucun de"
+
+#: components/record/record-panel.tsx
+msgid "Have it completed by a link…"
+msgstr "Faire compléter par un lien…"
+
+#: components/record/complete-row.tsx
+msgid "Have this row completed"
+msgstr "Faire compléter cette ligne"
 
 #: components/settings/webhooks-panel.tsx
 #: components/table/automations-page.tsx
@@ -11199,6 +11288,10 @@ msgstr "maintenance, inscription, annonce, langue, fichiers, extensions, cartes"
 msgid "Make {name} an administrator?"
 msgstr "Faire de {name} un administrateur ?"
 
+#: components/table/automation-labels.ts
+msgid "Make a link to complete the row"
+msgstr "Créer un lien pour compléter la ligne"
+
 #: components/settings/webhooks-panel.tsx
 msgid "Make a new secret for “{name}”?"
 msgstr "Créer un nouveau secret pour « {name} » ?"
@@ -12339,6 +12432,10 @@ msgid "No identity provider answers at this address. Check it, and that this ins
 msgstr "Aucun fournisseur d’identité ne répond à cette adresse. Vérifiez-la, et que cette instance peut l’atteindre."
 
 #: components/admin/sources-tab.tsx
+msgid "No index on {columns}: each page of a view sorted this way sorts this whole table. The database's administrator can run:"
+msgstr "Aucun index sur {columns} : chaque page d’une vue ainsi triée trie toute cette table. L’administrateur de la base de données peut lancer :"
+
+#: components/admin/sources-tab.tsx
 msgid "No index on {columns}: finding the rows of a link reads this whole table. The database's administrator can run:"
 msgstr "Aucun index sur {columns} : trouver les lignes d’un lien lit toute cette table. L’administrateur de la base de données peut lancer :"
 
@@ -12375,6 +12472,7 @@ msgid "No longer an administrator"
 msgstr "N’est plus administrateur"
 
 #: components/table/automation-calls.tsx
+#: components/table/link-step.tsx
 msgid "No longer there"
 msgstr "N’existe plus"
 
@@ -12901,6 +12999,10 @@ msgstr "Rien de ce que vous avez choisi ne porte de rôle à revoir"
 msgid "Nothing is answered after. A role nobody answered stays as it is, and the review says it was not reviewed."
 msgstr "Plus aucune réponse n’est acceptée ensuite. Un rôle auquel personne n’a répondu reste tel quel, et la revue indique qu’il n’a pas été revu."
 
+#: components/public/public-form.tsx
+msgid "Nothing is left to fill in here: what this form asks can no longer be changed."
+msgstr "Il n’y a plus rien à remplir ici : ce que ce formulaire demande ne peut plus être modifié."
+
 #: components/admin/relaxations-tab.tsx
 msgid "Nothing is relaxed: every requirement is strict."
 msgstr "Rien n’est assoupli : chaque exigence est stricte."
@@ -13285,6 +13387,7 @@ msgid "Only changes made in TableurDB show here: those of other applications sta
 msgstr "Seules les modifications faites dans TableurDB apparaissent ici : celles des autres applications restent dans la base du client."
 
 #: components/admin/security-tab.tsx
+#: components/history/setting-words.ts
 #: components/table/signed-in-only.tsx
 msgid "Only for signed-in people"
 msgstr "Seulement pour les personnes connectées"
@@ -17084,6 +17187,7 @@ msgid "Signed with the password or a second factor"
 msgstr "Signée avec le mot de passe ou un second facteur"
 
 #: components/admin/accesses-tab.tsx
+#: components/admin/base-admin-page.tsx
 #: components/table/link-list.tsx
 msgid "Signed-in people only"
 msgstr "Personnes connectées seulement"
@@ -17659,7 +17763,7 @@ msgstr "Objet"
 msgid "Submission"
 msgstr "Soumission"
 
-#: components/public/public-view.tsx
+#: components/public/public-form.tsx
 #: components/settings/api-console.tsx
 #: components/views/form-view.tsx
 msgid "Submit"
@@ -18579,6 +18683,10 @@ msgstr "Le champ et son champ inverse éventuel vont dans la corbeille de la bas
 msgid "The field's menu: move it, set its width, sort"
 msgstr "Le menu du champ : le déplacer, régler sa largeur, trier"
 
+#: components/record/complete-row.tsx
+msgid "The fields it asks are those shown and changed, less those that hold people."
+msgstr "Les champs qu’il demande sont ceux qui sont montrés et modifiés, sauf ceux qui contiennent des personnes."
+
 #: components/dashboards/dashboard-filters-form.tsx
 msgid "The fields of one filter are chosen alike: dates with dates, people with people."
 msgstr "Les champs d’un même filtre se choisissent de la même façon : des dates avec des dates, des personnes avec des personnes."
@@ -18927,6 +19035,7 @@ msgid "The link is changed. Its address is the same."
 msgstr "Le lien est modifié. Son adresse est la même."
 
 #: components/dashboards/share-dashboard.tsx
+#: components/record/complete-row.tsx
 #: components/table/share-dialog.tsx
 msgid "The link is shown only once. Existing links:"
 msgstr "Le lien n’est affiché qu’une fois. Liens existants :"
@@ -20188,17 +20297,25 @@ msgstr "Ce filtre sur un champ conservé dans TableurDB correspond à plus de 1 
 msgid "This first account will administer the instance. Whoever runs it asks for the token where it runs, with the command tableurdb install-token: it works once, for an hour."
 msgstr "Ce premier compte administrera l’instance. La personne qui l’exploite demande le jeton là où elle tourne, avec la commande tableurdb install-token : il sert une fois, pendant une heure."
 
-#: components/public/public-view.tsx
+#: lib/errors.ts
+msgid "This form asks every field of its table, those added later too. Choose its fields first: an automation's links ask nothing else."
+msgstr "Ce formulaire demande tous les champs de sa table, même ceux ajoutés plus tard. Choisissez d’abord ses champs : les liens d’une automatisation ne demandent rien d’autre."
+
+#: components/public/public-form.tsx
 msgid "This form asks nothing of a visitor."
 msgstr "Ce formulaire ne demande rien à un visiteur."
 
-#: components/public/public-view.tsx
+#: components/public/public-form.tsx
 msgid "This form does not take answers yet."
 msgstr "Ce formulaire ne prend pas encore de réponses."
 
-#: components/public/public-view.tsx
+#: components/public/public-form.tsx
 msgid "This form is closed."
 msgstr "Ce formulaire est fermé."
+
+#: components/public/public-form.tsx
+msgid "This form is filled in with what is already known. Change what needs to be, then send it."
+msgstr "Ce formulaire est rempli avec ce qui est déjà connu. Modifiez ce qui doit l’être, puis envoyez-le."
 
 #: lib/errors.ts
 msgid "This form no longer asks for “{detail}”: your answer there would be lost. Look at the form again, then send it."
@@ -20208,7 +20325,7 @@ msgstr "Ce formulaire ne demande plus « {detail} » : votre réponse à cet 
 msgid "This form no longer asks for one of your answers: it would be lost. Look at the form again, then send it."
 msgstr "Ce formulaire ne demande plus l’une de vos réponses : elle serait perdue. Relisez le formulaire, puis envoyez-le."
 
-#: components/public/public-view.tsx
+#: components/public/public-form.tsx
 msgid "This form takes answers from {when}."
 msgstr "Ce formulaire prend des réponses à partir du {when}."
 
@@ -20216,7 +20333,7 @@ msgstr "Ce formulaire prend des réponses à partir du {when}."
 msgid "This form takes no answers at this time"
 msgstr "Ce formulaire ne prend pas de réponses en ce moment"
 
-#: components/public/public-view.tsx
+#: components/public/public-form.tsx
 msgid "This form took answers until {when}. It is closed."
 msgstr "Ce formulaire a pris des réponses jusqu’au {when}. Il est fermé."
 
@@ -20251,6 +20368,10 @@ msgstr "Ce jeton d’installation est erroné, a déjà servi, ou date de plus d
 #: lib/errors.ts
 msgid "This instance already has as many integrations as it can"
 msgstr "Cette instance a déjà autant d’intégrations qu’elle peut en avoir"
+
+#: components/table/link-step.tsx
+msgid "This instance asks a password of every public link, and an automation has none to give."
+msgstr "Cette instance demande un mot de passe pour chaque lien public, et une automatisation n’en a pas à donner."
 
 #: components/admin/health-tab.tsx
 msgid "This instance is up to date"
@@ -20594,6 +20715,14 @@ msgstr "Cette table n’a aucun champ de date ou de nombre pour ordonner ses lig
 #: components/dashboards/widget-form.tsx
 msgid "This table has no field this measure can read."
 msgstr "Cette table n’a aucun champ que cette mesure peut lire."
+
+#: components/table/link-step.tsx
+msgid "This table has no form yet: add a form view with the fields to have filled in."
+msgstr "Cette table n’a pas encore de formulaire : ajoutez une vue formulaire avec les champs à faire remplir."
+
+#: components/record/complete-row.tsx
+msgid "This table has no form yet. Add a form view with the fields to have filled in, then come back here."
+msgstr "Cette table n’a pas encore de formulaire. Ajoutez une vue formulaire avec les champs à faire remplir, puis revenez ici."
 
 #: components/fields/field-link-settings.tsx
 msgid "This table has no link yet: add a link to another table first."
@@ -21134,6 +21263,10 @@ msgstr "Essai"
 msgid "Trial: nothing was written, sent, or called"
 msgstr "Essai : rien n’a été écrit, envoyé ni appelé"
 
+#: components/table/automation-runs.tsx
+msgid "tried {count} times"
+msgstr "tenté {count} fois"
+
 #: components/admin/limits-tab.tsx
 msgid "tries"
 msgstr "essais"
@@ -21149,6 +21282,10 @@ msgstr "Essais du mot de passe d’un lien"
 #: components/admin/limits-tab.tsx
 msgid "Tries at a second factor"
 msgstr "Essais d’un second facteur"
+
+#: components/admin/limits-tab.tsx
+msgid "Tries of a call or a mail an automation sends and nobody takes"
+msgstr "Essais d’un appel ou d’un email qu’une automatisation envoie et que personne ne prend"
 
 #: components/history/earlier.tsx
 #: components/table/automation-runs.tsx
@@ -21963,6 +22100,10 @@ msgstr "Ce qui nommait ce champ a été retiré de la condition : définissez-l
 msgid "What one call of a script carries"
 msgstr "Ce que porte un appel d’un script"
 
+#: components/admin/limits-tab.tsx
+msgid "What one run of an automation waits, in all, to try its calls again"
+msgstr "Attente d’une exécution d’automatisation, en tout, pour refaire ses appels"
+
 #: components/settings/account-settings.tsx
 msgid "What only you can change. Rights on a base are set in that base."
 msgstr "Ce que vous seul pouvez changer. Les droits sur une base se règlent dans cette base."
@@ -22246,6 +22387,10 @@ msgstr "Qui prend la suite"
 msgid "Whoever adds the row"
 msgstr "La personne qui ajoute la ligne"
 
+#: components/table/link-step.tsx
+msgid "Whoever has the link opens this form filled in with what the row holds, and their answer changes the row, under your name. {key} puts its address in the texts of the actions after this one."
+msgstr "Toute personne qui a le lien ouvre ce formulaire rempli avec ce que la ligne contient, et sa réponse modifie la ligne, sous votre nom. {key} place son adresse dans les textes des actions qui suivent celle-ci."
+
 #: components/admin/people-file-dialog.tsx
 msgid "Whoever has this address is an administrator: add this person on their own"
 msgstr "La personne qui a cette adresse est administrateur : ajoutez-la séparément"
@@ -22523,7 +22668,7 @@ msgstr "Vous administrez l’instance, et ce rôle vous fait entrer dans la base
 msgid "You already have a role on this base: open it as its member"
 msgstr "Vous avez déjà un rôle sur cette base : ouvrez-la comme membre"
 
-#: components/public/public-view.tsx
+#: components/public/public-form.tsx
 msgid "You answer as {name}: your answer is recorded under this name."
 msgstr "Vous répondez en tant que {name} : votre réponse est enregistrée à ce nom."
 

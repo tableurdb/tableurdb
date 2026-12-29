@@ -51,13 +51,15 @@ export type ListedAccess = {
   protected: boolean;
   /** A link that opens for signed-in people alone. */
   signedInOnly: boolean;
+  /** A form's link that completes one row (ADR 0266). */
+  oneRow: boolean;
   /** A token that writes nothing. */
   readOnly: boolean;
 };
 
 /**
  * One page of the accesses, newest first or as `sort` says: every kind, or
- * those of one base; revoked ones only when asked.
+ * those of one base; revoked ones only when asked, ended ones unless `open`.
  */
 export async function listAccesses(
   db: Database,
@@ -66,6 +68,7 @@ export async function listAccesses(
     offset?: number;
     baseId?: string;
     revoked?: boolean;
+    open?: boolean;
     sort?: AdminListSort<"accesses"> | undefined;
   },
 ): Promise<{ accesses: ListedAccess[]; total: number }> {
@@ -106,6 +109,9 @@ export async function listAccesses(
     )
     .$if(input.revoked !== true, (inner) =>
       inner.where("a.revokedAt", "is", null),
+    )
+    .$if(input.open === true, (inner) =>
+      inner.where(sql<boolean>`(a.ends_at is null or a.ends_at > now())`),
     );
   const [counted, rows] = await Promise.all([
     query.select(sql<string>`count(*)`.as("value")).executeTakeFirst(),
@@ -128,6 +134,7 @@ export async function listAccesses(
         "a.lastUsedAt",
         "a.permissions",
         "a.signedInOnly",
+        "a.recordId",
         sql<boolean>`a.password_hash is not null`.as("protected"),
         state.as("state"),
       ])
@@ -170,6 +177,7 @@ export async function listAccesses(
       state: row.state,
       protected: row.protected,
       signedInOnly: row.signedInOnly,
+      oneRow: row.recordId !== null,
       // An administration token's are scopes, not a base's permissions.
       readOnly:
         (row.kind === "api_token" || row.kind === "application") &&

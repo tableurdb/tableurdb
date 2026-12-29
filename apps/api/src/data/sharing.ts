@@ -13,8 +13,14 @@ import {
   storedEmbedOrigins,
   ceilingOf,
 } from "@tableurdb/core";
-import type { DashboardRow, Database, TableRow, ViewRow } from "@tableurdb/db";
-import { sql } from "kysely";
+import type {
+  DashboardRow,
+  Database,
+  Executor,
+  TableRow,
+  ViewRow,
+} from "@tableurdb/db";
+import { type RawBuilder, sql } from "kysely";
 import { hashPassword, verifyPassword } from "../auth/argon2.js";
 import { accessEnd, liveAccess, sqlArray } from "../auth/delegated.js";
 import { endOfChanged, liveAttribution } from "./attributions.js";
@@ -680,6 +686,8 @@ export type ShareRow = {
   viewId: string | null;
   baseId: string | null;
   dashboardId: string | null;
+  /** The one row a form's link completes, rather than add one (ADR 0266). */
+  recordId: string | null;
   createdBy: string;
   createdAt: Date;
   expiresAt: Date | null;
@@ -700,6 +708,7 @@ const LINK_COLUMNS = [
   "a.viewId",
   "a.baseId",
   "a.dashboardId",
+  "a.recordId",
   "a.authorId",
   "a.createdAt",
   "a.endsAt",
@@ -719,6 +728,7 @@ function linkOf(row: {
   viewId: string | null;
   baseId: string | null;
   dashboardId: string | null;
+  recordId: string | null;
   authorId: string;
   createdAt: Date;
   endsAt: Date | null;
@@ -736,6 +746,7 @@ function linkOf(row: {
     viewId: row.viewId,
     baseId: row.baseId,
     dashboardId: row.dashboardId,
+    recordId: row.recordId,
     createdBy: row.authorId,
     createdAt: row.createdAt,
     expiresAt: row.endsAt,
@@ -798,7 +809,7 @@ function linkRefusal(
 }
 
 /** What the instance asks of a link being made or changed. */
-function assertLinkAllowed(
+export function assertLinkAllowed(
   settings: Pick<InstanceSettings, "publicLinks">,
   link: LinkGuard,
 ): void {
@@ -821,13 +832,17 @@ function opensNow(
   );
 }
 
-/** What a link opens: one of the three. */
+/** What a link opens: one of the three, and of a form's table one row. */
 export type LinkTarget =
-  { viewId: string } | { baseId: string } | { dashboardId: string };
+  | { viewId: string; recordId?: string }
+  | { baseId: string }
+  | { dashboardId: string };
 
 /** What whoever makes a link says of it, whatever it opens. */
-type LinkMade = {
+export type LinkMade = {
   createdBy: string;
+  /** What made it, for the change trail: the application when not said. */
+  source?: string;
   password?: string;
   /** Its life in days, within the instance's longest; that longest by default. */
   days?: number;
@@ -856,7 +871,7 @@ async function makeLink(
     : null;
   const row = await withAudit(
     db,
-    { userId: input.createdBy, tableId, source: "web" },
+    { userId: input.createdBy, tableId, source: input.source ?? "web" },
     async (tx) =>
       tx
         .insertInto("delegatedAccesses")
@@ -890,6 +905,8 @@ export async function createShare(
   db: Database,
   input: LinkMade & {
     viewId: string;
+    /** The row it completes, for a form's. */
+    recordId?: string;
     allowCopy: boolean;
     embedOrigins?: string[] | null;
   },
@@ -900,7 +917,13 @@ export async function createShare(
     .where("id", "=", input.viewId)
     .executeTakeFirst();
   if (!view) throw new AppError("invalid_view");
-  return makeLink(db, { viewId: input.viewId }, input, view.tableId);
+  const { viewId, recordId } = input;
+  return makeLink(
+    db,
+    { viewId, ...(recordId === undefined ? {} : { recordId }) },
+    input,
+    view.tableId,
+  );
 }
 
 /** Whether the dashboard of the link `a` counts the rows a view keeps. */
@@ -935,9 +958,9 @@ export async function countedByOpenLink(
 }
 
 /**
- * The link fields a form with an open link asks of its visitors, and whose
- * rows it offers them (ADR 0262): `f` the form, `c` the field. One in the
- * trash counts, which comes back as it was.
+ * The link fields a form asks of its visitors, and whose rows it offers them
+ * (ADR 0262), when it has an open link or an automation makes them: `f` the
+ * form, `c` the field. One in the trash counts, which comes back as it was.
  */
 function linksOffered(db: Database) {
   return db
@@ -950,14 +973,22 @@ function linksOffered(db: Database) {
         jsonb_build_object('name', c.name))`,
     )
     .where((eb) =>
-      eb.exists(
-        eb
-          .selectFrom("delegatedAccesses as a")
-          .select("a.id")
-          .where("a.kind", "=", "link")
-          .whereRef("a.viewId", "=", "f.id")
-          .where((on) => liveAccess(on)),
-      ),
+      eb.or([
+        eb.exists(
+          eb
+            .selectFrom("delegatedAccesses as a")
+            .select("a.id")
+            .where("a.kind", "=", "link")
+            .whereRef("a.viewId", "=", "f.id")
+            .where((on) => liveAccess(on)),
+        ),
+        eb.exists(
+          eb
+            .selectFrom("automations as m")
+            .select("m.id")
+            .where(makesLinksOf(sql.ref("f.id"))),
+        ),
+      ]),
     );
 }
 
@@ -1008,6 +1039,46 @@ export async function filtersOffering(
     .execute();
 }
 
+/** How many links that open have a form complete one row of its table. */
+export async function openRowLinks(
+  db: Database,
+  viewId: string,
+): Promise<number> {
+  const counted = await openLinks(db)
+    .clearSelect()
+    .clearLimit()
+    .select((eb) => eb.fn.countAll<string>().as("n"))
+    .where("a.viewId", "=", viewId)
+    .where("a.recordId", "is not", null)
+    .executeTakeFirst();
+  return Number(counted?.n ?? 0);
+}
+
+/** Whether the automation `m` makes links to rows through a form. */
+const makesLinksOf = (form: RawBuilder<unknown>) =>
+  sql<boolean>`jsonb_path_exists(m.actions,
+    '$.** ? (@.type == "make_link" && @.viewId == $form)',
+    jsonb_build_object('form', ${form}::text))`;
+
+/**
+ * Whether an automation makes links to rows through this form: the next one
+ * would open whatever is added to it meanwhile (ADR 0267). One that is off
+ * counts, and one whose table is in the trash: whoever manages automations
+ * switches it on, or brings the table back, and it runs as its author.
+ */
+export async function makesRowLinksBy(
+  db: Database,
+  viewId: string,
+): Promise<boolean> {
+  const maker = await db
+    .selectFrom("automations as m")
+    .select("m.id")
+    .where(makesLinksOf(sql`${viewId}`))
+    .limit(1)
+    .executeTakeFirst();
+  return maker !== undefined;
+}
+
 /** Whether someone else than `userId` has an open link to a dashboard. */
 export async function linkedByAnother(
   db: Database,
@@ -1036,13 +1107,13 @@ function openLinks(db: Database) {
 /** The links to one thing, newest first, revoked ones too. */
 async function linksTo(
   db: Database,
-  column: "viewId" | "baseId" | "dashboardId",
-  id: string,
+  target: LinkTarget | { tableId: string; recordId: string },
   readerId: string,
 ) {
   const rows = await db
     .selectFrom("delegatedAccesses as a")
     .innerJoin("users as u", "u.id", "a.authorId")
+    .leftJoin("views as v", "v.id", "a.viewId")
     .select([
       "a.id",
       "a.createdAt",
@@ -1054,10 +1125,27 @@ async function linksTo(
       "a.signedInOnly",
       "a.knownFields",
       "a.authorId",
+      "a.lastUsedAt",
       "u.displayName as createdBy",
+      "v.name as viewName",
     ])
     .where("a.kind", "=", "link")
-    .where(`a.${column}`, "=", id)
+    .where((eb) =>
+      "tableId" in target
+        ? eb.and([
+            eb("v.tableId", "=", target.tableId),
+            eb("a.recordId", "=", target.recordId),
+          ])
+        : "viewId" in target
+          ? // Those that complete a row are listed on that row.
+            eb.and([
+              eb("a.viewId", "=", target.viewId),
+              eb("a.recordId", "is", null),
+            ])
+          : "baseId" in target
+            ? eb("a.baseId", "=", target.baseId)
+            : eb("a.dashboardId", "=", target.dashboardId),
+    )
     .orderBy("a.createdAt", "desc")
     .execute();
   return rows.map((row) => ({
@@ -1077,6 +1165,9 @@ async function linksTo(
     allowCopy: row.allowCopy ?? false,
     embedOrigins: storedEmbedOrigins(row.embedOrigins) ?? [],
     knownFields: row.knownFields ?? [],
+    /** Of a link that completes a row: its form, and its last answer. */
+    form: row.viewName ?? "",
+    answeredAt: row.lastUsedAt?.toISOString() ?? null,
   }));
 }
 
@@ -1085,8 +1176,77 @@ export async function listShares(
   viewId: string,
   readerId: string,
 ) {
-  const links = await linksTo(db, "viewId", viewId, readerId);
-  return links.map(({ link, ...ofView }) => ({ ...link, ...ofView }));
+  const links = await linksTo(db, { viewId }, readerId);
+  return links.map(({ link, allowCopy, embedOrigins, knownFields }) => ({
+    ...link,
+    allowCopy,
+    embedOrigins,
+    knownFields,
+  }));
+}
+
+/** The links that complete a row, newest first, revoked ones too. */
+export async function listRowShares(
+  db: Database,
+  row: { tableId: string; recordId: string },
+  readerId: string,
+) {
+  const links = await linksTo(db, row, readerId);
+  return links.map(({ link, form, answeredAt }) => ({
+    ...link,
+    form,
+    answeredAt,
+  }));
+}
+
+/** How long a link that completes a row is listed on it once it has ended. */
+const ROW_LINK_DAYS = ceilingOf("retention.row_links_days");
+/** How many of them one pass deletes: each leaves its line on the trail. */
+const ROW_LINKS_PURGED = 5_000;
+
+/**
+ * Deletes the links to a row that ended or were revoked long ago: an
+ * automation makes one for each row it writes about (ADR 0267). The trail
+ * keeps that they were made. Returns how many went.
+ */
+export async function purgeRowLinks(
+  db: Database,
+  now = new Date(),
+): Promise<number> {
+  const before = new Date(now.getTime() - ROW_LINK_DAYS * 86_400_000);
+  const ended = await db
+    .selectFrom("delegatedAccesses")
+    .select("id")
+    .where("recordId", "is not", null)
+    .where((eb) =>
+      eb.or([eb("endsAt", "<=", before), eb("revokedAt", "<=", before)]),
+    )
+    .limit(ROW_LINKS_PURGED)
+    .execute();
+  if (ended.length === 0) return 0;
+  await withAudit(db, { userId: ERASED_USER_ID, source: "ended" }, (tx) =>
+    tx
+      .deleteFrom("delegatedAccesses")
+      .where(
+        "id",
+        "in",
+        ended.map(({ id }) => id),
+      )
+      .execute(),
+  );
+  return ended.length;
+}
+
+/** Notes that the row a link completes was answered for, with what it wrote. */
+export async function noteAnswered(
+  tx: Executor,
+  shareId: string,
+): Promise<void> {
+  await tx
+    .updateTable("delegatedAccesses")
+    .set({ lastUsedAt: sql<Date>`now()` })
+    .where("id", "=", shareId)
+    .execute();
 }
 
 /** A base's links, newest first, revoked ones too. */
@@ -1095,7 +1255,7 @@ export async function listBaseShares(
   baseId: string,
   readerId: string,
 ) {
-  const links = await linksTo(db, "baseId", baseId, readerId);
+  const links = await linksTo(db, { baseId }, readerId);
   return links.map(({ link }) => link);
 }
 
@@ -1105,7 +1265,7 @@ export async function listDashboardShares(
   dashboardId: string,
   readerId: string,
 ) {
-  const links = await linksTo(db, "dashboardId", dashboardId, readerId);
+  const links = await linksTo(db, { dashboardId }, readerId);
   return links.map(({ link, embedOrigins }) => ({ ...link, embedOrigins }));
 }
 
@@ -1174,16 +1334,17 @@ export async function changeShare(
   const link = await db
     .selectFrom("delegatedAccesses as a")
     .leftJoin("views as v", "v.id", "a.viewId")
-    .select(["a.authorId", "a.viewId", "a.baseId", "v.tableId"])
+    .select(["a.authorId", "a.viewId", "a.baseId", "a.recordId", "v.tableId"])
     .where("a.kind", "=", "link")
     .where("a.id", "=", shareId)
     .executeTakeFirst();
   if (!link) throw new AppError("no_row");
   if (link.authorId !== actorId) throw new AppError("access_denied");
-  // Copying is a view's to allow, and a whole base's link is framed nowhere.
+  // Copying is a view's to allow. A whole base's link is framed nowhere, nor
+  // is a row's, which is sent to someone.
   if (
-    (!link.viewId && change.allowCopy !== undefined) ||
-    (link.baseId && change.embedOrigins !== undefined)
+    ((!link.viewId || link.recordId) && change.allowCopy !== undefined) ||
+    ((link.baseId || link.recordId) && change.embedOrigins !== undefined)
   ) {
     throw new AppError("invalid_input");
   }
@@ -1296,11 +1457,14 @@ export async function shareTarget(
 ): Promise<LinkTarget> {
   const row = await db
     .selectFrom("delegatedAccesses")
-    .select(["viewId", "baseId", "dashboardId"])
+    .select(["viewId", "baseId", "dashboardId", "recordId"])
     .where("kind", "=", "link")
     .where("id", "=", shareId)
     .executeTakeFirst();
-  if (row?.viewId) return { viewId: row.viewId };
+  if (row?.viewId) {
+    const { viewId, recordId } = row;
+    return { viewId, ...(recordId === null ? {} : { recordId }) };
+  }
   if (row?.baseId) return { baseId: row.baseId };
   if (row?.dashboardId) return { dashboardId: row.dashboardId };
   throw new AppError("no_row");

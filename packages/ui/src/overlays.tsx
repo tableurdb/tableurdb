@@ -420,13 +420,7 @@ export function Popover(props: {
 }
 
 /** The element that opens the popover: a button, given as the child. */
-export function PopoverTrigger({
-  children,
-}: {
-  /** Kept for readability at call sites: the child is always the trigger. */
-  asChild?: true;
-  children: ReactElement;
-}) {
+export function PopoverTrigger({ children }: { children: ReactElement }) {
   return <Pressable>{children as TriggerChild}</Pressable>;
 }
 
@@ -669,7 +663,6 @@ export function ContextMenu({ children }: { children: ReactNode }) {
 export function ContextMenuTrigger({
   children,
 }: {
-  asChild?: true;
   children: ReactElement<{
     onContextMenu?: (event: ReactMouseEvent<HTMLElement>) => void;
     onKeyDown?: (event: ReactKeyboardEvent<HTMLElement>) => void;

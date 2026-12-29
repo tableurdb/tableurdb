@@ -9,33 +9,22 @@ import {
 } from "./share-config.js";
 import { paintedShareRows } from "./share-format.js";
 import {
-  aboutField,
   andFilters,
   AppError,
-  ceilingOf,
-  type CellValue,
   dashboardChoicesSchema,
-  cellValueSchema,
-  coerceCellValue,
   columnNameSchema,
-  describeColumns,
   type EngineCatalog,
-  type EngineColumn,
   fieldsHolding,
-  filterFields,
   formWindow,
-  isBlankCell,
-  isWritableType,
+  MAX_LINKS_WRITTEN,
   ROW_ERRORS,
   ROW_FORMAT,
   ROW_HIDDEN,
   rowIdSchema,
   rowsAcross,
+  rowValuesSchema,
   shownDaysSchema,
   type ViewConfig,
-  saysSomething,
-  visibleFormFields,
-  ownValue,
   timeZoneInputSchema,
   widgetConfigForReader,
   widgetFields,
@@ -50,17 +39,14 @@ import {
 } from "../data/dashboard-links.js";
 import { openBaseShare, openShare as openLink } from "../data/open-share.js";
 import { readPage, type RowRecord, safeTimeZone } from "../data/rows.js";
-import { assertOffered, offeredRows } from "../data/form-links.js";
-import { createRows, holdsOneKey } from "../services/rows.js";
+import { offeredRows } from "../data/form-links.js";
+import { rowShown, writeAnswer } from "../services/form-answers.js";
 import { viewScope } from "../data/stored-filter.js";
 import { linkColumns, publicColumns } from "./catalog-shared.js";
 import type { Context } from "./context.js";
 import { authorize, handle } from "./guard.js";
 import { asking, callSession, t } from "./init.js";
 import { logFault } from "../http.js";
-
-/** The rows a form's page names at once, and an answer in one of its links. */
-const MAX_ROWS_NAMED = ceilingOf("cell.list_items");
 
 const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/);
 const accessSchema = z.string().max(200).optional();
@@ -162,20 +148,6 @@ function openShare(
   permission: "rows.read" | "rows.write",
 ) {
   return openLink(doorOf(ctx), input, permission);
-}
-
-/** The rows an answer names for one of its form's links. */
-function rowsNamed(column: EngineColumn, raw: unknown): string[] {
-  const ids = z
-    .array(rowIdSchema)
-    .max(MAX_ROWS_NAMED)
-    .safeParse(Array.isArray(raw) ? raw : [raw]);
-  if (!ids.success) throw new AppError("invalid_relation");
-  const targetIds = [...new Set(ids.data)];
-  if (targetIds.length > 1 && holdsOneKey(column)) {
-    throw new AppError("invalid_link_count");
-  }
-  return targetIds;
 }
 
 /** What a link's page is drawn from, beyond its rows. */
@@ -305,7 +277,7 @@ export const shareRouter = t.router({
   unlock: asking({
     exception: "publicLink",
     asks: ["rows.read", "publish"],
-    also: ["data.export"],
+    also: ["rows.write", "data.export"],
   })
     .input(passwordSchema)
     .mutation(({ ctx, input }) =>
@@ -446,7 +418,7 @@ export const shareRouter = t.router({
   open: asking({
     exception: "publicLink",
     asks: ["rows.read", "publish"],
-    also: ["data.export"],
+    also: ["rows.write", "data.export"],
   })
     .input(z.object({ token: tokenSchema, access: accessSchema }))
     .query(({ ctx, input }) =>
@@ -461,8 +433,11 @@ export const shareRouter = t.router({
             columns: [],
             allowCopy: false,
             visitor: null,
+            row: null,
           };
         }
+        // Whether a form takes answers now, by the server's clock.
+        const window = formWindow(opened.config.form);
         return {
           locked: false as const,
           access: opened.access,
@@ -470,8 +445,7 @@ export const shareRouter = t.router({
             name: opened.view.name,
             viewType: opened.view.viewType,
             config: publicConfig(opened.config, opened.fields),
-            // Whether a form takes answers now, by the server's clock.
-            window: formWindow(opened.config.form),
+            window,
             // The dates a calendar's link places its rows by, when it
             // shows them: its page is then a calendar.
             calendar: calendarOf(opened),
@@ -485,13 +459,18 @@ export const shareRouter = t.router({
           // Who opened a link kept to signed-in people: their answer to its
           // form is recorded under this name.
           visitor: opened.visitor?.displayName ?? null,
+          // What the row this link completes holds, while it may be answered.
+          row:
+            opened.completes && window === "open"
+              ? await rowShown(ctx.db, opened, opened.completes)
+              : null,
         };
       }),
     ),
   rows: asking({
     exception: "publicLink",
     asks: ["rows.read", "publish"],
-    also: ["data.export"],
+    also: ["rows.write", "data.export"],
   })
     .input(
       z.object({
@@ -621,7 +600,7 @@ export const shareRouter = t.router({
   linkRows: asking({
     exception: "publicLink",
     asks: ["rows.write", "publish"],
-    also: ["data.export"],
+    also: ["rows.read", "data.export"],
   })
     .input(
       z.object({
@@ -629,7 +608,7 @@ export const shareRouter = t.router({
         access: accessSchema,
         column: columnNameSchema,
         search: z.string().trim().max(200).optional(),
-        ids: z.array(rowIdSchema).min(1).max(MAX_ROWS_NAMED).optional(),
+        ids: z.array(rowIdSchema).min(1).max(MAX_LINKS_WRITTEN).optional(),
       }),
     )
     .query(({ ctx, input }) =>
@@ -666,10 +645,9 @@ export const shareRouter = t.router({
       z.object({
         token: tokenSchema,
         access: accessSchema,
-        values: z.record(
-          columnNameSchema,
-          z.union([cellValueSchema, z.string().max(20_000)]),
-        ),
+        values: rowValuesSchema,
+        // Of a row being completed: what the fields sent held on the page.
+        seen: rowValuesSchema.optional(),
         // The person's zone, for conditions on relative dates.
         timeZone: z.string().max(64).optional(),
       }),
@@ -685,125 +663,15 @@ export const shareRouter = t.router({
         if (formWindow(opened.config.form) !== "open") {
           throw new AppError("form_closed");
         }
-        const columns = opened.engine.table.columns.filter(
-          (column) =>
-            opened.fields.includes(column.name) &&
-            (isWritableType(column.fieldType) || column.relation) &&
-            !opened.engine.access?.readOnly(
-              opened.engine.table.id,
-              column.name,
-            ),
-        );
-        const required = new Set(
-          (opened.config.form?.fields ?? [])
-            .filter((field) => field.required)
-            .map((field) => field.column),
-        );
-        // A field the answers do not show is neither required nor written,
-        // whoever calls: the browser decides with the same rules.
-        const rules = opened.config.form?.fields?.length
-          ? opened.config.form.fields
-          : opened.fields.map((column) => ({ column }));
-        const shown = new Set(
-          visibleFormFields(rules, input.values, {
-            // Those the link gives, as the browser knows them: a condition
-            // on any other is left out there, and the field shown.
-            ...filterFields(
-              describeColumns(opened.engine).filter((column) =>
-                opened.fields.includes(column.name),
-              ),
-            ),
-            timeZone: safeTimeZone(input.timeZone),
-          }),
-        );
-        const values: Record<string, CellValue> = {};
-        const links: { column: string; targetIds: string[] }[] = [];
-        for (const column of columns) {
-          const raw = ownValue(input.values, column.name);
-          // A stranger is not shown the base's people: a person is never
-          // asked of this answer, even one the form or the table requires.
-          if (column.fieldType === "user") continue;
-          if (!shown.has(column.name)) {
-            // Its condition may have hidden it since the page read it, as the
-            // clock went on: the visitor is told, or the answer would be lost.
-            // One to a field taken off the form was never asked for.
-            const rule = opened.config.form?.fields?.find(
-              (field) => field.column === column.name,
-            );
-            if (rule && !rule.hidden && saysSomething(raw)) {
-              aboutField(column.name, () => {
-                throw new AppError(
-                  "form_field_hidden",
-                  rule.label ||
-                    opened.rows.columns.find(({ name }) => name === column.name)
-                      ?.label,
-                );
-              });
-            }
-            continue;
-          }
-          if (isBlankCell(raw)) {
-            if (required.has(column.name)) throw new AppError("invalid_cell");
-            continue;
-          }
-          if (column.relation) {
-            const targetIds = aboutField(column.name, () =>
-              rowsNamed(column, raw),
-            );
-            await assertOffered(
-              ctx.db,
-              opened.engine,
-              column,
-              opened.maker,
-              targetIds,
-            );
-            links.push({ column: column.name, targetIds });
-            continue;
-          }
-          const value = coerceCellValue(column, raw);
-          if (value === undefined) {
-            throw new AppError(
-              column.fieldType === "attachment"
-                ? "invalid_attachment"
-                : "invalid_cell",
-            );
-          }
-          values[column.name] = value;
-        }
-        await createRows(
+        await writeAnswer(
           {
             db: ctx.db,
             bus: ctx.bus,
             log: (error: unknown, message: string) =>
               logFault(ctx.req, error, message),
           },
-          {
-            actorId: opened.visitor?.id ?? opened.share.createdBy,
-            bindings: [],
-            form: {
-              by: opened.visitor ? "signed_in" : "anyone",
-              maker: opened.maker,
-            },
-            table: opened.table,
-            engine: opened.engine,
-            catalog: {
-              ...opened.rows,
-              columns: opened.rows.columns.map((column) =>
-                column.fieldType === "user"
-                  ? { ...column, required: false }
-                  : column,
-              ),
-            },
-          },
-          [{ values, ...(links.length > 0 ? { links } : {}) }],
-          // A public form cannot ask for a reason. Its files are the ones
-          // this link sent, claimed with the row (ADR 0062).
-          {
-            fixedReason: null,
-            source: `form:${opened.share.id}`,
-            stagedShareId: opened.share.id,
-            timeZone: input.timeZone,
-          },
+          opened,
+          input,
         );
         return { ok: true as const };
       }),

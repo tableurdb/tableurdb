@@ -196,7 +196,7 @@ export function ViewTabs(props: {
               // What the view is for, on its name rather than in a band
               // over its rows.
               <Popover>
-                <PopoverTrigger asChild>
+                <PopoverTrigger>
                   <button
                     type="button"
                     aria-label={t`What this view is for`}

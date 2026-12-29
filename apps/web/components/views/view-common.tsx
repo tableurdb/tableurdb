@@ -282,7 +282,7 @@ export function CardFieldsPicker({
   const custom = value !== undefined;
   return (
     <Popover>
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <Button
           size="xs"
           variant={custom ? "outline" : "ghost"}

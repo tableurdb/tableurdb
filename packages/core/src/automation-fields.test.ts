@@ -813,6 +813,22 @@ describe("unknownTextKeys", () => {
     ).toEqual([]);
   });
 
+  it("takes the link that completes a row where a step makes one", () => {
+    const link: AutomationStep = { type: "make_link", viewId: OTHER };
+    const texts = (...actions: AutomationAction[]) =>
+      unknownTextKeys(parts({ type: "row_created" }, actions), own);
+    expect(texts(link, mail("{{form_link}}"))).toEqual([]);
+    expect(
+      texts({
+        type: "for_each",
+        tableId: LOG,
+        limit: 5,
+        actions: [link, mail("{{form_link}} {{note}}")],
+      }),
+    ).toEqual([]);
+    expect(texts(mail("{{form_link}}"))).toEqual(["form_link"]);
+  });
+
   it("reads a call's address, where no braces of another system may stay", () => {
     const call = (url: string, body?: string): AutomationStep => ({
       type: "call_webhook",

@@ -531,6 +531,7 @@ export const LIMITS = {
   "timeout.request_received_ms": fixed("milliseconds", 300_000, "request"),
   // More of what is kept, and for how long.
   "retention.closed_alerts_days": fixed("days", 90, "instance"),
+  "retention.row_links_days": fixed("days", 90, "instance"),
   "retention.backup_runs_days": fixed("days", 400, "instance"),
   "backup.service_tick_ms": fixed("milliseconds", 15_000, "instance"),
   "backup.service_silence_ms": fixed("milliseconds", 90_000, "instance"),
@@ -563,6 +564,10 @@ export const LIMITS = {
   "automation.trial_comments": fixed("items", 20, "automation"),
   "automation.trial_text_chars": display("characters", 2_000),
   "automation.event_depth": fixed("levels", 3, "automation"),
+  // A call or a mail nobody took: its tries, and what one run waits for
+  // them, all its steps together. It holds a worker meanwhile.
+  "automation.call_tries": fixed("items", 3, "automation"),
+  "automation.call_again_ms": fixed("milliseconds", 30_000, "automation"),
   // How long a call waits for the answer of the automation it starts.
   "automation.answer_ms": fixed("milliseconds", 30_000, "automation"),
   // The runs that answer a call and are under way in one process: they are

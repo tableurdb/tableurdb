@@ -83,7 +83,7 @@ export function FieldsControl(props: {
       open={props.opened?.open}
       onOpenChange={props.opened?.onOpenChange}
     >
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <ToolButton active={hidden.size > 0}>
           <EyeOff className="h-3.5 w-3.5" aria-hidden />
           {hidden.size > 0
@@ -235,7 +235,7 @@ export function FilterControl(props: {
         props.onOpenChange(open);
       }}
     >
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         {/* On a phone the bar keeps the funnel and the count alone: with
             the word it ran past the screen's edge, in French and with
             filters on. */}
@@ -411,7 +411,7 @@ export function LevelsControl(props: {
       open={props.opened?.open}
       onOpenChange={props.opened?.onOpenChange}
     >
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <ToolButton active={levels.length > 0}>
           {props.icon}
           {props.label}

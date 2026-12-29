@@ -465,7 +465,7 @@ export const MAX_LINKS_WRITTEN = ceilingOf("write.links_per_cell");
  * The values of a row, by field: a link's are the ids of its rows, more of
  * them than a list of options may hold.
  */
-const rowValuesSchema = z.record(
+export const rowValuesSchema = z.record(
   columnNameSchema,
   z.union([cellValueSchema, z.array(rowIdSchema).max(MAX_LINKS_WRITTEN)]),
 );

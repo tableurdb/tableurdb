@@ -293,7 +293,14 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
     await page.goto(account);
 
     // Their sign-in trail holds their events alone, until all are asked for.
-    await page.getByRole("link", { name: "Their whole sign-in trail" }).click();
+    const trail = page.getByRole("link", { name: "Their whole sign-in trail" });
+    await expect(trail).toBeVisible();
+    // What the page reads after itself is drawn above the link, and moved it
+    // from under the press.
+    await expect(
+      page.getByRole("main").locator("[aria-busy=true]"),
+    ).toHaveCount(0);
+    await trail.click();
     await expect(
       page.getByText(`Only the events of Member ${stamp}.`),
     ).toBeVisible();
