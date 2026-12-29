@@ -23,6 +23,15 @@ describe("changedKeys", () => {
     ).toEqual(["nom"]);
   });
 
+  it("says nothing of the dates kept beside the fields they follow", () => {
+    expect(
+      changedKeys(
+        { price: 1, tableurdb_at_moved: "2026-01-01", tableurdb_by_mover: "a" },
+        { price: 2, tableurdb_at_moved: "2026-01-02", tableurdb_by_mover: "b" },
+      ),
+    ).toEqual(["price"]);
+  });
+
   it("treats a missing snapshot as empty", () => {
     expect(changedKeys(null, { id: "r", nom: "A", note: null })).toEqual([
       "nom",

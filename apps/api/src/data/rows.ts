@@ -16,6 +16,7 @@ import {
   buildGroupCounts,
   buildInserts,
   buildMoveRows,
+  type FieldStamp,
   type KeptRowStamp,
   buildOrderLock,
   buildReadCells,
@@ -44,6 +45,7 @@ import {
   hasLiveDefault,
   isTimeZone,
   liveDefaults,
+  isStampColumn,
   isWritableType,
   describeColumns,
   MAX_GROUPS,
@@ -112,6 +114,7 @@ import {
   reattachLinks,
   recordKeyReturns,
 } from "./row-links.js";
+import { keepingStamps, stampsOf } from "./field-stamps.js";
 import { liveColumn } from "./live.js";
 import { exactInstant, HISTORY_PAGE } from "../trail-cursor.js";
 import { claimStagedAttachments } from "./staged-attachments.js";
@@ -139,6 +142,8 @@ export type KeptOrder = {
   positions?: readonly string[];
   /** Their dates and authors, from a copy the instance made (ADR 0117). */
   stamps?: readonly KeptRowStamp[];
+  /** The table's columns that keep the last change of chosen fields. */
+  followed?: readonly FieldStamp[];
 };
 
 export type WriteContext = {
@@ -1198,7 +1203,8 @@ export async function fieldsShownOnRow(
  * field in the trash is held to what they say of it still. One deleted for
  * good, of which they say nothing any more, is told only to a reader whose
  * rules keep no field from them, and who is not `limited` to some views
- * (ADR 0211): what one hid is forgotten with the field.
+ * (ADR 0211): what one hid is forgotten with the field. When chosen fields
+ * last changed is no one's to read there (ADR 0274): the fields say it.
  */
 export async function hiddenInPast(
   db: Database,
@@ -1207,7 +1213,7 @@ export async function hiddenInPast(
   limited = false,
 ): Promise<(name: string) => boolean> {
   const { access, table } = engine;
-  if (!limited && !access?.narrowsFields?.(table.id)) return () => false;
+  if (!limited && !access?.narrowsFields?.(table.id)) return isStampColumn;
   const fields = await db
     .selectFrom("dataColumns")
     .select("name")
@@ -1216,11 +1222,12 @@ export async function hiddenInPast(
   const known = new Set(fields.map((field) => field.name));
   const onRow = await fieldsHiddenOnRow(db, engine, rowId, known);
   return (name) =>
-    name !== "id" &&
-    !name.startsWith("tableurdb_") &&
-    (!known.has(name) ||
-      access?.hidden(table.id, name) === true ||
-      onRow.has(name));
+    isStampColumn(name) ||
+    (name !== "id" &&
+      !name.startsWith("tableurdb_") &&
+      (!known.has(name) ||
+        access?.hidden(table.id, name) === true ||
+        onRow.has(name)));
 }
 
 /** Refuses an act on rows outside what the actor's rules let them act on. */
@@ -2094,6 +2101,7 @@ export async function insertRows(
       positions,
       seqs: kept?.seqs,
       stamps: kept?.stamps,
+      followed: kept?.followed,
     });
     await context.also?.(tx, ids);
     await assertChecksHold(tx, engine, ids, (index) => index);
@@ -2804,6 +2812,7 @@ export async function restoreRows(
     .filter((column) => column.relation?.direction !== "inverse")
     .map(({ name, fieldType, config }) => ({ name, fieldType, config }));
   const restoring = { ...context, source: "restore" };
+  const stamps = await stampsOf(db, context.tableId);
   const outcome = await withAudit(
     db,
     { ...auditContext(context), source: "restore" },
@@ -2863,6 +2872,7 @@ export async function restoreRows(
             buildRestoreRow({
               table: context.physicalName,
               columns,
+              stamps,
               values,
               id: item.recordId,
               event: item.eventId,
@@ -2871,19 +2881,21 @@ export async function restoreRows(
         );
       }
       // Every row is back: a key between two of them can be written.
-      for (const { rowId, column, targetId } of keys.later) {
-        readId(
-          await runRows(
-            tx,
-            buildSetLink({
-              table: context.physicalName,
-              column,
-              rowId,
-              targetId,
-            }),
-          ),
-        );
-      }
+      await keepingStamps(tx, async () => {
+        for (const { rowId, column, targetId } of keys.later) {
+          readId(
+            await runRows(
+              tx,
+              buildSetLink({
+                table: context.physicalName,
+                column,
+                rowId,
+                targetId,
+              }),
+            ),
+          );
+        }
+      });
       // A key that came back shows again on the row it points to.
       const lists = new LinkLists();
       await recordKeyReturns(tx, restoring, keys.back, lists);

@@ -82,6 +82,7 @@ import {
   placeFields,
   type ReadingField,
 } from "./field-copies.js";
+import { stampsOf } from "./field-stamps.js";
 import { selectionFilter } from "./link-selection.js";
 import { moveTableToFolder } from "./folders.js";
 import { liveBase, liveView, trashedColumnNames } from "./live.js";
@@ -180,6 +181,32 @@ export function definitionOf(column: ColumnRow): ColumnDefinition {
     config,
     formula: column.fieldType === "formula" ? expr : undefined,
   };
+}
+
+/**
+ * The fields a copy is made with, its links and what reads others apart. One
+ * that follows others (ADR 0274) follows those the copy has; with none left
+ * it stays behind, since it would tell the row's last change instead.
+ */
+function storedWithin(
+  own: readonly ColumnRow[],
+  links: readonly ColumnRow[],
+): ColumnRow[] {
+  const stored = own.filter(
+    (column) =>
+      !LINK_TYPES.has(column.fieldType) &&
+      !COMPUTED_TYPES.has(column.fieldType) &&
+      column.fieldType !== "formula",
+  );
+  const names = new Set([...stored, ...links].map((column) => column.name));
+  return stored.flatMap((column) => {
+    const { watch } = columnConfig(column);
+    if (!watch) return [column];
+    const within = watch.filter((name) => names.has(name));
+    return within.length > 0
+      ? [{ ...column, config: { ...column.config, watch: within } }]
+      : [];
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -550,6 +577,8 @@ async function copyRows(
       });
     }
   }
+  // Each kept under the field's own name, which the copy's has too.
+  const stamps = (await stampsOf(db, input.copyId)).map(({ column }) => column);
   const audit = {
     userId,
     tableId: input.copyId,
@@ -583,6 +612,7 @@ async function copyRows(
           from: input.source.physicalName,
           to: physical.physicalName,
           columns,
+          stamps,
           people: input.people,
           after,
           upto,
@@ -980,12 +1010,17 @@ export async function duplicateTable(
   const own = sortColumns(
     rows.columns.filter((column) => column.tableId === source.id),
   );
-  const stored = own.filter(
-    (column) =>
-      !LINK_TYPES.has(column.fieldType) &&
-      !COMPUTED_TYPES.has(column.fieldType) &&
-      column.fieldType !== "formula",
-  );
+  // The links it takes, made once it exists: a field may follow one.
+  const taken = own.filter((column) => {
+    const relation = engine.table.columns.find(
+      (item) => item.id === column.id,
+    )?.relation;
+    return (
+      relation?.direction === "forward" &&
+      (!elsewhere || relation.targetTableId === source.id)
+    );
+  });
+  const stored = storedWithin(own, taken);
   const named =
     input.into && elsewhere
       ? await linksAsNames(db, source, own, input.into.reader)
@@ -993,6 +1028,7 @@ export async function duplicateTable(
   const created = await insertTable(db, userId, {
     baseId,
     name: input.name,
+    later: taken.map((column) => column.name),
     description: source.description ?? undefined,
     trailReads: source.trailReads,
     columns: [

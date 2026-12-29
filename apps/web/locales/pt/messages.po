@@ -7219,6 +7219,7 @@ msgid "Deleted bases, tables, fields, and views wait there with their data, and 
 msgstr "As bases, as tabelas, os campos e as vistas eliminados esperam aí com os seus dados, tal como as linhas eliminadas das tabelas de uma fonte, até serem purgados de vez."
 
 #: components/dashboards/dashboard-filters-form.tsx
+#: components/fields/field-settings.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-change.tsx
 #: components/table/automation-row-fields.tsx
@@ -8633,6 +8634,10 @@ msgstr "Campos que uma vista mantém fixos"
 #: lib/errors.ts
 msgid "Fields are kept in this side schema: it cannot change while they exist"
 msgstr "Há campos guardados neste esquema auxiliar: não pode ser alterado enquanto existirem"
+
+#: components/fields/field-settings.tsx
+msgid "Fields followed"
+msgstr "Campos acompanhados"
 
 #: components/table/circuit-editor.tsx
 msgid "Fields it needs filled"
@@ -10531,6 +10536,10 @@ msgstr "Aí é recuperada durante {days} dias ou até ser enviada. Deixe desmarc
 #: components/shell/about-dialog.tsx
 msgid "It comes with no warranty, to the extent the law allows."
 msgstr "É fornecido sem qualquer garantia, na medida em que a lei o permita."
+
+#: components/fields/field-settings.tsx
+msgid "It follows fields hidden from you, and goes on following them."
+msgstr "Acompanha campos ocultos para si, e continua a acompanhá-los."
 
 #: components/admin/rights-at.tsx
 msgid "It gave then: {permissions}"
@@ -18627,6 +18636,10 @@ msgstr "Avisar os administradores"
 msgid "Tell me about"
 msgstr "Avisar-me de"
 
+#: components/fields/field-settings.tsx
+msgid "Tells the last change of the fields ticked, from now on. A row keeps nothing until one of them changes."
+msgstr "Indica a última alteração dos campos marcados, a partir de agora. Uma linha não guarda nada até que um deles mude."
+
 #: components/table/row-templates.tsx
 msgid "Template name"
 msgstr "Nome do modelo"
@@ -19473,6 +19486,10 @@ msgstr "As maiores, e as restantes como uma só parte. Vazio: até {most}."
 #: components/admin/alerts-section.tsx
 msgid "The last backup failed, on {when}."
 msgstr "A última cópia de segurança falhou, em {when}."
+
+#: lib/errors.ts
+msgid "The last change of this field is not kept: its values come from elsewhere than the row"
+msgstr "A última alteração deste campo não é guardada: os seus valores não vêm da linha"
 
 #: components/fields/formula-docs.ts
 msgid "The last characters."
@@ -22823,10 +22840,6 @@ msgid "When single sign-on only is on, other people use the identity provider. A
 msgstr "Quando só o início de sessão único está ativo, as outras pessoas usam o fornecedor de identidade. Os administradores mantêm uma palavra-passe para que a instância não fique inacessível se o fornecedor falhar."
 
 #: components/fields/field-meta.tsx
-msgid "When the row last changed"
-msgstr "Quando a linha foi alterada pela última vez"
-
-#: components/fields/field-meta.tsx
 msgid "When the row was created"
 msgstr "Quando a linha foi criada"
 
@@ -22837,6 +22850,10 @@ msgstr "Quando a linha foi criada."
 #: components/fields/formula-docs.ts
 msgid "When the row was last changed."
 msgstr "Quando a linha foi alterada pela última vez."
+
+#: components/fields/field-meta.tsx
+msgid "When the row, or fields you choose, last changed"
+msgstr "Quando a linha, ou os campos que escolher, mudou pela última vez"
 
 #: components/table/filter-builder.tsx
 msgid "Where"
@@ -22904,8 +22921,8 @@ msgid "who has access, recertification, evidence"
 msgstr "quem tem acesso, recertificação, provas"
 
 #: components/fields/field-meta.tsx
-msgid "Who last changed the row"
-msgstr "Quem alterou a linha pela última vez"
+msgid "Who last changed the row, or fields you choose"
+msgstr "Quem alterou pela última vez a linha, ou os campos que escolher"
 
 #: components/admin/security-tab.tsx
 msgid "Who may create what, whom owners may invite, and what happens to accounts nobody uses."
@@ -23038,6 +23055,10 @@ msgstr "Com uma alternativa (|) ou uma repetição não gulosa (*?), o {engine} 
 #: components/shell/copy-table-dialog.tsx
 msgid "With its rows"
 msgstr "Com as suas linhas"
+
+#: components/fields/field-settings.tsx
+msgid "With nothing ticked, it tells the last change of any field of the row."
+msgstr "Sem nada marcado, indica a última alteração de qualquer campo da linha."
 
 #: components/fields/field-settings.tsx
 msgid "With nothing ticked, the field takes every file."

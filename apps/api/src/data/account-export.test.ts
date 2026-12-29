@@ -43,6 +43,18 @@ describe("changedFields", () => {
       "count",
       "tags",
     ]);
+    // Nor what keeps when, or by whom, chosen fields last changed.
+    expect(
+      changedFields(
+        { ...row, tableurdb_at_moved_2: "t1", tableurdb_by_seen: null },
+        {
+          ...row,
+          title: "B",
+          tableurdb_at_moved_2: "t2",
+          tableurdb_by_seen: "u",
+        },
+      ),
+    ).toEqual(["title"]);
     // The row's own clock moved, and nothing a person wrote.
     expect(changedFields(row, { ...row, tableurdb_updated_at: "t2" })).toEqual(
       [],

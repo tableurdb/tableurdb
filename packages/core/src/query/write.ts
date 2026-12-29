@@ -15,6 +15,7 @@ import {
   type ParameterizedSql,
 } from "./params";
 import { AppError } from "../errors";
+import type { FieldStamp } from "../field-stamp";
 import { newOptionNames, type OptionRename } from "../field-config";
 import { compareCodeUnits } from "../text-order";
 import { MAX_READ_LIMIT } from "./read";
@@ -71,6 +72,8 @@ export type KeptRowStamp = {
   updatedAt: string;
   createdBy: string | null;
   updatedBy: string | null;
+  /** The last change of chosen fields, by the column that keeps it. */
+  fields?: Readonly<Record<string, string | null>> | undefined;
 };
 
 const ROW_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
@@ -82,24 +85,45 @@ const STAMP_FIELDS = [
 ];
 const STAMP_ALIASES = [`"kc"`, `"ku"`, `"kb"`, `"kw"`];
 
-/** A row's kept dates and authors, bound in the order of `STAMP_FIELDS`. */
-function bindStamp(params: SqlParams, stamp: KeptRowStamp): string[] {
-  if (
-    !ROW_INSTANT.test(stamp.createdAt) ||
-    !ROW_INSTANT.test(stamp.updatedAt)
-  ) {
-    throw new AppError("invalid_body");
-  }
+/**
+ * A row's kept dates and authors, bound in the order of `STAMP_FIELDS`, then
+ * those of its chosen fields, in the order of `followed`.
+ */
+function bindStamp(
+  params: SqlParams,
+  stamp: KeptRowStamp,
+  followed: readonly FieldStamp[] = [],
+): string[] {
+  const instant = (value: string) => {
+    if (!ROW_INSTANT.test(value)) throw new AppError("invalid_body");
+    return `${params.bind(value)}::timestamptz`;
+  };
   const author = (value: string | null) => {
     if (value === null) return "null::uuid";
     assertRowId(value);
     return `${params.bind(value)}::uuid`;
   };
   return [
-    `${params.bind(stamp.createdAt)}::timestamptz`,
-    `${params.bind(stamp.updatedAt)}::timestamptz`,
+    instant(stamp.createdAt),
+    instant(stamp.updatedAt),
     author(stamp.createdBy),
     author(stamp.updatedBy),
+    ...followed.map(({ column, keeps }) => {
+      const value = ownValue(stamp.fields ?? {}, column) ?? null;
+      if (keeps === "by") return author(value);
+      return value === null ? "null::timestamptz" : instant(value);
+    }),
+  ];
+}
+
+/** The columns `bindStamp` fills, quoted. */
+function stampFields(followed: readonly FieldStamp[] = []): string[] {
+  return [
+    ...STAMP_FIELDS,
+    ...followed.map(({ column }) => {
+      assertIdentifier(column, "column name");
+      return quoteIdent(column);
+    }),
   ];
 }
 
@@ -171,6 +195,8 @@ export function buildInsert(input: {
   seq?: string | undefined;
   /** The dates and authors the row keeps, from a copy made here. */
   stamp?: KeptRowStamp | undefined;
+  /** The columns of the table that keep the last change of chosen fields. */
+  followed?: readonly FieldStamp[] | undefined;
 }): ParameterizedSql {
   assertIdentifier(input.table, "table name");
   const params = new SqlParams();
@@ -185,8 +211,9 @@ export function buildInsert(input: {
     assigned.push({ name: `"tableurdb_seq"`, sql: bindSeq(params, input.seq) });
   }
   if (input.stamp) {
-    bindStamp(params, input.stamp).forEach((sql, index) => {
-      assigned.push({ name: STAMP_FIELDS[index] ?? "", sql });
+    const names = stampFields(input.followed);
+    bindStamp(params, input.stamp, input.followed).forEach((sql, index) => {
+      assigned.push({ name: names[index] ?? "", sql });
     });
   }
   if (assigned.length === 0) {
@@ -223,6 +250,8 @@ export function buildInsertMany(input: {
   seqs?: readonly string[] | undefined;
   /** The dates and authors each row keeps, one per row. */
   stamps?: readonly KeptRowStamp[] | undefined;
+  /** The columns of the table that keep the last change of chosen fields. */
+  followed?: readonly FieldStamp[] | undefined;
 }): ParameterizedSql {
   assertIdentifier(input.table, "table name");
   const first = input.rows[0];
@@ -233,7 +262,7 @@ export function buildInsertMany(input: {
   if (names.length === 0) {
     throw new AppError("no_columns");
   }
-  const { positions, seqs, stamps } = input;
+  const { positions, seqs, stamps, followed } = input;
   if (positions && positions.length !== input.rows.length) {
     throw new AppError("invalid_place");
   }
@@ -265,7 +294,9 @@ export function buildInsertMany(input: {
       ? [bindPosition(params, positions[index] ?? "")]
       : [];
     const seq = seqs ? [bindSeq(params, seqs[index] ?? "")] : [];
-    const stamp = stamps?.[index] ? bindStamp(params, stamps[index]) : [];
+    const stamp = stamps?.[index]
+      ? bindStamp(params, stamps[index], followed)
+      : [];
     return `(${[...assigned.map((item) => item.sql), ...position, ...seq, ...stamp, String(index)].join(", ")})`;
   });
   const aliases = names.map((_, index) => `"c${String(index)}"`);
@@ -278,8 +309,11 @@ export function buildInsertMany(input: {
     aliases.push(`"cs"`);
   }
   if (stamps) {
-    fields.push(...STAMP_FIELDS);
-    aliases.push(...STAMP_ALIASES);
+    fields.push(...stampFields(followed));
+    aliases.push(
+      ...STAMP_ALIASES,
+      ...(followed ?? []).map((_, index) => `"k${String(index)}"`),
+    );
   }
   return {
     text: `insert into ${quoteIdent(input.table)} (${fields.join(", ")}) select ${aliases.join(", ")} from (values ${tuples.join(", ")}) as r (${[...aliases, '"n"'].join(", ")}) order by "n" returning "id"`,
@@ -308,8 +342,10 @@ export function buildInserts(input: {
   seqs?: readonly string[] | undefined;
   /** The dates and authors each row keeps, from a copy made here. */
   stamps?: readonly KeptRowStamp[] | undefined;
+  /** The columns of the table that keep the last change of chosen fields. */
+  followed?: readonly FieldStamp[] | undefined;
 }): Array<{ statement: ParameterizedSql; rows: number }> {
-  const { table, columns, positions, seqs, stamps } = input;
+  const { table, columns, positions, seqs, stamps, followed } = input;
   if (positions && positions.length !== input.rows.length) {
     throw new AppError("invalid_place");
   }
@@ -340,6 +376,7 @@ export function buildInserts(input: {
               position: placed?.[0],
               seq: numbered?.[0],
               stamp: stamped?.[0],
+              followed,
             })
           : buildInsertMany({
               table,
@@ -348,6 +385,7 @@ export function buildInserts(input: {
               positions: placed,
               seqs: numbered,
               stamps: stamped,
+              followed,
             }),
       rows: run.length,
     });
@@ -361,7 +399,7 @@ export function buildInserts(input: {
       Object.values(values).filter((value) => value !== null).length +
       (positions ? 1 : 0) +
       (seqs ? 1 : 0) +
-      (stamps ? STAMP_FIELDS.length : 0);
+      (stamps ? STAMP_FIELDS.length + (followed?.length ?? 0) : 0);
     if (
       next !== shape ||
       next === "" ||
@@ -649,6 +687,8 @@ export function buildReadFilesHeld(input: {
 export function buildRestoreRow(input: {
   table: string;
   columns: ReadonlyArray<{ name: string; fieldType: FieldType }>;
+  /** What the table keeps of the last change of chosen fields (ADR 0274). */
+  stamps?: readonly FieldStamp[];
   values: Readonly<Record<string, unknown>>;
   /** The row. */
   id: string;
@@ -661,11 +701,14 @@ export function buildRestoreRow(input: {
   for (const column of input.columns) {
     assertIdentifier(column.name, "column name");
   }
+  const stamps = input.stamps ?? [];
+  for (const stamp of stamps) assertIdentifier(stamp.column, "column name");
   const list = [
     "id",
     "tableurdb_seq",
     "tableurdb_created_at",
     "tableurdb_created_by",
+    ...stamps.map((stamp) => stamp.column),
     ...input.columns.map((column) => column.name),
     "tableurdb_position",
   ]
@@ -682,6 +725,10 @@ export function buildRestoreRow(input: {
     `case when ${seq} <= ${FAR_ROW_NUMBER} then ${seq} else nextval(pg_get_serial_sequence('${table}', 'tableurdb_seq')) end`,
     `(s."o" ->> 'tableurdb_created_at')::timestamptz`,
     `(s."o" ->> 'tableurdb_created_by')::uuid`,
+    ...stamps.map(
+      ({ column, keeps }) =>
+        `(s."o" ->> '${column}')::${keeps === "at" ? "timestamptz" : "uuid"}`,
+    ),
     ...input.columns.map(({ name, fieldType }) =>
       storedFromJson(fieldType, `g."v" -> '${name}'`),
     ),

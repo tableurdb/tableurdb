@@ -28,6 +28,7 @@ import {
   type ConvertedField,
 } from "./conversion-rows.js";
 import type { TableRow } from "./engine.js";
+import { keepingStamps } from "./field-stamps.js";
 import { postgresCode, uniqueViolation } from "./pg-error.js";
 import {
   applyColumnUpdate,
@@ -136,7 +137,7 @@ async function prepare(
           multiple: plan.column.fieldType === "multi_select",
           renames: plan.renames,
         });
-        if (renamed) await runRows(tx, renamed);
+        if (renamed) await keepingStamps(tx, () => runRows(tx, renamed));
         await runRows(tx, buildConversionGuard(table.physicalName, jobId));
         await runRows(
           tx,

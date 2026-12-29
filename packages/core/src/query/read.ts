@@ -1,3 +1,4 @@
+import { fieldStampOf } from "../field-stamp";
 import { z } from "zod";
 import { selectOptionNames, type ColumnConfig } from "../field-config";
 import {
@@ -1430,7 +1431,9 @@ export function sortIndexOf(
   );
   const ref = prepared.columns.get(term.column);
   if (!ref || ref.error !== undefined || ref.noCompare) return undefined;
-  if (ref.sql !== `r.${quoteIdent(ref.name)}`) return undefined;
+  // The last change of chosen fields is under a name of its own (ADR 0274).
+  const column = fieldStampOf(ref.column)?.column ?? ref.name;
+  if (ref.sql !== `r.${quoteIdent(column)}`) return undefined;
   const x = refSql(ref.name);
   const order = orderSql(prepared, ref);
   const indexed =
@@ -1441,7 +1444,7 @@ export function sortIndexOf(
       ref.kind === "date" ||
       ref.kind === "datetime") &&
       order === x);
-  return indexed ? { column: ref.name, direction: term.direction } : undefined;
+  return indexed ? { column, direction: term.direction } : undefined;
 }
 
 /**

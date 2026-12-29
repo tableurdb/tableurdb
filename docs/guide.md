@@ -123,6 +123,17 @@ one finds its row, after those whose name matches. To have a row say more
 wherever it is named, make a formula its table's primary field, such as
 `{Name} & ", " & {City}`.
 
+## Know when a field last changed
+
+A field **Last modified time** tells when a row last changed, and **Last modified
+by** who changed it. To follow some fields alone, tick them under **Fields followed**:
+since when an order has this status, who last touched its price. Sort by it to see
+what has waited the longest.
+
+A row keeps nothing until one of these fields changes: those already in the table
+stay empty until then. Someone who may not read a field it follows sees it empty.
+What a formula or a lookup shows, and a link to several rows, are not followed.
+
 ## Write a formatted text
 
 A long text can be drawn with its formatting: edit its field and choose

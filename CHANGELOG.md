@@ -8,6 +8,20 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **When, and by whom, chosen fields of a row last changed.** A field "Last
+  modified time" or "Last modified by" can follow the fields you tick, where it told
+  the last change of any: since when an order waits, when its price moved. It
+  sorts, filters and groups as any date does, whichever way the change came. Rows
+  already there take a date at their next change. New refusal:
+  `field_not_followed`. ADR 0274.
+
+### Fixed
+
+- The settings of a "Created time" or a "Last modified time" field no longer offer an
+  earliest and a latest date, which were refused.
+
 ## 0.41.0 - 2026-12-29
 
 **One thing to do after upgrading from 0.40.0: choose the instance's time zone**,

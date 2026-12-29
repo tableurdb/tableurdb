@@ -33,6 +33,7 @@ import {
   type LinkMap,
   type LinkWriter,
 } from "./row-links.js";
+import { settleStamps } from "./field-stamps.js";
 import { closedStates } from "./status-circuits.js";
 import { assertOwnRowsStayInRule } from "./rows.js";
 import { isForeignKeyViolation } from "./pg-error.js";
@@ -240,6 +241,15 @@ export async function addRelation(
             await runRows(tx, statement);
           }
         }
+        // A copy's field may follow a link that the copy takes only now.
+        const waiting = await tx
+          .selectFrom("dataColumns")
+          .select("id")
+          .where("tableId", "=", source.id)
+          .where(sqlTag<boolean>`config -> 'watch' ? ${name}`)
+          .limit(1)
+          .executeTakeFirst();
+        if (waiting) await settleStamps(tx, source);
         return { id: created.id, name, inverseId };
       },
     );

@@ -372,6 +372,7 @@ record, whose number and file never change.
 | [0225](0225-mail-texts-in-each-language.md)      | Mail signatures and invitation notes in each language               | Accepted (amends 0072, 0216)                                |
 | [0219](0219-mail-in-its-readers-language.md)     | Mail in the language its reader reads the app in                    | Accepted (amends 0041); amended by 0241                     |
 | [0241](0241-the-language-follows-the-account.md) | The language follows the account                                    | Accepted (amends 0219)                                      |
+| [0274](0274-the-last-change-of-chosen-fields.md) | When, and by whom, chosen fields of a row last changed              | Accepted                                                    |
 | [0273](0273-an-instance-has-a-time-zone.md)      | The zone an instance tells the time in, where nobody's browser does | Accepted (amends 0233, 0254)                                |
 | [0045](0045-cell-editors-and-exact-numbers.md)   | Cell editors on React Aria; exact numbers edited as text            | Accepted (amends 0012)                                      |
 | [0191](0191-long-work-is-a-page.md)              | Long-running tasks as pages instead of dialogs                      | Accepted                                                    |

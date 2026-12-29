@@ -2,7 +2,7 @@
  * What a write changed, read from the trail's snapshots of a row (or a
  * catalog item) before and after it: field names only, never values.
  */
-import { compareCodeUnits, ownValue } from "@tableurdb/core";
+import { compareCodeUnits, isStampColumn, ownValue } from "@tableurdb/core";
 
 /**
  * Keys every write touches, which say nothing of what it changed: who
@@ -37,7 +37,9 @@ export function changedKeys(oldValue: unknown, newValue: unknown): string[] {
   // Made or deleted: one side holds nothing of the row.
   const whole = !isRecord(oldValue) || !isRecord(newValue);
   return [...keys]
-    .filter((key) => key !== "id" && !IGNORED_KEYS.has(key))
+    .filter(
+      (key) => key !== "id" && !IGNORED_KEYS.has(key) && !isStampColumn(key),
+    )
     .filter((key) => !(whole && GIVEN_WITH_THE_ROW.has(key)))
     .filter(
       (key) =>

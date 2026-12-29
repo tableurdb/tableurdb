@@ -10,7 +10,7 @@
  * misses nothing afterwards.
  */
 import { createHash } from "node:crypto";
-import { AppError, type EngineCatalog } from "@tableurdb/core";
+import { AppError, type EngineCatalog, isStampColumn } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import type { KeyRing } from "../auth/key-ring.js";
@@ -230,11 +230,14 @@ export function rowsTold(
 /** The row's own stamps, which every update moves. */
 const STAMPS = new Set(["tableurdb_updated_at", "tableurdb_updated_by"]);
 
+/** Those, and the ones of chosen fields: what moved them is told, or is not. */
+const isStamp = (name: string) => STAMPS.has(name) || isStampColumn(name);
+
 function changesOnlyHidden(
   change: RowChange,
   hidden: ReadonlySet<string>,
 ): boolean {
   if (change.action !== "update" || change.changed === null) return false;
-  const fields = change.changed.filter((name) => !STAMPS.has(name));
+  const fields = change.changed.filter((name) => !isStamp(name));
   return fields.length > 0 && fields.every((name) => hidden.has(name));
 }

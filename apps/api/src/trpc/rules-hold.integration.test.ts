@@ -37,8 +37,10 @@ describe("the fields a rule reads", () => {
   let owner: TestBrowser;
   let clerk: TestBrowser;
   let auditor: TestBrowser;
+  let admin: TestBrowser;
   let ownerId = "";
   let clerkId = "";
+  let auditorId = "";
   let baseId = "";
   let sites = "";
   /** A formula of `region`, and one of `zone`: what the rules read. */
@@ -116,7 +118,7 @@ describe("the fields a rule reads", () => {
 
   beforeAll(async () => {
     const bench = await start();
-    ({ db, close } = bench);
+    ({ db, close, admin } = bench);
     owner = browser();
     ownerId = await signUpProved(owner, db, account("owner"));
     await enrollTotp(owner);
@@ -182,7 +184,7 @@ describe("the fields a rule reads", () => {
       columns: await columns(),
     });
     auditor = browser();
-    const auditorId = await signUpProved(auditor, db, account("auditor"));
+    auditorId = await signUpProved(auditor, db, account("auditor"));
     await enrollTotp(auditor);
     await madeOn(auditorId, asks, bench.admin);
     await owner.call().catalog.setTableAcl({
@@ -398,6 +400,222 @@ describe("the fields a rule reads", () => {
       const earlier = (who: TestBrowser) =>
         errorCode(who.call().catalog.earlier({ kind: "column", id }));
       expect(await earlier(auditor)).toBe("access_denied");
+      expect(await earlier(owner)).toBe("ok");
+    });
+  });
+
+  describe("the last change of chosen fields", () => {
+    let guest: TestBrowser;
+    const follows = (who: TestBrowser, name: string, watch: string[]) =>
+      errorCode(
+        who.call().catalog.addColumn({
+          tableId: sites,
+          name,
+          label: name,
+          fieldType: "last_modified_time",
+          config: { watch },
+        }),
+      );
+    const changes = (who: TestBrowser, name: string, watch: string[]) =>
+      errorCode(
+        who
+          .call()
+          .catalog.updateColumn({ tableId: sites, name, config: { watch } }),
+      );
+    /** The titles of the rows someone is told the date of. */
+    const dated = async (who: TestBrowser, name: string) => {
+      const { rows } = await who
+        .call()
+        .rows.read({ tableId: sites, limit: 100 });
+      return rows
+        .filter((row) => row[name] !== null && row[name] !== undefined)
+        .map((row) => String(row.title))
+        .sort();
+    };
+    const stored = async (name: string) =>
+      (
+        await db
+          .selectFrom("dataColumns")
+          .select("config")
+          .where("tableId", "=", sites)
+          .where("name", "=", name)
+          .executeTakeFirstOrThrow()
+      ).config;
+
+    /** Every field there is now, and the salary on some rows or on none. */
+    const showAll = async (
+      userId: string,
+      salaryOn?: ReturnType<typeof north>,
+    ) => {
+      const others = await db
+        .selectFrom("dataColumns")
+        .select("name")
+        .where("tableId", "=", sites)
+        .where("deletedAt", "is", null)
+        .where("name", "!=", "salary")
+        .execute();
+      const read = { access: "read" as const };
+      await owner.call().catalog.setTableAcl({
+        tableId: sites,
+        userId,
+        rowFilter: null,
+        columns: [
+          ...others.map(({ name }) => ({ column: name, ...read })),
+          ...(salaryOn ? [{ column: "salary", rows: salaryOn, ...read }] : []),
+        ],
+      });
+    };
+
+    beforeAll(async () => {
+      // The guest is shown every field but the salary.
+      guest = browser();
+      const guestId = await signUpProved(guest, db, account("guest"));
+      await enrollTotp(guest);
+      await madeOn(guestId, ["rows.read", "schema.manage"], admin);
+      expect(await follows(owner, "raised", ["salary"])).toBe("ok");
+      await showAll(guestId);
+      await showAll(auditorId, north(names.badge));
+      const { rows } = await owner
+        .call()
+        .rows.read({ tableId: sites, limit: 100 });
+      await owner.call().rows.updateMany({
+        tableId: sites,
+        updates: rows.map((row) => ({
+          rowId: row.id,
+          values: { salary: `${String(row.salary)}0` },
+        })),
+      });
+    }, 60_000);
+
+    it("is told where the fields it follows are shown, and nowhere else", async () => {
+      expect(await dated(owner, "raised")).toEqual(["Alba", "Boris", "Cora"]);
+      expect(await dated(auditor, "raised")).toEqual(["Alba"]);
+      expect(await dated(guest, "raised")).toEqual([]);
+    });
+
+    it("is in no history, which would tell who it is empty for", async () => {
+      const [row] = await db
+        .selectFrom("auditEvents")
+        .select(["recordId", "newValue"])
+        .where("tableId", "=", sites)
+        .where("action", "=", "update")
+        .orderBy("occurredAt", "desc")
+        .limit(1)
+        .execute();
+      // The trail keeps it, for a deleted row to come back with.
+      expect(Object.keys(row?.newValue ?? {})).toContain("tableurdb_at_raised");
+      const told = async (who: TestBrowser) => {
+        const { events } = await who.call().rows.audit({
+          tableId: sites,
+          recordId: row?.recordId ?? "",
+        });
+        expect(events.length).toBeGreaterThan(0);
+        return JSON.stringify(events);
+      };
+      for (const who of [owner, guest]) {
+        expect(await told(who)).not.toContain("tableurdb_at_");
+      }
+      expect(await told(owner)).toContain("salary");
+      expect(await told(guest)).not.toContain("salary");
+    });
+
+    it("does not follow a field kept from whoever asks", async () => {
+      expect(await follows(guest, "guess", ["salary"])).toBe("unknown_column");
+      expect(await follows(guest, "renamed", ["title"])).toBe("ok");
+      expect(await changes(guest, "renamed", ["title", "salary"])).toBe(
+        "unknown_column",
+      );
+      expect(await stored("renamed")).toEqual({ watch: ["title"] });
+    });
+
+    it("goes on following what they cannot see when they change the rest", async () => {
+      expect(await changes(guest, "raised", ["title"])).toBe("ok");
+      expect(await stored("raised")).toEqual({ watch: ["title", "salary"] });
+      expect(await changes(owner, "raised", ["salary"])).toBe("ok");
+      expect(await stored("raised")).toEqual({ watch: ["salary"] });
+    });
+
+    it("goes on following a hidden link whose table is in the trash", async () => {
+      const crews = await owner.call().catalog.createTable({
+        baseId,
+        name: "Crews",
+        columns: [{ name: "name", label: "Name", fieldType: "text" }],
+      });
+      const crew = await owner.call().catalog.addRelation({
+        tableId: sites,
+        label: "Crew",
+        kind: "one_to_many",
+        targetTableId: crews.id,
+      });
+      // The guest is shown the fields there were: neither the salary, nor it.
+      expect(await follows(owner, "joined", ["title", crew.name])).toBe("ok");
+      await owner.call().catalog.deleteTable({ tableId: crews.id });
+      expect(await changes(guest, "joined", ["region"])).toBe("ok");
+      expect(await stored("joined")).toEqual({ watch: ["region", crew.name] });
+      expect(await changes(owner, "joined", ["title"])).toBe("ok");
+      expect(await stored("joined")).toEqual({ watch: ["title"] });
+    });
+
+    it("is not followed otherwise by whoever a rule keeps by it", async () => {
+      expect(await follows(owner, "moved", ["region"])).toBe("ok");
+      const acl = {
+        tableId: sites,
+        userId: clerkId,
+        columns: ["title", "region", "moved"].map((column) => ({
+          column,
+          access: "read" as const,
+        })),
+      };
+      await owner.call().catalog.setTableAcl({
+        ...acl,
+        rowFilter: {
+          conjunction: "and",
+          conditions: [{ column: "moved", op: "is_not_empty" }],
+        },
+      });
+      expect((await seen(clerk)).titles).toEqual([]);
+      expect(await changes(clerk, "moved", ["title"])).toBe("field_in_rule");
+      expect(await changes(owner, "moved", ["title"])).toBe("ok");
+      await owner
+        .call()
+        .catalog.setTableAcl({ ...acl, rowFilter: north(names.tag) });
+    });
+
+    it("does not lead a button to what is kept from whoever changes it", async () => {
+      expect(await follows(owner, "touched", ["title"])).toBe("ok");
+      const go = {
+        label: "Go",
+        action: "run_automation" as const,
+        when: {
+          conjunction: "and" as const,
+          conditions: [{ column: "touched", op: "is_not_empty" as const }],
+        },
+      };
+      await owner.call().catalog.addColumn({
+        tableId: sites,
+        name: "go",
+        label: "Go",
+        fieldType: "button",
+        config: { button: go },
+      });
+      await showAll(auditorId, north(names.badge));
+      // It would act on the rows whose salary changed, read by them or not.
+      expect(await changes(auditor, "touched", ["salary"])).toBe(
+        "field_in_shared_filter",
+      );
+      expect(await changes(auditor, "touched", ["region"])).toBe("ok");
+    });
+
+    it("shows its earlier settings to whoever sees every field", async () => {
+      const { id } = await db
+        .selectFrom("dataColumns")
+        .select("id")
+        .where("tableId", "=", sites)
+        .where("name", "=", "raised")
+        .executeTakeFirstOrThrow();
+      const earlier = (who: TestBrowser) =>
+        errorCode(who.call().catalog.earlier({ kind: "column", id }));
+      expect(await earlier(guest)).toBe("access_denied");
       expect(await earlier(owner)).toBe("ok");
     });
   });

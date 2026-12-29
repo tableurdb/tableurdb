@@ -10,6 +10,7 @@ import {
   fieldsSeenWhole,
   filterColumnNames,
   filterGroupSchema,
+  followsFields,
   isComputedType,
   isRelationType,
   parseFormula,
@@ -23,7 +24,7 @@ import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { type Reader, readerEngine } from "./acl.js";
+import { hiddenColumnNames, type Reader, readerEngine } from "./acl.js";
 import { type CatalogRows, columnConfig, type ColumnRow } from "./engine.js";
 import { mayOffer } from "./form-links.js";
 import {
@@ -69,6 +70,7 @@ export async function assertRulesHold(
   if (!column) return;
   await assertOfferHeld(db, reader, column, change);
   await assertConditionSeen(db, reader, table, change.config, column);
+  await assertFollowedSeen(db, reader, table, change.config);
   const reached = workedOutFrom(rows, column);
   await assertButtonsHold(db, reader, rows, reached, change);
   const read = new Map<string, ReadonlySet<string>>();
@@ -149,6 +151,23 @@ export async function assertConditionSeen(
 }
 
 /**
+ * Refuses to follow a field kept from whoever asks (ADR 0274), as one the
+ * table does not have: its last change is told only to who reads it.
+ */
+export async function assertFollowedSeen(
+  db: Database,
+  reader: Reader,
+  table: { id: string; baseId: string },
+  config: unknown,
+): Promise<void> {
+  const asked = z.object({ watch: z.array(z.string()) }).safeParse(config);
+  if (!asked.success || asked.data.watch.length === 0) return;
+  const hidden = await hiddenColumnNames(db, reader, table);
+  const unseen = asked.data.watch.find((name) => hidden.has(name));
+  if (unseen !== undefined) throw new AppError("unknown_column", unseen);
+}
+
+/**
  * Whether a button's condition reads what is kept from someone: they are not
  * told of it, and their settings of the button come without it.
  */
@@ -179,7 +198,7 @@ async function assertButtonsHold(
   change: FieldChange,
 ): Promise<void> {
   const [column] = reached;
-  if (!column || !isComputedType(column.fieldType)) return;
+  if (!column || !isWorkedOut(column.fieldType)) return;
   if (!redefines(column, change)) return;
   const read = rows.columns.some((button) => {
     if (button.fieldType !== "button") return false;
@@ -271,8 +290,13 @@ function redefines(column: ColumnRow, change: FieldChange): boolean {
   return (
     change.formulaSource !== undefined ||
     (change.fieldType !== undefined && change.fieldType !== column.fieldType) ||
-    (change.config !== undefined && isComputedType(column.fieldType))
+    (change.config !== undefined && isWorkedOut(column.fieldType))
   );
+}
+
+/** Whether a field's settings say what its values are worked out from. */
+function isWorkedOut(fieldType: ColumnRow["fieldType"]): boolean {
+  return isComputedType(fieldType) || followsFields(fieldType);
 }
 
 /**

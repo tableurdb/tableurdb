@@ -14,7 +14,7 @@ import {
 import { FILE_KINDS, type FileKind } from "./attachment-types";
 import { type FieldType } from "./field-types";
 import { AppError } from "./errors";
-import { ceilingOf } from "./limits";
+import { ceilingOf, MAX_TABLE_FIELDS } from "./limits";
 import { fitsMask, isMask } from "./text-mask";
 import { isFormerZone } from "./time-zones";
 import {
@@ -57,6 +57,13 @@ export const optionColorSchema = z.enum(OPTION_COLORS);
 
 const COLUMN_REF = /^[a-z_][a-z0-9_]*$/;
 const columnRefSchema = z.string().regex(COLUMN_REF).max(63);
+
+/** The fields followed, each once. None is the whole row, and is not kept. */
+const watchSchema = z
+  .array(columnRefSchema)
+  .max(MAX_TABLE_FIELDS)
+  .transform((names) => (names.length ? [...new Set(names)] : undefined))
+  .optional();
 
 export function isTimeZone(value: string): boolean {
   if (value === "UTC" || isFormerZone(value)) {
@@ -261,6 +268,11 @@ export type ColumnConfig = {
   /** A lookup's or rollup's condition on the linked rows it reads. */
   filter?: FilterGroup;
   button?: ButtonConfig;
+  /**
+   * The fields a "Last modified" or a "Last modified by" follows (ADR
+   * 0274): their last change, where it is the row's when it names none.
+   */
+  watch?: string[];
 };
 
 const textDefault = z.string().max(4_000).optional();
@@ -555,9 +567,11 @@ const CONFIG_SCHEMAS: Record<FieldType, z.ZodType<ColumnConfig>> = {
     })
     .strict(),
   created_time: z.object({ date: dateFormatSchema.optional() }).strict(),
-  last_modified_time: z.object({ date: dateFormatSchema.optional() }).strict(),
+  last_modified_time: z
+    .object({ date: dateFormatSchema.optional(), watch: watchSchema })
+    .strict(),
   created_by: z.object({}).strict(),
-  last_modified_by: z.object({}).strict(),
+  last_modified_by: z.object({ watch: watchSchema }).strict(),
   autonumber: z.object({ appearance: textAppearanceSchema }).strict(),
   row_id: z.object({ appearance: textAppearanceSchema }).strict(),
   row_state: z.object({}).strict(),
@@ -733,6 +747,11 @@ export function readerColumnConfig(
     // server reads it whole, and says it when it is pressed (`button_inactive`).
     next.button = { ...next.button };
     delete next.button.when;
+  }
+  if (next.watch) {
+    // An empty list says that it follows fields, none of them told: without
+    // one, it would be taken for the row's own date.
+    next.watch = next.watch.filter((name) => !rules.hidden(name));
   }
   if (next.button?.url) {
     next.button = {

@@ -6,6 +6,8 @@ import {
 import { isReservedColumnName } from "../names";
 import { assertIdentifier, quoteIdent, type ParameterizedSql } from "./params";
 import { AppError } from "../errors";
+import { type FieldStamp, isStampColumn } from "../field-stamp";
+import { fnv } from "../fnv";
 import { MAX_TABLE_FIELDS } from "../limits";
 import type { SortIndex } from "./read";
 
@@ -38,15 +40,6 @@ function defaultText(value: string | number | boolean): string {
     throw new AppError("invalid_default");
   }
   return String(value);
-}
-
-function fnv(value: string): string {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash.toString(16).padStart(8, "0");
 }
 
 /** Short deterministic index name for a table column. */
@@ -144,6 +137,27 @@ export function buildDropColumn(input: {
   assertIdentifier(input.column, "column name");
   return ownerCall("tableurdb_drop_column", input.table, input.column);
 }
+
+/**
+ * Gives a table the stamps listed and no other (ADR 0274): the whole list
+ * at each call, whichever gesture changed it.
+ */
+export function buildSetStamps(input: {
+  table: string;
+  stamps: readonly FieldStamp[];
+}): ParameterizedSql {
+  assertIdentifier(input.table, "table name");
+  for (const stamp of input.stamps) {
+    assertIdentifier(stamp.column, "column name");
+    for (const field of stamp.fields) assertUserColumn(field);
+  }
+  return ownerCall(
+    "tableurdb_set_stamps",
+    input.table,
+    JSON.stringify(input.stamps),
+  );
+}
+
 export function buildDropTable(table: string): ParameterizedSql {
   assertIdentifier(table, "table name");
   return ownerCall("tableurdb_drop_table", table);
@@ -244,6 +258,12 @@ export function sortIndexName(table: string, index: SortIndex): string {
   );
 }
 
+/** A field's column, or the last change of chosen fields (ADR 0274). */
+function assertSorted(column: string): void {
+  if (isStampColumn(column)) assertIdentifier(column, "column name");
+  else assertUserColumn(column);
+}
+
 /**
  * Builds a sort index through the owner's function, which reads the
  * column's type to index the value as reads order by it. It holds the
@@ -254,7 +274,7 @@ export function buildSortIndex(
   index: SortIndex,
 ): ParameterizedSql {
   assertIdentifier(table, "table name");
-  assertUserColumn(index.column);
+  assertSorted(index.column);
   return ownerCall(
     "tableurdb_create_sort_index",
     table,
@@ -283,7 +303,7 @@ export function buildSortIndexTarget(
   index: SortIndex,
 ): ParameterizedSql {
   assertIdentifier(table, "table name");
-  assertUserColumn(index.column);
+  assertSorted(index.column);
   return {
     text: `select tableurdb_sort_index_target($1::text, $2::text, $3::text) as "target"`,
     values: [table, index.column, index.direction],

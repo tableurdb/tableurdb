@@ -134,6 +134,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   column_in_use_elsewhere: msg`A field of a table you do not read uses it`,
   column_is_read_only: msg`This field is read-only`,
   duplicate_column: msg`This field appears twice`,
+  field_not_followed: msg`The last change of this field is not kept: its values come from elsewhere than the row`,
   duplicate_values: msg`Duplicate values prevent uniqueness`,
   value_duplicate: msg`Another row already holds this value, in a field of unique values`,
   unique_value_too_long: msg`This text is too long for a field of unique values`,

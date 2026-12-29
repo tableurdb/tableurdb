@@ -83,6 +83,7 @@ const tasks: EngineTable = {
     formula("again", "{said} * 1", ["said"]),
     formula("plain", "{bonus} * 2", ["bonus"]),
     formula("lost", "{gone} * 2", ["gone"]),
+    field("raised", "last_modified_time", { watch: ["bonus"] }),
   ],
 };
 
@@ -128,7 +129,14 @@ describe("fieldsSeenWhole", () => {
     const salary = engine({
       hidden: (table, name) => table === "people" && name === "salary",
     });
-    expect(seen(salary)).toEqual(["title", "bonus", "who", "team", "plain"]);
+    expect(seen(salary)).toEqual([
+      "title",
+      "bonus",
+      "who",
+      "team",
+      "plain",
+      "raised",
+    ]);
     expect(fieldsSeenWhole(salary, ["title", "again"])).toBe(false);
   });
 
@@ -139,11 +147,13 @@ describe("fieldsSeenWhole", () => {
     });
     expect(seen(some)).not.toContain("bonus");
     expect(seen(some)).not.toContain("plain");
+    // When it last changed is worked out from it.
+    expect(seen(some)).not.toContain("raised");
     expect(seen(some)).toContain("pay");
   });
 
   it("holds back what a link reads where some of its rows, or its table, are", () => {
-    const own = ["title", "bonus", "plain"];
+    const own = ["title", "bonus", "plain", "raised"];
     expect(
       seen(
         engine({

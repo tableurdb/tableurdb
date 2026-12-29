@@ -20,7 +20,12 @@ import { findLiveTable } from "../services/rows.js";
 import { createTestDatabase } from "../test-database.js";
 import { withAudit } from "./audit-context.js";
 import { loadEngine } from "./engine.js";
-import { insertBase, insertTable, updateColumn } from "./schema-ops.js";
+import {
+  addColumn,
+  insertBase,
+  insertTable,
+  updateColumn,
+} from "./schema-ops.js";
 import {
   buildSortIndexes,
   MAX_SORT_INDEXES,
@@ -227,6 +232,41 @@ describe("the indexes a view's sort is read by", () => {
       expect(failures).toEqual([]);
     },
   );
+
+  it("builds one for the last change of chosen fields, gone with its column", async () => {
+    const table = await db
+      .selectFrom("dataTables")
+      .selectAll()
+      .where("id", "=", tableId)
+      .executeTakeFirstOrThrow();
+    await addColumn(db, owner, tableId, {
+      name: "moved",
+      label: "Moved",
+      fieldType: "last_modified_time",
+      config: { watch: ["age"] },
+    });
+    const sort = { column: "moved", direction: "asc" } as const;
+    const kept = { ...sort, column: "tableurdb_at_moved" };
+    await sortBy({ sort: [sort] });
+    expect(await sync()).toMatchObject({ built: 1, failed: 0 });
+    expect(await indexes()).toEqual({ [nameOf(kept)]: true });
+    expectWalked(await plan(sort), kept);
+    // The row's own date again, which takes none.
+    await updateColumn(db, owner, table, { name: "moved", config: {} });
+    expect(await indexes()).toEqual({});
+    expect(await sync()).toMatchObject({ built: 0, failed: 0 });
+    // Following again, its column is a new one: the index is asked for.
+    const jobs = sql`graphile_worker._private_jobs`;
+    await sql`delete from ${jobs}`.execute(db);
+    await updateColumn(db, owner, table, {
+      name: "moved",
+      config: { watch: ["age"] },
+    });
+    const asked = await sql`select 1 from ${jobs}`.execute(db);
+    expect(asked.rows).toHaveLength(1);
+    expect(await sync()).toMatchObject({ built: 1, failed: 0 });
+    await updateColumn(db, owner, table, { name: "moved", config: {} });
+  });
 
   it("reads the same rows, in the same order, with the index as without it", async () => {
     const sort = { column: "patient", direction: "asc" } as const;

@@ -282,6 +282,12 @@ type SystemType =
   | "row_id"
   | "row_state";
 
+/** The system types that may follow chosen fields (`field-stamp.ts`). */
+export type StampedType = Extract<
+  SystemType,
+  "last_modified_time" | "last_modified_by"
+>;
+
 type ComputedType = "formula" | "lookup" | "rollup";
 
 export const SYSTEM_COLUMN: Record<SystemType, string> = {

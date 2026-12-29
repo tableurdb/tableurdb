@@ -1,3 +1,4 @@
+import { isStampColumn } from "./field-stamp";
 import { AppError } from "./errors";
 import { ownValue } from "./own-value";
 import { ceilingOf, MAX_TABLE_FIELDS } from "./limits";
@@ -727,6 +728,17 @@ export const snapshotRowStateSchema = z
     updatedAt: rowInstantSchema,
     createdBy: rowAuthorSchema,
     updatedBy: rowAuthorSchema,
+    /**
+     * When, or by whom, chosen fields last changed (ADR 0274), by the column
+     * that keeps it, written only when a field says it, so that the version
+     * before reads the others.
+     */
+    fields: z
+      .record(
+        z.string().max(63).refine(isStampColumn),
+        z.union([rowInstantSchema, rowAuthorSchema]),
+      )
+      .optional(),
   })
   .strict();
 

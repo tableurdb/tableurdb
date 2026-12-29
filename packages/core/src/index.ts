@@ -915,6 +915,13 @@ export {
 } from "./airtable";
 
 export {
+  fieldStampOf,
+  type FieldStamp,
+  followsFields,
+  isFollowable,
+  isStampColumn,
+} from "./field-stamp";
+export {
   buildAddColumn,
   buildAddForeignKeyColumn,
   buildCreateJunction,
@@ -928,6 +935,7 @@ export {
   buildFileIndexStates,
   buildForeignKeyIndex,
   buildSetDefault,
+  buildSetStamps,
   buildSortIndex,
   buildSortIndexConcurrently,
   buildSortIndexStates,

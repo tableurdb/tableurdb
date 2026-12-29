@@ -5,6 +5,7 @@ import {
   DESCRIPTION_CHARS,
   FIELD_LABEL_CHARS,
   type FieldType,
+  followsFields,
   isPrimaryType,
   isWritableType,
   sameDocument,
@@ -61,6 +62,7 @@ import {
   DefaultSettings,
   DurationSettings,
   FilesSettings,
+  FollowedSettings,
   LongTextSettings,
   Missing,
   missingProps,
@@ -425,6 +427,17 @@ export function FieldEditor({
               ) : null}
               {fieldType === "number" ? <NumberSettings {...settings} /> : null}
               {DATED.has(fieldType) ? <DateSettings {...settings} /> : null}
+              {followsFields(fieldType as FieldType) ? (
+                <FollowedSettings
+                  {...settings}
+                  columns={table.columns}
+                  untold={
+                    editing?.fieldType === fieldType &&
+                    Array.isArray(editing.config.watch) &&
+                    editing.config.watch.length === 0
+                  }
+                />
+              ) : null}
               {fieldType === "rating" ? <RatingSettings {...settings} /> : null}
               {fieldType === "duration" ? (
                 <DurationSettings {...settings} />

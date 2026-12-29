@@ -6,6 +6,7 @@
  */
 import { ceilingOf } from "../limits";
 import { AppError } from "../errors";
+import type { FieldStamp } from "../field-stamp";
 import { ownerCall } from "./ddl";
 import { assertIdentifier, quoteIdent, type ParameterizedSql } from "./params";
 import { MAX_READ_LIMIT } from "./read";
@@ -45,6 +46,13 @@ function assertPairs(fromSeqs: readonly string[], toSeqs: readonly string[]) {
 const instant = (column: string) =>
   `to_char(${quoteIdent(column)} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
+/** What a table keeps of the last change of chosen fields, as text. */
+function followedAs({ column, keeps }: FieldStamp): string {
+  assertIdentifier(column, "column name");
+  const name = quoteIdent(column);
+  return `, ${keeps === "at" ? instant(column) : `${name}::text`} as ${name}`;
+}
+
 /**
  * The next rows of a table past `after`, by sequence number: each one's id,
  * number, and place, and with `state` its status, dates, and authors. A
@@ -56,6 +64,8 @@ export function buildSnapshotKeys(input: {
   after: string;
   limit: number;
   state?: boolean;
+  /** With `state`: the last change of chosen fields too (ADR 0274). */
+  followed?: readonly FieldStamp[];
 }): ParameterizedSql {
   assertIdentifier(input.table, "table name");
   assertSeqs([input.after]);
@@ -67,7 +77,7 @@ export function buildSnapshotKeys(input: {
     throw new AppError("invalid_limit");
   }
   const state = input.state
-    ? `, "tableurdb_status" as "status", ${instant("tableurdb_created_at")} as "createdAt", ${instant("tableurdb_updated_at")} as "updatedAt", "tableurdb_created_by"::text as "createdBy", "tableurdb_updated_by"::text as "updatedBy"`
+    ? `, "tableurdb_status" as "status", ${instant("tableurdb_created_at")} as "createdAt", ${instant("tableurdb_updated_at")} as "updatedAt", "tableurdb_created_by"::text as "createdBy", "tableurdb_updated_by"::text as "updatedBy"${(input.followed ?? []).map(followedAs).join("")}`
     : "";
   return {
     text: `select "id", "tableurdb_seq"::text as "seq", "tableurdb_position"::text as "position"${state} from ${quoteIdent(input.table)} where "tableurdb_seq" > $1::bigint order by "tableurdb_seq" limit $2`,

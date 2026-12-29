@@ -228,6 +228,105 @@ describe("a field shown on some rows", () => {
   });
 });
 
+describe("the last change of chosen fields", () => {
+  /** The orders, with a field that tells when `watch` last changed. */
+  const told = (watch: string[], access: Partial<EngineAccess> = {}) => {
+    const table: EngineTable = {
+      ...orders,
+      columns: [
+        ...orders.columns,
+        {
+          id: "o99",
+          name: "moved",
+          label: "Moved",
+          fieldType: "last_modified_time",
+          config: { watch },
+        },
+      ],
+    };
+    const catalog = withAccess(access);
+    const sql = buildReadRows(
+      {
+        ...catalog,
+        table,
+        tables: new Map([...catalog.tables, [ORDERS_ID, table]]),
+      },
+      { limit: 10, sort: [{ column: "moved", direction: "desc" }] },
+    );
+    expectBound(sql);
+    return sql.text;
+  };
+
+  it("is read where it is kept, not from the row's own date", () => {
+    expect(told(["price", "status"])).toContain(
+      'r."tableurdb_at_moved" as "moved"',
+    );
+    expect(told([])).toContain('r."tableurdb_updated_at" as "moved"');
+    expect(told([])).not.toContain("tableurdb_at_");
+  });
+
+  it("is empty for someone kept from one of the fields it follows", () => {
+    const text = told(["status", "price"], {
+      hidden: (tableId, column) => tableId === ORDERS_ID && column === "price",
+    });
+    expect(text).not.toContain("tableurdb_at_moved");
+    expect(text).toContain('null::timestamptz as "moved"');
+  });
+
+  it("is told on the rows where the fields it follows are shown", () => {
+    const text = told(["price"], {
+      shownOn: (tableId, column) =>
+        tableId === ORDERS_ID && column === "price"
+          ? rule("status", "is", "Open")
+          : undefined,
+    });
+    const masked = text.match(/then r\."tableurdb_at_moved" else null/g);
+    expect(masked?.length ?? 0).toBeGreaterThanOrEqual(1);
+    expect(text.match(/r\."tableurdb_at_moved"/g)?.length).toBe(masked?.length);
+  });
+
+  it("takes an index where it is kept, and none for the row's own date", () => {
+    const sorted = (watch: string[]) => {
+      const table: EngineTable = {
+        ...orders,
+        columns: [
+          {
+            id: "o99",
+            name: "moved",
+            label: "Moved",
+            fieldType: "last_modified_time",
+            config: { watch },
+          },
+          ...orders.columns,
+        ],
+      };
+      return sortIndexOf(
+        { ...catalogFor(), table },
+        { column: "moved", direction: "desc" },
+      );
+    };
+    expect(sorted(["price"])).toEqual({
+      column: "tableurdb_at_moved",
+      direction: "desc",
+    });
+    expect(sorted([])).toBeUndefined();
+  });
+
+  it("goes on without a field that is gone, unless a rule may have kept it", () => {
+    const kept = 'r."tableurdb_at_moved" as "moved"';
+    expect(told(["status", "gone"])).toContain(kept);
+    expect(told(["status", "gone"], { narrowsFields: () => false })).toContain(
+      kept,
+    );
+    // Nothing says any more whether it was hidden from them.
+    const narrowed = told(["status", "gone"], {
+      narrowsFields: (tableId) => tableId === ORDERS_ID,
+    });
+    expect(narrowed).not.toContain("tableurdb_at_moved");
+    expect(narrowed).toContain('null::timestamptz as "moved"');
+  });
+});
+
 describe("a client's value read past its field's read", () => {
   /** What the derived table reads as its column `tableurdb_<kind><n>`, whole. */
   const itemOf = (text: string, kind: "n" | "d"): string | undefined => {
