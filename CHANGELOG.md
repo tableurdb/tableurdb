@@ -47,6 +47,11 @@ first.
 - **A dashboard's widget is duplicated from its menu**, with all it shows: the
   same chart on another measure no longer starts from nothing.
 
+- **A form's message and its redirect say which answer it was**: `{{record_id}}`,
+  the table's automatic number and what was answered, by the names of the fields
+  (`{{name}}`), so that a visitor is given a reference, or goes on to a payment
+  that knows the row.
+
 - **A field of files says which it takes**: images, PDF, text documents,
   spreadsheets, presentations, audio, video. A form, public or not, says so
   before a file is chosen, and any other is refused, there, in a cell, by an

@@ -68,6 +68,7 @@ test("a row is completed by someone without an account, through a form that hold
             { column: "agreed" },
             { column: "papers" },
           ],
+          successMessage: "Thank you: we will call you on {{phone}}.",
         },
       },
     })
@@ -146,7 +147,7 @@ test("a row is completed by someone without an account, through a form that hold
   await expect(visitor.getByText("contract.txt")).toBeVisible();
   await submit.click();
   await expect(
-    visitor.getByText("Thank you, your response was saved."),
+    visitor.getByText("Thank you: we will call you on 01 02 03 04 05."),
   ).toBeVisible();
   const saved = await rowOf(page, tableId, rowId);
   expect(saved).toMatchObject({
@@ -164,8 +165,9 @@ test("a row is completed by someone without an account, through a form that hold
   await phone.fill("");
   await visitor.getByRole("checkbox", { name: "Agreed" }).uncheck();
   await submit.click();
+  // The number taken away is told no more.
   await expect(
-    visitor.getByText("Thank you, your response was saved."),
+    visitor.getByText("Thank you: we will call you on .", { exact: true }),
   ).toBeVisible();
   expect(await rowOf(page, tableId, rowId)).toMatchObject({
     phone: null,

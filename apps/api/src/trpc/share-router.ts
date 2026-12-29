@@ -663,7 +663,7 @@ export const shareRouter = t.router({
         if (formWindow(opened.config.form) !== "open") {
           throw new AppError("form_closed");
         }
-        await writeAnswer(
+        const given = await writeAnswer(
           {
             db: ctx.db,
             bus: ctx.bus,
@@ -673,7 +673,8 @@ export const shareRouter = t.router({
           opened,
           input,
         );
-        return { ok: true as const };
+        // Only what the form's own texts put in, and nothing else of the row.
+        return { ok: true as const, given };
       }),
     ),
 });

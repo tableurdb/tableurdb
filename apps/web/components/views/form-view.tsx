@@ -1,8 +1,11 @@
 import {
+  ANSWER_ID_KEY,
+  cellText,
   mustBeAnswered,
   type FilterGroup,
   formWindowNeverOpens,
   heldConditionFields,
+  isReplyAddress,
   misplacedConditionFields,
   visibleFormFields,
   withRequiredFormFields,
@@ -32,7 +35,9 @@ import {
 } from "lucide-react";
 import { useMemo, useState, type ReactNode, type SubmitEvent } from "react";
 import { useNarrowScreen } from "../../lib/narrow-screen";
-import { formRedirectAfterSubmit, isRedirectAddress } from "./form-redirect";
+import { formRedirectAfterSubmit } from "./form-redirect";
+import { keysOffered, numbersNamed, replyFor } from "./form-reply";
+import { TemplateKeys } from "./template-keys";
 import { sendFile, tableFileUrl } from "../../lib/send-file";
 import {
   dateFieldLocale,
@@ -46,7 +51,8 @@ import { useSession } from "../../lib/session";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { countConditions, FilterBuilder } from "../table/filter-builder";
 import { toast } from "sonner";
-import type { CatalogColumn, ViewConfig } from "../../lib/types";
+import { trpc } from "../../lib/trpc";
+import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
 import { editingOf, type Editing } from "../fields/field-editing";
 import { isEditableColumn } from "../grid/grid-clipboard";
 import { useTable } from "../table/table-context";
@@ -146,16 +152,33 @@ export function FormView(props: ViewProps) {
     });
   const misplaced = misplacedConditionFields(fields);
   const held = heldConditionFields(fields);
-  const [done, setDone] = useState(false);
+  // What the form says of the answer it just took, until another is begun.
+  const [done, setDone] = useState<{ message: string | undefined }>();
   const [busy, setBusy] = useState(false);
   // An answer begun and not sent: leaving the form asks first.
   const leave = useLeaveGuard(!done && answers.changed);
-  const [badRedirect, setBadRedirect] = useState(false);
+  // What is wrong with the address typed, said under it.
+  const [badRedirect, setBadRedirect] = useState<string>();
   const patchForm = (next: Partial<FormConfig>) =>
     props.onPatch({ form: { ...form, ...next } });
   // On a phone the fields are set over the form, from a button above it.
   const narrow = useNarrowScreen();
   const [fieldsOpen, setFieldsOpen] = useState(false);
+
+  /** What the table gave the row, where the form's texts put it in. */
+  async function givenOf(id: string): Promise<Record<string, string>> {
+    const given: Record<string, string> = { [ANSWER_ID_KEY]: id };
+    const numbers = numbersNamed(form, props.allColumns);
+    if (numbers.length === 0) return given;
+    // The row is written: a number that cannot be read is left out.
+    const read = await trpc.rows.get
+      .query({ tableId: table.table.id, rowIds: [id] })
+      .catch(() => ({ rows: [] }));
+    for (const name of numbers) {
+      given[name] = cellText(read.rows[0]?.[name as keyof RowItem]);
+    }
+    return given;
+  }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -166,10 +189,17 @@ export function FormView(props: ViewProps) {
     try {
       const id = await props.onCreate(out);
       if (id) {
+        const reply = replyFor(
+          form,
+          shown.map(({ column }) => column),
+          out,
+          await givenOf(id),
+          table.locale,
+        );
         leave.release();
-        if (formRedirectAfterSubmit(form.redirectUrl)) return;
+        if (formRedirectAfterSubmit(reply.address)) return;
         leave.hold();
-        setDone(true);
+        setDone({ message: reply.message });
         answers.clear();
       }
     } finally {
@@ -237,8 +267,9 @@ export function FormView(props: ViewProps) {
           {done ? (
             <AnswerSaved
               form={form}
+              message={done.message}
               className="mt-6 py-6"
-              onAnother={() => setDone(false)}
+              onAnother={() => setDone(undefined)}
             />
           ) : (
             <form
@@ -464,6 +495,7 @@ export function FormView(props: ViewProps) {
               id="form-success"
               className="min-h-14"
               maxLength={1_000}
+              aria-describedby="form-reply-keys"
               defaultValue={form.successMessage ?? ""}
               onBlur={(event) =>
                 event.target.value !== (form.successMessage ?? "") &&
@@ -477,15 +509,25 @@ export function FormView(props: ViewProps) {
               inputMode="url"
               placeholder="https://"
               maxLength={2_000}
-              aria-invalid={badRedirect}
-              aria-describedby={badRedirect ? "form-redirect-bad" : undefined}
+              aria-invalid={badRedirect !== undefined}
+              aria-describedby={
+                badRedirect
+                  ? "form-redirect-bad form-reply-keys"
+                  : "form-reply-keys"
+              }
               defaultValue={form.redirectUrl ?? ""}
               onBlur={(event) => {
                 // Kept in its field until it is one: sent as it is, the
                 // server refuses it, and with it all that is set after.
                 const address = event.target.value.trim();
-                const bad = address !== "" && !isRedirectAddress(address);
-                setBadRedirect(bad);
+                const bad = address !== "" && !isReplyAddress(address);
+                setBadRedirect(
+                  !bad
+                    ? undefined
+                    : /^https:\/\/[^/?#]*\{\{/i.test(address)
+                      ? t`Write the site's name itself: an answer fills only what follows it.`
+                      : t`Give an address that starts with https://.`,
+                );
                 if (!bad && address !== (form.redirectUrl ?? "")) {
                   patchForm({ redirectUrl: address || undefined });
                 }
@@ -493,9 +535,23 @@ export function FormView(props: ViewProps) {
             />
             {badRedirect ? (
               <p id="form-redirect-bad" className="text-xs text-danger">
-                {t`Give an address that starts with https://.`}
+                {badRedirect}
               </p>
             ) : null}
+            <p id="form-reply-keys" className="text-xs text-muted-foreground">
+              {t`The message and the address may hold what the answer brings:`}{" "}
+              <TemplateKeys
+                names={keysOffered(
+                  props.allColumns,
+                  fields.flatMap(
+                    ({ column, hidden }) =>
+                      (hidden !== true &&
+                        candidates.find(({ name }) => name === column)) ||
+                      [],
+                  ),
+                )}
+              />
+            </p>
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={form.allowAnother !== false}

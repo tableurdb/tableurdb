@@ -886,6 +886,12 @@ export {
   saysSomething,
   visibleFormFields,
 } from "./form-visibility";
+export {
+  ANSWER_ID_KEY,
+  filledReply,
+  isReplyAddress,
+  replyKeys,
+} from "./form-reply";
 
 export {
   buildICalendar,

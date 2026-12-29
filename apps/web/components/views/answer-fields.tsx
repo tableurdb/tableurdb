@@ -116,6 +116,8 @@ export function AnswerFields(props: {
 /** What a form says once an answer is saved, and the way to give another. */
 export function AnswerSaved(props: {
   form: FormConfig;
+  /** The form's message, with what was given in it. */
+  message: string | undefined;
   className: string;
   /** The answer was a row's own: it is changed again, not given another. */
   completes?: boolean;
@@ -130,8 +132,8 @@ export function AnswerSaved(props: {
       className={`flex flex-col items-center gap-3 text-center ${props.className}`}
     >
       <CheckCircle2 className="h-10 w-10 text-primary" aria-hidden />
-      <p>
-        {props.form.successMessage || t`Thank you, your response was saved.`}
+      <p className="max-w-full break-words whitespace-pre-line">
+        {props.message || t`Thank you, your response was saved.`}
       </p>
       {props.form.allowAnother !== false ? (
         <Button variant="outline" onClick={props.onAnother}>

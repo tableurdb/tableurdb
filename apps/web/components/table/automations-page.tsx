@@ -104,6 +104,7 @@ import {
 import { RunsList } from "./automation-runs";
 import { ScheduleEditor } from "./automation-schedule";
 import { type Trial, TrialResult } from "./automation-trial";
+import { TemplateKeys } from "../views/template-keys";
 import { useHeaderWords } from "./header-words";
 import { offered } from "../../lib/people";
 
@@ -127,11 +128,6 @@ console.log("Run for", row ? row.id : "no row");
 return { id: row ? row.id : "" };
 `;
 const EMPTY_FILTER: FilterGroup = { conjunction: "and", conditions: [] };
-
-/** Names a text may hold, written as it holds them. */
-function Keys(props: { names: readonly string[] }) {
-  return <code>{props.names.map((name) => `{{${name}}}`).join(" ")}</code>;
-}
 
 /**
  * A filter of the automation, which takes the keyboard and says what it
@@ -639,7 +635,7 @@ function ActionEditor(props: {
           <span className="text-xs text-muted-foreground">{t`For each one:`}</span>
           <p className="text-xs text-muted-foreground">
             {t`Values of each row, for the texts below:`}{" "}
-            <Keys
+            <TemplateKeys
               names={[
                 ...TEMPLATE_KEYS,
                 ...(target?.columns ?? []).map((column) => column.name),
@@ -2022,7 +2018,7 @@ function AutomationEditor(props: {
           ) : null}
           <p className="text-xs text-muted-foreground">
             {t`Values you can use in texts:`}{" "}
-            <Keys
+            <TemplateKeys
               names={[
                 ...triggerKeys(trigger.type),
                 ...(triggerRow(trigger.type) === "none"
