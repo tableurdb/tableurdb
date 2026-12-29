@@ -27,6 +27,7 @@ export function TableHeader({
   role,
   presence,
   onDuplicateView,
+  onTakeSettings,
 }: {
   baseId: string;
   table: CatalogTable;
@@ -40,6 +41,8 @@ export function TableHeader({
   role: Grant | null;
   presence: readonly Presence[];
   onDuplicateView: (viewId: string) => void;
+  /** Set where the open view may take another's settings. */
+  onTakeSettings: (() => void) | undefined;
 }) {
   const { t } = useLingui();
   const navigate = useNavigate();
@@ -127,6 +130,7 @@ export function TableHeader({
           })
         }
         onDuplicate={onDuplicateView}
+        onTakeSettings={onTakeSettings}
         onCreated={(view) =>
           void navigate({
             to: "/b/$baseId/t/$tableId/{-$viewId}",

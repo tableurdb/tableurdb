@@ -152,9 +152,17 @@ msgstr "„{name}“ konnte gerade nicht gesendet werden. Versuchen Sie es gleic
 msgid "“{name}” is too large"
 msgstr "„{name}“ ist zu groß"
 
+#: components/table/take-settings.tsx
+msgid "“{name}” leaves it as it comes."
+msgstr "„{name}“ ändert daran nichts: zurück zum Ausgangszustand."
+
 #: components/record/take-step.tsx
 msgid "“{name}” needs a value in: {fields}"
 msgstr "„{name}“ braucht einen Wert in: {fields}"
+
+#: components/table/take-settings.tsx
+msgid "“{name}” shows every field, in the table's order."
+msgstr "„{name}“ zeigt alle Felder in der Reihenfolge der Tabelle."
 
 #: lib/file-refusal.ts
 msgid "“{name}” was not kept. {reason}"
@@ -4491,6 +4499,7 @@ msgid "Applications"
 msgstr "Anwendungen"
 
 #: components/grid/number-prompt.tsx
+#: components/table/take-settings.tsx
 #: components/table/view-tools.tsx
 msgid "Apply"
 msgstr "Anwenden"
@@ -5082,6 +5091,10 @@ msgstr "Beide eingeschlossen. Wird bei jeder Änderung geprüft, egal woher sie 
 msgid "Both share a scale when they are in one unit, such as euros. Otherwise each has its own, one above the other."
 msgstr "Beide teilen sich eine Skala, wenn sie dieselbe Einheit haben, zum Beispiel Euro. Sonst hat jeder Messwert seine eigene, einer über dem anderen."
 
+#: components/table/take-settings.tsx
+msgid "Both views are set alike: there is nothing to take."
+msgstr "Beide Ansichten sind gleich eingestellt: Es gibt nichts zu übernehmen."
+
 #: components/admin/account-page.tsx
 msgid "Bound to single sign-on"
 msgstr "Mit Single Sign-on verknüpft"
@@ -5253,6 +5266,7 @@ msgstr "Zu spät oder von einem anderen Browser zurückgekehrt"
 #: components/table/format-rules-editor.tsx
 #: components/table/new-row-dialog.tsx
 #: components/table/row-templates.tsx
+#: components/table/take-settings.tsx
 #: lib/jobs.tsx
 msgid "Cancel"
 msgstr "Abbrechen"
@@ -5989,6 +6003,10 @@ msgstr "Zeilen einfärben"
 msgid "Coloured badges"
 msgstr "Farbige Etiketten"
 
+#: components/table/take-settings.tsx
+msgid "Colours and format rules"
+msgstr "Farben und Formatregeln"
+
 #: components/admin/sources-tab.tsx
 #: components/table/import-report.tsx
 msgid "Column"
@@ -6013,6 +6031,10 @@ msgstr "Spalte der Datei für {field}"
 #: components/history/setting-words.ts
 msgid "Column widths"
 msgstr "Spaltenbreiten"
+
+#: components/table/take-settings.tsx
+msgid "Column widths and row height"
+msgstr "Spaltenbreiten und Zeilenhöhe"
 
 #: components/admin/sources-tab.tsx
 #: components/dashboards/widget-form.tsx
@@ -8541,6 +8563,10 @@ msgstr "Felder der Karte"
 msgid "Fields people add to this source's tables are kept there, one side table per exposed table (a database on MySQL and MariaDB, the account's own schema on Oracle). Left empty, TableurDB keeps them in its own database: they filter a view, but cannot sort or group it. The client's tables are never changed."
 msgstr "Felder, die Personen zu den Tabellen dieser Quelle hinzufügen, werden dort gespeichert, in einer Nebentabelle pro eingebundener Tabelle (eine Datenbank bei MySQL und MariaDB, das eigene Schema des Kontos bei Oracle). Bleibt das Feld leer, speichert TableurDB sie in der eigenen Datenbank: Sie können eine Ansicht filtern, aber weder sortieren noch gruppieren. Die Tabellen des Kunden werden nie geändert."
 
+#: components/table/take-settings.tsx
+msgid "Fields shown, and their order"
+msgstr "Angezeigte Felder und ihre Reihenfolge"
+
 #: components/table/delete-field-dialog.tsx
 msgid "Fields that choose linked rows by it: {names}"
 msgstr "Felder, die verknüpfte Zeilen danach auswählen: {names}"
@@ -8740,6 +8766,10 @@ msgstr "Nach Name filtern"
 #: components/grid/grid-header.tsx
 msgid "Filter by this field"
 msgstr "Nach diesem Feld filtern"
+
+#: components/table/take-settings.tsx
+msgid "Filter of the rows"
+msgstr "Filter der Zeilen"
 
 #: components/table/view-toolbar.tsx
 msgid "Filter the rows"
@@ -9526,6 +9556,10 @@ msgstr "Gruppierungen, die eine Seite liest"
 msgid "Groups come from Administration, your identity provider, or the teams of this base’s workspace. Each member gets the group's role, and loses it on leaving the group."
 msgstr "Gruppen stammen aus der Administration, von Ihrem Identitätsanbieter oder aus den Teams des Arbeitsbereichs dieser Basis. Jedes Mitglied erhält die Rolle der Gruppe und verliert sie, wenn es die Gruppe verlässt."
 
+#: components/table/take-settings.tsx
+msgid "Groups of rows"
+msgstr "Gruppen von Zeilen"
+
 #: components/settings/api-docs.tsx
 msgid "Guide"
 msgstr "Anleitung"
@@ -9744,6 +9778,10 @@ msgstr "Zeigen Sie auf eine Funktion, um zu sehen, was sie tut."
 #: components/admin/sign-in-trail.tsx
 msgid "How"
 msgstr "Wie"
+
+#: components/table/take-settings.tsx
+msgid "How its rows are drawn"
+msgstr "Darstellung der Zeilen"
 
 #: components/admin/limits-tab.tsx
 msgid "How long a call waits for the answer of the automation it starts"
@@ -12987,6 +13025,10 @@ msgstr "Keine"
 msgid "None could be made on {date}: {error}"
 msgstr "Am {date} konnte keiner erstellt werden: {error}"
 
+#: components/table/take-settings.tsx
+msgid "None in “{name}”: taken off this view."
+msgstr "In „{name}“ nicht vorhanden: wird aus dieser Ansicht entfernt."
+
 #: components/admin/settings-tab.tsx
 msgid "None: a request's address is its client's"
 msgstr "Keine: Die Adresse einer Anfrage ist die ihres Clients"
@@ -13064,6 +13106,10 @@ msgstr "Nicht gesperrt"
 #: components/admin/health-tab.tsx
 msgid "Not measured for this file store"
 msgstr "Für diesen Dateispeicher nicht gemessen"
+
+#: components/table/take-settings.tsx
+msgid "Not offered, since “{name}” names a field there that you do not see or that was deleted: {parts}."
+msgstr "Nicht angeboten, da „{name}“ dort ein Feld nennt, das Sie nicht sehen oder das gelöscht wurde: {parts}."
 
 #: components/dashboards/funnel-view.tsx
 msgid "Not reached yet: {missed}."
@@ -13885,6 +13931,10 @@ msgstr "Reihenfolge im Datum"
 #: components/history/setting-words.ts
 msgid "Order of the fields"
 msgstr "Reihenfolge der Felder"
+
+#: components/table/take-settings.tsx
+msgid "Order of the rows"
+msgstr "Reihenfolge der Zeilen"
 
 #: components/admin/attributes.ts
 msgid "Organization"
@@ -18329,6 +18379,11 @@ msgstr "{name} aus {team} entfernen?"
 msgid "Take a circuit's steps"
 msgstr "Schritte eines Ablaufs ausführen"
 
+#: components/table/take-settings.tsx
+#: components/table/view-tabs.tsx
+msgid "Take another view's settings"
+msgstr "Einstellungen einer anderen Ansicht übernehmen"
+
 #: components/record/row-proposals.tsx
 msgid "Take it back"
 msgstr "Zurückziehen"
@@ -21493,6 +21548,7 @@ msgid "Total estimated by the client's database: click to count exactly"
 msgstr "Von der Kundendatenbank geschätzte Gesamtzahl: für eine genaue Zählung klicken"
 
 #: components/history/setting-words.ts
+#: components/table/take-settings.tsx
 msgid "Totals"
 msgstr "Summenzeile"
 
@@ -22098,6 +22154,7 @@ msgstr "Ansicht"
 #: components/dashboards/widget-form.tsx
 #: components/fields/link-selection.tsx
 #: components/history/setting-words.ts
+#: components/table/take-settings.tsx
 msgid "View"
 msgstr "Ansicht"
 
@@ -22338,6 +22395,10 @@ msgstr "Was vor dem ersten Trennzeichen kommt; leer, wenn es fehlt."
 #: components/table/import-page.tsx
 msgid "What comes first in this file's dates?"
 msgstr "Was steht in den Datumswerten dieser Datei zuerst?"
+
+#: components/table/take-settings.tsx
+msgid "What differs from this view"
+msgstr "Was von dieser Ansicht abweicht"
 
 #: components/admin/notification-defaults-section.tsx
 msgid "What each account inherits until they change their own preferences. Security notices keep immediate email."

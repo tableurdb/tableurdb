@@ -8,7 +8,10 @@ import {
   type TemplateDraft,
 } from "./row-templates";
 import { RowTrashDialog } from "./row-trash-dialog";
+import { TakeSettingsDialog, type ShownView } from "./take-settings";
 import type { ReasonAnswer } from "./use-reason";
+import type { ViewTrial } from "./use-view-settings";
+import type { ViewPatch } from "./view-toolbar";
 
 /** The dialog a table's page has open: one at a time, each modal. */
 export type TableDialog =
@@ -16,6 +19,7 @@ export type TableDialog =
   | { kind: "delete-field"; column: CatalogColumn }
   | { kind: "trash" }
   | { kind: "proposals" }
+  | { kind: "take-settings" }
   | { kind: "templates" }
   | { kind: "template"; draft: TemplateDraft; listed: boolean };
 
@@ -37,6 +41,11 @@ export function TableDialogs(props: {
   askReason: () => Promise<ReasonAnswer>;
   /** Opens a row on the changes proposed to it. */
   openRow: (rowId: string) => void;
+  /** The open view, and those that may give it their settings. */
+  taking: { to: ShownView; others: readonly ShownView[] } | undefined;
+  /** Changes the open view's settings, for whom its bar says. */
+  onPatch: (patch: ViewPatch) => void;
+  trial: ViewTrial | undefined;
 }) {
   const { dialog, onClose, table } = props;
   switch (dialog?.kind) {
@@ -82,6 +91,16 @@ export function TableDialogs(props: {
           }}
         />
       );
+    case "take-settings":
+      return props.taking ? (
+        <TakeSettingsDialog
+          to={props.taking.to}
+          others={props.taking.others}
+          trial={props.trial}
+          onTake={props.onPatch}
+          onClose={onClose}
+        />
+      ) : null;
     case "templates":
       return (
         <RowTemplatesDialog

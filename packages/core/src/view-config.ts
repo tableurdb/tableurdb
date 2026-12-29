@@ -920,6 +920,26 @@ export function viewConfigShown(
   return keys.length > 0 ? { ...rest, unreadable: keys } : rest;
 }
 
+/** A setting of a view, by its name. */
+type ViewSetting = Exclude<keyof ViewConfig, "unreadable">;
+
+/**
+ * The settings a reader is shown short of what is stored, a field they name
+ * being gone or hidden from them. Given to another view as they are read, they
+ * would let out there what they keep out here.
+ */
+export function partialSettings(
+  stored: ViewConfig,
+  shown: Omit<ViewConfig, "unreadable">,
+): ViewSetting[] {
+  return (Object.keys(stored) as (keyof ViewConfig)[]).flatMap((key) =>
+    key === "unreadable" ||
+    JSON.stringify(shown[key]) === JSON.stringify(stored[key])
+      ? []
+      : [key],
+  );
+}
+
 /** Every field a view's settings name, those of display included. */
 function namedFields(config: ViewConfig): Set<string> {
   return new Set(

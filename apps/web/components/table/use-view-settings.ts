@@ -20,6 +20,10 @@ import { sayAndReport } from "../../lib/act";
 
 const NOTHING: ViewPatch = {};
 
+/** What is stored of a view, under what is changed and not stored yet. */
+const shownConfig = (stored: ViewConfig, local: ViewPatch): ViewConfig =>
+  applyViewConfigPatch(stored, local) as ViewConfig;
+
 /**
  * A view's settings as the page shows them: what is stored, under what the
  * person changed and is not stored yet. A change shows at once and is
@@ -49,8 +53,8 @@ export function useViewSettings(input: {
     if (shown.id && shown.mayEdit) setHeld(left(held, shown.id));
   }
   const local = view ? unstoredOf(held, view.id) : NOTHING;
-  const config: ViewConfig = useMemo(
-    () => applyViewConfigPatch(view?.config ?? {}, local) as ViewConfig,
+  const config = useMemo(
+    () => shownConfig(view?.config ?? {}, local),
     [view?.config, local],
   );
 
@@ -111,7 +115,11 @@ export function useViewSettings(input: {
   /** What the page shows of a view beyond what is stored, by its id. */
   const localOf = (viewId: string): ViewPatch => unstoredOf(held, viewId);
 
-  return { config, local, localOf, editable, trial, patch };
+  /** Another view's settings, as its page would show them. */
+  const configOf = (other: ViewItem): ViewConfig =>
+    shownConfig(other.config, localOf(other.id));
+
+  return { config, local, localOf, configOf, editable, trial, patch };
 }
 
 /** Setting a view for oneself alone, as its bar offers it. */

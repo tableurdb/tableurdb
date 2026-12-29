@@ -20,6 +20,7 @@ import {
   viewConfigColumns,
   viewConfigForReader,
   type ViewConfigPatch,
+  partialSettings,
   viewConfigShown,
   viewConfigToRead,
   viewConfigWithin,
@@ -67,23 +68,25 @@ const NO_FIELDS: ReadonlySet<string> = new Set();
  * that set (fields in the trash) are left out, and so is what it says of
  * the fields in `hidden`, those the reader's rules hide. The stored config
  * keeps them all. Its narrowing settings it cannot apply as stored are
- * named (`config.unreadable`): it lets nothing of them out meanwhile.
+ * named (`config.unreadable`): it lets nothing of them out meanwhile. Those
+ * given short of what is stored are named beside them (`partial`), so that the
+ * settings read are settings a client may write back.
  */
 function publicView(
   view: ViewRow,
   known?: ReadonlySet<string>,
   hidden: ReadonlySet<string> = NO_FIELDS,
 ) {
+  const stored = normalizeViewConfig(view.config, view.viewType);
+  const config = viewConfigShown(stored, known, hidden);
+  const partial = partialSettings(stored, config);
   return {
     id: view.id,
     tableId: view.tableId,
     name: view.name,
     viewType: view.viewType,
-    config: viewConfigShown(
-      normalizeViewConfig(view.config, view.viewType),
-      known,
-      hidden,
-    ),
+    config,
+    ...(partial.length > 0 ? { partial } : {}),
     position: view.position,
     personal: view.ownerId !== null,
     locked: view.locked,

@@ -852,6 +852,7 @@ export {
   viewConfigColumns,
   viewConfigForReader,
   type ViewConfigPatch,
+  partialSettings,
   viewConfigShown,
   viewConfigToRead,
   viewConfigWithin,

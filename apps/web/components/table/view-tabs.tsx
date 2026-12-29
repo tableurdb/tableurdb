@@ -24,6 +24,7 @@ import {
   LockOpen,
   Pencil,
   Share2,
+  SlidersHorizontal,
   Plus,
   Trash2,
   User,
@@ -65,6 +66,8 @@ export function ViewTabs(props: {
   onCreated: (view: ViewItem) => void;
   /** Copies a view as the page shows it, and opens the copy. */
   onDuplicate: (viewId: string) => void;
+  /** Gives the open view another's settings; set where there is one. */
+  onTakeSettings: (() => void) | undefined;
   className?: string;
 }) {
   const { t } = useLingui();
@@ -126,6 +129,14 @@ export function ViewTabs(props: {
       run: () => setNewOpen(true),
     },
   ];
+  if (props.onTakeSettings) {
+    actions.push({
+      id: "view.take-settings",
+      label: t`Take another view's settings`,
+      icon: SlidersHorizontal,
+      run: props.onTakeSettings,
+    });
+  }
   if (shown && collaborative && !shown.personal && mayLink(shown)) {
     actions.push({
       id: "view.share",
@@ -267,6 +278,12 @@ export function ViewTabs(props: {
                     <Copy className="h-4 w-4" aria-hidden />
                     {t`Duplicate`}
                   </DropdownMenuItem>
+                  {props.onTakeSettings ? (
+                    <DropdownMenuItem onSelect={props.onTakeSettings}>
+                      <SlidersHorizontal className="h-4 w-4" aria-hidden />
+                      {t`Take another view's settings`}
+                    </DropdownMenuItem>
+                  ) : null}
                   {grants(props.role, "schema.manage") && !view.personal ? (
                     <DropdownMenuItem
                       onSelect={() =>

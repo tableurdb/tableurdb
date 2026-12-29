@@ -218,6 +218,14 @@ tools. The bar then says "For you alone", and what you set stays on your screen
 through the other views and back, until you leave the table. From there, save it
 for everyone, keep it in a copy of the view, or go back to the saved view.
 
+To set a view as another already is, open its menu and choose "Take another
+view's settings". The parts that differ are listed: the fields shown, the
+filter, the sort, the groups, the widths, the colours, the totals, and what
+draws the rows where both are of one kind. Untick those to leave as they are.
+The view keeps its name, its description and its links; a public link to it
+shows what it now lets out. A part of the other view that names a field deleted
+since, or one you do not see, is not offered: you would take it without that.
+
 The search over a view keeps the rows that hold each word typed, whichever
 field each is in: `dupont paris` finds the Dupont of Paris. Neither case nor
 accents count: `societe` finds `Société`. Words between quotes are found

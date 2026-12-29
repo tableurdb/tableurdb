@@ -102,3 +102,89 @@ test("a view is set for oneself alone, then given up or saved for everyone", asy
   ).toBeLessThanOrEqual(0);
   expect(await accessibilityViolations(page)).toEqual([]);
 });
+
+test("a view takes the settings of another, those left aside staying its own", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "View Taker");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [{ name: "Chair" }, { name: "Lamp" }, { name: "Table" }],
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "Reversed",
+    viewType: "grid",
+    config: {
+      sort: [{ column: "name", direction: "desc" }],
+      hiddenFields: ["notes"],
+      rowHeight: "tall",
+    },
+  });
+  await send(page, "catalog.createView", {
+    tableId,
+    name: "By month",
+    viewType: "calendar",
+  });
+  await page.reload();
+  await expect(firstRow(page)).toHaveText("Chair");
+  const notes = page.getByRole("columnheader", { name: "Notes" });
+  await expect(notes).toBeVisible();
+
+  await page.getByRole("button", { name: "View actions" }).click();
+  await page
+    .getByRole("menuitem", { name: "Take another view's settings" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Take another view's settings",
+  });
+  // It opens on the first view that differs, and lists what does.
+  await expect(dialog.getByLabel("View", { exact: true })).toHaveValue(/.+/);
+  await expect(dialog.getByRole("checkbox")).toHaveCount(3);
+  await expect(
+    dialog.getByText("Everyone sees this view as you set it."),
+  ).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  // One set alike has nothing to give.
+  await dialog
+    .getByLabel("View", { exact: true })
+    .selectOption({ label: "By month" });
+  await expect(dialog.getByText(/^Both views are set alike/)).toBeVisible();
+  const take = dialog.getByRole("button", { name: "Apply" });
+  await expect(take).toBeDisabled();
+  await dialog
+    .getByLabel("View", { exact: true })
+    .selectOption({ label: "Reversed" });
+  await dialog.getByLabel("Fields shown, and their order").click();
+  const saved = answered(page, "catalog.updateView");
+  await take.click();
+  await saved;
+  await expect(dialog).toHaveCount(0);
+  await expect(firstRow(page)).toHaveText("Table");
+  await expect(notes).toBeVisible();
+  await page.reload();
+  await expect(firstRow(page)).toHaveText("Table");
+
+  // From the other side: a view with no sort takes this one's off.
+  const views = page.getByRole("navigation", { name: "Views" });
+  await views.getByRole("link", { name: "By month" }).click();
+  await page.getByRole("button", { name: "View actions" }).click();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page
+    .getByRole("menuitem", { name: "Take another view's settings" })
+    .click();
+  await expect(dialog.getByLabel("Order of the rows")).toBeChecked();
+  // A calendar has no widths, nor rows to group.
+  await expect(dialog.getByLabel("Column widths and row height")).toHaveCount(
+    0,
+  );
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+});

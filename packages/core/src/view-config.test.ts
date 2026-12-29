@@ -9,6 +9,7 @@ import {
   REMOVED_FIELD,
   storedFilter,
   unreadableKeys,
+  partialSettings,
   viewConfigShown,
   viewConfigToRead,
   viewFilter,
@@ -493,6 +494,36 @@ describe("a narrowing setting that no longer reads", () => {
     expect(viewConfigShown({ filter }, undefined, new Set())).toEqual({
       filter,
     });
+  });
+
+  it("names what a reader is shown in part, a field hidden from them or gone", () => {
+    const config: ViewConfig = {
+      filter: {
+        conjunction: "and",
+        conditions: [
+          { column: "status", op: "is", value: "Open" },
+          { column: "score", op: "gt", value: 5 },
+        ],
+      },
+      sort: [{ column: "score", direction: "asc" }],
+      hiddenFields: ["status"],
+      rowHeight: "tall",
+    };
+    const fields = new Set(["status", "score"]);
+    const short = (known: Set<string>, hidden: Set<string>) =>
+      partialSettings(config, viewConfigShown(config, known, hidden));
+    expect(short(fields, new Set())).toEqual([]);
+    expect(short(fields, new Set(["score"]))).toEqual(["filter", "sort"]);
+    expect(short(new Set(["status"]), new Set())).toEqual(["filter", "sort"]);
+    expect(short(fields, new Set(["status"]))).toEqual([
+      "filter",
+      "hiddenFields",
+    ]);
+    // What no longer reads at all is said elsewhere (`unreadable`).
+    const broken = normalizeViewConfig({ hiddenFields: 3, rowHeight: "tall" });
+    expect(
+      partialSettings(broken, viewConfigShown(broken, fields, new Set())),
+    ).toEqual([]);
   });
 
   it("is set aside by a page that holds its own choice of rows", () => {

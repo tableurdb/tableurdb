@@ -52,6 +52,7 @@ import { TableContext, type TableContextValue } from "./table-context";
 import { type TableDialog, TableDialogs } from "./table-dialogs";
 import { CopyNote, TableHeader } from "./table-header";
 import { managesWebhooks, tableRights } from "./table-rights";
+import { arrangesRows } from "./taken-settings";
 import { useAggregates } from "./use-aggregates";
 import { useDuplicateView } from "./use-duplicate-view";
 import { useFieldChanges } from "./use-field-changes";
@@ -411,7 +412,23 @@ function OpenTable({
   const [dialog, setDialog] = useState<TableDialog | null>(null);
   const editField = (target: FieldEditorTarget) =>
     setDialog({ kind: "field", target });
-  const openDialog = (kind: "trash" | "proposals") => setDialog({ kind });
+  const openDialog = (kind: "trash" | "proposals" | "take-settings") =>
+    setDialog({ kind });
+  // The open view, and those of rows it may take settings of, each as its
+  // page shows it. A form has none to take, nor to give.
+  const givers = viewList.filter(
+    (view) => view.id !== activeView?.id && arrangesRows(view),
+  );
+  const taking =
+    activeView && arrangesRows(activeView) && givers.length > 0
+      ? {
+          to: { view: activeView, config },
+          others: givers.map((view) => ({
+            view,
+            config: settings.configOf(view),
+          })),
+        }
+      : undefined;
   // What a new row may start from (ADR 0228): offered to who adds rows, and
   // written by who may change the views and sees more than some of them.
   const templates = useRowTemplates(tableId, canAdd && external === null);
@@ -606,6 +623,9 @@ function OpenTable({
           role={role}
           presence={presence}
           onDuplicateView={duplicateView}
+          onTakeSettings={
+            taking ? () => openDialog("take-settings") : undefined
+          }
         />
         {table.external ? (
           <CopyNote external={table.external} locale={locale} />
@@ -912,6 +932,9 @@ function OpenTable({
         removeField={fields.remove}
         refreshRows={rows.refresh}
         askReason={() => reason.ask(reason.everyField)}
+        taking={taking}
+        onPatch={(patch) => void patchView(patch)}
+        trial={settings.trial}
       />
       {reason.asking ? <ReasonDialog onAnswer={reason.answer} /> : null}
       {viewPrint.printed ? (
