@@ -107,7 +107,8 @@ export type RowSort = z.infer<typeof rowSortSchema>;
 
 export const groupSpecSchema = rowSortSchema;
 
-type GroupSpec = RowSort;
+/** With a `span`, a date's rows are grouped by its week, month, quarter or year. */
+type GroupSpec = RowSort & { span?: DateSpan | undefined };
 
 /** System columns every read returns alongside the user columns. */
 const SYSTEM_FIELDS = [
@@ -132,6 +133,12 @@ export type ReadSpec = {
   search?: string;
   sort?: readonly RowSort[];
   groupBy?: readonly GroupSpec[];
+  /**
+   * Of each group of `groupBy`, its first rows in the read's order, this many
+   * at most, and no others: a client's last three orders. Every row the read
+   * would keep is numbered for it (ADR 0279).
+   */
+  firstOfGroups?: number;
   /** Columns to return. Defaults to every column. */
   fields?: readonly string[];
   /** Columns a search looks in. Defaults to those returned. */
@@ -343,7 +350,7 @@ function pageOnItsIds(
   prepared: Prepared,
   linked: LinkedRows,
   shown: string,
-  rows: { where: string; order: string; page: string },
+  rows: { where: string; order: string; page: string; numbered: boolean },
 ): ParameterizedSql | undefined {
   const table = readTableSql(prepared.ctx.catalog.table);
   const outer = `select ${shown} from ${ROWS}${rows.order}`;
@@ -361,7 +368,7 @@ function pageOnItsIds(
       ? `from (select r.* from ${table} r where ${ids} offset 0) r${layers}`
       : `from ${table} r where ${ids}`,
   );
-  const page = `select q."id" from ${PAGE_ROWS}${rows.where}${rows.order}${rows.page}`;
+  const page = `select q."id" from ${pageSourceSql(prepared)}${rows.where}${rows.order}${rows.page}`;
   // Its filters, search and sorts read the fields with none of the rows
   // it links to, which are found after its ids.
   const pageOwn = ownItems(prepared, page, undefined);
@@ -373,7 +380,12 @@ function pageOnItsIds(
   const reading = new Set(
     [...derived.matchAll(/"(tableurdb_linked_\d+)"/g)].map(([, name]) => name),
   );
-  if (reading.size === 0 && !layers && pageSource === prepared.source) {
+  if (
+    !rows.numbered &&
+    reading.size === 0 &&
+    !layers &&
+    pageSource === prepared.source
+  ) {
     return undefined;
   }
   const pageRows = derivedOf(pageItems, pageSource);
@@ -393,31 +405,40 @@ function pageOnItsIds(
   return withoutUnreadValues({ text, values: prepared.params.values });
 }
 
+/** The rows a page's ids are found in: `q` as `prepare` left it. */
+function pageSourceSql(prepared: Prepared): string {
+  return prepared.derived.replaceAll(ROWS, () => PAGE_ROWS);
+}
+
 /**
  * A page of a client's table found by its rows' keys first, then its
  * fields, read on those rows alone and put in the same order: for an engine
  * that would work out the links of the whole table to show a hundred rows
- * (`readsWholeBeforePaging`). Undefined where the page has no such field to
- * put off, or its rows no key.
+ * (`readsWholeBeforePaging`), and on every engine for a page whose rows were
+ * numbered, which would carry every field of every row through the sort.
+ * Undefined where the page has no such field to put off, or its rows no key.
  */
 function pageOnItsKeys(
   prepared: Prepared,
   shown: string,
-  rows: { where: string; order: string; page: string },
+  rows: { where: string; order: string; page: string; numbered: boolean },
 ): ParameterizedSql | undefined {
   const { table } = prepared.ctx.catalog;
-  if (!prepared.d.readsWholeBeforePaging) return undefined;
+  if (!prepared.d.readsWholeBeforePaging && !rows.numbered) return undefined;
   const keys = keyColumns(table, "r").map(
     ({ sql }, index) => [`"tableurdb_order_${String(index)}"`, sql] as const,
   );
   if (keys.length === 0) return undefined;
   const outer = `select ${shown} from ${ROWS}${rows.order}`;
-  const page = `select ${keys.map(([name]) => `q.${name}`).join(", ")} from ${PAGE_ROWS}${rows.where}${rows.order}${rows.page}`;
+  const page = `select ${keys.map(([name]) => `q.${name}`).join(", ")} from ${pageSourceSql(prepared)}${rows.where}${rows.order}${rows.page}`;
   const items = namedItems(prepared.items, outer);
   const pageItems = namedItems(prepared.items, page);
   const read = new Set(pageItems.map(([name]) => name));
   if (
-    !items.some(([name, sql]) => !read.has(name) && sql.includes("(select "))
+    !items.some(
+      ([name, sql]) =>
+        !read.has(name) && sql.includes(rows.numbered ? 'r."' : "(select "),
+    )
   ) {
     return undefined;
   }
@@ -1080,7 +1101,7 @@ function prepare(
   }
   const present = clauses.filter((clause): clause is string => clause !== null);
   const where = present.length > 0 ? ` where ${present.join(" and ")}` : "";
-  return {
+  const prepared: Prepared = {
     params,
     d,
     orderKeys: [
@@ -1099,6 +1120,41 @@ function prepare(
     scope: own ? ` where ${own}` : "",
     layered,
   };
+  return spec.firstOfGroups === undefined
+    ? prepared
+    : {
+        ...prepared,
+        derived: firstOfGroups(prepared, spec, spec.firstOfGroups),
+        where: "",
+      };
+}
+
+/**
+ * `q` with the first rows of each group alone, `count` of them at most: each
+ * row the read keeps is numbered in its group, in the read's order. The groups
+ * are those a summary counts (`groupMark`).
+ */
+function firstOfGroups(
+  prepared: Prepared,
+  spec: ReadSpec,
+  count: number,
+): string {
+  const { groupBy = [], sort, newestFirst } = spec;
+  if (groupBy.length === 0 || groupBy.length > MAX_LEVELS) {
+    throw new AppError("invalid_group");
+  }
+  if (!Number.isSafeInteger(count) || count < 1 || count > MAX_READ_LIMIT) {
+    throw new AppError("invalid_limit");
+  }
+  const keys = groupBy.map(({ column, span }) =>
+    groupMark(
+      prepared,
+      groupKeySql(prepared, lookupRef(prepared, column, "group"), span),
+    ),
+  );
+  const order = orderClause(prepared, { sort, newestFirst });
+  const numbered = `select q.*, row_number() over (partition by ${keys.join(", ")}${order}) as "tableurdb_nth" from ${prepared.derived}${prepared.where}`;
+  return `(select w.* from (${numbered}) w where w."tableurdb_nth" <= ${String(count)}) q`;
 }
 
 /**
@@ -1278,11 +1334,6 @@ function orderSql(prepared: Prepared, ref: ProjectedColumn): string {
   }
 }
 
-/**
- * A group's key. A date groups by its day, an instant by the day its cell
- * shows (`dayShown`); with a `span`, by the first day of that day's week,
- * month, quarter, or year. A span means nothing to another field.
- */
 /** The kinds that can hold an empty value, which is no value. */
 const EMPTIABLE: ReadonlySet<string> = new Set([
   "text",
@@ -1292,6 +1343,26 @@ const EMPTIABLE: ReadonlySet<string> = new Set([
   "array",
 ]);
 
+/**
+ * The day that stands for a group of dates, where it is not the value itself:
+ * an instant's, as its cell shows it (`dayShown`), and with a `span` the first
+ * of its week, month, quarter, or year. A span means nothing to another field.
+ */
+function groupDaySql(
+  prepared: Prepared,
+  ref: ProjectedColumn,
+  span?: DateSpan,
+): string | undefined {
+  if (ref.kind !== "datetime" && !(ref.kind === "date" && span)) {
+    return undefined;
+  }
+  const { d, filterContext } = prepared;
+  const x = refSql(ref.name);
+  const day = ref.kind === "datetime" ? dayShown(filterContext, ref, x) : x;
+  return span ? d.startOf(day, span, weekShift(filterContext.weekStart)) : day;
+}
+
+/** A group's key: what its rows share, as `groupDaySql` says it for a date. */
 function groupKeySql(
   prepared: Prepared,
   ref: ProjectedColumn,
@@ -1299,16 +1370,8 @@ function groupKeySql(
 ): string {
   const x = refSql(ref.name);
   const d = prepared.d;
-  if (ref.kind === "datetime" || (ref.kind === "date" && span)) {
-    const day =
-      ref.kind === "datetime" ? dayShown(prepared.filterContext, ref, x) : x;
-    return d.groupKey(
-      span
-        ? d.startOf(day, span, weekShift(prepared.filterContext.weekStart))
-        : day,
-      "date",
-    );
-  }
+  const day = groupDaySql(prepared, ref, span);
+  if (day !== undefined) return d.groupKey(day, "date");
   // An exact number's key is its canonical text: as a JSON number, two
   // large values would round to one label (ADR 0023). A count or a
   // duration stays a JSON number.
@@ -1325,6 +1388,28 @@ function groupKeySql(
       ? `(case when ${emptySql(ref, d)} then null else ${x} end)`
       : x;
   return d.groupKey(value, ref.kind === "number" ? "number" : jsonKind(ref));
+}
+
+/** What two rows of one group share, and no two groups. */
+function groupMark({ d }: Prepared, key: string): string {
+  return d.groupIdentity?.(key) ?? d.groupKeyOrder(key);
+}
+
+/**
+ * What places a group among the others, alike on every row of it, where a
+ * value's own order (`orderSql`) tells apart two that make one group.
+ */
+function groupOrderSql(
+  { d }: Prepared,
+  ref: ProjectedColumn,
+): string | undefined {
+  const x = refSql(ref.name);
+  if (ref.kind === "number") {
+    return d.groupNumber?.(x) ?? (ref.storedNumber ? x : undefined);
+  }
+  return ref.kind === "array" && ref.elem === "number" && d.groupNumbers
+    ? d.listSortText(d.groupNumbers(x))
+    : undefined;
 }
 
 /** How a column's value travels as JSON. */
@@ -1349,7 +1434,9 @@ function jsonKind(ref: ProjectedColumn): JsonKind {
  * turns round. Rows whose group values order alike but group apart (two
  * texts a collation calls equal, lists that start alike) are told apart
  * by their key, so each group's rows follow each other and a group
- * starts at one place only.
+ * starts at one place only. The first rows of each group come in the order
+ * they were chosen by: a group is then placed by what its rows share, a day
+ * and not their instants, a number as it is shown and not as it is stored.
  *
  * On a client's table sorted by a column that is never empty, the rows that
  * hold the same value follow their key in the direction of the sort: the
@@ -1358,7 +1445,7 @@ function jsonKind(ref: ProjectedColumn): JsonKind {
  */
 function orderClause(
   prepared: Prepared,
-  spec: Pick<ReadSpec, "groupBy" | "sort" | "newestFirst">,
+  spec: Pick<ReadSpec, "groupBy" | "firstOfGroups" | "sort" | "newestFirst">,
 ): string {
   const parts: string[] = [];
   // A field orders the rows once, by the first level that names it: a
@@ -1370,13 +1457,25 @@ function orderClause(
     if (seen.has(group.column)) continue;
     const ref = lookupRef(prepared, group.column, "group");
     if (ref.blank) continue;
-    const order = orderSql(prepared, ref);
+    const firsts = spec.firstOfGroups !== undefined;
+    const day = firsts ? groupDaySql(prepared, ref, group.span) : undefined;
+    if (day !== undefined) {
+      parts.push(prepared.d.orderTerm(day, group.direction, group.emptyFirst));
+      continue;
+    }
+    const shared = firsts ? groupOrderSql(prepared, ref) : undefined;
+    const order = shared ?? orderSql(prepared, ref);
     const key = groupKeySql(prepared, ref);
     parts.push(prepared.d.orderTerm(order, group.direction, group.emptyFirst));
     // Where the key is the value itself, it already orders the rows (and
     // SQL Server refuses a term twice).
-    if (key !== order) parts.push(prepared.d.groupKeyOrder(key));
-    seen.add(group.column);
+    if (key !== order) {
+      parts.push(
+        firsts ? groupMark(prepared, key) : prepared.d.groupKeyOrder(key),
+      );
+    }
+    // A sort by the field itself still orders what its group holds as one.
+    if (shared === undefined) seen.add(group.column);
   }
   const placed: SortDirection = spec.newestFirst ? "desc" : "asc";
   let made = placed;
@@ -1822,7 +1921,12 @@ export function buildReadRows(
     spec.place === true && !catalog.table.external,
   );
   const columns = [...prepared.columns.values()];
-  const parts = { where: prepared.where, order, page };
+  const parts = {
+    where: prepared.where,
+    order,
+    page,
+    numbered: spec.firstOfGroups !== undefined,
+  };
   const found = prepared.linked
     ? pageOnItsIds(prepared, prepared.linked, shown, parts)
     : pageOnItsKeys(prepared, shown, parts);

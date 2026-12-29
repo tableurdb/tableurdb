@@ -71,7 +71,7 @@ import {
 import { changeThatMade, undoWrite } from "../services/undo-write.js";
 import { onceByKey } from "./creation-key.js";
 import { readFilter } from "./filter.js";
-import { plainFigure, readSummaryQuery } from "./summary.js";
+import { plainFigure, readFirstOfGroups, readSummaryQuery } from "./summary.js";
 import {
   type Counted,
   openNextPage,
@@ -833,24 +833,35 @@ export async function listRecords(
       return name;
     });
   const sort = parseSort(query.sort, fromKey) ?? viewSort;
+  const firsts = readFirstOfGroups(engine, fromKey, query);
+  const grouped = firsts.groupBy !== undefined;
   const { limit } = query;
   // A place is good in the order that gave it: read in another, or in
   // another table, it would pass records over without a word.
-  const order = digest([table.id, sort ?? []]);
+  // An instant's group is the caller's day, or its week as the instance has it.
+  const order = digest([
+    table.id,
+    sort ?? [],
+    ...(grouped ? [firsts, chosen.timeZone, engine.weekStart ?? null] : []),
+  ]);
   const from = startOf(query, deps.keys, order);
   // In the table's own order a page starts after the last record given. A
   // sort's order, a client's copy and its view without a key go by a count.
   const external = engine.table.external;
   const inTableOrder =
+    !grouped &&
     (sort?.length ?? 0) === 0 &&
     (!external || (!external.synced && external.key.length > 0));
   // A program that reads a table whole asks for page after page: counting
   // every record that remains at each made the read square in the table's
-  // size. In the table's own order the first page counts, and a page after
-  // it counts again only when it may reach that count (ADR 0218).
+  // size. In the table's own order, and among the first records of groups,
+  // the first page counts, and a page after it counts again only when it may
+  // reach that count (ADR 0218).
   const of = countedFor(table.id, query);
   const counted =
-    inTableOrder && from.counted?.of === of ? from.counted : undefined;
+    (inTableOrder || grouped) && from.counted?.of === of
+      ? from.counted
+      : undefined;
   const counts =
     counted === undefined ||
     (!counted.estimated && from.given + limit >= counted.total);
@@ -859,6 +870,7 @@ export async function listRecords(
     engine,
     {
       ...chosen,
+      ...firsts,
       sort,
       fields,
       ...(from.after === undefined
@@ -869,6 +881,7 @@ export async function listRecords(
     },
     {
       total: counts,
+      groups: "none",
       countUpTo: query.exactTotal ? Infinity : COUNTED_UP_TO,
       budget: actor.readBudget,
     },
@@ -916,10 +929,10 @@ export async function listRecords(
           given,
           order,
           ...(inTableOrder
-            ? {
-                after: external ? last.id : rowAfter(last),
-                counted: { total, estimated: totalEstimated, of },
-              }
+            ? { after: external ? last.id : rowAfter(last) }
+            : {}),
+          ...(inTableOrder || grouped
+            ? { counted: { total, estimated: totalEstimated, of } }
             : {}),
         })
       : null,

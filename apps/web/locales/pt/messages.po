@@ -14329,8 +14329,8 @@ msgid "Parameters"
 msgstr "Parâmetros"
 
 #: components/settings/api-docs.tsx
-msgid "Parameters: limit (1000 at most), after, offset, view, sort (list, - for descending), fields, search, fieldKey=label, filter (JSON tree). To read every row, send back the next of each page as after, until it is null: without a sort, none is missed when others are deleted meanwhile. A filter too long for an address goes in a body, with the same parameters: POST to records/query."
-msgstr "Parâmetros: limit (1000, no máximo), after, offset, view, sort (lista, - para descendente), fields, search, fieldKey=label, filter (árvore JSON). Para ler todas as linhas, reenvie o next de cada página como after, até ser null: sem ordenação, nenhuma fica por ler quando outras são eliminadas entretanto. Um filtro demasiado longo para um endereço vai num corpo, com os mesmos parâmetros: POST para records/query."
+msgid "Parameters: limit (1000 at most), after, offset, view, sort (list, - for descending), fields, search, fieldKey=label, filter (JSON tree). To read every row, send back the next of each page as after, until it is null: without a sort or groupBy, none is missed when others are deleted meanwhile. With groupBy, written as below, and perGroup, only the first rows of each group, in the order of sort: the last order of every client. A filter too long for an address goes in a body, with the same parameters: POST to records/query."
+msgstr "Parâmetros: limit (1000, no máximo), after, offset, view, sort (lista, - para descendente), fields, search, fieldKey=label, filter (árvore JSON). Para ler todas as linhas, reenvie o next de cada página como after, até ser null: sem ordenação nem groupBy, nenhuma fica por ler quando outras são eliminadas entretanto. Com groupBy, escrito como abaixo, e perGroup, só as primeiras linhas de cada grupo, pela ordem de sort: a última encomenda de cada cliente. Um filtro demasiado longo para um endereço vai num corpo, com os mesmos parâmetros: POST para records/query."
 
 #: components/fields/formula-docs.ts
 msgid "Part of the list, counted from 1; -1 is the last value."

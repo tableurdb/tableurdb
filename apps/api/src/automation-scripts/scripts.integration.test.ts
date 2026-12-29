@@ -359,13 +359,17 @@ describe("scripts in automations", () => {
           readOnly: await refused(() => records.update("Orders", page.records[0].id, { seller: "eve" })),
           elsewhere: await refused(() => records.list("Salaries")),
           unknown: await refused(() => records.list("Orders", { nonsense: true })),
+          // The last by its title, for each seller they see: C is not theirs.
+          lasts: (await records.list("Orders", { groupBy: "seller", perGroup: 1, sort: "-title" }))
+            .records.map((row) => row.fields.title).join(","),
+          half: await refused(() => records.list("Orders", { perGroup: 1 })),
         };
       `),
       {
         type: "create_record",
         tableId: logId,
         values: {
-          note: "{{script_titles}}|{{script_fields}}|{{script_other}}|{{script_update}}|{{script_remove}}|{{script_hidden}}|{{script_readOnly}}|{{script_elsewhere}}|{{script_unknown}}",
+          note: "{{script_titles}}|{{script_fields}}|{{script_other}}|{{script_update}}|{{script_remove}}|{{script_hidden}}|{{script_readOnly}}|{{script_elsewhere}}|{{script_unknown}}|{{script_lasts}}|{{script_half}}",
         },
       },
     ]);
@@ -386,6 +390,8 @@ describe("scripts in automations", () => {
       readOnly,
       elsewhere,
       unknown,
+      lasts,
+      half,
     ] = (report ?? "").split("|");
     expect(titles).toBe("A,B");
     expect(fields).toBe("note,seller,title");
@@ -396,6 +402,8 @@ describe("scripts in automations", () => {
     }
     expect(elsewhere).toBe("Unknown table: Salaries");
     expect(unknown).toBe("Invalid input");
+    expect(lasts).toBe("B");
+    expect(half).toContain("the fields of the groups perGroup counts in");
     const after = (await rowsOf(ordersId)).find((row) => row.title === "C");
     expect(after).toMatchObject({ seller: "bob", amount: "500", note: null });
     await setAutomationEnabled(db, editor, saved.id, false);

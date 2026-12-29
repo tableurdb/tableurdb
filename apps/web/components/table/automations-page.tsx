@@ -1065,7 +1065,7 @@ function ScriptEditor(props: {
               ],
               ["input.values", t`The values texts can use, by key.`],
               [
-                "(await records.list(table, { filter, sort, limit })).records",
+                "(await records.list(table, { filter, sort, limit, groupBy, perGroup })).records",
                 t`The rows of a table of this base, named as it is here: 100 at a time, 1,000 at most.`,
               ],
               [

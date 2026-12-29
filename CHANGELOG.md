@@ -38,6 +38,10 @@ first.
   not answered. They act on the row as it is then. The run is listed as waiting, with
   when it goes on, and can be stopped. What it keeps until then is sealed with
   `AUTH_ENCRYPTION_KEY`. Migration 0033. New refusal: `too_many_waiting`. ADR 0278.
+- **A program reads the first records of each group:** the last order of every
+  client, the three latest notes of each case. A list of records takes `groupBy` and
+  `perGroup`, by REST, by MCP (`list_records`) and in a script's `records.list`.
+  ADR 0279.
 
 ### Changed
 

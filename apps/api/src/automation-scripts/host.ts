@@ -47,6 +47,9 @@ const listSchema = z
         sort: z
           .union([z.string().max(500), z.array(z.string().max(100)).max(5)])
           .optional(),
+        /** The first records of each group, as the public API reads them. */
+        groupBy: z.string().min(1).max(500).optional(),
+        perGroup: z.int().min(1).max(1000).optional(),
         /** A filter group, as the public API reads it. */
         filter: z.record(z.string(), z.unknown()).optional(),
         search: z.string().trim().min(1).max(200).optional(),

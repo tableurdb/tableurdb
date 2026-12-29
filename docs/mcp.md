@@ -145,13 +145,18 @@ reads the rows its filter keeps, in its order.
 
 A page of `list_records` says in `next` what to send as `after` for the one
 that follows, and null after the last. Read without a sort, a table loses no
-row between two pages when others are deleted meanwhile.
+row between two pages when others are deleted meanwhile. With a sort, or by groups,
+it may: a program that must miss none reads without either.
 
 `summarize_records` answers how many and how much, by state, by month, by
 client or in all: the instance computes it over every row that matches, where
 an assistant would read them all and add them up itself. It takes the view, the
 filter and the words `list_records` takes, and counts the rows and the fields
 your roles let you read.
+
+To know which record it was, `list_records` keeps the first ones of each group,
+with `groupBy` and `perGroup`: the last order of every client, the three latest
+notes of each case. They come by pages, as any list does.
 
 `list_changes` is for keeping a copy of a table. Called without `since`, it
 gives the place of now; after a whole read, each call from the `next` of the

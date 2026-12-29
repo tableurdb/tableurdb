@@ -1,6 +1,7 @@
 /**
  * What a summary is asked in a query (ADR 0243), read against its table: the
- * fields that make its groups, the figures told of each, and their order.
+ * fields that make its groups, the figures told of each, and their order. A
+ * list that keeps the first records of each group (ADR 0279) names them alike.
  * Whoever writes one by hand has only the refusal to learn from: it says
  * which term is wrong and what goes there.
  */
@@ -14,6 +15,7 @@ import {
   describeColumns,
   type EngineCatalog,
   MAX_SUMMARY_FIGURES,
+  type ReadSpec,
   type SummaryOrder,
   trimEndRun,
 } from "@tableurdb/core";
@@ -52,6 +54,72 @@ function cut(term: string, at: number): [string, string | undefined] {
   return at < 0 ? [term, undefined] : [term.slice(0, at), term.slice(at + 1)];
 }
 
+/** The field a key of the query names, as its table describes it. */
+function namedColumns(
+  engine: EngineCatalog,
+  fromKey: ReadonlyMap<string, string>,
+): (key: string) => Column {
+  const columns = new Map(
+    describeColumns(engine).map((column) => [column.name, column]),
+  );
+  return (key) => {
+    const column = columns.get(fromKey.get(key) ?? "");
+    if (!column) throw new AppError("unknown_column", key);
+    return column;
+  };
+}
+
+function readGroups(
+  groupBy: string | undefined,
+  fromKey: ReadonlyMap<string, string>,
+  columnOf: (key: string) => Column,
+): SummaryAsked["groups"] {
+  const groups = terms(groupBy).map((term) =>
+    readGroup(term, fromKey, columnOf),
+  );
+  // As many as the engine's statement has keys for.
+  if (groups.length > 2) throw refuse("groupBy", "2 fields at most");
+  if (new Set(groups.map((group) => group.column)).size < groups.length) {
+    throw refuse("groupBy", "each field once");
+  }
+  return groups;
+}
+
+/**
+ * The groups a list keeps the first records of (ADR 0279), as the read engine
+ * takes them; none for a list that asks no such thing.
+ */
+export function readFirstOfGroups(
+  engine: EngineCatalog,
+  fromKey: ReadonlyMap<string, string>,
+  query: { groupBy?: string | undefined; perGroup?: number | undefined },
+): Pick<ReadSpec, "groupBy" | "firstOfGroups"> {
+  const { perGroup } = query;
+  if (!query.groupBy?.trim() && perGroup === undefined) return {};
+  const groups = readGroups(
+    query.groupBy,
+    fromKey,
+    namedColumns(engine, fromKey),
+  );
+  if (groups.length === 0) {
+    throw refuse("groupBy", "the fields of the groups perGroup counts in");
+  }
+  if (perGroup === undefined) {
+    throw refuse(
+      "perGroup",
+      "how many records of each group; to count or add them up, ask a summary",
+    );
+  }
+  return {
+    groupBy: groups.map(({ column, span }) => ({
+      column,
+      span,
+      direction: "asc",
+    })),
+    firstOfGroups: perGroup,
+  };
+}
+
 export function readSummaryQuery(
   engine: EngineCatalog,
   /** The caller's fields by the key a query names them with. */
@@ -62,22 +130,8 @@ export function readSummaryQuery(
     sort?: string | undefined;
   },
 ): SummaryAsked {
-  const columns = new Map(
-    describeColumns(engine).map((column) => [column.name, column]),
-  );
-  const columnOf = (key: string): Column => {
-    const column = columns.get(fromKey.get(key) ?? "");
-    if (!column) throw new AppError("unknown_column", key);
-    return column;
-  };
-  const groups = terms(query.groupBy).map((term) =>
-    readGroup(term, fromKey, columnOf),
-  );
-  // As many as the engine's statement has keys for.
-  if (groups.length > 2) throw refuse("groupBy", "2 fields at most");
-  if (new Set(groups.map((group) => group.column)).size < groups.length) {
-    throw refuse("groupBy", "each field once");
-  }
+  const columnOf = namedColumns(engine, fromKey);
+  const groups = readGroups(query.groupBy, fromKey, columnOf);
   const first = groups[0]?.column ?? engine.table.columns[0]?.name;
   if (first === undefined) throw new AppError("invalid_group");
   const measures = terms(query.measures ?? COUNTS_RECORDS).map((key) => ({

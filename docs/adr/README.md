@@ -284,6 +284,7 @@ record, whose number and file never change.
 | [0218](0218-a-list-counts-its-records-once.md)         | A list's total counted on its first page, not on each                 | Accepted (amends 0208)                  |
 | [0232](0232-what-changed-since.md)                     | What changed in a table since a place, for a kept copy                | Accepted                                |
 | [0243](0243-figures-by-group-for-a-program.md)         | Counts, sums and means by group, for a program                        | Accepted                                |
+| [0279](0279-the-first-records-of-each-group.md)        | The first records of each group, for a program                        | Accepted                                |
 | [0255](0255-a-program-undoes-its-own-write.md)         | A write of the API undone by the change it answered                   | Accepted                                |
 | [0264](0264-comments-for-programs.md)                  | What is said of a row, read and written by a program                  | Accepted (extends 0040, 0248)           |
 | [0079](0079-api-token-allow-delete.md)                 | API tokens with write access but no delete                            | Accepted; amended by 0269               |
