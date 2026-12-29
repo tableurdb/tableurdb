@@ -25,6 +25,7 @@ import { sql } from "kysely";
 import { reachOf } from "../auth/access.js";
 import { sqlArray } from "../auth/delegated.js";
 import { holderOf, liveAttribution } from "./attributions.js";
+import { readGateSettings } from "../settings.js";
 import { withAudit, type AuditTx } from "./audit-context.js";
 import {
   aclColumnsOf,
@@ -785,6 +786,16 @@ export async function readsWholeBase(
   });
 }
 
+/** A reader's rules as their engine holds them, the day read at the instance. */
+async function ruledAt(
+  db: Database,
+  access: EngineAccess | undefined,
+): Promise<{ access?: EngineAccess }> {
+  if (!access) return {};
+  const { defaultTimeZone: timeZone } = await readGateSettings(db);
+  return { access: { ...access, timeZone } };
+}
+
 /**
  * The read engine for one reader: tables they cannot read compile to
  * empty, and their field and row rules apply to every table it reads.
@@ -809,11 +820,12 @@ export async function readerEngine(
     keyColumnNames(loaded.rows.tables, loaded.rows.columns),
     linkMakers(loaded.rows.columns),
   );
+  const ruled = await ruledAt(db, access);
   return {
     engine: {
       ...loaded.engine,
       readable: readableTables(reader.bindings, baseOf),
-      ...(access ? { access } : {}),
+      ...ruled,
     },
     rows: loaded.rows,
   };
@@ -843,12 +855,13 @@ export async function readerEngines(
     keyColumnNames(rows.tables, rows.columns),
     linkMakers(rows.columns),
   );
+  const ruled = await ruledAt(db, access);
   const readable = readableTables(reader.bindings, baseOf);
   return {
     engineOf: (tableId) => ({
       ...assembleEngine(tableId, rows, () => true, index),
       readable,
-      ...(access ? { access } : {}),
+      ...ruled,
     }),
     rows,
     index,

@@ -123,6 +123,15 @@ first.
 
 ### Fixed
 
+- **A rule on rows reads "today" where the instance is**, for everyone and for
+  every way in: a page and the write that follows it hold to the same rows. A
+  formula that refuses a row takes the hour of a date and time there too. **What to
+  do** if a role is kept to rows by their date: choose the instance's time zone.
+
+- **The history of a field's settings goes no further than its reader**: where
+  they name other fields, as a formula's or a lookup's do, it is for those who
+  see every field of the base's tables, as a button's already was.
+
 - **A directory that changes an account's address ends the links mailed to the
   old one**, a password's reset among them.
 

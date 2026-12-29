@@ -2,6 +2,9 @@ import {
   AppError,
   earlierInputSchema,
   type ErrorCode,
+  type FieldType,
+  isComputedType,
+  isRelationType,
   type Permission,
   type RevertKind,
   revertCatalogInputSchema,
@@ -69,6 +72,12 @@ const CHANGE_ASKS = {
   automation: "automations.manage",
   webhook: "webhooks.manage",
 } as const satisfies Record<Exclude<RevertKind, "view">, Permission>;
+
+/** Whether a field's settings name others, here or through a link. */
+const readsOthers = (fieldType: FieldType) =>
+  fieldType === "button" ||
+  isComputedType(fieldType) ||
+  isRelationType(fieldType);
 
 async function assertSeesEvery(
   ctx: Context,
@@ -138,8 +147,8 @@ async function guarded(
     } else if (kind === "webhook") {
       await webhookSeenBy(ctx.db, user.id, id);
       await assertSeesEvery(ctx, user.id, [loaded.tableId]);
-    } else if (loaded.column?.fieldType === "button") {
-      // What its condition reads may be worked out from any table of the base.
+    } else if (loaded.column && readsOthers(loaded.column.fieldType)) {
+      // What it reads may be worked out from any table of the base.
       await assertSeesEvery(
         ctx,
         user.id,

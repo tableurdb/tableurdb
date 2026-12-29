@@ -1384,6 +1384,8 @@ async function assertChecksHold(
   for (const [index, id] of rowIds.entries()) {
     if (!places.has(id.toLowerCase())) places.set(id.toLowerCase(), index);
   }
+  // The day is the instance's, whoever writes.
+  const { defaultTimeZone: timeZone } = await readGateSettings(tx);
   const unique = [...new Set(rowIds)];
   for (let start = 0; start < unique.length; start += MAX_READ_LIMIT) {
     const chunk = unique.slice(start, start + MAX_READ_LIMIT);
@@ -1392,7 +1394,7 @@ async function assertChecksHold(
       buildReadRows(whole, {
         rowIds: chunk,
         limit: chunk.length,
-        timeZone: "UTC",
+        timeZone,
         fields: asked.map(({ field }) => field.name),
       }),
     );
@@ -1416,7 +1418,7 @@ async function assertChecksHold(
   }
 }
 
-/** The same in a write to TableurDB's own table, read as a read is, in UTC. */
+/** The same in a write to TableurDB's own table. */
 export async function assertOwnRowsStayInRule(
   tx: AuditTx,
   engine: EngineCatalog,

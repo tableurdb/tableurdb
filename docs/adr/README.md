@@ -101,7 +101,7 @@ record, whose number and file never change.
 | [0116](0116-a-conversion-keeps-what-fits.md)            | Field type conversion: keep what fits, report what does not   | Accepted                                  |
 | [0141](0141-a-fields-rules-on-its-values.md)            | Field validation rules: bounds, length, input mask            | Accepted; amended by 0210, 0233, 0254     |
 | [0210](0210-a-date-keeps-to-a-span.md)                  | A date or an instant keeps to an earliest and a latest        | Accepted (amends 0141)                    |
-| [0233](0233-a-formula-is-a-rule-of-its-rows.md)         | A formula is a rule of its rows: false refuses the write      | Accepted (amends 0141)                    |
+| [0233](0233-a-formula-is-a-rule-of-its-rows.md)         | A formula is a rule of its rows: false refuses the write      | Accepted (amends 0141); amended by 0273   |
 | [0228](0228-a-new-row-starts-from-a-template.md)        | A new row may start from a template of its table              | Accepted                                  |
 | [0254](0254-a-new-row-takes-what-its-fields-give.md)    | A new row takes a value, the day or its maker from its fields | Accepted (amends 0141); amended by 0273   |
 | [0229](0229-settings-follow-a-renamed-option.md)        | What names an option follows it when it is renamed            | Accepted                                  |
@@ -372,7 +372,7 @@ record, whose number and file never change.
 | [0225](0225-mail-texts-in-each-language.md)      | Mail signatures and invitation notes in each language               | Accepted (amends 0072, 0216)                                |
 | [0219](0219-mail-in-its-readers-language.md)     | Mail in the language its reader reads the app in                    | Accepted (amends 0041); amended by 0241                     |
 | [0241](0241-the-language-follows-the-account.md) | The language follows the account                                    | Accepted (amends 0219)                                      |
-| [0273](0273-an-instance-has-a-time-zone.md)      | The zone an instance tells the time in, where nobody's browser does | Accepted (amends 0254)                                      |
+| [0273](0273-an-instance-has-a-time-zone.md)      | The zone an instance tells the time in, where nobody's browser does | Accepted (amends 0233, 0254)                                |
 | [0045](0045-cell-editors-and-exact-numbers.md)   | Cell editors on React Aria; exact numbers edited as text            | Accepted (amends 0012)                                      |
 | [0191](0191-long-work-is-a-page.md)              | Long-running tasks as pages instead of dialogs                      | Accepted                                                    |
 | [0217](0217-a-view-paints-cells-by-rules.md)     | A view paints cells by rules                                        | Accepted                                                    |

@@ -410,6 +410,29 @@ describe("row access", () => {
     expectBound(sql);
   });
 
+  it("reads the rule's day where the rule says, never where its reader does", () => {
+    const today = rule("due", "is", { mode: "today" });
+    const read = (access: Partial<EngineAccess>, within?: FilterGroup) =>
+      buildReadRows(withAccess(access), {
+        limit: 10,
+        fields: ["status"],
+        timeZone: "America/Lima",
+        ...(within ? { within } : {}),
+      });
+    const rowFilter = (tableId: string) =>
+      tableId === ORDERS_ID ? today : undefined;
+    for (const sql of [
+      read({ rowFilter, timeZone: "Asia/Tokyo" }),
+      read({ timeZone: "Asia/Tokyo" }, today),
+    ]) {
+      expect(sql.values).toContain("Asia/Tokyo");
+      expect(sql.values).not.toContain("America/Lima");
+      expectBound(sql);
+    }
+    // Unsaid, it is UTC's, and still not its reader's.
+    expect(read({ rowFilter }).values).not.toContain("America/Lima");
+  });
+
   it("keeps no row when the rule no longer compiles", () => {
     const catalog = withAccess({
       rowFilter: (tableId) =>

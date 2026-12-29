@@ -154,6 +154,8 @@ export type EngineAccess = {
   limitedTo?: (tableId: string) => readonly string[] | null;
   /** The reader, substituted for `me` in row filters. */
   me?: string;
+  /** Where a rule reads the day, UTC if absent: never where its reader says. */
+  timeZone?: string;
 };
 
 export type EngineCatalog = {
