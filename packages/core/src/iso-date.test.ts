@@ -5,6 +5,7 @@ import {
   compareIsoDates,
   dayInZone,
   isIsoDateTime,
+  plusDays,
   zonedInstantSchema,
 } from "./iso-date";
 
@@ -69,6 +70,14 @@ describe("the day an instant falls on", () => {
     expect(dayInZone(new Date("0800-12-25T12:00:00Z"), "UTC")).toBe(
       "0800-12-25",
     );
+  });
+});
+
+describe("a day counted from another", () => {
+  it("goes across months and years, both ways", () => {
+    expect(plusDays("2026-12-20", 14)).toBe("2027-01-03");
+    expect(plusDays("2028-03-01", -1)).toBe("2028-02-29");
+    expect(plusDays("2026-12-20", 0)).toBe("2026-12-20");
   });
 });
 

@@ -1150,7 +1150,21 @@ export const TEMPLATE_KEYS = [
   "record_url",
   "table",
   "now",
+  "today",
 ] as const;
+
+/** Four digits at most: some 27 years, which no date's year runs out of. */
+const DAY_KEY = /^today(?:_(plus|minus)_([1-9]\d{0,3}))?$/;
+
+/**
+ * How many days from the run's own a key names: `today`, `today_plus_14`,
+ * `today_minus_7`. Null for any other key. A field of that name comes first.
+ */
+export function daysFromToday(key: string): number | null {
+  const [found, way, days = "0"] = DAY_KEY.exec(key) ?? [];
+  if (found === undefined) return null;
+  return way === "minus" ? -Number(days) : Number(days);
+}
 
 /**
  * What a comment gives the texts of an automation it starts: what it says,

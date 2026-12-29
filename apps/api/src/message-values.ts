@@ -34,6 +34,11 @@ export function messageStyle(locale: Locale, timeZone: string): MessageStyle {
   return { locale, timeZone: timeZone === "UTC" ? null : timeZone };
 }
 
+/** A day a message names by how far it is, `{{today_plus_14}}`. */
+export function dayText(day: string, locale: Locale): string {
+  return formatDate(day, locale, { format: "long" });
+}
+
 /** An instant of a message; `timeZone` is the one its field is shown in. */
 function instantText(
   value: string,

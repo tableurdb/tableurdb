@@ -79,6 +79,13 @@ export function isIsoDateTime(
   return year >= 1 && year <= 9_999;
 }
 
+/** The day `days` after this one, before it when negative. */
+export function plusDays(day: string, days: number): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 /**
  * Calendar days in `YYYY-MM-DD` order. Zero-padded, so the text order is
  * the calendar order.

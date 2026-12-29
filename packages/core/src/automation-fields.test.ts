@@ -9,6 +9,7 @@ import {
   automationTables,
   forgetFieldInAutomation,
   type TableFields,
+  daysNamed,
   unknownTextKeys,
   withoutScriptMarks,
 } from "./automation-fields";
@@ -841,6 +842,40 @@ describe("automationTables and withoutScriptMarks", () => {
   });
 });
 
+describe("daysNamed", () => {
+  it("gives each day the texts name, in a branch and a loop too, once", () => {
+    const write = (due: string): AutomationStep => ({
+      type: "update_record",
+      values: { due },
+    });
+    expect(
+      Object.fromEntries(
+        daysNamed([
+          write("{{today}}"),
+          {
+            type: "branch",
+            when: { conjunction: "and", conditions: [] },
+            then: [write("{{today_plus_14}}")],
+            otherwise: [write("{{ today_minus_7 }} {{title}} {{now}}")],
+          },
+          {
+            type: "for_each",
+            tableId: LOG,
+            limit: 5,
+            actions: [write("{{today_plus_14}} {{today_plus_30}}")],
+          },
+        ]),
+      ),
+    ).toEqual({
+      today: 0,
+      today_plus_14: 14,
+      today_minus_7: -7,
+      today_plus_30: 30,
+    });
+    expect(daysNamed([write("{{due}}")]).size).toBe(0);
+  });
+});
+
 describe("unknownTextKeys", () => {
   const mail = (body: string): AutomationStep => ({
     type: "send_email",
@@ -893,6 +928,39 @@ describe("unknownTextKeys", () => {
         own,
       ),
     ).toEqual([]);
+  });
+
+  it("takes a day by how far it is, whatever starts the run", () => {
+    const text = tell(
+      "{{today}} {{today_plus_14}} {{ today_minus_7 }} {{today_plus_9999}}",
+    );
+    const schedule = {
+      type: "schedule",
+      every: "day",
+      at: "09:00",
+      timeZone: "UTC",
+    } as const;
+    for (const trigger of [{ type: "row_created" } as const, schedule]) {
+      expect(unknownTextKeys(parts(trigger, [text]), own)).toEqual([]);
+    }
+    const wrong = [
+      "today_plus_0",
+      "today_plus_014",
+      "today_plus_10000",
+      "today_plus",
+      "today_plus_x",
+      "today_14",
+      "Today",
+      "tomorrow",
+    ];
+    expect(
+      unknownTextKeys(
+        parts({ type: "row_created" }, [
+          tell(wrong.map((key) => `{{${key}}}`).join(" ")),
+        ]),
+        own,
+      ),
+    ).toEqual(wrong);
   });
 
   it("takes the link that completes a row where a step makes one", () => {

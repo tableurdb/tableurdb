@@ -12,6 +12,7 @@ import {
   type AutomationTrigger,
   dayInZone,
   type FilterGroup,
+  plusDays,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import type { TaskList } from "graphile-worker";
@@ -490,6 +491,107 @@ describe("automations run by the queue", () => {
       await setAutomationEnabled(db, owner, saved.id, false);
       await setAutomationEnabled(db, owner, called.id, false);
     }
+  });
+
+  it("counts days from its own, in a date, a text and a message", async () => {
+    const home = await findLiveTable(db, tasksId);
+    if (!home) throw new Error("no table");
+    const { id: plans } = await insertTable(db, owner, {
+      baseId: home.baseId,
+      name: "Plans",
+      columns: [
+        { name: "due", label: "Due", fieldType: "date" },
+        { name: "asked", label: "Asked", fieldType: "date" },
+        { name: "said", label: "Said", fieldType: "text" },
+        { name: "starts", label: "Starts", fieldType: "datetime" },
+      ],
+    });
+    // A table that has a field of that name means its field.
+    const { id: own } = await insertTable(db, owner, {
+      baseId: home.baseId,
+      name: "Own days",
+      columns: [
+        { name: "today", label: "Today", fieldType: "text" },
+        { name: "said", label: "Said", fieldType: "text" },
+      ],
+    });
+    const flow = (tableId: string, actions: AutomationAction[]) =>
+      saveAutomation(db, {
+        tableId,
+        createdBy: owner,
+        name: "Days",
+        enabled: true,
+        trigger: { type: "row_created" },
+        actions,
+      });
+    const saved = [
+      await flow(plans, [
+        {
+          type: "update_record",
+          values: {
+            due: "{{today_plus_14}}",
+            asked: "{{today_minus_7}}",
+            said: "{{today}}",
+            starts: "{{today_plus_14}}",
+          },
+        },
+        {
+          type: "for_each",
+          tableId: plans,
+          limit: 1,
+          actions: [
+            {
+              type: "notify",
+              users: [owner],
+              message: "Before {{today_plus_14}}, not {{due}}",
+            },
+          ],
+        },
+      ]),
+      await flow(own, [
+        { type: "update_record", values: { said: "{{today}}" } },
+      ]),
+    ];
+    const day = (ahead: number) =>
+      plusDays(dayInZone(new Date(), "Pacific/Kiritimati"), ahead);
+    await writeSettings(db, owner, { defaultTimeZone: "Pacific/Kiritimati" });
+    const due = day(14);
+    try {
+      for (const tableId of [plans, own]) {
+        await createRows(
+          { db, bus, log: () => undefined },
+          await scope(tableId),
+          [{ values: tableId === own ? { today: "Never" } : {} }],
+          meta,
+        );
+      }
+      await work();
+      const made = await rowsOf(plans);
+      expect(made).toMatchObject([{ due, asked: day(-7), said: day(0) }]);
+      // Midnight there, fourteen hours before UTC's.
+      expect(Date.parse(String(made[0]?.starts))).toBe(
+        Date.parse(`${due}T00:00:00+14:00`),
+      );
+      expect(await rowsOf(own)).toMatchObject([{ said: "Never" }]);
+    } finally {
+      await writeSettings(db, owner, { defaultTimeZone: "UTC" });
+      for (const { id } of saved) {
+        await setAutomationEnabled(db, owner, id, false);
+      }
+    }
+    const told = await db
+      .selectFrom("notifications")
+      .select("data")
+      .where("userId", "=", owner)
+      .execute();
+    // In a message, a day is written for whoever reads it.
+    const long = new Intl.DateTimeFormat("en-GB", {
+      dateStyle: "long",
+      timeZone: "UTC",
+    }).format(new Date(`${due}T00:00:00Z`));
+    expect(JSON.stringify(told.map(({ data }) => data))).toContain(
+      `Before ${long}, not `,
+    );
   });
 
   it("fails a step past a field's limit, naming the field and the limit", async () => {

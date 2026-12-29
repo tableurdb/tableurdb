@@ -241,6 +241,7 @@ describe("scripts in automations", () => {
         ] } };
         const here = await records.list("Visits", today);
         const there = await records.list("Visits", { ...today, timeZone: "Pacific/Pago_Pago" });
+        if (here.records[0].fields.due !== input.values.today) throw new Error(input.values.today);
         await records.create("Visits", {
           starts: "2026-12-07",
           seen: [here, there].map((page) => page.records.map((row) => row.fields.due).join()).join(" "),

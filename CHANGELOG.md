@@ -20,6 +20,10 @@ first.
   one takes the zone of the browser that makes its first account. What the API and
   the webhooks send does not change.
 
+- **An automation counts days**: `{{today}}`, `{{today_plus_14}}`,
+  `{{today_minus_7}}` in its texts, up to 9999 days. A task it makes is due in two
+  weeks, a mail names its deadline, with no formula field for it.
+
 - **A button is pressed on every row you ticked**: "Press a button", over the
   grid, runs it on each, one after the other, leaves those that do not meet its
   condition, and says which failed. It can be stopped on its way, and waits when
