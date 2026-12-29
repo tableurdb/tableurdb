@@ -53,6 +53,9 @@ first.
 - **An application comes back to its person's own computer on any port.** An address
   registered as `http://127.0.0.1:8123/done` or `http://localhost/done` is matched
   without its port, which a program takes as it finds it free.
+- **A token that may not delete rows no longer deletes what holds them:** a field, a
+  table, a base, a restore point, the trash (`token_cannot_delete`). It could, where
+  its author could. If a script relies on it, give its token the right to delete.
 - An application revoked loses the codes it had not exchanged yet.
 - **A field made under the label of one deleted for good takes another name for the
   API**, `salary_2`, as it did while the first was in the trash. A program that makes

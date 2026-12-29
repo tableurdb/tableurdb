@@ -28,7 +28,7 @@ import { publicFailure } from "../data/pg-error.js";
 import { describeTRPCError, toTRPCError } from "./map-error.js";
 import { measureProcedure } from "../observability.js";
 import { madeNamesFor } from "../settings.js";
-import { tokenMayCall } from "./token-rule.js";
+import { tokenRefusal } from "./token-rule.js";
 
 export const t = initTRPC
   .context<Context>()
@@ -85,9 +85,11 @@ export const baseProcedure = t.procedure.use(
       // A token's scope, asked per call: the calls of one request may
       // differ in what they are. A token that no longer works is refused
       // later, by `requireUser`, and a public procedure does not ask.
-      if (caller?.bearer && !tokenMayCall(caller.bearer.scope, type, path)) {
+      const refusal =
+        caller?.bearer && tokenRefusal(caller.bearer.scope, type, path);
+      if (refusal) {
         ctx.req.log.warn("access denied");
-        throw toTRPCError(new AppError("access_denied"));
+        throw toTRPCError(new AppError(refusal));
       }
       // Timed and traced per procedure, under its HTTP request (ADR 0018).
       const run = () =>

@@ -38,6 +38,7 @@ describe("an API token that writes without deleting", () => {
     closeSession: () => 0,
   };
   const owner = browserFactory({ db: () => db, env, hub })();
+  let baseId = "";
   let tableId = "";
   let kept = "";
   let full = "";
@@ -67,7 +68,7 @@ describe("an API token that writes without deleting", () => {
       password: "correct horse battery staple",
     });
     await enrollTotp(owner);
-    const baseId = (await owner.call().catalog.createBase({ name: "Lab" })).id;
+    baseId = (await owner.call().catalog.createBase({ name: "Lab" })).id;
     tableId = (
       await owner.call().catalog.createTable({
         baseId,
@@ -134,6 +135,14 @@ describe("an API token that writes without deleting", () => {
         owner.call(bearer(kept)).rows.deleteMany({ tableId, rowIds: [id] }),
       ),
     ).toBe("token_cannot_delete");
+    // Nor what would take the row with it.
+    const call = owner.call(bearer(kept)).catalog;
+    expect(await errorCode(call.deleteTable({ tableId }))).toBe(
+      "token_cannot_delete",
+    );
+    expect(await errorCode(call.deleteBase({ baseId }))).toBe(
+      "token_cannot_delete",
+    );
     expect(await titles()).toContain("Stays");
   });
 

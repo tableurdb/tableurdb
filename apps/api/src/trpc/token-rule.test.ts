@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TokenScope } from "../auth/tokens.js";
-import { tokenMayCall } from "./token-rule.js";
+import { walkRouter } from "./router-walk.test-helpers.js";
+import { tokenRefusal } from "./token-rule.js";
 
 const scope = (over: Partial<TokenScope> = {}): TokenScope => ({
   tokenId: "t",
@@ -11,7 +12,11 @@ const scope = (over: Partial<TokenScope> = {}): TokenScope => ({
   ...over,
 });
 
-describe("tokenMayCall", () => {
+/** Whether a token may make a call. */
+const tokenMayCall = (...call: Parameters<typeof tokenRefusal>) =>
+  tokenRefusal(...call) === null;
+
+describe("tokenRefusal", () => {
   it("lets a read-only token read, and export what it reads", () => {
     const reader = scope({ readOnly: true });
     expect(tokenMayCall(reader, "query", "rows.read")).toBe(true);
@@ -24,6 +29,39 @@ describe("tokenMayCall", () => {
     expect(tokenMayCall(reader, "mutation", "someRouter.addedLater")).toBe(
       false,
     );
+  });
+
+  it("keeps a token that deletes no row from what takes rows with it, a procedure added later included", () => {
+    const kept = scope({ allowDelete: false });
+    /** They delete, and no row goes with it. */
+    const NO_ROW = new Set([
+      "automations.delete",
+      "catalog.deleteFolder",
+      "catalog.deleteRowTemplate",
+      "catalog.deleteTeam",
+      "catalog.deleteView",
+      "catalog.deleteWebhook",
+      "catalog.deleteWorkspace",
+      "dashboards.delete",
+      "dashboards.deleteWidget",
+      "rows.deleteComment",
+      // Asks the permission itself.
+      "rows.deleteMany",
+    ]);
+    const deletes = walkRouter()
+      .map(({ path }) => path)
+      .filter((path) => /\.(delete|purge|empty|drop)/.test(path))
+      // Administration asks a proof no token gives.
+      .filter((path) => !path.startsWith("admin."));
+    expect(
+      deletes.filter((path) => tokenRefusal(kept, "mutation", path) === null),
+    ).toEqual(expect.arrayContaining([...NO_ROW]));
+    for (const path of deletes) {
+      expect(tokenRefusal(kept, "mutation", path), path).toBe(
+        NO_ROW.has(path) ? null : "token_cannot_delete",
+      );
+      expect(tokenRefusal(scope(), "mutation", path), path).toBeNull();
+    }
   });
 
   it("refuses every token what opens a way in for its account", () => {
