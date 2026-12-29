@@ -140,6 +140,14 @@ first.
 - **A failed run of an automation is started again** from the list of its runs,
   on the same row: "Run again" says which steps had succeeded, and will be done
   once more.
+- **An automation calls again what did not take its call** (ADR 0268): an
+  address that answers 429 or 503, a mail server that says "not now", or one that
+  is not reached is tried twice more, as long after as it asks and 30 seconds in
+  all. One such answer stopped the run. Nothing is sent twice: a call that may
+  have been taken is not made again. The run says how many times it tried, and
+  how many of a mail's addresses were refused while the others had it. What to
+  do: a program that waits for an automation's answer may get a 504 where it
+  got a 500; the run goes on, and calling again would start another.
 - **An automation is duplicated**: "Duplicate", beside it in the list, opens a
   new one with the same start and the same steps, to be changed before it is
   saved. It stays off until it is switched on. The values of its secrets are

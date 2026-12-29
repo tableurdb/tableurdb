@@ -130,6 +130,8 @@ describe("the catalogue of limits", () => {
       "automation.trial_comments": 20,
       "automation.trial_text_chars": 2_000,
       "automation.event_depth": 3,
+      "automation.call_tries": 3,
+      "automation.call_again_ms": 30_000,
       "automation.answer_ms": 30_000,
       "automation.answers_at_once": 5,
       "automation.answers_in_process": 20,

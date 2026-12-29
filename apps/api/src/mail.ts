@@ -123,14 +123,14 @@ export async function sendMail(
   config: SmtpConfig,
   identity: MailIdentity,
   message: OutgoingMail,
-): Promise<void> {
+): Promise<{ refused: number }> {
   const { SMTP_HOST, SMTP_FROM } = config;
   if (!SMTP_HOST || !SMTP_FROM) {
     throw new AppError("smtp_not_configured");
   }
   const transport = transportFor({ ...config, SMTP_HOST });
   try {
-    await transport.sendMail({
+    const sent = await transport.sendMail({
       from: mailFrom(SMTP_FROM, identity),
       to: message.to,
       subject: message.subject,
@@ -142,6 +142,8 @@ export async function sendMail(
         ? {}
         : { headers: { "Auto-Submitted": "auto-generated" } }),
     });
+    // The relay took it for the others: refused for all, it throws.
+    return { refused: sent.rejected.length };
   } finally {
     transport.close();
   }
@@ -165,6 +167,19 @@ export function refusedForGood(error: unknown): boolean {
       ? (error as { permanent?: unknown; command?: unknown })
       : {};
   return permanent === true && (command === "RCPT TO" || command === "DATA");
+}
+
+/**
+ * Whether the relay certainly did not take this mail, and may take it
+ * later: it was not reached, or it answered "not now". A connection lost
+ * once the mail was given says neither, and a second one might be read.
+ */
+export function mailNotTaken(error: unknown): boolean {
+  const { permanent, code, syscall } =
+    error && typeof error === "object"
+      ? (error as { permanent?: unknown; code?: unknown; syscall?: unknown })
+      : {};
+  return permanent === false || code === "EDNS" || syscall === "connect";
 }
 
 /**

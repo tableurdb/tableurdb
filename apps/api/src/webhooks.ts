@@ -740,7 +740,7 @@ async function send(
     deps.key,
     "webhook",
   );
-  const status = await postOutbound(hook.target, body, {
+  const { status } = await postOutbound(hook.target, body, {
     ...openHeaders(hook, deps.key),
     "content-type": "application/json",
     "user-agent": "TableurDB-Webhook/2",

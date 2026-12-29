@@ -11,6 +11,8 @@ export type RunStepShown = {
   type: string;
   ok: boolean;
   error?: string;
+  /** How many times it was tried, when the first was not taken. */
+  tries?: number;
   /** What an import wrote and refused, as `importReport` reads it. */
   report?: Record<string, unknown>;
   /** The loop's row the run stopped at. */
@@ -22,10 +24,11 @@ export function readRunSteps(steps: unknown): RunStepShown[] {
   if (!Array.isArray(steps)) return [];
   return steps.flatMap((step) => {
     if (!step || typeof step !== "object") return [];
-    const { type, ok, error, report, row } = step as {
+    const { type, ok, error, tries, report, row } = step as {
       type?: unknown;
       ok?: unknown;
       error?: unknown;
+      tries?: unknown;
       report?: unknown;
       row?: unknown;
     };
@@ -35,6 +38,7 @@ export function readRunSteps(steps: unknown): RunStepShown[] {
         type,
         ok,
         ...(typeof error === "string" && error.length > 0 ? { error } : {}),
+        ...(typeof tries === "number" && tries > 1 ? { tries } : {}),
         ...(report && typeof report === "object"
           ? { report: report as Record<string, unknown> }
           : {}),

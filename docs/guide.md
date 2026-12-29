@@ -485,6 +485,13 @@ and with your own access: it names the steps that will be done twice. A run
 that a call, a comment, or a deleted row started has no such button: what it was
 given is not kept.
 
+A call, a message to a channel or a mail that nobody took is sent again by
+itself, twice at most: the other end answers that it takes no more for now (429
+or 503, a mail server's "not now"), or it is not reached. The run waits as long
+as it is asked to, 30 seconds in all, and its step says how many times it tried.
+Any other failure stops the run at once: an answer that never came may hide an
+order already placed.
+
 A secret belongs to one automation and to one host. Its value is never
 shown again after it is saved. A header of a call, or a script, writes
 `{{secret.NAME}}`; the instance puts the secret in, and only towards that

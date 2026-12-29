@@ -25,6 +25,7 @@ import {
   callWebhookAutomation,
   renewAutomationWebhook,
   listAutomations,
+  runAutomation,
   saveAutomation,
   setAutomationEnabled,
 } from "./automations.js";
@@ -35,6 +36,7 @@ import { narrowOn } from "./data/rules.test-helpers.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import { readEnv } from "./env.js";
 import { DiskStore } from "./files/index.js";
+import { fakeSmtp } from "./mail.test-helpers.js";
 import { taskGroups } from "./queue/tasks.js";
 import { recordingBus } from "./realtime/recording-bus.test-helpers.js";
 import {
@@ -55,6 +57,11 @@ const posted = vi.hoisted(
   }> => [],
 );
 
+/** What it is answered, in order; taken once there is no more. */
+const answers = vi.hoisted(
+  (): Array<{ status: number; headers: Record<string, string> }> => [],
+);
+
 vi.mock("./outbound/index.js", async (original) => {
   const actual = await original<typeof import("./outbound/index.js")>();
   const resolve = () =>
@@ -71,7 +78,7 @@ vi.mock("./outbound/index.js", async (original) => {
       headers: Record<string, string>,
     ) => {
       posted.push({ url, body, headers });
-      return Promise.resolve(200);
+      return Promise.resolve(answers.shift() ?? { status: 200, headers: {} });
     },
   };
 });
@@ -1060,6 +1067,129 @@ describe("automations run by the queue", () => {
     const [, run] = await stepsOf(saved.id);
     expect(run).toMatchObject({ status: "failed" });
     expect(run?.error).toContain("name");
+  });
+
+  describe("what nobody took", () => {
+    const waits: number[] = [];
+
+    /** Runs one now, its waits noted and not waited. */
+    async function played(
+      saved: { id: string },
+      smtp: { SMTP_HOST?: string; SMTP_PORT?: number; SMTP_FROM?: string } = {},
+    ) {
+      waits.length = 0;
+      const stored = await db
+        .selectFrom("automations")
+        .selectAll()
+        .where("id", "=", saved.id)
+        .executeTakeFirstOrThrow();
+      await runAutomation(
+        {
+          db,
+          bus,
+          smtp,
+          webOrigin: "https://grid.example.org",
+          log: () => undefined,
+          pause: (ms) => {
+            waits.push(ms);
+            return Promise.resolve();
+          },
+        },
+        stored,
+        { depth: 0, trigger: "manual" },
+      );
+      const [run] = (await stepsOf(saved.id)).slice(-1);
+      return run;
+    }
+    const byHand = { type: "called" } as const;
+
+    it("is called again, as long after as it asks, and the run says so", async () => {
+      const url = "https://hooks.example.org/busy";
+      const saved = await automation("Busy", byHand, [
+        { type: "call_webhook", url, body: "{}" },
+        { type: "send_slack", url: `${url}/chat`, message: "Done" },
+      ]);
+      answers.push(
+        { status: 429, headers: { "retry-after": "7" } },
+        { status: 503, headers: {} },
+      );
+      expect(await played(saved)).toMatchObject({
+        status: "success",
+        steps: [
+          { type: "1.call_webhook", ok: true, tries: 3 },
+          { type: "2.send_slack", ok: true },
+        ],
+      });
+      expect(waits).toEqual([7_000, 4_000]);
+      expect(posted.filter((post) => post.url === url)).toHaveLength(3);
+      expect(posted.filter((post) => post.url === `${url}/chat`)).toHaveLength(
+        1,
+      );
+    });
+
+    it("fails once it was tried enough, and at once when it may have been done", async () => {
+      const url = "https://hooks.example.org/down";
+      const saved = await automation("Down", byHand, [
+        { type: "call_webhook", url, body: "{}" },
+      ]);
+      const answered = (status: number) => ({ status, headers: {} });
+      answers.push(answered(503), answered(503), answered(503));
+      expect(await played(saved)).toMatchObject({
+        status: "failed",
+        error: "HTTP 503",
+        steps: [{ ok: false, error: "HTTP 503", tries: 3 }],
+      });
+      const unsure = await automation("Unsure", byHand, [
+        { type: "call_webhook", url: `${url}/unsure`, body: "{}" },
+      ]);
+      answers.push(answered(502));
+      const run = await played(unsure);
+      expect(run).toMatchObject({ status: "failed", error: "HTTP 502" });
+      expect(run?.steps?.[0]).not.toHaveProperty("tries");
+      expect(waits).toEqual([]);
+    });
+
+    it("is mailed again when the relay says not now, and says whom it refused", async () => {
+      const relay = await fakeSmtp();
+      try {
+        const smtp = {
+          SMTP_HOST: "127.0.0.1",
+          SMTP_PORT: relay.port,
+          SMTP_FROM: "no-reply@example.org",
+        };
+        const saved = await automation("Mail", byHand, [
+          {
+            type: "send_email",
+            to: "ada@example.org",
+            subject: "Order",
+            body: "Ready.",
+          },
+        ]);
+        relay.refuse("ada@example.org", "451 4.7.1 Try again later", 1);
+        const run = await played(saved, smtp);
+        expect(run).toMatchObject({
+          status: "success",
+          steps: [{ type: "1.send_email", ok: true, tries: 2 }],
+        });
+        expect(waits).toEqual([1_000]);
+        await relay.next("ada@example.org");
+
+        const both = await automation("Mail to two", byHand, [
+          {
+            type: "send_email",
+            to: "ada@example.org, gone@example.org",
+            subject: "Order",
+            body: "Ready.",
+          },
+        ]);
+        relay.refuse("gone@example.org", "550 5.1.1 No such mailbox", 1);
+        expect((await played(both, smtp))?.steps).toEqual([
+          { type: "1.send_email:1", ok: true },
+        ]);
+      } finally {
+        await relay.close();
+      }
+    });
   });
 
   it("sends a call's secret to its host, and keeps it out of the list and the trail", async () => {

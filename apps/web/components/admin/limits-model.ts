@@ -154,6 +154,8 @@ export const FAMILY_OF = {
   "automation.trial_comments": "automations",
   "automation.trial_text_chars": "automations",
   "automation.event_depth": "automations",
+  "automation.call_tries": "automations",
+  "automation.call_again_ms": "automations",
   "automation.answer_ms": "automations",
   "automation.answers_at_once": "automations",
   "automation.answers_in_process": "automations",

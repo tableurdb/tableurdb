@@ -356,6 +356,11 @@ msgstr "{0, plural, one {# regla de acceso elige filas por él: quienes limita p
 msgid "{0, plural, one {# account holds a value} other {# accounts hold a value}}"
 msgstr "{0, plural, one {# cuenta tiene un valor} other {# cuentas tienen un valor}}"
 
+#. placeholder {0}: Number(detail)
+#: components/table/automation-runs.tsx
+msgid "{0, plural, one {# address refused by the mail relay} other {# addresses refused by the mail relay}}"
+msgstr "{0, plural, one {# dirección rechazada por el servidor de correo} other {# direcciones rechazadas por el servidor de correo}}"
+
 #. placeholder {0}: result.tokensRevoked
 #: components/admin/account-handoff.tsx
 msgid "{0, plural, one {# API token revoked} other {# API tokens revoked}}"
@@ -21258,6 +21263,10 @@ msgstr "Prueba"
 msgid "Trial: nothing was written, sent, or called"
 msgstr "Prueba: no se ha escrito, enviado ni llamado nada"
 
+#: components/table/automation-runs.tsx
+msgid "tried {count} times"
+msgstr "intentado {count} veces"
+
 #: components/admin/limits-tab.tsx
 msgid "tries"
 msgstr "intentos"
@@ -21273,6 +21282,10 @@ msgstr "Intentos con la contraseña de un enlace"
 #: components/admin/limits-tab.tsx
 msgid "Tries at a second factor"
 msgstr "Intentos con un segundo factor"
+
+#: components/admin/limits-tab.tsx
+msgid "Tries of a call or a mail an automation sends and nobody takes"
+msgstr "Intentos de una llamada o de un correo que una automatización envía y nadie acepta"
 
 #: components/history/earlier.tsx
 #: components/table/automation-runs.tsx
@@ -22086,6 +22099,10 @@ msgstr "Lo que nombraba ese campo se ha quitado de la condición: defínala de n
 #: components/admin/limits-tab.tsx
 msgid "What one call of a script carries"
 msgstr "Lo que transporta una llamada de un script"
+
+#: components/admin/limits-tab.tsx
+msgid "What one run of an automation waits, in all, to try its calls again"
+msgstr "Espera total de una ejecución de una automatización para repetir sus llamadas"
 
 #: components/settings/account-settings.tsx
 msgid "What only you can change. Rights on a base are set in that base."

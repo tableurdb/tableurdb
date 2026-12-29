@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   mailFrom,
+  mailNotTaken,
   senderOf,
   refusedForGood,
   sendMail,
@@ -180,7 +181,7 @@ describe("sendMail", () => {
 // Whether sending the same mail again could pass. The relay's answers are
 // real ones, given by the relay of the tests; the shapes it cannot give
 // (its account refused, its content refused) are the mail library's own.
-describe("refusedForGood", () => {
+describe("refusedForGood, mailNotTaken", () => {
   let smtp: Awaited<ReturnType<typeof fakeSmtp>>;
   const to = "grace@example.org";
   const answered = async (answer: string): Promise<unknown> => {
@@ -223,6 +224,21 @@ describe("refusedForGood", () => {
     ).toBe(true);
   });
 
+  it("knows a mail the relay did not take from one it may have", async () => {
+    expect(mailNotTaken(await answered("451 4.7.1 Try again later"))).toBe(
+      true,
+    );
+    expect(mailNotTaken(await answered("550 5.1.1 No such mailbox"))).toBe(
+      false,
+    );
+    // The mail was given, and nothing came back.
+    for (const code of ["ETIMEDOUT", "ECONNECTION", "ESOCKET"]) {
+      const lost = Object.assign(new Error("lost"), { code, command: "CONN" });
+      expect(mailNotTaken(lost), code).toBe(false);
+    }
+    expect(mailNotTaken("nothing")).toBe(false);
+  });
+
   it("is not said of what may pass later, or is the relay's to put right", async () => {
     // Not now: a mailbox that is full, a sender the relay does not know yet.
     expect(refusedForGood(await answered("451 4.7.1 Try again later"))).toBe(
@@ -239,6 +255,7 @@ describe("refusedForGood", () => {
     ).catch((error: unknown) => error);
     expect(smtpRefusal(unreachable)).toBe("smtp_unreachable");
     expect(refusedForGood(unreachable)).toBe(false);
+    expect(mailNotTaken(unreachable)).toBe(true);
     // The relay's own account, or its sender, refused for good: every
     // mail is, until the instance's settings are put right.
     for (const command of ["AUTH PLAIN", "MAIL FROM"]) {

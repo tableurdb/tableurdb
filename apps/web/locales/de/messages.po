@@ -356,6 +356,11 @@ msgstr "{0, plural, one {# Zugriffsregel, die Zeilen danach auswählt: Wen sie e
 msgid "{0, plural, one {# account holds a value} other {# accounts hold a value}}"
 msgstr "{0, plural, one {# Konto hat einen Wert} other {# Konten haben einen Wert}}"
 
+#. placeholder {0}: Number(detail)
+#: components/table/automation-runs.tsx
+msgid "{0, plural, one {# address refused by the mail relay} other {# addresses refused by the mail relay}}"
+msgstr "{0, plural, one {# vom Mail-Relay abgelehnte Adresse} other {# vom Mail-Relay abgelehnte Adressen}}"
+
 #. placeholder {0}: result.tokensRevoked
 #: components/admin/account-handoff.tsx
 msgid "{0, plural, one {# API token revoked} other {# API tokens revoked}}"
@@ -21258,6 +21263,10 @@ msgstr "Versuch"
 msgid "Trial: nothing was written, sent, or called"
 msgstr "Versuch: Es wurde nichts geschrieben, gesendet oder aufgerufen"
 
+#: components/table/automation-runs.tsx
+msgid "tried {count} times"
+msgstr "{count}-mal versucht"
+
 #: components/admin/limits-tab.tsx
 msgid "tries"
 msgstr "Versuche"
@@ -21273,6 +21282,10 @@ msgstr "Versuche beim Passwort eines Links"
 #: components/admin/limits-tab.tsx
 msgid "Tries at a second factor"
 msgstr "Versuche bei einem zweiten Faktor"
+
+#: components/admin/limits-tab.tsx
+msgid "Tries of a call or a mail an automation sends and nobody takes"
+msgstr "Versuche für einen Aufruf oder eine E-Mail, die eine Automatisierung sendet und niemand annimmt"
 
 #: components/history/earlier.tsx
 #: components/table/automation-runs.tsx
@@ -22086,6 +22099,10 @@ msgstr "Was dieses Feld nannte, wurde aus der Bedingung entfernt: Legen Sie sie 
 #: components/admin/limits-tab.tsx
 msgid "What one call of a script carries"
 msgstr "Was ein Aufruf eines Skripts überträgt"
+
+#: components/admin/limits-tab.tsx
+msgid "What one run of an automation waits, in all, to try its calls again"
+msgstr "Wie lange eine Ausführung einer Automatisierung insgesamt wartet, um ihre Aufrufe zu wiederholen"
 
 #: components/settings/account-settings.tsx
 msgid "What only you can change. Rights on a base are set in that base."
