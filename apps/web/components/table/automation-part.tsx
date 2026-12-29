@@ -44,6 +44,8 @@ export function PartMissing(props: {
     name: t`Give the automation a name.`,
     values: t`Choose a field to fill.`,
     to: t`Give at least one recipient.`,
+    cc: t`One of these is not an email address.`,
+    replyTo: t`Give one email address, or a field that holds one.`,
     subject: t`Give a subject.`,
     url: t`Give an address that starts with https://.`,
     message: t`Write the message.`,

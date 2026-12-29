@@ -584,6 +584,7 @@ export const ERRORS = {
   call_address_refused: [BAD, "Only a public HTTPS address can be called"],
   /** An automation's mail with no address, too many, or one that is none. */
   mail_recipients: [BAD, "Recipients that are not email addresses"],
+  mail_reply_to: [BAD, "A reply address that is not one email address"],
   /** A button pressed that no active automation answers. */
   button_unused: [BAD, "No automation answers this button"],
   /** An automation with a script, while the instance runs none (ADR 0099). */

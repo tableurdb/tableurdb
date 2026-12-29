@@ -54,7 +54,13 @@ function stepTexts(step: AutomationStep): string[] {
     case "create_record":
       return Object.values(step.values);
     case "send_email":
-      return [step.to, step.subject, step.body];
+      return [
+        step.to,
+        ...(step.cc === undefined ? [] : [step.cc]),
+        ...(step.replyTo === undefined ? [] : [step.replyTo]),
+        step.subject,
+        step.body,
+      ];
     case "call_webhook":
       return [
         step.url,
@@ -199,6 +205,10 @@ export function forgetFieldInAutomation(
         return {
           ...item,
           to: text(item.to),
+          ...(item.cc === undefined ? {} : { cc: text(item.cc) }),
+          ...(item.replyTo === undefined
+            ? {}
+            : { replyTo: text(item.replyTo) }),
           subject: text(item.subject),
           body: text(item.body),
         };

@@ -6374,6 +6374,12 @@ msgstr "Copie este endereço agora: não voltará a ser mostrado."
 msgid "Copy this token now: it will not be shown again."
 msgstr "Copie este token agora: não voltará a ser mostrado."
 
+#: components/history/setting-words.ts
+#: components/table/automation-mail.tsx
+#: components/table/automation-trial.tsx
+msgid "Copy to"
+msgstr "Cópia para"
+
 #: components/table/link-list.tsx
 msgid "Copying allowed"
 msgstr "Cópia permitida"
@@ -9140,6 +9146,10 @@ msgstr "Atribuí-lo tabela a tabela"
 msgid "Give myself the role"
 msgstr "Atribuir-me o papel"
 
+#: components/table/automation-part.tsx
+msgid "Give one email address, or a field that holds one."
+msgstr "Indique um só endereço de e-mail, ou um campo que contenha um."
+
 #: components/admin/permission-labels.ts
 msgid "Give roles no wider than this one, invite, and set each member's field and row rules."
 msgstr "Atribuir papéis que não vão além deste, convidar e definir as regras de campos e de linhas de cada membro."
@@ -11482,6 +11492,7 @@ msgstr "Menção num comentário"
 #: components/admin/logs-tab.tsx
 #: components/admin/support-tab.tsx
 #: components/history/setting-words.ts
+#: components/table/automation-mail.tsx
 #: components/table/automation-trial.tsx
 #: components/table/automations-page.tsx
 msgid "Message"
@@ -13306,7 +13317,8 @@ msgstr "Uma linha de texto"
 msgid "One line per person, at most {PEOPLE_FILE_MAX}. Each gets a link by email to choose their password, valid a week. Nobody becomes an administrator this way."
 msgstr "Uma linha por pessoa, no máximo {PEOPLE_FILE_MAX}. Cada uma recebe um link por e-mail para escolher a palavra-passe, válido durante uma semana. Ninguém se torna administrador desta forma."
 
-#: components/table/automations-page.tsx
+#: components/table/automation-mail.tsx
+#: components/table/automation-part.tsx
 msgid "One of these is not an email address."
 msgstr "Um destes destinatários não é um endereço de e-mail."
 
@@ -13640,6 +13652,10 @@ msgstr "Nome da opção"
 msgid "Optional HTTPS endpoint that receives selected sign-in and administration events. The body never includes an email, password, or token. An address of a private network is refused unless private networks are allowed, under Notifications."
 msgstr "Endpoint HTTPS opcional que recebe determinados eventos de início de sessão e de administração. O corpo nunca inclui um e-mail, uma palavra-passe ou um token. Um endereço de uma rede privada é recusado, a menos que as redes privadas sejam permitidas em Notificações."
 
+#: components/table/automation-mail.tsx
+msgid "Optional, separated by commas"
+msgstr "Opcional, separados por vírgulas"
+
 #: components/admin/integrations-tab.tsx
 msgid "Optional: sessions here then end when they end at the provider."
 msgstr "Opcional: as sessões aqui terminam então quando terminam no fornecedor."
@@ -13647,6 +13663,10 @@ msgstr "Opcional: as sessões aqui terminam então quando terminam no fornecedor
 #: components/admin/accounts-tab.tsx
 msgid "Optional: the bases they reach from the start, and their role on each. Any base of the instance; each role is on the change trail under your name."
 msgstr "Opcional: as bases a que a pessoa acede desde o início e o seu papel em cada uma. Qualquer base da instância; cada papel fica no registo de alterações em seu nome."
+
+#: components/table/automation-mail.tsx
+msgid "Optional: the instance's own address when empty"
+msgstr "Opcional: o endereço da instância se estiver vazio"
 
 #: components/admin/integrations-tab.tsx
 msgid "Optional: what the provider's own page of applications opens to sign someone in here."
@@ -14649,8 +14669,8 @@ msgstr "Escritas recentes"
 #: components/admin/notify-common.tsx
 #: components/admin/support-tab.tsx
 #: components/history/setting-words.ts
+#: components/table/automation-mail.tsx
 #: components/table/automation-trial.tsx
-#: components/table/automations-page.tsx
 msgid "Recipients"
 msgstr "Destinatários"
 
@@ -14661,10 +14681,6 @@ msgstr "Destinatários de um aviso às contas"
 #: components/admin/limits-tab.tsx
 msgid "Recipients of an automation's mail"
 msgstr "Destinatários do e-mail de uma automatização"
-
-#: components/table/automations-page.tsx
-msgid "Recipients, separated by commas"
-msgstr "Destinatários, separados por vírgulas"
 
 #: components/shell/notices.tsx
 msgid "Reconnect now"
@@ -15158,6 +15174,16 @@ msgstr "Porta da réplica"
 #: lib/errors.ts
 msgid "Replica port: a whole number from 1 to 65535"
 msgstr "Porta da réplica: um número inteiro de 1 a 65535"
+
+#: components/history/setting-words.ts
+#: components/table/automation-mail.tsx
+#: components/table/automation-trial.tsx
+msgid "Replies go to"
+msgstr "As respostas vão para"
+
+#: lib/errors.ts
+msgid "Replies to a mail go to one email address: what is given is not one, or holds several."
+msgstr "As respostas a um e-mail vão para um só endereço de e-mail: o que foi indicado não é um, ou contém vários."
 
 #: components/record/row-comments.tsx
 msgid "Reply"
@@ -16586,6 +16612,10 @@ msgstr "Enviado para"
 msgid "Sent to people who have not joined yet. Send one again, or withdraw it."
 msgstr "Enviados a pessoas que ainda não aderiram. Volte a enviar um ou retire-o."
 
+#: components/table/automation-mail.tsx
+msgid "Separated by commas"
+msgstr "Separados por vírgulas"
+
 #: components/dashboards/chart-legend.tsx
 msgid "Series"
 msgstr "Séries"
@@ -17754,8 +17784,8 @@ msgstr "Estilo"
 
 #: components/admin/support-tab.tsx
 #: components/history/setting-words.ts
+#: components/table/automation-mail.tsx
 #: components/table/automation-trial.tsx
-#: components/table/automations-page.tsx
 msgid "Subject"
 msgstr "Assunto"
 

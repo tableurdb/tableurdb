@@ -1632,6 +1632,9 @@ function coerceAll(
 export type Would = {
   /** The people it would tell, by name, or the addresses its mail would go to. */
   to?: string[];
+  /** Who else its mail would go to, and where an answer to it would. */
+  cc?: string[];
+  replyTo?: string;
   subject?: string;
   text?: string;
   /** Each field it would write, by its label, and its value as the app shows it. */
@@ -2932,17 +2935,27 @@ async function createRecordStep(
   await createRows(run.rowDeps, target, [{ values: cells }], run.origin);
 }
 
-/** The author's own text, sent under the instance's name, unsigned. */
+/** The addresses a text gives once filled, however they are set apart. */
+function addressesIn(template: string | undefined, frame: Frame): string[] {
+  return renderTemplate(template ?? "", frame.values)
+    .split(/[,;\s]+/)
+    .filter(Boolean);
+}
+
+/**
+ * The author's own text, sent under the instance's name, unsigned. A row
+ * that names nobody to copy, or nobody to answer, is mailed all the same.
+ */
 async function sendEmailStep(
   run: Run,
   action: StepOf<"send_email">,
   frame: Frame,
   said: Said,
 ): Promise<void> {
-  const recipients = renderTemplate(action.to, frame.values)
-    .split(/[,;\s]+/)
-    .map((item) => item.trim())
-    .filter(Boolean);
+  const to = addressesIn(action.to, frame);
+  const cc = addressesIn(action.cc, frame);
+  const recipients = [...to, ...cc];
+  const [replyTo, ...others] = addressesIn(action.replyTo, frame);
   const subject = cutTo(
     message(action.subject, frame).replace(/[\r\n]+/g, " "),
     200,
@@ -2950,33 +2963,77 @@ async function sendEmailStep(
   const text = message(action.body, frame);
   if (run.request.trial) {
     said.would = {
-      to: recipients.slice(0, MAX_EMAIL_RECIPIENTS).map(clipped),
+      to: to.slice(0, MAX_EMAIL_RECIPIENTS).map(clipped),
+      ...(cc.length > 0
+        ? { cc: cc.slice(0, MAX_EMAIL_RECIPIENTS).map(clipped) }
+        : {}),
+      ...(replyTo ? { replyTo: clipped(replyTo) } : {}),
       subject,
       text: clipped(text),
     };
   }
   if (
-    recipients.length === 0 ||
+    to.length === 0 ||
     recipients.length > MAX_EMAIL_RECIPIENTS ||
     recipients.some((item) => !isEmail(item))
   ) {
     throw new AppError("mail_recipients");
   }
+  if (others.length > 0 || (replyTo && !isEmail(replyTo))) {
+    throw new AppError("mail_reply_to");
+  }
   if (run.request.trial) return;
   const { sender } = await readMailVoice(run.deps.db);
-  const mail = () =>
+  const id = randomUUID();
+  const mail = (only?: "to" | "cc") =>
     sendMail(
       run.deps.smtp,
       { sender, signature: null },
       {
-        to: recipients.join(", "),
+        to: to.join(", "),
+        cc: cc.join(", "),
+        ...(replyTo ? { replyTo } : {}),
         subject,
         text,
+        id,
+        ...(only ? { only } : {}),
         unmarked: true,
       },
     );
-  const { refused } = await untilTaken(run, said, mail, mailNotTaken);
-  if (refused > 0) said.detail = String(refused);
+  // The copies leave once the mail is taken for one it is written to: until
+  // then it fails, or is sent again, as it does without them.
+  const { refused } = await untilTaken(
+    run,
+    said,
+    () => mail(cc.length > 0 ? "to" : undefined),
+    mailNotTaken,
+  );
+  const missed =
+    refused + (cc.length > 0 ? await copiesRefused(run, mail, cc.length) : 0);
+  if (missed > 0) said.detail = String(missed);
+}
+
+/**
+ * Sends a mail's copies, and says how many were refused: all of them when
+ * none left. The mail itself has: a step that failed here would have it sent
+ * a second time by who starts the run again.
+ */
+async function copiesRefused(
+  run: Run,
+  mail: (only: "cc") => Promise<{ refused: number }>,
+  copies: number,
+): Promise<number> {
+  try {
+    const { refused } = await run.patience.untilTaken(
+      () => mail("cc"),
+      mailNotTaken,
+      () => undefined,
+    );
+    return refused;
+  } catch (error) {
+    run.deps.log(error, "automation mail's copies not sent");
+    return copies;
+  }
 }
 
 /** Its body as written, or a summary of the row as JSON. */
