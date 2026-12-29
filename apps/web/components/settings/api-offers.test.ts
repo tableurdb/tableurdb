@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn, CatalogTable } from "../../lib/types";
-import { apiBody, apiMethods, apiOffers, apiSummaryQuery } from "./api-offers";
+import {
+  apiBody,
+  apiMatching,
+  apiMatchingFields,
+  apiMethods,
+  apiOffers,
+  apiSummaryQuery,
+} from "./api-offers";
 
 function column(partial: Partial<CatalogColumn>): CatalogColumn {
   return {
@@ -139,6 +146,23 @@ describe("apiBody", () => {
       );
     expect(given("create")).toEqual(["due", "a", "b", "c"]);
     expect(given("update")).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("apiMatching", () => {
+  it("names rows by a filter, their number, and one field they may take", () => {
+    const columns = [SEEN, TOTAL, NAME, CODE];
+    expect(apiMatching(columns)).toEqual({
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "seen", op: "is_not_empty" }],
+      },
+      expected: 12,
+    });
+    const fields = (role: "editor" | "viewer") =>
+      apiMatchingFields(apiOffers(table(columns), role), "Text");
+    expect(fields("editor")).toEqual({ name: "Text" });
+    expect(fields("viewer")).toEqual({});
   });
 });
 

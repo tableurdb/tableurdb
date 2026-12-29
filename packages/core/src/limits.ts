@@ -310,6 +310,8 @@ export const LIMITS = {
   "chart.series": fixed("items", 8, "view", "code", "display"),
   "chart.categories": fixed("items", 40, "view", "code", "display"),
   "api.records_per_call": fixed("rows", 100, "request"),
+  // What one call changes or deletes by a filter (ADR 0277): a read's most.
+  "api.matching_records": fixed("rows", 1_000, "request"),
   "request.input_depth": fixed("levels", 128, "request"),
   "read.offset": fixed("rows", 10_000_000, "request"),
   "chart.histogram_bins": fixed("items", 40, "view", "code", "display"),

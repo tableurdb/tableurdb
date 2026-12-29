@@ -433,6 +433,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   source_conflict: msg`This value changed in the client's database since you read it: the current value now shows, make your change again if needed`,
   row_conflict: msg`Someone changed this value while you were changing it: the current value now shows, make your change again if needed`,
   revert_stale: msg`This changed since you opened it. The history has been read again.`,
+  matches_differ: msg`Another number of rows match now: count them again, nothing was written`,
   revert_unavailable: msg`This cannot be put back`,
   revert_file_gone: msg`A file from that version is no longer stored`,
   revert_not_exact: msg`This value holds more digits than a field can be given back: it was left as it is`,

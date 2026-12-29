@@ -138,6 +138,34 @@ function sampled(
   ];
 }
 
+/**
+ * What names the rows of a write by a filter, and how many were counted: the
+ * rows whose first field holds something, to start from.
+ */
+export function apiMatching(
+  columns: readonly CatalogColumn[],
+): Record<string, unknown> {
+  return {
+    filter: {
+      conjunction: "and",
+      conditions: [{ column: columns[0]?.name ?? "id", op: "is_not_empty" }],
+    },
+    expected: 12,
+  };
+}
+
+/** The values such a write gives them: one field is enough to see it. */
+export function apiMatchingFields(
+  offers: ApiOffers,
+  text: string,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    sampled(offers.changed, false, text)
+      .slice(0, 1)
+      .map((column) => [column.name, apiExample(column, text)]),
+  );
+}
+
 /** A body each write may start from, with fields of the table. */
 export function apiBody(
   method: BodyMethod,

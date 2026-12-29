@@ -717,6 +717,7 @@ describe("every way in refuses whom its declared permission is missing", () => {
         tokens.set(permission, made.token);
       }
       const records = `/api/v1/tables/${world.tableId}/records`;
+      const matching = { search: "nothing holds this", expected: 0 };
       const rest: Array<[Operation, string, string, unknown]> = [
         ["listRecords", "GET", records, undefined],
         ["listRecords", "POST", `${records}/query`, {}],
@@ -759,6 +760,13 @@ describe("every way in refuses whom its declared permission is missing", () => {
           `${records}/by-key`,
           { key: "ref", records: [{ fields: { ref: "F" } }] },
         ],
+        [
+          "updateMatching",
+          "POST",
+          `${records}/matching/update`,
+          { ...matching, fields: { ref: "G" } },
+        ],
+        ["deleteMatching", "POST", `${records}/matching/delete`, matching],
         [
           "transitionRecord",
           "POST",
@@ -843,6 +851,14 @@ describe("every way in refuses whom its declared permission is missing", () => {
             recordIds: [world.rowId],
           },
         ],
+        updateMatching: [
+          "update_matching_records",
+          { tableId: world.tableId, ...matching, fields: { ref: "G" } },
+        ],
+        deleteMatching: [
+          "delete_matching_records",
+          { tableId: world.tableId, ...matching },
+        ],
         undoChange: ["undo_change", { tableId: world.tableId, change: "1" }],
         listComments: [
           "list_comments",
@@ -904,7 +920,7 @@ describe("every way in refuses whom its declared permission is missing", () => {
         }
       }
       expect(missed).toEqual([]);
-      expect(walked).toBe(23);
+      expect(walked).toBe(27);
     } finally {
       await app.close();
     }

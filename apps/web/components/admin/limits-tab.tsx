@@ -216,6 +216,7 @@ function useLimitNames(): Record<LimitId, string> {
     "reports.same_failure_ms": t`Between two reports of the same failure to the error store`,
     "reports.at_once": t`Reports leaving at once for the error store`,
     "api.records_per_call": t`Records one call of the API writes`,
+    "api.matching_records": t`Records one call of the API changes or deletes by a filter`,
     "sockets.message_chars": t`A message a page sends live`,
     "sockets.buffered_bytes": t`What waits for a slow connection`,
     "sockets.queued_messages": t`Messages waiting for a connection`,

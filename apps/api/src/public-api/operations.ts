@@ -103,10 +103,10 @@ import {
 } from "./types.js";
 import { openTable } from "../access/open-table.js";
 
-const fieldsSchema = z.record(z.string().max(100), z.unknown());
+export const fieldsSchema = z.record(z.string().max(100), z.unknown());
 
 /** How a write reads its fields, as both bodies take it. */
-const writeOptions = {
+export const writeOptions = {
   typecast: z.boolean().optional(),
   fieldKey: z.enum(["name", "label"]).optional(),
 };
@@ -183,7 +183,7 @@ type PreparedWrite = {
   expected?: Record<string, CellValue>;
 };
 
-function serviceDeps(deps: PublicApiDeps): RowServiceDeps {
+export function serviceDeps(deps: PublicApiDeps): RowServiceDeps {
   return {
     db: deps.db,
     bus: deps.bus,
@@ -206,9 +206,18 @@ export const OPERATION_ASKS = {
   listChanges: { asks: ["rows.read"], also: ["data.export"] },
   createRecords: { asks: ["rows.read", "rows.write"] },
   updateRecords: { asks: ["rows.read", "rows.write"] },
+  // The filter is a read: it asks what a list of the same records does.
+  updateMatching: {
+    asks: ["rows.read", "rows.write"],
+    also: ["data.export"],
+  },
   saveRecords: { asks: ["rows.read", "rows.write"] },
   transitionRecord: { asks: ["rows.read", "rows.transition"] },
   deleteRecords: { asks: ["rows.read", "rows.delete"] },
+  deleteMatching: {
+    asks: ["rows.read", "rows.delete"],
+    also: ["data.export"],
+  },
   undoChange: { asks: ["rows.read", "rows.write"], also: ["rows.delete"] },
   listComments: { asks: ["rows.read"], also: ["data.export"] },
   addComment: { asks: ["rows.read", "rows.comment"] },
@@ -397,7 +406,7 @@ function sentValue(column: EngineColumn, key: string, raw: unknown): CellValue {
   return parsed.data;
 }
 
-async function prepareWrites(
+export async function prepareWrites(
   deps: PublicApiDeps,
   engine: EngineCatalog,
   table: TableRow,
@@ -753,7 +762,7 @@ function digest(parts: readonly unknown[]): string {
  * view keeps, its filter and its words among them. The view's own order
  * comes beside, for a list that names none.
  */
-async function recordsChosen(
+export async function recordsChosen(
   deps: PublicApiDeps,
   actor: Actor,
   engine: EngineCatalog,
@@ -786,6 +795,11 @@ async function recordsChosen(
     ...kept,
     filter: andFilters(kept.filter, readFilter(engine, query.filter, me)),
     search: query.search,
+    // Whichever fields are given back: the words are the same, and so is
+    // how many records hold them.
+    searched:
+      visibleFields(engine) ??
+      engine.table.columns.map((column) => column.name),
     timeZone: safeTimeZone(query.timeZone),
     me,
     viewSort,
@@ -1146,7 +1160,7 @@ export async function scopeFor(
  * How a write is recorded, and what its answer says of it: the change a
  * caller may ask to undo. A script's writes are its automation's.
  */
-function writeOf(reason: string | undefined, origin?: WriteOrigin) {
+export function writeOf(reason: string | undefined, origin?: WriteOrigin) {
   let change: string | undefined;
   return {
     meta: origin ?? {

@@ -4457,6 +4457,10 @@ msgid "Another database uses this file storage: a copy of this instance, or this
 msgstr "Eine andere Datenbank verwendet diesen Dateispeicher: eine Kopie dieser Instanz oder diese selbst, bevor ihre Datenbank wiederhergestellt wurde. Dateien, auf die nichts mehr verweist, bleiben so lange erhalten. Geben Sie einer Kopie einen eigenen Bucket oder Ordner: Was dort endgültig gelöscht wird, wird auch hier gelöscht."
 
 #: lib/errors.ts
+msgid "Another number of rows match now: count them again, nothing was written"
+msgstr "Jetzt trifft eine andere Anzahl von Zeilen zu: Zählen Sie sie erneut, es wurde nichts geschrieben"
+
+#: lib/errors.ts
 msgid "Another row already holds this value, in a field of unique values"
 msgstr "Eine andere Zeile enthält diesen Wert bereits, in einem Feld mit eindeutigen Werten"
 
@@ -15149,6 +15153,10 @@ msgid "Record who opens this table on the change trail"
 msgstr "Im Änderungsprotokoll festhalten, wer diese Tabelle öffnet"
 
 #: components/admin/limits-tab.tsx
+msgid "Records one call of the API changes or deletes by a filter"
+msgstr "Datensätze, die ein API-Aufruf über einen Filter ändert oder löscht"
+
+#: components/admin/limits-tab.tsx
 msgid "Records one call of the API writes"
 msgstr "Datensätze, die ein API-Aufruf schreibt"
 
@@ -21749,6 +21757,10 @@ msgstr "Um Zeilen untereinander zu verschachteln, fügen Sie eine Verknüpfung m
 #: components/admin/auth-labels.ts
 msgid "To sign"
 msgstr "Um zu signieren"
+
+#: components/settings/api-docs.tsx
+msgid "To write every row a filter matches, {limit} at most, POST to records/matching/update or records/matching/delete, with view, filter or search and, in expected, how many rows you counted. When another number matches, nothing is written: 409 matches_differ says how many do."
+msgstr "Um alle Zeilen zu schreiben, auf die ein Filter zutrifft, höchstens {limit}, senden Sie ein POST an records/matching/update oder records/matching/delete, mit view, filter oder search und in expected der Anzahl der Zeilen, die Sie gezählt haben. Trifft eine andere Anzahl zu, wird nichts geschrieben: 409 matches_differ nennt sie."
 
 #: components/table/filter-builder.tsx
 msgid "today"

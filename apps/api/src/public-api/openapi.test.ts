@@ -173,6 +173,8 @@ describe("buildOpenApi", () => {
       "/bases/base-1/tables",
       "/bases/base-1/openapi.json",
       `/tables/${ID}/records`,
+      `/tables/${ID}/records/matching/update`,
+      `/tables/${ID}/records/matching/delete`,
       `/tables/${ID}/records/query`,
       `/tables/${ID}/summary`,
       `/tables/${ID}/summary/query`,
@@ -242,6 +244,8 @@ describe("buildOpenApi", () => {
       "createPurchaseOrdersRecords",
       "updatePurchaseOrdersRecords",
       "deletePurchaseOrdersRecords",
+      "updateMatchingPurchaseOrdersRecords",
+      "deleteMatchingPurchaseOrdersRecords",
       "queryPurchaseOrdersRecords",
       "summarizePurchaseOrdersRecords",
       "queryPurchaseOrdersSummary",
@@ -256,6 +260,8 @@ describe("buildOpenApi", () => {
       "createBasesRecords",
       "updateBasesRecords",
       "deleteBasesRecords",
+      "updateMatchingBasesRecords",
+      "deleteMatchingBasesRecords",
       "queryBasesRecords",
       "summarizeBasesRecords",
       "queryBasesSummary",
@@ -585,7 +591,7 @@ describe("buildOpenApi", () => {
           ([method, operation]) => [`${method} ${path}`, operation] as const,
         ),
     );
-    expect(operations).toHaveLength(19);
+    expect(operations).toHaveLength(21);
     // Node answers 431 before the route is read: every operation meets it.
     expect(
       operations

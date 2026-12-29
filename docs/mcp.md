@@ -118,24 +118,26 @@ in the last file above, or put the authority in the system's own store.
 
 ## What it can do
 
-| Tool                | Does                                                    | Over REST                                |
-| ------------------- | ------------------------------------------------------- | ---------------------------------------- |
-| `list_bases`        | The bases the token reaches, with its role on each      | `GET /api/v1/bases`                      |
-| `list_tables`       | A base's tables, their fields and their views           | `GET /api/v1/bases/:baseId/tables`       |
-| `get_openapi`       | A base's OpenAPI 3.1 document                           | `GET /api/v1/bases/:baseId/openapi.json` |
-| `list_records`      | A page of rows, through a view, a filter, a sort, words | `GET /api/v1/tables/:tableId/records`    |
-| `get_record`        | One row                                                 | `GET …/records/:id`                      |
-| `summarize_records` | Counts, sums, means and extremes, by group              | `GET /api/v1/tables/:tableId/summary`    |
-| `list_changes`      | What changed in a table since a place, for a kept copy  | `GET /api/v1/tables/:tableId/changes`    |
-| `list_comments`     | What people said of a row, by thread                    | `GET …/records/:id/comments`             |
-| `create_records`    | Up to 100 rows                                          | `POST …/records`                         |
-| `update_records`    | Up to 100 rows, each by its id                          | `PATCH …/records`                        |
-| `save_records`      | Up to 100 rows, each found by a key field or created    | `POST …/records/by-key`                  |
-| `transition_record` | One step of a row's status circuit                      | `POST …/records/:id/transition`          |
-| `undo_change`       | One write it made, taken back whole                     | `POST …/changes/:change/undo`            |
-| `add_comment`       | A comment on a row, on one of its fields, or an answer  | `POST …/records/:id/comments`            |
-| `resolve_comment`   | A thread resolved, or opened again                      | `POST …/comments/:id/resolve`            |
-| `delete_records`    | Up to 100 rows by id                                    | `DELETE …/records`                       |
+| Tool                      | Does                                                    | Over REST                                |
+| ------------------------- | ------------------------------------------------------- | ---------------------------------------- |
+| `list_bases`              | The bases the token reaches, with its role on each      | `GET /api/v1/bases`                      |
+| `list_tables`             | A base's tables, their fields and their views           | `GET /api/v1/bases/:baseId/tables`       |
+| `get_openapi`             | A base's OpenAPI 3.1 document                           | `GET /api/v1/bases/:baseId/openapi.json` |
+| `list_records`            | A page of rows, through a view, a filter, a sort, words | `GET /api/v1/tables/:tableId/records`    |
+| `get_record`              | One row                                                 | `GET …/records/:id`                      |
+| `summarize_records`       | Counts, sums, means and extremes, by group              | `GET /api/v1/tables/:tableId/summary`    |
+| `list_changes`            | What changed in a table since a place, for a kept copy  | `GET /api/v1/tables/:tableId/changes`    |
+| `list_comments`           | What people said of a row, by thread                    | `GET …/records/:id/comments`             |
+| `create_records`          | Up to 100 rows                                          | `POST …/records`                         |
+| `update_records`          | Up to 100 rows, each by its id                          | `PATCH …/records`                        |
+| `update_matching_records` | Up to 1000 rows a filter matches, their number given    | `POST …/records/matching/update`         |
+| `save_records`            | Up to 100 rows, each found by a key field or created    | `POST …/records/by-key`                  |
+| `transition_record`       | One step of a row's status circuit                      | `POST …/records/:id/transition`          |
+| `undo_change`             | One write it made, taken back whole                     | `POST …/changes/:change/undo`            |
+| `add_comment`             | A comment on a row, on one of its fields, or an answer  | `POST …/records/:id/comments`            |
+| `resolve_comment`         | A thread resolved, or opened again                      | `POST …/comments/:id/resolve`            |
+| `delete_records`          | Up to 100 rows by id                                    | `DELETE …/records`                       |
+| `delete_matching_records` | Up to 1000 rows a filter matches, their number given    | `POST …/records/matching/delete`         |
 
 `list_tables` names the views of each table your roles open, and what each is
 for where someone wrote it. A view's id, given as `view` to `list_records`,
@@ -157,6 +159,14 @@ one before gives the rows added or changed, as they are now, and the ids of
 those gone. It is refused to a token that reads some rows of the table only,
 and on a client's table.
 
+`update_matching_records` and `delete_matching_records` write every row a view,
+a filter or words match, without reading them first: give the same values to
+all, or move them all to the trash. The assistant counts them before
+(`summarize_records`, the same filter), tells you how many, and sends that
+number as `expected`. When another number matches by then, nothing is written,
+and the refusal says how many do. The answer gives their `count`, not their ids,
+and one `undo_change` takes the whole back.
+
 `undo_change` takes back one of the assistant's own writes. Each write answers
 a `change`; given back, the rows it changed take their values back, those it
 created go to the trash, and those it deleted come back. It is done whole or
@@ -171,7 +181,7 @@ those who follow the row, as if you had written it on the page. The files a
 comment carries are named; none is sent this way.
 
 A read-only token is offered the first eight. One that may not delete is
-offered all but the last.
+offered all but the last two.
 
 A write goes the way the grid's does: it is refused on a locked or signed
 row, recorded on the trail under your name, and seen at once by whoever has
