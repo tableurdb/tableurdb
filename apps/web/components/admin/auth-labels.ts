@@ -191,6 +191,7 @@ export function useAuthLabels() {
     authRetentionDays: t`Sign-in trail retention`,
     invitations: t`Whom owners can invite`,
     baseCreation: t`Who can create bases`,
+    applicationHosts: t`Hosts of applications`,
     apiTokens: t`Who can create API tokens`,
     inactiveDays: t`Disable accounts nobody uses`,
     limits: t`Limits and usage`,
@@ -230,6 +231,7 @@ export function useAuthLabels() {
     oauth_refresh: t`For an application, renewed`,
     oauth_client: t`Application registered`,
     oauth_client_revoked: t`Application removed`,
+    oauth_client_restored: t`Application let back`,
     stopped: t`By the administrator`,
     expired: t`Time over`,
   };

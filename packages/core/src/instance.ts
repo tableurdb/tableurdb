@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ATTACHMENT_REFUSABLE_KINDS } from "./attachment-types";
 import { isTimeZone } from "./field-config";
+import { HOST_NAME } from "./oauth-redirect";
 import { WEEK_STARTS } from "./week";
 import { LOCALES, type Locale } from "./locales";
 import { ageRecipientSchema, backupScheduleSchema } from "./backups";
@@ -74,13 +75,7 @@ const bounded = (key: keyof typeof POLICY_BOUNDS) =>
   z.int().min(POLICY_BOUNDS[key].min).max(POLICY_BOUNDS[key].max);
 
 /** `example.org`, `mail.example.co.uk`: a host name, lower case. */
-const domainSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .regex(
-    /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
-  );
+const domainSchema = z.string().trim().toLowerCase().regex(HOST_NAME);
 
 /**
  * An IPv4/IPv6 address or CIDR for the sign-in allowlist. Shape only; the
@@ -242,6 +237,14 @@ const fields = {
   invitations: z.enum(INVITATION_MODES),
   baseCreation: z.enum(CREATOR_MODES),
   apiTokens: z.enum(CREATOR_MODES),
+  /**
+   * The hosts whose applications may introduce themselves by an address (ADR
+   * 0276), instead of being registered one by one. Empty, the default: none.
+   */
+  applicationHosts: z
+    .array(domainSchema)
+    .max(50)
+    .transform((hosts) => [...new Set(hosts)]),
   /** Days without activity after which an account is disabled; 0 never. */
   inactiveDays: z.union([z.literal(0), bounded("inactiveDays")]),
   /** Tell administrators when an account locks (ADR 0044). */
@@ -393,6 +396,7 @@ export const INSTANCE_DEFAULTS: InstanceSettings = {
   invitations: "anyone",
   baseCreation: "everyone",
   apiTokens: "everyone",
+  applicationHosts: [],
   inactiveDays: 0,
   lockAlerts: true,
   releaseCheck: false,

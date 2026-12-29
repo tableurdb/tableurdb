@@ -1,6 +1,6 @@
 # 0094 — OAuth for applications
 
-- Status: Accepted; amended by 0098, 0212
+- Status: Accepted; amended by 0098, 0212, 0276
 - Date: 2026-11-16
 - Relates to: 0040 (MCP bearer tokens), 0043/0044 (token policy),
   0079 (allow-delete), 0086 (administration API tokens)

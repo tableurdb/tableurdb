@@ -348,6 +348,13 @@ function McpGuide({ origin }: { origin: string }) {
       <p className="text-sm text-muted-foreground">
         {t`TableurDB embeds no model: the AI you run (Claude, Cursor, Ollama with an MCP client…) connects to the instance's MCP server. It reads and writes rows with the token's rights, never more than yours; no administration, no schema. A read-only token offers it reading only. A token that writes deletes rows only when Allow deleting rows is ticked.`}
       </p>
+      <h3 className={partHeading()}>{t`Without a token`}</h3>
+      <p className="text-xs text-muted-foreground">
+        {t`An assistant that signs you in by itself takes the address alone: it opens this instance, where you choose the bases it reaches. An administrator first allows its host, under Administration, Applications.`}
+      </p>
+      <CodeSample
+        text={`claude mcp add --transport http tableurdb ${endpoint}`}
+      />
       <h3 className={partHeading()}>{t`Address (Streamable HTTP)`}</h3>
       <CodeSample text={`${endpoint}\nAuthorization: Bearer tdb_…`} />
       <h3 className={partHeading()}>Claude Code</h3>

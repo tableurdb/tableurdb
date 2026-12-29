@@ -638,6 +638,66 @@ test("an administrator names a tile server, and maps draw their background from 
   }
 });
 
+// An application that introduces itself by an address (ADR 0276): the page
+// it opens names its host, an administrator allows that host, and the same
+// page then asks it what it is. This one's host exists nowhere, so that the
+// journey ends there: what follows is held where the document is answered,
+// `introduced-applications.integration.test.ts`.
+test("an administrator allows the host of applications that introduce themselves", async ({
+  page,
+}) => {
+  const blocked = watchPolicy(page);
+  const control = new pg.Client({ connectionString: controlUrl });
+  await control.connect();
+  try {
+    await ownAddress(page, "198.51.100.17");
+    const { email } = await signUpWithTable(page, "Ivo Introduced");
+    await control.query(MAKE_ADMINISTRATOR, [email]);
+    const asks = `/oauth/authorize?${new URLSearchParams({
+      response_type: "code",
+      client_id: "https://app.example.invalid/oauth/client.json",
+      redirect_uri: "http://localhost:51234/callback",
+      code_challenge: "c".repeat(43),
+      code_challenge_method: "S256",
+    }).toString()}`;
+    await page.goto(asks);
+    await expect(
+      page.getByText(
+        "This application introduces itself from app.example.invalid, whose applications are not allowed here.",
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Allow" })).toBeHidden();
+
+    await page.goto("/admin/connections/applications");
+    const hosts = page.getByLabel("Hosts allowed");
+    await hosts.fill("app.example.invalid/oauth");
+    await page.getByRole("button", { name: "Save the hosts" }).click();
+    await expect(
+      page.getByText("app.example.invalid/oauth is not the name of a host"),
+    ).toBeVisible();
+    // The whole address, as the assistant's documentation gives it.
+    await hosts.fill("https://app.example.invalid/oauth/client.json\n");
+    await page.getByRole("button", { name: "Save the hosts" }).click();
+    await proveItIsYou(page);
+    await expect(savedHere(page)).toBeVisible();
+    await expect(hosts).toHaveValue("app.example.invalid");
+    expect(await accessibilityViolations(page)).toEqual([]);
+
+    await page.goto(asks);
+    await expect(
+      page.getByText(
+        "app.example.invalid did not say what this application is.",
+      ),
+    ).toBeVisible();
+    expect(blocked).toEqual([]);
+  } finally {
+    await control.query(
+      "delete from instance_settings where key = 'applicationHosts'",
+    );
+    await control.end();
+  }
+});
+
 /** One pixel, as a PNG. */
 const PIXEL = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",

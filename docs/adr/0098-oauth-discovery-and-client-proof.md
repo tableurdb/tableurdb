@@ -1,6 +1,6 @@
 # 0098 — An application finds the grant's addresses, and proves itself by header or body
 
-- Status: Accepted
+- Status: Accepted; amended by 0276
 - Date: 2026-11-16
 - Amends: 0094
 

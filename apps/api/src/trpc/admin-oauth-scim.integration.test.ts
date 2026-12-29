@@ -101,14 +101,16 @@ describe("what lets another system in, from Administration", () => {
           redirectUris: ["https://app.example.org/callback", CALLBACK],
           createdAt: expect.any(String),
           revokedAt: null,
+          host: null,
         },
       ]);
       expect(JSON.stringify(listed)).not.toContain(client.clientSecret);
       expect(await auditor.call().admin.oauthClients.list()).toEqual(listed);
       // The consent page finds it by its public id.
-      expect(await previewOauthClient(db, client.clientId)).toEqual({
+      expect(await previewOauthClient(db, ids.owner, client.clientId)).toEqual({
         name: "Notebook bridge",
         redirectUris: ["https://app.example.org/callback", CALLBACK],
+        host: null,
       });
       expect(
         await db
@@ -154,6 +156,11 @@ describe("what lets another system in, from Administration", () => {
             page.call().admin.oauthClients.revoke({ clientId: client.id }),
           ),
         ).toBe("access_denied");
+        expect(
+          await errorCode(
+            page.call().admin.oauthClients.restore({ clientId: client.id }),
+          ),
+        ).toBe("access_denied");
       }
       for (const page of read) {
         expect(await errorCode(page.call().admin.oauthClients.list())).toBe(
@@ -191,7 +198,9 @@ describe("what lets another system in, from Administration", () => {
       expect(
         (await admin.call().admin.oauthClients.list())[0]?.revokedAt,
       ).toEqual(expect.any(String));
-      expect(await previewOauthClient(db, client.clientId)).toBeNull();
+      expect(
+        await previewOauthClient(db, ids.owner, client.clientId),
+      ).toBeNull();
       expect(
         await errorCode(issueAuthorizationCode(db, ids.owner, consent)),
       ).toBe("invalid_input");
@@ -204,6 +213,12 @@ describe("what lets another system in, from Administration", () => {
       expect(
         await errorCode(
           admin.call().admin.oauthClients.revoke({ clientId: NOWHERE }),
+        ),
+      ).toBe("no_row");
+      // Its secret may be the reason: it is registered again, not let back.
+      expect(
+        await errorCode(
+          admin.call().admin.oauthClients.restore({ clientId: client.id }),
         ),
       ).toBe("no_row");
     });

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { authorizationServerMetadata, clientProof } from "./routes.js";
+import {
+  authorizationServerMetadata,
+  clientProof,
+  mcpChallenge,
+  protectedResourceMetadata,
+} from "./routes.js";
 
 const basic = (id: string, secret: string) =>
   `Basic ${Buffer.from(`${id}:${secret}`).toString("base64")}`;
@@ -49,11 +54,36 @@ describe("authorizationServerMetadata", () => {
       token_endpoint_auth_methods_supported: [
         "client_secret_basic",
         "client_secret_post",
+        "none",
       ],
       revocation_endpoint_auth_methods_supported: [
         "client_secret_basic",
         "client_secret_post",
+        "none",
       ],
+      authorization_response_iss_parameter_supported: true,
+      client_id_metadata_document_supported: true,
     });
+  });
+});
+
+describe("whom to ask for access to the MCP endpoint", () => {
+  it("is said at the address its refusal names", () => {
+    expect(
+      protectedResourceMetadata("https://grid.example.org", "/mcp", null),
+    ).toEqual({
+      resource: "https://grid.example.org/mcp",
+      resource_name: "TableurDB",
+      authorization_servers: ["https://grid.example.org"],
+      bearer_methods_supported: ["header"],
+    });
+    const at =
+      'resource_metadata="https://grid.example.org/.well-known/oauth-protected-resource/mcp"';
+    expect(mcpChallenge("https://grid.example.org/", false)).toBe(
+      `Bearer realm="tableurdb", ${at}`,
+    );
+    expect(mcpChallenge("https://grid.example.org", true)).toBe(
+      `Bearer realm="tableurdb", error="invalid_token", ${at}`,
+    );
   });
 });

@@ -20,6 +20,7 @@ import { parseSignInCidr, SignInAllowList } from "./auth/sign-in-allowlist.js";
 import { assertPasswordAdminExists } from "./auth/sso-only.js";
 import type { Env } from "./env.js";
 import { liveProviders } from "./integrations/sign-on.js";
+import { endApplicationsBeyond } from "./oauth/clients.js";
 import { readSettings, writeSettings } from "./settings.js";
 
 /**
@@ -97,6 +98,9 @@ export async function saveInstanceSettings(
       { actor: actor.id, before: limitsBefore, after: patch.limits },
       "limits changed",
     );
+  }
+  if (patch.applicationHosts !== undefined) {
+    await endApplicationsBeyond(deps.db, actor.id, patch.applicationHosts);
   }
   if (patch.ssoOnly === true) {
     // A sign-in begun with a password may not finish any more.

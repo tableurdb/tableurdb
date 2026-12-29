@@ -1,11 +1,13 @@
 /**
- * OAuth clients in Administration (ADR 0094): register, list, revoke.
+ * Applications in Administration (ADR 0094, 0276): register, list, revoke,
+ * and let one that introduces itself ask again.
  */
 import { isRedirectAddress } from "@tableurdb/core";
 import { z } from "zod";
 import {
   listOauthClients,
   registerOauthClient,
+  restoreApplication,
   revokeOauthClient,
 } from "../oauth/clients.js";
 import { handle } from "./guard.js";
@@ -47,6 +49,15 @@ export const oauthClientsRouter = t.router({
       handle(ctx, async () => {
         const admin = await requireInstance(ctx);
         await revokeOauthClient(ctx.db, admin.id, input.clientId);
+        return { ok: true as const };
+      }),
+    ),
+  restore: asking({ asks: ["settings.manage"] })
+    .input(z.object({ clientId: z.uuid() }).strict())
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const admin = await requireInstance(ctx);
+        await restoreApplication(ctx.db, admin.id, input.clientId);
         return { ok: true as const };
       }),
     ),

@@ -10,6 +10,9 @@
  * neither memory nor a connection. Turns are kept in memory, per process,
  * as rate limits are (ADR 0009): with several API processes, as many
  * guesses as processes may be compared together.
+ *
+ * What an account has the instance ask of an application's host (ADR 0276)
+ * takes turns in the same way.
  */
 import { AppError, ceilingOf } from "@tableurdb/core";
 

@@ -4,7 +4,12 @@
  * whose secret each renewal replaces: REST and MCP read it as any token.
  */
 import { randomBytes } from "node:crypto";
-import { AppError, ceilingOf } from "@tableurdb/core";
+import {
+  AppError,
+  applicationHost,
+  ceilingOf,
+  isRegisteredRedirect,
+} from "@tableurdb/core";
 import type { Database, Tx } from "@tableurdb/db";
 import { sql } from "kysely";
 import { verifyPassword } from "../auth/argon2.js";
@@ -13,7 +18,12 @@ import { hashSecret, liveAccess } from "../auth/delegated.js";
 import { insertApiToken, revokeAccesses, tokenDays } from "../auth/tokens.js";
 import { withAudit } from "../data/audit-context.js";
 import { readGateSettings } from "../settings.js";
-import { findLiveOauthClient } from "./clients.js";
+import {
+  findLiveOauthClient,
+  holdLiveClient,
+  keepApplication,
+  previewOauthClient,
+} from "./clients.js";
 import { sha256Hex } from "./hash.js";
 import { isCodeChallenge, verifyPkce } from "./pkce.js";
 import { tokenReach } from "./reach.js";
@@ -39,9 +49,9 @@ export async function issueAuthorizationCode(
   if (!isCodeChallenge(input.codeChallenge)) {
     throw new AppError("invalid_input");
   }
-  const client = await findLiveOauthClient(db, input.clientId);
+  const client = await previewOauthClient(db, userId, input.clientId);
   if (!client) throw new AppError("invalid_input");
-  if (!client.redirectUris.includes(input.redirectUri)) {
+  if (!isRegisteredRedirect(input.redirectUri, client.redirectUris)) {
     throw new AppError("invalid_input");
   }
   const baseIds = [...new Set(input.baseIds)];
@@ -56,12 +66,17 @@ export async function issueAuthorizationCode(
     throw new AppError("access_denied");
   }
 
+  const clientRowId =
+    applicationHost(input.clientId) === null
+      ? (await findLiveOauthClient(db, input.clientId))?.id
+      : await keepApplication(db, { ...client, clientId: input.clientId });
+  if (!clientRowId) throw new AppError("invalid_input");
   const code = `tdbo_${randomBytes(32).toString("base64url")}`;
   await db
     .insertInto("oauthAuthorizationCodes")
     .values({
       codeHash: sha256Hex(code),
-      clientId: client.id,
+      clientId: clientRowId,
       userId,
       redirectUri: input.redirectUri,
       codeChallenge: input.codeChallenge,
@@ -70,7 +85,8 @@ export async function issueAuthorizationCode(
         baseIds.map((id) => sql`${id}::uuid`),
       )}]::uuid[]`,
       readOnly: input.readOnly === true,
-      allowDelete: input.readOnly === true ? true : input.allowDelete !== false,
+      // Not asked about is not allowed.
+      allowDelete: input.readOnly === true || input.allowDelete === true,
       expiresAt: new Date(Date.now() + CODE_TTL_MS),
     })
     .execute();
@@ -83,9 +99,13 @@ type OauthClient = NonNullable<Awaited<ReturnType<typeof findLiveOauthClient>>>;
 export const CLIENT_REFUSED = "client";
 
 /**
- * The live client these credentials name. A refusal names the client, so
- * that the token address answers `invalid_client` rather than
- * `invalid_grant`.
+ * The live client these credentials name. One that introduces itself by an
+ * address has no secret to give, and one given with it is refused: what
+ * binds a code to it is its verifier (PKCE), and a refresh token works
+ * once. A refusal names the client, so that the token address answers
+ * `invalid_client` rather than `invalid_grant`; but not of an application
+ * that introduces itself, whose address anyone knows: its answer is the one
+ * a wrong code has, so that nobody learns which are in use here.
  */
 async function authenticClient(
   db: Database,
@@ -93,11 +113,18 @@ async function authenticClient(
 ): Promise<OauthClient> {
   const client = await findLiveOauthClient(db, input.clientId);
   if (
-    !client ||
-    !(await verifyPassword(client.secretHash, input.clientSecret))
+    client === null &&
+    applicationHost(input.clientId) !== null &&
+    input.clientSecret === ""
   ) {
-    throw new AppError("invalid_input", CLIENT_REFUSED);
+    throw new AppError("invalid_input");
   }
+  const proved =
+    client !== null &&
+    (client.secretHash === null
+      ? input.clientSecret === ""
+      : await verifyPassword(client.secretHash, input.clientSecret));
+  if (!proved) throw new AppError("invalid_input", CLIENT_REFUSED);
   return client;
 }
 
@@ -234,6 +261,9 @@ export async function exchangeAuthorizationCode(
     db,
     { userId: row.userId, source: "oauth" },
     async (tx) => {
+      if (!(await holdLiveClient(tx, client.id))) {
+        throw new AppError("invalid_input");
+      }
       const taken = await tx
         .updateTable("oauthAuthorizationCodes")
         .set({ usedAt: new Date() })

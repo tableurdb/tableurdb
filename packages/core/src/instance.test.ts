@@ -432,6 +432,7 @@ describe("the settings a token of the administration API may change", () => {
       "invitations",
       "baseCreation",
       "apiTokens",
+      "applicationHosts",
       "inactiveDays",
       "lockAlerts",
       "trashDays",
@@ -500,6 +501,7 @@ describe("what an administrator may set, value by value", () => {
       passwordReset: "self",
       publicLinks: "allowed",
       signupDomains: [],
+      applicationHosts: [],
       automationScripts: false,
       trailToCollector: false,
       attachmentRefusedExtensions: [],
@@ -509,6 +511,23 @@ describe("what an administrator may set, value by value", () => {
       expect(parsed({ defaultLocale }).defaultLocale).toBe(defaultLocale);
     }
     refused({ defaultLocale: "xx" });
+  });
+
+  it("names the hosts whose applications introduce themselves, each once", () => {
+    expect(
+      parsed({ applicationHosts: [" App.Example.org ", "app.example.org"] })
+        .applicationHosts,
+    ).toEqual(["app.example.org"]);
+    for (const host of [
+      "https://app.example.org",
+      "app.example.org:8443",
+      "*.example.org",
+      "localhost",
+      "192.0.2.1",
+      "",
+    ]) {
+      refused({ applicationHosts: [host] });
+    }
   });
 
   it("tells the time in UTC until it is told where it is", () => {

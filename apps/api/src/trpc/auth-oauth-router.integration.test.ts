@@ -149,6 +149,8 @@ describe("an application's consent", () => {
     expect(await viewer.call().auth.oauthClient({ clientId })).toEqual({
       name: "Notebook bridge",
       redirectUris: [REDIRECT],
+      host: null,
+      issuer: "https://grid.example.org",
     });
   });
 
@@ -246,6 +248,29 @@ describe("an application's consent", () => {
     const again = await exchange(consent.code, verifier);
     expect(again.statusCode).toBe(400);
     expect(again.json()).toEqual({ error: "invalid_grant" });
+  });
+
+  it("lets an application delete rows only where the person said so", async () => {
+    const scopeOf = async (asked: {
+      readOnly?: boolean;
+      allowDelete?: boolean;
+    }) => {
+      const { verifier, codeChallenge } = pkce();
+      const { code } = await owner.call().auth.oauthConsent({
+        clientId,
+        redirectUri: REDIRECT,
+        codeChallenge,
+        baseIds: [baseId],
+        ...asked,
+      });
+      const tokens = await tokenOf(code, verifier);
+      const scope = (await findApiToken(db, `Bearer ${tokens.access_token}`))
+        ?.scope;
+      return [scope?.readOnly, scope?.allowDelete];
+    };
+    expect(await scopeOf({ allowDelete: true })).toEqual([false, true]);
+    expect(await scopeOf({ allowDelete: false })).toEqual([false, false]);
+    expect(await scopeOf({})).toEqual([false, false]);
   });
 
   it("gives an application only the tables a role on them reaches", async () => {

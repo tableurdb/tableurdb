@@ -10,8 +10,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findApiToken } from "../auth/tokens.js";
 import { insertBase } from "../data/schema-ops.js";
 import { acceptFormBodies } from "../http.js";
+import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
-import { registerOauthClient } from "./clients.js";
+import { keepApplication, registerOauthClient } from "./clients.js";
 import { issueAuthorizationCode } from "./flow.js";
 import { codeChallengeS256 } from "./pkce.js";
 import { registerOauth } from "./routes.js";
@@ -106,7 +107,31 @@ describe("oauth over HTTP", () => {
       issuer: "https://grid.example.org",
       token_endpoint: "https://grid.example.org/oauth/token",
       code_challenge_methods_supported: ["S256"],
+      client_id_metadata_document_supported: true,
     });
+  });
+
+  it("says whom to ask for access to the MCP endpoint, under the instance's name", async () => {
+    const asked = async (path: string) => {
+      const response = await app.inject({
+        method: "GET",
+        url: `/.well-known/oauth-protected-resource${path}`,
+      });
+      expect(response.statusCode).toBe(200);
+      return response.json<Record<string, unknown>>();
+    };
+    expect(await asked("/mcp")).toEqual({
+      resource: "https://grid.example.org/mcp",
+      resource_name: "TableurDB",
+      authorization_servers: ["https://grid.example.org"],
+      bearer_methods_supported: ["header"],
+    });
+    await writeSettings(db, person, { instanceName: "The ledger" });
+    expect(await asked("")).toMatchObject({
+      resource: "https://grid.example.org",
+      resource_name: "The ledger",
+    });
+    await writeSettings(db, person, { instanceName: null });
   });
 
   it("asks a person only for what it gives, and tells the application the rest", async () => {
@@ -129,34 +154,96 @@ describe("oauth over HTTP", () => {
         to.origin + to.pathname,
         to.searchParams.get("error"),
         to.searchParams.get("state"),
+        // What the page is told, and allows nothing.
+        ...(to.searchParams.has("refused")
+          ? [to.searchParams.get("refused")]
+          : []),
+        // Whose answer it is (RFC 9207).
+        ...(to.searchParams.has("iss") ? [to.searchParams.get("iss")] : []),
       ];
     };
+    const ISSUER = "https://grid.example.org";
     const consent = ["https://here.test/oauth/consent", null, "s 1&x"];
     expect(await goesTo({})).toEqual(consent);
     expect(
       await goesTo({ response_type: "code", code_challenge_method: "S256" }),
     ).toEqual(consent);
 
-    const wrong = [redirectUri, "invalid_request", "s 1&x"];
+    const wrong = [redirectUri, "invalid_request", "s 1&x", ISSUER];
     expect(await goesTo({ response_type: "token" })).toEqual([
       redirectUri,
       "unsupported_response_type",
       "s 1&x",
+      ISSUER,
     ]);
+    // Access to this instance, whichever door is named, and to no other.
+    for (const resource of ["", "/", "/mcp", "/api/v1"]) {
+      expect(await goesTo({ resource: `${ISSUER}${resource}` })).toEqual(
+        consent,
+      );
+    }
+    for (const resource of [
+      "https://elsewhere.example/mcp",
+      "https://grid.example.org.elsewhere.example/mcp",
+      "http://grid.example.org/mcp",
+      "grid",
+    ]) {
+      expect(await goesTo({ resource })).toEqual([
+        redirectUri,
+        "invalid_target",
+        "s 1&x",
+        ISSUER,
+      ]);
+    }
     expect(await goesTo({ code_challenge_method: "plain" })).toEqual(wrong);
     expect(await goesTo({ code_challenge: "short" })).toEqual(wrong);
     expect(await goesTo({ code_challenge: "" })).toEqual(wrong);
 
-    // An address nobody registered is never gone to: the page says so.
+    // The machine's own loopback, at the port the program took.
+    expect(
+      (
+        await goesTo({
+          response_type: "token",
+          redirect_uri: "http://127.0.0.1:51234/callback",
+        })
+      ).slice(0, 2),
+    ).toEqual(["http://127.0.0.1:51234/callback", "unsupported_response_type"]);
+
+    // An address nobody registered is never gone to: the page says so, and
+    // allows nothing. Nor is one of an application that introduces itself,
+    // known here or not: who asks has not signed in.
+    const page = [...consent, "unsupported_response_type"];
     expect(
       await goesTo({
         response_type: "token",
         redirect_uri: "https://elsewhere.example/callback",
       }),
-    ).toEqual(consent);
+    ).toEqual(page);
     expect(
       await goesTo({ response_type: "token", client_id: "tdbc_nobody" }),
-    ).toEqual(consent);
+    ).toEqual(page);
+    const introduced = "https://app.example.org/oauth/client.json";
+    const theirs = {
+      client_id: introduced,
+      resource: "https://elsewhere.example/mcp",
+    };
+    const told = [...consent, "invalid_target"];
+    expect(await goesTo(theirs)).toEqual(told);
+    await writeSettings(db, person, { applicationHosts: ["app.example.org"] });
+    await keepApplication(db, {
+      clientId: introduced,
+      name: "Notebook assistant",
+      redirectUris: [redirectUri],
+    });
+    expect(await goesTo(theirs)).toEqual(told);
+    // A word of the asker's own does not take the refusal away.
+    const twice = await app.inject({
+      method: "GET",
+      url: `/oauth/authorize?refused=&client_id=x&response_type=token`,
+    });
+    expect(String(twice.headers.location)).toMatch(
+      /&refused=unsupported_response_type$/,
+    );
   });
 
   it("exchanges a code for a client that proves itself by header, then renews and revokes by body", async () => {
@@ -261,6 +348,21 @@ describe("oauth over HTTP", () => {
     );
     expect(twice.statusCode).toBe(400);
     expect(twice.json()).toMatchObject({ error: "invalid_request" });
+
+    // A token for another instance is not one this one gives.
+    const elsewhere = await post(
+      "/oauth/token",
+      {
+        grant_type: "refresh_token",
+        refresh_token: "tdbr_x",
+        resource: "https://elsewhere.example/mcp",
+      },
+      basic(),
+    );
+    expect([elsewhere.statusCode, elsewhere.json()]).toEqual([
+      400,
+      { error: "invalid_target" },
+    ]);
 
     const password = await post(
       "/oauth/token",

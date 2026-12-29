@@ -138,6 +138,7 @@ export type SignInDetail =
   /** An application made or taken away (`settings_changed`). */
   | "oauth_client"
   | "oauth_client_revoked"
+  | "oauth_client_restored"
   /** Acting as someone: ended by the administrator, or by its time. */
   | "stopped"
   | "expired"

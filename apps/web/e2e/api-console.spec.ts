@@ -265,18 +265,53 @@ test("an application's consent says what its token reaches in each base", async 
       code_challenge_method: "S256",
       state,
     });
+    // What the page is told is not given here is never asked, and the way
+    // back is offered. An application that introduces itself comes so.
+    await page.goto(
+      `/oauth/consent?${search.toString()}&refused=invalid_target`,
+    );
+    await expect(
+      page.getByText(
+        "Notebook bridge asks for access to another server than this one.",
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Allow" })).toBeHidden();
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.getByRole("button", { name: "Go back to 127.0.0.1" }).click();
+    await page.waitForURL(/^http:\/\/127\.0\.0\.1:65530\/callback\?/);
+    expect(new URL(page.url()).searchParams.get("error")).toBe(
+      "invalid_target",
+    );
+
     await page.goto(`/oauth/authorize?${search.toString()}`);
     const lab = page.getByRole("checkbox", { name: "Lab" });
     await expect(lab).toHaveAccessibleDescription("The whole base");
     const shared = page.getByRole("checkbox", { name: "Desk" });
     await expect(shared).toHaveAccessibleDescription("Only these tables: Open");
-    expect(await accessibilityViolations(page)).toEqual([]);
+    // The answer goes to this computer, where any program can wait for it.
+    await expect(
+      page.getByText("Your answer goes to a program on this computer."),
+    ).toBeVisible();
     await shared.check();
+    // Writing is one thing, deleting another: said, and off until asked.
+    const deletes = page.getByRole("checkbox", { name: "Allow deleting rows" });
+    await expect(deletes).toBeHidden();
+    await page.getByRole("checkbox", { name: "Read only" }).uncheck();
+    await expect(deletes).not.toBeChecked();
+    expect(await accessibilityViolations(page)).toEqual([]);
     await page.getByRole("button", { name: "Allow" }).click();
     await page.waitForURL(/^http:\/\/127\.0\.0\.1:65530\/callback\?/);
     const back = new URL(page.url());
     expect(back.searchParams.get("code")).toMatch(/^tdbo_/);
     expect(back.searchParams.get("state")).toBe(state);
+    expect(back.searchParams.get("iss")).toBe(
+      new URL(test.info().project.use.baseURL ?? "").origin,
+    );
+    const given = await control.query(
+      "select read_only, allow_delete from oauth_authorization_codes where user_id = $1",
+      [userId],
+    );
+    expect(given.rows).toEqual([{ read_only: false, allow_delete: false }]);
     expect(blocked).toEqual([]);
   } finally {
     await control.end();

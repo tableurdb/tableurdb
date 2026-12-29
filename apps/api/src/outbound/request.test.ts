@@ -167,6 +167,12 @@ describe("requestOutbound security", () => {
     expect(answer.status).toBe(302);
     expect(answer.body).toBe("second");
     expect(hits).toBe(2);
+
+    // Nor the first, for a caller to whom the address says who speaks.
+    const told = await callTo(port, ca, "/start", { followRedirect: false });
+    expect(told.status).toBe(302);
+    expect(told.body).toBe("go");
+    expect(hits).toBe(3);
   });
 
   it("does not turn a POST into a GET: a 302 answers as the failure it is", async () => {
