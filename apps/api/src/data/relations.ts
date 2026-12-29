@@ -22,7 +22,7 @@ import {
 import type { Database } from "@tableurdb/db";
 import { sql as sqlTag } from "kysely";
 import { runRows, withAudit, type AuditTx } from "./audit-context.js";
-import { liveTable } from "./live.js";
+import { formerColumnNames, liveTable } from "./live.js";
 import {
   assertOpen,
   changeJunctionSide,
@@ -61,8 +61,9 @@ async function columnNamesOf(db: Database, tableId: string) {
     .select(["name", "label", "deletedAt"])
     .where("tableId", "=", tableId)
     .execute();
+  const former = await formerColumnNames(db, tableId);
   return {
-    names: new Set(rows.map((row) => row.name)),
+    names: new Set([...rows.map((row) => row.name), ...former]),
     live: rows.filter((row) => !row.deletedAt),
   };
 }

@@ -32,15 +32,35 @@ const SESSION_ONLY: ReadonlySet<string> = new Set([
   "rows.print",
 ]);
 
+/**
+ * What takes rows away with what holds them: a field's values, a table, a
+ * base, the trash, a restore point. A token kept from deleting rows deletes
+ * none of these either. Each procedure that deletes is here, or is said by
+ * the test to take no row with it.
+ */
+const DELETES_ROWS: ReadonlySet<string> = new Set([
+  "catalog.deleteColumn",
+  "catalog.deleteTable",
+  "catalog.deleteBase",
+  "catalog.deleteRestorePoint",
+  "catalog.purgeTrash",
+]);
+
 /** What lists or changes the whole account, every base together. */
 const WHOLE_ACCOUNT = /^(notifications|shortcuts)\./;
 
-export function tokenMayCall(
+/** Why a token may not make this call, or null when it may. */
+export function tokenRefusal(
   scope: TokenScope,
   type: "query" | "mutation" | "subscription",
   path: string,
-): boolean {
-  if (SESSION_ONLY.has(path)) return false;
-  if (scope.baseIds && WHOLE_ACCOUNT.test(path)) return false;
-  return !scope.readOnly || type === "query" || READ_ONLY_CALLS.has(path);
+): "access_denied" | "token_cannot_delete" | null {
+  if (SESSION_ONLY.has(path)) return "access_denied";
+  if (scope.baseIds && WHOLE_ACCOUNT.test(path)) return "access_denied";
+  if (scope.readOnly && type !== "query" && !READ_ONLY_CALLS.has(path)) {
+    return "access_denied";
+  }
+  return !scope.allowDelete && DELETES_ROWS.has(path)
+    ? "token_cannot_delete"
+    : null;
 }

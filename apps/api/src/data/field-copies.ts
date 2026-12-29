@@ -10,6 +10,7 @@ import {
   type EngineCatalog,
   type FilterGroup,
   filterColumnNames,
+  formulaReading,
   formulaReferences,
   type LinkSelection,
   REMOVED_FIELD,
@@ -84,6 +85,28 @@ function readFirst(
 }
 
 /**
+ * The field, reading `REMOVED_FIELD` where it reads what its table does not
+ * have: a link to a table in the trash is not copied, and one made later in
+ * the copy, under its name, would give the field something to read.
+ */
+function withoutAbsent(
+  field: ReadingField,
+  known: ReadonlySet<string>,
+): ReadingField {
+  if (!("formula" in field)) {
+    return known.has(field.relation)
+      ? field
+      : { ...field, relation: REMOVED_FIELD };
+  }
+  const expr = field.formula.formula;
+  if (!expr) return field;
+  const formula = formulaReferences(expr)
+    .filter((name) => !known.has(name))
+    .reduce((next, name) => formulaReading(next, name, REMOVED_FIELD), expr);
+  return { ...field, formula: { ...field.formula, formula } };
+}
+
+/**
  * Adds the fields that read others, once the tables, their stored fields
  * and their links exist: each after those it reads, in whatever table they
  * are. What cannot be added then no longer reads where it comes from
@@ -103,20 +126,22 @@ export async function addReadingFields(
     () => true,
   );
   const names = new Map<ReadingField, string>();
-  const add = async (field: ReadingField, asItWas: boolean) => {
+  /** Adds the field, or it `asItWas`, though it no longer reads. */
+  const add = async (field: ReadingField, asItWas?: ReadingField) => {
+    const made = asItWas ?? field;
     const added =
-      "formula" in field
+      "formula" in made
         ? await addColumn(
             db,
             userId,
-            field.tableId,
-            field.formula,
+            made.tableId,
+            made.formula,
             undefined,
-            asItWas,
+            asItWas !== undefined,
           )
         : asItWas
-          ? await insertComputedAsItWas(db, userId, field)
-          : await insertComputed(db, userId, field, () => true);
+          ? await insertComputedAsItWas(db, userId, made)
+          : await insertComputed(db, userId, made, () => true);
     names.set(field, added.name);
   };
   let pending = readFirst(fields, (field) =>
@@ -125,7 +150,7 @@ export async function addReadingFields(
   while (pending.length > 0) {
     const left: ReadingField[] = [];
     for (const field of pending) {
-      const added = await add(field, false).then(
+      const added = await add(field).then(
         () => true,
         // Told by the second try, when it is not that the field no longer
         // reads: a name taken, too many fields, a database that fails.
@@ -136,7 +161,13 @@ export async function addReadingFields(
     }
     if (left.length === pending.length) {
       for (const field of left) {
-        await add(field, true);
+        const known = new Set([
+          ...engineOf(field.tableId).table.columns.map((column) => column.name),
+          ...fields
+            .filter((other) => other.tableId === field.tableId)
+            .flatMap((other) => nameOf(other) ?? []),
+        ]);
+        await add(field, withoutAbsent(field, known));
         await onAdded(field);
       }
       break;

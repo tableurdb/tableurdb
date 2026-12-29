@@ -266,6 +266,36 @@ describe("forgetFieldInAutomation", () => {
     ]);
   });
 
+  it("leaves a script handed no row of the table, once another has a field of that name", () => {
+    const script: AutomationAction = {
+      type: "run_script",
+      code: "const score = 1;",
+    };
+    const marked = { ...script, removed: ["score"] };
+    const stored = parts({ type: "row_created" }, [script]);
+    expect(forgetFieldInAutomation(stored, LOG, "score", true)).toBeNull();
+    expect(
+      forgetFieldInAutomation(stored, LOG, "score", false)?.actions,
+    ).toEqual([marked]);
+    expect(
+      forgetFieldInAutomation(stored, OWN, "score", true)?.actions,
+    ).toEqual([marked]);
+    const loop = (actions: AutomationStep[]): AutomationAction => ({
+      type: "for_each",
+      tableId: LOG,
+      limit: 100,
+      actions,
+    });
+    expect(
+      forgetFieldInAutomation(
+        parts({ type: "row_created" }, [loop([script])]),
+        LOG,
+        "score",
+        true,
+      )?.actions,
+    ).toEqual([loop([marked])]);
+  });
+
   it("answers null for an automation that names the field nowhere", () => {
     expect(
       forgetFieldInAutomation(

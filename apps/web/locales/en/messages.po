@@ -2358,13 +2358,16 @@ msgid "A display name takes at most 80 characters, with a letter or a digit amon
 msgstr "A display name takes at most 80 characters, with a letter or a digit among them."
 
 #: components/table/import-page.tsx
-#: lib/errors.ts
 msgid "A field already has this name"
 msgstr "A field already has this name"
 
 #: components/table/automation-labels.ts
 msgid "A field goes from one value to another"
 msgstr "A field goes from one value to another"
+
+#: lib/errors.ts
+msgid "A field has this name, or had it before it was deleted"
+msgstr "A field has this name, or had it before it was deleted"
 
 #: components/table/automations-page.tsx
 msgid "A field it names was deleted or is in the trash: it does not run until it is set again."
@@ -7307,6 +7310,7 @@ msgstr "Deleted bases, tables, fields, and views wait there with their data, and
 #: components/dashboards/dashboard-filters-form.tsx
 #: components/fields/field-settings.tsx
 #: components/history/setting-words.ts
+#: components/settings/webhooks-panel.tsx
 #: components/table/automation-change.tsx
 #: components/table/automation-row-fields.tsx
 #: components/table/automations-page.tsx
@@ -13435,6 +13439,10 @@ msgstr "Not saved: this field asks for a reason."
 #: components/admin/attributes-tab.tsx
 msgid "Not sent (set here)"
 msgstr "Not sent (set here)"
+
+#: lib/known-text.ts
+msgid "Not sent: the person this webhook sends as may no longer read or export this"
+msgstr "Not sent: the person this webhook sends as may no longer read or export this"
 
 #: components/admin/sources-tab.tsx
 msgid "Not set"

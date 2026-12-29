@@ -61,7 +61,9 @@ export function webhookDraft(
     events: hook
       ? WEBHOOK_EVENTS.filter((event) => hook.events.includes(event))
       : ["insert", "update", "delete"],
-    watch: (hook?.watchColumns ?? []).filter((name) => fields.has(name)),
+    // One that went stays until it is taken out by hand: the last of them
+    // gone, the webhook would follow every field.
+    watch: hook?.watchColumns ?? [],
     filter: filter.success ? onLiveFields(filter.data, fields) : NO_CONDITION,
     includeValues: hook?.includeValues ?? false,
     keepHeaders: hook?.hasHeaders ?? false,

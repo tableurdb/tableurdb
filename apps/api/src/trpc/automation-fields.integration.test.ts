@@ -4,6 +4,7 @@
  * holds the automation, which says why to whoever may change it. One
  * automation held never holds back the table's others.
  */
+import { randomBytes } from "node:crypto";
 import { emptyStore } from "../files/store.test-helpers.js";
 import { tmpdir } from "node:os";
 import type { AutomationAction, AutomationTrigger } from "@tableurdb/core";
@@ -16,8 +17,11 @@ import {
   runAutomation,
   saveAutomation,
 } from "../automations.js";
+import { keyRing } from "../auth/key-ring.js";
 import { withAudit } from "../data/audit-context.js";
+import { freeFormerNames } from "../data/former-fields.test-helpers.js";
 import { narrowOn } from "../data/rules.test-helpers.js";
+import { removeTable } from "../data/tables.js";
 import { DiskStore } from "../files/index.js";
 import { jobRunners } from "../job-runners.js";
 import { type JobRow, runJob } from "../jobs.js";
@@ -62,6 +66,7 @@ describe("an automation whose field went", () => {
     smtp = await fakeSmtp();
     deps = {
       db,
+      key: keyRing(randomBytes(32)),
       bus: recordingBus().bus,
       smtp: {
         SMTP_HOST: "127.0.0.1",
@@ -202,6 +207,8 @@ describe("an automation whose field went", () => {
       new AbortController().signal,
     );
     expect(done?.status).toBe("done");
+    // What named it is asked to take up nothing by itself.
+    await freeFormerNames(db);
   }
 
   /** A field of the keeper's, deleted for good, then made again. */
@@ -520,5 +527,29 @@ describe("an automation whose field went", () => {
       actions,
     });
     expect((await listed(id, flow.id))?.scriptFields).toEqual([]);
+  });
+
+  it("a script goes on when a table goes whose link had the name of a field it may read", async () => {
+    await writeSettings(db, ownerId, { automationScripts: true });
+    const clients = await table("Clients", []);
+    const orders = await table("Orders", []);
+    const bills = await table("Bills", [
+      { name: "client", label: "Client", fieldType: "text" },
+    ]);
+    const link = await owner.call().catalog.addRelation({
+      tableId: orders,
+      label: "Client",
+      kind: "one_to_many",
+      targetTableId: clients,
+    });
+    expect(link.name).toBe("client");
+    const rowId = await insert(bills, { title: "Bill 1", client: "Ana" });
+    const flow = await automation(bills, { type: "row_updated" }, [
+      { type: "run_script", code: "return { who: input.values.client };" },
+    ]);
+    await owner.call().catalog.deleteTable({ tableId: clients });
+    await removeTable(db, emptyStore, ownerId, clients, () => undefined);
+    expect((await run(flow.id, rowId)).error ?? null).toBeNull();
+    expect((await listed(bills, flow.id))?.scriptFields).toEqual([]);
   });
 });

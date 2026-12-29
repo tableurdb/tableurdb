@@ -708,6 +708,13 @@ export interface ExternalWriteSteps {
   xactId: Generated<string | null>;
 }
 
+export interface FormerFields {
+  comesBack: Generated<boolean>;
+  name: string;
+  physicalName: string;
+  tableId: string;
+}
+
 export interface GroupMembers {
   groupId: string;
   userId: string;
@@ -1481,6 +1488,7 @@ export interface DB {
   externalWatches: ExternalWatches;
   externalWrites: ExternalWrites;
   externalWriteSteps: ExternalWriteSteps;
+  formerFields: FormerFields;
   groupMembers: GroupMembers;
   groups: Groups;
   installationTokens: InstallationTokens;

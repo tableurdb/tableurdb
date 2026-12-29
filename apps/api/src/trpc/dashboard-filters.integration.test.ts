@@ -7,6 +7,7 @@ import { REMOVED_FIELD } from "@tableurdb/core";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { withAudit } from "../data/audit-context.js";
+import { freeFormerNames } from "../data/former-fields.test-helpers.js";
 import { purgeColumn } from "../data/schema-ops.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import { errorCode } from "./caller.test-helpers.js";
@@ -54,6 +55,8 @@ describe("the filters of a dashboard", () => {
       .where("name", "=", name)
       .executeTakeFirstOrThrow();
     await purgeColumn(world.db, world.ownerId, field.id);
+    // What named it is asked to take up nothing by itself.
+    await freeFormerNames(world.db);
   };
   const share = (
     id: string,

@@ -12,7 +12,7 @@ import type { Database } from "@tableurdb/db";
 import { sql as sqlTag } from "kysely";
 import { withAudit } from "./audit-context.js";
 import { assembleEngine, loadCatalogRows } from "./engine.js";
-import { liveColumn } from "./live.js";
+import { formerColumnNames, liveColumn } from "./live.js";
 import { isUniqueViolation } from "./schema-ops.js";
 
 export type ComputedInput = {
@@ -80,7 +80,10 @@ export async function insertComputed(
   ) {
     throw new AppError("column_already_exists");
   }
-  const { name, config } = plannedComputed({ ...input, label }, all);
+  const { name, config } = plannedComputed(
+    { ...input, label },
+    await namesTaken(db, input.tableId, all),
+  );
   const rows = await loadCatalogRows(db, [input.tableId]);
   const trial = assembleEngine(
     input.tableId,
@@ -130,9 +133,10 @@ export async function insertComputedAsItWas(
   input: ComputedInput,
 ): Promise<{ id: string; name: string }> {
   const label = input.label ?? input.name ?? input.target;
+  const all = await columnsOf(db, input.tableId);
   const { name, config } = plannedComputed(
     { ...input, label },
-    await columnsOf(db, input.tableId),
+    await namesTaken(db, input.tableId, all),
   );
   return writeComputed(db, userId, { ...input, name, label }, config);
 }
@@ -145,15 +149,25 @@ function columnsOf(db: Database, tableId: string) {
     .execute();
 }
 
+/** The names of a table's fields, of those in the trash and of those gone. */
+async function namesTaken(
+  db: Database,
+  tableId: string,
+  all: ReadonlyArray<{ name: string }>,
+): Promise<Set<string>> {
+  return new Set([
+    ...all.map((column) => column.name),
+    ...(await formerColumnNames(db, tableId)),
+  ]);
+}
+
 /** The name a lookup or a rollup takes, and the settings it keeps. */
 function plannedComputed(
   input: ComputedInput & { label: string },
-  all: ReadonlyArray<{ name: string }>,
+  taken: ReadonlySet<string>,
 ) {
   return {
-    name:
-      input.name ??
-      deriveColumnName(input.label, new Set(all.map((column) => column.name))),
+    name: input.name ?? deriveColumnName(input.label, taken),
     config: {
       relation: input.relation,
       target: input.target,

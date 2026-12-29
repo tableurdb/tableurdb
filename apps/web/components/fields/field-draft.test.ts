@@ -946,6 +946,27 @@ describe("fieldRequest", () => {
     ).toMatchObject({ makePrimary: false });
   });
 
+  it("sends a formula's code only when it changes: one that no longer reads keeps its new name", () => {
+    const editing = column({
+      name: "placed",
+      label: "Placed",
+      fieldType: "formula",
+      formulaSource: "{tableurdb_removed} & 1",
+    });
+    const sent = (change: Partial<ReturnType<typeof draftOf>>) =>
+      fieldRequest(
+        { ...draftOf(editing, table, tables), ...change },
+        { mode: "edit", column: editing },
+        table,
+      );
+    expect(sent({ label: "Once placed" })).toMatchObject({
+      input: { label: "Once placed", formulaSource: undefined },
+    });
+    expect(sent({ formula: "{amount} & 1" })).toMatchObject({
+      input: { formulaSource: "{amount} & 1" },
+    });
+  });
+
   it("changes a field: its renamed options, its new type, its place as primary", () => {
     const editing = column({
       name: "stage",

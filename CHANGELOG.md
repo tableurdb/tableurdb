@@ -53,10 +53,35 @@ first.
 - **An application comes back to its person's own computer on any port.** An address
   registered as `http://127.0.0.1:8123/done` or `http://localhost/done` is matched
   without its port, which a program takes as it finds it free.
+- **A token that may not delete rows no longer deletes what holds them:** a field, a
+  table, a base, a restore point, the trash (`token_cannot_delete`). It could, where
+  its author could. If a script relies on it, give its token the right to delete.
 - An application revoked loses the codes it had not exchanged yet.
+- **A field made under the label of one deleted for good takes another name for the
+  API**, `salary_2`, as it did while the first was in the trash. A program that makes
+  fields reads the name in the answer; one that asks for a name its table had is
+  refused (`column_already_exists`). Migration 0034 reads the names given before in
+  the change trail. ADR 0281.
 
 ### Fixed
 
+- **A field no longer takes up what was said of another of its name**, deleted for
+  good before it was made: rules of rows, views' filters and their public links,
+  rights and formulas that named a link to a deleted table, the fields a status lets
+  change in a closed row, what a webhook waits for, a button's address, a row's
+  history, a row put back from the trash, and what a side table keeps in a client's
+  database. A field's name is now given once in its table (see "Changed").
+- **A webhook's call sent again is held to what its maker may read now.** What had
+  failed kept what it was to say, as whoever made the webhook then could read it: sent
+  again later, or after somebody else gave the webhook another address, it could tell a
+  field or a row that a rule hides from its new maker, or from one whose rights had been
+  narrowed since. It leaves without that field, or not at all.
+- What named a link to a table deleted for good is marked, as for any other field: it
+  holds on no row until it is set again.
+- A step that asked for a field deleted for good can be taken: nobody could any more.
+- A formula, a lookup or a rollup that no longer reads can be given another name.
+- Saving a webhook that waited for a field deleted since no longer has it follow every
+  field: the field stays in its list, as deleted, until it is taken out.
 - By the API, `search` with `fields` finds the words in every field the caller
   reads: it looked only in the fields given back, and so told fewer records.
 - The page where an application asks for access says whether it may delete rows. With

@@ -1,12 +1,19 @@
 /**
  * Fields added to one table at once: each moves the fields after its
- * place, one after the other.
+ * place, one after the other. And two forgotten at once in one base.
  */
 import { randomBytes } from "node:crypto";
 import type { Database } from "@tableurdb/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql } from "kysely";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestDatabase } from "../test-database.js";
-import { addColumn, insertBase, insertTable } from "./schema-ops.js";
+import { withAudit } from "./audit-context.js";
+import {
+  addColumn,
+  forgetColumn,
+  insertBase,
+  insertTable,
+} from "./schema-ops.js";
 
 const suffix = randomBytes(6).toString("hex");
 
@@ -14,6 +21,7 @@ describe("concurrent column adds", () => {
   let db: Database;
   let close: (() => Promise<void>) | undefined;
   let owner = "";
+  let baseId = "";
   let tableId = "";
 
   beforeAll(async () => {
@@ -30,7 +38,7 @@ describe("concurrent column adds", () => {
         .returning("id")
         .executeTakeFirstOrThrow()
     ).id;
-    const baseId = (await insertBase(db, owner, { name: "Lab" })).id;
+    baseId = (await insertBase(db, owner, { name: "Lab" })).id;
     tableId = (
       await insertTable(db, owner, {
         baseId,
@@ -76,5 +84,41 @@ describe("concurrent column adds", () => {
         .execute()
     ).map((row) => row.position);
     expect(positions).toEqual(positions.map((_, index) => index));
+  });
+
+  it("forgets a field of a base once another is forgotten, and none waits for the other in turn", async () => {
+    const other = await insertTable(db, owner, {
+      baseId,
+      name: "Others",
+      columns: [{ name: "title", label: "Title", fieldType: "text" }],
+    });
+    const forget = (id: string, then: () => Promise<void>) =>
+      withAudit(
+        db,
+        { userId: owner, tableId: id, source: "trash" },
+        async (tx) => {
+          await forgetColumn(tx, id, "gone");
+          await then();
+          // Another link of the same table: its own turn through the base.
+          await forgetColumn(tx, id, "gone_too");
+        },
+      );
+    const ended: string[] = [];
+    let second: Promise<void> = Promise.resolve();
+    await forget(tableId, async () => {
+      second = forget(other.id, () => Promise.resolve()).then(() => {
+        ended.push("second");
+      });
+      await vi.waitFor(async () => {
+        const { rows } = await sql<{ n: number }>`
+          select count(*)::int as n from pg_stat_activity
+           where datname = current_database() and wait_event_type = 'Lock'
+        `.execute(db);
+        expect(rows[0]?.n).toBe(1);
+      });
+      expect(ended).toEqual([]);
+    });
+    await second;
+    expect(ended).toEqual(["second"]);
   });
 });

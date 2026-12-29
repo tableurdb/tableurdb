@@ -20,6 +20,7 @@ import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { withAudit, type AuditTx } from "../data/audit-context.js";
 import type { CatalogRows } from "../data/engine.js";
+import { formerColumnNames, returningColumnNames } from "../data/live.js";
 import { uniqueLabel } from "../data/relations.js";
 import {
   fieldIsRead,
@@ -193,6 +194,8 @@ async function addClientColumn(
     column: SourceColumn;
     position: number;
     taken: Set<string>;
+    /** The name each column had when its field was deleted for good. */
+    returning?: ReadonlyMap<string, string>;
     /** Labels of the table's fields that are no column of the client's. */
     labelled?: readonly { label: string }[];
     /** The exposed table the column's foreign key points to. */
@@ -208,7 +211,9 @@ async function addClientColumn(
     .insertInto("dataColumns")
     .values({
       tableId,
-      name: deriveColumnName(column.name, input.taken),
+      name:
+        input.returning?.get(column.name) ??
+        deriveColumnName(column.name, input.taken),
       label: uniqueLabel(input.labelled ?? [], column.name),
       description: column.comment,
       physicalName: column.name,
@@ -261,7 +266,13 @@ async function linkBack(tx: AuditTx, link: ClientLink): Promise<void> {
     .insertInto("dataColumns")
     .values({
       tableId: target,
-      name: deriveColumnName(label, new Set(fields.map((field) => field.name))),
+      name: deriveColumnName(
+        label,
+        new Set([
+          ...fields.map((field) => field.name),
+          ...(await formerColumnNames(tx, target)),
+        ]),
+      ),
       label,
       physicalName: `x_${randomBytes(12).toString("hex")}`,
       externalType: null,
@@ -977,7 +988,11 @@ async function refreshOne(
       const byPhysical = new Map(
         stored.filter(ofClient).map((column) => [column.physicalName, column]),
       );
-      const taken = new Set(stored.map((column) => column.name));
+      const taken = new Set([
+        ...stored.map((column) => column.name),
+        ...(await formerColumnNames(tx, table.id)),
+      ]);
+      const returning = await returningColumnNames(tx, table.id);
       const labelled = stored.filter(
         (column) => column.deletedAt === null && !ofClient(column),
       );
@@ -1006,6 +1021,7 @@ async function refreshOne(
             column,
             position,
             taken,
+            returning,
             labelled,
             target: links.get(column.name),
             isPrimary: false,

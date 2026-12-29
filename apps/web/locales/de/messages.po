@@ -2358,13 +2358,16 @@ msgid "A display name takes at most 80 characters, with a letter or a digit amon
 msgstr "Ein Anzeigename hat höchstens 80 Zeichen, darunter einen Buchstaben oder eine Ziffer."
 
 #: components/table/import-page.tsx
-#: lib/errors.ts
 msgid "A field already has this name"
 msgstr "Ein Feld hat bereits diesen Namen"
 
 #: components/table/automation-labels.ts
 msgid "A field goes from one value to another"
 msgstr "Ein Feld wechselt von einem Wert zu einem anderen"
+
+#: lib/errors.ts
+msgid "A field has this name, or had it before it was deleted"
+msgstr "Ein Feld trägt diesen Namen oder trug ihn, bevor es gelöscht wurde"
 
 #: components/table/automations-page.tsx
 msgid "A field it names was deleted or is in the trash: it does not run until it is set again."
@@ -7307,6 +7310,7 @@ msgstr "Gelöschte Basen, Tabellen, Felder und Ansichten warten dort mit ihren D
 #: components/dashboards/dashboard-filters-form.tsx
 #: components/fields/field-settings.tsx
 #: components/history/setting-words.ts
+#: components/settings/webhooks-panel.tsx
 #: components/table/automation-change.tsx
 #: components/table/automation-row-fields.tsx
 #: components/table/automations-page.tsx
@@ -13435,6 +13439,10 @@ msgstr "Nicht gespeichert: Dieses Feld verlangt eine Begründung."
 #: components/admin/attributes-tab.tsx
 msgid "Not sent (set here)"
 msgstr "Nicht gesendet (hier festgelegt)"
+
+#: lib/known-text.ts
+msgid "Not sent: the person this webhook sends as may no longer read or export this"
+msgstr "Nicht gesendet: Die Person, in deren Namen dieser Webhook sendet, darf dies nicht mehr lesen oder exportieren"
 
 #: components/admin/sources-tab.tsx
 msgid "Not set"

@@ -15,6 +15,9 @@ const TRAIL = "a trail itself, append-only";
 const JOURNAL = "the journal of an act, written by the act it records";
 /** Changed from Administration or by the account: on the sign-in trail. */
 const SIGN_IN = "each change written on the sign-in trail, by its kind";
+/** A table's circuit, which the application reads and does not write. */
+const CIRCUIT =
+  "changed by `tableurdb_save_status_circuit` and `tableurdb_forget_status_field` alone, which write the change trail";
 /** What a protocol keeps for a moment: it expires, and carries no right. */
 const PASSING = "state that expires, holding no right of its own";
 /** What the instance counts or remembers to work: no one's decision. */
@@ -69,14 +72,12 @@ const UNTRACED: Record<string, string> = {
     "opened and ended on the sign-in trail; one that expires is deleted by the purge",
   oauth_clients: SIGN_IN,
   emergency_access: "an opening of a base, on the change trail as `access`",
-  status_circuits:
-    "changed by `tableurdb_save_status_circuit` alone, which writes the change trail",
-  status_states:
-    "changed by `tableurdb_save_status_circuit` alone, which writes the change trail",
-  status_transitions:
-    "changed by `tableurdb_save_status_circuit` alone, which writes the change trail",
-  status_transition_grants:
-    "changed by `tableurdb_save_status_circuit` alone, which writes the change trail",
+  former_fields:
+    "written as a field is deleted for good, which the change trail tells",
+  status_circuits: CIRCUIT,
+  status_states: CIRCUIT,
+  status_transitions: CIRCUIT,
+  status_transition_grants: CIRCUIT,
   login_challenges: PASSING,
   api_creations: PASSING,
   webauthn_challenges: PASSING,

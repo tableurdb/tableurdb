@@ -943,7 +943,12 @@ export function fieldRequest(
       unique,
       fieldType: converting ? (fieldType as never) : undefined,
       config: config,
-      formulaSource: formula ? draft.formula : undefined,
+      // As it was, it is not sent: one that no longer reads would be refused
+      // with the label that changes.
+      formulaSource:
+        formula && draft.formula !== editing.formulaSource
+          ? draft.formula
+          : undefined,
       optionRenames: renames.length > 0 ? renames : undefined,
     },
     makePrimary: draft.primary && !editing.isPrimary && isPrimaryType(type),

@@ -452,6 +452,162 @@ it("an upgrade says how each automation's last run went, and nothing for one tha
   }
 });
 
+// 0034 reads in the change trail the names of the fields deleted for good.
+it("an upgrade keeps the names its tables' fields had, and lets no other take them", async () => {
+  const { db, pool, close } = await emptyDatabase();
+  const earlier = await mkdtemp(join(tmpdir(), "migrations-"));
+  try {
+    for (const file of await filesBefore("0034")) {
+      await copyFile(join(MIGRATIONS, file), join(earlier, file));
+    }
+    await migrateDb(pool, earlier);
+    const { rows: people } = await sql<{ id: string }>`
+      insert into users (email, display_name)
+      values ('owner@example.org', 'Owner') returning id
+    `.execute(db);
+    const actor = people[0]?.id ?? "";
+    const { rows: tables } = await withAudit(db, { userId: actor }, (tx) =>
+      sql<{ id: string }>`
+        with place as (
+          insert into workspaces (name) values ('Office') returning id
+        ),
+        base as (
+          insert into bases (name, workspace_id)
+          select 'Desk', id from place returning id
+        )
+        insert into data_tables (base_id, name, physical_name)
+        select base.id, name, 'data_' || replace(gen_random_uuid()::text, '-', '')
+          from base, (values ('Kept'), ('Gone')) as t (name)
+        returning id
+      `.execute(tx),
+    );
+    const [kept = "", gone = ""] = tables.map((table) => table.id);
+    const add = (tableId: string, names: string[]) =>
+      withAudit(db, { userId: actor, tableId }, (tx) =>
+        sql`
+          insert into data_columns (table_id, name, physical_name, label, field_type)
+          select ${tableId}::uuid, name, name, name, 'text'
+            from jsonb_array_elements_text(${JSON.stringify(names)}::jsonb) as name
+        `.execute(tx),
+      );
+    const drop = (tableId: string, name: string) =>
+      withAudit(db, { userId: actor, tableId }, (tx) =>
+        sql`delete from data_columns where table_id = ${tableId} and name = ${name}`.execute(
+          tx,
+        ),
+      );
+    await add(kept, ["title", "salary", "twice", "again"]);
+    await add(gone, ["title"]);
+    // Renamed is not deleted; made again and still there, it is a field's.
+    await withAudit(db, { userId: actor, tableId: kept }, (tx) =>
+      sql`update data_columns set label = 'Name' where name = 'title'`.execute(
+        tx,
+      ),
+    );
+    await drop(kept, "salary");
+    await drop(kept, "again");
+    await add(kept, ["again"]);
+    await drop(kept, "twice");
+    await add(kept, ["twice"]);
+    await drop(kept, "twice");
+    await drop(gone, "title");
+    await withAudit(db, { userId: actor }, (tx) =>
+      sql`delete from data_tables where id = ${gone}`.execute(tx),
+    );
+    await migrateDb(pool);
+
+    const former = async () =>
+      (
+        await sql<{ id: string; name: string }>`
+          select table_id as id, name from former_fields order by name
+        `.execute(db)
+      ).rows;
+    expect(await former()).toEqual([
+      { id: kept, name: "salary" },
+      { id: kept, name: "twice" },
+    ]);
+    await expect(add(kept, ["salary"])).rejects.toThrow(/deleted field/);
+    // From now on, the deletion itself keeps it.
+    await drop(kept, "again");
+    expect((await former()).map((field) => field.name)).toEqual([
+      "again",
+      "salary",
+      "twice",
+    ]);
+    // A table deleted for good leaves none.
+    await withAudit(db, { userId: actor }, (tx) =>
+      sql`delete from data_tables where id = ${kept}`.execute(tx),
+    );
+    expect(await former()).toEqual([]);
+  } finally {
+    await close();
+    await rm(earlier, { recursive: true, force: true });
+  }
+});
+
+// 0034 takes out of each table's circuit the fields its catalog lost.
+it("an upgrade leaves a circuit no field deleted for good, and each other one in its place", async () => {
+  const { db, pool, close } = await emptyDatabase();
+  const earlier = await mkdtemp(join(tmpdir(), "migrations-"));
+  try {
+    for (const file of await filesBefore("0034")) {
+      await copyFile(join(MIGRATIONS, file), join(earlier, file));
+    }
+    await migrateDb(pool, earlier);
+    await db.transaction().execute(async (tx) => {
+      // The circuit and two fields alone, one in the trash.
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`
+        with grid as (select gen_random_uuid() as id),
+        fields as (
+          insert into data_columns
+            (table_id, name, physical_name, label, field_type, position, deleted_at)
+          select id, name, name, name, 'text', 0, gone::timestamptz
+            from grid, (values ('live', null), ('trashed', '2026-12-01')) as f (name, gone)
+        ),
+        circuit as (
+          insert into status_circuits (table_id, key, name)
+          select id, 'custom', 'Review' from grid returning id
+        ),
+        states as (
+          insert into status_states (circuit_id, key, label, writable_fields)
+          select circuit.id, s.key, s.key, s.fields::text[]
+            from circuit, (values
+              ('any', null), ('none', '{}'), ('lost', '{purged}'),
+              ('some', '{trashed,purged,live}')
+            ) as s (key, fields)
+          returning id, circuit_id, key
+        )
+        insert into status_transitions
+          (circuit_id, from_state_id, to_state_id, key, label, require_fields)
+        select a.circuit_id, a.id, b.id, 'step', 'Step', '{purged,trashed,live}'
+          from states a, states b where a.key = 'any' and b.key = 'some'
+      `.execute(tx);
+    });
+    await migrateDb(pool);
+    const states = await sql`
+      select s.key, s.writable_fields as fields from status_states s
+        join status_circuits c on c.id = s.circuit_id
+       where c.table_id is not null order by s.key
+    `.execute(db);
+    expect(states.rows).toEqual([
+      { key: "any", fields: null },
+      { key: "lost", fields: [] },
+      { key: "none", fields: [] },
+      { key: "some", fields: ["trashed", "live"] },
+    ]);
+    const steps = await sql`
+      select t.require_fields as fields from status_transitions t
+        join status_circuits c on c.id = t.circuit_id
+       where c.table_id is not null
+    `.execute(db);
+    expect(steps.rows).toEqual([{ fields: ["trashed", "live"] }]);
+  } finally {
+    await close();
+    await rm(earlier, { recursive: true, force: true });
+  }
+});
+
 // A migration may refuse a database (ADR 0106): it asks before any
 // pending migration runs, so that a refusal changes nothing.
 describe("a migration that asks before it runs", () => {

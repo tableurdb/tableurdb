@@ -438,6 +438,21 @@ function WebhookForm(props: {
               {column.label}
             </label>
           ))}
+          {draft.watch
+            .filter((name) => !props.columns.some((c) => c.name === name))
+            .map((name) => (
+              <label key={name} className="flex items-center gap-1 text-danger">
+                <Checkbox
+                  checked
+                  onChange={() =>
+                    change({
+                      watch: draft.watch.filter((kept) => kept !== name),
+                    })
+                  }
+                />
+                {t`Deleted field`}
+              </label>
+            ))}
         </fieldset>
       ) : null}
       <div className="flex flex-col gap-1">
@@ -690,7 +705,7 @@ export function WebhooksPanel(props: {
               {hook.watchColumns?.length
                 ? ` · ${t`when changed: ${{
                     fields: hook.watchColumns
-                      .map((name) => labels.get(name) ?? name)
+                      .map((name) => labels.get(name) ?? t`Deleted field`)
                       .join(", "),
                   }}`}`
                 : ""}

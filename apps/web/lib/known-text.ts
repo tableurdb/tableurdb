@@ -40,6 +40,7 @@ const KNOWN: Record<string, MessageDescriptor> = {
   "Answer too large": msg`Answer too large`,
   "Mail is not configured": msg`Mail is not configured`,
   "Sealed with a lost key": msg`The instance no longer holds the key that sealed its secret: give it again`,
+  "Not told any more": msg`Not sent: the person this webhook sends as may no longer read or export this`,
   "Webhook disabled": msg`Webhook disabled after too many failures`,
   "No row to try on": msg`This table has no row to try on`,
   "Loop limit": msg`Stopped: automation loop`,

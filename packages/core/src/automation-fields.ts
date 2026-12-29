@@ -96,14 +96,17 @@ function codeNames(code: string, name: string): boolean {
 }
 
 /** A text whose keys `name` name `REMOVED_FIELD` instead. */
-function forgetInText(text: string, name: string): string {
+export function forgetInText(text: string, name: string): string {
   return text.replace(TEMPLATE_KEY, (match, key: string) =>
     key === name ? `{{${REMOVED_FIELD}}}` : match,
   );
 }
 
 /** Names whose `name` is `REMOVED_FIELD`: two deleted under one mark are one. */
-function forgetInNames(names: readonly string[], name: string): string[] {
+export function forgetInNames(
+  names: readonly string[],
+  name: string,
+): string[] {
   return [
     ...new Set(names.map((field) => (field === name ? REMOVED_FIELD : field))),
   ];
@@ -149,12 +152,15 @@ function forgetInImport(
  * An automation once `name`, a field of `tableId`, is deleted for good,
  * or null when it names it nowhere. `tableId` may be the automation's own
  * table, one its loops go through, or one it makes rows in; a script names
- * the field when its code holds the name as a word, whichever table.
+ * the field when its code holds the name as a word, whichever table: unless
+ * it is handed no row of `tableId`, and another table has a field of that name
+ * (`namedElsewhere`), which it may as well read.
  */
 export function forgetFieldInAutomation(
   parts: AutomationParts,
   tableId: string,
   name: string,
+  namedElsewhere = false,
 ): { trigger: AutomationTrigger; actions: AutomationAction[] } | null {
   const own = parts.tableId === tableId;
   const filter = (group: FilterGroup, on: boolean) =>
@@ -249,7 +255,9 @@ export function forgetFieldInAutomation(
             : {}),
         };
       case "run_script":
-        return codeNames(item.code, name) && !item.removed?.includes(name)
+        return (reads || !namedElsewhere) &&
+          codeNames(item.code, name) &&
+          !item.removed?.includes(name)
           ? { ...item, removed: [...(item.removed ?? []), name] }
           : item;
       case "answer":

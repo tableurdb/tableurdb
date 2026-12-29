@@ -10,7 +10,7 @@ import { AppError, limitIn } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { filesInComments } from "../data/comment-files.js";
-import { columnAttachmentKeys } from "../data/tables.js";
+import { columnAttachmentKeys } from "../data/column-files.js";
 import { addJob, TASKS } from "../queue/jobs.js";
 import { readGateSettings } from "../settings.js";
 
