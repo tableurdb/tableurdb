@@ -11,6 +11,7 @@
  * automation does not run.
  */
 import {
+  daysFromToday,
   LINK_KEY,
   makesLinks,
   stepsOf,
@@ -420,6 +421,7 @@ export function unknownTextKeys(
           const key = inside.trim();
           const gives =
             keys.includes(key) ||
+            daysFromToday(key) !== null ||
             known.some((table) => table?.live.has(key)) ||
             (type === "webhook" && /^body(_\w+)?$/.test(key)) ||
             (scripted && /^script_\w+$/.test(key)) ||
@@ -443,6 +445,18 @@ export function unknownTextKeys(
     } else if (action.type !== "import_file") read([action], own, keys);
   }
   return [...unknown];
+}
+
+/** The days its texts name, `today_plus_14`, each with how far it is. */
+export function daysNamed(
+  actions: readonly AutomationAction[],
+): Map<string, number> {
+  const named = new Map<string, number>();
+  for (const key of stepsOf(actions).flatMap(stepTexts).flatMap(textKeys)) {
+    const days = daysFromToday(key);
+    if (days !== null) named.set(key, days);
+  }
+  return named;
 }
 
 type Branch = Extract<AutomationAction, { type: "branch" }>;

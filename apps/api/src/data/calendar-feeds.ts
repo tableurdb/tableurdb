@@ -20,6 +20,7 @@ import {
   type CalendarEvent,
   type CalendarMoment,
   dayInZone,
+  plusDays,
   describeColumns,
   effectiveTableRole,
   endField,
@@ -259,9 +260,8 @@ export async function calendarFeedDocument(
   const { defaultLocale, defaultTimeZone: timeZone } =
     await readGateSettings(db);
   // Counted from its midnight, not from now: a day may last 23 hours.
-  const today = Date.parse(dayInZone(now, timeZone));
-  const day = (offset: number) =>
-    new Date(today + offset * 86_400_000).toISOString().slice(0, 10);
+  const today = dayInZone(now, timeZone);
+  const day = (offset: number) => plusDays(today, offset);
   // A filter that does not read as written keeps every event out: the
   // feed answers as one it may no longer read, its view's page says why.
   let kept: ViewScope;

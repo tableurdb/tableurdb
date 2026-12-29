@@ -523,9 +523,12 @@ automation is switched off.
 "Today" is a day somewhere: an automation reads it, and tells the hours of its
 texts, in the time zone of its schedule, or in the instance's, which an
 administrator sets under **Administration**, **Settings**; a field that keeps a
-time zone of its own comes first. `{{now}}` gives a date the day it is there, and
-a date and time the moment; a day alone, put in a date and time, is its midnight
-there. What a call or a script wrote keeps the day it was written with.
+time zone of its own comes first. `{{today}}` is that day, `{{today_plus_14}}`
+two weeks later and `{{today_minus_7}}` a week before, up to 9999 days: a due
+date in the row it makes, a deadline in the mail it sends. A field of that name
+comes first. `{{now}}` gives a date the day it is there, and a date and time the
+moment; a day alone, put in a date and time, is its midnight there. What a call
+or a script wrote keeps the day it was written with.
 
 One that starts on a comment writes `{{comment_text}}`, `{{comment_by}}` and
 `{{comment_field}}` in its texts: what is said (the names of its files when it

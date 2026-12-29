@@ -3,6 +3,8 @@ import { isDeepStrictEqual } from "node:util";
 import {
   cutTo,
   dayInZone,
+  daysNamed,
+  plusDays,
   AppError,
   type AutomationAction,
   type COMMENT_KEYS,
@@ -117,6 +119,7 @@ import { addNamesOf } from "./data/people-named.js";
 import { type FileStore, readFile } from "./files/index.js";
 import { mailNotTaken, sendMail, type SmtpConfig } from "./mail.js";
 import {
+  dayText,
   messageStyle,
   type MessageStyle,
   messageValues,
@@ -2433,7 +2436,14 @@ async function openRun(
   const rowId = tried?.id ?? request.rowId ?? "";
   // Whoever the row names is named in a text, their role gone or not.
   await addNamesOf(deps.db, people, readEngine, [row ?? before]);
+  // Every script is given the day, whether or not a text names it.
+  const today = dayInZone(startedAt, timeZone);
+  const counted = [
+    ...new Map([["today", 0], ...daysNamed(parsed.actions)]),
+  ].map(([key, ahead]) => [key, plusDays(today, ahead)] as const);
   const stored = {
+    // A field of that name comes first.
+    ...Object.fromEntries(counted),
     ...templateValues(
       readEngine,
       row,
@@ -2450,6 +2460,9 @@ async function openRun(
   };
   const style = messageStyle((await readMailVoice(deps.db)).locale, timeZone);
   const shown = {
+    ...Object.fromEntries(
+      counted.map(([key, day]) => [key, dayText(day, style.locale)]),
+    ),
     ...messageValues(readEngine, row ?? before, people, style),
     ...(files ?? {}),
     ...extra,

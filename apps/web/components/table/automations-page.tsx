@@ -127,6 +127,9 @@ const FIRST_SCRIPT = `const row = input.record;
 console.log("Run for", row ? row.id : "no row");
 return { id: row ? row.id : "" };
 `;
+/** Shows what `daysFromToday` reads: any number of days, before or after. */
+const DAY_AHEAD = "today_plus_14";
+
 const EMPTY_FILTER: FilterGroup = { conjunction: "and", conditions: [] };
 
 /**
@@ -638,6 +641,7 @@ function ActionEditor(props: {
             <TemplateKeys
               names={[
                 ...TEMPLATE_KEYS,
+                DAY_AHEAD,
                 ...(target?.columns ?? []).map((column) => column.name),
               ]}
             />
@@ -2021,6 +2025,7 @@ function AutomationEditor(props: {
             <TemplateKeys
               names={[
                 ...triggerKeys(trigger.type),
+                DAY_AHEAD,
                 ...(triggerRow(trigger.type) === "none"
                   ? []
                   : table.columns.map((column) => column.name)),

@@ -21,7 +21,7 @@ import {
   type FilterValue,
 } from "./filter";
 import { compareDecimals, numberToDecimal } from "./decimal";
-import { dayInZone, isIsoDate } from "./iso-date";
+import { dayInZone, isIsoDate, plusDays } from "./iso-date";
 import { readInstantText, readNumberText } from "./typed-text";
 
 export type FilterEvalContext = {
@@ -302,12 +302,6 @@ function dayOf(x: unknown, timeZone: string): string | null {
 
 function toUtc(day: string): Date {
   return new Date(`${day}T00:00:00Z`);
-}
-
-function plusDays(day: string, days: number): string {
-  const date = toUtc(day);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 /** Months added as PostgreSQL adds them: a day past the month's end is its last. */

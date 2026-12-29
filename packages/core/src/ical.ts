@@ -2,6 +2,7 @@
  * An iCalendar document (RFC 5545) of a calendar view's rows, as a
  * calendar application subscribes to it: one VEVENT per row.
  */
+import { plusDays } from "./iso-date";
 
 /** A day (`2026-02-28`), or an instant (ISO 8601 with its zone). */
 export type CalendarMoment = { date: string } | { instant: string };
@@ -16,7 +17,6 @@ export type CalendarEvent = {
 };
 
 const UTF8 = new TextEncoder();
-const DAY = 86_400_000;
 const HOUR = 3_600_000;
 
 /** Escapes TEXT: backslash, semicolon, comma, and line breaks. */
@@ -55,12 +55,6 @@ function day(date: string): string {
   return date.slice(0, 10).replace(/-/g, "");
 }
 
-function plusDays(date: string, days: number): string {
-  return new Date(Date.parse(`${date.slice(0, 10)}T00:00:00Z`) + days * DAY)
-    .toISOString()
-    .slice(0, 10);
-}
-
 function utc(instant: Date): string {
   return `${instant.toISOString().slice(0, 19).replace(/[-:]/g, "")}Z`;
 }
@@ -85,7 +79,7 @@ function endOf(event: CalendarEvent): CalendarMoment | undefined {
   if ("date" in start) {
     const last =
       end && "date" in end && end.date >= start.date ? end.date : start.date;
-    return { date: plusDays(last, 1) };
+    return { date: plusDays(last.slice(0, 10), 1) };
   }
   const from = new Date(start.instant).getTime();
   if (Number.isNaN(from)) return undefined;
