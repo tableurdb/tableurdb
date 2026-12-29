@@ -3,6 +3,7 @@
  * migrated database: a writer neither creates a row outside it nor pushes
  * one out, and a refused write leaves nothing behind (ADR 0112).
  */
+import { dayInZone } from "@tableurdb/core";
 import { loadBindings } from "../auth/access.js";
 import { setTableAcl } from "../data/acl.js";
 import { withAudit } from "../data/audit-context.js";
@@ -19,6 +20,7 @@ import { addRelation } from "../data/relations.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
 import { TASKS } from "../queue/jobs.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
+import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
 import {
   createRows,
@@ -736,5 +738,70 @@ describe("a row rule on what is written", () => {
       restoreRows(deps(), await scopeOf(tableId), [kept], META),
     ).rejects.toMatchObject({ code: "row_outside_rule" });
     expect(await stored(kept)).toBeUndefined();
+  });
+
+  it("reads its day where the instance is, for a read as for a write, whatever zone is named", async () => {
+    // No hour is the same day in both.
+    const here = "Pacific/Kiritimati";
+    const there = "Pacific/Pago_Pago";
+    const today = (zone: string) => dayInZone(new Date(), zone);
+    const { id: shifts } = await insertTable(db, owner, {
+      baseId,
+      name: "Shifts",
+      columns: [
+        { name: "title", label: "Title", fieldType: "text" },
+        { name: "day", label: "Day", fieldType: "date" },
+      ],
+    });
+    await setTableRole(
+      db,
+      owner,
+      { id: shifts, baseId },
+      { userId: editor },
+      "editor",
+    );
+    await setTableAcl(db, owner, {
+      tableId: shifts,
+      userId: editor,
+      rowFilter: {
+        conjunction: "and",
+        conditions: [{ column: "day", op: "is", value: { mode: "today" } }],
+      },
+      columns: [],
+    });
+    const [ours = ""] = await createRows(
+      deps(),
+      await scopeOf(shifts, owner),
+      [here, there].map((zone) => ({
+        values: { title: zone, day: today(zone) },
+      })),
+      META,
+    );
+    await writeSettings(db, owner, { defaultTimeZone: here });
+    try {
+      for (const timeZone of [here, there, "UTC"]) {
+        const { rows } = await readPage(
+          db,
+          (await scopeOf(shifts)).engine,
+          { limit: 10, timeZone },
+          { total: false },
+        );
+        expect(rows.map((row) => row.title)).toEqual([here]);
+      }
+      const write = async (values: Record<string, string>) =>
+        updateRows(
+          deps(),
+          await scopeOf(shifts),
+          [{ rowId: ours, values }],
+          META,
+        ).then(
+          () => "ok",
+          (error: unknown) => (error as { code?: string }).code,
+        );
+      expect(await write({ title: "Seen" })).toBe("ok");
+      expect(await write({ day: today(there) })).toBe("row_outside_rule");
+    } finally {
+      await writeSettings(db, owner, { defaultTimeZone: "UTC" });
+    }
   });
 });

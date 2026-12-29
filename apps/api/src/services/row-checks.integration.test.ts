@@ -32,6 +32,7 @@ import {
 } from "../public-api/operations.js";
 import { accountActor, quietDeps } from "../public-api/callers.test-helpers.js";
 import type { Actor, PublicApiDeps } from "../public-api/types.js";
+import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
 import { findLiveTable } from "./rows.js";
 
@@ -137,6 +138,33 @@ describe("a formula that is a rule of its rows", () => {
 
   afterAll(async () => {
     await close?.();
+  });
+
+  it("reads the hour where the instance is", async () => {
+    const tableId = await stays("Deliveries");
+    await addColumn(db, owner.user.id, tableId, {
+      name: "comes",
+      label: "Comes",
+      fieldType: "datetime",
+    });
+    await formula(tableId, "by_noon", "Comes by noon", {
+      op: "lt",
+      left: { op: "call", fn: "hour", args: [col("comes")] },
+      right: num(12),
+    });
+    const at = (comes: string) => refusal(add(tableId, [{ comes }]));
+    // Eleven in the morning in Tokyo, then eight at night.
+    expect(await at("2026-03-02T02:00:00Z")).toBe("ok");
+    expect(await at("2026-03-02T11:00:00Z")).toBe("ok");
+    await writeSettings(db, owner.user.id, { defaultTimeZone: "Asia/Tokyo" });
+    try {
+      expect(await at("2026-03-02T02:00:00Z")).toBe("ok");
+      expect(await at("2026-03-02T11:00:00Z")).toBe(
+        "row_check_failed: Comes by noon",
+      );
+    } finally {
+      await writeSettings(db, owner.user.id, { defaultTimeZone: "UTC" });
+    }
   });
 
   it("refuses a new row and a change it reads false of, and names itself", async () => {

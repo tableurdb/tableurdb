@@ -1,6 +1,6 @@
 # 0233 — A formula is a rule of its rows
 
-- Status: Accepted
+- Status: Accepted; amended by 0273
 - Date: 2026-12-24
 - Amends: [0141](0141-a-fields-rules-on-its-values.md), whose "not now" left
   a rule across several fields

@@ -402,6 +402,28 @@ describe("the fields a rule reads", () => {
     });
   });
 
+  it("keeps the earlier formulas of a field from someone a field is hidden from", async () => {
+    const { name, id } = await owner.call().catalog.addColumn({
+      tableId: sites,
+      label: "Net",
+      fieldType: "formula",
+      formulaSource: "{salary}",
+    });
+    // Now a formula of what they read: only its past names the salary.
+    expect(await formula(owner, name, "{title}")).toBe("ok");
+    const earlier = (who: TestBrowser, columnId: string) =>
+      errorCode(who.call().catalog.earlier({ kind: "column", id: columnId }));
+    expect(await earlier(auditor, id)).toBe("access_denied");
+    expect(await earlier(owner, id)).toBe("ok");
+    const { id: title } = await db
+      .selectFrom("dataColumns")
+      .select("id")
+      .where("tableId", "=", sites)
+      .where("name", "=", "title")
+      .executeTakeFirstOrThrow();
+    expect(await earlier(auditor, title)).toBe("ok");
+  });
+
   it("refuses, when it runs, a conversion the rule would follow", async () => {
     const { bus } = recordingBus();
     const job = await enqueueJob(

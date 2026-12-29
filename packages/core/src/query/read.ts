@@ -649,7 +649,7 @@ function rowScope(
   alias: string,
 ): string | null {
   const rule = access.rowFilter(table.id);
-  return rule ? rulePredicate(ctx, access.me, table, alias, rule) : null;
+  return rule ? rulePredicate(ctx, access, table, alias, rule) : null;
 }
 
 /**
@@ -666,16 +666,20 @@ function fieldScope(
   alias: string,
 ): string | null {
   const rule = access.shownOn?.(table.id, column.name);
-  return rule ? rulePredicate(ctx, access.me, table, alias, rule) : null;
+  return rule ? rulePredicate(ctx, access, table, alias, rule) : null;
 }
 
 /** A condition no row meets, on every engine: SQL Server has no `false`. */
 const NO_ROW_SQL = "(1 = 0)";
 
-/** A rule of the table's owner as a predicate on `alias`, read on real values. */
+/**
+ * A rule of the table's owner as a predicate on `alias`, read on real values,
+ * its days where the instance's are: a reader who names a zone of their own
+ * would choose the rows it leaves them, and a write is held to the same ones.
+ */
 function rulePredicate(
   ctx: ExprContext,
-  me: string | undefined,
+  { me, timeZone: zone = "UTC" }: Pick<EngineAccess, "me" | "timeZone">,
   table: EngineTable,
   alias: string,
   rule: FilterGroup,
@@ -693,7 +697,7 @@ function rulePredicate(
       get tz() {
         return tz();
       },
-      zone: ctx.zone,
+      zone,
     };
     const columns = new Map<string, ProjectedColumn>();
     for (const name of filterColumns(asked)) {
@@ -715,7 +719,7 @@ function rulePredicate(
         get tz() {
           return tz();
         },
-        zone: ctx.zone,
+        zone,
       },
       asked,
     );
@@ -740,7 +744,9 @@ function rulePredicate(
     }
   };
   const standing = reads(rule) ? rule : standingRule(rule, reads);
-  return standing ? compile(standing, ctx.params, () => ctx.tz) : NO_ROW_SQL;
+  const { d, params } = ctx;
+  const own = () => d.textParam(params.bindRepeated(d.zone(zone)));
+  return standing ? compile(standing, params, own) : NO_ROW_SQL;
 }
 
 /**
@@ -967,7 +973,13 @@ function prepare(
   const scopes = [
     ctx.scope?.(table, "r"),
     spec.within
-      ? rulePredicate(ctx, access?.me ?? spec.me, table, "r", spec.within)
+      ? rulePredicate(
+          ctx,
+          { ...access, me: access?.me ?? spec.me },
+          table,
+          "r",
+          spec.within,
+        )
       : null,
   ].filter(Boolean);
   const own = scopes.join(" and ");

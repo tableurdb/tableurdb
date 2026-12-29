@@ -59,7 +59,8 @@ where the formula reads nothing, because a field it needs is empty, is not
 refused. Rows already in the table stay until someone changes one of the
 fields the rule reads; filter a view on the formula to find them. A rule
 reads the fields of its own row, not a link nor today's date, and is for
-TableurDB's own tables. A rule can hold a text to a regular expression:
+TableurDB's own tables. The day or the hour it takes from a date and time is
+told where the instance is, whoever writes. A rule can hold a text to a regular expression:
 `OR(IS_BLANK({Code}), REGEX_MATCH({Code}, "^[A-Z]{2}-[0-9]{4}$"))` takes
 `AB-1234` or nothing. Without `IS_BLANK`, an empty text is refused too: it
 does not match.
@@ -300,7 +301,8 @@ the same permissions.
 
 A rule can hide a field, keep it read-only, or limit which rows a person
 reaches. It holds everywhere that person reads: the grid, an export, and
-the API. Someone whose role is on one table alone can also be kept to some
+the API. "Today", in a rule on rows, is the day it is where the instance is,
+whatever the time zone of whoever reads. Someone whose role is on one table alone can also be kept to some
 of its shared views: they reach the rows and the fields those views show,
 and nothing else of the table. Such a view's filter and hidden fields are
 then changed only by someone who manages the table's members.

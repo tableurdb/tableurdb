@@ -2,9 +2,10 @@
 
 - Status: Accepted
 - Date: 2026-12-29
-- Amends: 0254 (the day a new row takes from a writer that names no zone)
+- Amends: 0233 (a rule that refuses a write reads the day in UTC), 0254 (the day
+  a new row takes from a writer that names no zone)
 - Relates to: 0072 (the instance's voice in its mail), 0086 (the settings a token
-  may change), 0233 (a rule that refuses a write reads the day in UTC)
+  may change)
 
 ## Context
 
@@ -29,6 +30,10 @@ its conditions and its dates were read in UTC all the same.
   of the rows it reads, the rows it makes, its scripts' and its imports'
   included, the hours of its texts. A button's
   condition is read where its presser is, as the page drew it.
+- **A rule reads the day there, whoever asks:** the rows a role keeps to, those a
+  field is shown on, the views a member may open, what a formula refuses. The zone
+  a reader names shapes what they see, never what they may: a page and the write
+  that follows it hold to the same rows.
 - **An instant written in a date is the day it falls on** in that zone, `{{now}}`
   or a field's. Its first ten characters were taken, which are UTC's day. A day
   written in a date and time is its midnight there. What a call or a script gave
@@ -51,7 +56,8 @@ its conditions and its dates were read in UTC all the same.
 - A read by the REST API, by MCP or by a webhook stays in UTC unless the caller
   names a zone: it is a contract, and a setting changed on a screen must not move
   what a program receives.
-- A rule that refuses a write still reads the day in UTC (ADR 0233).
+- A setting changed moves by some hours the rows a rule on "today" keeps, for
+  everyone at once.
 
 ## Rejected
 
