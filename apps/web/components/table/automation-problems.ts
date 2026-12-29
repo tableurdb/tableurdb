@@ -6,6 +6,7 @@ import {
   isAnswerStatus,
   isEmail,
   ROW_ACTIONS,
+  namesRowFields,
   triggerRow,
   type AutomationAction,
   type AutomationStep,
@@ -51,11 +52,6 @@ export type AutomationPart =
  * name has none.
  */
 export type AutomationProblem = { at: string; part: AutomationPart };
-
-/** Whether an action tells the people its row names, which takes a row. */
-function tellsRowPeople(action: AutomationAction): boolean {
-  return action.type === "notify" && action.columns !== undefined;
-}
 
 /** The key of a problem, as the editor looks it up. */
 export function problemKey(at: string, part: AutomationPart): string {
@@ -297,7 +293,7 @@ export function automationProblems(
       draft.trigger &&
       ((triggerRow(draft.trigger.type) !== "row" &&
         ROW_ACTIONS.has(action.type)) ||
-        (triggerRow(draft.trigger.type) === "none" && tellsRowPeople(action)))
+        (triggerRow(draft.trigger.type) === "none" && namesRowFields(action)))
     ) {
       found.push({ at, part: "row" });
       return;

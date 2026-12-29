@@ -368,6 +368,7 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
       db: deps.db,
       bus: deps.bus,
       smtp: await mailSmtp(),
+      files: deps.files,
       webOrigin: deps.env.PUBLIC_URL,
       log: deps.log,
       key: deps.env.AUTH_ENCRYPTION_KEY,

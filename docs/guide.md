@@ -477,7 +477,9 @@ each other's address. It leaves from the instance's own address, which nobody
 may read: give in **Replies go to** the one address that answers it, or a field
 that holds it, such as `{{owner_email}}`. A row that leaves either empty is
 mailed all the same. The copies leave once the mail is taken for one it is
-written to: refused by all of those, it fails and copies nobody.
+written to: refused by all of those, it fails and copies nobody. It carries the
+files its row holds in the fields you tick, twenty and 10 MB at most: past that
+the mail does not leave, and the run says so.
 
 What several automations do alike is written once. Make one that starts when
 **Another automation calls it**, and give the others the action **Call another

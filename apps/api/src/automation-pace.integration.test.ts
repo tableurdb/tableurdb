@@ -3,6 +3,7 @@
  * row gets its run, no minute starts more than the limit, no action runs
  * twice, and a run that waited a day is dropped and said so.
  */
+import { emptyStore } from "./files/store.test-helpers.js";
 import { randomBytes } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -93,6 +94,7 @@ describe("an automation past its limit of runs", () => {
       db,
       bus,
       smtp: {},
+      files: emptyStore,
       webOrigin: "https://grid.example.org",
       log: () => undefined,
       clock: () => now,

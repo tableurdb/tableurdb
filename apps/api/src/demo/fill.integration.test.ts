@@ -3,6 +3,7 @@
  * second factor to set up first, its rows along their circuit, a field its
  * reader is never shown. An instance in use stays as it is.
  */
+import { emptyStore } from "../files/store.test-helpers.js";
 import type { Database } from "@tableurdb/db";
 import {
   afterAll,
@@ -307,6 +308,7 @@ describe("a demo", () => {
       db,
       bus: recordingBus().bus,
       smtp: {},
+      files: emptyStore,
       webOrigin: "https://grid.example.org",
       log: () => undefined,
     };

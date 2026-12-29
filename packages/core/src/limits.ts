@@ -555,6 +555,10 @@ export const LIMITS = {
   "automation.script_log_chars": fixed("characters", 500, "automation"),
   "automation.script_error_chars": fixed("characters", 300, "automation"),
   "automation.email_recipients": fixed("items", 10, "automation"),
+  // The files one mail carries. A relay takes some 10 to 35 MB, and a file is
+  // a third larger once in a mail.
+  "automation.email_files": fixed("items", 20, "automation"),
+  "automation.email_file_bytes": fixed("bytes", 10_485_760, "automation"),
   "automation.notified_people": fixed("accounts", 50, "automation"),
   // A call's address once the row's values are in it.
   "automation.address_chars": fixed("characters", 8_000, "automation"),

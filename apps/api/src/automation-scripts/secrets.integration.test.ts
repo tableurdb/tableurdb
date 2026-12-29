@@ -5,6 +5,7 @@
  * is saved, and put in a request by the instance, where the script wrote
  * its name.
  */
+import { emptyStore } from "../files/store.test-helpers.js";
 import { randomBytes } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -83,6 +84,7 @@ describe("a script's calls and its automation's secrets", () => {
     db,
     bus,
     smtp: {},
+    files: emptyStore,
     webOrigin: "https://grid.example.org",
     log: () => undefined,
     key,

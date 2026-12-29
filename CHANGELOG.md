@@ -15,6 +15,10 @@ first.
   Until now an answer went to the instance's own address, which often nobody
   reads.
 
+- **An automation's mail carries the files of its row**: tick the fields that
+  hold them, such as an invoice or a signed form. Twenty files and 10 MB at most;
+  past that, or if a file is lost, the mail does not leave and the run says why.
+
 - **A field of files says which it takes**: images, PDF, text documents,
   spreadsheets, presentations, audio, video. A form, public or not, says so
   before a file is chosen, and any other is refused, there, in a cell, by an

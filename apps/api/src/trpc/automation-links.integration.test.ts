@@ -3,6 +3,7 @@
  * made as its author, within the instance's rule for links, mailed and not
  * kept; and one that an answer by such a link starts.
  */
+import { emptyStore } from "../files/store.test-helpers.js";
 import { randomBytes } from "node:crypto";
 import type { AutomationAction, AutomationTrigger } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
@@ -511,6 +512,7 @@ describe("an automation that sends a row's link", () => {
       db,
       bus: recordingBus().bus,
       smtp: {},
+      files: emptyStore,
       webOrigin: "https://grid.example.org",
       log: () => undefined,
     };

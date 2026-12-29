@@ -2024,6 +2024,12 @@ test("an automation keeps its actions, says what they lack, and tells its author
     label: "Amount",
     fieldType: "number",
   });
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "papers",
+    label: "Papers",
+    fieldType: "attachment",
+  });
   await page.reload();
   await page.getByRole("grid").waitFor();
   const main = page.getByRole("main");
@@ -2061,6 +2067,20 @@ test("an automation keeps its actions, says what they lack, and tells its author
     .getByLabel("Replies go to", { exact: true })
     .fill("sales@example.com");
   await expect(unreachable).toBeHidden();
+  // The files it carries are a row's: without one, it says so, and lets go.
+  const papers = main
+    .getByRole("group", { name: "Attach the files the row holds in" })
+    .getByRole("checkbox", { name: "Papers" });
+  await papers.check();
+  await expect(lacks).toBeHidden();
+  await trigger.selectOption("webhook");
+  await expect(lacks).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await papers.click();
+  await expect(lacks).toBeHidden();
+  await expect(papers).toHaveCount(0);
+  await trigger.selectOption("row_created");
+  await papers.check();
   await main.getByRole("button", { name: "Save" }).click();
   await expect(
     main.getByText(/A text puts in \{\{Full name\}\}, which nothing gives/),

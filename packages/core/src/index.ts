@@ -417,6 +417,7 @@ export {
   restoreAddresses,
   ROW_ACTIONS,
   triggerKeys,
+  namesRowFields,
   triggerRow,
   answerRefusal,
   answersCall,

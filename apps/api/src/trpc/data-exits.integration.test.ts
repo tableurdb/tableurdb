@@ -5,6 +5,7 @@
  * neither when something is made (a link, a webhook, an automation, a
  * copy) nor when it is used later, by the roles its maker holds then.
  */
+import { emptyStore } from "../files/store.test-helpers.js";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { requestActor } from "../auth/access.js";
@@ -366,6 +367,7 @@ describe("what takes rows out of a base", () => {
       db,
       bus: recordingBus().bus,
       smtp: {},
+      files: emptyStore,
       webOrigin: "https://grid.example.org",
       log: () => undefined,
     };

@@ -3,6 +3,7 @@
  * API, then by the queue's own tasks. Each is told what its author may read,
  * and of nothing else.
  */
+import { emptyStore } from "./files/store.test-helpers.js";
 import { randomBytes } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -400,6 +401,7 @@ describe("a comment, told to webhooks and automations", () => {
       db,
       bus,
       smtp: {},
+      files: emptyStore,
       webOrigin: "https://grid.example.org",
       log: () => undefined,
     };

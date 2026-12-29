@@ -68,6 +68,7 @@ async function automationDeps(ctx: Context): Promise<AutomationDeps> {
     db: ctx.db,
     bus: ctx.bus,
     smtp,
+    files: ctx.files,
     webOrigin: ctx.env.PUBLIC_URL,
     log: (error, message) => logFault(ctx.req, error, message),
     // A run started by hand opens its automation's secrets as any other.

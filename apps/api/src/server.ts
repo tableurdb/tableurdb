@@ -461,6 +461,7 @@ export async function createApp(deps: {
           db: deps.db,
           bus: deps.bus,
           smtp: (await resolveSmtp(deps.db, deps.env)).config,
+          files: deps.files,
           webOrigin: deps.env.PUBLIC_URL,
           log: (error, message) => logFault(request, error, message),
           key: deps.env.AUTH_ENCRYPTION_KEY,

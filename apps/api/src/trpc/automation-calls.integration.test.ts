@@ -3,6 +3,7 @@
  * whoever calls its address (ADR 0249), as the queue and the route run
  * them.
  */
+import { emptyStore } from "../files/store.test-helpers.js";
 import { randomBytes } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -108,6 +109,7 @@ describe("automations that call and answer", () => {
         port: 25,
         from: "",
       } as unknown as AutomationDeps["smtp"],
+      files: emptyStore,
       webOrigin: "https://grid.example.org",
       log: () => undefined,
       key: keyRing(secret),

@@ -29,6 +29,7 @@ import {
   type FilterGroup,
   effectiveTableRole,
   type EngineCatalog,
+  type HeldKeys,
   hasScript,
   importsFile,
   type ImportFileAction,
@@ -69,9 +70,14 @@ import {
   type ReadSpec,
   peopleByName,
   type PeopleByName,
+  rowHidden,
 } from "@tableurdb/core";
 import { granted } from "./access/declaration.js";
-import { enrichAttachments } from "./attachments.js";
+import {
+  type AttachmentMeta,
+  enrichAttachments,
+  loadAttachmentMeta,
+} from "./attachments.js";
 import type { AutomationRow, Database, DB } from "@tableurdb/db";
 import { sql, type UpdateQueryBuilder, type UpdateResult } from "kysely";
 import { hashSecret, liveAccess } from "./auth/delegated.js";
@@ -104,6 +110,7 @@ import {
   type RowRecord,
 } from "./data/rows.js";
 import { addNamesOf } from "./data/people-named.js";
+import { type FileStore, readFile } from "./files/index.js";
 import { mailNotTaken, sendMail, type SmtpConfig } from "./mail.js";
 import { type MessageStyle, messageValues, worded } from "./message-values.js";
 import { notify, type NotifyDeps, readersOf } from "./notifications.js";
@@ -160,6 +167,8 @@ export type AutomationDeps = {
   db: Database;
   bus: Bus;
   smtp: SmtpConfig;
+  /** Where the files a mail carries are kept. */
+  files: FileStore;
   webOrigin: string;
   log: (error: unknown, message: string) => void;
   /**
@@ -182,6 +191,8 @@ export type AutomationDeps = {
 const RUN_RETENTION_DAYS = ceilingOf("retention.automation_runs_days");
 const ANSWER_MS = ceilingOf("automation.answer_ms");
 const MAX_EMAIL_RECIPIENTS = ceilingOf("automation.email_recipients");
+const MAX_EMAIL_FILES = ceilingOf("automation.email_files");
+const MAX_EMAIL_FILE_BYTES = ceilingOf("automation.email_file_bytes");
 const MAX_TRIAL_STEPS = ceilingOf("automation.trial_steps");
 const MAX_COMMENTS_TRIED = ceilingOf("automation.trial_comments");
 const MAX_TRIAL_TEXT_CHARS = ceilingOf("automation.trial_text_chars");
@@ -405,6 +416,12 @@ export async function assertAutomation(
         // author is refused below, as a field that went is.
         const people = fieldsHolding(writes, "people");
         if (action.columns.some((name) => !people.has(name))) {
+          throw new AppError("invalid_automation");
+        }
+      }
+      if (action.type === "send_email" && action.attachments) {
+        const files = fieldsHolding(writes, "files");
+        if (action.attachments.some((name) => !files.has(name))) {
           throw new AppError("invalid_automation");
         }
       }
@@ -1637,6 +1654,8 @@ export type Would = {
   replyTo?: string;
   subject?: string;
   text?: string;
+  /** The files its mail would carry, by name. */
+  files?: string[];
   /** Each field it would write, by its label, and its value as the app shows it. */
   values?: Array<{ field: string; value: string }>;
   /** The table it would add a row to. */
@@ -1860,7 +1879,9 @@ type Run = {
   /** The same, as a message says them (`messageValues`). */
   shown: Record<string, string>;
   /** Whom its row names: a deleted one's fields, as the trail kept them. */
-  named: PeopleNamed;
+  named: KeysHeld;
+  /** The files its row holds, likewise. */
+  attached: KeysHeld;
   /** How its messages are written. */
   style: MessageStyle;
   people: Map<string, string>;
@@ -1889,8 +1910,10 @@ type Frame = {
   values: Record<string, string>;
   files: Readonly<Record<string, string>>;
   shown: Record<string, string>;
-  /** Whom its row names, by field of people (`peopleNamed`). */
-  named: PeopleNamed;
+  /** Whom its row names, by field of people. */
+  named: KeysHeld;
+  /** The files its row holds, by field of files. */
+  attached: KeysHeld;
   /** In a loop, the row it is at. */
   at?: Required<StepRow>;
 };
@@ -1904,23 +1927,41 @@ type Said = {
   would?: Would;
 };
 
-/** The accounts a row names, by each field of people its reader reads. */
-type PeopleNamed = ReadonlyMap<string, readonly string[]>;
+/** The accounts, or the files, a row holds, by each such field its reader reads. */
+type KeysHeld = ReadonlyMap<string, readonly string[]>;
 
 /**
- * Whom a row names in its fields of people, as the engine's reader reads
- * them: a field hidden from them is left out, as one that holds no people
- * is, and a step that names it says so.
+ * Whom a row names in its fields of people, or what it holds in its fields of
+ * files, as the engine's reader reads them: a field hidden from them is left
+ * out, as one that holds no such key is, and a step that names it says so.
  */
-function peopleNamed(
+function keysHeld(
   engine: EngineCatalog,
   row: Readonly<Record<string, unknown>>,
-): PeopleNamed {
+  keys: HeldKeys,
+): KeysHeld {
   const { access, table } = engine;
   return new Map(
-    [...fieldsHolding(engine, "people").keys()]
+    [...fieldsHolding(engine, keys).keys()]
       .filter((name) => !access?.hidden(table.id, name))
       .map((name) => [name, keysIn(ownValue(row, name))]),
+  );
+}
+
+/**
+ * What a row holds in its fields of files, of those it can say: one a deleted
+ * row did not keep, a lookup of files among them, and one its reader is shown
+ * on other rows alone are left out, as one hidden from them is. Read as empty,
+ * a mail would leave without its files, and nobody would know.
+ */
+function filesHeld(
+  engine: EngineCatalog,
+  row: Readonly<Record<string, unknown>>,
+): KeysHeld {
+  return new Map(
+    [...keysHeld(engine, row, "files")].filter(
+      ([name]) => Object.hasOwn(row, name) && !rowHidden(row, name),
+    ),
   );
 }
 
@@ -2367,7 +2408,8 @@ async function openRun(
       values,
       files: files ?? {},
       shown,
-      named: peopleNamed(readEngine, row ?? before),
+      named: keysHeld(readEngine, row ?? before, "people"),
+      attached: filesHeld(readEngine, row ?? before),
       style,
       people,
       byName: peopleByName(collaborators),
@@ -2396,6 +2438,7 @@ async function runActions(run: Run): Promise<string | null> {
     files: run.files,
     shown: run.shown,
     named: run.named,
+    attached: run.attached,
   };
   for (const [index, action] of run.actions.entries()) {
     const path = String(index + 1);
@@ -2512,7 +2555,8 @@ async function runForEach(
         ...messageValues(reading, item, run.people, run.style),
         ...files[place],
       },
-      named: peopleNamed(reading, item),
+      named: keysHeld(reading, item, "people"),
+      attached: filesHeld(reading, item),
       at: {
         tableId: scope.table.id,
         id: item.id,
@@ -2982,7 +3026,15 @@ async function sendEmailStep(
   if (others.length > 0 || (replyTo && !isEmail(replyTo))) {
     throw new AppError("mail_reply_to");
   }
+  const attached = await filesAttached(run, action, frame);
+  if (said.would && attached.length > 0) {
+    said.would.files = attached
+      .slice(0, MAX_EMAIL_FILES)
+      .map(({ filename }) => clipped(filename));
+  }
+  assertCarried(attached);
   if (run.request.trial) return;
+  const files = await filesRead(run.deps.files, attached);
   const { sender } = await readMailVoice(run.deps.db);
   const id = randomUUID();
   const mail = (only?: "to" | "cc") =>
@@ -2995,6 +3047,7 @@ async function sendEmailStep(
         ...(replyTo ? { replyTo } : {}),
         subject,
         text,
+        files,
         id,
         ...(only ? { only } : {}),
         unmarked: true,
@@ -3034,6 +3087,53 @@ async function copiesRefused(
     run.deps.log(error, "automation mail's copies not sent");
     return copies;
   }
+}
+
+/**
+ * The files the step's row holds in the fields its mail names, each once. A
+ * field its author no longer reads, there or on this row, that holds no files,
+ * or that a deleted row did not keep, fails the step: the mail would leave
+ * without what it speaks of.
+ */
+async function filesAttached(
+  run: Run,
+  action: StepOf<"send_email">,
+  frame: Frame,
+): Promise<AttachmentMeta[]> {
+  const keptBy = fieldsHolding(frame.scope.engine, "files");
+  const tables = new Map<string, string | undefined>();
+  for (const name of action.attachments ?? []) {
+    const keys = frame.attached.get(name);
+    if (!keys) throw new AppError("invalid_value", name);
+    for (const key of keys) tables.set(key, keptBy.get(name));
+  }
+  const known = await loadAttachmentMeta(run.deps.db, [...tables.keys()]);
+  return [...tables].map(([key, tableId]) => {
+    const file = known.get(key);
+    if (!file || file.staged || file.tableId !== tableId) {
+      throw new AppError("mail_file_gone");
+    }
+    return file;
+  });
+}
+
+/** One mail carries so many files, and so many bytes of them. */
+function assertCarried(files: readonly AttachmentMeta[]): void {
+  const bytes = files.reduce((sum, { size }) => sum + size, 0);
+  if (files.length > MAX_EMAIL_FILES || bytes > MAX_EMAIL_FILE_BYTES) {
+    throw new AppError("mail_files");
+  }
+}
+
+/** Each file whole, before the mail begins: the relay would keep half of one. */
+async function filesRead(store: FileStore, files: readonly AttachmentMeta[]) {
+  const read = [];
+  for (const { key, filename, mime, size } of files) {
+    const file = await readFile(store, key, size);
+    if (!file) throw new AppError("mail_file_gone");
+    read.push({ filename, mime, bytes: file.bytes });
+  }
+  return read;
 }
 
 /** Its body as written, or a summary of the row as JSON. */

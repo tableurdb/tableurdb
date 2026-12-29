@@ -65,6 +65,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   to: msg`Recipients`,
   cc: msg`Copy to`,
   replyTo: msg`Replies go to`,
+  attachments: msg`Files attached`,
   subject: msg`Subject`,
   body: msg`Message`,
   url: msg`URL`,

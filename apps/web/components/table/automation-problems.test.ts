@@ -340,6 +340,23 @@ describe("a notification to the people a row names", () => {
       );
     expect(problems("schedule")).toEqual([{ at: "a0", part: "row" }]);
     expect(problems("webhook")).toEqual([{ at: "a0", part: "row" }]);
+    // So is a mail that would carry a row's files.
+    const mail = {
+      type: "send_email" as const,
+      to: "ada@example.org",
+      subject: "s",
+      body: "",
+    };
+    expect(
+      automationProblems(
+        {
+          name: "Mail",
+          trigger: { type: "webhook" },
+          actions: [mail, { ...mail, attachments: ["papers"] }],
+        },
+        true,
+      ),
+    ).toEqual([{ at: "a1", part: "row" }]);
     // A deleted row still names its people, as the trail kept them.
     expect(problems("row_deleted")).toEqual([]);
   });

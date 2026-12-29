@@ -180,6 +180,9 @@ function WouldDo({ kind, would }: { kind: string; would: Would }) {
             value: would.text,
           },
         ]),
+    ...(would.files === undefined
+      ? []
+      : [{ label: t`Files attached`, value: would.files.join(", ") }]),
     ...(would.values ?? []).map(({ field, value }) => ({
       label: field,
       value,
