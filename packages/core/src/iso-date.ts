@@ -111,5 +111,6 @@ export function dayInZone(instant: Date, timeZone: string): string {
     if (DAY_FORMATS.size >= 64) DAY_FORMATS.clear();
     DAY_FORMATS.set(timeZone, format);
   }
-  return format.format(instant);
+  // A year before 1000 is written without its zeros.
+  return format.format(instant).padStart(10, "0");
 }

@@ -3,6 +3,7 @@ import {
   INSTANT_ZONE,
   compareInstants,
   compareIsoDates,
+  dayInZone,
   isIsoDateTime,
   zonedInstantSchema,
 } from "./iso-date";
@@ -53,6 +54,21 @@ describe("order", () => {
     expect(
       compareInstants("2026-01-01T01:00:00+01:00", "2026-01-01T00:00:00Z"),
     ).toBe(0);
+  });
+});
+
+describe("the day an instant falls on", () => {
+  it("is the zone's, across the year too", () => {
+    const late = new Date("2026-12-31T23:30:00Z");
+    expect(dayInZone(late, "UTC")).toBe("2026-12-31");
+    expect(dayInZone(late, "Europe/Paris")).toBe("2027-01-01");
+    expect(dayInZone(late, "America/Lima")).toBe("2026-12-31");
+  });
+
+  it("is written as a date is kept, a year of three digits too", () => {
+    expect(dayInZone(new Date("0800-12-25T12:00:00Z"), "UTC")).toBe(
+      "0800-12-25",
+    );
   });
 });
 

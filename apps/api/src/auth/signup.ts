@@ -3,6 +3,7 @@ import {
   labelSchema,
   PASSWORD_CHARS,
   sixDigitsSchema,
+  timeZoneInputSchema,
 } from "@tableurdb/core";
 import { z } from "zod";
 
@@ -27,6 +28,8 @@ export const signupInputSchema = z.object({
    * account alone.
    */
   installToken: z.string().max(200).optional(),
+  /** The zone of their browser, which the first account gives its instance. */
+  timeZone: timeZoneInputSchema.optional(),
 });
 
 /**

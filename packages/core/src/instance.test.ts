@@ -510,6 +510,23 @@ describe("what an administrator may set, value by value", () => {
     refused({ defaultLocale: "xx" });
   });
 
+  it("tells the time in UTC until it is told where it is", () => {
+    expect(INSTANCE_DEFAULTS.defaultTimeZone).toBe("UTC");
+    expect(parsed({ defaultTimeZone: "Europe/Paris" }).defaultTimeZone).toBe(
+      "Europe/Paris",
+    );
+    for (const zone of ["", "Europe/Nowhere", "+02:00", null]) {
+      refused({ defaultTimeZone: zone });
+    }
+    // One the server no longer knows is not kept: the others are.
+    expect(
+      parseInstanceSettings({
+        defaultTimeZone: "Moon/Base",
+        maintenance: true,
+      }),
+    ).toMatchObject({ defaultTimeZone: "UTC", maintenance: true });
+  });
+
   it("takes addresses and ranges for sign-in, once each", () => {
     expect(
       parsed({

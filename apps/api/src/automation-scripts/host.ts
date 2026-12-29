@@ -284,6 +284,8 @@ export function scriptHost(
         const { tableId, actor } = await resolve(input.table);
         const query = input.query ?? {};
         return listRecords(deps, actor, tableId, {
+          // "Today" is where the automation runs, unless the script says.
+          timeZone: context.origin.timeZone,
           ...query,
           sort: Array.isArray(query.sort) ? query.sort.join(",") : query.sort,
           filter: query.filter ? JSON.stringify(query.filter) : undefined,

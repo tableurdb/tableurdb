@@ -161,6 +161,8 @@ export type WriteOrigin = {
   source: string;
   fixedReason?: string | null;
   depth?: number;
+  /** Where it reads the day; UTC for a program that calls. */
+  timeZone?: string;
 };
 
 /** What a create and an update share, once their bodies are read. */
@@ -357,9 +359,9 @@ function readTypecast(
   column: EngineColumn,
   key: string,
   raw: unknown,
-  people: PeopleByName,
+  context: { people: PeopleByName; timeZone?: string },
 ): CellValue {
-  const reading = readCellValue(column, raw, { people });
+  const reading = readCellValue(column, raw, context);
   if (!("refused" in reading)) return reading.value;
   const { refused } = reading;
   throw refused.code === "ambiguous_point"
@@ -400,6 +402,7 @@ async function prepareWrites(
   engine: EngineCatalog,
   table: TableRow,
   body: WriteBody,
+  timeZone?: string,
 ): Promise<PreparedWrite[]> {
   const { fromKey } = keyMap(engine, body.fieldKey ?? "name");
   const people = peopleByName(
@@ -419,7 +422,12 @@ async function prepareWrites(
       if (!isWritableType(column.fieldType))
         throw new AppError("formula_column_is_computed", key);
       values[column.name] = aboutField(column.name, () => {
-        if (body.typecast) return readTypecast(column, key, raw, people);
+        if (body.typecast) {
+          return readTypecast(column, key, raw, {
+            people,
+            ...(timeZone ? { timeZone } : {}),
+          });
+        }
         return sentValue(column, key, raw);
       });
     }
@@ -1172,7 +1180,13 @@ export async function createRecords(
   const { meta, told } = writeOf(reason, origin);
   const write = async (made?: WriteMeta["made"]) => {
     const scope = await scopeFor(deps, actor, table);
-    const prepared = await prepareWrites(deps, scope.engine, table, body.data);
+    const prepared = await prepareWrites(
+      deps,
+      scope.engine,
+      table,
+      body.data,
+      origin?.timeZone,
+    );
     const rows = prepared.map((record) => ({
       values: record.values,
       links: record.links.map((link) => ({
@@ -1209,7 +1223,13 @@ export async function updateRecords(
   if (!body.success) throw invalidInputFromZod(body.error, "invalid_body");
   const table = await tableFor(deps, actor, tableId, "rows.write");
   const scope = await scopeFor(deps, actor, table);
-  const prepared = await prepareWrites(deps, scope.engine, table, body.data);
+  const prepared = await prepareWrites(
+    deps,
+    scope.engine,
+    table,
+    body.data,
+    origin?.timeZone,
+  );
   const { meta, told } = writeOf(reason, origin);
   const rows = prepared.map((record) => ({
     values: record.values,

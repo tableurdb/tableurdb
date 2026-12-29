@@ -68,6 +68,7 @@ import {
   rowEventsPayloadSchema,
   SIGN_IN_FEED_QUEUE,
   TASKS,
+  tickSchema,
   type QueuedTask,
   type TaskName,
 } from "./jobs.js";
@@ -80,7 +81,7 @@ import { sweepInactiveAccounts } from "../auth/inactivity.js";
 import { purgeResetLinks } from "../auth/password-reset.js";
 import { purgeSignupRequests } from "../auth/signup-requests.js";
 import { purgeInvitations, purgeRowLinks } from "../data/sharing.js";
-import { readSettings } from "../settings.js";
+import { readGateSettings, readSettings } from "../settings.js";
 import { purgeStagedUploads } from "../data/staged-uploads.js";
 import { purgeStagedAttachments } from "../data/staged-attachments.js";
 import { purgeLocks } from "../realtime/locks.js";
@@ -109,7 +110,7 @@ import { announceRows } from "../data/announce.js";
 import { liveColumn } from "../data/live.js";
 import { resolveSmtp } from "../integrations/smtp.js";
 import { channelDestination } from "../notify/dispatch.js";
-import { sendDigests } from "../notify/digest.js";
+import { digestLeaves, sendDigests } from "../notify/digest.js";
 import { personMailTask } from "../notify/person-mail.js";
 import {
   deliverOperatorMail,
@@ -363,6 +364,17 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
     const input = automationRunPayloadSchema.parse(payload);
     await runQueuedAutomation(await automationDeps(), input);
   };
+  /** Asked each hour: a digest leaves on the one that is its own. */
+  async function digest(
+    period: "daily" | "weekly",
+    payload: unknown,
+  ): Promise<void> {
+    const { defaultTimeZone } = await readGateSettings(deps.db);
+    if (!digestLeaves(period, tickSchema.parse(payload), defaultTimeZone)) {
+      return;
+    }
+    await sendDigests({ db: deps.db, env: deps.env, log: deps.log }, period);
+  }
   async function automationDeps(): Promise<AutomationDeps> {
     return {
       db: deps.db,
@@ -470,26 +482,8 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
       const { runId } = backupEndedPayloadSchema.parse(payload);
       await tellBackup(deps.db, runId, { key: deps.env.AUTH_ENCRYPTION_KEY });
     },
-    [TASKS.notificationDigestDaily]: async () => {
-      await sendDigests(
-        {
-          db: deps.db,
-          env: deps.env,
-          log: deps.log,
-        },
-        "daily",
-      );
-    },
-    [TASKS.notificationDigestWeekly]: async () => {
-      await sendDigests(
-        {
-          db: deps.db,
-          env: deps.env,
-          log: deps.log,
-        },
-        "weekly",
-      );
-    },
+    [TASKS.notificationDigestDaily]: (payload) => digest("daily", payload),
+    [TASKS.notificationDigestWeekly]: (payload) => digest("weekly", payload),
     [TASKS.trailShip]: async () => {
       await shipTrail({
         db: deps.db,
@@ -813,15 +807,17 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
       identifier: "usage_snapshot",
     },
     {
-      // Person notification digests (ADR 0123).
+      // Person notification digests (ADR 0123): asked each hour, and sent
+      // on the one that is the morning where the instance is (ADR 0273).
       task: TASKS.notificationDigestDaily,
-      match: "10 8 * * *",
+      match: "10 * * * *",
       options: daily,
       identifier: "notification_digest_daily",
     },
     {
       task: TASKS.notificationDigestWeekly,
-      match: "15 8 * * 1",
+      // Monday begins on Sunday east of UTC.
+      match: "15 * * * 0-1",
       options: weekly,
       identifier: "notification_digest_weekly",
     },

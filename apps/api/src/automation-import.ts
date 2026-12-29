@@ -182,7 +182,13 @@ export async function importFollowed(
     scope: RowScope;
     action: ImportFileAction;
     /** What its writes say of themselves in the trail. */
-    origin: { source: string; fixedReason: string; depth: number };
+    origin: {
+      source: string;
+      fixedReason: string;
+      depth: number;
+      /** Where the day is read: the one a new row takes. */
+      timeZone: string;
+    };
     people: PeopleByName;
     trial: boolean;
     /** Who waits for it, when a person started it and not the queue. */
@@ -248,7 +254,8 @@ export async function importFollowed(
         origin: input.origin.source,
         ...(action.decimalMark ? { decimalMark: action.decimalMark } : {}),
         ...(action.dayOrder ? { dayOrder: action.dayOrder } : {}),
-        ...(action.timeZone ? { timeZone: action.timeZone } : {}),
+        timeZone: action.timeZone ?? input.origin.timeZone,
+        bornIn: input.origin.timeZone,
         ...(action.stripTextGuard ? { stripTextGuard: true } : {}),
         people: input.people,
         onWritten: () => {

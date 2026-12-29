@@ -362,7 +362,12 @@ export function AuthPage({
           password,
           displayName,
           ...(invitation ? { invitation } : {}),
-          ...(firstAccount ? { installToken } : {}),
+          ...(firstAccount
+            ? {
+                installToken,
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              }
+            : {}),
         });
         if (result.status === "verify") {
           setAwaiting(email);

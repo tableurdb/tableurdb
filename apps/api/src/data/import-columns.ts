@@ -258,7 +258,7 @@ export async function prepareColumns(
       ? {}
       : await bornValues(db, engine, table.baseId, {
           me: input.userId,
-          timeZone: input.timeZone,
+          timeZone: input.bornIn ?? input.timeZone,
         }),
   };
 }

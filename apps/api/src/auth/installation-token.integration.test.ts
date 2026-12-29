@@ -9,7 +9,10 @@ import { randomBytes } from "node:crypto";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { hasAccounts } from "../admin.js";
+import { insertBase } from "../data/schema-ops.js";
+import { createInvitation } from "../data/sharing.js";
 import type { Env } from "../env.js";
+import { readSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
 import { browserFactory, errorCode } from "../trpc/caller.test-helpers.js";
 import {
@@ -115,10 +118,14 @@ describe("the token the first account is made with", () => {
       ),
     ).not.toBe("ok");
     expect(
-      await operator
-        .call()
-        .auth.signup({ ...first, installToken: made?.token }),
+      await operator.call().auth.signup({
+        ...first,
+        installToken: made?.token,
+        timeZone: "Asia/Tokyo",
+      }),
     ).toEqual({ status: "session" });
+    // The instance is where whoever sets it up is (ADR 0273).
+    expect((await readSettings(db)).defaultTimeZone).toBe("Asia/Tokyo");
     expect(
       await db
         .selectFrom("users")
@@ -136,5 +143,47 @@ describe("the token the first account is made with", () => {
     expect((await operator.call().auth.instance()).firstAccount).toBe(false);
     // The command has nothing to give an instance that has an account.
     expect(await mintInstallToken(db)).toBeNull();
+    // Nor does an account after the first say where the instance is.
+    const second = `second-${suffix}@example.org`;
+    const admin = await db
+      .selectFrom("users")
+      .select("id")
+      .where("email", "=", first.email)
+      .executeTakeFirstOrThrow();
+    const base = await insertBase(db, admin.id, { name: "Shared" });
+    const invitation = await createInvitation(db, {
+      baseId: base.id,
+      email: second,
+      role: "viewer",
+      invitedBy: admin.id,
+    });
+    expect(
+      await browser().call().auth.signup({
+        email: second,
+        displayName: "Sam Second",
+        password: PASSWORD,
+        invitation: invitation.token,
+        timeZone: "America/Lima",
+      }),
+    ).toEqual({ status: "session" });
+    expect((await readSettings(db)).defaultTimeZone).toBe("Asia/Tokyo");
   });
+
+  it("makes it all the same for a browser that cannot tell its zone", async () => {
+    const other = await createTestDatabase("install_token_zone");
+    try {
+      const made = await mintInstallToken(other.db);
+      const page = browserFactory({ db: () => other.db, env, hub })();
+      expect(
+        await page.call().auth.signup({
+          ...first,
+          installToken: made?.token,
+          timeZone: "Etc/Unknown",
+        }),
+      ).toEqual({ status: "session" });
+      expect((await readSettings(other.db)).defaultTimeZone).toBe("UTC");
+    } finally {
+      await other.close();
+    }
+  }, 120_000);
 });

@@ -2097,7 +2097,7 @@ describe("the security policy", () => {
           expect((await state(early.id)).inactivityWarnedAt).toBeNull();
           expect((await state(due.id)).inactivityWarnedAt).not.toBeNull();
           expect(mailText(await smtp.next(due.email))).toContain(
-            `Unless you sign in by ${moment("en", new Date(now.getTime() + 7 * 86_400_000))},`,
+            `Unless you sign in by ${moment({ locale: "en", timeZone: "UTC" }, new Date(now.getTime() + 7 * 86_400_000))},`,
           );
         } finally {
           await policy({ inactiveDays: 0 });

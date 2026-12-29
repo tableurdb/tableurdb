@@ -65,6 +65,8 @@ export type ImportRequest = {
   dayOrder?: DayOrder;
   /** Where a day alone starts, in a field with no zone of its own. */
   timeZone?: string;
+  /** Where the day a new row takes is read, when not there. */
+  bornIn?: string;
   /** Columns already created with the table, in mapping order. */
   created?: readonly string[];
   /**

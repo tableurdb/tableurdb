@@ -151,10 +151,15 @@ describe("the schedules", () => {
     const schedules = groups.flatMap((group) => group.cron ?? []);
     expect(schedules.length).toBeGreaterThan(0);
     const day = 86_400_000;
-    for (const { identifier, match, options } of schedules) {
+    // Asked each hour, and sent on one of them alone: that one may be missed.
+    const digests: Record<string, number> = {
+      [TASKS.notificationDigestDaily]: day,
+      [TASKS.notificationDigestWeekly]: 6 * day,
+    };
+    for (const { identifier, match, options, task } of schedules) {
       const [, hour, , , weekday] = String(match).split(" ");
       const missed = hour === "*" ? 0 : weekday === "*" ? day : 6 * day;
-      expect(options?.backfillPeriod, identifier).toBe(missed);
+      expect(options?.backfillPeriod, identifier).toBe(digests[task] ?? missed);
     }
   });
 

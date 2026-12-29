@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ATTACHMENT_REFUSABLE_KINDS } from "./attachment-types";
+import { isTimeZone } from "./field-config";
 import { LOCALES, type Locale } from "./locales";
 import { ageRecipientSchema, backupScheduleSchema } from "./backups";
 import { boundsOf, ceilingOf, limitValuesSchema } from "./limits";
@@ -195,6 +196,11 @@ export const MAIL_INVITATION_KEYS = localeKeys("mailInvitation");
 const fields = {
   signup: z.enum(SIGNUP_POLICIES),
   defaultLocale: z.enum(LOCALES),
+  /**
+   * Where the instance tells the time when nobody's browser says it: its mail,
+   * its automations, a row a program adds (ADR 0273).
+   */
+  defaultTimeZone: z.string().max(64).refine(isTimeZone),
   /** Only administrators may work while it is on (ADR 0042). */
   maintenance: z.boolean(),
   /** A short announcement every signed-in person sees; null shows none. */
@@ -363,6 +369,7 @@ export type InstanceSettings = {
 export const INSTANCE_DEFAULTS: InstanceSettings = {
   signup: "open",
   defaultLocale: "en",
+  defaultTimeZone: "UTC",
   maintenance: false,
   banner: null,
   mfaScope: "owners",
@@ -446,6 +453,7 @@ export const API_SETTING_KEYS = [
   "maintenance",
   "banner",
   "defaultLocale",
+  "defaultTimeZone",
   "attachmentMaxBytes",
   "releaseCheck",
   "alertBackupHours",

@@ -1,8 +1,59 @@
 import { describe, expect, it } from "vitest";
 import { EN, FR } from "../mail.test-helpers.js";
-import { DIGEST_LINES, digestLine, digestText } from "./digest.js";
+import {
+  DIGEST_LINES,
+  digestLeaves,
+  digestLine,
+  digestText,
+} from "./digest.js";
 
 const AT = new Date("2026-03-05T14:30:00Z");
+
+describe("the hour a digest leaves at", () => {
+  const HOUR = 3_600_000;
+  /** The ticks of one week on which it leaves, among one an hour. */
+  const leaves = (
+    period: "daily" | "weekly",
+    timeZone: string,
+    from = "2026-03-01T00:10:00Z",
+  ) =>
+    Array.from(
+      { length: 7 * 24 },
+      (_, hour) => new Date(Date.parse(from) + hour * HOUR),
+    )
+      .filter((tick) => digestLeaves(period, tick, timeZone))
+      .map((tick) => tick.toISOString().slice(0, 16));
+
+  it("is eight in the morning where the instance is, once a day", () => {
+    expect(leaves("daily", "UTC").slice(0, 2)).toEqual([
+      "2026-03-01T08:10",
+      "2026-03-02T08:10",
+    ]);
+    // Half an hour off the others: the first tick past eight.
+    for (const [zone, first] of [
+      ["Asia/Tokyo", "2026-03-01T23:10"],
+      ["Asia/Kolkata", "2026-03-01T03:10"],
+      ["America/Los_Angeles", "2026-03-01T16:10"],
+    ] as const) {
+      expect(leaves("daily", zone)).toHaveLength(7);
+      expect(leaves("daily", zone)[0]).toBe(first);
+    }
+  });
+
+  it("follows the clocks that change, and neither skips a day nor doubles one", () => {
+    const week = leaves("daily", "Europe/Paris", "2026-03-26T00:10:00Z");
+    expect(week).toHaveLength(7);
+    expect(week.slice(2, 4)).toEqual(["2026-03-28T07:10", "2026-03-29T06:10"]);
+  });
+
+  it("is Monday's for a week, which begins on Sunday east of UTC", () => {
+    expect(leaves("weekly", "UTC")).toEqual(["2026-03-02T08:10"]);
+    expect(leaves("weekly", "Pacific/Kiritimati")).toEqual([
+      "2026-03-01T18:10",
+    ]);
+    expect(leaves("weekly", "Pacific/Pago_Pago")).toEqual(["2026-03-02T19:10"]);
+  });
+});
 
 describe("a digest's lines", () => {
   it("say what happened in the instance's language, with the table", () => {

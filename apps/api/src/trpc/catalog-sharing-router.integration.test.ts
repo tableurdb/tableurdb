@@ -8,6 +8,7 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withAudit } from "../data/audit-context.js";
 import { calendarFeedDocument } from "../data/calendar-feeds.js";
+import { writeSettings } from "../settings.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import {
   errorCode,
@@ -589,7 +590,10 @@ describe("the links and feeds of a base", () => {
           .slice(0, 10);
 
       /** The feed of a calendar with these settings: each event's name. */
-      async function named(config: Record<string, unknown>): Promise<string[]> {
+      async function named(
+        config: Record<string, unknown>,
+        now = NOW,
+      ): Promise<string[]> {
         const view = await world.owner.call().catalog.createView({
           tableId: planId,
           name: "Plan",
@@ -604,7 +608,7 @@ describe("the links and feeds of a base", () => {
           world.db,
           token,
           "https://grid.example.org",
-          NOW,
+          now,
         );
         return [...(document ?? "").matchAll(/^SUMMARY:(.*)\r$/gm)].map(
           (line) => line[1] ?? "",
@@ -623,6 +627,7 @@ describe("the links and feeds of a base", () => {
               { name: "ends", label: "Ends", fieldType: "date" },
               { name: "spent", label: "Spent", fieldType: "duration" },
               { name: "who", label: "Who", fieldType: "user" },
+              { name: "call", label: "Call", fieldType: "datetime" },
             ],
           })
         ).id;
@@ -632,7 +637,12 @@ describe("the links and feeds of a base", () => {
             { title: "Gone", starts: day(-300), ends: day(-200) },
             { title: "Running", starts: day(-300), ends: day(30) },
             { title: "Before", starts: day(-10), spent: 5400 },
-            { title: "Today", starts: day(0), who: [world.viewerId] },
+            {
+              title: "Today",
+              starts: day(0),
+              who: [world.viewerId],
+              call: "2026-06-15T22:30:00.000Z",
+            },
             { starts: day(3) },
             { title: "Later", starts: day(9) },
             { title: "Too far", starts: day(900) },
@@ -665,6 +675,47 @@ describe("the links and feeds of a base", () => {
           "#6",
           "#3",
         ]);
+      });
+
+      it("tells an instant where the instance is", async () => {
+        const call = async () => (await named({ titleColumn: "call" }))[0];
+        expect(await call()).toBe("15/06/2026\\, 22:30 UTC");
+        await writeSettings(world.db, world.ownerId, {
+          defaultTimeZone: "Europe/Paris",
+        });
+        try {
+          expect(await call()).toBe("16/06/2026\\, 00:30");
+        } finally {
+          await writeSettings(world.db, world.ownerId, {
+            defaultTimeZone: "UTC",
+          });
+        }
+      });
+
+      it("counts today among those to come where the instance is", async () => {
+        await writeSettings(world.db, world.ownerId, {
+          defaultTimeZone: "America/Los_Angeles",
+        });
+        try {
+          // Five in the afternoon there on the 15th, the 16th in UTC.
+          expect(await named({}, new Date("2026-06-16T00:00:00Z"))).toEqual([
+            "Today",
+            "#5",
+            "Later",
+            "Before",
+          ]);
+          // The 17th there: what was today is past, and told after.
+          expect(await named({}, new Date("2026-06-17T12:00:00Z"))).toEqual([
+            "#5",
+            "Later",
+            "Today",
+            "Before",
+          ]);
+        } finally {
+          await writeSettings(world.db, world.ownerId, {
+            defaultTimeZone: "UTC",
+          });
+        }
       });
 
       it("reads those to come before those past, up to what a feed holds", async () => {

@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
   cutTo,
+  dayInZone,
   AppError,
   type AutomationAction,
   type COMMENT_KEYS,
@@ -26,6 +27,7 @@ import {
   type CellValue,
   readCellValue,
   refusalDetail,
+  describeColumns,
   type FilterGroup,
   effectiveTableRole,
   type EngineCatalog,
@@ -34,6 +36,7 @@ import {
   importsFile,
   type ImportFileAction,
   isAwaitedChange,
+  isIsoDateTime,
   isEmail,
   isWritableType,
   MAX_EVENT_DEPTH,
@@ -113,7 +116,12 @@ import {
 import { addNamesOf } from "./data/people-named.js";
 import { type FileStore, readFile } from "./files/index.js";
 import { mailNotTaken, sendMail, type SmtpConfig } from "./mail.js";
-import { type MessageStyle, messageValues, worded } from "./message-values.js";
+import {
+  messageStyle,
+  type MessageStyle,
+  messageValues,
+  worded,
+} from "./message-values.js";
 import { notify, type NotifyDeps, readersOf } from "./notifications.js";
 import { withPulse } from "./notify/pulse.js";
 import {
@@ -1613,12 +1621,50 @@ export function templateValues(
   return values;
 }
 
+/** The fields a row says an instant in, each with the zone it keeps, if any. */
+function instantFields(
+  engine: EngineCatalog,
+): ReadonlyMap<string, string | undefined> {
+  return new Map(
+    describeColumns(engine)
+      .filter(({ kind, elem }) => kind === "datetime" || elem === "datetime")
+      .map(({ name, ownZone }) => [name, ownZone]),
+  );
+}
+
+/**
+ * A row's values as a date takes them: an instant, `{{now}}` or a field's, is
+ * the day it falls on where its field tells it, else where the run keeps time.
+ * What a call or a script gave is not among them: it stays as it was written.
+ */
+function dayValues(
+  stored: Readonly<Record<string, string>>,
+  instants: ReadonlyMap<string, string | undefined>,
+  timeZone: string,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(stored).map(([key, value]) => [
+      key,
+      (key === "now" || instants.has(key)) && isIsoDateTime(value)
+        ? dayInZone(new Date(value), instants.get(key) ?? timeZone)
+        : value,
+    ]),
+  );
+}
+
+/** What a step gives those after it: the same, however they write it. */
+function giveValues(frame: Frame, output: Record<string, string>): void {
+  Object.assign(frame.values, output);
+  Object.assign(frame.days, output);
+  Object.assign(frame.shown, output);
+}
+
 /** Turns templated text into cell values; a value that does not fit fails the step. */
 function coerceAll(
   engine: EngineCatalog,
   templates: Record<string, string>,
-  values: Record<string, string>,
-  people: PeopleByName,
+  frame: Frame,
+  { byName: people, timeZone }: Pick<Run, "byName" | "timeZone">,
 ): Record<string, CellValue> {
   const columns = new Map(
     writeColumns(engine).map((column) => [column.name, column]),
@@ -1627,9 +1673,11 @@ function coerceAll(
   for (const [name, template] of Object.entries(templates)) {
     const column = columns.get(name);
     if (!column) throw new AppError("unknown_column", name);
-    const reading = readCellValue(column, renderTemplate(template, values), {
-      people,
-    });
+    const text = renderTemplate(
+      template,
+      column.fieldType === "date" ? frame.days : frame.values,
+    );
+    const reading = readCellValue(column, text, { people, timeZone });
     if ("refused" in reading) {
       const { refused } = reading;
       const detail = refusalDetail(refused);
@@ -1875,6 +1923,8 @@ type Run = {
   /** The row a trial found to be on. */
   tried?: TriedRow;
   values: Record<string, string>;
+  /** The same, as a date takes them (`dayValues`). */
+  days: Record<string, string>;
   /** The names of its files, by field (`fileNames`). */
   files: Readonly<Record<string, string>>;
   /** The same, as a message says them (`messageValues`). */
@@ -1885,6 +1935,8 @@ type Run = {
   attached: KeysHeld;
   /** How its messages are written. */
   style: MessageStyle;
+  /** Where it reads the day (`zoneOf`). */
+  timeZone: string;
   people: Map<string, string>;
   /** Who a text it writes in a field of people may name. */
   byName: PeopleByName;
@@ -1893,8 +1945,8 @@ type Run = {
     source: string;
     fixedReason: string;
     depth: number;
-    /** The one its schedule is read in, when it has one. */
-    timeZone?: string;
+    /** Where it reads the day (`zoneOf`). */
+    timeZone: string;
   };
   rowDeps: RowServiceDeps;
   /** What it may still wait for calls nobody took. */
@@ -1909,6 +1961,8 @@ type Frame = {
   scope: RowScope;
   row: RowRecord | null;
   values: Record<string, string>;
+  /** The same, as a date takes them (`dayValues`). */
+  days: Record<string, string>;
   files: Readonly<Record<string, string>>;
   shown: Record<string, string>;
   /** Whom its row names, by field of people. */
@@ -2104,6 +2158,7 @@ async function rowToTry(
   engine: EngineCatalog,
   trigger: AutomationTrigger,
   me: string,
+  timeZone: string,
 ): Promise<{
   row: RowRecord | null;
   meets: boolean;
@@ -2116,7 +2171,7 @@ async function rowToTry(
       await readPage(
         db,
         engine,
-        { ...only, limit: 1, timeZone: "UTC", me },
+        { ...only, limit: 1, timeZone, me },
         { total: false },
       )
     ).rows[0] ?? null;
@@ -2245,6 +2300,16 @@ async function tellAuthor(
   );
 }
 
+/** Where an automation reads the day: its schedule's zone, or the instance's. */
+async function zoneOf(
+  db: Database,
+  trigger: AutomationTrigger,
+): Promise<string> {
+  return trigger.type === "schedule"
+    ? trigger.timeZone
+    : (await readGateSettings(db)).defaultTimeZone;
+}
+
 /**
  * Whether the run may start, and what with: actions that still parse, a
  * depth under the limit, a place in the automation's pace, an author who
@@ -2302,6 +2367,7 @@ async function openRun(
   const out = takenOut.length > 0;
   const readEngine = await valuesEngine(deps.db, creatorId, own, out);
   const noRow = { startedAt, refused: "skipped", error: "No row" } as const;
+  const timeZone = await zoneOf(deps.db, parsed.trigger);
   let row: RowRecord | null = null;
   let tried: TriedRow | undefined;
   let comment = request.comment;
@@ -2312,6 +2378,7 @@ async function openRun(
       readEngine,
       parsed.trigger,
       creatorId,
+      timeZone,
     );
     row = found.row;
     comment = found.comment;
@@ -2325,7 +2392,7 @@ async function openRun(
     const page = await readPage(
       deps.db,
       readEngine,
-      { rowIds: [request.rowId], limit: 1, timeZone: "UTC", me: creatorId },
+      { rowIds: [request.rowId], limit: 1, timeZone, me: creatorId },
       { total: false },
     );
     row = page.rows[0] ?? null;
@@ -2366,7 +2433,7 @@ async function openRun(
   const rowId = tried?.id ?? request.rowId ?? "";
   // Whoever the row names is named in a text, their role gone or not.
   await addNamesOf(deps.db, people, readEngine, [row ?? before]);
-  const values = {
+  const stored = {
     ...templateValues(
       readEngine,
       row,
@@ -2380,13 +2447,8 @@ async function openRun(
     ...(deleted
       ? { record_id: rowId, ...deletedValues(readEngine, before) }
       : {}),
-    ...extra,
   };
-  const style = {
-    locale: (await readMailVoice(deps.db)).locale,
-    timeZone:
-      parsed.trigger.type === "schedule" ? parsed.trigger.timeZone : null,
-  };
+  const style = messageStyle((await readMailVoice(deps.db)).locale, timeZone);
   const shown = {
     ...messageValues(readEngine, row ?? before, people, style),
     ...(files ?? {}),
@@ -2410,21 +2472,24 @@ async function openRun(
       out,
       row,
       ...(tried ? { tried } : {}),
-      values,
+      values: { ...stored, ...extra },
+      days: {
+        ...dayValues(stored, instantFields(readEngine), timeZone),
+        ...extra,
+      },
       files: files ?? {},
       shown,
       named: keysHeld(readEngine, row ?? before, "people"),
       attached: filesHeld(readEngine, row ?? before),
       style,
+      timeZone,
       people,
       byName: peopleByName(collaborators),
       origin: {
         source: `automation:${automation.id}`,
         fixedReason: reason,
         depth: request.depth + 1,
-        ...(parsed.trigger.type === "schedule"
-          ? { timeZone: parsed.trigger.timeZone }
-          : {}),
+        timeZone,
       },
       rowDeps: { db: deps.db, bus: deps.bus, log: deps.log },
       patience: new Patience(automation.id, deps.pause),
@@ -2440,6 +2505,7 @@ async function runActions(run: Run): Promise<string | null> {
     scope: run.own,
     row: run.row,
     values: run.values,
+    days: run.days,
     files: run.files,
     shown: run.shown,
     named: run.named,
@@ -2479,7 +2545,7 @@ async function runBranch(
         filter: action.when,
         filterCheck: "rule",
         limit: 1,
-        timeZone: "UTC",
+        timeZone: run.timeZone,
         me: run.creatorId,
       },
       { total: false },
@@ -2523,7 +2589,7 @@ async function runForEach(
           ? { filter: action.filter, filterCheck: "rule" as const }
           : {}),
         limit: Math.min(action.limit, MAX_LOOP_ROWS),
-        timeZone: "UTC",
+        timeZone: run.timeZone,
         me: creatorId,
       },
       { total: false },
@@ -2539,6 +2605,7 @@ async function runForEach(
     return message;
   }
   const held = fieldsHolding(reading, "people");
+  const instants = instantFields(reading);
   const files = await fileNames(deps.db, reading, rows);
   await addNamesOf(deps.db, run.people, reading, rows);
   for (const [place, item] of rows.entries()) {
@@ -2551,6 +2618,7 @@ async function runForEach(
       scope,
       row: item,
       values: { ...run.values, ...stored },
+      days: { ...run.days, ...dayValues(stored, instants, run.timeZone) },
       files: { ...run.files, ...files[place] },
       shown: {
         ...run.shown,
@@ -2845,9 +2913,7 @@ async function runScriptStep(
   });
   said.log = [...result.logs];
   // What it returned is there for the actions after it.
-  const output = scriptTemplateValues(result.output);
-  Object.assign(frame.values, output);
-  Object.assign(frame.shown, output);
+  giveValues(frame, scriptTemplateValues(result.output));
 }
 
 /**
@@ -2873,9 +2939,7 @@ async function makeLinkStep(
     viewId: action.viewId,
   };
   const give = (token: string) => {
-    const output = { [LINK_KEY]: `${webOrigin}/s/${token}` };
-    Object.assign(frame.values, output);
-    Object.assign(frame.shown, output);
+    giveValues(frame, { [LINK_KEY]: `${webOrigin}/s/${token}` });
   };
   await chosenFormOf(db, asked);
   if (run.request.trial) {
@@ -2931,12 +2995,7 @@ async function updateRecordStep(
   said: Said,
 ): Promise<void> {
   if (!frame.row) throw new AppError("no_row");
-  const cells = coerceAll(
-    frame.scope.engine,
-    action.values,
-    frame.values,
-    run.byName,
-  );
+  const cells = coerceAll(frame.scope.engine, action.values, frame, run);
   if (run.request.trial) {
     const { engine } = frame.scope;
     said.would = {
@@ -2968,12 +3027,7 @@ async function createRecordStep(
   if (!target || target.table.baseId !== run.own.table.baseId) {
     throw new AppError("access_denied");
   }
-  const cells = coerceAll(
-    target.engine,
-    action.values,
-    frame.values,
-    run.byName,
-  );
+  const cells = coerceAll(target.engine, action.values, frame, run);
   if (run.request.trial) {
     said.would = {
       table: target.table.name,
@@ -3408,7 +3462,7 @@ async function noteRowsInside(
       {
         filter: of.trigger.filter,
         filterCheck: "rule",
-        timeZone: "UTC",
+        timeZone: await zoneOf(db, of.trigger),
         me: of.createdBy,
       },
       MAX_ROWS_INSIDE,
@@ -3480,7 +3534,7 @@ async function rowMatches(
         filter: trigger.filter,
         filterCheck: "rule",
         limit: 1,
-        timeZone: "UTC",
+        timeZone: await zoneOf(deps.db, trigger),
         me: automation.createdBy,
       },
       { total: false },
@@ -4084,11 +4138,13 @@ async function takePress(
   const pressed = engine.table.columns.find(
     (column) => column.name === press.column,
   );
+  const timeZone =
+    press.timeZone ?? (await readGateSettings(db)).defaultTimeZone;
   const isMet = () =>
     buttonActs(db, engine, pressed?.config.button?.when, {
       rowId: press.rowId,
       me: press.userId,
-      timeZone: press.timeZone ?? "UTC",
+      timeZone,
     });
   if (!(await isMet())) {
     // The second of a double click finds the row as the first one left it.

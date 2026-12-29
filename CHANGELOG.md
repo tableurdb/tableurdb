@@ -10,6 +10,16 @@ first.
 
 ### Added
 
+- **An instance has a time zone**, in Administration, Settings, beside its
+  language: what "today" is for an automation, for a row a program adds and for a
+  subscribed calendar, the hour its mail tells, and the morning its digests
+  leave, where all of it was UTC's. In Paris, what ran after midnight was dated
+  the day before. A schedule's own zone now holds for all its automation does,
+  not for its hour alone (ADR 0273).
+  **What to do**: choose it. An instance that is there already stays in UTC; a new
+  one takes the zone of the browser that makes its first account. What the API and
+  the webhooks send does not change.
+
 - **A button is pressed on every row you ticked**: "Press a button", over the
   grid, runs it on each, one after the other, leaves those that do not meet its
   condition, and says which failed. It can be stopped on its way, and waits when
@@ -130,6 +140,11 @@ first.
   of a personal one its owner had put before. A filter on a field the copy does
   not have no longer leaves it empty, and a row written in the copy while it
   fills no longer stops it.
+
+- **A date an automation fills from a date and time is the day it was there**,
+  in the field's own time zone, else in its schedule's or the instance's, where it
+  was always UTC's; and a day it writes in a date and time is its midnight there.
+  A schedule kept in UTC now says so beside the hours of its texts.
 
 - **A button says why it did not run**: a row gone meanwhile, or more runs than
   a minute allows, was told as "Already running". Where several automations wait
