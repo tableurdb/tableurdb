@@ -164,7 +164,7 @@ export function valuesSeen(
       Object.entries(seen).flatMap(([key, value]) => {
         if (isLinkField(types.get(key) ?? "text")) return [];
         const sent = cellValueSchema.safeParse(
-          asSeen(types.get(key) ?? "text", value),
+          asWritten(types.get(key) ?? "text", value),
         );
         return sent.success ? [[key, sent.data]] : [];
       }),
@@ -172,7 +172,8 @@ export function valuesSeen(
   });
 }
 
-function asSeen(fieldType: string, value: unknown): unknown {
+/** A value a page holds, as its field takes it back. */
+function asWritten(fieldType: string, value: unknown): CellValue {
   if (fieldType === "json" && value !== null && typeof value === "object") {
     return JSON.stringify(value);
   }
@@ -225,7 +226,7 @@ export function rowCopies(
       Object.fromEntries([
         ...editable.map((column) => [
           column.name,
-          (row[column.name as keyof RowItem] ?? null) as CellValue,
+          asWritten(column.fieldType, row[column.name as keyof RowItem]),
         ]),
         ...shared.flatMap((column) => {
           const ids = linkedIds(row[column.name as keyof RowItem]);

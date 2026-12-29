@@ -118,11 +118,13 @@ describe("a request whose client leaves", () => {
     await close?.();
   });
 
-  /** The statements of this database that wait for the table. */
-  const waiting = async () => {
+  /** The statements of this database that wait for the table, or those alike. */
+  const waiting = async (alike = "%") => {
     const { rows } = await owner.query<{ count: string }>(
       `select count(*) as count from pg_stat_activity
-        where datname = current_database() and wait_event_type = 'Lock'`,
+        where datname = current_database() and wait_event_type = 'Lock'
+          and query ilike $1`,
+      [alike],
     );
     return Number(rows[0]?.count);
   };
@@ -223,9 +225,9 @@ describe("a request whose client leaves", () => {
     const errors = processLog.list({ level: "error", limit: 1 }).total;
     await holding(async () => {
       const leave = ask();
-      await expect.poll(waiting, { timeout: 5_000 }).toBeGreaterThan(0);
+      await expect.poll(() => waiting(), { timeout: 5_000 }).toBeGreaterThan(0);
       leave();
-      await expect.poll(waiting, { timeout: 5_000 }).toBe(0);
+      await expect.poll(() => waiting(), { timeout: 5_000 }).toBe(0);
     });
     expect(processLog.list({ level: "error", limit: 1 }).total).toBe(errors);
   });
@@ -311,9 +313,9 @@ describe("a request whose client leaves", () => {
       await counted;
       await holding(async () => {
         lock();
-        await expect.poll(waiting, { timeout: 5_000 }).toBe(1);
+        await expect.poll(() => waiting(), { timeout: 5_000 }).toBe(1);
         page.abort();
-        await expect.poll(waiting, { timeout: 5_000 }).toBe(0);
+        await expect.poll(() => waiting(), { timeout: 5_000 }).toBe(0);
       });
       expect(await file).toMatchObject({ code: "request_closed" });
     } finally {
@@ -330,7 +332,7 @@ describe("a request whose client leaves", () => {
         method: "tools/call",
         params: { name, arguments: { tableId, ...given } },
       });
-      await expect.poll(waiting, { timeout: 5_000 }).toBe(1);
+      await expect.poll(() => waiting(), { timeout: 5_000 }).toBe(1);
       leave();
       await new Promise((resolve) => setTimeout(resolve, 200));
     }, "delegated_accesses");
@@ -362,7 +364,10 @@ describe("a request whose client leaves", () => {
     // The trail's line is what comes between the file and its sending.
     await holding(async () => {
       const leave = send("GET", `/api/export/${tableId}?format=csv`);
-      await expect.poll(waiting, { timeout: 5_000 }).toBe(1);
+      // The queue may be reading the trail of the row written just before.
+      await expect
+        .poll(() => waiting("insert into%"), { timeout: 5_000 })
+        .toBe(1);
       expect(await folders()).toHaveLength(before.length + 1);
       leave();
       await new Promise((resolve) => setTimeout(resolve, 200));
@@ -377,7 +382,7 @@ describe("a request whose client leaves", () => {
       const leave = send("POST", `/api/v1/tables/${tableId}/records`, {
         records: [{ fields: { name: "Kept" } }],
       });
-      await expect.poll(waiting, { timeout: 5_000 }).toBe(1);
+      await expect.poll(() => waiting(), { timeout: 5_000 }).toBe(1);
       leave();
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect(await waiting()).toBe(1);
