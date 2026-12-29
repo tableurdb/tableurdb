@@ -12,7 +12,7 @@ import cookie from "@fastify/cookie";
 import type { Database } from "@tableurdb/db";
 import Fastify, { type FastifyInstance } from "fastify";
 import { sql } from "kysely";
-import { AppError } from "@tableurdb/core";
+import { AppError, type FileKind } from "@tableurdb/core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
 import {
@@ -29,7 +29,8 @@ import { browserFactory, errorCode } from "../trpc/caller.test-helpers.js";
 import { uploadSlots } from "../upload-slots.js";
 import { withAudit } from "./audit-context.js";
 import { loadEngine } from "./engine.js";
-import { insertBase, insertTable } from "./schema-ops.js";
+import { findLiveTable } from "../services/rows.js";
+import { insertBase, insertTable, updateColumn } from "./schema-ops.js";
 import { createShare, issueShareAccess } from "./sharing.js";
 import {
   claimStagedAttachments,
@@ -271,6 +272,42 @@ describe("files sent to a public form", () => {
       expect(taken.statusCode).toBe(200);
     } finally {
       await writeSettings(db, owner, { attachmentRefusedExtensions: [] });
+    }
+  });
+
+  it("refuses a file the field does not take, as it arrives and in the answer", async () => {
+    const accept = async (accepts?: FileKind[]) => {
+      const table = await findLiveTable(db, tableId);
+      if (!table) throw new Error("no table");
+      await updateColumn(db, owner, table, {
+        name: "files",
+        config: accepts ? { accepts } : {},
+      });
+    };
+    const before = await staged(form.token);
+    await accept(["spreadsheet"]);
+    try {
+      const refused = await send(form.token, "files");
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json<{ code?: string }>().code).toBe("file_not_taken");
+      const taken = await send(form.token, "files", {}, "devis.csv");
+      expect(taken.statusCode).toBe(200);
+      // Sent before the field said so: the answer is asked too.
+      expect(
+        await errorCode(
+          answer(form.token, { title: "Avant", files: [before] }),
+        ),
+      ).toBe("file_not_taken");
+      expect(
+        await errorCode(
+          answer(form.token, {
+            title: "Tableur",
+            files: [taken.json<{ key: string }>().key],
+          }),
+        ),
+      ).toBe("ok");
+    } finally {
+      await accept();
     }
   });
 

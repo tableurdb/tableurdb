@@ -15,6 +15,12 @@ first.
   Until now an answer went to the instance's own address, which often nobody
   reads.
 
+- **A field of files says which it takes**: images, PDF, text documents,
+  spreadsheets, presentations, audio, video. A form, public or not, says so
+  before a file is chosen, and any other is refused, there, in a cell, by an
+  import and by the API (`file_not_taken`). Files such a field already holds
+  stay, and go with a copy of their row.
+
 ### Fixed
 
 - **A row that holds files is duplicated with them.** "Duplicate row" was

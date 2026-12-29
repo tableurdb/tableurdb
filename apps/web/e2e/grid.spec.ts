@@ -753,6 +753,8 @@ test.describe("a number field that refuses negatives, then empties", () => {
     await page.getByRole("button", { name: "Add a field" }).click();
     await dialog.getByLabel("Field name").fill("Plan");
     await pickFieldType(page, dialog, "Attachment");
+    await dialog.getByLabel("Text documents").check();
+    expect(await accessibilityViolations(page)).toEqual([]);
     await dialog.getByLabel("Require a value in every row").check();
     await dialog.getByRole("button", { name: "Create field" }).click();
     await expect(dialog).toBeHidden();
@@ -785,6 +787,18 @@ test.describe("a number field that refuses negatives, then empties", () => {
     await page.keyboard.press("Escape");
     await expect(preview).toBeHidden();
     await expect(plan).toBeFocused();
+    // The field takes text documents alone, in a cell as in the dialog.
+    await expect(page.getByText("Files taken: Text documents")).toBeVisible();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "south.zip",
+      mimeType: "application/zip",
+      buffer: Buffer.from("PK"),
+    });
+    await expect(
+      page.getByText(
+        "“south.zip” was not kept. This field does not take that kind of file.",
+      ),
+    ).toBeVisible();
     await page.locator('input[type="file"]').setInputFiles({
       name: "south.txt",
       mimeType: "text/plain",

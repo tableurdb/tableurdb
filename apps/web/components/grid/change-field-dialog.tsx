@@ -134,7 +134,9 @@ function ValueForm(props: ChangeProps & { column: CatalogColumn }) {
         answers={answers}
         people={people}
         peopleFailed={peopleFailed}
-        send={(_column, file) => sendFile(tableFileUrl(table.id), file)}
+        send={(field, file) =>
+          sendFile(tableFileUrl(table.id, field.name), file)
+        }
         links={links}
       />
       {locked > 0 ? (

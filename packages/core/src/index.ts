@@ -67,8 +67,13 @@ export {
   type AttachmentRefusableKind,
   attachmentIsRefused,
   attachmentPreviewKind,
+  FILE_KINDS,
+  type FileKind,
+  fileKindOf,
   isImageAttachmentMime,
   isInlineAttachmentMime,
+  offeredFiles,
+  takesFile,
 } from "./attachment-types";
 
 export {

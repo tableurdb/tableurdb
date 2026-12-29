@@ -41,7 +41,12 @@ test("a row is completed by someone without an account, through a form that hold
   for (const column of [
     { name: "phone", label: "Phone", fieldType: "text" },
     { name: "agreed", label: "Agreed", fieldType: "boolean" },
-    { name: "papers", label: "Papers", fieldType: "attachment" },
+    {
+      name: "papers",
+      label: "Papers",
+      fieldType: "attachment",
+      config: { accepts: ["document", "pdf"] },
+    },
     { name: "margin", label: "Margin", fieldType: "text" },
   ]) {
     await send(page, "catalog.addColumn", { tableId, ...column });
@@ -110,6 +115,19 @@ test("a row is completed by someone without an account, through a form that hold
   });
   await phone.fill("01 02 03 04 05");
   await visitor.getByRole("checkbox", { name: "Agreed" }).check();
+  // The field says what it takes, and why another file was not kept.
+  await expect(
+    visitor.getByRole("group", { name: "Papers" }),
+  ).toHaveAccessibleDescription("Files taken: PDF and Text documents");
+  await visitor.locator('input[type="file"]').setInputFiles({
+    name: "contract.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from("PK"),
+  });
+  await expect(visitor.getByRole("alert")).toHaveText(
+    "“contract.zip” was not kept. This field does not take that kind of file.",
+  );
+  expect(await accessibilityViolations(visitor)).toEqual([]);
   await visitor.locator('input[type="file"]').setInputFiles({
     name: "contract.txt",
     mimeType: "text/plain",

@@ -4,10 +4,19 @@
  * nothing of that file, and a file that left its cell is no longer served.
  */
 import { randomBytes } from "node:crypto";
-import { indexName } from "@tableurdb/core";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import cookie from "@fastify/cookie";
+import { type FileKind, indexName } from "@tableurdb/core";
 import { type Database, runStatement } from "@tableurdb/db";
+import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { enrichAttachments, visibleToReader } from "./attachments.js";
+import {
+  enrichAttachments,
+  registerAttachmentRoutes,
+  visibleToReader,
+} from "./attachments.js";
 import { loadBindings } from "./auth/access.js";
 import { keyRing } from "./auth/key-ring.js";
 import { createApiToken } from "./auth/tokens.js";
@@ -20,7 +29,12 @@ import {
 import { readerEngine } from "./data/acl.js";
 import { importIntoTable } from "./data/import-commit.js";
 import { rowsSource } from "./data/import-request.js";
-import { insertBase, insertTable } from "./data/schema-ops.js";
+import {
+  addColumn,
+  insertBase,
+  insertTable,
+  updateColumn,
+} from "./data/schema-ops.js";
 import type { Env } from "./env.js";
 import { DiskStore } from "./files/index.js";
 import { writeSettings } from "./settings.js";
@@ -589,5 +603,172 @@ describe("which files a write may name", () => {
     expect(await putFiles(editor, visible, ["left"])).toBe(
       "invalid_attachment",
     );
+  });
+
+  describe("in a field that says which it takes", () => {
+    const accept = async (accepts?: FileKind[]) =>
+      updateColumn(db, owner, (await scopeOf(owner)).table, {
+        name: "doc",
+        config: accepts ? { accepts } : {},
+      });
+    const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+
+    beforeAll(async () => {
+      for (const name of ["before", "gone", "still", "never", "drawn"]) {
+        await addRuleFile(name, owner);
+      }
+      await db
+        .updateTable("attachments")
+        .set({ mime: "image/png", filename: "drawn" })
+        .where("key", "=", ruleKey("drawn"))
+        .execute();
+      expect(await putFiles(owner, visible, ["before", "gone"])).toBe("ok");
+      // Put last, "still" is in the cell and not yet in its history.
+      expect(await putFiles(owner, visible, ["before", "still"])).toBe("ok");
+      await accept(["image", "pdf"]);
+    });
+    afterAll(() => accept());
+
+    it("takes the kinds it names, and refuses another by the field's name", async () => {
+      expect(await putFiles(owner, visible, ["before", "still", "never"])).toBe(
+        "file_not_taken",
+      );
+      await expect(
+        createRows(
+          deps(),
+          await scopeOf(owner),
+          [
+            { values: { title: "D", doc: [ruleKey("drawn")] } },
+            { values: { title: "E", doc: [ruleKey("never")] } },
+          ],
+          META,
+        ),
+      ).rejects.toMatchObject({
+        code: "file_not_taken",
+        record: 1,
+        field: "doc",
+      });
+    });
+
+    it("keeps the files the cell holds, and takes back those it held", async () => {
+      expect(await putFiles(owner, visible, ["before", "still", "drawn"])).toBe(
+        "ok",
+      );
+      expect(await putFiles(owner, visible, ["before"])).toBe("ok");
+      expect(await putFiles(owner, visible, ["before", "gone"])).toBe("ok");
+      // One the field holds goes on another of its rows; once it left them
+      // all, it goes back to those that held it, and to no other.
+      expect(await putFiles(owner, visible, ["before"])).toBe("ok");
+      expect(await putFiles(owner, hidden, ["gone"])).toBe("file_not_taken");
+      expect(await putFiles(owner, visible, ["before", "gone"])).toBe("ok");
+      expect(await putFiles(owner, hidden, ["gone"])).toBe("ok");
+    });
+
+    it("gives a row's copy the files it holds, whatever their kind", async () => {
+      const copy = async (keys: string[], field = "doc") =>
+        errorCode(
+          createRows(
+            deps(),
+            await scopeOf(owner),
+            [{ values: { title: "Copy", [field]: keys.map(ruleKey) } }],
+            META,
+          ),
+        );
+      expect(await putFiles(owner, visible, ["before", "still"])).toBe("ok");
+      expect(await copy(["before", "still"])).toBe("ok");
+      // One no row holds now, and one that only another field holds.
+      expect(await copy(["before", "never"])).toBe("file_not_taken");
+      await addColumn(db, owner, cases, {
+        name: "annex",
+        label: "Annex",
+        fieldType: "attachment",
+      });
+      expect(await copy(["never"], "annex")).toBe("ok");
+      expect(await copy(["never"])).toBe("file_not_taken");
+    });
+
+    it("says it of an import's line", async () => {
+      const scope = await scopeOf(owner);
+      const result = await importIntoTable(db, {
+        userId: owner,
+        table: scope.table,
+        source: rowsSource(
+          ["title", "doc"],
+          [
+            ["an image", ruleKey("drawn")],
+            ["a text", ruleKey("never")],
+          ],
+        ),
+        mapping: [
+          { source: 0, column: "title" },
+          { source: 1, column: "doc" },
+        ],
+        addOptions: false,
+        canManage: false,
+        eventKey: `test:${randomBytes(4).toString("hex")}`,
+        rowScope: scope.engine,
+      });
+      expect(result).toMatchObject({ inserted: 1, failed: 1 });
+      expect(result.errors).toEqual([
+        expect.objectContaining({ line: 3, code: "file_not_taken" }),
+      ]);
+    });
+
+    it("refuses one as it is sent for that field, and says nothing of a hidden one", async () => {
+      const app = Fastify();
+      try {
+        await app.register(cookie);
+        await registerAttachmentRoutes(app, {
+          db,
+          files: new DiskStore(
+            await mkdtemp(join(tmpdir(), "tableurdb-field-files-")),
+          ),
+          encryptionKey: keyRing(randomBytes(32)),
+          uploads: uploadSlots(2),
+        });
+        const { token } = await createApiToken(db, editor, "files");
+        const send = async (field: string | null, file: Buffer) => {
+          const response = await app.inject({
+            method: "POST",
+            url: `/api/attachments?tableId=${cases}${field === null ? "" : `&field=${field}`}`,
+            headers: {
+              authorization: `Bearer ${token}`,
+              "content-type": "multipart/form-data; boundary=b",
+            },
+            payload: Buffer.concat([
+              Buffer.from(
+                '--b\r\nContent-Disposition: form-data; name="file"; filename="scan.png"\r\n\r\n',
+              ),
+              file,
+              Buffer.from("\r\n--b--\r\n"),
+            ]),
+          });
+          return response.statusCode === 200
+            ? "ok"
+            : response.json<{ code?: string }>().code;
+        };
+        const text = Buffer.from("only words");
+        expect(await send("doc", PNG)).toBe("ok");
+        expect(await send("doc", text)).toBe("file_not_taken");
+        // Sent for no field in particular: the write that names one asks.
+        expect(await send(null, text)).toBe("ok");
+        for (const field of ["title", "nothing"]) {
+          expect(await send(field, PNG)).toBe("unknown_column");
+        }
+        const rules = (access: "write" | "hide") =>
+          narrowOn(db, owner, {
+            tableId: cases,
+            userId: editor,
+            rowFilter: null,
+            columns: [{ column: "doc", access }],
+          });
+        await rules("hide");
+        expect(await send("doc", PNG)).toBe("unknown_column");
+        await rules("write");
+        expect(await send("doc", PNG)).toBe("ok");
+      } finally {
+        await app.close();
+      }
+    });
   });
 });

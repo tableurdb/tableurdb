@@ -15,7 +15,7 @@ import {
   type WriteColumn,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import { refusedFileCells } from "../attachments.js";
+import { cellsNotTaking, refusedFileCells } from "../attachments.js";
 import type { SheetRow } from "../import-file.js";
 import { fileCellsOf, keysOutOfReach, linkIds } from "../services/rows.js";
 import type { ImportColumns } from "./import-columns.js";
@@ -330,28 +330,29 @@ async function refuseFiles(
   report: ImportReport,
 ): Promise<ImportRows> {
   const { writer } = columns;
-  const refused = await refusedFileCells(
-    db,
-    writer,
-    input.userId,
-    [...rows.inserts, ...rows.updates].flatMap((item) =>
-      fileCellsOf(
-        writer,
-        item.values,
-        "rowId" in item ? item.rowId : undefined,
-      ).map((cell) => ({ ...cell, line: item.line })),
-    ),
+  const cells = [...rows.inserts, ...rows.updates].flatMap((item) =>
+    fileCellsOf(
+      writer,
+      item.values,
+      "rowId" in item ? item.rowId : undefined,
+    ).map((cell) => ({ ...cell, line: item.line })),
   );
-  const fields = new Map(refused.map((cell) => [cell.line, cell.field]));
+  const byLine = (refused: typeof cells) =>
+    new Map(refused.map((cell) => [cell.line, cell.field]));
+  const notTaken = byLine(await cellsNotTaking(db, writer, cells));
+  const unnamed = byLine(
+    await refusedFileCells(db, writer, input.userId, cells),
+  );
   return refuseLines(rows, report, (item) => {
-    const field = fields.get(item.line);
+    const refused = unnamed.get(item.line);
+    const field = refused ?? notTaken.get(item.line);
     return field === undefined
       ? undefined
       : {
           column: labelOf(columns, field),
           value: "",
           message: "Refused",
-          code: "invalid_attachment",
+          code: refused === undefined ? "file_not_taken" : "invalid_attachment",
         };
   });
 }

@@ -10,6 +10,7 @@ import {
   type WEBHOOK_EVENTS,
 } from "@tableurdb/core";
 import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
+import { FILE_KIND_NAMES } from "../../lib/file-kinds";
 import { useCatalog } from "../../lib/session";
 import type { CatalogBase } from "../../lib/types";
 import { useLabels } from "../table/automation-labels";
@@ -177,6 +178,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   preventNewOptions: msg`No new options`,
   multiple: msg`Several people`,
   notify: msg`Notify them`,
+  accepts: msg`Files taken`,
   expr: msg`Formula`,
   relation: msg`Link`,
   target: msg`Field`,
@@ -212,6 +214,7 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     added: msg`A comment or a reply is added`,
     resolved: msg`A thread is resolved`,
   },
+  accepts: FILE_KIND_NAMES,
   period: PERIODS,
   rowsPeriod: PERIODS,
   columnsPeriod: PERIODS,

@@ -2553,6 +2553,10 @@ msgstr "A passkey's ceremony"
 msgid "A password takes at most {max} characters."
 msgstr "A password takes at most {max} characters."
 
+#: components/fields/field-settings.tsx
+msgid "A PDF and a PNG, JPEG, GIF or WebP image are told by what the file holds, everything else by the end of its name. Files already in the table stay."
+msgstr "A PDF and a PNG, JPEG, GIF or WebP image are told by what the file holds, everything else by the end of its name. Files already in the table stay."
+
 #: components/fields/field-meta.tsx
 msgid "A phone number"
 msgstr "A phone number"
@@ -4621,6 +4625,10 @@ msgstr "Attributes"
 #: components/admin/attributes-tab.tsx
 msgid "Attributes of a person"
 msgstr "Attributes of a person"
+
+#: lib/file-kinds.ts
+msgid "Audio"
+msgstr "Audio"
 
 #: components/admin/account-instance-roles.tsx
 #: components/admin/account-page.tsx
@@ -8586,6 +8594,15 @@ msgstr "Files sent"
 msgid "Files sent to public forms"
 msgstr "Files sent to public forms"
 
+#: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
+msgid "Files taken"
+msgstr "Files taken"
+
+#: lib/file-kinds.ts
+msgid "Files taken: {kinds}"
+msgstr "Files taken: {kinds}"
+
 #: components/table/import-page.tsx
 msgid "Files: not imported"
 msgstr "Files: not imported"
@@ -9724,6 +9741,10 @@ msgstr "If the row matches:"
 #: components/table/automation-labels.ts
 msgid "If… then… otherwise…"
 msgstr "If… then… otherwise…"
+
+#: lib/file-kinds.ts
+msgid "Images"
+msgstr "Images"
 
 #: components/admin/permission-labels.ts
 #: components/admin/support-tab.tsx
@@ -13959,6 +13980,10 @@ msgstr "Pasted data"
 msgid "Pattern"
 msgstr "Pattern"
 
+#: lib/file-kinds.ts
+msgid "PDF"
+msgstr "PDF"
+
 #: components/admin/health-tab.tsx
 msgid "Pending deliveries"
 msgstr "Pending deliveries"
@@ -14195,6 +14220,10 @@ msgstr "Preparing the import…"
 #: components/table/use-view-print.ts
 msgid "Preparing the print…"
 msgstr "Preparing the print…"
+
+#: lib/file-kinds.ts
+msgid "Presentations"
+msgstr "Presentations"
 
 #: components/shell/product-tour.tsx
 msgid "Press Space, or open a row, for its fields, comments, and history."
@@ -17528,6 +17557,10 @@ msgstr "Splits the text into a list."
 msgid "Spreadsheet import"
 msgstr "Spreadsheet import"
 
+#: lib/file-kinds.ts
+msgid "Spreadsheets"
+msgstr "Spreadsheets"
+
 #: components/admin/sources-tab.tsx
 msgid "SQL Server Change Tracking"
 msgstr "SQL Server Change Tracking"
@@ -18279,6 +18312,10 @@ msgstr "Text a formula computes"
 #: components/admin/limits-tab.tsx
 msgid "Text a formula repeats"
 msgstr "Text a formula repeats"
+
+#: lib/file-kinds.ts
+msgid "Text documents"
+msgstr "Text documents"
 
 #: components/history/setting-words.ts
 msgid "Text guards removed"
@@ -20239,6 +20276,10 @@ msgid "This field appears twice"
 msgstr "This field appears twice"
 
 #: lib/errors.ts
+msgid "This field does not take that kind of file."
+msgstr "This field does not take that kind of file."
+
+#: lib/errors.ts
 msgid "This field has just changed type: nothing was written, read it again"
 msgstr "This field has just changed type: nothing was written, read it again"
 
@@ -21845,6 +21886,10 @@ msgstr "Verify"
 msgid "Version"
 msgstr "Version"
 
+#: lib/file-kinds.ts
+msgid "Video"
+msgstr "Video"
+
 #: components/admin/sources-tab.tsx
 msgid "view"
 msgstr "view"
@@ -22507,6 +22552,10 @@ msgstr "With a time zone, everyone sees, types, filters and groups its dates and
 #: lib/limits.ts
 msgid "With an alternative (|) or a lazy repeat (*?), {engine} keeps the first match and PostgreSQL the longest: {fn} may find another text. This is a {engine} limit."
 msgstr "With an alternative (|) or a lazy repeat (*?), {engine} keeps the first match and PostgreSQL the longest: {fn} may find another text. This is a {engine} limit."
+
+#: components/fields/field-settings.tsx
+msgid "With nothing ticked, the field takes every file."
+msgstr "With nothing ticked, the field takes every file."
 
 #: components/admin/invitations-panel.tsx
 msgid "Withdraw"

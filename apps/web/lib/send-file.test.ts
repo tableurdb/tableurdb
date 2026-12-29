@@ -41,7 +41,9 @@ describe("file addresses", () => {
     expect(formFileUrl("tok_en-1", "Pièces jointes")).toBe(
       "/api/shares/tok_en-1/attachments?field=Pi%C3%A8ces%20jointes",
     );
-    expect(tableFileUrl("a/b")).toBe("/api/attachments?tableId=a%2Fb");
+    expect(tableFileUrl("a/b", "Pièces jointes")).toBe(
+      "/api/attachments?tableId=a%2Fb&field=Pi%C3%A8ces%20jointes",
+    );
   });
 });
 

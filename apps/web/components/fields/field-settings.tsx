@@ -1,5 +1,6 @@
 import {
   BOOLEAN_APPEARANCES,
+  FILE_KINDS,
   MAX_FIELD_OPTIONS,
   MAX_MASK_LENGTH,
   MULTI_SELECT_APPEARANCES,
@@ -21,6 +22,7 @@ import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { FILE_KIND_NAMES } from "../../lib/file-kinds";
 import { timeZonesWith } from "../../lib/time-zones";
 import {
   codeAppearance,
@@ -740,6 +742,43 @@ export function PeopleSettings({ draft, set }: SettingsProps) {
         {t`Notify people when they are assigned`}
       </label>
     </div>
+  );
+}
+
+/** The kinds of file a field takes: any while none is ticked. */
+export function FilesSettings({ draft, set }: SettingsProps) {
+  const { t } = useLingui();
+  return (
+    <fieldset
+      className="flex flex-col gap-2 border-0 p-0"
+      aria-describedby="files-taken-hint"
+    >
+      <legend className="mb-1 text-xs font-medium text-muted-foreground">{t`Files taken`}</legend>
+      <div className="grid grid-cols-2 gap-2">
+        {FILE_KINDS.map((kind) => (
+          <label key={kind} className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={draft.accepts.includes(kind)}
+              onChange={(event) =>
+                set({
+                  accepts: FILE_KINDS.filter((item) =>
+                    item === kind
+                      ? event.target.checked
+                      : draft.accepts.includes(item),
+                  ),
+                })
+              }
+            />
+            {t(FILE_KIND_NAMES[kind])}
+          </label>
+        ))}
+      </div>
+      <p id="files-taken-hint" className="text-xs text-muted-foreground">
+        {draft.accepts.length === 0
+          ? t`With nothing ticked, the field takes every file.`
+          : t`A PDF and a PNG, JPEG, GIF or WebP image are told by what the file holds, everything else by the end of its name. Files already in the table stay.`}
+      </p>
+    </fieldset>
   );
 }
 
