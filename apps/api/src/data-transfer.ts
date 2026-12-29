@@ -91,6 +91,7 @@ import { recordExport } from "./data/export-audit.js";
 import type { FileStore } from "./files/index.js";
 import { errorBody, publicErrorBody, logFault } from "./http.js";
 import { budgetFor } from "./read-budget.js";
+import { onceGone } from "./response-gone.js";
 import { importCeiling, type RowsFixed } from "./row-ceilings.js";
 import { type WrittenNumbers, writtenNumbers } from "./workbook-format.js";
 import { openTable } from "./access/open-table.js";
@@ -1169,7 +1170,7 @@ export function registerDataTransferRoutes(
           : deny(reply, 500);
       }
       // The folder goes once the answer has left, or was cut short.
-      reply.raw.once("close", () => {
+      onceGone(reply.raw, () => {
         void folder.remove();
       });
       return reply
