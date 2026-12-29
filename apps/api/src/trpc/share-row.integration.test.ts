@@ -312,6 +312,67 @@ describe("a link that completes a row", () => {
     });
   });
 
+  it("tells its visitor the row's own numbers where the form's texts name them, and nothing else", async () => {
+    const { id: requestsId } = await catalog().createTable({
+      baseId: world.baseId,
+      name: "Requests",
+      columns: [
+        { name: "subject", label: "Subject", fieldType: "text" },
+        { name: "margin", label: "Margin", fieldType: "text" },
+        { name: "no", label: "No.", fieldType: "autonumber" },
+      ],
+    });
+    const { id: viewId } = await catalog().createView({
+      tableId: requestsId,
+      name: "Your request",
+      viewType: "form",
+      config: { form: { fields: [{ column: "subject" }] } },
+    });
+    const { token } = await catalog().createShare({ viewId });
+    const say = (texts: { successMessage?: string; redirectUrl?: string }) =>
+      catalog().updateView({
+        viewId,
+        patch: { form: { fields: [{ column: "subject" }], ...texts } },
+      });
+    const send = async (link: string, subject: string) =>
+      (await visitor().submit({ token: link, values: { subject } })).given;
+    const all = async () =>
+      (await world.owner.call().rows.read({ tableId: requestsId, limit: 10 }))
+        .rows as Record<string, unknown>[];
+    // Texts that name neither are told neither.
+    expect(await send(token, "One")).toEqual({});
+    await say({ successMessage: "{{subject}}: {{margin}}" });
+    expect(await send(token, "Two")).toEqual({});
+    await say({
+      successMessage: "Request no. {{no}}",
+      redirectUrl: "https://example.org/pay?request={{record_id}}",
+    });
+    const given = await send(token, "Three");
+    const made = (await all()).find((row) => row.subject === "Three");
+    expect(given).toEqual({ no: String(made?.no), record_id: made?.id });
+
+    // By a link that completes a row, that row's, changed or not.
+    const { token: one } = await catalog().createRowShare({
+      viewId,
+      rowId: String(made?.id),
+    });
+    expect((await visitor().submit({ token: one, values: {} })).given).toEqual(
+      given,
+    );
+    // As whoever made the link reads it: a number hidden from them is not told.
+    const theirs = await editor.call().catalog.createShare({ viewId });
+    expect(await send(theirs.token, "Four")).toHaveProperty("no");
+    await narrowOn(world.db, world.ownerId, {
+      tableId: requestsId,
+      userId: editorId,
+      columns: [{ column: "no", access: "hide" }],
+      rowFilter: null,
+    });
+    expect(Object.keys(await send(theirs.token, "Five"))).toEqual([
+      "record_id",
+    ]);
+  });
+
   it("refuses what another changed since the page was read", async () => {
     const { token } = await makeLink();
     await world.owner.call().rows.updateMany({

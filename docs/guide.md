@@ -307,6 +307,16 @@ shows the date its rows are placed by; a shared kanban as its columns, as long a
 shows the field it stacks by; a shared grid or gallery under its groups,
 those whose field the view shows.
 
+Once an answer is sent, the form says its **Message after submit**, or leads to
+the address of **Redirect after submit**. Both may hold what the answer brings:
+`{{name}}` puts in what was answered to the field `name`, the table's automatic
+number goes by its field's own name, and `{{record_id}}` is the identifier the
+API names the row by. "Your request is no. {{number}}" gives the visitor a
+reference to keep, and `https://example.org/pay?request={{record_id}}` goes on to
+a payment that knows which row it is for. The form's settings list the names. A
+file, a linked row and a collaborator are not among them, and an answer never
+chooses the site: only what follows its name.
+
 An answer begun on a shared form and not sent is kept in the visitor's tab: it
 is there when they read the page again or come back to it within 30 minutes. The
 form's settings can have it kept on their device instead, for seven days: leave

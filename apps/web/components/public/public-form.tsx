@@ -34,6 +34,7 @@ import {
 import { focusFormField } from "../views/form-field";
 import { formPrefill } from "../views/form-prefill";
 import { formRedirectAfterSubmit } from "../views/form-redirect";
+import { replyFor } from "../views/form-reply";
 import type { FormConfig } from "../views/form-view";
 import { useAnswers } from "../views/use-answers";
 import { DraftNote } from "./draft-note";
@@ -231,7 +232,8 @@ function FormFilled({
     row ? answersHolding(columns, row.values, locale) : NOTHING,
   );
   const given = row ? held : prefill.values;
-  const [done, setDone] = useState(false);
+  // What the form says of the answer it just took, until another is begun.
+  const [done, setDone] = useState<{ message: string | undefined }>();
   const [error, setError] = useState(reading.said ?? "");
   const sending = useSubmitGuard();
   // When the conditions are read, as one may count minutes from now, and the
@@ -415,7 +417,7 @@ function FormFilled({
     if (!read) return;
     const out = row ? changes(read) : read;
     const changed = Object.keys(out);
-    const failed = await trpc.share.submit
+    const sent = await trpc.share.submit
       .mutate({
         token,
         access,
@@ -423,17 +425,22 @@ function FormFilled({
         ...(row ? { seen: heldAsSeen(row, changed, columns) } : {}),
         timeZone: FORM_TIME_ZONE,
       })
-      .then(
-        () => null,
-        (cause: unknown) => ({ cause }),
-      );
-    if (failed) {
-      await refused(failed.cause, changed);
+      .catch((cause: unknown) => ({ cause }));
+    if ("cause" in sent) {
+      await refused(sent.cause, changed);
       return;
     }
     forget();
-    if (formRedirectAfterSubmit(form.redirectUrl)) return;
-    setDone(true);
+    const reply = replyFor(
+      form,
+      asked.map(({ column }) => column),
+      // A field emptied is told empty, not with what the row held before.
+      { ...row?.values, ...out },
+      sent.given,
+      locale,
+    );
+    if (formRedirectAfterSubmit(reply.address)) return;
+    setDone({ message: reply.message });
     setHidden([]);
     answers.clear();
   }
@@ -442,10 +449,11 @@ function FormFilled({
     return (
       <AnswerSaved
         form={form}
+        message={done.message}
         className="py-10"
         completes={row !== null}
         onAnother={() => {
-          if (row === null) setDone(false);
+          if (row === null) setDone(undefined);
           else void readAgain(() => ({}));
         }}
       />

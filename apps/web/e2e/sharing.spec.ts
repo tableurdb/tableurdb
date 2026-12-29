@@ -2629,3 +2629,99 @@ test("a public form keeps an answer begun, in the tab or on the device", async (
   await expect.poll(kept).toBe(0);
   await anonymous.close();
 });
+
+// A request is told its number, and a payment which row it is for.
+test("a form's message and its redirect say which answer it was", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Request Desk");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const send = async (procedure: string, data: object) => {
+    const answer = await page.request.post(`/trpc/${procedure}`, { data });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    const { result } = (await answer.json()) as {
+      result: { data: { id: string; token: string } };
+    };
+    return result.data;
+  };
+  await send("catalog.addColumn", {
+    tableId,
+    name: "no",
+    label: "No.",
+    fieldType: "autonumber",
+  });
+  const { id: viewId } = await send("catalog.createView", {
+    tableId,
+    name: "Requests",
+    viewType: "form",
+    config: { form: { fields: [{ column: "name" }] } },
+  });
+  const { token } = await send("catalog.createShare", { viewId });
+  await page.goto(
+    page.url().replace(/(\/t\/[0-9a-f-]{36}).*$/, `$1/${viewId}`),
+  );
+
+  // The names are listed under the two texts, and an answer chooses no site.
+  const message = page.getByLabel("Message after submit");
+  const redirect = page.getByLabel("Redirect after submit");
+  await expect(message).toHaveAccessibleDescription(
+    "The message and the address may hold what the answer brings: {{record_id}} {{no}} {{name}}",
+  );
+  await redirect.fill("https://{{name}}.example.org/");
+  const saved = page.waitForResponse(/catalog\.updateView/);
+  // On two lines, as it is read.
+  await message.fill("Thank you {{name}}:\nyour request is no. {{no}}.");
+  await redirect.focus();
+  await saved;
+  await expect(
+    page.getByText(
+      "Write the site's name itself: an answer fills only what follows it.",
+    ),
+  ).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await redirect.fill("");
+  await redirect.blur();
+
+  // Someone of the base is told the number of the row they added.
+  const inside = page.locator("form").first();
+  await inside.getByRole("textbox").first().fill("Ada");
+  await inside.getByRole("button", { name: "Submit" }).click();
+  await expect(
+    page.getByText("Thank you Ada: your request is no. 1."),
+  ).toHaveText("Thank you Ada:\nyour request is no. 1.", {
+    useInnerText: true,
+  });
+
+  // So is a visitor, of theirs.
+  const anonymous = await browser.newContext({ ignoreHTTPSErrors: true });
+  const visitor = await anonymous.newPage();
+  await visitor.goto(`/s/${token}`);
+  const name = visitor.getByLabel("Name", { exact: true });
+  await name.fill("Grace & Co");
+  await visitor.getByRole("button", { name: "Submit" }).click();
+  await expect(
+    visitor.getByText("Thank you Grace & Co: your request is no. 2."),
+  ).toBeVisible();
+  expect(await accessibilityViolations(visitor)).toEqual([]);
+
+  // Led elsewhere, that place is told which row it was.
+  const led = page.waitForResponse(/catalog\.updateView/);
+  await redirect.fill(
+    "https://example.org/pay?request={{record_id}}&no={{no}}&who={{name}}",
+  );
+  await redirect.blur();
+  await led;
+  await visitor.route("https://example.org/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Payment</h1>" }),
+  );
+  await visitor.goto(`/s/${token}`);
+  await name.fill("Alan & Co");
+  await visitor.getByRole("button", { name: "Submit" }).click();
+  await expect(visitor.getByRole("heading", { name: "Payment" })).toBeVisible();
+  const asked = new URL(visitor.url()).searchParams;
+  expect(asked.get("request")).toMatch(/^[0-9a-f-]{36}$/);
+  expect(asked.get("no")).toBe("3");
+  expect(asked.get("who")).toBe("Alan & Co");
+  await anonymous.close();
+});

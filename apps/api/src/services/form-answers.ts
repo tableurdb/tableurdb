@@ -5,7 +5,9 @@
  */
 import {
   aboutField,
+  ANSWER_ID_KEY,
   AppError,
+  cellText,
   type CellValue,
   coerceCellValue,
   describeColumns,
@@ -16,6 +18,7 @@ import {
   isWritableType,
   MAX_LINKS_WRITTEN,
   ownValue,
+  replyKeys,
   rowIdSchema,
   saysSomething,
   visibleFormFields,
@@ -24,7 +27,7 @@ import { z } from "zod";
 import { loadAttachmentMeta } from "../attachments.js";
 import { assertOffered } from "../data/form-links.js";
 import type { OpenedShare } from "../data/open-share.js";
-import { type RowRecord, safeTimeZone } from "../data/rows.js";
+import { readPage, type RowRecord, safeTimeZone } from "../data/rows.js";
 import { noteAnswered } from "../data/sharing.js";
 import {
   createRows,
@@ -346,6 +349,44 @@ function expectedOf(
 }
 
 /**
+ * What the instance alone can say of an answer, where the form's texts name
+ * it: its row's identifier, and the numbers the table gave it, as whoever
+ * made the link reads them. The answer is written: failing to read it back
+ * leaves a text with less in it, never the visitor told to begin again.
+ */
+async function answerGiven(
+  deps: RowServiceDeps,
+  opened: OpenedShare,
+  rowId: string,
+): Promise<Record<string, string>> {
+  const named = new Set(replyKeys(opened.config.form));
+  const given: Record<string, string> = named.has(ANSWER_ID_KEY)
+    ? { [ANSWER_ID_KEY]: rowId }
+    : {};
+  const numbers = opened.engine.table.columns.flatMap(({ name, fieldType }) =>
+    fieldType === "autonumber" && named.has(name) ? [name] : [],
+  );
+  if (numbers.length === 0) return given;
+  try {
+    const { rows } = await readPage(
+      deps.db,
+      opened.engine,
+      { rowIds: [rowId], fields: numbers, limit: 1 },
+      { total: false },
+    );
+    // A number hidden from whoever made the link reads as empty.
+    for (const name of numbers) {
+      const number = cellText(rows[0] && ownValue(rows[0], name));
+      if (number !== "") given[name] = number;
+    }
+    return given;
+  } catch (error) {
+    deps.log(error, "a form's answer could not be read back for its reply");
+    return given;
+  }
+}
+
+/**
  * Writes an answer: a new row or, by a link that completes one, the fields
  * its visitor changed on that row, refused where the row changed since they
  * read it. Sent with nothing changed, it says that the row is right.
@@ -354,7 +395,7 @@ export async function writeAnswer(
   deps: RowServiceDeps,
   opened: OpenedShare,
   sent: FormAnswerSent,
-): Promise<void> {
+): Promise<Record<string, string>> {
   const { values, links } = await readAnswer(deps.db, opened, sent);
   const row = opened.completes;
   const meta = {
@@ -364,14 +405,14 @@ export async function writeAnswer(
     timeZone: sent.timeZone,
   };
   if (!row) {
-    await createRows(
+    const [made = ""] = await createRows(
       deps,
       scopeOf(opened),
       [{ values, ...(links.length > 0 ? { links } : {}) }],
       // A public form cannot ask for a reason.
       { ...meta, fixedReason: null },
     );
-    return;
+    return answerGiven(deps, opened, made);
   }
   const native = opened.table.storage !== "external";
   const changes = Object.keys(values).length + links.length > 0;
@@ -398,4 +439,5 @@ export async function writeAnswer(
   }
   // A client's table is written in its own database.
   if (!changes || !native) await noteAnswered(deps.db, opened.share.id);
+  return answerGiven(deps, opened, row.id);
 }

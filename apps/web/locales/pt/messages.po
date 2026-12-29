@@ -19450,6 +19450,10 @@ msgstr "A memória da leitura de um ficheiro"
 msgid "The memory of a script's process"
 msgstr "A memória do processo de um script"
 
+#: components/views/form-view.tsx
+msgid "The message and the address may hold what the answer brings:"
+msgstr "A mensagem e o endereço podem conter o que a resposta traz:"
+
 #: components/fields/formula-docs.ts
 msgid "The minutes."
 msgstr "Os minutos."
@@ -22987,6 +22991,10 @@ msgstr "Escreva a fórmula."
 #: components/table/automation-part.tsx
 msgid "Write the message."
 msgstr "Escreva a mensagem."
+
+#: components/views/form-view.tsx
+msgid "Write the site's name itself: an answer fills only what follows it."
+msgstr "Escreva o próprio nome do site: uma resposta só preenche o que vem a seguir."
 
 #: components/table/automations-page.tsx
 msgid "Writes a line to the run's log."
