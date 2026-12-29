@@ -893,6 +893,8 @@ function OpenTable({
               onNext={record.next}
               commentDraft={record.commentDraft}
               onCommentDraft={record.onCommentDraft}
+              filesComing={record.filesComing}
+              onFilesComing={record.onFilesComing}
               onDuplicate={
                 canAdd ? () => void duplicateOpenRow(openRow.id) : undefined
               }
@@ -914,7 +916,7 @@ function OpenTable({
             <RowNotShown
               lacks={record.lacks}
               error={record.error}
-              comment={record.commentDraft.body}
+              comment={record.commentDraft}
               onClose={record.close}
             />
           ) : null}

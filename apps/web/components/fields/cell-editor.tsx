@@ -1199,7 +1199,7 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
       );
       return;
     }
-    const { fit, left } = filesThatFit([...list], files.length);
+    const { fit, left } = filesThatFit([...list], files.length, MAX_CELL_FILES);
     if (left > 0) {
       toast.warning(
         plural(left, {

@@ -2068,10 +2068,14 @@ function commentEvent(
   return trigger.on === "added" ? "comment" : "comment_resolved";
 }
 
-/** What a comment gives the texts (`COMMENT_KEYS`); empty where there is none. */
+/**
+ * What a comment gives the texts (`COMMENT_KEYS`); empty where there is none.
+ * One that says nothing but the files it carries is told by their names.
+ */
 function commentValues(told: ToldComment | null): Record<string, string> {
   return {
-    comment_text: told?.text ?? "",
+    comment_text:
+      told?.text || (told?.files.map((file) => file.filename).join(", ") ?? ""),
     comment_by: told?.by ?? "",
     comment_field: told?.field?.label ?? "",
   } satisfies Record<(typeof COMMENT_KEYS)[number], string>;

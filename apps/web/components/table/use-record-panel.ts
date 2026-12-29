@@ -1,9 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { unsentWords, type CommentDraft } from "../../lib/unsent-words";
+import {
+  type CommentDraft,
+  type DraftChange,
+  unsentWords,
+} from "../../lib/unsent-words";
 import type { RowItem } from "../../lib/types";
 import type { RowsState } from "../grid/use-rows";
+import {
+  type FilesComing,
+  type FilesComingChange,
+  NO_FILES_COMING,
+} from "../record/comment-files";
 
-const NO_COMMENT: CommentDraft = { body: "", replyTo: null, field: null };
+const NO_COMMENT: CommentDraft = {
+  body: "",
+  files: [],
+  replyTo: null,
+  field: null,
+};
 
 /**
  * Where the row before (`-1`) or after (`1`) this one stands in the view,
@@ -95,6 +109,13 @@ export function useRecordPanel(input: {
   const [comments, setComments] = useState<
     Readonly<Record<string, CommentDraft>>
   >(() => unsentWords.commentsOf(input.person));
+  // As it is when a file arrives, not as it was when the file left: words
+  // were typed meanwhile, or the panel shows another row.
+  const latest = useRef(comments);
+  // The files on their way to each, whichever row or tab is shown meanwhile.
+  const [coming, setComing] = useState<Readonly<Record<string, FilesComing>>>(
+    {},
+  );
   // A link or a notification may name a row the view has not read: the
   // panel says when that read fails, or finds none, and when the row it
   // showed is there no more.
@@ -107,10 +128,21 @@ export function useRecordPanel(input: {
     previous: beside(-1),
     next: beside(1),
     commentDraft: comments[recordId ?? ""] ?? NO_COMMENT,
-    onCommentDraft: (rowId: string, draft: CommentDraft) => {
-      setComments((all) => ({ ...all, [rowId]: draft }));
+    onCommentDraft: (rowId: string, change: DraftChange) => {
+      const draft =
+        typeof change === "function"
+          ? change(latest.current[rowId] ?? NO_COMMENT)
+          : change;
+      latest.current = { ...latest.current, [rowId]: draft };
+      setComments(latest.current);
       unsentWords.keepComment(rowId, draft);
     },
+    filesComing: coming[recordId ?? ""] ?? NO_FILES_COMING,
+    onFilesComing: (rowId: string, change: FilesComingChange) =>
+      setComing((now) => ({
+        ...now,
+        [rowId]: change(now[rowId] ?? NO_FILES_COMING),
+      })),
     lacks,
     error: apart?.error,
   };

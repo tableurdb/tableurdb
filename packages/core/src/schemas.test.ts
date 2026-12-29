@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { AppError } from "./errors";
 import {
+  addCommentInputSchema,
   auditReadInputSchema,
   columnDefinitionSchema,
   columnFromAddInput,
   createApiTokenInputSchema,
   createWebhookInputSchema,
   importCommitInputSchema,
+  MAX_COMMENT_FILES,
   moveRowsInputSchema,
   reorderTablesInputSchema,
   resolveChangeReason,
@@ -17,6 +19,7 @@ import {
   setLinksInputSchema,
   TABLE_ACTIVITY_MAX,
   tableActivityInputSchema,
+  updateCommentInputSchema,
   updateWebhookInputSchema,
   REASON_CHARS,
   reasonSchema,
@@ -157,6 +160,42 @@ describe("resolveCommentInputSchema", () => {
       { commentId, resolved: true, by: commentId },
     ]) {
       expect(resolveCommentInputSchema.safeParse(input).success).toBe(false);
+    }
+  });
+});
+
+describe("what a comment holds", () => {
+  const commentId = "11111111-1111-4111-8111-111111111111";
+  const key = (n: number) => `att${String(n).padStart(24, "0")}`;
+  const keys = (count: number) =>
+    Array.from({ length: count }, (_, at) => key(at));
+  const added = (said: object) =>
+    addCommentInputSchema.safeParse({ tableId: TABLE, rowId: TABLE, ...said })
+      .success;
+  const changed = (said: object) =>
+    updateCommentInputSchema.safeParse({ commentId, ...said }).success;
+
+  it("is words, files, or both", () => {
+    for (const said of [
+      { body: "Why?" },
+      { body: "", files: keys(1) },
+      { body: "See", files: keys(MAX_COMMENT_FILES) },
+    ]) {
+      expect(added(said)).toBe(true);
+      expect(changed(said)).toBe(true);
+    }
+  });
+
+  it("is not nothing, nor too many files, one twice, or what is no key", () => {
+    for (const said of [
+      { body: " \n" },
+      { body: "", files: [] },
+      { body: "See", files: keys(MAX_COMMENT_FILES + 1) },
+      { body: "See", files: [key(1), key(1)] },
+      { body: "See", files: ["https://example.org/a.png"] },
+    ]) {
+      expect(added(said)).toBe(false);
+      expect(changed(said)).toBe(false);
     }
   });
 });

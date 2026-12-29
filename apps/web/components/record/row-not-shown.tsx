@@ -2,25 +2,30 @@ import { plainMentions } from "@tableurdb/core";
 import { Button, Loading } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useCopy } from "../../lib/clipboard";
+import type { CommentDraft } from "../../lib/unsent-words";
 import type { RowApart } from "../grid/use-rows";
 import { LoadFailed } from "../shell/load-failed";
 
 /**
  * The panel of a row there is nothing to show of: on its way, not read,
  * not there for this reader, or deleted while they had it open. A comment
- * they were writing on it is given back: it can go nowhere.
+ * they were writing on it is given back, its files by their names: it can go
+ * nowhere.
  */
 export function RowNotShown(props: {
   lacks: NonNullable<RowApart["lacks"]>;
   error: unknown;
   /** The comment being written on the row. */
-  comment: string;
+  comment: Pick<CommentDraft, "body" | "files">;
   onClose: () => void;
 }) {
   const { t } = useLingui();
   const copy = useCopy();
   const { lacks } = props;
-  const typed = lacks === "gone" ? plainMentions(props.comment).trim() : "";
+  const { body, files } = props.comment;
+  const typed = lacks === "gone" ? plainMentions(body).trim() : "";
+  const carried =
+    lacks === "gone" ? files.map((file) => file.filename).join(", ") : "";
   return (
     <aside
       className="flex w-[26rem] max-w-full shrink-0 flex-col border-l border-border bg-card max-md:w-full"
@@ -43,6 +48,11 @@ export function RowNotShown(props: {
         {typed ? (
           <p className="text-sm break-words whitespace-pre-wrap">
             {t`What you typed: ${{ text: typed }}`}
+          </p>
+        ) : null}
+        {carried ? (
+          <p className="text-sm break-words">
+            {t`Files your comment carried: ${{ names: carried }}`}
           </p>
         ) : null}
         {lacks === "reading" ? null : (

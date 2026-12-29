@@ -138,7 +138,8 @@ undone this way.
 `list_comments` and `add_comment` read and write what is said of a row, or of
 one of its fields: an assistant answers where people already talk. A comment
 is in your name, and tells those it names, those who spoke in the thread and
-those who follow the row, as if you had written it on the page.
+those who follow the row, as if you had written it on the page. The files a
+comment carries are named; none is sent this way.
 
 A read-only token is offered the first eight. One that may not delete is
 offered all but the last.

@@ -37,6 +37,7 @@ export async function listComments(
     .select([
       "c.id",
       "c.body",
+      "c.files",
       "c.parentId",
       "c.authorId",
       "c.createdAt",
@@ -59,6 +60,8 @@ export async function listComments(
   return rows.reverse().map((row) => ({
     id: row.id,
     body: row.deletedAt ? "" : row.body,
+    /** The files it carries, by their keys. */
+    files: row.deletedAt ? [] : row.files,
     parentId: row.parentId,
     /** The field it is about, by name; none, the row. */
     field: row.field,
@@ -237,6 +240,7 @@ export async function storedComment(db: Database, commentId: string) {
       "c.tableId",
       "c.rowId",
       "c.body",
+      "c.files",
       "c.parentId",
       "c.columnId",
       "c.resolvedAt",
@@ -276,6 +280,8 @@ export async function addComment(
     rowId: string;
     authorId: string;
     body: string;
+    /** The files it carries, already found its author's to give. */
+    files?: readonly string[];
     parentId?: string;
     /** The field it is about; a reply takes that of what it answers. */
     columnId?: string;
@@ -309,6 +315,7 @@ export async function addComment(
         rowId: input.rowId,
         authorId: input.authorId,
         body: input.body,
+        files: sqlArray(input.files ?? [], "text"),
         parentId: input.parentId ?? null,
         columnId,
       })
@@ -342,11 +349,15 @@ export async function updateComment(
   db: Database,
   commentId: string,
   userId: string,
-  body: string,
+  { body, files }: { body: string; files?: readonly string[] | undefined },
 ) {
   const updated = await db
     .updateTable("comments")
-    .set({ body, updatedAt: new Date() })
+    .set({
+      body,
+      updatedAt: new Date(),
+      ...(files ? { files: sqlArray(files, "text") } : {}),
+    })
     .where("id", "=", commentId)
     .where("authorId", "=", userId)
     .where("deletedAt", "is", null)
@@ -357,7 +368,10 @@ export async function updateComment(
   }
 }
 
-/** Soft delete keeps the thread shape; the body is no longer served. */
+/**
+ * Soft delete keeps the thread shape; the body is no longer served, and the
+ * files it carried are let go.
+ */
 export async function deleteComment(
   db: Database,
   commentId: string,

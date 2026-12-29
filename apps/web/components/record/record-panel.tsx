@@ -72,8 +72,13 @@ import { FieldIcon } from "../fields/field-meta";
 import { FormattingHint } from "../fields/formatting-hint";
 import { cellLets } from "../table/cell-lets";
 import { useTable } from "../table/table-context";
-import type { CommentDraft } from "../../lib/unsent-words";
+import {
+  type CommentDraft,
+  type DraftChange,
+  saysSomething,
+} from "../../lib/unsent-words";
 import { CompleteRowDialog } from "./complete-row";
+import type { FilesComing, FilesComingChange } from "./comment-files";
 import { draftOn, fieldAbout } from "./field-notes";
 import { usePanelFocus } from "./panel-focus";
 import {
@@ -385,6 +390,8 @@ export function RecordPanel({
   onNext,
   commentDraft,
   onCommentDraft,
+  filesComing,
+  onFilesComing,
   onDuplicate,
   onSaveTemplate,
   onDelete,
@@ -398,7 +405,10 @@ export function RecordPanel({
   onNext?: () => void;
   /** The comment being written on the row, kept while another is open. */
   commentDraft: CommentDraft;
-  onCommentDraft: (rowId: string, draft: CommentDraft) => void;
+  onCommentDraft: (rowId: string, draft: DraftChange) => void;
+  /** The files on their way to that comment. */
+  filesComing: FilesComing;
+  onFilesComing: (rowId: string, change: FilesComingChange) => void;
   /** Given when the reader may add rows to the table. */
   onDuplicate?: () => void;
   /** Given when the reader may write what a new row starts from. */
@@ -451,7 +461,7 @@ export function RecordPanel({
   const [draftedRow, setDraftedRow] = useState(row?.id);
   if (row && row.id !== draftedRow) {
     setDraftedRow(row.id);
-    if (commentDraft.body && !asked) setAbout(commentDraft.field);
+    if (saysSomething(commentDraft) && !asked) setAbout(commentDraft.field);
   }
   // The tabs sit under every field: a row asked for on one is shown there,
   // or it reads as if nothing had been asked. Once the row is drawn.
@@ -519,7 +529,7 @@ export function RecordPanel({
   const about = table.table.columns.find((column) => column.name === field);
   const showAbout = (name: string | null) => {
     setAbout(name);
-    if (commentDraft.body) {
+    if (saysSomething(commentDraft)) {
       onCommentDraft(row.id, draftOn(commentDraft, name));
     }
   };
@@ -810,6 +820,8 @@ export function RecordPanel({
                 boxId={boxId}
                 draft={commentDraft}
                 onDraft={(draft) => onCommentDraft(row.id, draft)}
+                coming={filesComing}
+                onComing={(change) => onFilesComing(row.id, change)}
                 onRead={showAsked}
               />
             ) : tab === "proposals" ? (

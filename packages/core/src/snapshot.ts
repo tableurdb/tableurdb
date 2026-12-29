@@ -29,6 +29,7 @@ import {
   columnDefinitionSchema,
   descriptionSchema,
   importIdSchema,
+  MAX_COMMENT_FILES,
 } from "./schemas";
 import { snapshotViewConfigSchema, viewTypeSchema } from "./view-config";
 import { PERMISSIONS, ROLES } from "./rbac";
@@ -755,6 +756,8 @@ export const snapshotCommentSchema = z
      * that the version before reads the others.
      */
     field: columnNameSchema.optional(),
+    /** The files it carries, written only when it carries some. */
+    files: z.array(snapshotFileRefSchema).max(MAX_COMMENT_FILES).optional(),
   })
   .strict();
 

@@ -36,6 +36,12 @@ export async function listRecordComments(
         replyTo: comment.parentId,
         field: comment.field,
         text: plainMentions(comment.body),
+        files: comment.files.map(({ key, filename, mime, size }) => ({
+          key,
+          filename,
+          mime,
+          size,
+        })),
         author: comment.displayName,
         authorId: comment.authorId,
         createdTime: comment.createdAt,
@@ -55,7 +61,10 @@ export async function addRecordComment(
 ): Promise<{ id: string }> {
   const body = commentBodySchema.safeParse(bodyInput);
   if (!body.success) throw invalidInputFromZod(body.error, "invalid_body");
-  const { text, replyTo, field } = body.data;
+  const { text = "", files, replyTo, field } = body.data;
+  if (!text && !files?.length) {
+    throw new AppError("invalid_body", "text: a comment says something");
+  }
   if (replyTo !== undefined && field !== undefined) {
     throw new AppError(
       "invalid_body",
@@ -68,6 +77,7 @@ export async function addRecordComment(
     rowId: recordId,
     authorId: actor.user.id,
     body: text,
+    files,
     parentId: replyTo,
     field,
     source: "api",

@@ -11,7 +11,7 @@ import { runRows, withAudit } from "./audit-context.js";
 
 /**
  * Attachment keys held by some columns of a table: those a release keeps,
- * those a removal deletes. Read page by page along the rows' ids, every
+ * those a field's purge deletes. Read page by page along the rows' ids, every
  * page in one snapshot: a key a change moves from one row to another while
  * the pages are read is still found once.
  */
@@ -67,17 +67,14 @@ export async function removeTable(
   if (!table) {
     throw new AppError("no_row");
   }
-  const columnRows = await db
-    .selectFrom("dataColumns")
-    .selectAll()
+  // Its files, in its cells or in what is said of its rows.
+  const sent = await db
+    .selectFrom("attachments")
+    .select(["key", "thumbKey"])
     .where("tableId", "=", table.id)
     .execute();
-  const keys = await columnAttachmentKeys(
-    db,
-    table.physicalName,
-    columnRows
-      .filter((column) => column.fieldType === "attachment")
-      .map((column) => column.name),
+  const keys = sent.flatMap((file) =>
+    file.thumbKey ? [file.key, file.thumbKey] : [file.key],
   );
 
   const incoming = await db

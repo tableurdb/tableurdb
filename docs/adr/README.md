@@ -94,21 +94,22 @@ record, whose number and file never change.
 
 ## Fields, formulas, and row writes
 
-| #                                                       | Decision                                                      | Status                                |
-| ------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------- |
-| [0036](0036-formula-errors.md)                          | Formula errors returned beside values (`tableurdb_errors`)    | Accepted                              |
-| [0103](0103-a-write-compared-with-what-was-seen.md)     | Optimistic concurrency control on native table writes         | Accepted                              |
-| [0116](0116-a-conversion-keeps-what-fits.md)            | Field type conversion: keep what fits, report what does not   | Accepted                              |
-| [0141](0141-a-fields-rules-on-its-values.md)            | Field validation rules: bounds, length, input mask            | Accepted; amended by 0210, 0233, 0254 |
-| [0210](0210-a-date-keeps-to-a-span.md)                  | A date or an instant keeps to an earliest and a latest        | Accepted (amends 0141)                |
-| [0233](0233-a-formula-is-a-rule-of-its-rows.md)         | A formula is a rule of its rows: false refuses the write      | Accepted (amends 0141)                |
-| [0228](0228-a-new-row-starts-from-a-template.md)        | A new row may start from a template of its table              | Accepted                              |
-| [0254](0254-a-new-row-takes-what-its-fields-give.md)    | A new row takes a value, the day or its maker from its fields | Accepted (amends 0141)                |
-| [0229](0229-settings-follow-a-renamed-option.md)        | What names an option follows it when it is renamed            | Accepted                              |
-| [0237](0237-a-change-proposed-to-a-row.md)              | A change proposed to a row, written once accepted             | Accepted; amended by 0238             |
-| [0238](0238-a-tables-proposals-that-wait.md)            | A table's proposals that wait, marked and listed              | Accepted (amends 0237)                |
-| [0248](0248-what-is-said-of-a-cell-and-what-it-held.md) | What is said of a cell, and what it held                      | Accepted (extends 0016, 0122)         |
-| [0257](0257-someone-follows-what-is-said-of-a-row.md)   | Someone follows what is said of a row                         | Accepted (extends 0123, 0248)         |
+| #                                                       | Decision                                                      | Status                                    |
+| ------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------- |
+| [0036](0036-formula-errors.md)                          | Formula errors returned beside values (`tableurdb_errors`)    | Accepted                                  |
+| [0103](0103-a-write-compared-with-what-was-seen.md)     | Optimistic concurrency control on native table writes         | Accepted                                  |
+| [0116](0116-a-conversion-keeps-what-fits.md)            | Field type conversion: keep what fits, report what does not   | Accepted                                  |
+| [0141](0141-a-fields-rules-on-its-values.md)            | Field validation rules: bounds, length, input mask            | Accepted; amended by 0210, 0233, 0254     |
+| [0210](0210-a-date-keeps-to-a-span.md)                  | A date or an instant keeps to an earliest and a latest        | Accepted (amends 0141)                    |
+| [0233](0233-a-formula-is-a-rule-of-its-rows.md)         | A formula is a rule of its rows: false refuses the write      | Accepted (amends 0141)                    |
+| [0228](0228-a-new-row-starts-from-a-template.md)        | A new row may start from a template of its table              | Accepted                                  |
+| [0254](0254-a-new-row-takes-what-its-fields-give.md)    | A new row takes a value, the day or its maker from its fields | Accepted (amends 0141)                    |
+| [0229](0229-settings-follow-a-renamed-option.md)        | What names an option follows it when it is renamed            | Accepted                                  |
+| [0237](0237-a-change-proposed-to-a-row.md)              | A change proposed to a row, written once accepted             | Accepted; amended by 0238                 |
+| [0238](0238-a-tables-proposals-that-wait.md)            | A table's proposals that wait, marked and listed              | Accepted (amends 0237)                    |
+| [0248](0248-what-is-said-of-a-cell-and-what-it-held.md) | What is said of a cell, and what it held                      | Accepted (extends 0016, 0122)             |
+| [0272](0272-a-comment-carries-files.md)                 | A comment carries files                                       | Accepted (extends 0122, 0136, 0248, 0264) |
+| [0257](0257-someone-follows-what-is-said-of-a-row.md)   | Someone follows what is said of a row                         | Accepted (extends 0123, 0248)             |
 
 ## Client databases (sources)
 

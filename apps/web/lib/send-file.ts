@@ -1,4 +1,3 @@
-import { MAX_CELL_FILES } from "@tableurdb/core";
 import { NoFault } from "./no-fault";
 import { reach } from "./reach";
 
@@ -47,16 +46,22 @@ export function tableFileUrl(tableId: string, field: string): string {
   return `/api/attachments?tableId=${encodeURIComponent(tableId)}&field=${encodeURIComponent(field)}`;
 }
 
+/** Where whoever may comment on a table sends a file for a comment (ADR 0272). */
+export function commentFileUrl(tableId: string): string {
+  return `/api/attachments?tableId=${encodeURIComponent(tableId)}&for=comment`;
+}
+
 /**
- * What a cell that already holds `held` files can still take of those
- * chosen, and how many are left out: nothing is sent that the cell would
- * refuse afterwards.
+ * What a cell, or a comment, that already holds `held` files of the `most` it
+ * may can still take of those chosen, and how many are left out: nothing is
+ * sent that would be refused afterwards.
  */
 export function filesThatFit<T>(
   chosen: readonly T[],
   held: number,
+  most: number,
 ): { fit: T[]; left: number } {
-  const room = Math.max(0, MAX_CELL_FILES - held);
+  const room = Math.max(0, most - held);
   return {
     fit: chosen.slice(0, room),
     left: Math.max(0, chosen.length - room),
@@ -85,4 +90,25 @@ export async function sendFile(
   }
   const meta = (await response.json()) as SentFile;
   return { key: meta.key, filename: meta.filename, size: meta.size };
+}
+
+/**
+ * Sends files one after the other, and tells of each as it arrives or is
+ * refused: one that is not kept stops none of the others.
+ */
+export async function sendEach(
+  files: readonly File[],
+  send: (file: File) => Promise<SentFile>,
+  tell: {
+    sent: (file: SentFile) => void;
+    refused: (cause: unknown, name: string) => void;
+  },
+): Promise<void> {
+  for (const file of files) {
+    try {
+      tell.sent(await send(file));
+    } catch (cause) {
+      tell.refused(cause, file.name);
+    }
+  }
 }

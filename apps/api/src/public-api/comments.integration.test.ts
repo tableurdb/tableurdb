@@ -35,6 +35,7 @@ type Told = {
   replyTo: string | null;
   field: string | null;
   text: string;
+  files: Array<{ key: string; filename: string; mime: string; size: number }>;
   author: string;
   authorId: string;
   resolvedTime: string | null;
@@ -173,6 +174,45 @@ describe("what is said of a record, for a program", () => {
   afterAll(async () => {
     await app.close();
     await close?.();
+  });
+
+  it("carries the files its account sent, and no other's", async () => {
+    const kept = async (who: keyof typeof ids, filename: string) => {
+      const key = `att${randomBytes(24).toString("base64url")}`;
+      await db
+        .insertInto("attachments")
+        .values({
+          key,
+          tableId,
+          filename,
+          mime: "application/pdf",
+          size: 9,
+          createdBy: ids[who],
+        })
+        .execute();
+      return key;
+    };
+    const key = await kept("carl", "report.pdf");
+    // It may say nothing else.
+    const id = await say("carl", { files: [key] });
+    expect((await said("vera")).find((told) => told.id === id)).toMatchObject({
+      text: "",
+      files: [
+        { key, filename: "report.pdf", mime: "application/pdf", size: 9 },
+      ],
+    });
+    const foreign = await kept("owner", "other.pdf");
+    expect(
+      await refusal(
+        call(tokens.carl, "POST", of(alba), { text: "x", files: [foreign] }),
+      ),
+    ).toEqual([400, "invalid_attachment"]);
+    for (const nothing of [{}, { text: " " }, { files: [] }]) {
+      expect(
+        await refusal(call(tokens.carl, "POST", of(alba), nothing)),
+      ).toEqual([400, "invalid_body"]);
+    }
+    await db.deleteFrom("comments").where("id", "=", id).execute();
   });
 
   it("is written in the name of the token's account, and read back by thread", async () => {

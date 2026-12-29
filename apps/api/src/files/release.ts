@@ -1,14 +1,15 @@
 /**
- * Files no cell holds are released, and storage counts what is held
+ * Files nothing holds are released, and storage counts what is held
  * (ADR 0136). A job per table reads the keys its cells name, its trash
- * included, and compares them with the table's files: what no cell names
- * is released, what one names again is held again, and what was released
- * longer ago than the trash keeps what is deleted goes, for the sweep to
- * remove its stored object.
+ * included, and those its comments carry (ADR 0272), and compares them with
+ * the table's files: what neither names is released, what one names again is
+ * held again, and what was released longer ago than the trash keeps what is
+ * deleted goes, for the sweep to remove its stored object.
  */
 import { AppError, limitIn } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
+import { filesInComments } from "../data/comment-files.js";
 import { columnAttachmentKeys } from "../data/tables.js";
 import { addJob, TASKS } from "../queue/jobs.js";
 import { readGateSettings } from "../settings.js";
@@ -26,17 +27,18 @@ const SENT_FIRST_MS = DAY_MS;
 /** Whether a table holds files, to ask whether one was let go. */
 async function holdsFiles(db: Database, tableId: string): Promise<boolean> {
   const found = await db
-    .selectFrom("dataColumns")
-    .select("id")
+    .selectFrom("attachments")
+    .select("key")
     .where("tableId", "=", tableId)
-    .where("fieldType", "=", "attachment")
+    .limit(1)
     .executeTakeFirst();
   return found !== undefined;
 }
 
 /**
- * After a change of a table's rows: a job that looks whether a file was let
- * go, a little later, once however many changes come before it.
+ * After a change of a table's rows, or of what is said of them: a job that
+ * looks whether a file was let go, a little later, once however many changes
+ * come before it.
  */
 export async function queueFileRelease(
   db: Database,
@@ -55,6 +57,19 @@ export async function queueFileRelease(
   );
 }
 
+/**
+ * The same once the change is made, for who asked for it: a job that could not
+ * be queued is told to the log, and the nightly pass looks at every table.
+ */
+export async function releaseLater(
+  deps: { db: Database; log: (error: unknown, message: string) => void },
+  tableId: string,
+): Promise<void> {
+  await queueFileRelease(deps.db, tableId).catch((error: unknown) => {
+    deps.log(error, "file release not queued");
+  });
+}
+
 export type ReleaseOutcome = {
   released: number;
   heldAgain: number;
@@ -69,24 +84,26 @@ export async function releaseFilesOf(
 ): Promise<ReleaseOutcome> {
   const table = await db
     .selectFrom("dataTables")
-    .select(["physicalName", "storage"])
+    .select(["id", "physicalName", "storage"])
     .where("id", "=", tableId)
     .executeTakeFirst();
-  if (!table || table.storage !== "native") {
-    return { released: 0, heldAgain: 0, deleted: 0 };
-  }
-  // Every field of files, those in the trash too: its values may come back.
+  if (!table) return { released: 0, heldAgain: 0, deleted: 0 };
+  // Every field of files, those in the trash too: its values may come back. A
+  // client's table has none, and its rows may be commented on.
   const columns = await db
     .selectFrom("dataColumns")
     .select("name")
     .where("tableId", "=", tableId)
     .where("fieldType", "=", "attachment")
     .execute();
-  const held = await columnAttachmentKeys(
-    db,
-    table.physicalName,
-    columns.map((column) => column.name),
-  );
+  const held = [
+    ...(await columnAttachmentKeys(
+      db,
+      table.physicalName,
+      columns.map((column) => column.name),
+    )),
+    ...(await filesInComments(db, table, { onRowsThere: true })),
+  ];
   const days = (await readGateSettings(db)).trashDays;
   const sentBefore = new Date(now.getTime() - SENT_FIRST_MS);
   const keptSince = new Date(now.getTime() - days * DAY_MS);

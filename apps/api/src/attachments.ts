@@ -40,6 +40,7 @@ import { type FileStore } from "./files/index.js";
 import { localFolder } from "./files/local-folder.js";
 import { sniffContentType } from "./storage.js";
 import { readerEngine } from "./data/acl.js";
+import { readsCommentFile } from "./data/comment-files.js";
 import { fileFieldsIndexed } from "./data/file-indexes.js";
 import { filesShown } from "./data/rows.js";
 import { publicErrorBody, logFault } from "./http.js";
@@ -533,14 +534,10 @@ export async function cellsNotTaking<Cell extends FileCell>(
 function hidesFiles(engine: EngineCatalog): boolean {
   const { access, table } = engine;
   if (!access) return false;
+  // Whichever field it is: a comment on it may carry one (ADR 0272).
   return (
     access.rowFilter(table.id) !== undefined ||
-    table.columns.some(
-      (column) =>
-        column.fieldType === "attachment" &&
-        (access.hidden(table.id, column.name) ||
-          access.shownOn?.(table.id, column.name) !== undefined),
-    )
+    access.narrowsFields?.(table.id) === true
   );
 }
 
@@ -608,7 +605,8 @@ type HttpDeps = {
 };
 /**
  * A file is served only from a field the reader may see, on a row they may
- * see: one that left its cell, or whose row is in the trash, is not. Until
+ * see, or from a comment they read there (ADR 0272): one that left its cell,
+ * whose comment was deleted, or whose row is in the trash, is not. Until
  * the table's file fields have their index, a reader without rules keeps
  * the table's right alone: the check would read the whole table each time.
  */
@@ -622,7 +620,10 @@ export async function visibleToReader(
   if (!engine.access && !(await fileFieldsIndexed(deps.db, engine))) {
     return true;
   }
-  return (await filesShown(deps.db, engine, [key])).has(key);
+  return (
+    (await filesShown(deps.db, engine, [key])).has(key) ||
+    (await readsCommentFile(deps.db, engine, key))
+  );
 }
 
 /**
@@ -666,11 +667,16 @@ export function denyBusy(
     .send(publicErrorBody(503, code));
 }
 
-const uploadQuery = z.object({
-  tableId: z.uuid(),
-  /** The field it is sent for: what that field does not take is refused at once. */
-  field: columnNameSchema.optional(),
-});
+const uploadQuery = z
+  .object({
+    tableId: z.uuid(),
+    /** The field it is sent for: what that field does not take is refused at once. */
+    field: columnNameSchema.optional(),
+    /** Sent for a comment, by whoever may write one (ADR 0272). */
+    for: z.enum(["comment"]).optional(),
+  })
+  // A comment's file is of no field, even when the comment is about one.
+  .refine((query) => !(query.for && query.field));
 const shareParams = z.object({
   token: z.string().regex(/^[A-Za-z0-9_-]{32,64}$/),
 });
@@ -787,7 +793,7 @@ export async function registerAttachmentRoutes(
 
   app.post(
     "/api/attachments",
-    declaredRoute({ asks: ["rows.write"] }),
+    declaredRoute({ asks: ["rows.write"], also: ["rows.comment"] }),
     async (request, reply) => {
       const query = uploadQuery.safeParse(request.query);
       if (!query.success) return deny(reply, 400);
@@ -797,7 +803,7 @@ export async function registerAttachmentRoutes(
         deps.db,
         actor.bindings,
         query.data.tableId,
-        "rows.write",
+        query.data.for === "comment" ? "rows.comment" : "rows.write",
       );
       if (typeof opened === "string") return deny(reply, 403);
       const { tableId, field } = query.data;

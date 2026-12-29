@@ -21,6 +21,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { storeAttachment } from "./attachments.js";
 import { keyRing } from "./auth/key-ring.js";
 import {
   saveAutomation,
@@ -92,6 +93,7 @@ describe("a comment, told to webhooks and automations", () => {
   let logId = "";
   let open = "";
   let kept = "";
+  let stored: DiskStore;
   const hooks: string[] = [];
   const automations: string[] = [];
 
@@ -154,6 +156,7 @@ describe("a comment, told to webhooks and automations", () => {
         { column: "price", access: "hide" },
       ],
     });
+    stored = new DiskStore(await mkdtemp(join(tmpdir(), "tableurdb-files-")));
     const groups = taskGroups({
       db,
       bus,
@@ -161,7 +164,7 @@ describe("a comment, told to webhooks and automations", () => {
         DATABASE_URL: created.url,
         AUTH_ENCRYPTION_KEY: secret.toString("base64"),
       }),
-      files: new DiskStore(await mkdtemp(join(tmpdir(), "tableurdb-files-"))),
+      files: stored,
       log: () => undefined,
     });
     tasks = {
@@ -187,7 +190,12 @@ describe("a comment, told to webhooks and automations", () => {
 
   const say = async (
     body: string,
-    about: { rowId?: string; field?: string; parentId?: string } = {},
+    about: {
+      rowId?: string;
+      field?: string;
+      parentId?: string;
+      files?: string[];
+    } = {},
   ) =>
     (
       await owner
@@ -304,6 +312,38 @@ describe("a comment, told to webhooks and automations", () => {
       replyTo: null,
       field: "price",
     });
+  });
+
+  it("tells of the files a comment carries, and names them where it says nothing", async () => {
+    const [key, second] = await Promise.all(
+      ["screen.png", "notes.txt"].map(async (filename) => {
+        const { key: sent } = await storeAttachment(db, stored, {
+          tableId,
+          userId: ownerId,
+          filename,
+          bytes: Buffer.from("made up"),
+        });
+        return sent;
+      }),
+    );
+    if (!key || !second) throw new Error("not sent");
+    const full = await hook(ownerId, true);
+    const bare = await hook(ownerId, false);
+    await automation(ownerId);
+    await say("", { files: [key, second] });
+    const [first] = await told(full);
+    expect(first?.comment).toMatchObject({
+      text: "",
+      files: [
+        { key, filename: "screen.png", size: 7 },
+        { key: second, filename: "notes.txt", size: 7 },
+      ],
+    });
+    const [named] = await told(bare);
+    expect(named?.comment).not.toHaveProperty("files");
+    expect(await notes()).toContain(
+      "open: Olive Owner [] screen.png, notes.txt",
+    );
   });
 
   it("tells once that a thread was resolved, and not that it was opened again", async () => {

@@ -143,6 +143,7 @@ describe("the catalogue of limits", () => {
       "proposals.listed": 100,
       "proposal.people_told": 100,
       "comments.people_told": 100,
+      "comments.files": 10,
       "extensions.installed": 50,
       "extension.file_bytes": 5_242_880,
       "extension.rows": 500,

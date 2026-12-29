@@ -10,6 +10,14 @@ first.
 
 ### Added
 
+- **A comment carries files**: paste a capture of the screen, drop a file or
+  choose one, ten at most, with or without a word. It takes the right to comment,
+  not to write, and whoever reads the comment reads them (ADR 0272). Over the
+  API, a file is sent with `for=comment` and named in `files`; `text` may be left
+  out beside it. **What to do** if a program of yours reads comments, or hears
+  them from a webhook: `text` may now be empty, and `files` says why. Migration
+  0030, quick.
+
 - **A program has an account of its own**: Administration, Accounts, "Add a
   program". A nightly import, a connector or an assistant holds the roles you
   give it, signs its changes with its own name, and goes on when the person who

@@ -1,4 +1,4 @@
-import { queueFileRelease } from "../files/release.js";
+import { releaseLater } from "../files/release.js";
 import type { Database } from "@tableurdb/db";
 import type { Bus } from "../realtime/bus.js";
 import {
@@ -49,9 +49,7 @@ export async function announceRows(
   const log = (error: unknown) => deps.log(error, "realtime publish failed");
   // A change may have let a file go: looked at a little later (ADR 0136).
   if (op !== "insert") {
-    await queueFileRelease(deps.db, tableId).catch((error: unknown) => {
-      deps.log(error, "file release not queued");
-    });
+    await releaseLater(deps, tableId);
   }
   await publishRows(deps.bus, tableId, op, rowIds, log);
   await publishStale(

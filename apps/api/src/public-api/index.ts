@@ -29,7 +29,7 @@ export {
   listRecordComments,
   resolveRecordComment,
 } from "./comments.js";
-export { commentBodySchema, resolveBodySchema } from "./comment-bodies.js";
+export { resolveBodySchema, spokenCommentSchema } from "./comment-bodies.js";
 export { purgeCreationKeys, readCreationKey } from "./creation-key.js";
 export {
   type Actor,

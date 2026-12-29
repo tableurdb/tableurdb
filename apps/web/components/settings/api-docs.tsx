@@ -293,6 +293,18 @@ export function ApiDocs({ baseId }: { baseId: string }) {
               <CodeSample
                 text={sent("POST", "records/$ID/comments", { text })}
               />
+              <p className="text-sm text-muted-foreground">
+                {t`A comment may carry files: each is sent first, for=comment in its address, and the key it is answered goes in files.`}
+              </p>
+              <CodeSample
+                text={`${call} -F "file=@photo.jpg" \\\n  "${origin}/api/attachments?tableId=${table.id}&for=comment"`}
+              />
+              <CodeSample
+                text={sent("POST", "records/$ID/comments", {
+                  text,
+                  files: ["$KEY"],
+                })}
+              />
             </RuledSection>
             {files?.length ? (
               <RuledSection

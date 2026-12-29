@@ -517,6 +517,13 @@ export type WebhookPayload = {
     field: string | null;
     text?: string;
     by?: string;
+    /** What it carries, when it carries something (ADR 0272). */
+    files?: Array<{
+      key: string;
+      filename: string;
+      mime: string;
+      size: number;
+    }>;
   };
   row: {
     id: string;
@@ -680,6 +687,16 @@ async function payloadFor(
           replyTo: told.replyTo,
           field: told.field?.name ?? null,
           ...(hook.includeValues ? { text: told.text, by: told.by } : {}),
+          ...(hook.includeValues && told.files.length > 0
+            ? {
+                files: told.files.map(({ key, filename, mime, size }) => ({
+                  key,
+                  filename,
+                  mime,
+                  size,
+                })),
+              }
+            : {}),
         };
       }
     }

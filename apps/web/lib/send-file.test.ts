@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  commentFileUrl,
   FileRefused,
   formFileUrl,
   filesThatFit,
   refusalOf,
+  sendEach,
   sendFile,
   tableFileUrl,
 } from "./send-file";
@@ -43,6 +45,9 @@ describe("file addresses", () => {
     );
     expect(tableFileUrl("a/b", "Pièces jointes")).toBe(
       "/api/attachments?tableId=a%2Fb&field=Pi%C3%A8ces%20jointes",
+    );
+    expect(commentFileUrl("a/b")).toBe(
+      "/api/attachments?tableId=a%2Fb&for=comment",
     );
   });
 });
@@ -104,25 +109,45 @@ describe("sendFile", () => {
   });
 });
 
+describe("files sent one after the other", () => {
+  it("tells of each, and goes on after one that is refused", async () => {
+    const told: string[] = [];
+    const file = (name: string) => new File(["made up"], name);
+    await sendEach(
+      [file("a.png"), file("b.exe"), file("c.png")],
+      (sent) =>
+        sent.name === "b.exe"
+          ? Promise.reject(new FileRefused("refused"))
+          : Promise.resolve({ key: sent.name, filename: sent.name, size: 7 }),
+      {
+        sent: (sent) => told.push(sent.key),
+        refused: (cause, name) =>
+          told.push(`${name}: ${(cause as FileRefused).reason}`),
+      },
+    );
+    expect(told).toEqual(["a.png", "b.exe: refused", "c.png"]);
+  });
+});
+
 describe("filesThatFit", () => {
   const chosen = (count: number) =>
     Array.from({ length: count }, (_, index) => `f${index}`);
 
   it("takes eleven files on an empty cell", () => {
-    expect(filesThatFit(chosen(11), 0)).toEqual({
+    expect(filesThatFit(chosen(11), 0, 20)).toEqual({
       fit: chosen(11),
       left: 0,
     });
   });
 
   it("takes what is left of the room, and counts the rest", () => {
-    expect(filesThatFit(chosen(10), 15)).toEqual({
+    expect(filesThatFit(chosen(10), 15, 20)).toEqual({
       fit: chosen(5),
       left: 5,
     });
   });
 
   it("takes none on a full cell", () => {
-    expect(filesThatFit(chosen(3), 20)).toEqual({ fit: [], left: 3 });
+    expect(filesThatFit(chosen(3), 20, 20)).toEqual({ fit: [], left: 3 });
   });
 });

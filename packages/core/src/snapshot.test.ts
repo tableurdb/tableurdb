@@ -810,6 +810,14 @@ describe("version 4: an instance's own copy of its rows", () => {
     expect(read({ ...comment, createdAt: "2026-03-01T08:15:30Z" })).toBe(false);
     expect(read({ ...comment, body: "x".repeat(4_001) })).toBe(false);
     expect(read({ ...comment, extra: true })).toBe(false);
+    const files = (count: number) =>
+      Array.from({ length: count }, (_, at) => ({
+        file: `f${at + 1}`,
+        name: "screen.png",
+      }));
+    expect(read({ ...comment, body: "", files: files(10) })).toBe(true);
+    expect(read({ ...comment, files: files(11) })).toBe(false);
+    expect(read({ ...comment, files: ["screen.png"] })).toBe(false);
   });
 
   it("tells a row that claims a state from a field of that name", () => {

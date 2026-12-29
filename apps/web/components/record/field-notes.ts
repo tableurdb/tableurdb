@@ -1,6 +1,6 @@
 import { isRelationType, isWritableType } from "@tableurdb/core";
 import type { CatalogColumn } from "../../lib/types";
-import type { CommentDraft } from "../../lib/unsent-words";
+import { type CommentDraft, saysSomething } from "../../lib/unsent-words";
 
 /**
  * Whether the trail holds what this field was: what a person writes in it,
@@ -48,5 +48,5 @@ export function fieldAbout(
   draft: CommentDraft,
 ): string | null {
   if (shown.some((column) => column.name === asked)) return asked;
-  return draft.body && draft.field === asked ? asked : null;
+  return saysSomething(draft) && draft.field === asked ? asked : null;
 }

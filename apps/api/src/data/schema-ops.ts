@@ -100,6 +100,7 @@ import { forgetFieldAccess, rewriteRules } from "./acl.js";
 import { runRows, withAudit, type AuditTx } from "./audit-context.js";
 import { lockColumnPositions } from "./column-lock.js";
 import { liveColumn, liveTable, trashedColumnNames } from "./live.js";
+import { filesInComments } from "./comment-files.js";
 import { columnAttachmentKeys } from "./tables.js";
 import { addSideField } from "../sources/enrich.js";
 import {
@@ -1436,13 +1437,13 @@ export async function rewriteSettings(
 
 /**
  * The files a field of files names that no other field of its table does,
- * those in the trash included: a field copied with its values names the
- * files of the field it was copied from, and a file goes only once no cell
- * names it (ADR 0136).
+ * those in the trash included, nor any comment: a field copied with its values
+ * names the files of the field it was copied from, and a file goes only once
+ * nothing holds it (ADR 0136).
  */
 async function filesOfFieldAlone(
   db: Database,
-  table: { id: string; physicalName: string },
+  table: Pick<TableRow, "id" | "physicalName" | "storage">,
   columnId: string,
   name: string,
 ): Promise<string[]> {
@@ -1454,14 +1455,15 @@ async function filesOfFieldAlone(
     .where("fieldType", "=", "attachment")
     .where("id", "<>", columnId)
     .execute();
-  if (own.length === 0 || others.length === 0) return own;
-  const held = new Set(
-    await columnAttachmentKeys(
+  if (own.length === 0) return own;
+  const held = new Set([
+    ...(await columnAttachmentKeys(
       db,
       table.physicalName,
       others.map((other) => other.name),
-    ),
-  );
+    )),
+    ...(await filesInComments(db, table)),
+  ]);
   return own.filter((key) => !held.has(key));
 }
 

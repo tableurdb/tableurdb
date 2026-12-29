@@ -18,12 +18,25 @@ import { useSession } from "../../lib/session";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { type CatalogColumn, grants } from "../../lib/types";
-import type { CommentDraft } from "../../lib/unsent-words";
+import type { SentFile } from "../../lib/send-file";
+import {
+  type CommentDraft,
+  type DraftChange,
+  saysSomething,
+} from "../../lib/unsent-words";
+import { AttachmentPreview } from "../fields/attachment-preview";
+import { FileChips } from "../fields/file-chips";
 import { ConfirmDialog } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import { useTable } from "../table/table-context";
 import { draftOn, threadsAbout } from "./field-notes";
-import { CommentBody, MentionTextarea } from "./mention-input";
+import { CommentBox } from "./comment-box";
+import {
+  type FilesComing,
+  type FilesComingChange,
+  NO_FILES_COMING,
+} from "./comment-files";
+import { CommentBody } from "./mention-input";
 
 /**
  * What is said of a row: every thread of it, or those on one of its fields
@@ -36,6 +49,8 @@ export function RowComments({
   boxId,
   draft,
   onDraft,
+  coming,
+  onComing,
   onRead,
 }: {
   rowId: string;
@@ -45,7 +60,10 @@ export function RowComments({
   /** The writing box's id: a reply, and a cell's own comment, go to it. */
   boxId: string;
   draft: CommentDraft;
-  onDraft: (draft: CommentDraft) => void;
+  onDraft: (draft: DraftChange) => void;
+  /** The files on their way to it. */
+  coming: FilesComing;
+  onComing: (change: FilesComingChange) => void;
   /** Told once the list is drawn: the panel then shows it whole. */
   onRead: () => void;
 }) {
@@ -57,21 +75,36 @@ export function RowComments({
   const comments = useQuery(
     api.rows.comments.queryOptions({ tableId: table.table.id, rowId }),
   );
-  const { body, replyTo } = draftOn(draft, field);
-  const setReplyTo = (id: string | null) =>
-    onDraft({ body, replyTo: id, field });
+  const shown = draftOn(draft, field);
+  const { body, files, replyTo } = shown;
+  // From the draft as it is when it happens: a file may arrive as one types.
+  const change = (part: Partial<Pick<CommentDraft, "body" | "replyTo">>) =>
+    onDraft((was) => ({ ...draftOn(was, field), ...part }));
+  const setReplyTo = (id: string | null) => change({ replyTo: id });
   const read = comments.data !== undefined;
   const told = useEffectEvent(onRead);
   useEffect(() => {
     if (read) told();
   }, [read]);
-  const [editing, setEditing] = useState<{ id: string; body: string } | null>(
+  const [editing, setEditing] = useState<{
+    id: string;
+    body: string;
+    files: readonly SentFile[];
+    coming: FilesComing;
+  } | null>(null);
+  /** The comment whose files are looked at, and the one of them shown. */
+  const [preview, setPreview] = useState<{ id: string; index: number } | null>(
     null,
   );
   const [deleting, setDeleting] = useState<{
     id: string;
     displayName: string;
   } | null>(null);
+  // One that arrives once the edit was left goes nowhere.
+  const changeEdit = (
+    id: string,
+    next: (now: NonNullable<typeof editing>) => Partial<typeof now>,
+  ) => setEditing((now) => (now?.id === id ? { ...now, ...next(now) } : now));
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({
@@ -125,28 +158,40 @@ export function RowComments({
         ) : null}
         {editing?.id === comment.id ? (
           <form
-            className="mt-1 flex flex-col gap-1"
+            className="mt-1"
             onSubmit={(event) => {
               event.preventDefault();
+              if (editing.coming.count > 0 || !saysSomething(editing)) return;
               void run(async () => {
                 await trpc.rows.updateComment.mutate({
                   commentId: comment.id,
                   body: editing.body,
+                  files: editing.files.map((file) => file.key),
                 });
                 setEditing(null);
               });
             }}
           >
-            <MentionTextarea
+            <CommentBox
               className="min-h-14"
+              aria-label={t`Comment`}
+              tableId={table.table.id}
               people={table.people}
-              value={editing.body}
-              onValueChange={(body) => setEditing({ id: comment.id, body })}
-            />
-            <div className="flex gap-1">
-              <Button size="xs" type="submit">
-                {t`Save`}
-              </Button>
+              body={editing.body}
+              onBody={(text) => changeEdit(comment.id, () => ({ body: text }))}
+              files={editing.files}
+              onFiles={(become) =>
+                changeEdit(comment.id, (now) => ({ files: become(now.files) }))
+              }
+              coming={editing.coming}
+              onComing={(become) =>
+                changeEdit(comment.id, (now) => {
+                  const { count, problem } = become(now.coming);
+                  // The edit may be another one of the same comment.
+                  return { coming: { count: Math.max(0, count), problem } };
+                })
+              }
+            >
               <Button
                 size="xs"
                 variant="ghost"
@@ -154,22 +199,45 @@ export function RowComments({
               >
                 {t`Cancel`}
               </Button>
-            </div>
+              <Button
+                size="xs"
+                type="submit"
+                disabled={editing.coming.count > 0 || !saysSomething(editing)}
+              >
+                {t`Save`}
+              </Button>
+            </CommentBox>
           </form>
         ) : (
-          <p
-            className={cn(
-              "text-sm break-words whitespace-pre-wrap",
-              comment.deleted && "text-muted-foreground italic",
-              resolved && "text-muted-foreground",
-            )}
-          >
-            {comment.deleted ? (
-              t`Comment deleted`
-            ) : (
-              <CommentBody body={comment.body} />
-            )}
-          </p>
+          <>
+            {comment.body || comment.files.length === 0 ? (
+              <p
+                className={cn(
+                  "text-sm break-words whitespace-pre-wrap",
+                  !comment.body && "text-muted-foreground italic",
+                  resolved && "text-muted-foreground",
+                )}
+              >
+                {comment.deleted ? (
+                  t`Comment deleted`
+                ) : comment.body ? (
+                  <CommentBody body={comment.body} />
+                ) : (
+                  t`The file this comment carried is no longer here`
+                )}
+              </p>
+            ) : null}
+            {comment.files.length > 0 ? (
+              <div className="my-1">
+                <FileChips
+                  files={comment.files}
+                  large
+                  wraps
+                  onOpenFile={(index) => setPreview({ id: comment.id, index })}
+                />
+              </div>
+            ) : null}
+          </>
         )}
         {!comment.deleted ? (
           <div className="flex gap-2 text-xs text-muted-foreground">
@@ -217,7 +285,12 @@ export function RowComments({
                 type="button"
                 className="hover:text-foreground"
                 onClick={() =>
-                  setEditing({ id: comment.id, body: comment.body })
+                  setEditing({
+                    id: comment.id,
+                    body: comment.body,
+                    files: comment.files,
+                    coming: NO_FILES_COMING,
+                  })
                 }
               >
                 <Pencil className="inline h-3.5 w-3.5" aria-hidden /> {t`Edit`}
@@ -245,6 +318,8 @@ export function RowComments({
     </li>
   );
   const following = comments.data?.following ?? false;
+  const looked =
+    list.find((comment) => comment.id === preview?.id)?.files ?? [];
   return (
     <div className="flex flex-col gap-3">
       {comments.data && field === null ? (
@@ -308,19 +383,26 @@ export function RowComments({
           className="flex flex-col gap-1.5"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!body.trim()) return;
+            if (coming.count > 0 || !saysSomething(shown)) return;
             void sending.guard(() =>
               run(async () => {
                 await trpc.rows.addComment.mutate({
                   tableId: table.table.id,
                   rowId,
                   body,
+                  files: files.map((file) => file.key),
                   // A reply is on the field of what it answers.
                   ...(replyTo
                     ? { parentId: replyTo }
                     : { field: field ?? undefined }),
                 });
-                onDraft({ body: "", replyTo: null, field });
+                // A file added while it left is the next comment's.
+                onDraft((was) => ({
+                  body: "",
+                  files: was.files.filter((file) => !files.includes(file)),
+                  replyTo: null,
+                  field,
+                }));
               }),
             );
           }}
@@ -340,7 +422,7 @@ export function RowComments({
               </button>
             </p>
           ) : null}
-          <MentionTextarea
+          <CommentBox
             id={boxId}
             aria-label={
               about ? t`Comment on ${{ field: about.label }}` : t`Comment`
@@ -351,25 +433,40 @@ export function RowComments({
                 ? t`Write a comment on ${{ field: about.label }}… (@ to mention)`
                 : t`Write a comment… (@ to mention)`
             }
+            tableId={table.table.id}
             people={table.people}
-            value={body}
-            onValueChange={(text) => onDraft({ body: text, replyTo, field })}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-                event.currentTarget.form?.requestSubmit();
-              }
-            }}
-          />
-          <Button
-            size="sm"
-            type="submit"
-            className="self-end"
-            disabled={!body.trim()}
-            aria-disabled={sending.busy || undefined}
+            body={body}
+            onBody={(text) => change({ body: text })}
+            files={files}
+            onFiles={(become) =>
+              onDraft((was) => {
+                // Begun by a file, it is about what is shown now.
+                const begun =
+                  saysSomething(was) || was.replyTo ? was : draftOn(was, field);
+                return { ...begun, files: become(begun.files) };
+              })
+            }
+            coming={coming}
+            onComing={onComing}
           >
-            {t`Comment`}
-          </Button>
+            <Button
+              size="sm"
+              type="submit"
+              disabled={coming.count > 0 || !saysSomething(shown)}
+              aria-disabled={sending.busy || undefined}
+            >
+              {t`Comment`}
+            </Button>
+          </CommentBox>
         </form>
+      ) : null}
+      {preview && looked.length > 0 ? (
+        <AttachmentPreview
+          files={looked}
+          index={Math.min(preview.index, looked.length - 1)}
+          onIndex={(index) => setPreview({ ...preview, index })}
+          onClose={() => setPreview(null)}
+        />
       ) : null}
       {deleting ? (
         <ConfirmDialog
