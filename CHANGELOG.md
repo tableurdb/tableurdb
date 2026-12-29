@@ -71,6 +71,9 @@ first.
   be read as it began, its database being away.
 - In the editor of an automation, a refused save puts the keyboard on the action it is
   about, the first time too.
+- Rows of a client's table are grouped, and drawn in a chart or a pivot table, by two
+  fields that refused it: on MariaDB, a text kept in a character set older than UTF-8
+  (`latin1`); on SQL Server, a formula that is always blank or always an error.
 - The small calendar a date is picked from starts its weeks as the calendar view does:
   it followed the reader's language, and could disagree with the page behind it.
 - A field that no longer reads, a formula of a field deleted since, says why in the
@@ -78,9 +81,6 @@ first.
 - A step that asks for a field put in the trash since can be taken: it waited for a
   value nobody could give, and the table's statuses could no longer be saved. The step
   asks for the field again once it is put back.
-- Rows of a client's table are grouped, and drawn in a chart or a pivot table, by two
-  fields that refused it: on MariaDB, a text kept in a character set older than UTF-8
-  (`latin1`); on SQL Server, a formula that is always blank or always an error.
 - `IS_SAME(…, "week")` over a SQL Server table no longer refuses the page of all its
   rows when one holds the first of January of the year 1, which many programs write
   for "no date".
