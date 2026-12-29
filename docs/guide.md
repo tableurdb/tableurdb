@@ -207,6 +207,10 @@ dropped in one is theirs; by a link, each row your cards are linked to has one.
 A kanban draws 200 columns, those that hold cards first. "Figures" puts a
 sum, an average or a count at the head of each column, of all its rows.
 
+"Sort" orders a view by up to ten fields, one after another. Empty cells come
+last, from A to Z as from Z to A; "A → Z, empty first" brings them to the top,
+to fill what is missing.
+
 What you change on a shared view changes it for everyone who opens it: its
 filter, its sort, its groups, the fields it shows. To look for something without
 moving the page under the others, choose "Set it for me alone" under one of these
@@ -536,6 +540,10 @@ the MCP server, for an assistant you run: [`mcp.md`](mcp.md).
 fields, and their views. `?view=<id>`, on a table's records, keeps those the
 view's filter keeps, in its order: a list arranged on screen is read by a
 program without writing its filter again.
+
+`?sort=-due,title` orders them, `-` for the greatest first. The records where a
+field is empty come last, or first with `:empty_first` after it:
+`?sort=due:empty_first`.
 
 A filter too long for an address goes in a body: `POST …/records/query` and
 `POST …/summary/query` take what the same reads take in their query, as JSON,

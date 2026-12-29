@@ -1563,10 +1563,11 @@ async function figuresOfLevel(
         {
           groups: names,
           items: asked,
-          order: by.map(({ direction }, index) => ({
+          order: by.map(({ direction, emptyFirst }, index) => ({
             of: "group",
             index,
             direction,
+            emptyFirst,
           })),
           limit: MAX_READ_LIMIT,
           offset,

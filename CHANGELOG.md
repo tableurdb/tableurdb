@@ -25,6 +25,18 @@ first.
   are shown or hidden is searched, and "Show those found" and "Hide those found"
   act on them together.
 
+- **A sort puts empty cells first where you ask**: "A → Z, empty first" and
+  "Z → A, empty first", in a view's sort and its groups, and `:empty_first`
+  after a field in the API's `sort`. The rows left to fill come to the top; they
+  stay last otherwise.
+
+### Changed
+
+- **Empty cells sort last both ways in every field**, unless you ask otherwise.
+  Those of a field of files came first from the fewest files to the most; in a
+  table of MySQL, MariaDB, SQL Server or Oracle, the rows whose links bring
+  nothing came first from Z to A.
+
 ### Fixed
 
 - **A row that holds files is duplicated with them.** "Duplicate row" was

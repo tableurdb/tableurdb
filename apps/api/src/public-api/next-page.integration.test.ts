@@ -245,6 +245,53 @@ describe("a table read page after page", () => {
     ).toEqual(down);
   });
 
+  it("puts the records where a field is empty last, or first where it is asked", async () => {
+    const { id: tableId } = await insertTable(db, owner, {
+      baseId,
+      name: "Some empty",
+      columns: [
+        { name: "due", label: "due", fieldType: "number" },
+        { name: "k", label: "due:empty_first", fieldType: "number" },
+      ],
+    });
+    const { physicalName } = await db
+      .selectFrom("dataTables")
+      .select("physicalName")
+      .where("id", "=", tableId)
+      .executeTakeFirstOrThrow();
+    await withAudit(db, { userId: owner, tableId, source: "web" }, (tx) =>
+      sql
+        .raw(
+          `insert into "${physicalName}" ("due", "k") values (2, 1), (null, 2), (1, 3), (null, 4)`,
+        )
+        .execute(tx),
+    );
+    const listed = (sort: string, more: object = {}) =>
+      listRecords(deps, actor, tableId, { sort, ...more }).then(
+        ({ records }) =>
+          records.map((record) => Number(Object.values(record.fields)[0])),
+        (error: unknown) => error,
+      );
+    expect(await listed("due", { fields: "k" })).toEqual([3, 1, 2, 4]);
+    expect(await listed("due:empty_first", { fields: "k" })).toEqual([
+      2, 4, 3, 1,
+    ]);
+    expect(await listed("-due:empty_first,-k", { fields: "k" })).toEqual([
+      4, 2, 1, 3,
+    ]);
+    // A field whose label ends so is that field.
+    expect(
+      await listed("-due:empty_first", {
+        fieldKey: "label",
+        fields: "due:empty_first",
+      }),
+    ).toEqual([4, 3, 2, 1]);
+    expect(await listed("nobody:empty_first")).toMatchObject({
+      code: "unknown_column",
+      detail: "nobody",
+    });
+  });
+
   it("counts on its first page, and again only when it may reach that count", async () => {
     const { tableId, write } = await numbered("Read whole", 50);
     const sent = vi.spyOn(pg.Client.prototype, "query");

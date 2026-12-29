@@ -1737,6 +1737,26 @@ describe("count, groups, aggregates", () => {
     expect(summed).toMatch(/group by "k0", "k1"$/);
   });
 
+  it("sorts what holds nothing with the cells never filled, or first where asked", () => {
+    const order = (column: string, emptyFirst?: boolean) =>
+      buildReadRows(catalogFor(), {
+        limit: 1,
+        sort: [
+          {
+            column,
+            direction: "asc",
+            ...(emptyFirst === undefined ? {} : { emptyFirst }),
+          },
+        ],
+      }).text;
+    // A list of blanks shows nothing.
+    expect(order("client_city")).toContain(
+      `nullif(lower(array_to_string(array_remove(q."client_city"::text[], ''), ',')), '') asc nulls last`,
+    );
+    expect(order("client_city", true)).toContain(", '') asc nulls first");
+    expect(order("client_city", false)).toBe(order("client_city"));
+  });
+
   it("sorts MySQL's and MariaDB's texts and lists by their start", () => {
     for (const dialect of [MYSQL, MARIADB]) {
       expect(dialect.sortText("t"), dialect.name).toBe("left(t, 1024)");
@@ -2515,6 +2535,15 @@ describe("buildSummary", () => {
     expect(own).toContain(`g3."b0" desc`);
   });
 
+  it("orders the empty group first where it is asked, as the rows are", () => {
+    const { text } = built({
+      order: [{ of: "group", index: 0, direction: "asc", emptyFirst: true }],
+    });
+    expect(text).toContain(
+      `order by (case when g3."b0" is null then 0 else 1 end), g3."b0" asc`,
+    );
+  });
+
   it("orders a period by its first day, not by the dates it holds", () => {
     const text = built({ groups: ["due", "status"], spans: ["month"] }).text;
     // The second group's own order, and none for the month's.
@@ -2712,6 +2741,20 @@ describe("sortIndexOf", () => {
         column,
         direction: "desc",
       });
+    }
+  });
+
+  it("names none with empty cells first, which the index holds last", () => {
+    for (const direction of ["asc", "desc"] as const) {
+      expect(
+        sortIndexOf(own, { column: "seen", direction, emptyFirst: true }),
+      ).toBeUndefined();
+      expect(
+        buildReadRows(own, {
+          limit: 1,
+          sort: [{ column: "seen", direction, emptyFirst: true }],
+        }).text,
+      ).toContain(`order by q."seen" ${direction} nulls first,`);
     }
   });
 

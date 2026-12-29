@@ -209,9 +209,28 @@ test.describe("a field's menu", () => {
     await expect(names).toHaveText(["Charlie", "Bravo", "Alpha"]);
     await fieldMenu(page, "Name", "Sort A → Z");
     await expect(names).toHaveText(["Alpha", "Bravo", "Charlie"]);
+    // The rows to fill come to the top, whichever way the others go.
+    const amountOfBravo = async (amount: string | null) =>
+      send(page, "rows.updateMany", {
+        tableId: tableIdOf(page),
+        updates: [
+          { rowId: await firstRowId(page, "Bravo"), values: { amount } },
+        ],
+      });
+    await amountOfBravo(null);
     await sorted.click();
+    await page
+      .getByLabel("Field", { exact: true })
+      .selectOption({ label: "Amount" });
+    await expect(names).toHaveText(["Alpha", "Charlie", "Bravo"]);
+    await page
+      .getByLabel("Order", { exact: true })
+      .selectOption("Z → A, empty first");
+    await expect(names).toHaveText(["Bravo", "Charlie", "Alpha"]);
+    expect(await accessibilityViolations(page)).toEqual([]);
     await takeLevelAway(page, "Add a sort", "keyboard");
     await expect(names).toHaveText(["Bravo", "Alpha", "Charlie"]);
+    await amountOfBravo("20");
 
     // Grouped from the menu: a header a value, with its count; all folded
     // and opened again from a header.

@@ -38,6 +38,7 @@ import {
   unreadValue,
 } from "./filter-values";
 import { fieldsFound, FIELDS_READ_AT_ONCE, hiddenAfter } from "./view-fields";
+import { levelOf, type LevelOrder, orderOf, ordersOf } from "./view-levels";
 import type { People } from "../../lib/people";
 
 /** A button of the view's bar, marked while what it sets is in use. */
@@ -438,6 +439,14 @@ export function LevelsControl(props: {
 }) {
   const { t } = useLingui();
   const { levels, fields } = props;
+  const orderWords: Record<LevelOrder, string> = {
+    asc: t`A → Z`,
+    desc: t`Z → A`,
+    "asc-empty-first": t`A → Z, empty first`,
+    "desc-empty-first": t`Z → A, empty first`,
+  };
+  const ordersOn = (column: string) =>
+    ordersOf(fields.find((field) => field.name === column));
   const change = (index: number, level: RowSort) =>
     props.onLevels(levels.map((item, at) => (at === index ? level : item)));
   return (
@@ -459,9 +468,19 @@ export function LevelsControl(props: {
                 aria-label={t`Field`}
                 className="h-8"
                 value={level.column}
-                onChange={(event) =>
-                  change(index, { ...level, column: event.target.value })
-                }
+                onChange={(event) => {
+                  const column = event.target.value;
+                  const order = orderOf(level);
+                  change(
+                    index,
+                    levelOf(
+                      column,
+                      ordersOn(column).includes(order)
+                        ? order
+                        : level.direction,
+                    ),
+                  );
+                }}
               >
                 {fields.map((column) => (
                   <option key={column.name} value={column.name}>
@@ -471,17 +490,20 @@ export function LevelsControl(props: {
               </Select>
               <Select
                 aria-label={t`Order`}
-                className="h-8 w-28"
-                value={level.direction}
-                onChange={(event) =>
-                  change(index, {
-                    ...level,
-                    direction: event.target.value === "desc" ? "desc" : "asc",
-                  })
-                }
+                className="h-8 w-40"
+                value={orderOf(level)}
+                onChange={(event) => {
+                  const chosen = ordersOn(level.column).find(
+                    (order) => order === event.target.value,
+                  );
+                  if (chosen) change(index, levelOf(level.column, chosen));
+                }}
               >
-                <option value="asc">{t`A → Z`}</option>
-                <option value="desc">{t`Z → A`}</option>
+                {ordersOn(level.column).map((order) => (
+                  <option key={order} value={order}>
+                    {orderWords[order]}
+                  </option>
+                ))}
               </Select>
               <Button
                 size="icon"

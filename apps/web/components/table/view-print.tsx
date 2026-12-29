@@ -80,10 +80,10 @@ export function PrintedView(props: {
       shownFilterValue(condition.value, byName(condition.column), table.locale),
   });
   const sort = printed.sort
-    .map(
-      (item) =>
-        `${label(item.column)} (${item.direction === "desc" ? t`descending` : t`ascending`})`,
-    )
+    .map((item) => {
+      const way = item.direction === "desc" ? t`descending` : t`ascending`;
+      return `${label(item.column)} (${item.emptyFirst ? t`${way}, empty first` : way})`;
+    })
     .join(", ");
   const { items, groups } = printed.groupTotals;
   const ofGroups = new Map(

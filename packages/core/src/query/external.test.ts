@@ -248,6 +248,28 @@ describe("a sort the client's own index serves", () => {
     );
   });
 
+  it("puts them first where the sort asks, in each engine's own words", () => {
+    const first = (engine: Name, column: string) =>
+      orderOf(engine, [{ column, direction: "asc", emptyFirst: true }]);
+    expect(first("postgres", "paid")).toBe(
+      `q."paid" asc nulls first, q."tableurdb_order_0" asc`,
+    );
+    for (const engine of ["mysql", "mariadb"] as const) {
+      expect(first(engine, "paid"), engine).toBe(
+        `(q."paid" is not null), q."paid" asc, q."tableurdb_order_0" asc`,
+      );
+    }
+    for (const engine of ["sqlserver", "oracle"] as const) {
+      expect(first(engine, "paid"), engine).toContain(
+        `is null then 0 else 1 end), `,
+      );
+    }
+    // A column its database never leaves empty keeps its index.
+    expect(first("postgres", "due")).toBe(
+      `q."due" asc, q."tableurdb_order_0" asc`,
+    );
+  });
+
   it("keeps them last where a reader sees the field on some rows only", () => {
     const access: EngineCatalog["access"] = {
       hidden: () => false,

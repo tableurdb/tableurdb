@@ -325,6 +325,9 @@ function ownFiles(engine: EngineCatalog): ReadonlyMap<string, string> {
   );
 }
 
+/** After a field of a sort: the records where it is empty come first. */
+const EMPTY_FIRST = ":empty_first";
+
 function parseSort(
   raw: string | undefined,
   fromKey: Map<string, string>,
@@ -339,10 +342,13 @@ function parseSort(
     throw new AppError("invalid_query", "sort");
   return parts.map((part) => {
     const direction: "asc" | "desc" = part.startsWith("-") ? "desc" : "asc";
-    const key = part.replace(/^[-+]/, "");
+    const term = part.replace(/^[-+]/, "");
+    // A label may hold a colon of its own: the whole term first.
+    const emptyFirst = !fromKey.has(term) && term.endsWith(EMPTY_FIRST);
+    const key = emptyFirst ? term.slice(0, -EMPTY_FIRST.length) : term;
     const column = fromKey.get(key);
     if (!column) throw new AppError("unknown_column", key);
-    return { column, direction };
+    return { column, direction, ...(emptyFirst ? { emptyFirst } : {}) };
   });
 }
 

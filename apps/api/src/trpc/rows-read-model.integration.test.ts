@@ -607,9 +607,10 @@ function found(row: Kept, search: string): boolean {
 type Sort = {
   column: "code" | "amount" | "due" | "at" | "done" | "stage";
   direction: "asc" | "desc";
+  emptyFirst?: boolean | undefined;
 };
 
-/** A row's place under one sort: a key, or null for a row that sorts last either way. */
+/** A row's place under one sort: a key, or null for a row whose cell is empty. */
 function sortKey(
   row: Kept,
   column: Sort["column"],
@@ -644,11 +645,11 @@ function compareKeys(
 
 function ordered(rows: readonly Kept[], sorts: readonly Sort[]): Kept[] {
   return [...rows].sort((left, right) => {
-    for (const { column, direction } of sorts) {
+    for (const { column, direction, emptyFirst } of sorts) {
       const [a, b] = [sortKey(left, column), sortKey(right, column)];
       if (a === null && b === null) continue;
-      if (a === null) return 1;
-      if (b === null) return -1;
+      if (a === null) return emptyFirst ? -1 : 1;
+      if (b === null) return emptyFirst ? 1 : -1;
       const order = compareKeys(a, b);
       if (order !== 0) return direction === "asc" ? order : -order;
     }
@@ -1337,6 +1338,7 @@ function questionIn(rows: readonly Row[], timeZone: string) {
               "stage",
             ),
             direction: fc.constantFrom<"asc" | "desc">("asc", "desc"),
+            emptyFirst: fc.boolean(),
           }),
           { maxLength: 3, selector: (sort) => sort.column },
         ),

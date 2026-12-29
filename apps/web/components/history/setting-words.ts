@@ -96,6 +96,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   op: msg`Operator`,
   value: msg`Value`,
   direction: msg`Order`,
+  emptyFirst: msg`Empty cells first`,
   // A view.
   filtersDisabled: msg`Disable filters`,
   sort: msg`Sort`,

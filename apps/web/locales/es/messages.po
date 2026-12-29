@@ -1827,6 +1827,10 @@ msgstr "{waiting, plural, one {# cambio todavía sin enviar.} other {# cambios t
 msgid "{waiting, plural, one {More than # change not sent yet.} other {More than # changes not sent yet.}}"
 msgstr "{waiting, plural, one {Más de # cambio todavía sin enviar.} other {Más de # cambios todavía sin enviar.}}"
 
+#: components/table/view-print.tsx
+msgid "{way}, empty first"
+msgstr "{way}, vacías primero"
+
 #: lib/snapshot-report.ts
 msgid "{widgets, plural, one {# widget that reads a source's table or a personal view, left out of its dashboard} other {# widgets that read a source's table or a personal view, left out of their dashboards}}"
 msgstr "{widgets, plural, one {# widget que lee la tabla de una fuente o una vista personal, no incluido en su panel} other {# widgets que leen la tabla de una fuente o una vista personal, no incluidos en sus paneles}}"
@@ -1997,6 +2001,10 @@ msgstr "90 días"
 #: components/table/view-tools.tsx
 msgid "A → Z"
 msgstr "A → Z"
+
+#: components/table/view-tools.tsx
+msgid "A → Z, empty first"
+msgstr "A → Z, vacías primero"
 
 #: components/admin/notify-common.tsx
 msgid "A background job failed"
@@ -7676,6 +7684,10 @@ msgstr "Vacías"
 #: components/shell/new-base-page.tsx
 msgid "Empty base"
 msgstr "Base vacía"
+
+#: components/history/setting-words.ts
+msgid "Empty cells first"
+msgstr "Celdas vacías primero"
 
 #: components/shell/trash-dialog.tsx
 msgid "Empty the trash"
@@ -23009,6 +23021,10 @@ msgstr "Sus tablas SQL, leídas y escritas como la página de un cuaderno."
 #: components/table/view-tools.tsx
 msgid "Z → A"
 msgstr "Z → A"
+
+#: components/table/view-tools.tsx
+msgid "Z → A, empty first"
+msgstr "Z → A, vacías primero"
 
 #: components/shell/base-diagram.tsx
 #: components/views/map-view.tsx

@@ -1,12 +1,40 @@
+import type { RowSort } from "@tableurdb/core";
+
 /** Upsert a column as the first sort/group level without dropping the rest. */
-
-type LevelSpec = { column: string; direction: "asc" | "desc" };
-
 export function upsertFirstLevel(
-  levels: readonly LevelSpec[],
-  next: LevelSpec,
+  levels: readonly RowSort[],
+  next: RowSort,
   max: number,
-): LevelSpec[] {
+): RowSort[] {
   const rest = levels.filter((level) => level.column !== next.column);
   return [next, ...rest].slice(0, max);
+}
+
+/** What the list of orders offers: a direction, and where empty cells go. */
+export const LEVEL_ORDERS = [
+  "asc",
+  "desc",
+  "asc-empty-first",
+  "desc-empty-first",
+] as const;
+
+export type LevelOrder = (typeof LEVEL_ORDERS)[number];
+
+/** A checkbox is ticked or not: none is empty. */
+export function ordersOf(
+  field: { kind: string } | undefined,
+): readonly LevelOrder[] {
+  return field?.kind === "boolean" ? ["asc", "desc"] : LEVEL_ORDERS;
+}
+
+export function orderOf(level: RowSort): LevelOrder {
+  return level.emptyFirst ? `${level.direction}-empty-first` : level.direction;
+}
+
+/** A level on this column in this order. */
+export function levelOf(column: string, order: LevelOrder): RowSort {
+  const direction = order.startsWith("desc") ? "desc" : "asc";
+  return order.endsWith("empty-first")
+    ? { column, direction, emptyFirst: true }
+    : { column, direction };
 }

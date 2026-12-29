@@ -71,7 +71,7 @@ export const listQuerySchema = z.object({
     .max(500)
     .optional()
     .describe(
-      "Comma list of fields, `-` before one for descending, such as `-due,title`",
+      "Comma list of fields, `-` before one for descending, such as `-due,title`. Records where a field is empty come last, or first with `:empty_first` after it, such as `due:empty_first`",
     ),
   filter: z.string().min(1).max(20_000).optional().describe(filterNote()),
   search: z
