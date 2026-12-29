@@ -58,8 +58,8 @@ import {
   commentPlace,
   type CommentPlace,
   deleteComment,
-  updateComment,
 } from "../data/comments.js";
+import { releaseLater } from "../files/release.js";
 import { followRow, followsRow } from "../data/row-followers.js";
 import { assertJobCapacity, enqueueJob } from "../jobs.js";
 import { readerEngine } from "../data/acl.js";
@@ -101,6 +101,7 @@ import {
   type CommentDeps,
   commentCounts,
   commentOnRow,
+  reviseComment,
   commentsOf,
   settleThread,
 } from "../services/row-comments.js";
@@ -1093,11 +1094,12 @@ export const rowsRouter = t.router({
       handle(ctx, async () => {
         const access = await guardTable(ctx, input.tableId, "rows.comment");
         const { engine } = await engineFor(ctx, access);
-        const { rowId, body, parentId, field } = input;
+        const { rowId, body, files, parentId, field } = input;
         return commentOnRow(commentDeps(ctx), engine, {
           rowId,
           authorId: access.user.id,
           body,
+          files,
           parentId,
           field,
           source: "web",
@@ -1114,13 +1116,13 @@ export const rowsRouter = t.router({
           .select("body")
           .where("id", "=", input.commentId)
           .executeTakeFirst();
-        await updateComment(
-          ctx.db,
-          input.commentId,
-          access.user.id,
-          input.body,
-        );
+        await reviseComment(ctx.db, access.table.id, {
+          ...input,
+          authorId: access.user.id,
+        });
         await announceComments(commentDeps(ctx), access.table.id);
+        // A file it no longer carries may be nobody's now (ADR 0136).
+        if (input.files) await releaseLater(commentDeps(ctx), access.table.id);
         if (before) {
           await notify(
             await notifyDeps(ctx),
@@ -1168,6 +1170,7 @@ export const rowsRouter = t.router({
           granted(access.role, "base.manage"),
         );
         await announceComments(commentDeps(ctx), access.table.id);
+        await releaseLater(commentDeps(ctx), access.table.id);
         return { ok: true as const };
       }),
     ),

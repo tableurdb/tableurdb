@@ -205,7 +205,9 @@ export const ACCOUNT_COLUMNS: Readonly<
   "account_attributes.user_id": { in: "attributes" },
   "alert_optouts.user_id": { in: "preferences" },
   "api_creations.user_id": { out: PASSING },
-  "attachments.created_by": { out: ON_WRITES },
+  "attachments.created_by": {
+    out: "who sent a file: it is a cell's or a comment's, and the act is among the writes or the comments",
+  },
   "attributions.given_by": { out: ON_WRITES },
   "attributions.user_id": { in: "memberships" },
   "audit_events.impersonated_user_id": { in: "writes" },

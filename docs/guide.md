@@ -97,6 +97,11 @@ row opens on what is said of that cell, ready for you to write. Type `@` to
 name someone, who is told. Over the comments, "About" chooses between one
 field and the whole row, where each comment says which field it is on.
 
+A comment carries files, ten at most: paste a capture of the screen, drop a
+file, or choose "Add a file". Whoever reads the comment reads them, and it takes
+no right to write in the table. They go when the comment is deleted, or
+corrected without them.
+
 A cell keeps a marked corner while a thread on it is open. Resolve the thread
 once it is settled: the mark goes, the comments stay in the row.
 
@@ -254,9 +259,9 @@ tables and the fields you may read, as everywhere else.
 
 A table's menu, in the navigation, has **Duplicate structure** and **Duplicate
 with rows**: the copy lands beside it, with the settings of its first shared
-view, its statuses and its comments. Files are not copied, and a signed row
-comes without its signature. A filter of that view goes too, unless it asks for
-a field the copy does not have.
+view, its statuses and its comments. Files are not copied, those of its comments
+included, and a signed row comes without its signature. A filter of that view
+goes too, unless it asks for a field the copy does not have.
 
 **Copy to another base…** makes the copy in another base whose tables you may
 change: to put a finished year aside, or start from another team's register.
@@ -496,9 +501,10 @@ for a row changed, or for one that meets a filter. The secret address answers
 automation is switched off.
 
 One that starts on a comment writes `{{comment_text}}`, `{{comment_by}}` and
-`{{comment_field}}` in its texts: what is said, who said it or resolved the
-thread, and the field it is about. Its author is told of no comment on a row or
-a field they may not read, and a comment changed afterwards starts nothing.
+`{{comment_field}}` in its texts: what is said (the names of its files when it
+says nothing), who said it or resolved the thread, and the field it is about.
+Its author is told of no comment on a row or a field they may not read, and a
+comment changed afterwards starts nothing.
 
 To ask people for what a row lacks, start with the action **Make a link to
 complete the row**: choose a form of the table, whose fields you chose, and how
@@ -638,7 +644,9 @@ it.
 What is said of a row is read and written there too: `GET` and `POST` on
 `…/records/{recordId}/comments`. A comment of a program is in the name of the
 account whose token it uses. It may answer a thread (`replyTo`), be about one
-field (`field`), and name people, `@[Ada](<account id>)`, who are told. `POST
+field (`field`), and name people, `@[Ada](<account id>)`, who are told. It may
+carry files, with or without a `text`: each is sent as one for a row is, with
+`&for=comment`, and its key goes in `files`. `POST
 …/comments/{commentId}/resolve` closes the thread. With a webhook told of
 comments, a ticket kept elsewhere and its row share one conversation: the
 event's `source` is `api` for what a program wrote, so that it does not answer

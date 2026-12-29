@@ -54,7 +54,8 @@ describe("the threads of a field", () => {
 });
 
 describe("a comment being written", () => {
-  const draft = { body: "Too high", replyTo: "a", field: null };
+  const file = { key: "att1", filename: "screen.png", size: 7 };
+  const draft = { body: "Too high", files: [file], replyTo: "a", field: null };
 
   it("answers the thread it was begun on, from where that was chosen", () => {
     expect(draftOn(draft, null)).toEqual(draft);
@@ -66,20 +67,28 @@ describe("a comment being written", () => {
     // The thread is on the whole row, which more people read than the price.
     expect(draftOn(draft, "price")).toEqual({
       body: "Too high",
+      files: [file],
       replyTo: null,
       field: "price",
     });
     expect(draftOn({ ...draft, field: "price" }, null).replyTo).toBeNull();
   });
 
-  it("stays on its field when that one is gone, and only while there are words", () => {
+  it("stays on its field when that one is gone, and only while there are words, or a file", () => {
     const shown = [{ name: "name" }, { name: "price" }];
-    const words = { body: "Why?", replyTo: null, field: "price" };
+    const words = { body: "Why?", files: [], replyTo: null, field: "price" };
     expect(fieldAbout("price", shown, words)).toBe("price");
     expect(fieldAbout("price", shown.slice(0, 1), words)).toBe("price");
     expect(
       fieldAbout("price", shown.slice(0, 1), { ...words, body: "" }),
     ).toBeNull();
+    expect(
+      fieldAbout("price", shown.slice(0, 1), {
+        ...words,
+        body: "",
+        files: [file],
+      }),
+    ).toBe("price");
     expect(fieldAbout(null, shown, words)).toBeNull();
   });
 });

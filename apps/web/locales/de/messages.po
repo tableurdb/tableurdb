@@ -1338,6 +1338,10 @@ msgstr "{left, plural, one {Es ist noch # Wiederherstellungscode übrig.} other 
 msgid "{left, plural, one {# file was not added: a cell holds {MAX_CELL_FILES} at most} other {# files were not added: a cell holds {MAX_CELL_FILES} at most}}"
 msgstr "{left, plural, one {# Datei wurde nicht hinzugefügt: Eine Zelle fasst höchstens {MAX_CELL_FILES}} other {# Dateien wurden nicht hinzugefügt: Eine Zelle fasst höchstens {MAX_CELL_FILES}}}"
 
+#: components/record/comment-box.tsx
+msgid "{left, plural, one {# file was not added: a comment carries {MAX_COMMENT_FILES} at most} other {# files were not added: a comment carries {MAX_COMMENT_FILES} at most}}"
+msgstr "{left, plural, one {# Datei wurde nicht hinzugefügt: Ein Kommentar enthält höchstens {MAX_COMMENT_FILES}} other {# Dateien wurden nicht hinzugefügt: Ein Kommentar enthält höchstens {MAX_COMMENT_FILES}}}"
+
 #: components/reviews/managed-review-page.tsx
 msgid "{left, plural, one {# role left to answer} other {# roles left to answer}}"
 msgstr "{left, plural, one {Noch # Rolle zu prüfen} other {Noch # Rollen zu prüfen}}"
@@ -2207,6 +2211,10 @@ msgstr "Eine Spalte des Schlüssels bleibt sichtbar, denn die ID einer Zeile ist
 #: components/table/import-page.tsx
 msgid "A comma: 1,234 is one point two three four"
 msgstr "Ein Komma: 1,234 ist eins Komma zwei drei vier"
+
+#: components/settings/api-docs.tsx
+msgid "A comment may carry files: each is sent first, for=comment in its address, and the key it is answered goes in files."
+msgstr "Ein Kommentar kann Dateien enthalten: Jede wird zuerst gesendet, mit for=comment in der Adresse, und der Schlüssel aus der Antwort kommt in files."
 
 #: components/history/setting-words.ts
 #: components/table/automations-page.tsx
@@ -3478,6 +3486,7 @@ msgid "Add a field"
 msgstr "Feld hinzufügen"
 
 #: components/fields/cell-editor.tsx
+#: components/record/comment-box.tsx
 #: components/views/form-files.tsx
 msgid "Add a file"
 msgstr "Datei hinzufügen"
@@ -8698,6 +8707,10 @@ msgstr "Angehängte Dateien"
 msgid "Files in a cell"
 msgstr "Dateien in einer Zelle"
 
+#: components/admin/limits-tab.tsx
+msgid "Files in a comment"
+msgstr "Dateien in einem Kommentar"
+
 #: components/admin/permission-labels.ts
 msgid "Files into a table, and a workbook as new tables."
 msgstr "Dateien in eine Tabelle und eine Arbeitsmappe als neue Tabellen."
@@ -8734,6 +8747,10 @@ msgstr "Angenommene Dateien"
 #: lib/file-kinds.ts
 msgid "Files taken: {kinds}"
 msgstr "Angenommene Dateien: {kinds}"
+
+#: components/record/row-not-shown.tsx
+msgid "Files your comment carried: {names}"
+msgstr "Dateien Ihres Kommentars: {names}"
 
 #: components/table/import-page.tsx
 msgid "Files: not imported"
@@ -14462,7 +14479,7 @@ msgid "Preview"
 msgstr "Vorschau"
 
 #: components/fields/cell-editor.tsx
-#: components/fields/cell-value.tsx
+#: components/fields/file-chips.tsx
 #: components/settings/table-rules-panel.tsx
 msgid "Preview: {name}"
 msgstr "Vorschau: {name}"
@@ -15125,11 +15142,11 @@ msgstr "{base} entfernen"
 #: components/admin/base-admin-members.tsx
 #: components/admin/group-page.tsx
 #: components/fields/cell-editor.tsx
+#: components/fields/file-to-send.tsx
 #: components/settings/base-settings.tsx
 #: components/shell/workspace-members.tsx
 #: components/table/automations-page.tsx
 #: components/table/view-tools.tsx
-#: components/views/form-files.tsx
 msgid "Remove {name}"
 msgstr "{name} entfernen"
 
@@ -19084,6 +19101,10 @@ msgstr "Der Dateispeicher zeigt ein Zertifikat, dem diese Instanz nicht vertraut
 #: components/admin/health-tab.tsx
 msgid "The file storage was not asked: S3_CREDENTIALS=machine, and this machine gives the instance no role. Give it one, and let its containers reach the machine's metadata service."
 msgstr "Der Dateispeicher wurde nicht angefragt: S3_CREDENTIALS=machine, und diese Maschine gibt der Instanz keine Rolle. Geben Sie ihr eine, und lassen Sie ihre Container den Metadatendienst der Maschine erreichen."
+
+#: components/record/row-comments.tsx
+msgid "The file this comment carried is no longer here"
+msgstr "Die Datei dieses Kommentars ist nicht mehr da"
 
 #: components/table/import-page.tsx
 msgid "The file's first rows, each value as the file holds it, under the field it goes to."

@@ -189,6 +189,7 @@ function useLimitNames(): Record<LimitId, string> {
     "proposals.listed": t`Proposed changes a row shows`,
     "proposal.people_told": t`People told of a proposed change`,
     "comments.people_told": t`People told of a reply in a thread`,
+    "comments.files": t`Files in a comment`,
     "extensions.installed": t`Extensions installed`,
     "extension.file_bytes": t`Size of one file of an extension`,
     "extension.rows": t`Rows a widget gives its extension`,

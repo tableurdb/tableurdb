@@ -200,10 +200,11 @@ const FILE_KEY: Schema = {
   ...TEXT,
   description: "What a write names the file by",
 };
+const FILE_SIZE: Schema = { type: "integer", description: "Bytes" };
 const FILE: Record<string, Schema> = {
   filename: TEXT,
   mime: TEXT,
-  size: { type: "integer", description: "Bytes" },
+  size: FILE_SIZE,
   width: { type: ["integer", "null"], description: "An image's, in pixels" },
   height: { type: ["integer", "null"] },
   thumb: { ...FLAG, description: "Whether it has a thumbnail" },
@@ -293,6 +294,10 @@ const SCHEMAS: Record<string, Schema> = {
       description: "The field it is about; null for the record",
     },
     text: { ...TEXT, description: "What it says, its mentions as names" },
+    files: {
+      ...list(ref("CommentFile")),
+      description: "The files it carries, read as a record's are",
+    },
     author: { ...TEXT, description: "The name of who wrote it" },
     authorId: UUID,
     createdTime: INSTANT,
@@ -303,6 +308,12 @@ const SCHEMAS: Record<string, Schema> = {
       description: "When its thread was resolved: said of the first comment",
     },
     resolvedBy: { type: ["string", "null"] },
+  }),
+  CommentFile: answer({
+    key: FILE_KEY,
+    filename: TEXT,
+    mime: TEXT,
+    size: FILE_SIZE,
   }),
   CommentList: answer({ comments: list(ref("Comment")) }),
   NewComment: queryBody(commentBodySchema),
@@ -1123,10 +1134,9 @@ function basePaths(base: { id: string; name: string }): Record<string, Schema> {
 const FILE_TAG = "Files of records";
 
 /**
- * The routes of the files that records hold, the application's own, which a
- * token calls too: they stand beside the API's address, not under it. Told
- * where a table the token reads holds files, and the sending where a field
- * of them is the caller's to write.
+ * The routes of the files that records hold and comments carry, the
+ * application's own, which a token calls too: they stand beside the API's
+ * address, not under it.
  */
 function filePaths(
   tables: readonly DescribedTable[],
@@ -1138,6 +1148,7 @@ function filePaths(
         column.fieldType === "attachment" &&
         (!written || takesWrites(column, table.writes ?? EVERY_WRITE)),
     );
+  if (tables.length === 0) return {};
   const filled = tables.filter((table) => holds(table, true));
   const servers = [{ url: serverUrl }];
   const tags = [FILE_TAG];
@@ -1151,108 +1162,112 @@ function filePaths(
     ...json(ref("ApiError")),
   });
   return {
-    ...(filled.length > 0
-      ? {
-          "/api/attachments": {
-            servers,
-            post: {
-              operationId: "sendFile",
-              summary: "Send a file, to be put in a record",
-              description:
-                "Keeps one file and answers its key. A write then puts the key in a field of files of a record of that table; a file no record holds is removed after a while.",
-              tags,
-              parameters: [
-                {
-                  name: "tableId",
-                  in: "query",
-                  required: true,
-                  schema: UUID,
-                  description: `The table whose record will hold the file: ${filled
+    "/api/attachments": {
+      servers,
+      post: {
+        operationId: "sendFile",
+        summary: "Send a file, to be put in a record or in a comment",
+        description:
+          "Keeps one file and answers its key. A write then puts the key in a field of files of a record of that table, or a comment on one of its records carries it; a file nothing holds is removed after a while.",
+        tags,
+        parameters: [
+          {
+            name: "tableId",
+            in: "query",
+            required: true,
+            schema: UUID,
+            description:
+              filled.length > 0
+                ? `The table of the record or of the comment. Those whose records hold files: ${filled
                     .map((table) => `${table.id} (${table.name})`)
-                    .join(", ")}`,
-                },
-                {
-                  name: "field",
-                  in: "query",
-                  schema: { type: "string" },
-                  description:
-                    "The field of files it is sent for, by its name: a file the field does not take is then refused at once, not when a record is given it",
-                },
-              ],
-              requestBody: {
-                required: true,
-                content: {
-                  "multipart/form-data": {
-                    schema: {
-                      type: "object",
-                      required: ["file"],
-                      properties: {
-                        file: {
-                          type: "string",
-                          format: "binary",
-                          description: "One file, under its own name",
-                        },
-                      },
-                    },
+                    .join(", ")}`
+                : "The table of the comment: none here has a field of files to write",
+          },
+          {
+            name: "field",
+            in: "query",
+            schema: { type: "string" },
+            description:
+              "The field of files it is sent for, by its name: a file the field does not take is then refused at once, not when a record is given it",
+          },
+          {
+            name: "for",
+            in: "query",
+            schema: { type: "string", enum: ["comment"] },
+            description:
+              "`comment` for a file a comment will carry: it takes the right to comment, not to write",
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "multipart/form-data": {
+              schema: {
+                type: "object",
+                required: ["file"],
+                properties: {
+                  file: {
+                    type: "string",
+                    format: "binary",
+                    description: "One file, under its own name",
                   },
                 },
               },
-              responses: {
-                "200": {
-                  description: "The file as it is kept",
-                  ...json(ref("SentFile")),
-                },
-                "400": refused(
-                  "No file, a form malformed or cut on the way, a file that holds nothing (`attachment_empty`), a type the instance does not take (`attachment_type_refused`), or a kind the field named does not take (`file_not_taken`)",
-                ),
-                "403": response("Forbidden"),
-                "413": refused("A file larger than the instance takes"),
-                "415": refused("A body that is no `multipart/form-data`"),
-                "503": refused(
-                  "Too many files are being sent: try again after the seconds `Retry-After` says",
-                ),
-                ...refusals,
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "The file as it is kept",
+            ...json(ref("SentFile")),
+          },
+          "400": refused(
+            "No file, a form malformed or cut on the way, a file that holds nothing (`attachment_empty`), a type the instance does not take (`attachment_type_refused`), or a kind the field named does not take (`file_not_taken`)",
+          ),
+          "403": response("Forbidden"),
+          "413": refused("A file larger than the instance takes"),
+          "415": refused("A body that is no `multipart/form-data`"),
+          "503": refused(
+            "Too many files are being sent: try again after the seconds `Retry-After` says",
+          ),
+          ...refusals,
+        },
+      },
+    },
+    "/api/attachments/{key}": {
+      servers,
+      get: {
+        operationId: "getFile",
+        summary: "Read a file of a record or of a comment",
+        tags,
+        parameters: [
+          {
+            name: "key",
+            in: "path",
+            required: true,
+            schema: TEXT,
+            description:
+              "The file's `key`, as a read of its record or of its comments gives it",
+          },
+        ],
+        responses: {
+          "200": {
+            description:
+              "The file's bytes, its type and its name in the headers",
+            // A picture, a text or a PDF is given its own type.
+            content: {
+              "*/*": {
+                schema: { type: "string", format: "binary" },
               },
             },
           },
-        }
-      : {}),
-    ...(tables.some((table) => holds(table, false))
-      ? {
-          "/api/attachments/{key}": {
-            servers,
-            get: {
-              operationId: "getFile",
-              summary: "Read a file of a record",
-              tags,
-              parameters: [
-                {
-                  name: "key",
-                  in: "path",
-                  required: true,
-                  schema: TEXT,
-                  description:
-                    "The file's `key`, as a read of its record gives it",
-                },
-              ],
-              responses: {
-                "200": {
-                  description:
-                    "The file's bytes, its type and its name in the headers",
-                  // A picture, a text or a PDF is given its own type.
-                  content: {
-                    "*/*": {
-                      schema: { type: "string", format: "binary" },
-                    },
-                  },
-                },
-                "404": refused("No such file in a record the token reads"),
-                ...refusals,
-              },
-            },
-          },
-        }
-      : {}),
+          "404": refused(
+            "No such file in a record or a comment the token reads",
+          ),
+          ...refusals,
+        },
+      },
+    },
   };
 }
 
@@ -1282,7 +1297,10 @@ export function buildOpenApi(
   }
   const files = filePaths(tables, serverUrl);
   if (Object.keys(files).length > 0) {
-    tags.push({ name: FILE_TAG, description: "The files that records hold" });
+    tags.push({
+      name: FILE_TAG,
+      description: "The files that records hold and comments carry",
+    });
     Object.assign(schemas, { SentFile: answer({ key: FILE_KEY, ...FILE }) });
     Object.assign(paths, files);
   }

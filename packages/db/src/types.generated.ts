@@ -420,6 +420,7 @@ export interface Comments {
   columnId: string | null;
   createdAt: Generated<Timestamp>;
   deletedAt: Timestamp | null;
+  files: Generated<string[]>;
   id: Generated<string>;
   parentId: string | null;
   resolvedAt: Timestamp | null;

@@ -10,7 +10,7 @@ import {
 
 import { Avatar, cn, OptionBadge } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
-import { Check, MapPin, Paperclip } from "lucide-react";
+import { Check, MapPin } from "lucide-react";
 import { lazy, type ReactElement, type ReactNode, Suspense } from "react";
 import {
   attachmentList,
@@ -30,6 +30,7 @@ import {
   textAppearance,
 } from "./field-appearance";
 import { drawingOf } from "./field-drawing";
+import { FileChips } from "./file-chips";
 import { RatingControl } from "./rating-control";
 import { RowStateBadge } from "./row-state-badge";
 import type { People } from "../../lib/people";
@@ -285,58 +286,13 @@ export function CellValueView({
     );
   }
   if (drawing === "files") {
-    const files = attachmentList(value);
     return (
-      <span
-        className={cn("flex gap-1", laidOut ? "flex-wrap" : "overflow-hidden")}
-      >
-        {files.map((file, index) => {
-          // In a narrow cell a name is cut; a picture keeps its size.
-          const whole = file.thumb ? "shrink-0" : undefined;
-          const item = file.thumb ? (
-            <img
-              src={`/api/attachments/${file.key}/thumb`}
-              alt={file.filename}
-              title={file.filename}
-              loading="lazy"
-              className={cn(
-                "rounded border border-border object-cover",
-                wrap ? "h-16 w-16" : "h-6 w-6",
-              )}
-            />
-          ) : (
-            <span
-              title={file.filename}
-              className="inline-flex max-w-40 items-center gap-1 rounded border border-border bg-muted px-1.5 text-xs leading-5"
-            >
-              <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span className="truncate">{file.filename}</span>
-            </span>
-          );
-          return onOpenFile ? (
-            <button
-              // A lookup brings a file once for each row that holds it.
-              key={index}
-              type="button"
-              className={cn(
-                "rounded hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring",
-                whole,
-              )}
-              aria-label={t`Preview: ${{ name: file.filename }}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onOpenFile(index);
-              }}
-            >
-              {item}
-            </button>
-          ) : (
-            <span key={index} className={whole}>
-              {item}
-            </span>
-          );
-        })}
-      </span>
+      <FileChips
+        files={attachmentList(value)}
+        large={wrap}
+        wraps={laidOut}
+        onOpenFile={onOpenFile}
+      />
     );
   }
   if (drawing === "links" && isLinkArray(value)) {

@@ -765,6 +765,8 @@ export {
   type ImportFormat,
   wholeOrderSchema,
   COMMENT_CHARS,
+  commentFilesSchema,
+  MAX_COMMENT_FILES,
   REASON_CHARS,
   DESCRIPTION_CHARS,
   reasonSchema,

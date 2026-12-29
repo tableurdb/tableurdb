@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { UnsentWords } from "./unsent-words";
+import { saysSomething, UnsentWords } from "./unsent-words";
 
-const draft = { body: "Half a thought", replyTo: null, field: "price" };
+const file = { key: "att1", filename: "screen.png", size: 7 };
+const none = { body: "", files: [], replyTo: null, field: null };
+const draft = { ...none, body: "Half a thought", field: "price" };
 
 describe("words not sent when a session ended", () => {
   it("gives a text back to who typed it, once", () => {
@@ -30,15 +32,18 @@ describe("words not sent when a session ended", () => {
     const words = new UnsentWords();
     words.signedIn("ada");
     words.keepComment("row", draft);
-    words.keepComment("other", { body: "", replyTo: "comment", field: null });
+    words.keepComment("other", { ...none, replyTo: "comment" });
+    words.keepComment("shown", { ...none, files: [file] });
     words.signedIn("ada");
     expect(words.commentsOf("ada")).toEqual({
       row: draft,
-      other: { body: "", replyTo: "comment", field: null },
+      other: { ...none, replyTo: "comment" },
+      shown: { ...none, files: [file] },
     });
-    words.keepComment("row", { body: "", replyTo: null, field: null });
+    words.keepComment("row", none);
+    words.keepComment("shown", none);
     expect(words.commentsOf("ada")).toEqual({
-      other: { body: "", replyTo: "comment", field: null },
+      other: { ...none, replyTo: "comment" },
     });
     expect(words.commentsOf(undefined)).toEqual({});
   });
@@ -58,5 +63,13 @@ describe("words not sent when a session ended", () => {
     words.keepText("after");
     expect(words.signedIn("ada")).toEqual([]);
     expect(words.commentsOf("ada")).toEqual({});
+  });
+});
+
+describe("a comment that says something", () => {
+  it("holds words, or a file, and more than blanks", () => {
+    expect(saysSomething(draft)).toBe(true);
+    expect(saysSomething({ body: " ", files: [file] })).toBe(true);
+    expect(saysSomething({ body: " \n", files: [] })).toBe(false);
   });
 });

@@ -1,12 +1,26 @@
+import type { SentFile } from "./send-file";
+
 /**
  * A comment being written on a row: the one it answers, or the field of the
  * row it is about, by name.
  */
 export type CommentDraft = {
   body: string;
+  /** The files sent for it, which it will carry (ADR 0272). */
+  files: readonly SentFile[];
   replyTo: string | null;
   field: string | null;
 };
+
+/** A comment as it now is, or what becomes of it as it then is. */
+export type DraftChange = CommentDraft | ((was: CommentDraft) => CommentDraft);
+
+/** Whether a comment holds something to send yet: words, or a file. */
+export function saysSomething(
+  draft: Pick<CommentDraft, "body" | "files">,
+): boolean {
+  return draft.body.trim() !== "" || draft.files.length > 0;
+}
 
 /**
  * What the person signed in wrote and has not sent, kept past the end of
@@ -44,7 +58,9 @@ export class UnsentWords {
     if (this.writer === null) return;
     const { [rowId]: _, ...others } = this.comments;
     this.comments =
-      draft.body || draft.replyTo ? { ...others, [rowId]: draft } : others;
+      draft.body || draft.files.length > 0 || draft.replyTo
+        ? { ...others, [rowId]: draft }
+        : others;
   }
 
   /** What an editor held when the session ended under it. */

@@ -27,7 +27,7 @@ import {
   type Operation,
   type CommentApiDeps,
   addRecordComment,
-  commentBodySchema,
+  spokenCommentSchema,
   listRecordComments,
   resolveBodySchema,
   resolveRecordComment,
@@ -262,7 +262,7 @@ export function registerPublicApiTools(
     {
       title: "List comments",
       description:
-        "What people said of one record, oldest first, 500 at most: each comment's text, its author, the field it is about (null for the whole record), the thread it answers (replyTo), and when its thread was resolved.",
+        "What people said of one record, oldest first, 500 at most: each comment's text and the names of the files it carries, its author, the field it is about (null for the whole record), the thread it answers (replyTo), and when its thread was resolved.",
       inputSchema: z.strictObject({ tableId: z.uuid(), recordId: rowIdSchema }),
       annotations: reads,
     },
@@ -394,7 +394,7 @@ export function registerPublicApiTools(
       inputSchema: z.strictObject({
         tableId: z.uuid(),
         recordId: rowIdSchema,
-        ...commentBodySchema.shape,
+        ...spokenCommentSchema.shape,
       }),
       annotations: {
         readOnlyHint: false,

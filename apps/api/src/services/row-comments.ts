@@ -12,9 +12,10 @@ import {
   type RowEvent,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
+import { type AttachmentMeta, loadAttachmentMeta } from "../attachments.js";
+import { assertFilesToCarry, placesShown } from "../data/comment-files.js";
 import {
   addComment,
-  type CommentCount,
   commentPlace,
   type CommentPlace,
   type CommentSource,
@@ -23,13 +24,13 @@ import {
   resolveComment,
   storedComment,
   threadPeople,
+  updateComment,
 } from "../data/comments.js";
 import { rowFollowers } from "../data/row-followers.js";
 import {
   assertRowExists,
   assertRowsInScope,
   fieldsShownOnRow,
-  shownAmong,
   visibleFields,
 } from "../data/rows.js";
 import {
@@ -69,11 +70,40 @@ export async function commentsOf(
   await assertRowsInScope(db, engine, [rowId], "rows.read");
   await assertRowExists(db, engine, rowId);
   const shown = await fieldsShownOnRow(db, engine, rowId);
-  return listComments(
+  const comments = await listComments(
     db,
     engine.table.id,
     rowId,
     shown.map((column) => column.name),
+  );
+  const described = await describeFiles(
+    db,
+    engine.table.id,
+    comments.map((comment) => comment.files),
+  );
+  return comments.map((comment, index) => ({
+    ...comment,
+    files: described[index] ?? [],
+  }));
+}
+
+/**
+ * The files each of these comments carries, as their reader is told of them:
+ * one the store has let go since, or that is of another table, is left out.
+ */
+async function describeFiles(
+  db: Database,
+  tableId: string,
+  comments: ReadonlyArray<readonly string[]>,
+): Promise<AttachmentMeta[][]> {
+  const known = await loadAttachmentMeta(db, comments.flat());
+  return comments.map((keys) =>
+    keys.flatMap((key) => {
+      const file = known.get(key);
+      if (file?.tableId !== tableId) return [];
+      const { filename, mime, size, width, height, thumb } = file;
+      return [{ key, filename, mime, size, width, height, thumb }];
+    }),
   );
 }
 
@@ -85,13 +115,15 @@ export async function commentOnRow(
     rowId: string;
     authorId: string;
     body: string;
+    /** The files it carries, by their keys: those its author sent. */
+    files?: readonly string[] | undefined;
     parentId?: string | undefined;
     field?: string | undefined;
     source: CommentSource;
   },
 ): Promise<{ id: string }> {
   const { db } = deps;
-  const { rowId, authorId, body, parentId, source } = input;
+  const { rowId, authorId, body, files = [], parentId, source } = input;
   const tableId = engine.table.id;
   await assertRowsInScope(db, engine, [rowId], "rows.comment");
   await assertRowExists(db, engine, rowId);
@@ -102,11 +134,13 @@ export async function commentOnRow(
   const column = field
     ? await commentedField(db, engine, rowId, field)
     : undefined;
+  await assertFilesToCarry(db, { tableId, authorId, files });
   const created = await addComment(db, {
     tableId,
     rowId,
     authorId,
     body,
+    files,
     parentId,
     columnId: column?.id,
     source,
@@ -125,6 +159,27 @@ export async function commentOnRow(
     }),
   );
   return created;
+}
+
+/**
+ * Changes what a comment says, and what it carries when `files` is given:
+ * those it carried already, and others its author sent.
+ */
+export async function reviseComment(
+  db: Database,
+  tableId: string,
+  input: {
+    commentId: string;
+    authorId: string;
+    body: string;
+    files?: readonly string[] | undefined;
+  },
+): Promise<void> {
+  const { commentId, authorId, body, files } = input;
+  if (files) {
+    await assertFilesToCarry(db, { tableId, authorId, files, commentId });
+  }
+  await updateComment(db, commentId, authorId, { body, files });
 }
 
 /** Refuses an act on a comment whose row or field is kept from its caller. */
@@ -170,6 +225,7 @@ export type ToldComment = {
   field: EngineColumn | null;
   /** Its mentions as their names. */
   text: string;
+  files: AttachmentMeta[];
   /** Who wrote it, or resolved its thread. */
   by: string;
 };
@@ -198,36 +254,15 @@ export async function commentTold(
     field = shown.find((column) => column.id === found.columnId) ?? null;
     if (!field) return null;
   }
+  const [files = []] = await describeFiles(db, found.tableId, [found.files]);
   return {
     id: found.id,
     replyTo: found.parentId,
     field,
     text: plainMentions(found.body),
+    files,
     by: (resolved ? found.resolver : found.author) ?? "",
   };
-}
-
-/** Of these counts, those on a field its reader is shown on that very row. */
-async function countsShown(
-  db: Database,
-  engine: EngineCatalog,
-  found: readonly CommentCount[],
-): Promise<readonly CommentCount[]> {
-  const access = engine.access;
-  if (!access?.shownOn) return found;
-  const kept = new Map<string, ReadonlySet<string>>();
-  for (const field of new Set(found.map((item) => item.field))) {
-    const rule = field && access.shownOn(engine.table.id, field);
-    if (!rule) continue;
-    const rowIds = found
-      .filter((item) => item.field === field)
-      .map((item) => item.rowId);
-    kept.set(field, new Set(await shownAmong(db, engine)(rule, rowIds)));
-  }
-  return found.filter(
-    ({ field, rowId }) =>
-      field === null || (kept.get(field)?.has(rowId) ?? true),
-  );
 }
 
 /**
@@ -245,7 +280,7 @@ export async function commentCounts(
 }> {
   const fields =
     visibleFields(engine) ?? engine.table.columns.map((column) => column.name);
-  const found = await countsShown(
+  const found = await placesShown(
     db,
     engine,
     await countComments(db, engine.table.id, rowIds, fields),

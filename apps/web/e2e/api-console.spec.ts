@@ -139,9 +139,12 @@ test("a token made from the API page sends a file, puts it in a row and reads it
   await page.goto(`/b/${baseId}/api`);
   const files = page.getByRole("heading", { name: "Files", exact: true });
   await expect(files).toBeVisible();
-  await expect(
-    page.getByText(`/api/attachments?tableId=${tableId}`),
-  ).toBeVisible();
+  // A file for a row's field, and one for a comment: each its own call.
+  for (const end of ['"', '&for=comment"']) {
+    await expect(
+      page.getByText(`/api/attachments?tableId=${tableId}${end}`),
+    ).toBeVisible();
+  }
   // No field holds each value once: no write by key is shown.
   await expect(page.getByText("records/by-key")).toHaveCount(0);
 

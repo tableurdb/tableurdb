@@ -12,6 +12,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { text } from "node:stream/consumers";
+import { storeAttachment } from "../attachments.js";
 import { DiskStore } from "../files/index.js";
 import { jobRunners } from "../job-runners.js";
 import type { JobRow } from "../jobs.js";
@@ -19,6 +21,7 @@ import { unnoted } from "../jobs.test-helpers.js";
 import { createTestDatabase } from "../test-database.js";
 import { ERASED_USER_ID, eraseAccount } from "./erasure.js";
 import { importBaseSnapshot } from "./base-snapshot.js";
+import { addComment, deleteComment } from "./comments.js";
 import { duplicateTable } from "./data-ops.js";
 import { loadEngine } from "./engine.js";
 import { makeRestorePoint, restoreFromPoint } from "./restore-points.js";
@@ -306,6 +309,92 @@ describe("the comments of a base's rows in its copies", () => {
       withData: true,
     });
     expect(await commentsOf(copy.id)).toEqual(kept);
+  }, 60_000);
+
+  it("brings the files a comment carries, and lets a copy of its table go without them", async () => {
+    const send = async (filename: string, words: string) =>
+      (
+        await storeAttachment(db, files, {
+          tableId: notes,
+          userId: ada,
+          filename,
+          bytes: Buffer.from(words),
+        })
+      ).key;
+    const { rowId } = await db
+      .selectFrom("comments")
+      .select("rowId")
+      .where("tableId", "=", notes)
+      .executeTakeFirstOrThrow();
+    const carried = [
+      await send("scan.txt", "what was seen"),
+      await send("later.txt", "what came later"),
+    ];
+    const { id } = await addComment(db, {
+      tableId: notes,
+      rowId,
+      authorId: ada,
+      body: "With its files",
+      files: carried,
+    });
+    const taken = await addComment(db, {
+      tableId: notes,
+      rowId,
+      authorId: ada,
+      body: "Taken back with its file",
+      files: [await send("withdrawn.txt", "what was withdrawn")],
+    });
+    await deleteComment(db, taken.id, ada, false);
+    const carriedIn = async (table: string, body = "With its files") =>
+      (
+        await db
+          .selectFrom("comments")
+          .select("files")
+          .where("tableId", "=", table)
+          .where("body", "=", body)
+          .executeTakeFirstOrThrow()
+      ).files;
+    const point = await makeRestorePoint(deps(), { userId: owner, baseId });
+    // Gone from the base since, they are in the point.
+    for (const key of carried) await files.delete(key);
+    const restored = await restoreFromPoint(restoreDeps(), {
+      userId: owner,
+      restorePointId: point.id,
+      name: "Ward (with files)",
+    });
+    const table = await tableOf(restored.baseId);
+    const back = await carriedIn(table);
+    expect(back).toHaveLength(2);
+    expect(back).not.toEqual(carried);
+    const read = await Promise.all(
+      back.map(async (key) => {
+        const file = await files.open(key);
+        const meta = await db
+          .selectFrom("attachments")
+          .select(["tableId", "filename"])
+          .where("key", "=", key)
+          .executeTakeFirstOrThrow();
+        return [meta.tableId, meta.filename, file && (await text(file.body))];
+      }),
+    );
+    expect(read).toEqual([
+      [table, "scan.txt", "what was seen"],
+      [table, "later.txt", "what came later"],
+    ]);
+    // One deleted had let its file go.
+    expect(await carriedIn(table, "Taken back with its file")).toEqual([]);
+
+    const source = await db
+      .selectFrom("dataTables")
+      .selectAll()
+      .where("id", "=", notes)
+      .executeTakeFirstOrThrow();
+    const copy = await duplicateTable(db, owner, source, {
+      name: "Notes (without files)",
+      withData: true,
+    });
+    expect(await carriedIn(copy.id)).toEqual([]);
+    await db.deleteFrom("comments").where("id", "in", [id, taken.id]).execute();
   }, 60_000);
 
   it("leaves them out of a file a person downloads, and of a base made of it", async () => {

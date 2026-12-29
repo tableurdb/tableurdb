@@ -12,6 +12,15 @@ async function send<T>(page: Page, path: string, data: unknown): Promise<T> {
   return ((await response.json()) as { result: { data: T } }).result.data;
 }
 
+/** One read of the API, as the page's own session. */
+async function read<T>(page: Page, path: string, input: unknown): Promise<T> {
+  const response = await page.request.get(
+    `/trpc/${path}?input=${encodeURIComponent(JSON.stringify(input))}`,
+  );
+  expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { result: { data: T } }).result.data;
+}
+
 const cellOf = (page: Page, row: string, column: string) =>
   page
     .getByRole("row")
@@ -125,6 +134,148 @@ test("a cell is commented from the keyboard, and from the row's panel", async ({
   await panel.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(
     panel.getByRole("button", { name: "1 comment on Status" }),
+  ).toBeVisible();
+});
+
+/** A picture of one pixel, as a capture of the screen is pasted. */
+const SHOT =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+test("a comment carries a picture pasted and a file chosen, and lets them go", async ({
+  page,
+}) => {
+  await open(page, "Comment Files");
+  const panel = panelOf(page);
+  await cellOf(page, "Bravo", "name").click();
+  await page.keyboard.press(" ");
+  const box = panel.getByRole("textbox", { name: "Comment" });
+  const comment = panel.getByRole("button", { name: "Comment", exact: true });
+  await expect(comment).toBeDisabled();
+  // Two captures one after the other: the second does not wait for the first.
+  await box.evaluate((field, bytes) => {
+    const shot = Uint8Array.from(atob(bytes), (char) => char.charCodeAt(0));
+    for (const name of ["image.png", "wrong.png"]) {
+      const held = new DataTransfer();
+      held.items.add(new File([shot], name, { type: "image/png" }));
+      // Firefox takes nothing from the clipboard an event is made with.
+      const paste = new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.defineProperty(paste, "clipboardData", { value: held });
+      field.dispatchEvent(paste);
+    }
+  }, SHOT);
+  await expect(panel.getByText("image.png")).toBeVisible();
+  await panel.getByRole("button", { name: "Remove wrong.png" }).click();
+  await expect(panel.getByText("wrong.png")).toHaveCount(0);
+  await expect(box).toBeFocused();
+  // It says something without a word, and a file is chosen beside it.
+  await expect(comment).toBeEnabled();
+  const choose = (name: string, words: string) =>
+    panel.locator('input[type="file"]').setInputFiles({
+      name,
+      mimeType: "text/plain",
+      buffer: Buffer.from(words),
+    });
+  await choose("notes.txt", "North is up");
+  await expect(panel.getByText("notes.txt")).toBeVisible();
+  await box.fill("What I see");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await comment.click();
+  const said = panel.getByRole("listitem").filter({ hasText: "What I see" });
+  const picture = said.getByRole("button", { name: "Preview: image.png" });
+  await expect(picture).toBeVisible();
+  await expect(box).toHaveValue("");
+  await expect(panel.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Read large, one after the other; closed, the panel stays.
+  await picture.click();
+  const preview = page.getByRole("dialog", { name: "image.png" });
+  await expect(preview.getByRole("img", { name: "image.png" })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    page.getByRole("dialog", { name: "notes.txt" }).getByText("North is up"),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(said).toBeVisible();
+
+  // Corrected: one goes, the other stays.
+  await said.getByRole("button", { name: "Edit" }).click();
+  await panel.getByRole("button", { name: "Remove image.png" }).click();
+  await panel.getByRole("button", { name: "Save" }).click();
+  await expect(picture).toHaveCount(0);
+  const kept = said.getByRole("button", { name: "Preview: notes.txt" });
+  await expect(kept).toBeVisible();
+
+  // Deleted, it lets the file go: nobody reads it any more.
+  const { comments } = await read<{
+    comments: Array<{ files: Array<{ key: string }> }>;
+  }>(page, "rows.comments", {
+    tableId: /\/t\/([0-9a-f-]+)/.exec(page.url())?.[1] ?? "",
+    rowId: new URL(page.url()).searchParams.get("row") ?? "",
+  });
+  const file = `/api/attachments/${comments[0]?.files[0]?.key ?? ""}`;
+  expect((await page.request.get(file)).status()).toBe(200);
+  await said.getByRole("button", { name: "Delete" }).click();
+  await page
+    .getByRole("dialog", { name: "Delete this comment?" })
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(panel.getByText("Comment deleted")).toBeVisible();
+  await expect(kept).toHaveCount(0);
+  expect((await page.request.get(file)).status()).toBe(404);
+});
+
+test("a file sent for a comment waits for it, on its row and its field", async ({
+  page,
+}) => {
+  const { tableId } = await open(page, "Files Waiting");
+  const panel = panelOf(page);
+  await cellOf(page, "Bravo", "name").click();
+  await page.keyboard.press(" ");
+  const about = panel.getByLabel("About");
+  await about.selectOption({ label: "Notes" });
+  const comment = panel.getByRole("button", { name: "Comment", exact: true });
+
+  // On its way, whichever tab is looked at: the comment does not leave without it.
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route("**/api/attachments?*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await panel.locator('input[type="file"]').setInputFiles({
+    name: "north.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("North is up"),
+  });
+  await panel.getByRole("tab", { name: "History" }).click();
+  await panel.getByRole("tab", { name: "Comments" }).click();
+  const box = panel.getByRole("textbox", { name: "Comment on Notes" });
+  await box.fill("Look");
+  await expect(comment).toBeDisabled();
+  arrive();
+  const file = panel.getByRole("button", { name: "Remove north.txt" });
+  await expect(file).toBeVisible();
+  await expect(comment).toBeEnabled();
+
+  // Without a word it is still a comment begun on that field, found again there.
+  await box.fill("");
+  await panel.getByRole("button", { name: "Previous row" }).click();
+  await about.selectOption({ label: "The whole row" });
+  await expect(file).toHaveCount(0);
+  await panel.getByRole("button", { name: "Next row" }).click();
+  await expect(file).toBeVisible();
+  await expect(about).toHaveValue("notes");
+
+  // Its row deleted by someone else: what was sent is said, for it to be sent again.
+  const rowId = new URL(page.url()).searchParams.get("row") ?? "";
+  await send(page, "rows.deleteMany", { tableId, rowIds: [rowId] });
+  await expect(
+    panel.getByText("Files your comment carried: north.txt"),
   ).toBeVisible();
 });
 

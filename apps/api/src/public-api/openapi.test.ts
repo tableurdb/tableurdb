@@ -59,6 +59,10 @@ const columns = [
   }),
 ];
 
+/** A path's methods, without the address a file's path stands at. */
+const methodsOf = ({ servers: _servers, ...methods }: { servers?: unknown }) =>
+  methods;
+
 describe("buildOpenApi", () => {
   it("says a field's own rules: a text's length and mask, a number's bounds", () => {
     const document = build([
@@ -178,6 +182,8 @@ describe("buildOpenApi", () => {
       `/tables/${ID}/records/{recordId}/comments`,
       `/tables/${ID}/comments/{commentId}/resolve`,
       `/tables/${ID}/records/{recordId}/transition`,
+      "/api/attachments",
+      "/api/attachments/{key}",
     ]);
   });
 
@@ -221,7 +227,7 @@ describe("buildOpenApi", () => {
     ]);
     const operations = Object.values(document.paths).flatMap((methods) =>
       Object.values(
-        methods as Record<
+        methodsOf(methods) as Record<
           string,
           { operationId: string; responses: Record<string, Field> }
         >,
@@ -258,6 +264,8 @@ describe("buildOpenApi", () => {
       "commentBasesRecord",
       "resolveBasesComment",
       "transitionBasesRecord",
+      "sendFile",
+      "getFile",
     ]);
     // Every answer says what it holds, a refusal too; Node's 431 is bare.
     const meant = (answer: Field | undefined) =>
@@ -273,7 +281,12 @@ describe("buildOpenApi", () => {
       }
     // A generator refuses two groups of one name.
     const tags = document.tags.map((tag) => tag.name);
-    expect(tags).toEqual(["Base catalog", "PurchaseOrders", "Bases"]);
+    expect(tags).toEqual([
+      "Base catalog",
+      "PurchaseOrders",
+      "Bases",
+      "Files of records",
+    ]);
     const held = JSON.parse(JSON.stringify(document)) as Field;
     const refs = [...within(held)].filter(([key]) => key === "$ref");
     for (const [, named] of refs) {
@@ -502,7 +515,7 @@ describe("buildOpenApi", () => {
     ]);
   });
 
-  it("tells how a file is sent and read, where a table holds files", () => {
+  it("tells how a file is sent and read, and which tables have a field for one", () => {
     const files = column({
       name: "scan",
       label: "Scan",
@@ -549,23 +562,30 @@ describe("buildOpenApi", () => {
     expect(
       paths([deals])["/api/attachments/{key}"]?.get?.responses,
     ).toMatchObject({ "200": { content: { "*/*": {} } } });
-    // Read only, a field's files are read; without one, nothing is told.
-    expect(of([{ ...deals, columns: [seen] }])).toEqual([
-      "/api/attachments/{key}",
-    ]);
-    expect(of([other])).toEqual([]);
-    expect(schemaOf(build([other]), "SentFile")).toBeUndefined();
+    // A comment on any record carries files, in a base without such a field.
+    for (const table of [{ ...deals, columns: [seen] }, other]) {
+      expect(of([table])).toEqual([
+        "/api/attachments",
+        "/api/attachments/{key}",
+      ]);
+      const [asked] = (paths([table])["/api/attachments"]?.post?.parameters ??
+        []) as Array<{ description: string }>;
+      expect(asked?.description).not.toContain(table.id);
+    }
+    expect(of([])).toEqual([]);
   });
 
   it("says that any request may be too long for the server to read", () => {
     const document = build([{ id: ID, name: "Deals", columns }]);
     const operations = Object.entries(document.paths).flatMap(
       ([path, methods]) =>
-        Object.entries(methods as Record<string, { responses: object }>).map(
+        Object.entries(
+          methodsOf(methods) as Record<string, { responses: object }>,
+        ).map(
           ([method, operation]) => [`${method} ${path}`, operation] as const,
         ),
     );
-    expect(operations).toHaveLength(17);
+    expect(operations).toHaveLength(19);
     // Node answers 431 before the route is read: every operation meets it.
     expect(
       operations

@@ -381,6 +381,12 @@ rest GET /tables/{table}/records/{recordId}/comments gives.comments[].id: string
 rest GET /tables/{table}/records/{recordId}/comments gives.comments[].replyTo: string|null uuid
 rest GET /tables/{table}/records/{recordId}/comments gives.comments[].field: string|null
 rest GET /tables/{table}/records/{recordId}/comments gives.comments[].text: string
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].files: array
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].files[]: object
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].files[].key: string
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].files[].filename: string
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].files[].mime: string
+rest GET /tables/{table}/records/{recordId}/comments gives.comments[].files[].size: integer
 rest GET /tables/{table}/records/{recordId}/comments gives.comments[].author: string
 rest GET /tables/{table}/records/{recordId}/comments gives.comments[].authorId: string uuid
 rest GET /tables/{table}/records/{recordId}/comments gives.comments[].createdTime: string date-time
@@ -396,7 +402,9 @@ rest GET /tables/{table}/records/{recordId}/comments answers 429
 rest GET /tables/{table}/records/{recordId}/comments answers 431
 rest POST /tables/{table}/records/{recordId}/comments path recordId: string uuid
 rest POST /tables/{table}/records/{recordId}/comments takes: object
-rest POST /tables/{table}/records/{recordId}/comments takes.text: string
+rest POST /tables/{table}/records/{recordId}/comments takes.text?: string
+rest POST /tables/{table}/records/{recordId}/comments takes.files?: array
+rest POST /tables/{table}/records/{recordId}/comments takes.files?[]: string
 rest POST /tables/{table}/records/{recordId}/comments takes.replyTo?: string uuid
 rest POST /tables/{table}/records/{recordId}/comments takes.field?: string
 rest POST /tables/{table}/records/{recordId}/comments answers 200
@@ -445,6 +453,8 @@ rest POST /tables/{table}/records/{recordId}/transition answers 409
 rest POST /tables/{table}/records/{recordId}/transition answers 429
 rest POST /tables/{table}/records/{recordId}/transition answers 431
 rest POST /api/attachments query field?: string
+rest POST /api/attachments query for?: string
+rest POST /api/attachments query for? = comment
 rest POST /api/attachments query tableId: string uuid
 rest POST /api/attachments takes: object
 rest POST /api/attachments takes.file: string binary

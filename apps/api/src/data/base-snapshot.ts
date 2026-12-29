@@ -999,11 +999,12 @@ async function hasComments(db: Database, tableId: string): Promise<boolean> {
  * (ADR 0122): row by row, each row's in the order they were written, so
  * that a reply follows what it answers. A comment on a row the copy does
  * not hold, one in the trash, stays behind. One on a field names it (ADR
- * 0248).
+ * 0248), and the files it carries go into `attachments` (ADR 0272).
  */
 async function* commentLines(
   db: Database,
   table: SourceTable,
+  attachments: SnapshotAttachments,
   onComments: (count: number) => void,
 ): AsyncGenerator<string> {
   let after: { rowId: string; at: string; id: string } | undefined;
@@ -1017,6 +1018,12 @@ async function* commentLines(
         "c.parentId",
         "c.authorId",
         "c.body",
+        // One deleted has let its files go.
+        sql<
+          string[]
+        >`case when c.deleted_at is null then c.files else '{}' end`.as(
+          "files",
+        ),
         "c.resolvedBy",
         "f.name as field",
         exactInstant("c.createdAt").as("createdAt"),
@@ -1048,10 +1055,17 @@ async function* commentLines(
       rowIds.length > 0
         ? await seqsOf(db, table.physicalName, rowIds)
         : new Map<string, string>();
+    const files = await namedFiles(
+      db,
+      table.id,
+      page.flatMap((comment) => (seqs.has(comment.rowId) ? comment.files : [])),
+      attachments,
+    );
     let count = 0;
     for (const comment of page) {
       const row = seqs.get(comment.rowId);
       if (!row) continue;
+      const named = files(comment.files);
       const line: SnapshotComment = {
         id: comment.id,
         row,
@@ -1064,6 +1078,7 @@ async function* commentLines(
         resolvedAt: comment.resolvedAt,
         resolvedBy: comment.resolvedBy,
         ...(comment.field === null ? {} : { field: comment.field }),
+        ...(named.length > 0 ? { files: named } : {}),
       };
       count += 1;
       yield `${JSON.stringify(snapshotCommentSchema.parse(line))}\n`;
@@ -1288,7 +1303,7 @@ async function readBaseSnapshot(
           digested(
             digest,
             snapshotCommentsEntry(table.key),
-            commentLines(db, table, (count) => {
+            commentLines(db, table, attachments, (count) => {
               comments += count;
               if (comments > MAX_SNAPSHOT_COMMENTS) {
                 throw new AppError("too_large_snapshot");
@@ -1410,9 +1425,29 @@ async function packSnapshot(
 }
 
 /**
+ * Files as a copy names them, `{ file, name }`, once read: those of another
+ * table are not this one's and are left out. Each one named goes into
+ * `attachments`, which the archive then holds.
+ */
+async function namedFiles(
+  db: Database,
+  tableId: string,
+  keys: readonly string[],
+  attachments: SnapshotAttachments,
+): Promise<(keys: readonly string[]) => SnapshotFileRef[]> {
+  const meta = await loadAttachmentMeta(db, keys);
+  return (asked) =>
+    asked.flatMap((key) => {
+      const found = meta.get(key);
+      if (!found || found.tableId !== tableId) return [];
+      attachments.set(key, { name: found.filename, size: found.size });
+      return [{ file: key, name: found.filename }];
+    });
+}
+
+/**
  * Attachment cells as their files, `{ file, name }`, and user cells as
- * emails: what another instance can resolve. Files of another table are
- * not this table's and are left out.
+ * emails: what another instance can resolve.
  */
 async function describeCells(
   db: Database,
@@ -1438,7 +1473,7 @@ async function describeCells(
       for (const id of strings(ownValue(row, name))) userIds.add(id);
     }
   }
-  const meta = await loadAttachmentMeta(db, [...keys]);
+  const named = await namedFiles(db, tableId, [...keys], input.attachments);
   const emails = new Map<string, string>();
   const ids = [...userIds];
   for (let start = 0; start < ids.length; start += 1_000) {
@@ -1452,12 +1487,7 @@ async function describeCells(
   for (const row of rows) {
     for (const name of input.fileColumns) {
       if (!Object.hasOwn(row, name)) continue;
-      const files = strings(ownValue(row, name)).flatMap((key) => {
-        const found = meta.get(key);
-        if (!found || found.tableId !== tableId) return [];
-        input.attachments.set(key, { name: found.filename, size: found.size });
-        return [{ file: key, name: found.filename }];
-      });
+      const files = named(strings(ownValue(row, name)));
       row[name] = files.length > 0 ? files : null;
     }
     for (const name of input.userColumns) {
@@ -2089,6 +2119,9 @@ async function restoreComments(
     count: number;
     /** The numbers of the rows that took a new one. */
     renumbered: ReadonlyMap<string, string>;
+    /** Stores the files comments carry, and the keys they took then. */
+    restore: RowsInto["restore"];
+    stored: RowTarget["stored"];
   },
 ): Promise<void> {
   const given = new Map<string, string>();
@@ -2101,6 +2134,15 @@ async function restoreComments(
         .execute()
     ).map((column) => [column.name, column.id]),
   );
+  /** Its files as they are here: those that could not come are left out. */
+  const carried = (comment: SnapshotComment) => [
+    ...new Set(
+      (comment.files ?? []).flatMap(({ file }) => {
+        const key = input.stored.get(file);
+        return key ? [key] : [];
+      }),
+    ),
+  ];
   let batch: SnapshotComment[] = [];
   let count = 0;
   const flush = async () => {
@@ -2137,6 +2179,7 @@ async function restoreComments(
           .execute()
       ).map((user) => user.id),
     );
+    await input.restore(batch.flatMap((comment) => comment.files ?? []));
     const values = batch.flatMap((comment) => {
       const rowId = rows.get(input.renumbered.get(comment.row) ?? comment.row);
       // A row added while the copy was written, after its rows were read:
@@ -2156,6 +2199,7 @@ async function restoreComments(
             ? comment.author
             : ERASED_USER_ID,
           body: comment.body,
+          files: sqlArray(carried(comment), "text"),
           parentId: comment.parent ? (given.get(comment.parent) ?? null) : null,
           createdAt: comment.createdAt,
           updatedAt: comment.updatedAt,
@@ -2512,11 +2556,22 @@ type RowsInto = {
   physicalName: string;
   target: RowTarget;
   context: WriteContext;
-  /** A batch's files, stored before its rows are written. */
-  restore: (
-    batch: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  ) => Promise<void>;
+  /**
+   * Stores these files, before what names them is written: their new keys are
+   * in the `target`'s `stored`.
+   */
+  restore: (refs: readonly SnapshotFileRef[]) => Promise<void>;
 };
+
+/** The files these rows' cells name. */
+function refsIn(
+  rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  fileColumns: ReadonlySet<string>,
+): SnapshotFileRef[] {
+  return rows.flatMap((row) =>
+    [...fileColumns].flatMap((name) => fileRefs(ownValue(row, name))),
+  );
+}
 
 /** One table's rows: lines read from its entry, or the rows it holds. */
 async function importTableRows(
@@ -2553,11 +2608,10 @@ async function importTableRows(
     physicalName: physical.physicalName,
     target,
     context: writeContext(userId, physical),
-    restore: (batch) =>
+    restore: (refs) =>
       restoreFiles(db, run.files, userId, {
         tableId,
-        rows: batch,
-        fileColumns: target.fileColumns,
+        refs,
         readFile: input.readFile,
         maxBytes: input.maxFileBytes ?? DEFAULT_ATTACHMENT_MAX_BYTES,
         report: run.report,
@@ -2567,7 +2621,7 @@ async function importTableRows(
   if (run.lines && input.readLines) {
     await importLinesOf(run, table, into, people, input.readLines);
   } else if (table.rows) {
-    await into.restore(table.rows);
+    await into.restore(refsIn(table.rows, target.fileColumns));
     // Versions 1 and 2 name a row's id under `__id`.
     const values = table.rows.map(({ __id: _id, ...row }) =>
       cellsFor(row, target, people, run.report),
@@ -2624,7 +2678,7 @@ async function importLinesOf(
   const flush = async () => {
     if (batch.length === 0) return;
     const fields = batch.map((line) => snapshotLineCells(line));
-    await into.restore(fields);
+    await into.restore(refsIn(fields, into.target.fileColumns));
     const values = fields.map((line) =>
       cellsFor(line, into.target, people, run.report),
     );
@@ -2691,6 +2745,8 @@ async function importLinesOf(
       lines: input.readComments(table.key),
       count: table.comments,
       renumbered: moved,
+      restore: into.restore,
+      stored: into.target.stored,
     });
   }
 }
@@ -2996,8 +3052,8 @@ function fileRefs(value: unknown): SnapshotFileRef[] {
 }
 
 /**
- * Stores again, for one new table, the files its attachment cells name:
- * each once, checked by the archive, thumbnails made as on upload. Their
+ * Stores again, for one new table, the files its cells name and its comments
+ * carry: each once, checked by the archive, thumbnails made as on upload. Their
  * new keys go into `stored` by snapshot id, beside those of the table's
  * earlier rows; a file the snapshot lacks is kept there as null, counted
  * once.
@@ -3008,8 +3064,7 @@ async function restoreFiles(
   userId: string,
   input: {
     tableId: string;
-    rows: ReadonlyArray<Readonly<Record<string, unknown>>>;
-    fileColumns: ReadonlySet<string>;
+    refs: readonly SnapshotFileRef[];
     readFile:
       | ((id: string, maxBytes: number) => Promise<Buffer | undefined>)
       | undefined;
@@ -3019,13 +3074,9 @@ async function restoreFiles(
   },
 ): Promise<void> {
   const wanted = new Map<string, string>();
-  for (const row of input.rows) {
-    for (const name of input.fileColumns) {
-      for (const ref of fileRefs(ownValue(row, name))) {
-        if (!input.stored.has(ref.file) && !wanted.has(ref.file)) {
-          wanted.set(ref.file, ref.name);
-        }
-      }
+  for (const ref of input.refs) {
+    if (!input.stored.has(ref.file) && !wanted.has(ref.file)) {
+      wanted.set(ref.file, ref.name);
     }
   }
   for (const [id, name] of wanted) {

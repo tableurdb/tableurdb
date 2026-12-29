@@ -53,7 +53,6 @@ components/table/import-page.tsx ImportPage
 components/table/new-row-dialog.tsx NewRowDialog
 components/table/script-code-editor.tsx ScriptCodeEditor
 components/views/calendar-feed.tsx CalendarFeedButton
-components/views/form-files.tsx FormFiles
 components/views/form-view.tsx FormView
 components/views/gallery-view.tsx GalleryView
 components/views/kanban-view.tsx Stack

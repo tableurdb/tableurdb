@@ -1,16 +1,30 @@
-import { columnNameSchema, COMMENT_CHARS } from "@tableurdb/core";
+import {
+  columnNameSchema,
+  COMMENT_CHARS,
+  commentFilesSchema,
+} from "@tableurdb/core";
 import { z } from "zod";
+
+const words = z
+  .string()
+  .trim()
+  .max(COMMENT_CHARS)
+  .describe(
+    "What it says. `@[Name](id)`, an account's id as a field of people gives it, tells that person",
+  );
 
 /** A comment as a program writes it, under the names it reads it by. */
 export const commentBodySchema = z
   .object({
-    text: z
-      .string()
-      .trim()
-      .min(1)
-      .max(COMMENT_CHARS)
+    text: words
+      .optional()
       .describe(
-        "What it says. `@[Name](id)`, an account's id as a field of people gives it, tells that person",
+        `${words.description ?? ""}. A comment that carries \`files\` may do without`,
+      ),
+    files: commentFilesSchema
+      .optional()
+      .describe(
+        "The files it carries, by the `key` each was answered when it was sent with `for=comment` under the same account",
       ),
     replyTo: z
       .uuid()
@@ -34,3 +48,8 @@ export const resolveBodySchema = z
       .describe("False opens the thread again"),
   })
   .strict();
+
+/** A comment as an assistant writes it: it says something, and sends no file. */
+export const spokenCommentSchema = commentBodySchema
+  .omit({ files: true })
+  .extend({ text: words.min(1) });

@@ -61,7 +61,9 @@ A POST, its body in JSON:
 A `comment` says its `id`, the `id` of the thread it answers (`replyTo`, null for
 the first one) and the `field` it is about (null when it is on the whole row).
 If the webhook sends values, it also has its `text` and `by`, the name of who
-wrote it or, for `comment_resolved`, of who resolved the thread. A comment on a
+wrote it or, for `comment_resolved`, of who resolved the thread, and its `files`
+when it carries some: the `key`, `filename`, `mime` and `size` of each, read with
+a token at `GET /api/attachments/<key>`. Its `text` may then be empty. A comment on a
 row or a field its maker may not read is never told, nor one changed afterwards.
 
 `fields` holds the values the API gives under the same names

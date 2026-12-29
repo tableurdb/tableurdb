@@ -1,6 +1,6 @@
 import { ceilingOf, MAX_TABLE_FIELDS } from "./limits";
 import { z } from "zod";
-import { cellValueSchema } from "./cell-values";
+import { ATTACHMENT_KEY, cellValueSchema } from "./cell-values";
 import {
   MAX_FIELD_OPTIONS,
   OPTION_NAME_CHARS,
@@ -992,6 +992,21 @@ export const reorderViewsInputSchema = z.object({
 /** What a comment holds, its mentions written out. */
 export const COMMENT_CHARS = 4_000;
 
+/** The most files one comment carries. */
+export const MAX_COMMENT_FILES = ceilingOf("comments.files");
+
+/** The files a comment carries, by their keys (ADR 0272), each once. */
+export const commentFilesSchema = z
+  .array(z.string().regex(ATTACHMENT_KEY))
+  .max(MAX_COMMENT_FILES)
+  .refine((keys) => new Set(keys).size === keys.length);
+
+/** Whether a comment says something, or carries a file that does. */
+const saysSomething = (comment: {
+  body: string;
+  files?: readonly string[] | undefined;
+}) => comment.body !== "" || Boolean(comment.files?.length);
+
 export const listCommentsInputSchema = z.object({
   tableId: z.uuid(),
   rowId: rowIdSchema,
@@ -1005,18 +1020,24 @@ export const addCommentInputSchema = z
   .object({
     tableId: z.uuid(),
     rowId: rowIdSchema,
-    body: z.string().trim().min(1).max(COMMENT_CHARS),
+    body: z.string().trim().max(COMMENT_CHARS),
+    files: commentFilesSchema.optional(),
     parentId: z.uuid().optional(),
     /** The field of the row it is about; without it, the row. */
     field: columnNameSchema.optional(),
   })
+  .refine(saysSomething)
   // A reply is about what it answers.
   .refine((input) => !(input.parentId && input.field));
 
-export const updateCommentInputSchema = z.object({
-  commentId: z.uuid(),
-  body: z.string().trim().min(1).max(COMMENT_CHARS),
-});
+export const updateCommentInputSchema = z
+  .object({
+    commentId: z.uuid(),
+    body: z.string().trim().max(COMMENT_CHARS),
+    /** What it carries from now on; without it, what it did. */
+    files: commentFilesSchema.optional(),
+  })
+  .refine(saysSomething);
 
 export const deleteCommentInputSchema = z.object({ commentId: z.uuid() });
 
