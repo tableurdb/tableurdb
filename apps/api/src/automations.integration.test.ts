@@ -26,6 +26,7 @@ import {
   renewAutomationWebhook,
   listAutomations,
   runAutomation,
+  tryAutomation,
   saveAutomation,
   setAutomationEnabled,
 } from "./automations.js";
@@ -33,6 +34,9 @@ import { createMadeRole } from "./data/made-roles.js";
 import { revokeMember, setMemberRole } from "./data/members.js";
 import { readPage } from "./data/rows.js";
 import { narrowOn } from "./data/rules.test-helpers.js";
+import { insertComputed } from "./data/computed.js";
+import { addRelation, setLinks } from "./data/relations.js";
+import { loadEngine } from "./data/engine.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import { readEnv } from "./env.js";
 import { DiskStore } from "./files/index.js";
@@ -1076,6 +1080,8 @@ describe("automations run by the queue", () => {
     async function played(
       saved: { id: string },
       smtp: { SMTP_HOST?: string; SMTP_PORT?: number; SMTP_FROM?: string } = {},
+      rowId?: string,
+      deleted?: { auditId: string },
     ) {
       waits.length = 0;
       const stored = await db
@@ -1088,6 +1094,7 @@ describe("automations run by the queue", () => {
           db,
           bus,
           smtp,
+          files,
           webOrigin: "https://grid.example.org",
           log: () => undefined,
           pause: (ms) => {
@@ -1096,7 +1103,12 @@ describe("automations run by the queue", () => {
           },
         },
         stored,
-        { depth: 0, trigger: "manual" },
+        {
+          depth: 0,
+          trigger: "manual",
+          ...(rowId ? { rowId } : {}),
+          ...(deleted ? { deleted } : {}),
+        },
       );
       const [run] = (await stepsOf(saved.id)).slice(-1);
       return run;
@@ -1186,6 +1198,399 @@ describe("automations run by the queue", () => {
         expect((await played(both, smtp))?.steps).toEqual([
           { type: "1.send_email:1", ok: true },
         ]);
+      } finally {
+        await relay.close();
+      }
+    });
+
+    it("carries the files its row holds, or does not leave", async () => {
+      const home = await findLiveTable(db, tasksId);
+      if (!home) throw new Error("no table");
+      const { id: tableId } = await insertTable(db, owner, {
+        baseId: home.baseId,
+        name: "Letters",
+        columns: [
+          { name: "name", label: "Name", fieldType: "text" },
+          { name: "papers", label: "Papers", fieldType: "attachment" },
+          { name: "signed", label: "Signed", fieldType: "attachment" },
+        ],
+      });
+      const kept = (filename: string, text: string) =>
+        storeAttachment(db, files, {
+          tableId,
+          userId: owner,
+          filename,
+          bytes: Buffer.from(text),
+        });
+      const plan = await kept("plan.txt", "North is up");
+      const deed = await kept("reçu.txt", "Paid in full");
+      await createRows(
+        { db, bus, log: () => undefined },
+        await scope(tableId),
+        [
+          {
+            values: {
+              name: "Site",
+              papers: [plan.key, deed.key],
+              signed: [deed.key],
+            },
+          },
+          { values: { name: "Yard" } },
+        ],
+        meta,
+      );
+      const rows = new Map(
+        (await rowsOf(tableId)).map((row) => [row.name, row.id]),
+      );
+      const [full, bare] = [rows.get("Site"), rows.get("Yard")];
+      if (!full || !bare) throw new Error("no rows");
+      const mail = {
+        type: "send_email" as const,
+        to: "ada@example.org",
+        subject: "{{name}}",
+        body: "Enclosed.",
+      };
+      const mails = (name: string, actions: AutomationAction[]) =>
+        saveAutomation(db, {
+          tableId,
+          createdBy: owner,
+          name,
+          enabled: true,
+          trigger: { type: "row_updated" },
+          actions,
+        });
+      const relay = await fakeSmtp();
+      try {
+        const smtp = {
+          SMTP_HOST: "127.0.0.1",
+          SMTP_PORT: relay.port,
+          SMTP_FROM: "no-reply@example.org",
+        };
+        const base64 = (text: string) => Buffer.from(text).toString("base64");
+        const saved = await mails("Enclose", [
+          { ...mail, attachments: ["papers", "signed"] },
+        ]);
+        expect(await played(saved, smtp, full)).toMatchObject({
+          status: "success",
+        });
+        const { data } = await relay.next("ada@example.org");
+        // Each file once, whole, under its own name.
+        expect(data.split(base64("North is up"))).toHaveLength(2);
+        expect(data.split(base64("Paid in full"))).toHaveLength(2);
+        expect(data).toMatch(
+          /Content-Type: text\/plain[^\r\n]*; name=plan\.txt/,
+        );
+        expect(data).toMatch(/Content-Disposition: attachment/);
+        expect(data).toMatch(/filename\*0\*=utf-8''re%C3%A7u\.txt/);
+
+        // A row that holds none is mailed all the same.
+        expect(await played(saved, smtp, bare)).toMatchObject({
+          status: "success",
+        });
+        expect((await relay.next("ada@example.org")).data).not.toContain(
+          "Content-Disposition",
+        );
+
+        // In a loop, each row's own.
+        const each = await mails("Each", [
+          {
+            type: "for_each",
+            tableId,
+            limit: 5,
+            actions: [{ ...mail, attachments: ["signed"] }],
+          },
+        ]);
+        expect(await played(each, smtp, bare)).toMatchObject({
+          status: "success",
+        });
+        const looped = [
+          await relay.next("ada@example.org"),
+          await relay.next("ada@example.org"),
+        ].map((sent) => sent.data);
+        expect(
+          looped.map((text) => text.includes(base64("Paid in full"))).sort(),
+        ).toEqual([false, true]);
+        expect(looped.join("")).not.toContain(base64("North is up"));
+
+        // Told by a trial, by their names.
+        const stored = await db
+          .selectFrom("automations")
+          .selectAll()
+          .where("id", "=", saved.id)
+          .executeTakeFirstOrThrow();
+        const tried = await tryAutomation(
+          {
+            db,
+            bus,
+            smtp,
+            files,
+            webOrigin: "https://grid.example.org",
+            log: () => undefined,
+          },
+          stored,
+          { depth: 0 },
+        );
+        expect(tried.steps[0]?.would?.files).toEqual(["plan.txt", "reçu.txt"]);
+
+        // Past what one mail carries, and once a file is lost, nothing leaves:
+        // the mail would speak of what it does not hold.
+        const sized = (size: number) =>
+          db
+            .updateTable("attachments")
+            .set({ size })
+            .where("key", "=", plan.key)
+            .execute();
+        await sized(10_485_760);
+        expect(await played(saved, smtp, full)).toMatchObject({
+          status: "failed",
+          error: expect.stringContaining("More files than") as string,
+        });
+        await sized(plan.size);
+        // A key that names another table's file reads as none.
+        const keptBy = (table: string) =>
+          db
+            .updateTable("attachments")
+            .set({ tableId: table })
+            .where("key", "=", plan.key)
+            .execute();
+        await keptBy(tasksId);
+        expect(await played(saved, smtp, full)).toMatchObject({
+          status: "failed",
+        });
+        await keptBy(tableId);
+        await files.delete(deed.key);
+        expect(await played(saved, smtp, full)).toMatchObject({
+          status: "failed",
+          error: expect.stringContaining("no longer kept") as string,
+        });
+        expect(relay.received).toEqual([]);
+
+        // Only a field of files is taken.
+        const table = await findLiveTable(db, tableId);
+        if (!table) throw new Error("no table");
+        const checked = (attachments: string[]) =>
+          assertAutomation(
+            db,
+            table,
+            {
+              trigger: { type: "row_updated" },
+              actions: [{ ...mail, attachments }],
+            },
+            owner,
+          );
+        await expect(checked(["papers"])).resolves.toBeUndefined();
+        for (const name of ["name", "nobody"]) {
+          await expect(checked([name])).rejects.toMatchObject({
+            code: "invalid_automation",
+          });
+        }
+      } finally {
+        await relay.close();
+      }
+    });
+
+    it("does not leave without files its row cannot say", async () => {
+      const home = await findLiveTable(db, tasksId);
+      if (!home) throw new Error("no table");
+      const { baseId } = home;
+      const { id: sites } = await insertTable(db, owner, {
+        baseId,
+        name: "Sites",
+        columns: [
+          { name: "name", label: "Name", fieldType: "text" },
+          { name: "papers", label: "Papers", fieldType: "attachment" },
+        ],
+      });
+      const { id: visits } = await insertTable(db, owner, {
+        baseId,
+        name: "Visits",
+        columns: [
+          { name: "name", label: "Name", fieldType: "text" },
+          { name: "own", label: "Own", fieldType: "attachment" },
+        ],
+      });
+      const site = await addRelation(db, owner, {
+        tableId: visits,
+        targetTableId: sites,
+        kind: "one_to_many",
+        label: "Site",
+      });
+      const { name: plansField } = await insertComputed(
+        db,
+        owner,
+        {
+          tableId: visits,
+          label: "Plans",
+          relation: site.name,
+          target: "papers",
+        },
+        () => true,
+      );
+      expect([site.name, plansField]).toEqual(["site", "plans"]);
+      const kept = async (tableId: string) =>
+        (
+          await storeAttachment(db, files, {
+            tableId,
+            userId: owner,
+            filename: "plan.txt",
+            bytes: Buffer.from("North is up"),
+          })
+        ).key;
+      const rowDeps = { db, bus, log: () => undefined };
+      const made = async (tableId: string, values: Record<string, unknown>) => {
+        await createRows(
+          rowDeps,
+          await scope(tableId),
+          [{ values: values as never }],
+          meta,
+        );
+        const row = (await rowsOf(tableId)).find(
+          (one) => one.name === values.name,
+        );
+        if (!row) throw new Error("no row");
+        return row.id;
+      };
+      const yard = await made(sites, {
+        name: "Yard",
+        papers: [await kept(sites)],
+      });
+      const visit = async (name: string) => {
+        const id = await made(visits, { name, own: [await kept(visits)] });
+        const { engine } = await loadEngine(db, visits, () => true);
+        const column = engine.table.columns.find(
+          (one) => one.name === site.name,
+        );
+        if (!column) throw new Error("no link");
+        await setLinks(db, engine, {
+          userId: owner,
+          tableId: visits,
+          physicalName: engine.table.physicalName,
+          column,
+          rowId: id,
+          targetIds: [yard],
+          reason: null,
+        });
+        return id;
+      };
+      const relay = await fakeSmtp();
+      try {
+        const smtp = {
+          SMTP_HOST: "127.0.0.1",
+          SMTP_PORT: relay.port,
+          SMTP_FROM: "no-reply@example.org",
+        };
+        const mails = (
+          name: string,
+          attachments: string[],
+          createdBy = owner,
+          trigger: AutomationTrigger = { type: "row_updated" },
+        ) =>
+          saveAutomation(db, {
+            tableId: visits,
+            createdBy,
+            name,
+            enabled: true,
+            trigger,
+            actions: [
+              {
+                type: "send_email",
+                to: "ada@example.org",
+                subject: "{{name}}",
+                body: "Enclosed.",
+                attachments,
+              },
+            ],
+          });
+        const refused = (field: string) => ({
+          status: "failed",
+          steps: [
+            {
+              type: "1.send_email",
+              ok: false,
+              error: `Invalid value: ${field}`,
+            },
+          ],
+        });
+        const first = await visit("First");
+        const plans = await mails("Plans", ["plans"]);
+        expect(await played(plans, smtp, first)).toMatchObject({
+          status: "success",
+        });
+        expect((await relay.next("ada@example.org")).data).toContain(
+          Buffer.from("North is up").toString("base64"),
+        );
+
+        // Deleted, a row keeps the files of its own fields, and none that a
+        // lookup brought.
+        const event = async (rowId: string) =>
+          (
+            await db
+              .selectFrom("auditEvents")
+              .select("id")
+              .where("recordId", "=", rowId)
+              .where("action", "=", "delete")
+              .executeTakeFirstOrThrow()
+          ).id;
+        await deleteRows(rowDeps, await scope(visits), [first], meta);
+        const gone = { type: "row_deleted" } as const;
+        for (const [field, outcome] of [
+          ["own", { status: "success" }],
+          ["plans", refused("plans")],
+        ] as const) {
+          const saved = await mails(`Gone ${field}`, [field], owner, gone);
+          expect(
+            await played(saved, smtp, first, { auditId: await event(first) }),
+          ).toMatchObject(outcome);
+        }
+        await relay.next("ada@example.org");
+
+        // An author who sees the field on some rows sends it from those.
+        const { id: gil } = await db
+          .insertInto("users")
+          .values({ email: `gil-${suffix}@example.com`, displayName: "Gil" })
+          .returning("id")
+          .executeTakeFirstOrThrow();
+        await setMemberRole(db, owner, { baseId, userId: gil, role: "editor" });
+        const second = await visit("Second");
+        const third = await visit("Third");
+        const see = (tableId: string, columns: unknown[]) =>
+          narrowOn(db, owner, {
+            tableId,
+            userId: gil,
+            rowFilter: null,
+            columns: columns as never,
+          });
+        const own = await mails("Own", ["own"], gil);
+        const theirs = await mails("Theirs", ["plans"], gil);
+        await see(visits, [
+          { column: "name", access: "write" },
+          { column: "site", access: "write" },
+          { column: "plans", access: "read" },
+          {
+            column: "own",
+            access: "write",
+            rows: {
+              conjunction: "and",
+              conditions: [{ column: "name", op: "is", value: "Second" }],
+            },
+          },
+        ]);
+        expect(await played(own, smtp, second)).toMatchObject({
+          status: "success",
+        });
+        await relay.next("ada@example.org");
+        expect(await played(own, smtp, third)).toMatchObject(refused("own"));
+
+        // Nor does a lookup of a field hidden from them say it is empty.
+        expect(await played(theirs, smtp, second)).toMatchObject({
+          status: "success",
+        });
+        await relay.next("ada@example.org");
+        await see(sites, [{ column: "name", access: "read" }]);
+        expect(await played(theirs, smtp, second)).toMatchObject(
+          refused("plans"),
+        );
+        expect(relay.received).toEqual([]);
       } finally {
         await relay.close();
       }

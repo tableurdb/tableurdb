@@ -2353,6 +2353,10 @@ msgstr "Gesendete, noch nicht verwendete Datei"
 msgid "A file sent to import, not yet imported"
 msgstr "Zum Import gesendete, noch nicht importierte Datei"
 
+#: lib/errors.ts
+msgid "A file this mail carries is no longer kept: take it out of its cell, or add it again."
+msgstr "Eine Datei, die diese E-Mail mitnimmt, ist nicht mehr vorhanden: Entfernen Sie sie aus ihrer Zelle oder fügen Sie sie erneut hinzu."
+
 #: components/settings/base-settings.tsx
 msgid "A file to keep elsewhere: schema, views, dashboards, rows, members, and attachments, in a .zip archive. Import it again from “New base”: its rows come back as drafts, dated from the import. Comments, the history of changes, automations, webhooks, and public links stay with this base."
 msgstr "Eine Datei zum Aufbewahren an einem anderen Ort: Schema, Ansichten, Dashboards, Zeilen, Mitglieder und Anhänge in einem .zip-Archiv. Importieren Sie sie über „Neue Basis“ wieder: Die Zeilen kommen als Entwürfe mit dem Datum des Imports zurück. Kommentare, der Änderungsverlauf, Automatisierungen, Webhooks und öffentliche Links bleiben bei dieser Basis."
@@ -4606,6 +4610,10 @@ msgstr "Höchstens"
 #: lib/errors.ts
 msgid "At most five notices an hour: try again later"
 msgstr "Höchstens fünf Hinweise pro Stunde: Versuchen Sie es später erneut"
+
+#: components/table/automation-mail.tsx
+msgid "Attach the files the row holds in"
+msgstr "Dateien der Zeile anhängen aus"
 
 #: components/fields/field-meta.tsx
 msgid "Attachment"
@@ -7069,6 +7077,7 @@ msgstr "Gelöschte Basen, Tabellen, Felder und Ansichten warten dort mit ihren D
 #: components/dashboards/dashboard-filters-form.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-change.tsx
+#: components/table/automation-row-fields.tsx
 #: components/table/automations-page.tsx
 #: components/table/filter-builder.tsx
 msgid "Deleted field"
@@ -8574,9 +8583,18 @@ msgstr "Dateien, die eine Basis enthält"
 msgid "Files an account sent"
 msgstr "Dateien, die ein Konto gesendet hat"
 
+#: components/admin/limits-tab.tsx
+msgid "Files an automation's mail carries"
+msgstr "Dateien, die die E-Mail einer Automatisierung mitnimmt"
+
 #: components/fields/field-meta.tsx
 msgid "Files and images"
 msgstr "Dateien und Bilder"
+
+#: components/history/setting-words.ts
+#: components/table/automation-trial.tsx
+msgid "Files attached"
+msgstr "Angehängte Dateien"
 
 #: components/admin/limits-tab.tsx
 msgid "Files in a cell"
@@ -8593,6 +8611,10 @@ msgstr "Dateien von {table}"
 #: components/admin/limits-tab.tsx
 msgid "Files of a snapshot"
 msgstr "Dateien eines Snapshots"
+
+#: components/admin/limits-tab.tsx
+msgid "Files of an automation's mail, in all"
+msgstr "Dateien der E-Mail einer Automatisierung, insgesamt"
 
 #: components/admin/limits-tab.tsx
 msgid "Files read at once"
@@ -19453,6 +19475,10 @@ msgstr "Die Zeile kehrt in einen bearbeitbaren Status zurück und kann wieder ge
 #: components/record/row-history.tsx
 msgid "The row has disappeared from the client's database."
 msgstr "Die Zeile ist aus der Kundendatenbank verschwunden."
+
+#: lib/errors.ts
+msgid "The row holds more files than one mail carries: 20, of 10 MB in all."
+msgstr "Die Zeile enthält mehr Dateien, als eine E-Mail mitnimmt: 20, insgesamt 10 MB."
 
 #: components/table/new-row-dialog.tsx
 msgid "The row is added in the client's database, which checks the values. A field left empty takes the database's default."

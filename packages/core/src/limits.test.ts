@@ -124,6 +124,8 @@ describe("the catalogue of limits", () => {
       "automation.script_log_chars": 500,
       "automation.script_error_chars": 300,
       "automation.email_recipients": 10,
+      "automation.email_files": 20,
+      "automation.email_file_bytes": 10_485_760,
       "automation.notified_people": 50,
       "automation.address_chars": 8_000,
       "automation.trial_steps": 50,

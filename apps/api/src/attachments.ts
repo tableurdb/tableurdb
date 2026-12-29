@@ -92,7 +92,7 @@ export function attachmentResponseMode(
   };
 }
 
-type AttachmentMeta = {
+export type AttachmentMeta = {
   key: string;
   filename: string;
   mime: string;

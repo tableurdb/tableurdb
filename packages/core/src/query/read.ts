@@ -22,6 +22,7 @@ import {
   computedDuration,
   computedNumberFormat,
   computedDateFormat,
+  bringsHidden,
   heldIn,
   forgetLinkedSince,
   linkedRowsSql,
@@ -2689,7 +2690,8 @@ export function buildAggregates(
 /**
  * The table's fields whose values are keys, people's or files', each with
  * the table that keeps them: its own, or the one a lookup or a rollup
- * brings them from.
+ * brings them from. One that brings a field hidden from the reader holds
+ * none for them.
  */
 export function fieldsHolding(
   catalog: EngineCatalog,
@@ -2698,7 +2700,9 @@ export function fieldsHolding(
   return new Map(
     catalog.table.columns.flatMap((column) => {
       const held = heldIn(catalog, column);
-      return held?.keys === keys ? [[column.name, held.table] as const] : [];
+      return held?.keys === keys && !bringsHidden(catalog, column)
+        ? [[column.name, held.table] as const]
+        : [];
     }),
   );
 }

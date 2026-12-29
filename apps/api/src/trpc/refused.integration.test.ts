@@ -6,6 +6,7 @@
  * nothing. The ids it is given name a real base, its tables and what they
  * hold, so the call reaches its check rather than a missing object.
  */
+import { emptyStore } from "../files/store.test-helpers.js";
 import {
   INSTANCE_CALLERS,
   INSTANCE_PERMISSIONS,
@@ -1088,6 +1089,7 @@ describe("every way in refuses whom its declared permission is missing", () => {
           db,
           bus: recordingBus().bus,
           smtp: {},
+          files: emptyStore,
           webOrigin: "https://grid.example.org",
           log: () => undefined,
         },

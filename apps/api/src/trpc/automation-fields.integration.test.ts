@@ -4,6 +4,7 @@
  * holds the automation, which says why to whoever may change it. One
  * automation held never holds back the table's others.
  */
+import { emptyStore } from "../files/store.test-helpers.js";
 import { tmpdir } from "node:os";
 import type { AutomationAction, AutomationTrigger } from "@tableurdb/core";
 import type { AutomationRow, Database } from "@tableurdb/db";
@@ -67,6 +68,7 @@ describe("an automation whose field went", () => {
         SMTP_PORT: smtp.port,
         SMTP_FROM: "grid@example.org",
       },
+      files: emptyStore,
       webOrigin: "https://grid.example.org",
       log: (_error, message) => {
         logged.push(message);

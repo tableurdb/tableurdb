@@ -2890,5 +2890,13 @@ describe("sortIndexOf", () => {
     expect([...fieldsHolding(catalog, "files")]).toEqual([
       ["client_papers", CLIENTS_ID],
     ]);
+    // A lookup of a field hidden from the reader gives them nobody's.
+    const access: EngineAccess = {
+      readOnly: () => false,
+      rowFilter: () => undefined,
+      hidden: (tableId, name) => tableId === CLIENTS_ID && name === "papers",
+    };
+    expect(fieldsHolding({ ...catalog, access }, "files").size).toBe(0);
+    expect(fieldsHolding({ ...catalog, access }, "people").size).toBe(4);
   });
 });

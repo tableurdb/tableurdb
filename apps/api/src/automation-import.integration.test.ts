@@ -3,6 +3,7 @@
  * real database: what it writes, leaves alone and refuses, and under whose
  * rights.
  */
+import { emptyStore } from "./files/store.test-helpers.js";
 import { randomBytes } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import type { ImportFileAction, Permission } from "@tableurdb/core";
@@ -137,6 +138,7 @@ describe("an automation that follows a file at an address", () => {
       db,
       bus,
       smtp: {},
+      files: emptyStore,
       webOrigin: "https://tableurdb.example.org",
       log: () => undefined,
     };

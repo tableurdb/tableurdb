@@ -2,8 +2,8 @@
  * The fields an automation names, by the table each belongs to: those its
  * trigger watches or filters on, those its conditions and loops read, those
  * its updates, its new rows and its imports write, those whose people it
- * notifies, and those
- * its texts put in (`{{name}}`).
+ * notifies, those whose files it mails, and those its texts put in
+ * (`{{name}}`).
  * Once one is deleted for good, every such place names `REMOVED_FIELD`, so
  * that a field made later under the old name never takes it up; a script,
  * whose code cannot be rewritten, keeps the name in `removed`. While a
@@ -211,6 +211,9 @@ export function forgetFieldInAutomation(
             : { replyTo: text(item.replyTo) }),
           subject: text(item.subject),
           body: text(item.body),
+          ...(item.attachments && rowsOf === tableId
+            ? { attachments: forgetInNames(item.attachments, name) }
+            : {}),
         };
       case "call_webhook":
         return {
@@ -339,6 +342,7 @@ export function automationFieldsGone(
         lacks(step.tableId, Object.keys(step.values));
       }
       if (step.type === "notify") lacks(rowsOf, step.columns ?? []);
+      if (step.type === "send_email") lacks(rowsOf, step.attachments ?? []);
       if (step.type === "run_script") {
         for (const name of step.removed ?? []) script.add(name);
       }

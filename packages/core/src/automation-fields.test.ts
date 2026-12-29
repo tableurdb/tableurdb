@@ -173,6 +173,43 @@ describe("forgetFieldInAutomation", () => {
     ).toEqual({ type: "button", column: "tableurdb_removed" });
   });
 
+  it("marks the fields whose files a mail carries, on the rows it is about", () => {
+    const mails = (attachments: string[]): AutomationStep => ({
+      type: "send_email",
+      to: "ada@example.org",
+      subject: "s",
+      body: "",
+      attachments,
+    });
+    const loop = (actions: AutomationStep[]): AutomationAction => ({
+      type: "for_each",
+      tableId: LOG,
+      limit: 10,
+      actions,
+    });
+    const flow = parts({ type: "row_created" }, [
+      mails(["owner", "lead"]),
+      loop([mails(["owner"])]),
+    ]);
+    expect(forgetFieldInAutomation(flow, OWN, "owner")?.actions).toEqual([
+      mails(["tableurdb_removed", "lead"]),
+      loop([mails(["owner"])]),
+    ]);
+    expect(forgetFieldInAutomation(flow, LOG, "owner")?.actions).toEqual([
+      mails(["owner", "lead"]),
+      loop([mails(["tableurdb_removed"])]),
+    ]);
+    // And one in the trash keeps the automation from running.
+    const gone = (own: string[], log: string[]) =>
+      automationFieldsGone(flow, (tableId) => ({
+        live: new Set(tableId === OWN ? own : log),
+        trashed: new Set(["owner"]),
+      })).fields;
+    expect(gone(["owner", "lead"], ["owner"])).toBe(false);
+    expect(gone(["lead"], ["owner"])).toBe(true);
+    expect(gone(["owner", "lead"], [])).toBe(true);
+  });
+
   it("marks the fields whose people a notification tells, on the rows it is about", () => {
     const tells = (columns: string[]): AutomationStep => ({
       type: "notify",

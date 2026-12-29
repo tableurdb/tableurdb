@@ -3,7 +3,9 @@ import { useLingui } from "@lingui/react/macro";
 import type { AutomationAction } from "@tableurdb/core";
 import { Input, Label, Textarea } from "@tableurdb/ui";
 import type { ReactNode } from "react";
+import type { CatalogColumn } from "../../lib/types";
 import { PartMissing, usePart } from "./automation-part";
+import { RowFields } from "./automation-row-fields";
 
 type MailStep = Extract<AutomationAction, { type: "send_email" }>;
 
@@ -25,10 +27,15 @@ function Line(props: { id: string; label: string; children: ReactNode }) {
 export function MailStepEditor({
   at,
   action,
+  columns,
+  rowless,
   onChange,
 }: {
   at: string;
   action: MailStep;
+  /** The fields of the rows the step is about, and whether it has a row. */
+  columns: readonly CatalogColumn[];
+  rowless: boolean;
   onChange: (action: MailStep) => void;
 }) {
   const { t } = useLingui();
@@ -102,6 +109,17 @@ export function MailStepEditor({
           }
         />
       </Line>
+      <RowFields
+        holding="files"
+        legend={t`Attach the files the row holds in`}
+        columns={columns}
+        rowless={rowless}
+        named={action.attachments ?? []}
+        onChange={(named) => {
+          const { attachments: _attachments, ...rest } = action;
+          onChange(named.length > 0 ? { ...rest, attachments: named } : rest);
+        }}
+      />
     </div>
   );
 }

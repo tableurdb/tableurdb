@@ -1266,6 +1266,8 @@ refusal answer_too_late 400
 refusal call_address_refused 400
 refusal mail_recipients 400
 refusal mail_reply_to 400
+refusal mail_files 400
+refusal mail_file_gone 400
 refusal button_unused 400
 refusal scripts_disabled 403
 refusal unknown_secret 400

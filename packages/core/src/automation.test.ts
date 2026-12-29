@@ -549,6 +549,30 @@ describe("a notification to the people a row names", () => {
       ]),
     ).toBe(true);
   });
+
+  it("refuses to mail a row's files there too", () => {
+    const mails = (attachments?: string[]) => ({
+      type: "send_email",
+      to: "ada@example.org",
+      subject: "s",
+      body: "",
+      ...(attachments ? { attachments } : {}),
+    });
+    expect(saved({ type: "row_created" }, [mails(["papers"])])).toBe(true);
+    expect(saved({ type: "row_created" }, [mails([])])).toBe(false);
+    expect(saved(everyDay, [mails(["papers"])])).toBe(false);
+    expect(saved(everyDay, [mails()])).toBe(true);
+    expect(
+      saved(everyDay, [
+        {
+          type: "for_each",
+          tableId: TABLE,
+          limit: 5,
+          actions: [mails(["papers"])],
+        },
+      ]),
+    ).toBe(true);
+  });
 });
 
 describe("an automation that has rows completed by a link", () => {

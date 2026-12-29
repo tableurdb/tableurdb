@@ -1481,6 +1481,21 @@ const DIGIT_KEEPING = new Set<RollupFn>([
   "array_unique",
 ]);
 
+/** A field, and the table it is of. */
+type FieldAt = { table: EngineTable; column: EngineColumn };
+
+/** The field a lookup or a rollup reads, in the table its link leads to. */
+function broughtField(
+  ctx: Pick<ExprContext, "catalog">,
+  { table, column }: FieldAt,
+): FieldAt | undefined {
+  const { relation: through, target: name } = column.config;
+  const relation = through ? findColumn(table, through) : undefined;
+  const target = relation ? linkedTable(ctx, relation) : undefined;
+  const next = target && name ? findColumn(target, name) : undefined;
+  return target && next ? { table: target, column: next } : undefined;
+}
+
 /**
  * The field whose values this one shows: itself, or the field at the end
  * of the links a lookup follows, or a rollup whose function is of `keeps`.
@@ -1490,22 +1505,37 @@ function shownField(
   table: EngineTable,
   column: EngineColumn,
   keeps: ReadonlySet<RollupFn>,
-): { table: EngineTable; column: EngineColumn } | undefined {
-  let at = { table, column };
+): FieldAt | undefined {
+  let at: FieldAt = { table, column };
   // As deep as a lookup of a lookup may go.
   for (let depth = 0; depth <= 5; depth += 1) {
     const read = FIELD_SQL[at.column.fieldType].read;
     if (read !== "lookup" && read !== "rollup") return at;
     const fn = rollupFnOf(at.column);
     if (read === "rollup" && (!fn || !keeps.has(fn))) return undefined;
-    const { relation: through, target: name } = at.column.config;
-    const relation = through ? findColumn(at.table, through) : undefined;
-    const target = relation ? linkedTable(ctx, relation) : undefined;
-    const next = target && name ? findColumn(target, name) : undefined;
-    if (!target || !next) return undefined;
-    at = { table: target, column: next };
+    const next = broughtField(ctx, at);
+    if (!next) return undefined;
+    at = next;
   }
   return undefined;
+}
+
+/**
+ * Whether a lookup or a rollup brings a field hidden from the reader, at any
+ * link it follows: it is then empty on every row, whatever the rows hold.
+ */
+export function bringsHidden(
+  catalog: EngineCatalog,
+  column: EngineColumn,
+): boolean {
+  let at: FieldAt | undefined = { table: catalog.table, column };
+  for (let depth = 0; at && depth <= 5; depth += 1) {
+    const { read } = FIELD_SQL[at.column.fieldType];
+    if (read !== "lookup" && read !== "rollup") return false;
+    at = broughtField({ catalog }, at);
+    if (at && catalog.access?.hidden(at.table.id, at.column.name)) return true;
+  }
+  return false;
 }
 
 /**

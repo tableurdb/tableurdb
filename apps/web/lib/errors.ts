@@ -369,6 +369,8 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   answer_too_late: msg`The caller had stopped waiting for the answer`,
   call_address_refused: msg`An automation calls public HTTPS addresses only: this one is on a private network, or its name leads nowhere.`,
   mail_recipients: msg`The recipients must be 1 to 10 email addresses, separated by commas: they are empty, too many, or one is not an email address.`,
+  mail_files: msg`The row holds more files than one mail carries: 20, of 10 MB in all.`,
+  mail_file_gone: msg`A file this mail carries is no longer kept: take it out of its cell, or add it again.`,
   mail_reply_to: msg`Replies to a mail go to one email address: what is given is not one, or holds several.`,
   button_unused: msg`No active automation answers this button. Add one to this table, with the button as its trigger, or turn it back on.`,
   scripts_disabled: msg`Scripts in automations are turned off on this instance`,

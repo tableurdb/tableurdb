@@ -110,6 +110,8 @@ type OutgoingMail = {
   replyTo?: string;
   subject: string;
   text: string;
+  /** What goes with it, read whole: a file cut short would leave as one. */
+  files?: readonly { filename: string; mime: string; bytes: Buffer }[];
   /**
    * For a mail that may be sent again, the same each time: it is its
    * Message-ID, so a reader the relay gave it to twice shows it once.
@@ -156,6 +158,15 @@ export async function sendMail(
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
       subject: message.subject,
       text: signedText(message.text, identity),
+      ...(message.files?.length
+        ? {
+            attachments: message.files.map(({ filename, mime, bytes }) => ({
+              filename,
+              contentType: mime,
+              content: bytes,
+            })),
+          }
+        : {}),
       ...(message.id
         ? { messageId: `<${message.id}@${hostOf(addressOf(SMTP_FROM))}>` }
         : {}),

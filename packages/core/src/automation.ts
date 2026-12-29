@@ -280,6 +280,8 @@ const automationStepSchema = z.discriminatedUnion("type", [
       replyTo: z.string().trim().min(1).max(200).optional(),
       subject: z.string().trim().min(1).max(200),
       body: templateSchema,
+      /** Fields of the step's row whose files go with it. */
+      attachments: z.array(columnNameSchema).min(1).max(20).optional(),
     })
     .strict(),
   z
@@ -569,6 +571,14 @@ export function answerRefusal(input: {
   return importsFile(input.actions) ? "import" : null;
 }
 
+/** Whether an action tells the people, or mails the files, a row's fields hold. */
+export function namesRowFields(action: AutomationAction): boolean {
+  return (
+    (action.type === "notify" && action.columns !== undefined) ||
+    (action.type === "send_email" && action.attachments !== undefined)
+  );
+}
+
 function checkShape(
   input: {
     trigger: AutomationTrigger;
@@ -596,12 +606,10 @@ function checkShape(
   if (answerRefusal(input) !== null) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
-  // Whoever a row names is told of that row: a loop's, where none started it.
+  // What a row names or holds is that row's: a loop's, where none started it.
   if (
     triggerRow(input.trigger.type) === "none" &&
-    input.actions.some(
-      (action) => action.type === "notify" && action.columns !== undefined,
-    )
+    input.actions.some(namesRowFields)
   ) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
