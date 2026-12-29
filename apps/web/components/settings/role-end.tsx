@@ -116,7 +116,7 @@ export function RoleEnd(props: {
       <Button
         size="xs"
         variant="ghost"
-        className="w-32 justify-start font-normal text-muted-foreground"
+        className="w-32 justify-start text-left font-normal text-muted-foreground"
         // Its name starts with what it shows, and says whose role it is.
         aria-label={shown ? words.until(shown) : words.none}
         onClick={() => {

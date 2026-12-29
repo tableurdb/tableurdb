@@ -90,7 +90,7 @@ export function FormulaSettings({
     else set({ formula: draft.formula + text });
   }
   return (
-    <div className="grid grid-cols-[1fr_16rem] gap-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_16rem]">
       <div className="flex flex-col gap-1">
         <span className="text-sm font-medium">{t`Formula`}</span>
         <Suspense

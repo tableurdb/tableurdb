@@ -5,7 +5,7 @@ import { useReadOnly, type Reads } from "./read-only";
 import { Slot } from "./slot";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-1.5 rounded-md text-center text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
@@ -15,9 +15,12 @@ const buttonVariants = cva(
         danger: "bg-danger text-danger-foreground hover:opacity-90",
       },
       size: {
-        default: "h-9 px-4",
-        sm: "h-8 px-3",
-        xs: "h-7 px-2 text-xs",
+        // A height to start from: words that take two lines, on a phone or in
+        // a longer language, make the button taller rather than leave its
+        // frame. `h-fit`, where `auto` would stretch it to a taller neighbour.
+        default: "h-fit min-h-9 px-4 py-1",
+        sm: "h-fit min-h-8 px-3 py-1",
+        xs: "h-fit min-h-7 px-2 py-1 text-xs",
         // An icon is the whole target: a row too narrow never squeezes it.
         icon: "h-8 w-8 shrink-0",
       },

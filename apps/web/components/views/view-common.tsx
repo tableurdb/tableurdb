@@ -286,7 +286,7 @@ export function CardFieldsPicker({
         <Button
           size="xs"
           variant={custom ? "outline" : "ghost"}
-          className="h-7 gap-1 text-xs"
+          className="gap-1"
         >
           <LayoutList className="h-3.5 w-3.5" aria-hidden />
           {t`Card fields`}

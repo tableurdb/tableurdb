@@ -196,7 +196,7 @@ function FieldsList(props: FieldsProps) {
         <Button
           size="xs"
           variant="ghost"
-          className="mt-2 w-full justify-start"
+          className="mt-2 w-full justify-start text-left"
           onClick={props.onAddField}
         >
           <Plus className="h-3.5 w-3.5" aria-hidden />

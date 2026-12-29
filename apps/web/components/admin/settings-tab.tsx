@@ -287,7 +287,6 @@ export function SettingsTab() {
                 size="sm"
                 variant="outline"
                 // On a phone its words take two lines.
-                className="h-auto min-h-8 py-1"
                 onClick={() => setZone(BROWSER_ZONE)}
               >
                 {t`Take this browser's: ${{ zone: BROWSER_ZONE }}`}

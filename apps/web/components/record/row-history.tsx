@@ -317,9 +317,9 @@ export function RowHistory({
                         </span>
                         {valuePuttable ? (
                           <Button
-                            size="sm"
+                            size="xs"
                             variant="ghost"
-                            className="ml-1 h-6 px-1 text-xs"
+                            className="ml-1 min-h-6 px-1"
                             onClick={() => void putBack(eventId, key)}
                           >
                             {t`Put this value back`}
@@ -332,9 +332,9 @@ export function RowHistory({
               ) : null}
               {rowPuttable ? (
                 <Button
-                  size="sm"
+                  size="xs"
                   variant="ghost"
-                  className="mt-1 h-6 px-1 text-xs"
+                  className="mt-1 min-h-6 px-1"
                   onClick={() => void putBack(eventId)}
                 >
                   {t`Put the row back`}

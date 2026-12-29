@@ -2756,3 +2756,49 @@ test("an administrator adds an email channel, tests it, and removes it", async (
   await expect(channel).toHaveCount(0);
   expect(blocked).toEqual([]);
 });
+
+// Administration scrolls in a frame of its own: the document is never wider
+// than the window, whatever a page holds.
+test("every page of Administration holds in a phone's width", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const control = new pg.Client({ connectionString: controlUrl });
+  await control.connect();
+  try {
+    const { email } = await signUpWithTable(page, "Phone Administrator");
+    await control.query(MAKE_ADMINISTRATOR, [email]);
+  } finally {
+    await control.end();
+  }
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto("/admin");
+  const links = page
+    .getByRole("navigation", { name: "Administration" })
+    .getByRole("link");
+  await expect(links.filter({ hasText: "Accounts" })).toBeVisible();
+  const addresses = await links.evaluateAll((all) =>
+    all.map((link) => link.getAttribute("href") ?? ""),
+  );
+  // The menu gives the pages: a new one is held without being named here.
+  expect(addresses).toContain("/admin/instance/health");
+  expect(addresses.length).toBeGreaterThan(15);
+
+  await page.setViewportSize({ width: 320, height: 700 });
+  const wide: string[] = [];
+  for (const address of addresses) {
+    await page.goto(address);
+    const title = page.getByRole("heading", { level: 1 });
+    await expect(title).toBeVisible();
+    // What a page reads is drawn after its title.
+    await expect(page.locator("main [aria-busy=true]")).toHaveCount(0);
+    const past = await title.evaluate((heading) => {
+      let frame = heading.parentElement;
+      while (frame && !/auto|scroll/.test(getComputedStyle(frame).overflowY))
+        frame = frame.parentElement;
+      return frame ? frame.scrollWidth - frame.clientWidth : null;
+    });
+    if (past !== 0) wide.push(`${address}: ${past}`);
+  }
+  expect(wide).toEqual([]);
+});

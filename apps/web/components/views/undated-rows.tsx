@@ -120,7 +120,7 @@ export function UndatedButton({ undated }: { undated: UndatedRows }) {
     <Button
       size="xs"
       variant={open ? "outline" : "ghost"}
-      className="h-7 gap-1 text-xs"
+      className="gap-1"
       aria-expanded={open}
       aria-label={narrow ? label : undefined}
       onClick={() => undated.setOpen(!open)}
