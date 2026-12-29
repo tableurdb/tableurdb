@@ -562,7 +562,7 @@ function DisplayCondition(props: {
         }
       }}
     >
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <Button
           size="icon"
           variant={count > 0 ? "outline" : "ghost"}

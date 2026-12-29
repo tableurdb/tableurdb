@@ -105,7 +105,7 @@ export function NotificationBell() {
 
   return (
     <Popover open={open} onOpenChange={show}>
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <Button
           size="icon"
           variant="ghost"

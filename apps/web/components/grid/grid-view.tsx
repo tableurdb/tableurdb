@@ -865,7 +865,7 @@ export function GridView(props: GridProps) {
         />
       ) : null}
       <ContextMenu>
-        <ContextMenuTrigger asChild>
+        <ContextMenuTrigger>
           <div
             ref={attach}
             role="grid"

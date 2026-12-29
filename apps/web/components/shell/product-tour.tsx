@@ -149,7 +149,7 @@ export function ProductTour({ onFinished }: { onFinished: () => void }) {
         if (!open) finish();
       }}
     >
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <button
           type="button"
           data-tour-ring

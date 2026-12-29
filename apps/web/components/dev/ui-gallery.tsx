@@ -437,7 +437,7 @@ function Overlays() {
         </Sheet>
       ) : null}
       <Popover>
-        <PopoverTrigger asChild>
+        <PopoverTrigger>
           <Button variant="outline">Open a popover</Button>
         </PopoverTrigger>
         <PopoverContent className="w-64 p-3 text-sm">
@@ -470,7 +470,7 @@ function Overlays() {
         </DropdownMenuContent>
       </DropdownMenu>
       <ContextMenu>
-        <ContextMenuTrigger asChild>
+        <ContextMenuTrigger>
           <span className="inline-flex h-9 items-center rounded-md border border-dashed border-border px-3 text-sm text-muted-foreground">
             Right-click here
           </span>

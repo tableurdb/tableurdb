@@ -37,7 +37,7 @@ export function FiguresPicker({
   const full = asked.size >= MAX_SUMMARY_FIGURES;
   return (
     <Popover>
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <Button
           size="xs"
           variant={asked.size > 0 ? "outline" : "ghost"}
