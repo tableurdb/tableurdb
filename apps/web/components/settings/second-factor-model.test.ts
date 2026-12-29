@@ -3,6 +3,7 @@ import { SaidNoFault } from "../../lib/no-fault";
 import {
   backupCodesFile,
   offersEmailCode,
+  ownAccountProof,
   proofNeeded,
   proving,
   totpAction,
@@ -138,5 +139,32 @@ describe("backupCodesFile", () => {
     expect(
       backupCodesFile(["AAAA", "BBBB"], "grid.example.org", "2026-11-13"),
     ).toBe("TableurDB — grid.example.org\n2026-11-13\n\nAAAA\nBBBB\n");
+  });
+});
+
+describe("what one's own account asks as a proof", () => {
+  const asks = (
+    hasPassword: boolean,
+    ...mfaMethods: Array<"totp" | "webauthn" | "email">
+  ) => ownAccountProof({ hasPassword, mfaMethods });
+
+  it("asks for what the account has", () => {
+    expect(asks(true)).toEqual({
+      password: true,
+      code: false,
+      recentSignIn: false,
+    });
+    expect(asks(true, "totp", "webauthn")).toEqual({
+      password: true,
+      code: true,
+      recentSignIn: false,
+    });
+  });
+
+  it("asks for a recent sign-in where the rest is not enough", () => {
+    for (const methods of [["webauthn"], ["email"]] as const) {
+      expect(asks(true, ...methods).recentSignIn).toBe(true);
+    }
+    expect(asks(false).recentSignIn).toBe(true);
   });
 });

@@ -982,6 +982,8 @@ refusal invalid_account 400
 refusal program_account 400
 refusal account_out_of_reach 403
 refusal administrator_address 403
+refusal address_listed 400
+refusal address_kept 403
 refusal invalid_invitation 400
 refusal invalid_origin 400
 refusal invalid_totp_secret 400

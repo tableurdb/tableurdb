@@ -1,7 +1,6 @@
 import { holdsSixDigits, instanceCallers } from "@tableurdb/core";
 import {
   Button,
-  cn,
   Input,
   Label,
   Loading,
@@ -18,7 +17,7 @@ import {
   Smartphone,
   Trash2,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode, type SubmitEvent } from "react";
+import { useMemo, useState } from "react";
 import { encode } from "uqr";
 import { useCopy } from "../../lib/clipboard";
 import { datedName, downloadText } from "../../lib/download";
@@ -31,7 +30,6 @@ import { registerPasskey } from "../../lib/webauthn";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { qrPath } from "../../lib/qr-path";
-import { Refusal } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import {
   backupCodesFile,
@@ -41,6 +39,7 @@ import {
   totpAction,
   type MfaMethod,
 } from "./second-factor-model";
+import { StepForm } from "./step-form";
 
 function BackupCodes({
   codes,
@@ -163,56 +162,6 @@ function ProofField({
         </>
       )}
     </div>
-  );
-}
-
-/**
- * One change of second factor: what it asks, what is still wanting said
- * above its buttons, and the way out.
- */
-function FactorForm({
-  className,
-  said,
-  send,
-  danger,
-  more,
-  onSend,
-  onCancel,
-  children,
-}: {
-  className?: string;
-  said: string | null;
-  /** What the button that sends says. */
-  send: ReactNode;
-  danger?: boolean;
-  /** Another button, between the two. */
-  more?: ReactNode;
-  onSend: () => void;
-  onCancel: () => void;
-  children: ReactNode;
-}) {
-  const { t } = useLingui();
-  return (
-    <form
-      noValidate
-      className={cn("flex max-w-md flex-col gap-3", className)}
-      onSubmit={(event: SubmitEvent) => {
-        event.preventDefault();
-        onSend();
-      }}
-    >
-      {children}
-      <Refusal text={said} className="mt-0" />
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant={danger ? "danger" : "default"}>
-          {send}
-        </Button>
-        {more}
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          {t`Cancel`}
-        </Button>
-      </div>
-    </form>
   );
 }
 
@@ -459,7 +408,7 @@ export function SecondFactorSetup({
         </ul>
       ) : null}
       {removing ? (
-        <FactorForm
+        <StepForm
           said={needs.said}
           send={t`Remove the passkey`}
           danger
@@ -484,7 +433,7 @@ export function SecondFactorSetup({
               : t`${removingLabel} will no longer sign you in.`}
           </p>
           {proofField(passkeyProofKind)}
-        </FactorForm>
+        </StepForm>
       ) : null}
       {open ? null : (
         <>
@@ -563,7 +512,7 @@ export function SecondFactorSetup({
         </>
       )}
       {remaking ? (
-        <FactorForm
+        <StepForm
           said={needs.said}
           send={t`Make new codes`}
           onCancel={close}
@@ -583,10 +532,10 @@ export function SecondFactorSetup({
             {t`New codes take the place of the ones you saved, which stop working.`}
           </p>
           {proofField(passkeyProofKind)}
-        </FactorForm>
+        </StepForm>
       ) : null}
       {secret ? (
-        <FactorForm
+        <StepForm
           className="max-w-2xl gap-5"
           said={needs.said}
           send={
@@ -665,10 +614,10 @@ export function SecondFactorSetup({
             />
           </div>
           {proofField(totpProof)}
-        </FactorForm>
+        </StepForm>
       ) : null}
       {passkeyProof && passkeyProofKind ? (
-        <FactorForm
+        <StepForm
           said={needs.said}
           send={
             <>
@@ -682,10 +631,10 @@ export function SecondFactorSetup({
           }}
         >
           {proofField(passkeyProofKind)}
-        </FactorForm>
+        </StepForm>
       ) : null}
       {emailStep === "proof" && emailProof ? (
-        <FactorForm
+        <StepForm
           said={needs.said}
           send={t`Send the code`}
           onCancel={close}
@@ -697,10 +646,10 @@ export function SecondFactorSetup({
             {t`A code by email is one more way into this account: confirm it is you before it is added.`}
           </p>
           {proofField(emailProof)}
-        </FactorForm>
+        </StepForm>
       ) : null}
       {emailStep === "code" ? (
-        <FactorForm
+        <StepForm
           said={needs.said}
           send={t`Confirm the code`}
           onCancel={close}
@@ -749,10 +698,10 @@ export function SecondFactorSetup({
             value={code}
             onChange={(event) => setCode(event.target.value)}
           />
-        </FactorForm>
+        </StepForm>
       ) : null}
       {emailStep === "disable" ? (
-        <FactorForm
+        <StepForm
           said={needs.said}
           send={t`Turn off the code by email`}
           onCancel={close}
@@ -773,7 +722,7 @@ export function SecondFactorSetup({
               : t`Sign-ins to this account will no longer ask for a code by email.`}
           </p>
           {proofField(emailOffProof)}
-        </FactorForm>
+        </StepForm>
       ) : null}
     </div>
   );

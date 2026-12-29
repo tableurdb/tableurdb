@@ -84,6 +84,7 @@ export type ProofPurpose =
   | "administration"
   | "second_factor"
   | "own_password"
+  | "own_address"
   | "own_account";
 
 /**

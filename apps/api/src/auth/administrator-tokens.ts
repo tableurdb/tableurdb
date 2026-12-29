@@ -97,6 +97,21 @@ export async function listAdministratorTokens(
   });
 }
 
+/** Whether a token of a kind was made and not revoked, expired or not. */
+export async function hasAdministratorToken(
+  db: Database,
+  kind: AdministratorTokenKind,
+): Promise<boolean> {
+  const token = await db
+    .selectFrom("delegatedAccesses")
+    .select("id")
+    .where("kind", "=", kind)
+    .where("revokedAt", "is", null)
+    .limit(1)
+    .executeTakeFirst();
+  return token !== undefined;
+}
+
 /** Any administrator may revoke one, whoever made it. */
 export async function revokeAdministratorToken(
   db: Database,

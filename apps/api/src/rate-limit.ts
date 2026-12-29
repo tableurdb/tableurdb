@@ -66,12 +66,12 @@ const SIGN_IN_CALL =
   /^(auth\.(login|signup|totp\.verify|backup\.verify|email\.(send|verify)|webauthn\.authenticate\w*|invitation|acceptInvitation|erase|changePassword|requestPasswordReset|resetLink|resetPassword|confirmSignup))$/;
 
 /**
- * The proofs a signed-in person gives before a factor changes or before
- * Administration: guesses too, held by the account's lock rather than by
+ * The proofs a signed-in person gives before a factor or the address of
+ * their account changes, or before Administration: guesses too, held by the account's lock rather than by
  * the address, since each needs the session.
  */
 const PROOF_CALL =
-  /^(auth\.(totp\.confirm|email\.(begin|disable)|webauthn\.(registerBegin|remove))|admin\.stepUp)$/;
+  /^(auth\.(totp\.confirm|email\.(begin|disable)|address\.(begin|confirm)|webauthn\.(registerBegin|remove))|admin\.stepUp)$/;
 
 /**
  * Whether a call checks a password, a code or a secret link. A request

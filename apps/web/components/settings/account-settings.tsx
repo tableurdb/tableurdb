@@ -11,9 +11,11 @@ import { Arrival } from "../shell/arrival";
 import { DrawnTogether } from "../shell/drawn-together";
 import { NotebookPage, RuledSection } from "../shell/notebook-page";
 import { NotificationPreferences } from "./notification-preferences";
+import { OwnAddress } from "./own-address";
 import { PasswordForm } from "./password-form";
 import { ProfileForm } from "./profile-form";
 import { SecondFactorSetup } from "./second-factor";
+import { ownAccountProof } from "./second-factor-model";
 import { TokenForm } from "./token-form";
 import { useLingui } from "@lingui/react/macro";
 import { onceDialogCloses } from "../../lib/dialog-focus";
@@ -50,16 +52,9 @@ export function AccountSettings() {
 
   if (!user) return null;
 
-  // What deleting the account asks, as the server does: the password and
-  // the authenticator's code when the account has them, a recent sign-in
-  // where neither can be asked (a passkey, a code by email, which a
-  // sign-in alone checks).
-  const eraseAsksCode = user.mfaMethods.includes("totp");
-  const eraseAsksSignIn =
-    !user.hasPassword ||
-    ((user.mfaMethods.includes("webauthn") ||
-      user.mfaMethods.includes("email")) &&
-      !eraseAsksCode);
+  // What deleting the account asks, as the server does.
+  const { code: eraseAsksCode, recentSignIn: eraseAsksSignIn } =
+    ownAccountProof(user);
   // The server does not say which of the two was wrong.
   const wrongProof: Need = {
     missing: true,
@@ -87,8 +82,20 @@ export function AccountSettings() {
         <RuledSection title={t`Profile`}>
           <ProfileForm
             displayName={user.displayName}
-            email={user.email}
             nameManaged={user.nameManaged}
+          />
+          <OwnAddress
+            user={user}
+            onChanged={() =>
+              Promise.all(
+                [
+                  api.session.current.queryKey(),
+                  api.auth.address.keeper.queryKey(),
+                ].map((queryKey) =>
+                  queryClient.invalidateQueries({ queryKey }),
+                ),
+              )
+            }
           />
         </RuledSection>
         {reads ? <NotificationPreferences /> : null}

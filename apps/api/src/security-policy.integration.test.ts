@@ -1119,6 +1119,7 @@ describe("the security policy", () => {
           .selectFrom("passwordResets")
           .select("id")
           .where("userId", "=", person.id)
+          .where("expiresAt", ">", new Date())
           .execute(),
       ).toEqual([]);
       // The person signs in with the new address, no longer with the old.

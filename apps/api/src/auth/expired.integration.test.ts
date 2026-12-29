@@ -90,11 +90,32 @@ describe("expired sign-ins", () => {
       })
       .execute();
 
+    // Two codes were mailed: one an hour ago, one whose hour still runs,
+    // which counts what was sent though it opens nothing any more.
+    const code = (purpose: "enroll" | "login", windowStart: Date) => ({
+      userId: account.id,
+      purpose,
+      codeHash: randomBytes(32).toString("hex"),
+      expiresAt: past,
+      windowStart,
+    });
+    await db
+      .insertInto("emailOtpCodes")
+      .values([
+        code("enroll", new Date(Date.now() - 61 * 60_000)),
+        code("login", new Date(Date.now() - 20 * 60_000)),
+      ])
+      .execute();
+
     expect(await purgeExpiredSignIns(db)).toEqual({
       sessions: 1,
       states: 1,
       challenges: 2,
+      codes: 1,
     });
+    expect(
+      await db.selectFrom("emailOtpCodes").select("purpose").execute(),
+    ).toEqual([{ purpose: "login" }]);
     expect(await count("sessions")).toBe(0);
     expect(await count("oauthStates")).toBe(0);
     expect(await count("loginChallenges")).toBe(0);
@@ -125,6 +146,7 @@ describe("expired sign-ins", () => {
       sessions: 0,
       states: 0,
       challenges: 0,
+      codes: 0,
     });
     expect(await count("sessions")).toBe(sessions);
     expect(await count("oauthStates")).toBe(1);

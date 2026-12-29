@@ -2498,6 +2498,10 @@ msgstr "A logo is a PNG, JPEG, or WebP image of 256 KiB at most"
 msgid "A longer password is the strongest rule: TableurDB asks for no mix of characters, and never for a change on a schedule."
 msgstr "A longer password is the strongest rule: TableurDB asks for no mix of characters, and never for a change on a schedule."
 
+#: components/settings/own-address.tsx
+msgid "A mail was sent to {address}. Its code works once, for ten minutes."
+msgstr "A mail was sent to {address}. Its code works once, for ten minutes."
+
 #: components/admin/limits-tab.tsx
 msgid "A message a page sends live"
 msgstr "A message a page sends live"
@@ -4096,7 +4100,7 @@ msgstr "An administrator asks it of every public link on this instance."
 msgid "An administrator can put it right: tell them."
 msgstr "An administrator can put it right: tell them."
 
-#: components/settings/profile-form.tsx
+#: components/settings/own-address.tsx
 msgid "An administrator changes the address."
 msgstr "An administrator changes the address."
 
@@ -5236,7 +5240,7 @@ msgstr "Came back too late, or from another browser"
 #: components/record/row-proposals.tsx
 #: components/record/take-step.tsx
 #: components/settings/role-end.tsx
-#: components/settings/second-factor.tsx
+#: components/settings/step-form.tsx
 #: components/settings/webhooks-panel.tsx
 #: components/shell/dialogs.tsx
 #: components/shell/jobs-menu.tsx
@@ -5347,6 +5351,7 @@ msgid "Certificate verified against"
 msgstr "Certificate verified against"
 
 #: components/admin/account-handoff.tsx
+#: components/settings/own-address.tsx
 #: components/settings/webhooks-panel.tsx
 #: components/table/link-list.tsx
 msgid "Change"
@@ -5377,6 +5382,10 @@ msgstr "Change column"
 #: components/settings/person-event-labels.ts
 msgid "Change proposed to a row, or your proposal answered"
 msgstr "Change proposed to a row, or your proposal answered"
+
+#: components/settings/own-address.tsx
+msgid "Change the address"
+msgstr "Change the address"
 
 #: components/record/row-proposals.tsx
 msgid "Change the fields as they should be. Nothing is written in the row until someone who may edit it accepts."
@@ -5897,6 +5906,7 @@ msgid "Code by email"
 msgstr "Code by email"
 
 #: components/settings/account-settings.tsx
+#: components/settings/own-address.tsx
 msgid "Code from your authenticator app, or a backup code"
 msgstr "Code from your authenticator app, or a backup code"
 
@@ -5905,6 +5915,7 @@ msgid "Code of your authenticator"
 msgstr "Code of your authenticator"
 
 #: components/auth/auth-page.tsx
+#: components/settings/own-address.tsx
 #: components/settings/second-factor.tsx
 msgid "Code received by email"
 msgstr "Code received by email"
@@ -6164,6 +6175,7 @@ msgstr "Confirm"
 msgid "Confirm it is you"
 msgstr "Confirm it is you"
 
+#: components/settings/own-address.tsx
 #: components/settings/second-factor.tsx
 msgid "Confirm the code"
 msgstr "Confirm the code"
@@ -7629,7 +7641,7 @@ msgstr "Editors"
 #: components/admin/notify-common.tsx
 #: components/auth/auth-page.tsx
 #: components/fields/field-meta.tsx
-#: components/settings/profile-form.tsx
+#: components/settings/own-address.tsx
 #: components/settings/webhooks-panel.tsx
 msgid "Email"
 msgstr "Email"
@@ -7860,6 +7872,7 @@ msgid "Enter one of your backup codes, whole."
 msgstr "Enter one of your backup codes, whole."
 
 #: components/settings/account-settings.tsx
+#: components/settings/own-address.tsx
 msgid "Enter the code from your authenticator app, or a backup code."
 msgstr "Enter the code from your authenticator app, or a backup code."
 
@@ -7872,11 +7885,16 @@ msgstr "Enter the install token."
 msgid "Enter the name others will see."
 msgstr "Enter the name others will see."
 
+#: components/settings/own-address.tsx
+msgid "Enter the new address."
+msgstr "Enter the new address."
+
 #: components/auth/confirm-signup-page.tsx
 msgid "Enter the password given when signing up instead"
 msgstr "Enter the password given when signing up instead"
 
 #: components/auth/auth-page.tsx
+#: components/settings/own-address.tsx
 #: components/settings/second-factor.tsx
 msgid "Enter the six digits of the code."
 msgstr "Enter the six digits of the code."
@@ -7896,6 +7914,7 @@ msgstr "Enter your email address."
 #: components/auth/auth-page.tsx
 #: components/auth/confirm-signup-page.tsx
 #: components/settings/account-settings.tsx
+#: components/settings/own-address.tsx
 #: components/settings/second-factor.tsx
 msgid "Enter your password."
 msgstr "Enter your password."
@@ -8831,6 +8850,10 @@ msgstr "Fit the width"
 #: components/grid/grid-header.tsx
 msgid "Fit the width to the content"
 msgstr "Fit the width to the content"
+
+#: components/settings/own-address.tsx
+msgid "Five codes were sent within the hour: ask for another later."
+msgstr "Five codes were sent within the hour: ask for another later."
 
 #: components/fields/field-settings.tsx
 msgid "Flag"
@@ -10397,6 +10420,10 @@ msgstr "It is given the rows of this view, with the fields the view shows, as ea
 msgid "It is kept on the change trail and sent to those who run the bases."
 msgstr "It is kept on the change trail and sent to those who run the bases."
 
+#: components/settings/own-address.tsx
+msgid "It is named in ADMIN_EMAILS: whoever runs this instance takes it out of there before you change it."
+msgstr "It is named in ADMIN_EMAILS: whoever runs this instance takes it out of there before you change it."
+
 #: components/reviews/review-lines.tsx
 msgid "It is taken away at once, on the change trail under your name, with the review as its reason."
 msgstr "It is taken away at once, on the change trail under your name, with the review as its reason."
@@ -10412,6 +10439,10 @@ msgstr "It lists the roles held now in what it covers. Whoever has roles to answ
 #: components/dashboards/share-dashboard.tsx
 msgid "it reads people, or a field you do not see or that is gone"
 msgstr "it reads people, or a field you do not see or that is gone"
+
+#: components/settings/own-address.tsx
+msgid "It receives a code to give back here. The address you leave is told of the change."
+msgstr "It receives a code to give back here. The address you leave is told of the change."
 
 #: components/table/automation-calls.tsx
 msgid "It runs about the same row, in its own turn, with the access of whoever made it. This automation goes on without waiting for it."
@@ -12059,6 +12090,7 @@ msgstr "Never used"
 msgid "Never: started by hand"
 msgstr "Never: started by hand"
 
+#: components/settings/own-address.tsx
 #: components/views/calendar-feed.tsx
 msgid "New address"
 msgstr "New address"
@@ -16641,6 +16673,7 @@ msgid "Send an email"
 msgstr "Send an email"
 
 #: components/auth/auth-page.tsx
+#: components/settings/own-address.tsx
 #: components/settings/second-factor.tsx
 msgid "Send another code"
 msgstr "Send another code"
@@ -16659,6 +16692,7 @@ msgstr "Send notice"
 msgid "Send test event"
 msgstr "Send test event"
 
+#: components/settings/own-address.tsx
 #: components/settings/second-factor.tsx
 msgid "Send the code"
 msgstr "Send the code"
@@ -18522,6 +18556,14 @@ msgstr "The address of an incoming webhook made in your Slack workspace."
 msgid "The address of the tile server map views draw their background from: it starts with https:// and holds {0}, {1}, and {2}. Empty, maps keep their plain background. Each tile shown tells that server which places people look at; pages open before the change show it once reloaded."
 msgstr "The address of the tile server map views draw their background from: it starts with https:// and holds {0}, {1}, and {2}. Empty, maps keep their plain background. Each tile shown tells that server which places people look at; pages open before the change show it once reloaded."
 
+#: lib/errors.ts
+msgid "The address of this account is not changed here: ask an administrator"
+msgstr "The address of this account is not changed here: ask an administrator"
+
+#: components/settings/own-address.tsx
+msgid "The address of your account is changed."
+msgstr "The address of your account is changed."
+
 #: components/table/change-link.tsx
 #: components/table/new-link.tsx
 msgid "The addresses of the sites that may show this link in a frame, each starting with https://. Without one, no site can."
@@ -18748,6 +18790,10 @@ msgstr "The client's table changed: refresh its fields"
 #: components/settings/second-factor.tsx
 msgid "The code by email is your only second factor. Your backup codes stop working with it."
 msgstr "The code by email is your only second factor. Your backup codes stop working with it."
+
+#: components/settings/own-address.tsx
+msgid "The code could not be sent: check the address, or try again in a minute."
+msgstr "The code could not be sent: check the address, or try again in a minute."
 
 #: lib/errors.ts
 msgid "The code could not be sent: try again in a minute, or use a backup code"
@@ -20170,6 +20216,10 @@ msgid "This account signs in through your organization's sign-in: it has no pass
 msgstr "This account signs in through your organization's sign-in: it has no password here"
 
 #: lib/errors.ts
+msgid "This account’s address is named in ADMIN_EMAILS: left free, it would make an administrator of whoever signs up with it. Whoever runs this instance takes it out of there first."
+msgstr "This account’s address is named in ADMIN_EMAILS: left free, it would make an administrator of whoever signs up with it. Whoever runs this instance takes it out of there first."
+
+#: lib/errors.ts
 msgid "This action is not available on a client's table yet"
 msgstr "This action is not available on a client's table yet"
 
@@ -20598,6 +20648,10 @@ msgstr "This instance sends no email, so it cannot confirm a new address. Open t
 msgid "This instance sends no email, so it cannot confirm your address. Ask an administrator for an account, or use the invitation link you were sent."
 msgstr "This instance sends no email, so it cannot confirm your address. Ask an administrator for an account, or use the invitation link you were sent."
 
+#: components/settings/own-address.tsx
+msgid "This instance takes only your organization's addresses."
+msgstr "This instance takes only your organization's addresses."
+
 #: components/auth/auth-page.tsx
 msgid "This instance uses single sign-on. A password works only for administrators."
 msgstr "This instance uses single sign-on. A password works only for administrators."
@@ -20625,6 +20679,10 @@ msgstr "This invitation does not exist or has expired."
 #: components/public/invitation-page.tsx
 msgid "This invitation was sent to another address. Sign out, then sign in as {email}."
 msgstr "This invitation was sent to another address. Sign out, then sign in as {email}."
+
+#: components/settings/own-address.tsx
+msgid "This is already the address of your account."
+msgstr "This is already the address of your account."
 
 #: components/admin/backups-section.tsx
 msgid "This is not a whole age public key: one starts with age1, and a character is missing, added or changed."
@@ -21250,6 +21308,10 @@ msgstr "To bring a base you own here, open its settings and choose this workspac
 #: components/admin/auth-labels.ts
 msgid "To change a second factor"
 msgstr "To change a second factor"
+
+#: components/admin/auth-labels.ts
+msgid "To change their address"
+msgstr "To change their address"
 
 #: components/admin/auth-labels.ts
 msgid "To change their password"
@@ -22814,12 +22876,14 @@ msgstr "Wrong email or password"
 
 #: components/public/share-access.tsx
 #: components/settings/account-settings.tsx
+#: components/settings/own-address.tsx
 msgid "Wrong password"
 msgstr "Wrong password"
 
 #: components/admin/step-up.tsx
 #: components/record/take-step.tsx
 #: components/settings/account-settings.tsx
+#: components/settings/own-address.tsx
 msgid "Wrong password or code"
 msgstr "Wrong password or code"
 
@@ -22959,6 +23023,10 @@ msgstr "You no longer manage its members and its teams. Only another owner can m
 msgid "You read Administration as an auditor: every page is open to you, and nothing in it can be changed. What you export is written to the change trail under your name."
 msgstr "You read Administration as an auditor: every page is open to you, and nothing in it can be changed. What you export is written to the change trail under your name."
 
+#: components/settings/own-address.tsx
+msgid "You sign in with it, and it receives what the app mails you."
+msgstr "You sign in with it, and it receives what the app mails you."
+
 #: components/settings/api-docs.tsx
 msgid "You write no row of this table, and a token has your rights: it reads it only."
 msgstr "You write no row of this table, and a token has your rights: it reads it only."
@@ -23015,7 +23083,7 @@ msgstr "Your notifications"
 msgid "Your organization asks for a second factor on this account: set one up below to go on."
 msgstr "Your organization asks for a second factor on this account: set one up below to go on."
 
-#: components/settings/profile-form.tsx
+#: components/settings/own-address.tsx
 msgid "Your organization's directory keeps your name and address: change them there."
 msgstr "Your organization's directory keeps your name and address: change them there."
 
@@ -23075,6 +23143,10 @@ msgstr "Your password is set. Sign in with it."
 msgid "Your password, to confirm a change of second factor"
 msgstr "Your password, to confirm a change of second factor"
 
+#: components/settings/own-address.tsx
+msgid "Your password, to confirm it is you"
+msgstr "Your password, to confirm it is you"
+
 #: components/shell/notification-items.ts
 msgid "Your role {role} lasts until {day}"
 msgstr "Your role {role} lasts until {day}"
@@ -23102,6 +23174,10 @@ msgstr "Your role: {role}"
 #: components/settings/person-event-labels.ts
 msgid "Your second factors removed"
 msgstr "Your second factors removed"
+
+#: components/settings/own-address.tsx
+msgid "Your sign-in is part of the proof: it must be less than ten minutes old."
+msgstr "Your sign-in is part of the proof: it must be less than ten minutes old."
 
 #: components/settings/account-settings.tsx
 msgid "Your sign-in is the proof here: sign out, sign in again, and delete within ten minutes."

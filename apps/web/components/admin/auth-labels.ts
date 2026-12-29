@@ -113,6 +113,7 @@ export function useAuthLabels() {
     administration: t`For a change in Administration`,
     second_factor: t`To change a second factor`,
     own_password: t`To change their password`,
+    own_address: t`To change their address`,
     own_account: t`To delete their account`,
     admin_disable: t`Account disabled`,
     admin_erase: t`By an administrator`,

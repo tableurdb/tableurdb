@@ -138,7 +138,7 @@ describe("an address ADMIN_EMAILS lists", () => {
     ]);
   });
 
-  it("keeps its administrator until it is another's, or listed no more", async () => {
+  it("keeps its administrator, and its account, until it is listed no more", async () => {
     const { userId } = await admin
       .call()
       .admin.createAccount({ email: at("kept"), displayName: "Kept" });
@@ -146,13 +146,26 @@ describe("an address ADMIN_EMAILS lists", () => {
       errorCode(admin.call().admin.setAdmin({ userId, admin: false }));
     expect(await remove()).toBe("set_by_environment");
     expect((await found(at("kept")))?.isAdmin).toBe(true);
-    await admin.call().admin.updateAccount({
-      userId,
-      displayName: "Kept",
-      email: at("kept-no-more"),
-    });
-    expect(await remove()).toBe("ok");
-    await promoteListedAdmins(db, env.ADMIN_EMAILS);
+    const leave = () =>
+      errorCode(
+        admin.call().admin.updateAccount({
+          userId,
+          displayName: "Kept",
+          email: at("kept-no-more"),
+        }),
+      );
+    // Left while it is listed, it would make an administrator of whoever
+    // signs up with it.
+    expect(await leave()).toBe("address_listed");
+    const listed = env.ADMIN_EMAILS;
+    env.ADMIN_EMAILS = at("someone-else");
+    try {
+      expect(await leave()).toBe("ok");
+      expect(await remove()).toBe("ok");
+      await promoteListedAdmins(db, env.ADMIN_EMAILS);
+    } finally {
+      env.ADMIN_EMAILS = listed;
+    }
     expect((await found(at("kept-no-more")))?.isAdmin).toBe(false);
   });
 

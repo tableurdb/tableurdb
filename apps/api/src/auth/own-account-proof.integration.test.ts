@@ -16,7 +16,7 @@ import {
   nextTotp,
   signUpProved,
 } from "../trpc/caller.test-helpers.js";
-import { FRESH_SIGN_IN_MS, proveOwnErasure } from "./erase-proof.js";
+import { FRESH_SIGN_IN_MS, proveOwnAccount } from "./own-account-proof.js";
 import {
   accountWith,
   FACTOR_PASSWORD,
@@ -49,7 +49,7 @@ describe("deleting one's own account", () => {
       .executeTakeFirst();
 
   beforeAll(async () => {
-    const created = await createTestDatabase("erase-proof");
+    const created = await createTestDatabase("own-account-proof");
     db = created.db;
     close = created.close;
     // The instance's administrator: the accounts below are ordinary ones.
@@ -188,7 +188,7 @@ describe("deleting one's own account", () => {
       },
     ) => {
       const account = await accountWith(db, env.AUTH_ENCRYPTION_KEY, shape);
-      return proveOwnErasure(db, env.AUTH_ENCRYPTION_KEY, {
+      return proveOwnAccount(db, env.AUTH_ENCRYPTION_KEY, {
         userId: account.id,
         startedAt,
         proof: proof(account),

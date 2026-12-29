@@ -137,7 +137,22 @@ export async function createAskedResetLink(
   });
 }
 
-/** Ends the links an account has, kept for the record, and writes one. */
+/** Ends the links an account has: kept for the record, and counted still. */
+export async function endResetLinks(
+  db: Database,
+  userId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await db
+    .updateTable("passwordResets")
+    .set({ expiresAt: now })
+    .where("userId", "=", userId)
+    .where("usedAt", "is", null)
+    .where("expiresAt", ">", now)
+    .execute();
+}
+
+/** Ends the links an account has, and writes one. */
 async function writeResetLink(
   tx: Tx,
   input: { userId: string; createdBy: string | null; ttlMs: number },
@@ -145,13 +160,7 @@ async function writeResetLink(
   const token = randomBytes(32).toString("base64url");
   const now = new Date();
   const expiresAt = new Date(now.getTime() + input.ttlMs);
-  await tx
-    .updateTable("passwordResets")
-    .set({ expiresAt: now })
-    .where("userId", "=", input.userId)
-    .where("usedAt", "is", null)
-    .where("expiresAt", ">", now)
-    .execute();
+  await endResetLinks(tx, input.userId, now);
   await tx
     .insertInto("passwordResets")
     .values({

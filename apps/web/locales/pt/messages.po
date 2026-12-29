@@ -2498,6 +2498,10 @@ msgstr "Um logótipo é uma imagem PNG, JPEG ou WebP de 256 KiB, no máximo"
 msgid "A longer password is the strongest rule: TableurDB asks for no mix of characters, and never for a change on a schedule."
 msgstr "Uma palavra-passe mais longa é a regra mais forte: o TableurDB não exige nenhuma mistura de caracteres nem uma alteração periódica."
 
+#: components/settings/own-address.tsx
+msgid "A mail was sent to {address}. Its code works once, for ten minutes."
+msgstr "Foi enviado um e-mail para {address}. O código serve uma vez, durante dez minutos."
+
 #: components/admin/limits-tab.tsx
 msgid "A message a page sends live"
 msgstr "Uma mensagem que uma página envia em direto"
@@ -4096,7 +4100,7 @@ msgstr "Um administrador exige-o a todos os links públicos desta instância."
 msgid "An administrator can put it right: tell them."
 msgstr "Um administrador pode resolver isto: avise-o."
 
-#: components/settings/profile-form.tsx
+#: components/settings/own-address.tsx
 msgid "An administrator changes the address."
 msgstr "É um administrador que altera o endereço."
 
@@ -5236,7 +5240,7 @@ msgstr "Regressou demasiado tarde ou a partir de outro navegador"
 #: components/record/row-proposals.tsx
 #: components/record/take-step.tsx
 #: components/settings/role-end.tsx
-#: components/settings/second-factor.tsx
+#: components/settings/step-form.tsx
 #: components/settings/webhooks-panel.tsx
 #: components/shell/dialogs.tsx
 #: components/shell/jobs-menu.tsx
@@ -5347,6 +5351,7 @@ msgid "Certificate verified against"
 msgstr "Certificado verificado com"
 
 #: components/admin/account-handoff.tsx
+#: components/settings/own-address.tsx
 #: components/settings/webhooks-panel.tsx
 #: components/table/link-list.tsx
 msgid "Change"
@@ -5377,6 +5382,10 @@ msgstr "Coluna de alteração"
 #: components/settings/person-event-labels.ts
 msgid "Change proposed to a row, or your proposal answered"
 msgstr "Alteração proposta a uma linha, ou resposta à sua proposta"
+
+#: components/settings/own-address.tsx
+msgid "Change the address"
+msgstr "Alterar o endereço"
 
 #: components/record/row-proposals.tsx
 msgid "Change the fields as they should be. Nothing is written in the row until someone who may edit it accepts."
@@ -5897,6 +5906,7 @@ msgid "Code by email"
 msgstr "Código por e-mail"
 
 #: components/settings/account-settings.tsx
+#: components/settings/own-address.tsx
 msgid "Code from your authenticator app, or a backup code"
 msgstr "Código da sua aplicação de autenticação ou um código de recuperação"
 
@@ -5905,6 +5915,7 @@ msgid "Code of your authenticator"
 msgstr "Código da sua aplicação de autenticação"
 
 #: components/auth/auth-page.tsx
+#: components/settings/own-address.tsx
 #: components/settings/second-factor.tsx
 msgid "Code received by email"
 msgstr "Código recebido por e-mail"
@@ -6164,6 +6175,7 @@ msgstr "Confirmar"
 msgid "Confirm it is you"
 msgstr "Confirme a sua identidade"
 
+#: components/settings/own-address.tsx
 #: components/settings/second-factor.tsx
 msgid "Confirm the code"
 msgstr "Confirmar o código"
@@ -7629,7 +7641,7 @@ msgstr "Editores"
 #: components/admin/notify-common.tsx
 #: components/auth/auth-page.tsx
 #: components/fields/field-meta.tsx
-#: components/settings/profile-form.tsx
+#: components/settings/own-address.tsx
 #: components/settings/webhooks-panel.tsx
 msgid "Email"
 msgstr "E-mail"
@@ -7860,6 +7872,7 @@ msgid "Enter one of your backup codes, whole."
 msgstr "Introduza um dos seus códigos de recuperação, completo."
 
 #: components/settings/account-settings.tsx
+#: components/settings/own-address.tsx
 msgid "Enter the code from your authenticator app, or a backup code."
 msgstr "Introduza o código da sua aplicação de autenticação ou um código de recuperação."
 
@@ -7872,11 +7885,16 @@ msgstr "Introduza o token de instalação."
 msgid "Enter the name others will see."
 msgstr "Introduza o nome que os outros verão."
 
+#: components/settings/own-address.tsx
+msgid "Enter the new address."
+msgstr "Introduza o novo endereço."
+
 #: components/auth/confirm-signup-page.tsx
 msgid "Enter the password given when signing up instead"
 msgstr "Introduzir antes a palavra-passe indicada na inscrição"
 
 #: components/auth/auth-page.tsx
+#: components/settings/own-address.tsx
 #: components/settings/second-factor.tsx
 msgid "Enter the six digits of the code."
 msgstr "Introduza os seis algarismos do código."
@@ -7896,6 +7914,7 @@ msgstr "Introduza o seu endereço de e-mail."
 #: components/auth/auth-page.tsx
 #: components/auth/confirm-signup-page.tsx
 #: components/settings/account-settings.tsx
+#: components/settings/own-address.tsx
 #: components/settings/second-factor.tsx
 msgid "Enter your password."
 msgstr "Introduza a sua palavra-passe."
@@ -8831,6 +8850,10 @@ msgstr "Ajustar à largura"
 #: components/grid/grid-header.tsx
 msgid "Fit the width to the content"
 msgstr "Ajustar a largura ao conteúdo"
+
+#: components/settings/own-address.tsx
+msgid "Five codes were sent within the hour: ask for another later."
+msgstr "Foram enviados cinco códigos numa hora: peça outro mais tarde."
 
 #: components/fields/field-settings.tsx
 msgid "Flag"
@@ -10397,6 +10420,10 @@ msgstr "Recebe as linhas desta vista, com os campos que a vista mostra, tal como
 msgid "It is kept on the change trail and sent to those who run the bases."
 msgstr "Fica no registo de alterações e é enviado a quem gere as bases."
 
+#: components/settings/own-address.tsx
+msgid "It is named in ADMIN_EMAILS: whoever runs this instance takes it out of there before you change it."
+msgstr "Consta de ADMIN_EMAILS: quem gere esta instância retira-o de lá antes de o alterar."
+
 #: components/reviews/review-lines.tsx
 msgid "It is taken away at once, on the change trail under your name, with the review as its reason."
 msgstr "É removido de imediato e fica no registo de alterações em seu nome, com a revisão como motivo."
@@ -10412,6 +10439,10 @@ msgstr "Lista os papéis agora em vigor no que abrange. Quem tem papéis a que r
 #: components/dashboards/share-dashboard.tsx
 msgid "it reads people, or a field you do not see or that is gone"
 msgstr "lê pessoas, ou um campo que não vê ou que já não existe"
+
+#: components/settings/own-address.tsx
+msgid "It receives a code to give back here. The address you leave is told of the change."
+msgstr "Recebe um código a introduzir aqui. O endereço que deixa é avisado da alteração."
 
 #: components/table/automation-calls.tsx
 msgid "It runs about the same row, in its own turn, with the access of whoever made it. This automation goes on without waiting for it."
@@ -12059,6 +12090,7 @@ msgstr "Nunca utilizado"
 msgid "Never: started by hand"
 msgstr "Nunca: iniciada à mão"
 
+#: components/settings/own-address.tsx
 #: components/views/calendar-feed.tsx
 msgid "New address"
 msgstr "Novo endereço"
@@ -16641,6 +16673,7 @@ msgid "Send an email"
 msgstr "Enviar um e-mail"
 
 #: components/auth/auth-page.tsx
+#: components/settings/own-address.tsx
 #: components/settings/second-factor.tsx
 msgid "Send another code"
 msgstr "Enviar outro código"
@@ -16659,6 +16692,7 @@ msgstr "Enviar o aviso"
 msgid "Send test event"
 msgstr "Enviar um evento de teste"
 
+#: components/settings/own-address.tsx
 #: components/settings/second-factor.tsx
 msgid "Send the code"
 msgstr "Enviar o código"
@@ -18522,6 +18556,14 @@ msgstr "O endereço de um webhook de entrada criado no seu espaço do Slack."
 msgid "The address of the tile server map views draw their background from: it starts with https:// and holds {0}, {1}, and {2}. Empty, maps keep their plain background. Each tile shown tells that server which places people look at; pages open before the change show it once reloaded."
 msgstr "O endereço do servidor de mosaicos de onde as vistas de mapa obtêm o fundo: começa por https:// e contém {0}, {1} e {2}. Vazio, os mapas mantêm o fundo liso. Cada mosaico apresentado indica a esse servidor que lugares as pessoas estão a ver; as páginas abertas antes da alteração mostram-no depois de recarregadas."
 
+#: lib/errors.ts
+msgid "The address of this account is not changed here: ask an administrator"
+msgstr "O endereço desta conta não se altera aqui: contacte um administrador"
+
+#: components/settings/own-address.tsx
+msgid "The address of your account is changed."
+msgstr "O endereço da sua conta foi alterado."
+
 #: components/table/change-link.tsx
 #: components/table/new-link.tsx
 msgid "The addresses of the sites that may show this link in a frame, each starting with https://. Without one, no site can."
@@ -18748,6 +18790,10 @@ msgstr "A tabela do cliente mudou: atualize os seus campos"
 #: components/settings/second-factor.tsx
 msgid "The code by email is your only second factor. Your backup codes stop working with it."
 msgstr "O código por e-mail é o seu único segundo fator. Os seus códigos de recuperação deixam de funcionar ao mesmo tempo."
+
+#: components/settings/own-address.tsx
+msgid "The code could not be sent: check the address, or try again in a minute."
+msgstr "Não foi possível enviar o código: verifique o endereço ou tente novamente dentro de um minuto."
 
 #: lib/errors.ts
 msgid "The code could not be sent: try again in a minute, or use a backup code"
@@ -20170,6 +20216,10 @@ msgid "This account signs in through your organization's sign-in: it has no pass
 msgstr "Esta conta inicia sessão através do início de sessão da sua organização: não tem palavra-passe aqui"
 
 #: lib/errors.ts
+msgid "This account’s address is named in ADMIN_EMAILS: left free, it would make an administrator of whoever signs up with it. Whoever runs this instance takes it out of there first."
+msgstr "O endereço desta conta consta de ADMIN_EMAILS: se ficasse livre, tornaria administrador quem se registasse com ele. Quem gere esta instância retira-o de lá primeiro."
+
+#: lib/errors.ts
 msgid "This action is not available on a client's table yet"
 msgstr "Esta ação ainda não está disponível na tabela de um cliente"
 
@@ -20598,6 +20648,10 @@ msgstr "Esta instância não envia e-mails, por isso não pode confirmar um novo
 msgid "This instance sends no email, so it cannot confirm your address. Ask an administrator for an account, or use the invitation link you were sent."
 msgstr "Esta instância não envia e-mails, por isso não pode confirmar o seu endereço. Peça uma conta a um administrador ou use o link do convite que recebeu."
 
+#: components/settings/own-address.tsx
+msgid "This instance takes only your organization's addresses."
+msgstr "Esta instância só aceita endereços da sua organização."
+
 #: components/auth/auth-page.tsx
 msgid "This instance uses single sign-on. A password works only for administrators."
 msgstr "Esta instância usa o início de sessão único. Uma palavra-passe só funciona para os administradores."
@@ -20625,6 +20679,10 @@ msgstr "Este convite não existe ou expirou."
 #: components/public/invitation-page.tsx
 msgid "This invitation was sent to another address. Sign out, then sign in as {email}."
 msgstr "Este convite foi enviado para outro endereço. Termine a sessão e inicie-a como {email}."
+
+#: components/settings/own-address.tsx
+msgid "This is already the address of your account."
+msgstr "Este já é o endereço da sua conta."
 
 #: components/admin/backups-section.tsx
 msgid "This is not a whole age public key: one starts with age1, and a character is missing, added or changed."
@@ -21250,6 +21308,10 @@ msgstr "Para trazer para aqui uma base de que é proprietário, abra as definiç
 #: components/admin/auth-labels.ts
 msgid "To change a second factor"
 msgstr "Para alterar um segundo fator"
+
+#: components/admin/auth-labels.ts
+msgid "To change their address"
+msgstr "Para alterar o endereço"
 
 #: components/admin/auth-labels.ts
 msgid "To change their password"
@@ -22814,12 +22876,14 @@ msgstr "E-mail ou palavra-passe errados"
 
 #: components/public/share-access.tsx
 #: components/settings/account-settings.tsx
+#: components/settings/own-address.tsx
 msgid "Wrong password"
 msgstr "Palavra-passe errada"
 
 #: components/admin/step-up.tsx
 #: components/record/take-step.tsx
 #: components/settings/account-settings.tsx
+#: components/settings/own-address.tsx
 msgid "Wrong password or code"
 msgstr "Palavra-passe ou código errados"
 
@@ -22959,6 +23023,10 @@ msgstr "Deixa de gerir os membros e as equipas do espaço. Só outro proprietár
 msgid "You read Administration as an auditor: every page is open to you, and nothing in it can be changed. What you export is written to the change trail under your name."
 msgstr "Lê a Administração como auditor: todas as páginas estão acessíveis e nada nelas pode ser alterado. O que exportar fica escrito no registo de alterações em seu nome."
 
+#: components/settings/own-address.tsx
+msgid "You sign in with it, and it receives what the app mails you."
+msgstr "Inicia sessão com ele, e é nele que recebe os e-mails da aplicação."
+
 #: components/settings/api-docs.tsx
 msgid "You write no row of this table, and a token has your rights: it reads it only."
 msgstr "Não escreve nenhuma linha desta tabela, e um token tem os seus direitos: apenas a lê."
@@ -23015,7 +23083,7 @@ msgstr "As suas notificações"
 msgid "Your organization asks for a second factor on this account: set one up below to go on."
 msgstr "A sua organização exige um segundo fator nesta conta: configure um abaixo para continuar."
 
-#: components/settings/profile-form.tsx
+#: components/settings/own-address.tsx
 msgid "Your organization's directory keeps your name and address: change them there."
 msgstr "O diretório da sua organização guarda o seu nome e endereço: altere-os aí."
 
@@ -23075,6 +23143,10 @@ msgstr "A sua palavra-passe está guardada. Inicie sessão com ela."
 msgid "Your password, to confirm a change of second factor"
 msgstr "A sua palavra-passe, para confirmar uma alteração do segundo fator"
 
+#: components/settings/own-address.tsx
+msgid "Your password, to confirm it is you"
+msgstr "A sua palavra-passe, para confirmar que é o próprio"
+
 #: components/shell/notification-items.ts
 msgid "Your role {role} lasts until {day}"
 msgstr "O seu papel {role} dura até {day}"
@@ -23102,6 +23174,10 @@ msgstr "O seu papel: {role}"
 #: components/settings/person-event-labels.ts
 msgid "Your second factors removed"
 msgstr "Os seus segundos fatores foram removidos"
+
+#: components/settings/own-address.tsx
+msgid "Your sign-in is part of the proof: it must be less than ten minutes old."
+msgstr "O seu início de sessão faz parte da prova: tem de ter menos de dez minutos."
 
 #: components/settings/account-settings.tsx
 msgid "Your sign-in is the proof here: sign out, sign in again, and delete within ten minutes."

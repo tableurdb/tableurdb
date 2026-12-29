@@ -79,6 +79,8 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   invalid_account: msg`This cannot be done to this account`,
   account_out_of_reach: msg`This account holds a role of Administration: only an administrator can do this`,
   administrator_address: msg`On this instance, whoever has this address is an administrator: only an administrator can give it to an account`,
+  address_listed: msg`This account’s address is named in ADMIN_EMAILS: left free, it would make an administrator of whoever signs up with it. Whoever runs this instance takes it out of there first.`,
+  address_kept: msg`The address of this account is not changed here: ask an administrator`,
   invalid_invitation: msg`This invitation does not exist or has expired`,
   invalid_origin: msg`Passkeys need a hostname in PUBLIC_URL (a DNS name or localhost), not an IP address. Open TableurDB at that address, or use a TOTP app.`,
   invalid_totp_secret: msg`Invalid TOTP secret`,

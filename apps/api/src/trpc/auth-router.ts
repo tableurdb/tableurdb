@@ -37,11 +37,14 @@ import {
   giveBackupCodes,
 } from "../auth/backup-store.js";
 import {
+  assertCodeMayLeave,
+  type AskedCode,
   clearEmailFactor,
   confirmEmailFactor,
   consumeEmailOtp,
   hasEmailFactor,
   issueEmailOtp,
+  purposeOf,
 } from "../auth/email-otp.js";
 import {
   authenticationResponseSchema,
@@ -57,7 +60,6 @@ import {
   findLoginChallenge,
 } from "../auth/challenge.js";
 import { recordAuthEvent } from "../auth/auth-events.js";
-import { proveOwnErasure, sessionStartedAt } from "../auth/erase-proof.js";
 import {
   clearFailures,
   countUnknownAddressFailure,
@@ -67,6 +69,17 @@ import {
   unknownAddressLocked,
 } from "../auth/lockout.js";
 import { loginInputSchema } from "../auth/login.js";
+import {
+  newAddressSchema,
+  ownAccountProofSchema,
+  proveOwnAccount,
+  sessionStartedAt,
+} from "../auth/own-account-proof.js";
+import {
+  assertOwnAddressMoves,
+  changeOwnAddress,
+  ownAddressKeeper,
+} from "../auth/own-address.js";
 import { assertPasswordPolicy } from "../auth/password-policy.js";
 import {
   profileManaged,
@@ -81,6 +94,7 @@ import {
   resetPassword,
 } from "../auth/password-reset.js";
 import {
+  sendAddressMail,
   sendEmailOtpMail,
   sendResetLink,
   sendSecurityNotice,
@@ -154,7 +168,7 @@ import { smtpReady } from "../mail.js";
 import { resolveLocale } from "../mail-i18n.js";
 import { liveProviders } from "../integrations/sign-on.js";
 import { readGateSettings, readSettings } from "../settings.js";
-import { eraseAccount, eraseAccountInputSchema } from "../data/erasure.js";
+import { eraseAccount } from "../data/erasure.js";
 import { useInstallToken } from "../auth/installation-token.js";
 import type { Context } from "./context.js";
 import {
@@ -246,35 +260,73 @@ async function signInFailed(
 }
 
 /**
- * Mails the account a code for its second factor, and says until when it
- * works. Refused where mail is not set up, and when the mailbox was sent
- * a code in the last minute or five in the last hour.
+ * Mails a code the account asked for, and says until when it works.
+ * Refused where mail is not set up, and when a code was sent for the same
+ * thing in the last minute, or five in the last hour: before the proof is
+ * taken, which would be spent on a mail that does not leave.
  */
-async function sendFactorCode(
+async function sendCode(
   ctx: Context,
   userId: string,
-  purpose: "enroll" | "login",
+  asked: AskedCode,
+  prove: () => Promise<void>,
+  send: (issued: { code: string; expiresAt: Date }) => Promise<boolean>,
 ): Promise<{ expiresAt: string }> {
   if (!smtpReady((await resolveSmtp(ctx.db, ctx.env)).config)) {
     throw new AppError("smtp_not_configured");
   }
+  await assertCodeMayLeave(ctx.db, userId, purposeOf(asked));
+  await prove();
   const issued = await issueEmailOtp(
     ctx.db,
     userId,
-    purpose,
+    asked,
     ctx.env.AUTH_ENCRYPTION_KEY,
   );
   let sent = false;
   try {
-    sent = await sendEmailOtpMail(mailDeps(ctx), userId, {
-      ...issued,
-      purpose,
-    });
+    sent = await send(issued);
   } catch (error) {
-    ctx.req.log.warn({ err: error }, "second factor code not sent");
+    ctx.req.log.warn({ err: error }, "code by email not sent");
   }
   if (!sent) throw new AppError("email_otp_not_sent");
   return { expiresAt: issued.expiresAt.toISOString() };
+}
+
+/** Mails the account a code for its second factor, once `prove` passes. */
+function sendFactorCode(
+  ctx: Context,
+  userId: string,
+  purpose: "enroll" | "login",
+  prove: () => Promise<void> = async () => {},
+): Promise<{ expiresAt: string }> {
+  return sendCode(ctx, userId, purpose, prove, (issued) =>
+    sendEmailOtpMail(mailDeps(ctx), userId, { ...issued, purpose }),
+  );
+}
+
+/**
+ * Refuses what is not proved to come from the account's holder, before what
+ * a borrowed session must not do: `proveOwnAccount` says what it asks.
+ */
+async function assertOwnAccount(
+  ctx: Context,
+  userId: string,
+  purpose: "own_account" | "own_address",
+  given: GivenProof,
+): Promise<void> {
+  const proved = await compareProof(ctx, userId, purpose, given, async () =>
+    proveOwnAccount(ctx.db, ctx.env.AUTH_ENCRYPTION_KEY, {
+      userId,
+      startedAt: await sessionStartedAt(
+        ctx.db,
+        ctx.req.cookies[SESSION_COOKIE],
+      ),
+      proof: given,
+    }),
+  );
+  if (proved === "stale") throw new AppError("fresh_sign_in_required");
+  if (proved !== "ok") throw new AppError("invalid_credentials");
 }
 
 function mailDeps(ctx: Context): SecurityMailDeps {
@@ -906,8 +958,9 @@ export const authRouter = t.router({
         const user = await requireUser(ctx);
         refuseApiToken(ctx);
         refuseRoleHolder(user);
-        await assertFactorChange(ctx, user.id, "email", input ?? {});
-        return sendFactorCode(ctx, user.id, "enroll");
+        return sendFactorCode(ctx, user.id, "enroll", () =>
+          assertFactorChange(ctx, user.id, "email", input ?? {}),
+        );
       }),
     confirm: asking({ exception: "ownAccount" })
       .input(emailOtpCodeSchema)
@@ -1148,9 +1201,8 @@ export const authRouter = t.router({
       }
     }),
   /**
-   * The name the signed-in person goes by. Their address stays with an
-   * administrator; an identity provider that provisions the account keeps
-   * both.
+   * The name the signed-in person goes by; an identity provider that
+   * provisions the account keeps it.
    */
   rename: asking({ exception: "ownAccount" })
     .input(z.object({ displayName: labelSchema }).strict())
@@ -1169,6 +1221,62 @@ export const authRouter = t.router({
         mapProcedureError(error, ctx.req.log);
       }
     }),
+  /**
+   * The address of one's own account (ADR 0270): a code is mailed to the
+   * new one, and the account moves once it is given back. Whether another
+   * account has that address is said to its mailbox, never to who asks.
+   */
+  address: t.router({
+    /** Who changes it: the page offers it to the person, or says who does. */
+    keeper: asking({ exception: "ownAccount" }).query(async ({ ctx }) => {
+      const user = await requireUser(ctx);
+      return { keeper: await ownAddressKeeper(ctx.db, ctx.env, user.id) };
+    }),
+    begin: asking({ exception: "ownAccount" })
+      .input(newAddressSchema)
+      .mutation(async ({ ctx, input }) => {
+        const user = await requireUser(ctx);
+        refuseApiToken(ctx);
+        const newAddress = input.email.toLowerCase();
+        await assertOwnAddressMoves(ctx.db, ctx.env, {
+          userId: user.id,
+          newAddress,
+        });
+        return sendCode(
+          ctx,
+          user.id,
+          { newAddress },
+          () => assertOwnAccount(ctx, user.id, "own_address", input),
+          async (issued) => {
+            const other = await ctx.db
+              .selectFrom("users")
+              .select("id")
+              .where("email", "=", newAddress)
+              .where("id", "<>", user.id)
+              .executeTakeFirst();
+            return sendAddressMail(mailDeps(ctx), user.id, {
+              to: newAddress,
+              code: other ? null : issued,
+            });
+          },
+        );
+      }),
+    confirm: asking({ exception: "ownAccount" })
+      .input(emailOtpCodeSchema)
+      .mutation(async ({ ctx, input }) => {
+        const user = await requireUser(ctx);
+        refuseApiToken(ctx);
+        const changed = await changeOwnAddress(ctx.db, ctx.env, {
+          userId: user.id,
+          code: input.code,
+          ip: ctx.req.ip,
+        });
+        if (changed) {
+          ctx.req.log.info({ actor: user.id }, "account address changed");
+        }
+        return { ok: true as const };
+      }),
+  }),
   /**
    * The language the person reads the app in, which the app says once it
    * knows the session (ADR 0219): mail to them is written in it.
@@ -1257,29 +1365,13 @@ export const authRouter = t.router({
       }
     }),
   erase: asking({ exception: "ownAccount" })
-    .input(eraseAccountInputSchema)
+    .input(ownAccountProofSchema)
     .mutation(async ({ ctx, input }) => {
       const user = await requireUser(ctx);
       try {
         // A token acts for its holder on rows, never on the account.
         refuseApiToken(ctx);
-        const proved = await compareProof(
-          ctx,
-          user.id,
-          "own_account",
-          input,
-          async () =>
-            proveOwnErasure(ctx.db, ctx.env.AUTH_ENCRYPTION_KEY, {
-              userId: user.id,
-              startedAt: await sessionStartedAt(
-                ctx.db,
-                ctx.req.cookies[SESSION_COOKIE],
-              ),
-              proof: input,
-            }),
-        );
-        if (proved === "stale") throw new AppError("fresh_sign_in_required");
-        if (proved !== "ok") throw new AppError("invalid_credentials");
+        await assertOwnAccount(ctx, user.id, "own_account", input);
         await eraseAccount(ctx.db, user.id);
         ctx.hub.closeUser(user.id);
         clearCookie(ctx, SESSION_COOKIE);

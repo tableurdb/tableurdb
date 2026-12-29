@@ -19,6 +19,12 @@ first.
   `program_account`; the accounts' `origin` has a new value, `program`.
   Migration 0028, quick.
 
+- **You change the address of your account yourself**, in your settings: a code
+  mailed to the new one confirms it, behind your password. The address you leave
+  is told. Only an administrator could, and still does where no mail is set up,
+  where the account has no password, or where a directory or a provider finds
+  people by their address (ADR 0270). Migration 0029, quick.
+
 - **An administrator revokes one API token of an account** from its page, where
   only all of them could be.
 
@@ -56,7 +62,19 @@ first.
   table of MySQL, MariaDB, SQL Server or Oracle, the rows whose links bring
   nothing came first from Z to A.
 
+- **An address that `ADMIN_EMAILS` lists stays with its account** while it is
+  listed: left free, it made an administrator of whoever signed up with it. What
+  to do: take it out of `ADMIN_EMAILS` and restart before an administrator
+  changes it (`address_listed`).
+
 ### Fixed
+
+- **A directory that changes an account's address ends the links mailed to the
+  old one**, a password's reset among them.
+
+- **An authenticator's code, or a backup code, is no longer spent** when the code
+  by email it was given for could not leave: asked for again within the minute,
+  or with no mail set up.
 
 - **A row that holds files is duplicated with them.** "Duplicate row" was
   refused as soon as one of its fields held a file, and so was the row's own

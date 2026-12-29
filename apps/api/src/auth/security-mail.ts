@@ -14,6 +14,8 @@ import { sendMail, smtpReady, type SmtpConfig } from "../mail.js";
 import {
   accountExistsMailBody,
   accountExistsMailSubject,
+  addressCodeMailBody,
+  addressTakenMailBody,
   emailOtpMailBody,
   emailOtpMailSubject,
   type MailLocale,
@@ -194,6 +196,36 @@ export async function sendEmailOtpMail(
     to: to.to,
     subject: emailOtpMailSubject(to.voice, input.purpose),
     text: emailOtpMailBody(to.voice, input),
+  });
+  return true;
+}
+
+/**
+ * Mails the address an account asks to move to: its code, or, where the
+ * address has an account already, word of the attempt and no code. False
+ * without email set up; a send the mail server refuses throws.
+ */
+export async function sendAddressMail(
+  deps: SecurityMailDeps,
+  userId: string,
+  input: { to: string; code: { code: string; expiresAt: Date } | null },
+): Promise<boolean> {
+  const account = await recipient(deps, userId);
+  if (!account) return false;
+  const { smtp, voice } = account;
+  await sendMail(smtp, voice, {
+    to: input.to,
+    ...(input.code
+      ? {
+          subject: emailOtpMailSubject(voice, "enroll"),
+          text: addressCodeMailBody(voice, input.code),
+        }
+      : {
+          subject: accountExistsMailSubject(voice),
+          text: addressTakenMailBody(voice, {
+            loginUrl: `${trimEndRun(deps.env.PUBLIC_URL, "/")}/login`,
+          }),
+        }),
   });
   return true;
 }

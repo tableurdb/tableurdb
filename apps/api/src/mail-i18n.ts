@@ -1868,6 +1868,18 @@ export function accountExistsMailBody(
   });
 }
 
+/** What a mailed code says of itself: it serves once, until then. */
+function codeUse(locale: MailLocale, expiresAt: Date): string {
+  const until = moment(locale, expiresAt);
+  return phrase(locale, {
+    en: `It works once, until ${until}. Give it to no one.`,
+    fr: `Il sert une fois, jusqu’au ${until}. Ne le donnez à personne.`,
+    de: `Er gilt einmal, bis zum ${until}. Geben Sie ihn an niemanden weiter.`,
+    es: `Sirve una sola vez, hasta el ${until}. No se lo dé a nadie.`,
+    pt: `Serve uma só vez, até ${until}. Não o dê a ninguém.`,
+  });
+}
+
 /**
  * A second factor's code (ADR 0085), asked for at a sign-in or to choose
  * the factor. The code stands alone on its line, and the mail holds no
@@ -1901,14 +1913,7 @@ export function emailOtpMailBody(
   voice: MailVoice,
   input: { code: string; expiresAt: Date; purpose: "enroll" | "login" },
 ): string {
-  const until = moment(voice.locale, input.expiresAt);
-  const use = phrase(voice.locale, {
-    en: `It works once, until ${until}. Give it to no one.`,
-    fr: `Il sert une fois, jusqu’au ${until}. Ne le donnez à personne.`,
-    de: `Er gilt einmal, bis zum ${until}. Geben Sie ihn an niemanden weiter.`,
-    es: `Sirve una sola vez, hasta el ${until}. No se lo dé a nadie.`,
-    pt: `Serve uma só vez, até ${until}. Não o dê a ninguém.`,
-  });
+  const use = codeUse(voice.locale, input.expiresAt);
   return input.purpose === "login"
     ? phrase(voice.locale, {
         en: `Someone is signing in to ${voice.name} with your password, and asked for this code:\n\n${input.code}\n\n${use}\n\nIf it is not you, someone else knows your password: change it.`,
@@ -1924,6 +1929,41 @@ export function emailOtpMailBody(
         es: `Este código confirma su dirección como segundo factor de su cuenta de ${voice.name}:\n\n${input.code}\n\n${use}\n\nSi no lo ha pedido, ignore este mensaje: nada cambia.`,
         pt: `Este código confirma o seu endereço como segundo fator da sua conta em ${voice.name}:\n\n${input.code}\n\n${use}\n\nSe não pediu nada, ignore esta mensagem: nada muda.`,
       });
+}
+
+/**
+ * The code that proves the address an account moves to (ADR 0270). Whoever
+ * reads it may be a stranger to the account: it names nobody.
+ */
+export function addressCodeMailBody(
+  voice: MailVoice,
+  input: { code: string; expiresAt: Date },
+): string {
+  const use = codeUse(voice.locale, input.expiresAt);
+  return phrase(voice.locale, {
+    en: `This code makes this address the one of your ${voice.name} account:\n\n${input.code}\n\n${use}\n\nIf you did not ask for it, ignore this email: nothing changes.`,
+    fr: `Ce code fait de cette adresse celle de votre compte ${voice.name}\u00a0:\n\n${input.code}\n\n${use}\n\nSi vous n’avez rien demandé, ignorez ce message\u00a0: rien ne change.`,
+    de: `Dieser Code macht diese Adresse zu der Ihres Kontos bei ${voice.name}:\n\n${input.code}\n\n${use}\n\nWenn Sie nichts angefordert haben, ignorieren Sie diese Nachricht: Nichts ändert sich.`,
+    es: `Este código convierte esta dirección en la de su cuenta de ${voice.name}:\n\n${input.code}\n\n${use}\n\nSi no lo ha pedido, ignore este mensaje: nada cambia.`,
+    pt: `Este código faz deste endereço o da sua conta em ${voice.name}:\n\n${input.code}\n\n${use}\n\nSe não pediu nada, ignore esta mensagem: nada muda.`,
+  });
+}
+
+/**
+ * The same request for an address that has an account: it holds no code, and
+ * says so to its holder alone. The page that asked was told nothing of it.
+ */
+export function addressTakenMailBody(
+  voice: MailVoice,
+  input: { loginUrl: string },
+): string {
+  return phrase(voice.locale, {
+    en: `Someone asked to move an account of ${voice.name} to this address, which already has one. Nothing changed.\n\nIf it was you, sign in with this address, then change it or delete that account: the address is then free for the other.\n\n${input.loginUrl}\n\nIf you did not ask for it, ignore this email.`,
+    fr: `Quelqu’un a voulu donner cette adresse à un compte ${voice.name}, alors qu’elle en a déjà un. Rien n’a changé.\n\nSi c’est vous, connectez-vous avec cette adresse, puis changez-la ou supprimez ce compte\u00a0: elle sera libre pour l’autre.\n\n${input.loginUrl}\n\nSi vous n’avez rien demandé, ignorez ce message.`,
+    de: `Jemand wollte ein Konto bei ${voice.name} auf diese Adresse umstellen, die bereits eines hat. Nichts hat sich geändert.\n\nWenn Sie das waren, melden Sie sich mit dieser Adresse an und ändern Sie sie, oder löschen Sie dieses Konto: Die Adresse ist dann für das andere frei.\n\n${input.loginUrl}\n\nWenn Sie nichts angefordert haben, ignorieren Sie diese Nachricht.`,
+    es: `Alguien ha querido dar esta dirección a una cuenta de ${voice.name}, pero ya tiene una. Nada ha cambiado.\n\nSi ha sido usted, inicie sesión con esta dirección y cámbiela, o elimine esa cuenta: quedará libre para la otra.\n\n${input.loginUrl}\n\nSi no lo ha pedido, ignore este mensaje.`,
+    pt: `Alguém quis dar este endereço a uma conta em ${voice.name}, mas já tem uma. Nada mudou.\n\nSe foi o próprio, inicie sessão com este endereço e altere-o, ou elimine essa conta: ficará livre para a outra.\n\n${input.loginUrl}\n\nSe não pediu nada, ignore esta mensagem.`,
+  });
 }
 
 /** An account an administrator created (ROADMAP #67): the first password. */
