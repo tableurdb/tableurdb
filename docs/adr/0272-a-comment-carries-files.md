@@ -1,6 +1,6 @@
 # 0272 — A comment carries files
 
-- Status: Accepted
+- Status: Accepted; amended by 0280
 - Date: 2026-12-29
 - Extends: 0122 (a copy keeps its rows' comments), 0136 (a file no cell holds is
   released), 0248 (what is said of a cell), 0264 (comments for programs)

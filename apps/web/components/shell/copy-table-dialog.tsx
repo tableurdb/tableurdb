@@ -124,7 +124,7 @@ function CopyDiffers(props: {
   withRows: boolean;
 }) {
   const { t } = useLingui();
-  const { links, linksLeft, files, people } = changedElsewhere(
+  const { links, linksLeft, people } = changedElsewhere(
     props.table,
     (tableId) =>
       props.siblings.some(
@@ -135,7 +135,7 @@ function CopyDiffers(props: {
   const said = [
     ...(props.withRows
       ? [
-          t`Whoever reads the base “${{ base: props.target.name }}” will read these rows and their comments.`,
+          t`Whoever reads the base “${{ base: props.target.name }}” will read these rows, their files and their comments.`,
         ]
       : []),
     ...(links.length > 0
@@ -148,7 +148,6 @@ function CopyDiffers(props: {
           t`Links to tables you may not export stay here: ${{ fields: linksLeft.join(", ") }}.`,
         ]
       : []),
-    ...(props.withRows && files ? [t`Its files stay here.`] : []),
     ...(props.withRows && people
       ? [
           t`A person without access to that base is left out of Collaborator fields. Authors keep their names.`,

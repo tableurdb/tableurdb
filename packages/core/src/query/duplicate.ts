@@ -32,20 +32,27 @@ const TABLE_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * The comments of a range of a table's rows, copied onto the rows of its
- * copy that took the same numbers: each thread as it was, a reply on the
- * copy of what it answers, with its authors and dates (ADR 0122). One on a
- * field goes on the field of that name (ADR 0248), and stays behind when the
- * copy has none: one in the trash is not copied.
+ * The key a file takes in the copy whose id is the statement's parameter
+ * `table`: made from that id and its own, so that a file two rows hold is
+ * copied once (ADR 0280; `keyInCopy`, in the API).
  */
-export function buildDuplicateComments(input: {
-  from: string;
-  to: string;
-  fromTableId: string;
-  toTableId: string;
-  after: string;
-  upto: string;
-}): ParameterizedSql {
+function copiedKey(key: string, table: string): string {
+  const digest = `encode(sha256(convert_to(${table}::uuid::text || ':' || ${key}, 'UTF8')), 'base64')`;
+  return `'att' || translate(rtrim(${digest}, '='), '+/', '-_')`;
+}
+
+/** The files a cell or a comment names, as the copy has them: those there. */
+function filesInCopy(keys: string, table: string): string {
+  return `array(select a."key" from unnest(${keys}) with ordinality as f(key, place) join "attachments" a on a."key" = ${copiedKey("f.key", table)} and a."table_id" = ${table}::uuid order by f.place)`;
+}
+
+/** Of the files `from` names (`f.key`), those the copy does not have. */
+function filesLeft(from: string, table: string): string {
+  return `array(select distinct f.key from ${from} and not exists (select from "attachments" a where a."key" = ${copiedKey("f.key", table)} and a."table_id" = ${table}::uuid))`;
+}
+
+/** The comments of a range of rows, each with the row and field it goes on. */
+function commentsOfRange(input: CommentRange): ParameterizedSql {
   assertIdentifier(input.from, "table name");
   assertIdentifier(input.to, "table name");
   assertSeq(input.after);
@@ -54,8 +61,54 @@ export function buildDuplicateComments(input: {
     throw new AppError("invalid_body");
   }
   return {
-    text: `with source as (select c.*, t."id" as "copy_row", gen_random_uuid() as "copy_id", g."id" as "copy_column" from "comments" c left join "data_columns" f on f."id" = c."column_id" left join "data_columns" g on g."table_id" = $2::uuid and g."name" = f."name" join ${quoteIdent(input.from)} s on s."id"::text = c."row_id" join ${quoteIdent(input.to)} t on t."tableurdb_seq" = s."tableurdb_seq" where c."table_id" = $1::uuid and s."tableurdb_seq" > $3::bigint and s."tableurdb_seq" <= $4::bigint and (c."column_id" is null or g."id" is not null)) insert into "comments" ("id", "table_id", "row_id", "author_id", "body", "parent_id", "created_at", "updated_at", "deleted_at", "resolved_at", "resolved_by", "column_id") select c."copy_id", $2::uuid, c."copy_row"::text, c."author_id", c."body", p."copy_id", c."created_at", c."updated_at", c."deleted_at", c."resolved_at", c."resolved_by", c."copy_column" from source c left join source p on p."id" = c."parent_id"`,
+    text: `with source as (select c.*, t."id" as "copy_row", gen_random_uuid() as "copy_id", g."id" as "copy_column" from "comments" c left join "data_columns" f on f."id" = c."column_id" left join "data_columns" g on g."table_id" = $2::uuid and g."name" = f."name" join ${quoteIdent(input.from)} s on s."id"::text = c."row_id" join ${quoteIdent(input.to)} t on t."tableurdb_seq" = s."tableurdb_seq" where c."table_id" = $1::uuid and s."tableurdb_seq" > $3::bigint and s."tableurdb_seq" <= $4::bigint and (c."column_id" is null or g."id" is not null))`,
     values: [input.fromTableId, input.toTableId, input.after, input.upto],
+  };
+}
+
+type CommentRange = {
+  from: string;
+  to: string;
+  fromTableId: string;
+  toTableId: string;
+  after: string;
+  upto: string;
+};
+
+/** What a range's comments carry; one deleted has let its files go. */
+const CARRIED = `source c, unnest(c."files") as f(key) where c."deleted_at" is null`;
+
+/**
+ * The files the comments of a range of rows carry, by the keys they have:
+ * what is to be copied before `buildDuplicateComments` names it.
+ */
+export function buildFilesOfComments(input: CommentRange): ParameterizedSql {
+  const { text, values } = commentsOfRange(input);
+  return {
+    text: `${text} select array(select distinct f.key from ${CARRIED}) as "files"`,
+    values,
+  };
+}
+
+/**
+ * The comments of a range of a table's rows, copied onto the rows of its
+ * copy that took the same numbers: each thread as it was, a reply on the
+ * copy of what it answers, with its authors and dates (ADR 0122). One on a
+ * field goes on the field of that name (ADR 0248), and stays behind when the
+ * copy has none: one in the trash is not copied. `withFiles`, each carries
+ * those of its files the copy has; answers the keys of the others.
+ */
+export function buildDuplicateComments(
+  input: CommentRange & { withFiles: boolean },
+): ParameterizedSql {
+  const { text, values } = commentsOfRange(input);
+  const files = input.withFiles
+    ? filesInCopy(`c."files"`, "$2")
+    : `'{}'::text[]`;
+  const left = input.withFiles ? filesLeft(CARRIED, "$2") : `'{}'::text[]`;
+  return {
+    text: `${text}, copied as (insert into "comments" ("id", "table_id", "row_id", "author_id", "body", "parent_id", "created_at", "updated_at", "deleted_at", "resolved_at", "resolved_by", "column_id", "files") select c."copy_id", $2::uuid, c."copy_row"::text, c."author_id", c."body", p."copy_id", c."created_at", c."updated_at", c."deleted_at", c."resolved_at", c."resolved_by", c."copy_column", ${files} from source c left join source p on p."id" = c."parent_id") select ${left} as "files"`,
+    values,
   };
 }
 
@@ -78,15 +131,19 @@ export function buildLastNumber(table: string): ParameterizedSql {
  * `upto`, into `to`: a new id, the same sequence number, place, dates, and authors, and
  * each column's value as it is, from its name in `from` to its name in
  * `to`. Of a column that holds people, those of `people` alone go, when it
- * is given. Answers how many it copied and the last sequence number.
+ * is given; of one that holds files, those the copy has. Answers how many it
+ * copied, the last sequence number, and the keys of the files left out.
  */
 export function buildDuplicateRows(input: {
   from: string;
   to: string;
+  /** The copy, whose files are its own. */
+  toTableId: string;
   columns: ReadonlyArray<{
     from: string;
     to: string;
     holdsPeople?: boolean;
+    holdsFiles?: boolean;
   }>;
   /** The columns that keep the last change of chosen fields, alike in both. */
   stamps?: readonly string[];
@@ -102,6 +159,15 @@ export function buildDuplicateRows(input: {
   if (!Number.isInteger(input.limit) || input.limit < 1) {
     throw new AppError("invalid_limit");
   }
+  if (!TABLE_ID.test(input.toTableId)) throw new AppError("invalid_body");
+  const values: unknown[] = [input.after, input.upto, input.limit];
+  const bind = (value: unknown) => `$${String(values.push(value))}`;
+  const holding = input.columns.filter((column) => column.holdsFiles);
+  const table = holding.length > 0 ? bind(input.toTableId) : "";
+  const people =
+    input.people && input.columns.some((column) => column.holdsPeople)
+      ? bind(input.people)
+      : undefined;
   const into = [
     `"id"`,
     `"tableurdb_seq"`,
@@ -110,28 +176,89 @@ export function buildDuplicateRows(input: {
     ...names(input.stamps ?? []),
     ...names(input.columns.map((column) => column.to)),
   ].join(", ");
-  const values = [
+  const given = [
     "tableurdb_uuidv7()",
     `s."tableurdb_seq"`,
     `s."tableurdb_position"`,
     ...KEPT_STAMPS.map((column) => `s."${column}"`),
     ...names(input.stamps ?? []).map((column) => `s.${column}`),
-    ...names(input.columns.map((column) => column.from)).map((column, index) =>
-      input.people && input.columns[index]?.holdsPeople
-        ? `nullif(array(select p.id from unnest(s.${column}) with ordinality as p(id, place) where p.id = any($4::uuid[]) order by p.place), '{}')`
-        : `s.${column}`,
-    ),
+    ...input.columns.map(({ from, holdsPeople, holdsFiles }) => {
+      const value = `s.${names([from]).join("")}`;
+      if (people && holdsPeople) {
+        return `nullif(array(select p.id from unnest(${value}) with ordinality as p(id, place) where p.id = any(${people}::uuid[]) order by p.place), '{}')`;
+      }
+      return holdsFiles ? `nullif(${filesInCopy(value, table)}, '{}')` : value;
+    }),
   ].join(", ");
+  // Told by the statement that writes the rows, whatever they came to hold
+  // since their files were listed.
+  const files =
+    holding.length > 0
+      ? filesLeft(
+          `${quoteIdent(input.from)} s, unnest(${filesHeld(holding.map((column) => column.from))}) as f(key) where s."tableurdb_seq" > $1::bigint and s."tableurdb_seq" <= c."last"`,
+          table,
+        )
+      : `'{}'::text[]`;
   return {
-    text: `with copied as (insert into ${quoteIdent(input.to)} (${into}) select ${values} from ${quoteIdent(input.from)} s where s."tableurdb_seq" > $1::bigint and s."tableurdb_seq" <= $2::bigint order by s."tableurdb_seq" limit $3 returning "tableurdb_seq") select count(*)::int as "count", max("tableurdb_seq")::text as "last" from copied`,
-    values: [
-      input.after,
-      input.upto,
-      input.limit,
-      ...(input.people && input.columns.some((column) => column.holdsPeople)
-        ? [input.people]
-        : []),
-    ],
+    text: `with copied as (insert into ${quoteIdent(input.to)} (${into}) select ${given} from ${quoteIdent(input.from)} s where s."tableurdb_seq" > $1::bigint and s."tableurdb_seq" <= $2::bigint order by s."tableurdb_seq" limit $3 returning "tableurdb_seq") select c."count", c."last"::text as "last", ${files} as "files" from (select count(*)::int as "count", max("tableurdb_seq") as "last" from copied) c`,
+    values,
+  };
+}
+
+/** The files the cells of these columns hold together, on a row of `s`. */
+function filesHeld(columns: readonly string[]): string {
+  return names(columns)
+    .map((column) => `coalesce(s.${column}, '{}')`)
+    .join(" || ");
+}
+
+/**
+ * The files the next `limit` rows of a table hold in these columns, by the
+ * keys they have, and the last of those rows: what is to be copied before
+ * `buildDuplicateRows` names it.
+ */
+export function buildFilesOfRows(input: {
+  from: string;
+  columns: readonly string[];
+  after: string;
+  upto: string;
+  limit: number;
+}): ParameterizedSql {
+  assertIdentifier(input.from, "table name");
+  assertSeq(input.after);
+  assertSeq(input.upto);
+  if (input.columns.length === 0) throw new AppError("invalid_body");
+  if (!Number.isInteger(input.limit) || input.limit < 1) {
+    throw new AppError("invalid_limit");
+  }
+  return {
+    text: `with source as (select s."tableurdb_seq" as "seq", ${filesHeld(input.columns)} as "files" from ${quoteIdent(input.from)} s where s."tableurdb_seq" > $1::bigint and s."tableurdb_seq" <= $2::bigint order by s."tableurdb_seq" limit $3) select max(c."seq")::text as "last", array(select distinct f.key from source c, unnest(c."files") as f(key)) as "files" from source c`,
+    values: [input.after, input.upto, input.limit],
+  };
+}
+
+/**
+ * How many files the cells of these columns and the rows' comments hold, and
+ * their size in all: what a copy of the table's rows would take with it. A
+ * comment on a field the copy lacks stays behind, and its files with it.
+ */
+export function buildFilesHeld(input: {
+  table: string;
+  tableId: string;
+  toTableId: string;
+  columns: readonly string[];
+}): ParameterizedSql {
+  assertIdentifier(input.table, "table name");
+  const table = quoteIdent(input.table);
+  const keys = [
+    ...names(input.columns).map(
+      (column) => `select unnest(s.${column}) from ${table} s`,
+    ),
+    `select unnest(c."files") from "comments" c join ${table} s on s."id"::text = c."row_id" where c."table_id" = $1::uuid and c."deleted_at" is null and (c."column_id" is null or exists (select from "data_columns" f join "data_columns" g on g."name" = f."name" where f."id" = c."column_id" and g."table_id" = $2::uuid))`,
+  ].join(" union all ");
+  return {
+    text: `select count(*)::int as "count", coalesce(sum(a."size"), 0)::text as "size" from "attachments" a where a."table_id" = $1::uuid and a."key" in (${keys})`,
+    values: [input.tableId, input.toTableId],
   };
 }
 

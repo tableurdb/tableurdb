@@ -286,6 +286,7 @@ function useLimitNames(): Record<LimitId, string> {
     "timeout.mcp_call_ms": t`A call of MCP`,
     "timeout.object_store_ms": t`A call to the object store`,
     "timeout.object_store_connect_ms": t`Reaching the object store`,
+    "timeout.object_store_copy_mib_ms": t`A copy inside the object store, for each MiB, beside its call`,
     "timeout.outbound_ms": t`A call out of the instance`,
     "timeout.provider_ms": t`Reading an identity provider`,
     "timeout.syslog_ms": t`A line to the syslog collector`,

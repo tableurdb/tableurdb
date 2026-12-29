@@ -735,7 +735,9 @@ when it waits; `--force` does not wait, when no other instance uses the store.
 A transfer with an S3 store takes as long as it needs: a large file read
 over a slow link, or copied by `storage migrate`, streams to its end. What
 is bounded is how long the store keeps it waiting: 60 s for its answer,
-and 60 s for its next bytes either way (`timeout.object_store_ms`).
+and 60 s for its next bytes either way (`timeout.object_store_ms`). A file it
+copies by itself, for a table's copy, has a second more for each MiB
+(`timeout.object_store_copy_mib_ms`).
 
 A store that does not serve (down, unreachable, silent past that minute,
 answering that it failed, refusing the instance for its keys, its region or

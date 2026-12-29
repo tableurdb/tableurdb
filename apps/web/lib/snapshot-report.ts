@@ -19,6 +19,8 @@ type SnapshotReport = {
   signaturesLeft?: number;
   /** Present when a restore point's group roles could not come back. */
   groupsLeft?: number;
+  /** Present when a quota had no room for the files of a table's copy. */
+  filesNoRoom?: number;
   /** Present when a table's copy cut the names its links became. */
   textsCut?: number;
 };
@@ -27,6 +29,7 @@ type SnapshotReport = {
 const GAPS = [
   "filesMissing",
   "filesRefused",
+  "filesNoRoom",
   "signaturesLeft",
   "peopleDropped",
   "membersMissing",
@@ -94,6 +97,12 @@ export function useSnapshotGaps(): (result: unknown) => string[] {
           return t`${plural(report.filesRefused, {
             one: "# file of a type this instance refuses, left out",
             other: "# files of a type this instance refuses, left out",
+          })}`;
+        case "filesNoRoom":
+          return t`${plural(report.filesNoRoom, {
+            one: "# file left out: no room for it in the base's storage, or in yours",
+            other:
+              "# files left out: no room for them in the base's storage, or in yours",
           })}`;
         case "signaturesLeft":
           return t`${plural(report.signaturesLeft, {

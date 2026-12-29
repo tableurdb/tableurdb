@@ -34,6 +34,7 @@ import { accountActor, quietDeps } from "../public-api/callers.test-helpers.js";
 import type { Actor, PublicApiDeps } from "../public-api/types.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
+import { emptyStore } from "../files/store.test-helpers.js";
 import { findLiveTable } from "./rows.js";
 
 const suffix = randomBytes(6).toString("hex");
@@ -490,6 +491,7 @@ describe("a formula that is a rule of its rows", () => {
     const back = [{ title: "back", starts: "2026-03-09", ends: "2026-03-04" }];
 
     const copy = await duplicateTable(db, owner.user.id, await table(tableId), {
+      files: emptyStore,
       name: "Kept copy",
       withData: true,
     });

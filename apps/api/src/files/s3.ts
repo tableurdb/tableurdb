@@ -1,6 +1,7 @@
 import { AppError, ceilingOf } from "@tableurdb/core";
 import { Readable } from "node:stream";
 import {
+  CopyObjectCommand,
   CreateBucketCommand,
   DeleteObjectCommand,
   GetObjectCommand,
@@ -58,6 +59,8 @@ export type S3Config = {
  * takes (`silence.ts`).
  */
 const SILENCE_MS = ceilingOf("timeout.object_store_ms");
+/** What a store may add to that for each MiB of a file it copies by itself. */
+const COPY_MS_A_MIB = ceilingOf("timeout.object_store_copy_mib_ms");
 /** The pieces a buffer is sent in, each one a sign that the store keeps up. */
 const SLICE_BYTES = 65_536;
 /** Time to open a TCP/TLS socket to the endpoint. */
@@ -205,6 +208,32 @@ export class S3Store implements FileStore {
       contentType: response.ContentType ?? "application/octet-stream",
       size: response.ContentLength ?? 0,
     };
+  }
+
+  /**
+   * The store copies without a word, or none this can hear: it is given the
+   * time a slow one takes for so many bytes.
+   */
+  async copy(from: string, to: string, size: number): Promise<boolean> {
+    assertFileKey(from);
+    assertFileKey(to);
+    const { bucket: Bucket } = this.config;
+    const ms = SILENCE_MS + Math.ceil((size / 1_048_576) * COPY_MS_A_MIB);
+    try {
+      await this.client.send(
+        new CopyObjectCommand({
+          Bucket,
+          Key: to,
+          CopySource: `${encodeURIComponent(Bucket)}/${from}`,
+          ...this.encryption,
+        }),
+        { abortSignal: AbortSignal.timeout(ms) },
+      );
+      return true;
+    } catch (error) {
+      if (error instanceof NoSuchKey || error instanceof NotFound) return false;
+      throw this.failure(error);
+    }
   }
 
   async delete(key: string): Promise<void> {

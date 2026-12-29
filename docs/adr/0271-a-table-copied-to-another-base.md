@@ -1,6 +1,6 @@
 # 0271 — A table is copied into another base
 
-- Status: Accepted
+- Status: Accepted; amended by 0280
 - Date: 2026-12-29
 - Amends: 0065 (a copy lands in its table's base, or in another)
 - Relates to: 0017 (no link between bases), 0117 (a copy keeps its rows' state),

@@ -42,6 +42,11 @@ first.
   client, the three latest notes of each case. A list of records takes `groupBy` and
   `perGroup`, by REST, by MCP (`list_records`) and in a script's `records.list`.
   ADR 0279.
+- **A table copied with its rows brings its files**, those of its comments
+  included, beside the table or in another base: they were left empty. The copy's
+  files are its own, and count in the storage of its base and of whoever made it.
+  Where there is no room for them all, none is copied, and the task says so.
+  ADR 0280.
 
 ### Changed
 

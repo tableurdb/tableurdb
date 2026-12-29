@@ -20,6 +20,7 @@ import {
   signRow,
   updateRows,
 } from "./rows.js";
+import { emptyStore } from "../files/store.test-helpers.js";
 import { insertBase, insertTable } from "./schema-ops.js";
 
 const suffix = randomBytes(6).toString("hex");
@@ -227,6 +228,7 @@ describe("a table copied with its rows", () => {
     const before = await state(source.physicalName);
 
     const made = await duplicateTable(db, owner, source, {
+      files: emptyStore,
       name: "Reviewed (copy)",
       withData: true,
     });
@@ -277,66 +279,10 @@ describe("a table copied with its rows", () => {
     ]);
   }, 60_000);
 
-  it("leaves a file with the table it was sent to: the copy's cell is empty", async () => {
-    const shelf = await insertTable(db, owner, {
-      baseId: (await tableRow(tasksId)).baseId,
-      name: "Shelf",
-      columns: [
-        { name: "title", label: "Title", fieldType: "text" },
-        { name: "files", label: "Files", fieldType: "attachment" },
-      ],
-    });
-    const source = await tableRow(shelf.id);
-    const key = `att${suffix}shelf00000000000`;
-    await withAudit(db, { userId: owner, source: "web" }, (tx) =>
-      tx
-        .insertInto("attachments")
-        .values({
-          key,
-          tableId: source.id,
-          filename: "note.txt",
-          mime: "text/plain",
-          size: 1,
-          createdBy: owner,
-        })
-        .execute(),
-    );
-    await insertRows(
-      db,
-      await engineOf(source.id),
-      {
-        userId: owner,
-        tableId: source.id,
-        physicalName: source.physicalName,
-        baseId: source.baseId,
-        reason: null,
-        source: "test",
-      },
-      [{ title: "held", files: [key] }],
-    );
-    const cells = async (physicalName: string) =>
-      (
-        await runRows(db as never, {
-          text: `select "title", "files" from "${physicalName}"`,
-          values: [],
-        })
-      ).map((row) => ({ ...row }));
-
-    const made = await duplicateTable(db, owner, source, {
-      name: "Shelf (copy)",
-      withData: true,
-    });
-    expect(await cells((await tableRow(made.id)).physicalName)).toEqual([
-      { title: "held", files: null },
-    ]);
-    expect(await cells(source.physicalName)).toEqual([
-      { title: "held", files: [key] },
-    ]);
-  });
-
   it("copies every row in chunks, with its links, its order, and its number", async () => {
     const steps: Array<[number, number | null]> = [];
     const copy = await duplicateTable(db, owner, await tableRow(tasksId), {
+      files: emptyStore,
       name: "Tasks (copy)",
       withData: true,
       onProgress: async (done, total) => {

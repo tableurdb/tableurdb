@@ -203,9 +203,26 @@ test("a table is copied to another base, its links as the names they show", asyn
     relation: link.name,
     target: "name",
   });
+  const scans = await send("catalog.addColumn", {
+    tableId,
+    name: "scans",
+    label: "Scans",
+    fieldType: "attachment",
+  });
+  const sent = await page.request.post(`/api/attachments?tableId=${tableId}`, {
+    multipart: {
+      file: {
+        name: "basalt.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("dark, fine-grained"),
+      },
+    },
+  });
+  expect(sent.ok(), await sent.text()).toBe(true);
+  const { key } = (await sent.json()) as { key: string };
   await send("rows.insert", {
     tableId,
-    values: { name: "Basalt", [link.name]: team.id },
+    values: { name: "Basalt", [link.name]: team.id, [scans.name]: [key] },
   });
   await send("catalog.createBase", { name: "Archive" });
   await page.reload();
@@ -219,7 +236,7 @@ test("a table is copied to another base, its links as the names they show", asyn
     "Archive",
   ]);
   await expect(dialog.getByRole("listitem")).toHaveText([
-    "Whoever reads the base “Archive” will read these rows and their comments.",
+    "Whoever reads the base “Archive” will read these rows, their files and their comments.",
     "Links to other tables become text, the names they show: Team. The fields that read through them stay here.",
   ]);
   expect(await accessibilityViolations(page)).toEqual([]);
@@ -247,6 +264,14 @@ test("a table is copied to another base, its links as the names they show", asyn
   await expect(page.locator('[data-column="team"]').last()).toHaveText(
     "Night shift",
   );
-  await expect(page.getByText("Basalt")).toBeVisible();
+  await expect(page.getByText("Basalt", { exact: true })).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Its file is its own: it opens once the first table is in the trash.
+  await send("catalog.deleteTable", { tableId });
+  await page.getByText("basalt.txt").dblclick();
+  await page.getByRole("button", { name: "basalt.txt", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "basalt.txt" })).toContainText(
+    "dark, fine-grained",
+  );
 });

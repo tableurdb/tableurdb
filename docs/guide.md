@@ -274,9 +274,11 @@ tables and the fields you may read, as everywhere else.
 
 A table's menu, in the navigation, has **Duplicate structure** and **Duplicate
 with rows**: the copy lands beside it, with the settings of its first shared
-view, its statuses and its comments. Files are not copied, those of its comments
-included, and a signed row comes without its signature. A filter of that view
-goes too, unless it asks for a field the copy does not have.
+view, its statuses, its comments and its files. The copy's files are its own: they
+count in the storage of its base, and in yours. When there is no room there for all
+of them, none is copied, and the task says so; when the room is taken by someone else
+meanwhile, those copied by then stay. A signed row comes without its signature. A filter of that view goes too, unless it asks for a field the copy does
+not have.
 
 **Copy to another base…** makes the copy in another base whose tables you may
 change: to put a finished year aside, or start from another team's register.
@@ -284,7 +286,7 @@ Links to other tables become text there, the names they showed, and the fields
 that read through them are left out: the task's result names them. So is a link
 to a table you may not export. A person who has no access to that base is left
 out of its **Collaborator** fields; the authors of rows and comments keep their
-names. Whoever reads that base reads the rows copied and their comments, so it
+names. Whoever reads that base reads the rows copied, their files and their comments, so it
 takes the right to export them, and the trail says who did it.
 
 To move a table, copy it, look at the copy, then delete the first: the trash

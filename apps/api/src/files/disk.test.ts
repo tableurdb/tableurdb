@@ -50,6 +50,28 @@ describe("disk file store", () => {
     expect(names.sort()).toEqual([key, `${key}.type`]);
   });
 
+  it("copies a file under another key, with its type, and says when there is none", async () => {
+    const files = await store();
+    const [from, to] = ["a", "b"].map(
+      (letter) => "att" + letter.repeat(32),
+    ) as [string, string];
+    await files.put(from, Buffer.from("first"), "image/png");
+    expect(await files.copy(from, to)).toBe(true);
+    // Each is its own from then on.
+    await files.put(from, Buffer.from("second"), "text/plain");
+    expect(await readFile(files, to, 1024)).toEqual({
+      bytes: Buffer.from("first"),
+      contentType: "image/png",
+    });
+    await files.delete(from);
+    expect(await files.copy(from, "att" + "c".repeat(32))).toBe(false);
+    expect(await below(files.root)).toEqual([to, `${to}.type`]);
+    await expect(files.copy("../etc/passwd", from)).rejects.toThrow(
+      "Invalid file",
+    );
+    await expect(files.copy(to, "../x")).rejects.toThrow("Invalid file");
+  });
+
   it("refuses a key that is not one of the application's", async () => {
     const files = await store();
     for (const key of ["../etc/passwd", "exports/../../x", "att", "/abs"]) {

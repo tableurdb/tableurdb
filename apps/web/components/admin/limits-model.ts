@@ -264,6 +264,7 @@ export const FAMILY_OF = {
   "timeout.mcp_call_ms": "outside",
   "timeout.object_store_ms": "outside",
   "timeout.object_store_connect_ms": "outside",
+  "timeout.object_store_copy_mib_ms": "outside",
   "timeout.outbound_ms": "outside",
   "timeout.provider_ms": "outside",
   "timeout.syslog_ms": "outside",

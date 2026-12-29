@@ -4,6 +4,7 @@ import { fieldsLeft, gapsToSay, snapshotGaps } from "./snapshot-report";
 const NONE = {
   filesMissing: 0,
   filesRefused: 0,
+  filesNoRoom: 0,
   signaturesLeft: 0,
   peopleDropped: 0,
   membersMissing: 0,
@@ -21,6 +22,7 @@ describe("what a copy or a restore did not bring", () => {
           files: 12,
           filesMissing: 2,
           filesRefused: 1,
+          filesNoRoom: 8,
           people: 4,
           peopleDropped: 3,
           members: 5,
@@ -34,6 +36,7 @@ describe("what a copy or a restore did not bring", () => {
     ).toEqual({
       filesMissing: 2,
       filesRefused: 1,
+      filesNoRoom: 8,
       signaturesLeft: 6,
       peopleDropped: 3,
       membersMissing: 1,
@@ -78,6 +81,7 @@ describe("what is said of it", () => {
       gapsToSay({
         filesMissing: 1,
         filesRefused: 1,
+        filesNoRoom: 1,
         signaturesLeft: 1,
         peopleDropped: 1,
         membersMissing: 1,
@@ -89,6 +93,7 @@ describe("what is said of it", () => {
     ).toEqual([
       "filesMissing",
       "filesRefused",
+      "filesNoRoom",
       "signaturesLeft",
       "peopleDropped",
       "membersMissing",

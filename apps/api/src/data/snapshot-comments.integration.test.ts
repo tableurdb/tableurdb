@@ -256,12 +256,14 @@ describe("the comments of a base's rows in its copies", () => {
       .where("id", "=", notes)
       .executeTakeFirstOrThrow();
     const copy = await duplicateTable(db, owner, source, {
+      files,
       name: "Notes (copy)",
       withData: true,
     });
     expect(await commentsOf(copy.id)).toEqual(await commentsOf(notes));
     // A copy without its rows has nothing to put them on.
     const empty = await duplicateTable(db, owner, source, {
+      files,
       name: "Notes (empty)",
       withData: false,
     });
@@ -305,13 +307,14 @@ describe("the comments of a base's rows in its copies", () => {
     });
     expect(await commentsOf(await tableOf(restored.baseId))).toEqual(kept);
     const copy = await duplicateTable(db, owner, source, {
+      files,
       name: "Notes (without the field)",
       withData: true,
     });
     expect(await commentsOf(copy.id)).toEqual(kept);
   }, 60_000);
 
-  it("brings the files a comment carries, and lets a copy of its table go without them", async () => {
+  it("brings the files a comment carries, in a copy of its base and of its table", async () => {
     const send = async (filename: string, words: string) =>
       (
         await storeAttachment(db, files, {
@@ -363,24 +366,23 @@ describe("the comments of a base's rows in its copies", () => {
       name: "Ward (with files)",
     });
     const table = await tableOf(restored.baseId);
-    const back = await carriedIn(table);
-    expect(back).toHaveLength(2);
-    expect(back).not.toEqual(carried);
-    const read = await Promise.all(
-      back.map(async (key) => {
-        const file = await files.open(key);
-        const meta = await db
-          .selectFrom("attachments")
-          .select(["tableId", "filename"])
-          .where("key", "=", key)
-          .executeTakeFirstOrThrow();
-        return [meta.tableId, meta.filename, file && (await text(file.body))];
-      }),
-    );
-    expect(read).toEqual([
-      [table, "scan.txt", "what was seen"],
-      [table, "later.txt", "what came later"],
-    ]);
+    const read = async (keys: string[]) =>
+      Promise.all(
+        keys.map(async (key) => {
+          const file = await files.open(key);
+          const meta = await db
+            .selectFrom("attachments")
+            .select(["tableId", "filename"])
+            .where("key", "=", key)
+            .executeTakeFirstOrThrow();
+          return [meta.tableId, meta.filename, file && (await text(file.body))];
+        }),
+      );
+    const whole = (tableId: string) => [
+      [tableId, "scan.txt", "what was seen"],
+      [tableId, "later.txt", "what came later"],
+    ];
+    expect(await read(await carriedIn(table))).toEqual(whole(table));
     // One deleted had let its file go.
     expect(await carriedIn(table, "Taken back with its file")).toEqual([]);
 
@@ -389,11 +391,22 @@ describe("the comments of a base's rows in its copies", () => {
       .selectAll()
       .where("id", "=", notes)
       .executeTakeFirstOrThrow();
-    const copy = await duplicateTable(db, owner, source, {
-      name: "Notes (without files)",
-      withData: true,
-    });
-    expect(await carriedIn(copy.id)).toEqual([]);
+    const copied = (name: string) =>
+      duplicateTable(db, owner, source, { files, name, withData: true });
+    // Those the store no longer has are told, and carried by nothing.
+    const without = await copied("Notes (without files)");
+    expect(without.filesMissing).toBe(2);
+    expect(await carriedIn(without.id)).toEqual([]);
+    for (const [index, words] of [
+      "what was seen",
+      "what came later",
+    ].entries()) {
+      await files.put(carried[index] ?? "", Buffer.from(words), "text/plain");
+    }
+    const copy = await copied("Notes (with files)");
+    expect(copy.filesMissing).toBeUndefined();
+    expect(await read(await carriedIn(copy.id))).toEqual(whole(copy.id));
+    expect(await carriedIn(copy.id, "Taken back with its file")).toEqual([]);
     await db.deleteFrom("comments").where("id", "in", [id, taken.id]).execute();
   }, 60_000);
 

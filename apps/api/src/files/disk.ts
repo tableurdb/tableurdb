@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { constants, createReadStream } from "node:fs";
 import {
+  copyFile,
   mkdir,
   open,
   readdir,
@@ -77,14 +78,14 @@ export class DiskStore implements FileStore {
   /** Writes a temporary file, syncs it, then renames it to `path`. */
   private async writeAtomic(
     path: string,
-    write: (handle: FileHandle) => Promise<void>,
+    write: (handle: FileHandle, temporary: string) => Promise<void>,
   ): Promise<void> {
     const temporary = `${path}${TEMP_MARK}${randomBytes(6).toString("hex")}`;
     const handle = await open(temporary, "wx", 0o640);
     let renamed = false;
     try {
       try {
-        await write(handle);
+        await write(handle, temporary);
         await handle.sync();
       } finally {
         await handle.close();
@@ -123,7 +124,7 @@ export class DiskStore implements FileStore {
   private async store(
     key: string,
     contentType: string,
-    write: (handle: FileHandle) => Promise<void>,
+    write: (handle: FileHandle, temporary: string) => Promise<void>,
   ): Promise<void> {
     const path = this.pathOf(key);
     try {
@@ -142,20 +143,38 @@ export class DiskStore implements FileStore {
     }
   }
 
+  private async typeOf(path: string): Promise<string> {
+    const kept = await readFile(`${path}${TYPE_SUFFIX}`, "utf8").catch(
+      () => "",
+    );
+    return kept.trim() || "application/octet-stream";
+  }
+
   async open(key: string) {
     const path = this.pathOf(key);
     try {
       const info = await stat(path);
-      const contentType = await readFile(`${path}${TYPE_SUFFIX}`, "utf8").catch(
-        () => "application/octet-stream",
-      );
       return {
         body: createReadStream(path),
-        contentType: contentType.trim() || "application/octet-stream",
+        contentType: await this.typeOf(path),
         size: info.size,
       };
     } catch (error) {
       if (missing(error)) return undefined;
+      throw error;
+    }
+  }
+
+  /** Where the volume can, both files share their bytes until one changes. */
+  async copy(from: string, to: string): Promise<boolean> {
+    const path = this.pathOf(from);
+    try {
+      await this.store(to, await this.typeOf(path), (_handle, temporary) =>
+        copyFile(path, temporary, constants.COPYFILE_FICLONE),
+      );
+      return true;
+    } catch (error) {
+      if (missing(error)) return false;
       throw error;
     }
   }

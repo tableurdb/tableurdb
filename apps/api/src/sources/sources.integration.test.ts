@@ -54,6 +54,7 @@ import {
   sourceTables,
   updateSource,
 } from "./sources.js";
+import { emptyStore } from "../files/store.test-helpers.js";
 import type { SourceSettings } from "./types.js";
 
 const settings: SourceSettings = {
@@ -603,14 +604,18 @@ describe("PostgreSQL sources", () => {
       .select(sql<string>`count(*)`.as("count"))
       .executeTakeFirstOrThrow();
     await expect(
-      duplicateTable(db, admin, table, { name: "Invoices", withData: true }),
+      duplicateTable(db, admin, table, {
+        files: emptyStore,
+        name: "Invoices",
+        withData: true,
+      }),
     ).rejects.toMatchObject({ code: "external_table_read_only" });
     await expect(
       duplicateTable(
         db,
         admin,
         { ...table, physicalName: homePhysicalName("0".repeat(32)) },
-        { name: "Home", withData: false },
+        { files: emptyStore, name: "Home", withData: false },
       ),
     ).rejects.toMatchObject({ code: "source_home_not_duplicated" });
     expect(
