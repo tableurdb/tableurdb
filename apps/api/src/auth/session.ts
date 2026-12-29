@@ -398,16 +398,18 @@ export async function createSession(
   signOn?: SignOn | null,
 ): Promise<{ token: string; expiresAt: Date }> {
   // Every sign-in path ends here, so a disabled account, anyone but an
-  // administrator during maintenance, and a password under single sign-on
-  // only, whenever that sign-in began, are stopped here.
+  // administrator during maintenance, a password under single sign-on
+  // only, whenever that sign-in began, and a program's account (ADR 0269)
+  // are stopped here.
   const account = await db
     .selectFrom("users")
-    .select(["disabledAt", isAdminOf("users.id").as("isAdmin")])
+    .select(["disabledAt", "program", isAdminOf("users.id").as("isAdmin")])
     .where("id", "=", userId)
     .executeTakeFirst();
   if (!account || account.disabledAt) {
     throw new AppError("account_disabled");
   }
+  if (account.program) throw new AppError("program_account");
   const settings = await readSettings(db);
   if (!account.isAdmin && settings.maintenance) {
     throw new AppError("instance_maintenance");

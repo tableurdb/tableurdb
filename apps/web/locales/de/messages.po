@@ -1139,7 +1139,7 @@ msgid "{days, plural, one {# day} other {# days}}"
 msgstr "{days, plural, one {# Tag} other {# Tage}}"
 
 #: components/admin/backups-section.tsx
-#: components/settings/account-settings.tsx
+#: components/settings/token-form.tsx
 msgid "{days} days"
 msgstr "{days} Tage"
 
@@ -3398,6 +3398,7 @@ msgid "Activity"
 msgstr "Aktivität"
 
 #: components/admin/accounts-tab.tsx
+#: components/admin/add-program-dialog.tsx
 #: components/dashboards/dashboard-board.tsx
 #: components/dashboards/widget-form.tsx
 #: components/shell/workspace-teams.tsx
@@ -3537,6 +3538,11 @@ msgstr "Person hinzufügen"
 msgid "Add a place field, or two number fields for a latitude and a longitude, to place rows on the map."
 msgstr "Fügen Sie ein Feld vom Typ „Ort“ oder zwei Zahlenfelder für Breiten- und Längengrad hinzu, um Zeilen auf der Karte anzuordnen."
 
+#: components/admin/accounts-tab.tsx
+#: components/admin/add-program-dialog.tsx
+msgid "Add a program"
+msgstr "Programm hinzufügen"
+
 #: components/grid/grid-rows.tsx
 #: components/table/view-toolbar.tsx
 #: components/views/calendar-view.tsx
@@ -3636,7 +3642,7 @@ msgstr "Fügen Sie vor dem Export mindestens eine Tabelle hinzu."
 msgid "Add at least one table before making a restore point."
 msgstr "Fügen Sie mindestens eine Tabelle hinzu, bevor Sie einen Wiederherstellungspunkt erstellen."
 
-#: components/admin/accounts-tab.tsx
+#: components/admin/first-bases.tsx
 msgid "Add bases"
 msgstr "Basen hinzufügen"
 
@@ -3908,7 +3914,9 @@ msgstr "Alle"
 msgid "All active accounts"
 msgstr "Alle aktiven Konten"
 
+#: components/admin/account-tokens.tsx
 #: components/settings/account-settings.tsx
+#: components/settings/token-form.tsx
 msgid "All bases"
 msgstr "Alle Basen"
 
@@ -3957,7 +3965,7 @@ msgstr "Auf GitHub nach einer neueren Version suchen (standardmäßig aus)"
 msgid "Allow copying the data"
 msgstr "Kopieren der Daten erlauben"
 
-#: components/settings/account-settings.tsx
+#: components/settings/token-form.tsx
 msgid "Allow deleting rows"
 msgstr "Löschen von Zeilen erlauben"
 
@@ -4047,6 +4055,10 @@ msgstr "Konto"
 #: components/admin/source-page.tsx
 msgid "An account dedicated to TableurDB, never an administrator. The connection uses verified TLS by default."
 msgstr "Ein eigenes Konto für TableurDB, nie ein Administratorkonto. Die Verbindung verwendet standardmäßig geprüftes TLS."
+
+#: components/admin/add-program-dialog.tsx
+msgid "An account of its own for a script, a connector or an assistant: nobody signs in to it, and it goes on when whoever set it up leaves. It holds roles as a person does, and acts with the tokens you make on its page."
+msgstr "Ein eigenes Konto für ein Skript, einen Connector oder einen Assistenten: Niemand meldet sich damit an, und es läuft weiter, wenn die Person geht, die es eingerichtet hat. Es hat Rollen wie eine Person und handelt mit den Tokens, die Sie auf seiner Seite erstellen."
 
 #: components/admin/alerts-section.tsx
 msgid "An account that locks: whether you hear of it, and how, is one of your notification preferences."
@@ -4434,7 +4446,7 @@ msgstr "API-Token erstellt"
 msgid "API token lifetime"
 msgstr "Gültigkeit der API-Tokens"
 
-#: components/admin/account-page.tsx
+#: components/admin/account-tokens.tsx
 #: components/admin/trails.tsx
 #: components/settings/account-settings.tsx
 msgid "API tokens"
@@ -4952,6 +4964,7 @@ msgstr "Basen"
 #: components/admin/admin-sections.ts
 #: components/admin/base-admin-page.tsx
 #: components/admin/bases-tab.tsx
+#: components/admin/first-bases.tsx
 #: components/admin/health-tab.tsx
 #: components/admin/people-file-dialog.tsx
 #: components/admin/reviews-tab.tsx
@@ -4993,7 +5006,7 @@ msgstr "Basen werden als „Name der Basis:Rolle“ geschrieben, mit einer der R
 msgid "Bases live here. A role on a base is what lets someone open it."
 msgstr "Hier liegen die Basen. Um eine Basis zu öffnen, braucht man eine Rolle darin."
 
-#: components/admin/accounts-tab.tsx
+#: components/admin/first-bases.tsx
 #: components/admin/give-role.tsx
 #: components/admin/reviews-tab.tsx
 msgid "Bases of the instance"
@@ -5202,6 +5215,7 @@ msgstr "Zu spät oder von einem anderen Browser zurückgekehrt"
 #: components/admin/account-handoff.tsx
 #: components/admin/account-page.tsx
 #: components/admin/accounts-tab.tsx
+#: components/admin/add-program-dialog.tsx
 #: components/admin/give-role.tsx
 #: components/admin/group-page.tsx
 #: components/admin/groups-tab.tsx
@@ -6278,9 +6292,9 @@ msgstr "Kopiert am {date}"
 #: components/grid/grid-menu.tsx
 #: components/grid/use-held-edit.ts
 #: components/record/row-not-shown.tsx
-#: components/settings/account-settings.tsx
 #: components/settings/base-settings.tsx
 #: components/settings/second-factor.tsx
+#: components/settings/token-form.tsx
 #: components/shell/code-sample.tsx
 #: components/table/made-link.tsx
 #: components/table/use-row-writes.ts
@@ -6395,6 +6409,7 @@ msgid "Copy this address now: it will not be shown again."
 msgstr "Kopieren Sie diese Adresse jetzt: Sie wird nicht noch einmal angezeigt."
 
 #: components/admin/token-list.tsx
+#: components/settings/token-form.tsx
 msgid "Copy this token now: it will not be shown again."
 msgstr "Kopieren Sie dieses Token jetzt: Es wird nicht noch einmal angezeigt."
 
@@ -6481,7 +6496,7 @@ msgstr "Titelbild"
 #: components/admin/groups-tab.tsx
 #: components/admin/roles-tab.tsx
 #: components/dashboards/dashboard-list.tsx
-#: components/settings/account-settings.tsx
+#: components/settings/token-form.tsx
 #: components/shell/new-base-page.tsx
 #: components/shell/new-table-dialog.tsx
 #: components/table/view-tabs.tsx
@@ -6775,7 +6790,7 @@ msgstr "Tag des Monats"
 msgid "days"
 msgstr "Tage"
 
-#: components/settings/account-settings.tsx
+#: components/settings/token-form.tsx
 #: components/table/filter-builder.tsx
 msgid "Days"
 msgstr "Tage"
@@ -7318,7 +7333,7 @@ msgstr "Domains: {domains}. Bereits an andere Adressen gesendete Einladungen fun
 
 #: components/admin/account-actions.tsx
 #: components/admin/account-handoff.tsx
-#: components/admin/accounts-tab.tsx
+#: components/admin/first-bases.tsx
 #: components/admin/oauth-clients-tab.tsx
 #: components/admin/support-tab.tsx
 #: components/settings/webhooks-panel.tsx
@@ -7572,6 +7587,10 @@ msgstr "Zelle bearbeiten (oder F2); Tippen ersetzt den Wert"
 #: components/table/view-tools.tsx
 msgid "Edit the field {name}"
 msgstr "Feld {name} bearbeiten"
+
+#: components/admin/account-actions.tsx
+msgid "Edit the name"
+msgstr "Namen bearbeiten"
 
 #: components/table/row-templates.tsx
 msgid "Edit the template"
@@ -8209,6 +8228,7 @@ msgstr "Abgelaufen am {date}"
 msgid "Expires"
 msgstr "Läuft ab"
 
+#: components/admin/account-tokens.tsx
 #: components/settings/account-settings.tsx
 msgid "expires on {date}"
 msgstr "läuft am {date} ab"
@@ -8728,7 +8748,7 @@ msgstr "Filter des Dashboards"
 msgid "Find"
 msgstr "Suchen"
 
-#: components/admin/accounts-tab.tsx
+#: components/admin/first-bases.tsx
 #: components/admin/give-role.tsx
 #: components/admin/reviews-tab.tsx
 msgid "Find a base"
@@ -8864,6 +8884,10 @@ msgstr "30 Minuten lang sehen und tun Sie, was diese Person kann. Jede Änderung
 #: components/admin/auth-labels.ts
 msgid "For a change in Administration"
 msgstr "Für eine Änderung in der Administration"
+
+#: components/admin/auth-labels.ts
+msgid "For a program"
+msgstr "Für ein Programm"
 
 #: components/admin/integrations-tab.tsx
 msgid "For a provider that does not say whether an address is verified: without it, such an address makes no account and reaches none. An address it says is not verified is always refused. Leave it off if people can change their address at the provider without proving it."
@@ -9283,6 +9307,10 @@ msgstr "Geben Sie den Host an, unter dem die Datenbank antwortet."
 msgid "Give the HTTPS address it calls."
 msgstr "Geben Sie die HTTPS-Adresse an, die er aufruft."
 
+#: components/admin/add-program-dialog.tsx
+msgid "Give the program a name."
+msgstr "Geben Sie dem Programm einen Namen."
+
 #: components/admin/account-actions.tsx
 #: components/admin/give-role.tsx
 msgid "Give the role"
@@ -9326,7 +9354,7 @@ msgstr "Geben Sie der Vorlage einen Namen."
 
 #: components/admin/api-tokens-tab.tsx
 #: components/admin/scim-tab.tsx
-#: components/settings/account-settings.tsx
+#: components/settings/token-form.tsx
 msgid "Give the token a name."
 msgstr "Geben Sie dem Token einen Namen."
 
@@ -9486,6 +9514,10 @@ msgstr "Übergeben"
 #: components/admin/account-handoff.tsx
 msgid "Hand over what {name} owns?"
 msgstr "Besitz von {name} übergeben?"
+
+#: components/admin/account-actions.tsx
+msgid "Hand over what it owns…"
+msgstr "Besitz übergeben…"
 
 #: components/admin/account-actions.tsx
 msgid "Hand over what they own…"
@@ -10458,6 +10490,14 @@ msgstr "Elemente einer Liste in einer Zelle"
 msgid "Its address stays the same, for everyone who has it."
 msgstr "Seine Adresse bleibt dieselbe, für alle, die sie haben."
 
+#: components/admin/account-actions.tsx
+msgid "Its API tokens stop working at once, until it is enabled again. Its roles and its history are kept."
+msgstr "Seine API-Tokens funktionieren sofort nicht mehr, bis es wieder aktiviert wird. Seine Rollen und sein Verlauf bleiben erhalten."
+
+#: components/admin/account-actions.tsx
+msgid "Its API tokens work again, those not expired or revoked."
+msgstr "Seine API-Tokens funktionieren wieder, außer den abgelaufenen oder widerrufenen."
+
 #: components/settings/webhooks-panel.tsx
 msgid "Its calls are signed with a secret, shown once."
 msgstr "Seine Aufrufe werden mit einem Geheimnis signiert, das nur einmal angezeigt wird."
@@ -10848,13 +10888,10 @@ msgstr "Letzte Anmeldeereignisse"
 msgid "Last used"
 msgstr "Zuletzt verwendet"
 
+#: components/admin/account-tokens.tsx
 #: components/settings/account-settings.tsx
 msgid "last used {date}"
 msgstr "zuletzt verwendet am {date}"
-
-#: components/admin/account-page.tsx
-msgid "Last used {date}"
-msgstr "Zuletzt verwendet am {date}"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
@@ -11326,6 +11363,10 @@ msgstr "Erstellt von"
 #: components/settings/restore-points.tsx
 msgid "Made by itself"
 msgstr "Automatisch erstellt"
+
+#: components/admin/account-page.tsx
+msgid "Made for a program"
+msgstr "Für ein Programm erstellt"
 
 #: components/admin/account-page.tsx
 #: components/admin/accounts-tab.tsx
@@ -11882,6 +11923,7 @@ msgstr "vor N Stunden"
 msgid "N minutes ago"
 msgstr "vor N Minuten"
 
+#: components/admin/add-program-dialog.tsx
 #: components/admin/admin-settings.ts
 #: components/admin/group-page.tsx
 #: components/admin/groups-tab.tsx
@@ -12004,12 +12046,12 @@ msgstr "Netzwerkfehler"
 msgid "Never"
 msgstr "Nie"
 
+#: components/admin/account-tokens.tsx
 #: components/settings/account-settings.tsx
 msgid "never used"
 msgstr "nie verwendet"
 
 #: components/admin/accesses-tab.tsx
-#: components/admin/account-page.tsx
 msgid "Never used"
 msgstr "Nie verwendet"
 
@@ -12222,6 +12264,10 @@ msgstr "Nächste Woche"
 msgid "next year"
 msgstr "nächstes Jahr"
 
+#: components/admin/add-program-dialog.tsx
+msgid "Nightly import"
+msgstr "Nächtlicher Import"
+
 #: components/admin/accounts-tab.tsx
 #: components/admin/integrations-tab.tsx
 #: components/admin/security-tab.tsx
@@ -12289,7 +12335,11 @@ msgstr "Kein Alarm ist offen."
 msgid "No API token to revoke"
 msgstr "Kein API-Token zu widerrufen"
 
-#: components/admin/account-page.tsx
+#: components/admin/account-tokens.tsx
+msgid "No API token: the program does nothing until it has one."
+msgstr "Kein API-Token: Das Programm tut nichts, bis es eines hat."
+
+#: components/admin/account-tokens.tsx
 msgid "No API token."
 msgstr "Kein API-Token."
 
@@ -12417,6 +12467,7 @@ msgstr "Noch keine Dashboards."
 msgid "No date and time column of the last change: changes other applications make show at the next read."
 msgstr "Keine Spalte mit Datum und Uhrzeit der letzten Änderung: Änderungen anderer Anwendungen erscheinen beim nächsten Lesen."
 
+#: components/admin/account-tokens.tsx
 #: components/settings/account-settings.tsx
 msgid "No deletes"
 msgstr "Kein Löschen"
@@ -12875,6 +12926,10 @@ msgstr "Noch niemand ist darin."
 #: components/admin/github-section.tsx
 msgid "Nobody signs in with GitHub any more. The accounts and their open sessions stay."
 msgstr "Niemand meldet sich mehr mit GitHub an. Die Konten und ihre offenen Sitzungen bleiben."
+
+#: components/admin/account-page.tsx
+msgid "Nobody: a program acts with its API tokens"
+msgstr "Niemand: Ein Programm handelt mit seinen API-Tokens"
 
 #: components/table/automation-runs.tsx
 msgid "nobody: the row names no one"
@@ -14050,8 +14105,8 @@ msgid "People"
 msgstr "Personen"
 
 #: components/admin/security-tab.tsx
-msgid "People already signed in with a password stay signed in until their session ends, and their API tokens keep working. You can end those sessions and revoke the API tokens of everyone but administrators: scripts and integrations that use them stop working."
-msgstr "Personen, die bereits mit einem Passwort angemeldet sind, bleiben es bis zum Ende ihrer Sitzung, und ihre API-Tokens funktionieren weiterhin. Sie können diese Sitzungen beenden und die API-Tokens aller Personen außer den Administratoren widerrufen: Skripte und Integrationen, die sie verwenden, funktionieren dann nicht mehr."
+msgid "People already signed in with a password stay signed in until their session ends, and their API tokens keep working. You can end those sessions and revoke the API tokens of everyone but administrators: scripts and integrations that use them stop working. Programs keep theirs."
+msgstr "Personen, die bereits mit einem Passwort angemeldet sind, bleiben es bis zum Ende ihrer Sitzung, und ihre API-Tokens funktionieren weiterhin. Sie können diese Sitzungen beenden und die API-Tokens aller Personen außer den Administratoren widerrufen: Skripte und Integrationen, die sie verwenden, funktionieren dann nicht mehr. Programme behalten ihre."
 
 #: components/shell/airtable-report.tsx
 msgid "people carried over as text (name and address)"
@@ -14369,6 +14424,13 @@ msgstr "Produkte, Lieferanten und Meldebestände."
 msgid "Profile"
 msgstr "Profil"
 
+#: components/admin/account-page.tsx
+#: components/admin/accounts-tab.tsx
+#: components/admin/program-mark.tsx
+#: components/settings/base-settings.tsx
+msgid "Program"
+msgstr "Programm"
+
 #: components/admin/settings-tab.tsx
 msgid "Programs (Windows, Linux, macOS)"
 msgstr "Programme (Windows, Linux, macOS)"
@@ -14597,7 +14659,7 @@ msgstr "Bewertung"
 msgid "Reach by a token"
 msgstr "Zugriff per Token"
 
-#: components/settings/account-settings.tsx
+#: components/settings/token-form.tsx
 msgid "Reachable bases:"
 msgstr "Erreichbare Basen:"
 
@@ -14625,15 +14687,13 @@ msgstr "Wird bei jeder Ausführung neu gelesen. Eine über ihren Schlüssel gefu
 msgid "Read and write"
 msgstr "Lesen und schreiben"
 
-#: components/admin/account-page.tsx
-msgid "read only"
-msgstr "schreibgeschützt"
-
 #: components/admin/accesses-tab.tsx
+#: components/admin/account-tokens.tsx
 #: components/oauth/consent-page.tsx
 #: components/settings/account-settings.tsx
 #: components/settings/api-docs.tsx
 #: components/settings/table-rules-panel.tsx
+#: components/settings/token-form.tsx
 #: components/table/table-header.tsx
 msgid "Read only"
 msgstr "Schreibgeschützt"
@@ -14931,7 +14991,7 @@ msgstr "Seite neu laden"
 msgid "Remove"
 msgstr "Entfernen"
 
-#: components/admin/accounts-tab.tsx
+#: components/admin/first-bases.tsx
 #: components/admin/reviews-tab.tsx
 msgid "Remove {base}"
 msgstr "{base} entfernen"
@@ -15478,6 +15538,7 @@ msgstr "Integrationen prüfen"
 
 #: components/admin/accesses-tab.tsx
 #: components/admin/account-actions.tsx
+#: components/admin/account-tokens.tsx
 #: components/admin/api-tokens-tab.tsx
 #: components/admin/emergency-section.tsx
 #: components/admin/oauth-clients-tab.tsx
@@ -15495,11 +15556,13 @@ msgstr "Widerrufen"
 msgid "Revoke “{name}”?"
 msgstr "„{name}“ widerrufen?"
 
+#: components/admin/account-tokens.tsx
 #: components/admin/oauth-clients-tab.tsx
 #: components/settings/account-settings.tsx
 msgid "Revoke {name}"
 msgstr "{name} widerrufen"
 
+#: components/admin/account-tokens.tsx
 #: components/settings/account-settings.tsx
 msgid "Revoke {name}?"
 msgstr "{name} widerrufen?"
@@ -15519,6 +15582,10 @@ msgstr "Alle API-Tokens widerrufen?"
 #: components/admin/base-admin-page.tsx
 msgid "Revoke from Sharing"
 msgstr "Unter „Teilen“ widerrufen"
+
+#: components/admin/account-actions.tsx
+msgid "Revoke its API tokens"
+msgstr "API-Tokens widerrufen"
 
 #: components/views/calendar-feed.tsx
 msgid "Revoke the calendar address"
@@ -15612,7 +15679,7 @@ msgid "Role of the group on {table}"
 msgstr "Rolle der Gruppe in {table}"
 
 #: components/admin/account-bases.tsx
-#: components/admin/accounts-tab.tsx
+#: components/admin/first-bases.tsx
 #: components/admin/give-role.tsx
 #: components/admin/group-page.tsx
 msgid "Role on {base}"
@@ -18581,6 +18648,10 @@ msgstr "Die Dateien der Basis würden sie oder Ihre Dateien über den Speicherpl
 msgid "The bases chosen"
 msgstr "Ausgewählte Basen"
 
+#: components/admin/add-program-dialog.tsx
+msgid "The bases it reaches, and its role on each: the least it needs. It owns none."
+msgstr "Die Basen, die es erreicht, und seine Rolle in jeder: so wenig wie nötig. Es besitzt keine."
+
 #: lib/clipboard.ts
 msgid "The browser refused to copy: select the text and copy it."
 msgstr "Der Browser hat das Kopieren verweigert: Markieren Sie den Text und kopieren Sie ihn."
@@ -19270,6 +19341,10 @@ msgstr "Der Name des Schemas besteht aus Buchstaben ohne Akzente, Ziffern und Un
 #: components/admin/account-actions.tsx
 msgid "The name others see and the address they sign in with. A new address ends the reset links sent to the old one."
 msgstr "Der Name, den andere sehen, und die Adresse für die Anmeldung. Mit einer neuen Adresse werden die an die alte gesendeten Links zum Zurücksetzen ungültig."
+
+#: components/admin/account-actions.tsx
+msgid "The name others see beside what it does."
+msgstr "Der Name, den andere neben seinen Aktionen sehen."
 
 #: components/admin/integrations-tab.tsx
 msgid "The name this instance goes by at the provider, the same on both sides. It is also the audience of the provider's answers."
@@ -20087,6 +20162,10 @@ msgid "This account is locked after too many failed attempts. Try again later, o
 msgstr "Dieses Konto ist nach zu vielen Fehlversuchen gesperrt. Versuchen Sie es später erneut oder bitten Sie einen Administrator, es zu entsperren."
 
 #: lib/errors.ts
+msgid "This account or address is a program’s: nobody signs in to it, it receives no mail, owns nothing and holds no role of Administration."
+msgstr "Dieses Konto oder diese Adresse gehört einem Programm: Niemand meldet sich damit an, es erhält keine E-Mails, besitzt nichts und hat keine Rolle der Administration."
+
+#: lib/errors.ts
 msgid "This account signs in through your organization's sign-in: it has no password here"
 msgstr "Dieses Konto meldet sich über die Anmeldung Ihrer Organisation an: Es hat hier kein Passwort"
 
@@ -20208,6 +20287,10 @@ msgstr "Dieses Feld darf nicht leer sein."
 #: lib/errors.ts
 msgid "This cannot be put back"
 msgstr "Das kann nicht wiederhergestellt werden"
+
+#: components/admin/account-actions.tsx
+msgid "This cannot be undone. Its API tokens stop working; its history stays under “Erased account”; row values in bases are kept."
+msgstr "Das kann nicht rückgängig gemacht werden. Seine API-Tokens funktionieren nicht mehr; sein Verlauf bleibt unter „Gelöschtes Konto“; die Zeilenwerte in den Basen bleiben erhalten."
 
 #: components/admin/account-actions.tsx
 msgid "This cannot be undone. Their email and factors are removed; audit history and comments stay under “Erased account”; row values in bases are kept. An active account is disabled first, in the same step."
@@ -21231,7 +21314,7 @@ msgstr "Token kopiert"
 
 #: components/admin/api-tokens-tab.tsx
 #: components/admin/scim-tab.tsx
-#: components/settings/account-settings.tsx
+#: components/settings/token-form.tsx
 msgid "Token name"
 msgstr "Name des Tokens"
 
@@ -22362,6 +22445,7 @@ msgstr "Ihre Eingabe: {text}"
 msgid "What you were typing was not saved."
 msgstr "Was Sie gerade geschrieben haben, wurde nicht gespeichert."
 
+#: components/admin/account-tokens.tsx
 #: components/settings/account-settings.tsx
 msgid "Whatever uses this token is refused from now on. A token is not made again: you can make another."
 msgstr "Was dieses Token verwendet, wird ab sofort abgewiesen. Ein Token lässt sich nicht erneut herstellen: Sie können ein anderes erstellen."

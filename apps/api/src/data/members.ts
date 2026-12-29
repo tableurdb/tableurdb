@@ -9,6 +9,7 @@ import {
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { z } from "zod";
+import { assertNoProgram } from "../auth/instance-roles.js";
 import { liveAttribution } from "./attributions.js";
 import { withAudit, type AuditTx } from "./audit-context.js";
 import { lockedOwners } from "./base-owners.js";
@@ -49,7 +50,8 @@ async function tableIds(db: Database, baseId: string): Promise<string[]> {
  * transaction (ADR 0131): it replaces their own role on the base, and the
  * roles of their own on its tables that give nothing more go. A role on a
  * table that gives more stays, with its rules. A group's roles follow the
- * group, not this choice.
+ * group, not this choice. A base is a person's: no program is given one to
+ * own (ADR 0269).
  */
 export async function bindRole(
   tx: AuditTx,
@@ -58,6 +60,7 @@ export async function bindRole(
   baseId: string,
   givenBy?: string,
 ): Promise<void> {
+  if (role === "owner") await assertNoProgram(tx, userId);
   // A role changed keeps its end while it is to come (ADR 0146); an
   // owner's has none.
   const before = await tx
@@ -261,6 +264,7 @@ export async function listMembers(db: Database, baseId: string) {
       "u.id as userId",
       "u.displayName",
       "u.email",
+      "u.program",
       "a.role",
       "a.scope",
       "a.scopeId",
@@ -294,6 +298,8 @@ export async function listMembers(db: Database, baseId: string) {
       userId: string;
       displayName: string;
       email: string;
+      /** An account a program acts as (ADR 0269). */
+      program: boolean;
       bindings: Binding[];
       /** The role of their own, which the list changes: a key or an id. */
       given: string | null;
@@ -307,6 +313,7 @@ export async function listMembers(db: Database, baseId: string) {
       userId: row.userId,
       displayName: row.displayName,
       email: row.email,
+      program: row.program,
       bindings: [],
       given: null,
       endsAt: null,

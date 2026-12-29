@@ -124,6 +124,8 @@ export type SignInDetail =
   | "self_service"
   /** One API token created or revoked by its owner. */
   | "self_service_token"
+  /** An account made for a program (`account_created`), and a token of it. */
+  | "for_program"
   /**
    * An application's grant ended because its code or one of its refresh
    * tokens was given a second time (`tokens_revoked`).

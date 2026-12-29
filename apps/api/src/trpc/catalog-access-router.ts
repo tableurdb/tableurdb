@@ -18,6 +18,7 @@ import {
   setTableAclInputSchema,
   fieldsHolding,
   viewAsInputSchema,
+  isProgramAddress,
 } from "@tableurdb/core";
 import { z } from "zod";
 import { enrichAttachments } from "../attachments.js";
@@ -429,8 +430,12 @@ export const catalogAccessProcedures = {
         await assertMemberDomain(ctx.db, input.email);
         const given = await givenBy(ctx.db, role, input.role);
         // Someone already in the base changes role at once: the list of
-        // members shows them to whoever manages it.
-        if (await isMember(ctx.db, input.baseId, input.email)) {
+        // members shows them to whoever manages it. So does a program, whose
+        // address no mail reaches: nobody is there to answer (ADR 0269).
+        if (
+          isProgramAddress(input.email) ||
+          (await isMember(ctx.db, input.baseId, input.email))
+        ) {
           await assertMayTouchMember(ctx, role, input.baseId, input.email);
           await grantAndTell(ctx, user.id, { ...input, role: given });
           return { status: "granted" as const, token: null, mailed: false };

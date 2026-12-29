@@ -589,7 +589,8 @@ export async function revokeUserTokens(
 /**
  * What an administrator may end as sign-in moves to the provider: the
  * sessions opened with a password and the API tokens of everyone but the
- * administrators. Sessions the provider opened stay. Refused unless the
+ * administrators. Sessions the provider opened stay, and so do the tokens
+ * of the programs, which no password ever opened (ADR 0269). Refused unless the
  * instance is SSO-only. Returns what ended, and whose.
  */
 export async function endPasswordAccess(
@@ -626,6 +627,7 @@ export async function endPasswordAccess(
       .distinct()
       .where("a.kind", "in", ["api_token", "application"])
       .where("a.revokedAt", "is", null)
+      .where("u.program", "=", false)
       .where((eb) => eb.not(isAdminOf("u.id")))
       .execute();
     let tokens = 0;

@@ -39,6 +39,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   already_acting: msg`Stop acting as the other person first`,
   mfa_enrollment_required: msg`Turn on a second factor in your settings`,
   account_disabled: msg`This account is disabled`,
+  program_account: msg`This account or address is a program’s: nobody signs in to it, it receives no mail, owns nothing and holds no role of Administration.`,
   account_locked: msg`This account is locked after too many failed attempts. Try again later, or ask an administrator to unlock it.`,
   too_many_attempts: msg`Too many attempts at once. Wait a moment, then try again.`,
   rate_limited: msg`Too many requests came from your network in the last minute. Wait a moment, then try again.`,

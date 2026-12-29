@@ -5,6 +5,7 @@
  * the administrator may revoke in the same gesture.
  */
 import { loadBindings } from "../auth/access.js";
+import { assertNoProgram } from "../auth/instance-roles.js";
 import { dropAccountTokens } from "../auth/tokens.js";
 import {
   AppError,
@@ -178,6 +179,8 @@ export async function handOver(
       .forUpdate()
       .executeTakeFirst();
     if (!successor) throw new AppError("unknown_account");
+    // Someone answers for what a person made: no program does (ADR 0269).
+    await assertNoProgram(tx, input.toUserId);
 
     const bases = await soleOwnerBases(tx, input.fromUserId);
     if (own && bases.length > 0 && !reason) {

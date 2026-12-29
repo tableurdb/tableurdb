@@ -50,6 +50,10 @@ import { smtpReady } from "../mail.js";
 import {
   createAccount,
   createAccountInputSchema,
+  createProgram,
+  createProgramInputSchema,
+  createProgramToken,
+  programTokenInputSchema,
   getAccountDetail,
   listUsers,
   listUsersInputSchema,
@@ -84,6 +88,22 @@ import { logFault } from "../http.js";
 async function requireMail(ctx: Context): Promise<void> {
   const { config } = await resolveSmtp(ctx.db, ctx.env);
   if (!smtpReady(config)) throw new AppError("smtp_not_configured");
+}
+
+/** The owners of each base a new account starts in learn it is there. */
+async function tellOwnersOfFirstRoles(
+  ctx: Context,
+  actorId: string,
+  userId: string,
+  { memberships }: z.infer<typeof createProgramInputSchema>,
+): Promise<void> {
+  for (const { baseId, role } of memberships) {
+    await tellOwnersOfRole(await roleNoticeDeps(ctx), {
+      baseId,
+      actorId,
+      gift: { to: "person", userId, role: await resolveGiven(ctx.db, role) },
+    });
+  }
 }
 
 const peopleFileInputSchema = z
@@ -385,17 +405,7 @@ export const adminAccountProcedures = {
           adminEmails: ctx.env.ADMIN_EMAILS,
           givesAdmin: holds(admin, "access.grant"),
         });
-        for (const { baseId, role } of input.memberships) {
-          await tellOwnersOfRole(await roleNoticeDeps(ctx), {
-            baseId,
-            actorId: admin.id,
-            gift: {
-              to: "person",
-              userId: created.id,
-              role: await resolveGiven(ctx.db, role),
-            },
-          });
-        }
+        await tellOwnersOfFirstRoles(ctx, admin.id, created.id, input);
         ctx.req.log.info(
           {
             actor: admin.id,
@@ -411,6 +421,39 @@ export const adminAccountProcedures = {
           admin,
         );
         return { userId: created.id, ...welcome };
+      }),
+    ),
+  /** Adds an account for a program (ADR 0269): nobody is written to. */
+  createProgram: asking({ asks: ["access.grant"] })
+    .input(createProgramInputSchema)
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const admin = await requireInstance(ctx);
+        const created = await createProgram(ctx.db, admin.id, input);
+        await tellOwnersOfFirstRoles(ctx, admin.id, created.id, input);
+        ctx.req.log.info(
+          {
+            actor: admin.id,
+            target: created.id,
+            bases: input.memberships.length,
+          },
+          "account created for a program",
+        );
+        return { userId: created.id };
+      }),
+    ),
+  /** Makes a token for a program: the secret is in this answer alone. */
+  createProgramToken: asking({ asks: ["access.grant"] })
+    .input(programTokenInputSchema)
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const admin = await requireInstance(ctx);
+        const created = await createProgramToken(ctx.db, admin.id, input);
+        ctx.req.log.info(
+          { actor: admin.id, target: input.userId, token: created.id },
+          "token created for a program",
+        );
+        return created;
       }),
     ),
   /**

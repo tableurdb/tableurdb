@@ -392,6 +392,11 @@ export {
   restoredBaseName,
 } from "./made-names";
 export { callHeaderRefusal, isHeaderValue } from "./http-header";
+export {
+  assertPersonAddress,
+  isProgramAddress,
+  programAddress,
+} from "./program-account";
 export { ownValue } from "./own-value";
 
 export {

@@ -155,6 +155,7 @@ export function useAuthLabels() {
     maintenance: t`Maintenance`,
     account_locked: t`Account locked`,
     admin_unlock: t`By an administrator`,
+    for_program: t`For a program`,
     self_service: t`Asked by the person`,
     self_service_token: t`Their own API token`,
     oauth_replay: t`An application's code or renewal used twice`,

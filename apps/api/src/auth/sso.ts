@@ -1,6 +1,11 @@
 import { giveOwnInstanceRole } from "./instance-roles.js";
 import type { SignOnProvider } from "./sign-on-provider.js";
-import { AppError, labelSchema, madeNames } from "@tableurdb/core";
+import {
+  AppError,
+  assertPersonAddress,
+  labelSchema,
+  madeNames,
+} from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { signupDecision } from "../admin.js";
 import { factorState } from "./access.js";
@@ -137,6 +142,8 @@ export async function userForIdentity(
       throw new AppError("sso_address_unproved");
     }
     const normalized = email.toLowerCase();
+    // No provider's word makes a person of a program (ADR 0269).
+    assertPersonAddress(normalized);
     // Locked: two subjects bringing one address bind it one at a time.
     const existing = await tx
       .selectFrom("users")

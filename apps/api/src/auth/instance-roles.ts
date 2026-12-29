@@ -5,6 +5,7 @@
  * Administration, and every change of it, goes through here.
  */
 import {
+  AppError,
   INSTANCE_ROLES,
   type InstanceCaller,
   type InstanceRole,
@@ -79,11 +80,25 @@ function instanceColumns(userRef: string) {
   ] as const;
 }
 
+/** Refuses what a program's account may not hold or do (ADR 0269). */
+export async function assertNoProgram(
+  db: Pick<Database, "selectFrom">,
+  userId: string,
+): Promise<void> {
+  const program = await db
+    .selectFrom("users")
+    .select("id")
+    .where("id", "=", userId)
+    .where("program", "=", true)
+    .executeTakeFirst();
+  if (program) throw new AppError("program_account");
+}
+
 /**
  * Gives a role of Administration or takes it away, in the caller's
  * audited transaction: the change trail names who did it. Given again
  * once ended, and not yet removed, it is given anew, with no end.
- * Answers whether anything changed.
+ * Answers whether anything changed. A program administers nothing (ADR 0269).
  */
 export async function setInstanceAttribution(
   tx: AuditTx,
@@ -95,6 +110,7 @@ export async function setInstanceAttribution(
   },
 ): Promise<boolean> {
   if (input.held) {
+    await assertNoProgram(tx, input.userId);
     const given = await tx
       .insertInto("attributions")
       .values({

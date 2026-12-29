@@ -11,6 +11,7 @@ import type { Grant } from "../../lib/types";
 import { useRoleLabel } from "../settings/role-label";
 import { RoleEnd, RoleEndText } from "../settings/role-end";
 import { RoleOptions } from "../settings/role-options";
+import { ProgramMark } from "./program-mark";
 import { ConfirmDialog } from "../shell/dialogs";
 import { adminCell, AdminTableHead } from "./admin-list";
 import { useGiveBaseRole } from "./give-base-role";
@@ -23,6 +24,8 @@ type Member = {
   userId: string;
   displayName: string;
   email: string;
+  /** An account a program acts as (ADR 0269). */
+  program: boolean;
   /** None for someone who holds roles on some of its tables only. */
   role: Grant | null;
   /** Their own role, which the list changes: a key or a made role's id. */
@@ -122,6 +125,7 @@ export function BaseAdminMembers({
                   >
                     {member.displayName}
                   </Link>
+                  {member.program ? <ProgramMark /> : null}
                   <span className="block text-xs text-muted-foreground">
                     {member.email}
                   </span>
@@ -143,7 +147,7 @@ export function BaseAdminMembers({
                           {t`Some tables only`}
                         </option>
                       ) : null}
-                      <RoleOptions />
+                      <RoleOptions program={member.program} />
                     </Select>
                   ) : (
                     roleLabel(member.role)

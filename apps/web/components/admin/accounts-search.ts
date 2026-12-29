@@ -11,7 +11,10 @@ export const accountsSearchSchema = z.object({
   status: z.enum(["active", "disabled", "locked"]).optional().catch(undefined),
   admin: z.enum(["yes", "no"]).optional().catch(undefined),
   mfa: z.enum(["yes", "no"]).optional().catch(undefined),
-  origin: z.enum(["local", "sso", "scim"]).optional().catch(undefined),
+  origin: z
+    .enum(["local", "sso", "scim", "program"])
+    .optional()
+    .catch(undefined),
   sort: z
     .enum(["name", "email", "created", "lastSeen", "mfa", "bases", "status"])
     .optional()

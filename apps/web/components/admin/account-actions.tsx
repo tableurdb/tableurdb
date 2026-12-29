@@ -38,6 +38,8 @@ export type AccountTarget = {
   signOn: boolean;
   /** Managed by an identity provider through SCIM, and not removed by it. */
   managed: boolean;
+  /** An account a program acts as: nobody signs in to it (ADR 0269). */
+  program: boolean;
 };
 
 /** Every action on an account, in the order the page and the menu list them. */
@@ -59,6 +61,21 @@ export const ACCOUNT_ACTIONS = [
   "delete",
 ] as const;
 export type AccountAction = (typeof ACCOUNT_ACTIONS)[number];
+
+/** What there is to do on an account a program acts as. */
+const PROGRAM_ACTIONS: readonly AccountAction[] = [
+  "edit",
+  "disable",
+  "tokens",
+  "handoff",
+  "delete",
+];
+
+/** The actions its menu lists: a program's has none of signing in. */
+export function actionsOn({ program }: AccountTarget) {
+  return program ? PROGRAM_ACTIONS : ACCOUNT_ACTIONS;
+}
+
 /** What one dialog confirms: handing over has a dialog of its own. */
 type ConfirmedAction = Exclude<AccountAction, "handoff">;
 
@@ -146,7 +163,7 @@ export function useAccountActions({
 
   const label = (action: AccountAction, target: AccountTarget): string =>
     ({
-      edit: t`Edit name and email`,
+      edit: target.program ? t`Edit the name` : t`Edit name and email`,
       reset: target.hasPassword
         ? t`Send a password reset link`
         : t`Send the first link`,
@@ -168,8 +185,12 @@ export function useAccountActions({
       sessions: t`Sign out everywhere`,
       factors: t`Remove their second factors`,
       signOn: t`Unlink single sign-on`,
-      tokens: t`Revoke their API tokens`,
-      handoff: t`Hand over what they own…`,
+      tokens: target.program
+        ? t`Revoke its API tokens`
+        : t`Revoke their API tokens`,
+      handoff: target.program
+        ? t`Hand over what it owns…`
+        : t`Hand over what they own…`,
       delete: t`Delete account…`,
     })[action];
 
@@ -329,6 +350,7 @@ export function useAccountActions({
    * One that does not apply is left out: the menu says why.
    */
   function button(action: AccountAction, target: AccountTarget): ReactNode {
+    if (!actionsOn(target).includes(action)) return null;
     if (!availability(action, target).ok) return null;
     return (
       <Button
@@ -462,6 +484,33 @@ export function useAccountActions({
 
   function dialogText(action: ConfirmedAction, target: AccountTarget) {
     const name = target.displayName;
+    if (target.program && action === "edit") {
+      return {
+        title: t`Edit ${{ name }}'s account`,
+        description: t`The name others see beside what it does.`,
+        confirm: t`Save`,
+      };
+    }
+    if (target.program && action === "disable") {
+      return target.disabled
+        ? {
+            title: t`Enable ${{ name }}'s account again?`,
+            description: t`Its API tokens work again, those not expired or revoked.`,
+            confirm: t`Enable`,
+          }
+        : {
+            title: t`Disable ${{ name }}'s account?`,
+            description: t`Its API tokens stop working at once, until it is enabled again. Its roles and its history are kept.`,
+            confirm: t`Disable`,
+          };
+    }
+    if (target.program && action === "delete") {
+      return {
+        title: t`Delete ${{ name }}'s account?`,
+        description: t`This cannot be undone. Its API tokens stop working; its history stays under “Erased account”; row values in bases are kept.`,
+        confirm: t`Delete`,
+      };
+    }
     switch (action) {
       case "edit":
         return {
@@ -620,17 +669,21 @@ export function useAccountActions({
                   setEdit({ ...edit, displayName: event.target.value })
                 }
               />
-              <Label htmlFor="account-edit-email">{t`Email`}</Label>
-              <Input
-                id="account-edit-email"
-                type="email"
-                autoComplete="off"
-                maxLength={254}
-                value={edit.email}
-                onChange={(event) =>
-                  setEdit({ ...edit, email: event.target.value })
-                }
-              />
+              {open.target.program ? null : (
+                <>
+                  <Label htmlFor="account-edit-email">{t`Email`}</Label>
+                  <Input
+                    id="account-edit-email"
+                    type="email"
+                    autoComplete="off"
+                    maxLength={254}
+                    value={edit.email}
+                    onChange={(event) =>
+                      setEdit({ ...edit, email: event.target.value })
+                    }
+                  />
+                </>
+              )}
             </div>
           ) : null}
           {open.action === "delete" && erase ? (

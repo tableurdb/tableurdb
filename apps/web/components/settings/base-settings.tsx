@@ -198,7 +198,7 @@ export function BaseSettings({ baseId }: { baseId: string }) {
                   name={member.displayName}
                   detail={
                     <>
-                      {member.email}
+                      {member.program ? t`Program` : member.email}
                       {member.groups.length > 0
                         ? ` · ${t`through the group ${{ groups: member.groups.join(", ") }}`}`
                         : null}
@@ -238,7 +238,7 @@ export function BaseSettings({ baseId }: { baseId: string }) {
                         {t`Some tables only`}
                       </option>
                     ) : null}
-                    <RoleOptions />
+                    <RoleOptions program={member.program} />
                   </Select>
                   {member.direct &&
                   member.given !== null &&

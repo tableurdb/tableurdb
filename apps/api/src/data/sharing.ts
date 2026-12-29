@@ -4,6 +4,7 @@ import {
   type AclSubject,
   AppError,
   type InstanceSettings,
+  isProgramAddress,
   memberDomainAllowed,
   type Given,
   type Grant,
@@ -662,12 +663,14 @@ export async function invitationPreview(db: Database, token: string) {
 
 /**
  * Owners give roles only to addresses the instance allows (ADR 0044):
- * any, unless invitations keep to the sign-up domains.
+ * any, unless invitations keep to the sign-up domains. A program's is of no
+ * domain: an administrator made it (ADR 0269).
  */
 export async function assertMemberDomain(
   db: Database,
   email: string,
 ): Promise<void> {
+  if (isProgramAddress(email)) return;
   if (!memberDomainAllowed(email, await readGateSettings(db))) {
     throw new AppError("invitation_domain_not_allowed");
   }

@@ -2,7 +2,7 @@
 
 - Status: Accepted (amends 0006, 0091); superseded in part by 0131 (its roles
   are attributions at the instance); its list of what each part opens
-  superseded by 0134; amended by 0163, 0165
+  superseded by 0134; amended by 0163, 0165, 0269
 - Date: 2026-11-25
 - Amends: [0006](0006-external-sources.md), [0091](0091-acting-as.md)
 - Relates to: 0054 (support, and its reach), 0071 (the auditor), 0073 (the proof)

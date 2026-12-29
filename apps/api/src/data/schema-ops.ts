@@ -85,6 +85,7 @@ import {
   keptValuesSchema,
   ownValue,
 } from "@tableurdb/core";
+import { assertNoProgram } from "../auth/instance-roles.js";
 
 export { PRIMARY_TYPES };
 import {
@@ -370,6 +371,7 @@ export async function insertBase(
   onCreated?: (tx: AuditTx, id: string) => Promise<void>,
 ): Promise<{ id: string }> {
   return withAudit(db, { userId, source: "web" }, async (tx) => {
+    await assertNoProgram(tx, userId);
     const workspaceId = await workspaceForNewBase(tx, userId, input);
     const inserted = await tx
       .insertInto("bases")

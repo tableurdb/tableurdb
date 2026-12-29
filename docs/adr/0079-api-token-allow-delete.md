@@ -1,6 +1,6 @@
 # 0079 — API tokens that write without deleting
 
-- Status: Accepted
+- Status: Accepted; amended by 0269
 - Date: 2026-11-14
 
 ## Context

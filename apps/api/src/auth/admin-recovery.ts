@@ -94,7 +94,9 @@ export async function recoverAdministrator(
     let userId: string;
     if (found) {
       userId = found.id;
-      if ((await passwordState(tx, userId)) === "provider") {
+      const state = await passwordState(tx, userId);
+      if (state === "program") throw new RecoveryRefused("reserved_address");
+      if (state === "provider") {
         throw new RecoveryRefused("provider_account");
       }
       if (!found.isAdmin) {

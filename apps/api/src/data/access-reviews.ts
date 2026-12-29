@@ -1184,6 +1184,8 @@ export async function whoAnswers(
     .where("a.scope", "=", "base")
     .where("a.scopeId", "in", [...linesOf.keys()])
     .where("u.disabledAt", "is", null)
+    // A program holds the right and answers nothing (ADR 0269).
+    .where("u.program", "=", false)
     .where((eb) =>
       eb.or([
         eb("a.role", "in", packs),

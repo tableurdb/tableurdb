@@ -6,6 +6,7 @@ import { isAdminOf } from "../auth/instance-roles.js";
 import { isLastPasswordAdmin } from "../auth/sso-only.js";
 import { dropAccountTokens } from "../auth/tokens.js";
 import {
+  isProgramAddress,
   NO_ENTERPRISE,
   type ScimEnterprise,
   parseScimGroup,
@@ -80,6 +81,7 @@ type Account = Pick<
   | "scimGivenName"
   | "scimUserName"
   | "deprovisionedAt"
+  | "program"
 > & { isAdmin: boolean };
 
 const ACCOUNT_COLUMNS = [
@@ -94,6 +96,7 @@ const ACCOUNT_COLUMNS = [
   "scimGivenName",
   "scimUserName",
   "deprovisionedAt",
+  "program",
 ] as const;
 
 function stateOf(
@@ -164,7 +167,7 @@ async function userResources(
   );
 }
 
-/** An account the provider can see: not one it removed. */
+/** An account the provider can see: not one it removed, nor a program's. */
 async function findAccount(
   db: Database | AuditTx,
   id: string,
@@ -176,7 +179,8 @@ async function findAccount(
     .select(ACCOUNT_COLUMNS)
     .where("id", "=", id)
     .where("id", "<>", ERASED_USER_ID)
-    .where("deprovisionedAt", "is", null);
+    .where("deprovisionedAt", "is", null)
+    .where("program", "=", false);
   if (lock) query = query.forUpdate();
   const account = await query.executeTakeFirst();
   if (!account) throw notFound();
@@ -212,6 +216,7 @@ export async function listScimUsers(
     .selectFrom("users")
     .select(sql<number>`count(*)::int`.as("value"))
     .where("deprovisionedAt", "is", null)
+    .where("program", "=", false)
     .where("id", "<>", ERASED_USER_ID)
     .where(where)
     .executeTakeFirstOrThrow();
@@ -222,6 +227,7 @@ export async function listScimUsers(
           .selectFrom("users")
           .select(ACCOUNT_COLUMNS)
           .where("deprovisionedAt", "is", null)
+          .where("program", "=", false)
           .where("id", "<>", ERASED_USER_ID)
           .where(where)
           .orderBy("createdAt")
@@ -301,6 +307,7 @@ async function saveAccount(
 ) {
   if (!next.active) await assertNotLastAdmin(tx, account);
   if (next.email !== account.email) {
+    if (isProgramAddress(next.email)) throw taken("This email");
     const other = await tx
       .selectFrom("users")
       .select("id")
@@ -378,7 +385,10 @@ export async function createScimUser(context: ScimContext, body: unknown) {
       )
       .forUpdate()
       .execute();
-    if (existing.length > 1) throw taken("This user name or email");
+    // The programs' domain is no person's (ADR 0269), taken yet or not.
+    if (existing.length > 1 || isProgramAddress(next.email)) {
+      throw taken("This user name or email");
+    }
     const [account] = existing;
     if (account) {
       if (account.scimUserName !== null && account.deprovisionedAt === null) {
@@ -628,6 +638,7 @@ async function setMembers(
       .select("id")
       .where("id", "in", chunk)
       .where("deprovisionedAt", "is", null)
+      .where("program", "=", false)
       .execute();
     if (found.length !== chunk.length) {
       throw new ScimError(400, "Unknown member", "invalidValue");

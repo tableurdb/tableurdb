@@ -13,6 +13,8 @@ export type Factors = {
   own: FactorMethod[];
   email: boolean;
   administration: boolean;
+  /** A program's account: it signs in nowhere, so sets up none (ADR 0269). */
+  program: boolean;
 };
 
 type FactorRow = {
@@ -20,6 +22,7 @@ type FactorRow = {
   factorWebauthn: boolean;
   factorEmail: boolean;
   factorAdministration: boolean;
+  factorProgram: boolean;
 };
 
 /**
@@ -40,6 +43,9 @@ export function factorColumns(userRef: string) {
       "factorEmail",
     ),
     holdsAnyInstanceRole(userRef).as("factorAdministration"),
+    sql<boolean>`exists (select 1 from users fp where fp.id = ${user} and fp.program)`.as(
+      "factorProgram",
+    ),
   ] as const;
 }
 
@@ -52,6 +58,7 @@ export function factorsIn(row: FactorRow | undefined): Factors {
     own,
     email: Boolean(row?.factorEmail),
     administration: Boolean(row?.factorAdministration),
+    program: Boolean(row?.factorProgram),
   };
 }
 

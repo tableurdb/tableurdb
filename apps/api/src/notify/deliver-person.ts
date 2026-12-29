@@ -288,6 +288,7 @@ export async function displayNames(
   return new Map(accounts.map((account) => [account.id, account.displayName]));
 }
 
+/** Of these notices, those someone reads: no disabled account, no program. */
 async function enabledOnly(
   db: Database,
   notices: readonly PersonNotice[],
@@ -298,6 +299,7 @@ async function enabledOnly(
     .select("id")
     .where("id", "in", [...new Set(notices.map((notice) => notice.userId))])
     .where("disabledAt", "is", null)
+    .where("program", "=", false)
     .execute();
   const ids = new Set(enabled.map((row) => row.id));
   return notices.filter((notice) => ids.has(notice.userId));

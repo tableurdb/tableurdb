@@ -51,6 +51,8 @@ type Target = {
   isAuditor: boolean;
   /** Holds a part of Administration given apart (ADR 0126). */
   hasInstanceRole: boolean;
+  /** A program's account: its token acts, nobody else does (ADR 0269). */
+  program: boolean;
   disabledAt: Date | null;
 };
 
@@ -58,7 +60,14 @@ type Target = {
 export function actingRefusal(
   actorId: string,
   target: Target | undefined,
-): "missing" | "self" | "privileged" | "disabled" | "tombstone" | null {
+):
+  | "missing"
+  | "self"
+  | "privileged"
+  | "program"
+  | "disabled"
+  | "tombstone"
+  | null {
   if (!target) return "missing";
   if (target.id === ERASED_USER_ID) return "tombstone";
   if (target.id === actorId) return "self";
@@ -69,6 +78,7 @@ export function actingRefusal(
     target.hasInstanceRole
   )
     return "privileged";
+  if (target.program) return "program";
   if (target.disabledAt) return "disabled";
   return null;
 }
@@ -122,6 +132,7 @@ export async function startActing(
       isSupportOf("users.id").as("isSupport"),
       isAuditorOf("users.id").as("isAuditor"),
       holdsInstanceRole("users.id").as("hasInstanceRole"),
+      "program",
       "disabledAt",
     ])
     .where("id", "=", input.targetId)

@@ -106,7 +106,8 @@ export function namesApiToken(header: string | undefined): boolean {
 /**
  * The tokens that act now, joined with their owner: unexpired, younger
  * than the policy's longest, the owner active, and kept to administrators
- * when the instance says so (ADR 0044).
+ * when the instance says so (ADR 0044), and to the programs, whose tokens
+ * only an administrator makes (ADR 0269).
  */
 async function liveTokens(db: Database) {
   const { tokenMaxDays, apiTokens } = await readGateSettings(db);
@@ -117,7 +118,11 @@ async function liveTokens(db: Database) {
     .where("a.kind", "in", PERSON_KINDS)
     .where(liveAccess)
     .where("a.createdAt", ">", oldest)
-    .$if(apiTokens === "admins", (query) => query.where(isAdminOf("u.id")))
+    .$if(apiTokens === "admins", (query) =>
+      query.where((eb) =>
+        eb.or([isAdminOf("u.id"), eb("u.program", "=", true)]),
+      ),
+    )
     .where("u.disabledAt", "is", null);
 }
 
@@ -209,6 +214,8 @@ type NewTokenScope = TokenSwitches & {
   oauthClientId?: string;
   /** Sign-in trail detail; defaults to a Settings token. */
   detail?: SignInDetail;
+  /** The administrator who makes it, for a program (ADR 0269). */
+  madeBy?: string;
 };
 
 type NewToken = { id: string; token: string; expiresAt: string };
@@ -219,8 +226,10 @@ export async function createApiToken(
   name: string,
   scope: NewTokenScope = {},
 ): Promise<NewToken> {
-  return withAudit(db, { userId, source: "web" }, (tx) =>
-    insertApiToken(tx, userId, name, scope),
+  return withAudit(
+    db,
+    { userId: scope.madeBy ?? userId, source: "web" },
+    (tx) => insertApiToken(tx, userId, name, scope),
   );
 }
 
@@ -259,6 +268,7 @@ export async function insertApiToken(
   await recordAuthEvent(tx, {
     action: "token_created",
     userId,
+    ...(scope.madeBy ? { actorId: scope.madeBy, method: "admin" } : {}),
     detail: scope.detail ?? "self_service_token",
   });
   return { id: inserted.id, token, expiresAt: expiresAt.toISOString() };

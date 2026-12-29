@@ -16,6 +16,8 @@ import { BaseName, useBaseChoices } from "./base-choices";
 type Giving = {
   /** Those who hold one already: their role is changed in the list above. */
   held: ReadonlySet<string>;
+  /** For a program, which owns no base. */
+  program?: boolean;
   /** Gives it, and says whether it was given: refused, the choice stays. */
   give: (id: string, role: string) => Promise<boolean>;
 };
@@ -68,8 +70,9 @@ export function GiveRoleToAccount(props: Giving) {
  * The two steps of a role given from Administration: who or what, then
  * which role. Nothing is given before the last button.
  */
-function GiveRole<Choice extends { id: string }>({
+function GiveRole<Choice extends { id: string; program?: boolean }>({
   held,
+  program,
   give,
   opens,
   find,
@@ -138,7 +141,7 @@ function GiveRole<Choice extends { id: string }>({
             value={role}
             onChange={(event) => setRole(event.target.value)}
           >
-            <RoleOptions />
+            <RoleOptions program={program === true || chosen.program} />
           </Select>
         </div>
       ) : (

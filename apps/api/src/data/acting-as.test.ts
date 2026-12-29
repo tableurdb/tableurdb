@@ -9,6 +9,7 @@ const person = {
   isSupport: false,
   isAuditor: false,
   hasInstanceRole: false,
+  program: false,
   disabledAt: null,
 };
 
@@ -35,6 +36,7 @@ describe("who an administrator may act as", () => {
     expect(actingRefusal(actor, { ...person, hasInstanceRole: true })).toBe(
       "privileged",
     );
+    expect(actingRefusal(actor, { ...person, program: true })).toBe("program");
     expect(actingRefusal(actor, { ...person, disabledAt: new Date() })).toBe(
       "disabled",
     );
