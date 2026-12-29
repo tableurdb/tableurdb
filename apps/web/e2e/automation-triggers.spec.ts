@@ -378,3 +378,105 @@ test("a button acts on the rows its condition keeps, asks first, and says why el
     }),
   ).toHaveCount(2);
 });
+
+test("a button is pressed on every row ticked, and says which it left or failed on", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Button Presser");
+  const tableId = tableIdOf(page);
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "count",
+    label: "Count",
+    fieldType: "number",
+  });
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "sign_off",
+    label: "Sign off",
+    fieldType: "button",
+    config: {
+      button: {
+        label: "Approve",
+        action: "run_automation",
+        confirm: "Is every row right to the last cent?",
+        when: {
+          conjunction: "and",
+          conditions: [{ column: "status", op: "is", value: "Done" }],
+        },
+      },
+    },
+  });
+  // The name of a row is no number: there, its automation fails.
+  await send(page, "automations.create", {
+    tableId,
+    name: "Name as a number",
+    enabled: true,
+    trigger: { type: "button", column: "sign_off" },
+    actions: [{ type: "update_record", values: { count: "{{name}}" } }],
+    secrets: [],
+  });
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "12", status: "Done" },
+      { name: "Roof", status: "Done" },
+      { name: "16", status: "To do" },
+      { name: "17", status: "To do" },
+    ],
+  });
+  await page.reload();
+
+  await page.getByRole("checkbox", { name: "Select 4 loaded rows" }).check();
+  await expect(page.getByText("4 rows selected")).toBeVisible();
+  await page.getByRole("button", { name: "Press a button" }).click();
+  const dialog = page.getByRole("dialog", { name: "Press a button on 4 rows" });
+  await expect(dialog).toContainText(
+    "2 rows do not meet the button’s condition: they stay as they are.",
+  );
+  await expect(dialog).toContainText("Is every row right to the last cent?");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Press on 2 rows" }).click();
+  await expect(dialog).toContainText("The button ran on 1 row.");
+  await expect(dialog).toContainText("It failed on 1 row:");
+  await expect(dialog.getByRole("listitem")).toHaveText(/^Roof: .*count/i);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Close" }).last().click();
+  await expect(dialog).toBeHidden();
+  const counts = page.locator('[role="gridcell"][data-column="count"]');
+  await expect(counts).toHaveText(["12", "", "", ""]);
+
+  // Where it ran on every row, the page says so and goes on.
+  await page.getByRole("button", { name: "Deselect" }).click();
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "20", status: "Done" },
+      { name: "21", status: "Done" },
+    ],
+  });
+  await expect(counts).toHaveCount(6);
+  await page.getByRole("checkbox", { name: "Select row 5" }).check();
+  await page.getByRole("checkbox", { name: "Select row 6" }).check();
+  await page.getByRole("button", { name: "Press a button" }).click();
+  await page
+    .getByRole("dialog", { name: "Press a button on 2 rows" })
+    .getByRole("button", { name: "Press on 2 rows" })
+    .click();
+  await expect(page.getByText("The button ran on 2 rows.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(counts).toHaveText(["12", "", "", "", "20", "21"]);
+
+  // An answer that never came is not told as a button that was not pressed.
+  await page.route("**/trpc/automations.pressButtonOnRows**", (route) =>
+    route.abort("internetdisconnected"),
+  );
+  await page.getByRole("button", { name: "Press a button" }).click();
+  const cut = page.getByRole("dialog", { name: "Press a button on 2 rows" });
+  await cut.getByRole("button", { name: "Press on 2 rows" }).click();
+  await expect(cut.getByRole("alert")).toHaveText(
+    /^No answer came for 2 rows: the button may have run/,
+  );
+  await expect(cut).not.toContainText("It was not pressed");
+  await cut.getByRole("button", { name: "Close" }).last().click();
+});

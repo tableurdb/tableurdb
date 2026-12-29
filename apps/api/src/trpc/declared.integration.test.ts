@@ -77,6 +77,7 @@ describe("every way in declares what it asks", () => {
       "automations.runNow",
       "automations.try",
       "automations.pressButton",
+      "automations.pressButtonOnRows",
     ]) {
       const declaration = procedures.find(
         (procedure) => procedure.path === path,

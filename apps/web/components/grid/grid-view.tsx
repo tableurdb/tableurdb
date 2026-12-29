@@ -55,6 +55,8 @@ import { type CellLayout, GridRowCells } from "./grid-row-cells";
 import { isReplaceable } from "./grid-replace";
 import { NewOptionsDialog } from "./new-options-dialog";
 import { NumberPrompt } from "./number-prompt";
+import { pressableButtons } from "./press-rows";
+import { PressRowsDialog } from "./press-rows-dialog";
 import { ReplaceDialog } from "./replace-dialog";
 import { GRID_LIST, GridAddRow, GridDataRow, GridLimitRow } from "./grid-rows";
 import { GridSkeleton } from "./grid-skeleton";
@@ -566,6 +568,9 @@ export function GridView(props: GridProps) {
 
   // The ticked rows' field is being changed, in its dialog.
   const [changing, setChanging] = useState(false);
+  // A button is being pressed on the ticked rows, in its dialog.
+  const [pressing, setPressing] = useState(false);
+  const buttons = pressableButtons(columns, table.role);
   const [seriesRoomAsked, setSeriesRoomAsked] = useState<number | null>(null);
   // The cells selected as the replacement was asked for, while it is open.
   const [replacing, setReplacing] = useState<{
@@ -617,6 +622,10 @@ export function GridView(props: GridProps) {
   };
   const closeChanging = () => {
     setChanging(false);
+    backToGrid();
+  };
+  const closePressing = () => {
+    setPressing(false);
     backToGrid();
   };
 
@@ -851,6 +860,7 @@ export function GridView(props: GridProps) {
           count={ticks.held.length}
           onDeselect={ticks.clear}
           onChange={canChange ? () => setChanging(true) : undefined}
+          onPress={buttons.length > 0 ? () => setPressing(true) : undefined}
           onDuplicate={
             canAdd
               ? () => void actingOnTicked.guard(() => duplicate(tickedIds()))
@@ -1168,6 +1178,13 @@ export function GridView(props: GridProps) {
             void change(updates);
           }}
           onClose={closeChanging}
+        />
+      ) : null}
+      {pressing ? (
+        <PressRowsDialog
+          buttons={buttons}
+          rows={ticks.held}
+          onClose={closePressing}
         />
       ) : null}
       {props.emptyHint && rows.total === 0 ? (

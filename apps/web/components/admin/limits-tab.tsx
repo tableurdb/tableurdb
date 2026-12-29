@@ -174,6 +174,8 @@ function useLimitNames(): Record<LimitId, string> {
     "automation.email_file_bytes": t`Files of an automation's mail, in all`,
     "automation.notified_people": t`People one action of an automation notifies`,
     "automation.address_chars": t`Characters of an address an automation calls`,
+    "automation.pressed_rows": t`Rows one request presses a button on`,
+    "automation.pressing_ms": t`How long one request goes on pressing a button`,
     "automation.trial_steps": t`Steps the trial of an automation tells`,
     "automation.trial_comments": t`Last comments the trial of an automation looks through`,
     "automation.trial_text_chars": t`A text the trial of an automation shows`,

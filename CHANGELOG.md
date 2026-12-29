@@ -10,6 +10,11 @@ first.
 
 ### Added
 
+- **A button is pressed on every row you ticked**: "Press a button", over the
+  grid, runs it on each, one after the other, leaves those that do not meet its
+  condition, and says which failed. It can be stopped on its way, and waits when
+  the runs of a minute are all taken.
+
 - **A button acts where you say, and asks first if you wish**: a condition on
   the row's own fields, "Status is Submitted", or "Approver is me", greys it on
   the others, where it says why; and a question may come before a mail leaves.
@@ -125,6 +130,10 @@ first.
   of a personal one its owner had put before. A filter on a field the copy does
   not have no longer leaves it empty, and a row written in the copy while it
   fills no longer stops it.
+
+- **A button says why it did not run**: a row gone meanwhile, or more runs than
+  a minute allows, was told as "Already running". Where several automations wait
+  behind one button, none starts unless each has a place in its minute.
 
 - **A button in a short row is drawn whole**, where its bottom was cut, and a
   screen reader says its words with its cell.

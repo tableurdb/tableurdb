@@ -564,6 +564,11 @@ export const LIMITS = {
   "automation.notified_people": fixed("accounts", 50, "automation"),
   // A call's address once the row's values are in it.
   "automation.address_chars": fixed("characters", 8_000, "automation"),
+  // A button pressed on many rows: those one request names, and how long it
+  // goes on starting presses before it answers for the rows it reached: what
+  // whoever stops them waits for.
+  "automation.pressed_rows": fixed("rows", 100, "request"),
+  "automation.pressing_ms": fixed("milliseconds", 1000, "request"),
   // What a trial shows of what it would have done.
   "automation.trial_steps": display("items", 50),
   // How far back a trial looks for a comment its author may read.

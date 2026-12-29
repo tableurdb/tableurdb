@@ -11,6 +11,8 @@ export function CheckedRowsBar(props: {
   onDeselect: () => void;
   /** Gives one field the same value in them; unset where none can change. */
   onChange: (() => void) | undefined;
+  /** Presses a button on them; unset where the view has none to press. */
+  onPress: (() => void) | undefined;
   /** Copies them; unset where rows cannot be added. */
   onDuplicate: (() => void) | undefined;
   /** Deletes them; unset where rows cannot be deleted. */
@@ -42,6 +44,16 @@ export function CheckedRowsBar(props: {
           onClick={props.onChange}
         >
           {t`Change a field`}
+        </button>
+      ) : null}
+      {props.onPress ? (
+        <button
+          type="button"
+          className="rounded-md px-2 py-0.5 hover:bg-muted disabled:opacity-50"
+          disabled={props.busy}
+          onClick={props.onPress}
+        >
+          {t`Press a button`}
         </button>
       ) : null}
       {props.onDuplicate ? (
