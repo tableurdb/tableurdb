@@ -791,70 +791,79 @@ const welcomeRoute = createRoute({
   component: WelcomePage,
 });
 
-const baseRoute = createRoute({
+/**
+ * A base: each of its pages lies under this one, which draws it once the
+ * reader's catalog holds the base, and says so when it does not.
+ */
+export const inBaseRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/b/$baseId",
+  component: function OfBase() {
+    const { baseId } = inBaseRoute.useParams();
+    return (
+      <InBase baseId={baseId}>
+        <Outlet />
+      </InBase>
+    );
+  },
+});
+
+const baseRoute = createRoute({
+  getParentRoute: () => inBaseRoute,
+  path: "/",
   component: drawing([BaseHome], function Base() {
     const { baseId } = baseRoute.useParams();
     // A column, so the page's own spinner stays in the middle.
     return (
-      <InBase baseId={baseId}>
-        <div className="flex flex-1 flex-col overflow-y-auto">
-          <BaseHome baseId={baseId} />
-        </div>
-      </InBase>
+      <div className="flex flex-1 flex-col overflow-y-auto">
+        <BaseHome baseId={baseId} />
+      </div>
     );
   }),
 });
 
 const baseApiRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/b/$baseId/api",
+  getParentRoute: () => inBaseRoute,
+  path: "/api",
   component: drawing([ApiDocs], function BaseApi() {
     const { baseId } = baseApiRoute.useParams();
     return (
-      <InBase baseId={baseId}>
-        <div className="flex-1 overflow-y-auto">
-          <ApiDocs baseId={baseId} />
-        </div>
-      </InBase>
+      <div className="flex-1 overflow-y-auto">
+        <ApiDocs baseId={baseId} />
+      </div>
     );
   }),
 });
 
 const baseSettingsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/b/$baseId/settings",
+  getParentRoute: () => inBaseRoute,
+  path: "/settings",
   component: drawing([BaseSettings], function BaseSettingsPage() {
     const { baseId } = baseSettingsRoute.useParams();
     return (
-      <InBase baseId={baseId}>
-        <div className="flex-1 overflow-y-auto">
-          <BaseSettings baseId={baseId} />
-        </div>
-      </InBase>
+      <div className="flex-1 overflow-y-auto">
+        <BaseSettings baseId={baseId} />
+      </div>
     );
   }),
 });
 
 const baseActivityRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/b/$baseId/activity",
+  getParentRoute: () => inBaseRoute,
+  path: "/activity",
   component: drawing([BaseActivity], function BaseActivityPage() {
     const { baseId } = baseActivityRoute.useParams();
     return (
-      <InBase baseId={baseId}>
-        <div className="flex-1 overflow-y-auto">
-          <BaseActivity baseId={baseId} />
-        </div>
-      </InBase>
+      <div className="flex-1 overflow-y-auto">
+        <BaseActivity baseId={baseId} />
+      </div>
     );
   }),
 });
 
 const baseDiagramRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/b/$baseId/diagram",
+  getParentRoute: () => inBaseRoute,
+  path: "/diagram",
   validateSearch: z.object({
     /** The table the diagram keeps to, with those it is linked to. */
     table: z.uuid().optional().catch(undefined),
@@ -864,62 +873,56 @@ const baseDiagramRoute = createRoute({
     const { table } = baseDiagramRoute.useSearch();
     const navigate = baseDiagramRoute.useNavigate();
     return (
-      <InBase baseId={baseId}>
-        <div className="flex-1 overflow-y-auto">
-          <BaseDiagram
-            baseId={baseId}
-            about={table}
-            onAbout={(next) =>
-              void navigate({
-                search: next ? { table: next } : {},
-                replace: true,
-              })
-            }
-          />
-        </div>
-      </InBase>
+      <div className="flex-1 overflow-y-auto">
+        <BaseDiagram
+          baseId={baseId}
+          about={table}
+          onAbout={(next) =>
+            void navigate({
+              search: next ? { table: next } : {},
+              replace: true,
+            })
+          }
+        />
+      </div>
     );
   }),
 });
 
 const dashboardsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/b/$baseId/dashboards",
+  getParentRoute: () => inBaseRoute,
+  path: "/dashboards",
   component: drawing([DashboardList], function Dashboards() {
     const { baseId } = dashboardsRoute.useParams();
     return (
-      <InBase baseId={baseId}>
-        <div className="flex-1 overflow-y-auto">
-          <DashboardList baseId={baseId} />
-        </div>
-      </InBase>
+      <div className="flex-1 overflow-y-auto">
+        <DashboardList baseId={baseId} />
+      </div>
     );
   }),
 });
 
 const dashboardRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/b/$baseId/dashboards/$dashboardId",
+  getParentRoute: () => inBaseRoute,
+  path: "/dashboards/$dashboardId",
   // What its reader chose in its filters, so that a link shows the same.
   validateSearch: dashboardSearchSchema,
   component: drawing([DashboardBoard], function Dashboard() {
     const { baseId, dashboardId } = dashboardRoute.useParams();
     const { filters } = dashboardRoute.useSearch();
     return (
-      <InBase baseId={baseId}>
-        <DashboardBoard
-          baseId={baseId}
-          dashboardId={dashboardId}
-          choices={filters}
-        />
-      </InBase>
+      <DashboardBoard
+        baseId={baseId}
+        dashboardId={dashboardId}
+        choices={filters}
+      />
     );
   }),
 });
 
 const tableRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/b/$baseId/t/$tableId/{-$viewId}",
+  getParentRoute: () => inBaseRoute,
+  path: "/t/$tableId/{-$viewId}",
   validateSearch: z.object({
     /** A record to open in the side panel, from a link or a notification. */
     row: addressText.optional(),
@@ -933,17 +936,15 @@ const tableRoute = createRoute({
     const { baseId, tableId, viewId } = tableRoute.useParams();
     const { row, on, by, of } = tableRoute.useSearch();
     return (
-      <InBase baseId={baseId}>
-        <TableWorkspace
-          key={tableId}
-          baseId={baseId}
-          tableId={tableId}
-          viewId={viewId}
-          rowId={row}
-          rowTab={on}
-          linked={{ by, of }}
-        />
-      </InBase>
+      <TableWorkspace
+        key={tableId}
+        baseId={baseId}
+        tableId={tableId}
+        viewId={viewId}
+        rowId={row}
+        rowTab={on}
+        linked={{ by, of }}
+      />
     );
   }),
 });
@@ -996,51 +997,39 @@ const importSearch = z.object({
 });
 
 const baseImportRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/b/$baseId/import",
+  getParentRoute: () => inBaseRoute,
+  path: "/import",
   validateSearch: importSearch,
   component: drawing([BaseImport], function BaseImportPage() {
     const { baseId } = baseImportRoute.useParams();
     const { step } = baseImportRoute.useSearch();
-    return (
-      <InBase baseId={baseId}>
-        <BaseImport baseId={baseId} step={step} />
-      </InBase>
-    );
+    return <BaseImport baseId={baseId} step={step} />;
   }),
 });
 
 const tableImportRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/b/$baseId/t/$tableId/import",
+  getParentRoute: () => inBaseRoute,
+  path: "/t/$tableId/import",
   validateSearch: importSearch,
   component: drawing([TableImport], function TableImportPage() {
     const { baseId, tableId } = tableImportRoute.useParams();
     const { step } = tableImportRoute.useSearch();
-    return (
-      <InBase baseId={baseId}>
-        <TableImport baseId={baseId} tableId={tableId} step={step} />
-      </InBase>
-    );
+    return <TableImport baseId={baseId} tableId={tableId} step={step} />;
   }),
 });
 
 const tableCircuitRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/b/$baseId/t/$tableId/circuit",
+  getParentRoute: () => inBaseRoute,
+  path: "/t/$tableId/circuit",
   component: drawing([TableCircuit], function TableCircuitPage() {
     const { baseId, tableId } = tableCircuitRoute.useParams();
-    return (
-      <InBase baseId={baseId}>
-        <TableCircuit baseId={baseId} tableId={tableId} />
-      </InBase>
-    );
+    return <TableCircuit baseId={baseId} tableId={tableId} />;
   }),
 });
 
 const tableAutomationsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/b/$baseId/t/$tableId/automations/{-$automationId}",
+  getParentRoute: () => inBaseRoute,
+  path: "/t/$tableId/automations/{-$automationId}",
   validateSearch: z.object({
     /** The automation's runs rather than its settings. */
     runs: z.boolean().optional().catch(undefined),
@@ -1051,15 +1040,13 @@ const tableAutomationsRoute = createRoute({
     const { baseId, tableId, automationId } = tableAutomationsRoute.useParams();
     const { runs, from } = tableAutomationsRoute.useSearch();
     return (
-      <InBase baseId={baseId}>
-        <TableAutomations
-          baseId={baseId}
-          tableId={tableId}
-          automationId={automationId}
-          runs={runs === true}
-          from={from}
-        />
-      </InBase>
+      <TableAutomations
+        baseId={baseId}
+        tableId={tableId}
+        automationId={automationId}
+        runs={runs === true}
+        from={from}
+      />
     );
   }),
 });
@@ -1103,21 +1090,23 @@ const routeTree = rootRoute.addChildren([
     reviewRoute,
     oauthConsentRoute,
     welcomeRoute,
-    baseRoute,
-    baseApiRoute,
-    baseSettingsRoute,
-    baseActivityRoute,
-    baseDiagramRoute,
-    dashboardsRoute,
-    dashboardRoute,
+    inBaseRoute.addChildren([
+      baseRoute,
+      baseApiRoute,
+      baseSettingsRoute,
+      baseActivityRoute,
+      baseDiagramRoute,
+      dashboardsRoute,
+      dashboardRoute,
+      baseImportRoute,
+      tableImportRoute,
+      tableCircuitRoute,
+      tableAutomationsRoute,
+      tableRoute,
+    ]),
     newBaseRoute,
     newWorkspaceRoute,
     workspaceRoute,
-    baseImportRoute,
-    tableImportRoute,
-    tableCircuitRoute,
-    tableAutomationsRoute,
-    tableRoute,
   ]),
 ]);
 
