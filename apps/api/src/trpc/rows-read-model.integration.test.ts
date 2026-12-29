@@ -74,6 +74,21 @@ function compareDecimals(a: Decimal, b: Decimal): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
+/** A decimal as a computed number and a search read it: no trailing zero, no sign on zero. */
+function canonical(value: Decimal): string {
+  const negative = value.units < 0n;
+  let units = negative ? -value.units : value.units;
+  let scale = value.scale;
+  while (scale > 0 && units % 10n === 0n) {
+    units /= 10n;
+    scale -= 1;
+  }
+  const digits = units.toString().padStart(scale + 1, "0");
+  const text =
+    scale === 0 ? digits : `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+  return negative && units !== 0n ? `-${text}` : text;
+}
+
 /** A filter's number: a JavaScript number by its shortest text, or a text. */
 function filterNumber(value: unknown): Decimal | undefined {
   if (typeof value === "number") return decimalOf(String(value));
@@ -546,16 +561,47 @@ function bare(text: string): string {
   }).join("");
 }
 
-/** Where a search finds its text: texts, options, and lists joined by a space. */
+/**
+ * What a search looks for: its words, those after a quote together, up to the
+ * next quote or to the end; past five of them, the whole as it was typed.
+ */
+function wordsOf(search: string): string[] {
+  const words: string[] = [];
+  let rest = search.trim();
+  while (rest !== "") {
+    const quote = rest.startsWith('"');
+    const next = quote ? rest.indexOf('"', 1) : -1;
+    const end = next === -1 ? rest.length : next;
+    const together = quote ? rest.slice(1, end) : "";
+    const taken =
+      together === "" ? (rest.split(/\s/u)[0] ?? rest) : rest.slice(0, end + 1);
+    words.push(together.trim() || taken);
+    rest = rest.slice(taken.length).trim();
+  }
+  const apart = new Set(words.map((word) => word.toLowerCase()));
+  return apart.size > 5 ? [search.trim()] : words;
+}
+
+/**
+ * Whether a row holds each word of a search, wherever it is: in a text, an
+ * option, a list joined by a space, a number, which may be typed with a comma,
+ * or, from four characters on, a day.
+ */
 function found(row: Kept, search: string): boolean {
-  const wanted = bare(search.trim());
   const texts = [
     row.title,
     row.code,
     row.stage,
     row.tags === null ? null : row.tags.join(" "),
-  ];
-  return texts.some((text) => text !== null && bare(text).includes(wanted));
+  ].flatMap((text) => (text === null ? [] : bare(text)));
+  const amount = row.amount === null ? undefined : decimalOf(row.amount);
+  const number = amount === undefined ? "" : canonical(amount);
+  return wordsOf(search).every(
+    (word) =>
+      texts.some((text) => text.includes(bare(word))) ||
+      number.includes(word.replace(/^([+-]?\d+),(\d*)$/, "$1.$2")) ||
+      (/^[\d-]{4,}$/.test(word) && (row.due ?? "").includes(word)),
+  );
 }
 
 type Sort = {
@@ -846,6 +892,11 @@ const TEXT_UNITS = [
   "ж",
   "ǅ",
   "Ǆ",
+  "Ω",
+  "\u2126",
+  "K",
+  "\u212a",
+  "\u212b",
   "中",
   "😀",
   " ",
@@ -1254,6 +1305,23 @@ function questionIn(rows: readonly Row[], timeZone: string) {
   const searched = rows
     .flatMap((item) => [item.title, item.stage, ...(item.tags ?? [])])
     .filter((text): text is string => text !== null && /\p{L}/u.test(text));
+  // Words a row holds, each in a field of its own.
+  const word = fc
+    .constantFrom(
+      "a",
+      ...rows.flatMap((item) => [
+        item.title,
+        item.code,
+        item.stage,
+        item.amount,
+        item.due,
+        ...(item.tags ?? []),
+      ]),
+    )
+    .map((text) => text ?? "Open");
+  const words = fc
+    .tuple(word, word, fc.constantFrom(" ", ' "', '" '))
+    .map(([one, other, between]) => `${one}${between}${other}`);
   return fc
     .record(
       {
@@ -1275,7 +1343,9 @@ function questionIn(rows: readonly Row[], timeZone: string) {
         search: (searched.length === 0
           ? fc.constantFrom("a", "Open")
           : fc.constantFrom(...searched, "a", "Open")
-        ).chain((text) => fc.constantFrom(text, wildcarded(text, "_"))),
+        ).chain((text) =>
+          fc.oneof(fc.constantFrom(text, wildcarded(text, "_")), words),
+        ),
         limit: fc.oneof(fc.integer({ min: 1, max: 5 }), fc.constant(1_000)),
         offset: fc.oneof(fc.constant(0), fc.integer({ min: 0, max: 8 })),
         timeZone: fc.constant(timeZone),
@@ -1615,23 +1685,6 @@ describe("reads, against a model of what they mean", () => {
     fc.integer({ min: 10_001, max: 99_999_999 }).map(String),
     fc.constantFrom("0", "-0.000", "0.000000000001"),
   );
-
-  /** A decimal as a computed number reads: no trailing zero, no sign on zero. */
-  function canonical(value: Decimal): string {
-    const negative = value.units < 0n;
-    let units = negative ? -value.units : value.units;
-    let scale = value.scale;
-    while (scale > 0 && units % 10n === 0n) {
-      units /= 10n;
-      scale -= 1;
-    }
-    const digits = units.toString().padStart(scale + 1, "0");
-    const text =
-      scale === 0
-        ? digits
-        : `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
-    return negative && units !== 0n ? `-${text}` : text;
-  }
 
   function added(a: Decimal, b: Decimal, sign: bigint): Decimal {
     const scale = Math.max(a.scale, b.scale);

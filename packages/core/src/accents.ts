@@ -29,6 +29,23 @@ const JOINED: ReadonlyMap<string, string> = new Map([
   ["ae", "æÆǽǼǣǢ"],
 ]);
 
+/**
+ * Letters of three forms, and the pattern that holds them all: a title's (ǅ),
+ * a word's end (ς), a unit's (the ohm). PostgreSQL, putting case aside, tries a
+ * sign's small letter and its capital: a third form is neither, and would not
+ * even find itself. Alone in a class it is tried the same way, in a span it is
+ * itself too.
+ */
+const THREE_FORMS: ReadonlyArray<readonly [forms: string, pattern: string]> = [
+  ["Ǆǅǆ", String.raw`[\u01c4-\u01c6]`],
+  ["Ǉǈǉ", String.raw`[\u01c7-\u01c9]`],
+  ["Ǌǋǌ", String.raw`[\u01ca-\u01cc]`],
+  ["Ǳǲǳ", String.raw`[\u01f1-\u01f3]`],
+  ["Θθ\u03f4", String.raw`[\u03b8\u03f4]`],
+  ["Σσς", String.raw`[\u03c3\u03c2]`],
+  ["Ωω\u2126", String.raw`[\u03c9\u2126]`],
+];
+
 /** The Latin letter another is, accents aside; undefined for any other sign. */
 function latinLetter(sign: string): string | undefined {
   const [letter = "", ...marks] = sign.normalize("NFD").toLowerCase();
@@ -52,8 +69,10 @@ const kept: { patterns?: ReadonlyMap<string, string> } = {};
 function letterPatterns(): ReadonlyMap<string, string> {
   if (kept.patterns) return kept.patterns;
   const spans = new Map<string, Array<[from: number, to: number]>>();
-  // Latin letters with an accent end before Greek's own (U+1F00).
-  for (let code = 0xc0; code < 0x1f00; code++) {
+  // Latin letters with an accent end before Greek's own (U+1F00); the signs of
+  // the kelvin and the ångström are letters too.
+  const codes = Array.from({ length: 0x1f00 - 0xc0 }, (_, at) => 0xc0 + at);
+  for (const code of [...codes, 0x212a, 0x212b]) {
     const letter = latinLetter(String.fromCodePoint(code));
     if (letter === undefined) continue;
     const held = spans.get(letter) ?? [];
@@ -105,8 +124,8 @@ export function accentPattern(text: string): string {
     at += 1;
     let letters = readSign(sign);
     if (letters === "") {
-      // A sigma that ends a word is one still.
-      parts.push(/[σς]/iu.test(sign) ? "[σς]" : literalPattern(sign));
+      const three = THREE_FORMS.find(([forms]) => forms.includes(sign));
+      parts.push(three?.[1] ?? literalPattern(sign));
       continue;
     }
     at = pastMarks(signs, at);
