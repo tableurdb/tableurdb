@@ -1,4 +1,5 @@
 import {
+  AUTOMATION_NAME_CHARS,
   MAX_AUTOMATION_ACTIONS,
   MAX_AUTOMATION_SECRETS,
   MAX_CALL_HEADERS,
@@ -78,7 +79,7 @@ import {
   type SecretDraft,
 } from "./automation-problems";
 import { AnswerEditor, CallEditor, Editing } from "./automation-calls";
-import { copyName } from "./automation-copy";
+import { copyName } from "../../lib/copy-name";
 import { MailStepEditor } from "./automation-mail";
 import { PartMissing, Problems, usePart } from "./automation-part";
 import { RowFields } from "./automation-row-fields";
@@ -2110,7 +2111,7 @@ function NameField(props: { name: string; onChange: (name: string) => void }) {
       <Label htmlFor={part.id}>{t`Name`}</Label>
       <Input
         {...part.props}
-        maxLength={100}
+        maxLength={AUTOMATION_NAME_CHARS}
         value={props.name}
         onChange={(event) => props.onChange(event.target.value)}
       />
@@ -2199,6 +2200,7 @@ export function AutomationsPage(props: {
       from.name,
       automations.map((automation) => automation.name),
       madeNames(locale),
+      AUTOMATION_NAME_CHARS,
     ),
   };
   const linkTo = (automationId: string, runs: boolean) => ({

@@ -7396,6 +7396,7 @@ msgstr "DSN"
 msgid "Dual approval"
 msgstr "Dupla aprovação"
 
+#: components/dashboards/dashboard-board.tsx
 #: components/grid/grid-checked-bar.tsx
 #: components/table/automations-page.tsx
 #: components/table/view-tabs.tsx

@@ -541,8 +541,11 @@ export type AutomationSecretInfo = {
   setAt: string;
 };
 
+/** The longest name an automation takes. */
+export const AUTOMATION_NAME_CHARS = 100;
+
 const automationShape = {
-  name: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(AUTOMATION_NAME_CHARS),
   /** What it is there for; absent, the one it has stays. */
   description: descriptionSchema.optional(),
   enabled: z.boolean().default(true),

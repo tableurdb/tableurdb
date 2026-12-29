@@ -1173,6 +1173,16 @@ test.describe("a dashboard", () => {
     await expect.poll(board).toEqual(["Second", "Third", "First"]);
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect.poll(widthOf).toBe(before);
+    // Made again under another name, it takes the keyboard where it stands.
+    await page.getByRole("button", { name: "Actions for First" }).click();
+    await page.getByRole("menuitem", { name: "Duplicate" }).click();
+    await expect(widget("First (copy)")).toBeFocused();
+    await expect(widget("First (copy)")).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(board)
+      .toEqual(["Second", "Third", "First", "First (copy)"]);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(board).toEqual(["Second", "Third", "First"]);
     // On a phone, where widgets go one under another, no size is offered.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Actions for First" }).click();

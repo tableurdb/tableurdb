@@ -404,6 +404,7 @@ export {
   MAX_SCRIPT_LENGTH,
   COMMENT_KEYS,
   TEMPLATE_KEYS,
+  AUTOMATION_NAME_CHARS,
   automationActionSchema,
   automationTriggerSchema,
   automationSecretInputSchema,

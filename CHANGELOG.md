@@ -19,6 +19,9 @@ first.
   hold them, such as an invoice or a signed form. Twenty files and 10 MB at most;
   past that, or if a file is lost, the mail does not leave and the run says why.
 
+- **A dashboard's widget is duplicated from its menu**, with all it shows: the
+  same chart on another measure no longer starts from nothing.
+
 - **A field of files says which it takes**: images, PDF, text documents,
   spreadsheets, presentations, audio, video. A form, public or not, says so
   before a file is chosen, and any other is refused, there, in a cell, by an
