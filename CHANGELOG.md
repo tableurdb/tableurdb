@@ -37,6 +37,13 @@ first.
   hold them, such as an invoice or a signed form. Twenty files and 10 MB at most;
   past that, or if a file is lost, the mail does not leave and the run says why.
 
+- **A table is copied to another base**, from its menu: its rows with their
+  dates, authors, statuses and comments, its choices, its circuit and its
+  settings. Links to other tables become the names they showed, and what the copy
+  lacks is named (ADR 0271). It takes `schema.manage` on both bases and, with the
+  rows, `data.export`. The trail records the rows that left, as an export
+  of the new kind `table`.
+
 - **A dashboard's widget is duplicated from its menu**, with all it shows: the
   same chart on another measure no longer starts from nothing.
 
@@ -90,6 +97,11 @@ first.
   through the API that a table of the base has is refused at once. A base or a
   table whose name is long is duplicated too, and such a base restored, where
   each was refused as "Invalid job".
+
+- **A table's copy opens on its first shared view**, where it took the settings
+  of a personal one its owner had put before. A filter on a field the copy does
+  not have no longer leaves it empty, and a row written in the copy while it
+  fills no longer stops it.
 
 ## 0.40.0 - 2026-12-29
 

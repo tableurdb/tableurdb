@@ -162,3 +162,91 @@ test("what an account may not do yet is said before it is filled in", async ({
   await main.getByRole("link", { name: "Back to home" }).click();
   await expect(page).toHaveURL(/\/$/);
 });
+
+// A base holds no link to another (ADR 0017): a table copied there takes its
+// rows with the names its links showed, and says what it left.
+test("a table is copied to another base, its links as the names they show", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Table Copier");
+  const place = /\/b\/([0-9a-f-]{36})\/t\/([0-9a-f-]{36})/.exec(page.url());
+  const [baseId = "", tableId = ""] = place?.slice(1) ?? [];
+  const send = async (procedure: string, data: object) => {
+    const answer = await page.request.post(`/trpc/${procedure}`, { data });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    const { result } = (await answer.json()) as {
+      result: { data: { id: string; name: string } };
+    };
+    return result.data;
+  };
+  const text = { fieldType: "text" };
+  const teams = await send("catalog.createTable", {
+    baseId,
+    name: "Teams",
+    columns: [{ name: "name", label: "Name", ...text }],
+  });
+  const team = await send("rows.insert", {
+    tableId: teams.id,
+    values: { name: "Night shift" },
+  });
+  const link = await send("catalog.addRelation", {
+    tableId,
+    name: "team",
+    label: "Team",
+    kind: "one_to_many",
+    targetTableId: teams.id,
+  });
+  await send("catalog.addLookup", {
+    tableId,
+    name: "team_name",
+    label: "Team name",
+    relation: link.name,
+    target: "name",
+  });
+  await send("rows.insert", {
+    tableId,
+    values: { name: "Basalt", [link.name]: team.id },
+  });
+  await send("catalog.createBase", { name: "Archive" });
+  await page.reload();
+
+  const nav = page.getByRole("navigation", { name: "Bases" });
+  const dialog = page.getByRole("dialog");
+  await nav.getByRole("link", { name: "Samples", exact: true }).hover();
+  await nav.getByRole("button", { name: "Actions for Samples" }).click();
+  await page.getByRole("menuitem", { name: "Copy to another base…" }).click();
+  await expect(dialog.getByLabel("Base").locator("option")).toHaveText([
+    "Archive",
+  ]);
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    "Whoever reads the base “Archive” will read these rows and their comments.",
+    "Links to other tables become text, the names they show: Team. The fields that read through them stay here.",
+  ]);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await dialog.getByLabel("With its rows").uncheck();
+  await expect(dialog.getByRole("listitem")).toHaveCount(1);
+  await dialog.getByLabel("With its rows").check();
+  await dialog.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect(page.getByText("Table copied to Archive")).toBeVisible();
+  await expect(
+    page.getByText("Fields the copy does not have: Team name"),
+  ).toBeVisible();
+  // The tasks open it too, in the base it went to.
+  await page.getByRole("button", { name: "Tasks" }).click();
+  const tasks = page.getByRole("listitem").filter({
+    hasText: "Copy of Samples",
+  });
+  await expect(tasks).toContainText("Table created, with gaps");
+  await tasks.getByRole("button", { name: "Open the table" }).click();
+  await expect(page).not.toHaveURL(new RegExp(baseId));
+  await expect(
+    page.getByRole("heading", { name: "Samples", level: 1 }),
+  ).toBeVisible();
+  await expect(page.locator('[data-column="team"]').last()).toHaveText(
+    "Night shift",
+  );
+  await expect(page.getByText("Basalt")).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+});

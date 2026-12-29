@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gapsToSay, snapshotGaps } from "./snapshot-report";
+import { fieldsLeft, gapsToSay, snapshotGaps } from "./snapshot-report";
 
 const NONE = {
   filesMissing: 0,
@@ -10,6 +10,7 @@ const NONE = {
   membersLeft: 0,
   groupsLeft: 0,
   widgetsLeft: 0,
+  textsCut: 0,
 };
 
 describe("what a copy or a restore did not bring", () => {
@@ -39,6 +40,7 @@ describe("what a copy or a restore did not bring", () => {
       membersLeft: 2,
       groupsLeft: 7,
       widgetsLeft: 4,
+      textsCut: 0,
     });
   });
 
@@ -82,6 +84,7 @@ describe("what is said of it", () => {
         membersLeft: 1,
         groupsLeft: 1,
         widgetsLeft: 1,
+        textsCut: 1,
       }),
     ).toEqual([
       "filesMissing",
@@ -92,6 +95,23 @@ describe("what is said of it", () => {
       "membersLeft",
       "groupsLeft",
       "widgetsLeft",
+      "textsCut",
     ]);
+  });
+
+  it("names the fields a table's copy lacks, and none when it lacks none", () => {
+    expect(
+      fieldsLeft({ report: { fieldsLeft: ["Team title", 3, "Total"] } }),
+    ).toEqual(["Team title", "Total"]);
+    for (const none of [
+      null,
+      "text",
+      {},
+      { report: null },
+      { report: {} },
+      { report: { fieldsLeft: "Total" } },
+    ]) {
+      expect(fieldsLeft(none)).toEqual([]);
+    }
   });
 });

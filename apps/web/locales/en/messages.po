@@ -410,6 +410,11 @@ msgstr "{0, plural, one {# base held in a source} other {# bases held in a sourc
 msgid "{0, plural, one {# base} other {# bases}}"
 msgstr "{0, plural, one {# base} other {# bases}}"
 
+#. placeholder {0}: report.textsCut
+#: lib/snapshot-report.ts
+msgid "{0, plural, one {# cell with more linked names than a text holds, cut} other {# cells with more linked names than a text holds, cut}}"
+msgstr "{0, plural, one {# cell with more linked names than a text holds, cut} other {# cells with more linked names than a text holds, cut}}"
+
 #. placeholder {0}: values.length
 #: components/dashboards/dashboard-filter-bar.tsx
 msgid "{0, plural, one {# chosen} other {# chosen}}"
@@ -2580,6 +2585,10 @@ msgstr "A password takes at most {max} characters."
 #: components/fields/field-settings.tsx
 msgid "A PDF and a PNG, JPEG, GIF or WebP image are told by what the file holds, everything else by the end of its name. Files already in the table stay."
 msgstr "A PDF and a PNG, JPEG, GIF or WebP image are told by what the file holds, everything else by the end of its name. Files already in the table stay."
+
+#: components/shell/copy-table-dialog.tsx
+msgid "A person without access to that base is left out of Collaborator fields. Authors keep their names."
+msgstr "A person without access to that base is left out of Collaborator fields. Authors keep their names."
 
 #: components/fields/field-meta.tsx
 msgid "A phone number"
@@ -4890,6 +4899,7 @@ msgstr "Bars of a histogram"
 #: components/admin/sources-tab.tsx
 #: components/admin/trails.tsx
 #: components/shell/base-home.tsx
+#: components/shell/copy-table-dialog.tsx
 msgid "Base"
 msgstr "Base"
 
@@ -5255,6 +5265,7 @@ msgstr "Came back too late, or from another browser"
 #: components/settings/role-end.tsx
 #: components/settings/step-form.tsx
 #: components/settings/webhooks-panel.tsx
+#: components/shell/copy-table-dialog.tsx
 #: components/shell/dialogs.tsx
 #: components/shell/jobs-menu.tsx
 #: components/shell/new-base-page.tsx
@@ -5612,6 +5623,10 @@ msgstr "Choices and people"
 #: components/shell/airtable-report.tsx
 msgid "choices carried over as text: none, more than 200, or one longer than 80 characters"
 msgstr "choices carried over as text: none, more than 200, or one longer than 80 characters"
+
+#: components/shell/copy-table-dialog.tsx
+msgid "Choose a base"
+msgstr "Choose a base"
 
 #: components/admin/sources-tab.tsx
 #: components/table/follow-address.tsx
@@ -6330,11 +6345,16 @@ msgstr "Copied on {date}"
 #: components/settings/second-factor.tsx
 #: components/settings/token-form.tsx
 #: components/shell/code-sample.tsx
+#: components/shell/copy-table-dialog.tsx
 #: components/table/made-link.tsx
 #: components/table/use-row-writes.ts
 #: lib/give-back.ts
 msgid "Copy"
 msgstr "Copy"
+
+#: components/shell/copy-table-dialog.tsx
+msgid "Copy “{name}” to another base"
+msgstr "Copy “{name}” to another base"
 
 #: components/shell/shortcut-list.ts
 msgid "Copy ({mod} V pastes, even from a spreadsheet)"
@@ -6452,6 +6472,14 @@ msgstr "Copy this token now: it will not be shown again."
 #: components/table/automation-trial.tsx
 msgid "Copy to"
 msgstr "Copy to"
+
+#: components/shell/sidebar.tsx
+msgid "Copy to another base…"
+msgstr "Copy to another base…"
+
+#: components/shell/sidebar.tsx
+msgid "Copying {name}…"
+msgstr "Copying {name}…"
 
 #: components/table/link-list.tsx
 msgid "Copying allowed"
@@ -8571,6 +8599,10 @@ msgstr "Fields shown, and their order"
 msgid "Fields that choose linked rows by it: {names}"
 msgstr "Fields that choose linked rows by it: {names}"
 
+#: lib/snapshot-report.ts
+msgid "Fields the copy does not have: {fields}"
+msgstr "Fields the copy does not have: {fields}"
+
 #: components/public/public-dashboard.tsx
 #: components/views/stack-figures.tsx
 msgid "Figures"
@@ -10587,6 +10619,10 @@ msgstr "Its condition reads a field that was deleted: it is hidden until its con
 msgid "its extension.json does not describe an extension"
 msgstr "its extension.json does not describe an extension"
 
+#: components/shell/copy-table-dialog.tsx
+msgid "Its files stay here."
+msgstr "Its files stay here."
+
 #: components/admin/health-tab.tsx
 msgid "its folder’s name must be lowercase letters, digits and hyphens"
 msgstr "its folder’s name must be lowercase letters, digits and hyphens"
@@ -11209,6 +11245,14 @@ msgstr "Links of a snapshot"
 #: components/admin/security-tab.tsx
 msgid "Links that no longer fit stop opening at once, and open again if you change your mind."
 msgstr "Links that no longer fit stop opening at once, and open again if you change your mind."
+
+#: components/shell/copy-table-dialog.tsx
+msgid "Links to other tables become text, the names they show: {fields}. The fields that read through them stay here."
+msgstr "Links to other tables become text, the names they show: {fields}. The fields that read through them stay here."
+
+#: components/shell/copy-table-dialog.tsx
+msgid "Links to tables you may not export stay here: {fields}."
+msgstr "Links to tables you may not export stay here: {fields}."
 
 #: components/admin/limits-tab.tsx
 msgid "Links written to one cell"
@@ -18207,6 +18251,10 @@ msgstr "table"
 msgid "Table"
 msgstr "Table"
 
+#: components/shell/sidebar.tsx
+msgid "Table copied to {base}"
+msgstr "Table copied to {base}"
+
 #: components/admin/support-tab.tsx
 msgid "Table copy"
 msgstr "Table copy"
@@ -18214,6 +18262,10 @@ msgstr "Table copy"
 #: components/shell/jobs-menu.tsx
 msgid "Table created"
 msgstr "Table created"
+
+#: components/shell/jobs-menu.tsx
+msgid "Table created, with gaps"
+msgstr "Table created, with gaps"
 
 #: components/shell/sidebar.tsx
 msgid "Table duplicated"
@@ -19892,6 +19944,14 @@ msgstr "The table this widget reads was deleted. Restore it from the base's tras
 #: components/shell/sidebar.tsx
 msgid "The table, its views, and the links to it go to the base's trash for {days} days."
 msgstr "The table, its views, and the links to it go to the base's trash for {days} days."
+
+#: components/admin/trails.tsx
+msgid "The table's rows, copied into {base}"
+msgstr "The table's rows, copied into {base}"
+
+#: components/admin/trails.tsx
+msgid "The table's rows, copied into another base"
+msgstr "The table's rows, copied into another base"
 
 #: lib/errors.ts
 msgid "The table's status circuit changed while it was being copied. Try again"
@@ -22740,6 +22800,10 @@ msgstr "Whoever manages this table sets its rules: no rule narrows them"
 msgid "Whoever opens the form's link can search the names of the rows this field offers."
 msgstr "Whoever opens the form's link can search the names of the rows this field offers."
 
+#: components/shell/copy-table-dialog.tsx
+msgid "Whoever reads the base “{base}” will read these rows and their comments."
+msgstr "Whoever reads the base “{base}” will read these rows and their comments."
+
 #: components/dashboards/widget-form.tsx
 msgid "Whole table"
 msgstr "Whole table"
@@ -22815,6 +22879,10 @@ msgstr "With a time zone, everyone sees, types, filters and groups its dates and
 msgid "With an alternative (|) or a lazy repeat (*?), {engine} keeps the first match and PostgreSQL the longest: {fn} may find another text. This is a {engine} limit."
 msgstr "With an alternative (|) or a lazy repeat (*?), {engine} keeps the first match and PostgreSQL the longest: {fn} may find another text. This is a {engine} limit."
 
+#: components/shell/copy-table-dialog.tsx
+msgid "With its rows"
+msgstr "With its rows"
+
 #: components/fields/field-settings.tsx
 msgid "With nothing ticked, the field takes every file."
 msgstr "With nothing ticked, the field takes every file."
@@ -22852,6 +22920,7 @@ msgid "Work in the background and live connections"
 msgstr "Work in the background and live connections"
 
 #: components/settings/base-workspace.tsx
+#: components/shell/copy-table-dialog.tsx
 #: components/shell/home-page.tsx
 #: components/shell/new-base-page.tsx
 #: components/shell/sidebar.tsx

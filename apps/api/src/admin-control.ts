@@ -78,7 +78,12 @@ export function auditEventsCsv(
     source: string | null;
     reason: string | null;
     fields: string[];
-    exported: { kind: string; format: string; rows: number | null } | null;
+    exported: {
+      kind: string;
+      format: string;
+      rows: number | null;
+      into: string | null;
+    } | null;
     purged: { events: number; before: string } | null;
     opened: { until: string } | null;
   }[],
@@ -121,6 +126,7 @@ export function auditEventsCsv(
             ...(event.exported.rows === null
               ? []
               : [`${String(event.exported.rows)} rows`]),
+            ...(event.exported.into ? [`into ${event.exported.into}`] : []),
           ].join(" ")
         : "",
       event.purged

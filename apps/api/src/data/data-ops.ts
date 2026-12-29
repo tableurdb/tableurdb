@@ -1,5 +1,6 @@
 import {
   copyName,
+  cutTo,
   AppError,
   type Binding,
   effectiveTableRole,
@@ -11,7 +12,12 @@ import {
   buildDuplicateRows,
   buildDuplicateSelfLinks,
   buildDuplicateStates,
+  buildDuplicateTexts,
+  buildLastNumber,
+  buildPeopleOutside,
   buildSequenceAfter,
+  CELL_TEXT_LIMITS,
+  cellText,
   DUPLICATE_CHUNK,
   type CellValue,
   type ColumnDefinition,
@@ -21,11 +27,13 @@ import {
   type ErrorCode,
   type FieldType,
   type FilterGroup,
+  filterColumnNames,
   filterWithin,
   type FormulaExpr,
   formulaReferences,
   isWritableType,
   type LinkSelection,
+  listText,
   type MadeNames,
   localizeTemplate,
   templateOn,
@@ -41,7 +49,13 @@ import {
 import { demand } from "../access/declaration.js";
 import { runStatement, type Database } from "@tableurdb/db";
 import { sql } from "kysely";
-import { runRows, withAudit, type AuditTx } from "./audit-context.js";
+import { type Reader, readerEngine } from "./acl.js";
+import {
+  type AuditContext,
+  runRows,
+  withAudit,
+  type AuditTx,
+} from "./audit-context.js";
 import {
   circuitToCopy,
   type CircuitCopy,
@@ -67,10 +81,11 @@ import {
 } from "./field-copies.js";
 import { selectionFilter } from "./link-selection.js";
 import { moveTableToFolder } from "./folders.js";
-import { liveView, trashedColumnNames } from "./live.js";
+import { liveBase, liveView, trashedColumnNames } from "./live.js";
 import { addRelation, setLinks } from "./relations.js";
 import { readAlike, readMoving } from "./live-reads.js";
 import {
+  baseCollaboratorIds,
   idsInOrder,
   inOneSnapshot,
   readPage,
@@ -475,10 +490,19 @@ async function copyRows(
     circuit: CircuitCopy;
     /** The source's link fields, by the name each has in the copy. */
     links: ReadonlyMap<string, string>;
+    /** The links whose names the copy keeps, as text. */
+    named: LinksAsNames | undefined;
+    /** Who a field of people may hold where it goes; everyone, at home. */
+    people: readonly string[] | undefined;
     total: number | null;
     onProgress?: (done: number, total: number | null) => Promise<void>;
   },
-): Promise<number> {
+): Promise<{
+  copied: number;
+  signed: number;
+  peopleDropped: number;
+  textsCut: number;
+}> {
   const target = await loadEngine(db, input.copyId, () => true);
   const physical = target.rows.tables.find((item) => item.id === input.copyId);
   if (!physical) {
@@ -487,9 +511,17 @@ async function copyRows(
   const own = new Set(writeColumns(input.engine).map((column) => column.name));
   const columns = writeColumns(target.engine)
     .filter(
-      (column) => column.fieldType !== "attachment" && own.has(column.name),
+      (column) =>
+        column.fieldType !== "attachment" &&
+        own.has(column.name) &&
+        !input.named?.columns.some((link) => link.name === column.name),
     )
-    .map((column) => ({ from: column.name, to: column.name }));
+    .map((column) => ({
+      from: column.name,
+      to: column.name,
+      holdsPeople: column.fieldType === "user",
+    }));
+  const holding = columns.filter((column) => column.holdsPeople);
   const linked = [...input.links].flatMap(([oldName, newName]) => {
     const from = input.engine.table.columns.find(
       (column) => column.name === oldName,
@@ -508,7 +540,11 @@ async function copyRows(
       link.from.fkColumn &&
       link.to.fkColumn
     ) {
-      columns.push({ from: link.from.fkColumn, to: link.to.fkColumn });
+      columns.push({
+        from: link.from.fkColumn,
+        to: link.to.fkColumn,
+        holdsPeople: false,
+      });
     }
   }
   const audit = {
@@ -517,6 +553,22 @@ async function copyRows(
     source: "duplicate",
     keepRowState: true,
   };
+  const nothing = { copied: 0, signed: 0, peopleDropped: 0, textsCut: 0 };
+  // What the table holds now: a row it gains meanwhile stays with it. The
+  // copy numbers its own past those from the start, as it is there to be
+  // written while it fills.
+  const [held] = await runStatement(
+    db,
+    buildLastNumber(input.source.physicalName),
+  );
+  const upto = typeof held?.last === "string" ? held.last : "0";
+  if (upto === "0") return nothing;
+  await withAudit(db, audit, (tx) =>
+    runRows(
+      tx,
+      buildSequenceAfter({ table: physical.physicalName, last: upto }),
+    ),
+  );
   const ranges: Array<{ after: string; upto: string }> = [];
   let after = "0";
   let done = 0;
@@ -528,7 +580,9 @@ async function copyRows(
           from: input.source.physicalName,
           to: physical.physicalName,
           columns,
+          people: input.people,
           after,
+          upto,
           limit: DUPLICATE_CHUNK,
         }),
       ),
@@ -541,7 +595,7 @@ async function copyRows(
     done += count;
     await input.onProgress?.(done, input.total);
   }
-  if (ranges.length === 0) return 0;
+  if (ranges.length === 0) return nothing;
   // Each copied row's comments come along, on the row of its number.
   for (const range of ranges) {
     await runStatement(
@@ -555,13 +609,6 @@ async function copyRows(
       }),
     );
   }
-  // A row added to the copy later takes a number none of its rows has.
-  await withAudit(db, audit, (tx) =>
-    runRows(
-      tx,
-      buildSequenceAfter({ table: physical.physicalName, last: after }),
-    ),
-  );
   for (const link of linked) {
     for (const range of ranges) {
       if (link.from.kind === "one_to_many") {
@@ -602,6 +649,14 @@ async function copyRows(
       }
     }
   }
+  const textsCut = input.named
+    ? await copyNames(db, audit, input.named, {
+        to: physical.physicalName,
+        upto,
+        // The rows are there: only a cancellation is asked about.
+        onPage: async () => input.onProgress?.(done, input.total),
+      })
+    : 0;
   // Each row's state last: a locked row takes no link.
   let signed = 0;
   let placed = "0";
@@ -613,7 +668,7 @@ async function copyRows(
         to: physical.physicalName,
         first: input.circuit.opened.first,
         after: placed,
-        upto: after,
+        upto,
         limit: PAGE,
       }),
     );
@@ -630,7 +685,104 @@ async function copyRows(
     );
     signed += without;
   }
-  return signed;
+  let peopleDropped = 0;
+  if (input.people && holding.length > 0) {
+    const [outside] = await runStatement(
+      db,
+      buildPeopleOutside({
+        table: input.source.physicalName,
+        columns: holding.map((column) => column.from),
+        people: input.people,
+      }),
+    );
+    peopleDropped = Number(outside?.count ?? 0);
+  }
+  return { copied: done, signed, peopleDropped, textsCut };
+}
+
+/**
+ * The links of a table whose copy goes to another base, which holds none of
+ * the rows they lead to: what the copy keeps of each is the names of those
+ * rows, as whoever copies reads them.
+ */
+type LinksAsNames = { engine: EngineCatalog; columns: ColumnRow[] };
+
+/**
+ * A link's names go with the copy where its reader may read the table it
+ * leads to. One made from that table is its field, and stays with it.
+ */
+async function linksAsNames(
+  db: Database,
+  source: TableRow,
+  own: readonly ColumnRow[],
+  reader: Reader,
+): Promise<LinksAsNames | undefined> {
+  const { engine } = await readerEngine(db, source.id, reader);
+  const columns = own.filter((column) => {
+    const relation = engine.table.columns.find(
+      (item) => item.id === column.id,
+    )?.relation;
+    return (
+      relation?.direction === "forward" &&
+      relation.targetTableId !== source.id &&
+      engine.readable(relation.targetTableId)
+    );
+  });
+  return columns.length > 0 ? { engine, columns } : undefined;
+}
+
+/** The names a link's cell shows, a row without one left out. */
+function linkedNames(value: unknown): string {
+  return Array.isArray(value)
+    ? listText(value.map((item) => cellText([item])).filter(Boolean))
+    : cellText(value);
+}
+
+/**
+ * Writes the names a row's links showed into the copy of that row, for the
+ * rows copied: up to the number `upto`. How many cells held more than a
+ * text takes is given back.
+ */
+async function copyNames(
+  db: Database,
+  audit: AuditContext,
+  named: LinksAsNames,
+  input: { to: string; upto: string; onPage: () => Promise<void> },
+): Promise<number> {
+  const columns = named.columns.map((column) => column.name);
+  const upto = BigInt(input.upto);
+  let cut = 0;
+  await readAll(
+    db,
+    named.engine,
+    columns,
+    async (page) => {
+      const rows = page.flatMap((row) => {
+        // A row the table gained since has no copy, and its number may be
+        // that of a row added to the copy.
+        if (BigInt(String(row.tableurdb_seq)) > upto) return [];
+        const texts = columns.map((name) => {
+          const names = linkedNames(ownValue(row, name));
+          const text = cutTo(names, CELL_TEXT_LIMITS.long_text);
+          if (text !== names) cut += 1;
+          return text || null;
+        });
+        return texts.some((text) => text !== null)
+          ? [{ seq: String(row.tableurdb_seq), texts }]
+          : [];
+      });
+      if (rows.length > 0) {
+        await withAudit(db, audit, (tx) =>
+          runRows(tx, buildDuplicateTexts({ to: input.to, columns, rows })),
+        );
+      }
+      await input.onPage();
+    },
+    {},
+    // The copy's rows have no ceiling (ADR 0065), nor have their names.
+    Infinity,
+  );
+  return cut;
 }
 
 /**
@@ -718,32 +870,53 @@ async function ownSelection(
 }
 
 /**
- * The name a table's copy takes in its base, where no two share one: the one
- * asked, refused before anything is copied when a table has it, or the first
- * that is free.
+ * The name a table's copy takes in a base, where no two tables share one:
+ * the one asked, refused before anything is copied when a table has it; else
+ * the table's own in another base, or the first of a copy's that is free.
  */
 export async function nameForCopy(
   db: Database,
   source: TableRow,
-  asked: string | undefined,
-  names: MadeNames,
+  input: { baseId: string; name?: string | undefined; names: MadeNames },
 ): Promise<string> {
   const tables = await db
     .selectFrom("dataTables")
     .select("name")
-    .where("baseId", "=", source.baseId)
+    .where("baseId", "=", input.baseId)
     .where("deletedAt", "is", null)
     .execute();
   const taken = new Set(tables.map((table) => table.name));
-  if (asked === undefined) return copyName(names, source.name, taken);
-  if (taken.has(asked)) throw new AppError("table_already_exists");
-  return asked;
+  if (input.name !== undefined) {
+    if (taken.has(input.name)) throw new AppError("table_already_exists");
+    return input.name;
+  }
+  return input.baseId !== source.baseId && !taken.has(source.name)
+    ? source.name
+    : copyName(input.names, source.name, taken);
+}
+
+/** Refuses a base in the trash, or one whose tables live in a source. */
+export async function assertTakesCopies(
+  db: Database,
+  baseId: string,
+): Promise<void> {
+  const base = await db
+    .selectFrom("bases")
+    .select("homeSourceId")
+    .where("id", "=", baseId)
+    .where(liveBase())
+    .executeTakeFirst();
+  if (!base) throw new AppError("unknown_base");
+  if (base.homeSourceId) throw new AppError("source_home_not_duplicated");
 }
 
 /**
- * Copies a table into the same base: stored and system columns, formulas,
- * outgoing links, and the lookups and rollups over them, its status
- * circuit, plus the first view's settings. With `withData`, rows and their
+ * Copies a table, into its base or `into` another: stored and system
+ * columns, formulas, outgoing links, and the lookups and rollups over them,
+ * its status circuit, plus the first view's settings. A base has no link to
+ * another (ADR 0017): there, a link to another table becomes the names it
+ * showed, what reads through it is `left`, and a field of people holds those
+ * with a role on that base. With `withData`, rows and their
  * links come too, audited as inserts with source `duplicate`, with their
  * dates, authors, and status: a row is as closed in the copy, and comes
  * without its signature (ADR 0167). Attachment cells are left empty: a file belongs to
@@ -756,12 +929,24 @@ export async function duplicateTable(
   input: {
     name: string;
     withData: boolean;
+    /** Another base than the table's, and who takes the copy there. */
+    into?: { baseId: string; reader: Reader };
     /** In the transaction that makes the copy: its job notes it. */
     onCreated?: (tx: AuditTx, id: string) => Promise<void>;
     /** Called after each page of copied rows. */
     onProgress?: (done: number, total: number | null) => Promise<void>;
   },
-): Promise<{ id: string; signaturesLeft?: number }> {
+): Promise<{
+  id: string;
+  rows: number;
+  signaturesLeft?: number;
+  /** People its fields hold who have no role where it goes: left out. */
+  peopleDropped?: number;
+  /** Cells whose links have more names than a text holds: cut. */
+  textsCut?: number;
+  /** The fields a copy in another base lacks, by their labels. */
+  left: string[];
+}> {
   // Copying a client's table into TableurDB is the synced mode, not yet.
   // A table this product created in a source is writable, and still not
   // duplicated: its links are the source's own columns, which are not
@@ -773,6 +958,9 @@ export async function duplicateTable(
         : "external_table_read_only",
     );
   }
+  const baseId = input.into?.baseId ?? source.baseId;
+  const elsewhere = baseId !== source.baseId;
+  if (elsewhere) await assertTakesCopies(db, baseId);
   const { engine, rows } = await loadEngine(db, source.id, () => true);
   let total: number | null = null;
   if (input.withData) {
@@ -795,12 +983,24 @@ export async function duplicateTable(
       !COMPUTED_TYPES.has(column.fieldType) &&
       column.fieldType !== "formula",
   );
+  const named =
+    input.into && elsewhere
+      ? await linksAsNames(db, source, own, input.into.reader)
+      : undefined;
   const created = await insertTable(db, userId, {
-    baseId: source.baseId,
+    baseId,
     name: input.name,
     description: source.description ?? undefined,
     trailReads: source.trailReads,
-    columns: stored.map(definitionOf),
+    columns: [
+      ...stored.map(definitionOf),
+      ...(named?.columns ?? []).map((link) => ({
+        name: link.name,
+        label: link.label,
+        fieldType: "long_text" as const,
+        description: link.description ?? undefined,
+      })),
+    ],
     ...(input.onCreated ? { onCreated: input.onCreated } : {}),
   });
   const circuit = await startCircuitCopy(db, {
@@ -810,7 +1010,7 @@ export async function duplicateTable(
     circuit: (await circuitToCopy(db, source.id)).given,
   });
   // The copy lands beside its source, at the end of the same folder.
-  if (source.folderId) {
+  if (source.folderId && !elsewhere) {
     await moveTableToFolder(db, userId, {
       tableId: created.id,
       folderId: source.folderId,
@@ -826,6 +1026,7 @@ export async function duplicateTable(
     );
     const relation = engineColumn?.relation;
     if (!relation || relation.direction !== "forward") continue;
+    if (elsewhere && relation.targetTableId !== source.id) continue;
     const added = await addRelation(db, userId, {
       tableId: created.id,
       name: column.name,
@@ -898,10 +1099,12 @@ export async function duplicateTable(
   if (primary && kept.has(primary.name)) {
     await setPrimaryColumn(db, userId, created.id, primary.name);
   }
+  // The first that is everyone's: a personal one is its owner's alone.
   const firstView = await db
     .selectFrom("views")
     .selectAll()
     .where("tableId", "=", source.id)
+    .where("ownerId", "is", null)
     .where(liveView())
     .orderBy("position", "asc")
     .limit(1)
@@ -912,7 +1115,23 @@ export async function duplicateTable(
     .where("tableId", "=", created.id)
     .limit(1)
     .executeTakeFirst();
+  // A link kept as names stands where it stood, shown or hidden; what
+  // filtered or grouped by it asked for rows the copy does not lead to.
+  const shown = new Set([
+    ...kept,
+    ...(named?.columns ?? []).map((column) => column.name),
+  ]);
   if (firstView && copyView) {
+    const { filter, ...rest } = normalizeViewConfig(
+      firstView.config,
+      firstView.viewType,
+    );
+    // A filter on a field the copy lacks would show none of its rows.
+    const config =
+      filter && filterColumnNames(filter).every((name) => kept.has(name))
+        ? { ...rest, filter }
+        : rest;
+    const { fieldOrder, hiddenFields } = viewConfigWithin(config, shown);
     await withAudit(
       db,
       { userId, tableId: created.id, source: "web" },
@@ -920,10 +1139,11 @@ export async function duplicateTable(
         await tx
           .updateTable("views")
           .set({
-            config: viewConfigWithin(
-              normalizeViewConfig(firstView.config, firstView.viewType),
-              kept,
-            ) as Record<string, unknown>,
+            config: {
+              ...viewConfigWithin(config, kept),
+              fieldOrder,
+              hiddenFields,
+            } as Record<string, unknown>,
             name: firstView.name,
           })
           .where("id", "=", copyView.id)
@@ -940,21 +1160,38 @@ export async function duplicateTable(
     engine.table.columns.filter((column) => kept.has(column.name)),
   );
 
-  const signaturesLeft = input.withData
+  const {
+    copied,
+    signed: signaturesLeft,
+    peopleDropped,
+    textsCut,
+  } = input.withData
     ? await copyRows(db, userId, {
         source,
         engine,
         copyId: created.id,
         circuit,
         links,
+        named,
+        people: elsewhere
+          ? [...(await baseCollaboratorIds(db, baseId))]
+          : undefined,
         total,
         onProgress: input.onProgress,
       })
-    : 0;
+    : { copied: 0, signed: 0, peopleDropped: 0, textsCut: 0 };
   await endCircuitCopy(db, circuit);
   return {
     id: created.id,
+    rows: copied,
     ...(signaturesLeft > 0 ? { signaturesLeft } : {}),
+    ...(peopleDropped > 0 ? { peopleDropped } : {}),
+    ...(textsCut > 0 ? { textsCut } : {}),
+    left: elsewhere
+      ? own
+          .filter((column) => !shown.has(column.name))
+          .map((column) => column.label)
+      : [],
   };
 }
 

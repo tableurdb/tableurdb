@@ -1025,8 +1025,11 @@ export {
   buildDuplicateJunction,
   buildDuplicateComments,
   buildDuplicateRows,
+  buildLastNumber,
   buildDuplicateSelfLinks,
   buildDuplicateStates,
+  buildDuplicateTexts,
+  buildPeopleOutside,
   buildSequenceAfter,
   DUPLICATE_CHUNK,
 } from "./query/duplicate";

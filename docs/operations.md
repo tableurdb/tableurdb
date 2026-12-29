@@ -1064,7 +1064,7 @@ away a role, an invitation, and the members' list ask a person.
 | A webhook                                                             | `webhooks.manage`, `data.export`                                        |
 | An automation that mails, calls, posts, runs a script, or copies rows | `automations.manage`, `data.export` on each table it reads              |
 | An automation that makes links to have rows completed                 | the same, and `rows.write`, `publish` on the table of those rows        |
-| A table copied with its rows                                          | `schema.manage`, `data.export`, and no field or row rule there          |
+| A table copied with its rows, into its base or another                | `schema.manage` on both, `data.export`, and no field or row rule there  |
 | A base copied, or a restore point read back as a new base             | `base.manage`, `data.export`                                            |
 
 A view's public link shows the view as it is now, with its maker's rights,

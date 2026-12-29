@@ -1152,6 +1152,8 @@ export const listWebhooksInputSchema = z.object({ tableId: z.uuid() });
 
 export const duplicateTableInputSchema = z.object({
   tableId: z.uuid(),
+  /** The base the copy goes to; the table's own when none is given. */
+  baseId: z.uuid().optional(),
   name: labelSchema.optional(),
   withData: z.boolean().default(false),
 });

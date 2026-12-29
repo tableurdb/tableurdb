@@ -320,7 +320,8 @@ record, whose number and file never change.
 | [0037](0037-airtable-import.md)                              | Airtable import through its Web API                       | Accepted                                                   |
 | [0039](0039-snapshot-archives.md)                            | Base snapshots as ZIP archives, with files and members    | Accepted; amended by 0108                                  |
 | [0064](0064-imports-read-as-they-are-written.md)             | Streaming imports                                         | Accepted; amended by 0188, 0226                            |
-| [0065](0065-table-copies-in-sql.md)                          | Table copies executed in SQL                              | Accepted; amended by 0117                                  |
+| [0065](0065-table-copies-in-sql.md)                          | Table copies executed in SQL                              | Accepted; amended by 0117, 0271                            |
+| [0271](0271-a-table-copied-to-another-base.md)               | A table copied into another base, its links as text       | Accepted (amends 0065)                                     |
 | [0076](0076-snapshot-rows-as-lines.md)                       | Streaming base snapshots that preserve row numbers        | Accepted (extends 0039); amended by 0117                   |
 | [0077](0077-restore-points.md)                               | Restore points                                            | Accepted (extends 0076); amended by 0108, 0117, 0181, 0263 |
 | [0078](0078-workbook-as-a-base.md)                           | Workbook import: one table per sheet, with type inference | Accepted (extends 0064); amended by 0192                   |

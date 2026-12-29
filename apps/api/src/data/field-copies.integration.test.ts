@@ -895,8 +895,8 @@ describe("the fields of a copy", () => {
       "qty",
       "own",
     ]);
-    expect((await viewsOf(other.id))[0]?.config).toMatchObject({
-      filter: on(REMOVED_FIELD, "gt", 1),
-    });
+    // Its first view filtered by one of them: a filter whose field is gone
+    // shows no row, and the copy would open on nothing.
+    expect((await viewsOf(other.id))[0]?.config).not.toHaveProperty("filter");
   });
 });

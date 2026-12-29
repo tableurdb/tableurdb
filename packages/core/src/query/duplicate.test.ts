@@ -5,6 +5,9 @@ import {
   buildDuplicateRows,
   buildDuplicateSelfLinks,
   buildDuplicateStates,
+  buildDuplicateTexts,
+  buildLastNumber,
+  buildPeopleOutside,
   buildSequenceAfter,
 } from "./duplicate";
 import {
@@ -25,15 +28,24 @@ describe("copying a table's rows in SQL", () => {
         { from: "team", to: "team_2" },
       ],
       after: "5000",
+      upto: "12000",
       limit: 5_000,
     });
     expect(statement.text).toContain(
-      `insert into "t_copy" ("id", "tableurdb_seq", "tableurdb_position", "tableurdb_created_at", "tableurdb_updated_at", "tableurdb_created_by", "tableurdb_updated_by", "title", "team_2") select tableurdb_uuidv7(), s."tableurdb_seq", s."tableurdb_position", s."tableurdb_created_at", s."tableurdb_updated_at", s."tableurdb_created_by", s."tableurdb_updated_by", s."title", s."team" from "t_tasks" s where s."tableurdb_seq" > $1::bigint order by s."tableurdb_seq" limit $2`,
+      `insert into "t_copy" ("id", "tableurdb_seq", "tableurdb_position", "tableurdb_created_at", "tableurdb_updated_at", "tableurdb_created_by", "tableurdb_updated_by", "title", "team_2") select tableurdb_uuidv7(), s."tableurdb_seq", s."tableurdb_position", s."tableurdb_created_at", s."tableurdb_updated_at", s."tableurdb_created_by", s."tableurdb_updated_by", s."title", s."team" from "t_tasks" s where s."tableurdb_seq" > $1::bigint and s."tableurdb_seq" <= $2::bigint order by s."tableurdb_seq" limit $3`,
     );
-    expect(statement.values).toEqual(["5000", 5_000]);
+    expect(statement.values).toEqual(["5000", "12000", 5_000]);
     expect(
       buildSequenceAfter({ table: "t_copy", last: "6001" }).values,
     ).toEqual(["t_copy", "6001"]);
+  });
+
+  it("reads the highest number a table gave, for what comes after", () => {
+    expect(buildLastNumber("t_tasks")).toEqual({
+      text: `select coalesce(max("tableurdb_seq"), 0)::text as "last" from "t_tasks"`,
+      values: [],
+    });
+    expect(() => buildLastNumber('t"; drop table x; --')).toThrow();
   });
 
   it("points links at the copied rows through their numbers", () => {
@@ -86,6 +98,7 @@ describe("copying a table's rows in SQL", () => {
       to: "t_copy",
       columns: [{ from: "title", to: "title" }],
       after: "0",
+      upto: "10",
       limit: 10,
     });
     expect(statement.text).toContain(
@@ -117,6 +130,60 @@ describe("copying a table's rows in SQL", () => {
     }
   });
 
+  it("keeps, of a column's people, those it is told may go", () => {
+    const copy = {
+      from: "t_tasks",
+      to: "t_copy",
+      columns: [
+        { from: "title", to: "title" },
+        { from: "who", to: "who", holdsPeople: true },
+      ],
+      after: "0",
+      upto: "10",
+      limit: 10,
+    };
+    // Into its own base everyone goes: the column as it is.
+    const whole = buildDuplicateRows(copy);
+    expect(whole.text).toContain(`s."title", s."who" from "t_tasks" s`);
+    expect(whole.values).toEqual(["0", "10", 10]);
+    const some = buildDuplicateRows({ ...copy, people: [USER] });
+    expect(some.text).toContain(
+      `s."title", nullif(array(select p.id from unnest(s."who") with ordinality as p(id, place) where p.id = any($4::uuid[]) order by p.place), '{}') from "t_tasks" s`,
+    );
+    expect(some.values).toEqual(["0", "10", 10, [USER]]);
+    // Nothing is bound that no column asks for.
+    expect(
+      buildDuplicateRows({
+        ...copy,
+        columns: [{ from: "title", to: "title" }],
+        people: [USER],
+      }).values,
+    ).toEqual(["0", "10", 10]);
+    expect(
+      buildPeopleOutside({
+        table: "t_tasks",
+        columns: ["who", "helper"],
+        people: [USER],
+      }),
+    ).toEqual({
+      text: `select count(distinct p.id)::int as "count" from "t_tasks" s, unnest(coalesce(s."who", '{}') || coalesce(s."helper", '{}')) as p(id) where not (p.id = any($1::uuid[]))`,
+      values: [[USER]],
+    });
+  });
+
+  it("writes texts into the copied rows of the same numbers, bound as one value", () => {
+    const rows = [
+      { seq: "1", texts: ["Red", null] },
+      { seq: "2", texts: [`'); drop table x; --`, "Blue, Green"] },
+    ];
+    expect(
+      buildDuplicateTexts({ to: "t_copy", columns: ["team", "helpers"], rows }),
+    ).toEqual({
+      text: `update "t_copy" d set "team" = v."texts" ->> 0, "helpers" = v."texts" ->> 1 from jsonb_to_recordset($1::jsonb) as v("seq" bigint, "texts" jsonb) where d."tableurdb_seq" = v."seq"`,
+      values: [JSON.stringify(rows)],
+    });
+  });
+
   it("refuses names that are not identifiers and numbers that are not sequence numbers", () => {
     expect(() =>
       buildDuplicateRows({
@@ -124,6 +191,7 @@ describe("copying a table's rows in SQL", () => {
         to: "t_copy",
         columns: [],
         after: "0",
+        upto: "10",
         limit: 10,
       }),
     ).toThrow();
@@ -133,6 +201,7 @@ describe("copying a table's rows in SQL", () => {
         to: "t_copy",
         columns: [{ from: "title", to: "a b" }],
         after: "0",
+        upto: "10",
         limit: 10,
       }),
     ).toThrow();
@@ -152,6 +221,7 @@ describe("copying a table's rows in SQL", () => {
         to: "t_copy",
         columns: [],
         after: "0",
+        upto: "10",
         limit: 0,
       }),
     ).toThrow("Invalid limit");
@@ -228,6 +298,7 @@ describe("what a copy's statements refuse, field by field", () => {
         to: "t_b",
         columns: [{ from: "title", to: "title" }],
         after: "0",
+        upto: "10",
         limit: 10,
         ...change,
       }),
@@ -267,6 +338,20 @@ describe("what a copy's statements refuse, field by field", () => {
         upto: "10",
         ...change,
       }),
+    texts: (change: object) =>
+      buildDuplicateTexts({
+        to: "t_b",
+        columns: ["team"],
+        rows: [{ seq: "1", texts: ["Red"] }],
+        ...change,
+      }),
+    outside: (change: object) =>
+      buildPeopleOutside({
+        table: "t_a",
+        columns: ["who"],
+        people: [USER],
+        ...change,
+      }),
   };
 
   it("takes each statement as written, and refuses a table or a field it cannot name, by what it is", () => {
@@ -277,6 +362,8 @@ describe("what a copy's statements refuse, field by field", () => {
       states: ["from", "to"],
       self: ["from", "to"],
       junction: ["from", "to", "fromJunction", "toJunction"],
+      texts: ["to"],
+      outside: ["table"],
     });
     for (const run of [
       () => builders.rows({ columns: [{ from: "Title", to: "title" }] }),
@@ -284,9 +371,26 @@ describe("what a copy's statements refuse, field by field", () => {
       () => builders.self({ fromColumn: "a-b" }),
       () => builders.self({ toColumn: "A" }),
       () => builders.junction({ field: "a b" }),
+      () => builders.texts({ columns: ["a b"] }),
+      () => builders.outside({ columns: ["a b"] }),
     ]) {
       expect(outcome(run)).toBe("invalid_column_name");
     }
+  });
+
+  it("writes a text a field into each row, no more and no fewer", () => {
+    for (const change of [
+      { columns: [] },
+      { columns: ["team", "helpers"] },
+      { rows: [{ seq: "1", texts: ["Red", "Blue"] }] },
+      { rows: [{ seq: "1 or 1=1", texts: ["Red"] }] },
+    ]) {
+      expect(outcome(() => builders.texts(change))).toBe("invalid_body");
+    }
+    expect(outcome(() => builders.texts({ rows: [] }))).toBe("ok");
+    expect(outcome(() => builders.outside({ columns: [] }))).toBe(
+      "invalid_body",
+    );
   });
 
   it("refuses a row's number with anything before or after its digits", () => {

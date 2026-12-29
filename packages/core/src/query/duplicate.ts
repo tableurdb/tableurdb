@@ -64,22 +64,39 @@ function names(values: readonly string[]): string[] {
   return values.map(quoteIdent);
 }
 
+/** The highest number a row of a table has, 0 when it has no row. */
+export function buildLastNumber(table: string): ParameterizedSql {
+  assertIdentifier(table, "table name");
+  return {
+    text: `select coalesce(max("tableurdb_seq"), 0)::text as "last" from ${quoteIdent(table)}`,
+    values: [],
+  };
+}
+
 /**
- * Copies the next rows of `from`, by sequence number past `after`, into
- * `to`: a new id, the same sequence number, place, dates, and authors, and
+ * Copies the next rows of `from`, by sequence number past `after` and up to
+ * `upto`, into `to`: a new id, the same sequence number, place, dates, and authors, and
  * each column's value as it is, from its name in `from` to its name in
- * `to`. Answers how many it copied and the last sequence number.
+ * `to`. Of a column that holds people, those of `people` alone go, when it
+ * is given. Answers how many it copied and the last sequence number.
  */
 export function buildDuplicateRows(input: {
   from: string;
   to: string;
-  columns: ReadonlyArray<{ from: string; to: string }>;
+  columns: ReadonlyArray<{
+    from: string;
+    to: string;
+    holdsPeople?: boolean;
+  }>;
+  people?: readonly string[] | undefined;
   after: string;
+  upto: string;
   limit: number;
 }): ParameterizedSql {
   assertIdentifier(input.from, "table name");
   assertIdentifier(input.to, "table name");
   assertSeq(input.after);
+  assertSeq(input.upto);
   if (!Number.isInteger(input.limit) || input.limit < 1) {
     throw new AppError("invalid_limit");
   }
@@ -95,13 +112,39 @@ export function buildDuplicateRows(input: {
     `s."tableurdb_seq"`,
     `s."tableurdb_position"`,
     ...KEPT_STAMPS.map((column) => `s."${column}"`),
-    ...names(input.columns.map((column) => column.from)).map(
-      (column) => `s.${column}`,
+    ...names(input.columns.map((column) => column.from)).map((column, index) =>
+      input.people && input.columns[index]?.holdsPeople
+        ? `nullif(array(select p.id from unnest(s.${column}) with ordinality as p(id, place) where p.id = any($4::uuid[]) order by p.place), '{}')`
+        : `s.${column}`,
     ),
   ].join(", ");
   return {
-    text: `with copied as (insert into ${quoteIdent(input.to)} (${into}) select ${values} from ${quoteIdent(input.from)} s where s."tableurdb_seq" > $1::bigint order by s."tableurdb_seq" limit $2 returning "tableurdb_seq") select count(*)::int as "count", max("tableurdb_seq")::text as "last" from copied`,
-    values: [input.after, input.limit],
+    text: `with copied as (insert into ${quoteIdent(input.to)} (${into}) select ${values} from ${quoteIdent(input.from)} s where s."tableurdb_seq" > $1::bigint and s."tableurdb_seq" <= $2::bigint order by s."tableurdb_seq" limit $3 returning "tableurdb_seq") select count(*)::int as "count", max("tableurdb_seq")::text as "last" from copied`,
+    values: [
+      input.after,
+      input.upto,
+      input.limit,
+      ...(input.people && input.columns.some((column) => column.holdsPeople)
+        ? [input.people]
+        : []),
+    ],
+  };
+}
+
+/** How many people the columns of a table hold who are not of `people`. */
+export function buildPeopleOutside(input: {
+  table: string;
+  columns: readonly string[];
+  people: readonly string[];
+}): ParameterizedSql {
+  assertIdentifier(input.table, "table name");
+  if (input.columns.length === 0) throw new AppError("invalid_body");
+  const held = names(input.columns)
+    .map((column) => `coalesce(s.${column}, '{}')`)
+    .join(" || ");
+  return {
+    text: `select count(distinct p.id)::int as "count" from ${quoteIdent(input.table)} s, unnest(${held}) as p(id) where not (p.id = any($1::uuid[]))`,
+    values: [input.people],
   };
 }
 
@@ -170,6 +213,32 @@ export function buildDuplicateSelfLinks(input: {
   return {
     text: `update ${to} d set ${toColumn ?? ""} = t."id" from ${from} s join ${from} r on r."id" = s.${fromColumn ?? ""} join ${to} t on t."tableurdb_seq" = r."tableurdb_seq" where s."tableurdb_seq" = d."tableurdb_seq" and d."tableurdb_seq" > $1::bigint and d."tableurdb_seq" <= $2::bigint`,
     values: [input.after, input.upto],
+  };
+}
+
+/**
+ * Writes texts into copied rows, each found by its sequence number: `rows`
+ * gives one text a column, in the order of `columns`, or none.
+ */
+export function buildDuplicateTexts(input: {
+  to: string;
+  columns: readonly string[];
+  rows: ReadonlyArray<{ seq: string; texts: ReadonlyArray<string | null> }>;
+}): ParameterizedSql {
+  assertIdentifier(input.to, "table name");
+  if (input.columns.length === 0) throw new AppError("invalid_body");
+  for (const row of input.rows) {
+    assertSeq(row.seq);
+    if (row.texts.length !== input.columns.length) {
+      throw new AppError("invalid_body");
+    }
+  }
+  const set = names(input.columns)
+    .map((column, index) => `${column} = v."texts" ->> ${index}`)
+    .join(", ");
+  return {
+    text: `update ${quoteIdent(input.to)} d set ${set} from jsonb_to_recordset($1::jsonb) as v("seq" bigint, "texts" jsonb) where d."tableurdb_seq" = v."seq"`,
+    values: [JSON.stringify(input.rows)],
   };
 }
 

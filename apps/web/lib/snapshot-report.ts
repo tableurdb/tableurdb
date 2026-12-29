@@ -19,6 +19,8 @@ type SnapshotReport = {
   signaturesLeft?: number;
   /** Present when a restore point's group roles could not come back. */
   groupsLeft?: number;
+  /** Present when a table's copy cut the names its links became. */
+  textsCut?: number;
 };
 
 /** What did not come over, kind by kind, in the order it is said. */
@@ -31,6 +33,7 @@ const GAPS = [
   "membersLeft",
   "groupsLeft",
   "widgetsLeft",
+  "textsCut",
 ] as const;
 
 type Gap = (typeof GAPS)[number];
@@ -50,6 +53,19 @@ export function snapshotGaps(result: unknown): Record<Gap, number> | null {
   return Object.fromEntries(
     GAPS.map((gap) => [gap, given[gap] ?? 0]),
   ) as Record<Gap, number>;
+}
+
+/** The fields a table's copy in another base lacks, by their labels. */
+export function fieldsLeft(result: unknown): string[] {
+  if (!result || typeof result !== "object" || !("report" in result)) return [];
+  const report = result.report;
+  if (!report || typeof report !== "object" || !("fieldsLeft" in report)) {
+    return [];
+  }
+  const { fieldsLeft: left } = report;
+  return Array.isArray(left)
+    ? left.filter((label): label is string => typeof label === "string")
+    : [];
 }
 
 /** The kinds there is something to say of, in the order they are said. */
@@ -112,8 +128,19 @@ export function useSnapshotGaps(): (result: unknown) => string[] {
             other:
               "# widgets that read a source's table or a personal view, left out of their dashboards",
           })}`;
+        case "textsCut":
+          return t`${plural(report.textsCut, {
+            one: "# cell with more linked names than a text holds, cut",
+            other: "# cells with more linked names than a text holds, cut",
+          })}`;
       }
     };
-    return gapsToSay(report).map(sentence);
+    const left = fieldsLeft(result);
+    return [
+      ...(left.length > 0
+        ? [t`Fields the copy does not have: ${{ fields: left.join(", ") }}`]
+        : []),
+      ...gapsToSay(report).map(sentence),
+    ];
   };
 }
