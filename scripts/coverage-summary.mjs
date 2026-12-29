@@ -5,6 +5,10 @@
  * `pnpm test:integration:coverage` (integration, engines) wrote:
  *
  *   node scripts/coverage-summary.mjs unit >> "$GITHUB_STEP_SUMMARY"
+ *   node scripts/coverage-summary.mjs integration 1/2 >> "$GITHUB_STEP_SUMMARY"
+ *
+ * A suite played in parts has a table for each, which says what that part
+ * alone ran.
  *
  * A package the suite did not run, as on a pull request that does not
  * touch it, has no line, nor one whose tests failed (no totals are written
@@ -38,8 +42,8 @@ export function cell(metric) {
  * The table for a suite, from each package's name and the `total` of its
  * summary, one row per package in name order.
  */
-export function table(suite, measured) {
-  const title = `### Coverage: ${suite} tests`;
+export function table(suite, measured, part) {
+  const title = `### Coverage: ${suite} tests${part ? `, part ${part} alone` : ""}`;
   if (measured.length === 0) {
     return `${title}\n\nNo totals: no package ran this suite, or its tests failed.\n`;
   }
@@ -81,15 +85,15 @@ function measuredPackages(root, file) {
 }
 
 export function main(argv, root = process.cwd()) {
-  const suite = argv[0] ?? "";
+  const [suite = "", part] = argv;
   const file = SUITES.get(suite);
   if (!file) {
     console.error(
-      `usage: coverage-summary.mjs <${[...SUITES.keys()].join("|")}>`,
+      `usage: coverage-summary.mjs <${[...SUITES.keys()].join("|")}> [part]`,
     );
     return 2;
   }
-  process.stdout.write(table(suite, measuredPackages(root, file)));
+  process.stdout.write(table(suite, measuredPackages(root, file), part));
   return 0;
 }
 

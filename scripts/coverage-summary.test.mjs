@@ -44,6 +44,14 @@ describe("table", () => {
     );
   });
 
+  it("says which part of a suite it tells of", () => {
+    assert.match(
+      table("integration", [], "1/2"),
+      /^### Coverage: integration tests, part 1\/2 alone\n/,
+    );
+    assert.match(table("unit", []), /^### Coverage: unit tests\n/);
+  });
+
   it("says when no package ran the suite", () => {
     assert.match(
       table("integration", []),

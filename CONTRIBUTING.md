@@ -325,8 +325,8 @@ The repository's rulesets, set on GitHub rather than in this tree, protect
 `main`: pull request, squash merge only, signed commits, no force-push or
 deletion, and these checks from GitHub Actions (job names as GitHub reports
 them): `ci-ok`, `commits`, `codeql`, `dependency-review`. `ci-ok` passes
-only when every job of CI passed: `unit`, `integration`, `engines` (the
-integration suites that start a client's engine, in a job of their own),
+only when every job of CI passed: `unit`, `integration`, in two parts, `engines`
+(the integration suites that start a client's engine, in a job of their own),
 `e2e`, `image`, which builds the image of every pull request and starts it
 as an operator does (`scripts/smoke-image.sh`), `guards` (ShellCheck,
 Hadolint, Gitleaks), `workflows` (actionlint and zizmor on every run,

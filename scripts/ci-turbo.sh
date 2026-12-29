@@ -2,6 +2,9 @@
 # Runs Turborepo tasks in CI (.github/workflows/ci.yml).
 #
 #   scripts/ci-turbo.sh lint typecheck test
+#   scripts/ci-turbo.sh test:integration:app -- --shard=1/2
+#
+# What follows `--` goes to the tasks themselves.
 #
 # On a pull request whose files all lie inside a package or are
 # documentation, only the packages it changes and those that depend on
@@ -19,10 +22,10 @@ if [[ "${EVENT_NAME:-}" = "pull_request" ]]; then
   # belong to no package: a change to one runs everything again too.
   guides="$(grep -xE 'docs/operations\.md|ARCHITECTURE\.md' <<<"$changed" || true)"
   if [[ -z "$outside" && -z "$guides" ]]; then
-    TURBO_SCM_BASE="$base" exec pnpm exec turbo run "$@" --affected
+    TURBO_SCM_BASE="$base" exec pnpm exec turbo run --affected "$@"
   fi
   echo "Every task runs, past the cache: files outside the packages changed."
   head -n 10 <<<"$(printf '%s\n%s' "$outside" "$guides")"
-  exec pnpm exec turbo run "$@" --force
+  exec pnpm exec turbo run --force=true "$@"
 fi
 exec pnpm exec turbo run "$@"
