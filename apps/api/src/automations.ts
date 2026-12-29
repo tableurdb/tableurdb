@@ -104,11 +104,18 @@ import {
   type RowRecord,
 } from "./data/rows.js";
 import { addNamesOf } from "./data/people-named.js";
-import { sendMail, type SmtpConfig } from "./mail.js";
+import { mailNotTaken, sendMail, type SmtpConfig } from "./mail.js";
 import { type MessageStyle, messageValues, worded } from "./message-values.js";
 import { notify, type NotifyDeps, readersOf } from "./notifications.js";
 import { withPulse } from "./notify/pulse.js";
-import { postOutbound, type requestOutbound } from "./outbound/index.js";
+import {
+  askedWait,
+  callNotTaken,
+  HttpRefused,
+  Patience,
+  postOutbound,
+  type requestOutbound,
+} from "./outbound/index.js";
 import type { RowsFixed } from "./row-ceilings.js";
 import { shareFileAddress } from "./share-address.js";
 import { assertPublicHttps, failureText } from "./webhooks.js";
@@ -168,6 +175,8 @@ export type AutomationDeps = {
   clock?: () => Date;
   /** How long a call waits for its answer, when a test says otherwise. */
   answerMs?: number;
+  /** How a run waits before it calls again, when a test says otherwise. */
+  pause?: (ms: number) => Promise<unknown>;
 };
 
 const RUN_RETENTION_DAYS = ceilingOf("retention.automation_runs_days");
@@ -1645,6 +1654,8 @@ export type Step = {
   type: string;
   ok: boolean;
   error?: string;
+  /** How many times what it sends was tried, when the first was not taken. */
+  tries?: number;
   /** What a script wrote with `console.log`. */
   log?: string[];
   /** What an import wrote and refused. */
@@ -1686,26 +1697,51 @@ export function stepError(error: unknown): string {
 
 /**
  * Posts what an action sends, to a public address only (`postOutbound`),
- * and fails the action on any answer that is not a success.
+ * and fails the action on any answer that is not a success. A call nobody
+ * took is made again (`Patience`).
  */
 async function postFromAutomation(
-  automationId: string,
-  url: string,
-  body: string,
-  json: boolean,
-  extra: Readonly<Record<string, string>> = {},
+  run: Run,
+  said: Said,
+  sent: {
+    url: string;
+    body: string;
+    json: boolean;
+    headers?: Readonly<Record<string, string>>;
+  },
 ): Promise<void> {
-  const status = await postOutbound(url, body, {
-    "content-type": json ? "application/json" : "text/plain; charset=utf-8",
-    "user-agent": "TableurDB-Automation/1",
-    "x-tableurdb-automation": automationId,
-    ...extra,
-  }).catch((error: unknown) => {
+  const post = async () => {
+    const { status, headers } = await postOutbound(sent.url, sent.body, {
+      "content-type": sent.json
+        ? "application/json"
+        : "text/plain; charset=utf-8",
+      "user-agent": "TableurDB-Automation/1",
+      "x-tableurdb-automation": run.automation.id,
+      ...sent.headers,
+    });
+    if (status < 200 || status >= 300) {
+      throw new HttpRefused(status, askedWait(headers));
+    }
+  };
+  try {
+    await untilTaken(run, said, post, callNotTaken);
+  } catch (error) {
     throw error instanceof AppError && error.code === "invalid_outbound_target"
       ? new AppError("call_address_refused", { cause: error })
       : error;
+  }
+}
+
+/** Makes a step's call until it is taken, and has the step say how many tries it took. */
+function untilTaken<T>(
+  run: Run,
+  said: Said,
+  call: () => Promise<T>,
+  notTaken: (error: unknown) => boolean,
+): Promise<T> {
+  return run.patience.untilTaken(call, notTaken, (tries) => {
+    said.tries = tries;
   });
-  if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`);
 }
 
 /** Headers of a call: this automation's secrets first, then the row's values. */
@@ -1836,6 +1872,8 @@ type Run = {
     timeZone?: string;
   };
   rowDeps: RowServiceDeps;
+  /** What it may still wait for calls nobody took. */
+  patience: Patience;
   /** The process its scripts share: started by the first of them. */
   scripts: ScriptRunner;
   steps: Step[];
@@ -1856,8 +1894,9 @@ type Frame = {
 
 /** What a step says of itself, as it goes: kept when it fails halfway. */
 type Said = {
-  /** What its kind is followed by: how many it told. */
+  /** What its kind is followed by: how many it told, or were refused its mail. */
   detail?: string;
+  tries?: number;
   log?: string[];
   would?: Would;
 };
@@ -2338,6 +2377,7 @@ async function openRun(
           : {}),
       },
       rowDeps: { db: deps.db, bus: deps.bus, log: deps.log },
+      patience: new Patience(automation.id, deps.pause),
       scripts: new ScriptRunner(),
       steps: [],
     },
@@ -2546,6 +2586,7 @@ async function runSteps(
       type: said.detail === undefined ? kind : `${kind}:${said.detail}`,
       ok,
       ...rest,
+      ...(said.tries && said.tries > 1 ? { tries: said.tries } : {}),
       ...(said.log?.length ? { log: said.log } : {}),
       ...(said.would ? { would: said.would } : {}),
     });
@@ -2923,16 +2964,19 @@ async function sendEmailStep(
   }
   if (run.request.trial) return;
   const { sender } = await readMailVoice(run.deps.db);
-  await sendMail(
-    run.deps.smtp,
-    { sender, signature: null },
-    {
-      to: recipients.join(", "),
-      subject,
-      text,
-      unmarked: true,
-    },
-  );
+  const mail = () =>
+    sendMail(
+      run.deps.smtp,
+      { sender, signature: null },
+      {
+        to: recipients.join(", "),
+        subject,
+        text,
+        unmarked: true,
+      },
+    );
+  const { refused } = await untilTaken(run, said, mail, mailNotTaken);
+  if (refused > 0) said.detail = String(refused);
 }
 
 /** Its body as written, or a summary of the row as JSON. */
@@ -2965,7 +3009,12 @@ async function callWebhookStep(
     };
     return assertCallable(address);
   }
-  await postFromAutomation(automation.id, address, body, isJson(body), headers);
+  await postFromAutomation(run, said, {
+    url: address,
+    body,
+    json: isJson(body),
+    headers,
+  });
 }
 
 function isJson(text: string): boolean {
@@ -3002,7 +3051,7 @@ async function sendChatStep(
           message(action.message, frame, teamsEscaped),
           action.title ? message(action.title, frame, teamsEscaped) : undefined,
         );
-  await postFromAutomation(run.automation.id, action.url, body, true);
+  await postFromAutomation(run, said, { url: action.url, body, json: true });
 }
 
 /** A notification to each person the action names. */

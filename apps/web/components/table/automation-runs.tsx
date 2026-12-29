@@ -196,7 +196,8 @@ function DoneAlready({ steps }: { steps: unknown }) {
 
 /**
  * A step by its place and its action, with what it says of itself: the
- * side a branch took, how many rows a loop has or people were told, and
+ * side a branch took, how many rows a loop has, people were told or
+ * addresses the mail relay refused, and
  * which of a loop's rows it was at (`sizes`, from `loopSizes`).
  */
 export function useStepName(): (
@@ -212,6 +213,12 @@ export function useStepName(): (
       return plural(Number(detail), { one: "# row", other: "# rows" });
     }
     if (kind === "answer") return detail;
+    if (kind === "send_email") {
+      return plural(Number(detail), {
+        one: "# address refused by the mail relay",
+        other: "# addresses refused by the mail relay",
+      });
+    }
     if (kind !== "notify") return undefined;
     if (detail === "unnamed") return t`nobody: the row names no one`;
     return detail === "0"
@@ -255,6 +262,7 @@ function RunSteps({ steps }: { steps: unknown }) {
           {" · "}
           {step.ok ? t`Succeeded` : t`Failed`}
           {step.error ? ` · ${errorText(step.error)}` : ""}
+          {step.tries ? ` · ${t`tried ${{ count: step.tries }} times`}` : ""}
           {step.row ? (
             <p>
               {t`The run stopped at this row:`}{" "}

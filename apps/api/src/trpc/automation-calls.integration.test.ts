@@ -47,7 +47,8 @@ vi.mock("../outbound/index.js", async (original) => {
     Promise.resolve([{ address: "203.0.113.10", family: 4 }]);
   return {
     ...real,
-    postOutbound: () => posts.hold.then(() => posts.status),
+    postOutbound: () =>
+      posts.hold.then(() => ({ status: posts.status, headers: {} })),
     assertOutboundTarget: (
       target: string,
       options: Parameters<typeof real.assertOutboundTarget>[1],
@@ -512,7 +513,7 @@ describe("automations that call and answer", () => {
         post,
         answer("Done"),
       ]);
-      posts.status = 503;
+      posts.status = 500;
       expect(await ask(tokenOf(saved))).toEqual({ kind: "failed" });
       posts.status = 200;
       const [run] = await runsOf(saved.id);

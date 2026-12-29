@@ -237,7 +237,7 @@ export async function postToSiem(
     key,
     "siem",
   );
-  const status = await postOutbound(
+  const { status } = await postOutbound(
     row.url,
     sent.body,
     {

@@ -356,6 +356,11 @@ msgstr "{0, plural, one {# règle d’accès choisit des lignes par lui : ceux 
 msgid "{0, plural, one {# account holds a value} other {# accounts hold a value}}"
 msgstr "{0, plural, one {# compte a une valeur} other {# comptes ont une valeur}}"
 
+#. placeholder {0}: Number(detail)
+#: components/table/automation-runs.tsx
+msgid "{0, plural, one {# address refused by the mail relay} other {# addresses refused by the mail relay}}"
+msgstr "{0, plural, one {# adresse refusée par le relais de courrier} other {# adresses refusées par le relais de courrier}}"
+
 #. placeholder {0}: result.tokensRevoked
 #: components/admin/account-handoff.tsx
 msgid "{0, plural, one {# API token revoked} other {# API tokens revoked}}"
@@ -21258,6 +21263,10 @@ msgstr "Essai"
 msgid "Trial: nothing was written, sent, or called"
 msgstr "Essai : rien n’a été écrit, envoyé ni appelé"
 
+#: components/table/automation-runs.tsx
+msgid "tried {count} times"
+msgstr "tenté {count} fois"
+
 #: components/admin/limits-tab.tsx
 msgid "tries"
 msgstr "essais"
@@ -21273,6 +21282,10 @@ msgstr "Essais du mot de passe d’un lien"
 #: components/admin/limits-tab.tsx
 msgid "Tries at a second factor"
 msgstr "Essais d’un second facteur"
+
+#: components/admin/limits-tab.tsx
+msgid "Tries of a call or a mail an automation sends and nobody takes"
+msgstr "Essais d’un appel ou d’un email qu’une automatisation envoie et que personne ne prend"
 
 #: components/history/earlier.tsx
 #: components/table/automation-runs.tsx
@@ -22086,6 +22099,10 @@ msgstr "Ce qui nommait ce champ a été retiré de la condition : définissez-l
 #: components/admin/limits-tab.tsx
 msgid "What one call of a script carries"
 msgstr "Ce que porte un appel d’un script"
+
+#: components/admin/limits-tab.tsx
+msgid "What one run of an automation waits, in all, to try its calls again"
+msgstr "Attente d’une exécution d’automatisation, en tout, pour refaire ses appels"
 
 #: components/settings/account-settings.tsx
 msgid "What only you can change. Rights on a base are set in that base."

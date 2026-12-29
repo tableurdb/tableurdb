@@ -355,16 +355,16 @@ export async function requestOutbound(
 }
 
 /**
- * Posts a body and answers the status, as a delivery needs: the answer's
- * text is read to its end and not kept.
+ * Posts a body and answers the status and the headers, as a delivery needs:
+ * the answer's text is read to its end and not kept.
  */
 export async function postOutbound(
   url: string,
   body: string,
   headers: Record<string, string>,
   reach: OutboundReach = {},
-): Promise<number> {
-  const answer = await requestOutbound({
+): Promise<Omit<OutboundAnswer, "body">> {
+  const { status, headers: told } = await requestOutbound({
     url,
     method: "POST",
     headers,
@@ -373,5 +373,5 @@ export async function postOutbound(
     tooLarge: "cut",
     ...reach,
   });
-  return answer.status;
+  return { status, headers: told };
 }

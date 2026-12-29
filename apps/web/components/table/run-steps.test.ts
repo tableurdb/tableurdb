@@ -21,6 +21,20 @@ describe("readRunSteps", () => {
     );
   });
 
+  it("keeps how many times a call was made, past the first", () => {
+    const step = { type: "1.call_webhook", ok: true, tries: 3 };
+    expect(readRunSteps([step])).toEqual([step]);
+    expect(
+      readRunSteps([
+        { type: "1.call_webhook", ok: true, tries: 1 },
+        { type: "2.call_webhook", ok: true, tries: "3" },
+      ]),
+    ).toEqual([
+      { type: "1.call_webhook", ok: true },
+      { type: "2.call_webhook", ok: true },
+    ]);
+  });
+
   it("keeps the row a loop stopped at", () => {
     const row = { tableId: "t", id: "r", title: "Two lamps" };
     const step = { type: "1[4].1.send_email", ok: false, error: "x", row };

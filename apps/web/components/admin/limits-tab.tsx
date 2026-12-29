@@ -176,6 +176,8 @@ function useLimitNames(): Record<LimitId, string> {
     "automation.trial_comments": t`Last comments the trial of an automation looks through`,
     "automation.trial_text_chars": t`A text the trial of an automation shows`,
     "automation.event_depth": t`Automations one change sets off in turn`,
+    "automation.call_tries": t`Tries of a call or a mail an automation sends and nobody takes`,
+    "automation.call_again_ms": t`What one run of an automation waits, in all, to try its calls again`,
     "automation.answer_ms": t`How long a call waits for the answer of the automation it starts`,
     "automation.answers_at_once": t`Calls one automation answers at once`,
     "automation.answers_in_process": t`Calls answered at once by every automation`,

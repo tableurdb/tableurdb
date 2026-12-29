@@ -18,7 +18,9 @@ import {
 } from "./caller.test-helpers.js";
 
 /** What an action posts: a trial must never call it. */
-const posts = vi.hoisted(() => vi.fn(() => Promise.resolve(200)));
+const posts = vi.hoisted(() =>
+  vi.fn(() => Promise.resolve({ status: 200, headers: {} })),
+);
 
 vi.mock("../outbound/index.js", async (original) => {
   const real = await original<typeof import("../outbound/index.js")>();
