@@ -623,6 +623,48 @@ describe("an automation that waits", () => {
     }
   });
 
+  it("does in its starter's name only what its starter saw", async () => {
+    const tableId = await newTable();
+    const pause = wait();
+    const late = writes({ state: "late" });
+    const colleague = browser();
+    const colleagueId = await signUpProved(colleague, db, account("changer"));
+    await enrollTotp(colleague);
+    await joinBase(db, { baseId, userId: colleagueId, role: "owner" });
+    const changed: AutomationAction[] = [pause, writes({ note: "slipped in" })];
+    const refused = { status: "failed", error: "Automation changed" };
+    // Nobody changes a row here: its starter alone starts it.
+    const UPDATED = { type: "row_updated" } as const;
+    for (const [who, actions, end] of [
+      [colleague, changed, refused],
+      // Saved as it was, or changed by its starter: it goes on.
+      [colleague, [pause, late], { status: "success" }],
+      [owner, changed, { status: "success" }],
+    ] as const) {
+      const { id } = await save(tableId, [pause, late], UPDATED);
+      const rowId = await add(tableId, "Whose");
+      await owner.call().automations.runNow({ automationId: id, rowId });
+      await who.call().automations.update({
+        automationId: id,
+        name: "Reminder",
+        enabled: true,
+        trigger: UPDATED,
+        actions: [...actions],
+      });
+      await letWait(id);
+      expect(await lastRun(id)).toMatchObject(end);
+      const row = await rowOf(tableId, rowId);
+      const did = end.status === "success";
+      expect(row?.state ?? null).toBe(
+        did && actions !== changed ? "late" : null,
+      );
+      expect(row?.note ?? null).toBe(
+        did && actions === changed ? "slipped in" : null,
+      );
+      await owner.call().automations.delete({ automationId: id });
+    }
+  });
+
   it("counts among a day's failures by its end, however long ago it began", async () => {
     const tableId = await newTable();
     const { id } = await save(tableId, [wait(), writes({ state: "late" })]);
