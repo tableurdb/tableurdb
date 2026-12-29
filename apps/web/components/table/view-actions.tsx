@@ -58,7 +58,7 @@ export function LocalSettings(props: LocalSettingsProps) {
   }[props.why];
   return (
     <Popover>
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <button
           type="button"
           className={cn(

@@ -60,7 +60,7 @@ export function FieldTypePicker(props: {
       open={open}
       onOpenChange={(next) => (next ? setOpen(true) : close())}
     >
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <Button
           id={props.id}
           variant="outline"

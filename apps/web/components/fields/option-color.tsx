@@ -86,7 +86,7 @@ export function OptionColorButton(props: {
   const name = t(OPTION_COLOR_NAMES[held]);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <button
           type="button"
           aria-label={t`${{ label: props.label }}: ${{ color: name }}`}

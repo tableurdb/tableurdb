@@ -346,7 +346,7 @@ export function JobsMenu() {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <Button
           size="icon"
           variant="ghost"

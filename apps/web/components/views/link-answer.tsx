@@ -93,7 +93,7 @@ export function LinkAnswer(props: {
         if (next) setTyped("");
       }}
     >
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <Button
           id={id}
           variant="outline"

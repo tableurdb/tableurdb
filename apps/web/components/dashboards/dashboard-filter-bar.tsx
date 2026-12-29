@@ -343,7 +343,7 @@ function ValuesChoice(props: {
           : first;
   return (
     <Popover>
-      <PopoverTrigger asChild>
+      <PopoverTrigger>
         <Button
           id={props.id}
           size="sm"
