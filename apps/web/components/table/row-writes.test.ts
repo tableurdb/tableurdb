@@ -206,6 +206,34 @@ describe("rowCopies", () => {
     ]);
   });
 
+  it("names a file by its key, and writes a JSON value as its text", () => {
+    const field = (name: string, fieldType: string) => ({
+      name,
+      fieldType,
+      kind: "text",
+      access: "write",
+    });
+    const fields = [
+      field("plan", "attachment"),
+      field("none", "attachment"),
+      field("shape", "json"),
+      field("who", "user"),
+    ] as unknown as CatalogColumn[];
+    const row = {
+      id: "r1",
+      plan: [
+        { key: "k1", filename: "plan.txt", mime: "text/plain", sizeBytes: 11 },
+        { key: "k2", filename: "east.txt", mime: "text/plain", sizeBytes: 13 },
+      ],
+      none: null,
+      shape: { sides: 4 },
+      who: ["u1"],
+    } as unknown as RowItem;
+    expect(rowCopies(["r1"], new Map([["r1", row]]), fields)).toEqual([
+      { plan: ["k1", "k2"], none: null, shape: '{"sides":4}', who: ["u1"] },
+    ]);
+  });
+
   it("skips a row that is not read", () => {
     expect(rowCopies(["r9"], rowsById, columns)).toEqual([]);
   });

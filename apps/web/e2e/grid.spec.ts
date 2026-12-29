@@ -867,6 +867,15 @@ test.describe("a number field that refuses negatives, then empties", () => {
     await page.unroute("**/api/attachments?**", refuse);
     await page.keyboard.press("Escape");
 
+    // A row is duplicated with its files, and gives them back with it.
+    await plans.nth(3).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Duplicate row" }).click();
+    const both = plans.filter({ hasText: "west.txt" });
+    await expect(both).toHaveCount(2);
+    await expect(both.last()).toContainText("plan.txt");
+    await page.keyboard.press("Control+z");
+    await expect(both).toHaveCount(1);
+
     // A reason asked for every change is said in the header's name, as a
     // value required is, and not by its sign alone.
     await page.getByRole("button", { name: "Code field menu" }).click();
