@@ -14,10 +14,11 @@
 #
 # Every attack must reach the code: one the API's rate limit refuses is
 # answered 429, and a rule that compares two answers took that for an
-# injection too. So the limit is raised to its top first, as an operator
+# injection too. So its limits are raised to their top first, as an operator
 # does for many people behind one address (load.sh does the same), the
-# scan is paced under it, and a request the instance refused for a limit,
-# by its own count, fails the scan.
+# scan is paced under them, and a request the instance refused for a limit,
+# by its own count, fails the scan. A file sent counts under a limit of its
+# own, whose top is lower: one address of the document, never all the pace.
 #
 # Each alert is decided by scripts/verify/zap-rules.tsv (its id, then
 # FAIL, WARN or IGNORE), or else by its risk and ZAP's confidence in it
@@ -99,8 +100,9 @@ YAML
 } >"$out/baseline.yaml"
 
 # Each API is sent its own token, and nothing else is.
-limit=6000 # rate.api's top, requests a minute from one address
-delay=15   # ms between two requests of one thread: some 4,000 a minute at most
+# Requests a minute from one address, each at its top.
+limits=(rate.api=6000 rate.upload=1200)
+delay=15 # ms between two requests of one thread: some 4,000 a minute at most
 {
   context
   cat <<YAML
@@ -136,7 +138,7 @@ jobs:
     parameters:
       context: instance
       threadPerHost: 1
-      # At most one request each $delay ms, under the limit set below.
+      # At most one request each $delay ms, under the limits set below.
       delayInMs: $delay
       maxScanDurationInMins: $minutes
       maxRuleDurationInMins: $(((minutes + 9) / 10))
@@ -154,7 +156,7 @@ zap() { # name
     zap.sh -cmd -autorun "/zap/wrk/$1.yaml" >"$out/$1.log" 2>&1 || true
 }
 zap baseline
-node "$here/fixture.mjs" limits "rate.api=$limit"
+node "$here/fixture.mjs" limits "${limits[@]}"
 zap api
 
 echo "ZAP 2.17.0, ${minutes} minutes of active scan against $VERIFY_URL"
