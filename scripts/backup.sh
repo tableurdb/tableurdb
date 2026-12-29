@@ -161,8 +161,21 @@ elif grep -Eq '"STORAGE_DRIVER": *"s3"' <<<"$config"; then
 fi
 
 backups="${BACKUP_DIR:-$root/data/backups}"
-out="$backups/${project}-${stamp}"
-mkdir -p "$out"
+mkdir -p "$backups"
+# The folder is this run's own: one that is there is the backup of a run that
+# began in the same second, never written over, nor removed if this one stops.
+# This run takes the next second's name.
+folder="$backups/${project}-${stamp}"
+until mkdir "$folder" 2>/dev/null; do
+  if [[ ! -e "$folder" ]]; then
+    echo "No folder can be made in $backups." >&2
+    exit 1
+  fi
+  sleep 1
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  folder="$backups/${project}-${stamp}"
+done
+out="$folder"
 chmod 700 "$out"
 
 # Writes stdin to the file, encrypted as it comes when a recipient is set.

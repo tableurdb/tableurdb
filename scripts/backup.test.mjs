@@ -119,6 +119,69 @@ async function run(tarExit, store = "") {
 }
 
 describe("backup.sh", () => {
+  // Two runs of one second had one folder: the second wrote over the first's
+  // files and, stopped, removed them.
+  for (const [ends, tarExit] of [
+    ["when it is made", 0],
+    ["when it stops", 2],
+  ]) {
+    it(`leaves the backup of the same second as it was, ${ends}`, async () => {
+      const { dir, kept, env } = await prepared(tarExit);
+      try {
+        const bin = join(dir, "bin");
+        // The clock stays on one second until the script waits for the next.
+        await writeFile(
+          join(bin, "date"),
+          `#!/bin/sh\nif [ -e "${dir}/waited" ]; then s=25; else s=24; fi\ncase "$*" in *%Y-*) echo "2026-12-29T00:38:\${s}Z" ;; *) echo "20261229T0038\${s}Z" ;; esac\n`,
+        );
+        await writeFile(
+          join(bin, "sleep"),
+          `#!/bin/sh\nif [ "$1" = 1 ]; then : >"${dir}/waited"; fi\n`,
+        );
+        await chmod(join(bin, "date"), 0o755);
+        await chmod(join(bin, "sleep"), 0o755);
+        const first = join(kept, "fake-20261229T003824Z");
+        await mkdir(first, { recursive: true });
+        await writeFile(join(first, "database.dump"), "the first run's");
+        const code = await exec("bash", [backup], { env }).then(
+          () => 0,
+          (error) => error.code,
+        );
+        assert.equal(code === 0, tarExit === 0);
+        assert.deepEqual(
+          await readdir(kept),
+          tarExit === 0
+            ? ["fake-20261229T003824Z", "fake-20261229T003825Z"]
+            : ["fake-20261229T003824Z"],
+        );
+        assert.deepEqual(await readdir(first), ["database.dump"]);
+        assert.equal(
+          await readFile(join(first, "database.dump"), "utf8"),
+          "the first run's",
+        );
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+  }
+
+  it("says that no folder can be made, and does not wait for one", async () => {
+    const { dir, kept, env } = await prepared(0);
+    try {
+      await writeFile(kept, "a file where the folder should be");
+      await assert.rejects(
+        exec("bash", [backup], { env, timeout: 10_000 }),
+        (error) => error.code === 1,
+      );
+      assert.equal(
+        await readFile(kept, "utf8"),
+        "a file where the folder should be",
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("keeps a backup during which a file changed as tar read it", async () => {
     const done = await run(1);
     assert.equal(done.code, 0, done.stderr);

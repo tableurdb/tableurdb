@@ -199,7 +199,7 @@ if [[ "$(told)" != "1 1" ]]; then
 fi
 backup=("$work"/backups/*)
 if [[ "${#backup[@]}" -ne 1 ]] || [[ ! -f "${backup[0]}/SHA256SUMS" ]]; then
-  echo "The backups' folder holds more than the one backup made: ${backup[*]}" >&2
+  echo "The backups' folder does not hold the one backup made, and it alone: ${backup[*]}" >&2
   exit 1
 fi
 # Named after the stack: this one has a config, whose name the scripts

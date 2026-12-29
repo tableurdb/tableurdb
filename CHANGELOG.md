@@ -218,6 +218,9 @@ first.
   instants, before it had begun there, went on to its end or its time limit and
   held its connection. An export given up as its file was being finished left
   that file in the server's temporary folder until the next start.
+- **A backup by `scripts/backup.sh` has a folder of its own.** Two begun in the
+  same second shared one: the second wrote over the first's files, and removed
+  them if it stopped. The backups the instance makes itself never did.
 
 ## 0.39.0 - 2026-12-28
 
