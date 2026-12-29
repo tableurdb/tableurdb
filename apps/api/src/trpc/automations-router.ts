@@ -8,6 +8,7 @@ import {
   updateAutomationInputSchema,
   importsFile,
   linksMade,
+  MAX_PRESSED_ROWS,
   rowIdSchema,
   trashesGoneRows,
   tablesTakenOut,
@@ -36,6 +37,7 @@ import {
   type AutomationDeps,
   type Step,
 } from "../automations.js";
+import { pressButtonOnRows } from "../button-rows.js";
 import type { Context } from "./context.js";
 import {
   authorize,
@@ -58,10 +60,58 @@ import {
 import type { TableRow } from "../data/engine.js";
 import { liveColumn, liveView } from "../data/live.js";
 import { assertLinkAllowed } from "../data/sharing.js";
-import { assertRowsInScope } from "../data/rows.js";
+import { assertRowsInScope, rowsInScope } from "../data/rows.js";
 import { resolveSmtp } from "../integrations/smtp.js";
 import { logFault } from "../http.js";
 import { findLiveTable } from "../services/rows.js";
+
+/** What a press asks: to write the row, and what a run of its automations asks. */
+const PRESS_ASKS = {
+  asks: ["rows.write"],
+  also: [
+    "rows.read",
+    "rows.delete",
+    "data.import",
+    "data.export",
+    "publish",
+    "automations.manage",
+  ],
+} as const satisfies Parameters<typeof asking>[0];
+
+const pressInputSchema = z.object({
+  tableId: z.uuid(),
+  column: z.string().max(63),
+  /** The zone the days of the button's condition are in. */
+  timeZone: timeZoneInputSchema.optional(),
+});
+
+/** The table, read as whoever presses reads it, once its button is theirs. */
+async function guardPress(
+  ctx: Context,
+  input: z.infer<typeof pressInputSchema>,
+) {
+  const { user, bindings, table } = await guardTable(
+    ctx,
+    input.tableId,
+    "rows.write",
+  );
+  const { engine } = await readerEngine(ctx.db, table.id, {
+    userId: user.id,
+    bindings,
+  });
+  if (engine.access?.hidden(table.id, input.column)) {
+    throw new AppError("invalid_automation");
+  }
+  const column = await ctx.db
+    .selectFrom("dataColumns")
+    .select("fieldType")
+    .where("tableId", "=", table.id)
+    .where("name", "=", input.column)
+    .where(liveColumn())
+    .executeTakeFirst();
+  if (column?.fieldType !== "button") throw new AppError("invalid_automation");
+  return { userId: user.id, table, engine };
+}
 
 async function automationDeps(ctx: Context): Promise<AutomationDeps> {
   const { config: smtp } = await resolveSmtp(ctx.db, ctx.env);
@@ -461,54 +511,47 @@ export const automationsRouter = t.router({
    * a row the presser's rule lets them write, through a button they see.
    * Each run asks what a run the queue starts asks (`automation_run`).
    */
-  pressButton: asking({
-    asks: ["rows.write"],
-    also: [
-      "rows.read",
-      "rows.delete",
-      "data.import",
-      "data.export",
-      "publish",
-      "automations.manage",
-    ],
-  })
-    .input(
-      z.object({
-        tableId: z.uuid(),
-        rowId: rowIdSchema,
-        column: z.string().max(63),
-        timeZone: timeZoneInputSchema.optional(),
-      }),
-    )
+  pressButton: asking(PRESS_ASKS)
+    .input(pressInputSchema.extend({ rowId: rowIdSchema }))
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const access = await guardTable(ctx, input.tableId, "rows.write");
-        const { user, table } = access;
-        const { engine } = await readerEngine(ctx.db, table.id, {
-          userId: user.id,
-          bindings: access.bindings,
-        });
-        if (engine.access?.hidden(table.id, input.column)) {
-          throw new AppError("invalid_automation");
-        }
+        const { userId, table, engine } = await guardPress(ctx, input);
         await assertRowsInScope(ctx.db, engine, [input.rowId], "rows.write");
-        const column = await ctx.db
-          .selectFrom("dataColumns")
-          .select("fieldType")
-          .where("tableId", "=", table.id)
-          .where("name", "=", input.column)
-          .where(liveColumn())
-          .executeTakeFirst();
-        if (column?.fieldType !== "button")
-          throw new AppError("invalid_automation");
         const results = await pressButton(await automationDeps(ctx), {
-          userId: user.id,
+          userId,
           table,
           rowId: input.rowId,
           column: input.column,
           timeZone: input.timeZone,
         });
         return { results };
+      }),
+    ),
+  /**
+   * The same button on several rows, one after the other. Answers for the
+   * first of them, as many as a request has time for: the rest is asked again,
+   * a little later when `paced` says this minute's runs are all taken.
+   */
+  pressButtonOnRows: asking(PRESS_ASKS)
+    .input(
+      pressInputSchema.extend({
+        rowIds: z.array(rowIdSchema).min(1).max(MAX_PRESSED_ROWS),
+      }),
+    )
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const { userId, table, engine } = await guardPress(ctx, input);
+        const rowIds = [...new Set(input.rowIds)];
+        return pressButtonOnRows(await automationDeps(ctx), {
+          userId,
+          table,
+          rowIds,
+          reached: new Set(
+            await rowsInScope(ctx.db, engine, rowIds, "rows.write"),
+          ),
+          column: input.column,
+          timeZone: input.timeZone,
+        });
       }),
     ),
 });

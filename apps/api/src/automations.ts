@@ -3981,8 +3981,13 @@ type ButtonPress = {
   timeZone?: string | undefined;
 };
 
+/**
+ * What became of one automation behind the button. `running`: the row's button
+ * had just been pressed. `paced`: this minute's runs are all taken, and none of
+ * the button's automations started.
+ */
 type PressResult = {
-  status: "success" | "failed" | "skipped";
+  status: RunStatus | "running" | "paced";
   error?: string;
 };
 
@@ -3990,7 +3995,8 @@ type PressResult = {
  * Runs the automations behind a button cell. The clicking user must be
  * able to write the table; each automation still acts as its creator. The
  * row meets the button's condition when the press is taken: what a first
- * automation writes does not stop the second.
+ * automation writes does not stop the second. Whatever it throws, it throws
+ * before the first of them runs: past that, a fault is its automation's.
  */
 export async function pressButton(
   deps: AutomationDeps,
@@ -4010,21 +4016,52 @@ export async function pressButton(
     );
   });
   if (linked.length === 0) throw new AppError("button_unused");
-  if (!(await takePress(deps.db, press))) {
-    return linked.map(() => ({ status: "skipped", error: "Rate limit" }));
+  const release = await takePress(deps.db, press);
+  if (!release) return linked.map(() => ({ status: "running" }));
+  const places = await placesOf(deps, linked).catch(async (error: unknown) => {
+    await release();
+    throw error;
+  });
+  if (!places) {
+    await release();
+    return linked.map(() => ({ status: "paced", error: "Rate limit" }));
   }
   const results: PressResult[] = [];
-  for (const automation of linked) {
+  for (const { automation, startedAt } of places) {
     results.push(
       await runAutomation(deps, automation, {
         rowId: press.rowId,
         depth: 0,
         trigger: "button",
         triggeredBy: press.userId,
+        startedAt,
+      }).catch((error: unknown) => {
+        deps.log(error, "a button's automation failed");
+        return { status: "failed" as const, error: stepError(error) };
       }),
     );
   }
   return results;
+}
+
+/**
+ * A place for each of these automations in its limit of runs a minute, or null
+ * when one has none left. All are taken before the first one acts: a press
+ * stopped half way could not be made again without doing its first half twice.
+ */
+async function placesOf(
+  deps: AutomationDeps,
+  automations: readonly AutomationRow[],
+): Promise<Array<{ automation: AutomationRow; startedAt: Date }> | null> {
+  const pace = paceIn((await readGateSettings(deps.db)).limits);
+  const places: Array<{ automation: AutomationRow; startedAt: Date }> = [];
+  for (const automation of automations) {
+    const at = deps.clock?.();
+    const startedAt = await startRun(deps.db, automation.id, pace, at);
+    if (!startedAt) return null;
+    places.push({ automation, startedAt });
+  }
+  return places;
 }
 
 /**
@@ -4033,8 +4070,12 @@ export async function pressButton(
  * that does not meet the condition is refused (`button_inactive`) before the
  * press is taken, so that whoever may not press never holds back whoever may,
  * and once more after: another press may have changed the row in between.
+ * Gives the way to let the press go when nothing was run; null when not taken.
  */
-async function takePress(db: Database, press: ButtonPress): Promise<boolean> {
+async function takePress(
+  db: Database,
+  press: ButtonPress,
+): Promise<(() => Promise<void>) | null> {
   const lock = {
     key: `button:${press.table.id}:${press.column}:${press.rowId}`,
     owner: randomUUID(),
@@ -4051,16 +4092,19 @@ async function takePress(db: Database, press: ButtonPress): Promise<boolean> {
     });
   if (!(await isMet())) {
     // The second of a double click finds the row as the first one left it.
-    if (await isLocked(db, lock.key)) return false;
+    if (await isLocked(db, lock.key)) return null;
     throw new AppError("button_inactive");
   }
-  if (!(await acquireLock(db, { ...lock, ttlSeconds: 2 }))) return false;
-  const met = await isMet().catch(async (error: unknown) => {
+  if (!(await acquireLock(db, { ...lock, ttlSeconds: 2 }))) return null;
+  const release = async () => {
     await releaseLock(db, lock);
+  };
+  const met = await isMet().catch(async (error: unknown) => {
+    await release();
     throw error;
   });
-  if (met) return true;
-  await releaseLock(db, lock);
+  if (met) return release;
+  await release();
   throw new AppError("button_inactive");
 }
 

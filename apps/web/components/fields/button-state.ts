@@ -35,3 +35,23 @@ export function buttonState(
   const met = evaluateFilter(when, row, reading);
   return met === null ? "unread" : met ? "acts" : "unmet";
 }
+
+/** What the server says of one automation behind a button that was pressed. */
+type PressResult = {
+  status: "success" | "failed" | "skipped" | "running" | "paced";
+  error?: string | undefined;
+};
+
+/**
+ * What one press came to, of all the automations behind the button: the fault
+ * of one is told before the others' success, and any that did not run says why.
+ */
+export function pressOutcome(
+  results: readonly PressResult[],
+): "ran" | "running" | { error: string | undefined } {
+  const undone =
+    results.find(({ status }) => status === "failed") ??
+    results.find(({ status }) => status !== "success");
+  if (!undone) return "ran";
+  return undone.status === "running" ? "running" : { error: undone.error };
+}

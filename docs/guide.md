@@ -497,6 +497,13 @@ reminder: nothing is run that it could hold back. A condition is written, and
 changed, by someone who reads all it reads: a field that looks up a salary kept
 from them is refused as the salary is.
 
+**Press a button**, over the grid once rows are ticked, presses it on them all,
+one after the other: it says first how many do not meet its condition, how far
+it is, and at the end how many failed, the first ten by their name. Stopped on
+its way, it says how many it did. Past the runs a minute its automations may
+take, it waits for the next one, the page left open. Should the connection drop,
+it says on how many rows the button may have run without an answer.
+
 It may start when a row is created, changed, deleted, or first meets a
 filter; when a single select goes from one of its options to another, such as
 back from "Done"; when a form is submitted; when a button on a row is clicked;

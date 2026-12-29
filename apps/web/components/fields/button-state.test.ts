@@ -1,7 +1,7 @@
 import type { FilterGroup } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
 import type { RowItem } from "../../lib/types";
-import { buttonState } from "./button-state";
+import { buttonState, pressOutcome } from "./button-state";
 
 const reading = {
   kinds: new Map([
@@ -83,5 +83,25 @@ describe("whether a button acts on a row", () => {
       buttonState(started, row(starts), { ...reading, now: new Date(now) }, []);
     expect(at("2027-01-01T09:59:00Z")).toBe("unmet");
     expect(at("2027-01-01T10:01:00Z")).toBe("acts");
+  });
+});
+
+describe("what one press came to", () => {
+  it("tells the automation that did not run before those that did", () => {
+    const ran = { status: "success" as const };
+    expect(pressOutcome([ran, ran])).toBe("ran");
+    expect(pressOutcome([{ status: "running" }])).toBe("running");
+    expect(pressOutcome([ran, { status: "skipped", error: "No row" }])).toEqual(
+      { error: "No row" },
+    );
+    expect(pressOutcome([{ status: "paced", error: "Rate limit" }])).toEqual({
+      error: "Rate limit",
+    });
+    expect(
+      pressOutcome([
+        { status: "skipped", error: "No row" },
+        { status: "failed", error: "No recipient" },
+      ]),
+    ).toEqual({ error: "No recipient" });
   });
 });

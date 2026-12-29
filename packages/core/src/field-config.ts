@@ -268,6 +268,9 @@ const textDefault = z.string().max(4_000).optional();
 /** What a button asks before it acts, in characters. */
 export const BUTTON_CONFIRM_CHARS = 200;
 
+/** The rows one request may name to press a button on. */
+export const MAX_PRESSED_ROWS = ceilingOf("automation.pressed_rows");
+
 /**
  * A button opens a URL built from a template, or runs the automations
  * whose trigger is this button. It may act on the rows a condition keeps

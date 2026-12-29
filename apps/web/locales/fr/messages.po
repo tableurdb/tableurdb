@@ -859,6 +859,31 @@ msgstr "{0, plural, one {Développer la ligne, # modification proposée en atten
 msgid "{0, plural, one {Give the member their role back, if they have an account here} other {Give their role back to the # members who have an account here}}"
 msgstr "{0, plural, one {Redonner son rôle au membre, s’il a un compte ici} other {Redonner leur rôle aux # membres qui ont un compte ici}}"
 
+#. placeholder {0}: tally.left
+#: components/grid/press-rows-dialog.tsx
+msgid "{0, plural, one {It did not act on # row, left as it is.} other {It did not act on # rows, left as they are.}}"
+msgstr "{0, plural, one {Il n’a pas agi sur # ligne, laissée telle quelle.} other {Il n’a pas agi sur # lignes, laissées telles quelles.}}"
+
+#. placeholder {0}: tally.failed.length
+#: components/grid/press-rows-dialog.tsx
+msgid "{0, plural, one {It failed on # row:} other {It failed on # rows:}}"
+msgstr "{0, plural, one {Il a échoué sur # ligne :} other {Il a échoué sur # lignes :}}"
+
+#. placeholder {0}: tally.running
+#: components/grid/press-rows-dialog.tsx
+msgid "{0, plural, one {It was already running on # row.} other {It was already running on # rows.}}"
+msgstr "{0, plural, one {Il était déjà en cours sur # ligne.} other {Il était déjà en cours sur # lignes.}}"
+
+#. placeholder {0}: last.unsure
+#: components/grid/press-rows-dialog.tsx
+msgid "{0, plural, one {No answer came for # row: the button may have run on it. Look at it before you press again.} other {No answer came for # rows: the button may have run on some of them. Look at them before you press again.}}"
+msgstr "{0, plural, one {Aucune réponse n’est venue pour # ligne : le bouton a pu agir dessus. Regardez-la avant d’appuyer de nouveau.} other {Aucune réponse n’est venue pour # lignes : le bouton a pu agir sur certaines. Regardez-les avant d’appuyer de nouveau.}}"
+
+#. placeholder {0}: rowIds.length
+#: components/grid/press-rows-dialog.tsx
+msgid "{0, plural, one {Press on # row} other {Press on # rows}}"
+msgstr "{0, plural, one {Appuyer pour # ligne} other {Appuyer pour # lignes}}"
+
 #. placeholder {0}: picked.size
 #: components/table/row-trash-dialog.tsx
 msgid "{0, plural, one {Restore # row} other {Restore # rows}}"
@@ -878,6 +903,12 @@ msgstr "{0, plural, one {Révoquer aussi son jeton d’API : un jeton n’est j
 #: components/grid/replace-dialog.tsx
 msgid "{0, plural, one {The # cell selected} other {The # cells selected}}"
 msgstr "{0, plural, one {La cellule sélectionnée} other {Les # cellules sélectionnées}}"
+
+#. placeholder {0}: last.ran
+#. placeholder {0}: tally.ran
+#: components/grid/press-rows-dialog.tsx
+msgid "{0, plural, one {The button ran on # row.} other {The button ran on # rows.}}"
+msgstr "{0, plural, one {Le bouton a agi sur # ligne.} other {Le bouton a agi sur # lignes.}}"
 
 #. placeholder {0}: preview.calendar.tasks
 #: components/table/import-page.tsx
@@ -1139,6 +1170,10 @@ msgstr "{count, plural, one {Exposer # table} other {Exposer # tables}}"
 msgid "{count, plural, one {One field needs correcting, marked above.} other {# fields need correcting, marked above.}}"
 msgstr "{count, plural, one {Un champ est à corriger, signalé plus haut.} other {# champs sont à corriger, signalés plus haut.}}"
 
+#: components/grid/press-rows-dialog.tsx
+msgid "{count, plural, one {Press a button on # row} other {Press a button on # rows}}"
+msgstr "{count, plural, one {Appuyer sur un bouton pour # ligne} other {Appuyer sur un bouton pour # lignes}}"
+
 #: components/grid/replace-dialog.tsx
 msgid "{count, plural, one {Replace in # cell} other {Replace in # cells}}"
 msgstr "{count, plural, one {Remplacer dans # cellule} other {Remplacer dans # cellules}}"
@@ -1305,6 +1340,10 @@ msgstr "{kept, plural, one {# ligne disparue du fichier n’a pas pu être suppr
 msgid "{kept, plural, one {# row was kept before it stopped.} other {# rows were kept before it stopped.}}"
 msgstr "{kept, plural, one {# ligne a été gardée avant l’arrêt.} other {# lignes ont été gardées avant l’arrêt.}}"
 
+#: components/grid/press-rows-dialog.tsx
+msgid "{kept, plural, one {It was not pressed on # row.} other {It was not pressed on # rows.}}"
+msgstr "{kept, plural, one {On n’a pas appuyé dessus pour # ligne.} other {On n’a pas appuyé dessus pour # lignes.}}"
+
 #: components/table/import-report.tsx
 msgid "{kept, plural, one {The # row already written is kept.} other {The # rows already written are kept.}}"
 msgstr "{kept, plural, one {La # ligne déjà écrite est conservée.} other {Les # lignes déjà écrites sont conservées.}}"
@@ -1421,6 +1460,10 @@ msgstr "{more, plural, one {# autre} other {# autres}}"
 #: components/grid/replace-dialog.tsx
 msgid "{more, plural, one {and # more cell} other {and # more cells}}"
 msgstr "{more, plural, one {et # autre cellule} other {et # autres cellules}}"
+
+#: components/grid/press-rows-dialog.tsx
+msgid "{more, plural, one {and # more} other {and # more}}"
+msgstr "{more, plural, one {et # autre} other {et # autres}}"
 
 #: components/settings/api-console.tsx
 msgid "{ms} ms"
@@ -1799,6 +1842,10 @@ msgstr "{unlistedErrors, plural, one {# ligne rejetée de plus n’est pas list�
 #: components/table/import-report.tsx
 msgid "{unlistedReplaced, plural, one {# more replaced line is not listed.} other {# more replaced lines are not listed.}}"
 msgstr "{unlistedReplaced, plural, one {# ligne remplacée de plus n’est pas listée.} other {# lignes remplacées de plus ne sont pas listées.}}"
+
+#: components/grid/press-rows-dialog.tsx
+msgid "{unmet, plural, one {# row does not meet the button’s condition: it stays as it is.} other {# rows do not meet the button’s condition: they stay as they are.}}"
+msgstr "{unmet, plural, one {# ligne ne remplit pas la condition du bouton : elle reste telle quelle.} other {# lignes ne remplissent pas la condition du bouton : elles restent telles quelles.}}"
 
 #: components/admin/admin-overview.tsx
 msgid "{unprotectedCount, plural, one {administrator without a second factor} other {administrators without a second factor}}"
@@ -5147,6 +5194,7 @@ msgid "built {date}"
 msgstr "construite le {date}"
 
 #: components/fields/field-meta.tsx
+#: components/grid/press-rows-dialog.tsx
 #: components/history/setting-words.ts
 #: components/table/automations-page.tsx
 msgid "Button"
@@ -5275,6 +5323,7 @@ msgstr "Revenu trop tard, ou d’un autre navigateur"
 #: components/fields/field-editor.tsx
 #: components/grid/change-field-dialog.tsx
 #: components/grid/number-prompt.tsx
+#: components/grid/press-rows-dialog.tsx
 #: components/grid/replace-dialog.tsx
 #: components/record/row-comments.tsx
 #: components/record/row-proposals.tsx
@@ -5900,6 +5949,7 @@ msgid "Client secret copied"
 msgstr "Secret client copié"
 
 #: app/providers.tsx
+#: components/grid/press-rows-dialog.tsx
 #: components/record/proposals-waiting-dialog.tsx
 #: components/record/record-panel.tsx
 #: components/record/row-not-shown.tsx
@@ -9843,6 +9893,10 @@ msgstr "Façon de dessiner les lignes"
 #: components/admin/limits-tab.tsx
 msgid "How long a call waits for the answer of the automation it starts"
 msgstr "Durée pendant laquelle un appel attend la réponse de l’automatisation qu’il lance"
+
+#: components/admin/limits-tab.tsx
+msgid "How long one request goes on pressing a button"
+msgstr "Temps pendant lequel une requête continue d’appuyer sur un bouton"
 
 #: components/admin/limits-tab.tsx
 msgid "How long things are kept"
@@ -14482,6 +14536,10 @@ msgstr "Préparation de l’impression…"
 msgid "Presentations"
 msgstr "Présentations"
 
+#: components/grid/grid-checked-bar.tsx
+msgid "Press a button"
+msgstr "Appuyer sur un bouton"
+
 #: components/shell/product-tour.tsx
 msgid "Press Space, or open a row, for its fields, comments, and history."
 msgstr "Appuyez sur Espace, ou ouvrez une ligne, pour ses champs, ses commentaires et son historique."
@@ -16195,6 +16253,10 @@ msgstr "Lignes où {field} est donné"
 msgid "Rows one change writes"
 msgstr "Lignes qu’un changement écrit"
 
+#: components/admin/limits-tab.tsx
+msgid "Rows one request presses a button on"
+msgstr "Lignes pour lesquelles une requête appuie sur un bouton"
+
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
 msgid "Rows ordered by"
@@ -16203,6 +16265,14 @@ msgstr "Lignes ordonnées par"
 #: components/admin/admin-list.tsx
 msgid "Rows per page"
 msgstr "Lignes par page"
+
+#: components/grid/press-rows-dialog.tsx
+msgid "Rows pressed"
+msgstr "Lignes faites"
+
+#: components/grid/press-rows-dialog.tsx
+msgid "Rows pressed: {done} of {total}"
+msgstr "Lignes faites : {done} sur {total}"
 
 #: components/admin/permission-labels.ts
 msgid "Rows taken out: files, calendar feeds, a base's backup and copies, links that show rows, webhooks, and automations that send values elsewhere."
@@ -18027,6 +18097,7 @@ msgstr "Étapes de cette exécution"
 msgid "Steps the trial of an automation tells"
 msgstr "Étapes que l’essai d’une automatisation détaille"
 
+#: components/grid/press-rows-dialog.tsx
 #: components/shell/notices.tsx
 msgid "Stop"
 msgstr "Arrêter"
@@ -18083,6 +18154,10 @@ msgstr "Arrêtée : l’instance s’est arrêtée pendant qu’elle tournait, 
 #: lib/known-text.ts
 msgid "Stopped: too many runs a minute"
 msgstr "Arrêtée : trop d’exécutions par minute"
+
+#: components/grid/press-rows-dialog.tsx
+msgid "Stopping…"
+msgstr "Arrêt en cours…"
 
 #: components/admin/alerts-section.tsx
 msgid "Storage nearly full"
@@ -18856,6 +18931,7 @@ msgid "The button's automations ran"
 msgstr "Les automatisations du bouton se sont exécutées"
 
 #: components/fields/button-cell.tsx
+#: components/grid/press-rows-dialog.tsx
 #: lib/errors.ts
 msgid "The button’s condition names a field that is gone or has changed: whoever manages the table can set it again."
 msgstr "La condition du bouton nomme un champ qui n’est plus là ou qui a changé : qui gère la table peut la régler à nouveau."
@@ -19831,6 +19907,10 @@ msgstr "Les lignes que vous avez supprimées reviennent en brouillon, avec leur 
 #: components/table/automation-runs.tsx
 msgid "The run stopped at this row:"
 msgstr "L’exécution s’est arrêtée à cette ligne :"
+
+#: components/grid/press-rows-dialog.tsx
+msgid "The runs of this minute are all taken: the rest waits for the next one."
+msgstr "Les exécutions de cette minute sont toutes prises : le reste attend la suivante."
 
 #: lib/errors.ts
 msgid "The same creation is being written, or its database has not said whether it was: try again, or look in the table"
@@ -22110,6 +22190,7 @@ msgstr "Jusqu’au {day} pour le rôle sur {base}"
 msgid "Until an administrator unlocks it"
 msgstr "Jusqu’à ce qu’un administrateur le déverrouille"
 
+#: components/grid/press-rows-dialog.tsx
 #: components/record/record-panel.tsx
 #: components/table/linked-bar.tsx
 msgid "Untitled"

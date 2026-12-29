@@ -37,6 +37,8 @@ const MARK: AutomationAction[] = [
 
 describe("an automation run, listed, turned off, deleted, and pressed", () => {
   let db: Database;
+  /** As the owner of the tables, which the product is not. */
+  let ownerDb: Database;
   let close: (() => Promise<void>) | undefined;
   const env = {
     AUTH_ENCRYPTION_KEY: keyRing(randomBytes(32)),
@@ -177,6 +179,7 @@ describe("an automation run, listed, turned off, deleted, and pressed", () => {
   beforeAll(async () => {
     const created = await createTestDatabase("automations_router");
     db = created.db;
+    ownerDb = created.owner.db;
     close = created.close;
     await owner.signUpFirst(account("owner", "Olive Owner"));
     await enrollTotp(owner);
@@ -528,9 +531,7 @@ describe("an automation run, listed, turned off, deleted, and pressed", () => {
       editor.call().automations.pressButton({ tableId, rowId, column: button });
     expect(await press()).toEqual({ results: [{ status: "success" }] });
     expect(await stateOf(tableId, rowId)).toBe("checked");
-    expect(await press()).toEqual({
-      results: [{ status: "skipped", error: "Rate limit" }],
-    });
+    expect(await press()).toEqual({ results: [{ status: "running" }] });
     const runs = await runsOf(id);
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({
@@ -656,10 +657,7 @@ describe("an automation run, listed, turned off, deleted, and pressed", () => {
       });
       // Its row left it behind: the second of a double click runs nothing.
       expect(await press(tableId, rowId, button)).toEqual({
-        results: [
-          { status: "skipped", error: "Rate limit" },
-          { status: "skipped", error: "Rate limit" },
-        ],
+        results: [{ status: "running" }, { status: "running" }],
       });
       await sql`delete from ephemeral_locks`.execute(db);
       expect(await errorCode(press(tableId, rowId, button))).toBe(
@@ -678,7 +676,7 @@ describe("an automation run, listed, turned off, deleted, and pressed", () => {
           .map(({ results }) => results.map((result) => result.status))
           .sort(),
       ).toEqual([
-        ["skipped", "skipped"],
+        ["running", "running"],
         ["success", "success"],
       ]);
     });
@@ -771,6 +769,110 @@ describe("an automation run, listed, turned off, deleted, and pressed", () => {
       );
     });
 
+    it("is pressed on several rows, each held to it on its own", async () => {
+      const { tableId, button, rowId } = await table();
+      const { ids } = await owner.call().rows.insertMany({
+        tableId,
+        rows: ["Second", "Third"].map((title) => ({ title })),
+      });
+      const [second = "", third = ""] = ids;
+      const automationId = await automation(tableId, {
+        type: "button",
+        column: button,
+      });
+      await settle(tableId, button, all({ column: "state", op: "is_empty" }));
+      await write(tableId, third, { state: "ready" });
+      const pressAll = (rowIds: string[], who = editor) =>
+        who
+          .call()
+          .automations.pressButtonOnRows({ tableId, rowIds, column: button });
+      const { rows } = await pressAll([rowId, second, third, rowId]);
+      expect(rows).toEqual([
+        { rowId, status: "success" },
+        { rowId: second, status: "success" },
+        { rowId: third, status: "left" },
+      ]);
+      expect(await stateOf(tableId, second)).toBe("checked");
+      expect(await stateOf(tableId, third)).toBe("ready");
+
+      // Behind a button nothing runs, no row is answered for.
+      await owner.call().automations.setEnabled({
+        automationId,
+        enabled: false,
+      });
+      expect(await errorCode(pressAll([rowId, second], owner))).toBe(
+        "button_unused",
+      );
+    });
+
+    it("runs none of a button's automations when one has no place left this minute", async () => {
+      const { tableId, button, rowId } = await table();
+      const first = await automation(tableId, {
+        type: "button",
+        column: button,
+      });
+      const full = await automation(tableId, {
+        type: "button",
+        column: button,
+      });
+      // This minute and those of the test: all taken for the second one.
+      await sql`
+        insert into automation_run_pace
+          (automation_id, started_minute, started, reserved_minute, reserved)
+        values (${full}, date_trunc('minute', now()) + interval '1 hour',
+                1000000, date_trunc('minute', now()), 0)
+      `.execute(db);
+      expect((await press(tableId, rowId, button)).results).toEqual([
+        { status: "paced", error: "Rate limit" },
+        { status: "paced", error: "Rate limit" },
+      ]);
+      const pressAll = () =>
+        editor.call().automations.pressButtonOnRows({
+          tableId,
+          rowIds: [rowId],
+          column: button,
+        });
+      expect(await pressAll()).toEqual({ rows: [], paced: true });
+      expect(await stateOf(tableId, rowId)).toBeNull();
+      expect(await runsOf(first)).toEqual([]);
+
+      // The press was let go: it is taken as soon as there is a place.
+      await sql`
+        delete from automation_run_pace where automation_id = ${full}
+      `.execute(db);
+      expect(await pressAll()).toEqual({
+        rows: [{ rowId, status: "success" }],
+        paced: false,
+      });
+      expect(await stateOf(tableId, rowId)).toBe("checked");
+    });
+
+    it("tells a fault met once the press was taken as its row's, and goes on", async () => {
+      const { tableId, button, rowId } = await table();
+      const { id: second } = await owner
+        .call()
+        .rows.insert({ tableId, values: { title: "Second" } });
+      await automation(tableId, { type: "button", column: button });
+      // The rows no longer read: as a client's database gone meanwhile.
+      const { name } = await db
+        .selectFrom("dataTables")
+        .select("physicalName as name")
+        .where("id", "=", tableId)
+        .executeTakeFirstOrThrow();
+      const away = sql.id(`${name}_away`);
+      await sql`alter table ${sql.id(name)} rename to ${away}`.execute(ownerDb);
+      const { rows } = await editor.call().automations.pressButtonOnRows({
+        tableId,
+        rowIds: [rowId, second],
+        column: button,
+      });
+      await sql`alter table ${away} rename to ${sql.id(name)}`.execute(ownerDb);
+      expect(rows).toEqual([
+        { rowId, status: "failed", error: expect.any(String) },
+        { rowId: second, status: "failed", error: expect.any(String) },
+      ]);
+    });
+
     it("holds by a field hidden from who presses, and tells them no more than that", async () => {
       const { tableId, button, rowId } = await table();
       await automation(tableId, { type: "button", column: button });
@@ -796,6 +898,35 @@ describe("an automation run, listed, turned off, deleted, and pressed", () => {
       await write(tableId, rowId, { state: "ready" });
       expect((await press(tableId, rowId, button)).results).toEqual([
         { status: "success" },
+      ]);
+
+      // Pressed on several, a row out of their reach is left with the others,
+      // and no word says which.
+      const { ids } = await owner.call().rows.insertMany({
+        tableId,
+        rows: [
+          { title: "Out of reach", state: "ready" },
+          { title: "Report", state: "ready" },
+        ],
+      });
+      const [away = "", near = ""] = ids;
+      await owner.call().catalog.setTableAcl({
+        tableId,
+        userId: await idOf("editor"),
+        rowFilter: all({ column: "title", op: "is", value: "Report" }),
+        columns: [
+          { column: "title", access: "write" },
+          { column: button, access: "read" },
+        ],
+      });
+      const { rows } = await editor.call().automations.pressButtonOnRows({
+        tableId,
+        rowIds: [away, near],
+        column: button,
+      });
+      expect(rows).toEqual([
+        { rowId: away, status: "left" },
+        { rowId: near, status: "success" },
       ]);
     });
   });

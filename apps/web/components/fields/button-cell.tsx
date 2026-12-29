@@ -8,7 +8,7 @@ import { type TableContextValue, useTable } from "../table/table-context";
 import { useLingui } from "@lingui/react/macro";
 import { useErrorText } from "../../lib/errors";
 import { sayAndReport } from "../../lib/act";
-import { buttonState } from "./button-state";
+import { buttonState, pressOutcome } from "./button-state";
 
 /** What a button field is set to be, or undefined for any other field. */
 export function buttonOf(column: CatalogColumn): ButtonConfig | undefined {
@@ -108,14 +108,13 @@ export function ButtonCell({
       column: column.name,
       timeZone: table.reading.timeZone,
     });
-    const failed = results.find((result) => result.status === "failed");
-    if (failed)
-      toast.error(
-        t`Failed: ${{ error: failed.error ? errorText(failed.error) : "—" }}`,
-      );
-    else if (results.every((result) => result.status === "skipped")) {
-      toast.info(t`Already running`);
-    } else toast.success(t`The button's automations ran`);
+    const outcome = pressOutcome(results);
+    if (outcome === "ran") toast.success(t`The button's automations ran`);
+    else if (outcome === "running") toast.info(t`Already running`);
+    else {
+      const { error } = outcome;
+      toast.error(t`Failed: ${{ error: error ? errorText(error) : "—" }}`);
+    }
   }
 
   function press() {
