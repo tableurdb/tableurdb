@@ -127,8 +127,12 @@ export interface SqlDialect {
   textList(items: readonly string[], bind: Bind): string;
   /** True when `sql` equals one of a list's texts. */
   inTexts(sql: string, list: string): string;
-  /** `ORDER BY` term with nulls last. */
-  orderTerm(sql: string, direction: SortDirection): string;
+  /** `ORDER BY` term with nulls last, or first. */
+  orderTerm(
+    sql: string,
+    direction: SortDirection,
+    emptyFirst?: boolean,
+  ): string;
   /** Position of `sql` in a list of option names, else null. */
   optionPosition(sql: string, list: string): string;
   /** A sortable text: TableurDB folds case; MySQL follows the column's collation. */
@@ -778,7 +782,8 @@ export const POSTGRES: SqlDialect = {
   textList: (items, bind) =>
     `array(select jsonb_array_elements_text(${bind(JSON.stringify(items))}::text::jsonb))`,
   inTexts: (sql, list) => `${sql} = any(${list})`,
-  orderTerm: (sql, direction) => `${sql} ${direction} nulls last`,
+  orderTerm: (sql, direction, emptyFirst) =>
+    `${sql} ${direction} nulls ${emptyFirst ? "first" : "last"}`,
   optionPosition: (sql, list) => `array_position(${list}, ${sql})`,
   sortText: (sql) => `lower(${sql})`,
   countWhere: (condition) => `count(*) filter (where ${condition})`,
@@ -971,9 +976,9 @@ export const POSTGRES: SqlDialect = {
         return `coalesce(${sql} @> ${list} and ${sql} <@ ${list}, false)`;
     }
   },
-  // An emptied list sorts with the cell never filled.
+  // An emptied list sorts with the cell never filled, and so does one of blanks.
   listSortText: (sql) =>
-    `nullif(lower(array_to_string(${sql}::text[], ',')), '')`,
+    `nullif(lower(array_to_string(array_remove(${sql}::text[], ''), ',')), '')`,
   listJoin: (list, alias, text, separator) =>
     `(select string_agg(${text}, ${separator} order by ${alias}.i) from unnest(${list}) with ordinality ${alias}(v, i))`,
   listInstant: (sql) => sql,
@@ -1686,7 +1691,8 @@ function mysqlDialect(name: "mysql" | "mariadb"): SqlDialect {
     textList: (items, bind) =>
       items.length === 0 ? "null" : items.map((item) => bind(item)).join(", "),
     inTexts: (sql, list) => `${sql} in (${list})`,
-    orderTerm: (sql, direction) => `(${sql} is null), ${sql} ${direction}`,
+    orderTerm: (sql, direction, emptyFirst) =>
+      `(${sql} is ${emptyFirst ? "not null" : "null"}), ${sql} ${direction}`,
     optionPosition: (sql, list) => `nullif(field(${sql}, ${list}), 0)`,
     sortText: mysqlSorted,
     countWhere: (condition) => `sum(case when ${condition} then 1 else 0 end)`,

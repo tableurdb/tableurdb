@@ -8939,9 +8939,27 @@ describe("conformance of formulas across engines", () => {
           { total: false },
         );
       if (!field.noCompare) {
-        await play(`sort ${c}`, () =>
-          read({ sort: [{ column: c, direction: "desc" }] }),
-        );
+        await play(`sort ${c}`, async () => {
+          // Empty as the filter finds it: a float past what a decimal holds
+          // comes blank in the row, and beside it.
+          const none = await read({
+            filter: {
+              conjunction: "and",
+              conditions: [{ column: c, op: "is_empty" }],
+            },
+          });
+          const without = new Set(none.rows.map((row) => row.id));
+          for (const emptyFirst of [false, true]) {
+            const { rows } = await read({
+              sort: [{ column: c, direction: "desc", emptyFirst }],
+            });
+            const empty = rows.map((row) => Number(without.has(row.id)));
+            expect(
+              empty,
+              `${engine} ${c}, empty cells ${emptyFirst ? "first" : "last"}`,
+            ).toEqual([...empty].sort((a, b) => (emptyFirst ? b - a : a - b)));
+          }
+        });
       }
       if (!field.noGroup) {
         await play(`group ${c}`, async () => {

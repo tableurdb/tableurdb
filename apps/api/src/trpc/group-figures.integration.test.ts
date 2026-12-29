@@ -167,6 +167,25 @@ describe("the figures of each group", () => {
     for (const { keys, values } of groups) {
       expect(Number(values[0])).toBe(Number(keys[0]));
     }
+    // The empty group where the grid shows it: past the last one read, or
+    // before them all.
+    await owner().rows.insertMany({ tableId: many, rows: [{ n: null }] });
+    const firstOf = async (emptyFirst: boolean) =>
+      (
+        await owner().rows.aggregate({
+          tableId: many,
+          by: [{ column: "n", direction: "asc", emptyFirst }],
+          items: [{ column: "n", fn: "count_filled" }],
+        })
+      ).groups.slice(0, 2);
+    expect(await firstOf(true)).toEqual([
+      { keys: [null], values: [0] },
+      { keys: ["0"], values: [1] },
+    ]);
+    expect((await firstOf(false)).map(({ keys }) => keys)).toEqual([
+      ["0"],
+      ["1"],
+    ]);
   }, 120_000);
 
   it("reads every level from the same rows, one written meanwhile left out", async () => {

@@ -96,6 +96,8 @@ const CHART_GROUPS = 2;
 export const rowSortSchema = z.object({
   column: columnNameSchema,
   direction: z.enum(["asc", "desc"]),
+  /** Rows whose cell is empty come before the others, whichever way these go. */
+  emptyFirst: z.boolean().optional(),
 });
 
 export type RowSort = z.infer<typeof rowSortSchema>;
@@ -1236,7 +1238,7 @@ function orderSql(prepared: Prepared, ref: ProjectedColumn): string {
       return d.sortText(d.firstLinkLabel(x));
     case "files":
       return d.name === "postgres"
-        ? `coalesce(cardinality(${x}), 0)`
+        ? `nullif(cardinality(${x}), 0)`
         : d.unavailable("array");
     case "options":
       if (d.name !== "postgres") return d.unavailable("array");
@@ -1245,7 +1247,11 @@ function orderSql(prepared: Prepared, ref: ProjectedColumn): string {
         : `nullif(array_to_string(${x}, ','), '')`;
     case "array":
     case "users":
-      return d.listSortText(x);
+      // A list of nothing, or of blanks, sorts with the cell never filled, as
+      // it groups. PostgreSQL's text of one is already empty.
+      return d.name === "postgres"
+        ? d.listSortText(x)
+        : `(case when ${emptySql(ref, d)} then null else ${d.listSortText(x)} end)`;
   }
 }
 
@@ -1338,7 +1344,7 @@ function orderClause(
     if (ref.blank) continue;
     const order = orderSql(prepared, ref);
     const key = groupKeySql(prepared, ref);
-    parts.push(prepared.d.orderTerm(order, group.direction));
+    parts.push(prepared.d.orderTerm(order, group.direction, group.emptyFirst));
     // Where the key is the value itself, it already orders the rows (and
     // SQL Server refuses a term twice).
     if (key !== order) parts.push(prepared.d.groupKeyOrder(key));
@@ -1355,7 +1361,7 @@ function orderClause(
     parts.push(
       ref.neverEmpty
         ? `${order} ${sort.direction}`
-        : prepared.d.orderTerm(order, sort.direction),
+        : prepared.d.orderTerm(order, sort.direction, sort.emptyFirst),
     );
     made = ref.neverEmpty ? sort.direction : placed;
     // Named twice, a key's column keeps MariaDB from its index.
@@ -1391,12 +1397,16 @@ export function firstOrderTerm(order: {
  * computed field by what it computes: those sort as before. It is read as
  * the table's owner sees it: a reader whose rules show a field on some
  * rows only orders by another expression, and sorts.
+ *
+ * So does a sort with empty cells first. The other direction's index, read
+ * from its end, would give them so, and then sort every empty cell by its
+ * place: where half the cells are empty, slower than sorting the table.
  */
 export function sortIndexOf(
   catalog: EngineCatalog,
   term: RowSort,
 ): SortIndex | undefined {
-  if (catalog.table.external) return undefined;
+  if (catalog.table.external || term.emptyFirst) return undefined;
   const prepared = prepare(
     {
       table: catalog.table,
@@ -2200,6 +2210,8 @@ export type SummaryOrder = {
   /** Its place among the groups, or among the figures. */
   index: number;
   direction: "asc" | "desc";
+  /** The empty one before the others: last when absent. */
+  emptyFirst?: boolean | undefined;
 };
 
 /** The figures a summary gives of each group, at most. */
@@ -2257,7 +2269,7 @@ export function buildSummary(
     ].join(", "),
   });
   const order = new Map<string, readonly string[]>();
-  for (const { of, index, direction } of [
+  for (const { of, index, direction, emptyFirst } of [
     ...input.order,
     ...groups.map((_, at): SummaryOrder => ({
       of: "group",
@@ -2279,7 +2291,7 @@ export function buildSummary(
     // An engine refuses an order that names a term twice.
     if (order.has(value)) continue;
     order.set(value, [
-      `(case when ${value} is null then 1 else 0 end)`,
+      `(case when ${value} is null then ${emptyFirst ? "0 else 1" : "1 else 0"} end)`,
       ...values.map((term) => `${term} ${direction}`),
     ]);
   }

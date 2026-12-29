@@ -542,8 +542,8 @@ export const SQLSERVER: SqlDialect = {
   textList: (list, bind) =>
     list.length === 0 ? "null" : list.map((item) => bind(item)).join(", "),
   inTexts: (sql, list) => `${sql} in (${list})`,
-  orderTerm: (sql, direction) =>
-    `(case when ${sql} is null then 1 else 0 end), ${sql} ${direction}`,
+  orderTerm: (sql, direction, emptyFirst) =>
+    `(case when ${sql} is null then ${emptyFirst ? "0 else 1" : "1 else 0"} end), ${sql} ${direction}`,
   optionPosition: (sql, list) =>
     `(case ${sql} ${items(list)
       .map((item, index) => `when ${item} then ${String(index + 1)}`)
