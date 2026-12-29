@@ -8,6 +8,24 @@ first.
 
 ## Unreleased
 
+### Added
+
+- **What a call is answered goes to the actions after it.** An automation asks
+  another service for a price, a company's address, the number of an order it has
+  just placed there, and writes it in the row, a mail or the next call:
+  `{{http_status}}`, `{{response}}`, `{{response_customer_email}}`,
+  `{{response_items_0_price}}`. The action "Call a URL" takes a method (GET, POST,
+  PUT, PATCH, DELETE) and sends a form as well as JSON. A trial makes the calls that
+  only read, five at most, and lists what they give. New refusal: `answer_too_long`.
+  ADR 0282.
+
+### Changed
+
+- An automation started by a webhook reads its body four levels down and the first ten
+  of a list, `{{body_order_lines_0_price}}`, where it read two and no list. When two
+  fields come out under one name, such as `user_id` and the `id` inside `user`, the one
+  nearer the top is given, where it was the last.
+
 ## 0.42.0 - 2026-12-30
 
 **Nothing to do to upgrade from 0.41.0.** Migrations 0031 to 0034, quick: the last one

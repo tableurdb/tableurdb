@@ -3636,7 +3636,7 @@ msgstr "Ajouter une règle de format"
 msgid "Add a group"
 msgstr "Ajouter un groupe"
 
-#: components/table/automations-page.tsx
+#: components/table/call-step.tsx
 msgid "Add a header"
 msgstr "Ajouter un en-tête"
 
@@ -5357,6 +5357,10 @@ msgstr "Appeler une URL"
 #: components/table/automation-labels.ts
 msgid "Call another automation"
 msgstr "Appeler une autre automatisation"
+
+#: components/table/automation-trial.tsx
+msgid "Called for real, since GET only reads."
+msgstr "Appelé pour de vrai, puisque GET ne fait que lire."
 
 #: components/admin/limits-tab.tsx
 msgid "Calls answered at once by every automation"
@@ -7959,7 +7963,11 @@ msgstr "Vide : 20 Mio. Entre 1 et 500."
 msgid "Empty, the link takes answers at any time. The people of the base add rows whenever they may."
 msgstr "Vide, le lien prend des réponses à tout moment. Les personnes de la base ajoutent des lignes dès qu’elles en ont le droit."
 
-#: components/table/automations-page.tsx
+#: components/table/call-step.tsx
+msgid "Empty: nothing is sent"
+msgstr "Vide : rien n’est envoyé"
+
+#: components/table/call-step.tsx
 msgid "Empty: the row as JSON"
 msgstr "Vide : la ligne au format JSON"
 
@@ -8649,6 +8657,7 @@ msgid "Fatal"
 msgstr "Fatal"
 
 #: components/table/automations-page.tsx
+#: components/table/call-step.tsx
 msgid "field"
 msgstr "champ"
 
@@ -9385,6 +9394,10 @@ msgstr "Entonnoir"
 msgid "Gallery"
 msgstr "Galerie"
 
+#: components/table/call-step.tsx
+msgid "GET only reads: it sends no body, and a trial makes it for real."
+msgstr "GET ne fait que lire : il n’envoie pas de corps, et un essai l’appelle pour de vrai."
+
 #: components/grid/grid-tips.tsx
 msgid "Getting around the grid"
 msgstr "Se repérer dans la grille"
@@ -9824,7 +9837,7 @@ msgid "Have this row completed"
 msgstr "Faire compléter cette ligne"
 
 #: components/settings/webhooks-panel.tsx
-#: components/table/automations-page.tsx
+#: components/table/call-step.tsx
 msgid "Header value"
 msgstr "Valeur de l’en-tête"
 
@@ -10047,13 +10060,18 @@ msgstr "Comment vérifier un appel"
 
 #: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
-#: components/table/automations-page.tsx
+#: components/table/call-step.tsx
 msgid "HTTP header"
 msgstr "En-tête HTTP"
 
 #: components/table/automation-trial.tsx
 msgid "HTTP headers (their names)"
 msgstr "En-têtes HTTP (leurs noms)"
+
+#: components/history/setting-words.ts
+#: components/table/call-step.tsx
+msgid "HTTP method"
+msgstr "Méthode HTTP"
 
 #: components/admin/notify-common.tsx
 msgid "HTTPS only. Example: https://hooks.example.com/tableurdb"
@@ -15391,7 +15409,7 @@ msgstr "Recharger la page"
 #: components/settings/group-roles.tsx
 #: components/settings/notification-preferences.tsx
 #: components/shell/workspace-members.tsx
-#: components/table/automations-page.tsx
+#: components/table/call-step.tsx
 msgid "Remove"
 msgstr "Retirer"
 
@@ -15750,7 +15768,7 @@ msgid "Request"
 msgstr "Requête"
 
 #: components/table/automation-trial.tsx
-#: components/table/automations-page.tsx
+#: components/table/call-step.tsx
 msgid "Request body"
 msgstr "Corps de la requête"
 
@@ -17070,6 +17088,10 @@ msgstr "Envoyer un email"
 #: components/settings/second-factor.tsx
 msgid "Send another code"
 msgstr "Envoyer un autre code"
+
+#: components/table/call-step.tsx
+msgid "Send as a form:"
+msgstr "Envoyer comme un formulaire :"
 
 #: components/admin/identity-tab.tsx
 #: components/admin/integrations-tab.tsx
@@ -18978,9 +19000,17 @@ msgstr "Le compte ne peut lire aucune table : accordez-lui SELECT sur les table
 msgid "The account with your address is linked to another identity of your organization. Ask an administrator to unlink its single sign-on."
 msgstr "Le compte qui porte votre adresse est lié à une autre identité de votre organisation. Demandez à un administrateur de délier son authentification unique."
 
+#: components/table/automation-trial.tsx
+msgid "The actions after it can write:"
+msgstr "Les actions suivantes peuvent écrire :"
+
 #: components/table/wait-step.tsx
 msgid "The actions after this one are done then, on the row as it will be: put a condition first to act only if nothing has changed. Switched off when the wait ends, the automation does nothing more."
 msgstr "Les actions qui suivent se font alors, sur la ligne telle qu’elle sera : commencez par une condition pour n’agir que si rien n’a changé. Désactivée à la fin de l’attente, l’automatisation ne fait plus rien."
+
+#: components/table/call-step.tsx
+msgid "The actions after this one can write what it is answered:"
+msgstr "Les actions suivantes peuvent écrire ce qu’elle reçoit en réponse :"
 
 #: components/admin/limits-tab.tsx
 msgid "The address an application introduces itself by"
@@ -19025,6 +19055,10 @@ msgstr "La réponse termine l’automatisation : retirez ce qui la suit, ou cet
 #: components/admin/limits-tab.tsx
 msgid "The answer to a check for a newer version"
 msgstr "Réponse à la recherche d’une nouvelle version"
+
+#: lib/errors.ts
+msgid "The answer to the call is longer than 256 kB, so none of its fields can be read. Ask the service for less, by the address"
+msgstr "La réponse à l’appel dépasse 256 ko : aucun de ses champs ne peut être lu. Demandez-en moins au service, par l’adresse"
 
 #: components/admin/permission-labels.ts
 msgid "The API, MCP and the applications given access act here with this role. Without it, a token reaches nothing here."
@@ -19179,6 +19213,14 @@ msgstr "L’appelant n’attendait plus la réponse"
 #: components/table/automation-calls.tsx
 msgid "The caller waits 30 seconds at most."
 msgstr "L’appelant attend 30 secondes au plus."
+
+#: components/admin/limits-tab.tsx
+msgid "The calls a person's trials make in a minute"
+msgstr "Les appels que font les essais d’une personne en une minute"
+
+#: components/admin/limits-tab.tsx
+msgid "The calls a trial makes for real"
+msgstr "Les appels qu’un essai fait pour de vrai"
 
 #: components/shell/shortcut-list.ts
 msgid "The cell's menu: insert, move, continue a series"
@@ -22051,8 +22093,8 @@ msgid "Trial"
 msgstr "Essai"
 
 #: components/table/automation-trial.tsx
-msgid "Trial: nothing was written, sent, or called"
-msgstr "Essai : rien n’a été écrit, envoyé ni appelé"
+msgid "Trial: nothing was written or sent"
+msgstr "Essai : rien n’a été écrit ni envoyé"
 
 #: components/table/automation-runs.tsx
 msgid "tried {count} times"
@@ -22488,7 +22530,7 @@ msgstr "Mettre à jour quand « {name} » correspond"
 #: components/fields/field-meta.tsx
 #: components/fields/field-settings.tsx
 #: components/history/setting-words.ts
-#: components/table/automations-page.tsx
+#: components/table/call-step.tsx
 msgid "URL"
 msgstr "URL"
 
@@ -22888,13 +22930,17 @@ msgstr "Ce qui diffère de cette vue"
 msgid "What each account inherits until they change their own preferences. Security notices keep immediate email."
 msgstr "Ce que chaque compte hérite jusqu’à ce qu’il change ses propres préférences. Les avis de sécurité gardent l’e-mail immédiat."
 
-#: components/table/automations-page.tsx
+#: components/table/call-step.tsx
 msgid "What follows the host may hold values too:"
 msgstr "Ce qui suit l’hôte peut aussi porter des valeurs :"
 
 #: components/admin/limits-tab.tsx
 msgid "What is deleted, in the trash"
 msgstr "Ce qui est supprimé, dans la corbeille"
+
+#: components/admin/limits-tab.tsx
+msgid "What is read of the answer to an automation's call"
+msgstr "Ce qui est lu de la réponse à l’appel d’une automatisation"
 
 #: components/settings/api-docs.tsx
 msgid "What is said of a row, 500 comments at most. A new one is in your name: replyTo answers a thread, field speaks of one field, and @[Ada](account id) in its text tells that person. POST to comments/<id>/resolve resolves a thread."
@@ -22948,6 +22994,10 @@ msgstr "Ce qui la déclenche"
 #: components/admin/limits-tab.tsx
 msgid "What the browser keeps of a change once the page is left"
 msgstr "Ce que le navigateur garde d’un changement une fois la page quittée"
+
+#: components/admin/limits-tab.tsx
+msgid "What the fields of that answer give the actions after it"
+msgstr "Ce que les champs de cette réponse donnent aux actions suivantes"
 
 #: components/admin/limits-tab.tsx
 msgid "What the instance answers a script's call"

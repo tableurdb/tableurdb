@@ -13,17 +13,56 @@ export function secretStrings(value: unknown): string[] {
   return [];
 }
 
-/** Replaces credential text before a response is shown or stored. */
-export function redactSecrets(
+/** Replaces credential text in what an address answered. */
+export function withoutSecrets(
   text: string,
   secrets: readonly string[],
 ): string {
   let out = text;
-  for (const secret of secrets) {
+  // The longest first: one that starts another would leave its end.
+  for (const secret of [...secrets].sort((a, b) => b.length - a.length)) {
     if (secret.length < 8) continue;
     out = out.split(secret).join("••••");
   }
-  return cutTo(out, BODY_SHOWN);
+  return out;
+}
+
+/**
+ * What takes the secrets a call may have sent out of a text of its answer, as
+ * they are or as an address, JSON or a form writes them. A text that is one
+ * and nothing else goes however short it is; inside another, those of fewer
+ * than eight characters are left, or they would take words apart.
+ */
+export function secretsOut(
+  secrets: readonly string[],
+): (text: string) => string {
+  const whole = new Set(secrets);
+  const written = [...new Set(secrets.flatMap(asWritten))];
+  return (text) => (whole.has(text) ? "••••" : withoutSecrets(text, written));
+}
+
+/** A secret as an answer may write it. */
+function asWritten(secret: string): string[] {
+  const json = JSON.stringify(secret).slice(1, -1);
+  const address = encodeURIComponent(secret);
+  const lower = address.replace(/%[0-9A-F]{2}/g, (byte) => byte.toLowerCase());
+  return [
+    secret,
+    json,
+    json.replaceAll("/", String.raw`\/`),
+    address,
+    lower,
+    address.replaceAll("%2F", "/"),
+    lower.replaceAll("%2f", "/"),
+  ];
+}
+
+/** The same, cut to what is shown or stored of a response. */
+export function redactSecrets(
+  text: string,
+  secrets: readonly string[],
+): string {
+  return cutTo(withoutSecrets(text, secrets), BODY_SHOWN);
 }
 
 /** What TLS says of a certificate this instance cannot verify. */

@@ -7,7 +7,8 @@ import { ProxyFailed } from "./proxy.js";
  * what certainly did nothing at the other end: a connection never made, and
  * an address that answers that it takes no more for now. An answer that may
  * hide work done (a 500, a gateway's 502 or 504, a time limit) stays a
- * failure: a second order is worse than one to start again by hand.
+ * failure: a second order is worse than one to start again by hand. A call
+ * that only reads orders nothing (ADR 0282).
  */
 
 const TRIES = ceilingOf("automation.call_tries");
@@ -61,6 +62,20 @@ export function callNotTaken(error: unknown): boolean {
   // By the step that failed, not by its code alone: a route that goes away
   // ends a connection already used with EHOSTUNREACH too.
   return code === "EAI_AGAIN" || syscall === "connect";
+}
+
+/**
+ * The same of a call that only reads: made twice, it changes nothing, so that
+ * a gateway's 502 or 504, a time limit and a connection lost are tried again.
+ */
+export function readNotTaken(error: unknown): boolean {
+  if (error instanceof HttpRefused && [502, 504].includes(error.status)) {
+    return true;
+  }
+  if (callNotTaken(error)) return true;
+  if (!(error instanceof Error) || error instanceof AppError) return false;
+  const { code } = error as { code?: unknown };
+  return code === "ECONNRESET" || error.message === "Timeout";
 }
 
 /** Whose calls were given up, and until when they are tried once. */

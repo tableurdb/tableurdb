@@ -11,7 +11,12 @@ import {
   publicLookup,
   resolvePublic,
 } from "./local-https.test-helpers.js";
-import { outboundFailureText, redactSecrets, secretStrings } from "./redact.js";
+import {
+  outboundFailureText,
+  redactSecrets,
+  secretsOut,
+  secretStrings,
+} from "./redact.js";
 import {
   OUTBOUND_TIMEOUT_MS,
   lookupAddresses,
@@ -268,6 +273,12 @@ describe("requestOutbound security", () => {
     });
     expect(answer.status).toBe(500);
     expect(answer.body).toBe("y".repeat(100));
+    expect(answer.cut).toBe(true);
+    const whole = await callTo(port, ca, "/", {
+      maxBytes: 5_000,
+      tooLarge: "cut",
+    });
+    expect(whole.cut).toBeUndefined();
     const bare = await callTo(port, ca, "/", { maxBytes: 0, tooLarge: "cut" });
     expect(bare).toMatchObject({ status: 500, body: "" });
   });
@@ -375,6 +386,27 @@ describe("secrets kept out of what is stored", () => {
     expect(
       redactSecrets("got super-secret-token back", ["super-secret-token"]),
     ).toBe("got •••• back");
+    // One that starts another does not leave the other's end.
+    expect(
+      redactSecrets("got token-one-and-two", [
+        "token-one",
+        "token-one-and-two",
+      ]),
+    ).toBe("got ••••");
+  });
+
+  it.each([
+    ["as it is", 'k/3+y"-desk'],
+    ["in JSON", String.raw`k/3+y\"-desk`],
+    ["in JSON, its slashes marked", String.raw`k\/3+y\"-desk`],
+    ["in an address", "k%2F3%2By%22-desk"],
+    ["in an address, in lower case", "k%2f3%2by%22-desk"],
+    ["in an address, its slashes left", "k/3%2By%22-desk"],
+  ])("takes a secret out of an answer that writes it %s", (_how, written) => {
+    const out = secretsOut(['k/3+y"-desk', "1234"]);
+    expect(out(`sent: ${written}, at 12345`)).toBe("sent: ••••, at 12345");
+    // A short one goes where it is all there is.
+    expect(out("1234")).toBe("••••");
   });
 
   it("names failures without quoting an address", () => {

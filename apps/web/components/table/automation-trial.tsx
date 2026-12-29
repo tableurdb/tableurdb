@@ -40,9 +40,7 @@ export function TrialResult(props: {
       aria-label={t`Trial`}
       className="flex flex-col gap-2 border-t border-rule pt-4"
     >
-      <h3 className={partHeading()}>
-        {t`Trial: nothing was written, sent, or called`}
-      </h3>
+      <h3 className={partHeading()}>{t`Trial: nothing was written or sent`}</h3>
       {trial.row ? (
         <p>
           {trial.row.meets
@@ -143,7 +141,14 @@ function WouldDo({ kind, would }: { kind: string; would: Would }) {
       : [{ label: t`Form`, value: would.form }]),
     ...(would.address === undefined
       ? []
-      : [{ label: t`Address`, value: would.address }]),
+      : [
+          {
+            label: t`Address`,
+            value: would.method
+              ? `${would.method} ${would.address}`
+              : would.address,
+          },
+        ]),
     ...(would.headers?.length
       ? [
           {
@@ -194,8 +199,36 @@ function WouldDo({ kind, would }: { kind: string; would: Would }) {
     })),
   ];
   return (
+    <>
+      <WouldList lines={lines} />
+      {would.made ? (
+        <p className="text-xs text-muted-foreground">
+          {t`Called for real, since GET only reads.`}
+        </p>
+      ) : null}
+      {would.gives ? (
+        <>
+          <p className="text-xs">{t`The actions after it can write:`}</p>
+          <WouldList
+            lines={would.gives.map(({ key, value }) => ({
+              label: <code>{`{{${key}}}`}</code>,
+              value,
+            }))}
+          />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** What a step holds or gives, each with its name. */
+function WouldList(props: {
+  lines: Array<{ label: ReactNode; value: ReactNode }>;
+}) {
+  const { t } = useLingui();
+  return (
     <dl className="grid grid-cols-1 gap-x-3 gap-y-1 border-l-2 border-rule pl-3 text-xs sm:grid-cols-[10rem_minmax(0,1fr)]">
-      {lines.map((line, index) => (
+      {props.lines.map((line, index) => (
         <div key={index} className="contents">
           <dt className="break-words text-muted-foreground">{line.label}</dt>
           <dd className="break-words whitespace-pre-wrap">

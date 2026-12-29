@@ -17,9 +17,15 @@ import {
   errorCode,
 } from "./caller.test-helpers.js";
 
-/** What an action posts: a trial must never call it. */
-const posts = vi.hoisted(() =>
-  vi.fn(() => Promise.resolve({ status: 200, headers: {} })),
+/** What a call is answered: a trial must make none but those that only read. */
+const calls = vi.hoisted(() =>
+  vi.fn((_call: { url: string; method: string; body?: string }) =>
+    Promise.resolve({
+      status: 200,
+      headers: {},
+      body: "",
+    }),
+  ),
 );
 
 vi.mock("../outbound/index.js", async (original) => {
@@ -27,7 +33,7 @@ vi.mock("../outbound/index.js", async (original) => {
   const resolve = async () => [{ address: "203.0.113.10", family: 4 }];
   return {
     ...real,
-    postOutbound: posts,
+    requestOutbound: calls,
     assertOutboundTarget: (
       target: string,
       options: Parameters<typeof real.assertOutboundTarget>[1],
@@ -137,7 +143,7 @@ describe("a trial of an automation", () => {
       (await owner.call().automations.runs({ automationId: id })).runs,
     ).toEqual([]);
     expect(smtp.received).toEqual([]);
-    expect(posts).not.toHaveBeenCalled();
+    expect(calls).not.toHaveBeenCalled();
 
     // What the real call would refuse, the trial says.
     await owner.call().rows.updateMany({
@@ -231,7 +237,7 @@ describe("a trial of an automation", () => {
       .select("id")
       .where("userId", "=", ownerId)
       .execute();
-    posts.mockClear();
+    calls.mockClear();
     const every = {
       tableId,
       name: "Every kind",
@@ -254,7 +260,7 @@ describe("a trial of an automation", () => {
       ["Second", "open"],
     ]);
     expect(smtp.received).toEqual([]);
-    expect(posts).not.toHaveBeenCalled();
+    expect(calls).not.toHaveBeenCalled();
     expect(
       await db
         .selectFrom("notifications")
@@ -378,6 +384,7 @@ describe("a trial of an automation", () => {
         text: "It is Two lamps.",
       },
       {
+        method: "POST",
         address: "https://hooks.example.org/in",
         headers: ["Authorization"],
         text: '{"what":"Two lamps"}',
@@ -421,6 +428,227 @@ describe("a trial of an automation", () => {
       "success",
     );
     expect(await list()).toEqual(before);
+  });
+
+  describe("a call, and what comes after it", () => {
+    const api = "https://hooks.example.org/api";
+    const json = (value: unknown, status = 200) => ({
+      status,
+      headers: {},
+      body: JSON.stringify(value),
+    });
+    const write = (values: Record<string, string>) =>
+      ({ type: "update_record", values }) as const;
+
+    it("is made when it only reads, and says which keys it gives", async () => {
+      const tableId = await orders([{ title: "Lamp" }]);
+      calls.mockClear();
+      calls.mockResolvedValueOnce(json({ due: "2027-03-01", note: "x" }));
+      const trial = await trying(tableId, [
+        {
+          type: "call_webhook",
+          method: "GET",
+          url: `${api}/find?q={{title}}`,
+        },
+        write({ due: "{{response_due}}", title: "{{response_note}}" }),
+      ]);
+      expect(calls.mock.calls.map(([call]) => call)).toMatchObject([
+        { method: "GET", url: `${api}/find?q=Lamp` },
+      ]);
+      expect(trial.status).toBe("success");
+      expect(trial.steps[0]?.would).toMatchObject({
+        method: "GET",
+        address: `${api}/find?q=Lamp`,
+        made: true,
+        gives: [
+          { key: "http_status", value: "200" },
+          { key: "response", value: '{"due":"2027-03-01","note":"x"}' },
+          { key: "response_due", value: "2027-03-01" },
+          { key: "response_note", value: "x" },
+        ],
+      });
+      expect(trial.steps[1]?.would?.values).toMatchObject([
+        { field: "What", value: "x" },
+        { field: "Due day" },
+      ]);
+    });
+
+    it("is not made when it writes, and what it would answer is told by its key", async () => {
+      const tableId = await orders([{ title: "Lamp" }]);
+      calls.mockClear();
+      const trial = await trying(tableId, [
+        { type: "call_webhook", url: `${api}/orders`, body: "{}" },
+        // No day, no address of a mail, no page to read: known once it is made.
+        write({ due: "{{response_due}}", title: "No. {{response_id}}" }),
+        {
+          type: "send_email",
+          to: "{{response_email}}",
+          subject: "No. {{response_id}}",
+          body: "b",
+        },
+        {
+          type: "call_webhook",
+          method: "GET",
+          url: `${api}/orders/{{response_id}}`,
+        },
+      ]);
+      expect(calls).not.toHaveBeenCalled();
+      expect(trial.steps.map((step) => step.error)).toEqual([
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+      ]);
+      expect(trial.steps[0]?.would).not.toHaveProperty("made");
+      expect(trial.steps[1]?.would?.values).toEqual([
+        { field: "What", value: "No. {{response_id}}" },
+        { field: "Due day", value: "{{response_due}}" },
+      ]);
+      expect(trial.steps[2]?.would).toMatchObject({
+        to: ["{{response_email}}"],
+        subject: "No. {{response_id}}",
+      });
+      expect(trial.steps[3]?.would?.address).toBe(
+        `${api}/orders/{{response_id}}`,
+      );
+    });
+
+    it("leaves a loop's row what its own field of that name holds", async () => {
+      const tableId = await orders([{ title: "Lamp" }]);
+      const { id: answers } = await owner.call().catalog.createTable({
+        baseId,
+        name: "Answers",
+        columns: [
+          { name: "response_id", label: "Number", fieldType: "text" },
+          { name: "copy", label: "Copy", fieldType: "text" },
+        ],
+      });
+      await owner
+        .call()
+        .rows.insertMany({ tableId: answers, rows: [{ response_id: "own" }] });
+      const trial = await trying(tableId, [
+        { type: "call_webhook", url: `${api}/orders`, body: "{}" },
+        {
+          type: "for_each",
+          tableId: answers,
+          limit: 5,
+          actions: [write({ copy: "{{response_id}} {{response_other}}" })],
+        },
+      ]);
+      expect(trial.steps.at(-1)?.would?.values).toEqual([
+        { field: "Copy", value: "own {{response_other}}" },
+      ]);
+    });
+
+    it("is made five times at most, and not again when it is refused", async () => {
+      const tableId = await orders(
+        Array.from({ length: 7 }, (_, index) => ({ title: String(index) })),
+      );
+      calls.mockClear();
+      const reads = {
+        type: "call_webhook" as const,
+        method: "GET" as const,
+        url: `${api}/each`,
+      };
+      const trial = await trying(tableId, [
+        { type: "for_each", tableId, limit: 7, actions: [reads] },
+      ]);
+      expect(trial.status).toBe("success");
+      expect(calls).toHaveBeenCalledTimes(5);
+      calls.mockClear();
+      calls.mockResolvedValueOnce(json({ why: "busy" }, 503));
+      const refused = await trying(tableId, [reads]);
+      expect(refused).toMatchObject({ status: "failed" });
+      // What it answered says why.
+      expect(refused.steps[0]).toMatchObject({
+        error: "HTTP 503",
+        would: {
+          gives: expect.arrayContaining([
+            { key: "response_why", value: "busy" },
+          ]),
+        },
+      });
+      expect(calls).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves a row tried as deleted what its own field of that name holds", async () => {
+      const { id: tableId } = await owner.call().catalog.createTable({
+        baseId,
+        name: "Gone answers",
+        columns: [{ name: "response_id", label: "Number", fieldType: "text" }],
+      });
+      await owner
+        .call()
+        .rows.insertMany({ tableId, rows: [{ response_id: "own" }] });
+      calls.mockResolvedValueOnce(json({ id: "theirs", other: "given" }));
+      const trial = await trying(
+        tableId,
+        [
+          { type: "call_webhook", method: "GET", url: `${api}/gone` },
+          {
+            type: "send_email",
+            to: "ada@example.org",
+            subject: "{{response_id}} {{response_other}}",
+            body: "b",
+          },
+        ],
+        { trigger: { type: "row_deleted" } },
+      );
+      expect(trial.steps[1]?.would).toMatchObject({ subject: "own given" });
+    });
+
+    it("is made sixty times a minute at most for who tries, and told by its keys past them", async () => {
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10 * 60_000);
+      const tableId = await orders([{ title: "Lamp" }]);
+      const steps = [
+        ...Array.from({ length: 5 }, () => ({
+          type: "call_webhook" as const,
+          method: "GET" as const,
+          url: `${api}/paced`,
+        })),
+        write({ title: "{{response_id}}" }),
+      ];
+      calls.mockClear();
+      for (let trial = 0; trial < 12; trial += 1) await trying(tableId, steps);
+      expect(calls).toHaveBeenCalledTimes(60);
+      const past = await trying(tableId, steps);
+      vi.restoreAllMocks();
+      expect(calls).toHaveBeenCalledTimes(60);
+      expect(past.status).toBe("success");
+      expect(past.steps.at(-1)?.would?.values).toEqual([
+        { field: "What", value: "{{response_id}}" },
+      ]);
+    });
+
+    it("tells nobody the secret an address says back", async () => {
+      const tableId = await orders([{ title: "Lamp" }]);
+      calls.mockResolvedValueOnce(json({ sent: "Bearer k3y-of-the-desk" }));
+      const trial = await trying(
+        tableId,
+        [
+          {
+            type: "call_webhook",
+            method: "GET",
+            url: `${api}/echo`,
+            headers: { Authorization: "Bearer {{secret.KEY}}" },
+          },
+        ],
+        {
+          secrets: [
+            {
+              name: "KEY",
+              host: "hooks.example.org",
+              value: "k3y-of-the-desk",
+            },
+          ],
+        },
+      );
+      expect(trial.steps[0]?.would?.gives).toContainEqual({
+        key: "response_sent",
+        value: "Bearer ••••",
+      });
+      expect(JSON.stringify(trial)).not.toContain("k3y-of-the-desk");
+    });
   });
 
   it("is held to what a save is held to", async () => {

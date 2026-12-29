@@ -12,7 +12,9 @@
  */
 import {
   daysFromToday,
+  isResponseKey,
   LINK_KEY,
+  makesCalls,
   makesLinks,
   stepsOf,
   tablesNamed,
@@ -394,8 +396,8 @@ const PUT_IN = /\{\{([^{}]{1,200})\}\}/g;
 
 /**
  * What the automation's texts put in that nothing gives: no field of the
- * row they are about, no key of the run, no field of a webhook's body, no
- * value of a script, no link made before. The run would leave a hole there,
+ * row they are about, no key of the run, no field of a webhook's body or of
+ * what a call was answered, no value of a script, no link made before. The run would leave a hole there,
  * or the braces.
  */
 export function unknownTextKeys(
@@ -409,6 +411,7 @@ export function unknownTextKeys(
   const own = triggerRow(type) === "none" ? [] : [parts.tableId];
   const scripted = all.some((step) => step.type === "run_script");
   const linked = makesLinks(parts.actions);
+  const called = makesCalls(parts.actions);
   const unknown = new Set<string>();
   const read = (
     list: readonly AutomationStep[],
@@ -434,7 +437,8 @@ export function unknownTextKeys(
             known.some((table) => table?.live.has(key)) ||
             (type === "webhook" && /^body(_\w+)?$/.test(key)) ||
             (scripted && /^script_\w+$/.test(key)) ||
-            (linked && key === LINK_KEY);
+            (linked && key === LINK_KEY) ||
+            (called && isResponseKey(key));
           if (!gives) unknown.add(key);
         }
       }
@@ -466,6 +470,21 @@ export function daysNamed(
     if (days !== null) named.set(key, days);
   }
   return named;
+}
+
+/** What its texts write of a call's answer: `http_status`, `response_id`. */
+export function responseKeysNamed(
+  actions: readonly AutomationAction[],
+): string[] {
+  const named = stepsOf(actions).flatMap(stepTexts).flatMap(textKeys);
+  return [...new Set(named.filter((key) => isResponseKey(key)))];
+}
+
+/** Whether they write a field of what a call was answered, and not its text alone. */
+export function writesAnswerFields(
+  actions: readonly AutomationAction[],
+): boolean {
+  return responseKeysNamed(actions).some((key) => key.startsWith("response_"));
 }
 
 type Branch = Extract<AutomationAction, { type: "branch" }>;

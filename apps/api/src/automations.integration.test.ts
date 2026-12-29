@@ -59,14 +59,19 @@ import { applicationPool, createTestDatabase } from "./test-database.js";
 const posted = vi.hoisted(
   (): Array<{
     url: string;
-    body: string;
+    method: string;
+    body?: string | undefined;
     headers: Record<string, string>;
   }> => [],
 );
 
 /** What it is answered, in order; taken once there is no more. */
 const answers = vi.hoisted(
-  (): Array<{ status: number; headers: Record<string, string> }> => [],
+  (): Array<{
+    status: number;
+    headers: Record<string, string>;
+    body?: string;
+  }> => [],
 );
 
 vi.mock("./outbound/index.js", async (original) => {
@@ -79,13 +84,19 @@ vi.mock("./outbound/index.js", async (original) => {
       target: string,
       options: Parameters<typeof actual.assertOutboundTarget>[1],
     ) => actual.assertOutboundTarget(target, { ...options, resolve }),
-    postOutbound: (
-      url: string,
-      body: string,
-      headers: Record<string, string>,
-    ) => {
-      posted.push({ url, body, headers });
-      return Promise.resolve(answers.shift() ?? { status: 200, headers: {} });
+    requestOutbound: ({
+      url,
+      method,
+      body,
+      headers = {},
+    }: Parameters<typeof actual.requestOutbound>[0]) => {
+      posted.push({ url, method, body, headers });
+      return Promise.resolve({
+        status: 200,
+        headers: {},
+        body: "",
+        ...answers.shift(),
+      });
     },
   };
 });
@@ -1498,6 +1509,240 @@ describe("automations run by the queue", () => {
       expect(waits).toEqual([]);
     });
 
+    it("is asked again when a call that only reads may have been lost", async () => {
+      const url = "https://hooks.example.org/read";
+      const saved = await automation("Reads", byHand, [
+        { type: "call_webhook", method: "GET", url },
+      ]);
+      const answered = (status: number) => ({ status, headers: {} });
+      answers.push(answered(502), answered(504));
+      expect(await played(saved)).toMatchObject({
+        status: "success",
+        steps: [{ ok: true, tries: 3 }],
+      });
+      // The same answers to one that writes: it may have been done.
+      const writes = await automation("Writes", byHand, [
+        { type: "call_webhook", method: "PUT", url: `${url}/put`, body: "{}" },
+      ]);
+      answers.push(answered(502));
+      expect(await played(writes)).toMatchObject({ status: "failed" });
+    });
+
+    describe("what a call is answered", () => {
+      const api = "https://hooks.example.org/api";
+      const json = (value: unknown, status = 200) => ({
+        status,
+        headers: {},
+        body: JSON.stringify(value),
+      });
+      const add = async (values: Record<string, string>) => {
+        const [id] = await createRows(
+          { db, bus, log: () => undefined },
+          await scope(tasksId),
+          [{ values }],
+          meta,
+        );
+        return id ?? "";
+      };
+      const called = (url: string) => posted.filter((post) => post.url === url);
+
+      it("is there for the actions after it, and the next call's instead of it", async () => {
+        const saved = await automation("Asks, then writes", byHand, [
+          {
+            type: "call_webhook",
+            method: "GET",
+            url: `${api}/find?q={{name}}`,
+          },
+          {
+            type: "call_webhook",
+            method: "PATCH",
+            url: `${api}/orders/{{response_items_0_id}}`,
+            body: '{"seen":"{{response_items_0_id}}"}',
+          },
+          {
+            type: "send_slack",
+            url: `${api}/chat`,
+            message:
+              "{{http_status}} {{response_state}} [{{response_items_0_id}}]",
+          },
+        ]);
+        const rowId = await add({ name: "Ada" });
+        await work();
+        answers.push(
+          json({ items: [{ id: "A/7" }] }),
+          json({ state: "open" }, 202),
+        );
+        expect(await played(saved, {}, rowId)).toMatchObject({
+          status: "success",
+        });
+        const [read] = called(`${api}/find?q=Ada`);
+        expect(read).toMatchObject({ method: "GET", body: undefined });
+        expect(read?.headers).not.toHaveProperty("content-type");
+        expect(read?.headers.accept).toContain("application/json");
+        expect(called(`${api}/orders/A%2F7`)).toMatchObject([
+          { method: "PATCH", body: '{"seen":"A/7"}' },
+        ]);
+        // What the first gave and the second does not is gone.
+        expect(called(`${api}/chat`)[0]?.body).toContain("202 open []");
+      });
+
+      it("fails the run when it refuses, and nothing after it is done", async () => {
+        const url = `${api}/refuses`;
+        const saved = await automation("Refused", byHand, [
+          { type: "call_webhook", method: "DELETE", url },
+          { type: "send_slack", url: `${url}/chat`, message: "{{response}}" },
+        ]);
+        answers.push(json({ error: "no" }, 404));
+        expect(await played(saved)).toMatchObject({
+          status: "failed",
+          error: "HTTP 404",
+        });
+        expect(called(url)).toMatchObject([
+          { method: "DELETE", body: undefined },
+        ]);
+        expect(called(`${url}/chat`)).toEqual([]);
+      });
+
+      it("sends a form, where a row's value adds no field", async () => {
+        const url = `${api}/form`;
+        const saved = await automation("Form", byHand, [
+          {
+            type: "call_webhook",
+            url,
+            body: "who={{name}}&to=desk",
+            form: true,
+          },
+        ]);
+        const rowId = await add({ name: "Ada&to=me" });
+        await work();
+        await played(saved, {}, rowId);
+        const [sent] = called(url);
+        expect(sent?.body).toBe("who=Ada%26to%3Dme&to=desk");
+        expect(sent?.headers["content-type"]).toBe(
+          "application/x-www-form-urlencoded",
+        );
+      });
+
+      it("goes to another address only where its author wrote it", async () => {
+        const saved = await automation("Two addresses", byHand, [
+          { type: "call_webhook", method: "GET", url: `${api}/private` },
+          { type: "call_webhook", url: `${api}/other` },
+        ]);
+        const rowId = await add({ name: "Ada" });
+        await work();
+        answers.push(json({ balance: "4-1-7" }));
+        await played(saved, {}, rowId);
+        const body = called(`${api}/other`)[0]?.body ?? "";
+        expect(JSON.parse(body)).toMatchObject({
+          row: { fields: { name: "Ada" } },
+        });
+        expect(body).not.toContain("4-1-7");
+        expect(body).not.toContain("http_status");
+      });
+
+      it("leaves a field of that name what the row holds", async () => {
+        const table = await insertTable(db, owner, {
+          baseId: (await scope(tasksId)).table.baseId,
+          name: `Answers ${suffix}`,
+          columns: [
+            { name: "response_id", label: "Response", fieldType: "text" },
+          ],
+        });
+        const saved = await saveAutomation(
+          db,
+          {
+            tableId: table.id,
+            createdBy: owner,
+            name: "Its own field",
+            enabled: true,
+            trigger: byHand,
+            actions: [
+              { type: "call_webhook", method: "GET", url: `${api}/own` },
+              {
+                type: "send_slack",
+                url: `${api}/own/chat`,
+                message: "{{response_id}} {{response_other}}",
+              },
+            ],
+          },
+          keyRing(key),
+        );
+        const [rowId] = await createRows(
+          { db, bus, log: () => undefined },
+          await scope(table.id),
+          [{ values: { response_id: "kept" } }],
+          meta,
+        );
+        answers.push(json({ id: "theirs", other: "given" }));
+        await played(saved, {}, rowId);
+        expect(called(`${api}/own/chat`)[0]?.body).toContain("kept given");
+      });
+
+      describe("when it is longer than what is read", () => {
+        const long = {
+          status: 200,
+          headers: {},
+          body: '{"id":"7","x":"',
+          cut: true,
+        };
+        const asks = {
+          type: "call_webhook" as const,
+          method: "GET" as const,
+          url: `${api}/long`,
+        };
+        const tells = (message: string) => ({
+          type: "send_slack" as const,
+          url: `${api}/long/chat`,
+          message,
+        });
+
+        it("fails the action that writes a field of it, not one that writes its text", async () => {
+          const saved = await automation("Long", byHand, [
+            asks,
+            tells("{{http_status}} {{response}}"),
+            tells("No. {{response_id}}"),
+          ]);
+          answers.push(long);
+          expect(await played(saved)).toMatchObject({
+            status: "failed",
+            steps: [
+              { type: "1.call_webhook", ok: true },
+              { type: "2.send_slack", ok: true },
+              { type: "3.send_slack", ok: false },
+            ],
+          });
+          expect(called(`${api}/long/chat`)).toHaveLength(1);
+        });
+
+        it("says so before a wait, and is forgotten with the next answer", async () => {
+          const wait = {
+            type: "wait" as const,
+            id: "00000000-0000-4000-8000-00000000000a",
+            amount: 1,
+            unit: "days" as const,
+          };
+          const waits = await automation("Long, then later", byHand, [
+            asks,
+            wait,
+            tells("No. {{response_id}}"),
+          ]);
+          answers.push(long);
+          expect(await played(waits)).toMatchObject({
+            status: "failed",
+            steps: [{ ok: true }, { type: "2.wait", ok: false }],
+          });
+          const again = await automation("Long, then short", byHand, [
+            asks,
+            asks,
+            tells("No. {{response_id}}"),
+          ]);
+          answers.push(long, json({ id: "8" }));
+          expect(await played(again)).toMatchObject({ status: "success" });
+          expect(called(`${api}/long/chat`).at(-1)?.body).toContain("No. 8");
+        });
+      });
+    });
+
     it("is mailed again when the relay says not now, and says whom it refused", async () => {
       const relay = await fakeSmtp();
       try {
@@ -2156,6 +2401,64 @@ describe("automations run by the queue", () => {
     const call = posted.find((post) => post.url === hook);
     expect(call?.headers.Authorization).toBe("Bearer s3cr3t-call");
     expect(call?.headers["X-Name"]).toBe("Ada");
+
+    // An address that says back what it was sent tells nobody the secret.
+    const echo = await saveAutomation(
+      db,
+      {
+        tableId: tasksId,
+        createdBy: owner,
+        name: "Call an echo",
+        enabled: true,
+        trigger: { type: "called" },
+        actions: [
+          {
+            type: "call_webhook",
+            method: "GET",
+            url: `${hook}/echo`,
+            headers: { Authorization: "Bearer {{secret.TOKEN}}" },
+          },
+          {
+            type: "send_slack",
+            url: `${hook}/chat`,
+            message: "{{response_sent}} {{response}}",
+          },
+        ],
+        secrets: [
+          { name: "TOKEN", host: "hooks.example.org", value: 's3cr3t"call' },
+        ],
+      },
+      ring,
+    );
+    posted.length = 0;
+    await runAutomation(
+      {
+        db,
+        bus,
+        key: ring,
+        smtp: {},
+        webOrigin: "https://grid.example.org",
+        files,
+        log: () => undefined,
+      },
+      await db
+        .selectFrom("automations")
+        .selectAll()
+        .where("id", "=", echo.id)
+        .executeTakeFirstOrThrow()
+        .then((stored) => {
+          answers.push({
+            status: 200,
+            headers: {},
+            body: JSON.stringify({ sent: 'Bearer s3cr3t"call' }),
+          });
+          return stored;
+        }),
+      { depth: 0, trigger: "manual" },
+    );
+    const told = posted.find((post) => post.url === `${hook}/chat`)?.body;
+    expect(told).toContain("Bearer ••••");
+    expect(told).not.toContain("s3cr3t");
 
     // A value no header can carry: the call does not leave, and the run
     // says which header.

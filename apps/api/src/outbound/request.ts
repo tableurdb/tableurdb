@@ -75,6 +75,8 @@ export type OutboundAnswer = {
   status: number;
   headers: Record<string, string>;
   body: string;
+  /** Whether it was longer, and cut where the caller asked. */
+  cut?: boolean;
 };
 
 /**
@@ -133,10 +135,11 @@ function readLimited(
   response: NodeJS.ReadableStream,
   limit: { maxBytes: number; cut: boolean },
   abort: (error: Error) => void,
-): Promise<string> {
+): Promise<{ body: string; cut?: boolean }> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
+    let cut = false;
     let settled = false;
     const fail = (error: Error) => {
       if (settled) return;
@@ -149,6 +152,7 @@ function readLimited(
       if (limit.cut) {
         const kept = chunk.subarray(0, Math.max(0, limit.maxBytes - size));
         size += kept.length;
+        cut ||= kept.length < chunk.length;
         if (kept.length > 0) chunks.push(kept);
         return;
       }
@@ -162,7 +166,8 @@ function readLimited(
     response.on("end", () => {
       if (settled) return;
       settled = true;
-      resolve(Buffer.concat(chunks).toString("utf8"));
+      const body = Buffer.concat(chunks).toString("utf8");
+      resolve(cut ? { body, cut } : { body });
     });
     response.on("error", (error: Error) => fail(error));
   });
@@ -251,11 +256,11 @@ function requestOnce(
           { maxBytes: call.maxBytes, cut: call.tooLarge === "cut" },
           (error) => outgoing.destroy(error),
         ).then(
-          (text) =>
+          (read) =>
             resolve({
               status: response.statusCode ?? 0,
               headers: collectHeaders(response.headers),
-              body: text,
+              ...read,
               location,
             }),
           reject,
@@ -357,6 +362,7 @@ export async function requestOutbound(
     status: response.status,
     headers: response.headers,
     body: response.body,
+    ...(response.cut ? { cut: true } : {}),
   };
 }
 

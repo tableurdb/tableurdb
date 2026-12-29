@@ -601,6 +601,15 @@ export const LIMITS = {
   "automation.answers_at_once": fixed("items", 5, "automation"),
   "automation.answers_in_process": fixed("items", 20, "instance"),
   "automation.script_answer_bytes": fixed("bytes", 1_048_576, "automation"),
+  // What a call is answered with: read up to here, then what it gives the
+  // texts after it, all its fields together.
+  "automation.response_bytes": fixed("bytes", 262_144, "automation"),
+  "automation.response_chars": fixed("characters", 100_000, "automation"),
+  // The calls that only read which one trial makes for real.
+  "automation.trial_calls": fixed("items", 5, "automation"),
+  // And those that the trials of one person make in a minute: past them, a
+  // trial goes on without making any.
+  "automation.trial_calls_a_minute": fixed("items", 60, "account"),
   // The last ceilings found outside the catalogue.
   // What the browser lets keepalive / sendBeacon carry in flight, together
   // (Fetch Living Standard): changes that outlive the page and failure

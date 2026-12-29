@@ -43,6 +43,18 @@ import {
   type TestBrowser,
 } from "./caller.test-helpers.js";
 
+/** What a call is answered here: a long list, and an order's number. */
+vi.mock("../outbound/index.js", async (original) => ({
+  ...(await original<typeof import("../outbound/index.js")>()),
+  assertOutboundTarget: (address: string) => Promise.resolve(new URL(address)),
+  requestOutbound: () =>
+    Promise.resolve({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({ id: "A-7", lines: "x".repeat(50_000) }),
+    }),
+}));
+
 const PASSWORD = "correct horse battery staple";
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -232,6 +244,34 @@ describe("an automation that waits", () => {
     await edit(tableId, silent, { state: "closed" });
     await letWait(id);
     expect((await rowOf(tableId, silent))?.state).toBe("closed");
+  });
+
+  it("keeps for later what its actions write of a call's answer, and no more", async () => {
+    const tableId = await newTable();
+    const read = {
+      type: "call_webhook",
+      method: "GET",
+      url: "https://api.example.org/orders",
+    } as const;
+    const { id } = await save(tableId, [
+      read,
+      wait(),
+      writes({ state: "{{response_id}}", note: "{{http_status}}" }),
+    ]);
+    const rowId = await add(tableId, "Order");
+    await work();
+    const { rows } = await pool.query<{ size: number }>(
+      "select octet_length(context_ciphertext) as size from automation_waits where automation_id = $1",
+      [id],
+    );
+    expect(rows).toHaveLength(1);
+    // The list it was answered with is thousands of characters long.
+    expect(rows[0]?.size).toBeLessThan(1_000);
+    await letWait(id);
+    expect(await rowOf(tableId, rowId)).toMatchObject({
+      state: "A-7",
+      note: "200",
+    });
   });
 
   it("is queued a minute ahead, for the moment it is over", async () => {
@@ -578,7 +618,7 @@ describe("an automation that waits", () => {
     expect(await lastRun(id)).toMatchObject({ status: "success" });
   });
 
-  it("hands what a script read to no one but whom it ran as", async () => {
+  it("hands what a script read, or a call was answered, to no one but whom it ran as", async () => {
     const tableId = await newTable();
     await writeSettings(db, ownerId, { automationScripts: true });
     const pause = wait();
@@ -589,6 +629,12 @@ describe("an automation that waits", () => {
       later,
     ];
     const plain: AutomationAction[] = [pause, writes({ state: "late" })];
+    const read: AutomationAction = {
+      type: "call_webhook",
+      method: "GET",
+      url: "https://api.example.org/orders",
+    };
+    const answered = [read, pause, writes({ state: "{{response_id}}" })];
     const colleague = browser();
     const colleagueId = await signUpProved(colleague, db, account("colleague"));
     await enrollTotp(colleague);
@@ -609,6 +655,10 @@ describe("an automation that waits", () => {
       [colleague, scripted, { status: "failed", error: "Author changed" }],
       [owner, scripted, { status: "success" }],
       [colleague, plain, { status: "success" }],
+      [colleague, answered, { status: "failed", error: "Author changed" }],
+      [owner, answered, { status: "success" }],
+      // What nothing after it writes is not held.
+      [colleague, [read, ...plain], { status: "success" }],
     ] as const) {
       const { id } = await save(tableId, [...actions]);
       const rowId = await add(tableId, "Whose");
@@ -618,7 +668,7 @@ describe("an automation that waits", () => {
       expect(await lastRun(id)).toMatchObject(end);
       const row = await rowOf(tableId, rowId);
       if (end.status === "failed") expect(row?.state).toBeNull();
-      else expect(row?.state).toMatch(/^(?:read as its author|late)$/);
+      else expect(row?.state).toMatch(/^(?:read as its author|late|A-7)$/);
       await owner.call().automations.delete({ automationId: id });
     }
   });

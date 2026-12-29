@@ -27,6 +27,10 @@ import {
   tablesNamed,
   tablesTakenOut,
   templateKeys,
+  isResponseKey,
+  makesCalls,
+  renderFormBody,
+  responseValues,
   webhookTemplateValues,
   writeSlackMessage,
   writeTeamsMessage,
@@ -1020,7 +1024,7 @@ describe("branches, loops, and rowless triggers", () => {
 });
 
 describe("webhookTemplateValues", () => {
-  it("gives the body's fields one level down, as text", () => {
+  it("gives the body's fields, those inside them and a list's first, as text", () => {
     expect(
       webhookTemplateValues({
         who: "Ada",
@@ -1037,6 +1041,8 @@ describe("webhookTemplateValues", () => {
       body_order: '{"id":7,"lines":[1,2]}',
       body_order_id: "7",
       body_order_lines: "[1,2]",
+      body_order_lines_0: "1",
+      body_order_lines_1: "2",
       body_none: "",
     });
   });
@@ -1075,10 +1081,202 @@ describe("webhookTemplateValues", () => {
     expect(long[inner ?? ""]).toHaveLength(4_000);
   });
 
-  it("gives only `body` for a body that is not an object", () => {
+  it("gives only `body` for a body that holds no field, and a list by its places", () => {
     expect(webhookTemplateValues("hi")).toEqual({ body: '"hi"' });
-    expect(webhookTemplateValues([1, 2])).toEqual({ body: "[1,2]" });
     expect(webhookTemplateValues(undefined)).toEqual({ body: "null" });
+    expect(webhookTemplateValues([1, { id: "a" }])).toEqual({
+      body: '[1,{"id":"a"}]',
+      body_0: "1",
+      body_1: '{"id":"a"}',
+      body_1_id: "a",
+    });
+    const ten = webhookTemplateValues(Array.from({ length: 12 }, () => "x"));
+    expect(ten).toHaveProperty("body_9");
+    expect(ten).not.toHaveProperty("body_10");
+  });
+
+  it("goes four levels down, and no further", () => {
+    const values = webhookTemplateValues({ a: { b: { c: { d: { e: 1 } } } } });
+    expect(values.body_a_b_c_d).toBe('{"e":1}');
+    expect(values).not.toHaveProperty("body_a_b_c_d_e");
+  });
+
+  it("gives of two keys that come out alike the one nearer the top, in any order", () => {
+    const [above, below] = [{ user_id: "above" }, { user: { id: "below" } }];
+    expect(webhookTemplateValues({ ...above, ...below }).body_user_id).toBe(
+      "above",
+    );
+    expect(webhookTemplateValues({ ...below, ...above }).body_user_id).toBe(
+      "above",
+    );
+  });
+
+  it("gives some thousands of keys at most, whatever a caller sends", () => {
+    const fifty = (inside: unknown) =>
+      Object.fromEntries(
+        Array.from({ length: 50 }, (_, index) => [`k${String(index)}`, inside]),
+      );
+    const values = webhookTemplateValues(fifty(fifty(fifty("v"))));
+    expect(Object.keys(values).length).toBeLessThanOrEqual(5_101);
+    // The nearer the top, the first given.
+    expect(values).toHaveProperty("body_k49_k49");
+  });
+});
+
+describe("what a call is answered, for the actions after it", () => {
+  const answered = (body: string, status = 200) =>
+    responseValues({ status, body });
+
+  it("gives its status, its text, and its fields when it is JSON", () => {
+    expect(
+      answered('{"id":7,"status":"open","items":[{"sku":"A1"}]}', 201),
+    ).toEqual({
+      http_status: "201",
+      response: '{"id":7,"status":"open","items":[{"sku":"A1"}]}',
+      response_id: "7",
+      response_status: "open",
+      response_items: '[{"sku":"A1"}]',
+      response_items_0: '{"sku":"A1"}',
+      response_items_0_sku: "A1",
+    });
+    expect(answered("Accepted")).toEqual({
+      http_status: "200",
+      response: "Accepted",
+    });
+    expect(answered("", 204)).toEqual({ http_status: "204", response: "" });
+  });
+
+  it("reads JSON that starts with a byte order mark, and an identifier past 2^53 as written", () => {
+    expect(answered('\uFEFF{"id":12345678901234567890}').response_id).toBe(
+      "12345678901234567890",
+    );
+    expect(answered('{"id":9007199254740991}').response_id).toBe(
+      "9007199254740991",
+    );
+  });
+
+  it("gives a cut answer's text, and no field of it", () => {
+    expect(Object.keys(answered('{"id":7,"na'))).toEqual([
+      "http_status",
+      "response",
+    ]);
+    // Nested past what can be walked: a text as well.
+    const deep = "[".repeat(200_000) + "]".repeat(200_000);
+    expect(Object.keys(answered(deep))).toEqual(["http_status", "response"]);
+  });
+
+  it("takes out of it what it is told to hide, as it reads and not as it is spelt", () => {
+    const hide = (text: string) => text.replaceAll("a/b+c", "••••");
+    const told = (body: string) => responseValues({ status: 200, body }, hide);
+    expect(
+      told(String.raw`{"sent":"Bearer a\/b\u002Bc","a/b+c":{"n":1},"ok":true}`),
+    ).toEqual({
+      http_status: "200",
+      response: '{"sent":"Bearer ••••","••••":{"n":1},"ok":true}',
+      response_sent: "Bearer ••••",
+      response_____: '{"n":1}',
+      response______n: "1",
+      response_ok: "true",
+    });
+    // Nothing taken out: as it came, its spaces and its numbers included.
+    expect(told('{ "n": 1.50 }').response).toBe('{ "n": 1.50 }');
+    expect(told("a/b+c, said the address").response).toBe(
+      "••••, said the address",
+    );
+  });
+
+  it("stays JSON where a number is what it hides", () => {
+    const values = responseValues(
+      { status: 200, body: '{"account":40718263,"price":"12.50","n":4}' },
+      (text) => text.replace("40718263", "••••"),
+    );
+    expect(values).toMatchObject({
+      response: '{"account":"••••","price":"12.50","n":4}',
+      response_account: "••••",
+      response_price: "12.50",
+      response_n: "4",
+    });
+  });
+
+  it("bounds the text, and all its fields together", () => {
+    const values = answered(
+      JSON.stringify(
+        Object.fromEntries(
+          Array.from({ length: 60 }, (_, index) => [
+            `k${String(index)}`,
+            "v".repeat(5_000),
+          ]),
+        ),
+      ),
+    );
+    expect(values.response).toHaveLength(10_000);
+    const fields = Object.entries(values).filter(([key]) =>
+      key.startsWith("response_"),
+    );
+    expect(fields).toHaveLength(25);
+    expect(fields[0]?.[1]).toHaveLength(4_000);
+  });
+
+  it("knows its keys, and whether an automation has any", () => {
+    // An empty name of an answer gives the third.
+    for (const key of ["http_status", "response", "response_", "response_id"]) {
+      expect(isResponseKey(key), key).toBe(true);
+    }
+    for (const key of ["responses", "http_status_code", "my_response", "id"]) {
+      expect(isResponseKey(key), key).toBe(false);
+    }
+    const call: AutomationAction = {
+      type: "call_webhook",
+      url: "https://api.example.org/orders",
+    };
+    const loop: AutomationAction = {
+      type: "for_each",
+      tableId: TABLE,
+      limit: 5,
+      actions: [call],
+    };
+    expect(makesCalls([loop])).toBe(true);
+    expect(makesCalls([{ type: "delete_record" }])).toBe(false);
+  });
+});
+
+describe("how a call is made", () => {
+  const saved = (step: object) =>
+    createAutomationInputSchema.safeParse({
+      tableId: TABLE,
+      name: "Call",
+      trigger: { type: "row_created" },
+      actions: [
+        { type: "call_webhook", url: "https://api.example.org/o", ...step },
+      ],
+    }).success;
+
+  it("takes a method and a form's body, and what was saved without either", () => {
+    expect(saved({})).toBe(true);
+    expect(saved({ method: "GET" })).toBe(true);
+    expect(saved({ method: "PATCH", body: "{}" })).toBe(true);
+    expect(saved({ method: "DELETE" })).toBe(true);
+    expect(saved({ body: "a={{name}}", form: true })).toBe(true);
+  });
+
+  it("refuses a method it does not know, a body to a GET, and a form of nothing", () => {
+    expect(saved({ method: "TRACE" })).toBe(false);
+    expect(saved({ method: "get" })).toBe(false);
+    expect(saved({ method: "GET", body: "{}" })).toBe(false);
+    expect(saved({ form: true })).toBe(false);
+    expect(saved({ body: "a=1", form: false })).toBe(false);
+  });
+
+  it("encodes a row's value in a form, where it can add no field", () => {
+    expect(
+      renderFormBody(" name={{name}}&to=desk&gone={{absent}}\n", {
+        name: "Ada & co=1&to=me +é",
+      }),
+    ).toBe("name=Ada%20%26%20co%3D1%26to%3Dme%20%2B%C3%A9&to=desk&gone=");
+    // Half of a character, cut by whoever wrote it, is no reason to fail.
+    expect(renderFormBody("a={{half}}", { half: "\uD83D" })).toBe(
+      "a=%EF%BF%BD",
+    );
   });
 });
 

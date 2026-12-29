@@ -600,6 +600,10 @@ export const ERRORS = {
   automation_switched_off: [BAD, "The automation it calls is switched off"],
   /** As many runs of the automation wait as may (`automation.waiting_runs`). */
   too_many_waiting: [BAD, "Too many runs of this automation are waiting"],
+  answer_too_long: [
+    BAD,
+    "The answer to the call is longer than what is read: none of its fields can be written",
+  ],
   /** The run took longer than its caller waits (`automation.answer_ms`). */
   answer_too_late: [BAD, "The caller no longer waited for the answer"],
   /** An automation's call to an address that is not public HTTPS. */
