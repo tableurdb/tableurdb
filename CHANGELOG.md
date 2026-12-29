@@ -14,6 +14,12 @@ first.
   refused as soon as one of its fields held a file, and so was the row's own
   copy from its panel.
 
+- **A table is duplicated as many times as you ask**: the second copy failed,
+  the first having the name it was given. It is now "(copy 2)", and a name asked
+  through the API that a table of the base has is refused at once. A base or a
+  table whose name is long is duplicated too, and such a base restored, where
+  each was refused as "Invalid job".
+
 ## 0.40.0 - 2026-12-29
 
 **One thing to look at before upgrading from 0.39.0: a form whose fields already

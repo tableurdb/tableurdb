@@ -1,5 +1,5 @@
 import {
-  cutTo,
+  copyName,
   AppError,
   type Binding,
   effectiveTableRole,
@@ -718,6 +718,29 @@ async function ownSelection(
 }
 
 /**
+ * The name a table's copy takes in its base, where no two share one: the one
+ * asked, refused before anything is copied when a table has it, or the first
+ * that is free.
+ */
+export async function nameForCopy(
+  db: Database,
+  source: TableRow,
+  asked: string | undefined,
+  names: MadeNames,
+): Promise<string> {
+  const tables = await db
+    .selectFrom("dataTables")
+    .select("name")
+    .where("baseId", "=", source.baseId)
+    .where("deletedAt", "is", null)
+    .execute();
+  const taken = new Set(tables.map((table) => table.name));
+  if (asked === undefined) return copyName(names, source.name, taken);
+  if (taken.has(asked)) throw new AppError("table_already_exists");
+  return asked;
+}
+
+/**
  * Copies a table into the same base: stored and system columns, formulas,
  * outgoing links, and the lookups and rollups over them, its status
  * circuit, plus the first view's settings. With `withData`, rows and their
@@ -997,10 +1020,7 @@ export async function duplicateColumn(
     }
   }
   const labels = new Set(own.map((item) => item.label));
-  let label = cutTo(names.copy(column.label), 100);
-  for (let index = 2; labels.has(label); index += 1) {
-    label = cutTo(names.copy(column.label, index), 100);
-  }
+  const label = copyName(names, column.label, labels);
   const definition = definitionOf(column);
   const created = await addColumn(
     db,

@@ -4,7 +4,12 @@
  */
 import { holds } from "../access/declaration.js";
 import { sourceReachable } from "../sources/impact.js";
-import { cutTo, isHomeDialect, isHomeTable } from "@tableurdb/core";
+import {
+  copyName,
+  isHomeDialect,
+  isHomeTable,
+  restoredBaseName,
+} from "@tableurdb/core";
 import {
   airtableBaseId,
   startAirtableImportInputSchema,
@@ -728,9 +733,7 @@ export const catalogBaseProcedures = {
           baseId: input.baseId,
           input: {
             baseId: input.baseId,
-            name:
-              input.name ??
-              cutTo((await requestNames(ctx)).copy(base.name), 100),
+            name: input.name ?? copyName(await requestNames(ctx), base.name),
             withData: input.withData,
           },
         });
@@ -812,7 +815,7 @@ export const catalogBaseProcedures = {
             restorePointId: point.id,
             name:
               input.name ??
-              cutTo((await requestNames(ctx)).restored(base.name), 100),
+              restoredBaseName(await requestNames(ctx), base.name),
           },
         });
         return { jobId: job.id };
