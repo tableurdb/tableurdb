@@ -50,6 +50,11 @@ first.
   are shown or hidden is searched, and "Show those found" and "Hide those found"
   act on them together.
 
+- **A view takes the settings of another**, from its menu: the fields shown,
+  the filter, the sort, the groups, the widths, the colours, the totals, each
+  ticked or left. The view keeps its name and its links, where only a copy of
+  the other could be made.
+
 - **A sort puts empty cells first where you ask**: "A → Z, empty first" and
   "Z → A, empty first", in a view's sort and its groups, and `:empty_first`
   after a field in the API's `sort`. The rows left to fill come to the top; they

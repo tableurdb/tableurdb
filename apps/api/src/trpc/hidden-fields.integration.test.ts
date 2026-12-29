@@ -259,10 +259,13 @@ describe("a field hidden from its reader", () => {
     expect(view.config.filter?.conditions).toEqual([
       { column: "team", op: "is", value: "North" },
     ]);
+    // It says so, beside settings that stay theirs to write back.
+    expect(view.partial).toContain("filter");
   });
 
   it("shows the table's owner the whole view", async () => {
     const view = await viewOf(ownerToken);
+    expect(view).not.toHaveProperty("partial");
     expect(JSON.stringify(view)).toContain(FIELD);
     expect(JSON.stringify(view)).toContain(THRESHOLD);
   });
