@@ -3,8 +3,10 @@
  * field copied with its values, the field that names a table's rows, and
  * the order of its tables, each changed only by who may shape the base.
  */
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { NAME_CHARS } from "@tableurdb/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { withAudit } from "../data/audit-context.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import {
   errorCode,
@@ -214,6 +216,87 @@ describe("the structure of a base", () => {
         ).toBe("access_denied");
       }
       expect(await fields(tableId)).toHaveLength(before);
+    });
+  });
+
+  describe("a copy named by nobody", () => {
+    const LONGEST = "x".repeat(NAME_CHARS);
+    const title = { name: "title", label: LONGEST, fieldType: "text" } as const;
+    /** The name the job that makes a copy gives it; no job is left waiting. */
+    const named = async (asked: Promise<{ jobId: string }>) => {
+      const { jobId } = await asked;
+      const { input } = await world.db
+        .deleteFrom("jobs")
+        .where("id", "=", jobId)
+        .returning("input")
+        .executeTakeFirstOrThrow();
+      return (input as { name: string }).name;
+    };
+
+    it("has a name no table of the base has, or is refused the one asked", async () => {
+      const call = world.owner.call().catalog;
+      const { id: baseId } = await call.createBase({ name: "Copies" });
+      const make = async (name: string) =>
+        (await call.createTable({ baseId, name, columns: [title] })).id;
+      const tableId = await make("Orders");
+      const copy = (name?: string) =>
+        named(call.duplicateTable({ tableId, ...(name ? { name } : {}) }));
+      expect(await copy()).toBe("Orders (copy)");
+      await make("Orders (copy)");
+      expect(await copy()).toBe("Orders (copy 2)");
+      expect(await copy("Orders of May")).toBe("Orders of May");
+      expect(await errorCode(copy("Orders (copy)"))).toBe(
+        "table_already_exists",
+      );
+      // One in the trash holds its name no more.
+      const { id: gone } = await call.createTable({
+        baseId,
+        name: "Orders (copy 2)",
+        columns: [title],
+      });
+      expect(await copy()).toBe("Orders (copy 3)");
+      await call.deleteTable({ tableId: gone });
+      expect(await copy()).toBe("Orders (copy 2)");
+    });
+
+    it("has a name as long as names may be, whatever its source is called", async () => {
+      const call = world.owner.call().catalog;
+      const { id: baseId } = await call.createBase({ name: LONGEST });
+      const { id: tableId } = await call.createTable({
+        baseId,
+        name: LONGEST,
+        columns: [title],
+      });
+      const expected = `${"x".repeat(NAME_CHARS - 7)} (copy)`;
+      expect(await named(call.duplicateTable({ tableId }))).toBe(expected);
+      expect(await named(call.duplicateBase({ baseId }))).toBe(expected);
+      const { views } = await call.views({ tableId });
+      await call.updateView({ viewId: views[0]?.id ?? "", name: LONGEST });
+      const view = await call.duplicateView({ viewId: views[0]?.id ?? "" });
+      expect(view.name).toBe(expected);
+      await call.duplicateColumn({ tableId, name: "title" });
+      expect((await fields(tableId))[1]?.label).toBe(expected);
+      const point = await withAudit(
+        world.db,
+        { userId: world.ownerId, source: "test" },
+        (tx) =>
+          tx
+            .insertInto("restorePoints")
+            .values({
+              baseId,
+              createdBy: world.ownerId,
+              expiresAt: new Date(Date.now() + 60_000),
+              fileKey: `restore-points/${randomUUID()}`,
+              size: 0,
+              rows: 0,
+              files: 0,
+            })
+            .returning("id")
+            .executeTakeFirstOrThrow(),
+      );
+      expect(await named(call.restoreBase({ restorePointId: point.id }))).toBe(
+        `${"x".repeat(NAME_CHARS - 11)} (restored)`,
+      );
     });
   });
 

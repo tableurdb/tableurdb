@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { acceptedLocale, madeNames } from "./made-names";
+import { LOCALES } from "./locales";
+import {
+  acceptedLocale,
+  copyName,
+  madeNames,
+  restoredBaseName,
+} from "./made-names";
+import { labelSchema, NAME_CHARS } from "./names";
 
 describe("made names", () => {
   it("names a grid, a copy, and an automation's reason per language", () => {
@@ -10,6 +17,33 @@ describe("made names", () => {
     expect(madeNames("fr").copy("Ventes", 3)).toBe("Ventes (copie 3)");
     expect(madeNames("fr").automation("Relance")).toBe(
       "Automatisation «\u00a0Relance\u00a0»",
+    );
+  });
+
+  it("names a copy as nothing there is named, in a name's length", () => {
+    const en = madeNames("en");
+    expect(copyName(en, "Sales")).toBe("Sales (copy)");
+    expect(
+      copyName(en, "Sales", new Set(["Sales (copy)", "Sales (copy 2)"])),
+    ).toBe("Sales (copy 3)");
+    for (const locale of LOCALES) {
+      const names = madeNames(locale);
+      const taken = new Set<string>();
+      // A dozen copies of the longest name there is, each its own.
+      for (let copies = 0; copies < 12; copies += 1) {
+        const made = copyName(names, "é".repeat(NAME_CHARS), taken);
+        expect(labelSchema.parse(made), locale).toBe(made);
+        expect(made).toHaveLength(NAME_CHARS);
+        taken.add(made);
+      }
+      expect(taken.size).toBe(12);
+      const restored = restoredBaseName(names, "é".repeat(NAME_CHARS));
+      expect(labelSchema.parse(restored), locale).toBe(restored);
+      expect(restored.endsWith(names.restored(""))).toBe(true);
+    }
+    // Cut at a space, the name leaves one before the words, not two.
+    expect(copyName(en, `${"a".repeat(72)} bcdefgh`)).toBe(
+      `${"a".repeat(72)} (copy)`,
     );
   });
 

@@ -2,7 +2,6 @@
  * Tables, and the folders they are kept in.
  */
 import {
-  cutTo,
   AppError,
   createTableInputSchema,
   deleteTableInputSchema,
@@ -38,7 +37,7 @@ import {
   updateFolderInputSchema,
 } from "../data/folders.js";
 import { insertTable, reorderTables, updateTable } from "../data/schema-ops.js";
-import { assertMayCopyRows } from "../data/data-ops.js";
+import { assertMayCopyRows, nameForCopy } from "../data/data-ops.js";
 import { trashTable } from "../data/trash.js";
 import { publishCatalog } from "../realtime/channels.js";
 import {
@@ -116,9 +115,12 @@ export const catalogTableProcedures = {
           tableId: table.id,
           input: {
             tableId: table.id,
-            name:
-              input.name ??
-              cutTo((await requestNames(ctx)).copy(table.name), 100),
+            name: await nameForCopy(
+              ctx.db,
+              table,
+              input.name,
+              await requestNames(ctx),
+            ),
             withData: input.withData,
           },
         });

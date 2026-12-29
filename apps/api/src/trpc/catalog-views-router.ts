@@ -2,7 +2,7 @@
  * Views of a table.
  */
 import {
-  cutTo,
+  copyName,
   AppError,
   type Binding,
   createViewInputSchema,
@@ -231,7 +231,7 @@ export const catalogViewProcedures = {
           ctx.db,
           user.id,
           view,
-          input.name ?? cutTo((await requestNames(ctx)).copy(view.name), 80),
+          input.name ?? copyName(await requestNames(ctx), view.name),
           personal || view.ownerId ? user.id : null,
           await hiddenColumnNames(
             ctx.db,

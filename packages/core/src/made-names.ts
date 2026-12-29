@@ -7,6 +7,8 @@
  */
 
 import { LOCALES, type Locale } from "./locales";
+import { NAME_CHARS } from "./names";
+import { cutTo } from "./plain-text";
 
 export type NameLocale = Locale;
 
@@ -223,4 +225,37 @@ export function acceptedLocale(
     }
   }
   return undefined;
+}
+
+const NONE_TAKEN: ReadonlySet<string> = new Set();
+
+/**
+ * A name with the words `around` it, as long as a name may be: it gives way
+ * to them. Cut after, the words would go, and two names be one.
+ */
+function wordedName(around: (name: string) => string, name: string): string {
+  return around(cutTo(name, NAME_CHARS - around("").length).trimEnd());
+}
+
+/**
+ * What a copy is called when nobody says: "Sales (copy)", else "Sales
+ * (copy 2)", the first that none of `taken` is called.
+ */
+export function copyName(
+  names: MadeNames,
+  name: string,
+  taken: ReadonlySet<string> = NONE_TAKEN,
+): string {
+  for (let index = 1; ; index += 1) {
+    const made = wordedName(
+      (of) => names.copy(of, index > 1 ? index : undefined),
+      name,
+    );
+    if (!taken.has(made)) return made;
+  }
+}
+
+/** What a base read back from one of its restore points is called. */
+export function restoredBaseName(names: MadeNames, name: string): string {
+  return wordedName((of) => names.restored(of), name);
 }

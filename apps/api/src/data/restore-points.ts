@@ -9,11 +9,11 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import {
-  cutTo,
   AppError,
   type MadeNames,
   MAX_RESTORE_POINTS,
   type RestorePoint,
+  restoredBaseName,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
@@ -407,10 +407,7 @@ export async function restoreFromPoint(
       place: { besideBaseId: point.baseId },
       name:
         input.name ??
-        cutTo(
-          deps.names.restored(source?.name ?? opened.snapshot.base.name),
-          100,
-        ),
+        restoredBaseName(deps.names, source?.name ?? opened.snapshot.base.name),
       keepRowState: true,
       restoreMembers: true,
       keepAccounts: stillIn,

@@ -380,9 +380,11 @@ export {
 export { EVENT_COLUMNS, type EventColumn } from "./event-columns";
 export {
   acceptedLocale,
+  copyName,
   madeNames,
   type MadeNames,
   type NameLocale,
+  restoredBaseName,
 } from "./made-names";
 export { callHeaderRefusal, isHeaderValue } from "./http-header";
 export { ownValue } from "./own-value";
