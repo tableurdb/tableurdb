@@ -610,7 +610,7 @@ function orNull(schema: Schema): Schema {
 function writtenField(column: Column, table: DescribedTable): Schema {
   const rules = column.config as Pick<
     ColumnConfig,
-    "min" | "max" | "maxLength" | "mask"
+    "accepts" | "min" | "max" | "maxLength" | "mask"
   >;
   const bounded =
     (column.fieldType === "number" ||
@@ -634,6 +634,9 @@ function writtenField(column: Column, table: DescribedTable): Schema {
       // day's or an instant's bounds are the same spelling as its value
       // (ADR 0141, 0210).
       bounded ? `Takes ${boundsText(rules)}` : undefined,
+      column.fieldType === "attachment" && rules.accepts
+        ? `Takes files of these kinds only: ${rules.accepts.join(", ")}`
+        : undefined,
       column.required ? "Required" : undefined,
       takesChanges(column, table.writes ?? EVERY_WRITE)
         ? undefined
@@ -1168,6 +1171,13 @@ function filePaths(
                     .map((table) => `${table.id} (${table.name})`)
                     .join(", ")}`,
                 },
+                {
+                  name: "field",
+                  in: "query",
+                  schema: { type: "string" },
+                  description:
+                    "The field of files it is sent for, by its name: a file the field does not take is then refused at once, not when a record is given it",
+                },
               ],
               requestBody: {
                 required: true,
@@ -1193,7 +1203,7 @@ function filePaths(
                   ...json(ref("SentFile")),
                 },
                 "400": refused(
-                  "No file, a form malformed or cut on the way, a file that holds nothing (`attachment_empty`), or a type the instance does not take (`attachment_type_refused`)",
+                  "No file, a form malformed or cut on the way, a file that holds nothing (`attachment_empty`), a type the instance does not take (`attachment_type_refused`), or a kind the field named does not take (`file_not_taken`)",
                 ),
                 "403": response("Forbidden"),
                 "413": refused("A file larger than the instance takes"),

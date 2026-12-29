@@ -282,6 +282,14 @@ that off where several people share a device. The form tells the visitor as soon
 as they answer something, and "Start over" erases what they typed. Files are not
 kept.
 
+A field of files can say which it takes, in its settings: images, PDF, text
+documents, spreadsheets, presentations, audio, video. The form tells the visitor
+under its button, their device offers those first, and any other is refused as
+it arrives. A PDF and a PNG, JPEG, GIF or WebP image are told by what the file
+holds; everything else, another image included, by the end of its name, which
+proves nothing of what is inside. The same holds in the table, for an import and
+for the API. Files put there before stay, and an undo brings them back.
+
 A form can ask for rows of another table: which client, which slot, which
 products. Tick the link among the form's fields. Whoever opens the form's link
 then searches those rows by their names, and reads nothing else of them; the
@@ -543,8 +551,9 @@ their rows, and a deletion is refused.
 
 A file is sent apart, then put in a row. `POST /api/attachments?tableId=…`, a
 form (`multipart/form-data`) that holds one `file`, answers its `key`; a write
-puts `["<key>"]` in a field of files. `GET /api/attachments/<key>` reads the
-file back, with the same token.
+puts `["<key>"]` in a field of files. With `&field=<name>`, a file that field
+does not take is refused at once. `GET /api/attachments/<key>` reads the file
+back, with the same token.
 
 A program that needs totals does not read every row to add them up:
 `GET /api/v1/tables/{tableId}/summary?groupBy=due:month&measures=count_all,sum:amount&sort=-sum:amount`

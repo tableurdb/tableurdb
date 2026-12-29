@@ -5,9 +5,13 @@ import {
   attachmentIsRefused,
   attachmentKindOf,
   attachmentPreviewKind,
+  FILE_KINDS,
+  fileKindOf,
   isImageAttachmentMime,
   isInlineAttachmentMime,
   normalizeAttachmentExtension,
+  offeredFiles,
+  takesFile,
 } from "./attachment-types";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -263,5 +267,68 @@ describe("a name and a start that dress a file as something else", () => {
         refusedKinds: [],
       }),
     ).toBe(false);
+  });
+});
+
+describe("the kinds of file a field takes", () => {
+  const unknown = "application/octet-stream";
+
+  it("tells an image and a PDF by what they hold, whatever their name", () => {
+    expect(fileKindOf({ filename: "scan", mime: "image/png" })).toBe("image");
+    expect(fileKindOf({ filename: "a.docx", mime: "application/pdf" })).toBe(
+      "pdf",
+    );
+    // A name alone makes neither.
+    for (const filename of ["a.pdf", "a.png", "a.jpg", "a.jpeg", "a.webp"]) {
+      expect(fileKindOf({ filename, mime: unknown })).toBeUndefined();
+    }
+  });
+
+  it("tells the others by the end of their name", () => {
+    for (const [filename, kind] of [
+      ["photo.HEIC", "image"],
+      ["letter.docx", "document"],
+      ["notes.txt", "document"],
+      ["accounts.xlsx", "spreadsheet"],
+      ["accounts.csv", "spreadsheet"],
+      ["talk.pptx", "presentation"],
+      ["call.mp3", "audio"],
+      ["visit.mp4", "video"],
+    ] as const) {
+      const mime = filename.endsWith(".txt") ? "text/plain" : unknown;
+      expect(fileKindOf({ filename, mime }), filename).toBe(kind);
+    }
+    for (const filename of ["setup.exe", "archive.zip", "README", ""]) {
+      expect(fileKindOf({ filename, mime: unknown })).toBeUndefined();
+    }
+  });
+
+  it("takes any file until the field names some, then those alone", () => {
+    const letter = { filename: "letter.docx", mime: unknown };
+    expect(takesFile(undefined, letter)).toBe(true);
+    expect(takesFile(["pdf", "document"], letter)).toBe(true);
+    expect(takesFile(["image", "pdf"], letter)).toBe(false);
+    // Of no kind: only a field that takes them all takes it.
+    const tool = { filename: "setup.exe", mime: unknown };
+    expect(takesFile(undefined, tool)).toBe(true);
+    expect(takesFile(FILE_KINDS, tool)).toBe(false);
+  });
+
+  it("offers in the browser what the field takes, HEIC left out", () => {
+    expect(offeredFiles(undefined)).toBeUndefined();
+    expect(offeredFiles(["pdf"])).toBe("application/pdf");
+    const images = offeredFiles(["image"])?.split(",") ?? [];
+    expect(images).toContain("image/jpeg");
+    expect(images).toContain(".svg");
+    expect(images).not.toContain(".heic");
+    // Whatever is offered by its name is of a kind asked for.
+    for (const kind of FILE_KINDS) {
+      for (const offered of offeredFiles([kind])?.split(",") ?? []) {
+        if (!offered.startsWith(".")) continue;
+        expect(fileKindOf({ filename: `a${offered}`, mime: unknown })).toBe(
+          kind,
+        );
+      }
+    }
   });
 });

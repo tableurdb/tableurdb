@@ -69,6 +69,7 @@ export function AnswerFields(props: {
                   Boolean(problem),
                 )}
                 required={required}
+                accepts={column.config.accepts}
                 there={ownValue(props.filesThere ?? {}, name) ?? []}
                 files={ownValue(answers.files, name) ?? []}
                 onChange={(files) => answers.answerFiles(name, files)}

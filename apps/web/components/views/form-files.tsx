@@ -1,9 +1,10 @@
-import { MAX_CELL_FILES } from "@tableurdb/core";
+import { type FileKind, MAX_CELL_FILES, offeredFiles } from "@tableurdb/core";
 import { Button, Spinner } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Paperclip, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
+import { useFilesTaken } from "../../lib/file-kinds";
 import { useFormatBytes } from "../../lib/format-bytes";
 import { useFileRefusal } from "../../lib/file-refusal";
 import { filesThatFit, type SentFile } from "../../lib/send-file";
@@ -19,6 +20,7 @@ export function FormFiles({
   labelId,
   descriptionId,
   required,
+  accepts,
   there,
   files,
   onChange,
@@ -30,6 +32,8 @@ export function FormFiles({
   labelId: string;
   descriptionId?: string;
   required: boolean;
+  /** The kinds of file the field takes; any when it says none. */
+  accepts: readonly FileKind[] | undefined;
   /** The names of those the row holds already, which stay. */
   there: readonly string[];
   files: readonly SentFile[];
@@ -44,6 +48,7 @@ export function FormFiles({
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState("");
   const refusal = useFileRefusal("form");
+  const taken = useFilesTaken(accepts);
 
   async function add(list: FileList) {
     const { fit, left } = filesThatFit([...list], there.length + files.length);
@@ -76,7 +81,11 @@ export function FormFiles({
       id={id}
       role="group"
       aria-labelledby={labelId}
-      aria-describedby={descriptionId}
+      aria-describedby={
+        [descriptionId, taken ? `${id}-taken` : undefined]
+          .filter(Boolean)
+          .join(" ") || undefined
+      }
       className="flex flex-col gap-2"
     >
       {required ? <span className="sr-only">{t`Required`}</span> : null}
@@ -118,6 +127,7 @@ export function FormFiles({
         ref={input}
         type="file"
         multiple
+        accept={offeredFiles(accepts)}
         className="hidden"
         tabIndex={-1}
         aria-hidden
@@ -136,6 +146,11 @@ export function FormFiles({
         {busy ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden />}
         {t`Add a file`}
       </Button>
+      {taken ? (
+        <p id={`${id}-taken`} className="text-xs text-muted-foreground">
+          {taken}
+        </p>
+      ) : null}
       {problem ? (
         <p role="alert" className="text-xs text-danger">
           {problem}

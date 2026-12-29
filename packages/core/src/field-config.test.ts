@@ -442,6 +442,23 @@ describe("a button's settings", () => {
   });
 });
 
+describe("the kinds of file a field takes", () => {
+  it("keeps those it knows, each once", () => {
+    expect(parseColumnConfig("attachment", {})).toEqual({});
+    expect(
+      parseColumnConfig("attachment", { accepts: ["pdf", "image"] }),
+    ).toEqual({ accepts: ["pdf", "image"] });
+    for (const accepts of [[], ["pdf", "pdf"], ["archive"], "pdf"]) {
+      expect(() => parseColumnConfig("attachment", { accepts })).toThrow(
+        "Invalid column",
+      );
+    }
+    expect(() => parseColumnConfig("text", { accepts: ["pdf"] })).toThrow(
+      "Invalid column",
+    );
+  });
+});
+
 describe("a field's settings on a public link", () => {
   it("keeps how values are drawn, and nothing else", () => {
     const kept = linkColumnConfig({
@@ -459,6 +476,7 @@ describe("a field's settings on a public link", () => {
       ratingIcon: "star",
       ratingColor: "red",
       multiple: true,
+      accepts: ["image"],
       richText: true,
       expr: { op: "col", name: "salary" },
       relation: "link",
@@ -481,6 +499,7 @@ describe("a field's settings on a public link", () => {
     });
     expect(Object.keys(kept).sort()).toEqual(
       [
+        "accepts",
         "appearance",
         "date",
         "durationFormat",

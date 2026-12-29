@@ -60,6 +60,7 @@ import {
   DateSettings,
   DefaultSettings,
   DurationSettings,
+  FilesSettings,
   LongTextSettings,
   Missing,
   missingProps,
@@ -429,6 +430,9 @@ export function FieldEditor({
                 <DurationSettings {...settings} />
               ) : null}
               {fieldType === "user" ? <PeopleSettings {...settings} /> : null}
+              {fieldType === "attachment" ? (
+                <FilesSettings {...settings} />
+              ) : null}
               {fieldType === "button" ? <ButtonSettings {...settings} /> : null}
               {fieldType === "link" && isNew ? (
                 <NewLinkSettings {...settings} table={table} tables={tables} />

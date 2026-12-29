@@ -19,13 +19,16 @@ import {
   buildReadFilesHeld,
   columnNameSchema,
   type EngineCatalog,
+  type EngineColumn,
   type ErrorCode,
+  type FileKind,
   isImageAttachmentMime,
   isInlineAttachmentMime,
   keysIn,
   NOT_IN_A_NAME,
   resolveAttachmentMaxBytes,
   ownValue,
+  takesFile,
 } from "@tableurdb/core";
 import { type Database, runStatement } from "@tableurdb/db";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -48,7 +51,7 @@ import {
 } from "./upload-slots.js";
 import { acceptsFormFile, openShare } from "./data/open-share.js";
 import { stagedDeadline } from "./data/staged-attachments.js";
-import { openTable } from "./access/open-table.js";
+import { openTable, type OpenTable } from "./access/open-table.js";
 
 const THUMB_EDGE = 320;
 
@@ -178,6 +181,8 @@ export async function storeAttachment(
     filename: string;
     /** A public form's link: the file waits for its answer (ADR 0062). */
     stagedShareId?: string;
+    /** The kinds the field it is sent for takes, when one is named. */
+    accepts?: readonly FileKind[] | undefined;
   } & AttachmentSource,
 ): Promise<AttachmentMeta> {
   const head = await headOf(input);
@@ -195,6 +200,9 @@ export async function storeAttachment(
     })
   ) {
     throw new AppError("attachment_type_refused");
+  }
+  if (!takesFile(input.accepts, { filename: input.filename, mime })) {
+    throw new AppError("file_not_taken");
   }
   const size = "bytes" in input ? input.bytes.length : input.size;
   await assertStorageRoom(db, {
@@ -405,37 +413,119 @@ export async function refusedFileCells<Cell extends FileCell>(
   if (unsent.length > 0) {
     for (const key of await filesShown(db, engine, unsent)) reached.add(key);
   }
-  const heldBefore = (
-    cell: FileCell,
-  ): Array<{ rowId: string; field: string; key: string }> => {
-    const { rowId, field } = cell;
-    if (rowId === undefined) return [];
-    return cell.keys.flatMap((key) =>
-      known.has(key) && !reached.has(key)
-        ? [{ rowId: rowId.toLowerCase(), field, key }]
-        : [],
-    );
-  };
-  const asked = cells.flatMap(heldBefore);
-  const place = (file: { rowId: string; field: string; key: string }) =>
-    `${file.rowId} ${file.field} ${file.key}`;
-  const held = new Set(
-    asked.length === 0
-      ? []
-      : (
-          await runStatement<{ rowId: string; field: string; key: string }>(
-            db,
-            buildReadFilesHeld({ tableId: engine.table.id, files: asked }),
-          )
-        ).map(place),
+  const inQuestion = (key: string) => known.has(key) && !reached.has(key);
+  const held = await heldBefore(
+    db,
+    engine,
+    cells.flatMap((cell) => placesOf(cell, inQuestion)),
   );
   return cells.filter((cell) => {
     const before = new Set(
-      heldBefore(cell).flatMap((file) =>
+      placesOf(cell, inQuestion).flatMap((file) =>
         held.has(place(file)) ? [file.key] : [],
       ),
     );
     return cell.keys.some((key) => !reached.has(key) && !before.has(key));
+  });
+}
+
+/** A file, and the cell it is in. */
+type FilePlace = { rowId: string; field: string; key: string };
+
+const place = (file: FilePlace) => `${file.rowId} ${file.field} ${file.key}`;
+
+/** A cell's files that are `asked` about, where its row is there already. */
+function placesOf(
+  { rowId, field, keys }: FileCell,
+  asked: (key: string) => boolean,
+): FilePlace[] {
+  if (rowId === undefined) return [];
+  return keys.flatMap((key) =>
+    asked(key) ? [{ rowId: rowId.toLowerCase(), field, key }] : [],
+  );
+}
+
+/** Those of these files that their own cell held before, by its history. */
+async function heldBefore(
+  db: Database,
+  engine: EngineCatalog,
+  files: readonly FilePlace[],
+): Promise<ReadonlySet<string>> {
+  if (files.length === 0) return new Set();
+  const held = await runStatement<FilePlace>(
+    db,
+    buildReadFilesHeld({ tableId: engine.table.id, files }),
+  );
+  return new Set(held.map(place));
+}
+
+/** What a field of files takes, when it says so. */
+const acceptsOf = (column: EngineColumn): readonly FileKind[] | undefined =>
+  column.fieldType === "attachment" ? column.config.accepts : undefined;
+
+/**
+ * Among the cells a write fills, those given a file of a kind their field
+ * does not take. One the field holds is none of them, on this row or on
+ * another its writer sees: a field may be told what it takes once files are
+ * there, and they stay, a row's copy included. Nor is one the same cell held
+ * before: an undo puts it back.
+ */
+export async function cellsNotTaking<Cell extends FileCell>(
+  db: Database,
+  engine: EngineCatalog,
+  cells: readonly Cell[],
+): Promise<Cell[]> {
+  const accepts = new Map(
+    engine.table.columns.flatMap((column) => {
+      const kinds = acceptsOf(column);
+      return kinds ? [[column.name, kinds] as const] : [];
+    }),
+  );
+  const asked = cells.filter((cell) => accepts.has(cell.field));
+  const keys = [...new Set(asked.flatMap((cell) => cell.keys))];
+  if (keys.length === 0) return [];
+  const files = new Map(
+    (
+      await db
+        .selectFrom("attachments")
+        .select(["key", "filename", "mime"])
+        .where("tableId", "=", engine.table.id)
+        .where("key", "in", keys)
+        .execute()
+    ).map((file) => [file.key, file]),
+  );
+  // A key that names no file here is refused as such (`refusedFileCells`).
+  const strange = (field: string) => (key: string) => {
+    const file = files.get(key);
+    return file !== undefined && !takesFile(accepts.get(field), file);
+  };
+  const wrong = asked.flatMap((cell) => {
+    const left = cell.keys.filter(strange(cell.field));
+    return left.length > 0 ? [{ cell, left }] : [];
+  });
+  const holds = new Map<string, ReadonlySet<string>>();
+  for (const field of new Set(wrong.map(({ cell }) => cell.field))) {
+    const there = wrong.flatMap(({ cell, left }) =>
+      cell.field === field ? left : [],
+    );
+    holds.set(field, await filesShown(db, engine, there, field));
+  }
+  const inQuestion = (field: string) => (key: string) =>
+    strange(field)(key) && !holds.get(field)?.has(key);
+  const before = await heldBefore(
+    db,
+    engine,
+    wrong.flatMap(({ cell }) => placesOf(cell, inQuestion(cell.field))),
+  );
+  return wrong.flatMap(({ cell, left }) => {
+    const back = new Set(
+      placesOf(cell, inQuestion(cell.field)).flatMap((file) =>
+        before.has(place(file)) ? [file.key] : [],
+      ),
+    );
+    return left.some((key) => inQuestion(cell.field)(key) && !back.has(key))
+      ? [cell]
+      : [];
   });
 }
 
@@ -576,7 +666,11 @@ export function denyBusy(
     .send(publicErrorBody(503, code));
 }
 
-const uploadQuery = z.object({ tableId: z.uuid() });
+const uploadQuery = z.object({
+  tableId: z.uuid(),
+  /** The field it is sent for: what that field does not take is refused at once. */
+  field: columnNameSchema.optional(),
+});
 const shareParams = z.object({
   token: z.string().regex(/^[A-Za-z0-9_-]{32,64}$/),
 });
@@ -593,7 +687,12 @@ async function receiveAttachment(
   deps: HttpDeps,
   request: FastifyRequest,
   reply: FastifyReply,
-  owner: { tableId: string; userId: string; stagedShareId?: string },
+  owner: {
+    tableId: string;
+    userId: string;
+    stagedShareId?: string;
+    accepts?: readonly FileKind[] | undefined;
+  },
   answer: (meta: AttachmentMeta) => object,
 ) {
   const maxBytes = resolveAttachmentMaxBytes(
@@ -656,6 +755,24 @@ async function receiveAttachment(
 const keyParams = z.object({ key: z.string().regex(ATTACHMENT_KEY) });
 const serveQuery = z.object({ download: z.enum(["1"]).optional() });
 
+/** The field of files a caller names, as they see it; null when it is none. */
+async function fileFieldOf(
+  db: Database,
+  table: OpenTable["table"],
+  actor: { user: { id: string }; bindings: readonly Binding[] },
+  name: string,
+): Promise<EngineColumn | null> {
+  const { engine } = await readerEngine(db, table, {
+    userId: actor.user.id,
+    bindings: actor.bindings,
+  });
+  const column = engine.table.columns.find((item) => item.name === name);
+  return column?.fieldType === "attachment" &&
+    !engine.access?.hidden(engine.table.id, name)
+    ? column
+    : null;
+}
+
 export async function registerAttachmentRoutes(
   app: FastifyInstance,
   deps: HttpDeps,
@@ -683,11 +800,22 @@ export async function registerAttachmentRoutes(
         "rows.write",
       );
       if (typeof opened === "string") return deny(reply, 403);
+      const { tableId, field } = query.data;
+      const column =
+        field === undefined
+          ? undefined
+          : await fileFieldOf(deps.db, opened.table, actor, field);
+      // A field kept from the caller answers as one that is not there.
+      if (column === null) return deny(reply, 400, "unknown_column");
       return receiveAttachment(
         deps,
         request,
         reply,
-        { tableId: query.data.tableId, userId: actor.user.id },
+        {
+          tableId,
+          userId: actor.user.id,
+          accepts: column && acceptsOf(column),
+        },
         (meta) => meta,
       );
     },
@@ -737,6 +865,9 @@ export async function registerAttachmentRoutes(
           tableId: opened.table.id,
           userId: opened.visitor?.id ?? opened.share.createdBy,
           stagedShareId: opened.share.id,
+          accepts: opened.engine.table.columns
+            .filter((column) => column.name === query.data.field)
+            .map(acceptsOf)[0],
         },
         (meta) => ({ key: meta.key, filename: meta.filename, size: meta.size }),
       );

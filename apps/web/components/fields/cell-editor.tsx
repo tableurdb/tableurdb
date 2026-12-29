@@ -4,6 +4,7 @@ import {
   linksOneRow,
   readCellValue,
   MAX_CELL_FILES,
+  offeredFiles,
   parseColor,
 } from "@tableurdb/core";
 import {
@@ -60,6 +61,7 @@ import {
 import { composing } from "../../lib/composing";
 import { attachmentList, isLinkArray } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
+import { useFilesTaken } from "../../lib/file-kinds";
 import { useFileRefusal } from "../../lib/file-refusal";
 import { useFormatBytes } from "../../lib/format-bytes";
 import {
@@ -1169,6 +1171,8 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
   const formatBytes = useFormatBytes();
   const errorText = useErrorText();
   const refusal = useFileRefusal("cell");
+  const { accepts } = column.config;
+  const taken = useFilesTaken(accepts);
   const { updateCells, table, rowNow } = useTable();
   const current = row[column.name as keyof RowItem];
   const files = useMemo(() => attachmentList(current), [current]);
@@ -1210,7 +1214,9 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
       const added: string[] = [];
       for (const file of fit) {
         try {
-          added.push((await sendFile(tableFileUrl(table.id), file)).key);
+          added.push(
+            (await sendFile(tableFileUrl(table.id, column.name), file)).key,
+          );
         } catch (cause) {
           if (!(cause instanceof FileRefused)) throw cause;
           toast.error(refusal(cause, file.name));
@@ -1250,6 +1256,7 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
             ref={input}
             type="file"
             multiple
+            accept={offeredFiles(accepts)}
             className="hidden"
             onChange={(event) => {
               if (event.target.files?.length) void upload(event.target.files);
@@ -1265,6 +1272,9 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
             {busy ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden />}
             {t`Add a file`}
           </Button>
+          {taken ? (
+            <p className="mt-2 text-xs text-muted-foreground">{taken}</p>
+          ) : null}
         </>
       }
     >

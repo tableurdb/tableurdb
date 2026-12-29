@@ -8,6 +8,7 @@ import {
   compareInstants,
   compareIsoDates,
   type FieldType,
+  type FileKind,
   type FilterGroup,
   fitsTextRules,
   isConvertible,
@@ -109,6 +110,8 @@ export type FieldDraft = {
   /** A collaborator field takes several people, and tells them. */
   multiple: boolean;
   notify: boolean;
+  /** The kinds of file a field of files takes; none ticked, any. */
+  accepts: FileKind[];
   formula: string;
   /** A formula that is a rule of its rows: false refuses the row (ADR 0233). */
   check: boolean;
@@ -247,6 +250,7 @@ export function draftOf(
     durationFormat: (config.durationFormat as string | undefined) ?? "h:mm",
     multiple: (config.multiple as boolean | undefined) ?? false,
     notify: (config.notify as boolean | undefined) ?? true,
+    accepts: (config.accepts as FileKind[] | undefined) ?? [],
     formula: editing?.formulaSource ?? "",
     check: editing?.fieldType === "formula" && config.check === true,
     buttonLabel: button.label ?? "",
@@ -516,7 +520,7 @@ const SETTINGS: Record<FieldType, Settings> = {
     multiple: draft.multiple,
     ...(draft.notify ? {} : { notify: false }),
   }),
-  attachment: NO_SETTINGS,
+  attachment: ({ accepts }) => (accepts.length > 0 ? { accepts } : {}),
   relation_one_to_many: NO_SETTINGS,
   relation_many_to_many: NO_SETTINGS,
   formula: NO_SETTINGS,
@@ -568,6 +572,7 @@ const CONTROLLED: ReadonlySet<string> = new Set<keyof ColumnConfig>([
   "durationFormat",
   "multiple",
   "notify",
+  "accepts",
   "button",
 ]);
 const CONTROLLED_IN: Record<"number" | "date", ReadonlySet<string>> = {

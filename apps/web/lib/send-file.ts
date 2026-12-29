@@ -42,9 +42,9 @@ export function formFileUrl(token: string, field: string): string {
   return `/api/shares/${encodeURIComponent(token)}/attachments?field=${encodeURIComponent(field)}`;
 }
 
-/** Where a member sends a file for a table. */
-export function tableFileUrl(tableId: string): string {
-  return `/api/attachments?tableId=${encodeURIComponent(tableId)}`;
+/** Where a member sends a file for a field of a table. */
+export function tableFileUrl(tableId: string, field: string): string {
+  return `/api/attachments?tableId=${encodeURIComponent(tableId)}&field=${encodeURIComponent(field)}`;
 }
 
 /**

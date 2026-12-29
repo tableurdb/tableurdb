@@ -37,6 +37,7 @@ import type { Database } from "@tableurdb/db";
 import {
   assertAttachmentKeys,
   type FileCell,
+  cellsNotTaking,
   refusedFileCells,
 } from "../attachments.js";
 import type { GivenProof } from "../auth/proofs.js";
@@ -370,8 +371,9 @@ function filesAdded(
 
 /**
  * The files written in these values are ones their writer may name
- * (`refusedFileCells`); a public form's answer may carry only the files its
- * link sent. `rows` match `existing` by place, and a new row has none.
+ * (`refusedFileCells`), of a kind their field takes (`cellsNotTaking`); a
+ * public form's answer may carry only the files its link sent. `rows` match
+ * `existing` by place, and a new row has none.
  */
 async function assertAttachments(
   db: Database,
@@ -380,30 +382,34 @@ async function assertAttachments(
   existing: readonly string[],
   stagedShareId: string | undefined,
 ): Promise<void> {
-  if (stagedShareId !== undefined) {
-    await assertAttachmentKeys(
-      db,
-      scope.table.id,
-      filesAdded(scope, rows),
-      stagedShareId,
-    );
-    return;
-  }
   const cells = rows.flatMap((row, record) =>
     fileCellsOf(scope.engine, row.values, existing[record]).map((cell) => ({
       ...cell,
       record,
     })),
   );
-  const [refused] = await refusedFileCells(
-    db,
-    scope.engine,
-    scope.actorId,
-    cells,
-  );
-  if (!refused) return;
-  const { record, field } = refused;
-  throw Object.assign(new AppError("invalid_attachment"), { record, field });
+  const assertNone = (
+    code: "invalid_attachment" | "file_not_taken",
+    [refused]: typeof cells,
+  ) => {
+    if (!refused) return;
+    const { record, field } = refused;
+    throw Object.assign(new AppError(code), { record, field });
+  };
+  if (stagedShareId === undefined) {
+    assertNone(
+      "invalid_attachment",
+      await refusedFileCells(db, scope.engine, scope.actorId, cells),
+    );
+  } else {
+    await assertAttachmentKeys(
+      db,
+      scope.table.id,
+      filesAdded(scope, rows),
+      stagedShareId,
+    );
+  }
+  assertNone("file_not_taken", await cellsNotTaking(db, scope.engine, cells));
 }
 
 function relationColumn(scope: RowScope, name: string): EngineColumn {

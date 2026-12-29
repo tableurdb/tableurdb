@@ -265,8 +265,8 @@ export function FormView(props: ViewProps) {
                   disabled={!props.canEdit}
                   labelClassName="text-sm text-foreground"
                   links={links}
-                  send={(_column, file) =>
-                    sendFile(tableFileUrl(table.table.id), file)
+                  send={(field, file) =>
+                    sendFile(tableFileUrl(table.table.id, field.name), file)
                   }
                 />
                 <Button

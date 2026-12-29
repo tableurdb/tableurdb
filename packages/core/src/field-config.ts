@@ -11,6 +11,7 @@ import {
   isIsoDate,
   isIsoDateTime,
 } from "./iso-date";
+import { FILE_KINDS, type FileKind } from "./attachment-types";
 import { type FieldType } from "./field-types";
 import { AppError } from "./errors";
 import { ceilingOf } from "./limits";
@@ -242,6 +243,8 @@ export type ColumnConfig = {
   ratingColor?: OptionColor;
   multiple?: boolean;
   notify?: boolean;
+  /** The kinds of file a field of files takes; any when it says none. */
+  accepts?: FileKind[];
   richText?: boolean;
   expr?: FormulaExpr;
   /**
@@ -494,7 +497,16 @@ const CONFIG_SCHEMAS: Record<FieldType, z.ZodType<ColumnConfig>> = {
       defaultValue: z.literal("me").optional(),
     })
     .strict(),
-  attachment: z.object({}).strict(),
+  attachment: z
+    .object({
+      accepts: z
+        .array(z.enum(FILE_KINDS))
+        .min(1)
+        .max(FILE_KINDS.length)
+        .refine((kinds) => new Set(kinds).size === kinds.length)
+        .optional(),
+    })
+    .strict(),
   relation_one_to_many: z
     .object({
       inverseOf: z.uuid().optional(),
@@ -652,6 +664,7 @@ const LINK_CONFIG_KEYS = [
   "ratingIcon",
   "ratingColor",
   "multiple",
+  "accepts",
   "richText",
 ] as const satisfies ReadonlyArray<keyof ColumnConfig>;
 

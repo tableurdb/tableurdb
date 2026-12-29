@@ -2553,6 +2553,10 @@ msgstr "Vorgang eines Passkeys"
 msgid "A password takes at most {max} characters."
 msgstr "Ein Passwort hat höchstens {max} Zeichen."
 
+#: components/fields/field-settings.tsx
+msgid "A PDF and a PNG, JPEG, GIF or WebP image are told by what the file holds, everything else by the end of its name. Files already in the table stay."
+msgstr "Ein PDF und ein Bild in PNG, JPEG, GIF oder WebP werden am Inhalt der Datei erkannt, alles andere am Ende ihres Namens. Dateien, die schon in der Tabelle sind, bleiben."
+
 #: components/fields/field-meta.tsx
 msgid "A phone number"
 msgstr "Eine Telefonnummer"
@@ -4621,6 +4625,10 @@ msgstr "Attribute"
 #: components/admin/attributes-tab.tsx
 msgid "Attributes of a person"
 msgstr "Attribute einer Person"
+
+#: lib/file-kinds.ts
+msgid "Audio"
+msgstr "Audio"
 
 #: components/admin/account-instance-roles.tsx
 #: components/admin/account-page.tsx
@@ -8586,6 +8594,15 @@ msgstr "Gesendete Dateien"
 msgid "Files sent to public forms"
 msgstr "An öffentliche Formulare gesendete Dateien"
 
+#: components/fields/field-settings.tsx
+#: components/history/setting-words.ts
+msgid "Files taken"
+msgstr "Angenommene Dateien"
+
+#: lib/file-kinds.ts
+msgid "Files taken: {kinds}"
+msgstr "Angenommene Dateien: {kinds}"
+
 #: components/table/import-page.tsx
 msgid "Files: not imported"
 msgstr "Dateien: nicht importiert"
@@ -9724,6 +9741,10 @@ msgstr "Wenn die Zeile passt:"
 #: components/table/automation-labels.ts
 msgid "If… then… otherwise…"
 msgstr "Wenn… dann… sonst…"
+
+#: lib/file-kinds.ts
+msgid "Images"
+msgstr "Bilder"
 
 #: components/admin/permission-labels.ts
 #: components/admin/support-tab.tsx
@@ -13959,6 +13980,10 @@ msgstr "Eingefügte Daten"
 msgid "Pattern"
 msgstr "Muster"
 
+#: lib/file-kinds.ts
+msgid "PDF"
+msgstr "PDF"
+
 #: components/admin/health-tab.tsx
 msgid "Pending deliveries"
 msgstr "Ausstehende Zustellungen"
@@ -14195,6 +14220,10 @@ msgstr "Import wird vorbereitet…"
 #: components/table/use-view-print.ts
 msgid "Preparing the print…"
 msgstr "Druck wird vorbereitet…"
+
+#: lib/file-kinds.ts
+msgid "Presentations"
+msgstr "Präsentationen"
 
 #: components/shell/product-tour.tsx
 msgid "Press Space, or open a row, for its fields, comments, and history."
@@ -17528,6 +17557,10 @@ msgstr "Teilt den Text in eine Liste auf."
 msgid "Spreadsheet import"
 msgstr "Import einer Arbeitsmappe"
 
+#: lib/file-kinds.ts
+msgid "Spreadsheets"
+msgstr "Tabellenkalkulationen"
+
 #: components/admin/sources-tab.tsx
 msgid "SQL Server Change Tracking"
 msgstr "Änderungsnachverfolgung von SQL Server"
@@ -18279,6 +18312,10 @@ msgstr "Text, den eine Formel berechnet"
 #: components/admin/limits-tab.tsx
 msgid "Text a formula repeats"
 msgstr "Text, den eine Formel wiederholt"
+
+#: lib/file-kinds.ts
+msgid "Text documents"
+msgstr "Textdokumente"
 
 #: components/history/setting-words.ts
 msgid "Text guards removed"
@@ -20239,6 +20276,10 @@ msgid "This field appears twice"
 msgstr "Dieses Feld kommt zweimal vor"
 
 #: lib/errors.ts
+msgid "This field does not take that kind of file."
+msgstr "Dieses Feld nimmt diese Art von Datei nicht an."
+
+#: lib/errors.ts
 msgid "This field has just changed type: nothing was written, read it again"
 msgstr "Dieses Feld hat gerade den Typ gewechselt: Nichts wurde geschrieben, laden Sie es neu"
 
@@ -21845,6 +21886,10 @@ msgstr "Überprüfen"
 msgid "Version"
 msgstr "Version"
 
+#: lib/file-kinds.ts
+msgid "Video"
+msgstr "Video"
+
 #: components/admin/sources-tab.tsx
 msgid "view"
 msgstr "Ansicht"
@@ -22507,6 +22552,10 @@ msgstr "Mit einer Zeitzone sehen, erfassen, filtern und gruppieren alle die Wert
 #: lib/limits.ts
 msgid "With an alternative (|) or a lazy repeat (*?), {engine} keeps the first match and PostgreSQL the longest: {fn} may find another text. This is a {engine} limit."
 msgstr "Bei einer Alternative (|) oder einer genügsamen Wiederholung (*?) behält {engine} den ersten Treffer und PostgreSQL den längsten: {fn} kann einen anderen Text finden. Das ist eine Grenze von {engine}."
+
+#: components/fields/field-settings.tsx
+msgid "With nothing ticked, the field takes every file."
+msgstr "Ist nichts angehakt, nimmt das Feld jede Datei an."
 
 #: components/admin/invitations-panel.tsx
 msgid "Withdraw"

@@ -243,6 +243,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   invalid_link_count: msg`This link takes only one row`,
   invalid_attachment: msg`A file could not be attached. Add it again.`,
   attachment_type_refused: msg`That file type is not allowed on this instance.`,
+  file_not_taken: msg`This field does not take that kind of file.`,
   attachment_empty: msg`This file is empty.`,
   base_storage_full: msg`This file would take the base past the storage an administrator allows: remove files it no longer needs, or ask an administrator`,
   account_storage_full: msg`This file would take your files past the storage an administrator allows: remove files you no longer need, or ask an administrator`,

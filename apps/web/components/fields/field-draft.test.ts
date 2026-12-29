@@ -389,6 +389,11 @@ describe("configOf", () => {
     expect(
       configOf(fresh({ fieldType: "user", multiple: true, notify: false }), {}),
     ).toEqual({ multiple: true, notify: false });
+    const files = fresh({ fieldType: "attachment" });
+    expect(configOf(files, {})).toEqual({});
+    expect(configOf({ ...files, accepts: ["image", "pdf"] }, {})).toEqual({
+      accepts: ["image", "pdf"],
+    });
     expect(
       configOf(
         fresh({

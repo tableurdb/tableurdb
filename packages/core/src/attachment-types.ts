@@ -196,3 +196,78 @@ export function attachmentPreviewKind(
   if (type === "text/plain") return "text";
   return null;
 }
+
+/** The kinds of file a field may ask for. */
+export const FILE_KINDS = [
+  "image",
+  "pdf",
+  "document",
+  "spreadsheet",
+  "presentation",
+  "audio",
+  "video",
+] as const;
+export type FileKind = (typeof FILE_KINDS)[number];
+
+/**
+ * The extensions of each kind, but those of the images drawn here and of a
+ * PDF: these are told by the file's first bytes, never by its name.
+ */
+const KIND_EXTENSIONS: Readonly<Record<FileKind, readonly string[]>> = {
+  image: [".avif", ".bmp", ".heic", ".heif", ".svg", ".tif", ".tiff"],
+  pdf: [],
+  document: [".doc", ".docm", ".docx", ".md", ".odt", ".pages", ".rtf", ".txt"],
+  spreadsheet: [".csv", ".numbers", ".ods", ".tsv", ".xls", ".xlsm", ".xlsx"],
+  presentation: [".key", ".odp", ".ppt", ".pptm", ".pptx"],
+  audio: [".aac", ".flac", ".m4a", ".mp3", ".oga", ".ogg", ".opus", ".wav"],
+  video: [".avi", ".m4v", ".mkv", ".mov", ".mp4", ".webm"],
+};
+
+const KIND_OF_EXTENSION: ReadonlyMap<string, FileKind> = new Map(
+  FILE_KINDS.flatMap((kind) =>
+    KIND_EXTENSIONS[kind].map((extension) => [extension, kind] as const),
+  ),
+);
+
+/**
+ * The kind of a file as it is kept: by what it holds where its bytes said so
+ * (`mime`), else by its name. A name that ends in `.pdf` or `.png` over
+ * something else is of no kind.
+ */
+export function fileKindOf(file: {
+  filename: string;
+  mime: string;
+}): FileKind | undefined {
+  if (isImageAttachmentMime(file.mime)) return "image";
+  if (file.mime.toLowerCase() === "application/pdf") return "pdf";
+  return KIND_OF_EXTENSION.get(attachmentExtensionOf(file.filename) ?? "");
+}
+
+/** Whether a field that takes these kinds takes this file; any when it says none. */
+export function takesFile(
+  accepts: readonly FileKind[] | undefined,
+  file: { filename: string; mime: string },
+): boolean {
+  if (!accepts) return true;
+  const kind = fileKindOf(file);
+  return kind !== undefined && accepts.includes(kind);
+}
+
+/**
+ * What a browser's file dialog is told to offer (`accept`). A photograph in
+ * HEIC is taken and not offered: a phone that is not asked for one sends it
+ * as a JPEG, which every browser draws.
+ */
+export function offeredFiles(
+  accepts: readonly FileKind[] | undefined,
+): string | undefined {
+  return accepts
+    ?.flatMap((kind) => [
+      ...(kind === "image" ? IMAGE_TYPES : []),
+      ...(kind === "pdf" ? ["application/pdf"] : []),
+      ...KIND_EXTENSIONS[kind].filter(
+        (extension) => !/^\.hei[cf]$/.test(extension),
+      ),
+    ])
+    .join(",");
+}
