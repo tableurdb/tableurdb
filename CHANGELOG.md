@@ -209,6 +209,9 @@ first.
   others can be changed again, and they can be taken out of it; no other cell
   takes them.
 
+- **An account's page in Administration stays still while it is read**: its
+  attributes, its rights of the day and what it did came one after the other,
+  and pushed down the links under them as one was pressed.
 - **Administration counts the links to a whole base** among a base's ways out:
   its list of bases said none where a base had only that one.
 
