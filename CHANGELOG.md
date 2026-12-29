@@ -8,6 +8,16 @@ first.
 
 ## Unreleased
 
+## 0.41.0 - 2026-12-29
+
+**One thing to do after upgrading from 0.40.0: choose the instance's time zone**,
+in Administration, Settings. Until then it stays in UTC, as before. Nothing breaks
+for most operators. Migrations 0028 to 0030, quick. What answers otherwise, and
+what to do where it matters to you: a program that reads comments, whose `text`
+may be empty beside files; an automation on a schedule, whose conditions and dates
+are now read in its own time zone; a role kept to the rows of the day; an address
+listed in `ADMIN_EMAILS`. Each is told below.
+
 ### Added
 
 - **An instance has a time zone**, in Administration, Settings, beside its
