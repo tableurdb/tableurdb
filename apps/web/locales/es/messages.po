@@ -13440,6 +13440,10 @@ msgstr "No guardado: este campo pide un motivo."
 msgid "Not sent (set here)"
 msgstr "No enviado (definido aquí)"
 
+#: lib/known-text.ts
+msgid "Not sent: the person this webhook sends as may no longer read or export this"
+msgstr "No enviado: la persona en cuyo nombre envía este webhook ya no puede leer ni exportar esto"
+
 #: components/admin/sources-tab.tsx
 msgid "Not set"
 msgstr "Sin definir"

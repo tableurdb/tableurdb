@@ -16,4 +16,5 @@ export const OUTBOUND_FAILURES = {
   tls: "TLS error",
   noMail: "Mail is not configured",
   sealed: "Sealed with a lost key",
+  notTold: "Not told any more",
 } as const;

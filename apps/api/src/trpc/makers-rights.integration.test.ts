@@ -12,7 +12,10 @@ import {
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addLocalGroupMember, createLocalGroup } from "../scim/groups.js";
-import { handleWebhookEvent } from "../webhooks.js";
+import { withAudit } from "../data/audit-context.js";
+import { fakeSmtp } from "../mail.test-helpers.js";
+import { addDeliveries, runDelivery } from "../outbound/deliveries.js";
+import { handleWebhookEvent, webhookDestination } from "../webhooks.js";
 import { adminBench } from "./admin-bench.test-helpers.js";
 import {
   enrollTotp,
@@ -37,6 +40,7 @@ describe("a view changed by a member who could not make its link", () => {
   let tableId = "";
   let baseId = "";
   let groupId = "";
+  let ownerId = "";
   let serial = 0;
   const { browser, account, start } = adminBench(
     "narrowed_editor",
@@ -46,7 +50,7 @@ describe("a view changed by a member who could not make its link", () => {
   beforeAll(async () => {
     ({ db, close, admin } = await start());
     owner = browser();
-    const ownerId = await signUpProved(owner, db, account("owner"));
+    ownerId = await signUpProved(owner, db, account("owner"));
     await enrollTotp(owner);
     editor = browser();
     const editorId = await signUpProved(editor, db, account("editor"));
@@ -428,5 +432,267 @@ describe("a view changed by a member who could not make its link", () => {
     // Told by someone else what to send, it sends what they may take out.
     await hooks.updateWebhook({ webhookId, filter: null });
     expect(await sent()).toBe(1);
+  });
+
+  describe("a webhook's delivery kept, then sent for another maker", () => {
+    let smtp: Awaited<ReturnType<typeof fakeSmtp>>;
+    let keeperRole = "";
+    let people = "";
+    let rows: Record<"north" | "south", string>;
+    let hooks = 0;
+
+    beforeAll(async () => {
+      smtp = await fakeSmtp();
+      ({ id: keeperRole } = await admin.call().admin.roles.create({
+        name: "Delivery keeper",
+        permissions: [
+          "rows.read",
+          "data.export",
+          "webhooks.manage",
+          "rows.comment",
+        ],
+      }));
+      ({ tableId: people } = await ruledByRow());
+      await owner.call().catalog.addColumn({
+        tableId: people,
+        column: { name: "salary", label: "Salary", fieldType: "text" },
+      });
+      await owner
+        .call()
+        .catalog.setTableRole({ tableId: people, groupId, role: keeperRole });
+      await rules(where("team", "North"));
+      const made = async (team: string) =>
+        (
+          await owner.call().rows.insert({
+            tableId: people,
+            values: { title: "Cy", team, salary: "91234" },
+          })
+        ).id;
+      rows = { north: await made("North"), south: await made("South") };
+    });
+
+    afterAll(() => smtp.close());
+
+    /** What the editor's group reads: no salary, and the rows of `rowFilter`. */
+    const rules = (rowFilter: ReturnType<typeof where> | null) =>
+      owner.call().catalog.setTableAcl({
+        tableId: people,
+        groupId,
+        rowFilter,
+        columns: [
+          { column: "title", access: "read" },
+          { column: "team", access: "read" },
+          { column: "salary", access: "hide" },
+        ],
+      });
+
+    /** A webhook its owner made, and what it was to send when it failed. */
+    async function kept(event: Record<string, unknown>) {
+      hooks += 1;
+      const target = `hook-${String(hooks)}@example.org`;
+      const { id: webhookId } = await owner.call().catalog.createWebhook({
+        tableId: people,
+        kind: "smtp",
+        target,
+        events: ["insert", "update", "delete", "comment"],
+        includeValues: true,
+      });
+      await handleWebhookEvent(
+        { db, key: new Map() as never, smtp: {}, log: () => undefined },
+        { tableId: people, ...event } as never,
+      );
+      const delivery = await db
+        .selectFrom("deliveries")
+        .select("id")
+        .where("webhookId", "=", webhookId)
+        .executeTakeFirstOrThrow();
+      // Those of the tests before it hear of the same event.
+      await owner.call().catalog.updateWebhook({ webhookId, active: false });
+      await owner.call().catalog.updateWebhook({ webhookId, active: true });
+      return { webhookId, deliveryId: delivery.id, target };
+    }
+
+    /** One attempt, the relay answering: what it mailed, or why it did not. */
+    async function attempt(deliveryId: string, target: string) {
+      await runDelivery(
+        db,
+        {
+          webhook: webhookDestination({
+            db,
+            key: new Map() as never,
+            smtp: {
+              SMTP_HOST: "127.0.0.1",
+              SMTP_PORT: smtp.port,
+              SMTP_FROM: "grid@example.org",
+            },
+            log: () => undefined,
+          }),
+        },
+        deliveryId,
+      );
+      const { status, error } = await db
+        .selectFrom("deliveries")
+        .select(["status", "error"])
+        .where("id", "=", deliveryId)
+        .executeTakeFirstOrThrow();
+      if (status !== "success") return { status, error };
+      const { data } = await smtp.next(target);
+      return JSON.parse(data.slice(data.indexOf("{"))) as Record<
+        string,
+        unknown
+      >;
+    }
+
+    const refused = { status: "failed", error: "Not told any more" };
+
+    it("keeps from who gave it another address the field a rule hides from them", async () => {
+      const { webhookId, deliveryId } = await kept({
+        rowId: rows.north,
+        event: "update",
+        columns: ["title", "salary"],
+      });
+      const mine = "mine@example.org";
+      await editor.call().catalog.updateWebhook({ webhookId, target: mine });
+      // Given up, then asked for again by them: the same is held to.
+      await db
+        .updateTable("deliveries")
+        .set({ status: "failed", finishedAt: new Date() })
+        .where("id", "=", deliveryId)
+        .execute();
+      await editor.call().catalog.retryDelivery({ deliveryId });
+      const sent = await attempt(deliveryId, mine);
+      expect(sent).toMatchObject({
+        changed: ["title"],
+        row: { id: rows.north },
+      });
+      expect(sent).not.toHaveProperty("row.fields.salary");
+      expect(sent).toHaveProperty("row.fields.title", "Cy");
+      const [last] = await db
+        .selectFrom("deliveries")
+        .select("payload")
+        .where("id", "=", deliveryId)
+        .execute();
+      expect(last?.payload).toBeNull();
+    });
+
+    it("sends its maker, unchanged, what it kept, the row gone since", async () => {
+      const row = await owner.call().rows.insert({
+        tableId: people,
+        values: { title: "Di", team: "South", salary: "91234" },
+      });
+      const { deliveryId, target } = await kept({
+        rowId: row.id,
+        event: "insert",
+      });
+      await owner.call().rows.deleteMany({ tableId: people, rowIds: [row.id] });
+      expect(await attempt(deliveryId, target)).toMatchObject({
+        row: { fields: { title: "Di", team: "South", salary: "91234" } },
+      });
+    });
+
+    it.each([
+      [
+        "a row their rule keeps from them",
+        () => ({ rowId: rows.south, event: "insert" }),
+      ],
+      [
+        "a change of a field hidden from them alone",
+        () => ({ rowId: rows.north, event: "update", columns: ["salary"] }),
+      ],
+      [
+        "a deletion, which their rule cannot be asked about",
+        () => ({ rowId: rows.north, event: "delete" }),
+      ],
+    ])("sends another maker nothing of %s", async (_what, event) => {
+      const { webhookId, deliveryId, target } = await kept(event());
+      await editor.call().catalog.updateWebhook({ webhookId, target });
+      expect(await attempt(deliveryId, target)).toEqual(refused);
+    });
+
+    it("sends another maker a deletion where no rule keeps rows from them", async () => {
+      await rules(null);
+      const { webhookId, deliveryId, target } = await kept({
+        rowId: rows.south,
+        event: "delete",
+      });
+      await editor.call().catalog.updateWebhook({ webhookId, target });
+      expect(await attempt(deliveryId, target)).toMatchObject({
+        event: "delete",
+        rowId: rows.south,
+      });
+      await rules(where("team", "North"));
+    });
+
+    it("sends another maker a comment on the row, and none on a field hidden from them", async () => {
+      const said = async (field?: string) => {
+        const { id } = await owner.call().rows.addComment({
+          tableId: people,
+          rowId: rows.north,
+          body: "Look",
+          ...(field ? { field } : {}),
+        });
+        const { webhookId, deliveryId, target } = await kept({
+          rowId: rows.north,
+          event: "comment",
+          comment: { id },
+        });
+        await editor.call().catalog.updateWebhook({ webhookId, target });
+        return attempt(deliveryId, target);
+      };
+      expect(await said()).toMatchObject({ comment: { text: "Look" } });
+      expect(await said("salary")).toEqual(refused);
+    });
+
+    it("stops with its maker's right to take the rows out", async () => {
+      const { webhookId, deliveryId, target } = await kept({
+        rowId: rows.north,
+        event: "insert",
+      });
+      await editor.call().catalog.updateWebhook({ webhookId, target });
+      await owner
+        .call()
+        .catalog.setTableRole({ tableId: people, groupId, role: "reader" });
+      expect(await attempt(deliveryId, target)).toEqual(refused);
+      await owner
+        .call()
+        .catalog.setTableRole({ tableId: people, groupId, role: keeperRole });
+    });
+
+    it("says nothing of a row, nor of a comment, once its maker is gone", async () => {
+      const { webhookId, target } = await kept({
+        rowId: rows.north,
+        event: "insert",
+      });
+      await withAudit(db, { userId: ownerId, source: "web" }, (tx) =>
+        tx
+          .updateTable("webhooks")
+          .set({ createdBy: null })
+          .where("id", "=", webhookId)
+          .execute(),
+      );
+      const add = async (event: string, comment?: { id: string }) => {
+        const [id = ""] = await addDeliveries(db, [
+          {
+            webhookId,
+            event,
+            rowId: rows.north,
+            payload: {
+              id: "d",
+              event,
+              occurredAt: "2026-12-29T08:00:00.000Z",
+              table: { id: people, name: "People" },
+              rowId: rows.north,
+              changed: null,
+              source: "web",
+              row: { id: rows.north, status: null, fields: { title: "Cy" } },
+              ...(comment ? { comment } : {}),
+            },
+          },
+        ]);
+        return attempt(id, target);
+      };
+      expect(await add("insert")).toMatchObject({ row: null });
+      expect(await add("comment", { id: "c" })).toEqual(refused);
+    });
   });
 });

@@ -13440,6 +13440,10 @@ msgstr "Nicht gespeichert: Dieses Feld verlangt eine Begründung."
 msgid "Not sent (set here)"
 msgstr "Nicht gesendet (hier festgelegt)"
 
+#: lib/known-text.ts
+msgid "Not sent: the person this webhook sends as may no longer read or export this"
+msgstr "Nicht gesendet: Die Person, in deren Namen dieser Webhook sendet, darf dies nicht mehr lesen oder exportieren"
+
 #: components/admin/sources-tab.tsx
 msgid "Not set"
 msgstr "Nicht festgelegt"

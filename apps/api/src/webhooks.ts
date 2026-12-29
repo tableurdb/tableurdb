@@ -7,6 +7,7 @@ import {
   type FilterGroup,
   filterColumnNames,
   filterGroupSchema,
+  OUTBOUND_FAILURES,
   type RowEvent,
   stepBetween,
   touchesWatched,
@@ -728,6 +729,55 @@ async function payloadFor(
   };
 }
 
+/**
+ * What a delivery kept, as its webhook may send it now, or null when it may
+ * not. It was built for whoever had made the webhook then: their rights may
+ * have changed since, and whoever gave it another address is its maker now.
+ */
+async function stillTold(
+  db: Database,
+  hook: WebhookRow,
+  kept: WebhookPayload,
+): Promise<WebhookPayload | null> {
+  if (!hook.createdBy) return kept.comment ? null : { ...kept, row: null };
+  const engine = await creatorEngine(db, hook.createdBy, hook.tableId);
+  if (!engine) return null;
+  const ruled = Boolean(engine.access?.rowFilter(hook.tableId));
+  if (kept.event === "delete") return ruled ? null : kept;
+  const { rowId } = kept;
+  if (rowId === null || !ROW_EVENTS.has(kept.event)) return kept;
+  if (ruled) {
+    // Gone since, or out of their reach: nothing says any more which.
+    const { rows } = await readPage(
+      db,
+      engine,
+      { rowIds: [rowId], limit: 1, timeZone: "UTC", me: hook.createdBy },
+      { total: false },
+    );
+    if (rows.length === 0) return null;
+  }
+  const hidden = await hiddenInPast(db, engine, rowId);
+  const changed = kept.changed?.filter((name) => !hidden(name)) ?? null;
+  if (kept.changed?.length && !changed?.length) return null;
+  if (kept.comment) {
+    const { comment } = kept;
+    const event = kept.event as RowEvent["event"];
+    if (!(await commentTold(db, engine, { event, comment, rowId }))) {
+      return null;
+    }
+  }
+  return {
+    ...kept,
+    changed,
+    row: kept.row && {
+      ...kept.row,
+      fields: Object.fromEntries(
+        Object.entries(kept.row.fields).filter(([name]) => !hidden(name)),
+      ),
+    },
+  };
+}
+
 async function send(
   deps: Pick<HookDeps, "db" | "key" | "smtp">,
   hook: WebhookRow,
@@ -840,7 +890,13 @@ export function webhookDestination(deps: HookDeps): Destination {
     attempt: async (delivery) => {
       const hook = await hookOf(delivery.webhookId);
       if (!hook?.active) return { refused: "Webhook disabled" };
-      const { status, error } = await sendOnce(deps, hook, delivery.payload);
+      const payload = await stillTold(
+        deps.db,
+        hook,
+        delivery.payload as WebhookPayload,
+      );
+      if (!payload) return { refused: OUTBOUND_FAILURES.notTold };
+      const { status, error } = await sendOnce(deps, hook, payload);
       return error === null
         ? { sent: true, status }
         : { sent: false, status, error };

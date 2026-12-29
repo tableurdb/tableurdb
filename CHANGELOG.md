@@ -71,6 +71,11 @@ first.
   change in a closed row, what a webhook waits for, a button's address, a row's
   history, a row put back from the trash, and what a side table keeps in a client's
   database. A field's name is now given once in its table (see "Changed").
+- **A webhook's call sent again is held to what its maker may read now.** What had
+  failed kept what it was to say, as whoever made the webhook then could read it: sent
+  again later, or after somebody else gave the webhook another address, it could tell a
+  field or a row that a rule hides from its new maker, or from one whose rights had been
+  narrowed since. It leaves without that field, or not at all.
 - What named a link to a table deleted for good is marked, as for any other field: it
   holds on no row until it is set again.
 - A step that asked for a field deleted for good can be taken: nobody could any more.

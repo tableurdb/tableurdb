@@ -16,7 +16,9 @@ that waits to be tried again leaves signed with the new one. A header the webhoo
 was given is never shown again, and stays until it is replaced or taken off; a
 webhook moved to another host asks for it again, rather than send it there.
 
-It sends what its maker may read and export, and stops when they no longer may.
+It sends what its maker may read and export, and stops when they no longer may:
+a call that waits to be tried again, or that somebody sends again, is held to
+what its maker may read at that moment.
 Where a rule keeps fields from them, it does not name those, and sends nothing
 of a change that touched nothing else; where a rule keeps rows from them, it
 tells of no deletion.

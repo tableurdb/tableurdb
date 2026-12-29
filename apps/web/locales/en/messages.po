@@ -13440,6 +13440,10 @@ msgstr "Not saved: this field asks for a reason."
 msgid "Not sent (set here)"
 msgstr "Not sent (set here)"
 
+#: lib/known-text.ts
+msgid "Not sent: the person this webhook sends as may no longer read or export this"
+msgstr "Not sent: the person this webhook sends as may no longer read or export this"
+
 #: components/admin/sources-tab.tsx
 msgid "Not set"
 msgstr "Not set"

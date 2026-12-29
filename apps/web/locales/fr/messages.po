@@ -13440,6 +13440,10 @@ msgstr "Non enregistré : ce champ demande un motif."
 msgid "Not sent (set here)"
 msgstr "Non envoyé (réglé ici)"
 
+#: lib/known-text.ts
+msgid "Not sent: the person this webhook sends as may no longer read or export this"
+msgstr "Non envoyé : la personne au nom de qui ce webhook envoie ne peut plus lire ou exporter ceci"
+
 #: components/admin/sources-tab.tsx
 msgid "Not set"
 msgstr "Non défini"
