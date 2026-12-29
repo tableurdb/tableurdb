@@ -686,6 +686,8 @@ export const ERRORS = {
   source_conflict: [409, "Row changed in the source since it was read"],
   row_conflict: [409, "Value changed since it was read"],
   revert_stale: [409, "Changed since it was shown"],
+  // A write by a filter (ADR 0277), whose caller counted others.
+  matches_differ: [409, "Another number of records match, none was written"],
   revert_unavailable: [400, "This cannot be put back"],
   revert_file_gone: [400, "A file from that version is gone"],
   /** A number of the trail with more digits than a write takes. */

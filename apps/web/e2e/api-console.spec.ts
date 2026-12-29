@@ -81,6 +81,28 @@ test("the API page lists and creates rows with the reader's session", async ({
   await expect(page.getByLabel("Body")).toHaveValue(/"key": "code"/);
   await page.getByRole("button", { name: "Submit" }).click();
   await expect(answer).toContainText('"created": true');
+  // The bodies the page shows are taken as they are, their number aside:
+  // refused while it is not the rows', then written.
+  await page.getByRole("tab", { name: "Guide" }).click();
+  for (const call of ["update", "delete"]) {
+    const url = `/api/v1/tables/${tableId}/records/matching/${call}`;
+    const shown = (
+      await page.getByText(`records/matching/${call}"`).innerText()
+    )
+      .split("-d '")[1]
+      ?.replace(/'\s*$/, "");
+    const body = JSON.parse(shown ?? "") as Record<string, unknown>;
+    const refused = await page.request.post(url, { data: body });
+    expect(await refused.json()).toMatchObject({
+      code: "matches_differ",
+      detail: "3",
+    });
+    const written = await page.request.post(url, {
+      data: { ...body, expected: 3 },
+    });
+    expect(written.status(), await written.text()).toBe(200);
+  }
+  await page.getByRole("tab", { name: "Try it" }).click();
   // The place of now, then what changed since it: nothing yet.
   await page.getByLabel("Operation").selectOption("changes");
   await page.getByRole("button", { name: "Submit" }).click();

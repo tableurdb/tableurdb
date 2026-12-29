@@ -194,6 +194,7 @@ export const FAMILY_OF = {
   "reports.same_failure_ms": "outside",
   "reports.at_once": "outside",
   "api.records_per_call": "reads",
+  "api.matching_records": "reads",
   "sockets.message_chars": "work",
   "sockets.buffered_bytes": "work",
   "sockets.queued_messages": "work",

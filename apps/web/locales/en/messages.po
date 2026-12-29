@@ -4457,6 +4457,10 @@ msgid "Another database uses this file storage: a copy of this instance, or this
 msgstr "Another database uses this file storage: a copy of this instance, or this one before its database was restored. Files nothing names any more are kept meanwhile. Give a copy a bucket or a folder of its own: what is deleted for good there is deleted here too."
 
 #: lib/errors.ts
+msgid "Another number of rows match now: count them again, nothing was written"
+msgstr "Another number of rows match now: count them again, nothing was written"
+
+#: lib/errors.ts
 msgid "Another row already holds this value, in a field of unique values"
 msgstr "Another row already holds this value, in a field of unique values"
 
@@ -15149,6 +15153,10 @@ msgid "Record who opens this table on the change trail"
 msgstr "Record who opens this table on the change trail"
 
 #: components/admin/limits-tab.tsx
+msgid "Records one call of the API changes or deletes by a filter"
+msgstr "Records one call of the API changes or deletes by a filter"
+
+#: components/admin/limits-tab.tsx
 msgid "Records one call of the API writes"
 msgstr "Records one call of the API writes"
 
@@ -21749,6 +21757,10 @@ msgstr "To nest rows under one another, add a link to a row of this table."
 #: components/admin/auth-labels.ts
 msgid "To sign"
 msgstr "To sign"
+
+#: components/settings/api-docs.tsx
+msgid "To write every row a filter matches, {limit} at most, POST to records/matching/update or records/matching/delete, with view, filter or search and, in expected, how many rows you counted. When another number matches, nothing is written: 409 matches_differ says how many do."
+msgstr "To write every row a filter matches, {limit} at most, POST to records/matching/update or records/matching/delete, with view, filter or search and, in expected, how many rows you counted. When another number matches, nothing is written: 409 matches_differ says how many do."
 
 #: components/table/filter-builder.tsx
 msgid "today"

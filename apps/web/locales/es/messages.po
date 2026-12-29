@@ -4457,6 +4457,10 @@ msgid "Another database uses this file storage: a copy of this instance, or this
 msgstr "Otra base de datos usa este almacenamiento de archivos: una copia de esta instancia, o esta misma antes de restaurar su base de datos. Mientras tanto, se conservan los archivos que ya nada nombra. Dé a la copia un bucket o una carpeta propios: lo que se elimina definitivamente allí se elimina también aquí."
 
 #: lib/errors.ts
+msgid "Another number of rows match now: count them again, nothing was written"
+msgstr "Ahora coincide otro número de filas: cuéntelas de nuevo, no se ha escrito nada"
+
+#: lib/errors.ts
 msgid "Another row already holds this value, in a field of unique values"
 msgstr "Otra fila ya contiene este valor, en un campo de valores únicos"
 
@@ -15149,6 +15153,10 @@ msgid "Record who opens this table on the change trail"
 msgstr "Anotar en el registro de cambios quién abre esta tabla"
 
 #: components/admin/limits-tab.tsx
+msgid "Records one call of the API changes or deletes by a filter"
+msgstr "Registros que una llamada de la API modifica o elimina con un filtro"
+
+#: components/admin/limits-tab.tsx
 msgid "Records one call of the API writes"
 msgstr "Registros que escribe una llamada de la API"
 
@@ -21749,6 +21757,10 @@ msgstr "Para anidar unas filas bajo otras, añada un vínculo a una fila de esta
 #: components/admin/auth-labels.ts
 msgid "To sign"
 msgstr "Para firmar"
+
+#: components/settings/api-docs.tsx
+msgid "To write every row a filter matches, {limit} at most, POST to records/matching/update or records/matching/delete, with view, filter or search and, in expected, how many rows you counted. When another number matches, nothing is written: 409 matches_differ says how many do."
+msgstr "Para escribir todas las filas que cumplen un filtro, {limit} como máximo, envíe un POST a records/matching/update o records/matching/delete, con view, filter o search y, en expected, cuántas filas ha contado. Si coincide otro número, no se escribe nada: 409 matches_differ dice cuántas son."
 
 #: components/table/filter-builder.tsx
 msgid "today"

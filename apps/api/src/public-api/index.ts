@@ -24,6 +24,11 @@ export {
   type WriteOrigin,
 } from "./operations.js";
 export {
+  deleteMatching,
+  updateMatching,
+  updateMatchingBodySchema,
+} from "./matching.js";
+export {
   addRecordComment,
   type CommentApiDeps,
   listRecordComments,
@@ -34,6 +39,7 @@ export { purgeCreationKeys, readCreationKey } from "./creation-key.js";
 export {
   type Actor,
   changesQuerySchema,
+  deleteMatchingBodySchema,
   filterArgument,
   filterText,
   listQuerySchema,

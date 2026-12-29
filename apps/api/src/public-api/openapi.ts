@@ -17,6 +17,7 @@ import { commentBodySchema, resolveBodySchema } from "./comment-bodies.js";
 import { tableIdentifiers } from "./openapi-names.js";
 import {
   changesQuerySchema,
+  deleteMatchingBodySchema,
   listBodySchema,
   listQuerySchema,
   MAX_RECORDS,
@@ -56,6 +57,11 @@ function queryBody(schema: z.ZodType): Record<string, unknown> {
     io: "input",
   });
   return described;
+}
+
+/** What such a body holds, for a table's own that adds to it. */
+function queryProperties(schema: z.ZodObject): Record<string, Schema> {
+  return queryBody(schema).properties as Record<string, Schema>;
 }
 
 /** A query's parameters, each by its name among the components. */
@@ -322,6 +328,7 @@ const SCHEMAS: Record<string, Schema> = {
   ThreadChanged: answer({ id: UUID, resolved: FLAG }),
   RecordQuery: queryBody(listBodySchema),
   SummaryQuery: queryBody(summaryBodySchema),
+  MatchingDeletion: queryBody(deleteMatchingBodySchema),
   ApiError: API_ERROR,
   Attachment: answer({ key: FILE_KEY, label: TEXT, ...FILE }),
   Base: answer({
@@ -729,6 +736,12 @@ function tableSchemas(
       },
     }),
     [`${name}Update`]: batch(`${name}Change`),
+    [`${name}MatchingUpdate`]: request(["expected", "fields"], {
+      ...queryProperties(deleteMatchingBodySchema),
+      fields: ref(`${name}Input`),
+      typecast: ref("Typecast"),
+      fieldKey: ref("FieldKey"),
+    }),
   };
   const save = {
     [`${name}Save`]: batch(`${name}New`, {
@@ -921,6 +934,36 @@ function tablePaths(
           }
         : {}),
     },
+    ...(writes.changes
+      ? {
+          [`${records}/matching/update`]: {
+            post: {
+              operationId: `updateMatching${name}Records`,
+              summary: `Update the ${table.name} records a filter matches`,
+              description: matchingNote("gives the same values to", table),
+              tags,
+              parameters: [reason],
+              requestBody: body(ref(`${name}MatchingUpdate`)),
+              responses: answers("Updated ids", `${naming.prefix}Written`),
+            },
+          },
+        }
+      : {}),
+    ...(writes.removes
+      ? {
+          [`${records}/matching/delete`]: {
+            post: {
+              operationId: `deleteMatching${name}Records`,
+              summary: `Delete the ${table.name} records a filter matches`,
+              description: matchingNote("deletes", table),
+              tags,
+              parameters: [reason],
+              requestBody: body(ref("MatchingDeletion")),
+              responses: answers("Deleted ids", `${naming.prefix}Deleted`),
+            },
+          },
+        }
+      : {}),
     [`${records}/query`]: {
       post: {
         operationId: `query${name}Records`,
@@ -1070,6 +1113,11 @@ function tablePaths(
       },
     },
   };
+}
+
+/** What a write by a filter does, and what it is held to. */
+function matchingNote(does: string, table: DescribedTable): string {
+  return `One call ${does} every record that matches, all of them or none: name them by \`filter\`, \`view\` or \`search\`, one at least, and send in \`expected\` how many you counted. When another number matches, nothing is written (409 \`matches_differ\`).${table.external === true ? "" : " The records are locked, then matched again before they are written."}`;
 }
 
 /** A table's tag is one word: this one, of two, is never a table's. */

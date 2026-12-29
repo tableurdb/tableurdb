@@ -176,7 +176,8 @@ export type WriteContext = {
   linked?: readonly string[];
   /**
    * What the transaction that updates rows does once they are locked and
-   * found as their writer saw them, before any is written.
+   * found as their writer saw them, before any is written; that deletes
+   * rows, before any is locked.
    */
   first?: ((tx: AuditTx) => Promise<void>) | undefined;
   /** Told by what number the trail knows the write (`AuditContext`). */
@@ -1839,6 +1840,29 @@ async function lockRows(
   return statuses;
 }
 
+/**
+ * Refuses a write of the rows a read chose once one of them is no longer
+ * chosen (ADR 0277): they are locked, so that what is read here stands until
+ * they are written.
+ */
+export async function assertStillMatch(
+  tx: AuditTx,
+  engine: EngineCatalog,
+  physicalName: string,
+  rowIds: readonly string[],
+  chosen: Omit<ReadSpec, "limit" | "rowIds">,
+): Promise<void> {
+  await lockRows(tx, physicalName, rowIds);
+  const [row] = await runRows(
+    tx,
+    buildCountRows(engine, { ...chosen, rowIds }),
+  );
+  const left = Number(row?.total ?? 0);
+  if (left !== rowIds.length) {
+    throw new AppError("matches_differ", String(left));
+  }
+}
+
 /** The row's time of last change against what the screen still shows. */
 function sameMoment(current: unknown, seen: unknown): boolean {
   if (sameCell(current, seen)) return true;
@@ -2517,8 +2541,13 @@ export async function deleteRows(
   rowIds: readonly string[],
 ): Promise<{ ids: string[]; touchedTables: string[] }> {
   const map = await linkMapOf(db, context.tableId);
-  const touchedTables = await withAudit(db, auditContext(context), (tx) =>
-    deleteRowsIn(tx, context, map, rowIds),
+  const touchedTables = await withAudit(
+    db,
+    auditContext(context),
+    async (tx) => {
+      await context.first?.(tx);
+      return deleteRowsIn(tx, context, map, rowIds);
+    },
   );
   return { ids: [...rowIds], touchedTables };
 }

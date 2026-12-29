@@ -29,6 +29,12 @@ first.
   `application_host_refused`, `application_unreachable`, `application_unreadable`.
   ADR 0276.
 
+- **A program changes or deletes every record a filter matches, in one call**, by
+  REST (`POST …/records/matching/update`, `…/matching/delete`) and by MCP
+  (`update_matching_records`, `delete_matching_records`). It says how many it
+  counted: when another number matches, nothing is written. A thousand at most, all
+  or none, and one call takes them back. New refusal: `matches_differ`. ADR 0277.
+
 ### Changed
 
 - **An application comes back to its person's own computer on any port.** An address
@@ -38,6 +44,8 @@ first.
 
 ### Fixed
 
+- By the API, `search` with `fields` finds the words in every field the caller
+  reads: it looked only in the fields given back, and so told fewer records.
 - The page where an application asks for access says whether it may delete rows. With
   "Read only" unticked it could, and the page did not say so: it is now a choice of
   its own, off at first, as for a token made by hand. An access already given keeps

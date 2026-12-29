@@ -12,6 +12,8 @@ import {
   type Actor,
   changeIdSchema,
   createRecords,
+  deleteMatching,
+  deleteMatchingBodySchema,
   deleteRecords,
   changesQuerySchema,
   filterArgument,
@@ -39,6 +41,8 @@ import {
   transitionBodySchema,
   transitionRecord,
   undoChange,
+  updateMatching,
+  updateMatchingBodySchema,
   updateRecords,
   createBodySchema,
   updateBodySchema,
@@ -90,6 +94,17 @@ function ok(data: unknown) {
     content: [{ type: "text" as const, text: JSON.stringify(data) }],
     structuredContent: data as Record<string, unknown>,
   };
+}
+
+/**
+ * How many a write by a filter wrote: an assistant that read none of the
+ * records is not made to read a thousand ids.
+ */
+function counted<More extends object>({
+  records,
+  ...more
+}: { records: readonly unknown[] } & More) {
+  return { count: records.length, ...more };
 }
 
 /** A write's body as REST takes it, with the table and a reason beside it. */
@@ -314,6 +329,34 @@ export function registerPublicApiTools(
   );
 
   server.registerTool(
+    "update_matching_records",
+    {
+      title: "Update the records a filter matches",
+      description:
+        "Give the same values to every record that matches, 1000 at most: all of them, or none. Count them first with summarize_records and the same filter, tell the person how many it is, then send that number as `expected`: when another number matches by then, nothing is written (matches_differ). The answer gives their `count`, and the `change` that undoes it.",
+      inputSchema: writeRecordsSchema(updateMatchingBodySchema.shape),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ tableId, reason, filter, ...body }) =>
+      run("updateMatching", async (actor) =>
+        counted(
+          await updateMatching(
+            deps,
+            actor,
+            tableId,
+            { ...body, filter: filterText(filter) },
+            reason,
+          ),
+        ),
+      ),
+  );
+
+  server.registerTool(
     "save_records",
     {
       title: "Create or update records by a key field",
@@ -366,7 +409,7 @@ export function registerPublicApiTools(
     {
       title: "Undo a change",
       description:
-        "Undo one write you made, whole or not at all: give the `change` that create_records, update_records, save_records or delete_records answered. Records it changed take their values back, those it created go to the trash, those it deleted come back. Refused (row_conflict, revert_stale) once someone has changed what it wrote: read the records, tell the person, and do not force it. A step of a circuit is not undone here.",
+        "Undo one write you made, whole or not at all: give the `change` a write answered. Records it changed take their values back, those it created go to the trash, those it deleted come back. Refused (row_conflict, revert_stale) once someone has changed what it wrote: read the records, tell the person, and do not force it. A step of a circuit is not undone here.",
       inputSchema: z.strictObject({
         tableId: z.uuid(),
         change: changeIdSchema,
@@ -456,6 +499,34 @@ export function registerPublicApiTools(
     async ({ tableId, recordIds, reason }) =>
       run("deleteRecords", (actor) =>
         deleteRecords(deps, actor, tableId, recordIds, reason),
+      ),
+  );
+
+  server.registerTool(
+    "delete_matching_records",
+    {
+      title: "Delete the records a filter matches",
+      description:
+        "Move every record that matches to the trash, 1000 at most: all of them, or none. Count them first with summarize_records and the same filter, tell the person how many it is and wait for their word, then send that number as `expected`: when another number matches by then, nothing is deleted (matches_differ). The answer gives their `count`, and the `change` that undoes it; without one, the table is a client's and its records are gone for good.",
+      inputSchema: writeRecordsSchema(deleteMatchingBodySchema.shape),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ tableId, reason, filter, ...body }) =>
+      run("deleteMatching", async (actor) =>
+        counted(
+          await deleteMatching(
+            deps,
+            actor,
+            tableId,
+            { ...body, filter: filterText(filter) },
+            reason,
+          ),
+        ),
       ),
   );
 }

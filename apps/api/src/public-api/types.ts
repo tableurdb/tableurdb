@@ -186,6 +186,33 @@ export const summaryBodySchema = summaryQuerySchema
   .extend({ filter: filterArgument })
   .strict();
 
+/** The most records one call changes or deletes by a filter. */
+export const MAX_MATCHING = ceilingOf("api.matching_records");
+
+/**
+ * What a write by a filter takes (ADR 0277): the records, chosen as a list's
+ * are, and how many of them the caller counted.
+ */
+export const matchingQuerySchema = z.object({
+  view: summaryQuerySchema.shape.view,
+  filter: listQuerySchema.shape.filter,
+  search: listQuerySchema.shape.search,
+  timeZone: listQuerySchema.shape.timeZone,
+  expected: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_MATCHING)
+    .describe(
+      `How many records you counted with the same view, filter and words, as a summary's \`count_all\` or a list's \`total\` told it, ${String(MAX_MATCHING)} at most. When another number matches, nothing is written, and the refusal \`matches_differ\` says how many do`,
+    ),
+});
+
+/** The records a body deletes by a filter. */
+export const deleteMatchingBodySchema = matchingQuerySchema
+  .extend({ filter: filterArgument })
+  .strict();
+
 /** The figures a field of this kind takes, but the count of records. */
 function figuresOf(kind: FilterKind): string {
   return aggregateFunctionsFor(kind)

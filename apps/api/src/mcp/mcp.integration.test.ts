@@ -174,6 +174,12 @@ describe("the MCP server", () => {
         idempotentHint: true,
         openWorldHint: false,
       },
+      update_matching_records: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       save_records: {
         readOnlyHint: false,
         destructiveHint: true,
@@ -208,6 +214,12 @@ describe("the MCP server", () => {
         readOnlyHint: false,
         destructiveHint: true,
         idempotentHint: true,
+        openWorldHint: false,
+      },
+      delete_matching_records: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
         openWorldHint: false,
       },
     });
@@ -395,6 +407,46 @@ describe("the MCP server", () => {
     });
   });
 
+  it("writes what a filter matches once its number is right, and answers how many", async () => {
+    const call = async (name: string, args: Record<string, unknown>) =>
+      (
+        await rpc(writer, "tools/call", {
+          name,
+          arguments: { tableId, ...args },
+        })
+      ).body.result;
+    await call("create_records", {
+      records: ["Mo", "Mo", "Ma"].map((name) => ({ fields: { name } })),
+    });
+    const named = (name: string) => ({
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "name", op: "is", value: name }],
+      },
+    });
+    const change = expect.stringMatching(/^\d+$/) as string;
+    const refused = await call("delete_matching_records", {
+      ...named("Mo"),
+      expected: 3,
+    });
+    expect(refused?.isError).toBe(true);
+    expect(JSON.parse(refused?.content?.[0]?.text ?? "")).toMatchObject({
+      code: "matches_differ",
+      detail: "2",
+    });
+    const written = await call("update_matching_records", {
+      ...named("Mo"),
+      expected: 2,
+      fields: { name: "Ma" },
+    });
+    expect(written?.structuredContent).toEqual({ count: 2, change });
+    const deleted = await call("delete_matching_records", {
+      ...named("Ma"),
+      expected: 3,
+    });
+    expect(deleted?.structuredContent).toEqual({ count: 3, change });
+  });
+
   it("takes a filter as a text or as it is, for a list and for figures", async () => {
     const call = (name: string, args: Record<string, unknown>) =>
       rpc(writer, "tools/call", { name, arguments: { tableId, ...args } });
@@ -485,7 +537,9 @@ describe("the MCP server", () => {
     const names = (listed.body.result?.tools ?? []).map((tool) => tool.name);
     expect(names).toContain("create_records");
     expect(names).toContain("update_records");
+    expect(names).toContain("update_matching_records");
     expect(names).not.toContain("delete_records");
+    expect(names).not.toContain("delete_matching_records");
     const created = await rpc(noDelete, "tools/call", {
       name: "create_records",
       arguments: { tableId, records: [{ fields: { name: "Keep" } }] },

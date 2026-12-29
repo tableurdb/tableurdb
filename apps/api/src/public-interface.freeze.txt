@@ -161,6 +161,55 @@ rest DELETE /tables/{table}/records answers 404
 rest DELETE /tables/{table}/records answers 409
 rest DELETE /tables/{table}/records answers 429
 rest DELETE /tables/{table}/records answers 431
+rest POST /tables/{table}/records/matching/update header X-Reason?: string
+rest POST /tables/{table}/records/matching/update takes: object
+rest POST /tables/{table}/records/matching/update takes.view?: string uuid
+rest POST /tables/{table}/records/matching/update takes.filter?: string|object
+rest POST /tables/{table}/records/matching/update takes.search?: string
+rest POST /tables/{table}/records/matching/update takes.timeZone?: string
+rest POST /tables/{table}/records/matching/update takes.expected: integer
+rest POST /tables/{table}/records/matching/update takes.fields: object
+rest POST /tables/{table}/records/matching/update takes.fields.f_title?: string|null
+rest POST /tables/{table}/records/matching/update takes.fields.f_files?: array|null
+rest POST /tables/{table}/records/matching/update takes.fields.f_files?[]: string
+rest POST /tables/{table}/records/matching/update takes.typecast?: boolean
+rest POST /tables/{table}/records/matching/update takes.fieldKey?: string
+rest POST /tables/{table}/records/matching/update takes.fieldKey? = name
+rest POST /tables/{table}/records/matching/update takes.fieldKey? = label
+rest POST /tables/{table}/records/matching/update answers 200
+rest POST /tables/{table}/records/matching/update gives: object
+rest POST /tables/{table}/records/matching/update gives.records: array
+rest POST /tables/{table}/records/matching/update gives.records[]: object
+rest POST /tables/{table}/records/matching/update gives.records[].id: string uuid
+rest POST /tables/{table}/records/matching/update gives.change: string
+rest POST /tables/{table}/records/matching/update answers 400
+rest POST /tables/{table}/records/matching/update answers 401
+rest POST /tables/{table}/records/matching/update answers 403
+rest POST /tables/{table}/records/matching/update answers 404
+rest POST /tables/{table}/records/matching/update answers 409
+rest POST /tables/{table}/records/matching/update answers 429
+rest POST /tables/{table}/records/matching/update answers 431
+rest POST /tables/{table}/records/matching/delete header X-Reason?: string
+rest POST /tables/{table}/records/matching/delete takes: object
+rest POST /tables/{table}/records/matching/delete takes.view?: string uuid
+rest POST /tables/{table}/records/matching/delete takes.filter?: string|object
+rest POST /tables/{table}/records/matching/delete takes.search?: string
+rest POST /tables/{table}/records/matching/delete takes.timeZone?: string
+rest POST /tables/{table}/records/matching/delete takes.expected: integer
+rest POST /tables/{table}/records/matching/delete answers 200
+rest POST /tables/{table}/records/matching/delete gives: object
+rest POST /tables/{table}/records/matching/delete gives.records: array
+rest POST /tables/{table}/records/matching/delete gives.records[]: object
+rest POST /tables/{table}/records/matching/delete gives.records[].id: string uuid
+rest POST /tables/{table}/records/matching/delete gives.records[].deleted: boolean
+rest POST /tables/{table}/records/matching/delete gives.change: string
+rest POST /tables/{table}/records/matching/delete answers 400
+rest POST /tables/{table}/records/matching/delete answers 401
+rest POST /tables/{table}/records/matching/delete answers 403
+rest POST /tables/{table}/records/matching/delete answers 404
+rest POST /tables/{table}/records/matching/delete answers 409
+rest POST /tables/{table}/records/matching/delete answers 429
+rest POST /tables/{table}/records/matching/delete answers 431
 rest POST /tables/{table}/records/by-key header X-Reason?: string
 rest POST /tables/{table}/records/by-key takes: object
 rest POST /tables/{table}/records/by-key takes.key: string
@@ -895,6 +944,19 @@ tool update_records.fieldKey?: string
 tool update_records.fieldKey? = name
 tool update_records.fieldKey? = label
 tool update_records.reason?: string
+tool update_matching_records: object
+tool update_matching_records.tableId: string uuid
+tool update_matching_records.view?: string uuid
+tool update_matching_records.filter?: string|object
+tool update_matching_records.search?: string
+tool update_matching_records.timeZone?: string
+tool update_matching_records.expected: integer
+tool update_matching_records.fields: object
+tool update_matching_records.typecast?: boolean
+tool update_matching_records.fieldKey?: string
+tool update_matching_records.fieldKey? = name
+tool update_matching_records.fieldKey? = label
+tool update_matching_records.reason?: string
 tool save_records: object
 tool save_records.tableId: string uuid
 tool save_records.records: array
@@ -930,6 +992,14 @@ tool delete_records.tableId: string uuid
 tool delete_records.recordIds: array
 tool delete_records.recordIds[]: string
 tool delete_records.reason?: string
+tool delete_matching_records: object
+tool delete_matching_records.tableId: string uuid
+tool delete_matching_records.view?: string uuid
+tool delete_matching_records.filter?: string|object
+tool delete_matching_records.search?: string
+tool delete_matching_records.timeZone?: string
+tool delete_matching_records.expected: integer
+tool delete_matching_records.reason?: string
 refusal: object
 refusal.error: string
 refusal.code: string
@@ -1346,6 +1416,7 @@ refusal source_sync_too_large 400
 refusal source_conflict 409
 refusal row_conflict 409
 refusal revert_stale 409
+refusal matches_differ 409
 refusal revert_unavailable 400
 refusal revert_file_gone 400
 refusal revert_not_exact 400

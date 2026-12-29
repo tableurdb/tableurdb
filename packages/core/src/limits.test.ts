@@ -172,6 +172,7 @@ describe("the catalogue of limits", () => {
       "reports.same_failure_ms": 60_000,
       "reports.at_once": 5,
       "api.records_per_call": 100,
+      "api.matching_records": 1_000,
       "sockets.message_chars": 16_384,
       "sockets.buffered_bytes": 1_048_576,
       "sockets.queued_messages": 256,

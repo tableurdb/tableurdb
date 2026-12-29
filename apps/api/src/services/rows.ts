@@ -1767,6 +1767,8 @@ export async function deleteRows(
   scope: RowScope,
   rowIds: readonly string[],
   meta: WriteMeta,
+  /** What the same transaction does before them (`WriteContext`). */
+  first?: (tx: AuditTx) => Promise<void>,
 ): Promise<string[]> {
   await assertMayDelete(deps, scope, rowIds);
   const reason = resolveReason(scope, "all", meta);
@@ -1783,7 +1785,7 @@ export async function deleteRows(
   }
   const { ids, touchedTables } = await deleteRowRecords(
     deps.db,
-    writeContext(scope, reason, meta),
+    { ...writeContext(scope, reason, meta), first },
     rowIds,
   );
   await announceRows(deps, scope.table.id, "delete", ids, touchedTables);

@@ -24,6 +24,7 @@ import {
   changeIdSchema,
   type CommentApiDeps,
   createRecords,
+  deleteMatching,
   deleteRecords,
   getRecord,
   listChanges,
@@ -44,6 +45,7 @@ import {
   recordQuerySchema,
   transitionRecord,
   undoChange,
+  updateMatching,
   updateRecords,
 } from "./public-api/index.js";
 import { publicFailure } from "./data/pg-error.js";
@@ -331,6 +333,40 @@ export function registerRestApi(app: FastifyInstance, deps: Deps): void {
           actor,
           tableId,
           request.body,
+          reasonOf(request),
+        );
+      }),
+  );
+
+  app.post(
+    "/api/v1/tables/:tableId/records/matching/update",
+    declaredRoute(OPERATION_ASKS.updateMatching),
+    (request, reply) =>
+      run(request, reply, deps, async (actor) => {
+        const { tableId } = read(tableParams, request.params);
+        readQuery(noQuery, request.query);
+        return updateMatching(
+          shared,
+          actor,
+          tableId,
+          queryOfBody(request.body),
+          reasonOf(request),
+        );
+      }),
+  );
+
+  app.post(
+    "/api/v1/tables/:tableId/records/matching/delete",
+    declaredRoute(OPERATION_ASKS.deleteMatching),
+    (request, reply) =>
+      run(request, reply, deps, async (actor) => {
+        const { tableId } = read(tableParams, request.params);
+        readQuery(noQuery, request.query);
+        return deleteMatching(
+          shared,
+          actor,
+          tableId,
+          queryOfBody(request.body),
           reasonOf(request),
         );
       }),

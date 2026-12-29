@@ -1,4 +1,4 @@
-import { MCP_TOOLS } from "@tableurdb/core";
+import { ceilingOf, MCP_TOOLS } from "@tableurdb/core";
 import { cn, partHeading, TableScroll, textLink } from "@tableurdb/ui";
 import { ExternalLink } from "lucide-react";
 import { Link } from "@tanstack/react-router";
@@ -13,7 +13,14 @@ import { CodeSample } from "../shell/code-sample";
 import { useColumnSort } from "../sort-header";
 import { NotebookPage, PageTabs, RuledSection } from "../shell/notebook-page";
 import { ApiConsole } from "./api-console";
-import { apiBody, apiExample, apiOffers, apiSummaryQuery } from "./api-offers";
+import {
+  apiBody,
+  apiExample,
+  apiMatching,
+  apiMatchingFields,
+  apiOffers,
+  apiSummaryQuery,
+} from "./api-offers";
 import { useChangesRefusal } from "./use-changes-refusal";
 
 type Tab = "guide" | "try" | "mcp";
@@ -281,6 +288,28 @@ export function ApiDocs({ baseId }: { baseId: string }) {
                     )}
                   />
                 </>
+              ) : null}
+              {offers.changed.length > 0 || offers.removes ? (
+                <p className="text-sm text-muted-foreground">
+                  {t`To write every row a filter matches, ${{ limit: ceilingOf("api.matching_records") }} at most, POST to records/matching/update or records/matching/delete, with view, filter or search and, in expected, how many rows you counted. When another number matches, nothing is written: 409 matches_differ says how many do.`}
+                </p>
+              ) : null}
+              {offers.changed.length > 0 ? (
+                <CodeSample
+                  text={sent("POST", "records/matching/update", {
+                    ...apiMatching(table.columns),
+                    fields: apiMatchingFields(offers, text),
+                  })}
+                />
+              ) : null}
+              {offers.removes ? (
+                <CodeSample
+                  text={sent(
+                    "POST",
+                    "records/matching/delete",
+                    apiMatching(table.columns),
+                  )}
+                />
               ) : null}
             </RuledSection>
             <RuledSection
