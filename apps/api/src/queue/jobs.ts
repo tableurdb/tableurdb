@@ -261,6 +261,11 @@ export async function queueTransactionEvents(
   `.execute(executor);
 }
 
+/** When the crontab meant a run, one caught up included. */
+export const tickSchema = z
+  .object({ _cron: z.object({ ts: z.coerce.date() }) })
+  .transform(({ _cron }) => _cron.ts);
+
 export const backupEndedPayloadSchema = z.object({ runId: z.uuid() });
 
 export const eventPayloadSchema = z.object({ event: rowEventSchema });

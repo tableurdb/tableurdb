@@ -12,6 +12,7 @@ import {
   type AutomationAction,
   type AutomationStep,
   type AutomationTrigger,
+  dayInZone,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import type { TaskList } from "graphile-worker";
@@ -211,6 +212,59 @@ describe("scripts in automations", () => {
         { type: "for_each", tableId: logId, limit: 1, actions: [script("1")] },
       ]),
     ).rejects.toBeInstanceOf(AppError);
+  });
+
+  it("reads and writes the day where the automation runs", async () => {
+    await writeSettings(db, owner, { automationScripts: true });
+    const table = await findLiveTable(db, ordersId);
+    const { id: visits } = await insertTable(db, owner, {
+      baseId: table?.baseId ?? "",
+      name: "Visits",
+      columns: [
+        { name: "due", label: "Due", fieldType: "date" },
+        { name: "starts", label: "Starts", fieldType: "datetime" },
+        { name: "seen", label: "Seen", fieldType: "text" },
+      ],
+    });
+    const zones = ["Pacific/Kiritimati", "Pacific/Pago_Pago"];
+    await createRows(
+      { db, bus, log: () => undefined },
+      await scope(visits),
+      // No hour is the same day in both.
+      zones.map((zone) => ({ values: { due: dayInZone(new Date(), zone) } })),
+      meta,
+    );
+    const saved = await automation(owner, "Of the day", { type: "webhook" }, [
+      script(`
+        const today = { filter: { conjunction: "and", conditions: [
+          { column: "due", op: "is", value: { mode: "today" } },
+        ] } };
+        const here = await records.list("Visits", today);
+        const there = await records.list("Visits", { ...today, timeZone: "Pacific/Pago_Pago" });
+        await records.create("Visits", {
+          starts: "2026-12-07",
+          seen: [here, there].map((page) => page.records.map((row) => row.fields.due).join()).join(" "),
+        });
+      `),
+    ]);
+    await writeSettings(db, owner, { defaultTimeZone: "Pacific/Kiritimati" });
+    try {
+      await call(saved.webhookToken);
+      await work();
+      expect(await lastRun(saved.id)).toMatchObject({ status: "success" });
+      const made = (await rowsOf(visits)).at(-1);
+      expect(made?.seen).toBe(
+        zones.map((zone) => dayInZone(new Date(), zone)).join(" "),
+      );
+      expect(new Date(String(made?.starts)).toISOString()).toBe(
+        "2026-12-06T10:00:00.000Z",
+      );
+    } finally {
+      await writeSettings(db, owner, {
+        automationScripts: false,
+        defaultTimeZone: "UTC",
+      });
+    }
   });
 
   it("reads its row, writes records, and hands values to the next action", async () => {

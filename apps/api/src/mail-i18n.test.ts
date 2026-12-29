@@ -40,6 +40,7 @@ import {
   emailOtpMailSubject,
   hasSubject,
   mailVoice,
+  moment,
   invitationMailBody,
   invitationMailSubject,
   notificationMailSubject,
@@ -447,6 +448,7 @@ describe("the instance's voice (ADR 0072)", () => {
   it("is the product's until the instance says otherwise", () => {
     expect(EN).toEqual({
       locale: "en",
+      timeZone: "UTC",
       name: "TableurDB",
       sender: null,
       signature: null,
@@ -531,6 +533,32 @@ describe("the instance's voice (ADR 0072)", () => {
     expect(body).toBe(
       "Ada vous invite sur Registre.\n\nRéservé au personnel de l’étude.\n\nhttps://app.example/invite/token\n\nLe lien expire le 12 décembre 2026 à 10:15 UTC.",
     );
+  });
+});
+
+describe("the time a mail tells", () => {
+  const winter = new Date("2026-12-07T23:30:00.000Z");
+  const summer = new Date("2026-07-07T10:00:00.000Z");
+  const plain = (text: string) => text.replaceAll(/[\u00a0\u202f]/g, " ");
+  const told = (locale: MailVoice["locale"], timeZone: string, date: Date) =>
+    plain(moment({ locale, timeZone }, date));
+
+  it("is the instance's, with how far it is from UTC", () => {
+    const { timeZone } = mailVoice({
+      ...INSTANCE_DEFAULTS,
+      defaultTimeZone: "Europe/Paris",
+    });
+    expect(timeZone).toBe("Europe/Paris");
+    expect(told("en", timeZone, winter)).toBe("8 December 2026 at 00:30 GMT+1");
+    expect(told("en", timeZone, summer)).toBe("7 July 2026 at 12:00 GMT+2");
+    expect(told("fr", timeZone, winter)).toBe("8 décembre 2026 à 00:30 UTC+1");
+  });
+
+  it("is UTC's until the instance says where it is", () => {
+    const { timeZone } = mailVoice(INSTANCE_DEFAULTS);
+    for (const locale of LOCALES) {
+      expect(told(locale, timeZone, winter)).toMatch(/23:30.* UTC$/);
+    }
   });
 });
 
@@ -762,16 +790,26 @@ describe("roles to review (ADR 0150)", () => {
   it("gives the last day chosen, whatever the zone whose midnight ends it", () => {
     // Midnight after 31 December: in Honolulu, New York, London, Paris and
     // Auckland, each as an offset from UTC in hours.
-    for (const offset of [-10, -5, 0, 1, 13]) {
-      const { text } = accessReviewMail(EN, {
-        review: "Q4",
-        dueAt: new Date(Date.UTC(2027, 0, 1, -offset)),
-        count: 2,
-        link: "https://grid.example.org/reviews/1",
-        when: "reminder",
-        to: "manager",
-        alone: 0,
-      });
+    // The instance being elsewhere changes nothing: the page says the same.
+    for (const [offset, timeZone] of [
+      [-10, "UTC"],
+      [-5, "Asia/Tokyo"],
+      [0, "UTC"],
+      [1, "Pacific/Pago_Pago"],
+      [13, "UTC"],
+    ] as const) {
+      const { text } = accessReviewMail(
+        { ...EN, timeZone },
+        {
+          review: "Q4",
+          dueAt: new Date(Date.UTC(2027, 0, 1, -offset)),
+          count: 2,
+          link: "https://grid.example.org/reviews/1",
+          when: "reminder",
+          to: "manager",
+          alone: 0,
+        },
+      );
       expect(text, String(offset)).toContain("ends on 31 December 2026:");
     }
   });

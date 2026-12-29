@@ -262,6 +262,38 @@ describe("what a new row takes where its writer says nothing", () => {
     ]);
   });
 
+  it("dates a program's records where the instance is", async () => {
+    const tableId = await tasks("Programs");
+    const { email } = await db
+      .selectFrom("users")
+      .select("email")
+      .where("id", "=", ids.editor)
+      .executeTakeFirstOrThrow();
+    const actor = {
+      user: { id: ids.editor, email, displayName: "editor" },
+      bindings: await loadBindings(db, ids.editor),
+    } as unknown as Actor;
+    const days: string[] = [];
+    try {
+      for (const defaultTimeZone of [EAST, WEST]) {
+        await writeSettings(db, ids.owner, { defaultTimeZone });
+        days.push(dayIn(defaultTimeZone));
+        await createRecords(quietDeps(db), actor, tableId, {
+          records: [{ fields: { title: defaultTimeZone } }],
+        });
+      }
+      // Whoever says where they are is still read there.
+      await add(tableId, { title: "Said" }, EAST);
+    } finally {
+      await writeSettings(db, ids.owner, { defaultTimeZone: "UTC" });
+    }
+    expect(await read(tableId)).toMatchObject([
+      { title: EAST, due: days[0] },
+      { title: WEST, due: days[1] },
+      { title: "Said", due: days[0] },
+    ]);
+  });
+
   it("gives it to a file's rows, in the fields the file does not hold", async () => {
     const tableId = await tasks("Imported", { required: true });
     const table = await db

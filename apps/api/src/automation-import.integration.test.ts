@@ -6,7 +6,11 @@
 import { emptyStore } from "./files/store.test-helpers.js";
 import { randomBytes } from "node:crypto";
 import { writeFile } from "node:fs/promises";
-import type { ImportFileAction, Permission } from "@tableurdb/core";
+import {
+  dayInZone,
+  type ImportFileAction,
+  type Permission,
+} from "@tableurdb/core";
 import type { AutomationRow, Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -31,6 +35,7 @@ import {
   findLiveTable,
   loadRowScope,
 } from "./services/rows.js";
+import { writeSettings } from "./settings.js";
 import { createTestDatabase } from "./test-database.js";
 
 /** What the address answers: its host's name is public, and made up. */
@@ -245,6 +250,74 @@ describe("an automation that follows a file at an address", () => {
       ["C", "Cake", "1"],
     ]);
     expect(await trail()).toHaveLength(3);
+  });
+
+  it("dates a new row where the instance is, and reads the file's hours where its maker was", async () => {
+    const { id: arrivals } = await insertTable(db, owner, {
+      baseId,
+      name: "Arrivals",
+      columns: [
+        { name: "ref", label: "Ref", fieldType: "text" },
+        { name: "came", label: "Came", fieldType: "datetime" },
+        {
+          name: "noted",
+          label: "Noted",
+          fieldType: "date",
+          config: { defaultValue: "today" },
+        },
+      ],
+    });
+    const saved = await saveAutomation(db, {
+      tableId: arrivals,
+      createdBy: owner,
+      name: "Follow the arrivals",
+      enabled: true,
+      trigger: { type: "webhook" },
+      actions: [
+        {
+          type: "import_file",
+          url: FOLLOW.url,
+          fields: [
+            { header: "Ref", column: "ref" },
+            { header: "Came", column: "came" },
+          ],
+          key: "ref",
+          addOptions: false,
+          timeZone: "Pacific/Pago_Pago",
+        },
+      ],
+    });
+    served.file = "Ref,Came\nA,2026-12-07 09:00\n";
+    await writeSettings(db, owner, { defaultTimeZone: "Pacific/Kiritimati" });
+    try {
+      const automation = await db
+        .selectFrom("automations")
+        .selectAll()
+        .where("id", "=", saved.id)
+        .executeTakeFirstOrThrow();
+      expect(await run(automation)).toEqual({ status: "success" });
+      const table = await findLiveTable(db, arrivals);
+      if (!table) throw new Error("no table");
+      const { engine } = await loadRowScope(
+        db,
+        { userId: owner, bindings: await loadBindings(db, owner) },
+        table,
+      );
+      const { rows: made } = await readPage(
+        db,
+        engine,
+        { limit: 5 },
+        { total: false },
+      );
+      expect(made).toMatchObject([
+        { ref: "A", noted: dayInZone(new Date(), "Pacific/Kiritimati") },
+      ]);
+      expect(new Date(String(made[0]?.came)).toISOString()).toBe(
+        "2026-12-07T20:00:00.000Z",
+      );
+    } finally {
+      await writeSettings(db, owner, { defaultTimeZone: "UTC" });
+    }
   });
 
   it("refuses a line without a key, and says which without its values", async () => {

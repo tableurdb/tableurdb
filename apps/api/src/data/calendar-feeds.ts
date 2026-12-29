@@ -10,7 +10,7 @@ import { settingsToRead } from "./views.js";
 import { randomBytes } from "node:crypto";
 import { accessEnd, hashSecret, liveAccess } from "../auth/delegated.js";
 import { resolveLocale } from "../mail-i18n.js";
-import { messageValues } from "../message-values.js";
+import { messageStyle, messageValues } from "../message-values.js";
 import { displayNames } from "../notify/deliver-person.js";
 import { readGateSettings } from "../settings.js";
 import {
@@ -19,6 +19,7 @@ import {
   buildICalendar,
   type CalendarEvent,
   type CalendarMoment,
+  dayInZone,
   describeColumns,
   effectiveTableRole,
   endField,
@@ -254,8 +255,13 @@ export async function calendarFeedDocument(
   const title = [config.titleColumn, engine.table.primaryColumn].find((name) =>
     columns.some((column) => column.name === name),
   );
+  // Nobody's browser asks: the calendar's days are the instance's.
+  const { defaultLocale, defaultTimeZone: timeZone } =
+    await readGateSettings(db);
+  // Counted from its midnight, not from now: a day may last 23 hours.
+  const today = Date.parse(dayInZone(now, timeZone));
   const day = (offset: number) =>
-    new Date(now.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+    new Date(today + offset * 86_400_000).toISOString().slice(0, 10);
   // A filter that does not read as written keeps every event out: the
   // feed answers as one it may no longer read, its view's page says why.
   let kept: ViewScope;
@@ -294,7 +300,7 @@ export async function calendarFeedDocument(
           offset,
           sort: [{ column: start.name, direction }],
           fields,
-          timeZone: "UTC",
+          timeZone,
           ...kept,
           ...(filter ? { filter } : {}),
         },
@@ -310,13 +316,13 @@ export async function calendarFeedDocument(
       ? [...rows.values()].flatMap((row) => keysIn(ownValue(row, title)))
       : [],
   );
-  const style = {
-    locale: resolveLocale(
+  const style = messageStyle(
+    resolveLocale(
       feed.locale && isLocale(feed.locale) ? feed.locale : null,
-      (await readGateSettings(db)).defaultLocale,
+      defaultLocale,
     ),
-    timeZone: null,
-  };
+    timeZone,
+  );
   const host = new URL(publicUrl).hostname;
   const events = [...rows.values()].flatMap((row): CalendarEvent[] => {
     const from = momentOf(ownValue(row, start.name), start.kind);

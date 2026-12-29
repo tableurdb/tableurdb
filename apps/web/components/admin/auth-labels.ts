@@ -170,6 +170,7 @@ export function useAuthLabels() {
     // Settings that changed (settings_changed).
     signup: t`Sign-ups`,
     defaultLocale: t`Default language`,
+    defaultTimeZone: t`Time zone`,
     banner: t`Announcement`,
     mfaScope: t`Who needs a second factor`,
     ssoMfa: t`Second factor after single sign-on`,

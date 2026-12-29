@@ -10964,11 +10964,14 @@ msgid "Label for {field}"
 msgstr "Libellé de {field}"
 
 #: components/admin/identity-tab.tsx
-#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/shell/user-menu.tsx
 msgid "Language"
 msgstr "Langue"
+
+#: components/admin/settings-tab.tsx
+msgid "Language and time zone"
+msgstr "Langue et fuseau horaire"
 
 #: components/table/format-rules-editor.tsx
 msgid "Large"
@@ -18565,6 +18568,10 @@ msgstr "Retirer le mot de passe"
 msgid "Take the steps of a table's circuit that name this role, or the role of owners or editors it stands for. Validating needs no right to edit or lock."
 msgstr "Franchir les étapes du circuit d’une table qui nomment ce rôle, ou le rôle des propriétaires ou des éditeurs qu’il représente. Valider ne demande ni de modifier ni de verrouiller."
 
+#: components/admin/settings-tab.tsx
+msgid "Take this browser's: {zone}"
+msgstr "Prendre celui de ce navigateur : {zone}"
+
 #: components/reviews/review-lines.tsx
 msgid "Taken away since the review began"
 msgstr "Retiré depuis le début de la revue"
@@ -20128,6 +20135,10 @@ msgstr "Le temps entre maintenant et la date, en jours par défaut."
 msgid "The time between the date and now, as FROMNOW gives."
 msgstr "Le temps entre la date et maintenant, comme FROMNOW."
 
+#: components/admin/settings-tab.tsx
+msgid "The time the instance's mail tells, and what \"today\" is for an automation, a subscribed calendar, or a row a program adds. On screen, everyone reads the time of their own browser."
+msgstr "L’heure que donnent les emails de l’instance, et ce qu’est « aujourd’hui » pour une automatisation, un calendrier auquel on s’abonne ou une ligne qu’un programme ajoute. À l’écran, chacun lit l’heure de son navigateur."
+
 #: components/dashboards/pivot-view.tsx
 msgid "The totals count them."
 msgstr "Les totaux les comptent."
@@ -21501,6 +21512,9 @@ msgstr "Délai par requête : de 1 à 300 secondes"
 msgid "Time over"
 msgstr "Temps écoulé"
 
+#: components/admin/admin-settings.ts
+#: components/admin/auth-labels.ts
+#: components/admin/settings-tab.tsx
 #: components/admin/source-page.tsx
 #: components/fields/field-settings.tsx
 #: components/history/setting-words.ts

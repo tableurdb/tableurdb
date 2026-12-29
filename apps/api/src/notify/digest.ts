@@ -5,6 +5,7 @@
 import {
   ceilingOf,
   effectiveTableRole,
+  nextScheduleRun,
   roleGrants,
   tableRules,
   trimEndRun,
@@ -68,7 +69,7 @@ export function digestLine(voice: MailVoice, item: DigestItem): string {
     (hasSubject(item.event)
       ? notificationSubject(voice, item.event, held)
       : item.event);
-  const line = `- ${moment(voice.locale, item.createdAt)} — ${what}`;
+  const line = `- ${moment(voice, item.createdAt)} — ${what}`;
   return held.link ? `${line}\n  ${held.link}` : line;
 }
 
@@ -204,6 +205,28 @@ async function stillReadable<
     ),
     unasked,
   };
+}
+
+/**
+ * Whether a tick of each hour is the one a period's digest leaves on: the
+ * first from eight in the morning where the instance is, on Monday for a week.
+ */
+export function digestLeaves(
+  period: "daily" | "weekly",
+  tick: Date,
+  timeZone: string,
+): boolean {
+  const next = nextScheduleRun(
+    {
+      type: "schedule",
+      every: period === "daily" ? "day" : "week",
+      weekday: 1,
+      at: "08:00",
+      timeZone,
+    },
+    new Date(tick.getTime() - 3_600_000),
+  );
+  return next <= tick;
 }
 
 export async function sendDigests(

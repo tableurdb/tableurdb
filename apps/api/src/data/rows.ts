@@ -115,6 +115,7 @@ import {
 import { liveColumn } from "./live.js";
 import { exactInstant, HISTORY_PAGE } from "../trail-cursor.js";
 import { claimStagedAttachments } from "./staged-attachments.js";
+import { readGateSettings } from "../settings.js";
 
 const READ_TIMEOUT = "15s";
 
@@ -1691,7 +1692,8 @@ export async function listCollaborators(db: Database, baseId: string) {
 
 /**
  * What a new row takes of the day and of who makes it (ADR 0254). A maker
- * with no role on the base is nobody a field of its people may hold.
+ * with no role on the base is nobody a field of its people may hold; one who
+ * does not say where they read the day takes the instance's (ADR 0273).
  */
 export async function bornValues(
   db: Database,
@@ -1707,7 +1709,10 @@ export async function bornValues(
     (await baseCollaboratorIds(db, baseId)).has(maker.me);
   return liveDefaults(columns, {
     me: named ? maker.me : null,
-    timeZone: safeTimeZone(maker.timeZone),
+    timeZone:
+      maker.timeZone !== undefined && isTimeZone(maker.timeZone)
+        ? maker.timeZone
+        : (await readGateSettings(db)).defaultTimeZone,
   });
 }
 

@@ -5,6 +5,7 @@ import {
   AppError,
   createApiTokenInputSchema,
   isLocale,
+  isTimeZone,
   labelSchema,
   LOCALES,
   revokeApiTokenInputSchema,
@@ -167,7 +168,7 @@ import { resolveSmtp } from "../integrations/smtp.js";
 import { smtpReady } from "../mail.js";
 import { resolveLocale } from "../mail-i18n.js";
 import { liveProviders } from "../integrations/sign-on.js";
-import { readGateSettings, readSettings } from "../settings.js";
+import { readGateSettings, readSettings, writeSettings } from "../settings.js";
 import { eraseAccount } from "../data/erasure.js";
 import { useInstallToken } from "../auth/installation-token.js";
 import type { Context } from "./context.js";
@@ -613,6 +614,16 @@ export const authRouter = t.router({
           isAdmin: decision.isAdmin,
           locale: pageLocale(ctx),
         });
+        // The instance keeps the time of whoever sets it up (ADR 0273).
+        const { timeZone } = input;
+        if (decision.firstAccount && timeZone && isTimeZone(timeZone)) {
+          await writeSettings(
+            ctx.db,
+            userId,
+            { defaultTimeZone: timeZone },
+            ctx.req.ip,
+          );
+        }
         await issueSession(ctx, userId, "signup");
         return { status: "session" as const };
       }

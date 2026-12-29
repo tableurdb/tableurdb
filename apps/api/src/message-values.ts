@@ -22,9 +22,17 @@ import { moment } from "./mail-i18n.js";
 /** How a message is written: its language, and the zone of its instants. */
 export type MessageStyle = {
   locale: Locale;
-  /** The zone its automation keeps time in; without one, UTC, said. */
+  /**
+   * The zone its reader is told the time in, chosen by whoever set the field,
+   * the schedule or the instance, and not said; without one, UTC, said.
+   */
   timeZone: string | null;
 };
+
+/** A message in this language, its hours told in this zone. */
+export function messageStyle(locale: Locale, timeZone: string): MessageStyle {
+  return { locale, timeZone: timeZone === "UTC" ? null : timeZone };
+}
 
 /** An instant of a message; `timeZone` is the one its field is shown in. */
 function instantText(
@@ -39,7 +47,7 @@ function instantText(
     { ...format, ...absolute(format), timeZone: zone ?? "UTC" },
     true,
   );
-  // Nobody can tell the hour of a message without its zone.
+  // Nobody chose UTC: its hour is not taken for the reader's.
   return zone ? text : `${text} UTC`;
 }
 
@@ -87,7 +95,7 @@ export function messageValues(
   const values: Record<string, string> = {
     now: style.timeZone
       ? instantText(now.toISOString(), { format: "long" }, style)
-      : moment(style.locale, now),
+      : moment({ locale: style.locale, timeZone: "UTC" }, now),
   };
   if (!row) return values;
   const named = new Map(

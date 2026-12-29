@@ -12,6 +12,7 @@ import {
 import {
   LOCALES,
   LOCALE_ENDONYMS,
+  isTimeZone,
   type InstanceSettings,
   type InstanceSettingsPatch,
   type Locale,
@@ -20,6 +21,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { unreadable } from "../../lib/failed-reads";
 import { inTurn, withChoice } from "../../lib/in-turn";
+import { timeZonesWith } from "../../lib/time-zones";
 import { trpc, useTRPC } from "../../lib/trpc";
 import { ConfirmDialog } from "../shell/dialogs";
 import { useLeaveGuard } from "../shell/leave-guard";
@@ -29,6 +31,9 @@ import { RuledSection } from "../shell/notebook-page";
 import { SavedHere, useSaving } from "../shell/save-state";
 import { useLingui } from "@lingui/react/macro";
 
+/** The zone of whoever sets the instance up: often the one it is for. */
+const BROWSER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 export function SettingsTab() {
   const { t } = useLingui();
   const api = useTRPC();
@@ -37,6 +42,7 @@ export function SettingsTab() {
   const operator = useQuery(api.admin.operatorSettings.queryOptions());
   const [banner, setBanner] = useState<string | null>(null);
   const [domains, setDomains] = useState<string | null>(null);
+  const [zone, setZone] = useState<string | null>(null);
   const [maintenance, setMaintenance] = useState<boolean | null>(null);
   const saving = useSaving();
   const [run] = useState(inTurn);
@@ -44,6 +50,7 @@ export function SettingsTab() {
     typedOver(
       [banner, settings.data?.banner],
       [domains, settings.data?.signupDomains.join(", ")],
+      [zone, settings.data?.defaultTimeZone],
     ),
   );
   /** Saves a change, said under the title of the section `at` names. */
@@ -84,6 +91,8 @@ export function SettingsTab() {
   const bannerText = banner ?? settings.data.banner ?? "";
   const savedDomains = settings.data.signupDomains.join(", ");
   const domainsText = domains ?? savedDomains;
+  const savedZone = settings.data.defaultTimeZone;
+  const timeZone = zone ?? savedZone;
   const storage = operator.data?.storage;
   // The largest attachment: the environment's when it sets one (ADR 0083).
   const heldBytes = operator.data?.attachmentMaxBytes ?? null;
@@ -217,7 +226,7 @@ export function SettingsTab() {
       </RuledSection>
       <RuledSection
         status={<SavedHere saving={saving} at="language" />}
-        title={t`Language`}
+        title={t`Language and time zone`}
       >
         <div className="flex flex-col gap-1">
           <Label htmlFor="setting-locale">{t`Default language`}</Label>
@@ -239,6 +248,52 @@ export function SettingsTab() {
           <p className="text-xs text-muted-foreground">
             {t`For mail to someone whose language is not known yet, and for people whose browser asks for another language, until they pick their own language.`}
           </p>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="setting-time-zone">{t`Time zone`}</Label>
+          <Select
+            id="setting-time-zone"
+            aria-describedby="setting-time-zone-hint"
+            value={timeZone}
+            // Kept once chosen, not on the way through a list of hundreds.
+            onChange={(event) => setZone(event.target.value)}
+          >
+            {timeZonesWith(timeZone).map((zone) => (
+              <option key={zone} value={zone}>
+                {zone}
+              </option>
+            ))}
+          </Select>
+          <p
+            id="setting-time-zone-hint"
+            className="text-xs text-muted-foreground"
+          >
+            {t`The time the instance's mail tells, and what "today" is for an automation, a subscribed calendar, or a row a program adds. On screen, everyone reads the time of their own browser.`}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              disabled={timeZone === savedZone}
+              onClick={() =>
+                void save("language", { defaultTimeZone: timeZone }).then(
+                  (saved) => saved && setZone(null),
+                )
+              }
+            >
+              {t`Save`}
+            </Button>
+            {isTimeZone(BROWSER_ZONE) && BROWSER_ZONE !== savedZone ? (
+              <Button
+                size="sm"
+                variant="outline"
+                // On a phone its words take two lines.
+                className="h-auto min-h-8 py-1"
+                onClick={() => setZone(BROWSER_ZONE)}
+              >
+                {t`Take this browser's: ${{ zone: BROWSER_ZONE }}`}
+              </Button>
+            ) : null}
+          </div>
         </div>
       </RuledSection>
       <RuledSection

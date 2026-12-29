@@ -7,10 +7,11 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type {
-  AutomationAction,
-  AutomationTrigger,
-  FilterGroup,
+import {
+  type AutomationAction,
+  type AutomationTrigger,
+  dayInZone,
+  type FilterGroup,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import type { TaskList } from "graphile-worker";
@@ -50,6 +51,7 @@ import {
   loadRowScope,
   updateRows,
 } from "./services/rows.js";
+import { writeSettings } from "./settings.js";
 import { applicationPool, createTestDatabase } from "./test-database.js";
 
 /** What an action posts, kept here: its receiver's name is public. */
@@ -255,6 +257,239 @@ describe("automations run by the queue", () => {
       ]),
     );
     await setAutomationEnabled(db, owner, saved.id, false);
+  });
+
+  it("reads the day, and tells the hour, where the instance is", async () => {
+    const home = await findLiveTable(db, tasksId);
+    if (!home) throw new Error("no table");
+    const { id: diary } = await insertTable(db, owner, {
+      baseId: home.baseId,
+      name: "Diary",
+      columns: [
+        { name: "due", label: "Due", fieldType: "date" },
+        { name: "sent", label: "Sent", fieldType: "date" },
+        { name: "sent_at", label: "Sent at", fieldType: "datetime" },
+        { name: "met", label: "Met", fieldType: "datetime" },
+        { name: "met_on", label: "Met on", fieldType: "date" },
+        { name: "said", label: "Said", fieldType: "text" },
+      ],
+    });
+    const saved = await saveAutomation(db, {
+      tableId: diary,
+      createdBy: owner,
+      name: "Due today",
+      enabled: true,
+      trigger: { type: "row_created" },
+      actions: [
+        {
+          type: "branch",
+          when: {
+            conjunction: "and",
+            conditions: [{ column: "due", op: "is", value: { mode: "today" } }],
+          },
+          then: [
+            {
+              type: "update_record",
+              values: {
+                sent: "{{now}}",
+                sent_at: "{{now}}",
+                met_on: "{{met}}",
+                said: "{{met}}",
+              },
+            },
+            { type: "notify", users: [owner], message: "Met {{met}}" },
+          ],
+          otherwise: [],
+        },
+      ],
+    });
+    /** The day it is there: no hour is the same day in both. */
+    const dayIn = (zone: string) => dayInZone(new Date(), zone);
+    const met = "2026-12-07T10:30:00.000Z";
+    const zones = ["Pacific/Kiritimati", "Pacific/Pago_Pago"];
+    try {
+      for (const defaultTimeZone of zones) {
+        await writeSettings(db, owner, { defaultTimeZone });
+        const today = dayIn(defaultTimeZone);
+        await createRows(
+          { db, bus, log: () => undefined },
+          await scope(diary),
+          // One due where the instance is, one where it is not.
+          zones.map((zone) => ({ values: { due: dayIn(zone), met } })),
+          meta,
+        );
+        await work();
+        const rows = (await rowsOf(diary)).slice(-2);
+        const here = rows.find((row) => row.due === today);
+        const there = rows.find((row) => row.due !== today);
+        expect(here).toMatchObject({
+          sent: today,
+          met_on: dayInZone(new Date(met), defaultTimeZone),
+        });
+        // A date and time, and a text, keep the instant.
+        expect(Date.parse(String(here?.said))).toBe(Date.parse(met));
+        expect(
+          Math.abs(Date.parse(String(here?.sent_at)) - Date.now()),
+        ).toBeLessThan(60_000);
+        expect(there).toMatchObject({ sent: null, sent_at: null });
+      }
+    } finally {
+      await writeSettings(db, owner, { defaultTimeZone: "UTC" });
+      await setAutomationEnabled(db, owner, saved.id, false);
+    }
+    const told = await db
+      .selectFrom("notifications")
+      .select("data")
+      .where("userId", "=", owner)
+      .execute();
+    const messages = JSON.stringify(told.map(({ data }) => data));
+    expect(messages).toContain("Met 08/12/2026, 00:30");
+    expect(messages).toContain("Met 06/12/2026, 23:30");
+  });
+
+  it("dates an instant where its field tells it, and leaves what a call gave as it was written", async () => {
+    const home = await findLiveTable(db, tasksId);
+    if (!home) throw new Error("no table");
+    const { id: visits } = await insertTable(db, owner, {
+      baseId: home.baseId,
+      name: "Calls",
+      columns: [
+        { name: "due", label: "Due", fieldType: "date" },
+        { name: "plain", label: "Plain", fieldType: "datetime" },
+        {
+          name: "met",
+          label: "Met",
+          fieldType: "datetime",
+          config: { date: { timeZone: "America/Los_Angeles" } },
+        },
+      ],
+    });
+    const { id: desks } = await insertTable(db, owner, {
+      baseId: home.baseId,
+      name: "Desks",
+      columns: [{ name: "name", label: "Name", fieldType: "text" }],
+    });
+    const link = await addRelation(db, owner, {
+      tableId: desks,
+      targetTableId: visits,
+      kind: "one_to_many",
+      label: "Call",
+    });
+    const { name: brought } = await insertComputed(
+      db,
+      owner,
+      {
+        tableId: desks,
+        label: "Last met",
+        relation: link.name,
+        target: "met",
+      },
+      () => true,
+    );
+    const { id: days } = await insertTable(db, owner, {
+      baseId: home.baseId,
+      name: "Days",
+      columns: [
+        ...["plain_on", "met_on", "brought_on", "given_on"].map((name) => ({
+          name,
+          label: name,
+          fieldType: "date" as const,
+        })),
+        { name: "starts", label: "Starts", fieldType: "datetime" },
+        { name: "typed", label: "Typed", fieldType: "datetime" },
+      ],
+    });
+    const made = { db, bus, log: () => undefined };
+    const instant = "2026-12-08T02:00:00.000Z";
+    const [visit] = await createRows(
+      made,
+      await scope(visits),
+      [{ values: { due: "2026-12-07", plain: instant, met: instant } }],
+      meta,
+    );
+    await createRows(
+      made,
+      await scope(desks),
+      [
+        {
+          values: { name: "Front" },
+          links: [{ column: link.name, targetIds: [visit ?? ""] }],
+        },
+      ],
+      meta,
+    );
+    const saved = await saveAutomation(db, {
+      tableId: visits,
+      createdBy: owner,
+      name: "Days of a call",
+      enabled: true,
+      trigger: { type: "row_updated" },
+      actions: [
+        {
+          type: "for_each",
+          tableId: desks,
+          limit: 1,
+          actions: [
+            {
+              type: "create_record",
+              tableId: days,
+              values: {
+                plain_on: "{{plain}}",
+                met_on: "{{met}}",
+                brought_on: `{{${brought}}}`,
+                starts: "{{due}}",
+                typed: "2026-12-07 09:00",
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const called = await saveAutomation(db, {
+      tableId: visits,
+      createdBy: owner,
+      name: "A day given",
+      enabled: true,
+      trigger: { type: "webhook" },
+      actions: [
+        {
+          type: "create_record",
+          tableId: days,
+          values: { given_on: "{{body_due}}" },
+        },
+      ],
+    });
+    await writeSettings(db, owner, { defaultTimeZone: "Europe/Paris" });
+    try {
+      await updateRows(
+        made,
+        await scope(visits),
+        [{ rowId: visit ?? "", values: { due: "2026-12-09" } }],
+        meta,
+      );
+      await work();
+      expect((await stepsOf(saved.id))[0]).toMatchObject({ status: "success" });
+      await queued(db, called.webhookToken ?? "", {
+        due: "2026-12-07T00:00:00+01:00",
+      });
+      await work();
+      const [looped, given] = await rowsOf(days);
+      expect(looped).toMatchObject({
+        plain_on: "2026-12-08",
+        met_on: "2026-12-07",
+        brought_on: "2026-12-07",
+      });
+      const at = (name: string) =>
+        new Date(String(looped?.[name])).toISOString();
+      expect(at("starts")).toBe("2026-12-08T23:00:00.000Z");
+      expect(at("typed")).toBe("2026-12-07T08:00:00.000Z");
+      // Midnight for whoever sent it, and still the 7th.
+      expect(given).toMatchObject({ given_on: "2026-12-07" });
+    } finally {
+      await writeSettings(db, owner, { defaultTimeZone: "UTC" });
+      await setAutomationEnabled(db, owner, saved.id, false);
+      await setAutomationEnabled(db, owner, called.id, false);
+    }
   });
 
   it("fails a step past a field's limit, naming the field and the limit", async () => {

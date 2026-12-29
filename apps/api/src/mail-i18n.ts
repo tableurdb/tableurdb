@@ -38,14 +38,17 @@ export function subjectSeparator(locale: MailLocale): string {
   return locale === "fr" ? "\u00a0: " : ": ";
 }
 
+/** How an instant is written: in which language, and in which zone. */
+export type Clock = { locale: MailLocale; timeZone: string };
+
 /**
- * How the instance speaks in a mail (ADR 0072): the reader's language,
+ * How the instance speaks in a mail (ADR 0072): the reader's language, the
+ * zone it tells the time in,
  * the name it goes by, the name its mail is sent under, what closes each
  * mail, and its own note in an invitation. Every mail is written and sent
  * with one, so that none leaves under another name than the others.
  */
-export type MailVoice = {
-  locale: MailLocale;
+export type MailVoice = Clock & {
   /** The instance's name, or the product's until it has one. */
   name: string;
   /** Before the sender's address; null leaves the address alone. */
@@ -69,6 +72,7 @@ export function mailVoice(
   settings: Pick<
     InstanceSettings,
     | "defaultLocale"
+    | "defaultTimeZone"
     | "instanceName"
     | "mailSenderName"
     | (typeof MAIL_SIGNATURE_KEYS)[Locale]
@@ -79,6 +83,7 @@ export function mailVoice(
   const locale = resolveLocale(preference, settings.defaultLocale);
   return {
     locale,
+    timeZone: settings.defaultTimeZone,
     name: settings.instanceName ?? PRODUCT_NAME,
     sender: settings.mailSenderName ?? settings.instanceName,
     signature: settings[MAIL_SIGNATURE_KEYS[locale]],
@@ -540,7 +545,7 @@ export function invitationMailBody(
   // The instance's own note sits between who invites and the link: the
   // link and its expiry are there whatever the note says.
   const note = voice.invitationNote ? `${voice.invitationNote}\n\n` : "";
-  const expires = moment(voice.locale, input.expiresAt);
+  const expires = moment(voice, input.expiresAt);
   if (holdsAddress(input.inviterName)) {
     return phrase(voice.locale, {
       en: `You are invited to ${voice.name}.\n\n${note}${input.link}\n\nThe link expires on ${expires}.`,
@@ -669,7 +674,7 @@ export function adminAccessMailBody(
 ): string {
   const quoted = tableQuoted(voice.locale, notice.baseName);
   if (notice.mode === "trashed") {
-    const until = moment(voice.locale, notice.until);
+    const until = moment(voice, notice.until);
     return phrase(voice.locale, {
       en: `${notice.adminName}, an administrator of ${voice.name}, put your base ${quoted} in the trash. Nobody can open it there. You can restore it until ${until}; it is then deleted for good, with its rows and files.\n\nIt is under “Deleted bases”, on your home page:\n${link}`,
       fr: `${notice.adminName}, qui administre ${voice.name}, a mis votre base ${quoted} à la corbeille. Personne ne peut plus l’ouvrir. Vous pouvez la restaurer jusqu’au ${until}\u00a0; elle est ensuite supprimée définitivement, avec ses lignes et ses fichiers.\n\nElle est sous «\u00a0Bases supprimées\u00a0», sur votre page d’accueil\u00a0:\n${link}`,
@@ -678,8 +683,7 @@ export function adminAccessMailBody(
       pt: `${notice.adminName}, administrador de ${voice.name}, colocou a sua base ${quoted} no lixo. Lá ninguém a pode abrir. Pode restaurá-la até ${until}; depois é eliminada definitivamente, com as suas linhas e os seus ficheiros.\n\nEstá em “Bases eliminadas”, na sua página inicial:\n${link}`,
     });
   }
-  const when =
-    notice.mode === "emergency" ? moment(voice.locale, notice.until) : "";
+  const when = notice.mode === "emergency" ? moment(voice, notice.until) : "";
   const role =
     notice.mode === "role" ? roleName(voice.locale, notice.role) : "";
   const what = phrase(voice.locale, {
@@ -728,7 +732,7 @@ export function actingAsMailBody(
   voice: MailVoice,
   notice: { adminName: string; reason: string; until: Date },
 ): string {
-  const when = moment(voice.locale, notice.until);
+  const when = moment(voice, notice.until);
   return phrase(voice.locale, {
     en: `${notice.adminName}, an administrator of ${voice.name}, is acting as you until ${when}. Changes will carry their name.\n\nThe reason they gave:\n${notice.reason}`,
     fr: `${notice.adminName}, qui administre ${voice.name}, agit en tant que vous jusqu’au ${when}. Les modifications porteront son nom.\n\nLa raison donnée\u00a0:\n${notice.reason}`,
@@ -765,7 +769,7 @@ export function actingAsBasesMailBody(
   voice: MailVoice,
   notice: ActingAsBasesNotice,
 ): string {
-  const when = moment(voice.locale, notice.until);
+  const when = moment(voice, notice.until);
   const listed = notice.baseNames.map((name) => `• ${name}`).join("\n");
   return phrase(voice.locale, {
     en: `${notice.adminName}, an administrator of ${voice.name}, is acting as ${notice.personName} until ${when}. That person can reach the following bases of yours:\n${listed}\n\nThe reason they gave:\n${notice.reason}\n\nIt is written to the instance's sign-in trail.`,
@@ -1011,22 +1015,32 @@ export type SecurityNotice =
   | { kind: "inactive_soon"; days: number; disableAt: Date }
   | { kind: "inactive_disabled"; days: number };
 
-/** A day of UTC, as the person reads it. */
-function dayOf(locale: MailLocale, date: Date): string {
+/** A day of the instance, as the person reads it. */
+function dayOf({ locale, timeZone }: Clock, date: Date): string {
   return new Intl.DateTimeFormat(intlTag(locale), {
     dateStyle: "long",
-    timeZone: "UTC",
+    timeZone,
   }).format(date);
 }
 
-/** A date and time in UTC, as the person reads it. */
-export function moment(locale: MailLocale, date: Date): string {
+/** A date and time, as the person reads it, and how far from UTC it is told. */
+export function moment({ locale, timeZone }: Clock, date: Date): string {
   const text = new Intl.DateTimeFormat(intlTag(locale), {
     dateStyle: "long",
     timeStyle: "short",
-    timeZone: "UTC",
+    timeZone,
   }).format(date);
-  return `${text} UTC`;
+  return `${text} ${zoneOffset({ locale, timeZone }, date)}`;
+}
+
+/** `UTC`, `GMT+1` or `UTC+1`, as the language writes it: never a bare hour. */
+function zoneOffset({ locale, timeZone }: Clock, date: Date): string {
+  if (timeZone === "UTC") return "UTC";
+  const parts = new Intl.DateTimeFormat(intlTag(locale), {
+    timeZone,
+    timeZoneName: "shortOffset",
+  }).formatToParts(date);
+  return parts.find(({ type }) => type === "timeZoneName")?.value ?? timeZone;
 }
 
 export function securityMailSubject(
@@ -1142,7 +1156,7 @@ export function securityMailBody(
   switch (notice.kind) {
     case "locked": {
       const failures = numberIn(locale, notice.failures);
-      const until = notice.until ? moment(locale, notice.until) : null;
+      const until = notice.until ? moment(voice, notice.until) : null;
       return phrase(locale, {
         en: `After ${failures} failed sign-in attempts, your ${name} account is locked ${until ? `until ${until}` : "until an administrator unlocks it"}.\n\nIf it was not you, someone may be trying your password: tell your administrator.`,
         fr: `Après ${failures} essais de connexion manqués, votre compte ${name} est verrouillé ${until ? `jusqu’au ${until}` : "jusqu’à ce qu’un administrateur le déverrouille"}.\n\nSi ce n’était pas vous, quelqu’un essaie peut-être votre mot de passe\u00a0: prévenez votre administrateur.`,
@@ -1195,7 +1209,7 @@ export function securityMailBody(
         pt: `A sua conta em ${name} acabou de ser ligada a uma identidade do seu fornecedor de identidade, que passa a abrir esta conta.\n\n${warn}`,
       });
     case "inactive_soon": {
-      const by = moment(locale, notice.disableAt);
+      const by = moment(voice, notice.disableAt);
       const days = numberIn(locale, notice.days);
       return phrase(locale, {
         en: `Your ${name} account has not been used for a long time. Unless you sign in by ${by}, it will be disabled, as any account unused for ${days} days is on this instance.\n\nTo keep it, just sign in.`,
@@ -1285,7 +1299,7 @@ export function roleEndingMail(
   voice: MailVoice,
   notice: RoleEndingNotice,
 ): { subject: string; text: string } {
-  const from = moment(voice.locale, notice.endsAt);
+  const from = moment(voice, notice.endsAt);
   const said = (subject: string, body: string) => ({
     subject: `${voice.name}${subjectSeparator(voice.locale)}${subject}`,
     text: body,
@@ -1434,7 +1448,7 @@ export function accessReviewMail(
   notice: AccessReviewNotice,
 ): { subject: string; text: string } {
   const lastDay = dayOf(
-    voice.locale,
+    { locale: voice.locale, timeZone: "UTC" },
     new Date(notice.dueAt.getTime() - LAST_DAY_LEAD_MS),
   );
   const review = tableQuoted(voice.locale, notice.review);
@@ -1522,10 +1536,11 @@ type MailedAlert = {
   detail: Record<string, string | number | null>;
 };
 
-function alertLine(locale: MailLocale, alert: MailedAlert): string {
+function alertLine(clock: Clock, alert: MailedAlert): string {
+  const { locale } = clock;
   const { detail } = alert;
   const when = (value: unknown) =>
-    typeof value === "string" ? moment(locale, new Date(value)) : null;
+    typeof value === "string" ? moment(clock, new Date(value)) : null;
   const number = (value: unknown) =>
     typeof value === "number" ? numberIn(locale, value) : String(value);
   const hours = number(detail.hours);
@@ -1695,7 +1710,7 @@ export function alertMailBody(
   alerts: readonly MailedAlert[],
   healthUrl: string,
 ): string {
-  const lines = alerts.map((alert) => `- ${alertLine(voice.locale, alert)}`);
+  const lines = alerts.map((alert) => `- ${alertLine(voice, alert)}`);
   const close = phrase(voice.locale, {
     en: "An alert closes by itself once its cause is gone. While it stays open, you are told once a day at most. Thresholds are set in Administration > Instance > Health.",
     fr: "Une alerte se ferme d’elle-même quand sa cause a disparu. Tant qu’elle reste ouverte, vous êtes prévenu une fois par jour au plus. Les seuils se règlent dans Administration > Instance > Santé.",
@@ -1750,7 +1765,7 @@ export function lockAlertBody(
       pt: `Mais de 10 contas foram bloqueadas numa hora: alguém pode estar a tentar palavras-passe em massa. Não receberá mais alertas por conta durante esta hora; o registo de inícios de sessão guarda-os todos.\n\n${adminUrl}`,
     });
   }
-  const until = alert.until ? moment(voice.locale, alert.until) : null;
+  const until = alert.until ? moment(voice, alert.until) : null;
   const failures = numberIn(voice.locale, alert.failures);
   const lockedUntil = until
     ? phrase(voice.locale, {
@@ -1790,7 +1805,7 @@ export function resetMailBody(
   voice: MailVoice,
   input: { link: string; expiresAt: Date; byAdmin: boolean },
 ): string {
-  const until = moment(voice.locale, input.expiresAt);
+  const until = moment(voice, input.expiresAt);
   const who = input.byAdmin
     ? phrase(voice.locale, {
         en: `An administrator sent you a link to set a new ${voice.name} password.`,
@@ -1831,7 +1846,7 @@ export function signupMailBody(
   voice: MailVoice,
   input: { link: string; expiresAt: Date },
 ): string {
-  const until = moment(voice.locale, input.expiresAt);
+  const until = moment(voice, input.expiresAt);
   return phrase(voice.locale, {
     en: `To create your ${voice.name} account, open this link and enter the password you chose when signing up:\n\n${input.link}\n\nThe link works until ${until}.\n\nIf you did not ask for it, ignore this email: no account is created. To create an account with this address all the same, open the link and choose a password there.`,
     fr: `Pour créer votre compte ${voice.name}, ouvrez ce lien et saisissez le mot de passe choisi à l’inscription\u00a0:\n\n${input.link}\n\nLe lien sert jusqu’au ${until}.\n\nSi vous n’avez rien demandé, ignorez ce message\u00a0: aucun compte n’est créé. Pour créer quand même un compte avec cette adresse, ouvrez le lien et choisissez-y un mot de passe.`,
@@ -1869,9 +1884,9 @@ export function accountExistsMailBody(
 }
 
 /** What a mailed code says of itself: it serves once, until then. */
-function codeUse(locale: MailLocale, expiresAt: Date): string {
-  const until = moment(locale, expiresAt);
-  return phrase(locale, {
+function codeUse(clock: Clock, expiresAt: Date): string {
+  const until = moment(clock, expiresAt);
+  return phrase(clock.locale, {
     en: `It works once, until ${until}. Give it to no one.`,
     fr: `Il sert une fois, jusqu’au ${until}. Ne le donnez à personne.`,
     de: `Er gilt einmal, bis zum ${until}. Geben Sie ihn an niemanden weiter.`,
@@ -1913,7 +1928,7 @@ export function emailOtpMailBody(
   voice: MailVoice,
   input: { code: string; expiresAt: Date; purpose: "enroll" | "login" },
 ): string {
-  const use = codeUse(voice.locale, input.expiresAt);
+  const use = codeUse(voice, input.expiresAt);
   return input.purpose === "login"
     ? phrase(voice.locale, {
         en: `Someone is signing in to ${voice.name} with your password, and asked for this code:\n\n${input.code}\n\n${use}\n\nIf it is not you, someone else knows your password: change it.`,
@@ -1939,7 +1954,7 @@ export function addressCodeMailBody(
   voice: MailVoice,
   input: { code: string; expiresAt: Date },
 ): string {
-  const use = codeUse(voice.locale, input.expiresAt);
+  const use = codeUse(voice, input.expiresAt);
   return phrase(voice.locale, {
     en: `This code makes this address the one of your ${voice.name} account:\n\n${input.code}\n\n${use}\n\nIf you did not ask for it, ignore this email: nothing changes.`,
     fr: `Ce code fait de cette adresse celle de votre compte ${voice.name}\u00a0:\n\n${input.code}\n\n${use}\n\nSi vous n’avez rien demandé, ignorez ce message\u00a0: rien ne change.`,
@@ -1981,7 +1996,7 @@ export function welcomeMailBody(
   voice: MailVoice,
   input: { creatorName: string; link: string; expiresAt: Date },
 ): string {
-  const until = moment(voice.locale, input.expiresAt);
+  const until = moment(voice, input.expiresAt);
   return phrase(voice.locale, {
     en: `${input.creatorName} created an account for you on ${voice.name}. Choose your password with this link:\n\n${input.link}\n\nThe link works once, until ${until}. After that, ask an administrator for a new one, or ask for one from the sign-in page.`,
     fr: `${input.creatorName} vous a créé un compte ${voice.name}. Choisissez votre mot de passe avec ce lien\u00a0:\n\n${input.link}\n\nLe lien sert une fois, jusqu’au ${until}. Passé ce délai, demandez-en un nouveau à un administrateur, ou depuis la page de connexion.`,

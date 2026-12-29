@@ -1,6 +1,6 @@
 # 0254 — A new row takes what its fields give it
 
-- Status: Accepted
+- Status: Accepted; amended by 0273
 - Date: 2026-12-27
 - Amends: 0141 (a field's rules on its values)
 

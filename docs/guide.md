@@ -36,8 +36,9 @@ row takes when nothing else is said of it, a text, a number, a ticked box or an
 option. A date can take the day the row is added, a date and time the moment,
 and a collaborator whoever adds the row. Every way of adding a row gives them:
 the grid, a form, an import, the API, an automation. Someone answering a public
-form is nobody of the base, and the collaborator stays empty. Rows already in
-the table do not change.
+form is nobody of the base, and the collaborator stays empty. The day is the one
+it is where whoever adds the row is; for a program, where the instance is, and
+for an automation, where it reads the day. Rows already in the table do not change.
 
 Rows that start alike take a template: the menu beside **Add a row** lists
 those of the table, and a row's own menu makes one from it. Everyone who adds
@@ -518,6 +519,13 @@ change from one option to another, whose values it does not keep: there, wait
 for a row changed, or for one that meets a filter. The secret address answers
 202 to a JSON body, and 404 to what it cannot read, or to anything while the
 automation is switched off.
+
+"Today" is a day somewhere: an automation reads it, and tells the hours of its
+texts, in the time zone of its schedule, or in the instance's, which an
+administrator sets under **Administration**, **Settings**; a field that keeps a
+time zone of its own comes first. `{{now}}` gives a date the day it is there, and
+a date and time the moment; a day alone, put in a date and time, is its midnight
+there. What a call or a script wrote keeps the day it was written with.
 
 One that starts on a comment writes `{{comment_text}}`, `{{comment_by}}` and
 `{{comment_field}}` in its texts: what is said (the names of its files when it

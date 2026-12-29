@@ -146,7 +146,7 @@ export type WriteMeta = {
   source: string;
   /** How many automations led to this write. */
   depth?: number;
-  /** Where the writer reads the day: UTC when they do not say (ADR 0254). */
+  /** Where the writer reads the day: the instance's zone when they do not say. */
   timeZone?: string | undefined;
   /**
    * A public form's link: the answer may carry only files that link sent,

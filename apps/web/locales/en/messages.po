@@ -10964,11 +10964,14 @@ msgid "Label for {field}"
 msgstr "Label for {field}"
 
 #: components/admin/identity-tab.tsx
-#: components/admin/settings-tab.tsx
 #: components/history/setting-words.ts
 #: components/shell/user-menu.tsx
 msgid "Language"
 msgstr "Language"
+
+#: components/admin/settings-tab.tsx
+msgid "Language and time zone"
+msgstr "Language and time zone"
 
 #: components/table/format-rules-editor.tsx
 msgid "Large"
@@ -18565,6 +18568,10 @@ msgstr "Take the password off"
 msgid "Take the steps of a table's circuit that name this role, or the role of owners or editors it stands for. Validating needs no right to edit or lock."
 msgstr "Take the steps of a table's circuit that name this role, or the role of owners or editors it stands for. Validating needs no right to edit or lock."
 
+#: components/admin/settings-tab.tsx
+msgid "Take this browser's: {zone}"
+msgstr "Take this browser's: {zone}"
+
 #: components/reviews/review-lines.tsx
 msgid "Taken away since the review began"
 msgstr "Taken away since the review began"
@@ -20128,6 +20135,10 @@ msgstr "The time between now and the date, in days by default."
 msgid "The time between the date and now, as FROMNOW gives."
 msgstr "The time between the date and now, as FROMNOW gives."
 
+#: components/admin/settings-tab.tsx
+msgid "The time the instance's mail tells, and what \"today\" is for an automation, a subscribed calendar, or a row a program adds. On screen, everyone reads the time of their own browser."
+msgstr "The time the instance's mail tells, and what \"today\" is for an automation, a subscribed calendar, or a row a program adds. On screen, everyone reads the time of their own browser."
+
 #: components/dashboards/pivot-view.tsx
 msgid "The totals count them."
 msgstr "The totals count them."
@@ -21501,6 +21512,9 @@ msgstr "Time limit per query: from 1 to 300 seconds"
 msgid "Time over"
 msgstr "Time over"
 
+#: components/admin/admin-settings.ts
+#: components/admin/auth-labels.ts
+#: components/admin/settings-tab.tsx
 #: components/admin/source-page.tsx
 #: components/fields/field-settings.tsx
 #: components/history/setting-words.ts
