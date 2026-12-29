@@ -8,6 +8,16 @@ first.
 
 ## Unreleased
 
+## 0.40.0 - 2026-12-29
+
+**One thing to look at before upgrading from 0.39.0: a form whose fields already
+name a link**, which only the API could do, begins to ask it on its public
+links. Where it should not, take the link out of its fields first. Nothing else
+to do by hand. Migrations 0020 to 0027, quick. What answers otherwise, and what
+to do where it matters to you: the sorts of a client's tables already exposed, a
+program that deletes a field or waits for an automation's answer, a
+password-protected link open during the upgrade. Each is told below.
+
 ### Added
 
 - **A row's comments are followed**: "Follow", over them, tells you of each one,
