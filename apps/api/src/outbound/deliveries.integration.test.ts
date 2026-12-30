@@ -6,7 +6,15 @@
 import { randomBytes } from "node:crypto";
 import type { Database, DeliveryRow } from "@tableurdb/db";
 import { sql } from "kysely";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { withAudit } from "../data/audit-context.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
 import { createTestDatabase } from "../test-database.js";
@@ -16,6 +24,7 @@ import {
   retryDelivery,
   runDelivery,
   sweepDeliveries,
+  wakeDeliveries,
   type AttemptOutcome,
   type Destinations,
 } from "./deliveries.js";
@@ -59,6 +68,15 @@ describe("the journal of deliveries", () => {
        order by key
     `.execute(db);
     return rows.map((row) => row.key);
+  }
+
+  /** When the jobs of a delivery's attempts are due, and how often written. */
+  async function runsAt(deliveryId: string) {
+    const { rows } = await sql<{ due: string; revision: number }>`
+      select run_at::text as due, revision from graphile_worker.jobs
+       where key like ${`delivery:${deliveryId}:%`}
+    `.execute(db);
+    return rows;
   }
 
   async function delivery(id: string) {
@@ -165,7 +183,14 @@ describe("the journal of deliveries", () => {
   });
 
   it("tries again on its schedule, then gives up and says so", async () => {
-    const id = await added();
+    // A channel's: an alert a day late misleads. A webhook's go on longer.
+    const [id = ""] = await addDeliveries(db, [
+      {
+        integrationId: channelId,
+        event: "job.failed",
+        payload: { id: "event" },
+      },
+    ]);
     const heard: Heard = [];
     const failing = destinations(
       { sent: false, status: 503, error: "HTTP 503" },
@@ -195,6 +220,107 @@ describe("the journal of deliveries", () => {
       "retrying",
       "gaveUp",
     ]);
+  });
+
+  it("tries a webhook's eight times, or once when it is refused for good", async () => {
+    const refused: AttemptOutcome = {
+      sent: false,
+      status: 500,
+      error: "HTTP 500",
+    };
+    const id = await added();
+    for (let attempt = 1; attempt < 8; attempt += 1) {
+      await runDelivery(db, destinations(refused, []), id);
+      expect((await delivery(id)).status).toBe("pending");
+    }
+    await runDelivery(db, destinations(refused, []), id);
+    expect(await delivery(id)).toMatchObject({ status: "failed", attempts: 8 });
+    const gone = await added();
+    await runDelivery(db, destinations({ ...refused, final: true }, []), gone);
+    expect(await delivery(gone)).toMatchObject({
+      status: "failed",
+      attempts: 1,
+    });
+  });
+
+  it("puts off what its destination cannot take yet, its attempt kept", async () => {
+    const id = await added();
+    const heard: Heard = [];
+    const later = new Date(Date.now() + 20 * 60_000);
+    await runDelivery(db, destinations({ later }, heard), id);
+    const put = await delivery(id);
+    expect(put).toMatchObject({ status: "pending", attempts: 0, error: null });
+    expect(Number(put.nextAttemptAt)).toBeGreaterThanOrEqual(Number(later));
+    expect(Number(put.nextAttemptAt)).toBeLessThanOrEqual(
+      Number(later) + 60_000,
+    );
+    // The one job of that attempt, at its new time.
+    expect(await jobsOf(id)).toEqual([`delivery:${id}:0`]);
+    expect(heard).toEqual([]);
+  });
+
+  it("brings forward what waits for a webhook that is back, and no other's", async () => {
+    const wait = new Date(Date.now() + 9 * 60 * 60_000);
+    const [mine, tried, others] = [
+      await added(),
+      await added(),
+      ...(await addDeliveries(db, [
+        { webhookId: otherWebhookId, event: "insert", payload: {} },
+      ])),
+    ];
+    await db.updateTable("deliveries").set({ nextAttemptAt: wait }).execute();
+    await db
+      .updateTable("deliveries")
+      .set({ attempts: 5 })
+      .where("id", "=", tried)
+      .execute();
+    await wakeDeliveries(db, webhookId, { tried: false });
+    const soon = async (id: string) =>
+      Number((await delivery(id)).nextAttemptAt) < Date.now() + 1_000;
+    expect(await soon(mine)).toBe(true);
+    expect(await jobsOf(mine)).toEqual([`delivery:${mine}:0`]);
+    // What failed keeps its own time, until it is asked for as well.
+    expect((await delivery(tried)).nextAttemptAt).toEqual(wait);
+    await wakeDeliveries(db, webhookId, { tried: true });
+    expect(await soon(tried)).toBe(true);
+    expect((await delivery(others ?? "")).nextAttemptAt).toEqual(wait);
+  });
+
+  it("does not queue a second time what is on its way as it is woken", async () => {
+    const id = await added();
+    const other = await added();
+    const wait = new Date(Date.now() + 60 * 60_000);
+    await db.updateTable("deliveries").set({ nextAttemptAt: wait }).execute();
+    const before = await runsAt(id);
+    // Its time comes between the reading of the list and its turn in it.
+    let begun: () => void = () => undefined;
+    let end: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => (begun = resolve));
+    const held = new Promise<void>((resolve) => (end = resolve));
+    const attempt = db.transaction().execute(async (tx) => {
+      await tx
+        .updateTable("deliveries")
+        .set({ nextAttemptAt: new Date() })
+        .where("id", "=", id)
+        .execute();
+      begun();
+      await held;
+    });
+    await started;
+    const waking = wakeDeliveries(db, webhookId, { tried: true });
+    await vi.waitFor(async () => {
+      const { rows } = await sql<{ n: number }>`
+        select count(*)::int as n from pg_stat_activity
+         where datname = current_database() and wait_event_type = 'Lock'
+      `.execute(db);
+      expect(rows[0]?.n).toBe(1);
+    });
+    end();
+    await Promise.all([attempt, waking]);
+    expect(await runsAt(id)).toEqual(before);
+    expect(Number((await delivery(other)).nextAttemptAt)).toBeLessThan(
+      Number(wait),
+    );
   });
 
   it("counts no attempt when its destination is off", async () => {

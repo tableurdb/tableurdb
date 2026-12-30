@@ -2107,6 +2107,8 @@ test("a table's webhook is tested, delivers a new row, and is deleted once confi
     log.getByRole("cell", { name: "Waiting to be sent" }),
   ).toBeVisible({ timeout: 15_000 });
   await expect(log.getByText(/Retry scheduled/)).toHaveCount(0);
+  // Until when it waits: a day may pass between two tries.
+  await expect(log.getByText(/^Next try: /)).toHaveCount(1);
   expect(await accessibilityViolations(page)).toEqual([]);
   await log.getByRole("button", { name: "Close" }).first().click();
 

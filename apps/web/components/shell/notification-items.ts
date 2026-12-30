@@ -40,6 +40,7 @@ export const NOTIFICATION_ICONS = {
   automation: Zap,
   automation_failed: AlertTriangle,
   webhook_disabled: Webhook,
+  webhook_failing: Webhook,
   restore_point_failed: ArchiveX,
   row_changed: AlertTriangle,
   proposal: GitPullRequestArrow,
@@ -130,7 +131,11 @@ export function useDescribeNotification() {
       case "automation":
         return describeMessage(item, table);
       case "webhook_disabled":
-        return t`Webhook ${{ name: item.data?.name ?? "" }} on ${table} was turned off after repeated failures`;
+        return item.data?.reason === "gone"
+          ? t`Webhook ${{ name: item.data.name ?? "" }} on ${table} was turned off: its address says it is gone`
+          : t`Webhook ${{ name: item.data?.name ?? "" }} on ${table} was turned off after repeated failures`;
+      case "webhook_failing":
+        return t`Webhook ${{ name: item.data?.name ?? "" }} on ${table} has not got through for two hours: its calls wait, and are tried again`;
       case "restore_point_failed": {
         const base = item.data?.base ?? "—";
         return item.data?.error
@@ -416,7 +421,7 @@ export function useOpenNotification() {
       });
       return;
     }
-    if (item.kind === "webhook_disabled") {
+    if (item.kind === "webhook_disabled" || item.kind === "webhook_failing") {
       void navigate({
         to: "/b/$baseId/settings",
         params: { baseId: item.baseId },

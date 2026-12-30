@@ -121,9 +121,25 @@ An automation's calls name it in `x-tableurdb-automation`.
 ## When the other end does not answer
 
 An answer other than a 2xx, or none in time, is a failure. The call is made
-again after 1, 5 and 30 minutes, then given up; the webhook's list of deliveries
+again after 1, 5 and 30 minutes, then 2, 5, 10 and 10 hours: eight tries over a
+little more than a day. Then it is given up; the webhook's list of deliveries
 keeps it, and sends it again when asked. Answer fast and work afterwards. The
-same event may come twice: `webhook-id` says so.
+same event may come twice, or after a later one: `webhook-id` says which it is,
+`occurredAt` when it happened.
 
-After ten deliveries given up in a row, the webhook switches itself off and
-tells its maker. Turning it on again starts the count over.
+**While the address is out of order** (no answer, a 429, a 502, a 503 or a 504)
+it is left alone, a minute at first, then as long as it has been failing, an hour
+at most. The next call that is due then asks, alone, whether it is back. The others
+wait meanwhile without using up their tries. Once a call goes through, what waited
+leaves, the oldest first as far as can be; after an outage of an hour or more, so do
+the calls that had failed and would have been tried hours later. A call that the
+address refuses for what it says (a 400, a 500) keeps its own times.
+
+A `Retry-After`, in seconds or as a date, is followed, up to a day. A **410**
+says that the address is gone: the webhook is switched off at once.
+
+Its maker is told when nothing has gone through for two hours. After five days,
+the webhook switches itself off and tells them. A call that comes due while it is off
+is given up, and stays in the list to be sent again. Turning it on again, or giving it
+another address or other headers, starts over: what still waits leaves at once. A test
+that goes through does the same.

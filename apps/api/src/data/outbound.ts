@@ -26,7 +26,9 @@ type InstanceHook = {
   /** Why a webhook was turned off, when the instance did it. */
   reason: string | null;
   lastRunAt: string | null;
-  /** Webhook: failures in a row. Automation: failed runs in 24 hours. */
+  /** Webhook: since when nothing has gone through. */
+  failingSince: string | null;
+  /** Automation: failed runs in 24 hours. */
   failures: number;
 };
 
@@ -94,7 +96,7 @@ export async function listInstanceHooks(
           "w.active",
           "w.target",
           "w.disabledReason",
-          "w.failureCount",
+          "w.failingSince",
           "t.name as table",
           "b.id as baseId",
           "b.name as base",
@@ -174,7 +176,8 @@ export async function listInstanceHooks(
       host: hostOf(row.target),
       reason: row.disabledReason,
       lastRunAt: null,
-      failures: row.failureCount,
+      failingSince: row.failingSince?.toISOString() ?? null,
+      failures: 0,
     })),
     automations: automations.map((row): InstanceHook => ({
       kind: "automation",
@@ -188,6 +191,7 @@ export async function listInstanceHooks(
       host: null,
       reason: null,
       lastRunAt: row.lastRunAt?.toISOString() ?? null,
+      failingSince: null,
       failures: Number(row.failures ?? 0),
     })),
   };

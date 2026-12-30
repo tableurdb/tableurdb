@@ -2,6 +2,7 @@ import type { KeyRing } from "./auth/key-ring.js";
 import { randomUUID } from "node:crypto";
 import {
   AppError,
+  ceilingOf,
   effectiveTableRole,
   type EngineCatalog,
   type FilterGroup,
@@ -12,7 +13,6 @@ import {
   stepBetween,
   touchesWatched,
   webhookTargetFits,
-  WEBHOOK_FAILURE_LIMIT,
   takingOut,
 } from "@tableurdb/core";
 import { granted } from "./access/declaration.js";
@@ -22,7 +22,6 @@ import { reachOf } from "./auth/access.js";
 import { hiddenFrom, readerEngine } from "./data/acl.js";
 import { loadTableCircuit } from "./data/status-circuits.js";
 import { withAudit } from "./data/audit-context.js";
-import { ERASED_USER_ID } from "./data/erasure.js";
 import { decryptSecret, encryptSecret } from "./auth/crypto.js";
 import { loadEngine } from "./data/engine.js";
 import { assertStoredFilter } from "./data/stored-filter.js";
@@ -31,7 +30,9 @@ import { hiddenInPast, readPage, type RowRecord } from "./data/rows.js";
 import { readMailVoice } from "./settings.js";
 import { sendMail, type SmtpConfig } from "./mail.js";
 import {
+  askedWait,
   assertOutboundTarget,
+  HttpRefused,
   newSigningSecret,
   outboundFailureText,
   postOutbound,
@@ -40,18 +41,22 @@ import {
 import {
   addDeliveries,
   noteDelivery,
+  wakeDeliveries,
   type Destination,
 } from "./outbound/deliveries.js";
-import type { NotificationInput } from "./notifications.js";
 import { commentTold } from "./services/row-comments.js";
+import {
+  goneForGood,
+  noteAnswered,
+  noteFailed,
+  quietUntil,
+  type OutageDeps,
+} from "./webhook-outage.js";
 
-export type HookDeps = {
-  db: Database;
+export type HookDeps = OutageDeps & {
   key: KeyRing;
   smtp: SmtpConfig;
   log: (error: unknown, message: string) => void;
-  /** Tells the creator when their webhook switches itself off. */
-  notify?: (items: NotificationInput[]) => Promise<unknown>;
 };
 
 /* ------------------------------------------------------------------ */
@@ -214,10 +219,7 @@ export async function updateWebhook(
   const patch: Partial<NewRow<"webhooks">> = {};
   if (input.active !== undefined) {
     patch.active = input.active;
-    if (input.active) {
-      patch.failureCount = 0;
-      patch.disabledReason = null;
-    }
+    if (input.active) patch.disabledReason = null;
   }
   if (input.events) patch.events = input.events;
   if (input.name !== undefined) patch.name = input.name;
@@ -231,6 +233,16 @@ export async function updateWebhook(
     patch.includeValues = input.includeValues;
   if (input.target !== undefined) patch.target = input.target;
   if (Object.keys(patch).length === 0) return;
+  // Switched on again, or sent elsewhere: what failed before says nothing.
+  const anew =
+    input.active === true ||
+    input.target !== undefined ||
+    input.headers !== undefined;
+  if (anew) {
+    patch.failingSince = null;
+    patch.failingToldAt = null;
+    patch.quietUntil = null;
+  }
   if (
     [
       patch.events,
@@ -244,7 +256,7 @@ export async function updateWebhook(
   }
   const hook = await db
     .selectFrom("webhooks")
-    .select(["tableId", "kind", "target", "headersCiphertext"])
+    .select(["tableId", "kind", "target", "headersCiphertext", "active"])
     .where("id", "=", webhookId)
     .executeTakeFirst();
   if (!hook) throw new AppError("no_row");
@@ -264,6 +276,10 @@ export async function updateWebhook(
         .where("id", "=", webhookId)
         .execute(),
   );
+  // Whoever changes it says that it answers again: what waits asks at once.
+  if (anew && (input.active ?? hook.active)) {
+    await wakeDeliveries(db, webhookId, { tried: true });
+  }
 }
 
 /**
@@ -331,7 +347,7 @@ export async function listWebhooks(db: Database, tableId: string) {
       "w.includeValues",
       sqlTag<boolean>`w.headers_ciphertext is not null`.as("hasHeaders"),
       "w.active",
-      "w.failureCount",
+      "w.failingSince",
       "w.disabledReason",
       "u.displayName as createdBy",
       "w.createdAt",
@@ -807,112 +823,78 @@ async function send(
     deps.key,
     "webhook",
   );
-  const { status } = await postOutbound(hook.target, body, {
+  const { status, headers } = await postOutbound(hook.target, body, {
     ...openHeaders(hook, deps.key),
     "content-type": "application/json",
     "user-agent": "TableurDB-Webhook/2",
     ...signedHeaders({ secret, id, body }),
   });
   if (status < 200 || status >= 300) {
-    throw new Error(`HTTP ${status}`);
+    throw new HttpRefused(status, askedWait(headers));
   }
   return status;
 }
 
-async function recordFailure(deps: HookDeps, hook: WebhookRow): Promise<void> {
-  const updated = await deps.db
-    .updateTable("webhooks")
-    .set((eb) => ({ failureCount: eb("failureCount", "+", 1) }))
-    .where("id", "=", hook.id)
-    .returning("failureCount")
-    .executeTakeFirst();
-  if (!updated || updated.failureCount < WEBHOOK_FAILURE_LIMIT) return;
-  // The worker disables it under the maker's name, or the tombstone.
-  const switchedOff = await withAudit(
-    deps.db,
-    {
-      userId: hook.createdBy ?? ERASED_USER_ID,
-      tableId: hook.tableId,
-      source: "worker",
-    },
-    (tx) =>
-      tx
-        .updateTable("webhooks")
-        .set({ active: false, disabledReason: "Too many failed deliveries" })
-        .where("id", "=", hook.id)
-        .where("active", "=", true)
-        .returning("id")
-        .execute(),
-  );
-  // The bell, and a mail to creators who chose that: once, whatever else
-  // was on its way and gives up after.
-  if (hook.createdBy && switchedOff.length > 0) {
-    await deps.notify?.([
-      {
-        userId: hook.createdBy,
-        kind: "webhook_disabled",
-        tableId: hook.tableId,
-        data: { webhookId: hook.id, name: hook.name || hook.target },
-      },
-    ]);
-  }
-}
+type Sent =
+  | { status: number; error: null }
+  | { status: number | null; error: string; cause: unknown };
 
 /** What one attempt to a webhook came to, from what `send` threw. */
 async function sendOnce(
   deps: Pick<HookDeps, "db" | "key" | "smtp">,
   hook: WebhookRow,
   payload: unknown,
-): Promise<{ status: number | null; error: string | null }> {
+): Promise<Sent> {
   try {
     return { status: await send(deps, hook, payload), error: null };
   } catch (cause) {
-    const error = failureText(cause);
-    const match = /^HTTP (\d{3})$/.exec(error);
-    return { status: match ? Number(match[1]) : null, error };
+    const status = cause instanceof HttpRefused ? cause.status : null;
+    return { status, error: failureText(cause), cause };
   }
+}
+
+/** The wait an address asked for, a day at most. */
+function askedMs(cause: unknown): number {
+  const asked = cause instanceof HttpRefused ? cause.waitMs : undefined;
+  return Math.min(asked ?? 0, ceilingOf("webhook.asked_wait_ms"));
 }
 
 /**
  * How the journal sends a webhook's deliveries: to its target while it is
- * on, its failures counted until it switches itself off.
+ * on, one at a time while the target is out of order (`webhook-outage.ts`).
  */
 export function webhookDestination(deps: HookDeps): Destination {
-  const hookOf = (webhookId: string | null) =>
-    webhookId === null
-      ? Promise.resolve(undefined)
-      : deps.db
-          .selectFrom("webhooks")
-          .selectAll()
-          .where("id", "=", webhookId)
-          .executeTakeFirst();
   return {
     attempt: async (delivery) => {
-      const hook = await hookOf(delivery.webhookId);
+      const hook =
+        delivery.webhookId === null
+          ? undefined
+          : await deps.db
+              .selectFrom("webhooks")
+              .selectAll()
+              .where("id", "=", delivery.webhookId)
+              .executeTakeFirst();
       if (!hook?.active) return { refused: "Webhook disabled" };
+      // First, before it takes the turn of one that may be sent.
       const payload = await stillTold(
         deps.db,
         hook,
         delivery.payload as WebhookPayload,
       );
       if (!payload) return { refused: OUTBOUND_FAILURES.notTold };
-      const { status, error } = await sendOnce(deps, hook, payload);
-      return error === null
-        ? { sent: true, status }
-        : { sent: false, status, error };
+      const later = await quietUntil(deps.db, hook);
+      if (later) return { later };
+      const sent = await sendOnce(deps, hook, payload);
+      if (sent.error === null) return { sent: true, status: sent.status };
+      const { status, error, cause } = sent;
+      const waitMs = askedMs(cause);
+      await noteFailed(deps, hook, delivery, cause, waitMs);
+      return { sent: false, status, error, waitMs, final: goneForGood(cause) };
     },
     delivered: async (delivery) => {
-      if (delivery.webhookId === null) return;
-      await deps.db
-        .updateTable("webhooks")
-        .set({ failureCount: 0 })
-        .where("id", "=", delivery.webhookId)
-        .where("failureCount", ">", 0)
-        .execute();
-    },
-    gaveUp: async (delivery) => {
-      const hook = await hookOf(delivery.webhookId);
-      if (hook) await recordFailure(deps, hook);
+      if (delivery.webhookId !== null) {
+        await noteAnswered(deps.db, delivery.webhookId);
+      }
     },
   };
 }
@@ -997,8 +979,10 @@ export async function testWebhook(
     source: "test",
     row: null,
   };
-  // A test is a single attempt: it is never retried and never counts as a failure.
+  // A test is a single attempt: it is never retried and never counts as a
+  // failure. One that goes through says that the address is back.
   const { status, error } = await sendOnce(deps, hook, payload);
+  if (error === null) await noteAnswered(deps.db, hook.id);
   await noteDelivery(deps.db, {
     id,
     webhookId: hook.id,

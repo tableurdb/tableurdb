@@ -445,13 +445,6 @@ msgstr "{0, plural, one {# früheres Datum wird nicht angezeigt.} other {# früh
 msgid "{0, plural, one {# failed run in 24 hours} other {# failed runs in 24 hours}}"
 msgstr "{0, plural, one {# fehlgeschlagene Ausführung in 24 Stunden} other {# fehlgeschlagene Ausführungen in 24 Stunden}}"
 
-#. placeholder {0}: hook.failureCount
-#. placeholder {0}: hook.failures
-#: components/admin/webhooks-tab.tsx
-#: components/settings/webhooks-panel.tsx
-msgid "{0, plural, one {# failure} other {# failures in a row}}"
-msgstr "{0, plural, one {# Fehlschlag} other {# Fehlschläge in Folge}}"
-
 #. placeholder {0}: result.added.length
 #: components/admin/refresh-fields.tsx
 msgid "{0, plural, one {# field added} other {# fields added}}"
@@ -7050,6 +7043,10 @@ msgid "Days one action of an automation waits"
 msgstr "Tage, die eine Aktion einer Automatisierung wartet"
 
 #: components/admin/limits-tab.tsx
+msgid "Days without a call getting through before a webhook stops"
+msgstr "Tage ohne erfolgreichen Aufruf, bis ein Webhook stoppt"
+
+#: components/admin/limits-tab.tsx
 msgid "Days, hours or minutes a filter counts from now"
 msgstr "Tage, Stunden oder Minuten, die ein Filter ab jetzt zählt"
 
@@ -7368,8 +7365,8 @@ msgid "Deletion"
 msgstr "Löschung"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Deliveries are kept for 30 days. A failed delivery is retried three times."
-msgstr "Zustellungen werden 30 Tage aufbewahrt. Eine fehlgeschlagene Zustellung wird dreimal wiederholt."
+msgid "Deliveries are kept for 30 days. One that fails is tried again for a day, then given up."
+msgstr "Zustellungen werden 30 Tage aufbewahrt. Eine fehlgeschlagene Zustellung wird einen Tag lang wiederholt und dann aufgegeben."
 
 #: components/admin/admin-settings.ts
 #: components/admin/support-tab.tsx
@@ -8616,10 +8613,6 @@ msgstr "Fehlgeschlagene Zustellungen (24 Std.)"
 #: components/admin/limits-tab.tsx
 msgid "Failed deliveries before a channel pauses"
 msgstr "Fehlgeschlagene Zustellungen, bis ein Kanal pausiert"
-
-#: components/admin/limits-tab.tsx
-msgid "Failed deliveries before a webhook stops"
-msgstr "Fehlgeschlagene Zustellungen, bis ein Webhook stoppt"
 
 #: components/admin/health-tab.tsx
 msgid "Failed jobs (24 h)"
@@ -11683,6 +11676,14 @@ msgstr "Längste erlaubte Dauer"
 msgid "Longest allowed ({life})"
 msgstr "Längste erlaubte Dauer ({life})"
 
+#: components/admin/limits-tab.tsx
+msgid "Longest pause while a webhook's address does not answer"
+msgstr "Längste Pause, solange die Adresse eines Webhooks nicht antwortet"
+
+#: components/admin/limits-tab.tsx
+msgid "Longest wait an address may ask of a webhook"
+msgstr "Längste Wartezeit, die eine Adresse von einem Webhook verlangen darf"
+
 #: components/history/setting-words.ts
 #: components/views/map-view.tsx
 msgid "Longitude"
@@ -12617,6 +12618,10 @@ msgstr "Nächste Zeile"
 msgid "Next run {date}"
 msgstr "Nächste Ausführung am {date}"
 
+#: components/settings/webhooks-panel.tsx
+msgid "Next try: {date}"
+msgstr "Nächster Versuch: {date}"
+
 #: components/table/filter-builder.tsx
 msgid "next week"
 msgstr "nächste Woche"
@@ -13517,6 +13522,14 @@ msgstr "Nichts anderes in der Base verwendet es."
 #: components/settings/restore-points.tsx
 msgid "Nothing had changed on {date}."
 msgstr "Am {date} hatte sich nichts geändert."
+
+#: components/admin/webhooks-tab.tsx
+msgid "Nothing has got through since {date}"
+msgstr "Seit {date} kommt nichts durch"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Nothing has got through since {date}: its calls wait, and are tried again."
+msgstr "Seit {date} kommt nichts durch: Die Aufrufe warten und werden erneut versucht."
 
 #: components/shell/home-page.tsx
 msgid "Nothing here yet."
@@ -22249,8 +22262,16 @@ msgid "Turn public links off?"
 msgstr "Öffentliche Links abschalten?"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Turned off after {count} failures in a row."
-msgstr "Nach {count} Fehlschlägen in Folge abgeschaltet."
+msgid "Turned off after repeated failures."
+msgstr "Nach wiederholten Fehlschlägen abgeschaltet."
+
+#: components/settings/webhooks-panel.tsx
+msgid "Turned off: its address says it is gone."
+msgstr "Abgeschaltet: Die Adresse meldet, dass es sie nicht mehr gibt."
+
+#: components/settings/webhooks-panel.tsx
+msgid "Turned off: nothing had got through since {date}."
+msgstr "Abgeschaltet: Seit {date} kam nichts durch."
 
 #: lib/errors.ts
 msgid "Two people share this name: choose the one you mean in the list"
@@ -22802,8 +22823,16 @@ msgid "Webhook"
 msgstr "Webhook"
 
 #: components/shell/notification-items.ts
+msgid "Webhook {name} on {table} has not got through for two hours: its calls wait, and are tried again"
+msgstr "Webhook {name} in {table} kommt seit zwei Stunden nicht durch: Die Aufrufe warten und werden erneut versucht"
+
+#: components/shell/notification-items.ts
 msgid "Webhook {name} on {table} was turned off after repeated failures"
 msgstr "Webhook {name} in {table} wurde nach wiederholten Fehlschlägen abgeschaltet"
+
+#: components/shell/notification-items.ts
+msgid "Webhook {name} on {table} was turned off: its address says it is gone"
+msgstr "Webhook {name} in {table} wurde abgeschaltet: Die Adresse meldet, dass es sie nicht mehr gibt"
 
 #: components/admin/accesses-tab.tsx
 #: components/admin/base-admin-page.tsx
@@ -22820,6 +22849,10 @@ msgstr "Webhook nach zu vielen Fehlschlägen deaktiviert"
 #: components/settings/person-event-labels.ts
 msgid "Webhook you created was disabled"
 msgstr "Ein von Ihnen erstellter Webhook wurde deaktiviert"
+
+#: components/settings/person-event-labels.ts
+msgid "Webhook you created whose address does not answer"
+msgstr "Ein von Ihnen erstellter Webhook, dessen Adresse nicht antwortet"
 
 #: components/admin/support-tab.tsx
 msgid "Webhook, table {table}"

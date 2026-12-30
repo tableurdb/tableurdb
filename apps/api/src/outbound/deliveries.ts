@@ -16,9 +16,19 @@ export type DeliveryOrigin = DeliveryRow["origin"];
 /** What one attempt came to. */
 export type AttemptOutcome =
   | { sent: true; status: number | null }
-  | { sent: false; status: number | null; error: string }
+  | {
+      sent: false;
+      status: number | null;
+      error: string;
+      /** The least the destination asked to wait. */
+      waitMs?: number;
+      /** It would be refused again: no other attempt is made. */
+      final?: boolean;
+    }
   /** Nothing was tried: the destination is gone or switched off. */
-  | { refused: string };
+  | { refused: string }
+  /** Nothing was tried: the destination is left alone until then. */
+  | { later: Date };
 
 /** How an origin sends its deliveries, and what it does with the outcome. */
 export type Destination = {
@@ -33,6 +43,11 @@ export type Destination = {
 export type Destinations = Record<DeliveryOrigin, Destination>;
 
 const RETENTION_DAYS = ceilingOf("retention.deliveries_days");
+/** Attempts due together are spread: by a tenth of their wait, or a minute. */
+const SPREAD = 0.1;
+const SPREAD_LATER_MS = 60_000;
+/** An address that has just come back is not given all that waited at once. */
+const WAKE_EVERY_MS = 100;
 /** A pending delivery whose attempt is this late lost its job: queue it again. */
 const STALE_ATTEMPT_MS = 15 * 60_000;
 
@@ -122,6 +137,21 @@ export async function runDelivery(
   await recordOutcome(db, destination, delivery, outcome);
 }
 
+/** Puts off a pending delivery's next attempt. */
+async function attemptAt(
+  tx: SqlExecutor,
+  delivery: Pick<DeliveryRow, "id">,
+  next: Date,
+  outcome: Partial<Pick<DeliveryRow, "attempts" | "responseStatus" | "error">>,
+): Promise<void> {
+  await tx
+    .updateTable("deliveries")
+    .set({ ...outcome, nextAttemptAt: next })
+    .where("id", "=", delivery.id)
+    .where("status", "=", "pending")
+    .execute();
+}
+
 async function recordOutcome(
   db: Database,
   destination: Destination,
@@ -144,6 +174,17 @@ async function recordOutcome(
       .execute();
     return;
   }
+  if ("later" in outcome) {
+    const next = new Date(
+      outcome.later.getTime() + Math.random() * SPREAD_LATER_MS,
+    );
+    // No attempt was spent: the job that runs now holds the same key.
+    await db.transaction().execute(async (tx) => {
+      await attemptAt(tx, delivery, next, {});
+      await queueAttempt(tx, delivery, { runAt: next, replace: true });
+    });
+    return;
+  }
   const attempts = delivery.attempts + 1;
   if (outcome.sent) {
     // What was sent is not kept once delivered.
@@ -161,21 +202,20 @@ async function recordOutcome(
     await destination.delivered?.(delivery);
     return;
   }
-  const delay = nextRetryDelay(attempts);
+  const delay = outcome.final
+    ? null
+    : nextRetryDelay(delivery.origin, attempts);
   if (delay !== null) {
-    const next = new Date(now.getTime() + delay * 1000);
+    const waitMs = Math.max(delay * 1000, outcome.waitMs ?? 0);
+    const next = new Date(
+      now.getTime() + waitMs * (1 + Math.random() * SPREAD),
+    );
     await db.transaction().execute(async (tx) => {
-      await tx
-        .updateTable("deliveries")
-        .set({
-          attempts,
-          responseStatus: outcome.status,
-          error: outcome.error,
-          nextAttemptAt: next,
-        })
-        .where("id", "=", delivery.id)
-        .where("status", "=", "pending")
-        .execute();
+      await attemptAt(tx, delivery, next, {
+        attempts,
+        responseStatus: outcome.status,
+        error: outcome.error,
+      });
       await queueAttempt(tx, { id: delivery.id, attempts }, { runAt: next });
     });
     await destination.retrying?.(delivery, outcome.error);
@@ -218,11 +258,63 @@ export async function retryDelivery(
     if (scope.webhookId !== undefined) {
       query = query.where("webhookId", "=", scope.webhookId);
     }
-    const updated = await query.returning("id").execute();
-    if (updated.length === 0) {
+    const updated = await query.returning("webhookId").executeTakeFirst();
+    if (!updated) {
       throw new AppError("invalid_delivery");
     }
+    // Who asks says that the other end is back: its quiet ends now.
+    if (updated.webhookId !== null) {
+      await tx
+        .updateTable("webhooks")
+        .set({ quietUntil: new Date() })
+        .where("id", "=", updated.webhookId)
+        .where("quietUntil", "is not", null)
+        .execute();
+    }
     await queueAttempt(tx, { id: deliveryId, attempts: 0 }, { replace: true });
+  });
+}
+
+/**
+ * Brings forward what waits for a webhook whose address is back, the oldest
+ * first: what was put off, and with `tried` what failed too, whose next try
+ * may be hours away. Those past the first hundreds keep their own time.
+ */
+export async function wakeDeliveries(
+  db: Database,
+  webhookId: string,
+  { tried }: { tried: boolean },
+): Promise<void> {
+  const now = Date.now();
+  let query = db
+    .selectFrom("deliveries")
+    .select(["id", "attempts"])
+    .where("webhookId", "=", webhookId)
+    .where("status", "=", "pending")
+    .where("nextAttemptAt", ">", new Date(now))
+    .orderBy("createdAt")
+    .orderBy("id")
+    .limit(500);
+  if (!tried) query = query.where("attempts", "=", 0);
+  const waiting = await query.execute();
+  await db.transaction().execute(async (tx) => {
+    for (const [place, delivery] of waiting.entries()) {
+      const next = new Date(now + place * WAKE_EVERY_MS);
+      // Its time may have come meanwhile: it is then on its way, and its job
+      // must not be queued a second time.
+      const still = await tx
+        .updateTable("deliveries")
+        .set({ nextAttemptAt: next })
+        .where("id", "=", delivery.id)
+        .where("status", "=", "pending")
+        .where("attempts", "=", delivery.attempts)
+        .where("nextAttemptAt", ">", new Date())
+        .returning("id")
+        .executeTakeFirst();
+      if (still) {
+        await queueAttempt(tx, delivery, { runAt: next, replace: true });
+      }
+    }
   });
 }
 

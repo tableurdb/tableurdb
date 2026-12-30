@@ -507,7 +507,9 @@ export const LIMITS = {
   "link.embed_origins": fixed("items", 20, "link"),
   // Channels, directories, stores read by copy, and calls out.
   "sync.max_rows": fixed("rows", 1_000_000, "instance"),
-  "webhook.failures_before_off": fixed("attempts", 10, "channel"),
+  "webhook.failing_days_before_off": fixed("days", 5, "channel"),
+  "webhook.quiet_ms": fixed("milliseconds", 3_600_000, "channel"),
+  "webhook.asked_wait_ms": fixed("milliseconds", 86_400_000, "channel"),
   "channel.failures_before_pause": fixed("attempts", 5, "channel"),
   "channel.deliveries_per_window": fixed("items", 20, "channel"),
   "channel.rate_window_ms": fixed("milliseconds", 3_600_000, "channel"),

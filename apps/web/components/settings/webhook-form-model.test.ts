@@ -24,7 +24,7 @@ const saved: Hook = {
   includeValues: true,
   hasHeaders: true,
   active: true,
-  failureCount: 0,
+  failingSince: null,
   disabledReason: null,
   createdBy: "Ada",
   createdAt: "2026-01-02T03:04:05.000Z",

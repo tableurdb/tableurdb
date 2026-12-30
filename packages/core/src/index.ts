@@ -510,8 +510,8 @@ export {
 
 export {
   MAX_EVENT_DEPTH,
-  WEBHOOK_FAILURE_LIMIT,
   nextRetryDelay,
+  quietAfter,
   rowEventSchema,
   touchesWatched,
   type RowEvent,
