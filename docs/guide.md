@@ -567,7 +567,12 @@ lists its links, and revokes them; they leave the list 90 days after they end.
 **Wait** leaves the actions after it for later: some minutes, hours or days, a
 year at most. "Ask, and three days on, remind whoever has not answered" is a
 mail, a wait of three days, then **If… then… otherwise…** on the field the
-answer fills. What comes after the wait reads the row as it is then, and the
+answer fills. Tick **Go on as soon as the row matches** not to wait for nothing: the
+run goes on as soon as the row meets the condition you give, and at the latest once its
+time is up; the same condition after the wait tells one from the other, "thank them, or
+remind them". A date can be waited for so, "due is today": the condition is looked at as
+soon as the row changes, within a minute of an import, and every quarter of an hour
+besides. What comes after the wait reads the row as it is then, and the
 automation as it is then too: a text corrected meanwhile is the one that is
 sent. A day counts from one hour to the same hour, to the minute. The run stays
 one line under **Runs**, "Waiting", with the moment it goes on; **Stop** ends it

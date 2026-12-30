@@ -3579,6 +3579,10 @@ msgid "Add a condition, or remove this action."
 msgstr "Ajoutez une condition, ou retirez cette action."
 
 #: components/table/automations-page.tsx
+msgid "Add a condition, or untick the box above."
+msgstr "Ajoutez une condition, ou décochez la case ci-dessus."
+
+#: components/table/automations-page.tsx
 msgid "Add a condition."
 msgstr "Ajoutez une condition."
 
@@ -6345,6 +6349,10 @@ msgstr "Calculé à partir d’autres champs"
 #: components/fields/field-link-settings.tsx
 msgid "Concatenate"
 msgstr "Concaténer"
+
+#: components/table/automations-page.tsx
+msgid "Condition that ends the wait"
+msgstr "Condition qui met fin à l’attente"
 
 #: components/history/setting-words.ts
 msgid "Conditions"
@@ -9703,6 +9711,11 @@ msgstr "Revenir à {host}"
 msgid "Go back to the saved view"
 msgstr "Revenir à la vue enregistrée"
 
+#: components/history/setting-words.ts
+#: components/table/wait-step.tsx
+msgid "Go on as soon as the row matches"
+msgstr "Reprendre dès que la ligne remplit la condition"
+
 #: components/admin/open-base.tsx
 msgid "Go to the base"
 msgstr "Aller à la base"
@@ -9726,6 +9739,10 @@ msgstr "Reprise"
 #: components/history/setting-words.ts
 msgid "Goes on after a failure"
 msgstr "Continue après un échec"
+
+#: components/table/automation-trial.tsx
+msgid "Goes on at the latest"
+msgstr "Reprise au plus tard"
 
 #: components/fields/option-color.tsx
 msgid "Green"
@@ -19023,6 +19040,10 @@ msgstr "Ce dossier n’est pas dans cette base"
 msgid "That is not the schema's name, so the base was not deleted."
 msgstr "Ce n’est pas le nom du schéma, donc la base n’a pas été supprimée."
 
+#: components/table/wait-step.tsx
+msgid "That is the longest it waits: the actions after this one are done as soon as the row matches, or once the time is up. Put a condition after it to tell one from the other. Switched off when the wait ends, the automation does nothing more."
+msgstr "C’est la durée maximale de l’attente : les actions qui suivent se font dès que la ligne remplit la condition, ou une fois le temps écoulé. Placez une condition après l’attente pour distinguer les deux cas. Désactivée à la fin de l’attente, l’automatisation ne fait plus rien."
+
 #: components/table/automations-page.tsx
 msgid "That match"
 msgstr "Qui remplissent"
@@ -20181,6 +20202,10 @@ msgstr "La ligne s’ajoute dans la base du client, qui vérifie les valeurs. Un
 msgid "The row is still there: it was tried as if just deleted."
 msgstr "La ligne est toujours là : l’essai a fait comme si elle venait d’être supprimée."
 
+#: components/table/automation-runs.tsx
+msgid "the row matched"
+msgstr "la ligne remplit la condition"
+
 #: lib/errors.ts
 msgid "The row names more people than one action notifies"
 msgstr "La ligne nomme plus de personnes qu’une action n’en notifie"
@@ -20464,6 +20489,10 @@ msgstr "Le temps entre la date et maintenant, comme FROMNOW."
 #: components/admin/settings-tab.tsx
 msgid "The time the instance's mail tells, and what \"today\" is for an automation, a subscribed calendar, or a row a program adds. On screen, everyone reads the time of their own browser."
 msgstr "L’heure que donnent les emails de l’instance, et ce qu’est « aujourd’hui » pour une automatisation, un calendrier auquel on s’abonne ou une ligne qu’un programme ajoute. À l’écran, chacun lit l’heure de son navigateur."
+
+#: components/table/automation-runs.tsx
+msgid "the time was up"
+msgstr "temps écoulé"
 
 #: components/dashboards/pivot-view.tsx
 msgid "The totals count them."
@@ -21697,6 +21726,10 @@ msgstr "Ce jeton n’a pas la portée que la requête demande"
 msgid "This transition needs a reason, kept in the audit trail."
 msgstr "Cette transition exige un motif, conservé dans le journal d’audit."
 
+#: components/table/automation-part.tsx
+msgid "This trigger gives no row to match: untick the box above, or choose another trigger."
+msgstr "Ce déclencheur ne donne aucune ligne à comparer : décochez la case ci-dessus, ou choisissez un autre déclencheur."
+
 #: lib/errors.ts
 msgid "This value already exists in the client's database"
 msgstr "Cette valeur existe déjà dans la base du client"
@@ -22543,6 +22576,10 @@ msgstr "Fichier de base illisible"
 #: components/table/automation-runs.tsx
 msgid "until {date}"
 msgstr "jusqu’au {date}"
+
+#: components/table/automation-runs.tsx
+msgid "until {date} at the latest"
+msgstr "jusqu’au {date} au plus tard"
 
 #: components/settings/role-end.tsx
 msgid "Until {day}"

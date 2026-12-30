@@ -229,6 +229,14 @@ describe("automationOptionsRenamed", () => {
         filter: when("is", option),
         actions: [{ type: "update_record" as const, values: { state: list } }],
       },
+      {
+        type: "wait" as const,
+        id: LOG,
+        amount: 1,
+        unit: "days" as const,
+        until: when("is", option),
+      },
+      { type: "wait" as const, id: OWN, amount: 1, unit: "days" as const },
       { type: "notify" as const, message: "To do" },
     ],
   });

@@ -52,6 +52,12 @@ export function readRunSteps(steps: unknown): RunStepShown[] {
   });
 }
 
+/** Whether a run's last step waits for a condition: it may go on before its time. */
+export function mayGoOnBefore(steps: unknown): boolean {
+  const last = readRunSteps(steps).at(-1);
+  return last !== undefined && stepPlaceAndKind(last.type).detail === "most";
+}
+
 /** How many of a run's steps failed: passed over, where the run did not. */
 export function failedSteps(steps: unknown): number {
   return readRunSteps(steps).filter((step) => !step.ok).length;

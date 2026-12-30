@@ -293,7 +293,11 @@ export function forgetFieldInAutomation(
     if (action.type === "import_file") {
       return own ? forgetInImport(action, name) : action;
     }
-    if (action.type === "wait") return action;
+    if (action.type === "wait") {
+      return action.until
+        ? { ...action, until: filter(action.until, own) }
+        : action;
+    }
     return step(action, parts.tableId, own);
   });
   const next = { trigger, actions };
@@ -386,7 +390,9 @@ export function automationFieldsGone(
         own,
         action.fields.map((field) => field.column),
       );
-    } else if (action.type !== "wait") steps([action], own, [own]);
+    } else if (action.type === "wait") {
+      filter(own, action.until);
+    } else steps([action], own, [own]);
   }
   return { fields: gone, script: [...script] };
 }

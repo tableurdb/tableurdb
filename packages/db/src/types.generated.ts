@@ -373,8 +373,11 @@ export interface AutomationWaits {
   automationId: string;
   contextCiphertext: Buffer;
   contextNonce: Buffer;
+  lookedAt: Generated<Timestamp>;
+  met: Generated<boolean>;
   queuedAt: Timestamp | null;
   resumeAt: Timestamp;
+  rowId: string | null;
   runId: string;
   stepId: string;
   takenAt: Timestamp | null;

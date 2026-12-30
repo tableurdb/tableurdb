@@ -484,6 +484,7 @@ export {
   placeAfterWait,
   type WaitAction,
   waitOver,
+  waitsIn,
   WAIT_UNITS,
   type WaitUnit,
 } from "./automation";

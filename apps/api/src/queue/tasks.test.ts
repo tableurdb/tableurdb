@@ -49,13 +49,14 @@ describe("the consumers of a row event", () => {
   });
 
   it("keeps an event without a row, or a deletion, from those who need a row", () => {
-    // An import stands for many rows: webhooks hear of it, nobody else.
+    // An import stands for many rows: webhooks hear of it, and the runs that
+    // wait for one of them.
     expect(
       consumerTasks(
         { ...event, event: "import", rowId: undefined, count: 3 },
         everyone,
       ),
-    ).toEqual([TASKS.webhooksEvent]);
+    ).toEqual([TASKS.webhooksEvent, TASKS.automationsEvent]);
     // Nobody is put on a row that is deleted.
     expect(consumerTasks({ ...event, event: "delete" }, everyone)).toEqual([
       TASKS.webhooksEvent,
@@ -163,19 +164,16 @@ describe("the schedules", () => {
     }
   });
 
-  it("run the collectors' feed in the queue an event asks it in, one run at a time", () => {
-    const feed = groupsOf()
+  it("run one at a time the collectors' feed, in the queue an event asks it in, and the look at what runs wait for", () => {
+    const apart = groupsOf()
       .flatMap((group) => group.cron ?? [])
-      .filter((item) => item.task === TASKS.signInFeed);
-    expect(feed.map((item) => item.options?.queueName)).toEqual([
-      SIGN_IN_FEED_QUEUE,
+      .flatMap(({ task, options }) =>
+        options?.queueName ? [[task, options.queueName]] : [],
+      );
+    // Each in its own: another task there would be held back with it.
+    expect(apart).toEqual([
+      [TASKS.automationWaits, TASKS.automationWaits],
+      [TASKS.signInFeed, SIGN_IN_FEED_QUEUE],
     ]);
-    // Another task in that queue would hold the collectors back.
-    const others = groupsOf()
-      .flatMap((group) => group.cron ?? [])
-      .filter((item) => item.task !== TASKS.signInFeed);
-    for (const item of others) {
-      expect(item.options?.queueName, item.identifier).toBeUndefined();
-    }
   });
 });

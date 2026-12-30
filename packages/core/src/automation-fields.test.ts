@@ -129,6 +129,27 @@ describe("forgetFieldInAutomation", () => {
     ).toBe(true);
   });
 
+  it("marks the condition a wait ends on, and holds the automation meanwhile", () => {
+    const waits = (column?: string): AutomationAction => ({
+      type: "wait",
+      id: OTHER,
+      amount: 3,
+      unit: "days",
+      ...(column ? { until: is(column, "done") } : {}),
+    });
+    const flow = (column?: string) =>
+      parts({ type: "row_created" }, [waits(column)]);
+    expect(
+      forgetFieldInAutomation(flow("state"), OWN, "state")?.actions,
+    ).toEqual([waits("tableurdb_removed")]);
+    expect(forgetFieldInAutomation(flow("state"), LOG, "state")).toBeNull();
+    expect(forgetFieldInAutomation(flow(), OWN, "state")).toBeNull();
+    const live = tables({ live: ["title"], trashed: ["state"] });
+    expect(automationFieldsGone(flow("state"), live).fields).toBe(true);
+    expect(automationFieldsGone(flow("title"), live).fields).toBe(false);
+    expect(automationFieldsGone(flow(), live).fields).toBe(false);
+  });
+
   it("marks a filter, a button and a loop's fields, each on its own table", () => {
     const loop: AutomationAction = {
       type: "for_each",

@@ -56,6 +56,7 @@ export function PartMissing(props: {
     columns: t`Name each column of the file once, as its first row does, and the field it fills.`,
     key: t`Choose the field that finds each row again: it must be one of the fields filled.`,
     row: t`This action needs a row, and this trigger gives none: choose another action, or another trigger.`,
+    until: t`This trigger gives no row to match: untick the box above, or choose another trigger.`,
     called: t`Choose the automation to call.`,
     form: t`Choose the form the link opens.`,
     status: t`Give a status from 200 to 299 or from 400 to 599, other than 204 and 205.`,
