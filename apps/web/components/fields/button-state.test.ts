@@ -90,9 +90,18 @@ describe("whether a button acts on a row", () => {
 describe("what one press came to", () => {
   it("tells the automation that did not run before those that did", () => {
     const ran = { status: "success" as const };
-    expect(pressOutcome([ran, ran])).toBe("ran");
+    const all = { ran: true, passed: 0 };
+    expect(pressOutcome([ran, ran])).toEqual(all);
     // What comes before its wait is done: the rest was asked for later.
-    expect(pressOutcome([ran, { status: "waiting" }])).toBe("ran");
+    expect(pressOutcome([ran, { status: "waiting" }])).toEqual(all);
+    // What their authors let pass is counted, and is no failure of the press.
+    expect(
+      pressOutcome([
+        { ...ran, passed: 2 },
+        ran,
+        { status: "waiting", passed: 1 },
+      ]),
+    ).toEqual({ ran: true, passed: 3 });
     expect(pressOutcome([{ status: "running" }])).toBe("running");
     expect(pressOutcome([ran, { status: "skipped", error: "No row" }])).toEqual(
       { error: "No row" },

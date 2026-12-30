@@ -288,6 +288,7 @@ export const FAMILY_OF = {
   "automation.response_chars": "automations",
   "automation.trial_calls": "automations",
   "automation.trial_calls_a_minute": "automations",
+  "automation.passed_ms": "automations",
   "browser.keepalive_bytes": "outside",
   "import.call_answer_bytes": "outside",
   "import.link_redirects": "outside",

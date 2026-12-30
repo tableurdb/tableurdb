@@ -600,7 +600,8 @@ text and 4,000 of a field. Past 256 kB it is cut: its fields can no longer be to
 and an action that writes one fails rather than write nothing; ask the service for
 less, by the address. A second call's answer takes the place of the first's; a field
 of the row that has such a name comes first; and a call inside a loop is for that
-row alone. An answer that is not a success stops the run. A secret of the automation
+row alone. An answer that is not a success stops the run, unless you ask otherwise,
+below. A secret of the automation
 that the service says back is taken out of its answer, unless it is shorter than
 eight characters and in the middle of a text.
 
@@ -624,7 +625,7 @@ An automation that another program starts can answer it. **Answer the call** is
 its last action: a status, and a text such as
 `{"number":"{{script_number}}","for":"{{body_name}}"}`, sent as JSON when it is
 some. The program waits while the automation runs, 30 seconds at most. It gets
-500 when a step failed, 504 when the automation took longer, and 429, with when
+500 when the run failed, 504 when the automation took longer, and 429, with when
 to ask again, when too many calls come at once.
 
 The list says how each automation fares: when it ran or failed last, and
@@ -644,6 +645,21 @@ or 503, a mail server's "not now"), or it is not reached. The run waits as long
 as it is asked to, 30 seconds in all, and its step says how many times it tried.
 Any other failure stops the run at once: an answer that never came may hide an
 order already placed. A `GET`, which orders nothing, is tried again then too.
+
+A failure need not stop everything. Under an action, **If it fails, go on with
+what follows** does the next one all the same: a message to a channel that is
+closed does not keep the row from being updated. Under **For each row of…**, **If a row
+fails, leave it there and go on with the next** keeps one bad address from
+depriving the ninety after it. Under a condition, what comes after it goes on. What
+a call that failed was answered can be used by the next action, `404` in
+`{{http_status}}` for one: a message says it, or **Update the row** writes it in a
+field that a condition after it reads. A link that could not be made is empty. The run
+then succeeds, and is marked in the history with how many actions failed, each with its
+reason. **Its author is not told**: leave the box empty where somebody must know.
+
+The run stops all the same when a condition or a loop cannot be read, when every row of
+a loop failed, when the instance itself is at fault, and once its failures have held it
+for more than a minute in all.
 
 A secret belongs to one automation and to one host. Its value is never
 shown again after it is saved. A header of a call, or a script, writes

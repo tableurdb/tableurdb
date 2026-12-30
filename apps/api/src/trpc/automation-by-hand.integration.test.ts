@@ -409,6 +409,16 @@ describe("an automation started by hand", () => {
         }),
       ]);
       expect((await told(owner))[0]).toMatchObject({ error: "Error: Kim" });
+      // Passed over, a script is not what the run stopped at: that is said.
+      const stopped = (error: string) =>
+        db
+          .updateTable("automationRuns")
+          .set({ error })
+          .where("automationId", "=", weekly)
+          .execute();
+      await stopped("HTTP 404");
+      expect((await told(planner))[0]).toMatchObject({ error: "HTTP 404" });
+      await stopped("Error: Kim");
       // The keeper reads the whole of the base, until it holds a table that
       // no role gives them: the script may have read it.
       expect((await told(keeper))[0]).toMatchObject({ error: "Error: Kim" });

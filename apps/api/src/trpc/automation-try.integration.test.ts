@@ -724,6 +724,7 @@ describe("a trial of an automation", () => {
       row: null,
       steps: [],
       more: 0,
+      failed: 0,
     });
     // What comes from outside the table needs no row of it.
     expect(
@@ -839,6 +840,47 @@ describe("a trial of an automation", () => {
       row: { title: "Row 60" },
     });
     expect([failed.steps.length, failed.more]).toEqual([51, 10]);
+  });
+
+  it("goes past what would fail where its author asked to, and tells the last that did", async () => {
+    const titles = Array.from({ length: 100 }, (_, index) => String(index + 1));
+    const tableId = await orders(
+      titles.map((title) => ({
+        title,
+        email: Number(title) > 5 ? "nobody" : "ada@example.org",
+      })),
+    );
+    const mail = {
+      type: "send_email" as const,
+      to: "{{email}}",
+      subject: "x",
+      body: "x",
+    };
+    const loop = (goOn?: true): Draft["actions"] => [
+      {
+        type: "for_each",
+        tableId,
+        limit: 100,
+        actions: [mail],
+        ...(goOn ? { goOn } : {}),
+      },
+      {
+        type: "send_slack",
+        url: "https://hooks.example.org/in",
+        message: "end",
+      },
+    ];
+    expect(await trying(tableId, loop())).toMatchObject({ status: "failed" });
+    const tried = await trying(tableId, loop(true));
+    expect(tried).toMatchObject({ status: "success" });
+    // The first fifty, among which some failed, then the last fifty that did.
+    const told = tried.steps.map(({ type }) => type);
+    expect(told.slice(0, 2)).toEqual(["1.for_each:100", "1[1].1.send_email"]);
+    expect(told).not.toContain("1[50].1.send_email");
+    expect(told.at(-1)).toBe("1[100].1.send_email");
+    expect([told.length, tried.more]).toEqual([100, 2]);
+    // Counted whole, those left out included.
+    expect(tried.failed).toBe(95);
   });
 
   it.each([

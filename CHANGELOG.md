@@ -18,6 +18,12 @@ first.
   PUT, PATCH, DELETE) and sends a form as well as JSON. A trial makes the calls that
   only read, five at most, and lists what they give. New refusal: `answer_too_long`.
   ADR 0282.
+- **An automation goes on after an action that failed,** where its author asks for it:
+  under an action, the next is done all the same; under a loop, the row that failed is
+  left there and the next one begins, so that one wrong address no longer deprives the
+  ninety after it. What a call was refused with can be written by the next action. The
+  history says how many actions failed, and why. New refusals: `failures_too_long`,
+  `every_row_failed`. ADR 0284.
 
 ### Changed
 

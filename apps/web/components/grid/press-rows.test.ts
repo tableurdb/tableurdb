@@ -184,13 +184,15 @@ describe("pressEach", () => {
 
 it("a tally keeps apart what ran, was left, was running and failed", () => {
   const once = withPressed(NONE_PRESSED, [
-    { rowId: "a", status: "success" },
+    { rowId: "a", status: "success", passed: 3 },
     { rowId: "b", status: "left" },
     { rowId: "c", status: "failed", error: "No recipient" },
   ]);
   expect(withPressed(once, [{ rowId: "d", status: "running" }])).toEqual({
     done: 4,
     ran: 1,
+    // Rows, not actions.
+    passed: 1,
     left: 1,
     running: 1,
     unsure: 0,

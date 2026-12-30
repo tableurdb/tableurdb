@@ -46,6 +46,7 @@ type PressedRow = {
   rowId: string;
   status: "success" | "failed" | "running" | "left";
   error?: string | undefined;
+  passed?: number | undefined;
 };
 
 /** What it says of a request: `paced`, the rest waits for its automations' next minute. */
@@ -59,6 +60,8 @@ export type PressTally = {
   /** The rows answered for. */
   done: number;
   ran: number;
+  /** Of those, the rows where an action failed and was passed over. */
+  passed: number;
   /** Rows the server left as they were: changed since the page read them. */
   left: number;
   /** Rows whose button someone had just pressed. */
@@ -71,6 +74,7 @@ export type PressTally = {
 export const NONE_PRESSED: PressTally = {
   done: 0,
   ran: 0,
+  passed: 0,
   left: 0,
   running: 0,
   unsure: 0,
@@ -87,6 +91,7 @@ export function withPressed(
   return {
     done: tally.done + rows.length,
     ran: tally.ran + count("success"),
+    passed: tally.passed + rows.filter((row) => row.passed).length,
     left: tally.left + count("left"),
     running: tally.running + count("running"),
     unsure: tally.unsure,

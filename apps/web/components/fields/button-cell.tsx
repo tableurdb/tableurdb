@@ -5,6 +5,7 @@ import { cellDisplay } from "../../lib/format";
 import { trpc } from "../../lib/trpc";
 import { type CatalogColumn, grants, type RowItem } from "../../lib/types";
 import { type TableContextValue, useTable } from "../table/table-context";
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useErrorText } from "../../lib/errors";
 import { sayAndReport } from "../../lib/act";
@@ -109,9 +110,19 @@ export function ButtonCell({
       timeZone: table.reading.timeZone,
     });
     const outcome = pressOutcome(results);
-    if (outcome === "ran") toast.success(t`The button's automations ran`);
-    else if (outcome === "running") toast.info(t`Already running`);
-    else {
+    if (outcome === "running") toast.info(t`Already running`);
+    else if ("ran" in outcome) {
+      const { passed } = outcome;
+      if (passed === 0) toast.success(t`The button's automations ran`);
+      else {
+        toast.info(
+          plural(passed, {
+            one: "The button's automations ran, but # action failed",
+            other: "The button's automations ran, but # actions failed",
+          }),
+        );
+      }
+    } else {
       const { error } = outcome;
       toast.error(t`Failed: ${{ error: error ? errorText(error) : "—" }}`);
     }

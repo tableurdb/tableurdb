@@ -270,6 +270,7 @@ describe("the catalogue of limits", () => {
       "automation.response_chars": 100_000,
       "automation.trial_calls": 5,
       "automation.trial_calls_a_minute": 60,
+      "automation.passed_ms": 60_000,
       "attachment.max_bytes": 20_971_520,
       "automation.max_actions": 20,
       "automation.max_delay_minutes": 1_440,

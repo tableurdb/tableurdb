@@ -351,6 +351,17 @@ describe("an automation that follows a file at an address", () => {
     expect(await rows()).toEqual(kept);
   });
 
+  it("is passed over when its author asked to go on without the file", async () => {
+    served.file = "Ref,Title,Left\nA,Apple,9\n";
+    const automation = await follow({ goOn: true });
+    expect(await run(automation)).toEqual({ status: "success", passed: 1 });
+    expect(await lastStep(automation)).toEqual({
+      type: "1.import_file",
+      ok: false,
+      error: "The file no longer has this column: Name",
+    });
+  });
+
   it("finds a calendar's columns in the language they were named in", async () => {
     served.name = "team.ics";
     served.file = [

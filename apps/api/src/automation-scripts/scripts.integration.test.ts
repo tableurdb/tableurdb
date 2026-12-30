@@ -10,7 +10,6 @@ import { join } from "node:path";
 import {
   AppError,
   type AutomationAction,
-  type AutomationStep,
   type AutomationTrigger,
   dayInZone,
 } from "@tableurdb/core";
@@ -195,10 +194,7 @@ describe("scripts in automations", () => {
     return runs[0];
   }
 
-  const script = (code: string): AutomationStep => ({
-    type: "run_script",
-    code,
-  });
+  const script = (code: string) => ({ type: "run_script" as const, code });
 
   it("is refused while the instance runs no script", async () => {
     await expect(
@@ -434,6 +430,35 @@ describe("scripts in automations", () => {
     );
     expect(counted).toMatch(/outcome="success"\} [1-9]/);
     expect(counted).toMatch(/outcome="error"\} 1\b/);
+    await setAutomationEnabled(db, owner, saved.id, false);
+  });
+
+  it("passed over, returns nothing: not what the one before it did", async () => {
+    const saved = await automation(
+      owner,
+      "Two results",
+      { type: "row_created" },
+      [
+        script("return 10"),
+        {
+          ...script("return input.values.script_result + nothing.at.all"),
+          goOn: true,
+        },
+        script('return { kept: "yes" }'),
+        {
+          type: "update_record",
+          values: { note: "[{{script_result}}] {{script_kept}}" },
+        },
+      ],
+    );
+    await addOrders([{ title: "Two results" }]);
+    await work();
+    const run = await lastRun(saved.id);
+    expect(run?.status).toBe("success");
+    const row = (await rowsOf(ordersId)).find(
+      ({ title }) => title === "Two results",
+    );
+    expect(row?.note).toBe("[] yes");
     await setAutomationEnabled(db, owner, saved.id, false);
   });
 

@@ -6,6 +6,7 @@ import {
   automationsCalled,
   createAutomationInputSchema,
   fillSecrets,
+  goesOn,
   hasScript,
   MAX_AUTOMATION_ACTIONS,
   MAX_SCRIPT_LENGTH,
@@ -29,6 +30,7 @@ import {
   templateKeys,
   isResponseKey,
   makesCalls,
+  mayGoOn,
   renderFormBody,
   responseValues,
   webhookTemplateValues,
@@ -417,6 +419,70 @@ describe("what an automation and its steps are there for", () => {
     expect(parsed({ actions: [{ ...step, description: long }] }).success).toBe(
       false,
     );
+  });
+});
+
+describe("an action whose failure is passed over", () => {
+  const parsed = (actions: object[], type = "webhook") =>
+    createAutomationInputSchema.safeParse({
+      tableId: TABLE,
+      name: "Goes on",
+      trigger: { type },
+      actions,
+    });
+  const step = { type: "delete_record", goOn: true };
+  const chat = {
+    type: "send_slack",
+    url: "https://hooks.example.org/in",
+    message: "Done",
+  };
+
+  it("says so on the action itself, wherever it stands, and is absent otherwise", () => {
+    const branch = {
+      type: "branch",
+      goOn: true,
+      when: {
+        conjunction: "and",
+        conditions: [{ column: "state", op: "is_empty" }],
+      },
+      then: [step, { type: "delete_record" }],
+    };
+    const loop = {
+      type: "for_each",
+      goOn: true,
+      tableId: TABLE,
+      actions: [step],
+    };
+    const { data, error } = parsed([branch, loop, chat], "row_created");
+    expect(error).toBeUndefined();
+    expect(data?.actions.map((action) => goesOn(action))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    const [first] = data?.actions ?? [];
+    expect(
+      first?.type === "branch" && first.then.map((step) => goesOn(step)),
+    ).toEqual([true, false]);
+  });
+
+  it("is refused where nothing could go on without it, and said in one way", () => {
+    const wait = {
+      type: "wait",
+      id: "00000000-0000-4000-8000-000000000001",
+      amount: 1,
+      unit: "days",
+    };
+    const answer = { type: "answer", status: 200, body: "{}" };
+    expect(parsed([wait, chat]).success).toBe(true);
+    expect(parsed([{ ...wait, goOn: true }, chat]).success).toBe(false);
+    expect(parsed([answer]).success).toBe(true);
+    expect(parsed([{ ...answer, goOn: true }]).success).toBe(false);
+    expect(parsed([{ ...chat, goOn: true }]).success).toBe(true);
+    expect(parsed([{ ...chat, goOn: false }]).success).toBe(false);
+    expect(
+      (["wait", "answer", "send_slack"] as const).map((type) => mayGoOn(type)),
+    ).toEqual([false, false, true]);
   });
 });
 

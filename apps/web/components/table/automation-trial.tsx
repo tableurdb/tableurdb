@@ -34,6 +34,7 @@ export function TrialResult(props: {
   const table = useTableFrame();
   const { trial, trigger } = props;
   const sizes = loopSizes(trial.steps);
+  const { failed } = trial;
   return (
     <section
       ref={showOnce}
@@ -67,7 +68,12 @@ export function TrialResult(props: {
       ) : null}
       <p className={trial.status === "failed" ? "text-danger" : undefined}>
         {trial.status === "success"
-          ? t`Every step would succeed.`
+          ? failed > 0
+            ? plural(failed, {
+                one: "# action would fail, and the automation would go on.",
+                other: "# actions would fail, and the automation would go on.",
+              })
+            : t`Every step would succeed.`
           : trial.steps.length > 0
             ? t`It would stop at the step that fails.`
             : errorText(trial.error ?? "")}
@@ -111,8 +117,8 @@ export function TrialResult(props: {
       {trial.more > 0 ? (
         <p className="text-muted-foreground">
           {plural(trial.more, {
-            one: "# more step would succeed, not listed here.",
-            other: "# more steps would succeed, not listed here.",
+            one: "# more step is not listed here.",
+            other: "# more steps are not listed here.",
           })}
         </p>
       ) : null}

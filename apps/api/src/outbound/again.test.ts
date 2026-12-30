@@ -158,7 +158,7 @@ describe("Patience", () => {
     const { patience, waits } = patienceOf("again");
     const tries: number[] = [];
     await expect(
-      patience.untilTaken(failing(busy(), busy()), callNotTaken, (count) =>
+      patience.untilTaken("1", failing(busy(), busy()), callNotTaken, (count) =>
         tries.push(count),
       ),
     ).resolves.toBe("taken");
@@ -168,7 +168,12 @@ describe("Patience", () => {
 
   it("waits as long as it is asked to", async () => {
     const { patience, waits } = patienceOf("asked");
-    await patience.untilTaken(failing(busy(12_000)), callNotTaken, () => {});
+    await patience.untilTaken(
+      "1",
+      failing(busy(12_000)),
+      callNotTaken,
+      () => {},
+    );
     expect(waits).toEqual([12_000]);
   });
 
@@ -176,6 +181,7 @@ describe("Patience", () => {
     const { patience, waits } = patienceOf("past");
     await expect(
       patience.untilTaken(
+        "1",
         failing(busy(), busy(), new HttpRefused(429), busy()),
         callNotTaken,
         () => {},
@@ -188,6 +194,7 @@ describe("Patience", () => {
     const { patience, waits } = patienceOf("once");
     await expect(
       patience.untilTaken(
+        "1",
         failing(new HttpRefused(500)),
         callNotTaken,
         () => {},
@@ -198,9 +205,14 @@ describe("Patience", () => {
 
   it("waits no longer than a run may, all its calls together", async () => {
     const { patience, waits } = patienceOf("bounded");
-    await patience.untilTaken(failing(busy(20_000)), callNotTaken, () => {});
+    await patience.untilTaken(
+      "1",
+      failing(busy(20_000)),
+      callNotTaken,
+      () => {},
+    );
     await expect(
-      patience.untilTaken(failing(busy(20_000)), callNotTaken, () => {}),
+      patience.untilTaken("1", failing(busy(20_000)), callNotTaken, () => {}),
     ).rejects.toThrow("HTTP 503");
     expect(waits).toEqual([20_000]);
   });
@@ -209,20 +221,38 @@ describe("Patience", () => {
     const out = [busy(), busy(), busy()];
     const first = patienceOf("burst");
     await expect(
-      first.patience.untilTaken(failing(...out), callNotTaken, () => {}),
+      first.patience.untilTaken("1", failing(...out), callNotTaken, () => {}),
     ).rejects.toThrow();
     const second = patienceOf("burst");
     await expect(
-      second.patience.untilTaken(failing(busy()), callNotTaken, () => {}),
+      second.patience.untilTaken("1", failing(busy()), callNotTaken, () => {}),
     ).rejects.toThrow();
     expect(second.waits).toEqual([]);
+    // So are those of another of its actions.
+    await second.patience.untilTaken(
+      "2",
+      failing(busy()),
+      callNotTaken,
+      () => {},
+    );
+    expect(second.waits.splice(0)).toEqual([1_000]);
     // Another's calls are waited for as before.
     const other = patienceOf("beside");
-    await other.patience.untilTaken(failing(busy()), callNotTaken, () => {});
+    await other.patience.untilTaken(
+      "1",
+      failing(busy()),
+      callNotTaken,
+      () => {},
+    );
     expect(other.waits).toEqual([1_000]);
     // One taken, and it is trusted again.
-    await second.patience.untilTaken(failing(), callNotTaken, () => {});
-    await second.patience.untilTaken(failing(busy()), callNotTaken, () => {});
+    await second.patience.untilTaken("1", failing(), callNotTaken, () => {});
+    await second.patience.untilTaken(
+      "1",
+      failing(busy()),
+      callNotTaken,
+      () => {},
+    );
     expect(second.waits).toEqual([1_000]);
   });
 });

@@ -99,7 +99,7 @@ function wasGivenUp(whose: string): boolean {
 
 /**
  * What one run may still wait, all its steps together: it holds a worker
- * meanwhile. One whose calls were given up a moment ago waits for nothing,
+ * meanwhile. An action whose call was given up a moment ago waits for nothing,
  * so that an address out of order does not hold the workers of a burst.
  */
 export class Patience {
@@ -113,16 +113,20 @@ export class Patience {
 
   /** Makes a call until it is taken, or fails as its last try did. */
   async untilTaken<T>(
+    /** Which of the automation's actions makes it. */
+    place: string,
     call: () => Promise<T>,
     notTaken: (error: unknown) => boolean,
     /** Told of each try, as it begins. */
     tried: (count: number) => void,
   ): Promise<T> {
+    // One given up says nothing of what another action calls.
+    const whose = `${this.whose} ${place}`;
     for (let count = 1; ; count += 1) {
       tried(count);
       try {
         const answer = await call();
-        givenUp.delete(this.whose);
+        givenUp.delete(whose);
         return answer;
       } catch (error) {
         if (!notTaken(error)) throw error;
@@ -130,8 +134,8 @@ export class Patience {
           FIRST_WAIT_MS * 4 ** (count - 1),
           (error instanceof HttpRefused && error.waitMs) || 0,
         );
-        if (count >= TRIES || wait > this.left || wasGivenUp(this.whose)) {
-          giveUp(this.whose);
+        if (count >= TRIES || wait > this.left || wasGivenUp(whose)) {
+          giveUp(whose);
           throw error;
         }
         this.left -= wait;

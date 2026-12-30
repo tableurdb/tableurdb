@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { loopSizes, readRunSteps, stepPlaceAndKind } from "./run-steps";
+import {
+  failedSteps,
+  loopSizes,
+  readRunSteps,
+  stepPlaceAndKind,
+} from "./run-steps";
+
+describe("failedSteps", () => {
+  it("counts the actions that failed, and nothing that is no action", () => {
+    expect(
+      failedSteps([
+        { type: "1.for_each:2", ok: true },
+        { type: "1[1].1.call_webhook", ok: false, error: "HTTP 500" },
+        { type: "1[2].1.call_webhook", ok: false, error: "HTTP 500" },
+        { ok: false },
+      ]),
+    ).toBe(2);
+    expect(failedSteps(undefined)).toBe(0);
+  });
+});
 
 describe("readRunSteps", () => {
   it("keeps a step's kind, whether it held, and why it failed", () => {
