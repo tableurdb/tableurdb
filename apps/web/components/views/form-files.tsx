@@ -6,6 +6,8 @@ import { Paperclip, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { useFilesTaken } from "../../lib/file-kinds";
 import { useFileRefusal } from "../../lib/file-refusal";
+import { useFormatBytes } from "../../lib/format-bytes";
+import { useLargestFile } from "../../lib/largest-file";
 import { filesThatFit, sendEach, type SentFile } from "../../lib/send-file";
 import { FileToSend } from "../fields/file-to-send";
 
@@ -48,6 +50,13 @@ export function FormFiles({
   const [problem, setProblem] = useState("");
   const refusal = useFileRefusal("form");
   const taken = useFilesTaken(accepts);
+  const largest = useLargestFile();
+  const formatBytes = useFormatBytes();
+  const describing = [
+    ...(descriptionId === undefined ? [] : [descriptionId]),
+    ...(taken === undefined ? [] : [`${id}-taken`]),
+    ...(largest === undefined ? [] : [`${id}-largest`]),
+  ];
 
   async function add(list: FileList) {
     const { fit, left } = filesThatFit(
@@ -65,13 +74,18 @@ export function FormFiles({
         : "",
     );
     let kept = [...files];
-    await sendEach(fit, send, {
-      sent: (file) => {
-        kept = [...kept, file];
-        onChange(kept);
+    await sendEach(
+      fit,
+      send,
+      {
+        sent: (file) => {
+          kept = [...kept, file];
+          onChange(kept);
+        },
+        refused: (cause, name) => setProblem(refusal(cause, name)),
       },
-      refused: (cause, name) => setProblem(refusal(cause, name)),
-    });
+      largest,
+    );
     onBusy(false);
   }
 
@@ -81,9 +95,7 @@ export function FormFiles({
       role="group"
       aria-labelledby={labelId}
       aria-describedby={
-        [descriptionId, taken ? `${id}-taken` : undefined]
-          .filter(Boolean)
-          .join(" ") || undefined
+        describing.length > 0 ? describing.join(" ") : undefined
       }
       className="flex flex-col gap-2"
     >
@@ -140,6 +152,11 @@ export function FormFiles({
           {taken}
         </p>
       ) : null}
+      {largest === undefined ? null : (
+        <p id={`${id}-largest`} className="text-xs text-muted-foreground">
+          {t`Each file weighs ${{ size: formatBytes(largest) }} at most`}
+        </p>
+      )}
       {problem ? (
         <p role="alert" className="text-xs text-danger">
           {problem}

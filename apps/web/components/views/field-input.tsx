@@ -27,6 +27,8 @@ export function FieldInput(props: {
   required?: boolean;
   /** Whether a description is shown under the label. */
   described?: boolean;
+  /** Whether what an answer must keep to is said under it. */
+  limited?: boolean;
   /** Whether what it holds is missing or refused, said under it. */
   invalid?: boolean;
   /** Shown, and not changed: a fieldset does not close a date or a rating. */
@@ -44,7 +46,12 @@ export function FieldInput(props: {
   const aria = {
     "aria-required": required || undefined,
     "aria-invalid": invalid || undefined,
-    "aria-describedby": describedBy(column.name, described, invalid),
+    "aria-describedby": describedBy(
+      column.name,
+      described,
+      invalid,
+      props.limited === true,
+    ),
   };
   const editing = editingOf(column.fieldType);
   switch (editing.by) {

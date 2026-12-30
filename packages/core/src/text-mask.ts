@@ -72,6 +72,28 @@ export function fitsMask(mask: string, value: string): boolean {
   );
 }
 
+/**
+ * A value that fits the mask, to show whoever has to write one: its digits
+ * count up from 1, its letters from A.
+ */
+export function maskExample(mask: string): string {
+  let digits = 0;
+  let letters = 0;
+  return (slotsOf(mask) ?? [])
+    .map((slot) => {
+      if (slot === "letter") {
+        letters += 1;
+        return String.fromCharCode(65 + ((letters - 1) % 26));
+      }
+      if (slot === "digit" || slot === "either") {
+        digits += 1;
+        return String(digits % 10);
+      }
+      return slot.literal;
+    })
+    .join("");
+}
+
 /** The mask as a regular expression's source, for the API's description. */
 export function maskPattern(mask: string): string {
   const slots = slotsOf(mask) ?? [];

@@ -99,6 +99,14 @@ export function tooManyShareCalls(url: string): boolean {
   );
 }
 
+/**
+ * Whether a request answers a public form more than once: a batch would count
+ * once against the limit, and write a row for each.
+ */
+export function tooManyAnswers(url: string): boolean {
+  return trpcCalls(url).filter((call) => call === "share.submit").length > 1;
+}
+
 /** How many of a request's calls check a credential. */
 export function credentialCalls(url: string): number {
   return trpcCalls(url).filter(checksCredential).length;
@@ -253,7 +261,11 @@ export async function registerRateLimit(
   // One guess a request: a batch naming several credential checks would
   // count once above and try them all.
   app.addHook("onRequest", async (request, reply) => {
-    if (credentialCalls(request.url) > 1 || tooManyShareCalls(request.url)) {
+    if (
+      credentialCalls(request.url) > 1 ||
+      tooManyShareCalls(request.url) ||
+      tooManyAnswers(request.url)
+    ) {
       return reply.code(400).send(publicErrorBody(400));
     }
   });

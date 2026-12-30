@@ -152,6 +152,10 @@ msgstr "Não é possível enviar «{name}» neste momento. Tente de novo dentro 
 msgid "“{name}” is too large"
 msgstr "«{name}» é demasiado grande"
 
+#: lib/file-refusal.ts
+msgid "“{name}” is too large: a file weighs {size} at most"
+msgstr "«{name}» é demasiado grande: um ficheiro tem {size} no máximo"
+
 #: components/table/take-settings.tsx
 msgid "“{name}” leaves it as it comes."
 msgstr "«{name}» não o altera: volta ao ponto de partida."
@@ -414,6 +418,11 @@ msgstr "{0, plural, one {# base} other {# bases}}"
 #: lib/snapshot-report.ts
 msgid "{0, plural, one {# cell with more linked names than a text holds, cut} other {# cells with more linked names than a text holds, cut}}"
 msgstr "{0, plural, one {# célula com mais nomes ligados do que cabem num texto, cortada} other {# células com mais nomes ligados do que cabem num texto, cortadas}}"
+
+#. placeholder {0}: config.maxLength
+#: components/views/answer-limit.ts
+msgid "{0, plural, one {# character at most} other {# characters at most}}"
+msgstr "{0, plural, one {# carácter no máximo} other {# caracteres no máximo}}"
 
 #. placeholder {0}: values.length
 #: components/dashboards/dashboard-filter-bar.tsx
@@ -1413,6 +1422,14 @@ msgstr "{label}: a partir de"
 msgid "{label}: until"
 msgstr "{label}: até"
 
+#: components/views/answer-limit.ts
+msgid "{least} or later"
+msgstr "{least} ou depois"
+
+#: components/views/answer-limit.ts
+msgid "{least} or more"
+msgstr "{least} ou mais"
+
 #: components/settings/second-factor.tsx
 msgid "{left, plural, one {# backup code is left.} other {# backup codes are left.}}"
 msgstr "{left, plural, one {Resta # código de recuperação.} other {Restam # códigos de recuperação.}}"
@@ -1517,6 +1534,14 @@ msgstr "{more, plural, one {e mais # célula} other {e mais # células}}"
 #: components/grid/press-rows-dialog.tsx
 msgid "{more, plural, one {and # more} other {and # more}}"
 msgstr "{more, plural, one {e mais #} other {e mais #}}"
+
+#: components/views/answer-limit.ts
+msgid "{most} or earlier"
+msgstr "{most} ou antes"
+
+#: components/views/answer-limit.ts
+msgid "{most} or less"
+msgstr "{most} ou menos"
 
 #: components/settings/api-console.tsx
 msgid "{ms} ms"
@@ -5300,6 +5325,10 @@ msgstr "Antes de a instalar, confirme que a sua impressão digital SHA-256 é es
 msgid "Before the yearly import"
 msgstr "Antes da importação anual"
 
+#: components/views/answer-limit.ts
+msgid "Between {least} and {most}"
+msgstr "Entre {least} e {most}"
+
 #: components/admin/limits-tab.tsx
 msgid "Between two codes by email"
 msgstr "Entre dois códigos por e-mail"
@@ -7829,6 +7858,10 @@ msgstr "O registo de cada automatização diz porquê. Quem a criou é avisado u
 msgid "Each choice starts at a value that suits most organizations. Change it to follow your own rules: the limits that protect accounts cannot be turned off."
 msgstr "Cada escolha parte de um valor que convém à maioria das organizações. Altere-o para seguir as suas próprias regras: os limites que protegem as contas não podem ser desativados."
 
+#: components/views/form-files.tsx
+msgid "Each file weighs {size} at most"
+msgstr "Cada ficheiro tem {size} no máximo"
+
 #: components/admin/limits-tab.tsx
 msgid "Each limit takes a whole number within its bounds."
 msgstr "Cada limite aceita um número inteiro dentro dos valores permitidos."
@@ -9486,6 +9519,10 @@ msgstr "De (nenhum: qualquer valor)"
 #: components/admin/limits-tab.tsx
 msgid "From {floor} to {top}; shipped with {shipped}."
 msgstr "De {floor} a {top}; valor de origem: {shipped}."
+
+#: components/views/answer-limit.ts
+msgid "From {least} to {most}"
+msgstr "De {least} a {most}"
 
 #: components/fields/field-settings.tsx
 msgid "From 1 to 4,000, or leave it empty."
@@ -21604,6 +21641,10 @@ msgstr "Este formulário já não pede uma das suas respostas: seria perdida. Re
 msgid "This form takes answers from {when}."
 msgstr "Este formulário aceita respostas a partir de {when}."
 
+#: components/public/public-form.tsx
+msgid "This form takes answers until {when}."
+msgstr "Este formulário aceita respostas até {when}."
+
 #: lib/errors.ts
 msgid "This form takes no answers at this time"
 msgstr "Este formulário não aceita respostas neste momento"
@@ -24068,6 +24109,10 @@ msgstr "Escreve uma linha no log da execução."
 #: components/admin/sources-tab.tsx
 msgid "Writes allowed in this base"
 msgstr "Escritas permitidas nesta base"
+
+#: components/views/answer-limit.ts
+msgid "Written like {example}"
+msgstr "Escreve-se como {example}"
 
 #: components/settings/account-settings.tsx
 msgid "Wrong code"

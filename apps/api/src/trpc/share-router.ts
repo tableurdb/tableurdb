@@ -17,6 +17,7 @@ import {
   fieldsHolding,
   formWindow,
   MAX_LINKS_WRITTEN,
+  resolveAttachmentMaxBytes,
   ROW_ERRORS,
   ROW_FORMAT,
   ROW_HIDDEN,
@@ -42,6 +43,7 @@ import { readPage, type RowRecord, safeTimeZone } from "../data/rows.js";
 import { offeredRows } from "../data/form-links.js";
 import { rowShown, writeAnswer } from "../services/form-answers.js";
 import { viewScope } from "../data/stored-filter.js";
+import { readGateSettings } from "../settings.js";
 import { linkColumns, publicColumns } from "./catalog-shared.js";
 import type { Context } from "./context.js";
 import { authorize, handle } from "./guard.js";
@@ -434,6 +436,7 @@ export const shareRouter = t.router({
             allowCopy: false,
             visitor: null,
             row: null,
+            largestFile: null,
           };
         }
         // Whether a form takes answers now, by the server's clock.
@@ -463,6 +466,19 @@ export const shareRouter = t.router({
           row:
             opened.completes && window === "open"
               ? await rowShown(ctx.db, opened, opened.completes)
+              : null,
+          // The most bytes a file given to its form may weigh, where it asks
+          // for some.
+          largestFile:
+            opened.view.viewType === "form" &&
+            opened.rows.columns.some(
+              ({ name, fieldType }) =>
+                fieldType === "attachment" && opened.fields.includes(name),
+            )
+              ? resolveAttachmentMaxBytes(
+                  await readGateSettings(ctx.db),
+                  ctx.env.ATTACHMENT_MAX_BYTES,
+                )
               : null,
         };
       }),

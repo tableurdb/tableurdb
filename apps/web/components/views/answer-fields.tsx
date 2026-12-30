@@ -14,6 +14,7 @@ import {
   FormProblems,
 } from "./form-field";
 import { FormFiles } from "./form-files";
+import { charactersTyped, useAnswerLimit } from "./answer-limit";
 import type { FormAnswer } from "./form-answers";
 import type { FormConfig } from "./form-view";
 import { LinkAnswer, type LinkSource } from "./link-answer";
@@ -41,12 +42,14 @@ export function AnswerFields(props: {
   links?: LinkSource;
 }) {
   const { answers } = props;
+  const limitOf = useAnswerLimit();
   return (
     <>
       {props.asked.map(({ column, label, description, required }) => {
         const { name } = column;
         const problem = ownValue(answers.problems, name);
         const ids = formFieldIds(name);
+        const limit = limitOf(column);
         return (
           <FormField
             key={name}
@@ -57,6 +60,8 @@ export function AnswerFields(props: {
             {...(props.labelClassName
               ? { labelClassName: props.labelClassName }
               : {})}
+            limit={limit}
+            count={charactersTyped(column, ownValue(answers.values, name))}
             error={problem}
           >
             {column.fieldType === "attachment" ? (
@@ -94,6 +99,7 @@ export function AnswerFields(props: {
                 column={column}
                 required={required}
                 described={Boolean(description)}
+                limited={limit !== undefined}
                 invalid={Boolean(problem)}
                 disabled={props.disabled === true}
                 value={

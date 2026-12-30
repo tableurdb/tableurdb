@@ -83,6 +83,13 @@ first.
   is read as soon as the row changes, within a minute of an import, and every quarter of
   an hour, so that a date of the row can be waited for too. The history says whether the
   row matched or the time was up. Migration 0036. ADR 0285.
+- **A form says what an answer must keep to before it is given.** Under a field: how many
+  characters it takes, counted as they are typed; how it is written ("Written like
+  AB-1234"); between which numbers or days. Under a field of files, how much each may
+  weigh. At the top of a public form, until when it takes answers. A form of the app, the
+  dialog of a new row and a proposed change say the same.
+- **A file too large is refused before it is sent,** in a cell, a comment or a form, with
+  the size the instance takes.
 
 ### Changed
 

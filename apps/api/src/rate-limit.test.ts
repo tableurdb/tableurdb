@@ -11,6 +11,7 @@ import {
   rateBucket,
   probe,
   registerRateLimit,
+  tooManyAnswers,
   tooManyShareCalls,
 } from "./rate-limit.js";
 
@@ -125,6 +126,19 @@ describe("tooManyShareCalls", () => {
   it("refuses a request that names more than any page does", () => {
     expect(tooManyShareCalls(batch(11))).toBe(true);
     expect(tooManyShareCalls(batch(100))).toBe(true);
+  });
+});
+
+describe("tooManyAnswers", () => {
+  it("takes one answer to a form a request, beside what its page reads", () => {
+    expect(tooManyAnswers("/trpc/share.submit?batch=1")).toBe(false);
+    expect(tooManyAnswers("/trpc/share.open,share.submit?batch=1")).toBe(false);
+    expect(tooManyAnswers("/trpc/share.submit,share.submit?batch=1")).toBe(
+      true,
+    );
+    expect(tooManyAnswers("/trpc/share.submit%2Cshare.submit?batch=1")).toBe(
+      true,
+    );
   });
 });
 

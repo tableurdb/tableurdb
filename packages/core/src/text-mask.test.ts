@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { fitsMask, isMask, MAX_MASK_LENGTH, maskPattern } from "./text-mask";
+import {
+  fitsMask,
+  isMask,
+  maskExample,
+  MAX_MASK_LENGTH,
+  maskPattern,
+} from "./text-mask";
 
 describe("a text field's mask", () => {
   it("takes digits, letters, either, and characters as themselves", () => {
@@ -82,5 +88,25 @@ describe("a mask, at its edges", () => {
     expect(fitsMask("a\\", "a")).toBe(false);
     expect(fitsMask("a\\", "a\\")).toBe(false);
     expect(maskPattern("a\\")).toBe("^$");
+  });
+});
+
+describe("maskExample", () => {
+  it("shows a value that fits, its digits and its letters in order", () => {
+    expect(maskExample("AA-####")).toBe("AB-1234");
+    expect(maskExample("\\A*** (\\#)")).toBe("A123 (#)");
+    expect(maskExample("############")).toBe("123456789012");
+  });
+
+  it("fits every mask a field may keep, the longest included", () => {
+    for (const mask of [
+      "#",
+      "A".repeat(MAX_MASK_LENGTH),
+      "*".repeat(MAX_MASK_LENGTH),
+      "\\\\#é A",
+    ]) {
+      expect(isMask(mask)).toBe(true);
+      expect(fitsMask(mask, maskExample(mask)), mask).toBe(true);
+    }
   });
 });

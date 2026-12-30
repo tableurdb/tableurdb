@@ -63,9 +63,11 @@ import { attachmentList, isLinkArray } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useFilesTaken } from "../../lib/file-kinds";
 import { useFileRefusal } from "../../lib/file-refusal";
+import { useLargestFile } from "../../lib/largest-file";
 import { useFormatBytes } from "../../lib/format-bytes";
 import {
   FileRefused,
+  assertWeighs,
   filesThatFit,
   sendFile,
   tableFileUrl,
@@ -1171,6 +1173,7 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
   const formatBytes = useFormatBytes();
   const errorText = useErrorText();
   const refusal = useFileRefusal("cell");
+  const largest = useLargestFile();
   const { accepts } = column.config;
   const taken = useFilesTaken(accepts);
   const { updateCells, table, rowNow } = useTable();
@@ -1214,6 +1217,7 @@ function AttachmentEditor({ column, row, onDone }: EditorProps) {
       const added: string[] = [];
       for (const file of fit) {
         try {
+          assertWeighs(file, largest);
           added.push(
             (await sendFile(tableFileUrl(table.id, column.name), file)).key,
           );

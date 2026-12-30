@@ -37,6 +37,9 @@ describe("a refused file", () => {
     expect(said("cell", new FileRefused("too_large"))).toBe(
       "“plan.bin” is too large",
     );
+    expect(
+      said("form", new FileRefused("too_large", undefined, 5 * 1024 * 1024)),
+    ).toBe("“plan.bin” is too large: a file weighs 5.0 MiB at most");
   });
 
   it("says which storage is full in a cell, and not in a form", () => {
