@@ -39,11 +39,14 @@ const templateSchema = z.string().max(10_000);
 export const CALL_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 export type CallMethod = (typeof CALL_METHODS)[number];
 
-/** What a step is there for, in words; none when it is left empty. */
-const described = {
+/** What every action may carry, whatever it does. */
+const ofAnyAction = {
+  /** What it is there for, in words; none when it is left empty. */
   description: descriptionSchema
     .transform((text) => text || undefined)
     .optional(),
+  /** Kept as it is, and passed over by the runs until it is put back. */
+  aside: z.literal(true).optional(),
 };
 
 /**
@@ -242,7 +245,7 @@ const fileAddressSchema = z
  */
 const importFileSchema = z
   .object({
-    ...described,
+    ...ofAnyAction,
     ...passable,
     type: z.literal("import_file"),
     url: fileAddressSchema,
@@ -308,7 +311,7 @@ const answerStatusSchema = z
 const automationStepSchema = z.discriminatedUnion("type", [
   z
     .object({
-      ...described,
+      ...ofAnyAction,
       ...passable,
       type: z.literal("update_record"),
       values: valuesSchema,
@@ -316,11 +319,11 @@ const automationStepSchema = z.discriminatedUnion("type", [
     .strict(),
   /** Deletes the row the run is about: the triggering one, or a loop's. */
   z
-    .object({ ...described, ...passable, type: z.literal("delete_record") })
+    .object({ ...ofAnyAction, ...passable, type: z.literal("delete_record") })
     .strict(),
   z
     .object({
-      ...described,
+      ...ofAnyAction,
       ...passable,
       type: z.literal("create_record"),
       tableId: z.uuid(),
@@ -329,7 +332,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
-      ...described,
+      ...ofAnyAction,
       ...passable,
       type: z.literal("send_email"),
       to: z.string().trim().min(1).max(500),
@@ -346,7 +349,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   // What it is answered goes to the actions after it (`responseValues`).
   z
     .object({
-      ...described,
+      ...ofAnyAction,
       ...passable,
       type: z.literal("call_webhook"),
       method: z.enum(CALL_METHODS).optional(),
@@ -376,7 +379,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   // the person made there, and a text with the row's values in it.
   z
     .object({
-      ...described,
+      ...ofAnyAction,
       ...passable,
       type: z.literal("send_slack"),
       url: postAddressSchema,
@@ -385,7 +388,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
-      ...described,
+      ...ofAnyAction,
       ...passable,
       type: z.literal("send_teams"),
       url: postAddressSchema,
@@ -398,7 +401,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
   // accounts it names, and whoever its row names in fields of people.
   z
     .object({
-      ...described,
+      ...ofAnyAction,
       ...passable,
       type: z.literal("notify"),
       users: z.array(z.uuid()).max(20),
@@ -416,7 +419,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
    */
   z
     .object({
-      ...described,
+      ...ofAnyAction,
       ...passable,
       type: z.literal("make_link"),
       /** A shared form of the row's table. */
@@ -434,7 +437,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
    */
   z
     .object({
-      ...described,
+      ...ofAnyAction,
       ...passable,
       type: z.literal("run_script"),
       code: z.string().min(1).max(MAX_SCRIPT_LENGTH),
@@ -452,7 +455,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
    */
   z
     .object({
-      ...described,
+      ...ofAnyAction,
       ...passable,
       type: z.literal("call_automation"),
       automationId: z.uuid(),
@@ -465,7 +468,7 @@ const automationStepSchema = z.discriminatedUnion("type", [
    */
   z
     .object({
-      ...described,
+      ...ofAnyAction,
       type: z.literal("answer"),
       status: answerStatusSchema,
       body: templateSchema,
@@ -487,7 +490,7 @@ export type WaitUnit = keyof typeof WAIT_UNITS;
  */
 const waitSchema = z
   .object({
-    ...described,
+    ...ofAnyAction,
     type: z.literal("wait"),
     id: z.uuid(),
     amount: z.int().min(1),
@@ -517,7 +520,7 @@ export const automationActionSchema = z.union([
    */
   z
     .object({
-      ...described,
+      ...ofAnyAction,
       ...passable,
       type: z.literal("branch"),
       when: filterGroupSchema,
@@ -531,7 +534,7 @@ export const automationActionSchema = z.union([
    */
   z
     .object({
-      ...described,
+      ...ofAnyAction,
       ...passable,
       type: z.literal("for_each"),
       tableId: z.uuid(),
@@ -560,6 +563,33 @@ export function mayGoOn(
 /** Whether what comes after an action goes on when it fails. */
 export function goesOn(action: AutomationAction): boolean {
   return "goOn" in action && action.goOn === true;
+}
+
+/** Whether the runs pass over an action, which is kept as it is. */
+export function isAside(action: AutomationAction): boolean {
+  return action.aside === true;
+}
+
+/** What a run does of these actions: all but those set aside, inside the others too. */
+export function actionsDone(
+  actions: readonly AutomationAction[],
+): AutomationAction[] {
+  const steps = (list: readonly AutomationStep[]) =>
+    list.filter((step) => !isAside(step));
+  return actions
+    .filter((action) => !isAside(action))
+    .map((action): AutomationAction => {
+      if (action.type === "for_each") {
+        return { ...action, actions: steps(action.actions) };
+      }
+      if (action.type !== "branch") return action;
+      const { then, otherwise } = action; // NOSONAR: a stored JSON key holding steps, never a function
+      return {
+        ...action,
+        then: steps(then), // NOSONAR: the same
+        ...(otherwise ? { otherwise: steps(otherwise) } : {}),
+      };
+    });
 }
 
 /** Actions about the trigger's row, which some triggers have not. */
@@ -688,7 +718,8 @@ const automationShape = {
 /**
  * Why an automation cannot answer whoever calls it, or null when it can,
  * or answers nothing: no call starts it, the answer is not its last action,
- * or it imports a file or waits, which takes longer than a caller does.
+ * or it imports a file or waits, which takes longer than a caller does. Set
+ * aside, neither the answer nor those two count.
  */
 export function answerRefusal(input: {
   trigger: AutomationTrigger;
@@ -698,8 +729,10 @@ export function answerRefusal(input: {
   if (at === -1) return null;
   if (input.trigger.type !== "webhook") return "trigger";
   if (at !== input.actions.length - 1) return "last";
-  if (waitsIn(input.actions).length > 0) return "wait";
-  return importsFile(input.actions) ? "import" : null;
+  if (!answersCall(input.actions)) return null;
+  const done = actionsDone(input.actions);
+  if (waitsIn(done).length > 0) return "wait";
+  return importsFile(done) ? "import" : null;
 }
 
 /** The waits among an automation's actions, in their order. */
@@ -785,6 +818,10 @@ function checkShape(
     triggerRow(input.trigger.type) === "none" &&
     input.actions.some(namesRowFields)
   ) {
+    context.addIssue({ code: "custom", message: "Invalid automation" });
+  }
+  // One that does nothing is switched off, and says so in the list.
+  if (input.actions.every(isAside)) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
   if (input.trigger.type === "schedule" && !sayWhen(input.trigger)) {
@@ -1130,7 +1167,7 @@ export function renderFormBody(
 
 /** Whether an automation answers the call that starts it. */
 export function answersCall(actions: readonly AutomationAction[]): boolean {
-  return actions.some((action) => action.type === "answer");
+  return actions.some((action) => action.type === "answer" && !isAside(action));
 }
 
 /**
@@ -1288,12 +1325,14 @@ const SENDS_OUT: Record<AutomationStep["type"], boolean> = {
  * sends them outside the instance (a mail, a call, a channel's message, a
  * script), a row made in another table, or a loop over another table's
  * rows. Its author needs `data.export` on each, to save it and to run it.
- * Empty when its values stay where they are.
+ * Empty when its values stay where they are, as those of an action set
+ * aside do.
  */
 export function tablesTakenOut(
-  actions: readonly AutomationAction[],
+  kept: readonly AutomationAction[],
   tableId: string,
 ): string[] {
+  const actions = actionsDone(kept);
   const loops = new Set(
     actions.flatMap((action) =>
       action.type === "for_each" && action.tableId !== tableId

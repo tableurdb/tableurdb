@@ -1,4 +1,6 @@
 import {
+  actionsDone,
+  isAside,
   AUTOMATION_NAME_CHARS,
   MAX_AUTOMATION_ACTIONS,
   MAX_AUTOMATION_SECRETS,
@@ -105,6 +107,12 @@ import {
   inPlaceOf,
   StepDescription,
 } from "./automation-description";
+import {
+  AsideButton,
+  AsideCount,
+  AsideNote,
+  countAside,
+} from "./automation-aside";
 import { GoOnField } from "./automation-go-on";
 import { filled, writable } from "./automation-values";
 import { ValuesEditor } from "./values-editor";
@@ -363,6 +371,7 @@ function StepsEditor(props: {
                 step={step}
                 onChange={(change) => put({ ...step, ...change })}
               />
+              <AsideButton at={at} action={step} onChange={put} />
               <Button
                 size="icon"
                 variant="ghost"
@@ -376,6 +385,7 @@ function StepsEditor(props: {
                 <X className="h-3.5 w-3.5" aria-hidden />
               </Button>
             </div>
+            <AsideNote at={at} action={step} />
             <StepDescription
               step={step}
               onChange={(change) => put({ ...step, ...change })}
@@ -1581,6 +1591,7 @@ function AutomationEditor(props: {
       current.map((item, at) => (at === index ? next : item)),
     );
   const rowless = triggerRow(trigger.type) !== "row";
+  const done = actionsDone(actions);
   const scripts = useScriptsOn();
   // Once a save or a trial was refused here, each part still missing says so; what
   // the trigger just chosen rules out, at once.
@@ -1807,7 +1818,10 @@ function AutomationEditor(props: {
           {actions.map((action, index) => (
             <section
               key={index}
-              className="flex flex-col gap-2 rounded-sm border border-border p-3"
+              className={cn(
+                "flex flex-col gap-2 rounded-sm border border-border p-3",
+                isAside(action) && "border-dashed",
+              )}
             >
               <div className="flex items-center gap-2">
                 <span className="shrink-0 text-xs font-medium text-muted-foreground">
@@ -1840,6 +1854,11 @@ function AutomationEditor(props: {
                   step={action}
                   onChange={(change) => describe(index, change)}
                 />
+                <AsideButton
+                  at={`a${String(index)}`}
+                  action={action}
+                  onChange={(next) => put(index, next)}
+                />
                 <Button
                   size="icon"
                   variant="ghost"
@@ -1854,6 +1873,7 @@ function AutomationEditor(props: {
                   <Trash2 className="h-4 w-4" aria-hidden />
                 </Button>
               </div>
+              <AsideNote at={`a${String(index)}`} action={action} />
               <StepDescription
                 step={action}
                 onChange={(change) => describe(index, change)}
@@ -1918,10 +1938,10 @@ function AutomationEditor(props: {
                 ...(trigger.type === "webhook"
                   ? ["body", `body_<${t`field`}>`]
                   : []),
-                ...(makesLinks(actions) ? [LINK_KEY] : []),
-                ...(makesRows(actions) ? CREATED_KEYS : []),
-                ...(hasScript(actions) ? [`script_<${t`key`}>`] : []),
-                ...(makesCalls(actions)
+                ...(makesLinks(done) ? [LINK_KEY] : []),
+                ...(makesRows(done) ? CREATED_KEYS : []),
+                ...(hasScript(done) ? [`script_<${t`key`}>`] : []),
+                ...(makesCalls(done)
                   ? ["http_status", "response", `response_<${t`field`}>`]
                   : []),
               ]}
@@ -2252,6 +2272,7 @@ export function AutomationsPage(props: {
                   <p className="text-xs text-muted-foreground">
                     {labels.trigger(automation.trigger.type)}
                   </p>
+                  <AsideCount count={countAside(automation.actions)} />
                   <FieldsGoneNotice automation={automation} />
                   <CallsStoppedNotice automation={automation} />
                 </div>

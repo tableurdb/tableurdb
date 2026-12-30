@@ -42,6 +42,9 @@ first.
   after it, `{{created_record_id}}` and `{{created_record_url}}`: create the project of an
   order, link the two, and mail where it is. New refusals: `link_unknown`,
   `ambiguous_link`. ADR 0289.
+- **An action of an automation is set aside,** and put back later as it was: the runs
+  pass over it, and what it names, a field since deleted for one, no longer keeps the
+  others from running. A run that failed there goes on with the next action.
 - **All that a webhook failed to send is sent again in one gesture.** After an outage
   longer than a day, the webhook says how many deliveries it gave up; its log shows them
   alone and sends them again together, one after the other in the order things happened,

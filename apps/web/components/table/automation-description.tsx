@@ -3,6 +3,7 @@ import {
   type AutomationAction,
   DESCRIPTION_CHARS,
   goesOn,
+  isAside,
   mayGoOn,
 } from "@tableurdb/core";
 import { Button, Label, Textarea, Tooltip } from "@tableurdb/ui";
@@ -13,7 +14,8 @@ type Described = Pick<AutomationAction, "description">;
 
 /**
  * An action of another kind in the place of `last`: it is there for the same
- * reason, and what comes after goes on without it as before.
+ * reason, what comes after goes on without it as before, and it stays set
+ * aside if that one was.
  */
 export function inPlaceOf<Action extends AutomationAction>(
   next: Action,
@@ -25,6 +27,7 @@ export function inPlaceOf<Action extends AutomationAction>(
       ? {}
       : { description: last.description }),
     ...(goesOn(last) && mayGoOn(next.type) ? { goOn: true } : {}),
+    ...(isAside(last) ? { aside: true } : {}),
   };
 }
 

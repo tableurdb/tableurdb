@@ -4,6 +4,7 @@ import {
   callHeaderRefusal,
   callProofOf,
   filterGap,
+  isAside,
   isAnswerStatus,
   isEmail,
   ROW_ACTIONS,
@@ -44,6 +45,7 @@ export type AutomationPart =
   | "slow"
   | "waits"
   | "after"
+  | "aside"
   | "secretName"
   | "secretHost"
   | "secretValue"
@@ -313,8 +315,15 @@ export function automationProblems(
   if (proof && !draft.proofSecret?.value.trim() && !draft.proofSecret?.kept) {
     found.push({ at: "t", part: "proofSecret" });
   }
+  // It would run and do nothing: the first says so, for them all.
+  if (draft.actions.every((action) => isAside(action))) {
+    found.push({ at: "a0", part: "aside" });
+  }
   draft.actions.forEach((action, index) => {
     const at = `a${String(index)}`;
+    // A script set aside waits for the instance to run scripts again.
+    const runs = (step: AutomationAction) =>
+      scripts || isAside(action) || isAside(step);
     // Nothing else it lacks matters until it has a row to act on.
     if (
       draft.trigger &&
@@ -360,7 +369,7 @@ export function automationProblems(
     }
     const steps = (list: readonly AutomationStep[], where: string) =>
       list.flatMap((step, place) =>
-        stepProblems(step, `${at}.${where}${String(place)}`, scripts),
+        stepProblems(step, `${at}.${where}${String(place)}`, runs(step)),
       );
     if (action.type === "branch") {
       found.push(
@@ -374,7 +383,7 @@ export function automationProblems(
         ...steps(action.actions, "each"),
       );
     } else {
-      found.push(...stepProblems(action, at, scripts));
+      found.push(...stepProblems(action, at, runs(action)));
     }
   });
   return [...found, ...secretProblems(draft.secrets ?? [], proof?.secret)];

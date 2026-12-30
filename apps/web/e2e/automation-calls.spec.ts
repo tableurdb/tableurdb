@@ -507,6 +507,63 @@ test("a run that failed goes on from the action that failed", async ({
   expect(await accessibilityViolations(page)).toEqual([]);
 });
 
+test("an action is set aside, passed over by the runs, and put back", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Set Aside");
+  const tableId = tableIdOf(page);
+  const main = page.getByRole("main");
+  await openAutomations(page);
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("Name").fill("Mail, then note");
+  await main.getByLabel("When").selectOption("row_created");
+  await main
+    .getByLabel("Action", { exact: true })
+    .selectOption({ label: "Send an email" });
+  await main.getByLabel("Recipients").fill("{{name}}");
+  await main.getByLabel("Subject").fill("Hello");
+  await main.getByLabel("Message").fill("Hello {{name}}");
+  const setAside = main.getByRole("button", { name: "Set the action aside" });
+  const putBack = main.getByRole("button", { name: "Put the action back" });
+  await setAside.click();
+  await expect(main.getByText(/^Set aside: the runs pass over/)).toBeVisible();
+  // Alone, it leaves nothing to do.
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByText(/^Every action is set aside/)).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await main.getByRole("button", { name: "Add an action" }).click();
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  await main.getByLabel("Value", { exact: true }).fill("Seen: {{name}}");
+  await expect(main.getByText(/^Every action is set aside/)).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await page.reload();
+  await expect(putBack).toHaveCount(1);
+  await expect(main.getByText("1 action set aside")).toBeVisible();
+
+  // The name is no address: the mail would have failed.
+  await send(page, "rows.insert", { tableId, values: { name: "Bravo" } });
+  await main.getByRole("link", { name: "Runs" }).click();
+  await expect(async () => {
+    await page.reload();
+    await expect(main.getByText("2. Update the row · Succeeded")).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 30_000 });
+  await expect(main.getByText(/^1\. Send an email/)).toHaveCount(0);
+
+  await main.getByRole("link", { name: "Settings" }).click();
+  await putBack.click();
+  await expect(putBack).toHaveCount(0);
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByText("1 action set aside")).toHaveCount(0);
+  await expect(main.getByLabel("Recipients")).toHaveValue("{{name}}");
+});
+
 test("an automation makes a row, links it to its own, and names it after", async ({
   page,
 }) => {

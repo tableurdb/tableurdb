@@ -1,4 +1,5 @@
 import {
+  actionsDone,
   AppError,
   type AutomationAction,
   type AutomationTrigger,
@@ -155,8 +156,9 @@ async function assertFormView(ctx: Context, tableId: string, viewId?: string) {
  * too, a write of each table it writes, an
  * import into its own when it brings a file in, a deletion there when it
  * takes out what left the file, and an export of each table its values
- * leave (into another table, or out of the instance). Wherever it is saved from: an earlier version put
- * back is the same change (ADR 0198).
+ * leave (into another table, or out of the instance). Nothing for an action
+ * set aside: the save that puts it back is asked. Wherever it is saved from:
+ * an earlier version put back is the same change (ADR 0198).
  */
 export async function assertSaving(
   ctx: Context,
@@ -165,25 +167,26 @@ export async function assertSaving(
   authorId: string,
 ): Promise<void> {
   await assertAutomation(ctx.db, table, input, authorId);
+  const actions = actionsDone(input.actions);
   if (input.trigger.type === "form_submitted") {
     await assertFormView(ctx, table.id, input.trigger.viewId);
   }
-  await assertCalled(ctx.db, authorId, table.id, input.actions, (tableId) =>
+  await assertCalled(ctx.db, authorId, table.id, actions, (tableId) =>
     guardTable(ctx, tableId, "automations.manage"),
   );
-  for (const tableId of writtenTables(input.actions)) {
+  for (const tableId of writtenTables(actions)) {
     await guardTable(ctx, tableId, "rows.write");
   }
-  if (importsFile(input.actions)) {
+  if (importsFile(actions)) {
     await guardTable(ctx, table.id, "data.import");
   }
-  if (trashesGoneRows(input.actions)) {
+  if (trashesGoneRows(actions)) {
     await guardTable(ctx, table.id, "rows.delete");
   }
-  for (const tableId of tablesTakenOut(input.actions, table.id)) {
+  for (const tableId of tablesTakenOut(actions, table.id)) {
     await guardTable(ctx, tableId, "data.export");
   }
-  const links = linksMade(input.actions, table.id);
+  const links = linksMade(actions, table.id);
   if (links.length > 0) {
     const policy = await readGateSettings(ctx.db);
     for (const { tableId, step } of links) {

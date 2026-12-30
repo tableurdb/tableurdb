@@ -708,6 +708,14 @@ The run stops all the same when a condition or a loop cannot be read, when every
 a loop failed, when the instance itself is at fault, and once its failures have held it
 for more than a minute in all.
 
+An action can be **set aside** without being lost: a mail held back while its text is
+written again, a call to a service that is closed. The runs pass over it, inside a
+condition or a loop too, and the list says how many are aside. Nothing is asked for it
+meanwhile: a field it names may have gone, or scripts be turned off, and the rest runs.
+Saving it back asks for all of it again. What it gave to the texts after it is missing
+while it is aside, and saving says so. When a run failed there, set the action aside,
+then have the run go on: it takes up with the next one.
+
 A secret belongs to one automation and to one host, or to none when it is what a call
 to the automation proves itself with. Its value is never
 shown again after it is saved. A header of a call, or a script, writes

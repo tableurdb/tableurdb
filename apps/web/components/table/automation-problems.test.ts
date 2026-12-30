@@ -436,6 +436,45 @@ describe("an automation's conditions", () => {
   });
 });
 
+describe("an action set aside", () => {
+  const note = { type: "update_record", values: { note: "x" } } as const;
+  const script = { type: "run_script", code: "return 1" } as const;
+  const problems = (...actions: AutomationAction[]) =>
+    automationProblems(
+      { name: "Aside", trigger: { type: "row_created" }, actions },
+      false,
+    );
+
+  it("needs another beside it", () => {
+    expect(problems({ ...note, aside: true }, note)).toEqual([]);
+    expect(
+      problems({ ...note, aside: true }, { ...note, aside: true }),
+    ).toEqual([{ at: "a0", part: "aside" }]);
+  });
+
+  it("holds a script the instance does not run, but nothing half written", () => {
+    const loop = {
+      type: "for_each",
+      tableId: "00000000-0000-4000-8000-000000000001",
+      limit: 5,
+    } as const;
+    expect(problems(note, script)).toEqual([{ at: "a1", part: "code" }]);
+    expect(problems(note, { ...script, aside: true })).toEqual([]);
+    expect(problems({ ...loop, actions: [script] })).toEqual([
+      { at: "a0.each0", part: "code" },
+    ]);
+    expect(
+      problems(
+        { ...loop, actions: [{ ...script, aside: true }] },
+        { ...loop, actions: [script], aside: true },
+      ),
+    ).toEqual([]);
+    expect(problems(note, { ...note, values: {}, aside: true })).toEqual([
+      { at: "a1", part: "values" },
+    ]);
+  });
+});
+
 describe("the secrets of an automation's scripts", () => {
   it("takes a name, a host and a value, or a value already kept", () => {
     expect(

@@ -1121,6 +1121,10 @@ msgstr "{chosenCount, plural, one {Disable # account} other {Disable # accounts}
 msgid "{comments, plural, one {# comment on {field}} other {# comments on {field}}}"
 msgstr "{comments, plural, one {# comment on {field}} other {# comments on {field}}}"
 
+#: components/table/automation-aside.tsx
+msgid "{count, plural, one {# action set aside} other {# actions set aside}}"
+msgstr "{count, plural, one {# action set aside} other {# actions set aside}}"
+
 #: components/admin/emergency-section.tsx
 msgid "{count, plural, one {# API token revoked} other {# API tokens revoked}}"
 msgstr "{count, plural, one {# API token revoked} other {# API tokens revoked}}"
@@ -8337,6 +8341,10 @@ msgstr "Every account, its roles on bases and in Administration, when each ends,
 msgid "Every account's values go with it."
 msgstr "Every account's values go with it."
 
+#: components/table/automation-part.tsx
+msgid "Every action is set aside: put one back, or switch the automation off."
+msgstr "Every action is set aside: put one back, or switch the automation off."
+
 #: components/admin/auth-labels.ts
 msgid "Every active account"
 msgstr "Every active account"
@@ -15267,6 +15275,10 @@ msgstr "put back"
 msgid "Put it back"
 msgstr "Put it back"
 
+#: components/table/automation-aside.tsx
+msgid "Put the action back"
+msgstr "Put the action back"
+
 #: components/record/row-history.tsx
 msgid "Put the row back"
 msgstr "Put the row back"
@@ -17562,6 +17574,14 @@ msgstr "Sessions on a calendar, their venues, and a form where attendees registe
 msgid "Set as primary field"
 msgstr "Set as primary field"
 
+#: components/history/setting-words.ts
+msgid "Set aside"
+msgstr "Set aside"
+
+#: components/table/automation-aside.tsx
+msgid "Set aside: the runs pass over this action until it is put back."
+msgstr "Set aside: the runs pass over this action until it is put back."
+
 #: components/admin/limits-tab.tsx
 msgid "Set by"
 msgstr "Set by"
@@ -17601,6 +17621,10 @@ msgstr "Set in the instance's environment: its operator changes it where the ins
 #: components/table/view-audience.tsx
 msgid "Set it for me alone"
 msgstr "Set it for me alone"
+
+#: components/table/automation-aside.tsx
+msgid "Set the action aside"
+msgstr "Set the action aside"
 
 #: components/auth/reset-page.tsx
 msgid "Set the password"

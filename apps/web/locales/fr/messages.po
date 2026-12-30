@@ -1121,6 +1121,10 @@ msgstr "{chosenCount, plural, one {Désactiver # compte} other {Désactiver # co
 msgid "{comments, plural, one {# comment on {field}} other {# comments on {field}}}"
 msgstr "{comments, plural, one {# commentaire sur {field}} other {# commentaires sur {field}}}"
 
+#: components/table/automation-aside.tsx
+msgid "{count, plural, one {# action set aside} other {# actions set aside}}"
+msgstr "{count, plural, one {# action mise de côté} other {# actions mises de côté}}"
+
 #: components/admin/emergency-section.tsx
 msgid "{count, plural, one {# API token revoked} other {# API tokens revoked}}"
 msgstr "{count, plural, one {# jeton d’API révoqué} other {# jetons d’API révoqués}}"
@@ -8337,6 +8341,10 @@ msgstr "Chaque compte, ses rôles sur les bases et dans l’Administration, la f
 msgid "Every account's values go with it."
 msgstr "Les valeurs de chaque compte partent avec lui."
 
+#: components/table/automation-part.tsx
+msgid "Every action is set aside: put one back, or switch the automation off."
+msgstr "Toutes les actions sont mises de côté : remettez-en une, ou désactivez l’automatisation."
+
 #: components/admin/auth-labels.ts
 msgid "Every active account"
 msgstr "Tous les comptes actifs"
@@ -15267,6 +15275,10 @@ msgstr "remis"
 msgid "Put it back"
 msgstr "Le remettre"
 
+#: components/table/automation-aside.tsx
+msgid "Put the action back"
+msgstr "Remettre l’action"
+
 #: components/record/row-history.tsx
 msgid "Put the row back"
 msgstr "Remettre la ligne"
@@ -17562,6 +17574,14 @@ msgstr "Des sessions sur un calendrier, leurs lieux, et un formulaire où les pa
 msgid "Set as primary field"
 msgstr "Définir comme champ principal"
 
+#: components/history/setting-words.ts
+msgid "Set aside"
+msgstr "Mise de côté"
+
+#: components/table/automation-aside.tsx
+msgid "Set aside: the runs pass over this action until it is put back."
+msgstr "Mise de côté : les exécutions passent cette action jusqu’à ce qu’elle soit remise."
+
 #: components/admin/limits-tab.tsx
 msgid "Set by"
 msgstr "Réglé par"
@@ -17601,6 +17621,10 @@ msgstr "Fixé dans l’environnement de l’instance : son opérateur le change
 #: components/table/view-audience.tsx
 msgid "Set it for me alone"
 msgstr "La régler pour moi seulement"
+
+#: components/table/automation-aside.tsx
+msgid "Set the action aside"
+msgstr "Mettre l’action de côté"
 
 #: components/auth/reset-page.tsx
 msgid "Set the password"

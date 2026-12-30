@@ -1121,6 +1121,10 @@ msgstr "{chosenCount, plural, one {# Konto deaktivieren} other {# Konten deaktiv
 msgid "{comments, plural, one {# comment on {field}} other {# comments on {field}}}"
 msgstr "{comments, plural, one {# Kommentar zu {field}} other {# Kommentare zu {field}}}"
 
+#: components/table/automation-aside.tsx
+msgid "{count, plural, one {# action set aside} other {# actions set aside}}"
+msgstr "{count, plural, one {# Aktion beiseitegelegt} other {# Aktionen beiseitegelegt}}"
+
 #: components/admin/emergency-section.tsx
 msgid "{count, plural, one {# API token revoked} other {# API tokens revoked}}"
 msgstr "{count, plural, one {# API-Token widerrufen} other {# API-Tokens widerrufen}}"
@@ -8337,6 +8341,10 @@ msgstr "Alle Konten mit ihren Rollen in Basen und in der Administration, deren A
 msgid "Every account's values go with it."
 msgstr "Die Werte aller Konten werden mit entfernt."
 
+#: components/table/automation-part.tsx
+msgid "Every action is set aside: put one back, or switch the automation off."
+msgstr "Alle Aktionen sind beiseitegelegt: Nehmen Sie eine wieder auf, oder schalten Sie die Automatisierung aus."
+
 #: components/admin/auth-labels.ts
 msgid "Every active account"
 msgstr "Alle aktiven Konten"
@@ -15267,6 +15275,10 @@ msgstr "wiederhergestellt"
 msgid "Put it back"
 msgstr "Wieder einsetzen"
 
+#: components/table/automation-aside.tsx
+msgid "Put the action back"
+msgstr "Aktion wieder aufnehmen"
+
 #: components/record/row-history.tsx
 msgid "Put the row back"
 msgstr "Zeile wiederherstellen"
@@ -17562,6 +17574,14 @@ msgstr "Sitzungen in einem Kalender, ihre Veranstaltungsorte und ein Formular, m
 msgid "Set as primary field"
 msgstr "Als Primärfeld festlegen"
 
+#: components/history/setting-words.ts
+msgid "Set aside"
+msgstr "Beiseitegelegt"
+
+#: components/table/automation-aside.tsx
+msgid "Set aside: the runs pass over this action until it is put back."
+msgstr "Beiseitegelegt: Die Ausführungen übergehen diese Aktion, bis sie wieder aufgenommen wird."
+
 #: components/admin/limits-tab.tsx
 msgid "Set by"
 msgstr "Festgelegt durch"
@@ -17601,6 +17621,10 @@ msgstr "In der Umgebung der Instanz festgelegt: Der Betreiber ändert es dort, w
 #: components/table/view-audience.tsx
 msgid "Set it for me alone"
 msgstr "Nur für mich einstellen"
+
+#: components/table/automation-aside.tsx
+msgid "Set the action aside"
+msgstr "Aktion beiseitelegen"
 
 #: components/auth/reset-page.tsx
 msgid "Set the password"
