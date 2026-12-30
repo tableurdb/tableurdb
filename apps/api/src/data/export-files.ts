@@ -25,7 +25,7 @@ import { readAll } from "./data-ops.js";
 import { fileNamer } from "./file-names.js";
 import { addNamesOf } from "./people-named.js";
 import type { RowRecord } from "./rows.js";
-import { linkedReading, viewReading } from "./view-read.js";
+import { keptReading, viewReading } from "./view-read.js";
 import { ZipError, ZipWriter } from "./zip.js";
 
 /** What the archive holds: a file of a row, under the name it takes. */
@@ -174,12 +174,13 @@ async function filesOf(
       (column) => column.name,
     ),
     take,
-    {
-      ...spec,
-      filter: andFilters(spec.filter, withFiles),
-      ...(await linkedReading(db, query.linkedFrom, reader)),
-      groupBy,
-    },
+    await keptReading(
+      db,
+      engine,
+      { ...spec, filter: andFilters(spec.filter, withFiles), groupBy },
+      query,
+      reader,
+    ),
     maxRows,
     "export_too_large",
   );

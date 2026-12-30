@@ -25,7 +25,6 @@ import {
   andFilters,
   type FilterGroup,
   type MetricFn,
-  normalizeViewConfig,
   type ReadSpec,
   type UpsertWidgetInput,
   WIDGET_SIZES,
@@ -43,12 +42,6 @@ import { everyDate } from "./chart-dates.js";
 import type { RowState } from "./engine.js";
 import { liveColumn, liveTable, liveView } from "./live.js";
 import {
-  appliedStoredFilter,
-  limitedToView,
-  type ViewScope,
-  viewScope,
-} from "./stored-filter.js";
-import {
   aggregateRows,
   guardingLongJoins,
   readPage,
@@ -57,7 +50,7 @@ import {
   shownAmong,
 } from "./rows.js";
 import { applyControlPlaneReadSpec } from "../sources/control-plane-read-filter.js";
-import { readableView, settingsToRead } from "./views.js";
+import { viewCounted } from "./view-read.js";
 import {
   type GroupedColumn,
   groupedColumns,
@@ -614,29 +607,13 @@ async function viewFilterSpec(
     filter: FilterGroup | undefined;
   },
 ): Promise<ReadSpec> {
-  const { tableId, viewId, userId, timeZone } = input;
-  let kept: ViewScope = {};
-  let search: string | undefined;
-  if (viewId) {
-    const view = await readableView(db, tableId, viewId, userId);
-    const config = settingsToRead(
-      engine,
-      normalizeViewConfig(view.config, view.viewType),
-    );
-    // A widget counts the rows its view keeps: never more, when the
-    // view's filter does not read as written. Filters set aside are no
-    // rule of the reader's: they are read as the view's own.
-    const me = rulesOwner(userId);
-    kept =
-      limitedToView(engine, viewId) && !config.filtersDisabled
-        ? viewScope(engine, { id: viewId, config }, me)
-        : { filter: appliedStoredFilter(engine, config, me) };
-    search = config.search;
-  }
+  const { viewId, userId, timeZone } = input;
+  // A widget counts the rows its view keeps, as the page that shows them
+  // reads them (`keptReading`).
+  const kept = viewId ? await viewCounted(db, engine, viewId, userId) : {};
   return {
     ...kept,
     filter: andFilters(kept.filter, input.filter),
-    search,
     timeZone,
     me: rulesOwner(userId),
     limit: 1,
@@ -1099,6 +1076,8 @@ export type ChartSeries = {
     /** The series past the ones drawn, added up. */
     others?: true;
     values: Array<number | null>;
+    /** The places no row stands at, whatever is drawn there: from 0. */
+    bare?: number[];
   }>;
   /**
    * What is not drawn: `earlier` when it is the dates before those shown,
@@ -1202,6 +1181,12 @@ export function chartSeries(
       ? [...every, ...chosen.filter((key) => key === null)]
       : chosen;
   const nothing = (fn: AggregateFn) => (aggregateAddsUp(fn) ? 0 : null);
+  const bareOf = (stands: (category: Category | undefined) => boolean) => {
+    const bare = categories.flatMap((key, at) =>
+      stands(byKey.get(key)) ? [] : [at],
+    );
+    return bare.length > 0 ? { bare } : {};
+  };
   const series: ChartSeries["series"] = [...names]
     .sort(keyOrder(columns, config.seriesBy))
     .map((name) => ({
@@ -1211,6 +1196,7 @@ export function chartSeries(
         // Rows whose values are all empty have no sum: theirs is null.
         return value === undefined ? nothing(config.fn) : value;
       }),
+      ...bareOf((category) => category?.values.has(name) === true),
     }));
   if (fold && addsUp) {
     series.push({
@@ -1220,6 +1206,7 @@ export function chartSeries(
         const value = byKey.get(key)?.others;
         return value === undefined ? 0 : value;
       }),
+      ...bareOf((category) => category?.others !== undefined),
     });
   }
   return {

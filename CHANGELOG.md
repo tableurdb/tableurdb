@@ -112,6 +112,12 @@ first.
   and is taken to the step whose answer is refused. Forms made before are unchanged. By
   the API, `form.fields` may hold items `{ "section": …, "title": …, "text": …, "page": …,
 "showIf": … }` beside those of a `column`. ADR 0292.
+- **A dashboard's figure opens the rows it is worked out from.** Twelve orders in the
+  North in March: press the bar, and the table shows those twelve, with your rights on
+  it. So do a number, a cell of a pivot table, a step of a funnel, and the plot of a
+  curve above a date; from the keyboard, the values of a chart's table. What is chosen in
+  the dashboard's filters holds, the address can be sent, and what you print or export is
+  kept to those rows. A public link still shows no row. ADR 0295.
 - **A form takes one answer from each person,** where its settings ask it: a vote, a
   registration. Its links then ask to sign in, those made before too, and someone who
   comes back reads that they have answered already. New refusal: `form_answered`.
@@ -153,6 +159,8 @@ first.
 - **A webhook's call that waits, or is sent again, follows the webhook as it is now:** it
   carries no value once the webhook is told to send none, and does not leave while its
   table or its base is in the trash.
+- **A row added to a view whose filters are set aside** no longer takes the values they
+  ask for. Added to one that filters by a group of conditions, all to be met, it does.
 - **A dashboard's figure is written whole,** in letters as small as it takes: cut on both
   sides in a narrow widget, €1,234,567.89 could read as another amount.
 - **A public dashboard that cannot read its figures again says since when they stand.** A

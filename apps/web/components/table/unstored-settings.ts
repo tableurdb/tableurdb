@@ -61,6 +61,13 @@ export function trying(
   return { ...held, tried };
 }
 
+/** The view's own filter set aside, for oneself alone. */
+export const filterAside = (
+  held: UnstoredSettings,
+  viewId: string,
+): UnstoredSettings =>
+  changed(trying(held, viewId, true), viewId, { filtersDisabled: true });
+
 /** What was changed for oneself alone given up: the view is as stored. */
 export const givenUp = (
   held: UnstoredSettings,

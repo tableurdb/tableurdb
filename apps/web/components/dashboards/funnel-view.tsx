@@ -13,7 +13,10 @@ import { formatAggregate, formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { raw } from "../../lib/known-text";
 import type { CatalogColumn } from "../../lib/types";
+import type { FigureTarget } from "./figure-address";
+import { hasRows } from "./figure-opens";
 import { funnelSteps } from "./funnel-steps";
+import { RowsLink } from "./rows-link";
 import { seriesColour } from "./series-colours";
 
 const HEAD = "px-2 py-1 align-bottom font-medium";
@@ -31,6 +34,8 @@ export function FunnelView(props: {
   title: string;
   /** The field it measures, whose format a sum keeps. */
   measured: CatalogColumn | undefined;
+  /** Where the rows that reached a step are, by its place. */
+  opens?: ((place: number) => FigureTarget | undefined) | undefined;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
@@ -98,13 +103,22 @@ export function FunnelView(props: {
                   </span>
                 </th>
                 <td className={`${FIGURE} font-medium`}>
-                  {formatAggregate(
-                    step.value,
-                    props.fn,
-                    props.measured,
-                    locale,
-                    2,
-                  )}
+                  <RowsLink
+                    target={
+                      hasRows(props.fn, step.value)
+                        ? props.opens?.(step.place)
+                        : undefined
+                    }
+                    className="-mx-2 -my-1 block px-2 py-1"
+                  >
+                    {formatAggregate(
+                      step.value,
+                      props.fn,
+                      props.measured,
+                      locale,
+                      2,
+                    )}
+                  </RowsLink>
                 </td>
                 <td className={FIGURE}>{percent(step.ofBefore)}</td>
                 <td className={`${FIGURE} text-muted-foreground`}>

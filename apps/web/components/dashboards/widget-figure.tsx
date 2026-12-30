@@ -16,7 +16,10 @@ import { useLocale, useWhen } from "../../lib/i18n";
 import { peopleOf } from "../../lib/people";
 import type { RouterOutputs } from "../../lib/trpc";
 import type { ReadTable } from "./dashboard-filter-model";
+import type { FigureOpens, FigureTarget } from "./figure-address";
+import { hasRows } from "./figure-opens";
 import { PivotView } from "./pivot-view";
+import { RowsLink } from "./rows-link";
 import { lastValueText, measuredColumn, settingLabel } from "./widget-view";
 // ECharts loads with the dashboards only (ADR 0035).
 const ChartView = lazy(() =>
@@ -38,12 +41,15 @@ export function WidgetFigure({
   title,
   config,
   tables,
+  opens,
 }: {
   data: Figure;
   title: string;
   config: Record<string, unknown>;
   /** Their fields say how a figure is written. */
   tables: readonly ReadTable[] | undefined;
+  /** Where the rows behind its figures are: a public link has none. */
+  opens?: FigureOpens | undefined;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
@@ -63,11 +69,15 @@ export function WidgetFigure({
     );
   }
   if (data.kind === "metric") {
+    const figure =
+      data.fn === "last"
+        ? lastValueText(data.value, measured, locale)
+        : formatAggregate(data.value, data.fn, measured, locale, 2);
     return (
-      <FigureText>
-        {data.fn === "last"
-          ? lastValueText(data.value, measured, locale)
-          : formatAggregate(data.value, data.fn, measured, locale, 2)}
+      <FigureText
+        target={hasRows(data.fn, data.value) ? opens?.({}) : undefined}
+      >
+        {figure}
       </FigureText>
     );
   }
@@ -82,6 +92,7 @@ export function WidgetFigure({
           grouped={measuredColumn(tables, config, "groupBy")}
           parted={measuredColumn(tables, config, "seriesBy")}
           people={people}
+          opens={opens}
         />
       </Suspense>
     );
@@ -96,6 +107,7 @@ export function WidgetFigure({
       rowsBy={measuredColumn(tables, config, "rowsBy")}
       columnsBy={measuredColumn(tables, config, "columnsBy")}
       people={people}
+      opens={opens}
     />
   );
 }
@@ -104,9 +116,16 @@ export function WidgetFigure({
  * A figure as large as its widget has room for: cut on both sides, a number
  * would read as another one. A long text goes on several lines, and scrolls.
  */
-function FigureText({ children }: { children: string }) {
+function FigureText({
+  children: figure,
+  target,
+}: {
+  children: string;
+  target: FigureTarget | undefined;
+}) {
+  const { t } = useLingui();
   // Digits of one width, some three fifths of their height each.
-  const fitting = `${String(Math.floor(150 / Math.max(1, children.length)))}cqi`;
+  const fitting = `${String(Math.floor(150 / Math.max(1, figure.length)))}cqi`;
   return (
     <div className="@container h-full overflow-auto">
       <p
@@ -116,7 +135,9 @@ function FigureText({ children }: { children: string }) {
           lineHeight: 1.3,
         }}
       >
-        {children}
+        <RowsLink target={target} label={t`${figure}: see the rows`}>
+          {figure}
+        </RowsLink>
       </p>
     </div>
   );

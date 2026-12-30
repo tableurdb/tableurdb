@@ -5,6 +5,7 @@ import {
   keepsOwnRows,
   pastOnePage,
   prefillForDays,
+  prefillFromFigure,
   prefillFromFilter,
   rowsLayout,
   rowsQuery,
@@ -293,12 +294,95 @@ describe("prefillFromFilter", () => {
           conditions: [
             { column: "total", op: "is", value: 3 },
             { column: "name", op: "contains", value: "Al" },
-            { conjunction: "and", conditions: own.conditions },
+            { conjunction: "or", conditions: own.conditions },
           ],
         },
         columns,
       ),
     ).toEqual({});
+  });
+
+  it("gives what a group of conditions asks, when each of them must be met", () => {
+    expect(
+      prefillFromFilter(
+        {
+          conjunction: "and",
+          conditions: [{ conjunction: "and", conditions: own.conditions }],
+        },
+        columns,
+      ),
+    ).toEqual(prefillFromFilter(own, columns));
+    expect(prefillFromFilter(own, columns)).not.toEqual({});
+  });
+});
+
+describe("prefillFromFigure", () => {
+  const field = (name: string, kind: string, fieldType = kind) =>
+    ({
+      name,
+      kind,
+      fieldType,
+      config: {},
+      access: "write",
+    }) as unknown as CatalogColumn;
+  const fields = [
+    field("region", "text"),
+    field("paid", "boolean"),
+    field("day", "date"),
+    field("at", "datetime"),
+    { ...field("title", "text"), access: "read" } as CatalogColumn,
+  ];
+  const group = (column: string, key: string | null, span?: "month") => ({
+    groups: [{ column, keys: [key], ...(span ? { span } : {}) }],
+  });
+
+  it("gives a new row the values of the group it is added to", () => {
+    expect(
+      prefillFromFigure(
+        {
+          groups: [
+            { column: "region", keys: ["North", "South"] },
+            { column: "paid", keys: ["false"] },
+          ],
+        },
+        fields,
+      ),
+    ).toEqual({ region: "North", paid: false });
+    expect(prefillFromFigure(group("day", "2026-03-02"), fields)).toEqual({
+      day: "2026-03-02",
+    });
+  });
+
+  it("gives what the dashboard's filters ask, however many there are", () => {
+    const is = (column: string, value: unknown) => ({
+      conjunction: "and" as const,
+      conditions: [{ column, op: "is" as const, value }],
+    });
+    const filter = {
+      conjunction: "and" as const,
+      conditions: [is("region", "North"), is("paid", true)],
+    };
+    expect(prefillFromFigure({ filter } as never, fields)).toEqual({
+      region: "North",
+      paid: true,
+    });
+    // One or the other is no value to take.
+    const either = { ...filter, conjunction: "or" as const };
+    expect(prefillFromFigure({ filter: either } as never, fields)).toEqual({});
+  });
+
+  it("gives nothing where a group names no value, or one not to be written", () => {
+    expect(prefillFromFigure(undefined, fields)).toEqual({});
+    for (const behind of [
+      group("region", null),
+      group("day", "2026-03-01", "month"),
+      group("at", "2026-03-02"),
+      group("day", "not a day"),
+      group("title", "O-1"),
+      group("gone", "x"),
+    ]) {
+      expect(prefillFromFigure(behind, fields)).toEqual({});
+    }
   });
 });
 

@@ -1,4 +1,4 @@
-import type { LinkedFrom, PageSettings, ViewExport } from "@tableurdb/core";
+import type { PageSettings, RowsKept, ViewExport } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -22,10 +22,10 @@ export function useViewExport(input: {
   search: string;
   /** What the page holds of the view's settings (`withPageSettings`). */
   settings: PageSettings;
-  /** The rows a link names on one row, when the page shows these alone. */
-  linkedFrom: LinkedFrom | undefined;
+  /** What the page keeps its rows to beside its view. */
+  kept: RowsKept;
 }) {
-  const { tableId, tableName, viewId, search, settings, linkedFrom } = input;
+  const { tableId, tableName, viewId, search, settings, kept } = input;
   const { t } = useLingui();
   const errorText = useErrorText();
   const api = useTRPC();
@@ -53,7 +53,7 @@ export function useViewExport(input: {
         search: search || undefined,
         timeZone,
         settings,
-        linkedFrom,
+        ...kept,
       };
       let jobId: string;
       try {
@@ -78,7 +78,9 @@ export function useViewExport(input: {
     if (search) query.set("search", search);
     query.set("timeZone", timeZone);
     query.set("settings", JSON.stringify(settings));
+    const { linkedFrom, behind } = kept;
     if (linkedFrom) query.set("linkedFrom", JSON.stringify(linkedFrom));
+    if (behind) query.set("behind", JSON.stringify(behind));
     // The API answers with an attachment, so the page stays where it is.
     const link = document.createElement("a");
     link.href = `/api/export/${tableId}?${query.toString()}`;

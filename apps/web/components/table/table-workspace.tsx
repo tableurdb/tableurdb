@@ -4,6 +4,7 @@ import {
   mustBeAnswered,
   stackField,
   groupsRows,
+  type RowsKept,
 } from "@tableurdb/core";
 import { Button, Loading, Skeleton, SkeletonRows } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
@@ -61,7 +62,10 @@ import { useNewRow } from "./use-new-row";
 import { useAddOptions } from "./use-add-options";
 import { useReason } from "./use-reason";
 import { useRecordPanel } from "./use-record-panel";
+import { FigureBar } from "./figure-bar";
+import { viewForFigure } from "./figure-scope";
 import { LinkedBar } from "./linked-bar";
+import { useFigureScope } from "./use-figure-scope";
 import {
   type LinkedAddress,
   linkedFrom,
@@ -76,7 +80,11 @@ import { useViewPrint } from "./use-view-print";
 import { useViewRows } from "./use-view-rows";
 import { useViewSettings } from "./use-view-settings";
 import { PrintedView } from "./view-print";
-import { prefillFromFilter, shownSettings } from "./view-read";
+import {
+  prefillFromFigure,
+  prefillFromFilter,
+  shownSettings,
+} from "./view-read";
 import { ViewToolbar, type ViewPatch } from "./view-toolbar";
 import { type SearchCourse, searchCourse } from "../../lib/kept-places";
 import { useKeptSearch } from "../../lib/kept-search";
@@ -111,7 +119,7 @@ type TableWorkspaceProps = {
   rowId?: string;
   /** The tab of its panel the address asks that row on. */
   rowTab?: "proposals" | undefined;
-  /** The rows a link names on one row, when the address asks for them. */
+  /** The rows the address asks for alone, a link's or a figure's. */
   linked: LinkedAddress;
 };
 
@@ -143,6 +151,19 @@ function OpenTable({
   const base = catalog.data?.find((item) => item.id === baseId);
   const table = base?.tables.find((item) => item.id === tableId);
   const scope = linkedScope(base?.tables ?? [], tableId, linked);
+  const states = useCircuitStates(tableId);
+  const figure = useFigureScope({
+    address: linked.behind,
+    table,
+    tableId,
+    states,
+  });
+  // What the page keeps its rows to beside its view: what it reads, sums,
+  // prints and exports.
+  const only: RowsKept = {
+    linkedFrom: linkedFrom(scope),
+    behind: figure.state === "found" ? figure.behind : undefined,
+  };
   const role = table?.role ?? base?.role ?? null;
   const views = useQuery(api.catalog.views.queryOptions({ tableId }));
   const refreshTemplates = () =>
@@ -187,7 +208,14 @@ function OpenTable({
   );
   const { people, failed: peopleFault } = usePeople(baseId);
   const viewList = views.data?.views ?? [];
-  const activeView = viewList.find((view) => view.id === viewId) ?? viewList[0];
+  // Which one shows a figure's rows is known once the figure is read.
+  const activeView =
+    viewList.find((view) => view.id === viewId) ??
+    (figure.state === "waiting"
+      ? undefined
+      : figure.state === "found"
+        ? viewForFigure(viewList, figure.viewId)
+        : viewList[0]);
   usePageTab(activeView?.name, table?.name, base?.name);
 
   // The home lists the tables a person opened last; a failure there
@@ -218,7 +246,15 @@ function OpenTable({
   }, [viewId, activeView, navigate, baseId, tableId, rowId, rowTab, linked]);
 
   // The view: its settings, its fields in its order, and its rows.
-  const settings = useViewSettings({ tableId, view: activeView, role });
+  const settings = useViewSettings({
+    tableId,
+    view: activeView,
+    role,
+    whole:
+      figure.state === "waiting"
+        ? undefined
+        : figure.state === "found" && figure.viewId !== activeView?.id,
+  });
   const { config } = settings;
   const patchView = settings.patch;
   const duplicateView = useDuplicateView({
@@ -263,11 +299,11 @@ function OpenTable({
     baseId,
     tableId,
     view: activeView,
-    ready: views.data !== undefined,
+    ready: views.data !== undefined && figure.state !== "waiting",
     config,
     local: settings.local,
     search,
-    linkedFrom: linkedFrom(scope),
+    only,
     columns: ordered,
   });
   const { rows } = read;
@@ -321,7 +357,6 @@ function OpenTable({
     record.row && !loadedById.has(record.row.id)
       ? new Map([...loadedById, [record.row.id, record.row]])
       : loadedById;
-  const states = useCircuitStates(tableId);
   const aggregates = useAggregates({
     tableId,
     query: read.query,
@@ -351,7 +386,18 @@ function OpenTable({
     column: string | undefined,
   ) => setActiveCell({ rowId, column });
 
-  // The changes the person makes.
+  // The changes the person makes. A row added takes what keeps it here: what
+  // the view's filter asks, when it is on, and what the figure does, by the
+  // filter of its own view and by its group.
+  const asked = config.filtersDisabled ? undefined : config.filter;
+  const readBy =
+    figure.state === "found"
+      ? viewList.find(({ id }) => id === figure.viewId)
+      : undefined;
+  const grouped = {
+    ...prefillFromFilter(readBy?.config.filter, allColumns),
+    ...prefillFromFigure(only.behind, allColumns),
+  };
   const reason = useReason(allColumns);
   const addOptions = useAddOptions(tableId);
   const writes = useRowWrites({
@@ -363,8 +409,8 @@ function OpenTable({
     external: external !== null,
     stacked: read.layout === "stacks",
     byHand,
-    filter: config.filter,
-    linked: linkedPrefill(scope, allColumns),
+    filter: asked,
+    linked: { ...linkedPrefill(scope, allColumns), ...grouped },
     reason,
   });
   const { addRow, deleteRows, duplicateRow, duplicateRows, moveRows } = writes;
@@ -406,6 +452,8 @@ function OpenTable({
           // not empty for that.
           filtered:
             rows.viewFilterBroken !== undefined ||
+            // Nor for a figure whose rows have gone since.
+            figure.state === "found" ||
             (!config.filtersDisabled &&
               (config.filter?.conditions.length ?? 0) > 0),
           canAdd,
@@ -494,7 +542,7 @@ function OpenTable({
     viewId: activeView?.id,
     search,
     settings: shown,
-    linkedFrom: linkedFrom(scope),
+    kept: only,
   });
   const viewPrint = useViewPrint({
     tableId,
@@ -502,7 +550,7 @@ function OpenTable({
     viewName: activeView?.name,
     search,
     settings: shown,
-    linkedFrom: linkedFrom(scope),
+    kept: only,
   });
 
   function onHeaderAction(action: string, column: CatalogColumn) {
@@ -740,6 +788,16 @@ function OpenTable({
             scope={scope}
           />
         ) : null}
+        {figure.state !== "none" && viewType !== "form" ? (
+          <FigureBar
+            baseId={baseId}
+            table={table}
+            viewId={activeView?.id}
+            scope={figure}
+            people={people}
+            states={states}
+          />
+        ) : null}
         {rows.viewFilterBroken ? (
           <div
             role="status"
@@ -958,7 +1016,8 @@ function OpenTable({
           columns={ordered}
           external={external !== null}
           initial={{
-            ...prefillFromFilter(config.filter, allColumns),
+            ...prefillFromFilter(asked, allColumns),
+            ...grouped,
             ...newRow.filling,
           }}
           onClose={newRow.stopFilling}

@@ -134,6 +134,7 @@ function useFigures(
         filter: query.filter,
         ignoreViewFilter: query.ignoreViewFilter,
         linkedFrom: query.linkedFrom,
+        behind: query.behind,
         ...(by ? { by } : {}),
         items,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,

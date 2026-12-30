@@ -338,6 +338,8 @@ export const LIMITS = {
   "filter.depth": fixed("levels", 5, "view"),
   "filter.conditions": fixed("items", 100, "view"),
   "filter.days": fixed("days", 36_500, "view"),
+  // A group's key in the address that asks for its rows: past it, no link.
+  "read.group_key_chars": fixed("characters", 1_000, "request"),
   "formula.nodes": fixed("items", 500, "request"),
   "formula.depth": fixed("levels", 40, "request"),
   "formula.source_chars": fixed("characters", 4000, "request"),

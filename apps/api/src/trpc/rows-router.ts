@@ -43,7 +43,7 @@ import {
   ownValue,
   fieldsHolding,
   followRowInputSchema,
-  type LinkedFrom,
+  type RowsKept,
 } from "@tableurdb/core";
 import {
   type FilterFault,
@@ -127,7 +127,7 @@ import { recordExport } from "../data/export-audit.js";
 import { historyTitles } from "../data/history-links.js";
 import { peopleNamed, type PersonNamed } from "../data/people-named.js";
 import { readViewPrint } from "../data/view-print.js";
-import { linkedReading } from "../data/view-read.js";
+import { keptReading } from "../data/view-read.js";
 import { publishCatalog } from "../realtime/channels.js";
 import { enrichAttachments } from "../attachments.js";
 import {
@@ -308,8 +308,7 @@ async function readSpec(
     limit: number;
     timeZone?: string;
     ignoreViewFilter?: boolean;
-    linkedFrom?: LinkedFrom;
-  },
+  } & RowsKept,
   engine: EngineCatalog,
 ): Promise<ReadSpec> {
   let config = normalizeViewConfig({});
@@ -345,12 +344,8 @@ async function readSpec(
       ? [{ column: input.groupBy, direction: "asc" as const }]
       : (input.groupBy ?? (input.viewId ? config.groupBy : undefined));
   const fields = visibleFields(engine, input.fields);
-  return {
+  const spec: ReadSpec = {
     ...kept,
-    ...(await linkedReading(ctx.db, input.linkedFrom, {
-      userId: access.user.id,
-      bindings: access.bindings,
-    })),
     filter: andFilters(kept.filter, input.filter),
     search: input.search ?? (input.viewId ? config.search : undefined),
     sort:
@@ -363,6 +358,10 @@ async function readSpec(
     timeZone: safeTimeZone(input.timeZone),
     me,
   };
+  return keptReading(ctx.db, engine, spec, input, {
+    userId: access.user.id,
+    bindings: access.bindings,
+  });
 }
 
 /**
@@ -551,16 +550,11 @@ export const rowsRouter = t.router({
         assertGrants(access.role, "data.export");
         const bindings = takingOut(access.bindings);
         const { engine } = await engineFor(ctx, { ...access, bindings });
-        const { linkedFrom, ...asked } = input;
-        const reader = { userId: access.user.id, bindings };
         const printed = await readViewPrint(
           ctx.db,
           engine,
           access.user.id,
-          {
-            ...asked,
-            linked: await linkedReading(ctx.db, linkedFrom, reader),
-          },
+          { ...input, bindings },
           ctx.readBudget,
         );
         await recordExport(ctx.db, {

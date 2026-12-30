@@ -334,6 +334,11 @@ export interface SqlDialect {
   /** A group's key as `row` takes it: its value in JSON. */
   groupKeyValue(sql: string): string;
   /**
+   * A list's key as a reader reads it: its items, or the names of its links,
+   * joined by `, `. Absent where the engine keeps no list of its own.
+   */
+  groupLabel?(key: string): string;
+  /**
    * The place of a number in equal bins, from 0 to `bins - 1`: how many
    * times `width` fits between `lo`, the least value, and it. A number
    * below `lo` counts in the first bin and one past the last in the last,
@@ -907,6 +912,9 @@ export const POSTGRES: SqlDialect = {
   },
   groupedRows: groupedByKeys,
   groupKeyValue: (sql) => sql,
+  // A number as the page reads it: 10.50 is 10.5 there.
+  groupLabel: (key) =>
+    `(select string_agg(coalesce(e.v ->> 'label', case when jsonb_typeof(e.v) = 'number' then trim_scale((e.v #>> '{}')::numeric)::text else e.v #>> '{}' end, ''), ', ' order by e.i) from jsonb_array_elements(${key}) with ordinality e(v, i))`,
   histogramBucket: (value, lo, width, bins) =>
     `least(${String(bins - 1)}, greatest(0, floor(((${value}) - ${lo}) / ${width})::int))`,
   exactText: (sql) => `(${sql})::text`,

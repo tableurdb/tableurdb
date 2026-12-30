@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import type { FigureWords } from "./chart-figures";
 import {
   chartOption,
+  markPlace,
   namesOnAxis,
   type NamedChart,
   noShares,
   pointsAlone,
+  rowsAt,
   shares,
 } from "./chart-view";
 
@@ -119,6 +121,123 @@ describe("shares of the total", () => {
   it("name no rest for a figure that does not add up", () => {
     const omitted = { categories: 3, series: 0 };
     expect(read(shares({ ...towns, omitted }, "Others (3)"))).toHaveLength(2);
+  });
+});
+
+describe("the place a mark stands for", () => {
+  const plain = data({ categories: ["a", "b"] });
+  const keys = ["a", null];
+  const parted = data({
+    keyTypes: { category: "text", series: "text" },
+    series: [
+      { name: "x", values: [1, 2] },
+      { name: null, values: [1, 2] },
+      { name: "Others", values: [1, 2], others: true },
+    ] as never,
+  });
+
+  it("is its category, the rows without one included", () => {
+    expect(markPlace(plain, keys, 0, 0, false)).toEqual({ key: "a" });
+    expect(markPlace(plain, keys, 1, 0, false)).toEqual({ key: null });
+    expect(markPlace(plain, keys, 2, 0, false)).toBeUndefined();
+  });
+
+  it("is its series too, but not of those put together", () => {
+    expect(markPlace(parted, keys, 0, 0, false)).toEqual({
+      key: "a",
+      series: "x",
+    });
+    expect(markPlace(parted, keys, 0, 1, false)).toEqual({
+      key: "a",
+      series: null,
+    });
+    expect(markPlace(parted, keys, 0, 2, false)).toBeUndefined();
+    // A share, or a plot pressed beside its lines, is all of a category.
+    expect(markPlace(parted, keys, 0, 1, true)).toEqual({ key: "a" });
+    expect(markPlace(parted, keys, 0, -1, false)).toEqual({ key: "a" });
+  });
+
+  it("tells the second figure from the first", () => {
+    const two = { ...plain, second: { fn: "sum" } };
+    expect(markPlace(two, keys, 0, 0, false)).toEqual({ key: "a" });
+    expect(markPlace(two, keys, 0, 1, false)).toEqual({
+      key: "a",
+      second: true,
+    });
+  });
+
+  it("is a bin, whose bounds must be known", () => {
+    const bins = data({ chartType: "histogram", categories: ["0", "1", "2"] });
+    expect(
+      markPlace({ ...bins, bounds: { lo: 0, hi: 30 } }, keys, 2, 0, false),
+    ).toEqual({ bin: { at: 2, of: 3, lo: 0, hi: 30 } });
+    expect(
+      markPlace({ ...bins, bounds: null }, keys, 2, 0, false),
+    ).toBeUndefined();
+  });
+
+  it("follows its share, and is none for the rest", () => {
+    const sorted = shares(
+      data({
+        chartType: "pie",
+        fn: "sum",
+        categories: ["Lyon", "Nantes"],
+        keys: ["lyon", "nantes"],
+        series: [{ name: "", values: [30, 50] }],
+        omitted: { categories: 3, series: 0 },
+        total: 200,
+      }),
+      "Others (3)",
+    );
+    expect(sorted.keys).toEqual(["nantes", "lyon", undefined]);
+    expect(markPlace(sorted, sorted.keys, 2, 0, true)).toBeUndefined();
+  });
+});
+
+describe("whether rows stand where a figure is drawn", () => {
+  const data = {
+    fn: "sum",
+    series: [
+      { name: "Won", values: [0, 0, null], bare: [1] },
+      { name: "Lost", values: [0, 0, 3], bare: [0, 1] },
+    ],
+  };
+
+  it("is so of a sum of zero, and not of a date put between two others", () => {
+    expect([0, 1, 2].map((at) => rowsAt(data, at, 0))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect([0, 1, 2].map((at) => rowsAt(data, at, 1))).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(rowsAt(data, 0, 7)).toBe(false);
+  });
+
+  it("is asked of the whole category where no series is pointed at", () => {
+    expect([0, 1, 2].map((at) => rowsAt(data, at, -1))).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    const counted = { fn: "checked", series: [{ name: "", values: [0, 2] }] };
+    expect([0, 1].map((at) => rowsAt(counted, at, -1))).toEqual([false, true]);
+  });
+
+  it("is asked of the second figure by what it measures", () => {
+    const two = {
+      fn: "count_all",
+      series: [{ name: "", values: [2, 0, 4], bare: [1] }],
+      second: { fn: "sum", values: [0, 0, null] },
+    };
+    expect([0, 1, 2].map((at) => rowsAt(two, at, 1))).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 });
 

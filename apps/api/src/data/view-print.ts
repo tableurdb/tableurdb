@@ -10,6 +10,7 @@ import {
   type AggregateItem,
   aggregatesByGroup,
   AppError,
+  type Binding,
   describeColumns,
   type EngineCatalog,
   fieldsHolding,
@@ -17,8 +18,8 @@ import {
   type FilterGroup,
   MAX_PRINT_ROWS,
   type PageSettings,
-  type ReadSpec,
   type RowSort,
+  type RowsKept,
   viewConfigForReader,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
@@ -35,7 +36,7 @@ import {
   readPage,
   type RowRecord,
 } from "./rows.js";
-import { viewReading } from "./view-read.js";
+import { keptReading, viewReading } from "./view-read.js";
 
 export type ViewPrint = {
   /** The fields printed, in the view's order. */
@@ -71,9 +72,9 @@ export async function readViewPrint(
     search?: string | undefined;
     timeZone?: string | undefined;
     settings?: PageSettings | undefined;
-    /** The row whose linked rows are printed, and no other. */
-    linked?: Pick<ReadSpec, "linkedFrom">;
-  },
+    /** The reader's, for the table its rows are linked from: none by default. */
+    bindings?: readonly Binding[];
+  } & RowsKept,
   /** What the request may hold of the rows it reads (ADR 0110). */
   budget?: ReadBudget,
 ): Promise<ViewPrint> {
@@ -83,6 +84,8 @@ export async function readViewPrint(
     userId,
     query,
   );
+  const reader = { userId, bindings: query.bindings ?? [] };
+  const kept = await keptReading(db, engine, spec, query, reader);
   // A button acts on its row: there is nothing of it to print.
   const printed = columns.filter((column) => column.fieldType !== "button");
   if (printed.length === 0) throw new AppError("export_no_columns");
@@ -118,7 +121,7 @@ export async function readViewPrint(
     filterColumnNames(rule.filter).filter(seen),
   );
   const fields = [...new Set([...searched, ...painting])];
-  const read = { ...spec, ...query.linked, searched };
+  const read = { ...kept, searched };
   // Counted first, exactly, as it is read (a search looks in the fields
   // printed): a view too large is refused before a row of it is read. Out
   // of the snapshot: a count stopped by its time limit falls back to an

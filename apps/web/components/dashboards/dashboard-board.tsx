@@ -69,6 +69,7 @@ import {
 import { DashboardFilterBar } from "./dashboard-filter-bar";
 import { withChoice } from "./dashboard-filter-model";
 import { DashboardFiltersForm } from "./dashboard-filters-form";
+import { figureOpens } from "./figure-opens";
 import { READ_AGAIN } from "./read-again";
 import { ShareDashboard } from "./share-dashboard";
 import { ExtensionWidget } from "./extension-widget";
@@ -823,6 +824,13 @@ function WidgetCard(props: {
   // the server was not there to answer says nothing of it.
   const shown = unreadable(data) ? undefined : data.data;
   const name = props.widget.title;
+  const opens = figureOpens({
+    baseId: props.baseId,
+    dashboardId: props.dashboardId,
+    widget: props.widget,
+    table: tables?.find((table) => table.id === readId),
+    choices: props.choices,
+  });
   const { dragProps, dragButtonProps, isDragging } = useWidgetDrag(
     props.widget.id,
     name,
@@ -960,6 +968,8 @@ function WidgetCard(props: {
               title={name}
               config={props.widget.config}
               tables={tables}
+              // While widgets are arranged, a press moves them.
+              opens={props.editing ? undefined : opens}
             />
           ) : fault ? (
             // What it reads is gone: trying again would answer the same.

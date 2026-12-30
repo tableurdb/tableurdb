@@ -89,6 +89,7 @@ record, whose number and file never change.
 | [0152](0152-a-pivot-table-on-a-dashboard.md)            | Pivot tables on dashboards                                              | Accepted                                            |
 | [0253](0253-a-filter-a-whole-dashboard-shares.md)       | A filter a whole dashboard shares, chosen by its reader                 | Accepted (extends 0035, 0108)                       |
 | [0294](0294-a-dashboard-says-what-is-so.md)             | A dashboard draws the dates without a row, and withholds what is hidden | Accepted (amends 0035)                              |
+| [0295](0295-a-figure-opens-its-rows.md)                 | A dashboard's figure opens the rows it is worked out from               | Accepted (extends 0035, 0152, 0253)                 |
 | [0195](0195-a-views-sort-is-read-by-an-index.md)        | Index-backed view sorting                                               | Accepted; amended by 0224                           |
 | [0224](0224-a-text-sorts-by-its-start.md)               | A text sorts by its first 500 characters                                | Accepted (amends 0195)                              |
 | [0258](0258-a-sort-a-clients-index-serves.md)           | A sort the client's own index serves                                    | Accepted (extends 0195)                             |

@@ -4,9 +4,11 @@ import { useCallback, useMemo, useState } from "react";
 import { useErrorText } from "../../lib/errors";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type { Grant, ViewConfig, ViewItem } from "../../lib/types";
+import { keepsRows } from "./figure-scope";
 import { canEditView } from "./table-rights";
 import {
   changed,
+  filterAside,
   givenUp,
   left,
   NONE_UNSTORED,
@@ -36,8 +38,14 @@ export function useViewSettings(input: {
   tableId: string;
   view: ViewItem | undefined;
   role: Grant | null;
+  /**
+   * The page was opened on rows this view's own filter was not asked about:
+   * it is set aside, for its reader alone. Undefined until that is known; on
+   * the views opened from there, their own filters hold.
+   */
+  whole?: boolean | undefined;
 }) {
-  const { tableId, view, role } = input;
+  const { tableId, view, role, whole } = input;
   const api = useTRPC();
   const queryClient = useQueryClient();
   const errorText = useErrorText();
@@ -51,6 +59,12 @@ export function useViewSettings(input: {
   if (shown.id !== view?.id || shown.mayEdit !== mayEdit) {
     setShown({ id: view?.id, mayEdit });
     if (shown.id && shown.mayEdit) setHeld(left(held, shown.id));
+  }
+  // On the view it opens on: the reader's own choice from there.
+  const [opened, setOpened] = useState(false);
+  if (whole !== undefined && view && !opened) {
+    setOpened(true);
+    if (whole && keepsRows(view)) setHeld(filterAside(held, view.id));
   }
   const local = view ? unstoredOf(held, view.id) : NOTHING;
   const config = useMemo(
@@ -93,10 +107,10 @@ export function useViewSettings(input: {
 
   /**
    * Setting the view for oneself alone: offered on a view others read too,
-   * to whoever may change it.
+   * to whoever may change it, and undone on any that is.
    */
   const trial =
-    view && mayEdit && !view.personal
+    view && mayEdit && (alone || !view.personal)
       ? {
           alone,
           changed: Object.keys(local).length > 0,

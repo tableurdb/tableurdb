@@ -244,6 +244,7 @@ function useLimitNames(): Record<LimitId, string> {
     "filter.depth": t`Levels of a filter`,
     "filter.conditions": t`Conditions of a filter`,
     "filter.days": t`Days, hours or minutes a filter counts from now`,
+    "read.group_key_chars": t`A group's name in a link to the rows of a figure`,
     "formula.nodes": t`Parts of a formula`,
     "formula.depth": t`Levels of a formula`,
     "formula.source_chars": t`A formula, without its spaces, each field counted once`,

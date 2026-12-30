@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   changed,
+  filterAside,
   givenUp,
   left,
   NONE_UNSTORED,
@@ -28,6 +29,14 @@ describe("what a page holds of its views beyond what is stored", () => {
     // Another view, one named like what every object has included.
     expect(unstoredOf(held, "other")).toEqual({});
     expect(unstoredOf(held, "constructor")).toEqual({});
+  });
+
+  it("sets a view's own filter aside for its reader, who may give that up", () => {
+    const held = filterAside(NONE_UNSTORED, "v");
+    expect(unstoredOf(held, "v")).toEqual({ filtersDisabled: true });
+    // Kept when the page goes to another view: nobody else is changed.
+    expect(unstoredOf(left(held, "v"), "v")).toEqual({ filtersDisabled: true });
+    expect(unstoredOf(givenUp(held, "v"), "v")).toEqual({});
   });
 
   it("forgets a view left, unless it was set for its reader alone", () => {

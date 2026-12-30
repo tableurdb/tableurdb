@@ -51,6 +51,30 @@ describe("chart series", () => {
     expect(result.series).toEqual([{ name: "", values: [3, 1, 2] }]);
   });
 
+  it("tells the places no row stands at from those worth zero", () => {
+    const dated = { dated: "day", byValue: false, limit: 40 } as const;
+    const result = chartSeries(
+      columns,
+      { groupBy: "due", seriesBy: "stage", fn: "sum", ...dated },
+      chosen([
+        [{ key: "2026-03-01", value: "0", series: "o1" }],
+        [
+          { key: "2026-03-03", value: "2", series: "o1" },
+          { key: "2026-03-03", value: "3", series: "o2" },
+        ],
+      ]),
+    );
+    expect(result.categories).toEqual([
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03",
+    ]);
+    expect(result.series).toEqual([
+      { name: "o1", values: [0, 0, 2], bare: [1] },
+      { name: "o2", values: [0, 0, 3], bare: [0, 1] },
+    ]);
+  });
+
   it("gives a second figure of the categories drawn, none where a group has none", () => {
     const rows = chosen([
       [{ key: "Won", value: "40" }],

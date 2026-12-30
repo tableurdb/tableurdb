@@ -4,8 +4,9 @@ import {
   ceilingOf,
   type FilterGroup,
   groupsRows,
-  type LinkedFrom,
   type PageSettings,
+  type RowsBehind,
+  type RowsKept,
   type ShownDays,
 } from "@tableurdb/core";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
@@ -84,8 +85,8 @@ export function rowsQuery(input: {
   config: ViewConfig;
   local: ViewPatch;
   scope: FilterGroup | undefined;
-  /** The rows a link names on one row: the table opened on these alone. */
-  linkedFrom?: LinkedFrom | undefined;
+  /** The rows the table is opened on alone, a link's or a figure's. */
+  only?: RowsKept | undefined;
 }): RowsQuery {
   const { config, local, scope } = input;
   const kept = keepsOwnRows(local);
@@ -106,7 +107,7 @@ export function rowsQuery(input: {
         }
       : {}),
     ...(filter ? { filter } : {}),
-    ...(input.linkedFrom ? { linkedFrom: input.linkedFrom } : {}),
+    ...input.only,
   };
 }
 
@@ -165,7 +166,10 @@ export function prefillFromFilter(
   if (!filter || filter.conjunction !== "and") return {};
   const values: Record<string, CellValue> = {};
   for (const node of filter.conditions) {
-    if ("conjunction" in node) continue;
+    if ("conjunction" in node) {
+      Object.assign(values, prefillFromFilter(node, columns));
+      continue;
+    }
     const column = columns.find((item) => item.name === node.column);
     if (!column || !isEditableColumn(column)) continue;
     if (
@@ -187,6 +191,29 @@ export function prefillFromFilter(
       const kept = node.value.find((option) => takes(column, [option]));
       if (kept !== undefined) values[column.name] = [kept];
     }
+  }
+  return values;
+}
+
+/**
+ * What a row added among those of a figure takes so that it is one of them:
+ * what the dashboard's filters ask, and the value its group is made of. A
+ * week, a month or a bin names no value of its own, and gives none.
+ */
+export function prefillFromFigure(
+  behind: RowsBehind | undefined,
+  columns: readonly CatalogColumn[],
+): Record<string, CellValue> {
+  if (!behind) return {};
+  const values = prefillFromFilter(behind.filter, columns);
+  for (const { column: name, span, keys } of behind.groups ?? []) {
+    const column = columns.find((item) => item.name === name);
+    // The step a funnel is read from is the first of those it keeps.
+    const key = keys[0];
+    if (!column || !isEditableColumn(column) || span || key == null) continue;
+    const value = column.kind === "boolean" ? key === "true" : key;
+    // Not a day in a field that keeps a time, which has no such value.
+    if (value !== "" && takes(column, value)) values[name] = value;
   }
   return values;
 }

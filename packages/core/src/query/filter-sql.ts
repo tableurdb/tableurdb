@@ -202,7 +202,7 @@ const beforeEnd = (day: string, end: string | undefined) =>
   end === undefined ? `${day} is not null` : `${day} < ${end}`;
 
 /** A calendar day, bound and cast to the engine's date. */
-function dateParam(ctx: FilterContext, date: string): string {
+export function dateParam(ctx: FilterContext, date: string): string {
   const bound = ctx.params.bind(date);
   return ctx.d.name === "postgres"
     ? `${bound}::date`

@@ -6971,6 +6971,130 @@ describe("conformance of formulas across engines", () => {
     };
   };
 
+  it("finds again the rows of each group a chart draws, as many as it counts", async () => {
+    await Promise.all(
+      [...declared].map(async ([engine, { sourceId, schema }]) => {
+        const casesId = await exposedCases(sourceId, schema, `Rows ${engine}`);
+        const { catalog, field } = await casesCatalog(casesId);
+        const timeZone = "Asia/Tokyo";
+        const counted = async (behind: NonNullable<ReadSpec["behind"]>) =>
+          (
+            await readPage(
+              db,
+              catalog,
+              { timeZone, limit: 1, behind },
+              { total: true, countUpTo: Infinity },
+            )
+          ).total;
+        const spans = ["month", undefined] as const;
+        for (const [groups, span] of [
+          ...["b", "t", "n", "m", "i"].map(
+            (name) => [[field(name)], undefined] as const,
+          ),
+          ...["d", "ts"].flatMap((name) =>
+            spans.map((each) => [[field(name)], each] as const),
+          ),
+          [[field("b"), field("t")], undefined] as const,
+        ]) {
+          const [column = "", parted] = groups;
+          const rows = await readTransaction(db, catalog, (run) =>
+            run(
+              buildChartGroups(
+                catalog,
+                { timeZone },
+                {
+                  groups,
+                  item: { column, fn: "count_all" },
+                  spans: [span],
+                  byValue: false,
+                  limit: 40,
+                },
+              ),
+            ),
+          );
+          const { categories, series } = chartSeries(
+            catalog.table.columns,
+            {
+              groupBy: column,
+              seriesBy: parted,
+              fn: "count_all",
+              byValue: false,
+              limit: 40,
+            },
+            rows,
+          );
+          expect(categories.length, `${engine} ${column}`).toBeGreaterThan(0);
+          for (const [at, key] of categories.entries()) {
+            for (const { name, others, values } of series) {
+              if (others) continue;
+              const said = `${engine} ${groups.join(" ")} ${String(key)} ${String(name)}`;
+              const count = await counted({
+                groups: [
+                  { column, ...(span ? { span } : {}), keys: [key] },
+                  ...(parted ? [{ column: parted, keys: [name] }] : []),
+                ],
+              });
+              expect(count, said).toBe(values[at]);
+            }
+          }
+          // Several keys, as a funnel's step asks for its own and the next.
+          if (!parted) {
+            const every = await counted({
+              groups: [{ column, ...(span ? { span } : {}), keys: categories }],
+            });
+            const { total } = await readPage(
+              db,
+              catalog,
+              { timeZone, limit: 1 },
+              { total: true, countUpTo: Infinity },
+            );
+            expect(every, `${engine} ${column}`).toBe(total);
+          }
+        }
+        // And those a histogram counts in each of its bins.
+        for (const name of ["n", "i"]) {
+          const column = field(name);
+          const { bounds, drawn } = await readTransaction(
+            db,
+            catalog,
+            async (run) => {
+              const [edges] = await run(
+                buildAggregates(catalog, { timeZone }, [
+                  { column, fn: "min" },
+                  { column, fn: "max" },
+                ]),
+              );
+              const within = {
+                lo: decimalToNumber(edges?.a0) ?? Number.NaN,
+                hi: decimalToNumber(edges?.a1) ?? Number.NaN,
+              };
+              const rows = await run(
+                buildHistogram(
+                  catalog,
+                  { timeZone },
+                  { column, bins: 5, ...within },
+                ),
+              );
+              return {
+                bounds: within,
+                drawn: histogramSeries(
+                  rows.map((row) => ({ bin: row.k0, rows: row.a0 })),
+                  5,
+                ),
+              };
+            },
+          );
+          for (const [at, value] of (drawn.series[0]?.values ?? []).entries()) {
+            expect(
+              await counted({ bin: { column, ...bounds, bins: 5, at } }),
+              `${engine} ${column} ${String(at)}`,
+            ).toBe(value);
+          }
+        }
+      }),
+    );
+  }, 300_000);
+
   it("computes a chart's groups and series where the rows live", async () => {
     const traces = new Map<Engine, unknown[]>();
     for (const [engine, { sourceId, schema }] of declared) {
