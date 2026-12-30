@@ -19,6 +19,7 @@ import { granted } from "./access/declaration.js";
 import type { Database, DeliveryRow, NewRow, WebhookRow } from "@tableurdb/db";
 import { sql as sqlTag } from "kysely";
 import { reachOf } from "./auth/access.js";
+import { AUTHOR_NEEDS, authorsGoneOn } from "./authors-gone.js";
 import { hiddenFrom, readerEngine } from "./data/acl.js";
 import { loadTableCircuit } from "./data/status-circuits.js";
 import { withAudit } from "./data/audit-context.js";
@@ -317,6 +318,7 @@ export async function listWebhooks(db: Database, tableId: string) {
           .where("f.signsUntil", ">", sqlTag<Date>`now()`)
           .as("formerSignsUntil"),
       "u.displayName as createdBy",
+      "w.createdBy as authorId",
       "w.createdAt",
     ])
     .where("w.tableId", "=", tableId)
@@ -344,10 +346,18 @@ export async function listWebhooks(db: Database, tableId: string) {
     db,
     rows.map(({ id }) => id),
   );
-  return rows.map((row) => ({
+  const authorGone = await authorsGoneOn(
+    db,
+    tableId,
+    "webhooks",
+    rows.map((row) => row.authorId),
+  );
+  return rows.map(({ authorId, ...row }) => ({
     ...row,
     createdAt: row.createdAt.toISOString(),
     filterBroken: !reads(row.filter),
+    /** Whoever made it may no longer take rows out: it sends none (ADR 0290). */
+    authorGone: authorGone(authorId),
     /** How many deliveries it gave up and may send again. */
     failed: left.get(row.id)?.failed ?? 0,
     /** How many stand in its line. */
@@ -564,7 +574,7 @@ async function creatorEngine(
   const table = await findLiveTable(db, tableId);
   if (
     !table ||
-    !(["rows.read", "data.export"] as const).every((asked) =>
+    !AUTHOR_NEEDS.webhooks.every((asked) =>
       granted(effectiveTableRole(bindings, tableId, table.baseId), asked),
     )
   ) {

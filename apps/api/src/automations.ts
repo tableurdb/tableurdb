@@ -108,6 +108,7 @@ import { hashSecret, liveAccess, sqlArray } from "./auth/delegated.js";
 import type { Bus } from "./realtime/bus.js";
 import { z } from "zod";
 import { reachOf } from "./auth/access.js";
+import { AUTHOR_NEEDS, authorsGoneOn } from "./authors-gone.js";
 import { decryptSecret, encryptSecret } from "./auth/crypto.js";
 import type { KeyRing } from "./auth/key-ring.js";
 import { type ScriptSecret, scriptHost } from "./automation-scripts/host.js";
@@ -683,6 +684,12 @@ export async function listAutomations(db: Database, tableId: string) {
     db,
     rows.map((row) => row.id),
   );
+  const authorGone = await authorsGoneOn(
+    db,
+    tableId,
+    "automations",
+    rows.map((row) => row.createdBy),
+  );
   return rows.map(({ createdByName: createdBy, ...automation }, index) => {
     const parts = parsed[index];
     const gone = parts
@@ -707,6 +714,8 @@ export async function listAutomations(db: Database, tableId: string) {
       fieldsGone: gone.fields,
       scriptFields: gone.script,
       callsStopped: stopped[index] ?? false,
+      /** Whoever made it may no longer act there: it does not run (ADR 0290). */
+      authorGone: authorGone(automation.createdBy),
       calledBy: callers.get(automation.id) ?? 0,
     };
   });
@@ -1674,7 +1683,9 @@ async function creatorEngine(
   const table = await findLiveTable(db, tableId);
   if (
     !table ||
-    !granted(effectiveTableRole(bindings, tableId, table.baseId), "rows.write")
+    !AUTHOR_NEEDS.automations.every((asked) =>
+      granted(effectiveTableRole(bindings, tableId, table.baseId), asked),
+    )
   ) {
     return null;
   }

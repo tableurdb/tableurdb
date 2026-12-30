@@ -128,7 +128,9 @@ export function webhookChanges(hook: Hook, draft: WebhookDraft) {
     ...(JSON.stringify(filter) === JSON.stringify(hook.filter ?? null)
       ? {}
       : { filter }),
-    ...(draft.includeValues === hook.includeValues
+    // Saved as it is, one whose maker is gone is its saver's: said by what
+    // it sends (ADR 0290).
+    ...(draft.includeValues === hook.includeValues && !hook.authorGone
       ? {}
       : { includeValues: draft.includeValues }),
     ...(hook.hasHeaders && draft.keepHeaders

@@ -49,6 +49,11 @@ first.
   each text lists the row's fields, what the actions before it give and what the last
   trial was answered, with its value: the one chosen goes where the caret is, and
   `{{response_items_0_price}}` is no longer copied by hand.
+- **What someone who left had made no longer stops in silence.** An automation or a
+  webhook acts with the access of whoever made it: once their account is switched off, or
+  their role ends, its line says that it no longer acts, and whoever may take it over is
+  told within the hour. Saving it again is enough. A new event in each person's
+  notification settings. Migration 0041. ADR 0290.
 - **A webhook's test looks like the calls that follow it.** It tells of the first row its
   conditions keep, with the values it sends, where it was an empty event: the address
   can be set up against the real thing, and conditions that keep nothing are seen at

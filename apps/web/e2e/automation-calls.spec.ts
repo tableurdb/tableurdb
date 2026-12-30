@@ -734,3 +734,99 @@ test("a value is chosen by its name, and put in a text where its caret is", asyn
   await values.getByRole("option", { name: /^Today/ }).click();
   await expect(subject).toHaveValue("About {{notes}}!, today{{today}}");
 });
+
+test("what somebody who left had made says it stopped, and whoever saves it takes it over", async ({
+  page,
+}) => {
+  const { email } = await signUpWithTable(page, "Stays Here");
+  const tableId = tableIdOf(page);
+  const baseId = /\/b\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const { id: automationId } = (await send(page, "automations.create", {
+    tableId,
+    name: "Thank the client",
+    enabled: true,
+    trigger: { type: "row_created" },
+    actions: [{ type: "update_record", values: { notes: "Thanks" } }],
+  })) as { id: string };
+  await send(page, "catalog.createWebhook", {
+    tableId,
+    kind: "smtp",
+    target: "orders@example.org",
+    events: ["insert"],
+    name: "Orders to the desk",
+  });
+
+  // Both were made by somebody whose account a directory switched off since.
+  const database = new pg.Client({ connectionString: journeysDatabaseUrl() });
+  await database.connect();
+  try {
+    await database.query("begin");
+    await database.query(
+      `select set_config('tableurdb.user_id', id::text, true)
+         from users where email = $1`,
+      [email],
+    );
+    const { rows } = await database.query<{ id: string }>(
+      `insert into users (email, display_name, disabled_at)
+       values ($1, 'Gail Gone', now()) returning id`,
+      [`gone-${email}`],
+    );
+    const gone = rows[0]?.id;
+    await database.query(
+      "update automations set created_by = $1 where table_id = $2",
+      [gone, tableId],
+    );
+    await database.query(
+      "update webhooks set created_by = $1 where table_id = $2",
+      [gone, tableId],
+    );
+    await database.query("commit");
+    // The hour comes.
+    await database.query("select graphile_worker.add_job('authors_gone')");
+  } finally {
+    await database.end();
+  }
+
+  // Told in the app, which leads to the automation.
+  const bell = page.getByRole("button", { name: /^Notifications, 1 unread$/ });
+  await expect(async () => {
+    await page.reload();
+    await expect(bell).toBeVisible({ timeout: 3_000 });
+  }).toPass();
+  await bell.click();
+  await page
+    .getByRole("button", {
+      name: /^No longer acting in Lab \(Samples\): 1 automation and 1 webhook, made by Gail Gone/,
+    })
+    .click();
+  await page.waitForURL(new RegExp(`/t/${tableId}/automations$`));
+  const main = page.getByRole("main");
+  const stoppedWords =
+    /^It ran with the access of Gail Gone, who no longer has any here/;
+  const stopped = main.getByText(stoppedWords);
+  await expect(stopped).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Read, then saved as it is: it is theirs.
+  await page.goto(`/b/${baseId}/t/${tableId}/automations/${automationId}`);
+  const open = main.getByRole("region", { name: "The automation open" });
+  await expect(open.getByText(stoppedWords)).toBeVisible();
+  await main.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(stopped).toHaveCount(0);
+
+  // The webhook says so too, and its form takes it over unchanged.
+  await page.goto(`/b/${baseId}/settings`);
+  const hook = page
+    .getByRole("listitem")
+    .filter({ hasText: "Orders to the desk" });
+  const silent = hook.getByText(/^Whoever made it no longer has access here/);
+  await expect(silent).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await hook.getByRole("button", { name: "Change", exact: true }).click();
+  await hook.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(silent).toHaveCount(0);
+  await expect(hook.getByText(/created by Stays Here/)).toBeVisible();
+});

@@ -666,6 +666,11 @@ started it, and how each of its steps went; one that stopped in the middle of
 other rows names the row it stopped at. A failed run also tells its author. Runs
 are kept 30 days.
 
+An automation runs with the access of whoever saved it last. When that person's account
+is switched off, or their role on the table ends, it stops: the list says so on its line,
+and whoever manages the automations of the base is told within the hour. Read what it
+does, then save it: it runs with your access from then on. It is the same for a webhook.
+
 **Runs** lists what an automation has done, the last first, with how long each run took,
 its waits included. **Show** keeps those that failed, those that went on after an action
 that failed, or those that wait; **Show more**, at the end of the list, reads further
