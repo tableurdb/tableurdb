@@ -109,6 +109,23 @@ export async function offeredRows(
   return rows.map(({ id, label }) => ({ id, label }));
 }
 
+/** The rows a form offers in one of the fields it asks. */
+export async function offeredBy(
+  db: Database,
+  form: {
+    engine: EngineCatalog;
+    fields: readonly string[];
+    maker: FormMaker;
+  },
+  asked: Parameters<typeof offeredRows>[4] & { column: string },
+): Promise<{ id: string; label: string }[]> {
+  const column = form.engine.table.columns.find(
+    ({ name }) => name === asked.column && form.fields.includes(name),
+  );
+  if (!column?.relation) throw new AppError("unknown_column");
+  return offeredRows(db, form.engine, column, form.maker, asked);
+}
+
 /** Refuses an answer that names a row its form does not offer. */
 export async function assertOffered(
   db: Database,

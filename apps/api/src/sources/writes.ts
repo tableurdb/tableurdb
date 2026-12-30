@@ -104,6 +104,8 @@ export type ExternalWriteContext = {
     writeIds: readonly string[],
     rowIds: readonly string[],
   ) => Promise<void>;
+  /** New rows are checked up to the client's database, which is not asked. */
+  trial?: boolean;
 };
 
 type ExternalUpdate = {
@@ -990,6 +992,7 @@ export async function insertExternalRows(
       controlPlane,
     };
   });
+  if (context.trial) return [];
   const planned: Intent[] = statements.map((statement, index) => ({
     id: randomUUID(),
     rowId: null,

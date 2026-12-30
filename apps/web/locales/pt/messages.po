@@ -11389,6 +11389,10 @@ msgstr "O seu link aceita respostas a partir de"
 msgid "Its link takes answers until"
 msgstr "O seu link aceita respostas até"
 
+#: components/views/form-trial.tsx
+msgid "Its link takes no answer now: visitors are told so in place of the form."
+msgstr "O seu link não aceita respostas neste momento: os visitantes são informados disso em vez de verem o formulário."
+
 #: components/views/form-view.tsx
 msgid "Its links then ask to sign in, which is how a person is known. The people of the base add rows here as they may."
 msgstr "Os seus links pedem então para iniciar sessão, que é como se reconhece uma pessoa. Os membros da base adicionam linhas aqui conforme o seu papel."
@@ -19149,6 +19153,10 @@ msgstr "Deixe de receber estes avisos por e-mail. Todas as outras escolhas ficam
 msgid "Stop this run?"
 msgstr "Parar esta execução?"
 
+#: components/views/form-view.tsx
+msgid "Stop trying"
+msgstr "Terminar o teste"
+
 #: components/admin/auth-labels.ts
 msgid "Stopped acting as this person"
 msgstr "Deixou de agir como esta pessoa"
@@ -20097,6 +20105,10 @@ msgstr "A base de dados do cliente não pode guardar estes caracteres neste camp
 #: lib/errors.ts
 msgid "The client's database does not give the new row's key: fill it in"
 msgstr "A base de dados do cliente não dá a chave da nova linha: preencha-a"
+
+#: components/views/form-trial.tsx
+msgid "The client's database is not asked: its own rules, and those that say which rows you may write, may still refuse an answer."
+msgstr "A base de dados do cliente não é consultada: as suas próprias regras, e as que dizem que linhas pode escrever, ainda podem recusar uma resposta."
 
 #: lib/errors.ts
 msgid "The client's database kept this row as it was: a rule or a trigger there set the change aside, so nothing was changed"
@@ -22143,6 +22155,10 @@ msgstr "Esta não é a palavra-passe escolhida ao criar a conta."
 msgid "This is not your current password."
 msgstr "Esta não é a sua palavra-passe atual."
 
+#: components/views/form-trial.tsx
+msgid "This is the form a link you make now would show. What you send is checked like any answer, but no row is added and no automation runs."
+msgstr "É este o formulário que um link criado agora mostraria. O que envia é verificado como qualquer resposta, mas nenhuma linha é adicionada e nenhuma automatização é executada."
+
 #: lib/errors.ts
 msgid "This is the password you have now. Choose another."
 msgstr "É a sua palavra-passe atual. Escolha outra."
@@ -22598,6 +22614,10 @@ msgstr "Não pode alterar esta vista: a ordenação, os filtros e os campos que 
 #: components/table/table-workspace.tsx
 msgid "This view's filter can no longer be read: it shows no rows until a filter is saved again."
 msgstr "Já não é possível ler o filtro desta vista: não mostra nenhuma linha até voltar a ser guardado um filtro."
+
+#: components/views/answer-fields.tsx
+msgid "This was a trial: nothing was written."
+msgstr "Foi um teste: nada foi guardado."
 
 #: lib/errors.ts
 msgid "This webhook is turned off: turn it on, then send again"
@@ -23141,6 +23161,7 @@ msgstr "Experimentar"
 #: components/shell/load-failed.tsx
 #: components/shell/route-failed.tsx
 #: components/table/use-row-writes.ts
+#: components/views/answer-fields.tsx
 msgid "Try again"
 msgstr "Tentar de novo"
 
@@ -23152,6 +23173,10 @@ msgstr "Experimente outro nome ou uma palavra de uma linha que possa ler."
 #: components/settings/api-docs.tsx
 msgid "Try it"
 msgstr "Experimentar"
+
+#: components/views/form-view.tsx
+msgid "Try this form"
+msgstr "Testar este formulário"
 
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
@@ -24905,6 +24930,10 @@ msgstr "A sua assinatura é um compromisso: o seu início de sessão serve de pr
 #: components/auth/auth-frame.tsx
 msgid "Your SQL tables, read and written like a page of a notebook."
 msgstr "As suas tabelas SQL, lidas e escritas como uma página de caderno."
+
+#: components/public/public-form.tsx
+msgid "Your visitor is now led to: {address}"
+msgstr "O seu visitante é agora levado para: {address}"
 
 #: components/history/setting-words.ts
 #: components/public/public-view.tsx

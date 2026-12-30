@@ -6,21 +6,20 @@ import {
   publicConfig,
   stackCounts,
   stackRows,
+  ROWS_OFFERED,
 } from "./share-config.js";
 import { paintedShareRows } from "./share-format.js";
 import {
   andFilters,
   AppError,
   dashboardChoicesSchema,
-  columnNameSchema,
   type EngineCatalog,
   fieldsHolding,
-  MAX_LINKS_WRITTEN,
   resolveAttachmentMaxBytes,
   ROW_ERRORS,
   ROW_FORMAT,
   ROW_HIDDEN,
-  rowIdSchema,
+  columnNameSchema,
   rowsAcross,
   rowValuesSchema,
   shownDaysSchema,
@@ -39,7 +38,7 @@ import {
 } from "../data/dashboard-links.js";
 import { openBaseShare, openShare as openLink } from "../data/open-share.js";
 import { readPage, type RowRecord, safeTimeZone } from "../data/rows.js";
-import { offeredRows } from "../data/form-links.js";
+import { offeredBy } from "../data/form-links.js";
 import { assertTaking } from "../data/form-places.js";
 import { rowShown, writeAnswer } from "../services/form-answers.js";
 import { viewScope } from "../data/stored-filter.js";
@@ -622,9 +621,7 @@ export const shareRouter = t.router({
       z.object({
         token: tokenSchema,
         access: accessSchema,
-        column: columnNameSchema,
-        search: z.string().trim().max(200).optional(),
-        ids: z.array(rowIdSchema).min(1).max(MAX_LINKS_WRITTEN).optional(),
+        ...ROWS_OFFERED,
       }),
     )
     .query(({ ctx, input }) =>
@@ -635,19 +632,7 @@ export const shareRouter = t.router({
         }
         // A form that takes no answers offers none of its choices either.
         assertTaking(opened.standing);
-        const column = opened.engine.table.columns.find(
-          ({ name }) => name === input.column && opened.fields.includes(name),
-        );
-        if (!column?.relation) throw new AppError("unknown_column");
-        return {
-          rows: await offeredRows(
-            ctx.db,
-            opened.engine,
-            column,
-            opened.maker,
-            input,
-          ),
-        };
+        return { rows: await offeredBy(ctx.db, opened, input) };
       }),
     ),
   submit: asking({

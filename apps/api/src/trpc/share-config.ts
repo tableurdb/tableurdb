@@ -1,17 +1,28 @@
 import {
   cellText,
+  columnNameSchema,
   endField,
   groupsRows,
   isFilterGroup,
   isFormSection,
   isLinkArray,
   linksOneRow,
+  MAX_LINKS_WRITTEN,
   REMOVED_FIELD,
+  rowIdSchema,
   stackField,
   startField,
   type FilterGroup,
   type ViewConfig,
 } from "@tableurdb/core";
+import { z } from "zod";
+
+/** What a form is asked of the rows one of its fields offers. */
+export const ROWS_OFFERED = {
+  column: columnNameSchema,
+  search: z.string().trim().max(200).optional(),
+  ids: z.array(rowIdSchema).min(1).max(MAX_LINKS_WRITTEN).optional(),
+};
 
 /** Display settings a link needs: filter values and internals stay private. */
 const DISPLAY_KEYS = [

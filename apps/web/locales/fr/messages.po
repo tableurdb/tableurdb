@@ -11389,6 +11389,10 @@ msgstr "Son lien prend des réponses à partir du"
 msgid "Its link takes answers until"
 msgstr "Son lien prend des réponses jusqu’au"
 
+#: components/views/form-trial.tsx
+msgid "Its link takes no answer now: visitors are told so in place of the form."
+msgstr "Son lien ne prend pas de réponse en ce moment : les visiteurs en sont informés à la place du formulaire."
+
 #: components/views/form-view.tsx
 msgid "Its links then ask to sign in, which is how a person is known. The people of the base add rows here as they may."
 msgstr "Ses liens demandent alors de se connecter, seul moyen de reconnaître une personne. Les membres de la base ajoutent des lignes ici comme leur rôle le permet."
@@ -19149,6 +19153,10 @@ msgstr "Ne plus recevoir ces avis par e-mail. Vos autres choix restent tels quel
 msgid "Stop this run?"
 msgstr "Arrêter cette exécution ?"
 
+#: components/views/form-view.tsx
+msgid "Stop trying"
+msgstr "Arrêter l’essai"
+
 #: components/admin/auth-labels.ts
 msgid "Stopped acting as this person"
 msgstr "A cessé d’agir en tant que cette personne"
@@ -20097,6 +20105,10 @@ msgstr "La base du client ne peut pas garder ces caractères dans ce champ : ri
 #: lib/errors.ts
 msgid "The client's database does not give the new row's key: fill it in"
 msgstr "La base du client ne donne pas la clé de la nouvelle ligne : renseignez-la"
+
+#: components/views/form-trial.tsx
+msgid "The client's database is not asked: its own rules, and those that say which rows you may write, may still refuse an answer."
+msgstr "La base du client n’est pas interrogée : ses propres règles, et celles qui disent quelles lignes vous pouvez écrire, peuvent encore refuser une réponse."
 
 #: lib/errors.ts
 msgid "The client's database kept this row as it was: a rule or a trigger there set the change aside, so nothing was changed"
@@ -22143,6 +22155,10 @@ msgstr "Ce n’est pas le mot de passe choisi à la création du compte."
 msgid "This is not your current password."
 msgstr "Ce n’est pas votre mot de passe actuel."
 
+#: components/views/form-trial.tsx
+msgid "This is the form a link you make now would show. What you send is checked like any answer, but no row is added and no automation runs."
+msgstr "Voici le formulaire que montrerait un lien créé maintenant. Ce que vous envoyez est vérifié comme toute réponse, mais aucune ligne n’est ajoutée et aucune automatisation ne se lance."
+
 #: lib/errors.ts
 msgid "This is the password you have now. Choose another."
 msgstr "C’est votre mot de passe actuel. Choisissez-en un autre."
@@ -22598,6 +22614,10 @@ msgstr "Vous ne pouvez pas modifier cette vue : le tri, les filtres et les cham
 #: components/table/table-workspace.tsx
 msgid "This view's filter can no longer be read: it shows no rows until a filter is saved again."
 msgstr "Le filtre de cette vue ne peut plus être lu : elle n’affiche aucune ligne tant qu’un filtre n’est pas enregistré à nouveau."
+
+#: components/views/answer-fields.tsx
+msgid "This was a trial: nothing was written."
+msgstr "C’était un essai : rien n’a été enregistré."
 
 #: lib/errors.ts
 msgid "This webhook is turned off: turn it on, then send again"
@@ -23141,6 +23161,7 @@ msgstr "Essayer"
 #: components/shell/load-failed.tsx
 #: components/shell/route-failed.tsx
 #: components/table/use-row-writes.ts
+#: components/views/answer-fields.tsx
 msgid "Try again"
 msgstr "Réessayer"
 
@@ -23152,6 +23173,10 @@ msgstr "Essayez un autre nom, ou un mot d’une ligne que vous pouvez lire."
 #: components/settings/api-docs.tsx
 msgid "Try it"
 msgstr "Essayer"
+
+#: components/views/form-view.tsx
+msgid "Try this form"
+msgstr "Essayer ce formulaire"
 
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
@@ -24905,6 +24930,10 @@ msgstr "Votre signature vous engage : votre connexion en est la preuve, si elle
 #: components/auth/auth-frame.tsx
 msgid "Your SQL tables, read and written like a page of a notebook."
 msgstr "Vos tables SQL, lues et écrites comme une page de cahier."
+
+#: components/public/public-form.tsx
+msgid "Your visitor is now led to: {address}"
+msgstr "Votre visiteur est alors conduit à cette adresse : {address}"
 
 #: components/history/setting-words.ts
 #: components/public/public-view.tsx

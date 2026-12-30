@@ -6,6 +6,7 @@ import {
   buildCountLocked,
   buildDelete,
   buildExistingIds,
+  buildNextRowNumber,
   buildInsert,
   buildInsertLinks,
   buildInsertMany,
@@ -1054,6 +1055,15 @@ describe("what a link is built on", () => {
     expect(buildExistingIds({ table: t.table, ids: [id] }).values).toEqual([
       JSON.stringify([id]),
     ]);
+  });
+
+  it("reads the number the next row would take, and draws none", () => {
+    const { text, values } = buildNextRowNumber(t.table);
+    expect(text).not.toContain("nextval");
+    expect(values).toEqual([`"${t.table}"`]);
+    expect(() => buildNextRowNumber('t"; drop table users; --')).toThrow(
+      AppError,
+    );
   });
 
   it("removes a row's links from its own side to the far one", () => {

@@ -879,6 +879,7 @@ export {
 export { listTemplatesInputSchema, localizeTemplate } from "./template-words";
 
 export {
+  formConfigSchema,
   type FormFieldConfig,
   type FormItem,
   type FormEndingConfig,
@@ -1276,6 +1277,7 @@ export {
   buildCountLocked,
   buildDelete,
   buildExistingIds,
+  buildNextRowNumber,
   buildInsert,
   buildInsertLinks,
   buildInserts,

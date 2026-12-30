@@ -740,6 +740,15 @@ export function buildRestoreRow(input: {
   };
 }
 
+/** The number a table's next row would take, read and not drawn. */
+export function buildNextRowNumber(table: string): ParameterizedSql {
+  assertIdentifier(table, "table name");
+  return {
+    text: `select coalesce(pg_sequence_last_value(pg_get_serial_sequence($1, 'tableurdb_seq')::regclass), 0) + 1 as "n"`,
+    values: [quoteIdent(table)],
+  };
+}
+
 export function buildExistingIds(input: {
   table: string;
   ids: readonly string[];

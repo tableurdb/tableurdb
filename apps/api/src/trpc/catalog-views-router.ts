@@ -8,10 +8,12 @@ import {
   createViewInputSchema,
   deleteViewInputSchema,
   duplicateViewInputSchema,
+  formConfigSchema,
   listBaseViewsInputSchema,
   listViewsInputSchema,
   reorderViewsInputSchema,
   roleGrants,
+  rowValuesSchema,
   updateViewInputSchema,
   viewAllowance,
 } from "@tableurdb/core";
@@ -19,6 +21,8 @@ import { z } from "zod";
 import { granted } from "../access/declaration.js";
 import { loadEngine } from "../data/engine.js";
 import { answersTaken } from "../data/form-places.js";
+import { offeredBy } from "../data/form-links.js";
+import { formToTry } from "../data/open-share.js";
 import {
   assertMayChangeLimit,
   canEditView,
@@ -34,7 +38,9 @@ import {
 } from "../data/views.js";
 import { hiddenColumnNames, readableTables } from "../data/acl.js";
 import { publishViews } from "../realtime/channels.js";
-import { logPublish } from "./catalog-shared.js";
+import { tryAnswer } from "../services/form-answers.js";
+import { logFault } from "../http.js";
+import { linkColumns, logPublish } from "./catalog-shared.js";
 import type { Context } from "./context.js";
 import {
   authorize,
@@ -45,6 +51,7 @@ import {
   tableAccess,
 } from "./guard.js";
 import { asking, requestNames } from "./init.js";
+import { publicConfig, ROWS_OFFERED } from "./share-config.js";
 
 /**
  * Whoever a list of views binds on a table changes none of its shared
@@ -71,6 +78,44 @@ async function tellViews(
 ): Promise<void> {
   if (!shared) return;
   await publishViews(ctx.bus, table.baseId, table.id, logPublish(ctx));
+}
+
+/** A form of whoever may set it, who holds `permission` on its table. */
+async function formSet(
+  ctx: Context,
+  viewId: string,
+  permission: "rows.read" | "rows.write",
+) {
+  const actor = await authorize(ctx);
+  const view = await loadView(ctx.db, viewId);
+  const { user, role, table } = await tableAccess(
+    ctx,
+    actor,
+    view.tableId,
+    permission,
+    "unknown_view",
+  );
+  const { bindings } = actor;
+  if (view.viewType !== "form") throw new AppError("unknown_view");
+  if (!canEditView(view, user.id, role, { bindings, table })) {
+    throw new AppError("access_denied");
+  }
+  return { user, bindings, view, table };
+}
+
+/** A form being tried: its settings are those of the screen it is set on. */
+const formTriedSchema = z.object({ viewId: z.uuid(), form: formConfigSchema });
+
+async function formTried(
+  ctx: Context,
+  { viewId, form }: z.infer<typeof formTriedSchema>,
+) {
+  const { user, bindings, ...set } = await formSet(ctx, viewId, "rows.write");
+  return {
+    ...(await formToTry(ctx.db, { userId: user.id, bindings }, set, form)),
+    name: set.view.name,
+    triedBy: user.displayName,
+  };
 }
 
 export const catalogViewProcedures = {
@@ -169,28 +214,70 @@ export const catalogViewProcedures = {
     .input(z.object({ viewId: z.uuid() }))
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
-        const actor = await authorize(ctx);
-        const view = await loadView(ctx.db, input.viewId);
-        const { user, role, table } = await tableAccess(
-          ctx,
-          actor,
-          view.tableId,
-          "rows.read",
-          "unknown_view",
-        );
-        if (view.viewType !== "form") throw new AppError("unknown_view");
-        if (
-          !canEditView(view, user.id, role, {
-            bindings: actor.bindings,
-            table,
-          })
-        ) {
-          throw new AppError("access_denied");
-        }
+        const { view, table } = await formSet(ctx, input.viewId, "rows.read");
         return {
           taken: await answersTaken(ctx.db, { viewId: view.id, table }),
         };
       }),
+    ),
+  /**
+   * A form as its visitors would find it, for whoever sets it: as it is on
+   * their screen, saved yet or not (ADR 0302).
+   */
+  formToTry: asking({
+    asks: ["rows.write"],
+    also: ["views.manage", "schema.manage", "rows.read", "data.export"],
+  })
+    .input(formTriedSchema)
+    .query(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const form = await formTried(ctx, input);
+        return {
+          name: form.name,
+          form: publicConfig(form.config, form.fields).form ?? {},
+          columns: linkColumns(form.engine, form.rows, form.fields),
+          // What its link says now, which holds back no trial.
+          window: form.standing,
+          // Whom the page names as answering, where its link asks who does.
+          visitor: form.visitor ? form.triedBy : null,
+        };
+      }),
+    ),
+  /** The rows that form offers in one of its fields, as a link of it would. */
+  tryLinkRows: asking({
+    asks: ["rows.write"],
+    also: ["views.manage", "schema.manage", "rows.read", "data.export"],
+  })
+    .input(formTriedSchema.extend(ROWS_OFFERED))
+    .query(({ ctx, input }) =>
+      handle(ctx, async () => ({
+        rows: await offeredBy(ctx.db, await formTried(ctx, input), input),
+      })),
+    ),
+  /** What would become of an answer to that form: nothing of it is kept. */
+  tryAnswer: asking({
+    asks: ["rows.write"],
+    also: ["views.manage", "schema.manage", "rows.read", "data.export"],
+  })
+    .input(
+      formTriedSchema.extend({
+        values: rowValuesSchema,
+        timeZone: z.string().max(64).optional(),
+      }),
+    )
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () =>
+        tryAnswer(
+          {
+            db: ctx.db,
+            bus: ctx.bus,
+            log: (error: unknown, message: string) =>
+              logFault(ctx.req, error, message),
+          },
+          await formTried(ctx, input),
+          input,
+        ),
+      ),
     ),
   updateView: asking({
     asks: ["rows.read"],

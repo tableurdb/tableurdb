@@ -29,6 +29,7 @@ import type { Database, ViewRow } from "@tableurdb/db";
 import { reachOf } from "../auth/access.js";
 import { readerEngine, type Reader } from "./acl.js";
 import type { CatalogRows } from "./engine.js";
+import { ERASED_USER_ID } from "./erasure.js";
 import { askableLinks } from "./form-links.js";
 import {
   type FormStanding,
@@ -340,6 +341,60 @@ function standingOf(
 }
 
 export type OpenedShare = Awaited<ReturnType<typeof openShare>>;
+
+/** A form as an answer to it is checked: a link's, or one being tried. */
+export type AnsweredForm = Pick<
+  OpenedShare,
+  | "engine"
+  | "rows"
+  | "table"
+  | "config"
+  | "fields"
+  | "maker"
+  | "visitor"
+  | "completes"
+>;
+
+/**
+ * A form as a link that `reader` made now would open it, for them to try it:
+ * its settings are those of their screen, kept yet or not. `standing` is what
+ * the link would say, and holds back no trial.
+ */
+export async function formToTry(
+  db: Database,
+  reader: Reader,
+  { view, table }: Pick<OpenedShare, "view" | "table">,
+  form: ViewConfig["form"],
+): Promise<AnsweredForm & { standing: FormStanding }> {
+  const { engine, rows } = await readerEngine(db, table.id, reader);
+  const { config, unreadable, fields } = linkedView(
+    { engine, rows },
+    { viewType: view.viewType, config: { ...view.config, form } },
+    null,
+    reader.bindings,
+  );
+  if (unreadable) throw new AppError("invalid_view");
+  return {
+    engine,
+    rows,
+    table,
+    config,
+    fields,
+    maker: { userId: reader.userId, bindings: [...reader.bindings] },
+    // Its link asks who answers: the row is one that someone else wrote, and
+    // not whoever sets the form, whose rules it may then escape.
+    visitor: config.form?.oncePerPerson
+      ? { id: ERASED_USER_ID, displayName: "" }
+      : null,
+    completes: null,
+    standing: await formStanding(db, {
+      viewId: view.id,
+      table: engine.table,
+      form: config.form,
+      personId: null,
+    }),
+  };
+}
 
 /**
  * Whether a file may be sent to `field` through this link: a form of a

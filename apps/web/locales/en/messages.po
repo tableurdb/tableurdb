@@ -11389,6 +11389,10 @@ msgstr "Its link takes answers from"
 msgid "Its link takes answers until"
 msgstr "Its link takes answers until"
 
+#: components/views/form-trial.tsx
+msgid "Its link takes no answer now: visitors are told so in place of the form."
+msgstr "Its link takes no answer now: visitors are told so in place of the form."
+
 #: components/views/form-view.tsx
 msgid "Its links then ask to sign in, which is how a person is known. The people of the base add rows here as they may."
 msgstr "Its links then ask to sign in, which is how a person is known. The people of the base add rows here as they may."
@@ -19149,6 +19153,10 @@ msgstr "Stop these notices by email. Every other choice stays as it is, and you 
 msgid "Stop this run?"
 msgstr "Stop this run?"
 
+#: components/views/form-view.tsx
+msgid "Stop trying"
+msgstr "Stop trying"
+
 #: components/admin/auth-labels.ts
 msgid "Stopped acting as this person"
 msgstr "Stopped acting as this person"
@@ -20097,6 +20105,10 @@ msgstr "The client's database cannot keep these characters in this field, so not
 #: lib/errors.ts
 msgid "The client's database does not give the new row's key: fill it in"
 msgstr "The client's database does not give the new row's key: fill it in"
+
+#: components/views/form-trial.tsx
+msgid "The client's database is not asked: its own rules, and those that say which rows you may write, may still refuse an answer."
+msgstr "The client's database is not asked: its own rules, and those that say which rows you may write, may still refuse an answer."
 
 #: lib/errors.ts
 msgid "The client's database kept this row as it was: a rule or a trigger there set the change aside, so nothing was changed"
@@ -22143,6 +22155,10 @@ msgstr "This is not the password given when signing up."
 msgid "This is not your current password."
 msgstr "This is not your current password."
 
+#: components/views/form-trial.tsx
+msgid "This is the form a link you make now would show. What you send is checked like any answer, but no row is added and no automation runs."
+msgstr "This is the form a link you make now would show. What you send is checked like any answer, but no row is added and no automation runs."
+
 #: lib/errors.ts
 msgid "This is the password you have now. Choose another."
 msgstr "This is the password you have now. Choose another."
@@ -22598,6 +22614,10 @@ msgstr "This view is not yours to change: the sort, the filters and the fields y
 #: components/table/table-workspace.tsx
 msgid "This view's filter can no longer be read: it shows no rows until a filter is saved again."
 msgstr "This view's filter can no longer be read: it shows no rows until a filter is saved again."
+
+#: components/views/answer-fields.tsx
+msgid "This was a trial: nothing was written."
+msgstr "This was a trial: nothing was written."
 
 #: lib/errors.ts
 msgid "This webhook is turned off: turn it on, then send again"
@@ -23141,6 +23161,7 @@ msgstr "Try"
 #: components/shell/load-failed.tsx
 #: components/shell/route-failed.tsx
 #: components/table/use-row-writes.ts
+#: components/views/answer-fields.tsx
 msgid "Try again"
 msgstr "Try again"
 
@@ -23152,6 +23173,10 @@ msgstr "Try another name, or a word from a row you can read."
 #: components/settings/api-docs.tsx
 msgid "Try it"
 msgstr "Try it"
+
+#: components/views/form-view.tsx
+msgid "Try this form"
+msgstr "Try this form"
 
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
@@ -24905,6 +24930,10 @@ msgstr "Your signature commits you: your sign-in is its proof, when it is less t
 #: components/auth/auth-frame.tsx
 msgid "Your SQL tables, read and written like a page of a notebook."
 msgstr "Your SQL tables, read and written like a page of a notebook."
+
+#: components/public/public-form.tsx
+msgid "Your visitor is now led to: {address}"
+msgstr "Your visitor is now led to: {address}"
 
 #: components/history/setting-words.ts
 #: components/public/public-view.tsx
