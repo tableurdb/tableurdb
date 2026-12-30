@@ -2186,6 +2186,15 @@ test("an automation keeps a call's headers and a secret's name", async ({
     .getByLabel("Action", { exact: true })
     .selectOption({ label: "Call a URL" });
   await main.getByLabel("URL").fill("https://example.org/hook");
+  // A call that only reads sends nothing; another may send a form.
+  const method = main.getByLabel("HTTP method");
+  const body = main.getByLabel("Request body");
+  await expect(method).toHaveValue("POST");
+  await method.selectOption("GET");
+  await expect(body).toHaveCount(0);
+  await method.selectOption("PUT");
+  await body.fill("name={{name}}");
+  await main.getByRole("checkbox", { name: /Send as a form/ }).check();
   await main.getByRole("button", { name: "Add a header" }).click();
   await main.getByLabel("HTTP header").fill("Authorization");
   await main.getByLabel("Header value").fill("Bearer {{secret.TOKEN}}");
@@ -2195,6 +2204,11 @@ test("an automation keeps a call's headers and a secret's name", async ({
   await main.getByLabel("Secret value").fill("never-shown");
   await main.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await expect(method).toHaveValue("PUT");
+  await expect(body).toHaveValue("name={{name}}");
+  await expect(
+    main.getByRole("checkbox", { name: /Send as a form/ }),
+  ).toBeChecked();
   await expect(main.getByLabel("HTTP header")).toHaveValue("Authorization");
   await expect(main.getByLabel("Header value")).toHaveValue(
     "Bearer {{secret.TOKEN}}",
@@ -2267,7 +2281,7 @@ test("a trial says what the automation on screen would write, and leaves the gri
   const trial = main.getByRole("region", { name: "Trial" });
   await expect(
     trial.getByRole("heading", {
-      name: "Trial: nothing was written, sent, or called",
+      name: "Trial: nothing was written or sent",
     }),
   ).toBeVisible();
   await expect(trial.getByRole("link", { name: "Bravo" })).toBeVisible();

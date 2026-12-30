@@ -48,8 +48,8 @@ vi.mock("../outbound/index.js", async (original) => {
     Promise.resolve([{ address: "203.0.113.10", family: 4 }]);
   return {
     ...real,
-    postOutbound: () =>
-      posts.hold.then(() => ({ status: posts.status, headers: {} })),
+    requestOutbound: () =>
+      posts.hold.then(() => ({ status: posts.status, headers: {}, body: "" })),
     assertOutboundTarget: (
       target: string,
       options: Parameters<typeof real.assertOutboundTarget>[1],

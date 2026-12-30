@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { AppError } from "@tableurdb/core";
-import { askedWait, callNotTaken, HttpRefused, Patience } from "./again.js";
+import {
+  askedWait,
+  callNotTaken,
+  HttpRefused,
+  Patience,
+  readNotTaken,
+} from "./again.js";
 import {
   closeLocalHttps,
   HOST,
@@ -120,6 +126,28 @@ describe("callNotTaken", () => {
     expect(callNotTaken(new ProxyFailed(502))).toBe(true);
     expect(callNotTaken(new ProxyFailed(403))).toBe(false);
     expect(callNotTaken(new ProxyFailed(407))).toBe(false);
+  });
+});
+
+describe("readNotTaken", () => {
+  it("is said, of a call that only reads, of an answer lost on its way too", () => {
+    for (const status of [429, 502, 503, 504]) {
+      expect(readNotTaken(new HttpRefused(status)), String(status)).toBe(true);
+    }
+    expect(readNotTaken(new Error("Timeout"))).toBe(true);
+    expect(
+      readNotTaken(
+        Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }),
+      ),
+    ).toBe(true);
+  });
+
+  it("is not said of an answer that will be the same, nor of an address refused", () => {
+    for (const status of [301, 400, 401, 404, 500]) {
+      expect(readNotTaken(new HttpRefused(status)), String(status)).toBe(false);
+    }
+    expect(readNotTaken(new AppError("invalid_outbound_target"))).toBe(false);
+    expect(readNotTaken("Timeout")).toBe(false);
   });
 });
 

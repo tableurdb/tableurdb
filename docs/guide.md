@@ -492,8 +492,9 @@ when it starts, and what it does. A text can take a field of the row as
 it on when it is ready. **Try**, beside **Save**, takes the automation as it
 is on screen, saved or not, and a row of the table. It says, step by step, what
 it would write, whom it would tell, where it would send or call, and what would
-fail: nothing is written, sent, or called. **Run now** runs it once, for real:
-it writes, sends, and calls.
+fail: nothing is written or sent. A call that only reads, by GET, is made, five
+times at most, so that you see what it answers. **Run now** runs it once, for
+real: it writes, sends, and calls.
 
 **Duplicate**, beside an automation, starts another from it, with the same
 steps, for you to change. The copy stays off until you switch it on. The values
@@ -576,10 +577,32 @@ when the automation is switched off as the wait ends: the run says which. Up to
 10,000 runs of an automation wait at once. Those of a table in the trash go on
 once it is back. What a call, a script or a link gave is kept, sealed, until the
 run goes on, and no longer; when someone else saves the automation meanwhile, a
-run that holds what a script or a link gave ends there, and says so. So does one
-started by hand, once someone other than its starter has changed what the
-automation does: the rest would be done in the starter's name. An
+run that holds what a call was answered, or what a script or a link gave, ends
+there, and says so. So does one started by hand, once someone other than its
+starter has changed what the automation does: the rest would be done in the
+starter's name. An
 automation that answers its caller does not wait, nor does a branch or a loop.
+
+**Call a URL** asks another service, or tells it, by the method its
+documentation gives: `GET` reads, `POST` makes, `PUT` and `PATCH` change,
+`DELETE` deletes. A body is JSON or text as you write it, or a form
+(`name={{name}}&status={{status}}`), whose values are encoded; left empty, it is
+the row as JSON, except for `GET` and `DELETE`, which then send none. The actions
+after the call can write what it was answered: `{{http_status}}`, `{{response}}`
+for its text, and, when it is JSON, each of its fields: `{{response_id}}`,
+`{{response_customer_email}}` for one inside another, `{{response_items_0_price}}`
+for the first of a list. **Try** makes a `GET` for real, and lists the first twenty
+it gave. To fill a row from another service, call it, then **Update the row** with
+these values; to try a call that writes, use **Run now**.
+
+Four levels of an answer are read, ten entries of a list, 10,000 characters of its
+text and 4,000 of a field. Past 256 kB it is cut: its fields can no longer be told,
+and an action that writes one fails rather than write nothing; ask the service for
+less, by the address. A second call's answer takes the place of the first's; a field
+of the row that has such a name comes first; and a call inside a loop is for that
+row alone. An answer that is not a success stops the run. A secret of the automation
+that the service says back is taken out of its answer, unless it is shorter than
+eight characters and in the middle of a text.
 
 A mail is sent to ten people at most, those it is copied to included: they see
 each other's address. It leaves from the instance's own address, which nobody
@@ -620,7 +643,7 @@ itself, twice at most: the other end answers that it takes no more for now (429
 or 503, a mail server's "not now"), or it is not reached. The run waits as long
 as it is asked to, 30 seconds in all, and its step says how many times it tried.
 Any other failure stops the run at once: an answer that never came may hide an
-order already placed.
+order already placed. A `GET`, which orders nothing, is tried again then too.
 
 A secret belongs to one automation and to one host. Its value is never
 shown again after it is saved. A header of a call, or a script, writes

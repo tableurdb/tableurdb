@@ -2,7 +2,6 @@ import {
   AUTOMATION_NAME_CHARS,
   MAX_AUTOMATION_ACTIONS,
   MAX_AUTOMATION_SECRETS,
-  MAX_CALL_HEADERS,
   MAX_LOOP_ROWS,
   MAX_NESTED_ACTIONS,
   MAX_SCRIPT_LENGTH,
@@ -13,12 +12,12 @@ import {
   answersCall,
   hasScript,
   LINK_KEY,
+  makesCalls,
   makesLinks,
   madeNames,
   ROW_ACTIONS,
   triggerKeys,
   triggerRow,
-  stepsOf,
   type AutomationAction,
   type AutomationStep,
   type AutomationTrigger,
@@ -72,14 +71,13 @@ import { useLocale, useWhen } from "../../lib/i18n";
 import { useSubmitGuard } from "../../lib/submit-guard";
 import {
   automationProblems,
-  headerRefusal,
-  headersOfLines,
   partControl,
   problemKey,
   type AutomationPart,
   type SecretDraft,
 } from "./automation-problems";
 import { AnswerEditor, CallEditor, Editing } from "./automation-calls";
+import { CallStepEditor } from "./call-step";
 import { copyName } from "../../lib/copy-name";
 import { MailStepEditor } from "./automation-mail";
 import { PartMissing, Problems, usePart } from "./automation-part";
@@ -108,7 +106,6 @@ import { RunsList } from "./automation-runs";
 import { ScheduleEditor } from "./automation-schedule";
 import { type Trial, TrialResult } from "./automation-trial";
 import { TemplateKeys } from "../views/template-keys";
-import { useHeaderWords } from "./header-words";
 import { offered } from "../../lib/people";
 
 // CodeMirror and the JavaScript grammar load with the first script.
@@ -712,44 +709,7 @@ function ActionEditor(props: {
       );
     case "call_webhook":
       return (
-        <div className="flex flex-col gap-1">
-          <Input
-            aria-label={t`URL`}
-            {...url.props}
-            className="h-8 text-xs"
-            value={action.url}
-            onChange={(event) =>
-              props.onChange({ ...action, url: event.target.value })
-            }
-          />
-          <PartMissing at={at} part="url" />
-          <p className="text-xs text-muted-foreground">
-            {t`What follows the host may hold values too:`}{" "}
-            <code>{"https://example.org/orders/{{record_id}}"}</code>
-          </p>
-          <Textarea
-            aria-label={t`Request body`}
-            placeholder={t`Empty: the row as JSON`}
-            className="min-h-16 font-mono text-xs"
-            value={action.body ?? ""}
-            onChange={(event) =>
-              props.onChange({
-                ...action,
-                body: event.target.value || undefined,
-              })
-            }
-          />
-          <CallHeaders
-            at={at}
-            headers={action.headers}
-            onChange={(headers) =>
-              props.onChange({
-                ...action,
-                ...(headers ? { headers } : { headers: undefined }),
-              })
-            }
-          />
-        </div>
+        <CallStepEditor at={at} action={action} onChange={props.onChange} />
       );
     case "send_slack":
     case "send_teams":
@@ -1152,107 +1112,6 @@ function SecretRow(props: {
       <PartMissing at={at} part="secretName" />
       <PartMissing at={at} part="secretHost" />
       <PartMissing at={at} part="secretValue" />
-    </div>
-  );
-}
-
-/** Whether an action, or one it holds, calls an address. */
-function hasCall(actions: readonly AutomationAction[]): boolean {
-  return stepsOf(actions).some((step) => step.type === "call_webhook");
-}
-
-/** Headers of a call: a name, and a value that may name a secret. */
-function CallHeaders(props: {
-  at: string;
-  headers: Record<string, string> | undefined;
-  onChange: (headers: Record<string, string> | undefined) => void;
-}) {
-  const { t } = useLingui();
-  const words = useHeaderWords();
-  const [rows, setRows] = useState<Array<[string, string]>>(() =>
-    Object.entries(props.headers ?? {}),
-  );
-  const write = (next: Array<[string, string]>) => {
-    setRows(next);
-    const { headers } = headersOfLines(next);
-    props.onChange(Object.keys(headers).length === 0 ? undefined : headers);
-  };
-  const { headers, keys } = headersOfLines(rows);
-  const names = Object.keys(headers);
-  return (
-    <div className="flex flex-col gap-1">
-      {rows.map((row, index) => {
-        const place = names.indexOf(keys[index] ?? "");
-        const refused = place < 0 ? null : headerRefusal(names, place);
-        return (
-          <HeaderLine
-            key={index}
-            at={`${props.at}.h${String(place)}`}
-            line={row}
-            why={refused ? words[refused] : undefined}
-            onChange={(line) =>
-              write(rows.map((kept, at) => (at === index ? line : kept)))
-            }
-            onRemove={() => write(rows.filter((_, at) => at !== index))}
-          />
-        );
-      })}
-      {rows.length < MAX_CALL_HEADERS ? (
-        <Button
-          size="xs"
-          variant="ghost"
-          className="self-start"
-          onClick={() => write([...rows, ["", ""]])}
-        >
-          <Plus className="h-3.5 w-3.5" aria-hidden />
-          {t`Add a header`}
-        </Button>
-      ) : null}
-    </div>
-  );
-}
-
-/** One header of a call, and, once a save was refused, why its name is. */
-function HeaderLine(props: {
-  at: string;
-  line: [string, string];
-  why: string | undefined;
-  onChange: (line: [string, string]) => void;
-  onRemove: () => void;
-}) {
-  const { t } = useLingui();
-  const part = usePart(props.at, "header");
-  const [name, value] = props.line;
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-1">
-        <Input
-          {...part.props}
-          aria-label={t`HTTP header`}
-          className="h-8 w-36 text-xs"
-          value={name}
-          onChange={(event) => props.onChange([event.target.value, value])}
-        />
-        <Input
-          aria-label={t`Header value`}
-          className="h-8 min-w-0 flex-1 text-xs"
-          value={value}
-          onChange={(event) => props.onChange([name, event.target.value])}
-        />
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label={t`Remove`}
-          onClick={props.onRemove}
-        >
-          <X className="h-3.5 w-3.5" aria-hidden />
-        </Button>
-      </div>
-      {part.missing ? (
-        <p id={`${part.id}-problem`} className="text-xs text-danger">
-          {props.why}
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -2010,7 +1869,7 @@ function AutomationEditor(props: {
               />
             </section>
           ))}
-          {hasScript(actions) || hasCall(actions) || secrets.length > 0 ? (
+          {hasScript(actions) || makesCalls(actions) || secrets.length > 0 ? (
             <SecretsEditor secrets={secrets} onChange={setSecrets} />
           ) : null}
           {actions.length < MAX_AUTOMATION_ACTIONS ? (
@@ -2051,6 +1910,9 @@ function AutomationEditor(props: {
                   : []),
                 ...(makesLinks(actions) ? [LINK_KEY] : []),
                 ...(hasScript(actions) ? [`script_<${t`key`}>`] : []),
+                ...(makesCalls(actions)
+                  ? ["http_status", "response", `response_<${t`field`}>`]
+                  : []),
               ]}
             />
             .{" "}

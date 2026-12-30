@@ -10,6 +10,8 @@ import {
   forgetFieldInAutomation,
   type TableFields,
   daysNamed,
+  responseKeysNamed,
+  writesAnswerFields,
   unknownTextKeys,
   withoutScriptMarks,
 } from "./automation-fields";
@@ -958,6 +960,37 @@ describe("unknownTextKeys", () => {
         own,
       ),
     ).toEqual([]);
+  });
+
+  it("takes what a call was answered where the automation makes one", () => {
+    const told = tell("{{http_status}} {{response}} {{response_items_0_id}}");
+    const call: AutomationStep = {
+      type: "call_webhook",
+      url: `${HOOK}/{{response_id}}`,
+    };
+    expect(
+      unknownTextKeys(parts({ type: "row_created" }, [call, told]), own),
+    ).toEqual([]);
+    expect(
+      unknownTextKeys(parts({ type: "row_created" }, [told]), own),
+    ).toHaveLength(3);
+    expect(
+      unknownTextKeys(
+        parts({ type: "row_created" }, [call, tell("{{responses}}")]),
+        own,
+      ),
+    ).toHaveLength(1);
+    expect(responseKeysNamed([call, told, tell("{{title}}")]).sort()).toEqual([
+      "http_status",
+      "response",
+      "response_id",
+      "response_items_0_id",
+    ]);
+    // Its fields, whichever text writes them, and not its text alone.
+    expect(writesAnswerFields([call])).toBe(true);
+    expect(writesAnswerFields([tell("{{http_status}} {{response}}")])).toBe(
+      false,
+    );
   });
 
   it("takes a day by how far it is, whatever starts the run", () => {

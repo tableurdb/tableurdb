@@ -25,6 +25,7 @@ import {
   type FieldsGone,
   type TableFields,
   withoutScriptMarks,
+  type CallMethod,
   cellText,
   type CellValue,
   readCellValue,
@@ -47,15 +48,21 @@ import {
   nextScheduleRun,
   renderBodyTemplate,
   renderAddress,
+  renderFormBody,
   renderTemplate,
   type RowEvent,
   LINK_KEY,
+  isResponseKey,
+  responseKeysNamed,
+  writesAnswerFields,
+  responseValues,
   scriptTemplateValues,
   slackEscaped,
   stepsOf,
   teamsEscaped,
   tablesNamed,
   tablesTakenOut,
+  templateKeys,
   touchesWatched,
   webhookTemplateValues,
   writeSlackMessage,
@@ -136,9 +143,12 @@ import {
   askedWait,
   callNotTaken,
   HttpRefused,
+  type OutboundAnswer,
+  type OutboundMethod,
   Patience,
-  postOutbound,
-  type requestOutbound,
+  readNotTaken,
+  requestOutbound,
+  secretsOut,
 } from "./outbound/index.js";
 import type { RowsFixed } from "./row-ceilings.js";
 import { shareFileAddress } from "./share-address.js";
@@ -194,7 +204,7 @@ export type AutomationDeps = {
    * secrets of an automation's scripts.
    */
   key?: KeyRing;
-  /** How a script's call leaves the instance, when a test says otherwise. */
+  /** How a call leaves the instance, when a test says otherwise. */
   request?: typeof requestOutbound;
   /** The rows of a file the environment fixes: they win when set. */
   rowsFixed?: RowsFixed;
@@ -215,6 +225,11 @@ const MAX_TRIAL_STEPS = ceilingOf("automation.trial_steps");
 const MAX_COMMENTS_TRIED = ceilingOf("automation.trial_comments");
 const MAX_TRIAL_TEXT_CHARS = ceilingOf("automation.trial_text_chars");
 const MAX_WAITING_RUNS = ceilingOf("automation.waiting_runs");
+const MAX_TRIAL_CALLS = ceilingOf("automation.trial_calls");
+const TRIAL_CALLS_A_MINUTE = ceilingOf("automation.trial_calls_a_minute");
+const RESPONSE_BYTES = ceilingOf("automation.response_bytes");
+/** How much of what a step gives a trial tells: so many keys, each cut there. */
+const GIVEN_TOLD = { keys: 20, chars: 200 };
 /**
  * The rows a condition may hold when its automation is saved and still
  * have each of them noted: as many as a copy reads whole.
@@ -1663,11 +1678,83 @@ function dayValues(
 }
 
 /** What a step gives those after it: the same, however they write it. */
-function giveValues(frame: Frame, output: Record<string, string>): void {
+function giveValues(
+  frame: Frame,
+  output: Readonly<Record<string, string>>,
+): void {
   Object.assign(frame.values, output);
   Object.assign(frame.days, output);
   Object.assign(frame.shown, output);
   Object.assign(frame.given, output);
+}
+
+/** The same, as a trial tells it: what the texts after it may write, by its key. */
+function toldGiven(
+  output: Readonly<Record<string, string>>,
+): Pick<Would, "gives"> {
+  const gives = Object.entries(output)
+    .slice(0, GIVEN_TOLD.keys)
+    .map(([key, value]) => ({ key, value: cutTo(value, GIVEN_TOLD.chars) }));
+  return gives.length > 0 ? { gives } : {};
+}
+
+/** The names a text reads as a field's: those of the row the frame is about, and of the run's own. */
+function fieldNames(
+  { row, own, request, tried }: Run,
+  frame: Frame,
+): ReadonlySet<string> {
+  return new Set(
+    [
+      ...(frame.row ? [frame.scope] : []),
+      // A trial of a deletion holds none: its row is still there.
+      ...(row || request.deleted || tried ? [own] : []),
+    ].flatMap(({ engine }) => engine.table.columns.map(({ name }) => name)),
+  );
+}
+
+/**
+ * Gives the actions after a call what it was answered, instead of what the
+ * one before it was: a key that this answer lacks is empty. A field of the
+ * run's rows that has such a name keeps it. In a trial, `made` is false for a
+ * call that was not: its keys stand for what they would hold.
+ */
+function giveResponse(
+  run: Run,
+  frame: Frame,
+  answer: Readonly<Record<string, string>>,
+  { made = true, cut = false }: { made?: boolean; cut?: boolean } = {},
+): void {
+  const fields = fieldNames(run, frame);
+  const before = Object.keys(frame.values).filter((key) => isResponseKey(key));
+  const given = Object.entries(answer).filter(([key]) => !fields.has(key));
+  giveValues(frame, {
+    ...Object.fromEntries(
+      before.filter((key) => !fields.has(key)).map((key) => [key, ""]),
+    ),
+    ...Object.fromEntries(given),
+  });
+  frame.unanswered = new Set(made ? [] : given.map(([key]) => key));
+  frame.cut = cut;
+}
+
+/**
+ * Refuses actions that write a field of an answer cut on its way: what is cut
+ * reads as no JSON, and each would write nothing where a value was.
+ */
+function assertAnswerRead(
+  frame: Frame,
+  actions: readonly AutomationAction[],
+): void {
+  if (frame.cut && writesAnswerFields(actions)) {
+    throw new AppError("answer_too_long");
+  }
+}
+
+/** Whether a text writes what a call that a trial did not make would be answered. */
+function unanswered(frame: Frame, ...texts: string[]): boolean {
+  return texts.some((text) =>
+    templateKeys(text).some((key) => frame.unanswered.has(key)),
+  );
 }
 
 /** Turns templated text into cell values; a value that does not fit fails the step. */
@@ -1684,6 +1771,8 @@ function coerceAll(
   for (const [name, template] of Object.entries(templates)) {
     const column = columns.get(name);
     if (!column) throw new AppError("unknown_column", name);
+    // Known once the call is made: a trial tells the cell by its text.
+    if (unanswered(frame, template)) continue;
     const text = renderTemplate(
       template,
       column.fieldType === "date" ? frame.days : frame.values,
@@ -1727,6 +1816,11 @@ export type Would = {
   /** Where it would call or post, and the headers it would set there: their names alone. */
   address?: string;
   headers?: string[];
+  /** How it would call, and whether the trial did: one that only reads is made. */
+  method?: CallMethod;
+  made?: boolean;
+  /** What it gave the texts after it, by key: a script's, or a call's made for real. */
+  gives?: Array<{ key: string; value: string }>;
   /** When it would go on, had it waited. */
   until?: string;
 };
@@ -1782,35 +1876,60 @@ export function stepError(error: unknown): string {
 }
 
 /**
- * Posts what an action sends, to a public address only (`postOutbound`),
- * and fails the action on any answer that is not a success. A call nobody
- * took is made again (`Patience`).
+ * Makes an action's call, to a public address only (`requestOutbound`), and
+ * fails the action on any answer that is not a success, once `heard` was told
+ * of it. A call nobody took is made again (`Patience`), and one that only
+ * reads whenever it may have been lost.
  */
-async function postFromAutomation(
+async function callFromAutomation(
   run: Run,
   said: Said,
   sent: {
     url: string;
-    body: string;
-    json: boolean;
+    method: OutboundMethod;
+    body?: string | undefined;
+    /** What its body is. */
+    type?: string;
     headers?: Readonly<Record<string, string>>;
   },
+  heard?: { maxBytes: number; tell: (answer: OutboundAnswer) => void },
 ): Promise<void> {
-  const post = async () => {
-    const { status, headers } = await postOutbound(sent.url, sent.body, {
-      "content-type": sent.json
-        ? "application/json"
-        : "text/plain; charset=utf-8",
-      "user-agent": "TableurDB-Automation/1",
-      "x-tableurdb-automation": run.automation.id,
-      ...sent.headers,
+  const { url, method, body } = sent;
+  const call = async () => {
+    const answer = await (run.deps.request ?? requestOutbound)({
+      url,
+      method,
+      headers: {
+        ...(body === undefined || !sent.type
+          ? {}
+          : { "content-type": sent.type }),
+        ...(heard
+          ? { accept: "application/json, text/plain;q=0.9, */*;q=0.8" }
+          : {}),
+        "user-agent": "TableurDB-Automation/1",
+        "x-tableurdb-automation": run.automation.id,
+        ...sent.headers,
+      },
+      ...(body === undefined ? {} : { body }),
+      maxBytes: heard?.maxBytes ?? 0,
+      tooLarge: "cut",
     });
+    const { status, headers } = answer;
+    heard?.tell(answer);
     if (status < 200 || status >= 300) {
       throw new HttpRefused(status, askedWait(headers));
     }
   };
   try {
-    await untilTaken(run, said, post, callNotTaken);
+    // Whoever tries it waits for it, and asks again by themselves.
+    await (run.request.trial
+      ? call()
+      : untilTaken(
+          run,
+          said,
+          call,
+          method === "GET" ? readNotTaken : callNotTaken,
+        ));
   } catch (error) {
     throw error instanceof AppError && error.code === "invalid_outbound_target"
       ? new AppError("call_address_refused", { cause: error })
@@ -1830,21 +1949,26 @@ function untilTaken<T>(
   });
 }
 
-/** Headers of a call: this automation's secrets first, then the row's values. */
+/**
+ * Headers of a call: this automation's secrets first, then the row's values.
+ * And all it holds, for the answer to be cleared of them: an address may say
+ * back what another call sent it.
+ */
 function filledCallHeaders(
   run: Run,
   action: StepOf<"call_webhook">,
   frame: Frame,
-): Record<string, string> {
+): { headers: Record<string, string>; held: string[] } {
   const headers = action.headers ?? {};
-  if (Object.keys(headers).length === 0) return {};
-  const host = callHost(action.url);
-  if (!host) throw new AppError("invalid_automation");
   const opened =
     run.deps.key !== undefined
       ? openSecrets(run.automation, run.deps.key)
       : new Map<string, ScriptSecret>();
+  const held = [...opened.values()].map((secret) => secret.value);
   const filled: Record<string, string> = {};
+  if (Object.keys(headers).length === 0) return { headers: filled, held };
+  const host = callHost(action.url);
+  if (!host) throw new AppError("invalid_automation");
   for (const [name, written] of Object.entries(headers)) {
     // Secrets first: a row's value must not name a secret of its own.
     const allowed = new Map<string, string>();
@@ -1864,7 +1988,7 @@ function filledCallHeaders(
     if (!isHeaderValue(value)) throw new AppError("header_value", name);
     filled[name] = value;
   }
-  return filled;
+  return { headers: filled, held };
 }
 
 /** What a run reads of its automation: one saved, or one on screen (`unsavedAutomation`). */
@@ -1916,8 +2040,9 @@ type RunRequest = {
     seen: string | undefined;
   };
   /**
-   * A trial: it reads and evaluates, and neither writes, sends, calls,
-   * nor keeps a run in the history. It finds its row itself.
+   * A trial: it reads and evaluates, and neither writes, sends, makes a
+   * call that is not a `GET`, nor keeps a run in the history. It finds its
+   * row itself.
    */
   trial?: boolean;
 };
@@ -2003,6 +2128,8 @@ type Run = {
   rowDeps: RowServiceDeps;
   /** What it may still wait for calls nobody took. */
   patience: Patience;
+  /** The calls a trial may still make for real. */
+  trialCalls: number;
   /** The process its scripts share: started by the first of them. */
   scripts: ScriptRunner;
   steps: Step[];
@@ -2019,6 +2146,10 @@ type Frame = {
   shown: Record<string, string>;
   /** What steps gave those after them, to be kept while the run waits. */
   given: Record<string, string>;
+  /** In a trial, what a call it did not make would have been answered, by key. */
+  unanswered: ReadonlySet<string>;
+  /** Whether the last call was answered more than is read of it. */
+  cut?: boolean;
   /** Whom its row names, by field of people. */
   named: KeysHeld;
   /** The files its row holds, by field of files. */
@@ -2100,8 +2231,8 @@ export async function runAutomation(
 }
 
 /**
- * Tries an automation without writing, sending, calling, or keeping a run,
- * and says what each step would have done. `more` counts the steps passed
+ * Tries an automation without writing, sending, or keeping a run, nor making
+ * a call that does more than read, and says what each step would have done. `more` counts the steps passed
  * over once `automation.trial_steps` are told: the one that failed is told
  * wherever it stands.
  */
@@ -2649,6 +2780,7 @@ async function openRun(
       },
       rowDeps: { db: deps.db, bus: deps.bus, log: deps.log },
       patience: new Patience(automation.id, deps.pause),
+      trialCalls: MAX_TRIAL_CALLS,
       scripts: new ScriptRunner(),
       steps: [],
     },
@@ -2669,6 +2801,7 @@ async function runActions(run: Run): Promise<RunEnd> {
     files: run.files,
     shown: run.shown,
     given: run.given,
+    unanswered: new Set(),
     named: run.named,
     attached: run.attached,
   };
@@ -2676,7 +2809,7 @@ async function runActions(run: Run): Promise<RunEnd> {
     if (index < run.from) continue;
     const path = String(index + 1);
     if (action.type === "wait") {
-      const end = await beginWait(run, action, `${path}.wait`);
+      const end = await beginWait(run, action, top, index);
       if (end) return end;
       continue;
     }
@@ -2684,7 +2817,7 @@ async function runActions(run: Run): Promise<RunEnd> {
       action.type === "branch"
         ? await runBranch(run, action, top, path)
         : action.type === "for_each"
-          ? await runForEach(run, action, path)
+          ? await runForEach(run, action, top, path)
           : action.type === "import_file"
             ? await runImportFile(run, action, path)
             : await runSteps(run, [action], top, "", index);
@@ -2695,7 +2828,7 @@ async function runActions(run: Run): Promise<RunEnd> {
 
 /** Whether a key of the texts is one that a step gave, not its call's body. */
 function givenByStep(key: string): boolean {
-  return key === LINK_KEY || key.startsWith("script_");
+  return key === LINK_KEY || key.startsWith("script_") || isResponseKey(key);
 }
 
 /** A fingerprint of an automation's actions, as they are stored. */
@@ -2734,8 +2867,10 @@ function openContext(
 async function beginWait(
   run: Run,
   action: WaitAction,
-  type: string,
+  top: Frame,
+  index: number,
 ): Promise<RunEnd | null> {
+  const type = `${String(index + 1)}.wait`;
   const { automation, deps, request } = run;
   const resumeAt = waitOver(action, deps.clock?.() ?? new Date(), run.timeZone);
   const until = resumeAt.toISOString();
@@ -2744,6 +2879,8 @@ async function beginWait(
     return null;
   }
   try {
+    // Known now, and not once it goes on: what was cut is not kept.
+    assertAnswerRead(top, run.actions.slice(index + 1));
     if ((await countWaiting(deps.db, automation.id)) >= MAX_WAITING_RUNS) {
       throw new AppError("too_many_waiting");
     }
@@ -2760,13 +2897,27 @@ async function beginWait(
       resumeAt,
       context: {
         by: run.creatorId,
-        given: run.given,
+        given: givenOn(run),
         ...(request.as ? { seen: actionsSeen(run.actions) } : {}),
         ...(request.deleted ? { deleted: request.deleted } : {}),
         ...(request.comment ? { comment: request.comment } : {}),
       },
     },
   };
+}
+
+/**
+ * What steps gave that a waiting run keeps: of a call's answer, what the
+ * automation's texts write, or all of it for a script, which may read any.
+ */
+function givenOn({ actions, given }: Run): Record<string, string> {
+  if (hasScript(actions)) return given;
+  const named = new Set(responseKeysNamed(actions));
+  return Object.fromEntries(
+    Object.entries(given).filter(
+      ([key]) => !isResponseKey(key) || named.has(key),
+    ),
+  );
 }
 
 /** The steps a branch takes, the condition read where the row lives. */
@@ -2811,6 +2962,7 @@ async function runBranch(
 async function runForEach(
   run: Run,
   action: Extract<AutomationAction, { type: "for_each" }>,
+  top: Frame,
   path: string,
 ): Promise<string | null> {
   const { deps, creatorId } = run;
@@ -2873,6 +3025,9 @@ async function runForEach(
       },
       // What a loop's steps give ends with each of its rows.
       given: {},
+      unanswered: new Set(
+        [...top.unanswered].filter((key) => !Object.hasOwn(stored, key)),
+      ),
       named: keysHeld(reading, item, "people"),
       attached: filesHeld(reading, item),
       at: {
@@ -2979,6 +3134,7 @@ async function runStep(
   frame: Frame,
   said: Said,
 ): Promise<void> {
+  assertAnswerRead(frame, [action]);
   switch (action.type) {
     case "make_link":
       return makeLinkStep(run, action, frame, said);
@@ -3086,12 +3242,12 @@ function wouldWrite(
   const shown = messageValues(engine, cells, run.people, run.style);
   const files = fieldsHolding(engine, "files");
   return engine.table.columns
-    .filter((column) => Object.hasOwn(cells, column.name))
+    .filter((column) => Object.hasOwn(written, column.name))
     .map(({ name, label }) => ({
       field: label,
       value: clipped(
         // A cell of files holds their keys: the row they come from names them.
-        files.has(name)
+        files.has(name) || !Object.hasOwn(cells, name)
           ? message(written[name] ?? "", frame)
           : (shown[name] ?? ""),
       ),
@@ -3158,7 +3314,9 @@ async function runScriptStep(
   });
   said.log = [...result.logs];
   // What it returned is there for the actions after it.
-  giveValues(frame, scriptTemplateValues(result.output));
+  const output = scriptTemplateValues(result.output);
+  giveValues(frame, output);
+  if (run.request.trial) said.would = toldGiven(output);
 }
 
 /**
@@ -3325,13 +3483,17 @@ async function sendEmailStep(
     };
   }
   if (
-    to.length === 0 ||
-    recipients.length > MAX_EMAIL_RECIPIENTS ||
-    recipients.some((item) => !isEmail(item))
+    !unanswered(frame, action.to, action.cc ?? "") &&
+    (to.length === 0 ||
+      recipients.length > MAX_EMAIL_RECIPIENTS ||
+      recipients.some((item) => !isEmail(item)))
   ) {
     throw new AppError("mail_recipients");
   }
-  if (others.length > 0 || (replyTo && !isEmail(replyTo))) {
+  if (
+    !unanswered(frame, action.replyTo ?? "") &&
+    (others.length > 0 || (replyTo && !isEmail(replyTo)))
+  ) {
     throw new AppError("mail_reply_to");
   }
   const attached = await filesAttached(run, action, frame);
@@ -3451,35 +3613,124 @@ async function callWebhookStep(
   frame: Frame,
   said: Said,
 ): Promise<void> {
-  const { automation } = run;
+  const method = action.method ?? "POST";
   const filled = renderAddress(action.url, frame.values);
   if ("refused" in filled) throw new AppError("address_value", filled.refused);
   const { address } = filled;
-  const body =
-    action.body === undefined
-      ? JSON.stringify({
-          automation: { id: automation.id, name: automation.name },
-          table: { id: frame.scope.table.id, name: frame.scope.table.name },
-          row: frame.row ? { id: frame.row.id, fields: frame.values } : null,
-        })
-      : renderBodyTemplate(action.body, frame.values);
+  const body = calledBody(run, action, frame);
   // Filled for a trial too: it says that a secret lacks, or that a row's
   // value cannot go in a header.
-  const headers = filledCallHeaders(run, action, frame);
-  if (run.request.trial) {
+  const { headers, held } = filledCallHeaders(run, action, frame);
+  const { trial } = run.request;
+  if (trial) {
     said.would = {
-      address: clipped(address),
+      method,
+      address: clipped(shownAddress(address, frame)),
       headers: Object.keys(headers),
-      text: clipped(body),
+      ...(body === undefined ? {} : { text: clipped(body) }),
     };
-    return assertCallable(address);
+    await assertCallable(address);
+    // One that only reads is made, a few times: what comes after it is tried
+    // with what it is answered, and its author sees which keys that gives.
+    if (
+      method !== "GET" ||
+      unanswered(frame, action.url, ...Object.values(action.headers ?? {})) ||
+      run.trialCalls <= 0 ||
+      !takeTrialCall(run.creatorId)
+    ) {
+      const holes = responseKeysNamed(run.actions);
+      giveResponse(
+        run,
+        frame,
+        Object.fromEntries(holes.map((key) => [key, `{{${key}}}`])),
+        { made: false },
+      );
+      return;
+    }
+    run.trialCalls -= 1;
+    said.would.made = true;
   }
-  await postFromAutomation(run, said, {
-    url: address,
-    body,
-    json: isJson(body),
-    headers,
+  let answer: Record<string, string> = {};
+  let cut = false;
+  const { would } = said;
+  await callFromAutomation(
+    run,
+    said,
+    {
+      url: address,
+      method,
+      body,
+      headers,
+      type: action.form
+        ? "application/x-www-form-urlencoded"
+        : bodyType(body ?? ""),
+    },
+    {
+      maxBytes: RESPONSE_BYTES,
+      tell: (answered) => {
+        // An address that says back what it was sent is not a way to read a
+        // secret, which is never shown again.
+        answer = responseValues(answered, secretsOut(held));
+        cut = answered.cut === true;
+        if (would) said.would = { ...would, ...toldGiven(answer) };
+      },
+    },
+  );
+  giveResponse(run, frame, answer, { cut });
+}
+
+/** The calls each person's trials made in the minute under way, in this process. */
+const TRIAL_CALLS = new Map<string, { minute: number; calls: number }>();
+
+/** Whether a trial may make one more call for whoever tries. */
+function takeTrialCall(userId: string): boolean {
+  const minute = Math.floor(Date.now() / 60_000);
+  for (const [who, made] of TRIAL_CALLS) {
+    if (made.minute !== minute) TRIAL_CALLS.delete(who);
+  }
+  const calls = (TRIAL_CALLS.get(userId)?.calls ?? 0) + 1;
+  TRIAL_CALLS.set(userId, { minute, calls });
+  return calls <= TRIAL_CALLS_A_MINUTE;
+}
+
+/** What a call sends: what its author wrote, or what says which row it is about. */
+function calledBody(
+  run: Run,
+  { method, body, form }: StepOf<"call_webhook">,
+  frame: Frame,
+): string | undefined {
+  if (body !== undefined) {
+    return form
+      ? renderFormBody(body, frame.values)
+      : renderBodyTemplate(body, frame.values);
+  }
+  if (method === "GET" || method === "DELETE") return undefined;
+  const { automation } = run;
+  // What one address answered goes to another only where its author wrote it.
+  const fields = fieldNames(run, frame);
+  const told = Object.entries(frame.values).filter(
+    ([key]) => !isResponseKey(key) || fields.has(key),
+  );
+  return JSON.stringify({
+    automation: { id: automation.id, name: automation.name },
+    table: { id: frame.scope.table.id, name: frame.scope.table.name },
+    row: frame.row
+      ? { id: frame.row.id, fields: Object.fromEntries(told) }
+      : null,
   });
+}
+
+/** An address as a trial tells it: what a call before it would give, by its key. */
+function shownAddress(address: string, frame: Frame): string {
+  return [...frame.unanswered].reduce(
+    (text, key) =>
+      text.replaceAll(encodeURIComponent(`{{${key}}}`), () => `{{${key}}}`),
+    address,
+  );
+}
+
+function bodyType(body: string): string {
+  return isJson(body) ? "application/json" : "text/plain; charset=utf-8";
 }
 
 function isJson(text: string): boolean {
@@ -3516,7 +3767,12 @@ async function sendChatStep(
           message(action.message, frame, teamsEscaped),
           action.title ? message(action.title, frame, teamsEscaped) : undefined,
         );
-  await postFromAutomation(run, said, { url: action.url, body, json: true });
+  await callFromAutomation(run, said, {
+    url: action.url,
+    method: "POST",
+    body,
+    type: "application/json",
+  });
 }
 
 /** A notification to each person the action names. */

@@ -34,6 +34,10 @@ export const MAX_WAIT_DAYS = ceilingOf("automation.wait_days");
 
 const templateSchema = z.string().max(10_000);
 
+/** How a call is made; `POST` when it says nothing. */
+export const CALL_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+export type CallMethod = (typeof CALL_METHODS)[number];
+
 /** What a step is there for, in words; none when it is left empty. */
 const described = {
   description: descriptionSchema
@@ -286,21 +290,34 @@ const automationStepSchema = z.discriminatedUnion("type", [
       attachments: z.array(columnNameSchema).min(1).max(20).optional(),
     })
     .strict(),
+  // What it is answered goes to the actions after it (`responseValues`).
   z
     .object({
       ...described,
       type: z.literal("call_webhook"),
+      method: z.enum(CALL_METHODS).optional(),
       /** Its path and its query may hold keys (`renderAddress`). */
       url: postAddressSchema,
-      /** Sent as is after templating; a JSON summary of the row when absent. */
+      /**
+       * Sent as is after templating. When absent, a JSON summary of the row,
+       * or nothing for a `DELETE`; a `GET` has none.
+       */
       body: templateSchema.optional(),
+      /** The body is a form's, `a=1&b={{name}}`: its values are encoded. */
+      form: z.literal(true).optional(),
       /**
        * Headers of the call. A value may name a secret of this automation
        * (`{{secret.NAME}}`); the instance puts the secret in, for that host.
        */
       headers: automationHeadersSchema.optional(),
     })
-    .strict(),
+    .strict()
+    .refine(
+      ({ method, body, form }) =>
+        (method !== "GET" || body === undefined) &&
+        (form === undefined || body !== undefined),
+      { error: "Invalid automation" },
+    ),
   // A message to a channel of Slack or Teams: the address of a webhook
   // the person made there, and a text with the row's values in it.
   z
@@ -842,40 +859,173 @@ export function renderBodyTemplate(
   });
 }
 
+/** How many levels of a JSON text have a key of their own, and how many of each. */
+const JSON_LEVELS = [100, 50, 50, 50];
+/** The first of a list that have a key of their own. */
+const JSON_ITEMS = 10;
+/** Keys one text gives at most: those of its first two levels, when full. */
+const JSON_KEYS = 5_100;
+
+/** A JSON value as a text takes it: a word as it is, the rest as JSON. */
+function jsonWord(value: unknown): string {
+  if (typeof value === "string") return value;
+  return value === null || value === undefined ? "" : JSON.stringify(value);
+}
+
 /**
- * A webhook body's fields as template values: `body_<field>`, and one
- * level down `body_<field>_<inner>`, each as text; the whole body as
- * `body`. Keys keep their letters, digits, and underscores.
+ * What a JSON value holds, as template values: the whole as `<prefix>`, each
+ * field as `<prefix>_<field>`, one inside it as `<prefix>_<field>_<inner>`,
+ * four levels down, and the first ten of a list by their place, from 0. Keys
+ * keep their letters, digits, and underscores; of two that come out alike, the
+ * one nearer the top is given. `chars` bounds all of them together.
  */
-export function webhookTemplateValues(body: unknown): Record<string, string> {
+function jsonValues(
+  prefix: string,
+  json: unknown,
+  chars = Number.POSITIVE_INFINITY,
+): Record<string, string> {
   const values: Record<string, string> = {
-    body: cutTo(JSON.stringify(body ?? null), 10_000),
+    [prefix]: cutTo(JSON.stringify(json ?? null), 10_000),
   };
-  const key = (name: string) => name.replace(/[^A-Za-z0-9_]/g, "_");
-  const text = (value: unknown): string => {
-    if (typeof value === "string") return value;
-    if (typeof value === "number" || typeof value === "boolean") {
-      return String(value);
-    }
-    return value === null || value === undefined ? "" : JSON.stringify(value);
-  };
-  if (body && typeof body === "object" && !Array.isArray(body)) {
-    const fields = Object.entries(body as Record<string, unknown>);
-    for (const [name, value] of fields.slice(0, 100)) {
-      const outer = `body_${key(name)}`.slice(0, 63);
-      values[outer] = cutTo(text(value), 4_000);
-      if (value && typeof value === "object" && !Array.isArray(value)) {
-        const inside = Object.entries(value as Record<string, unknown>);
-        for (const [inner, nested] of inside.slice(0, 50)) {
-          values[`${outer}_${key(inner)}`.slice(0, 63)] = cutTo(
-            text(nested),
-            4_000,
-          );
-        }
+  let left = chars;
+  let keys = 0;
+  let level: Array<[key: string, value: unknown]> = [[prefix, json]];
+  for (const most of JSON_LEVELS) {
+    const next: typeof level = [];
+    for (const [key, held] of level) {
+      if (!held || typeof held !== "object") continue;
+      const inside = Array.isArray(held)
+        ? Object.entries(held.slice(0, JSON_ITEMS))
+        : Object.entries(held).slice(0, most);
+      for (const [name, value] of inside) {
+        const own = `${key}_${name.replace(/[^A-Za-z0-9_]/g, "_")}`.slice(
+          0,
+          63,
+        );
+        if (Object.hasOwn(values, own)) continue;
+        const text = cutTo(jsonWord(value), 4_000);
+        left -= text.length;
+        keys += 1;
+        if (left < 0 || keys > JSON_KEYS) return values;
+        values[own] = text;
+        next.push([own, value]);
       }
     }
+    level = next;
   }
   return values;
+}
+
+/** A webhook body's fields as template values: `body`, `body_<field>`. */
+export function webhookTemplateValues(body: unknown): Record<string, string> {
+  return jsonValues("body", body);
+}
+
+/** What a call is answered with: its status, which no field of the body hides. */
+const STATUS_KEY = "http_status";
+/** And its body, whole and by field, all of them in this many characters. */
+const RESPONSE_CHARS = ceilingOf("automation.response_chars");
+
+/**
+ * What a call was answered, as template values for the actions after it:
+ * `http_status`, `response`, and `response_<field>` when it is JSON. `hide`
+ * takes out of a text what no action may write: of JSON, it is given each
+ * text as it reads, whichever way the answer spelt it.
+ */
+export function responseValues(
+  answer: { status: number; body: string },
+  hide: (text: string) => string = (text) => text,
+): Record<string, string> {
+  const given = (body: string) => ({
+    [STATUS_KEY]: String(answer.status),
+    response: cutTo(body, 10_000),
+  });
+  let read: { json: unknown; changed: boolean };
+  try {
+    read = hiddenIn(
+      JSON.parse(answer.body.replace(/^\uFEFF/, ""), exactInteger),
+      hide,
+    );
+  } catch {
+    return given(hide(answer.body));
+  }
+  // As it came, unless something was taken out of it.
+  const whole = given(read.changed ? JSON.stringify(read.json) : answer.body);
+  // Before its fields: a trial tells the first keys.
+  return {
+    ...whole,
+    ...jsonValues("response", read.json, RESPONSE_CHARS),
+    response: whole.response,
+  };
+}
+
+/** A JSON value whose texts, its names and its numbers included, went through `hide`. */
+function hiddenIn(
+  json: unknown,
+  hide: (text: string) => string,
+): { json: unknown; changed: boolean } {
+  let changed = false;
+  const text = (written: string): string => {
+    const left = hide(written);
+    changed ||= left !== written;
+    return left;
+  };
+  const read = (value: unknown): unknown => {
+    if (typeof value === "string") return text(value);
+    if (typeof value === "number") {
+      const written = String(value);
+      const left = text(written);
+      return left === written ? value : left;
+    }
+    if (Array.isArray(value)) return value.map(read);
+    if (value === null || typeof value !== "object") return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([name, held]) => [text(name), read(held)]),
+    );
+  };
+  return { json: read(json), changed };
+}
+
+/** An identifier too long for a JavaScript number, as it was written. */
+function exactInteger(
+  _key: string,
+  value: unknown,
+  context?: { source?: string },
+): unknown {
+  return Number.isInteger(value) && !Number.isSafeInteger(value)
+    ? (context?.source ?? value)
+    : value;
+}
+
+/** Whether a key of the texts is one a call's answer gives. */
+export function isResponseKey(key: string): boolean {
+  return key === STATUS_KEY || /^response(_\w*)?$/.test(key);
+}
+
+/** Whether an automation makes a call, whose answer its texts may write. */
+export function makesCalls(actions: readonly AutomationAction[]): boolean {
+  return stepsOf(actions).some((step) => step.type === "call_webhook");
+}
+
+/**
+ * A form's body from its template: what a row holds is encoded, and adds no
+ * field of its own.
+ */
+export function renderFormBody(
+  source: string,
+  values: Readonly<Record<string, string>>,
+): string {
+  return renderTemplate(
+    source.trim(),
+    Object.fromEntries(
+      templateKeys(source).map((key) => [
+        key,
+        encodeURIComponent(
+          (ownValue(values, key) ?? "").replace(HALF, "\uFFFD"),
+        ),
+      ]),
+    ),
+  );
 }
 
 /** Whether an automation answers the call that starts it. */

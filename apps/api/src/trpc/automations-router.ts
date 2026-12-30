@@ -501,8 +501,8 @@ export const automationsRouter = t.router({
     ),
   /**
    * Tries an automation as it is on screen, saved or not, without writing,
-   * sending, calling, or keeping a run: it is held to what a save holds it
-   * to, asks what `runNow` asks, and reads only what whoever tries it reads.
+   * sending, or keeping a run (`tryAutomation`): it is held to what a save
+   * holds it to, asks what `runNow` asks, and reads only what whoever tries it reads.
    */
   try: asking(BY_HAND)
     .input(tryAutomationInputSchema)

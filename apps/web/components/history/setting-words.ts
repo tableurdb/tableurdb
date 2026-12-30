@@ -70,6 +70,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   subject: msg`Subject`,
   body: msg`Message`,
   url: msg`URL`,
+  method: msg`HTTP method`,
   headers: msg`HTTP header`,
   title: msg`Title`,
   message: msg`Message`,
