@@ -3252,8 +3252,17 @@ test.describe("what is copied, pasted, and typed in the grid", () => {
     // The first arrow takes a cell: without one, the grid leaves the key to
     // the browser, and WebKit does not scroll with it.
     await grid.press("ArrowDown");
+    // A row still being read cannot be ticked: the press would be lost.
+    let give = () => {};
+    const held = new Promise<void>((resolve) => (give = resolve));
+    const reads = "**/trpc/rows.read**";
+    await page.route(reads, async (route) => {
+      await held;
+      await route.continue();
+    });
     await grid.press("ControlOrMeta+End");
-    await expect(box(240)).toBeAttached();
+    await expect(box(240)).toBeDisabled();
+    give();
     await box(240).click({ modifiers: ["Shift"] });
     await expect(page.getByText("239 rows selected")).toBeVisible();
     // And back: a box let go with Shift lets the others go.

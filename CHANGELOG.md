@@ -234,6 +234,8 @@ first.
 - **A form's link no longer tells the name of its table,** nor its view's once it has a title:
   they are for whoever works in the base. Its page shows its title and the instance's name. By
   the API, `share.open` answers `table: null` for a form, and its title as `view.name`.
+- **A row's box waits for its row to be read.** Pressed too soon, after a jump to the end of a
+  long table, it did nothing and did not say so.
 - **In a low window, a date's calendar scrolls.** Its last week could be out of reach.
 - **Another form of the same table opens empty.** It kept what was being answered in the
   one before, down to its thanks.
