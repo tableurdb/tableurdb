@@ -89,7 +89,7 @@ describe("dashboards and widgets taken away", () => {
     }
   });
 
-  it("deletes a dashboard and its widgets, and leaves the others", async () => {
+  it("takes a dashboard away with its widgets, and leaves the others", async () => {
     const kept = await dashboard("Kept board");
     const gone = await dashboard("Old board");
     const widget = await gone.widget("Total");
@@ -97,15 +97,17 @@ describe("dashboards and widgets taken away", () => {
       await owner.call().dashboards.delete({ dashboardId: gone.id }),
     ).toEqual({ ok: true });
     expect(await names()).toEqual(["Kept board"]);
-    expect(
-      await errorCode(owner.call().dashboards.get({ dashboardId: gone.id })),
-    ).toBe("unknown_dashboard");
-    const left = await db
-      .selectFrom("dashboardWidgets")
-      .select("id")
-      .where("id", "=", widget.id)
-      .execute();
-    expect(left).toEqual([]);
+    const ofGone = { dashboardId: gone.id };
+    const board = owner.call().dashboards;
+    for (const refused of [
+      () => board.get(ofGone),
+      () => board.duplicate(ofGone),
+      () => board.update({ ...ofGone, name: "Back" }),
+      () => board.widgetData({ ...ofGone, widgetId: widget.id }),
+      () => gone.widget("Late"),
+    ]) {
+      expect(await errorCode(refused())).toBe("unknown_dashboard");
+    }
     expect(
       await errorCode(owner.call().dashboards.delete({ dashboardId: gone.id })),
     ).toBe("unknown_dashboard");

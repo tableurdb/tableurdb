@@ -7147,8 +7147,13 @@ msgid "Dark theme"
 msgstr "Dark theme"
 
 #: components/admin/trails.tsx
+#: components/shell/trash-dialog.tsx
 msgid "Dashboard"
 msgstr "Dashboard"
+
+#: components/dashboards/dashboard-list.tsx
+msgid "Dashboard moved to the trash"
+msgstr "Dashboard moved to the trash"
 
 #: lib/errors.ts
 msgid "Dashboard not found"
@@ -7579,8 +7584,8 @@ msgid "Deleted bases"
 msgstr "Deleted bases"
 
 #: components/admin/security-tab.tsx
-msgid "Deleted bases, tables, fields, and views wait there with their data, and so do rows deleted from a source's tables, until they are purged for good."
-msgstr "Deleted bases, tables, fields, and views wait there with their data, and so do rows deleted from a source's tables, until they are purged for good."
+msgid "Deleted bases, tables, fields, views, and dashboards wait there with their data, and so do rows deleted from a source's tables, until they are purged for good."
+msgstr "Deleted bases, tables, fields, views, and dashboards wait there with their data, and so do rows deleted from a source's tables, until they are purged for good."
 
 #: components/dashboards/dashboard-filters-form.tsx
 #: components/fields/field-settings.tsx
@@ -7922,6 +7927,7 @@ msgid "Dual approval"
 msgstr "Dual approval"
 
 #: components/dashboards/dashboard-board.tsx
+#: components/dashboards/dashboard-list.tsx
 #: components/grid/grid-checked-bar.tsx
 #: components/table/automations-page.tsx
 #: components/table/view-tabs.tsx
@@ -7944,6 +7950,10 @@ msgstr "Duplicate row"
 #: components/shell/sidebar.tsx
 msgid "Duplicate structure"
 msgstr "Duplicate structure"
+
+#: components/dashboards/dashboard-list.tsx
+msgid "Duplicate the dashboard {name}"
+msgstr "Duplicate the dashboard {name}"
 
 #: components/admin/roles-tab.tsx
 msgid "Duplicate the role {name}"
@@ -11128,6 +11138,10 @@ msgstr "It goes for good, with its teams. Nobody loses a base: it holds none."
 msgid "it goes on from where it failed, in its turn"
 msgstr "it goes on from where it failed, in its turn"
 
+#: components/dashboards/dashboard-list.tsx
+msgid "It goes to the base’s trash for {days} days with its widgets, and its public links answer no more. The tables it reads keep their rows."
+msgstr "It goes to the base’s trash for {days} days with its widgets, and its public links answer no more. The tables it reads keep their rows."
+
 #: components/admin/base-admin-page.tsx
 msgid "It goes to the trash for {days} days with its data, where its owners and administrators can restore it, then it is deleted permanently."
 msgstr "It goes to the trash for {days} days with its data, where its owners and administrators can restore it, then it is deleted permanently."
@@ -11394,9 +11408,9 @@ msgstr "Its script may read a field that was deleted ({fields}): it does not run
 msgid "Its tables stay in the base, back at the root. The folder itself is removed."
 msgstr "Its tables stay in the base, back at the root. The folder itself is removed."
 
-#: components/dashboards/dashboard-list.tsx
-msgid "Its widgets go with it. A deleted dashboard cannot be brought back: the tables it reads keep their rows."
-msgstr "Its widgets go with it. A deleted dashboard cannot be brought back: the tables it reads keep their rows."
+#: components/shell/trash-dialog.tsx
+msgid "Its widgets and its public links go with it. The rows they read stay in their tables, and the audit history is kept."
+msgstr "Its widgets and its public links go with it. The rows they read stay in their tables, and the audit history is kept."
 
 #: components/table/automations-page.tsx
 msgid "JavaScript, run apart from the instance, with your access to this base and nothing else: it opens no file and no connection of its own."

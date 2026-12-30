@@ -5,13 +5,13 @@ import { isHomeSchemaName } from "./query/home";
 import { cutTo } from "./plain-text";
 
 /**
- * Deleted bases, tables, fields, and views wait in the trash this long,
+ * Deleted bases, tables, fields, views and dashboards wait in the trash this long,
  * with their data, before they are purged for good, unless an
  * administrator chose otherwise (`trashDays`).
  */
 export const TRASH_DAYS = ceilingOf("retention.trash_days");
 
-const TRASH_KINDS = ["base", "table", "column", "view"] as const;
+const TRASH_KINDS = ["base", "table", "column", "view", "dashboard"] as const;
 const trashItemSchema = z
   .object({ kind: z.enum(TRASH_KINDS), id: z.uuid() })
   .strict();

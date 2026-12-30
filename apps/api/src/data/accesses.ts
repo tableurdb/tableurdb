@@ -91,7 +91,7 @@ export async function listAccesses(
       or (${settings.publicLinks === "signed_in"} and not a.signed_in_only))
       then 'suspended'
     when v.deleted_at is not null or t.deleted_at is not null
-      or b.deleted_at is not null then 'suspended'
+      or d.deleted_at is not null or b.deleted_at is not null then 'suspended'
     else 'live' end`;
   const query = db
     .selectFrom("delegatedAccesses as a")

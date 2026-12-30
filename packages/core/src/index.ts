@@ -1414,6 +1414,7 @@ export {
   createDashboardInputSchema,
   dashboardWidgetConfigSchema,
   deleteDashboardInputSchema,
+  duplicateDashboardInputSchema,
   deleteWidgetInputSchema,
   getDashboardInputSchema,
   layoutWidgetsInputSchema,

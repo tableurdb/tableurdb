@@ -1,8 +1,10 @@
 import {
   AppError,
+  copyName,
   createDashboardInputSchema,
   deleteDashboardInputSchema,
   deleteWidgetInputSchema,
+  duplicateDashboardInputSchema,
   effectiveTableRole,
   getDashboardInputSchema,
   layoutWidgetsInputSchema,
@@ -20,6 +22,7 @@ import {
   deleteDashboard,
   dashboardsReadable,
   deleteWidget,
+  duplicateDashboard,
   getDashboard,
   layoutWidgets,
   listDashboards,
@@ -43,7 +46,7 @@ import {
 } from "./guard.js";
 import { readingBindings } from "../auth/access.js";
 import { assertMayChangeLinked } from "../data/dashboard-links.js";
-import { asking, t } from "./init.js";
+import { asking, requestNames, t } from "./init.js";
 import type { Context } from "./context.js";
 
 type Actor = Awaited<ReturnType<typeof authorize>>;
@@ -203,6 +206,29 @@ export const dashboardsRouter = t.router({
           );
         }
         return updateDashboard(ctx.db, user.id, input);
+      }),
+    ),
+  duplicate: asking({ asks: ["dashboards.manage"] })
+    .input(duplicateDashboardInputSchema)
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const actor = await authorize(ctx);
+        const dashboard = await loadDashboard(ctx.db, input.dashboardId);
+        const { user } = await baseAccess(
+          ctx,
+          actor,
+          dashboard.baseId,
+          "dashboards.manage",
+          "base",
+          "unknown_dashboard",
+        );
+        const names = await requestNames(ctx);
+        return duplicateDashboard(
+          ctx.db,
+          user.id,
+          dashboard.id,
+          ({ name }, taken) => input.name ?? copyName(names, name, taken),
+        );
       }),
     ),
   delete: asking({ asks: ["dashboards.manage"] })

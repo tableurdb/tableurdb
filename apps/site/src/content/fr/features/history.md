@@ -42,9 +42,9 @@ ligne, avec qui a signé, quand, et ce que cette signature veut dire.
 
 ## Revenir sur une suppression
 
-Lignes, champs, tables, vues et bases vont à la corbeille, pendant 30 jours ou
-la durée choisie par votre administrateur. Elles en reviennent avec leurs liens
-et leurs données.
+Lignes, champs, tables, vues, tableaux de bord et bases vont à la corbeille,
+pendant 30 jours ou la durée choisie par votre administrateur. Ils en reviennent
+avec leurs liens et leurs données.
 
 ## Ce qu’il ne prétend pas
 

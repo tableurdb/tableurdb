@@ -473,6 +473,8 @@ export interface Comments {
 export interface Dashboards {
   baseId: string;
   createdAt: Generated<Timestamp>;
+  deletedAt: Timestamp | null;
+  deletedBy: string | null;
   description: string | null;
   filters: Generated<Json>;
   id: Generated<string>;

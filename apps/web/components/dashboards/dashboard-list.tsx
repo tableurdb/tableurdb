@@ -9,7 +9,7 @@ import {
 } from "@tableurdb/ui";
 import { NAME_CHARS } from "@tableurdb/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useCatalog } from "../../lib/session";
@@ -23,6 +23,7 @@ import { LoadFailed } from "../shell/load-failed";
 import { EmptyState, NotebookPage } from "../shell/notebook-page";
 import { useWhen } from "../../lib/i18n";
 import { sayAndReport } from "../../lib/act";
+import { useTrashActions, useTrashDays } from "../../lib/trash";
 
 export function DashboardList({ baseId }: { baseId: string }) {
   const { t } = useLingui();
@@ -38,12 +39,37 @@ export function DashboardList({ baseId }: { baseId: string }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const needs = useNeeds();
+  const days = useTrashDays();
+  const { trashed } = useTrashActions();
   // The dashboard about to be deleted, once that is confirmed.
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(
     null,
   );
 
   if (!base) return null;
+
+  /** The list read again, then the dashboard just made shown. */
+  async function show(dashboardId: string) {
+    await queryClient.invalidateQueries({
+      queryKey: api.dashboards.list.queryKey({ baseId }),
+    });
+    void navigate({
+      to: "/b/$baseId/dashboards/$dashboardId",
+      params: { baseId, dashboardId },
+    });
+  }
+
+  async function duplicate(dashboardId: string) {
+    setBusy(true);
+    try {
+      const copy = await trpc.dashboards.duplicate.mutate({ dashboardId });
+      await show(copy.id);
+    } catch (cause) {
+      sayAndReport(cause, errorText);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function create() {
     const named = needs.met([
@@ -61,13 +87,7 @@ export function DashboardList({ baseId }: { baseId: string }) {
         name: name.trim(),
       });
       setName("");
-      await queryClient.invalidateQueries({
-        queryKey: api.dashboards.list.queryKey({ baseId }),
-      });
-      void navigate({
-        to: "/b/$baseId/dashboards/$dashboardId",
-        params: { baseId: baseId, dashboardId: created.id },
-      });
+      await show(created.id);
     } catch (cause) {
       sayAndReport(cause, errorText);
     } finally {
@@ -162,7 +182,8 @@ export function DashboardList({ baseId }: { baseId: string }) {
                   {when.instant(dashboard.updatedAt)}
                 </span>
                 {manage ? (
-                  <>
+                  // Four that stay side by side, on a phone too.
+                  <div className="flex items-center md:gap-3">
                     <Tooltip content={t`Move up`}>
                       <Button
                         size="icon"
@@ -185,6 +206,17 @@ export function DashboardList({ baseId }: { baseId: string }) {
                         <ArrowDown className="h-4 w-4" aria-hidden />
                       </Button>
                     </Tooltip>
+                    <Tooltip content={t`Duplicate`}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        disabled={busy}
+                        aria-label={t`Duplicate the dashboard ${{ name: dashboard.name }}`}
+                        onClick={() => void duplicate(dashboard.id)}
+                      >
+                        <Copy className="h-4 w-4" aria-hidden />
+                      </Button>
+                    </Tooltip>
                     <Tooltip
                       content={t`Delete the dashboard ${{ name: dashboard.name }}`}
                     >
@@ -203,7 +235,7 @@ export function DashboardList({ baseId }: { baseId: string }) {
                         <Trash2 className="h-4 w-4" aria-hidden />
                       </Button>
                     </Tooltip>
-                  </>
+                  </div>
                 ) : null}
               </div>
             </li>
@@ -216,15 +248,13 @@ export function DashboardList({ baseId }: { baseId: string }) {
           danger
           onOpenChange={(open) => !open && setRemoving(null)}
           title={t`Delete the dashboard “${{ name: removing.name }}”?`}
-          description={t`Its widgets go with it. A deleted dashboard cannot be brought back: the tables it reads keep their rows.`}
+          description={t`It goes to the base’s trash for ${{ days }} days with its widgets, and its public links answer no more. The tables it reads keep their rows.`}
           confirmLabel={t`Delete`}
           onConfirm={async () => {
             await trpc.dashboards.delete.mutate({
               dashboardId: removing.id,
             });
-            await queryClient.invalidateQueries({
-              queryKey: api.dashboards.list.queryKey({ baseId }),
-            });
+            trashed(t`Dashboard moved to the trash`, "dashboard", removing.id);
           }}
         />
       ) : null}

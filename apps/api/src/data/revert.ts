@@ -36,6 +36,7 @@ import { updateFolder } from "./folders.js";
 import {
   liveBase,
   liveColumn,
+  liveDashboard,
   liveFolder,
   liveTable,
   liveView,
@@ -185,6 +186,7 @@ export async function locateRevert(
         .selectFrom("dashboards")
         .selectAll()
         .where("id", "=", id)
+        .where(liveDashboard())
         .executeTakeFirst();
       if (!row) throw new AppError("unknown_dashboard");
       return blank({
@@ -207,8 +209,10 @@ export async function locateRevert(
         .selectFrom("dashboards")
         .select(["baseId"])
         .where("id", "=", widget.dashboardId)
+        .where(liveDashboard())
         .executeTakeFirst();
-      if (!dashboard) throw new AppError("unknown_dashboard");
+      // As one that never was: who asks may hold no role on its base.
+      if (!dashboard) throw new AppError("unknown_widget");
       return blank({
         baseId: dashboard.baseId,
         current: {

@@ -12,6 +12,7 @@ export const liveBase = (alias = "bases") => live(alias);
 export const liveTable = (alias = "dataTables") => live(alias);
 export const liveColumn = (alias = "dataColumns") => live(alias);
 export const liveView = (alias = "views") => live(alias);
+export const liveDashboard = (alias = "dashboards") => live(alias);
 export const liveFolder = (alias = "tableFolders") => live(alias);
 
 /**

@@ -23,7 +23,14 @@ import {
   type TableRow,
 } from "./engine.js";
 import { assertFollowable } from "./field-stamps.js";
-import { liveBase, liveColumn, liveFolder, liveTable } from "./live.js";
+import { named } from "./dashboards.js";
+import {
+  liveBase,
+  liveColumn,
+  liveDashboard,
+  liveFolder,
+  liveTable,
+} from "./live.js";
 import {
   assertRowsNamed,
   dependents,
@@ -471,6 +478,54 @@ export async function restoreView(
   );
 }
 
+/**
+ * A dashboard comes back with its widgets, and its links answer again; under
+ * "Name (2)" when another took its name meanwhile.
+ */
+export async function restoreDashboard(
+  db: Database,
+  userId: string,
+  dashboard: { id: string; baseId: string; name: string },
+): Promise<void> {
+  const back = await named(
+    withAudit(db, { userId, source: "restore" }, async (tx) => {
+      const taken = await tx
+        .selectFrom("dashboards")
+        .select("name")
+        .where("baseId", "=", dashboard.baseId)
+        .where(liveDashboard())
+        .execute();
+      const name = restoredName(
+        dashboard.name,
+        taken.map((item) => item.name),
+      );
+      return tx
+        .updateTable("dashboards")
+        .set({ deletedAt: null, deletedBy: null, name })
+        .where("id", "=", dashboard.id)
+        .where("deletedAt", "is not", null)
+        .returning("id")
+        .executeTakeFirst();
+    }),
+  );
+  if (!back) throw new AppError("no_row");
+}
+
+/** A dashboard in the trash, with its base. */
+export async function loadTrashedDashboard(
+  db: Database,
+  dashboardId: string,
+): Promise<{ id: string; baseId: string; name: string }> {
+  const dashboard = await db
+    .selectFrom("dashboards")
+    .select(["id", "baseId", "name"])
+    .where("id", "=", dashboardId)
+    .where("deletedAt", "is not", null)
+    .executeTakeFirst();
+  if (!dashboard) throw new AppError("no_row");
+  return dashboard;
+}
+
 /** A view in the trash, for the restore and purge checks. */
 export async function loadTrashedView(
   db: Database,
@@ -563,8 +618,8 @@ function entry(
 }
 
 /**
- * What a base's trash holds: its tables, the fields and views of tables
- * still in use, and the caller's own personal views. Fields that went
+ * What a base's trash holds: its tables, its dashboards, the fields and views
+ * of tables still in use, and the caller's own personal views. Fields that went
  * with a table come back with it and are not listed on their own.
  */
 export async function listTrash(
@@ -620,8 +675,16 @@ export async function listTrash(
       eb.or([eb("v.ownerId", "is", null), eb("v.ownerId", "=", userId)]),
     )
     .execute();
+  const dashboardRows = await db
+    .selectFrom("dashboards as d")
+    .leftJoin("users as u", "u.id", "d.deletedBy")
+    .select(["d.id", "d.name", "d.deletedAt", "u.displayName as deletedBy"])
+    .where("d.baseId", "=", baseId)
+    .where("d.deletedAt", "is not", null)
+    .execute();
   return [
     ...tableRows.map((row) => entry("table", days, row)),
+    ...dashboardRows.map((row) => entry("dashboard", days, row)),
     ...columnRows.map((row) => entry("column", days, row)),
     ...viewRows.map((row) => entry("view", days, row)),
   ].sort((left, right) => right.deletedAt.localeCompare(left.deletedAt));
@@ -740,14 +803,17 @@ export async function purgeItem(
   const onFileError = (error: unknown) =>
     deps.log(error, "attachment delete failed");
   switch (target.kind) {
-    case "view": {
-      // Audited: the calendar feeds of the view go with it.
+    case "view":
+    case "dashboard": {
+      // Audited: a view's calendar feeds, a dashboard's widgets, and the
+      // links of either go with it.
+      const catalog = target.kind === "view" ? "views" : "dashboards";
       const removed = await withAudit(
         deps.db,
         { userId: target.actorId, source: "purge" },
         (tx) =>
           tx
-            .deleteFrom("views")
+            .deleteFrom(catalog)
             .where("id", "=", target.id)
             .where("deletedAt", "is not", null)
             .returning("id")
@@ -897,9 +963,10 @@ export async function baseTrashItems(
 
 const PURGE_ORDER: Record<TrashItem["kind"], number> = {
   view: 0,
-  column: 1,
-  table: 2,
-  base: 3,
+  dashboard: 1,
+  column: 2,
+  table: 3,
+  base: 4,
 };
 
 export function orderForPurge<T extends TrashItem>(items: readonly T[]): T[] {
@@ -934,6 +1001,13 @@ export async function dueTrashItems(
     .where("deletedAt", "<", cutoff)
     .execute()) {
     found.push({ kind: "view", id: row.id, actorId: actor(row.by) });
+  }
+  for (const row of await db
+    .selectFrom("dashboards")
+    .select(["id", "deletedBy as by"])
+    .where("deletedAt", "<", cutoff)
+    .execute()) {
+    found.push({ kind: "dashboard", id: row.id, actorId: actor(row.by) });
   }
   for (const row of await db
     .selectFrom("dataColumns")
@@ -993,6 +1067,14 @@ export async function itemBaseId(
         .innerJoin("dataTables as t", "t.id", "v.tableId")
         .select("t.baseId")
         .where("v.id", "=", item.id)
+        .executeTakeFirst();
+      return row?.baseId;
+    }
+    case "dashboard": {
+      const row = await db
+        .selectFrom("dashboards")
+        .select("baseId")
+        .where("id", "=", item.id)
         .executeTakeFirst();
       return row?.baseId;
     }

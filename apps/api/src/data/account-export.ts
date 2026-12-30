@@ -223,6 +223,7 @@ export const ACCOUNT_COLUMNS: Readonly<
   "bases.deleted_by": { out: ON_WRITES },
   "comments.author_id": { in: "comments" },
   "comments.resolved_by": { in: "comments" },
+  "dashboards.deleted_by": { out: ON_WRITES },
   "data_columns.deleted_by": { out: ON_WRITES },
   "data_tables.deleted_by": { out: ON_WRITES },
   "delegated_accesses.author_id": { in: "accesses" },

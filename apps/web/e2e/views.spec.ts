@@ -1535,25 +1535,43 @@ test.describe("a dashboard", () => {
         .getByRole("heading", { name: "Bravo" }),
     ).toBeVisible();
 
-    // A dashboard is deleted from the list of the base's, once that is
-    // confirmed: its widgets go with it, and nothing brings it back.
+    // A dashboard is copied from the list of the base's, and the copy shown.
     await page.keyboard.press("Escape");
     await page.getByRole("link", { name: "Dashboards" }).click();
+    await page
+      .getByRole("button", {
+        name: "Duplicate the dashboard Board",
+        exact: true,
+      })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Board (copy)", level: 1 }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Billed", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("link", { name: "Dashboards", exact: true })
+      .first()
+      .click();
+
+    // It is deleted there too, once that is confirmed: to the trash, from
+    // which the notice brings it back at once, and the trash later.
     const listed = page
       .getByRole("main")
       .getByRole("link", { name: "Board", exact: true });
     await page
-      .getByRole("button", { name: "Delete the dashboard Board" })
+      .getByRole("button", { name: "Delete the dashboard Board", exact: true })
       .click();
     const asking = page.getByRole("dialog", {
       name: "Delete the dashboard “Board”?",
     });
-    await expect(asking).toContainText("Its widgets go with it");
+    await expect(asking).toContainText("its public links answer no more");
     expect(await accessibilityViolations(page)).toEqual([]);
     await asking.getByRole("button", { name: "Cancel" }).click();
     await expect(listed).toBeVisible();
     await page
-      .getByRole("button", { name: "Delete the dashboard Board" })
+      .getByRole("button", { name: "Delete the dashboard Board", exact: true })
       .click();
     await asking.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(asking).toBeHidden();
@@ -1562,6 +1580,26 @@ test.describe("a dashboard", () => {
     await expect(
       page.getByRole("link", { name: "Board", exact: true }),
     ).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(listed).toBeVisible();
+    await page
+      .getByRole("button", { name: "Delete the dashboard Board", exact: true })
+      .click();
+    await asking.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(listed).toHaveCount(0);
+    await page
+      .getByRole("button", { name: /^Actions for / })
+      .first()
+      .click();
+    await page.getByRole("menuitem", { name: "Trash" }).click();
+    const trash = page.getByRole("dialog", { name: /^Trash of/ });
+    const thrown = trash.getByRole("listitem").filter({ hasText: "Dashboard" });
+    await expect(thrown).toContainText("Board");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await thrown.getByRole("button", { name: "Restore" }).click();
+    await expect(trash.getByText("The trash is empty.")).toBeVisible();
+    await trash.getByRole("button", { name: "Close" }).last().click();
+    await expect(listed).toBeVisible();
 
     expect(blocked).toEqual([]);
   });

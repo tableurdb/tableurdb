@@ -40,8 +40,9 @@ and what they meant by it.
 
 ## Undo a deletion
 
-Rows, fields, tables, views and bases go to a trash, for 30 days or as long as
-your administrator decides. They come back with their links and their data.
+Rows, fields, tables, views, dashboards and bases go to a trash, for 30 days or
+as long as your administrator decides. They come back with their links and their
+data.
 
 ## What it does not claim
 
