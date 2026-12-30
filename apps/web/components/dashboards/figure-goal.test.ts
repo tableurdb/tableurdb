@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn } from "../../lib/types";
 import {
+  goalDrawn,
   goalOf,
   goalReach,
   goalRefusal,
@@ -20,6 +21,18 @@ describe("a widget's goal", () => {
     for (const none of [undefined, null, 50000, "", "much"]) {
       expect(goalOf({ goal: none, goalName: "Budget" })).toBeNull();
     }
+  });
+
+  it("is drawn over the dates it was set for, and no others", () => {
+    const goal = { value: "4", name: null };
+    const month = { goal: "4", period: "month" };
+    expect(goalDrawn(month, "month")).toEqual(goal);
+    expect(goalDrawn(month, "week")).toBeNull();
+    expect(goalDrawn(month, null)).toBeNull();
+    // By the day, or by no date: neither is told a span.
+    expect(goalDrawn({ goal: "4" }, null)).toEqual(goal);
+    expect(goalDrawn({ goal: "4", period: "day" }, undefined)).toEqual(goal);
+    expect(goalDrawn({ goal: "4" }, "week")).toBeNull();
   });
 
   it("is a duration where the figure is one, and not where it counts them", () => {

@@ -8,6 +8,7 @@ import {
   familyOfPlaces,
   filterOf,
   freshFilterId,
+  detailOffered,
   optionsOffered,
   placesOf,
   toggled,
@@ -73,6 +74,14 @@ describe("the choices in an address", () => {
     expect(Object.keys(read(many) ?? {})).toHaveLength(MAX_DASHBOARD_FILTERS);
   });
 
+  it("keeps the detail asked of the dates, and none it does not know", () => {
+    const dates = (value: unknown) =>
+      dashboardSearchSchema.parse({ dates: value }).dates;
+    expect(dates("week")).toBe("week");
+    expect(dates("hour")).toBeUndefined();
+    expect(dates(["week"])).toBeUndefined();
+  });
+
   it("changes one choice, and leaves the address bare once none is left", () => {
     const month = { period: "this_month" as const };
     expect(withChoice({}, "when", month)).toEqual({ when: month });
@@ -88,6 +97,26 @@ describe("the choices in an address", () => {
     expect(toggled(["a", "b"], "a")).toEqual(["b"]);
     const full = Array.from({ length: MAX_CHOSEN_VALUES }, (_, i) => `v${i}`);
     expect(toggled(full, "one more")).toEqual(full);
+  });
+});
+
+describe("the detail of a dashboard's dates", () => {
+  const chart = (tableId: string, groupBy: string) => ({
+    kind: "chart",
+    config: { tableId, groupBy },
+  });
+
+  it("is offered once one of its widgets groups some its reader is shown", () => {
+    expect(detailOffered([], [tasks])).toBe(false);
+    expect(detailOffered([chart("tasks", "status")], [tasks])).toBe(false);
+    expect(
+      detailOffered(
+        [chart("tasks", "status"), chart("orders", "due")],
+        [tasks, orders],
+      ),
+    ).toBe(true);
+    expect(detailOffered([chart("tasks", "due")], [orders])).toBe(false);
+    expect(detailOffered([chart("tasks", "due")], undefined)).toBe(false);
   });
 });
 

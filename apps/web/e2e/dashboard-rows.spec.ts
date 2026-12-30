@@ -536,3 +536,80 @@ test("a figure says how much of its goal is reached", async ({ page }) => {
   await expect(monthly.getByText("30", { exact: true })).toBeVisible();
   await expect(monthly.getByText(/^Goal/)).toHaveCount(0);
 });
+
+// Its reader looks closer, or from further, and changes nothing for others.
+test("a dashboard's reader chooses what its dates are grouped by", async ({
+  page,
+}) => {
+  const { baseId, tableId, boardId, place } = await orders(page, "Date Reader");
+  await place("Regions", "chart", { fn: "count_all", groupBy: "region" }, 0);
+  const board = `/b/${baseId}/dashboards/${boardId}`;
+  const dates = page.getByLabel("Dates grouped by");
+  await page.goto(board);
+  await expect(page.getByRole("img", { name: "Regions" })).toBeVisible();
+  // Nothing to choose where nothing groups a date.
+  await expect(dates).toHaveCount(0);
+
+  const measure = { fn: "count_all", groupBy: "due", period: "month" };
+  await place("Orders", "chart", { ...measure, goal: "4" }, 3);
+  await place(
+    "Kinds",
+    "pivot",
+    { fn: "count_all", rowsBy: "kind", columnsBy: "due" },
+    6,
+  );
+  await page.reload();
+  const chart = widget(page, "Orders");
+  const lines = chart.getByRole("rowheader");
+  await expect(dates).toHaveValue("");
+  await expect(chart.getByText("Goal: 4")).toBeVisible();
+  await chart.getByRole("button", { name: "Show the table of values" }).click();
+  await expect(lines).toHaveText(["Mar 2026", "Apr 2026"]);
+  const kinds = widget(page, "Kinds").getByRole("columnheader");
+  // Five days, under what heads them; then four weeks.
+  await expect(kinds).toHaveCount(8);
+
+  await dates.selectOption("Week");
+  await expect(page).toHaveURL(/[?&]dates=week/);
+  await expect(lines).toHaveText([
+    "2 Mar 2026",
+    "9 Mar 2026",
+    "16 Mar 2026",
+    "23 Mar 2026",
+    "30 Mar 2026",
+    "6 Apr 2026",
+  ]);
+  // The goal of a month is none of a week's.
+  await expect(chart.getByText(/^Goal/)).toHaveCount(0);
+  await expect(kinds).toHaveCount(7);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // The rows of that week, and back to the weeks.
+  await chart.getByRole("link", { name: "2", exact: true }).click();
+  await expect(kept(page)).toContainText("Orders (6 Apr 2026");
+  await expect(titles(page)).toHaveText(["O-4", "O-5"]);
+  await kept(page).getByRole("link", { name: "Orders" }).click();
+  await expect(dates).toHaveValue("week");
+  await dates.selectOption("As set in each chart");
+  await expect(page).not.toHaveURL(/dates=/);
+  await expect(chart.getByText("Goal: 4")).toBeVisible();
+
+  // Beside a filter: each is kept when the other is chosen, or cleared.
+  await send(page, "dashboards.update", {
+    dashboardId: boardId,
+    filters: [
+      { id: "kind", label: "Kind", fields: [{ tableId, column: "kind" }] },
+    ],
+  });
+  await page.reload();
+  await page.getByLabel("Kind", { exact: true }).fill("web");
+  await expect(page).toHaveURL(/filters=/);
+  await dates.selectOption("Quarter");
+  await chart.getByRole("button", { name: "Show the table of values" }).click();
+  await expect(lines).toHaveText(["Q1 2026", "Q2 2026"]);
+  await expect(page).toHaveURL(/filters=/);
+  await page.getByRole("button", { name: "Clear the filters" }).click();
+  await expect(page).not.toHaveURL(/filters=/);
+  await expect(dates).toHaveValue("quarter");
+  await expect(lines).toHaveText(["Q1 2026", "Q2 2026"]);
+});

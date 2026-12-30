@@ -40,6 +40,7 @@ import {
   widgetFields,
   widgetRowsMin,
   ownValue,
+  widgetByDates,
 } from "@tableurdb/core";
 import type { Database, DashboardRow, WidgetRow } from "@tableurdb/db";
 import { readerAccess, readerEngine } from "./acl.js";
@@ -782,6 +783,8 @@ export async function widgetData(
     filter?: FilterGroup | undefined;
     /** The period they chose there for a figure compared by it (ADR 0296). */
     chosen?: PeriodChoice | undefined;
+    /** What they ask its dates to be grouped by (ADR 0300). */
+    dates?: ChartPeriod | undefined;
   },
 ): Promise<
   /** Worked out from a field its reader is not shown: nothing is told of it. */
@@ -847,48 +850,47 @@ export async function widgetData(
       options: Record<string, string>;
     }
 > {
-  const parsed = dashboardWidgetConfigSchema.parse({
+  const set = dashboardWidgetConfigSchema.parse({
     kind: input.widget.kind,
     config: input.widget.config,
   });
   // A text is in the widget's settings: there is nothing to read for it.
-  if (parsed.kind === "text") throw new AppError("invalid_arguments");
-  if (!input.canReadTable(parsed.config.tableId)) {
+  if (set.kind === "text") throw new AppError("invalid_arguments");
+  if (!input.canReadTable(set.config.tableId)) {
     throw new AppError("access_denied");
   }
 
-  if (parsed.kind === "view_embed" || parsed.kind === "extension") {
+  if (set.kind === "view_embed" || set.kind === "extension") {
     // A view in the trash is said here, once: the page would ask for
     // its rows and be refused, again each time the table changes.
-    await assertViewInTable(
-      deps.db,
-      parsed.config.tableId,
-      parsed.config.viewId,
-    );
+    await assertViewInTable(deps.db, set.config.tableId, set.config.viewId);
     // An extension's rows are read by the page that draws it, as a view's
     // are: the reader's own read, under their rules, and none of the
     // server's on the extension's behalf (ADR 0240).
-    return parsed.kind === "view_embed"
+    return set.kind === "view_embed"
       ? {
           kind: "view_embed",
-          tableId: parsed.config.tableId,
-          viewId: parsed.config.viewId,
+          tableId: set.config.tableId,
+          viewId: set.config.viewId,
         }
       : {
           kind: "extension",
-          tableId: parsed.config.tableId,
-          viewId: parsed.config.viewId,
-          extensionId: parsed.config.extensionId,
-          options: parsed.config.options,
+          tableId: set.config.tableId,
+          viewId: set.config.viewId,
+          extensionId: set.config.extensionId,
+          options: set.config.options,
         };
   }
 
   // Widgets read as the viewer: their roles, field rules, and row rules.
   const { engine, rows: catalog } = await readerEngine(
     deps.db,
-    parsed.config.tableId,
+    set.config.tableId,
     { userId: input.userId, bindings: input.bindings },
   );
+  const parsed = input.dates
+    ? widgetByDates(set, input.dates, describeColumns(engine))
+    : set;
   const scope = {
     tableId: parsed.config.tableId,
     viewId: parsed.config.viewId,

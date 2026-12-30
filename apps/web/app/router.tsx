@@ -911,12 +911,13 @@ const dashboardRoute = createRoute({
   validateSearch: dashboardSearchSchema,
   component: drawing([DashboardBoard], function Dashboard() {
     const { baseId, dashboardId } = dashboardRoute.useParams();
-    const { filters } = dashboardRoute.useSearch();
+    const { filters, dates } = dashboardRoute.useSearch();
     return (
       <DashboardBoard
         baseId={baseId}
         dashboardId={dashboardId}
         choices={filters}
+        dates={dates}
       />
     );
   }),

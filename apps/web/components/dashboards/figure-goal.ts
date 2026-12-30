@@ -37,6 +37,17 @@ export function goalOf(config: Record<string, unknown>): Goal | null {
   };
 }
 
+/**
+ * The goal a chart draws, its dates grouped by `period`: that of a month is
+ * none of the weeks still drawn while the months are read (ADR 0300).
+ */
+export function goalDrawn(
+  config: Record<string, unknown>,
+  period: string | null | undefined,
+): Goal | null {
+  return (config.period ?? "day") === (period ?? "day") ? goalOf(config) : null;
+}
+
 /** Whether a figure is a duration, whose goal is typed as one: `7:30`. */
 export function measuresDuration(
   fn: string,

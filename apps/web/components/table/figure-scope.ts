@@ -12,6 +12,7 @@ import {
   figureRows,
   type RowsBehind,
   selectOptionNames,
+  widgetByDates,
 } from "@tableurdb/core";
 import type { CatalogTable, ViewItem } from "../../lib/types";
 import type { FigureAddress, FigureSearch } from "../dashboards/figure-address";
@@ -34,6 +35,7 @@ export type FigureScope =
   | {
       state: "found";
       address: FigureAddress;
+      /** As its reader saw it, its dates by what they chose. */
       widget: NamedWidget;
       /** The view the figure reads, whose filter holds in any other. */
       viewId: string | undefined;
@@ -65,14 +67,16 @@ export function figureScope(input: {
   // The steps of a circuit are its states: without them, none is found.
   const circuit = table.columns.some((item) => item.fieldType === "row_state");
   if (circuit && !states) return { state: "waiting" };
-  const widget = dashboard.widgets.find(({ id }) => id === address.widget);
-  if (!widget) return { state: "gone" };
+  const set = dashboard.widgets.find(({ id }) => id === address.widget);
+  if (!set) return { state: "gone" };
   const {
     dashboard: _dashboard,
     widget: _widget,
     filters = {},
+    dates,
     ...place
   } = address;
+  const widget = widgetByDates(set, dates, table.columns);
   const { filter, chosen } = dashboardFilterOn(dashboard.filters, filters, {
     id: table.id,
     fields: table.columns.map((column) => filteredField(column)),

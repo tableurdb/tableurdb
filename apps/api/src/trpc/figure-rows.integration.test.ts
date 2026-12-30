@@ -12,6 +12,7 @@ import {
   figureRows,
   type FilterKind,
   type RowsBehind,
+  widgetByDates,
 } from "@tableurdb/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadBindings } from "../auth/access.js";
@@ -239,6 +240,60 @@ describe("the rows behind a figure", () => {
         }
       }
     }
+  });
+
+  it("are those of the dates its reader asks for, and as many", async () => {
+    const fields = Object.entries(kinds).map(([name, kind]) => ({
+      name,
+      kind,
+    }));
+    const asked = async (
+      kind: "chart" | "pivot",
+      config: object,
+      dates: "week" | "month",
+    ) => {
+      const made = await widget(kind, config);
+      const read = await owner().dashboards.widgetData({
+        dashboardId: ids.board,
+        widgetId: made.id,
+        timeZone,
+        dates,
+      });
+      return { read, made: widgetByDates(made, dates, fields) };
+    };
+    const monthly = { groupBy: "due", period: "month" };
+    const { read, made } = await asked("chart", monthly, "week");
+    if (read.kind !== "chart") throw new Error("a chart expected");
+    expect(read.period).toBe("week");
+    // The first and the last day of June are of weeks a month apart.
+    expect(read.categories).toEqual([
+      "2026-06-01",
+      "2026-06-08",
+      "2026-06-15",
+      "2026-06-22",
+      "2026-06-29",
+      null,
+    ]);
+    expect(read.series[0]?.values).toEqual([1, 0, 0, 0, 2, 2]);
+    for (const [at, key] of read.categories.entries()) {
+      const { total } = await opened(behindOf(made, { key }));
+      expect(total, String(key)).toBe(read.series[0]?.values[at]);
+    }
+
+    const pivot = { rowsBy: "region", columnsBy: "due", fn: "count_all" };
+    const { read: table, made: byMonth } = await asked("pivot", pivot, "month");
+    expect(table).toMatchObject({
+      periods: { row: null, column: "month" },
+      columns: ["2026-06-01", "2026-07-01", null],
+    });
+    if (table.kind !== "pivot") throw new Error("a pivot table expected");
+    for (const [at, series] of table.columns.entries()) {
+      const { total } = await opened(behindOf(byMonth, { series }));
+      expect(total, String(series)).toBe(table.columnTotals[at]);
+    }
+    // One that groups no date is what it was.
+    const { read: plain } = await asked("chart", { groupBy: "region" }, "week");
+    expect(plain).toMatchObject({ period: null });
   });
 
   it("tells apart what a filter finds together", async () => {

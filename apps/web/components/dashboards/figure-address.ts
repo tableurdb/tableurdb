@@ -1,7 +1,7 @@
 /**
  * How an address says that a table shows the rows behind a dashboard's figure
- * (ADR 0295): the widget, the figure's place in it, and what was chosen in the
- * dashboard's filters. The rows themselves are worked out where the table is
+ * (ADR 0295): the widget, the figure's place in it, and what was chosen on the
+ * dashboard, its filters and the detail of its dates. The rows themselves are worked out where the table is
  * opened, from the widget as it is then.
  */
 import { type FigurePlace, figurePlaceSchema } from "@tableurdb/core";
@@ -12,6 +12,7 @@ export const figureAddressSchema = figurePlaceSchema.extend({
   dashboard: z.uuid(),
   widget: z.uuid(),
   filters: dashboardSearchSchema.shape.filters,
+  dates: dashboardSearchSchema.shape.dates,
 });
 export type FigureAddress = z.infer<typeof figureAddressSchema>;
 

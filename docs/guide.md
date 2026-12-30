@@ -425,6 +425,12 @@ compared with the period before or with the same one a year before, and whether 
 is good news. A period chosen for that date in the dashboard's filters takes the place of
 its own.
 
+Where a chart or a pivot table groups dates, "Dates grouped by" stands beside the
+dashboard's filters: look at the same figures by the day, the week, the month, the quarter
+or the year. Like a filter, it is your choice alone, and stands in the page's address. A
+pivot table with dates both ways, months across years, stays as it is, and a public link
+does not offer it: it gives no more detail than the dashboard is set to.
+
 A figure or a chart may have a goal: type it in the widget's settings, as the figure is
 written, and name it if it is a budget or a quota. The figure says how much of it is
 reached; a chart of columns, bars, lines or areas draws a broken line at it. The goal of a

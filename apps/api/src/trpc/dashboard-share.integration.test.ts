@@ -366,6 +366,39 @@ describe("a dashboard's public link", () => {
     ).toMatchObject({ value: "7" });
   });
 
+  it("gives no more detail of its dates than its dashboard is set to", async () => {
+    const { id: tableId } = await call().catalog.createTable({
+      baseId: world.baseId,
+      name: "Visits",
+      columns: [{ name: "day", label: "Day", fieldType: "date" }],
+    });
+    await call().rows.insertMany({
+      tableId,
+      rows: [{ day: "2026-06-01" }, { day: "2026-06-30" }],
+    });
+    const { id: dashboardId } = await call().dashboards.create({
+      baseId: world.baseId,
+      name: "Visits",
+    });
+    const config = { tableId, groupBy: "day", period: "month" };
+    const widgetId = await widget("By month", "chart", config, dashboardId);
+    // Who reads the dashboard itself asks for its days (ADR 0300).
+    const days = await call().dashboards.widgetData({
+      dashboardId,
+      widgetId,
+      dates: "day",
+    });
+    expect(days.kind === "chart" && days.categories).toHaveLength(30);
+    const { token } = await link({}, dashboardId);
+    const asked = { token, widgetId, dates: "day" };
+    expect(await visit().share.dashboardWidget(asked)).toMatchObject({
+      period: "month",
+      categories: ["2026-06-01"],
+    });
+    await call().dashboards.delete({ dashboardId });
+    await call().catalog.deleteTable({ tableId });
+  });
+
   it("is kept to signed-in people when it says so, on each of its readings", async () => {
     const { token } = await link({
       password: LINK_PASSWORD,
