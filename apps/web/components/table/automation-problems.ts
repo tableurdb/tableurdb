@@ -5,6 +5,7 @@ import {
   callProofOf,
   filterGap,
   isAside,
+  isDecimalString,
   leavesToDo,
   isAnswerStatus,
   isEmail,
@@ -52,6 +53,7 @@ export type AutomationPart =
   | "secretValue"
   | "proofHeader"
   | "proofSecret"
+  | "figureValue"
   | "condition";
 
 /**
@@ -326,6 +328,11 @@ export function automationProblems(
     : [{ at: "", part: "name" }];
   if (draft.trigger?.type === "enters_filter") {
     found.push(...filterProblems(draft.trigger.filter, "t"));
+  }
+  if (draft.trigger?.type === "figure_passes") {
+    const { value, filter } = draft.trigger;
+    if (!isDecimalString(value)) found.push({ at: "t", part: "figureValue" });
+    found.push(...filterProblems(filter, "t"));
   }
   const proof = draft.trigger && callProofOf(draft.trigger);
   if (proof && proof.type !== "signed" && !isProofHeader(proof.header)) {

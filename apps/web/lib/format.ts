@@ -1,29 +1,23 @@
-import {
-  attachmentList,
-  cellText,
-  formatDate,
-  formatDuration,
-  formatNumber,
-  intlTag,
-  isDecimalString,
-  type Locale,
-  type NumberFormat,
-} from "@tableurdb/core";
-import type { CatalogColumn } from "./types";
+import { attachmentList, intlTag, type Locale } from "@tableurdb/core";
 
 // A cell's own text is written as everywhere else: the messages an
 // automation sends say it alike.
 export {
+  aggregateKeepsFormat,
   attachmentList,
   type AttachmentValue,
   cellDisplay,
+  durationFormatOf,
+  formatAggregate,
   formatDate,
   formatDuration,
   formatNumber,
   isLinkArray,
   type LinkValue,
   type NumberFormat,
+  numberFormatOf,
   peopleNames,
+  sharesOf,
 } from "@tableurdb/core";
 
 /**
@@ -87,104 +81,6 @@ export function formatClock(value: Instant, language: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-/** Aggregates whose result is a value of the field: written as the field is. */
-const VALUE_AGGREGATES = new Set([
-  "sum",
-  "avg",
-  "median",
-  "min",
-  "max",
-  "std_dev",
-]);
-
-/** What writing an aggregate asks of the field it was taken over. */
-type MeasuredColumn = Pick<CatalogColumn, "kind" | "config"> &
-  Partial<Pick<CatalogColumn, "fieldType" | "duration" | "numberFormat">>;
-
-/**
- * The format a field's numbers are written in, if it has one: its own, or
- * the one a lookup or a rollup brings from its target.
- */
-export function numberFormatOf(
-  column:
-    | (Pick<CatalogColumn, "config"> &
-        Partial<Pick<CatalogColumn, "numberFormat">>)
-    | undefined,
-): NumberFormat | undefined {
-  return column?.config.number ?? column?.numberFormat ?? undefined;
-}
-
-/**
- * How a field writes its durations, when they are what it holds: its own
- * values, or those a lookup or a rollup brings.
- */
-export function durationFormatOf(
-  column: MeasuredColumn | undefined,
-): string | undefined {
-  if (column?.duration) return column.duration;
-  return column?.fieldType === "duration"
-    ? (column.config.durationFormat ?? "h:mm")
-    : undefined;
-}
-
-/**
- * Whether an aggregate of a field is written in the field's format: a sum
- * of euros is euros, a count of them is a number.
- */
-export function aggregateKeepsFormat(fn: string): boolean {
-  return VALUE_AGGREGATES.has(fn);
-}
-
-/** Whether a figure is a percentage: its own, or its field's. */
-export function sharesOf(
-  fn: string,
-  column: MeasuredColumn | undefined,
-): boolean {
-  return (
-    fn.startsWith("percent") ||
-    ((fn === "last" || aggregateKeepsFormat(fn)) &&
-      numberFormatOf(column)?.style === "percent")
-  );
-}
-
-/**
- * An aggregate as people read it, in a grid's footer and on a dashboard:
- * a value of the field in the field's format, a share as a percentage, a
- * count as a whole number, a date as a date. `maxDecimals` holds a value
- * whose field sets no precision to so many decimals.
- */
-export function formatAggregate(
-  value: unknown,
-  fn: string,
-  column: MeasuredColumn | undefined,
-  locale: Locale,
-  maxDecimals?: number,
-): string {
-  if (value === null || value === undefined) return "—";
-  // Sums, means, and extremes of exact numbers come as decimal text.
-  if (typeof value === "number" || isDecimalString(value)) {
-    if (fn.startsWith("percent"))
-      return `${formatNumber(value, locale, { precision: 1 })} %`;
-    if (aggregateKeepsFormat(fn)) {
-      const duration = durationFormatOf(column);
-      if (duration) return formatDuration(Number(value), locale, duration);
-      const format = numberFormatOf(column);
-      return formatNumber(
-        value,
-        locale,
-        maxDecimals === undefined ? format : { ...format, maxDecimals },
-      );
-    }
-    return formatNumber(value, locale, {
-      precision: fn === "date_range_days" ? 1 : 0,
-    });
-  }
-  if (typeof value === "string" && (fn === "earliest" || fn === "latest")) {
-    return formatDate(value, locale, undefined, column?.kind === "datetime");
-  }
-  return cellText(value);
 }
 
 /**

@@ -18,6 +18,7 @@ import {
 import type { Database } from "@tableurdb/db";
 import { z } from "zod";
 import { otherAccount } from "../admin-control.js";
+import { forgetFigures } from "../automation-figures.js";
 import { tellOwners, type AccessNoticeDeps } from "./emergency-access.js";
 import { tellOfTheirRole, tellOwnersOfRole } from "./role-notices.js";
 import { recordAuthEvent } from "../auth/auth-events.js";
@@ -218,6 +219,7 @@ export async function handOver(
         .set({ createdBy: input.toUserId, authorGoneToldAt: null })
         .where("id", "in", theirAutomations.moving)
         .execute();
+      await forgetFigures(tx, theirAutomations.moving);
       // Their inbound secrets start runs as the automation's author: they
       // follow it.
       await tx

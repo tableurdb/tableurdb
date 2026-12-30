@@ -15,6 +15,7 @@ import { useCatalog } from "../../lib/session";
 import type { CatalogBase } from "../../lib/types";
 import { useLabels } from "../table/automation-labels";
 import { PROOF_NAMES } from "../table/call-proof";
+import { FIGURE_PASSES } from "../table/automation-figure";
 import { OPERATOR_LABELS } from "../table/filter-builder";
 
 /** What settings name, as the person reading sees it: fields by name, the rest by id. */
@@ -62,6 +63,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   timeZone: msg`Time zone`,
   transition: msg`Step`,
   on: msg`What starts it`,
+  is: msg`How it passes the value`,
   values: msg`Values`,
   tableId: msg`Table`,
   to: msg`Recipients`,
@@ -238,6 +240,7 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     added: msg`A comment or a reply is added`,
     resolved: msg`A thread is resolved`,
   },
+  is: FIGURE_PASSES,
   unit: { minutes: msg`minutes`, hours: msg`hours`, days: msg`days` },
   accepts: FILE_KIND_NAMES,
   period: PERIODS,

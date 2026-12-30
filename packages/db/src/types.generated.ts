@@ -322,6 +322,16 @@ export interface AuthEvents {
   xactId: Generated<string | null>;
 }
 
+export interface AutomationFigures {
+  automationId: string;
+  lookAt: Generated<Timestamp>;
+  missedAt: Timestamp | null;
+  missedToldAt: Timestamp | null;
+  past: boolean | null;
+  readAt: Timestamp | null;
+  tookMs: Generated<number>;
+}
+
 export interface AutomationMatches {
   automationId: string;
   rowId: string;
@@ -1513,6 +1523,7 @@ export interface DB {
   attributions: Attributions;
   auditEvents: AuditEvents;
   authEvents: AuthEvents;
+  automationFigures: AutomationFigures;
   automationMatches: AutomationMatches;
   automationRests: AutomationRests;
   automationRunPace: AutomationRunPace;

@@ -18,6 +18,8 @@ import {
   type AutomationTrigger,
   answersCall,
   automationFieldsGone,
+  FIGURE_KEY,
+  type FigureTrigger,
   automationsCalled,
   automationTables,
   unknownTextKeys,
@@ -119,6 +121,19 @@ import { AUTHOR_NEEDS, authorsGoneOn } from "./authors-gone.js";
 import { decryptSecret, encryptSecret } from "./auth/crypto.js";
 import type { KeyRing } from "./auth/key-ring.js";
 import { type ScriptSecret, scriptHost } from "./automation-scripts/host.js";
+import {
+  beginFigure,
+  type FigureRead,
+  figureInWords,
+  figureOffered,
+  lookAgain,
+  lookAtFiguresSoon,
+  LOOK_MS,
+  noteFigure,
+  noteMissed,
+  readFigure,
+  takeLook,
+} from "./automation-figures.js";
 import {
   allRefused,
   type FollowedReport,
@@ -472,6 +487,15 @@ async function assertNames(
     }
   };
   if (trigger.type === "enters_filter") assertFilter(engine, trigger.filter);
+  if (trigger.type === "figure_passes") {
+    if (trigger.filter) assertFilter(engine, trigger.filter);
+    if (
+      (trigger.column !== undefined && !own.has(trigger.column)) ||
+      !figureOffered(engine, trigger)
+    ) {
+      throw new AppError("invalid_automation");
+    }
+  }
   if (
     trigger.type === "button" &&
     own.get(trigger.column)?.fieldType !== "button"
@@ -699,8 +723,10 @@ export async function listAutomations(db: Database, tableId: string) {
         .on("h.kind", "=", "inbound_hook")
         .on("h.revokedAt", "is", null),
     )
+    .leftJoin("automationFigures as f", "f.automationId", "a.id")
     .selectAll("a")
     .select(["u.displayName as createdByName", "h.refusedAt"])
+    .select(["f.readAt as figureReadAt", "f.missedAt as figureMissedAt"])
     .where("a.tableId", "=", tableId)
     .orderBy("a.createdAt", "asc")
     .execute();
@@ -727,7 +753,9 @@ export async function listAutomations(db: Database, tableId: string) {
     "automations",
     rows.map((row) => row.createdBy),
   );
-  return rows.map(({ createdByName: createdBy, ...automation }, index) => {
+  return rows.map((row, index) => {
+    const { createdByName: createdBy, ...automation } = row;
+    const { figureReadAt, figureMissedAt } = row;
     const parts = parsed[index];
     const gone = parts
       ? automationFieldsGone({ tableId, ...parts }, fields)
@@ -745,6 +773,9 @@ export async function listAutomations(db: Database, tableId: string) {
       /** Whose account saved it last: the list keeps it to itself. */
       savedBy: automation.createdBy,
       nextRunAt: automation.nextRunAt?.toISOString() ?? null,
+      /** Of one that watches a figure, when it was last read, and since when it is not. */
+      figureReadAt: figureReadAt?.toISOString() ?? null,
+      figureMissedAt: figureMissedAt?.toISOString() ?? null,
       lastRunAt: automation.lastRunAt?.toISOString() ?? null,
       /** How the run of `lastRunAt` went, the last to end or to begin waiting. */
       lastRunStatus: automation.lastRunStatus,
@@ -1477,12 +1508,14 @@ export async function saveAutomation(
     input.enabled && input.trigger.type === "enters_filter"
       ? { trigger: input.trigger }
       : null;
+  const watched = input.trigger.type === "figure_passes" ? input.trigger : null;
   if (input.id) {
     // Whoever saves an automation answers for it: it runs with their rights.
     const id = input.id;
     // A changed condition is read anew: the rows inside it now are noted,
     // and one starts the automation when it comes to meet it afterwards.
     const kept = sameCondition(current, input);
+    const figure = kept ? null : await figureNow(db, input, watched);
     const token = await withAudit(
       db,
       {
@@ -1509,6 +1542,7 @@ export async function saveAutomation(
             .where("automationId", "=", id)
             .execute();
           if (inside) await noteRowsInside(db, tx, { ...input, ...inside, id });
+          await beginFigure(tx, id, figure);
         }
         // Both sides may agree now: only a call refused from here on is said.
         await tx
@@ -1522,6 +1556,7 @@ export async function saveAutomation(
     );
     return { id, ...(token ? { webhookToken: token } : {}) };
   }
+  const figure = await figureNow(db, input, watched);
   const created = await withAudit(
     db,
     { userId: input.createdBy, tableId: input.tableId, source: "web" },
@@ -1538,6 +1573,7 @@ export async function saveAutomation(
       if (inside) {
         await noteRowsInside(db, tx, { ...input, ...inside, id: row.id });
       }
+      await beginFigure(tx, row.id, figure);
       const token = await keepInboundHook(tx, row.id, input.createdBy, hook);
       return { id: row.id, token };
     },
@@ -1618,6 +1654,20 @@ export async function setAutomationEnabled(
     .executeTakeFirst();
   if (!row) throw new AppError("no_row");
   const parsed = parseStored(row);
+  const anew = enabled && !row.enabled;
+  const figure =
+    anew && row.createdBy && parsed?.trigger.type === "figure_passes"
+      ? await figureNow(
+          db,
+          { ...row, ...parsed, enabled, createdBy: row.createdBy },
+          parsed.trigger,
+        ).catch((error: unknown) => {
+          // Whoever switches it on may not be its author: a figure refused to
+          // them is noted by its first look, or said to be missed.
+          if (error instanceof AppError) return null;
+          throw error;
+        })
+      : null;
   await withAudit(
     db,
     { userId: actorId, tableId: row.tableId, source: "web" },
@@ -1634,12 +1684,8 @@ export async function setAutomationEnabled(
       if (!enabled) await releaseWaitingRuns(tx, automationId);
       // Switched on again, a condition is read anew: what entered or
       // left it meanwhile went unseen.
-      if (
-        enabled &&
-        !row.enabled &&
-        row.createdBy &&
-        parsed?.trigger.type === "enters_filter"
-      ) {
+      if (anew) await beginFigure(tx, automationId, figure);
+      if (anew && row.createdBy && parsed?.trigger.type === "enters_filter") {
         await tx
           .deleteFrom("automationMatches")
           .where("automationId", "=", automationId)
@@ -2463,6 +2509,8 @@ type RunRequest = {
   begun?: string | undefined;
   /** It waited past the limit of a delay: it is logged, and does nothing. */
   dropped?: boolean;
+  /** The figure it watches has not been read for long: it is logged, and does nothing. */
+  unread?: boolean;
   /**
    * The run it goes on with, whom it acted as until then, and where it is:
    * the wait of its automation that is over, or the action it failed at.
@@ -2493,6 +2541,9 @@ type RunRequest = {
 
 /** The row a trial was on: `meets` is false when none meets its condition, and it took another. */
 type TriedRow = { id: string; title: string; meets: boolean };
+
+/** The figure a trial read, as a message says it, and whether it is past its value. */
+type TriedFigure = { shown: string; past: boolean };
 
 type RunStatus = "success" | "failed" | "skipped" | "waiting";
 
@@ -2572,6 +2623,8 @@ type Run = {
   row: RowRecord | null;
   /** The row a trial found to be on. */
   tried?: TriedRow;
+  /** The figure a trial read, as a message says it, and whether it is past its value. */
+  figure?: TriedFigure;
   values: Record<string, string>;
   /** The same, as a date takes them (`dayValues`). */
   days: Record<string, string>;
@@ -2741,6 +2794,8 @@ export async function tryAutomation(
   status: RunStatus;
   error?: string;
   row: TriedRow | null;
+  /** The figure it watches as it reads now, and whether it is past its value. */
+  figure?: TriedFigure;
   steps: Step[];
   more: number;
   /** How many of all its steps failed, told or not. */
@@ -2774,6 +2829,7 @@ async function executeRun(
   error?: string;
   steps: Step[];
   row?: TriedRow;
+  figure?: TriedFigure;
 }> {
   let opened: Awaited<ReturnType<typeof openRun>>;
   let { begun } = request;
@@ -2810,6 +2866,9 @@ async function executeRun(
       steps,
       ...(error ? { error } : {}),
       ...("run" in opened && opened.run.tried ? { row: opened.run.tried } : {}),
+      ...("run" in opened && opened.run.figure
+        ? { figure: opened.run.figure }
+        : {}),
     };
   };
   if ("refused" in opened) {
@@ -2840,6 +2899,8 @@ function restNotBegun(
   automation: RunnableAutomation,
   request: RunRequest,
 ): Pick<RunEnd, "rest"> {
+  // A figure that was not read has passed nothing: there is nothing to go on.
+  if (request.unread) return {};
   const { resumed, extra = {}, deleted, comment } = request;
   const by = resumed?.by ?? request.as ?? automation.createdBy;
   const actions = parseStored(automation)?.actions;
@@ -3279,6 +3340,9 @@ async function openRun(
   if (!(await authorExports(deps.db, creatorId, takenOut))) return denied;
   const out = takenOut.length > 0;
   const readEngine = await valuesEngine(deps.db, creatorId, own, out);
+  if (request.unread) {
+    return { startedAt, refused: "failed", error: "Figure not read" };
+  }
   // What is left of one that failed is still to do, once its row is back.
   const noRow = {
     startedAt,
@@ -3327,9 +3391,22 @@ async function openRun(
       : null;
   // Deleted, or its field hidden, since it started this run.
   if (comment && !told) return noRow;
+  // Started by hand, or tried, it reads the figure as it is now.
+  const figure =
+    trigger.type === "figure_passes" &&
+    request.extra?.[FIGURE_KEY] === undefined
+      ? await readFigure(deps.db, readEngine, trigger, {
+          me: creatorId,
+          timeZone,
+        })
+      : null;
+  const given = {
+    ...(request.extra ?? {}),
+    ...(figure ? { [FIGURE_KEY]: figure.text } : {}),
+  };
   const extra = {
     ...(trigger.type === "commented" ? commentValues(told) : {}),
-    ...(request.extra ?? {}),
+    ...given,
   };
   // A trial of a deletion takes a row still there as one just gone.
   const asGone = tried && about === "gone" ? row : null;
@@ -3381,6 +3458,16 @@ async function openRun(
     ...messageValues(readEngine, row ?? before, people, style),
     ...(files ?? {}),
     ...extra,
+    ...(trigger.type === "figure_passes"
+      ? {
+          [FIGURE_KEY]: figureInWords(
+            readEngine,
+            trigger,
+            given[FIGURE_KEY] ?? "",
+            style.locale,
+          ),
+        }
+      : {}),
   };
   // No one asked in a language: the instance's default names it.
   const reason = cutTo(
@@ -3399,13 +3486,18 @@ async function openRun(
         ? { ...resumed.place, inRows: resumed.kept.inRows }
         : null,
       inside: null,
-      given: { ...request.extra },
+      given,
       creatorId,
       own,
       readEngine,
       out,
       row,
       ...(tried ? { tried } : {}),
+      ...(request.trial && figure
+        ? {
+            figure: { shown: shown[FIGURE_KEY] ?? "", past: figure.past },
+          }
+        : {}),
       values: { ...stored, ...extra },
       days: {
         ...dayValues(stored, instantFields(readEngine), timeZone),
@@ -3564,10 +3656,14 @@ function contextOf(run: Run, { given, cut }: Given): WaitContext {
   };
 }
 
-/** Whether a key of the texts is one that a step gave, not its call's body. */
+/**
+ * Whether a key of the texts is one that a step gave, or its author's own
+ * reading of a figure: not its call's body.
+ */
 function givenByStep(key: string): boolean {
   return (
     key === LINK_KEY ||
+    key === FIGURE_KEY ||
     key.startsWith("script_") ||
     isCreatedKey(key) ||
     isResponseKey(key)
@@ -5224,7 +5320,10 @@ export async function handleAutomationEvent(
   event: RowEvent,
 ): Promise<void> {
   const rowId = event.rowId;
-  if (!rowId) return lookSoon(deps.db, event.tableId);
+  if (!rowId) {
+    await lookAtFiguresSoon(deps.db, event.tableId);
+    return lookSoon(deps.db, event.tableId);
+  }
   const depth = event.depth ?? 0;
   const list = await deps.db
     .selectFrom("automations")
@@ -5234,6 +5333,12 @@ export async function handleAutomationEvent(
     .execute();
   const listening = await notHeld(deps, list);
   if (ROW_CHANGES.has(event.event)) await wakeByRow(deps, listening, rowId);
+  if (
+    MOVES_FIGURES.has(event.event) &&
+    listening.some(({ parsed }) => parsed.trigger.type === "figure_passes")
+  ) {
+    await lookAtFiguresSoon(deps.db, event.tableId);
+  }
   await deps.db.transaction().execute(async (tx) => {
     const fired = await matchAutomations(deps, tx, listening, {
       ...event,
@@ -5274,6 +5379,16 @@ export async function runQueuedAutomation(
   const { event, called } = input;
   // Its trigger changed since it was called: a call starts it no more.
   if (called && parsed && parsed.trigger.type !== "called") return;
+  // Another answers for it since, or it watches another figure: what was read
+  // is not theirs to send, and the figure was noted anew.
+  const { watched } = input;
+  if (
+    watched &&
+    (watched.by !== automation.createdBy ||
+      !isDeepStrictEqual(watched.trigger, parsed?.trigger))
+  ) {
+    return;
+  }
   const rowId = called?.rowId ?? event?.rowId;
   const triggeredBy = called?.triggeredBy ?? event?.actorId;
   const context = {
@@ -5288,6 +5403,7 @@ export async function runQueuedAutomation(
       ? { comment: event.comment }
       : {}),
     ...(input.values ? { extra: input.values } : {}),
+    ...(input.unread ? { unread: true } : {}),
   };
   // A run that will only log why it stops takes no place.
   let startedAt: Date | undefined;
@@ -6024,6 +6140,103 @@ export async function lookAtWaits(deps: AutomationDeps): Promise<void> {
   }
 }
 
+/**
+ * What a figure reads now, for an automation that is saved or switched on: it
+ * starts when the figure passes its value from then on. Null for one that
+ * watches none, or that is off.
+ */
+async function figureNow(
+  db: Database,
+  of: {
+    enabled: boolean;
+    createdBy: string;
+    tableId: string;
+    trigger: AutomationTrigger;
+    actions: readonly AutomationAction[];
+  },
+  trigger: FigureTrigger | null,
+): Promise<FigureRead | null> {
+  if (!trigger || !of.enabled) return null;
+  const engine = await conditionEngine(db, of);
+  if (!engine) throw new AppError("access_denied");
+  return readFigure(db, engine, trigger, {
+    me: of.createdBy,
+    timeZone: await zoneOf(db, trigger),
+  });
+}
+
+/**
+ * Reads the figures automations watch, those due the longest first, and starts
+ * the automation of each that has passed its value since it was last read (ADR
+ * 0305). One after another, for a minute: a client's database slow to answer
+ * holds one worker, and what it kept waiting comes first the next time.
+ */
+export async function lookAtFigures(deps: AutomationDeps): Promise<void> {
+  const time = () => deps.clock?.() ?? new Date();
+  const now = time();
+  const list = await deps.db
+    .selectFrom("automations as a")
+    .leftJoin("automationFigures as f", "f.automationId", "a.id")
+    .selectAll("a")
+    .where("a.enabled", "=", true)
+    .where("a.tableId", "in", liveTables(deps.db))
+    .where(sql<boolean>`a.trigger ->> 'type' = 'figure_passes'`)
+    .where((eb) =>
+      eb.or([eb("f.lookAt", "is", null), eb("f.lookAt", "<=", now)]),
+    )
+    .orderBy("f.lookAt")
+    .execute();
+  for (const { automation, parsed } of await notHeld(deps, list, "looking")) {
+    const { trigger, actions } = parsed;
+    if (trigger.type !== "figure_passes" || !automation.createdBy) continue;
+    const began = time();
+    if (began.getTime() - now.getTime() >= LOOK_MS) return;
+    if (!(await takeLook(deps.db, automation.id, began))) continue;
+    let read: FigureRead | null = null;
+    try {
+      read = await figureNow(
+        deps.db,
+        { ...automation, trigger, actions, createdBy: automation.createdBy },
+        trigger,
+      );
+    } catch (error) {
+      deps.log(error, "a figure an automation watches could not be read");
+    }
+    const ended = time();
+    await deps.db.transaction().execute(async (tx) => {
+      // Saved or switched off as it was read, it is another's figure.
+      const current = await tx
+        .selectFrom("automations")
+        .select(["enabled", "updatedAt"])
+        .where("id", "=", automation.id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (
+        !current?.enabled ||
+        current.updatedAt.getTime() !== automation.updatedAt.getTime()
+      ) {
+        // What it reads now is not known: not in a quarter of an hour.
+        await lookAgain(tx, automation.id, ended);
+        return;
+      }
+      const run = {
+        automationId: automation.id,
+        watched: { by: automation.createdBy, trigger },
+      } satisfies QueuedRun;
+      if (!read) {
+        if (await noteMissed(tx, automation.id, ended)) {
+          await addJob(tx, TASKS.automationRun, { ...run, unread: true });
+        }
+      } else if (await noteFigure(tx, automation.id, read, ended)) {
+        await addJob(tx, runTask(automation.actions), {
+          ...run,
+          values: { [FIGURE_KEY]: read.text },
+        });
+      }
+    });
+  }
+}
+
 /** How many waits one transaction claims. */
 const WAITS_CLAIMED = 100;
 /** How far ahead waits are claimed: to the next time the scheduler looks. */
@@ -6082,6 +6295,10 @@ type QueuedRun = {
   /** The row another automation calls it about, and how deep that is. */
   called?: z.infer<typeof calledSchema>;
   values?: Record<string, string>;
+  /** Whose reading of which figure starts it. */
+  watched?: { by: string | null; trigger: AutomationTrigger };
+  /** The figure it watches has not been read for long: its history says so. */
+  unread?: true;
   /** The run it goes on with, whose wait is over. */
   resumed?: string;
   /** When the run was first asked for: set once it has had to wait. */
@@ -6171,6 +6388,8 @@ const ROW_CHANGES: ReadonlySet<string> = new Set([
   "update",
   "status",
 ]);
+/** And the events that may move a figure of its table. */
+const MOVES_FIGURES: ReadonlySet<string> = new Set([...ROW_CHANGES, "delete"]);
 
 type Listening = {
   automation: AutomationRow;
@@ -6326,6 +6545,7 @@ async function matchAutomations(
         );
         break;
       }
+      case "figure_passes":
       case "schedule":
       case "button":
       case "webhook":

@@ -16,7 +16,7 @@ import {
   settleRestorePoints,
 } from "../data/restore-schedules.js";
 import { runSortIndexes, sortIndexesWaiting } from "../data/sort-indexes.js";
-import type { RowEvent } from "@tableurdb/core";
+import { automationTriggerSchema, type RowEvent } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import type { CronItem, Task, TaskList } from "graphile-worker";
 import { type Declaration, runDeclared } from "../access/declaration.js";
@@ -24,6 +24,7 @@ import type { Bus } from "../realtime/bus.js";
 import { z } from "zod";
 import {
   handleAutomationEvent,
+  lookAtFigures,
   purgeRuns,
   lookAtWaits,
   queueOverWaits,
@@ -231,6 +232,12 @@ const linePayloadSchema = z.object({ webhookId: z.uuid() });
 const automationRunPayloadSchema = eventPayloadSchema.partial().extend({
   automationId: z.uuid(),
   values: z.record(z.string().max(63), z.string().max(10_000)).optional(),
+  // Whose reading of which figure starts it.
+  watched: z
+    .object({ by: z.uuid().nullable(), trigger: automationTriggerSchema })
+    .optional(),
+  // That figure has not been read for long.
+  unread: z.literal(true).optional(),
   // Another automation's call carries its row, and no event either.
   called: calledSchema.optional(),
   // The run it goes on with, once its automation has waited.
@@ -477,6 +484,9 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
     [TASKS.automationWaits]: async () => {
       await lookAtWaits(await automationDeps());
     },
+    [TASKS.automationFigures]: async () => {
+      await lookAtFigures(await automationDeps());
+    },
     [TASKS.authorsGone]: async () => {
       await tellAuthorsGone(await notifyDeps());
     },
@@ -710,6 +720,12 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
       identifier: "automation_waits",
     },
     {
+      task: TASKS.automationFigures,
+      match: "* * * * *",
+      options: { ...often, queueName: TASKS.automationFigures },
+      identifier: "automation_figures",
+    },
+    {
       task: TASKS.authorsGone,
       match: "41 * * * *",
       options: { ...often, queueName: TASKS.authorsGone },
@@ -927,6 +943,11 @@ export const TASK_ASKS: Record<TaskName, Declaration> = {
   automation_schedules: { exception: "instance" },
   // The conditions runs wait for are read as those they act as.
   automation_waits: {
+    exception: "instance",
+    also: ["rows.write", "data.export"],
+  },
+  // A figure is read as its automation's author reads the rows.
+  automation_figures: {
     exception: "instance",
     also: ["rows.write", "data.export"],
   },

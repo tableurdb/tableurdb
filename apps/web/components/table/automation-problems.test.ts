@@ -436,6 +436,40 @@ describe("an automation's conditions", () => {
   });
 });
 
+describe("the figure an automation watches", () => {
+  const lacks = (rest: object) =>
+    automationProblems(
+      {
+        name: "Stock",
+        trigger: {
+          type: "figure_passes",
+          fn: "sum",
+          column: "stock",
+          is: "lt",
+          value: "10",
+          ...rest,
+        },
+        actions: [{ type: "notify", message: "{{figure}}", users: [TABLE] }],
+      },
+      true,
+    );
+
+  it("lacks nothing with its value, of every row or of some", () => {
+    expect(lacks({})).toEqual([]);
+    expect(lacks({ value: "-0.5" })).toEqual([]);
+    const conditions = [{ column: "state", op: "is", value: "Open" }];
+    expect(lacks({ filter: { conjunction: "and", conditions } })).toEqual([]);
+  });
+
+  it("lacks the value it is to pass, and that of a condition", () => {
+    expect(lacks({ value: "" })).toEqual([{ at: "t", part: "figureValue" }]);
+    const conditions = [{ column: "state", op: "is", value: "" }];
+    expect(lacks({ filter: { conjunction: "and", conditions } })).toEqual([
+      { at: "t", part: "condition" },
+    ]);
+  });
+});
+
 describe("an action set aside", () => {
   const note = { type: "update_record", values: { note: "x" } } as const;
   const script = { type: "run_script", code: "return 1" } as const;

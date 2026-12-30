@@ -61,6 +61,15 @@ export function TrialResult(props: {
           {t`The row is still there: it was tried as if just deleted.`}
         </p>
       ) : null}
+      {trial.figure ? (
+        <p>
+          {trial.figure.shown === ""
+            ? t`There is no figure now, as no row gives one: it was tried as if it had passed the value.`
+            : trial.figure.past
+              ? t`The figure is ${{ figure: trial.figure.shown }} now, past the value.`
+              : t`The figure is ${{ figure: trial.figure.shown }} now, not past the value: it was tried as if it were.`}
+        </p>
+      ) : null}
       {trigger === "webhook" ? (
         <p className="text-muted-foreground">
           {t`No call was received: the values its body would give are empty.`}

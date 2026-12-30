@@ -99,6 +99,7 @@ import {
   useRan,
 } from "./automation-labels";
 import { ChangeEditor, changingFields } from "./automation-change";
+import { FigureEditor, FIRST_FIGURE, useFigureRead } from "./automation-figure";
 import { callSample, type ProofSecret, proofSecretSent } from "./call-proof";
 import { CallProofEditor } from "./call-proof-editor";
 import {
@@ -214,6 +215,8 @@ function defaultTrigger(
       return { type, column: changingFields(columns)[0]?.name ?? "" };
     case "enters_filter":
       return { type, filter: { conjunction: "and", conditions: [] } };
+    case "figure_passes":
+      return FIRST_FIGURE;
     case "form_submitted":
       return { type };
     case "schedule":
@@ -1341,6 +1344,39 @@ function TriggerEditor(props: {
           />
         </FilterPart>
       );
+    case "figure_passes":
+      return (
+        <FigureEditor
+          trigger={trigger}
+          columns={table.columns}
+          onChange={props.onChange}
+        >
+          <div className="flex flex-col gap-1">
+            <p className="text-muted-foreground">
+              {t`Of the rows that meet (no condition: all of them)`}
+            </p>
+            <FilterPart
+              at="t"
+              label={t`The rows the figure is of`}
+              group={trigger.filter}
+              columns={table.columns}
+              empty=""
+            >
+              <FilterBuilder
+                group={trigger.filter ?? EMPTY_FILTER}
+                columns={table.columns}
+                people={table.people}
+                onChange={(filter: FilterGroup) => {
+                  const { filter: _filter, ...all } = trigger;
+                  props.onChange(
+                    filter.conditions.length === 0 ? all : { ...all, filter },
+                  );
+                }}
+              />
+            </FilterPart>
+          </div>
+        </FigureEditor>
+      );
     case "step_taken":
       return (
         <Select
@@ -1467,6 +1503,7 @@ function Health({ automation }: { automation: Automation }) {
   const { t } = useLingui();
   const when = useWhen();
   const { enabled, lastRunAt, lastRunStatus, nextRunAt } = automation;
+  const figure = useFigureRead()(automation);
   const failed = lastRunStatus === "failed";
   const said = [
     ...(lastRunAt
@@ -1481,13 +1518,16 @@ function Health({ automation }: { automation: Automation }) {
     ...(enabled && nextRunAt
       ? [t`Next run ${{ date: when.instant(nextRunAt) }}`]
       : []),
+    ...(figure ? [figure.text] : []),
   ];
   return said.map((line) => (
     <p
       key={line}
       className={cn(
         "text-xs",
-        failed && line === said[0] ? "text-danger" : "text-muted-foreground",
+        (failed && line === said[0]) || (figure?.missed && line === figure.text)
+          ? "text-danger"
+          : "text-muted-foreground",
       )}
     >
       {line}

@@ -71,6 +71,7 @@ export function PartMissing(props: {
     secretValue: t`Give the secret's value.`,
     proofHeader: t`Give the header's name: letters, digits and dashes.`,
     proofSecret: t`Give the secret the call proves itself with, or make one.`,
+    figureValue: t`Give the value the figure is to pass.`,
   };
   return (
     <p id={`${id}-problem`} className="text-xs text-danger">

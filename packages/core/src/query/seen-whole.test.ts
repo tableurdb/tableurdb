@@ -7,7 +7,11 @@ import type {
   EngineColumn,
   EngineTable,
 } from "./engine";
-import { definitionSeenWhole, fieldsSeenWhole } from "./seen-whole";
+import {
+  definitionSeenWhole,
+  fieldsSeenWhole,
+  fieldsShown,
+} from "./seen-whole";
 
 const field = (
   name: string,
@@ -187,5 +191,45 @@ describe("fieldsSeenWhole", () => {
     expect(
       definitionSeenWhole(salary, { config: through({ target: "team" }) }),
     ).toBe(true);
+  });
+});
+
+describe("fieldsShown", () => {
+  const shown = (catalog: EngineCatalog) =>
+    tasks.columns
+      .map((column) => column.name)
+      .filter((name) => fieldsShown(catalog, [name]));
+
+  it("refuses what is worked out from a hidden field, as the whole reading does", () => {
+    const salary = engine({
+      hidden: (table, name) => table === "people" && name === "salary",
+    });
+    expect(shown(salary)).toEqual(seen(salary));
+    expect(fieldsShown(salary, ["title", "again"])).toBe(false);
+  });
+
+  it("lets by what is read on some rows only: those are the reader's own", () => {
+    const some = engine({
+      shownOn: (table, name) =>
+        table === "tasks" && name === "bonus" ? mine : undefined,
+      rowFilter: () => mine,
+    });
+    expect(shown(some)).toEqual(
+      tasks.columns.map(({ name }) => name).filter((name) => name !== "lost"),
+    );
+  });
+
+  it("refuses what a link reads in a table that is not the reader's", () => {
+    expect(shown(engine({}, (table) => table === "tasks"))).toEqual([
+      "title",
+      "bonus",
+      "plain",
+      "raised",
+    ]);
+  });
+
+  it("refuses a field that is gone, or worked out from one", () => {
+    expect(fieldsShown(engine({}), ["nowhere"])).toBe(false);
+    expect(fieldsShown(engine({}), ["lost"])).toBe(false);
   });
 });

@@ -37,6 +37,7 @@ function useKeyWords(): Record<string, string | undefined> {
     comment_text: t`What the comment says`,
     comment_by: t`Who commented`,
     comment_field: t`Field commented on`,
+    figure: t`Figure, as it was read`,
     body: t`What the call sent, whole`,
     form_link: t`Link made to the form`,
     created_record_id: t`Identifier of the row created`,

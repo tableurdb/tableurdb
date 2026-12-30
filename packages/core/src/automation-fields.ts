@@ -13,6 +13,7 @@
 import {
   actionsDone,
   daysFromToday,
+  figureFields,
   hasScript,
   isResponseKey,
   isCreatedKey,
@@ -182,6 +183,12 @@ export function forgetFieldInAutomation(
     trigger.column === name
   ) {
     trigger = { ...trigger, column: REMOVED_FIELD };
+  } else if (own && trigger.type === "figure_passes") {
+    trigger = {
+      ...trigger,
+      ...(trigger.column === name ? { column: REMOVED_FIELD } : {}),
+      ...(trigger.filter ? { filter: filter(trigger.filter, own) } : {}),
+    };
   }
   /**
    * A step about the rows of `rowsOf`, its texts reading the values of
@@ -380,6 +387,7 @@ export function automationFieldsGone(
   const { trigger } = parts;
   if (trigger.type === "row_updated") lacks(own, trigger.columns ?? []);
   if (trigger.type === "enters_filter") filter(own, trigger.filter);
+  if (trigger.type === "figure_passes") lacks(own, figureFields(trigger));
   if (trigger.type === "button" || trigger.type === "value_changed") {
     lacks(own, [trigger.column]);
   }

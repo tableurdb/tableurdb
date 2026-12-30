@@ -615,9 +615,9 @@ It may start when a row is created, changed, deleted, or first meets a
 filter; when a single select goes from one of its options to another, such as
 back from "Done"; when a form is submitted; when a button on a row is clicked;
 when a row takes a step of its circuit; when a row or one of its cells is
-commented on, or a thread there resolved; on a schedule, from every five minutes
-to one day of the month, or its last; when another automation calls it; or when
-another program posts to its own secret address. One that watches changes can
+commented on, or a thread there resolved; when a figure of the table passes a value;
+on a schedule, from every five minutes to one day of the month, or its last; when
+another automation calls it; or when another program posts to its own secret address. One that watches changes can
 start on a row created too. A row that meets the filter
 already, when the automation is saved or switched on, does not start it:
 it starts when a row comes to meet it. A client's table does not offer the
@@ -625,6 +625,17 @@ change from one option to another, whose values it does not keep: there, wait
 for a row changed, or for one that meets a filter. The secret address answers
 202 to a JSON body, and 404 to what it cannot read, or to anything while the
 automation is switched off.
+
+**A figure passes a value** watches a count, a sum, a mean or any other figure a grid's
+footer gives, of all the rows or of those that meet a condition: the stock that falls below
+1,000, ten open requests. Write the value as the figure is written, 7:30 for a duration. The
+automation starts once, as the figure passes, and again only after it has come back; one
+past its value already, as it is saved or switched on, does not start it. The figure is the
+one its author reads. It is read within a minute of a change of the table's rows, and every
+15 minutes otherwise, for a day that comes or a client's own write; less often when it takes
+long to work out. There is no row to act on: tell someone, create a row, call an address,
+and write the figure as `{{figure}}`. Beside the automation, the list says when it was last
+read, or since when it cannot be.
 
 Whoever holds that address can start the automation. **What a call proves itself with**
 asks more: a signature as [Standard Webhooks](https://www.standardwebhooks.com) writes
