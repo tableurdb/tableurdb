@@ -346,8 +346,8 @@ describe("a table's webhook, as its receiver gets it", () => {
     });
 
     it("keeps each for its own time, the last five at most", async () => {
-      const secrets = [own.secret, await renew(168)];
-      secrets.unshift(...[await renew(24)]);
+      await renew(168);
+      await renew(24);
       const [week, day] = await kept();
       expect(Number(week?.signsUntil)).toBeGreaterThan(
         Number(day?.signsUntil) + 5 * 24 * 3_600_000,
