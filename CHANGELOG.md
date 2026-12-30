@@ -30,6 +30,12 @@ first.
   `catalog.renewWebhookSecret` takes `keptHours`, and stops the one before at once
   without it, as it did. A receiver that compares the whole `webhook-signature` header
   with one signature has to look for its own among them. Migration 0039. ADR 0287.
+- **A call to an automation's address proves who sends it,** where its author asks: a
+  signature as Standard Webhooks writes it, which another instance's webhooks carry, a
+  signature of the body in a header, or a value in a header. A call without it is
+  answered 401 and starts nothing, and the automation says when one was last refused. By
+  the API, the trigger `webhook` takes `proof`, whose secret is one of `secrets` with an
+  empty `host`. Migration 0040. ADR 0288.
 - **All that a webhook failed to send is sent again in one gesture.** After an outage
   longer than a day, the webhook says how many deliveries it gave up; its log shows them
   alone and sends them again together, one after the other in the order things happened,

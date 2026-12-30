@@ -95,6 +95,49 @@ describe("an import of a file at an address", () => {
   });
 });
 
+describe("the proof a call gives", () => {
+  const saved = (proof: unknown, secrets?: unknown, type = "webhook") =>
+    createAutomationInputSchema.safeParse({
+      tableId: TABLE,
+      name: "Orders",
+      trigger: { type, ...(proof === undefined ? {} : { proof }) },
+      actions: [{ type: "create_record", tableId: TABLE, values: {} }],
+      ...(secrets === undefined ? {} : { secrets }),
+    }).success;
+  const signed = { type: "signed", secret: "MINE" };
+  const own = { name: "MINE", host: "", value: "s3cret" };
+  const other = { name: "TOKEN", host: "api.example.com", value: "x" };
+
+  it("is asked of a call alone, with a secret that goes nowhere", () => {
+    expect(saved(signed, [own, other])).toBe(true);
+    // Not sent, the secrets stay as they are: the server looks at them.
+    expect(saved(signed)).toBe(true);
+    for (const type of ["header", "body_signed"]) {
+      expect(saved({ type, header: "Webhook-Signature", secret: "MINE" })).toBe(
+        true,
+      );
+    }
+    expect(saved(signed, undefined, "form_submitted")).toBe(false);
+  });
+
+  it("is refused without its secret, a header's name, or with one that is sent", () => {
+    expect(saved(signed, [other])).toBe(false);
+    expect(saved(signed, [{ ...other, name: "MINE" }])).toBe(false);
+    expect(saved({ type: "signed" })).toBe(false);
+    expect(saved({ type: "header", secret: "MINE" })).toBe(false);
+    for (const header of ["", "X Key", "Clé", "X-Key:"]) {
+      expect(saved({ type: "header", header, secret: "MINE" })).toBe(false);
+    }
+    expect(saved({ ...signed, header: "X-Key" })).toBe(false);
+  });
+
+  it("is what alone lets a secret go nowhere", () => {
+    expect(saved(undefined, [other])).toBe(true);
+    expect(saved(undefined, [own])).toBe(false);
+    expect(saved(signed, [own, { ...own, name: "ELSE" }])).toBe(false);
+  });
+});
+
 describe("a message to Slack or Teams", () => {
   it("writes the body each service takes, cut to what it shows", () => {
     expect(JSON.parse(writeSlackMessage("Row ready"))).toEqual({

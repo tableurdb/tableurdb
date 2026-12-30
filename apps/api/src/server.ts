@@ -101,6 +101,7 @@ import { readGateSettings } from "./settings.js";
 import { registerWebApp } from "./web-app.js";
 import { resolveSmtp } from "./integrations/smtp.js";
 import { sendCallAnswer } from "./call-answer.js";
+import { keepSentBytes } from "./sent-bytes.js";
 import { GridHub, type HeldMessage, SOCKET_OPTIONS } from "./ws.js";
 
 /** Messages a page may send before its session is looked up. */
@@ -438,39 +439,49 @@ export async function createApp(deps: {
     },
   );
 
-  // A webhook automation's address: its token is its secret. A body of
-  // 64 KiB at most, read as the app reads any (JSON, a form, text), whose
-  // fields a run takes as `{{body_<field>}}`; any other answer is the same
-  // 404, whatever the body. One that answers its caller runs in the request
-  // (ADR 0249).
-  app.post<{ Params: { token: string } }>(
-    "/hooks/automations/:token",
-    {
-      ...declaredRoute({ exception: "inboundHook", ...AUTOMATION_RUN_ASKS }),
-      bodyLimit: 65_536,
-      errorHandler: (error, _request, reply) => {
-        refuseAsUnknownAddress(error, reply);
+  // A webhook automation's address: its token is its secret, beside which
+  // some ask a proof of who calls (ADR 0288). A body of 64 KiB at most, read
+  // as the app reads any (JSON, a form, text), whose fields a run takes as
+  // `{{body_<field>}}`; any other answer is the same 404, whatever the body.
+  // One that answers its caller runs in the request (ADR 0249).
+  void app.register((scope, _options, done) => {
+    keepSentBytes(scope);
+    scope.post<{ Params: { token: string } }>(
+      "/hooks/automations/:token",
+      {
+        ...declaredRoute({ exception: "inboundHook", ...AUTOMATION_RUN_ASKS }),
+        bodyLimit: 65_536,
+        errorHandler: (error, _request, reply) => {
+          refuseAsUnknownAddress(error, reply);
+        },
       },
-    },
-    async (request, reply) => {
-      const answer = await callWebhookAutomation(
-        deps.db,
-        request.params.token,
-        request.body,
-        async () => ({
-          db: deps.db,
-          bus: deps.bus,
-          smtp: (await resolveSmtp(deps.db, deps.env)).config,
-          files: deps.files,
-          webOrigin: deps.env.PUBLIC_URL,
-          log: (error, message) => logFault(request, error, message),
-          key: deps.env.AUTH_ENCRYPTION_KEY,
-          rowsFixed: deps.env,
-        }),
-      );
-      return sendCallAnswer(reply, answer);
-    },
-  );
+      async (request, reply) => {
+        const key = deps.env.AUTH_ENCRYPTION_KEY;
+        const answer = await callWebhookAutomation(
+          deps.db,
+          request.params.token,
+          request.body,
+          async () => ({
+            db: deps.db,
+            bus: deps.bus,
+            smtp: (await resolveSmtp(deps.db, deps.env)).config,
+            files: deps.files,
+            webOrigin: deps.env.PUBLIC_URL,
+            log: (error, message) => logFault(request, error, message),
+            key,
+            rowsFixed: deps.env,
+          }),
+          {
+            headers: request.headers,
+            bytes: request.sentBytes ?? Buffer.alloc(0),
+            key,
+          },
+        );
+        return sendCallAnswer(reply, answer);
+      },
+    );
+    done();
+  });
 
   // A private calendar feed (iCal): its address is its secret, and a
   // feed that cannot be read answers 404 whatever the reason.

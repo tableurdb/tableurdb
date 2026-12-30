@@ -16,6 +16,9 @@ export function sendCallAnswer(
   switch (answer.kind) {
     case "unknown":
       return reply.code(404).send();
+    // It has the address, and not the proof that goes with it.
+    case "unproved":
+      return reply.code(401).send();
     case "answered":
       return reply
         .code(answer.status)

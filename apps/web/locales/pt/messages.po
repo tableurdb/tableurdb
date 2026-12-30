@@ -2263,6 +2263,10 @@ msgstr "Uma chamada para o seu endereço (webhook de entrada)"
 msgid "A call to the object store"
 msgstr "Uma chamada ao armazenamento de objetos"
 
+#: components/table/call-proof-editor.tsx
+msgid "A call was refused, for want of this proof: {when}. Check that both sides hold the same secret."
+msgstr "Uma chamada foi recusada por falta desta prova: {when}. Verifique que os dois lados têm o mesmo segredo."
+
 #: components/table/automation-part.tsx
 msgid "A caller does not wait for a file to be imported: remove this action, and the call is answered at once that the run is queued."
 msgstr "Quem chama não espera pela importação de um ficheiro: retire esta ação e a chamada recebe de imediato a resposta de que a execução está em fila."
@@ -3014,6 +3018,10 @@ msgstr "Um segredo é mantido selado e nunca volta a ser mostrado. O cabeçalho 
 msgid "A secret is sent only to the host it is kept for"
 msgstr "Um segredo só é enviado ao anfitrião para o qual é guardado"
 
+#: components/table/call-proof.ts
+msgid "A secret value, in a header"
+msgstr "Um valor secreto, num cabeçalho"
+
 #: components/table/automation-part.tsx
 msgid "A secret's name starts with a letter, holds only letters, digits and _, and is given once."
 msgstr "O nome de um segredo começa por uma letra, contém apenas letras, algarismos e _ e só pode ser dado uma vez."
@@ -3065,6 +3073,14 @@ msgstr "O link de uma inscrição"
 #: lib/errors.ts
 msgid "A signature is its signer's own: the person signs it themselves"
 msgstr "Uma assinatura pertence a quem assina: só a própria pessoa a pode fazer"
+
+#: components/table/call-proof.ts
+msgid "A signature of its body, in a header"
+msgstr "Uma assinatura do seu corpo, num cabeçalho"
+
+#: components/table/call-proof.ts
+msgid "A signature, as Standard Webhooks writes it"
+msgstr "Uma assinatura, tal como Standard Webhooks a escreve"
 
 #: components/settings/base-settings.tsx
 msgid "A signed HTTPS call (Standard Webhooks) or an email, on every write."
@@ -6582,6 +6598,10 @@ msgstr "Cópia em preparação: até lá, a tabela é lida em direto"
 msgid "Copy in TableurDB"
 msgstr "Cópia no TableurDB"
 
+#: components/table/call-proof-editor.tsx
+msgid "Copy it now to the program that calls: once saved, it is not shown again."
+msgstr "Copie-o agora para o programa que chama: depois de guardado, não volta a ser mostrado."
+
 #: components/shell/sidebar.tsx
 msgid "Copy link"
 msgstr "Copiar o link"
@@ -6657,6 +6677,7 @@ msgid "Copy the SCIM address"
 msgstr "Copiar o endereço SCIM"
 
 #: components/settings/webhooks-panel.tsx
+#: components/table/call-proof-editor.tsx
 msgid "Copy the secret"
 msgstr "Copiar o segredo"
 
@@ -9657,6 +9678,10 @@ msgid "Give the group a name."
 msgstr "Dê um nome ao grupo."
 
 #: components/table/automation-part.tsx
+msgid "Give the header's name: letters, digits and dashes."
+msgstr "Indique o nome do cabeçalho: letras, algarismos e hífenes."
+
+#: components/table/automation-part.tsx
 msgid "Give the host alone, such as api.example.com."
 msgstr "Indique apenas o anfitrião, por exemplo api.example.com."
 
@@ -9684,6 +9709,10 @@ msgstr "Dê um nome ao papel."
 #: components/settings/table-rules-panel.tsx
 msgid "Give the role table by table"
 msgstr "Atribuir o papel tabela a tabela"
+
+#: components/table/automation-part.tsx
+msgid "Give the secret the call proves itself with, or make one."
+msgstr "Indique o segredo com que a chamada se prova, ou crie um."
 
 #: components/table/automation-part.tsx
 msgid "Give the secret's value."
@@ -9948,6 +9977,10 @@ msgstr "Fazer completar por um link…"
 #: components/record/complete-row.tsx
 msgid "Have this row completed"
 msgstr "Fazer completar esta linha"
+
+#: components/table/call-proof-editor.tsx
+msgid "Header that holds it"
+msgstr "Cabeçalho que a contém"
 
 #: components/settings/webhooks-panel.tsx
 #: components/table/call-step.tsx
@@ -10795,6 +10828,10 @@ msgstr "Também altera campos que não vê: responde-lhe alguém que os veja tod
 msgid "It answers 202 to a JSON body, and the run is then queued. It answers 404 to anything it cannot read, and to everything while the automation is switched off."
 msgstr "Responde 202 a um corpo JSON, e a execução fica então na fila. Responde 404 ao que não consegue ler, e a tudo enquanto a automatização estiver desativada."
 
+#: components/table/automations-page.tsx
+msgid "It answers 401 to a call that does not give the proof asked, and nothing runs."
+msgstr "Responde 401 a uma chamada que não dá a prova pedida, e nada é executado."
+
 #: components/table/delete-field-dialog.tsx
 msgid "It cannot be deleted while other fields read it. Change or delete these first:"
 msgstr "Não pode ser eliminado enquanto outros campos o lerem. Altere ou elimine primeiro estes:"
@@ -11229,6 +11266,7 @@ msgid "kept until {date}"
 msgstr "conservado até {date}"
 
 #: components/table/automations-page.tsx
+#: components/table/call-proof-editor.tsx
 msgid "Kept: type to replace it"
 msgstr "Guardado: escreva para o substituir"
 
@@ -11940,6 +11978,10 @@ msgstr "Criar um link só de leitura"
 #: components/settings/restore-points.tsx
 msgid "Make a restore point"
 msgstr "Criar um ponto de restauro"
+
+#: components/table/call-proof-editor.tsx
+msgid "Make a secret"
+msgstr "Criar um segredo"
 
 #: components/admin/api-tokens-tab.tsx
 msgid "Make a token"
@@ -13779,6 +13821,10 @@ msgstr "Nada a substituir"
 #: components/shell/base-activity.tsx
 msgid "Nothing yet."
 msgstr "Ainda não há nada."
+
+#: components/table/call-proof-editor.tsx
+msgid "Nothing: its address is enough"
+msgstr "Nada: o seu endereço basta"
 
 #: components/admin/auth-labels.ts
 msgid "Notice emailed"
@@ -17140,7 +17186,17 @@ msgstr "Segundo campo medido"
 msgid "seconds"
 msgstr "segundos"
 
+#: components/history/setting-words.ts
+#: components/table/call-proof-editor.tsx
+msgid "Secret"
+msgstr "Segredo"
+
+#: components/table/call-proof-editor.tsx
+msgid "Secret both sides hold"
+msgstr "Segredo que os dois lados têm"
+
 #: components/settings/webhooks-panel.tsx
+#: components/table/call-proof-editor.tsx
 msgid "Secret copied"
 msgstr "Segredo copiado"
 
@@ -19460,6 +19516,10 @@ msgstr "As automatizações do botão foram executadas"
 msgid "The button’s condition names a field that is gone or has changed: whoever manages the table can set it again."
 msgstr "A condição do botão nomeia um campo que já não existe ou que mudou: quem gere a tabela pode voltar a defini-la."
 
+#: components/table/call-proof-editor.tsx
+msgid "The call is signed over its id, its time and its body. One sent more than five minutes ago is refused, so that an old call cannot be sent again."
+msgstr "A chamada é assinada sobre o seu identificador, a sua hora e o seu corpo. Uma enviada há mais de cinco minutos é recusada, para que uma antiga não possa ser reenviada."
+
 #: lib/errors.ts
 msgid "The caller had stopped waiting for the answer"
 msgstr "Quem chamava já não esperava pela resposta"
@@ -19870,6 +19930,14 @@ msgstr "O grupo e a lista dos seus membros são removidos. Não é possível anu
 msgid "The group leaves these bases, and its members lose the roles it gave them: {bases}. This cannot be undone."
 msgstr "O grupo sai destas bases e os seus membros perdem os papéis que ele lhes dava: {bases}. Não é possível anular esta ação."
 
+#: components/table/call-proof-editor.tsx
+msgid "The header holds the HMAC-SHA256 of the body, in hexadecimal or in base64, with “sha256=” before it or not."
+msgstr "O cabeçalho contém o HMAC-SHA256 do corpo, em hexadecimal ou em base64, precedido ou não de «sha256=»."
+
+#: components/table/call-proof-editor.tsx
+msgid "The header holds the secret as you type it here, word before it included, such as “Bearer” or “Basic”."
+msgstr "O cabeçalho contém o segredo tal como o escreve aqui, incluindo a palavra que o precede, como «Bearer» ou «Basic»."
+
 #: components/fields/formula-docs.ts
 msgid "The hour, from 0 to 23."
 msgstr "A hora, de 0 a 23."
@@ -20259,6 +20327,10 @@ msgstr "A pessoa poderá voltar a iniciar sessão."
 #: components/admin/security-tab.tsx
 msgid "The person, with a link sent by email"
 msgstr "A própria pessoa, com um link enviado por e-mail"
+
+#: components/table/automations-page.tsx
+msgid "The program that calls signs with the secret you gave: a library of Standard Webhooks does it, in most languages."
+msgstr "O programa que chama assina com o segredo que indicou: uma biblioteca de Standard Webhooks fá-lo, na maioria das linguagens."
 
 #: components/admin/limits-tab.tsx
 msgid "The proof Administration asks for"
@@ -23155,6 +23227,11 @@ msgstr "Resumo semanal"
 #: components/admin/accesses-tab.tsx
 msgid "What"
 msgstr "O quê"
+
+#: components/history/setting-words.ts
+#: components/table/call-proof-editor.tsx
+msgid "What a call proves itself with"
+msgstr "Com que se prova uma chamada"
 
 #: components/admin/limits-tab.tsx
 msgid "What a cell, a formula and a view hold"

@@ -565,6 +565,7 @@ export interface DelegatedAccesses {
   passwordLockedUntil: Timestamp | null;
   permissions: string[] | null;
   recordId: string | null;
+  refusedAt: Timestamp | null;
   revokedAt: Timestamp | null;
   secretHash: string;
   signedInOnly: Generated<boolean>;

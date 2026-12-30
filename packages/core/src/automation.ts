@@ -2,6 +2,7 @@ import { z } from "zod";
 import { type FilterGroup, filterGroupSchema } from "./filter";
 import { isTimeZone, OPTION_NAME_CHARS } from "./field-config";
 import {
+  callHeaderRefusal,
   headerValueSchema,
   isAllowedCallHeader,
   MAX_CALL_HEADERS,
@@ -73,6 +74,43 @@ const optionsLeftOrTakenSchema = z
 
 /** The minutes a schedule may leave between runs: they divide the hour. */
 export const SCHEDULE_MINUTES = [5, 10, 15, 20, 30] as const;
+
+/** A secret's name, as a script writes it: `{{secret.NAME}}`. */
+const secretNameSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/);
+
+/** The header a call proves itself with, as whoever sends it names it. */
+const proofHeaderSchema = z
+  .string()
+  .trim()
+  .refine((name) => callHeaderRefusal(name) !== "name");
+
+/**
+ * How a call to an automation's address proves who sends it (ADR 0288), with
+ * a secret both sides hold: one the automation keeps, by its name, and sends
+ * nowhere.
+ */
+const callProofSchema = z.discriminatedUnion("type", [
+  /** Signed as Standard Webhooks writes it: over its id, its time and its body. */
+  z.object({ type: z.literal("signed"), secret: secretNameSchema }).strict(),
+  /** A header holds the HMAC-SHA256 of its body, in hexadecimal or in base64. */
+  z
+    .object({
+      type: z.literal("body_signed"),
+      header: proofHeaderSchema,
+      secret: secretNameSchema,
+    })
+    .strict(),
+  /** A header holds the secret itself. */
+  z
+    .object({
+      type: z.literal("header"),
+      header: proofHeaderSchema,
+      secret: secretNameSchema,
+    })
+    .strict(),
+]);
+
+export type CallProof = z.infer<typeof callProofSchema>;
 
 export const automationTriggerSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("row_created") }).strict(),
@@ -158,9 +196,12 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
     .strict(),
   /**
    * A call to the automation's secret address (`POST /hooks/automations/<token>`):
-   * its JSON body's fields as `{{body_<field>}}`.
+   * its JSON body's fields as `{{body_<field>}}`. With a `proof`, only one that
+   * gives it.
    */
-  z.object({ type: z.literal("webhook") }).strict(),
+  z
+    .object({ type: z.literal("webhook"), proof: callProofSchema.optional() })
+    .strict(),
   /**
    * Another automation of the base calls it about a row of this table
    * (`call_automation`, ADR 0249). Nothing else starts it.
@@ -581,6 +622,11 @@ export function isAwaitedChange(
   );
 }
 
+/** What a call must give to start an automation, where one is asked. */
+export function callProofOf(trigger: AutomationTrigger): CallProof | undefined {
+  return trigger.type === "webhook" ? trigger.proof : undefined;
+}
+
 /** What a trigger gives its actions of a row. */
 export function triggerRow(
   type: AutomationTrigger["type"],
@@ -588,21 +634,21 @@ export function triggerRow(
   return TRIGGER_ROWS[type];
 }
 
-/** A secret's name, as a script writes it: `{{secret.NAME}}`. */
-const secretNameSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/);
-
-/** The one host a secret is sent to: a name, no port, no path. */
+/** The one host a secret is sent to: a name, no port, no path; empty, none. */
 const secretHostSchema = z
   .string()
   .trim()
   .toLowerCase()
   .max(253)
-  .regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/);
+  .regex(
+    /^$|^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
+  );
 
 /**
  * A secret an automation keeps for its scripts (ADR 0101): sent only to
- * its host, in the place a script wrote its name. Its value is written
- * and never read back: absent, the one already kept stays.
+ * its host, in the place a script wrote its name, or nowhere, for what
+ * proves who calls (`CallProof`). Its value is written and never read back:
+ * absent, the one already kept stays.
  */
 export const automationSecretInputSchema = z
   .object({
@@ -693,6 +739,15 @@ function checkShape(
 ) {
   const names = (input.secrets ?? []).map((secret) => secret.name);
   if (new Set(names).size !== names.length) {
+    context.addIssue({ code: "custom", message: "Invalid automation" });
+  }
+  // The secret that proves a call goes nowhere, and no other goes nowhere.
+  const proving = callProofOf(input.trigger)?.secret;
+  const kept = input.secrets?.filter((secret) => secret.host === "");
+  if (kept?.some((secret) => secret.name !== proving)) {
+    context.addIssue({ code: "custom", message: "Invalid automation" });
+  }
+  if (proving !== undefined && kept?.length === 0) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
   // A loop's actions have its row; the others need the trigger's.

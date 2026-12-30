@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { expect, test, type Page } from "./journey";
 import { accessibilityViolations, signUpWithTable } from "./setup.ts";
 
@@ -154,6 +155,85 @@ test("an automation answers whoever calls its address", async ({ page }) => {
   await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
   await main.getByRole("link", { name: "Runs" }).click();
   await expect(main.getByText(/201/).first()).toBeVisible();
+});
+
+test("an automation asks whoever calls it for a proof", async ({ page }) => {
+  await signUpWithTable(page, "Proof Asker");
+  const main = page.getByRole("main");
+  await openAutomations(page);
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("Name").fill("Take an order");
+  await main.getByLabel("When").selectOption("webhook");
+  await main
+    .getByLabel("Action", { exact: true })
+    .selectOption({ label: "Answer the call" });
+  await main.getByLabel("Answer", { exact: true }).fill("Hi {{body_name}}");
+  const proof = main.getByLabel("What a call proves itself with");
+  await expect(proof).toHaveValue("");
+
+  // It says what it lacks, and takes the keyboard there.
+  await proof.selectOption({ label: "A secret value, in a header" });
+  await expect(main.getByLabel("Header that holds it")).toHaveValue(
+    "Authorization",
+  );
+  await proof.selectOption({
+    label: "A signature, as Standard Webhooks writes it",
+  });
+  await expect(main.getByLabel("Header that holds it")).toBeHidden();
+  const field = main.getByLabel("Secret both sides hold");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByText(/or make one\.$/)).toBeVisible();
+  await expect(field).toBeFocused();
+  await main.getByRole("button", { name: "Make a secret" }).click();
+  await expect(main.getByText(/or make one\.$/)).toBeHidden();
+  const secret = await field.inputValue();
+  expect(secret).toMatch(/^whsec_/);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await main.getByRole("button", { name: "Save" }).click();
+
+  const url = await main.getByLabel("Webhook address").inputValue();
+  await main.getByRole("button", { name: "Done" }).click();
+  const body = '{ "name": "Ana" }';
+  const call = async (key: string) => {
+    const id = "msg_1";
+    const at = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac("sha256", Buffer.from(key.slice(6), "base64"))
+      .update(`${id}.${at}.${body}`)
+      .digest("base64");
+    const said = await page.request.post(url, {
+      headers: {
+        "content-type": "application/json",
+        "webhook-id": id,
+        "webhook-timestamp": at,
+        "webhook-signature": `v1,${signature}`,
+      },
+      data: Buffer.from(body),
+    });
+    return [said.status(), await said.text()];
+  };
+  expect(await call(secret)).toEqual([200, "Hi Ana"]);
+  const refused = main.getByText(/A call was refused, for want of this proof/);
+  await page.reload();
+  await expect(proof).toHaveValue("signed");
+  await expect(refused).toBeHidden();
+
+  // Another's secret opens nothing, and the automation says so.
+  expect(await call(`whsec_${btoa("somebody else's secret")}`)).toEqual([
+    401,
+    "",
+  ]);
+  await page.reload();
+  await expect(refused).toBeVisible();
+  // Its own is not shown again, and stays when it is saved.
+  await expect(field).toHaveValue("");
+  await expect(field).toHaveAttribute("placeholder", /^Kept/);
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(refused).toBeHidden();
+  expect(await call(secret)).toEqual([200, "Hi Ana"]);
 });
 
 test("an automation waits, says until when, and is stopped", async ({
