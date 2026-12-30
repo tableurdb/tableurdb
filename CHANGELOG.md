@@ -49,6 +49,11 @@ first.
   each text lists the row's fields, what the actions before it give and what the last
   trial was answered, with its value: the one chosen goes where the caret is, and
   `{{response_items_0_price}}` is no longer copied by hand.
+- **The run that failed is found among thousands.** An automation's history shows alone
+  those that failed, those that went on after an action that failed or those that wait,
+  says how long each took, and is read to its end, where it stopped at the last 50. By
+  the API, `automations.runs` takes `only` (`failed` and `in_part` are new) and a
+  `cursor`, the `next` of the page before.
 - **All that a webhook failed to send is sent again in one gesture.** After an outage
   longer than a day, the webhook says how many deliveries it gave up; its log shows them
   alone and sends them again together, one after the other in the order things happened,

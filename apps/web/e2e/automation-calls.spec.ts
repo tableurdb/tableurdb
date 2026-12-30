@@ -1,4 +1,6 @@
 import { createHmac } from "node:crypto";
+import pg from "pg";
+import { journeysDatabaseUrl } from "./database-url";
 import { expect, test, type Page } from "./journey";
 import { accessibilityViolations, signUpWithTable } from "./setup.ts";
 
@@ -288,10 +290,10 @@ test("an automation waits, says until when, and is stopped", async ({
     await send(page, "rows.insert", { tableId, values: { name } });
   }
   await main.getByRole("link", { name: "Runs" }).click();
-  const only = main.getByLabel("Only the runs that wait: 2");
+  const all = main.getByRole("button", { name: "Stop the 2 runs that wait" });
   await expect(async () => {
     await page.reload();
-    await expect(only).toBeVisible({ timeout: 2_000 });
+    await expect(all).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await expect(main.getByText(/Waiting · until /)).toHaveCount(2);
   expect(await accessibilityViolations(page)).toEqual([]);
@@ -307,7 +309,10 @@ test("an automation waits, says until when, and is stopped", async ({
     .click();
   await dialog.getByRole("button", { name: "Stop" }).click();
   await expect(main.getByText(/Stopped by hand while it waited/)).toBeVisible();
-  await main.getByLabel("Only the runs that wait: 1").check();
+  await expect(all).toBeHidden();
+  await main
+    .getByLabel("Show", { exact: true })
+    .selectOption({ label: "Those that wait: 1" });
   await expect(main.getByRole("row", { name: /Charlie/ })).toBeHidden();
   await expect(main.getByRole("row", { name: /Bravo/ })).toBeVisible();
 });
@@ -356,6 +361,43 @@ test("an automation goes on after an action that failed, where its author asks",
   const steps = main.getByRole("list", { name: "Steps of this run" });
   await expect(steps.getByRole("listitem")).toHaveCount(2);
   expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Found under many that went well, and the list is read to its end.
+  const automationId = /\/automations\/([0-9a-f-]{36})/.exec(page.url())?.[1];
+  const database = new pg.Client({ connectionString: journeysDatabaseUrl() });
+  await database.connect();
+  try {
+    await database.query(
+      `insert into automation_runs
+         (automation_id, trigger, status, steps, started_at, finished_at)
+       select $1, 'row_created', 'success', '[]', at, at + interval '90 seconds'
+         from generate_series(now() + interval '1 minute',
+           now() + interval '60 minutes', interval '1 minute') at`,
+      [automationId],
+    );
+  } finally {
+    await database.end();
+  }
+  await page.reload();
+  const listed = main.getByRole("region", { name: "Runs" }).getByRole("row");
+  // One is the header's.
+  await expect(listed).toHaveCount(51);
+  await expect(listed.nth(1)).toContainText("1.5 mins");
+  await main.getByRole("button", { name: "Show more" }).click();
+  await expect(listed).toHaveCount(62);
+  await expect(main.getByRole("button", { name: "Show more" })).toBeHidden();
+  const show = main.getByLabel("Show", { exact: true });
+  await show.selectOption({
+    label: "Those that went on after an action that failed",
+  });
+  await expect(listed).toHaveCount(2);
+  await expect(main.getByRole("link", { name: "Bravo" })).toBeVisible();
+  await show.selectOption({ label: "Those that failed" });
+  await expect(main.getByText("No run failed.")).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page
     .getByRole("navigation", { name: "Bases" })
     .getByRole("link", { name: "Samples" })
@@ -495,7 +537,9 @@ test("a run that failed goes on from the action that failed", async ({
   await expect(main.getByText("1. Update the row · Succeeded")).toHaveCount(2);
   await expect(all).toHaveCount(0);
   // The other is found by itself.
-  await main.getByLabel("Only the runs that failed and may go on: 1").check();
+  await main
+    .getByLabel("Show", { exact: true })
+    .selectOption({ label: "Those that failed and may go on: 1" });
   await expect(main.getByText("1. Update the row · Succeeded")).toHaveCount(1);
   await expect(
     main.getByRole("button", {
