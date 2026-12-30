@@ -356,6 +356,8 @@ describe("the automations and webhooks someone is shown", () => {
         planner.call().catalog.testWebhook({ webhookId: id }),
       renewWebhookSecret: (id: string) =>
         planner.call().catalog.renewWebhookSecret({ webhookId: id }),
+      stopFormerSecrets: (id: string) =>
+        planner.call().catalog.stopFormerSecrets({ webhookId: id }),
       webhookDeliveries: (id: string) =>
         planner.call().catalog.webhookDeliveries({ webhookId: id }),
       retryDeliveries: (id: string) =>
@@ -380,6 +382,7 @@ describe("the automations and webhooks someone is shown", () => {
     expect(await errorCode(asks.retryDeliveries(shown))).toBe("ok");
     expect(await errorCode(asks.updateWebhook(shown))).toBe("ok");
     expect(await errorCode(asks.renewWebhookSecret(shown))).toBe("ok");
+    expect(await errorCode(asks.stopFormerSecrets(shown))).toBe("ok");
     expect((await hooksListed(owner)).names).toContain("Pay feed");
     const spare = await owner.call().catalog.createWebhook({
       tableId: people,

@@ -9274,6 +9274,10 @@ msgstr "Zum Beispiel: Genehmigt, Überprüft, Gelesen"
 msgid "For mail to someone whose language is not known yet, and for people whose browser asks for another language, until they pick their own language."
 msgstr "Für E-Mails an Personen, deren Sprache noch nicht bekannt ist, und für Personen, deren Browser eine andere Sprache verlangt, bis sie ihre eigene Sprache wählen."
 
+#: components/settings/webhooks-panel.tsx
+msgid "For one that somebody else has read. Its calls are refused until the new one is in place."
+msgstr "Für ein Geheimnis, das jemand anderes gelesen hat. Die Aufrufe werden abgelehnt, bis das neue eingerichtet ist."
+
 #: components/admin/support-tab.tsx
 msgid "For whoever helps you"
 msgstr "Für die Person, die Ihnen hilft"
@@ -9333,6 +9337,10 @@ msgstr "Formatierter Text"
 #: components/fields/field-settings.tsx
 msgid "Formatted text (Markdown)"
 msgstr "Formatierter Text (Markdown)"
+
+#: components/admin/limits-tab.tsx
+msgid "Former secrets a webhook still signs with"
+msgstr "Frühere Geheimnisse, mit denen ein Webhook noch signiert"
 
 #: components/fields/field-formula-settings.tsx
 #: components/fields/field-meta.tsx
@@ -10968,6 +10976,18 @@ msgstr "Seine API-Tokens funktionieren wieder, außer den abgelaufenen oder wide
 #: components/settings/webhooks-panel.tsx
 msgid "Its calls are signed with a secret, shown once."
 msgstr "Seine Aufrufe werden mit einem Geheimnis signiert, das nur einmal angezeigt wird."
+
+#: components/settings/webhooks-panel.tsx
+msgid "Its calls are signed with the new one alone from now on: whoever still checks them with the former one refuses them."
+msgstr "Die Aufrufe werden ab jetzt nur noch mit dem neuen signiert: Wer sie noch mit dem früheren prüft, lehnt sie ab."
+
+#: components/settings/webhooks-panel.tsx
+msgid "Its calls carry both signatures: either secret checks them, and none is refused meanwhile."
+msgstr "Die Aufrufe tragen beide Signaturen: Jedes der beiden Geheimnisse prüft sie, und keiner wird inzwischen abgelehnt."
+
+#: components/settings/webhooks-panel.tsx
+msgid "Its calls carry the signature of its former secret too, until {date}."
+msgstr "Die Aufrufe tragen auch die Signatur des früheren Geheimnisses, bis {date}."
 
 #: components/settings/webhooks-panel.tsx
 msgid "Its condition names a field that was deleted or changed: it sends nothing until it is set again."
@@ -18034,6 +18054,14 @@ msgstr "Anmeldung, Codes und Links"
 msgid "Signing secret"
 msgstr "Signaturgeheimnis"
 
+#: components/settings/webhooks-panel.tsx
+msgid "Signs beside the new one for 24 hours"
+msgstr "Signiert 24 Stunden lang neben dem neuen"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Signs beside the new one for 7 days"
+msgstr "Signiert 7 Tage lang neben dem neuen"
+
 #: components/admin/account-page.tsx
 msgid "Signs in"
 msgstr "Anmeldeart"
@@ -18041,6 +18069,10 @@ msgstr "Anmeldeart"
 #: components/admin/account-actions.tsx
 msgid "Signs in through its identity provider"
 msgstr "Anmeldung über den Identitätsanbieter"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Signs nothing more, at once"
+msgstr "Signiert ab sofort nichts mehr"
 
 #: components/admin/limits-tab.tsx
 msgid "Silence after which the backup service is away"
@@ -18546,6 +18578,14 @@ msgstr "Nicht mehr Eigentümer dieses Arbeitsbereichs sein?"
 #: components/table/automations-page.tsx
 msgid "Stop filling {field}"
 msgstr "{field} nicht mehr füllen"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Stop it now"
+msgstr "Jetzt beenden"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Stop the former secret of “{name}”?"
+msgstr "Früheres Geheimnis von „{name}“ beenden?"
 
 #: components/table/automation-runs.tsx
 msgid "Stop the run started on {date}"
@@ -20449,8 +20489,8 @@ msgid "The seconds."
 msgstr "Die Sekunden."
 
 #: components/settings/webhooks-panel.tsx
-msgid "The secret it has signs nothing more, at once: whoever checks its calls refuses them until they are given the new one."
-msgstr "Das bisherige Geheimnis signiert ab sofort nichts mehr: Wer die Aufrufe prüft, lehnt sie ab, bis das neue dort eingetragen ist."
+msgid "The secret it has"
+msgstr "Das bisherige Geheimnis"
 
 #: lib/errors.ts
 msgid "The server could not be reached. Check your connection, then try again."
@@ -23539,6 +23579,10 @@ msgstr "Wer übernimmt"
 #: components/history/setting-words.ts
 msgid "Whoever adds the row"
 msgstr "Die Person, die die Zeile hinzufügt"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Whoever checks its calls has to be given the new one."
+msgstr "Wer die Aufrufe prüft, muss das neue erhalten."
 
 #: components/table/link-step.tsx
 msgid "Whoever has the link opens this form filled in with what the row holds, and their answer changes the row, under your name. {key} puts its address in the texts of the actions after this one."

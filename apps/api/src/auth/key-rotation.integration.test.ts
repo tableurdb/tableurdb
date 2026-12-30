@@ -14,6 +14,7 @@ import { withAudit } from "../data/audit-context.js";
 import { insertBase, insertTable } from "../data/schema-ops.js";
 import { createTestDatabase } from "../test-database.js";
 import { resealTlsKey } from "../tls/authority.js";
+import { signingSecrets } from "../webhook-secrets.js";
 import { consumeBackupCode, replaceBackupCodes } from "./backup-store.js";
 import { generateBackupCode, hashBackupCode } from "./backup-code.js";
 import { decryptSecret, encryptSecret } from "./crypto.js";
@@ -127,6 +128,16 @@ describe("the encryption key changed", () => {
           .executeTakeFirstOrThrow(),
       )
     ).id;
+    const former = encryptSecret("former-secret", before, "webhook");
+    await db
+      .insertInto("webhookFormerSecrets")
+      .values({
+        webhookId: hookId,
+        secretCiphertext: former.ciphertext,
+        secretNonce: former.nonce,
+        signsUntil: new Date(Date.now() + 3_600_000),
+      })
+      .execute();
 
     const tls = sealedBeforeIds("-----BEGIN PRIVATE KEY-----", oldMaster);
     await writeFile(
@@ -155,8 +166,9 @@ describe("the encryption key changed", () => {
     const report = await rotateKeys(db, during, { write: false, tlsDir });
     expect(report).toEqual({
       // Ada's factor, the collector's secret, the hook's headers, the
-      // private key; then Bob's factor and the hook's secret.
-      byKey: { [BEFORE_KEY_IDS]: 4, "0": 2 },
+      // private key; then Bob's factor and the hook's secret, with the one
+      // it had before.
+      byKey: { [BEFORE_KEY_IDS]: 4, "0": 3 },
       rewritten: 0,
       unreadable: [],
       forbidden: [],
@@ -177,7 +189,7 @@ describe("the encryption key changed", () => {
       expect(report.forbidden).toEqual(["internal.key.enc"]);
       expect(report.unreadable).toEqual([]);
       // What is in the database is still counted.
-      expect(report.byKey).toEqual({ [BEFORE_KEY_IDS]: 3, "0": 2 });
+      expect(report.byKey).toEqual({ [BEFORE_KEY_IDS]: 3, "0": 3 });
     } finally {
       await chmod(path, 0o600);
     }
@@ -187,7 +199,7 @@ describe("the encryption key changed", () => {
     const report = await rotateKeys(db, after, { write: true, tlsDir });
     expect(report.rewritten).toBe(0);
     expect(report.byKey).toEqual({});
-    expect(report.unreadable).toHaveLength(6);
+    expect(report.unreadable).toHaveLength(7);
     expect(report.unreadable).toContain(`totp_secrets.ciphertext ${ada}`);
     expect(report.unreadable).toContain(
       `webhooks.headers_ciphertext ${hookId}`,
@@ -201,8 +213,8 @@ describe("the encryption key changed", () => {
   it("seals everything again under the current key, once", async () => {
     const report = await rotateKeys(db, during, { write: true, tlsDir });
     expect(report).toEqual({
-      byKey: { next: 6 },
-      rewritten: 6,
+      byKey: { next: 7 },
+      rewritten: 7,
       unreadable: [],
       forbidden: [],
       trailBatches: 0,
@@ -226,6 +238,10 @@ describe("the encryption key changed", () => {
         "webhook",
       ),
     ).toBe('{"x-token":"abc"}');
+    expect(await signingSecrets(db, after, hookId)).toEqual({
+      secret: "hook-secret",
+      former: ["former-secret"],
+    });
     const siem = await db
       .selectFrom("instanceSiem")
       .selectAll()
@@ -242,7 +258,7 @@ describe("the encryption key changed", () => {
 
     // A second run finds nothing left to do.
     expect(await rotateKeys(db, during, { write: true, tlsDir })).toEqual({
-      byKey: { next: 6 },
+      byKey: { next: 7 },
       rewritten: 0,
       unreadable: [],
       forbidden: [],

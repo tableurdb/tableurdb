@@ -87,6 +87,7 @@ export const FAMILY_OF = {
   "webhook.failing_days_before_off": "outside",
   "webhook.quiet_ms": "outside",
   "webhook.asked_wait_ms": "outside",
+  "webhook.former_secrets": "outside",
   "channel.failures_before_pause": "outside",
   "channel.deliveries_per_window": "outside",
   "channel.rate_window_ms": "outside",

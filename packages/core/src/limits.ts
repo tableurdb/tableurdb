@@ -510,6 +510,7 @@ export const LIMITS = {
   "webhook.failing_days_before_off": fixed("days", 5, "channel"),
   "webhook.quiet_ms": fixed("milliseconds", 3_600_000, "channel"),
   "webhook.asked_wait_ms": fixed("milliseconds", 86_400_000, "channel"),
+  "webhook.former_secrets": fixed("items", 5, "channel"),
   "channel.failures_before_pause": fixed("attempts", 5, "channel"),
   "channel.deliveries_per_window": fixed("items", 20, "channel"),
   "channel.rate_window_ms": fixed("milliseconds", 3_600_000, "channel"),

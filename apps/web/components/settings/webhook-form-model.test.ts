@@ -31,6 +31,7 @@ const saved: Hook = {
   filterBroken: false,
   failed: 0,
   waiting: 0,
+  formerSignsUntil: null,
 };
 
 describe("webhookDraft", () => {

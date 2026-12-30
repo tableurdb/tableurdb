@@ -2243,13 +2243,26 @@ test("a table leads to its webhooks, whose signing secret is copied, then made a
   const asking = page.getByRole("dialog", {
     name: "Make a new secret for “https://1.1.1.1/orders”?",
   });
-  await expect(asking).toContainText("signs nothing more, at once");
+  // The one it has goes on signing for a day, unless somebody has read it.
+  const former = asking.getByLabel("The secret it has");
+  await expect(former).toHaveValue("24");
+  await expect(asking).toContainText("none is refused meanwhile");
+  await former.selectOption({ label: "Signs nothing more, at once" });
+  await expect(asking).toContainText("For one that somebody else has read");
   await asking.getByRole("button", { name: "Cancel" }).click();
   await expect(shown).toHaveCount(0);
   await hook.getByRole("button", { name: "New secret" }).click();
+  expect(await accessibilityViolations(page)).toEqual([]);
   await asking.getByRole("button", { name: "New secret" }).click();
   await expect(field).toHaveValue(/^whsec_.{40,}$/);
   expect(await field.inputValue()).not.toBe(secret);
+  await expect(hook).toContainText("the signature of its former secret too");
+  await hook.getByRole("button", { name: "Stop it now" }).click();
+  await page
+    .getByRole("dialog", { name: /^Stop the former secret of/ })
+    .getByRole("button", { name: "Stop it now" })
+    .click();
+  await expect(hook).not.toContainText("its former secret");
   expect(await accessibilityViolations(page)).toEqual([]);
   expect(blocked).toEqual([]);
 });

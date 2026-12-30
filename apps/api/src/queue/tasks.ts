@@ -54,6 +54,7 @@ import {
   webhookDestination,
   type HookDeps,
 } from "../webhooks.js";
+import { purgeFormerSecrets } from "../webhook-secrets.js";
 import {
   purgeDeliveries,
   runDelivery,
@@ -529,6 +530,8 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
         await eachStep(
           {
             "purge of deliveries": () => purgeDeliveries(deps.db),
+            "purge of former signing secrets": () =>
+              purgeFormerSecrets(deps.db),
             "purge of the sign-in trail": () =>
               purgeAuthEvents(deps.db, settings.authRetentionDays),
             "purge of reset links": () => purgeResetLinks(deps.db),

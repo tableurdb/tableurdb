@@ -28,21 +28,27 @@ function signingKey(secret: string): Buffer {
 
 /**
  * The headers of one signed call. `id` names what is sent, the same at each
- * attempt, so that a receiver takes it once; the time is this attempt's.
+ * attempt, so that a receiver takes it once; the time is this attempt's. Each
+ * former secret still kept signs it too, after the one that took its place: a
+ * receiver takes the call when one of the signatures is its own.
  */
 export function signedHeaders(call: {
   secret: string;
+  former?: readonly string[];
   id: string;
   body: string;
   at?: Date;
 }): Record<"webhook-id" | "webhook-timestamp" | "webhook-signature", string> {
   const at = String(Math.floor((call.at ?? new Date()).getTime() / 1000));
-  const signature = createHmac("sha256", signingKey(call.secret))
-    .update(`${call.id}.${at}.${call.body}`)
-    .digest("base64");
+  const signatures = [call.secret, ...(call.former ?? [])].map((secret) => {
+    const signature = createHmac("sha256", signingKey(secret))
+      .update(`${call.id}.${at}.${call.body}`)
+      .digest("base64");
+    return `v1,${signature}`;
+  });
   return {
     "webhook-id": call.id,
     "webhook-timestamp": at,
-    "webhook-signature": `v1,${signature}`,
+    "webhook-signature": signatures.join(" "),
   };
 }

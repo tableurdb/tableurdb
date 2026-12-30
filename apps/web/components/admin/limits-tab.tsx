@@ -109,6 +109,7 @@ function useLimitNames(): Record<LimitId, string> {
     "webhook.failing_days_before_off": t`Days without a call getting through before a webhook stops`,
     "webhook.quiet_ms": t`Longest pause while a webhook's address does not answer`,
     "webhook.asked_wait_ms": t`Longest wait an address may ask of a webhook`,
+    "webhook.former_secrets": t`Former secrets a webhook still signs with`,
     "channel.failures_before_pause": t`Failed deliveries before a channel pauses`,
     "channel.deliveries_per_window": t`Notices a channel sends in its window`,
     "channel.rate_window_ms": t`A channel's window`,

@@ -13,7 +13,13 @@ import {
   textLink,
   Tooltip,
 } from "@tableurdb/ui";
-import { isEmail, SENT_AGAIN_DAYS, WEBHOOK_EVENTS } from "@tableurdb/core";
+import {
+  isEmail,
+  SECRET_KEPT_HOURS,
+  type SecretKeptHours,
+  SENT_AGAIN_DAYS,
+  WEBHOOK_EVENTS,
+} from "@tableurdb/core";
 import {
   keepPreviousData,
   useQuery,
@@ -391,6 +397,63 @@ function SigningSecret(props: { secret: string; onDone: () => void }) {
   );
 }
 
+/** Asks for another secret, and for how long the one it replaces still signs. */
+function RenewSecret(props: {
+  hook: { id: string; label: string };
+  onClose: () => void;
+  onMade: (secret: string) => Promise<unknown>;
+}) {
+  const { t } = useLingui();
+  const id = useId();
+  const [hours, setHours] = useState<SecretKeptHours>(SECRET_KEPT_HOURS[0]);
+  const spans: Record<SecretKeptHours, string> = {
+    24: t`Signs beside the new one for 24 hours`,
+    168: t`Signs beside the new one for 7 days`,
+    0: t`Signs nothing more, at once`,
+  };
+  return (
+    <ConfirmDialog
+      open
+      danger={hours === 0}
+      onOpenChange={(open) => !open && props.onClose()}
+      title={t`Make a new secret for “${{ name: props.hook.label }}”?`}
+      description={t`Whoever checks its calls has to be given the new one.`}
+      confirmLabel={t`New secret`}
+      onConfirm={async () => {
+        const { secret } = await trpc.catalog.renewWebhookSecret.mutate({
+          webhookId: props.hook.id,
+          keptHours: hours,
+        });
+        await props.onMade(secret);
+      }}
+    >
+      <div className="mb-3 flex flex-col gap-1 text-sm">
+        <label htmlFor={id}>{t`The secret it has`}</label>
+        <Select
+          id={id}
+          aria-describedby={`${id}-means`}
+          value={hours}
+          onChange={(event) => {
+            const chosen = Number(event.target.value);
+            setHours(SECRET_KEPT_HOURS.find((span) => span === chosen) ?? 0);
+          }}
+        >
+          {SECRET_KEPT_HOURS.map((span) => (
+            <option key={span} value={span}>
+              {spans[span]}
+            </option>
+          ))}
+        </Select>
+        <p id={`${id}-means`} className="text-xs text-muted-foreground">
+          {hours === 0
+            ? t`For one that somebody else has read. Its calls are refused until the new one is in place.`
+            : t`Its calls carry both signatures: either secret checks them, and none is refused meanwhile.`}
+        </p>
+      </div>
+    </ConfirmDialog>
+  );
+}
+
 /** A new webhook, or one to change: its channel then stays what it is. */
 function WebhookForm(props: {
   tableId: string;
@@ -686,6 +749,7 @@ export function WebhooksPanel(props: {
   // where its form was.
   const [made, setMade] = useState<{ secret: string; hook: string | null }>();
   const [renewing, setRenewing] = useState<{ id: string; label: string }>();
+  const [stopping, setStopping] = useState<{ id: string; label: string }>();
   const [journal, setJournal] = useState<{
     hook: string;
     failed: boolean;
@@ -883,6 +947,23 @@ export function WebhooksPanel(props: {
                 })}
               </button>
             ) : null}
+            {hook.formerSignsUntil ? (
+              <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                {t`Its calls carry the signature of its former secret too, until ${{ date: when.instant(hook.formerSignsUntil) }}.`}
+                <button
+                  type="button"
+                  className={textLink("min-h-6")}
+                  onClick={() =>
+                    setStopping({
+                      id: hook.id,
+                      label: hook.name || hook.target,
+                    })
+                  }
+                >
+                  {t`Stop it now`}
+                </button>
+              </p>
+            ) : null}
             {made?.hook === hook.id ? (
               <SigningSecret
                 secret={made.secret}
@@ -972,18 +1053,28 @@ export function WebhooksPanel(props: {
         />
       ) : null}
       {renewing ? (
+        <RenewSecret
+          hook={renewing}
+          onClose={() => setRenewing(undefined)}
+          onMade={(secret) => {
+            setMade({ secret, hook: renewing.id });
+            return refresh();
+          }}
+        />
+      ) : null}
+      {stopping ? (
         <ConfirmDialog
           open
           danger
-          onOpenChange={(open) => !open && setRenewing(undefined)}
-          title={t`Make a new secret for “${{ name: renewing.label }}”?`}
-          description={t`The secret it has signs nothing more, at once: whoever checks its calls refuses them until they are given the new one.`}
-          confirmLabel={t`New secret`}
+          onOpenChange={(open) => !open && setStopping(undefined)}
+          title={t`Stop the former secret of “${{ name: stopping.label }}”?`}
+          description={t`Its calls are signed with the new one alone from now on: whoever still checks them with the former one refuses them.`}
+          confirmLabel={t`Stop it now`}
           onConfirm={async () => {
-            const { secret } = await trpc.catalog.renewWebhookSecret.mutate({
-              webhookId: renewing.id,
+            await trpc.catalog.stopFormerSecrets.mutate({
+              webhookId: stopping.id,
             });
-            setMade({ secret, hook: renewing.id });
+            await refresh();
           }}
         />
       ) : null}

@@ -24,6 +24,12 @@ first.
   ninety after it. What a call was refused with can be written by the next action. The
   history says how many actions failed, and why. New refusals: `failures_too_long`,
   `every_row_failed`. ADR 0284.
+- **A webhook's secret is changed without a call refused.** The one before signs beside
+  the new one for 24 hours or 7 days: each call carries both signatures, and either
+  secret checks it. The webhook says until when, and stops it sooner. By the API,
+  `catalog.renewWebhookSecret` takes `keptHours`, and stops the one before at once
+  without it, as it did. A receiver that compares the whole `webhook-signature` header
+  with one signature has to look for its own among them. Migration 0039. ADR 0287.
 - **All that a webhook failed to send is sent again in one gesture.** After an outage
   longer than a day, the webhook says how many deliveries it gave up; its log shows them
   alone and sends them again together, one after the other in the order things happened,

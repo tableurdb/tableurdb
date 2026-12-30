@@ -17,6 +17,7 @@ import {
   retryDeliveriesInputSchema,
   retryDeliveryInputSchema,
   rowIdSchema,
+  renewWebhookSecretInputSchema,
   SENT_AGAIN_DAYS,
   updateWebhookInputSchema,
   webhookDeliveriesInputSchema,
@@ -52,7 +53,6 @@ import {
   deleteWebhook,
   listWebhooks,
   deliveryWebhookId,
-  renewWebhookSecret,
   listDeliveries,
   testWebhook,
   updateWebhook,
@@ -60,6 +60,7 @@ import {
   webhooksSeenBy,
   webhookTableId,
 } from "../webhooks.js";
+import { renewWebhookSecret, stopFormerSecrets } from "../webhook-secrets.js";
 import {
   countGivenUp,
   deliveriesLeft,
@@ -657,9 +658,9 @@ export const catalogSharingProcedures = {
         return { ok: true as const };
       }),
     ),
-  /** Another secret to sign its calls with, shown once: the last one stops. */
+  /** Another secret to sign its calls with, shown once: the last one stops, at once or in a while. */
   renewWebhookSecret: asking({ asks: ["data.export", "webhooks.manage"] })
-    .input(webhookIdInputSchema)
+    .input(renewWebhookSecretInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const { user, role } = await tableAccess(
@@ -677,8 +678,26 @@ export const catalogSharingProcedures = {
             ctx.env.AUTH_ENCRYPTION_KEY,
             user.id,
             input.webhookId,
+            input.keptHours,
           ),
         };
+      }),
+    ),
+  /** Its former secrets sign nothing more, before their time is up. */
+  stopFormerSecrets: asking({ asks: ["webhooks.manage"] })
+    .input(webhookIdInputSchema)
+    .mutation(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const { user } = await tableAccess(
+          ctx,
+          await authorize(ctx),
+          await webhookTableId(ctx.db, input.webhookId),
+          "webhooks.manage",
+          "no_row",
+        );
+        await webhookSeenBy(ctx.db, user.id, input.webhookId);
+        await stopFormerSecrets(ctx.db, user.id, input.webhookId);
+        return { ok: true as const };
       }),
     ),
   testWebhook: asking({ asks: ["data.export", "webhooks.manage"] })

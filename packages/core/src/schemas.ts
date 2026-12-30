@@ -1160,6 +1160,17 @@ export const updateWebhookInputSchema = z.object({
 
 export const webhookIdInputSchema = z.object({ webhookId: z.uuid() });
 
+/** For how long the secret a new one takes the place of may sign beside it. */
+export const SECRET_KEPT_HOURS = [24, 168, 0] as const;
+
+export type SecretKeptHours = (typeof SECRET_KEPT_HOURS)[number];
+
+export const renewWebhookSecretInputSchema = z.object({
+  webhookId: z.uuid(),
+  /** None unless asked: a secret somebody has read signs nothing more. */
+  keptHours: z.literal(SECRET_KEPT_HOURS).default(0),
+});
+
 export const webhookDeliveriesInputSchema = z.object({
   webhookId: z.uuid(),
   limit: z.int().min(1).max(200).default(50),
