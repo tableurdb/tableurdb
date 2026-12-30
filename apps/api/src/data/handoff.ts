@@ -215,7 +215,7 @@ export async function handOver(
     if (theirAutomations.moving.length > 0) {
       await tx
         .updateTable("automations")
-        .set({ createdBy: input.toUserId })
+        .set({ createdBy: input.toUserId, authorGoneToldAt: null })
         .where("id", "in", theirAutomations.moving)
         .execute();
       // Their inbound secrets start runs as the automation's author: they
@@ -235,7 +235,7 @@ export async function handOver(
     if (theirWebhooks.moving.length > 0) {
       await tx
         .updateTable("webhooks")
-        .set({ createdBy: input.toUserId })
+        .set({ createdBy: input.toUserId, authorGoneToldAt: null })
         .where("id", "in", theirWebhooks.moving)
         .execute();
     }

@@ -823,7 +823,7 @@ test("what somebody who left had made says it stopped, and whoever saves it take
   await page.waitForURL(new RegExp(`/t/${tableId}/automations$`));
   const main = page.getByRole("main");
   const stoppedWords =
-    /^It ran with the access of Gail Gone, who no longer has any here/;
+    /^It ran with the access of Gail Gone, who no longer has the rights it needs/;
   const stopped = main.getByText(stoppedWords);
   await expect(stopped).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);
@@ -840,7 +840,9 @@ test("what somebody who left had made says it stopped, and whoever saves it take
   const hook = page
     .getByRole("listitem")
     .filter({ hasText: "Orders to the desk" });
-  const silent = hook.getByText(/^Whoever made it no longer has access here/);
+  const silent = hook.getByText(
+    /^Whoever made it no longer has the rights it needs/,
+  );
   await expect(silent).toBeVisible();
   await page.setViewportSize({ width: 320, height: 700 });
   expect(await overflow(page)).toBeLessThanOrEqual(0);

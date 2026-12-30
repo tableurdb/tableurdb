@@ -73,6 +73,20 @@ describe("the values a text is offered", () => {
     );
   });
 
+  it("leave out what ended with each row of a loop", () => {
+    const loop = {
+      type: "for_each" as const,
+      tableId: "t",
+      limit: 5,
+      actions: [{ type: "create_record" as const, tableId: "t", values: {} }],
+    };
+    expect(keys(offerAfter(offer, [loop]))).toEqual(keys(offer));
+    // The row made before the loop is still the last one.
+    expect(keys(offerAfter(offer, [...loop.actions, loop]))).toContain(
+      "created_record_id",
+    );
+  });
+
   it("put a loop's own fields first, and a field before a key of its name", () => {
     const inside = offerInLoop(
       offer,

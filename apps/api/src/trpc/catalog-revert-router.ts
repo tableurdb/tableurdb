@@ -173,7 +173,10 @@ async function guarded(
 /** What saving an automation or a webhook asks, of the version put back. */
 function savingChecks(ctx: Context, userId: string): RevertChecks {
   return {
-    automation: (table, input) => assertSaving(ctx, table, input, userId),
+    // Whoever puts back an automation reads every field of its base
+    // (`assertSeesEvery`): what is aside in it names nothing hidden from them.
+    automation: (table, input) =>
+      assertSaving(ctx, table, input, userId, input.actions),
     webhook: (tableId, input) =>
       assertWebhookColumns(ctx, tableId, userId, input),
     column: async (table, input) =>

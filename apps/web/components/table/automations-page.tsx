@@ -1506,7 +1506,7 @@ function CallsStoppedNotice(props: { automation: Automation }) {
   );
 }
 
-/** That whoever made it no longer has access, and how it is taken over (ADR 0290). */
+/** That whoever made it no longer has the rights it runs with, and how it is taken over (ADR 0290). */
 function AuthorGoneNotice(props: { automation: Automation }) {
   const { t } = useLingui();
   const { authorGone, createdBy } = props.automation;
@@ -1514,7 +1514,7 @@ function AuthorGoneNotice(props: { automation: Automation }) {
   return (
     <p className="text-xs text-danger">
       {createdBy
-        ? t`It ran with the access of ${{ name: createdBy }}, who no longer has any here: it does not run. Read what it does, then save it: it runs with yours.`
+        ? t`It ran with the access of ${{ name: createdBy }}, who no longer has the rights it needs: it does not run. Read what it does, then save it: it runs with yours.`
         : t`The account it ran with is gone: it does not run. Read what it does, then save it: it runs with your access.`}
     </p>
   );

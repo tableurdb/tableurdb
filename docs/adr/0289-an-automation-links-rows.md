@@ -33,6 +33,9 @@ it was, no other row led to it.
 - **The row an action makes is given to those after it:** `{{created_record_id}}` and
   `{{created_record_url}}`, the last one made. A second row can lead to the first. A field
   of the row that has such a name comes first. What a loop's row made ends with it.
+- **A field of links is never emptied for want of that row.** Its creation failed and the
+  run went on: a text writes nothing in its place, but a field of links would lose the
+  rows it has. The action fails, and says which field.
 - **It is kept as a call's answer is:** while a run waits, only where a text writes it;
   held for whom it ran as; and left out of the summary of the row that a call without a
   body sends.

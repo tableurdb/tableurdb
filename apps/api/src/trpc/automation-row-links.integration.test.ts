@@ -7,6 +7,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { AutomationAction, AutomationTrigger } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { withAudit } from "../data/audit-context.js";
 import { narrowOn } from "../data/rules.test-helpers.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import {
@@ -266,6 +267,57 @@ describe("the rows an automation links", () => {
     expect(read[0]?.note).toBe("[]");
   });
 
+  it("fails, and leaves the links there are, where the row to link was not made", async () => {
+    const unmade: AutomationAction[] = [
+      { ...make(lines, { [order]: "Nobody" }), goOn: true } as AutomationAction,
+      write({ note: "went on", [client]: "{{created_record_id}}" }),
+    ];
+    const inLoop: AutomationAction[] = [
+      {
+        type: "for_each",
+        tableId: clients,
+        limit: 1,
+        actions: [
+          { type: "create_record", tableId: lines, values: { title: "Made" } },
+        ],
+      },
+      write({ note: "went on", [client]: "{{created_record_id}}" }),
+    ];
+    // A save refuses the second now; one saved before runs all the same.
+    expect(
+      await errorCode(world.owner.call().automations.create(input(inLoop))),
+    ).toBe("unknown_text_key");
+    for (const actions of [unmade, inLoop]) {
+      const automationId = await save(unmade);
+      await withAudit(db, { userId: world.ownerId, source: "test" }, (tx) =>
+        tx
+          .updateTable("automations")
+          .set({ actions: JSON.stringify(actions) })
+          .where("id", "=", automationId)
+          .execute(),
+      );
+      const rowId = await add(orders, { title: "Kept" });
+      await rows().setLinks({
+        tableId: orders,
+        rowId,
+        column: client,
+        targetIds: [acme],
+      });
+      expect(
+        await world.owner.call().automations.runNow({ automationId, rowId }),
+      ).toMatchObject({
+        status: "failed",
+        error: expect.stringMatching(/No row of the linked table/) as string,
+      });
+      expect(await linksOf(orders, rowId, client)).toEqual([acme]);
+      const { rows: read } = await rows().get({
+        tableId: orders,
+        rowIds: [rowId],
+      });
+      expect(read[0]?.note ?? "").toBe("");
+    }
+  });
+
   it("links each row of a loop to the row made for it", async () => {
     const [one, two] = [
       await add(clients, { title: "Loop one", note: "loop" }),
@@ -292,7 +344,6 @@ describe("the rows an automation links", () => {
           },
         ],
       },
-      write({ note: "[{{created_record_id}}]" }),
     ]);
     expect(made.status).toBe("success");
     const read = await all(orders);
@@ -308,8 +359,6 @@ describe("the rows an automation links", () => {
       });
       expect(about[0]?.note).toBe(forIt?.id);
     }
-    // What a loop's rows made ends with each of them.
-    expect(read.find((row) => row.id === made.rowId)?.note).toBe("[]");
   });
 
   it("finds a title among the rows the field offers, and tries by the same rule", async () => {

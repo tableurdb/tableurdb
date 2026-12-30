@@ -719,7 +719,12 @@ describe("accounts in Administration", () => {
           userId: owner.id,
           kind: "owner_named",
           actorId: adminId,
-          data: { baseId: base.id, base: `Kept ${suffix}`, name: "Heir" },
+          data: {
+            baseId: base.id,
+            base: `Kept ${suffix}`,
+            name: "Heir",
+            userId: heir.id,
+          },
         },
       ]);
       await admin.call().admin.setBaseRole({

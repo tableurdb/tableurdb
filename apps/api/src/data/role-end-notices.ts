@@ -175,7 +175,7 @@ function noticeOf(
       ...(role.tableName ? { table: role.tableName } : {}),
       ...(role.groupName
         ? { group: role.groupName }
-        : { name: role.personName ?? "—" }),
+        : { name: role.personName ?? "—", userId: role.userId ?? "" }),
       ...(to === "holder" ? { mine: "true" } : {}),
     },
     mail: {

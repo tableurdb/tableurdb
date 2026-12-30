@@ -315,6 +315,7 @@ async function tellOwnersOfActing(
           actorId: input.actorId,
           data: {
             person: input.person.displayName,
+            userId: input.person.id,
             bases: names.join(", "),
             count: String(names.length),
             reason: input.reason,

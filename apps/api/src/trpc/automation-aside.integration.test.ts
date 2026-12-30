@@ -1,12 +1,18 @@
 /**
- * An action set aside: the runs pass over it, nothing is asked of whoever
- * saves it, and all of it is asked again by the save that puts it back.
+ * An action set aside: the runs pass over it, whoever saves it is asked for
+ * the names in it alone, and for all of it by the save that puts it back.
  */
 import { randomUUID } from "node:crypto";
-import type { AutomationAction, AutomationTrigger } from "@tableurdb/core";
+import type {
+  AutomationAction,
+  AutomationTrigger,
+  Permission,
+} from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { callWebhookAutomation } from "../automations.js";
+import { setTableAcl } from "../data/acl.js";
+import { withAudit } from "../data/audit-context.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import { errorCode } from "./caller.test-helpers.js";
 
@@ -41,6 +47,10 @@ describe("an action set aside", () => {
     ...action,
     aside: true,
   });
+  const always = {
+    conjunction: "and" as const,
+    conditions: [{ column: "title", op: "is" as const, value: "Order" }],
+  };
   const add = async () =>
     (
       await world.owner
@@ -84,10 +94,6 @@ describe("an action set aside", () => {
   });
 
   it("is passed over wherever it stands, the others keeping their number", async () => {
-    const always = {
-      conjunction: "and" as const,
-      conditions: [{ column: "title", op: "is" as const, value: "Order" }],
-    };
     const went = await run([
       aside(writes({ note: "first" })),
       {
@@ -137,12 +143,21 @@ describe("an action set aside", () => {
     expect(await run([wait, writes({ note: "later" })])).toMatchObject({
       status: "waiting",
     });
+    // Nor a condition or a loop that holds nothing else.
+    const inside = [aside(writes({ note: "in" }))];
+    for (const last of [
+      { type: "branch", when: always, then: inside },
+      { type: "for_each", tableId: orders, limit: 5, actions: inside },
+    ] satisfies AutomationAction[]) {
+      const went = await run([writes({ note: "now" }), wait, last]);
+      expect(went.status, last.type).toBe("success");
+      expect(went.steps).not.toContainEqual(expect.stringMatching(/wait/));
+    }
   });
 
-  it("is asked for nothing until it is put back", async () => {
+  it("is asked for its names alone until it is put back", async () => {
     const works = writes({ note: "kept" });
     const refused: Array<[AutomationAction, string]> = [
-      [writes({ nowhere: "x" }), "invalid_automation"],
       [
         { type: "run_script", code: "return 1", removed: undefined },
         "scripts_disabled",
@@ -151,7 +166,6 @@ describe("an action set aside", () => {
         { type: "call_automation", automationId: randomUUID() },
         "automation_not_callable",
       ],
-      [writes({ note: "{{script_total}}" }), "unknown_text_key"],
       [
         {
           type: "call_webhook",
@@ -164,15 +178,110 @@ describe("an action set aside", () => {
         { type: "call_webhook", url: "https://inside.example.org/" },
         "call_address_refused",
       ],
-      [
-        { type: "create_record", tableId: randomUUID(), values: {} },
-        "invalid_automation",
-      ],
     ];
     for (const [action, expected] of refused) {
       expect(await code([works, action]), action.type).toBe(expected);
       expect(await code([works, aside(action)]), action.type).toBe("ok");
     }
+    const names: Array<[AutomationAction, string]> = [
+      [writes({ nowhere: "x" }), "invalid_automation"],
+      [writes({ note: "{{script_total}}" }), "unknown_text_key"],
+      [
+        { type: "create_record", tableId: randomUUID(), values: {} },
+        "invalid_automation",
+      ],
+    ];
+    for (const [action, expected] of names) {
+      expect(await code([works, action]), expected).toBe(expected);
+      expect(await code([works, aside(action)]), expected).toBe(expected);
+    }
+  });
+
+  it("tells no field hidden from whoever saves it, nor one of a table they do not read", async () => {
+    const { catalog } = world.owner.call();
+    const { id: payroll } = await catalog.createTable({
+      baseId: world.baseId,
+      name: "Payroll",
+      columns: [
+        { name: "title", label: "Title", fieldType: "text" },
+        { name: "salary", label: "Salary", fieldType: "text" },
+      ],
+    });
+    const { id: elsewhere } = await catalog.createTable({
+      baseId: (await catalog.createBase({ name: "Private" })).id,
+      name: "Bonuses",
+      columns: [{ name: "bonus", label: "Bonus", fieldType: "text" }],
+    });
+    const keeps: Permission[] = [
+      "rows.read",
+      "rows.write",
+      "data.export",
+      "automations.manage",
+    ];
+    await withAudit(
+      db,
+      { userId: world.ownerId, source: "test" },
+      async (tx) => {
+        const { id: madeRoleId } = await tx
+          .insertInto("madeRoles")
+          .values({ name: "Keeper", permissions: keeps })
+          .returning("id")
+          .executeTakeFirstOrThrow();
+        await tx
+          .deleteFrom("attributions")
+          .where("userId", "=", world.viewerId)
+          .execute();
+        await tx
+          .insertInto("attributions")
+          .values({
+            userId: world.viewerId,
+            madeRoleId,
+            scope: "table",
+            scopeId: payroll,
+          })
+          .execute();
+      },
+    );
+    await setTableAcl(db, world.ownerId, {
+      tableId: payroll,
+      userId: world.viewerId,
+      rowFilter: null,
+      columns: [
+        { column: "title", access: "write" },
+        { column: "salary", access: "hide" },
+      ],
+    });
+    const mine = () => world.viewer.call().automations;
+    const kept = writes({ title: "kept" });
+    const made = (action: AutomationAction) => ({
+      ...input([kept, aside(action)]),
+      tableId: payroll,
+    });
+    const into = (tableId: string, name: string): AutomationAction => ({
+      type: "create_record",
+      tableId,
+      values: { [name]: "x" },
+    });
+    // One that is there is refused as one that is not.
+    for (const [there, absent] of [
+      [writes({ salary: "x" }), writes({ wages: "x" })],
+      [writes({ title: "{{salary}}" }), writes({ title: "{{wages}}" })],
+      [into(elsewhere, "bonus"), into(elsewhere, "malus")],
+    ] as const) {
+      const refused = await errorCode(mine().create(made(there)));
+      expect(refused).not.toBe("ok");
+      expect(await errorCode(mine().create(made(absent)))).toBe(refused);
+      expect(await errorCode(mine().try(made(there)))).toBe(refused);
+    }
+    const { id: automationId } = await mine().create(made(kept));
+    const { tableId: _, ...changed } = made(writes({ salary: "x" }));
+    expect(
+      await errorCode(mine().update({ automationId, ...changed })),
+    ).not.toBe("ok");
+    expect(await mine().list({ tableId: payroll })).toMatchObject({
+      automations: [{ id: automationId }],
+      withheld: 0,
+    });
   });
 
   it("gives nothing to the texts after it", async () => {

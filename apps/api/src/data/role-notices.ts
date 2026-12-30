@@ -100,7 +100,10 @@ async function tell(
     baseId: input.baseId,
     base: base.name,
   };
-  if (person) data.name = person.displayName;
+  if (person && receiver) {
+    data.name = person.displayName;
+    data.userId = receiver;
+  }
   if (!named) {
     if (group) data.group = group.displayName;
     // One of the four by its key, a made role by its name (ADR 0128).

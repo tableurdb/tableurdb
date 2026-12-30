@@ -173,7 +173,12 @@ describe("a notice before a role ends", () => {
     const owner = await told("owner");
     expect(owner).toHaveLength(3);
     expect(owner).toContainEqual(
-      expect.objectContaining({ name: "nina", role: "viewer" }),
+      expect.objectContaining({
+        name: "nina",
+        // Erased, their name leaves it, whatever they were called by then.
+        userId: ids.nina,
+        role: "viewer",
+      }),
     );
     expect(owner).toContainEqual(
       expect.objectContaining({ group: "Night", role: "viewer" }),
