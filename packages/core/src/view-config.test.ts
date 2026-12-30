@@ -15,12 +15,14 @@ import {
   viewFilter,
   filterWithin,
   formFields,
+  type FormItem,
   formWindow,
   formWindowNeverOpens,
   MAX_FORM_ANSWERS,
   MAX_FORM_ENDINGS,
   MAX_FORM_SECTIONS,
   keepUnseenParts,
+  keptFormFields,
   normalizeViewConfig,
   pageSettingsSchema,
   type ViewConfig,
@@ -1194,6 +1196,67 @@ describe("the endings of a form", () => {
     ]);
   });
 
+  it("are marked, not said to more, while a field they read is away", () => {
+    const both = {
+      conjunction: "and" as const,
+      conditions: [...on("name").conditions, ...on("salary").conditions],
+    };
+    const stored: ViewConfig = {
+      form: { endings: [{ ending: "a1", showIf: both }] },
+    };
+    const mark = { column: REMOVED_FIELD, op: "is_not_empty" as const };
+    const seen = pruneViewConfig(stored, new Set(["name"]));
+    expect(seen.form?.endings).toEqual([
+      {
+        ending: "a1",
+        showIf: { ...both, conditions: [...on("name").conditions, mark] },
+      },
+    ]);
+    const unseen = {
+      hidden: new Set<string>(),
+      trashed: new Set(["salary"]),
+      fields: ["salary", "name"],
+    };
+    const saved = (showIf: FilterGroup | undefined) =>
+      keepUnseenParts(
+        stored,
+        { form: { endings: [{ ending: "a1", ...(showIf && { showIf }) }] } },
+        unseen,
+        ["form"],
+      ).form?.endings?.[0]?.showIf;
+    // Sent back as it was read, it is what it was, and holds no mark.
+    expect(saved(seen.form?.endings?.[0]?.showIf)).toEqual(both);
+    // What they changed of it is kept beside what they did not see.
+    const [salary] = on("salary").conditions;
+    expect(
+      saved({ ...both, conditions: [...on("city").conditions, mark] })
+        ?.conditions,
+    ).toEqual(expect.arrayContaining([...on("city").conditions, salary]));
+    expect(saved(undefined)?.conditions).toEqual([salary]);
+    // One deleted for good keeps what was asked of it.
+    const deleted: ViewConfig = {
+      form: { endings: [{ ending: "a1", showIf: on(REMOVED_FIELD) }] },
+    };
+    expect(pruneViewConfig(deleted, new Set(["name"])).form?.endings).toEqual(
+      deleted.form?.endings,
+    );
+    // A mark that was stored stays one.
+    const lost: ViewConfig = {
+      form: {
+        endings: [
+          {
+            ending: "a1",
+            showIf: { ...both, conditions: [mark, ...both.conditions] },
+          },
+        ],
+      },
+    };
+    const again = pruneViewConfig(lost, new Set(["name"]));
+    expect(
+      keepUnseenParts(lost, again, unseen, ["form"]).form?.endings,
+    ).toEqual(lost.form?.endings);
+  });
+
   it("keep what someone cannot see of their condition", () => {
     const stored: ViewConfig = {
       form: {
@@ -1225,6 +1288,106 @@ describe("the endings of a form", () => {
     ).toEqual([
       { ending: "b2", showIf: on("name") },
       { ending: "a1", successMessage: "Noted", showIf: on("salary") },
+    ]);
+  });
+});
+
+describe("a section taken out by someone who does not see all it heads", () => {
+  const when = (column: string, value: string) => ({
+    conjunction: "and" as const,
+    conditions: [{ column, op: "is" as const, value }],
+  });
+  const stored: ViewConfig = {
+    form: {
+      fields: [
+        { column: "kind" },
+        { section: "a1", title: "Money", showIf: when("kind", "Raise") },
+        { column: "city" },
+        { column: "salary" },
+        { column: "bonus", showIf: when("city", "Paris") },
+        { section: "b2" },
+        { column: "ssn" },
+      ],
+    },
+  };
+  const unseen = {
+    hidden: new Set(["salary", "bonus", "ssn"]),
+    trashed: new Set<string>(),
+    fields: ["kind", "city", "salary", "bonus", "ssn"],
+  };
+  const saved = (fields: FormItem[]) =>
+    keepUnseenParts(stored, { form: { fields } }, unseen, ["form"]).form
+      ?.fields;
+
+  it("gives its condition to the fields they did not see", () => {
+    expect(saved([{ column: "kind" }, { column: "city" }])).toEqual([
+      { column: "kind" },
+      { column: "city" },
+      { column: "salary", showIf: when("kind", "Raise") },
+      {
+        column: "bonus",
+        showIf: {
+          conjunction: "and",
+          conditions: [when("kind", "Raise"), when("city", "Paris")],
+        },
+      },
+      // One whose section had no condition is asked as it was.
+      { column: "ssn" },
+    ]);
+  });
+
+  it("gives them nothing while it is there", () => {
+    const seen = viewConfigForReader(stored, unseen.hidden).form?.fields ?? [];
+    expect(saved(seen)).toEqual(stored.form?.fields);
+    const renamed = (items: readonly FormItem[]) =>
+      items.map((item) =>
+        "section" in item && item.section === "a1"
+          ? { ...item, title: "Pay" }
+          : item,
+      );
+    expect(saved(renamed(seen))).toEqual(renamed(stored.form?.fields ?? []));
+  });
+});
+
+describe("a form's fields kept once changed as they were drawn", () => {
+  const when = {
+    conjunction: "and" as const,
+    conditions: [{ column: "kind", op: "is" as const, value: "Raise" }],
+  };
+  const stored: FormItem[] = [
+    { column: "kind" },
+    { section: "a1", title: "Money", showIf: when },
+    { column: "due", showIf: when },
+  ];
+  const names = ["kind", "due", "city"];
+  const drawn = withRequiredFormFields(stored, names, ["due", "city"]);
+
+  it("lose nothing to the table's rules", () => {
+    expect(drawn).not.toEqual(stored);
+    expect(keptFormFields(drawn, drawn, stored)).toEqual([
+      ...stored.slice(0, 3),
+      { column: "city" },
+    ]);
+  });
+
+  it("take what was changed of them", () => {
+    const changed = drawn.map((item) =>
+      "section" in item
+        ? { ...item, title: "Pay" }
+        : item.column === "kind"
+          ? { ...item, required: true, label: "What" }
+          : item,
+    );
+    expect(keptFormFields(changed, drawn, stored).slice(0, 2)).toEqual([
+      { column: "kind", required: true, label: "What" },
+      { section: "a1", title: "Pay", showIf: when },
+    ]);
+    // A section begun since stands as it is, and one taken out stays out.
+    expect(
+      keptFormFields([{ section: "c3" }, { column: "kind" }], drawn, stored),
+    ).toEqual([{ section: "c3" }, { column: "kind" }]);
+    expect(keptFormFields([{ column: "kind" }], drawn, undefined)).toEqual([
+      { column: "kind" },
     ]);
   });
 });

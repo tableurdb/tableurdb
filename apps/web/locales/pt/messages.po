@@ -1538,6 +1538,10 @@ msgstr "{more, plural, one {e mais # célula} other {e mais # células}}"
 msgid "{more, plural, one {and # more} other {and # more}}"
 msgstr "{more, plural, one {e mais #} other {e mais #}}"
 
+#: components/views/form-view.tsx
+msgid "{most} answers or more taken so far. A row deleted gives its place back."
+msgstr "{most} respostas ou mais recebidas até agora. Uma linha eliminada liberta o seu lugar."
+
 #: components/views/answer-limit.ts
 msgid "{most} or earlier"
 msgstr "{most} ou antes"
@@ -2766,6 +2770,10 @@ msgstr "Um número atribuído a cada nova linha"
 #: components/admin/limits-tab.tsx
 msgid "A part of a spreadsheet's archive"
 msgstr "Uma parte do ficheiro comprimido de uma folha de cálculo"
+
+#: components/views/form-ending-setting.tsx
+msgid "A part of its condition has no value, or no longer fits its field: it is never said."
+msgstr "Uma parte da sua condição não tem valor, ou já não serve ao seu campo: nunca é dito."
 
 #: components/admin/limits-tab.tsx
 msgid "A passkey's ceremony"
@@ -11225,6 +11233,10 @@ msgstr "A sua condição lê um campo que foi eliminado: fica oculto até a cond
 msgid "Its condition reads a field this form does not ask: it is never said."
 msgstr "A sua condição lê um campo que este formulário não pede: nunca é dito."
 
+#: components/views/form-ending-setting.tsx
+msgid "Its condition reads a person: the form's links ask for none, and never say it."
+msgstr "A sua condição lê uma pessoa: os links do formulário não pedem nenhuma e nunca o dizem."
+
 #: components/admin/health-tab.tsx
 msgid "its extension.json does not describe an extension"
 msgstr "o seu extension.json não descreve uma extensão"
@@ -19679,6 +19691,10 @@ msgstr "A resposta à procura de uma versão mais recente"
 #: lib/errors.ts
 msgid "The answer to the call is longer than 256 kB, so none of its fields can be read. Ask the service for less, by the address"
 msgstr "A resposta à chamada ultrapassa 256 kB, por isso nenhum dos seus campos pode ser lido. Peça menos ao serviço, no endereço"
+
+#: components/public/public-form.tsx
+msgid "The answer you sent from here got no reply: it may have been taken. Ask whoever gave you this form."
+msgstr "A resposta que enviou daqui ficou sem retorno: pode ter sido recebida. Pergunte a quem lhe deu este formulário."
 
 #: components/admin/permission-labels.ts
 msgid "The API, MCP and the applications given access act here with this role. Without it, a token reaches nothing here."

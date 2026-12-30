@@ -37,20 +37,22 @@ such a field. The other writes may be repeated as they are.
   commits,** with the writes of the trail, which say later whether it did
   (0236). While nothing says, the request is refused (409
   `creation_unsettled`) rather than written a second time.
-- **A key is remembered for 24 hours.** The key and the request are kept as
-  digests, beside the ids of the rows.
+- **A key is remembered for seven days,** as long as a form keeps an answer its
+  visitor began (0256): one that got no reply is sent again under its key, however
+  late they come back. It was 24 hours until 0.43.0. The key and the request are
+  kept as digests, beside the ids of the rows.
 
 ## Consequences
 
-- A creation in a client's table whose end is never told answers 409 for a
-  day. Its author looks in the table, as for an import.
+- A creation in a client's table whose end is never told answers 409 for
+  that time. Its author looks in the table, as for an import.
 - Sent on another write, the header changes nothing: those are repeated as
   they are.
 
 ## Rejected
 
 - **Keeping the whole answer, refusals included.** A refusal would be repeated
-  for a day to a program that has corrected its request.
+  for days to a program that has corrected its request.
 - **A key taken first, in a transaction of its own.** It needs an end for a
   request that died, and a guess at when it did.
 - **Requiring a key.** Every program written so far would be refused.

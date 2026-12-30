@@ -2036,12 +2036,34 @@ test("a public form's answer is written once, though its reply was lost, and say
   );
   await send.click();
   await expect(thanks).toBeVisible();
+
+  // The last the form takes may be the one that was never heard of.
+  await visitor
+    .getByRole("button", { name: "Submit another response" })
+    .click();
+  await name.fill("Cleo");
+  await terms.check();
+  const repliesBackAtLast = await loseReplies(visitor, /^share\.submit$/);
+  await send.click();
+  await expect(visitor.getByRole("alert")).toContainText(
+    "The server could not be reached",
+  );
+  await repliesBackAtLast();
+  await made("catalog.updateView", {
+    viewId: view.id,
+    patch: { form: { fields: [{ column: "name" }], maxAnswers: 4 } },
+  });
+  await visitor.reload();
+  await expect(visitor.getByRole("status")).toHaveText(
+    "This form has all the answers it takes. The answer you sent from here got no reply: it may have been taken. Ask whoever gave you this form.",
+  );
+  expect(await accessibilityViolations(visitor)).toEqual([]);
   await anonymous.close();
 
   await page.reload();
   const grid = page.getByRole("grid");
   await expect(grid.getByText("Bea B.", { exact: true })).toBeVisible();
-  for (const written of ["Ada", "Bea", "Bea B."]) {
+  for (const written of ["Ada", "Bea", "Bea B.", "Cleo"]) {
     await expect(grid.getByText(written, { exact: true })).toHaveCount(1);
   }
 });
@@ -2175,6 +2197,147 @@ test("a long form is asked step by step, a section only where it applies", async
   await expect(row).toContainText("PRO 8");
 });
 
+// Steps of one height put "Back" where "Next" was, then "Submit" where the
+// next one was.
+test("a step's button pressed twice turns one page, and sends nothing", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Tess Twice");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  const names = ["first", "second", "third"];
+  for (const name of names) {
+    await made("catalog.addColumn", {
+      tableId,
+      name,
+      label: name,
+      fieldType: "text",
+    });
+  }
+  const view = await made("catalog.createView", {
+    tableId,
+    name: "Steps",
+    viewType: "form",
+  });
+  await made("catalog.updateView", {
+    viewId: view.id,
+    patch: {
+      form: {
+        fields: names.flatMap((name) => [
+          { section: name, title: `The ${name}`, page: true },
+          { column: name },
+        ]),
+      },
+    },
+  });
+  const { token } = await made("catalog.createShare", { viewId: view.id });
+  const anonymous = await browser.newContext(from("198.51.100.97"));
+  const visitor = await anonymous.newPage();
+  // Taken up again, so that nothing is added over the buttons meanwhile.
+  await visitor.goto(`/s/${token}`);
+  await visitor.getByLabel("first", { exact: true }).fill("One");
+  await visitor.reload();
+  const next = visitor.getByRole("button", { name: "Next" });
+  const second = visitor.getByLabel("second", { exact: true });
+  const third = visitor.getByLabel("third", { exact: true });
+  await next.dblclick();
+  await second.fill("Two");
+  await next.dblclick();
+  await third.fill("Three");
+  await visitor.getByRole("button", { name: "Submit" }).click();
+  await expect(
+    visitor.getByText("Thank you, your response was saved."),
+  ).toBeVisible();
+  await anonymous.close();
+  await page.reload();
+  // Sent once, with what was written after the second page was turned.
+  await expect(
+    page.getByRole("grid").getByText("Three", { exact: true }),
+  ).toHaveCount(1);
+});
+
+test("a form asks by what will be sent, and says when an ending no longer reads its field", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Rita Reads");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const table = /\/b\/[^/]+\/t\/[^/]+/.exec(page.url())?.[0] ?? "";
+  const made = makingAs(page);
+  await made("catalog.addColumn", {
+    tableId,
+    name: "amount",
+    label: "Amount",
+    fieldType: "number",
+  });
+  const view = await made("catalog.createView", {
+    tableId,
+    name: "Spend",
+    viewType: "form",
+  });
+  const rich = {
+    conjunction: "and",
+    conditions: [{ column: "amount", op: "gt", value: "9000" }],
+  };
+  await made("catalog.updateView", {
+    viewId: view.id,
+    patch: {
+      form: {
+        fields: [
+          { column: "amount" },
+          { column: "name", label: "Who agreed?", showIf: rich },
+        ],
+        endings: [
+          {
+            ending: "a1",
+            showIf: rich,
+            successMessage: "It will be reviewed.",
+          },
+        ],
+      },
+    },
+  });
+  const { token } = await made("catalog.createShare", { viewId: view.id });
+  await page.goto(`${table}/${view.id}`);
+  const anonymous = await browser.newContext(from("198.51.100.96"));
+  const visitor = await anonymous.newPage();
+  await visitor.goto(`/s/${token}`);
+
+  // Twelve thousand as English writes it, twelve and a half beside it.
+  const inside = page.locator("form").first();
+  for (const form of [inside, visitor.locator("form")]) {
+    const typed = form.getByLabel("Amount");
+    const who = form.getByLabel("Who agreed?");
+    await typed.fill("12.5");
+    await expect(who).toHaveCount(0);
+    await typed.fill("12,000");
+    await who.fill("Ada");
+    await form.getByRole("button", { name: "Submit" }).click();
+  }
+  for (const reader of [page, visitor]) {
+    await expect(
+      reader.getByText("It will be reviewed.", { exact: true }).last(),
+    ).toBeVisible();
+  }
+
+  // Its field a text now, "over 9,000" says nothing of it any more.
+  const ending = page.getByRole("group", { name: "Ending 1" });
+  const fault = ending.getByText(
+    "A part of its condition has no value, or no longer fits its field: it is never said.",
+  );
+  await expect(fault).toHaveCount(0);
+  await made("catalog.updateColumn", {
+    tableId,
+    name: "amount",
+    fieldType: "text",
+  });
+  await page.reload();
+  await expect(fault).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await anonymous.close();
+});
+
 // A form that takes so many answers, or one from each person (ADR 0291).
 test("a form closes once it is full, opens when a place comes back, and takes one answer from each person", async ({
   page,
@@ -2240,7 +2403,8 @@ test("a form closes once it is full, opens when a place comes back, and takes on
   await expect(one.getByLabel("Name")).toHaveCount(0);
   expect(await accessibilityViolations(one)).toEqual([]);
   await other.reload();
-  await expect(other.getByText(full)).toBeVisible();
+  // Refused, theirs was not taken: nothing is said of it.
+  await expect(other.getByRole("status")).toHaveText(full);
 
   // Its row deleted, its place is free, and what was typed is still there.
   await page.reload();

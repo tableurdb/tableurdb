@@ -6,7 +6,13 @@ import {
 } from "@tableurdb/core";
 import { Button, partHeading } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { focusFormField } from "./form-field";
 import type { AskedField } from "./use-answers";
 
@@ -152,6 +158,27 @@ export function FormStepParts({
  * The buttons at a form's foot: back to the step before, then on to the next
  * or, on the last, the form's own to send it.
  */
+/** Two taps this near are one press made twice, where nothing counts them. */
+const TAPS_MS = 500;
+
+/**
+ * Leaves out the second press of two: "Next" pressed twice, as some press
+ * every button, would press what has taken its place, which sends the form
+ * or goes back. A browser counts them, but not always those of a finger.
+ */
+function useOncePressed() {
+  const last = useRef(-TAPS_MS);
+  return (event: MouseEvent) => {
+    const { nativeEvent: native, detail, timeStamp } = event;
+    const tapped = "pointerType" in native && native.pointerType === "touch";
+    const again = detail > 1 || (tapped && timeStamp - last.current < TAPS_MS);
+    last.current = timeStamp;
+    if (!again) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+}
+
 export function FormStepButtons({
   steps,
   at,
@@ -168,8 +195,12 @@ export function FormStepButtons({
 }) {
   const { t } = useLingui();
   const before = steps[at - 1];
+  const oncePressed = useOncePressed();
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div
+      className="flex flex-wrap items-center gap-2"
+      onClickCapture={oncePressed}
+    >
       {before ? (
         <Button
           type="button"

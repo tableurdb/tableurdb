@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sameDocument } from "./canonical-json";
 import { AppError } from "./errors";
 import { optionColorSchema } from "./field-config";
 import {
@@ -10,6 +11,7 @@ import {
   filterRenaming,
   legacyFilterSchema,
   legacyFiltersToGroup,
+  type FilterCondition,
   type FilterGroup,
 } from "./filter";
 import { isIsoDateTime } from "./iso-date";
@@ -286,6 +288,38 @@ export function withRequiredFormFields(
   const hides = out.findIndex((item) => isFormSection(item) && item.showIf);
   out.splice(hides < 0 ? out.length : hides, 0, ...added);
   return out;
+}
+
+/**
+ * A form's fields as they are kept once `drawn`, made of `stored` by the
+ * table's rules (`withRequiredFormFields`), was changed to `next`: what those
+ * rules took from an item or gave it, and nobody changed, is left as it was.
+ * Kept as drawn, a section's condition would be gone the day the table no
+ * longer requires a field of it.
+ */
+export function keptFormFields(
+  next: readonly FormItem[],
+  drawn: readonly FormItem[],
+  stored: readonly FormItem[] | undefined,
+): FormItem[] {
+  const byKey = (items: readonly FormItem[]) =>
+    new Map(items.map((item) => [formItemKey(item), item]));
+  const [was, had] = [byKey(drawn), byKey(stored ?? [])];
+  return next.map((item) => {
+    const shown: Partial<FormFieldConfig> | undefined = was.get(
+      formItemKey(item),
+    );
+    if (!shown) return item;
+    // One the rules brought in was not there at all.
+    const kept: Partial<FormFieldConfig> = had.get(formItemKey(item)) ?? {};
+    const back: Partial<FormFieldConfig> = { ...item };
+    for (const key of ["showIf", "required", "hidden"] as const) {
+      if (!sameDocument(back[key], shown[key])) continue;
+      if (kept[key] === undefined) Reflect.deleteProperty(back, key);
+      else Object.assign(back, { [key]: kept[key] });
+    }
+    return back as FormItem;
+  });
 }
 
 /** Whether the part that begins at `place` has one of these fields. */
@@ -840,9 +874,11 @@ const FIELD_NAMING: {
         ...(item.showIf ? filterColumnNames(item.showIf) : []),
       ]),
     // A condition on a field deleted for good stays: it hides its field
-    // until it is set again (`visibleFormFields`).
-    without: (form, gone) =>
-      withFormConditions(
+    // until it is set again (`visibleFormFields`). An ending's leaves its
+    // mark, whatever the field became: read without that part, it would be
+    // said to someone it is not for (`endingFault`).
+    without: ({ endings, ...form }, gone) => ({
+      ...withFormConditions(
         {
           ...form,
           fields: form.fields?.filter(
@@ -855,8 +891,85 @@ const FIELD_NAMING: {
             (name) => name === REMOVED_FIELD || !gone.has(name),
           ),
       ),
+      ...(endings
+        ? {
+            endings: endings.map((ending) =>
+              ending.showIf
+                ? { ...ending, showIf: marksOn(ending.showIf, gone) }
+                : ending,
+            ),
+          }
+        : {}),
+    }),
   },
 };
+
+/**
+ * What stands for a condition on a field its reader is not told of: neither
+ * its name, nor what is asked of it.
+ */
+const UNSEEN_CONDITION: FilterCondition = {
+  column: REMOVED_FIELD,
+  op: "is_not_empty",
+};
+
+const isUnseenMark = ({ column, op, value }: FilterCondition) =>
+  column === UNSEEN_CONDITION.column &&
+  op === UNSEEN_CONDITION.op &&
+  value === undefined;
+
+/** `group` with a mark in place of each condition on one of these fields. */
+function marksOn(group: FilterGroup, gone: ReadonlySet<string>): FilterGroup {
+  return withConditions(group, (condition) =>
+    condition.column !== REMOVED_FIELD && gone.has(condition.column)
+      ? UNSEEN_CONDITION
+      : condition,
+  );
+}
+
+/** `group` with each of its conditions changed, or taken out. */
+function withConditions(
+  group: FilterGroup,
+  change: (condition: FilterCondition) => FilterCondition | undefined,
+): FilterGroup {
+  return {
+    ...group,
+    conditions: group.conditions.flatMap((node): FilterGroup["conditions"] => {
+      if (!("conjunction" in node)) {
+        const changed = change(node);
+        return changed ? [changed] : [];
+      }
+      const inside = withConditions(node, change);
+      return inside.conditions.length > 0 ? [inside] : [];
+    }),
+  };
+}
+
+/**
+ * An ending's condition to store when someone changed the one they saw, which
+ * bore marks for those on fields they did not see: these come back in place
+ * of the marks. A mark that was stored so stays one.
+ */
+function keptEndingCondition(
+  stored: FilterGroup,
+  next: FilterGroup | undefined,
+  unseen: ReadonlySet<string>,
+): FilterGroup | undefined {
+  if (!filterColumnNames(stored).some((name) => unseen.has(name))) return next;
+  let marked = 0;
+  withConditions(stored, (condition) => {
+    if (isUnseenMark(condition)) marked += 1;
+    return condition;
+  });
+  const seen =
+    next &&
+    withConditions(next, (condition) => {
+      if (!isUnseenMark(condition)) return condition;
+      marked -= 1;
+      return marked >= 0 ? condition : undefined;
+    });
+  return keptUnseenFilter(stored, seen, unseen);
+}
 
 /** Each setting a view holds that names fields, with how it names them. */
 function namingSettings(
@@ -1460,19 +1573,39 @@ function keepPartsOn(
           (other) => other.ending === ending.ending,
         )?.showIf;
         const merged =
-          showIf && keptUnseenFilter(showIf, ending.showIf, unseen);
+          showIf && keptEndingCondition(showIf, ending.showIf, unseen);
         return merged ? { ...ending, showIf: merged } : ending;
       });
       const isUnseen = (item: FormItem) =>
         !isFormSection(item) && unseen.has(item.column);
+      const listed = stored.form?.fields ?? [];
+      const here = new Set((kept.form.fields ?? []).map(formItemKey));
+      // The condition of a section taken out by someone who did not see all
+      // it headed goes to the fields they did not: they would else be asked
+      // of everybody.
+      const orphaned = (item: FormItem): FilterGroup | undefined => {
+        const section = listed
+          .slice(0, listed.indexOf(item))
+          .reverse()
+          .find((before) => isFormSection(before));
+        return section && !here.has(formItemKey(section))
+          ? section.showIf
+          : undefined;
+      };
       const fields = reinsert(
-        stored.form?.fields ?? [],
+        listed,
         kept.form.fields ?? [],
         isUnseen,
         (left, right) => formItemKey(left) === formItemKey(right),
       ).map((field) => {
         const showIf = before.get(formItemKey(field))?.showIf;
-        if (isUnseen(field) || !showIf) return field;
+        if (isUnseen(field)) {
+          const both = here.has(formItemKey(field))
+            ? undefined
+            : andFilters(orphaned(field), showIf);
+          return both ? { ...field, showIf: both } : field;
+        }
+        if (!showIf) return field;
         const merged = keptUnseenFilter(showIf, field.showIf, unseen);
         return merged ? { ...field, showIf: merged } : field;
       });

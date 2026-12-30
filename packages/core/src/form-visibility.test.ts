@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FilterKind } from "./filter";
+import type { FilterGroup, FilterKind } from "./filter";
 import { evaluateFilter } from "./filter-eval";
 import {
   answerMissing,
@@ -446,15 +446,56 @@ describe("the ending a form says", () => {
 
   it("is never one that has no condition, or reads what nobody is asked", () => {
     expect(
-      endings.map((ending) => endingFault(ending, asked) ?? "said"),
+      endings.map((ending) => endingFault(ending, asked, context) ?? "said"),
     ).toEqual([
       "no_condition",
       "no_condition",
       "not_asked",
       "not_asked",
+      "says_nothing",
       "said",
       "said",
-      "said",
+    ]);
+  });
+});
+
+describe("an ending whose condition no longer says all it did", () => {
+  const asked = new Set(["amount", "kind"]);
+  const both = (...conditions: FilterGroup["conditions"]) => ({
+    ending: "one",
+    showIf: { conjunction: "and" as const, conditions },
+  });
+  const panne = { column: "kind", op: "is" as const, value: "Panne" };
+  const read = (ending: ReturnType<typeof both>, now = context) => [
+    endingFault(ending, asked, now),
+    formEnding(
+      [ending],
+      { asked, shown: asked, answers: { kind: "Panne", amount: "5000" } },
+      now,
+    )?.ending,
+  ];
+  const kinds = (amount: FilterKind) => ({
+    ...context,
+    kinds: new Map([...context.kinds, ["amount", amount]]),
+  });
+
+  it("is not said once the type of a field it reads was changed", () => {
+    const rich = both(panne, { column: "amount", op: "gt", value: "9000" });
+    expect(read(rich, kinds("number"))).toEqual([undefined, undefined]);
+    // Read without what a text cannot be asked, it would be said to all.
+    expect(read(rich, kinds("text"))).toEqual(["says_nothing", undefined]);
+  });
+
+  it("is not said while a part of it has no value, in a group too", () => {
+    expect(read(both(panne))).toEqual([undefined, "one"]);
+    const blank = { column: "kind", op: "is" as const, value: "" };
+    expect(read(both(panne, blank))).toEqual(["says_nothing", undefined]);
+    expect(
+      read(both(panne, { conjunction: "or", conditions: [panne, blank] })),
+    ).toEqual(["says_nothing", undefined]);
+    expect(read(both({ column: "kind", op: "is_not_empty" }))).toEqual([
+      undefined,
+      "one",
     ]);
   });
 });

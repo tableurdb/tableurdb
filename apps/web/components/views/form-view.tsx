@@ -11,6 +11,7 @@ import {
   formWindowNeverOpens,
   heldConditionFields,
   isFormSection,
+  keptFormFields,
   MAX_FORM_ANSWERS,
   MAX_FORM_SECTIONS,
   misplacedConditionFields,
@@ -149,7 +150,7 @@ export function FormView(props: ViewProps & { viewId?: string }) {
     timeZone: FORM_TIME_ZONE,
     ...(me ? { me } : {}),
   };
-  const visible = shownOfForm(items, answers.values, context);
+  const visible = shownOfForm(items, answers.toSend(candidates), context);
   const asked = fields.flatMap(({ column, hidden }) =>
     hidden === true ? [] : candidates.filter(({ name }) => name === column),
   );
@@ -183,12 +184,15 @@ export function FormView(props: ViewProps & { viewId?: string }) {
   const leave = useLeaveGuard(!done && answers.changed);
   const patchForm = (next: Partial<FormConfig>) =>
     props.onPatch({ form: { ...form, ...next } });
+  /** Keeps the fields as they were changed, not as the table's rules draw them. */
+  const patchItems = (next: readonly FormItem[]) =>
+    patchForm({ fields: keptFormFields(next, items, form.fields) });
   const full =
     items.filter((item) => isFormSection(item)).length >= MAX_FORM_SECTIONS;
   /** Begins a section where it is asked, and has its title typed. */
   const addSection = (place: number) => {
     const section = newPartName();
-    patchForm({ fields: items.toSpliced(place, 0, { section }) });
+    patchItems(items.toSpliced(place, 0, { section }));
     setTimeout(
       () => document.getElementById(sectionTitleId(section))?.focus(),
       50,
@@ -237,7 +241,7 @@ export function FormView(props: ViewProps & { viewId?: string }) {
             {
               asked: new Set(asked.map(({ name }) => name)),
               shown: visible.fields,
-              answers: answers.values,
+              answers: out,
             },
             context,
           ) ?? form;
@@ -394,7 +398,7 @@ export function FormView(props: ViewProps & { viewId?: string }) {
                     people={table.people}
                     misplaced={misplaced.has(formItemKey(column))}
                     held={held.has(formItemKey(column))}
-                    onItems={(next) => patchForm({ fields: next })}
+                    onItems={patchItems}
                   />
                 );
               }
@@ -411,13 +415,13 @@ export function FormView(props: ViewProps & { viewId?: string }) {
                   place >= 0
                     ? items
                     : [...items, { column: column.name, hidden: true }];
-                patchForm({
-                  fields: base.map((item) =>
+                patchItems(
+                  base.map((item) =>
                     formItemKey(item) === column.name
                       ? { ...item, ...next }
                       : item,
                   ),
-                });
+                );
               };
               return (
                 <li
@@ -456,7 +460,7 @@ export function FormView(props: ViewProps & { viewId?: string }) {
                         name={column.label}
                         place={place}
                         items={items}
-                        onItems={(next) => patchForm({ fields: next })}
+                        onItems={patchItems}
                       />
                     ) : null}
                   </div>
@@ -563,6 +567,7 @@ export function FormView(props: ViewProps & { viewId?: string }) {
             <FormEndingsSetting
               endings={form.endings ?? []}
               asked={asked}
+              context={context}
               columns={props.allColumns}
               people={table.people}
               keysId="form-reply-keys"
@@ -725,11 +730,13 @@ function FormPlacesSetting({
           ? t`Write a whole number, from 1 to ${{ most: MAX_FORM_ANSWERS.toLocaleString(intlLocale(i18n.locale)) }}.`
           : count === undefined
             ? t`The link then says that the form has all the answers it takes.`
-            : plural(count, {
-                one: "# answer taken so far. A row deleted gives its place back.",
-                other:
-                  "# answers taken so far. A row deleted gives its place back.",
-              })}
+            : count >= MAX_FORM_ANSWERS
+              ? t`${{ most: MAX_FORM_ANSWERS.toLocaleString(intlLocale(i18n.locale)) }} answers or more taken so far. A row deleted gives its place back.`
+              : plural(count, {
+                  one: "# answer taken so far. A row deleted gives its place back.",
+                  other:
+                    "# answers taken so far. A row deleted gives its place back.",
+                })}
       </p>
       <label className="flex items-center gap-2 text-sm">
         <Checkbox

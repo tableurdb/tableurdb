@@ -173,6 +173,24 @@ first.
   `value_duplicate` and `unique_value_too_long` now carry `field`, the field's name.
 - **A condition on a field left out of the form is ignored everywhere.** The form hid the
   question in the app and showed it on the public link. Its settings now say so.
+- **A form's conditions read what will be sent, not what is typed.** `12,000`, typed in
+  English, counted as twelve on the page and as twelve thousand once sent: a question was
+  asked that the server then refused, or was left out unasked.
+- **A form is not taken from under whoever fills it.** The network lost and found, the
+  link was asked for again, and a form that had filled up meanwhile took the place of the
+  answer being written. One that is full or ended says when an answer sent from there got
+  no reply.
+- **An ending of a form is not said on a part of its condition alone,** when a field it
+  reads is in the trash, changed type, or has no value there. Its settings say which.
+- **A section taken out of a form gives its condition to the fields its author does not
+  see,** hidden from them or in the trash: they came back asked of everybody. The
+  condition of a section is kept, too, while its table requires a field in it.
+- **A creation sent again under its key is known for seven days,** where it was one: a
+  visitor who came back to a form after two days, its answer sent without a reply, wrote
+  it twice. The same holds for `Idempotency-Key`: a program that gives one key to two
+  requests within the week is refused, 409 `idempotency_key_reused`. The key
+  `retention.creation_key_hours` of the instance's limits is now
+  `retention.creation_key_days`.
 - What a public form refuses is said under its field, and an address or a web address
   written wrongly is told how it is written. Line breaks of a form's descriptions show on
   its public link.

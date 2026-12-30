@@ -283,7 +283,7 @@ const IDEMPOTENCY_KEY: Schema = {
   in: "header",
   schema: { type: "string", minLength: 1, maxLength: 255 },
   description:
-    "A name you choose for this request, such as a UUID. Sent again under it by the same account within 24 hours, as when no answer came back, the same request creates nothing and is answered the records of the first, with `Idempotency-Replayed: true`. A refused creation wrote nothing: correct it, and keep the key.",
+    "A name you choose for this request, such as a UUID. Sent again under it by the same account within 7 days, as when no answer came back, the same request creates nothing and is answered the records of the first, with `Idempotency-Replayed: true`. A refused creation wrote nothing: correct it, and keep the key.",
 };
 
 /** What describes the bases and their tables, and what records share. */

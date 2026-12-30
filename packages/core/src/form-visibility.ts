@@ -26,7 +26,11 @@ import {
   type FilterCondition,
   type FilterGroup,
 } from "./filter";
-import { evaluateFilter, type FilterEvalContext } from "./filter-eval";
+import {
+  conditionApplies,
+  evaluateFilter,
+  type FilterEvalContext,
+} from "./filter-eval";
 import { type CellColumn, coerceCellValue } from "./cell-values";
 import { isBlankCell } from "./schemas";
 import { formItemKey, isFormSection, REMOVED_FIELD } from "./view-config";
@@ -154,18 +158,26 @@ export function formPages<
 /** What an ending of a form (ADR 0293) is chosen by. */
 type FormEndingRule = { showIf?: FilterGroup | undefined };
 
+/** Why an ending is never said. */
+export type FormEndingFault = "no_condition" | "not_asked" | "says_nothing";
+
 /**
  * Why an ending is never said: it has no condition, or its condition reads a
- * field nobody is asked, left out of the form or deleted for good. Read
- * without that part, it would be said to someone it is not for.
+ * field nobody is asked, left out of the form or deleted, or a part of it
+ * says nothing: it has no value, or no longer fits its field, whose type was
+ * changed. Read without that part, it would be said to someone it is not for.
  */
 export function endingFault(
   { showIf }: FormEndingRule,
   asked: ReadonlySet<string>,
-): "no_condition" | "not_asked" | undefined {
-  const named = showIf ? conditionFields(showIf) : [];
-  if (named.length === 0) return "no_condition";
-  return named.every((name) => asked.has(name)) ? undefined : "not_asked";
+  context: FilterEvalContext,
+): FormEndingFault | undefined {
+  const parts = showIf ? conditionsIn(showIf) : [];
+  if (parts.length === 0) return "no_condition";
+  if (!parts.every(({ column }) => asked.has(column))) return "not_asked";
+  return parts.every((part) => conditionApplies(part, context))
+    ? undefined
+    : "says_nothing";
 }
 
 /**
@@ -188,7 +200,7 @@ export function formEnding<Ending extends FormEndingRule>(
   return endings?.find(
     (ending) =>
       ending.showIf &&
-      endingFault(ending, answered.asked) === undefined &&
+      endingFault(ending, answered.asked, context) === undefined &&
       evaluateFilter(ending.showIf, read, context) === true,
   );
 }
@@ -260,10 +272,14 @@ export function heldConditionFields(
   );
 }
 
-function conditionFields(group: FilterGroup): string[] {
+function conditionsIn(group: FilterGroup): FilterCondition[] {
   return group.conditions.flatMap((node) =>
-    isFilterGroup(node) ? conditionFields(node) : [node.column],
+    isFilterGroup(node) ? conditionsIn(node) : [node],
   );
+}
+
+function conditionFields(group: FilterGroup): string[] {
+  return conditionsIn(group).map(({ column }) => column);
 }
 
 /** `group` without its conditions on fields outside `allowed`. */
