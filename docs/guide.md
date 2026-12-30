@@ -322,6 +322,8 @@ of its shared views: they reach the rows and the fields those views show,
 and nothing else of the table. Such a view's filter and hidden fields are
 then changed only by someone who manages the table's members.
 
+## Share by a link
+
 A view, a form, or a whole base can also be opened by a link, with a
 password and a date it stops working. A shared form accepts new rows. A
 shared view and a shared base are read-only. A shared calendar is drawn
@@ -329,6 +331,40 @@ as its calendar, by the month, the week or the day, as long as the view
 shows the date its rows are placed by; a shared kanban as its columns, as long as the view
 shows the field it stacks by; a shared grid or gallery under its groups,
 those whose field the view shows.
+
+Whoever made a link changes it without sending another: "Change", beside it in
+the sharing dialog, gives it another password or takes it off, moves its end,
+past or to come, and says whether its data is copied and which sites embed it.
+Its address stays. Another password is asked of everyone, those who gave the
+last one included. A link shows what the person who made it reads, so nobody
+else changes it; whoever may publish the view still revokes it.
+
+"Only for signed-in people" keeps a link to those who have an account on the
+instance. They need no role on the base: they see what the link shows, and
+nothing more. A form opened that way tells who answers that their name is kept,
+and each answer is recorded under it instead of yours. In a site that embeds the
+link, it works only when that site is on the same domain as the instance: a
+browser signs nobody in inside another domain's page.
+
+A link can be shown in the pages of a site. Name the site when you make the link, in
+**Sites that may embed it**, then press **Copy the embed code** and paste it in the site's
+page. A form or a dashboard takes the height it needs there, and the page goes to what comes
+next in it: a step, a refusal, the thanks. A site that takes no script in its pages, or hides
+its address from its frames, keeps the frame alone, 600 pixels high, which scrolls. No other
+site can show the link.
+
+A field you add to a table is not on the links its views already have: the
+sharing dialog names it and offers to show it. A form that names its own
+fields, and a field the table requires and does not fill in itself, need no such
+step. A link to a whole
+base shows the base as it is.
+
+## Make a form
+
+A form is a view of its table: "New view", beside the views, then the type "Form". Tick
+the fields it asks, under "Form fields", put them in order, and give each the words of a
+question; one can be required, or shown only after a given answer. "Share view", in the
+form's own menu, makes the link you send, and each answer is a row of the table.
 
 Once an answer is sent, the form says its **Message after submit**, or leads to
 the address of **Redirect after submit**. Both may hold what the answer brings:
@@ -414,19 +450,12 @@ not where the form leads to another address, nor in a table of a connected datab
 questions the form names are shown. A form that is full still takes a correction; one that has
 closed no longer does. An automation that starts on an answer does not start again.
 
-A link can be shown in the pages of a site. Name the site when you make the link, in
-**Sites that may embed it**, then press **Copy the embed code** and paste it in the site's
-page. A form or a dashboard takes the height it needs there, and the page goes to what comes
-next in it: a step, a refusal, the thanks. A site that takes no script in its pages, or hides
-its address from its frames, keeps the frame alone, 600 pixels high, which scrolls. No other
-site can show the link.
+## Follow figures on a dashboard
 
-Whoever made a link changes it without sending another: "Change", beside it in
-the sharing dialog, gives it another password or takes it off, moves its end,
-past or to come, and says whether its data is copied and which sites embed it.
-Its address stays. Another password is asked of everyone, those who gave the
-last one included. A link shows what the person who made it reads, so nobody
-else changes it; whoever may publish the view still revokes it.
+A dashboard puts the figures of a base on one page: a number, a chart, a pivot table, the
+first rows of a view, a text. The database works them out over every row, and whoever reads
+one sees what their own rights leave of it. Press "Dashboards", in the menu of a base, name
+one, then "Add a widget".
 
 A new dashboard starts empty, or from a table: choose it as its "Starting point", or open the
 table and take "Make a dashboard" in its "Data" menu. It then holds how many rows there are,
@@ -434,25 +463,9 @@ what the numbers come to, the rows by month, by each list, rating, tick box and 
 numbers spread, as many as fit a page. They are figures like any others: change, move or
 remove them. For a form, start from its table: each answer is a row there.
 
-A dashboard left open reads its figures again every five minutes, and when you
-come back to it. The time under its name is when the oldest of them was read, or since when
-the server has not answered; when some figures alone are late, each says it under itself.
-The button with two arrows reads them all again, and the one beside it gives them the whole
-screen. A table read from a copy is as old as its copy, which the page dates. For a screen on
-a wall, open the dashboard's public link there: nobody needs to stay signed in.
-
 A chart by date draws the days, weeks or months without a row
 too, at zero for a count or a sum and empty for a mean. A widget worked out from
 a field hidden from you says so, and shows nothing.
-
-In the list of a base's dashboards, "Duplicate" makes one again beside itself, with its
-filters and its widgets, and without its public links. A dashboard deleted goes to the
-base's trash with its widgets; its public links answer again once it is restored.
-
-A dashboard holds texts among its figures: add a widget of type "Text". Its title alone
-is a heading over the widgets that follow; under it you may say what is to be known of
-them, in Markdown: bold, a list, a link. The dashboard's filters leave it alone, and its
-public link shows it.
 
 A figure may be of a period, this month or this week, told by a date of its table. It
 then goes as far as today, and says what it was in the period before as far as the same
@@ -461,16 +474,21 @@ compared with the period before or with the same one a year before, and whether 
 is good news. A period chosen for that date in the dashboard's filters takes the place of
 its own.
 
+A figure or a chart may have a goal: type it in the widget's settings, as the figure is
+written, and name it if it is a budget or a quota. The figure says how much of it is
+reached; a chart of columns, bars, lines or areas draws a broken line at it. The goal of a
+month is shown for a month: not for the year, nor for days chosen by hand.
+
+A dashboard holds texts among its figures: add a widget of type "Text". Its title alone
+is a heading over the widgets that follow; under it you may say what is to be known of
+them, in Markdown: bold, a list, a link. The dashboard's filters leave it alone, and its
+public link shows it.
+
 Where a chart or a pivot table groups dates, "Dates grouped by" stands beside the
 dashboard's filters: look at the same figures by the day, the week, the month, the quarter
 or the year. Like a filter, it is your choice alone, and stands in the page's address. A
 pivot table with dates both ways, months across years, stays as it is, and a public link
 does not offer it: it gives no more detail than the dashboard is set to.
-
-A figure or a chart may have a goal: type it in the widget's settings, as the figure is
-written, and name it if it is a budget or a quota. The figure says how much of it is
-reached; a chart of columns, bars, lines or areas draws a broken line at it. The goal of a
-month is shown for a month: not for the year, nor for days chosen by hand.
 
 Where one of the dashboard's filters reads what a figure is grouped by, the figure
 chooses in it. Press a bar, then "Filter by “Region”: North", and the whole dashboard
@@ -483,6 +501,17 @@ opens on those rows alone, says which they are, and takes you back to the
 dashboard or shows all the rows of the view. They are the same in every view of the
 table, and what you print, sum or export there is kept to them. From the keyboard, a chart's values are links in its table of values.
 
+A dashboard left open reads its figures again every five minutes, and when you
+come back to it. The time under its name is when the oldest of them was read, or since when
+the server has not answered; when some figures alone are late, each says it under itself.
+The button with two arrows reads them all again, and the one beside it gives them the whole
+screen. A table read from a copy is as old as its copy, which the page dates. For a screen on
+a wall, open the dashboard's public link there: nobody needs to stay signed in.
+
+In the list of a base's dashboards, "Duplicate" makes one again beside itself, with its
+filters and its widgets, and without its public links. A dashboard deleted goes to the
+base's trash with its widgets; its public links answer again once it is restored.
+
 A dashboard is opened by a link too: "Share", at the top of its page. Whoever
 opens it sees the metrics, the charts and the pivot tables as you do, chooses in
 the dashboard's filters, and reads no row. A widget that lists rows, one that
@@ -491,25 +520,6 @@ before you make the link. The figures are read again every five minutes, so the
 page can stay on a screen, or in a page of your own site if you name that site
 in the link. A filter gives a figure of what it keeps: with one by client,
 anyone reads the total of each client.
-
-"Only for signed-in people" keeps a link to those who have an account on the
-instance. They need no role on the base: they see what the link shows, and
-nothing more. A form opened that way tells who answers that their name is kept,
-and each answer is recorded under it instead of yours. In a site that embeds the
-link, it works only when that site is on the same domain as the instance: a
-browser signs nobody in inside another domain's page.
-
-A field you add to a table is not on the links its views already have: the
-sharing dialog names it and offers to show it. A form that names its own
-fields, and a field the table requires and does not fill in itself, need no such
-step. A link to a whole
-base shows the base as it is.
-
-Before a field is deleted, the dialog names what uses it: the views and forms,
-the automations that will not run without it, the dashboards, the webhooks, the
-access rules. All of it takes the field up again once it is restored from the
-trash. A field that a formula, a lookup or a rollup reads is not deleted: the
-dialog names those to change first. What you may not read is counted, not named.
 
 ## Import and export
 
@@ -577,6 +587,12 @@ base, files included.
 
 To put back a single row or a cell, open its history instead; what was deleted
 is in the trash.
+
+Before a field is deleted, the dialog names what uses it: the views and forms,
+the automations that will not run without it, the dashboards, the webhooks, the
+access rules. All of it takes the field up again once it is restored from the
+trash. A field that a formula, a lookup or a rollup reads is not deleted: the
+dialog names those to change first. What you may not read is counted, not named.
 
 ## Run an automation
 

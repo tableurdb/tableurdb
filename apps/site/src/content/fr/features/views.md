@@ -46,7 +46,12 @@ administrateur.
 Faites d’une table un formulaire, choisissez les questions, et partagez-le par
 un lien, avec un mot de passe et une date de fin si vous voulez. Chaque réponse
 est une nouvelle ligne. Une question peut n’apparaître qu’après une certaine
-réponse.
+réponse, un long formulaire se remplit étape par étape, et sa dernière page peut
+dépendre des réponses.
+
+Un formulaire peut fermer après un certain nombre de réponses, n’en prendre
+qu’une par personne, et laisser chacun corriger la sienne pendant quelques jours.
+Essayez-le avant d’envoyer son lien : rien n’est écrit.
 
 ![Un formulaire pour enregistrer un échantillon, à côté de la liste des champs demandés.](shot:form)
 
@@ -55,6 +60,10 @@ réponse.
 Des chiffres, des graphiques, des tableaux croisés et les premières lignes d’une
 vue, sur une page. La base calcule sur toute la table, et chacun ne voit que ce
 que ses droits permettent.
+
+Partez d’une table, et ses premiers chiffres sont là. Comparez un mois au
+précédent, donnez-lui un objectif, puis cliquez sur une barre pour ouvrir les
+lignes qu’elle compte, ou pour filtrer toute la page.
 
 ![Le tableau de bord d’un laboratoire : des chiffres en haut, puis les échantillons par verdict et la moyenne des nitrates par semaine.](shot:dashboard)
 
