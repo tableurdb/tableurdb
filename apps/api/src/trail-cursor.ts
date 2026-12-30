@@ -44,6 +44,9 @@ export function lastCursor(
   return last ? `${last.occurredExact}~${last.id}` : null;
 }
 
+/** What puts a trail read as `e` in order. */
+const TRAIL_ORDER = { at: "e.occurredAt", id: "e.id" };
+
 /**
  * The events of a trail read as `e` past the cursor, every one without:
  * later ones walking toward the present, earlier ones walking back. The
@@ -53,7 +56,7 @@ export function lastCursor(
 export function pastCursor(
   cursor: TrailCursor | undefined,
   asc: boolean,
-  columns = { at: "e.occurredAt", id: "e.id" },
+  columns = TRAIL_ORDER,
 ) {
   if (!cursor) return sql<boolean>`true`;
   const at = sql.ref(columns.at);
