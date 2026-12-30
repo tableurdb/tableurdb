@@ -345,46 +345,23 @@ describe("a field hidden from its reader", () => {
     expect(JSON.stringify(seen.widgets)).not.toContain(FIELD);
     const full = await as(ownerToken).dashboards.get({ dashboardId });
     expect(JSON.stringify(full.widgets)).toContain(FIELD);
-    const metric = seen.widgets.find((widget) => widget.kind === "metric");
-    const data = await as(memberToken).dashboards.widgetData({
-      dashboardId,
-      widgetId: metric?.id ?? "",
-    });
-    expect(JSON.stringify(data)).not.toContain(FIELD);
-    const chart = seen.widgets.find((widget) => widget.kind === "chart");
-    const drawn = await as(memberToken).dashboards.widgetData({
-      dashboardId,
-      widgetId: chart?.id ?? "",
-    });
-    expect(JSON.stringify(drawn)).not.toContain(FIELD);
-    // A second figure of the hidden field is of nothing for this reader.
-    const paired = seen.widgets.find(
-      (widget) => widget.title === "People and payroll",
-    );
-    expect(JSON.stringify(paired)).not.toContain(FIELD);
-    const both = await as(memberToken).dashboards.widgetData({
-      dashboardId,
-      widgetId: paired?.id ?? "",
-    });
-    expect(JSON.stringify(both)).not.toContain(FIELD);
-    expect(
-      (both as { second?: { values: unknown[] } }).second?.values.every(
-        (value) => value === null || value === 0,
-      ),
-    ).toBe(true);
-    // A pivot table by the hidden field: its name is not in the widget,
-    // nor in what it reads, and its type is not said.
-    const pivot = seen.widgets.find((widget) => widget.kind === "pivot");
-    expect(JSON.stringify(pivot)).not.toContain(FIELD);
-    const crossed = await as(memberToken).dashboards.widgetData({
-      dashboardId,
-      widgetId: pivot?.id ?? "",
-    });
-    expect(JSON.stringify(crossed)).not.toContain(FIELD);
-    expect(crossed).toMatchObject({
-      kind: "pivot",
-      keyTypes: { row: null, column: "text" },
-    });
+    // A figure of the hidden field, a chart's second one, a table by it: no
+    // zero is told in their place, nor what the others of the widget say.
+    const kinds = new Map<string, string>();
+    for (const widget of full.widgets) {
+      const shown = seen.widgets.find(({ id }) => id === widget.id);
+      expect(JSON.stringify(shown?.config)).not.toContain(FIELD);
+      const read = { dashboardId, widgetId: widget.id };
+      kinds.set(
+        widget.title,
+        (await as(memberToken).dashboards.widgetData(read)).kind,
+      );
+      expect((await as(ownerToken).dashboards.widgetData(read)).kind).toBe(
+        widget.kind,
+      );
+    }
+    expect(kinds.get("People and payroll")).toBe("withheld");
+    expect(new Set(kinds.values())).toEqual(new Set(["withheld"]));
   });
 
   it("takes the formula out of a field that reads the hidden one", async () => {

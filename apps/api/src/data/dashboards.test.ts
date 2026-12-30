@@ -133,7 +133,7 @@ describe("chart series", () => {
     const config = {
       groupBy: "day",
       fn: "sum",
-      dated: true,
+      dated: "day",
       limit: 3,
     } as const;
     const drawn = chartSeries(columns, { ...config, byValue: false }, days);
@@ -147,6 +147,98 @@ describe("chart series", () => {
     expect(
       chartSeries(columns, { ...config, byValue: true }, days).omitted,
     ).toEqual({ categories: 697, series: 0 });
+  });
+
+  const stands = (key: string | null, value: unknown, series?: string) => [
+    { key, value, ...(series ? { series } : {}) },
+  ];
+  const byMonth = { groupBy: "day", dated: "month", ...own } as const;
+  const MONTHS = chosen([
+    stands(null, "1"),
+    stands("2026-04-01", "7"),
+    stands("2026-01-01", "3"),
+  ]);
+
+  it("puts back the months nothing happened in: none sold, and no mean of them", () => {
+    const sold = chartSeries(
+      columns,
+      { ...byMonth, fn: "sum", secondFn: "avg" },
+      MONTHS.map((row) => ({ ...row, a1: "2" })),
+    );
+    expect(sold.categories).toEqual([
+      "2026-01-01",
+      "2026-02-01",
+      "2026-03-01",
+      "2026-04-01",
+      null,
+    ]);
+    expect(sold.series[0]?.values).toEqual([3, 0, 0, 7, 1]);
+    expect(sold.second?.values).toEqual([2, null, null, 2, 2]);
+    expect(sold.omitted).toEqual({ categories: 0, series: 0 });
+    const mean = chartSeries(
+      columns,
+      { ...byMonth, fn: "avg", secondFn: "count_all" },
+      MONTHS.map((row) => ({ ...row, a1: 4 })),
+    );
+    expect(mean.series[0]?.values).toEqual([3, null, null, 7, 1]);
+    expect(mean.second?.values).toEqual([4, 0, 0, 4, 4]);
+  });
+
+  it("puts none back by value, nor among what is no date", () => {
+    const { categories } = chartSeries(
+      columns,
+      { ...byMonth, fn: "sum", byValue: true },
+      MONTHS,
+    );
+    expect(categories).toHaveLength(3);
+    expect(
+      chartSeries(
+        columns,
+        { groupBy: "owner", fn: "sum", ...own },
+        chosen([stands("2026-01-01", 1), stands("2026-04-01", 2)]),
+      ).categories,
+    ).toHaveLength(2);
+  });
+
+  it("says that dates are missing between those drawn, when they are too many", () => {
+    const apart = chartSeries(
+      columns,
+      { ...byMonth, dated: "day", fn: "count_all" },
+      chosen([stands("2026-06-01", 1), stands("2020-01-01", 2)]),
+    );
+    expect(apart.categories).toEqual(["2020-01-01", "2026-06-01"]);
+    expect(apart.omitted).toEqual({ categories: 0, series: 0, between: true });
+    // One date alone has none between.
+    expect(
+      chartSeries(
+        columns,
+        { ...byMonth, dated: "day", fn: "count_all" },
+        chosen([stands("2020-01-01", 2)]),
+      ).omitted,
+    ).toEqual({ categories: 0, series: 0 });
+  });
+
+  it("draws a zero where a series has no row, and nothing where it has no mean", () => {
+    const rows = chosen([
+      [
+        { key: "Won", value: 4, series: "o1" },
+        { key: "Won", value: null, series: "o2" },
+      ],
+      stands("Lost", 2, "o1"),
+    ]);
+    const drawn = (fn: "sum" | "avg") =>
+      chartSeries(columns, { ...bySeries, fn }, rows).series.map(
+        ({ values }) => values,
+      );
+    // Rows that hold no value have no sum: that is not a sum of nothing.
+    expect(drawn("sum")).toEqual([
+      [4, 2],
+      [null, 0],
+    ]);
+    expect(drawn("avg")).toEqual([
+      [4, 2],
+      [null, null],
+    ]);
   });
 
   it("orders people by their names, and by nobody's id", () => {
@@ -170,6 +262,18 @@ describe("chart series", () => {
     );
     expect(result.categories).toEqual(["id-2", "id-3, id-1", "id-1", null]);
     expect(result.series).toEqual([{ name: "", values: [4, 3, 1, 2] }]);
+  });
+
+  it("tells the others' sum of no row from one of empty values", () => {
+    const rows = folded(1000, null);
+    // "Won" has rows among the others, all empty; "Lead" has none.
+    const others = chartSeries(
+      columns,
+      { ...bySeries, fn: "sum" },
+      rows.filter(({ k0, p1 }) => p1 < 8 || (k0 === "Won" && p1 === 9)),
+    ).series.at(-1);
+    expect(others?.others).toBe(true);
+    expect(others?.values).toEqual([0, null]);
   });
 
   /** Two stages of the eight series an engine gives, and the others' sum. */

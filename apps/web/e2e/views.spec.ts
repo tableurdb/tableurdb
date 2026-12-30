@@ -1316,7 +1316,7 @@ test.describe("a dashboard", () => {
     ).toBeVisible();
     await expect(values.getByRole("rowheader")).toHaveText(["Done"]);
     // Dates are grouped by their month, each named by it: the days of
-    // January together, and those of March.
+    // January together, those of March, and the month without any.
     await page.getByRole("button", { name: "Add a widget" }).click();
     const monthly = page.getByRole("dialog", { name: "Add a widget" });
     await monthly.getByLabel("Title", { exact: true }).fill("Due by month");
@@ -1333,7 +1333,7 @@ test.describe("a dashboard", () => {
       .click();
     await expect(
       widget("Due by month").getByRole("table").getByRole("rowheader"),
-    ).toHaveText(["Jan 2026", "Mar 2026"]);
+    ).toHaveText(["Jan 2026", "Feb 2026", "Mar 2026"]);
     // Several lines are told apart by a legend: each name at a place
     // of its own, beside its mark. They were all drawn on one corner.
     await page.getByRole("button", { name: "Add a widget" }).click();
@@ -1481,7 +1481,7 @@ test.describe("a dashboard", () => {
     await expect(widget("Last billed").getByText("€100.00")).toBeVisible();
     await expect(
       widget("Due by month").getByRole("table").getByRole("rowheader"),
-    ).toHaveText(["Jan 2026", "Mar 2026", "Apr 2026"]);
+    ).toHaveText(["Jan 2026", "Feb 2026", "Mar 2026", "Apr 2026"]);
     await expect(widget("Every sample").getByText("3 rows")).toBeVisible();
     // The pivot table too: April has its column, and the totals count it.
     await expect(

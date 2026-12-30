@@ -187,19 +187,19 @@ export function shownChoices(
   const extensionGone =
     !chosen && choice.extensionId !== "" ? choice.extensionId : null;
   const extension = chosen ?? (extensionGone ? undefined : extensions[0]);
-  // A step's figure is the sum of its rows' and of those past it: a funnel
-  // turned from a mean counts rows, as its list then shows.
+  // A step's figure is the sum of its rows' and of those past it, and a share
+  // is a part of their sum: either, turned from a mean, counts rows, as its
+  // list then shows.
   const funnel = choice.kind === "chart" && choice.chartType === "funnel";
+  const addsUp =
+    funnel || (choice.kind === "chart" && choice.chartType === "pie");
   const asked = measureShown(choice.kind, choice.fn);
-  const measure = funnel && !aggregateAddsUp(asked) ? "count_all" : asked;
+  const measure = addsUp && !aggregateAddsUp(asked) ? "count_all" : asked;
   const measurable = measurableFields(columns, measure);
   const ordering = orderingFields(columns);
   const measured = fieldShown(measurable, choice.column);
-  // What a histogram bins: a field that reads as a number. A duration is
-  // left out: its bounds would be read as seconds.
-  const binnable = columns.filter(
-    (item) => item.kind === "number" && item.fieldType !== "duration",
-  );
+  // What a histogram bins: a field that reads as a number.
+  const binnable = columns.filter((item) => item.kind === "number");
   // The steps of a funnel are a list's options, or the row's states.
   const groupFields = funnel
     ? columns.filter(canStackBy)
@@ -244,6 +244,8 @@ export function shownChoices(
     choice.chartType !== "funnel";
   return {
     funnel,
+    /** Whether only a measure that adds up is offered. */
+    addsUp,
     measure,
     measurable,
     measured,
@@ -278,8 +280,7 @@ export function shownChoices(
     seriesDated: givesDates(series),
     ordered,
     /** How many categories: of shares, when the rest is one more of them. */
-    counted:
-      ordered || (choice.chartType === "pie" && aggregateAddsUp(measure)),
+    counted: ordered || choice.chartType === "pie",
     /** Series that add up stand one on another, or side by side. */
     stackable: ordered && Boolean(series) && aggregateAddsUp(measure),
     embedded: embeddedViewId(views ?? [], choice.viewId),

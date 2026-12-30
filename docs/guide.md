@@ -402,6 +402,11 @@ Its address stays. Another password is asked of everyone, those who gave the
 last one included. A link shows what the person who made it reads, so nobody
 else changes it; whoever may publish the view still revokes it.
 
+A dashboard left open reads its figures again every five minutes, and when you
+come back to it. A chart by date draws the days, weeks or months without a row
+too, at zero for a count or a sum and empty for a mean. A widget worked out from
+a field hidden from you says so, and shows nothing.
+
 A dashboard is opened by a link too: "Share", at the top of its page. Whoever
 opens it sees the metrics, the charts and the pivot tables as you do, chooses in
 the dashboard's filters, and reads no row. A widget that lists rows, one that

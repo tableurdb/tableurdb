@@ -33,11 +33,13 @@ import {
   isComputedType,
   isFieldType,
   widgetConfigForReader,
+  widgetFields,
   ownValue,
 } from "@tableurdb/core";
 import type { Database, DashboardRow, WidgetRow } from "@tableurdb/db";
 import { readerAccess, readerEngine } from "./acl.js";
 import { type AuditTx, withAudit } from "./audit-context.js";
+import { everyDate } from "./chart-dates.js";
 import type { RowState } from "./engine.js";
 import { liveColumn, liveTable, liveView } from "./live.js";
 import {
@@ -689,6 +691,8 @@ export async function widgetData(
     filter?: FilterGroup | undefined;
   },
 ): Promise<
+  /** Worked out from a field its reader is not shown: nothing is told of it. */
+  | { kind: "withheld" }
   | { kind: "metric"; value: unknown; fn: MetricFn; column: string }
   | ({
       kind: "chart";
@@ -781,13 +785,23 @@ export async function widgetData(
     timeZone: safeTimeZone(input.timeZone),
     filter: input.filter,
   };
-  const hiddenField = (name: string | undefined) =>
-    name !== undefined &&
-    engine.access?.hidden(parsed.config.tableId, name) === true;
+  // A field hidden from its reader reads as empty: a count of it would be a
+  // zero, and its groups one without a value, as true to them as any other.
+  const { access } = engine;
+  if (
+    widgetFields(parsed.config).some((name) =>
+      access?.hidden(parsed.config.tableId, name),
+    )
+  ) {
+    return { kind: "withheld" };
+  }
 
   if (parsed.kind === "metric") {
     const { column, fn, orderBy } = parsed.config;
-    const shownColumn = hiddenField(column) ? "" : column;
+    // A count of the rows reads no field: the one it still names may be hidden.
+    const shownColumn = access?.hidden(parsed.config.tableId, column)
+      ? ""
+      : column;
     const spec = await viewFilterSpec(deps.db, engine, scope);
     if (fn !== "last") {
       const [value] = await aggregateRows(deps.db, engine, spec, [
@@ -812,7 +826,6 @@ export async function widgetData(
     columns: readonly GroupedColumn[],
     name: string | undefined,
   ) => {
-    if (hiddenField(name)) return null;
     const column = columns.find((item) => item.name === name);
     if (!column) return null;
     if (column.people) return "user";
@@ -931,9 +944,8 @@ export async function widgetData(
       : []),
   ];
   const columns = groupedColumns(engine, groups);
-  // A funnel draws its field's options whether a row holds them or not:
-  // none of a field its reader may not see.
-  const steps = hiddenField(groupBy) ? [] : orderedOptions(columns, groupBy);
+  // A funnel draws its field's options whether a row holds them or not.
+  const steps = orderedOptions(columns, groupBy);
   if (config.chartType === "funnel" && !steps) {
     throw new AppError("no_funnel_steps");
   }
@@ -999,7 +1011,9 @@ export async function widgetData(
             seriesBy: groups[1],
             fn: config.fn,
             secondFn: config.secondFn,
-            dated: ["date", "datetime"].includes(given.get(groupBy) ?? ""),
+            dated: ["date", "datetime"].includes(given.get(groupBy) ?? "")
+              ? (span ?? "day")
+              : undefined,
             ...drawn,
           },
           rows,
@@ -1086,19 +1100,31 @@ export type ChartSeries = {
     others?: true;
     values: Array<number | null>;
   }>;
-  /** What is not drawn; `earlier` when it is the dates before those shown. */
-  omitted: { categories: number; series: number; earlier?: true };
+  /**
+   * What is not drawn: `earlier` when it is the dates before those shown,
+   * `between` when dates without a row are missing among them.
+   */
+  omitted: {
+    categories: number;
+    series: number;
+    earlier?: true;
+    between?: true;
+  };
   /** The figure of every category, drawn or not, when it adds up. */
   total: number | null;
   /** A second figure of the same categories, for a chart that asks for one. */
   second?: { fn: AggregateFn; values: Array<number | null> };
 };
 
+const isKey = (key: string | null): key is string => key !== null;
+
 /**
  * The chart's categories and series from the groups `buildChartGroups`
- * chose: values as numbers (only drawing turns an exact decimal into one),
- * a missing pair as null. Past eight series, the smallest are one when the
- * aggregate adds up, and are left out otherwise.
+ * chose: values as numbers (only drawing turns an exact decimal into one).
+ * Where no row stands, a figure that adds up is zero, and any other is none:
+ * nothing was sold in July, and no sale has a mean. Dates in their order hold
+ * those without a row too, as far as a chart draws them. Past eight series,
+ * the smallest are one when the aggregate adds up, and are left out otherwise.
  */
 export function chartSeries(
   columns: readonly GroupedColumn[],
@@ -1108,8 +1134,8 @@ export function chartSeries(
     fn: AggregateFn;
     /** The second figure's, when the chart draws one. */
     secondFn?: AggregateFn | undefined;
-    /** Whether the categories are dates: the latest are drawn. */
-    dated?: boolean;
+    /** What each covers when the categories are dates: the latest are drawn. */
+    dated?: ChartPeriod | undefined;
     /** By value, greatest first; the field's own order otherwise. */
     byValue: boolean;
     /** The categories drawn, the first of that order. */
@@ -1126,7 +1152,8 @@ export function chartSeries(
     /** The places the engine gave it: two keys may read alike. */
     places: Set<number>;
     values: Map<string | null, number | null>;
-    others: number | null;
+    /** Undefined while no row stands there. */
+    others: number | null | undefined;
     second: number | null;
   };
   const byKey = new Map<string | null, Category>();
@@ -1136,7 +1163,7 @@ export function chartSeries(
     const category: Category = byKey.get(key) ?? {
       places: new Set(),
       values: new Map(),
-      others: null,
+      others: undefined,
       second: null,
     };
     byKey.set(key, category);
@@ -1144,7 +1171,7 @@ export function chartSeries(
     category.second = added(category.second, decimalToNumber(row.a1) ?? null);
     const value = decimalToNumber(row.a0) ?? null;
     if (fold && whole(row.p1) >= MAX_CHART_SERIES) {
-      category.others = added(category.others, value);
+      category.others = added(category.others ?? null, value);
       continue;
     }
     const name = config.seriesBy === undefined ? "" : keyText(row.k1);
@@ -1154,29 +1181,45 @@ export function chartSeries(
   const ownOrder = keyOrder(columns, config.groupBy);
   const first = (category: Category | undefined) =>
     Math.min(...(category?.places ?? []));
-  const categories = [...byKey.keys()]
+  const chosen = [...byKey.keys()]
     .sort(
       config.byValue
         ? (left, right) => first(byKey.get(left)) - first(byKey.get(right))
         : ownOrder,
     )
     .slice(0, Math.min(config.limit, MAX_CHART_CATEGORIES));
-  const drawn = categories.reduce(
+  const drawn = chosen.reduce(
     (sum, key) => sum + (byKey.get(key)?.places.size ?? 0),
     0,
   );
   const left = found.categories - drawn;
+  const { dated } = config;
+  const days = dated && !config.byValue ? chosen.filter(isKey) : [];
+  const every = dated && days.length > 1 ? everyDate(days, dated) : days;
+  // The rows without a date stay where they stood, past the dates.
+  const categories =
+    every && every.length > days.length
+      ? [...every, ...chosen.filter((key) => key === null)]
+      : chosen;
+  const nothing = (fn: AggregateFn) => (aggregateAddsUp(fn) ? 0 : null);
   const series: ChartSeries["series"] = [...names]
     .sort(keyOrder(columns, config.seriesBy))
     .map((name) => ({
       name,
-      values: categories.map((key) => byKey.get(key)?.values.get(name) ?? null),
+      values: categories.map((key) => {
+        const value = byKey.get(key)?.values.get(name);
+        // Rows whose values are all empty have no sum: theirs is null.
+        return value === undefined ? nothing(config.fn) : value;
+      }),
     }));
   if (fold && addsUp) {
     series.push({
       name: null,
       others: true,
-      values: categories.map((key) => byKey.get(key)?.others ?? null),
+      values: categories.map((key) => {
+        const value = byKey.get(key)?.others;
+        return value === undefined ? 0 : value;
+      }),
     });
   }
   return {
@@ -1185,14 +1228,20 @@ export function chartSeries(
     omitted: {
       categories: left,
       series: fold && !addsUp ? found.series - names.size : 0,
-      ...(config.dated && !config.byValue && left > 0 ? { earlier: true } : {}),
+      ...(dated && !config.byValue && left > 0 ? { earlier: true } : {}),
+      ...(every === null ? { between: true } : {}),
     },
     total: addsUp ? (decimalToNumber(rows[0]?.t0) ?? null) : null,
     ...(config.secondFn
       ? {
           second: {
             fn: config.secondFn,
-            values: categories.map((key) => byKey.get(key)?.second ?? null),
+            values: categories.map((key) => {
+              const category = byKey.get(key);
+              return category
+                ? category.second
+                : nothing(config.secondFn ?? "avg");
+            }),
           },
         }
       : {}),

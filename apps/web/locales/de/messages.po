@@ -7166,6 +7166,10 @@ msgid "Dates grouped by"
 msgstr "Datumswerte gruppieren nach"
 
 #: components/admin/limits-tab.tsx
+msgid "Dates of a chart, those without a row included"
+msgstr "Daten eines Diagramms, einschließlich derer ohne Zeile"
+
+#: components/admin/limits-tab.tsx
 msgid "Dates of an event that repeats"
 msgstr "Termine eines wiederkehrenden Ereignisses"
 
@@ -7807,6 +7811,14 @@ msgstr "Dateien der Ansicht herunterladen"
 #: lib/known-text.ts
 msgid "Draft"
 msgstr "Entwurf"
+
+#: components/dashboards/chart-view.tsx
+msgid "Drawn as they are: only a count or a sum has shares."
+msgstr "Unverändert gezeichnet: Nur eine Anzahl oder eine Summe hat Anteile."
+
+#: components/dashboards/chart-view.tsx
+msgid "Drawn as they are: with figures below zero, there are no shares."
+msgstr "Unverändert gezeichnet: Mit Werten unter null gibt es keine Anteile."
 
 #: components/shell/new-base-page.tsx
 msgid "Drop a backup (.tableurdb.json or .tableurdb.zip) to import a base."
@@ -13874,6 +13886,10 @@ msgstr "Nicht angeboten, da „{name}“ dort ein Feld nennt, das Sie nicht sehe
 msgid "Not reached yet: {missed}."
 msgstr "Noch nicht erreicht: {missed}."
 
+#: components/dashboards/widget-figure.tsx
+msgid "Not read again since {moment}: the server does not answer."
+msgstr "Seit {moment} nicht neu gelesen: Der Server antwortet nicht."
+
 #: components/reviews/review-lines.tsx
 msgid "Not reviewed"
 msgstr "Nicht geprüft"
@@ -13917,6 +13933,10 @@ msgstr "Nicht gesendet: Die Person, in deren Namen dieser Webhook sendet, darf d
 #: components/admin/sources-tab.tsx
 msgid "Not set"
 msgstr "Nicht festgelegt"
+
+#: components/dashboards/widget-figure.tsx
+msgid "Not shown to you: a field it is worked out from is hidden from you."
+msgstr "Für Sie nicht angezeigt: Ein Feld, aus dem es berechnet wird, ist für Sie ausgeblendet."
 
 #: components/fields/field-settings.tsx
 msgid "Not ticked"
@@ -19965,6 +19985,10 @@ msgstr "Das Datum als Text, etwa 2026-11-08."
 msgid "The date as text, with YYYY, MM, DD, HH, mm, dddd, MMMM…"
 msgstr "Das Datum als Text, mit YYYY, MM, DD, HH, mm, dddd, MMMM…"
 
+#: components/dashboards/chart-view.tsx
+msgid "The dates without a row are left out."
+msgstr "Die Daten ohne Zeile werden nicht gezeigt."
+
 #: components/fields/formula-docs.ts
 msgid "The day of the month."
 msgstr "Der Tag des Monats."
@@ -21390,6 +21414,10 @@ msgstr "Diese Aktion braucht eine Zeile, und dieser Auslöser liefert keine: Wä
 #: components/admin/people-file-dialog.tsx
 msgid "This address already has an account"
 msgstr "Diese Adresse hat bereits ein Konto"
+
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "This address chooses in a filter that this dashboard does not have, or that you are not shown: the figures do not follow it."
+msgstr "Diese Adresse wählt in einem Filter, den dieses Dashboard nicht hat oder der Ihnen nicht angezeigt wird: Die Zahlen berücksichtigen ihn nicht."
 
 #: components/admin/people-file-dialog.tsx
 msgid "This address is in the file twice"

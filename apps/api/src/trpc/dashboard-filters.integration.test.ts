@@ -209,6 +209,7 @@ describe("the filters of a dashboard", () => {
       columns: [
         { column: "team", access: "hide" },
         { column: "step", access: "hide" },
+        { column: "amount", access: "read" },
       ],
     });
     expect(await told(world.viewer)).toEqual([

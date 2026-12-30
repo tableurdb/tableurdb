@@ -78,8 +78,13 @@ export function DashboardFilterBar(props: {
     // Its fields are gone, or no longer one kind: nothing to choose in.
     return family ? [{ filter, places, family }] : [];
   });
-  if (drawn.length === 0) return null;
-  const chosen = drawn.some(({ filter }) => ownValue(props.choices, filter.id));
+  // An address made before a filter was taken off, or by somebody shown more.
+  const unused = Object.keys(props.choices).some(
+    (id) => !props.filters.some((filter) => filter.id === id),
+  );
+  if (drawn.length === 0 && !unused) return null;
+  const chosen =
+    unused || drawn.some(({ filter }) => ownValue(props.choices, filter.id));
   return (
     <div
       role="group"
@@ -115,6 +120,15 @@ export function DashboardFilterBar(props: {
           <FilterX className="h-4 w-4" aria-hidden />
           {t`Clear the filters`}
         </Button>
+      ) : null}
+      {unused ? (
+        <p
+          role="status"
+          className="flex w-full items-center gap-1.5 text-sm text-warning"
+        >
+          <FilterX className="h-4 w-4 shrink-0" aria-hidden />
+          {t`This address chooses in a filter that this dashboard does not have, or that you are not shown: the figures do not follow it.`}
+        </p>
       ) : null}
     </div>
   );

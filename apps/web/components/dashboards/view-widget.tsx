@@ -25,6 +25,7 @@ import { useWeekStart } from "../../lib/week";
 import { CellValueView } from "../fields/cell-value";
 import { orderColumns, visibleColumns } from "../table/column-layout";
 import { rowContext } from "../table/filter-values";
+import { READ_AGAIN } from "./read-again";
 import { WidgetFaultNote } from "./widget-fault-note";
 import { rowsLeftOut, WIDGET_ROWS, widgetFault } from "./widget-view";
 import { NO_PEOPLE, peopleOf } from "../../lib/people";
@@ -65,6 +66,7 @@ export function ViewWidget(props: {
       timeZone,
       ...(props.filter ? { filter: props.filter } : {}),
     }),
+    ...READ_AGAIN,
     placeholderData: keepPreviousData,
   });
   // Its table's rows changed: the view's first rows are read again.

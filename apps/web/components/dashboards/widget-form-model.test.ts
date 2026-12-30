@@ -563,7 +563,36 @@ describe("the settings a widget is saved with", () => {
     ).toMatchObject({ rowsBy: "due", fn: "max" });
   });
 
-  it("bins a number for a histogram, never a duration", () => {
+  it("takes no mean of parts of a whole: a pie counts or adds up", () => {
+    expect(
+      saved({
+        kind: "chart",
+        chartType: "pie",
+        groupBy: "stage",
+        fn: "avg",
+        column: "amount",
+        shown: "5",
+      }),
+    ).toEqual({
+      tableId: "t1",
+      groupBy: "stage",
+      chartType: "pie",
+      fn: "count_all",
+      limit: 5,
+    });
+    expect(
+      saved({ kind: "chart", chartType: "pie", groupBy: "stage", fn: "sum" }),
+    ).toMatchObject({ fn: "sum", column: "amount" });
+    // A pivot table drawn from it before takes any measure.
+    expect(
+      saved({ kind: "pivot", chartType: "pie", groupBy: "stage", fn: "avg" }),
+    ).toMatchObject({ fn: "avg" });
+  });
+
+  it("bins a number for a histogram, or a duration", () => {
+    expect(
+      saved({ kind: "chart", chartType: "histogram", binned: "name" }),
+    ).toMatchObject({ column: "amount" });
     expect(
       saved({
         kind: "chart",
@@ -574,7 +603,7 @@ describe("the settings a widget is saved with", () => {
     ).toEqual({
       tableId: "t1",
       chartType: "histogram",
-      column: "amount",
+      column: "took",
       bins: 7,
     });
   });

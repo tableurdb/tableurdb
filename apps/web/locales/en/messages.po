@@ -7166,6 +7166,10 @@ msgid "Dates grouped by"
 msgstr "Dates grouped by"
 
 #: components/admin/limits-tab.tsx
+msgid "Dates of a chart, those without a row included"
+msgstr "Dates of a chart, those without a row included"
+
+#: components/admin/limits-tab.tsx
 msgid "Dates of an event that repeats"
 msgstr "Dates of an event that repeats"
 
@@ -7807,6 +7811,14 @@ msgstr "Download the view's files"
 #: lib/known-text.ts
 msgid "Draft"
 msgstr "Draft"
+
+#: components/dashboards/chart-view.tsx
+msgid "Drawn as they are: only a count or a sum has shares."
+msgstr "Drawn as they are: only a count or a sum has shares."
+
+#: components/dashboards/chart-view.tsx
+msgid "Drawn as they are: with figures below zero, there are no shares."
+msgstr "Drawn as they are: with figures below zero, there are no shares."
 
 #: components/shell/new-base-page.tsx
 msgid "Drop a backup (.tableurdb.json or .tableurdb.zip) to import a base."
@@ -13874,6 +13886,10 @@ msgstr "Not offered, since “{name}” names a field there that you do not see 
 msgid "Not reached yet: {missed}."
 msgstr "Not reached yet: {missed}."
 
+#: components/dashboards/widget-figure.tsx
+msgid "Not read again since {moment}: the server does not answer."
+msgstr "Not read again since {moment}: the server does not answer."
+
 #: components/reviews/review-lines.tsx
 msgid "Not reviewed"
 msgstr "Not reviewed"
@@ -13917,6 +13933,10 @@ msgstr "Not sent: the person this webhook sends as may no longer read or export 
 #: components/admin/sources-tab.tsx
 msgid "Not set"
 msgstr "Not set"
+
+#: components/dashboards/widget-figure.tsx
+msgid "Not shown to you: a field it is worked out from is hidden from you."
+msgstr "Not shown to you: a field it is worked out from is hidden from you."
 
 #: components/fields/field-settings.tsx
 msgid "Not ticked"
@@ -19965,6 +19985,10 @@ msgstr "The date as text, such as 2026-11-08."
 msgid "The date as text, with YYYY, MM, DD, HH, mm, dddd, MMMM…"
 msgstr "The date as text, with YYYY, MM, DD, HH, mm, dddd, MMMM…"
 
+#: components/dashboards/chart-view.tsx
+msgid "The dates without a row are left out."
+msgstr "The dates without a row are left out."
+
 #: components/fields/formula-docs.ts
 msgid "The day of the month."
 msgstr "The day of the month."
@@ -21390,6 +21414,10 @@ msgstr "This action needs a row, and this trigger gives none: choose another act
 #: components/admin/people-file-dialog.tsx
 msgid "This address already has an account"
 msgstr "This address already has an account"
+
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "This address chooses in a filter that this dashboard does not have, or that you are not shown: the figures do not follow it."
+msgstr "This address chooses in a filter that this dashboard does not have, or that you are not shown: the figures do not follow it."
 
 #: components/admin/people-file-dialog.tsx
 msgid "This address is in the file twice"

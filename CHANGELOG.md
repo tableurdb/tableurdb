@@ -129,6 +129,18 @@ first.
   created whose address does not answer", in each person's notification settings. A
   receiver may be given an event a day after it happened: `occurredAt` says when.
   Migration 0035. ADR 0283.
+- **A chart draws the dates without a row.** June and September stood side by side when
+  nothing was sold in between: July and August are now drawn, at zero for a count or a
+  sum, empty for a mean. A series without a row in a category is a zero too. A year of
+  days at the most; past it, the chart says that dates are left out. ADR 0294.
+- **A widget worked out from a field hidden from its reader says so,** where it showed a
+  zero, or everything under "No value".
+- **Shares of the total are of a count or a sum.** A chart that asked for the shares of a
+  mean is drawn as bars of the means themselves, and so is one whose figures go below
+  zero, each with the reason under it.
+- **A dashboard left open reads its figures again** every five minutes, and when you come
+  back to it, where it waited for a change made in TableurDB: a client's own database
+  tells none, nor does midnight. It does not keep a session open.
 - **A required box of a form must be ticked.** "I accept the terms", required, went
   through once it had been ticked and unticked, and on a link that completes a row whose
   box was not ticked. A field that shows Yes and No asks for one of them, and takes No.
@@ -138,6 +150,17 @@ first.
 - **A webhook's call that waits, or is sent again, follows the webhook as it is now:** it
   carries no value once the webhook is told to send none, and does not leave while its
   table or its base is in the trash.
+- **A dashboard's figure is written whole,** in letters as small as it takes: cut on both
+  sides in a narrow widget, €1,234,567.89 could read as another amount.
+- **A public dashboard that cannot read its figures again says since when they stand.** A
+  screen on a wall showed those of the morning as if they were of now.
+- **An address that chooses in a filter the dashboard no longer has says so,** or in one its
+  reader is not shown: the figures of everything were read as those of a part.
+- A chart's groups, the lines and columns of a pivot table and the bins of a histogram are
+  written as their field writes its values: a currency, a percentage, a duration, Yes or
+  No. A histogram takes a field of durations.
+- A chart's day is the day it names in Auckland and in Fiji, where it was the next one.
+- On a line of more than 24 points, one that stands alone between two empty ones is drawn.
 - **An answer to a public form is written once,** though the visitor's connection dropped
   before the reply: sent again, after the page was reloaded too, it is known for the same
   one. Changed meanwhile, the form says that the first had arrived, and offers to add the
