@@ -12,7 +12,7 @@ import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { reasonOf, useErrorText } from "../../lib/errors";
-import { unreadable } from "../../lib/failed-reads";
+import { answersLater, unreadable } from "../../lib/failed-reads";
 import { formatNumber } from "../../lib/format";
 import { shownText } from "../../lib/formatted-text";
 import { useLocale } from "../../lib/i18n";
@@ -25,7 +25,8 @@ import { useWeekStart } from "../../lib/week";
 import { CellValueView } from "../fields/cell-value";
 import { orderColumns, visibleColumns } from "../table/column-layout";
 import { rowContext } from "../table/filter-values";
-import { READ_AGAIN } from "./read-again";
+import { NotReadSince } from "./figures-read";
+import { READ_FIGURE } from "./read-again";
 import { WidgetFaultNote } from "./widget-fault-note";
 import { rowsLeftOut, WIDGET_ROWS, widgetFault } from "./widget-view";
 import { NO_PEOPLE, peopleOf } from "../../lib/people";
@@ -66,7 +67,7 @@ export function ViewWidget(props: {
       timeZone,
       ...(props.filter ? { filter: props.filter } : {}),
     }),
-    ...READ_AGAIN,
+    ...READ_FIGURE,
     placeholderData: keepPreviousData,
   });
   // Its table's rows changed: the view's first rows are read again.
@@ -120,7 +121,7 @@ export function ViewWidget(props: {
       </Loading>
     );
   }
-  if (unreadable(read)) {
+  if (unreadable(read, answersLater)) {
     // The view is gone, or someone's own: the widget's own read answered
     // as if it were there, and the rows' read says so.
     const fault = widgetFault(reasonOf(read.error).code);
@@ -231,6 +232,7 @@ export function ViewWidget(props: {
           {t`Open view`}
         </Link>
       </p>
+      <NotReadSince read={read} />
     </div>
   );
 }

@@ -167,6 +167,24 @@ export async function dashboardOnLink(
 }
 
 /**
+ * When the oldest copy these widgets read was made: a table read from a copy
+ * of a client's says nothing newer (ADR 0034). Null when none reads one.
+ */
+export async function oldestCopyRead(
+  db: Database,
+  widgets: readonly WidgetRow[],
+): Promise<Date | null> {
+  const read = [...new Set(widgets.map(tableOf))].filter(Boolean);
+  if (read.length === 0) return null;
+  const { at } = await db
+    .selectFrom("externalSyncs")
+    .select((eb) => eb.fn.min("syncedAt").as("at"))
+    .where("tableId", "in", read)
+    .executeTakeFirstOrThrow();
+  return at;
+}
+
+/**
  * A link to a dashboard, opened as its maker: it stops while they may no
  * longer make it, and comes back if they may again.
  */

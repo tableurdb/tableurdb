@@ -24,6 +24,8 @@ import {
   shownTheme,
 } from "./extension-frame";
 import { NO_PEOPLE, peopleOf } from "../../lib/people";
+import { NotReadSince } from "./figures-read";
+import { READ_FIGURE } from "./read-again";
 
 /** Calls back whenever the page's root says another theme. */
 function onThemeChange(changed: () => void): () => void {
@@ -117,6 +119,7 @@ function ExtensionFrame(props: {
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       ...(props.filter ? { filter: props.filter } : {}),
     }),
+    ...READ_FIGURE,
     enabled: readsRows,
     // Its page goes on with the rows it was told until others are read.
     placeholderData: keepPreviousData,
@@ -231,7 +234,7 @@ function ExtensionFrame(props: {
     );
   }
   return (
-    <div className="relative h-full w-full">
+    <div className="relative flex h-full w-full flex-col">
       {readsRows && !given ? (
         <Loading className="absolute inset-0">
           <Skeleton className="h-full" />
@@ -251,10 +254,11 @@ function ExtensionFrame(props: {
         // is dropped on its card, not taken by the frame's page.
         className={
           arranging
-            ? "pointer-events-none h-full w-full border-0 bg-transparent"
-            : "h-full w-full border-0 bg-transparent"
+            ? "pointer-events-none min-h-0 w-full flex-1 border-0 bg-transparent"
+            : "min-h-0 w-full flex-1 border-0 bg-transparent"
         }
       />
+      <NotReadSince read={read} />
     </div>
   );
 }

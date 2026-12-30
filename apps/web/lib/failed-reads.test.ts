@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RefusedBeforeCall, Unreached } from "./reach";
-import { retryFailedReads, unreadable } from "./failed-reads";
+import { answersLater, retryFailedReads, unreadable } from "./failed-reads";
 import { ROOT, sources } from "./source-files.test-helpers";
 
 const clients: QueryClient[] = [];
@@ -84,7 +84,11 @@ describe("retryFailedReads", () => {
 
 describe("unreadable", () => {
   /** A read that answers `first`, then fails as told when made again. */
-  async function readAgain(first: unknown, failure: unknown) {
+  async function readAgain(
+    first: unknown,
+    failure: unknown,
+    kept?: (error: unknown) => boolean,
+  ) {
     const client = newClient();
     const read = vi.fn<() => Promise<unknown>>();
     if (first === undefined) read.mockRejectedValue(failure);
@@ -102,7 +106,7 @@ describe("unreadable", () => {
       await observer.refetch();
     }
     expect(observer.getCurrentResult().isError).toBe(true);
-    return unreadable(observer.getCurrentResult() as never);
+    return unreadable(observer.getCurrentResult() as never, kept);
   }
 
   it("keeps what was read while the server is away, or in maintenance", async () => {
@@ -120,6 +124,25 @@ describe("unreadable", () => {
       true,
     );
     expect(await readAgain(undefined, new Unreached())).toBe(true);
+  });
+
+  it("keeps a figure through what passes, where its page says so", async () => {
+    for (const code of [
+      "database_unreachable",
+      "rate_limited",
+      "instance_maintenance",
+    ] as const) {
+      const failure = new RefusedBeforeCall(code);
+      expect(await readAgain("figure", failure, answersLater)).toBe(false);
+    }
+    expect(await readAgain("figure", new Unreached(), answersLater)).toBe(
+      false,
+    );
+    // Of what was asked itself: what it had may be nobody's to read now.
+    const gone = new RefusedBeforeCall("not_found");
+    expect(await readAgain("figure", gone, answersLater)).toBe(true);
+    const slow = new RefusedBeforeCall("source_timeout");
+    expect(await readAgain("figure", slow, answersLater)).toBe(true);
   });
 
   // `if (read.isError) return <LoadFailed …/>` takes a whole page away for

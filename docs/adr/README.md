@@ -98,6 +98,7 @@ record, whose number and file never change.
 | [0301](0301-a-mark-filters-its-dashboard.md)            | A mark filters its dashboard                                            | Accepted (extends 0253, 0295)                       |
 | [0302](0302-a-form-is-tried-first.md)                   | A form is tried before it is sent                                       | Accepted (extends 0136, 0291, 0293)                 |
 | [0303](0303-an-embedded-page-takes-its-height.md)       | An embedded page takes its height                                       | Accepted (extends 0067)                             |
+| [0304](0304-a-dashboard-says-when-it-was-read.md)       | A dashboard says when it was read                                       | Accepted (extends 0294)                             |
 | [0195](0195-a-views-sort-is-read-by-an-index.md)        | Index-backed view sorting                                               | Accepted; amended by 0224                           |
 | [0224](0224-a-text-sorts-by-its-start.md)               | A text sorts by its first 500 characters                                | Accepted (amends 0195)                              |
 | [0258](0258-a-sort-a-clients-index-serves.md)           | A sort the client's own index serves                                    | Accepted (extends 0195)                             |

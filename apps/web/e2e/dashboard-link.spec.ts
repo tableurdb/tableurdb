@@ -25,6 +25,39 @@ const widget = (page: Page, title: string): Locator =>
     has: page.getByRole("heading", { name: title, exact: true }),
   });
 
+/** What the server answers whoever asked too much this minute. */
+const TOO_MANY = {
+  error: {
+    message: "rate_limited",
+    code: -32029,
+    data: { httpStatus: 429, reason: { code: "rate_limited" } },
+  },
+};
+
+/** Has one widget's figure refused for a moment, and nothing else of the page. */
+async function refuseFigure(page: Page, id: string) {
+  await page.route(
+    /\/trpc\/[^?]*(dashboardWidget|widgetData)/,
+    async (route) => {
+      const { searchParams } = new URL(route.request().url());
+      const asked = searchParams.get("input") ?? "";
+      if (!asked.includes(id)) return route.continue();
+      // Asked alone in the app, among the others of its batch on a link.
+      if (!searchParams.has("batch")) {
+        return route.fulfill({ status: 429, json: TOO_MANY });
+      }
+      const calls = Object.values(JSON.parse(asked) as object);
+      const answers = (await (await route.fetch()).json()) as object[];
+      return route.fulfill({
+        status: 207,
+        json: answers.map((given, place) =>
+          JSON.stringify(calls[place]).includes(id) ? TOO_MANY : given,
+        ),
+      });
+    },
+  );
+}
+
 /** A window of someone who is not signed in, at an address of their own. */
 const elsewhere = {
   ignoreHTTPSErrors: true,
@@ -247,7 +280,7 @@ async function figuresOf(page: Page) {
       h: 4,
       config: { tableId, column: "amount", ...config },
     });
-  await place("Billed", "metric", 2, { fn: "sum" });
+  const billed = await place("Billed", "metric", 2, { fn: "sum" });
   await place("By month", "chart", 5, {
     fn: "sum",
     groupBy: "due",
@@ -264,7 +297,8 @@ async function figuresOf(page: Page) {
     "catalog.createDashboardShare",
     { dashboardId: board.id },
   );
-  return { address: `/b/${baseId}/dashboards/${board.id}`, token };
+  const address = `/b/${baseId}/dashboards/${board.id}`;
+  return { address, token, billed: billed.id };
 }
 
 test("a dashboard's figures are whole, hold the months without a row, and say since when they stand", async ({
@@ -335,7 +369,7 @@ test("a dashboard's figures are whole, hold the months without a row, and say si
   await wall.goto(`/s/d/${token}`);
   const amount = widget(wall, "Billed").getByRole("paragraph").first();
   await expect(amount).toHaveText("€1,234,567.89");
-  const since = widget(wall, "Billed").getByText(/^Not read again since/);
+  const since = wall.getByText(/^Not read again since/);
   await context.setOffline(true);
   await wall.clock.runFor(5 * 60_000 + 1_000);
   await expect(since).toBeVisible();
@@ -343,6 +377,112 @@ test("a dashboard's figures are whole, hold the months without a row, and say si
   expect(await accessibilityViolations(wall)).toEqual([]);
   await context.setOffline(false);
   await expect(since).toHaveCount(0);
+  await context.close();
+});
+
+test("a dashboard says when its figures were read, reads them again, and takes the whole screen", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { address, token, billed } = await figuresOf(page);
+  const alone = (shown: Page) =>
+    shown.evaluate(() => document.fullscreenElement !== null);
+  const again = (shown: Page) =>
+    shown.getByRole("button", { name: "Read the figures again" });
+  const whole = (shown: Page) =>
+    shown.getByRole("button", { name: "Full screen", exact: true });
+  const holds = async (shown: Page, at: string) => {
+    await shown.clock.install({ time: new Date("2026-03-02T10:00:30Z") });
+    await shown.goto(at);
+    const amount = widget(shown, "Billed").getByRole("paragraph").first();
+    await expect(amount).toHaveText("€1,234,567.89");
+    const read = shown.getByText(/^Figures read at /);
+    const first = (await read.textContent()) ?? "";
+
+    // Less than a minute later: nothing reads them again by itself.
+    await shown.clock.runFor(45_000);
+    await expect(read).toHaveText(first);
+    await again(shown).press("Enter");
+    await expect(read).not.toHaveText(first);
+    await expect(shown.getByText("The figures were read again.")).toHaveCount(
+      1,
+    );
+    await expect(again(shown)).toBeFocused();
+
+    // The same button gives the screen and takes it back.
+    await whole(shown).press("Enter");
+    const leave = shown.getByRole("button", { name: "Leave full screen" });
+    await expect(leave).toBeFocused();
+    expect(await alone(shown)).toBe(true);
+    await expect(shown.getByRole("link", { name: "Back" })).toHaveCount(0);
+    await expect(amount).toBeVisible();
+    await leave.press("Enter");
+    await expect(whole(shown)).toBeFocused();
+    expect(await alone(shown)).toBe(false);
+
+    // One alone is late: the page says some are, and that one that it is.
+    await refuseFigure(shown, billed);
+    await again(shown).click();
+    await expect(
+      shown.getByText(/^Some figures have not been read again since /),
+    ).toBeVisible();
+    await expect(amount).toHaveText("€1,234,567.89");
+    const late = shown.getByRole("article").getByText(/^Not read again since /);
+    await expect(late).toHaveCount(1);
+    await expect(
+      widget(shown, "Billed").getByText(/^Not read again since /),
+    ).toBeVisible();
+    expect(await accessibilityViolations(shown)).toEqual([]);
+    await shown.unrouteAll({ behavior: "wait" });
+    await again(shown).click();
+    await expect(late).toHaveCount(0);
+    await expect(read).toBeVisible();
+  };
+  await holds(page, address);
+
+  // Arranged, it is not there to be read from afar.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(whole(page)).toHaveCount(0);
+  await expect(again(page)).toBeVisible();
+  await page.getByRole("button", { name: "Done editing" }).click();
+
+  // What is opened next was not asked for on the whole screen.
+  await whole(page).click();
+  await expect(page.getByRole("link", { name: "Back" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await page.goBack();
+  await expect.poll(() => alone(page)).toBe(false);
+  await page.goto(address);
+  await expect(page.getByText(/^Figures read at /)).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // A phone that gives its screen to no page keeps its navigation.
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "fullscreenElement", { value: undefined });
+    Object.defineProperty(document, "fullscreenEnabled", { value: undefined });
+  });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(address);
+  await expect(again(page)).toBeVisible();
+  await expect(whole(page)).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Open the navigation" }),
+  ).toBeVisible();
+
+  // Its server out of reach, a screen on a wall says since when.
+  const context = await browser.newContext(elsewhere);
+  const wall = await context.newPage();
+  await holds(wall, `/s/d/${token}`);
+  await context.setOffline(true);
+  await again(wall).click();
+  await expect(
+    wall.getByText(/^Not read again since .+: the server does not answer\.$/),
+  ).toBeVisible();
+  await expect(
+    widget(wall, "Billed").getByRole("paragraph").first(),
+  ).toHaveText("€1,234,567.89");
+  expect(await accessibilityViolations(wall)).toEqual([]);
   await context.close();
 });
 

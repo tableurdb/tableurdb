@@ -419,7 +419,13 @@ last one included. A link shows what the person who made it reads, so nobody
 else changes it; whoever may publish the view still revokes it.
 
 A dashboard left open reads its figures again every five minutes, and when you
-come back to it. A chart by date draws the days, weeks or months without a row
+come back to it. The time under its name is when the oldest of them was read, or since when
+the server has not answered; when some figures alone are late, each says it under itself.
+The button with two arrows reads them all again, and the one beside it gives them the whole
+screen. A table read from a copy is as old as its copy, which the page dates. For a screen on
+a wall, open the dashboard's public link there: nobody needs to stay signed in.
+
+A chart by date draws the days, weeks or months without a row
 too, at zero for a count or a sum and empty for a mean. A widget worked out from
 a field hidden from you says so, and shows nothing.
 
