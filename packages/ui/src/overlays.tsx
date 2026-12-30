@@ -27,6 +27,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   Button as AriaButton,
   Dialog as AriaDialog,
@@ -613,7 +614,6 @@ const ContextMenuState = createContext<{
   point: { x: number; y: number } | null;
   openAt: (point: { x: number; y: number }) => void;
   close: () => void;
-  anchor: React.RefObject<HTMLSpanElement | null>;
 } | null>(null);
 
 function useContextMenu() {
@@ -628,23 +628,15 @@ function useContextMenu() {
  */
 export function ContextMenu({ children }: { children: ReactNode }) {
   const [point, setPoint] = useState<{ x: number; y: number } | null>(null);
-  const anchor = useRef<HTMLSpanElement>(null);
   return (
     <ContextMenuState
       value={{
         point,
         openAt: setPoint,
         close: () => setPoint(null),
-        anchor,
       }}
     >
       {children}
-      <span
-        ref={anchor}
-        aria-hidden
-        className="pointer-events-none fixed h-0 w-0"
-        style={{ left: point?.x ?? 0, top: point?.y ?? 0 }}
-      />
     </ContextMenuState>
   );
 }
@@ -691,36 +683,64 @@ export function ContextMenuTrigger({
   });
 }
 
-export function ContextMenuContent({
-  className,
-  children,
-  "aria-label": label = "Actions",
-}: {
+type MenuAtProps = {
   className?: string;
   children: ReactNode;
   "aria-label"?: string;
+};
+
+/**
+ * A menu opened at a point of the window, where a drawing was pressed: closed
+ * while there is none.
+ */
+export function MenuAt({
+  point,
+  onClose,
+  className,
+  children,
+  "aria-label": label = "Actions",
+}: MenuAtProps & {
+  point: { x: number; y: number } | null;
+  onClose: () => void;
 }) {
-  const { point, close, anchor } = useContextMenu();
+  const anchor = useRef<HTMLSpanElement>(null);
   return (
-    <AriaPopover
-      triggerRef={anchor}
-      isOpen={point !== null}
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-      placement="bottom start"
-      className={cn(surface, "min-w-48 p-1", className)}
-    >
-      <Menu
-        aria-label={label}
-        onClose={close}
-        className="outline-none"
-        autoFocus="first"
+    <>
+      {/* In the page's body: an ancestor may hold what is fixed. */}
+      {createPortal(
+        <span
+          ref={anchor}
+          aria-hidden
+          className="pointer-events-none fixed h-0 w-0"
+          style={{ left: point?.x ?? 0, top: point?.y ?? 0 }}
+        />,
+        document.body,
+      )}
+      <AriaPopover
+        triggerRef={anchor}
+        isOpen={point !== null}
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+        placement="bottom start"
+        className={cn(surface, "min-w-48 p-1", className)}
       >
-        {children}
-      </Menu>
-    </AriaPopover>
+        <Menu
+          aria-label={label}
+          onClose={onClose}
+          className="outline-none"
+          autoFocus="first"
+        >
+          {children}
+        </Menu>
+      </AriaPopover>
+    </>
   );
+}
+
+export function ContextMenuContent(props: MenuAtProps) {
+  const { point, close } = useContextMenu();
+  return <MenuAt {...props} point={point} onClose={close} />;
 }
 
 export const ContextMenuItem = DropdownMenuItem;

@@ -23,6 +23,7 @@ import { goalDrawn, goalOf, goalReach, goalWritten } from "./figure-goal";
 import { GoalLine } from "./goal-line";
 import { figureChange } from "./figure-change";
 import { hasRows } from "./figure-opens";
+import type { FigurePicks } from "./figure-picks";
 import { PivotView } from "./pivot-view";
 import { RowsLink } from "./rows-link";
 import { lastValueText, measuredColumn, settingLabel } from "./widget-view";
@@ -47,6 +48,8 @@ export function WidgetFigure({
   config,
   tables,
   opens,
+  picks,
+  awaited,
 }: {
   data: Figure;
   title: string;
@@ -55,6 +58,10 @@ export function WidgetFigure({
   tables: readonly ReadTable[] | undefined;
   /** Where the rows behind its figures are: a public link has none. */
   opens?: FigureOpens | undefined;
+  /** What its groups choose in the dashboard's filters. */
+  picks?: FigurePicks | undefined;
+  /** Another choice was made since: its figures are being read again. */
+  awaited: boolean;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
@@ -131,6 +138,8 @@ export function WidgetFigure({
           people={people}
           goal={goalDrawn(config, data.period)}
           opens={opens}
+          picks={picks}
+          awaited={awaited}
         />
       </Suspense>
     );
@@ -146,6 +155,7 @@ export function WidgetFigure({
       columnsBy={measuredColumn(tables, config, "columnsBy")}
       people={people}
       opens={opens}
+      picks={picks}
     />
   );
 }

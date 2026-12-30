@@ -65,6 +65,19 @@ function spanAround(
   };
 }
 
+/** The first day a period chosen by its name covers, and the last. */
+export function daysNamed(
+  field: { name: string; kind: FilterKind },
+  choice: PeriodChoice,
+  today: string,
+  weekStart: WeekStart | undefined,
+): { from: string; until: string } | undefined {
+  const named = chosenCondition({ ...field, fieldType: field.kind }, choice);
+  const days =
+    named && dayRange(named.value, named.op === "is_within", today, weekStart);
+  return days && { from: days.start, until: plusDays(days.end, -1) };
+}
+
 /** The days a reader chose; one with no first day has none before it. */
 function spanChosen(
   field: { name: string; kind: FilterKind },
@@ -79,14 +92,12 @@ function spanChosen(
       ? { unit: null, days: choice }
       : { from, until, unit: "days" };
   }
-  const named = chosenCondition({ ...field, fieldType: field.kind }, choice);
-  const days =
-    named && dayRange(named.value, named.op === "is_within", today, weekStart);
+  const days = daysNamed(field, choice, today, weekStart);
   if (!days) return undefined;
   const [unit] = calendarPeriod(choice.period) ?? [
     choice.period.startsWith("past_") ? ("days" as const) : ("day" as const),
   ];
-  return { from: days.start, until: plusDays(days.end, -1), unit };
+  return { ...days, unit };
 }
 
 const daysBetween = (from: string, until: string) =>

@@ -1452,6 +1452,7 @@ export {
   figureDatedBy,
 } from "./dashboards";
 export { followsDates, widgetByDates } from "./dashboard-dates";
+export { choiceOfGroup, choicePressed } from "./dashboard-press";
 export {
   chosenCondition,
   DASHBOARD_PERIODS,

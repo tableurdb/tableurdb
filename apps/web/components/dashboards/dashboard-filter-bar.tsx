@@ -323,15 +323,26 @@ function TextChoice({ id, choice, onChoose }: ChoiceProps) {
   const [typed, setTyped] = useSettled(value, (text) =>
     onChoose(text ? { text } : undefined),
   );
+  // A group pressed is chosen whole (ADR 0301): typed over, it is a part again.
+  const whole = choice !== undefined && "text" in choice && choice.whole;
+  const said = useId();
   return (
-    <Input
-      id={id}
-      className="h-8 w-44"
-      placeholder={t`Contains…`}
-      maxLength={200}
-      value={typed}
-      onChange={(event) => setTyped(event.target.value)}
-    />
+    <div className="flex items-center gap-1.5">
+      <Input
+        id={id}
+        className="h-8 w-44"
+        placeholder={t`Contains…`}
+        maxLength={200}
+        value={typed}
+        aria-describedby={whole ? said : undefined}
+        onChange={(event) => setTyped(event.target.value)}
+      />
+      {whole ? (
+        <span id={said} className="text-xs text-muted-foreground">
+          {t`Whole text`}
+        </span>
+      ) : null}
+    </div>
   );
 }
 

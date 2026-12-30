@@ -8,6 +8,8 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  choiceOfGroup,
+  chosenCondition,
   type FigurePlace,
   figureRows,
   type FilterKind,
@@ -294,6 +296,66 @@ describe("the rows behind a figure", () => {
     // One that groups no date is what it was.
     const { read: plain } = await asked("chart", { groupBy: "region" }, "week");
     expect(plain).toMatchObject({ period: null });
+  });
+
+  it("are as many once its group is chosen in the dashboard's filter", async () => {
+    const total = await widget("metric", { fn: "count_all", column: "title" });
+    const found: Record<string, number> = {};
+    for (const config of [
+      { groupBy: "region" },
+      { groupBy: "stage" },
+      { groupBy: "paid" },
+      { groupBy: "due" },
+      { groupBy: "due", period: "month" as const },
+      { groupBy: "seen" },
+      { groupBy: "seen", period: "week" as const },
+      { groupBy: "seen", period: "quarter" as const },
+      { groupBy: "tags" },
+      { groupBy: "client" },
+      { groupBy: "amount" },
+    ]) {
+      const { groupBy: name, period } = config;
+      const { categories, series } = await drawn(await widget("chart", config));
+      const field = {
+        name,
+        kind: kinds[name] ?? "text",
+        fieldType: name === "stage" ? "single_select" : (kinds[name] ?? ""),
+        targetTableId: ids.clients,
+      };
+      const said = `${name} ${period ?? ""}`.trim();
+      found[said] = 0;
+      for (const [at, key] of categories.entries()) {
+        const choice = choiceOfGroup([field], field, key, period);
+        if (!choice) continue;
+        found[said] += 1;
+        const condition = chosenCondition(field, choice);
+        if (!condition) throw new Error("a condition expected");
+        const read = await owner().dashboards.widgetData({
+          dashboardId: ids.board,
+          widgetId: total.id,
+          timeZone,
+          filter: { conjunction: "and", conditions: [condition] },
+        });
+        expect(
+          read.kind === "metric" && Number(read.value),
+          `${said} ${key}`,
+        ).toBe(series[0]?.values[at]);
+      }
+    }
+    // Every group but the empty one, and none of a list, a link or a number.
+    expect(found).toEqual({
+      region: 3,
+      stage: 3,
+      paid: 2,
+      due: 31,
+      "due month": 2,
+      seen: 2,
+      "seen week": 1,
+      "seen quarter": 2,
+      tags: 0,
+      client: 0,
+      amount: 0,
+    });
   });
 
   it("tells apart what a filter finds together", async () => {

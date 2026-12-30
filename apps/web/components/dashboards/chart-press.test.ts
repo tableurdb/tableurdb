@@ -33,8 +33,8 @@ describe("a press on a chart", () => {
     const { chart, marks, plot } = drawing();
     const pressed = vi.fn();
     listenToPresses(chart, false, pressed);
-    marks.get("click")?.(mark());
-    expect(pressed.mock.calls).toEqual([[2, 1]]);
+    marks.get("click")?.(mark({ event: at(60) }));
+    expect(pressed.mock.calls).toEqual([[2, 1, { x: 60, y: 10 }]]);
     marks.get("click")?.(mark({ componentType: "xAxis" }));
     expect(pressed).toHaveBeenCalledTimes(1);
     expect(plot.size).toBe(0);
@@ -45,16 +45,16 @@ describe("a press on a chart", () => {
     const pressed = vi.fn();
     listenToPresses(chart, true, pressed);
     plot.get("click")?.(at(150));
-    expect(pressed.mock.calls).toEqual([[1, -1]]);
+    expect(pressed.mock.calls).toEqual([[1, -1, { x: 150, y: 10 }]]);
     plot.get("click")?.(at(10));
     // The fill under the curve is a part of its plot.
     plot.get("click")?.(at(250, { target: {} }));
-    expect(pressed.mock.calls.at(-1)).toEqual([2, -1]);
+    expect(pressed.mock.calls.at(-1)).toEqual([2, -1, { x: 250, y: 10 }]);
     // A point pressed itself is told once, by its mark.
     const press = at(150);
     marks.get("click")?.(mark({ event: press }));
     plot.get("click")?.(press);
-    expect(pressed.mock.calls.slice(2)).toEqual([[2, 1]]);
+    expect(pressed.mock.calls.slice(2)).toEqual([[2, 1, { x: 150, y: 10 }]]);
     plot.get("mousemove")?.(at(10));
     expect(cursor).not.toHaveBeenCalled();
     plot.get("mousemove")?.(at(150));

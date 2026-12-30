@@ -98,8 +98,13 @@ export const dashboardChoiceSchema = z.union([
     .strict(),
   /** A checkbox, checked or not. */
   z.object({ checked: z.boolean() }).strict(),
-  /** A part of a text. */
-  z.object({ text: z.string().trim().min(1).max(200) }).strict(),
+  /** A part of a text, or the whole of one. */
+  z
+    .object({
+      text: z.string().trim().min(1).max(200),
+      whole: z.literal(true).optional(),
+    })
+    .strict(),
   periodChoiceSchema,
 ]);
 export type DashboardChoice = z.infer<typeof dashboardChoiceSchema>;
@@ -196,6 +201,25 @@ export function sharedFamily(
     : null;
 }
 
+/** A field kept to one text, or a list to those that hold it. */
+function wholeText(
+  field: FilteredField,
+  text: string,
+): FilterCondition | undefined {
+  if (field.noCompare) return undefined;
+  const column = field.name;
+  switch (field.kind) {
+    case "text":
+      // Of a list, though of one: "is" takes "north" for "North".
+      return { column, op: "is_any_of", value: [text] };
+    case "options":
+    case "array":
+      return { column, op: "has_any_of", value: [text] };
+    default:
+      return undefined;
+  }
+}
+
 /** A choice as a condition on one field; none where the field cannot take it. */
 export function chosenCondition(
   field: FilteredField,
@@ -205,6 +229,7 @@ export function chosenCondition(
   const column = field.name;
   if (family === null) return undefined;
   if ("text" in choice) {
+    if (choice.whole) return wholeText(field, choice.text);
     return filterOperatorsFor(field.kind).includes("contains")
       ? { column, op: "contains", value: choice.text }
       : undefined;

@@ -38,6 +38,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  MenuAt,
   entityHeading,
   Input,
   Kbd,
@@ -404,6 +405,7 @@ function Pickers() {
 
 function Overlays() {
   const [dialog, setDialog] = useState(false);
+  const [point, setPoint] = useState<{ x: number; y: number } | null>(null);
   const [sheet, setSheet] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -470,6 +472,16 @@ function Overlays() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <Button
+        variant="outline"
+        onClick={(event) => setPoint({ x: event.clientX, y: event.clientY })}
+      >
+        Open a menu where it is pressed
+      </Button>
+      <MenuAt point={point} onClose={() => setPoint(null)} aria-label="A mark">
+        <DropdownMenuItem>See the rows</DropdownMenuItem>
+        <DropdownMenuItem>Filter by it</DropdownMenuItem>
+      </MenuAt>
       <ContextMenu>
         <ContextMenuTrigger>
           <span className="inline-flex h-9 items-center rounded-md border border-dashed border-border px-3 text-sm text-muted-foreground">

@@ -1805,6 +1805,10 @@ msgstr "{name} : {message}"
 msgid "{name}: {ready} of {total} lines in order."
 msgstr "{name} : {ready} lignes en ordre sur {total}."
 
+#: components/dashboards/group-name.tsx
+msgid "{name}: filter by “{filter}”"
+msgstr "{name} : filtrer par « {filter} »"
+
 #: components/shell/notification-items.ts
 msgid "{name}: runs were dropped after waiting longer than allowed for their turn"
 msgstr "{name} : des exécutions ont été abandonnées après une attente plus longue que permis"
@@ -9321,6 +9325,10 @@ msgstr "Filtre {place}"
 #: components/shell/product-tour.tsx
 msgid "Filter and search"
 msgstr "Filtrer et chercher"
+
+#: components/dashboards/mark-menu.tsx
+msgid "Filter by “{filter}”: {group}"
+msgstr "Filtrer par « {filter} » : {group}"
 
 #: components/admin/notify-form.tsx
 msgid "Filter by name"
@@ -17697,6 +17705,10 @@ msgstr "Voir les comptes verrouillés"
 msgid "See the preview"
 msgstr "Voir l’aperçu"
 
+#: components/dashboards/mark-menu.tsx
+msgid "See the rows"
+msgstr "Voir les lignes"
+
 #: components/admin/admin-overview.tsx
 msgid "See usage and load"
 msgstr "Voir l’usage et la charge"
@@ -19108,6 +19120,10 @@ msgstr "Ne plus être propriétaire de cet espace ?"
 #: components/table/automations-page.tsx
 msgid "Stop filling {field}"
 msgstr "Ne plus remplir {field}"
+
+#: components/dashboards/mark-menu.tsx
+msgid "Stop filtering by “{filter}”"
+msgstr "Ne plus filtrer par « {filter} »"
 
 #: components/settings/webhooks-panel.tsx
 msgid "Stop it now"
@@ -24303,6 +24319,10 @@ msgstr "Qui lit la base « {base} » lira ces lignes, leurs fichiers et leurs 
 #: components/dashboards/widget-form.tsx
 msgid "Whole table"
 msgstr "Toute la table"
+
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "Whole text"
+msgstr "Texte entier"
 
 #: components/admin/admin-settings.ts
 #: components/admin/auth-labels.ts

@@ -90,10 +90,10 @@ export function plusDays(day: string, days: number): string {
 export function plusMonths(day: string, months: number): string {
   const date = new Date(`${day}T00:00:00Z`);
   const target = new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1),
+    utcMillis(date.getUTCFullYear(), date.getUTCMonth() + 1 + months, 1),
   );
   const last = new Date(
-    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
+    utcMillis(target.getUTCFullYear(), target.getUTCMonth() + 2, 0),
   ).getUTCDate();
   target.setUTCDate(Math.min(date.getUTCDate(), last));
   return target.toISOString().slice(0, 10);
