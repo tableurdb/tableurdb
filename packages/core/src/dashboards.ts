@@ -463,11 +463,63 @@ export function widgetConfigOn(
   };
 }
 
+/** A widget as it is made: what it is called, what it draws, and where. */
+const widgetMade = {
+  title: labelSchema,
+  kind: z.enum(DASHBOARD_WIDGET_KINDS),
+  /**
+   * Its place and its size on the grid. A new widget given none stands
+   * under the others, at the size of its kind; one that is changed
+   * keeps what it had.
+   */
+  x: gridInt(11).optional(),
+  y: gridInt(WIDGET_ROW_MAX).optional(),
+  w: widgetSide.optional(),
+  h: widgetHeight.optional(),
+  config: z.record(z.string(), z.unknown()),
+};
+
+/** Refuses a widget whose settings its kind does not take, or too low. */
+function checkWidgetMade(
+  input: {
+    kind: (typeof DASHBOARD_WIDGET_KINDS)[number];
+    h?: number | undefined;
+    config: Record<string, unknown>;
+  },
+  context: z.RefinementCtx,
+): void {
+  const parsed = dashboardWidgetConfigSchema.safeParse({
+    kind: input.kind,
+    config: input.config,
+  });
+  if (!parsed.success) {
+    context.addIssue({
+      code: "custom",
+      message: "Invalid widget",
+      path: ["config"],
+    });
+  }
+  if (input.h !== undefined && input.h < widgetRowsMin(input.kind)) {
+    context.addIssue({
+      code: "custom",
+      message: "This widget is taller",
+      path: ["h"],
+    });
+  }
+}
+
+const widgetMadeSchema = z
+  .object(widgetMade)
+  .strict()
+  .superRefine(checkWidgetMade);
+
 export const createDashboardInputSchema = z
   .object({
     baseId: z.uuid(),
     name: labelSchema,
     description: descriptionSchema.optional(),
+    /** What it holds from the start, made with it or not at all (ADR 0306). */
+    widgets: z.array(widgetMadeSchema).max(MAX_DASHBOARD_WIDGETS).optional(),
   })
   .strict();
 
@@ -508,40 +560,10 @@ export const upsertWidgetInputSchema = z
   .object({
     dashboardId: z.uuid(),
     widgetId: z.uuid().optional(),
-    title: labelSchema,
-    kind: z.enum(DASHBOARD_WIDGET_KINDS),
-    /**
-     * Its place and its size on the grid. A new widget given none stands
-     * under the others, at the size of its kind; one that is changed
-     * keeps what it had.
-     */
-    x: gridInt(11).optional(),
-    y: gridInt(WIDGET_ROW_MAX).optional(),
-    w: widgetSide.optional(),
-    h: widgetHeight.optional(),
-    config: z.record(z.string(), z.unknown()),
+    ...widgetMade,
   })
   .strict()
-  .superRefine((input, context) => {
-    const parsed = dashboardWidgetConfigSchema.safeParse({
-      kind: input.kind,
-      config: input.config,
-    });
-    if (!parsed.success) {
-      context.addIssue({
-        code: "custom",
-        message: "Invalid widget",
-        path: ["config"],
-      });
-    }
-    if (input.h !== undefined && input.h < widgetRowsMin(input.kind)) {
-      context.addIssue({
-        code: "custom",
-        message: "This widget is taller",
-        path: ["h"],
-      });
-    }
-  });
+  .superRefine(checkWidgetMade);
 
 /** The date a widget's figure is of a period by, when it is compared. */
 export function figureDatedBy(widget: {
@@ -655,6 +677,7 @@ export const widgetDataInputSchema = z
   .strict();
 
 export type CreateDashboardInput = z.infer<typeof createDashboardInputSchema>;
+export type WidgetMade = z.infer<typeof widgetMadeSchema>;
 export type ReorderDashboardsInput = z.infer<
   typeof reorderDashboardsInputSchema
 >;

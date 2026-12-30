@@ -894,11 +894,16 @@ const baseDiagramRoute = createRoute({
 const dashboardsRoute = createRoute({
   getParentRoute: () => inBaseRoute,
   path: "/dashboards",
+  validateSearch: z.object({
+    /** The table a new one begins from, asked on that table's page. */
+    table: z.uuid().optional().catch(undefined),
+  }),
   component: drawing([DashboardList], function Dashboards() {
     const { baseId } = dashboardsRoute.useParams();
+    const { table } = dashboardsRoute.useSearch();
     return (
       <div className="flex-1 overflow-y-auto">
-        <DashboardList baseId={baseId} />
+        <DashboardList key={table} baseId={baseId} from={table} />
       </div>
     );
   }),

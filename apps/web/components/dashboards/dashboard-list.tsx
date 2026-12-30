@@ -3,6 +3,7 @@ import {
   Input,
   Label,
   Loading,
+  Select,
   SkeletonRows,
   Spinner,
   Tooltip,
@@ -21,12 +22,23 @@ import { useNeeds } from "../../lib/form-needs";
 import { ConfirmDialog, Refusal } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import { EmptyState, NotebookPage } from "../shell/notebook-page";
-import { useWhen } from "../../lib/i18n";
+import { useLocale, useWhen } from "../../lib/i18n";
+import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
+import { raw } from "../../lib/known-text";
 import { sayAndReport } from "../../lib/act";
 import { useTrashActions, useTrashDays } from "../../lib/trash";
+import { readyName, readyWidgets } from "./ready-widgets";
 
-export function DashboardList({ baseId }: { baseId: string }) {
+export function DashboardList({
+  baseId,
+  from,
+}: {
+  baseId: string;
+  /** The table a new one begins from, when its page asked for it. */
+  from: string | undefined;
+}) {
   const { t } = useLingui();
+  const { locale } = useLocale();
   const when = useWhen();
   const errorText = useErrorText();
   const api = useTRPC();
@@ -36,7 +48,10 @@ export function DashboardList({ baseId }: { baseId: string }) {
   const base = catalog.data?.find((item) => item.id === baseId);
   const manage = grants(base?.role, "dashboards.manage");
   const list = useQuery(api.dashboards.list.queryOptions({ baseId }));
-  const [name, setName] = useState("");
+  // The table a new one starts from, none for an empty page, and the name
+  // typed: until there is one, it takes that table's.
+  const [start, setStart] = useState(from ?? "");
+  const [typed, setTyped] = useState<string>();
   const [busy, setBusy] = useState(false);
   const needs = useNeeds();
   const days = useTrashDays();
@@ -47,6 +62,10 @@ export function DashboardList({ baseId }: { baseId: string }) {
   );
 
   if (!base) return null;
+  const source = base.tables.find((item) => item.id === start);
+  const name =
+    typed ??
+    (source ? readyName(source.name, list.data?.dashboards ?? []) : "");
 
   /** The list read again, then the dashboard just made shown. */
   async function show(dashboardId: string) {
@@ -85,8 +104,19 @@ export function DashboardList({ baseId }: { baseId: string }) {
       const created = await trpc.dashboards.create.mutate({
         baseId,
         name: name.trim(),
+        ...(source
+          ? {
+              widgets: readyWidgets(
+                source,
+                {
+                  measure: (fn) => t(AGGREGATE_LABELS[fn] ?? raw(fn)),
+                  by: (table, field) => t`${table} by ${field}`,
+                },
+                locale,
+              ),
+            }
+          : {}),
       });
-      setName("");
       await show(created.id);
     } catch (cause) {
       sayAndReport(cause, errorText);
@@ -140,13 +170,44 @@ export function DashboardList({ baseId }: { baseId: string }) {
               aria-invalid={needs.invalid("dashboard-name")}
               value={name}
               maxLength={NAME_CHARS}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => setTyped(event.target.value)}
             />
           </div>
+          {base.tables.length > 0 ? (
+            <div className="flex min-w-60 flex-1 flex-col gap-1">
+              <Label htmlFor="dashboard-start">{t`Starting point`}</Label>
+              <Select
+                id="dashboard-start"
+                value={source?.id ?? ""}
+                aria-describedby="dashboard-start-said"
+                onChange={(event) => {
+                  setStart(event.target.value);
+                  // Nothing typed: the name is the table's again.
+                  if (typed?.trim() === "") setTyped(undefined);
+                  needs.clear();
+                }}
+              >
+                <option value="">{t`An empty page`}</option>
+                {base.tables.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
           <Button type="submit" disabled={busy}>
             {busy ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden />}
             {t`Create`}
           </Button>
+          {base.tables.length > 0 ? (
+            <p
+              id="dashboard-start-said"
+              className="basis-full text-xs text-muted-foreground"
+            >
+              {t`From a table, it starts with the figures its fields give: how many rows, its sums, its rows by month and by each list. Each can then be changed or removed.`}
+            </p>
+          ) : null}
           <Refusal text={needs.said} className="mt-0 basis-full" />
         </form>
       ) : null}

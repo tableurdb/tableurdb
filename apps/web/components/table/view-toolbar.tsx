@@ -17,6 +17,7 @@ import {
   FileArchive,
   Filter,
   GitPullRequestArrow,
+  LayoutDashboard,
   Group,
   LayoutTemplate,
   MonitorSmartphone,
@@ -89,6 +90,8 @@ export function ViewToolbar(props: {
   onPrint?: (() => void) | undefined;
   onImport?: (() => void) | undefined;
   onTrash?: (() => void) | undefined;
+  /** Shown to those who make the dashboards of the base. */
+  onDashboard?: (() => void) | undefined;
   /** Shown to whoever may propose a change to a row, or answer one. */
   onProposals?: (() => void) | undefined;
   /** Shown to those who manage the table's automations. */
@@ -286,6 +289,7 @@ export function ViewToolbar(props: {
   };
   const { onNewRow, onExport, onPrint, onImport, onTrash } = props;
   const { onAutomations, onCircuit, onProposals, onWebhooks } = props;
+  const { onDashboard } = props;
   offer(
     onNewRow && {
       id: "table.add-row",
@@ -436,6 +440,14 @@ export function ViewToolbar(props: {
       label: t`Import a file`,
       icon: Upload,
       run: onImport,
+    },
+  );
+  offer(
+    onDashboard && {
+      id: "table.dashboard",
+      label: t`Make a dashboard`,
+      icon: LayoutDashboard,
+      run: onDashboard,
     },
   );
   offer(
@@ -632,6 +644,7 @@ export function ViewToolbar(props: {
             holdsFiles={holdsFiles}
             onPrint={onPrint}
             onImport={onImport}
+            onDashboard={onDashboard}
             onTrash={onTrash}
             onProposals={onProposals}
           />

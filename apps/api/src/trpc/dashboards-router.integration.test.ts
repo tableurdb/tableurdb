@@ -89,6 +89,81 @@ describe("dashboards and widgets taken away", () => {
     }
   });
 
+  it("makes a dashboard with the widgets it starts from, or not at all", async () => {
+    const { dashboards } = owner.call();
+    const figure = {
+      title: "Total",
+      kind: "metric" as const,
+      config: { tableId, column: "amount", fn: "sum" },
+    };
+    const made = await dashboards.create({
+      baseId,
+      name: "Ready board",
+      widgets: [
+        { ...figure, x: 6, y: 0, w: 6, h: 2 },
+        figure,
+        { title: "Read me", kind: "text", config: { text: "Hello" } },
+      ],
+    });
+    const read = await dashboards.get({ dashboardId: made.id });
+    expect(
+      read.widgets.map(({ title, x, y, w, h }) => ({ title, x, y, w, h })),
+    ).toEqual([
+      // One given no place takes the first that is free, beside the first.
+      { title: "Total", x: 0, y: 0, w: 3, h: 2 },
+      { title: "Total", x: 6, y: 0, w: 6, h: 2 },
+      expect.objectContaining({ title: "Read me", x: 0, y: 2 }),
+    ]);
+    const other = await owner.call().catalog.createBase({ name: "Elsewhere" });
+    const theirs = await owner.call().catalog.createTable({
+      baseId: other.id,
+      name: "Theirs",
+      columns: [{ name: "title", label: "Title", fieldType: "text" }],
+    });
+    const before = await names();
+    for (const [second, code] of [
+      [
+        {
+          ...figure,
+          config: { tableId: theirs.id, column: "title", fn: "count_all" },
+        },
+        "unknown_table",
+      ],
+      [
+        { ...figure, config: { ...figure.config, viewId: other.id } },
+        "unknown_view",
+      ],
+      [
+        {
+          title: "Radar",
+          kind: "extension" as const,
+          config: { extensionId: "radar", tableId, viewId: other.id },
+        },
+        "unknown_extension",
+      ],
+    ] as const) {
+      expect(
+        await errorCode(
+          dashboards.create({
+            baseId,
+            name: "Half a board",
+            widgets: [figure, second],
+          }),
+        ),
+      ).toBe(code);
+      expect(await names()).toEqual(before);
+    }
+    // Who may not make one may not make one ready either.
+    expect(
+      await errorCode(
+        viewer
+          .call()
+          .dashboards.create({ baseId, name: "Mine", widgets: [figure] }),
+      ),
+    ).toBe("access_denied");
+    await dashboards.delete({ dashboardId: made.id });
+  });
+
   it("takes a dashboard away with its widgets, and leaves the others", async () => {
     const kept = await dashboard("Kept board");
     const gone = await dashboard("Old board");

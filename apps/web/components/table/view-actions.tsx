@@ -18,6 +18,7 @@ import {
   Download,
   FileArchive,
   GitPullRequestArrow,
+  LayoutDashboard,
   MonitorSmartphone,
   Printer,
   Trash2,
@@ -97,9 +98,9 @@ export function LocalSettings(props: LocalSettingsProps) {
 }
 
 /**
- * The table's data: export or print the view's rows, import a file, and
- * the rows deleted. Each is offered only to whoever may; with none, there
- * is no menu.
+ * The table's data: export or print the view's rows, import a file, put its
+ * figures on a dashboard, and the rows deleted. Each is offered only to
+ * whoever may; with none, there is no menu.
  */
 export function DataMenu(props: {
   onExport?: ((format: ViewExport) => void) | undefined;
@@ -108,13 +109,16 @@ export function DataMenu(props: {
   onPrint?: (() => void) | undefined;
   onImport?: (() => void) | undefined;
   onTrash?: (() => void) | undefined;
+  /** Begins a dashboard from the table (ADR 0306). */
+  onDashboard?: (() => void) | undefined;
   /** The changes proposed to the table's rows that wait (ADR 0237). */
   onProposals?: (() => void) | undefined;
 }) {
   const { t } = useLingui();
   const { onExport: exportTo, onImport: importFile, onTrash } = props;
-  const { onProposals } = props;
-  if (!exportTo && !importFile && !onTrash && !onProposals) return null;
+  const { onDashboard, onProposals } = props;
+  if (!exportTo && !importFile && !onDashboard && !onTrash && !onProposals)
+    return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -165,9 +169,20 @@ export function DataMenu(props: {
             </DropdownMenuItem>
           </>
         ) : null}
-        {onProposals || onTrash ? (
+        {onDashboard ? (
           <>
             {exportTo || importFile ? <DropdownMenuSeparator /> : null}
+            <DropdownMenuItem onSelect={onDashboard}>
+              <LayoutDashboard className="h-4 w-4" aria-hidden />
+              {t`Make a dashboard`}
+            </DropdownMenuItem>
+          </>
+        ) : null}
+        {onProposals || onTrash ? (
+          <>
+            {exportTo || importFile || onDashboard ? (
+              <DropdownMenuSeparator />
+            ) : null}
             {onProposals ? (
               <DropdownMenuItem onSelect={onProposals}>
                 <GitPullRequestArrow className="h-4 w-4" aria-hidden />
