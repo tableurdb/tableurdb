@@ -21,7 +21,7 @@ import {
   type FilterValue,
 } from "./filter";
 import { compareDecimals, numberToDecimal } from "./decimal";
-import { dayInZone, isIsoDate, plusDays } from "./iso-date";
+import { dayInZone, isIsoDate, plusDays, plusMonths } from "./iso-date";
 import { readInstantText, readNumberText } from "./typed-text";
 import { daysIntoWeek, type WeekStart } from "./week";
 
@@ -320,20 +320,8 @@ function toUtc(day: string): Date {
   return new Date(`${day}T00:00:00Z`);
 }
 
-/** Months added as PostgreSQL adds them: a day past the month's end is its last. */
-function plusMonths(day: string, months: number): string {
-  const date = toUtc(day);
-  const target = new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1),
-  );
-  const last = new Date(
-    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
-  ).getUTCDate();
-  target.setUTCDate(Math.min(date.getUTCDate(), last));
-  return target.toISOString().slice(0, 10);
-}
-
-function startOf(
+/** The first day of the week, the month or the year a day is in. */
+export function startOf(
   day: string,
   unit: "week" | "month" | "year",
   weekStart: WeekStart | undefined,
@@ -346,7 +334,7 @@ function startOf(
 type Range = { start: string; end: string };
 
 /** The days a date filter's value names, `[start, end)`, as `dateRange` does. */
-function dayRange(
+export function dayRange(
   value: FilterValue | undefined,
   within: boolean,
   today: string,

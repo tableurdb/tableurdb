@@ -9,6 +9,7 @@ import {
   type DashboardChoices,
   type DashboardFilter,
   dashboardFilterOn,
+  figureDatedBy,
   dashboardFiltersFor,
   describeColumns,
   type EngineCatalog,
@@ -207,9 +208,10 @@ export async function linkedWidgetData(
   const widget = widgets.find(({ id }) => id === input.widgetId);
   const table = widget && tables.get(tableOf(widget));
   if (!widget || !table) throw new AppError("unknown_widget");
-  const { filter } = dashboardFilterOn(filters, input.choices, {
+  const { filter, chosen } = dashboardFilterOn(filters, input.choices, {
     id: table.engine.table.id,
     fields: chosenIn(table),
+    datedBy: figureDatedBy(widget),
   });
   const data = await widgetData(
     { db },
@@ -219,6 +221,7 @@ export async function linkedWidgetData(
       bindings: takingOut(opened.maker.bindings),
       timeZone: input.timeZone,
       filter,
+      chosen,
       canReadTable: (tableId) => tables.has(tableId),
     },
   );

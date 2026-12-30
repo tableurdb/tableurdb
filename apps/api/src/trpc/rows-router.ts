@@ -347,7 +347,10 @@ async function readSpec(
   const spec: ReadSpec = {
     ...kept,
     filter: andFilters(kept.filter, input.filter),
-    search: input.search ?? (input.viewId ? config.search : undefined),
+    // What a figure is worked out from is not what this view searches for.
+    search:
+      input.search ??
+      (input.viewId && !input.behind ? config.search : undefined),
     sort:
       input.sort ??
       (input.viewId && !input.ignoreViewFilter ? config.sort : undefined),

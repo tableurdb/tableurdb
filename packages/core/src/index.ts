@@ -1442,6 +1442,7 @@ export {
   WIDGET_ROW_MAX,
   WIDGET_SIDE,
   WIDGET_SIZES,
+  figureDatedBy,
 } from "./dashboards";
 export {
   chosenCondition,
@@ -1458,18 +1459,26 @@ export {
   type DashboardPeriod,
   type FilteredField,
   type FilterFamily,
+  type PeriodChoice,
   forgetFieldInDashboard,
   MAX_CHOSEN_VALUES,
   MAX_DASHBOARD_FILTERS,
   sharedFamily,
 } from "./dashboard-filters";
 export {
+  type FigureField,
   type FigurePlace,
   figurePlaceSchema,
   figureRows,
   groupOpens,
   keyOpens,
 } from "./figure-rows";
+export {
+  type ComparedWith,
+  type DaysCovered,
+  type PeriodCovered,
+  periodsCompared,
+} from "./compared-periods";
 export { type RowsBehind, rowsBehindSchema } from "./rows-behind";
 
 export {

@@ -246,6 +246,10 @@ describe("the form opened on a widget", () => {
       chartType: "pie",
       fn: "sum",
       orderBy: "due",
+      figurePeriod: "",
+      datedBy: "",
+      against: "",
+      rise: "",
       byValue: true,
       shown: "8",
       sideBySide: true,
@@ -469,6 +473,63 @@ describe("the settings a widget is saved with", () => {
       fn: "last",
       orderBy: "due",
     });
+  });
+
+  it("saves the period a figure is of, and none of what a list does not show", () => {
+    const base = { tableId: "t1", column: "amount", fn: "sum" };
+    const sum = { fn: "sum", column: "amount" };
+    expect(saved({ ...sum, figurePeriod: "month" })).toEqual({
+      ...base,
+      datedBy: "due",
+      period: "month",
+    });
+    const all = { against: "year_before", rise: "worse", datedBy: "gone" };
+    expect(saved({ ...sum, ...all, figurePeriod: "week" })).toEqual({
+      ...base,
+      datedBy: "due",
+      period: "week",
+      against: "year_before",
+      rise: "worse",
+    });
+    // A year has the one before alone; every date has none.
+    expect(saved({ ...sum, ...all, figurePeriod: "year" })).toEqual({
+      ...base,
+      datedBy: "due",
+      period: "year",
+      rise: "worse",
+    });
+    expect(saved({ ...sum, ...all })).toEqual(base);
+    // Nor a last value, which is of one row, nor a table without a date.
+    expect(
+      saved({ fn: "last", column: "amount", figurePeriod: "month" }),
+    ).not.toHaveProperty("datedBy");
+    expect(
+      saved({ ...sum, ...all, figurePeriod: "month" }, [
+        of("amount", "number", "number"),
+      ]),
+    ).toEqual(base);
+  });
+
+  it("reads back the period a figure is of, and not a chart's as one", () => {
+    const config = {
+      tableId: "t1",
+      column: "amount",
+      fn: "sum",
+      datedBy: "due",
+      period: "quarter",
+      against: "year_before",
+      rise: "better",
+    };
+    const opened = (kind: "metric" | "chart") =>
+      choiceOf({ title: "Sales", kind, config }, "t1");
+    expect(
+      widgetConfig(
+        opened("metric"),
+        shownChoices(opened("metric"), COLUMNS, VIEWS),
+        COLUMNS,
+      ),
+    ).toEqual(config);
+    expect(opened("chart").figurePeriod).toBe("");
   });
 
   it("saves a chart as its lists show it", () => {

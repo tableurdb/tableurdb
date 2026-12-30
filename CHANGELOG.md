@@ -118,6 +118,11 @@ first.
   curve above a date; from the keyboard, the values of a chart's table. What is chosen in
   the dashboard's filters holds, the address can be sent, and what you print or export is
   kept to those rows. A public link still shows no row. ADR 0295.
+- **A dashboard's figure is shown beside the one before.** Give it a period, this month or
+  this week, and it says "12 % less" than the month before as far as the same day, and
+  what it was. Or beside the same month a year before. A period chosen in the dashboard's
+  filters takes its place. By the API, a metric takes `datedBy`, `period`, `against` and
+  `rise`. ADR 0296.
 - **A form takes one answer from each person,** where its settings ask it: a vote, a
   registration. Its links then ask to sign in, those made before too, and someone who
   comes back reads that they have answered already. New refusal: `form_answered`.

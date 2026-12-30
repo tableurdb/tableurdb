@@ -1,6 +1,10 @@
 import { ceilingOf } from "./limits";
 import { z } from "zod";
-import { dashboardFiltersSchema } from "./dashboard-filters";
+import { COMPARED_WITH } from "./compared-periods";
+import {
+  periodChoiceSchema,
+  dashboardFiltersSchema,
+} from "./dashboard-filters";
 import { extensionIdSchema, extensionOptionsSchema } from "./extensions";
 import { filterInputSchema } from "./filter";
 import { REMOVED_FIELD } from "./view-config";
@@ -68,6 +72,9 @@ export const MAX_PIVOT_COLUMNS = ceilingOf("pivot.columns");
  */
 const METRIC_FNS = [...AGGREGATE_FNS, "last"] as const;
 export type MetricFn = (typeof METRIC_FNS)[number];
+
+/** Whether it is better or worse for a figure to go up. */
+export const FIGURE_RISES = ["better", "worse"] as const;
 
 const gridInt = (max: number) => z.int().min(0).max(max);
 
@@ -145,8 +152,36 @@ const metricConfigSchema = z
      * one made last.
      */
     orderBy: columnNameSchema.optional(),
+    /**
+     * The date that says which rows are of the figure's period, and that
+     * period: this month as far as today, beside the one before (ADR 0296).
+     */
+    datedBy: columnNameSchema.optional(),
+    period: z.enum(CHART_PERIODS).optional(),
+    /** What it is compared with: the period before, unless said. */
+    against: z.enum(COMPARED_WITH).optional(),
+    /** Whether a figure that goes up is good news; not said, neither. */
+    rise: z.enum(FIGURE_RISES).optional(),
   })
   .strict()
+  .superRefine((config, context) => {
+    const refuse = (path: string, message: string) =>
+      context.addIssue({ code: "custom", message, path: [path] });
+    if ((config.datedBy === undefined) !== (config.period === undefined)) {
+      refuse("period", "A period is told by a date, and a date by its period");
+    }
+    if (config.datedBy === undefined) {
+      if (config.against !== undefined)
+        refuse("against", "A figure of every date is compared with none");
+      if (config.rise !== undefined)
+        refuse("rise", "A figure of every date neither goes up nor down");
+    } else if (config.fn === "last") {
+      refuse("datedBy", "The last value is of one row, not of a period");
+    }
+    if (config.period === "year" && config.against === "year_before") {
+      refuse("against", "The year before is the one before");
+    }
+  })
   // The last value is the last by a field; an aggregate has no order.
   .superRefine((config, context) => {
     if (config.fn === "last" && config.orderBy === undefined) {
@@ -425,6 +460,17 @@ export const upsertWidgetInputSchema = z
     }
   });
 
+/** The date a widget's figure is of a period by, when it is compared. */
+export function figureDatedBy(widget: {
+  kind: string;
+  config: Readonly<Record<string, unknown>>;
+}): string | undefined {
+  const { datedBy } = widget.config;
+  return widget.kind === "metric" && typeof datedBy === "string"
+    ? datedBy
+    : undefined;
+}
+
 /** The settings of a widget that name a field of its table. */
 const WIDGET_FIELD_KEYS = [
   "column",
@@ -432,6 +478,7 @@ const WIDGET_FIELD_KEYS = [
   "groupBy",
   "seriesBy",
   "orderBy",
+  "datedBy",
   "rowsBy",
   "columnsBy",
 ] as const;
@@ -512,6 +559,8 @@ export const widgetDataInputSchema = z
     timeZone: timeZoneInputSchema.optional(),
     /** What the reader chose for the whole dashboard, on the widget's table. */
     filter: filterInputSchema.optional(),
+    /** What they chose there of the date a compared figure is of a period by. */
+    chosen: periodChoiceSchema.optional(),
   })
   .strict();
 

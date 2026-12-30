@@ -2,6 +2,7 @@ import { textLink, Tooltip } from "@tableurdb/ui";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { ChartColumn, X } from "lucide-react";
+import { formatDays } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import type { People } from "../../lib/people";
 import type { CatalogColumn, CatalogTable } from "../../lib/types";
@@ -120,6 +121,7 @@ function FoundFigure(props: {
             ...named(address.key, "groupBy", "period"),
             ...named(address.series, "seriesBy", ""),
           ]),
+    ...(scope.days ? [formatDays(scope.days, locale)] : []),
     ...(bin ? [binLabels(bin, bin.of, measured, locale)[bin.at] ?? ""] : []),
     ...(address.filters ? [t`with the filters of the dashboard`] : []),
   ];

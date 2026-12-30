@@ -97,6 +97,13 @@ export type WidgetChoice = {
   secondColumn: string;
   /** The field a figure's last value is the last by. */
   orderBy: string;
+  /** What a figure is of, compared with the one before; every date when empty. */
+  figurePeriod: string;
+  /** The date that says which rows are of it. */
+  datedBy: string;
+  against: string;
+  /** Whether going up is good news; not said when empty. */
+  rise: string;
   byValue: boolean;
   /** How many categories a chart draws, as typed. */
   shown: string;
@@ -150,6 +157,11 @@ export function choiceOf(
     secondFn: configString(config, "secondFn"),
     secondColumn: configString(config, "secondColumn"),
     orderBy: configString(config, "orderBy"),
+    figurePeriod:
+      initial?.kind === "metric" ? configString(config, "period") : "",
+    datedBy: configString(config, "datedBy"),
+    against: configString(config, "against"),
+    rise: configString(config, "rise"),
     byValue: config.order === "value",
     shown: typeof config.limit === "number" ? String(config.limit) : "",
     sideBySide: config.sideBySide === true,
@@ -242,6 +254,12 @@ export function shownChoices(
     choice.chartType !== "pie" &&
     choice.chartType !== "histogram" &&
     choice.chartType !== "funnel";
+  const byLast = choice.kind === "metric" && measure === "last";
+  // The last value is of one row: no period of it to compare.
+  const dating = byLast
+    ? []
+    : columns.filter(({ kind }) => kind === "date" || kind === "datetime");
+  const figurePeriod = dating.length > 0 ? choice.figurePeriod : "";
   return {
     funnel,
     /** Whether only a measure that adds up is offered. */
@@ -261,7 +279,13 @@ export function shownChoices(
       choice.secondColumn,
     ),
     /** A last value is the last by a field that puts the rows in order. */
-    byLast: choice.kind === "metric" && measure === "last",
+    byLast,
+    /** The dates a figure may be of a period by, and what its lists show. */
+    dating,
+    figurePeriod,
+    datedBy: figurePeriod === "" ? "" : fieldShown(dating, choice.datedBy),
+    /** The year before a year is the one before it. */
+    against: figurePeriod === "year" ? "" : choice.against,
     ordering,
     orderedBy: fieldShown(ordering, choice.orderBy),
     binnable,
@@ -384,6 +408,16 @@ export function widgetConfig(
         column: shown.measured || fieldShown(columns, choice.column),
         fn: shown.measure,
         ...(shown.byLast ? { orderBy: shown.orderedBy } : {}),
+        ...(shown.figurePeriod === ""
+          ? {}
+          : {
+              datedBy: shown.datedBy,
+              period: shown.figurePeriod,
+              ...(shown.against === "year_before"
+                ? { against: shown.against }
+                : {}),
+              ...(choice.rise === "" ? {} : { rise: choice.rise }),
+            }),
         ...view,
       };
     case "chart": {

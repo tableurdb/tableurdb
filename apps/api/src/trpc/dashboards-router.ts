@@ -330,6 +330,7 @@ export const dashboardsRouter = t.router({
             bindings: readingBindings(ctx.tokenScope, bindings),
             timeZone: input.timeZone,
             filter: input.filter,
+            chosen: input.chosen,
             canReadTable: (tableId) =>
               roleGrants(
                 effectiveTableRole(bindings, tableId, dashboard.baseId),

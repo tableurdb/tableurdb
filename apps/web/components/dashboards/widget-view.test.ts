@@ -318,6 +318,7 @@ describe("a widget whose read is refused", () => {
     expect(widgetFault("invalid_view")).toBe("personal");
     expect(widgetFault("unknown_table")).toBe("table");
     expect(widgetFault("unknown_column")).toBe("field");
+    expect(widgetFault("figure_without_date")).toBe("undated");
     expect(widgetFault("invalid_filter")).toBe("filter");
   });
 

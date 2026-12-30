@@ -237,6 +237,38 @@ describe("a dashboard's filters", () => {
     expect(dashboardFilterOn(filters, {}, { id: clients, fields: [] })).toEqual(
       { filter: undefined, apart: [] },
     );
+    // What is chosen of the date a figure is of a period by is that period,
+    // and no condition of the one before.
+    const dated = (more: DashboardFilter[] = []) =>
+      dashboardFilterOn(
+        [...filters, ...more],
+        { ...choices, again: { from: "2026-01-01" } },
+        { id: tasks, fields: [due, status], datedBy: "due" },
+      );
+    expect(dated()).toEqual({
+      filter: {
+        conjunction: "and",
+        conditions: [{ column: "status", op: "is_any_of", value: ["Open"] }],
+      },
+      apart: [],
+      chosen: { period: "this_month" },
+    });
+    // It is of one: a second filter by the same date is told as unheard.
+    expect(dated([filter("again", [[tasks, "due"]])])).toMatchObject({
+      apart: [{ id: "again" }],
+      chosen: { period: "this_month" },
+    });
+    // Not a date any more: a condition like another.
+    expect(
+      dashboardFilterOn(filters, choices, {
+        id: tasks,
+        fields: [due, status],
+        datedBy: "status",
+      }),
+    ).toMatchObject({
+      filter: { conditions: [{ column: "due" }, { column: "status" }] },
+      chosen: undefined,
+    });
     // A filter named as every object answers is one nobody chose.
     expect(
       dashboardFilterOn(

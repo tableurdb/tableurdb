@@ -40,6 +40,11 @@ const scope = (more: Partial<Parameters<typeof figureScope>[0]> = {}) =>
     refused: false,
     table,
     states: ["draft", "done"],
+    at: {
+      now: new Date("2027-03-18T23:30:00Z"),
+      timeZone: "UTC",
+      weekStart: "monday",
+    },
     ...more,
   });
 
@@ -62,6 +67,61 @@ describe("the rows of a figure a table is opened on", () => {
     const plain = { ...table, columns: region ? [region] : [] };
     expect(scope({ states: undefined, table: plain })).toMatchObject({
       state: "found",
+    });
+  });
+
+  it("are those of its days, where it is compared with others", () => {
+    const dated = {
+      ...table,
+      columns: [
+        {
+          id: "9",
+          name: "sent",
+          kind: "datetime",
+          fieldType: "datetime",
+          config: { date: { timeZone: "Asia/Tokyo" } },
+        },
+      ] as unknown as CatalogColumn[],
+    };
+    const compared = {
+      ...widget({ datedBy: "sent", period: "month", column: "sent" }),
+      kind: "metric",
+    };
+    const { chartType: _chartType, ...config } = compared.config as Record<
+      string,
+      unknown
+    >;
+    const of = (place: { before?: true }, filters?: object) =>
+      scope({
+        table: dated,
+        address: {
+          dashboard: address.dashboard,
+          widget: "w",
+          ...place,
+          ...filters,
+        },
+        dashboard: {
+          widgets: [{ ...compared, config }],
+          filters: [
+            {
+              id: "when",
+              label: "When",
+              fields: [{ tableId: table.id, column: "sent" }],
+            },
+          ],
+        },
+      });
+    // Already the 19th where the field reads its days.
+    expect(of({})).toMatchObject({
+      days: { from: "2027-03-01", until: "2027-03-19" },
+    });
+    expect(of({ before: true })).toMatchObject({
+      days: { from: "2027-02-01", until: "2027-02-19" },
+    });
+    const filters = { when: { period: "last_month" } };
+    expect(of({ before: true }, { filters })).toMatchObject({
+      days: { from: "2027-01-01", until: "2027-01-31" },
+      behind: { filter: { conditions: [{}] } },
     });
   });
 

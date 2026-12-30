@@ -447,6 +447,10 @@ export const ERRORS = {
   unknown_import: [BAD, "Unknown import"],
   /** Events of a calendar that an import leaves out. */
   event_without_date: [BAD, "This event has no date"],
+  figure_without_date: [
+    BAD,
+    "The field this figure is dated by no longer holds dates",
+  ],
   event_date_wrong: [
     BAD,
     "This event has a date or a time that does not exist",

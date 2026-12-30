@@ -71,6 +71,7 @@ describe("the rows behind a figure", () => {
       fields: Object.entries(kinds).map(([name, kind]) => ({ name, kind })),
       stepsOf: (column) => (column === "stage" ? STEPS : null),
       filter: undefined,
+      at: { now: new Date(), timeZone, weekStart: undefined },
     });
     if (!rows) throw new Error("a place expected");
     return rows;
@@ -365,6 +366,19 @@ describe("the rows behind a figure", () => {
       });
       expect(titles(print.rows)).toEqual(rows);
     }
+    // What the view they are shown in searches for is none of the figure's.
+    const all = await widget("metric", { fn: "count_all", column: "title" });
+    const { value: whole } = await drawn(all);
+    const { behind: every } = behindOf(all, {});
+    const listed = await opened({ viewId: found, behind: every });
+    expect(listed.rows).toHaveLength(Number(whole));
+    const { rows: searching } = await owner().rows.read({
+      tableId: ids.sales,
+      viewId: found,
+      timeZone,
+      limit: 100,
+    });
+    expect(titles(searching)).toEqual(["S1"]);
     // Under a view of another filter, those that both keep.
     const { behind: large } = behindOf(
       await widget("metric", {

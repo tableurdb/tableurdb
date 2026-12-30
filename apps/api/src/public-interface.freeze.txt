@@ -1279,6 +1279,7 @@ refusal import_too_many_sheets 400
 refusal invalid_mapping 400
 refusal unknown_import 400
 refusal event_without_date 400
+refusal figure_without_date 400
 refusal event_date_wrong 400
 refusal event_rule_unread 400
 refusal import_file_gone 400

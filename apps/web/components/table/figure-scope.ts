@@ -6,6 +6,8 @@
 import {
   type DashboardFilter,
   dashboardFilterOn,
+  type DaysCovered,
+  figureDatedBy,
   filteredField,
   figureRows,
   type RowsBehind,
@@ -13,6 +15,7 @@ import {
 } from "@tableurdb/core";
 import type { CatalogTable, ViewItem } from "../../lib/types";
 import type { FigureAddress, FigureSearch } from "../dashboards/figure-address";
+import { zoneKept } from "./field-roles";
 
 type NamedWidget = {
   id: string;
@@ -35,6 +38,8 @@ export type FigureScope =
       /** The view the figure reads, whose filter holds in any other. */
       viewId: string | undefined;
       behind: RowsBehind;
+      /** The days of a figure compared with others. */
+      days: DaysCovered | undefined;
     };
 
 export function figureScope(input: {
@@ -50,8 +55,10 @@ export function figureScope(input: {
   table: Pick<CatalogTable, "id" | "columns"> | undefined;
   /** The keys of the table's circuit, in their order, once they are read. */
   states: readonly string[] | undefined;
+  /** Now, where its reader is: what a figure of this month is told by. */
+  at: Parameters<typeof figureRows>[2]["at"];
 }): FigureScope {
-  const { address, dashboard, refused, table, states } = input;
+  const { address, dashboard, refused, table, states, at } = input;
   if (!address) return { state: "none" };
   if (refused || address === "unreadable") return { state: "gone" };
   if (!dashboard || !table) return { state: "waiting" };
@@ -66,17 +73,25 @@ export function figureScope(input: {
     filters = {},
     ...place
   } = address;
+  const { filter, chosen } = dashboardFilterOn(dashboard.filters, filters, {
+    id: table.id,
+    fields: table.columns.map((column) => filteredField(column)),
+    datedBy: figureDatedBy(widget),
+  });
   const rows = figureRows(widget, place, {
-    fields: table.columns,
+    fields: table.columns.map((column) => ({
+      name: column.name,
+      kind: column.kind,
+      zone: zoneKept(column),
+    })),
     stepsOf: (name) => {
       const column = table.columns.find((item) => item.name === name);
       if (column?.fieldType === "row_state") return states ?? null;
       return column ? selectOptionNames(column.config) : null;
     },
-    filter: dashboardFilterOn(dashboard.filters, filters, {
-      id: table.id,
-      fields: table.columns.map((column) => filteredField(column)),
-    }).filter,
+    filter,
+    chosen,
+    at,
   });
   // A widget changed since may read another table.
   if (rows?.tableId !== table.id) return { state: "gone" };
@@ -86,6 +101,7 @@ export function figureScope(input: {
     widget,
     viewId: rows.viewId,
     behind: rows.behind,
+    days: rows.days,
   };
 }
 
