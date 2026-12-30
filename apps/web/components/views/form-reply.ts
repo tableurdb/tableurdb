@@ -10,12 +10,12 @@ import {
   filledReply,
   type Locale,
   replyKeys,
+  type ReplyTexts,
   yesOrNo,
 } from "@tableurdb/core";
 import { NO_PEOPLE } from "../../lib/people";
 import type { CatalogColumn } from "../../lib/types";
 import { editingOf, type Editing } from "../fields/field-editing";
-import type { FormConfig } from "./form-view";
 
 /** What an answer says as a text. A row, a file and a person do not. */
 const SAID: ReadonlySet<Editing["by"]> = new Set([
@@ -46,39 +46,42 @@ export function keysOffered(
 
 /** The table's own numbers that a form's texts put in. */
 export function numbersNamed(
-  form: FormConfig,
+  texts: ReplyTexts,
   columns: readonly CatalogColumn[],
 ): string[] {
-  const named = replyKeys(form);
+  const named = replyKeys(texts);
   return columns.flatMap((column) =>
     isNumbered(column) && named.includes(column.name) ? [column.name] : [],
   );
 }
 
 /**
- * The form's message and address for one answer: `values` by field, as they
- * were sent, and `given`, what the instance says of the row it wrote.
+ * The message and address said for one answer, the form's own or an
+ * ending's: `values` by field, as they were sent, and `given`, what the
+ * instance says of the row it wrote.
  */
 export function replyFor(
-  form: FormConfig,
+  texts: ReplyTexts,
   asked: readonly CatalogColumn[],
   values: Readonly<Record<string, unknown>>,
   given: Readonly<Record<string, string>>,
   locale: Locale,
 ): ReturnType<typeof filledReply> {
   const said = asked.filter(isSaid);
-  const texts = (write: (value: unknown, column: CatalogColumn) => string) => ({
+  const written = (
+    write: (value: unknown, column: CatalogColumn) => string,
+  ) => ({
     ...Object.fromEntries(
       said.map((column) => [column.name, write(values[column.name], column)]),
     ),
     ...given,
   });
-  return filledReply(form, {
-    shown: texts((value, column) =>
+  return filledReply(texts, {
+    shown: written((value, column) =>
       typeof value === "boolean"
         ? yesOrNo(value, locale)
         : cellDisplay(value, column, locale, NO_PEOPLE),
     ),
-    stored: texts((value) => cellText(value)),
+    stored: written((value) => cellText(value)),
   });
 }

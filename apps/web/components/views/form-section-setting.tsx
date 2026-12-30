@@ -13,8 +13,8 @@ import type { CatalogColumn } from "../../lib/types";
 import { isOwnLink } from "../table/new-row-fields";
 import { DisplayCondition } from "./display-condition";
 
-/** A name no section of the form has, which nobody reads. */
-export const newSectionName = () =>
+/** A name no section nor ending of the form has, which nobody reads. */
+export const newPartName = () =>
   crypto.randomUUID().replaceAll("-", "").slice(0, 12);
 
 export const sectionTitleId = (section: string) => `form-section-${section}`;
@@ -53,21 +53,20 @@ export function fieldsOfSection(
   );
 }
 
-/** Moves an item of the form one place up or down. */
-export function MoveItem({
+/** Moves an item of the form, or an ending of it, one place up or down. */
+export function MoveItem<Item>({
   name,
-  itemKey,
+  place,
   items,
   onItems,
 }: {
   /** What its buttons call it. */
   name: string;
-  itemKey: string;
-  items: readonly FormItem[];
-  onItems: (items: FormItem[]) => void;
+  place: number;
+  items: readonly Item[];
+  onItems: (items: Item[]) => void;
 }) {
   const { t } = useLingui();
-  const place = items.findIndex((item) => formItemKey(item) === itemKey);
   const move = (delta: number) => {
     const item = items[place];
     if (!item) return;
@@ -156,7 +155,7 @@ export function FormSectionSetting({
         />
         <MoveItem
           name={name}
-          itemKey={itemKey}
+          place={items.findIndex((item) => formItemKey(item) === itemKey)}
           items={items}
           onItems={onItems}
         />

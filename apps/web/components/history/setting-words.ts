@@ -155,6 +155,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   submitLabel: msg`Submit button label`,
   successMessage: msg`Message after submit`,
   redirectUrl: msg`Redirect after submit`,
+  endings: msg`Endings`,
   allowAnother: msg`Offer to submit another response`,
   keepOnDevice: msg`Keep an answer begun on the visitor's device`,
   openFrom: msg`Its link takes answers from`,

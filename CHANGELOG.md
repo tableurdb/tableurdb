@@ -95,6 +95,12 @@ first.
   last one at once are not both taken. The link then says that the form has all the
   answers it takes. A row deleted gives its place back, and the settings say how many are
   taken. New refusal: `form_full`. Migration 0042. ADR 0291.
+- **A form ends as it was answered.** Its author adds endings, each with a condition on
+  the answers, a message and an address of its own: "your file is incomplete" to some,
+  a page to pay on for others. The first whose condition is met is said; the form's own
+  message is for everyone else. A public link is sent the ending that applies, never the
+  others. By the API, `form.endings` holds them, and the answer to `share.submit` says
+  the one met in `ending`. ADR 0293.
 - **A long form is asked step by step.** Its author parts it in sections, each with a
   title and a text over the fields it heads: twenty-five questions read as five short
   pages. A section shows on a condition, with all it asks. One may begin a step: the

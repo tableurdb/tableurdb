@@ -3230,5 +3230,44 @@ test("a form's message and its redirect say which answer it was", async ({
   expect(asked.get("request")).toMatch(/^[0-9a-f-]{36}$/);
   expect(asked.get("no")).toBe("3");
   expect(asked.get("who")).toBe("Alan & Co");
+
+  // Some are told something else, by what they answered (ADR 0293).
+  const patched = () => answered(page, "catalog.updateView");
+  let kept = patched();
+  await page.getByRole("button", { name: "Add an ending" }).click();
+  await kept;
+  const ending = page.getByRole("group", { name: "Ending 1" });
+  await expect(
+    ending.getByText("Without a condition, it is never said."),
+  ).toBeVisible();
+  await ending.getByRole("button", { name: "Choose when it is said" }).click();
+  await page.getByRole("button", { name: "Add a condition" }).click();
+  await page.getByLabel("Operator").selectOption("contains");
+  await page.getByLabel("Value", { exact: true }).fill("Bank");
+  kept = patched();
+  await page.keyboard.press("Escape");
+  await kept;
+  await expect(
+    ending.getByRole("button", { name: "When Name contains Bank" }),
+  ).toBeVisible();
+  await ending
+    .getByLabel("Message after submit")
+    .fill("{{name}}, we will call you about no. {{no}}.");
+  kept = patched();
+  await ending.getByLabel("Redirect after submit").focus();
+  await kept;
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Submit another response" }).click();
+  await inside.getByRole("textbox").first().fill("Bank of Ada");
+  await inside.getByRole("button", { name: "Submit" }).click();
+  await expect(
+    page.getByText("Bank of Ada, we will call you about no. 4."),
+  ).toBeVisible();
+  await visitor.goto(`/s/${token}`);
+  await name.fill("Bank of Grace");
+  await visitor.getByRole("button", { name: "Submit" }).click();
+  await expect(
+    visitor.getByText("Bank of Grace, we will call you about no. 5."),
+  ).toBeVisible();
   await anonymous.close();
 });

@@ -531,11 +531,6 @@ msgstr "{0, plural, one {# fórmula sem valor armazenado, deixada vazia} other {
 msgid "{0, plural, one {# formula, imported as its value} other {# formulas, imported as their values}}"
 msgstr "{0, plural, one {# fórmula, importada pelo seu valor} other {# fórmulas, importadas pelos seus valores}}"
 
-#. placeholder {0}: chip.count
-#: components/table/view-tools.tsx
-msgid "{0, plural, one {# grouped condition} other {# grouped conditions}}"
-msgstr "{0, plural, one {# condição agrupada} other {# condições agrupadas}}"
-
 #. placeholder {0}: hidden.size
 #: components/table/view-tools.tsx
 msgid "{0, plural, one {# hidden field} other {# hidden fields}}"
@@ -1149,6 +1144,10 @@ msgstr "{count, plural, one {# token de API revogado} other {# tokens de API rev
 #: components/table/link-lives.tsx
 msgid "{count, plural, one {# day} other {# days}}"
 msgstr "{count, plural, one {# dia} other {# dias}}"
+
+#: components/table/condition-words.ts
+msgid "{count, plural, one {# grouped condition} other {# grouped conditions}}"
+msgstr "{count, plural, one {# condição agrupada} other {# condições agrupadas}}"
 
 #: components/table/restored-links.ts
 msgid "{count, plural, one {# link was not put back: the row on its other side is locked or signed.} other {# links were not put back: the rows on their other side are locked or signed.}}"
@@ -3872,6 +3871,10 @@ msgstr "Adicione primeiro um widget: um filtro lê as tabelas dos widgets."
 msgid "Add an action"
 msgstr "Adicionar uma ação"
 
+#: components/views/form-ending-setting.tsx
+msgid "Add an ending"
+msgstr "Adicionar um final"
+
 #: components/admin/permission-labels.ts
 msgid "Add and change rows, submit a draft, press a button."
 msgstr "Adicionar e alterar linhas, submeter um rascunho, premir um botão."
@@ -4579,6 +4582,7 @@ msgid "An XLSX file holds about a million rows at most: export this view as CSV,
 msgstr "Um ficheiro XLSX contém no máximo cerca de um milhão de linhas: exporte esta vista em CSV ou filtre-a primeiro"
 
 #: components/history/setting-words.ts
+#: components/table/condition-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/view-print.tsx
 #: components/table/view-tools.tsx
@@ -5914,9 +5918,9 @@ msgid "Checkbox"
 msgstr "Caixa de verificação"
 
 #: components/fields/cell-value.tsx
+#: components/table/condition-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/view-print.tsx
-#: components/table/view-tools.tsx
 msgid "checked"
 msgstr "marcado"
 
@@ -6076,6 +6080,10 @@ msgstr "Escolha a ligação a seguir."
 #: components/admin/reviews-tab.tsx
 msgid "Choose the review's last day."
 msgstr "Escolha o último dia da revisão."
+
+#: components/views/form-ending-setting.tsx
+msgid "Choose when it is said"
+msgstr "Escolher quando é dito"
 
 #: components/auth/reset-page.tsx
 msgid "Choose your password"
@@ -7508,6 +7516,7 @@ msgstr "As bases, as tabelas, os campos e as vistas eliminados esperam aí com o
 #: components/table/automation-change.tsx
 #: components/table/automation-row-fields.tsx
 #: components/table/automations-page.tsx
+#: components/table/condition-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/values-editor.tsx
 #: lib/errors.ts
@@ -8257,6 +8266,18 @@ msgstr "Terminado"
 #: components/admin/accesses-tab.tsx
 msgid "Ended {when}"
 msgstr "Terminou em {when}"
+
+#: components/views/form-ending-setting.tsx
+msgid "Ending {number}"
+msgstr "Final {number}"
+
+#: components/history/setting-words.ts
+msgid "Endings"
+msgstr "Finais"
+
+#: components/admin/limits-tab.tsx
+msgid "Endings of a form"
+msgstr "Finais de um formulário"
 
 #: components/admin/accesses-tab.tsx
 msgid "Ends {when}"
@@ -9704,7 +9725,7 @@ msgid "Give a subject."
 msgstr "Indique um assunto."
 
 #: components/table/automation-part.tsx
-#: components/views/form-view.tsx
+#: components/views/form-ending-setting.tsx
 msgid "Give an address that starts with https://."
 msgstr "Indique um endereço que comece por https://."
 
@@ -11188,6 +11209,10 @@ msgstr "A condição lê um campo colocado depois, ou retirado do formulário: e
 msgid "Its condition reads a field that was deleted: it is hidden until its condition is set again."
 msgstr "A sua condição lê um campo que foi eliminado: fica oculto até a condição ser definida de novo."
 
+#: components/views/form-ending-setting.tsx
+msgid "Its condition reads a field this form does not ask: it is never said."
+msgstr "A sua condição lê um campo que este formulário não pede: nunca é dito."
+
 #: components/admin/health-tab.tsx
 msgid "its extension.json does not describe an extension"
 msgstr "o seu extension.json não descreve uma extensão"
@@ -12248,9 +12273,9 @@ msgid "MCP (AI)"
 msgstr "MCP (IA)"
 
 #: components/dashboards/dashboard-filter-bar.tsx
+#: components/table/condition-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/view-print.tsx
-#: components/table/view-tools.tsx
 msgid "Me"
 msgstr "Eu"
 
@@ -12332,7 +12357,7 @@ msgid "Message accounts"
 msgstr "Enviar mensagem às contas"
 
 #: components/history/setting-words.ts
-#: components/views/form-view.tsx
+#: components/views/form-ending-setting.tsx
 msgid "Message after submit"
 msgstr "Mensagem após a submissão"
 
@@ -14667,6 +14692,7 @@ msgid "Options an import adds to a field"
 msgstr "Opções que uma importação acrescenta a um campo"
 
 #: components/history/setting-words.ts
+#: components/table/condition-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/view-print.tsx
 #: components/table/view-tools.tsx
@@ -15718,7 +15744,7 @@ msgid "Red"
 msgstr "Vermelho"
 
 #: components/history/setting-words.ts
-#: components/views/form-view.tsx
+#: components/views/form-ending-setting.tsx
 msgid "Redirect after submit"
 msgstr "Redirecionamento após a submissão"
 
@@ -16050,6 +16076,10 @@ msgstr "Remover os segundos fatores"
 #: components/admin/notify-common.tsx
 msgid "Remove this integration?"
 msgstr "Remover esta integração?"
+
+#: components/views/form-ending-setting.tsx
+msgid "Remove: {name}"
+msgstr "Remover: {name}"
 
 #: components/history/earlier.tsx
 msgctxt "what someone did"
@@ -17175,6 +17205,14 @@ msgstr "Guardado. Reinicie o processo para que os rastreios usem este endpoint."
 #: components/shell/save-state.tsx
 msgid "Saving…"
 msgstr "A guardar…"
+
+#: components/views/form-ending-setting.tsx
+msgid "Say it when the answers match:"
+msgstr "Dizê-lo quando as respostas corresponderem:"
+
+#: components/views/form-ending-setting.tsx
+msgid "Say something else to some: the first ending whose condition the answers meet is said instead."
+msgstr "Dizer outra coisa a alguns: em vez dela, é dito o primeiro final cuja condição as respostas cumprem."
 
 #: lib/errors.ts
 msgid "Say what the signature commits you to"
@@ -22972,9 +23010,9 @@ msgid "Unchanged"
 msgstr "Sem alteração"
 
 #: components/fields/cell-value.tsx
+#: components/table/condition-words.ts
 #: components/table/filter-builder.tsx
 #: components/table/view-print.tsx
-#: components/table/view-tools.tsx
 msgid "unchecked"
 msgstr "não marcado"
 
@@ -23822,6 +23860,10 @@ msgstr "Tudo o que usa este token é recusado a partir de agora. Um token não s
 msgid "When"
 msgstr "Quando"
 
+#: components/views/form-ending-setting.tsx
+msgid "When {condition}"
+msgstr "Quando: {condition}"
+
 #: components/admin/notify-common.tsx
 msgid "When a backup is reported"
 msgstr "Quando uma cópia de segurança é comunicada"
@@ -24103,6 +24145,10 @@ msgstr "Sem"
 msgid "Without a condition, it acts on every row. Where it does not act, it is greyed, and says why when it is pressed."
 msgstr "Sem condição, age em todas as linhas. Onde não age fica esbatido e diz porquê quando é premido."
 
+#: components/views/form-ending-setting.tsx
+msgid "Without a condition, it is never said."
+msgstr "Sem condição, nunca é dito."
+
 #: components/admin/sources-tab.tsx
 msgid "Without a primary key, this table stays read-only."
 msgstr "Sem chave primária, esta tabela mantém-se só de leitura."
@@ -24200,7 +24246,7 @@ msgstr "Escreva a fórmula."
 msgid "Write the message."
 msgstr "Escreva a mensagem."
 
-#: components/views/form-view.tsx
+#: components/views/form-ending-setting.tsx
 msgid "Write the site's name itself: an answer fills only what follows it."
 msgstr "Escreva o próprio nome do site: uma resposta só preenche o que vem a seguir."
 

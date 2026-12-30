@@ -18,6 +18,7 @@ import {
   formWindow,
   formWindowNeverOpens,
   MAX_FORM_ANSWERS,
+  MAX_FORM_ENDINGS,
   MAX_FORM_SECTIONS,
   keepUnseenParts,
   normalizeViewConfig,
@@ -1155,6 +1156,75 @@ describe("the sections of a form", () => {
       { column: "due", required: true },
       hides,
       { column: "city" },
+    ]);
+  });
+});
+
+describe("the endings of a form", () => {
+  const kept = (endings: unknown) =>
+    viewConfigSchema.safeParse({ form: { endings } }).data?.form?.endings;
+  const on = (column: string) => ({
+    conjunction: "and" as const,
+    conditions: [{ column, op: "is" as const, value: "x" }],
+  });
+
+  it("each say something and lead somewhere, under a name of their own", () => {
+    const endings = [
+      { ending: "a1", showIf: on("name"), successMessage: "Sorry, {{name}}" },
+      { ending: "b2", redirectUrl: "https://example.org/pay" },
+    ];
+    expect(kept(endings)).toEqual(endings);
+    expect(kept([{ ending: "a1" }, { ending: "a1" }])).toBeUndefined();
+    expect(
+      kept([{ ending: "a1", redirectUrl: "http://example.org" }]),
+    ).toBeUndefined();
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, at) => ({ ending: `e${String(at)}` }));
+    expect(kept(many(MAX_FORM_ENDINGS))).toHaveLength(MAX_FORM_ENDINGS);
+    expect(kept(many(MAX_FORM_ENDINGS + 1))).toBeUndefined();
+  });
+
+  it("name fields, and are held once one is deleted for good", () => {
+    const config: ViewConfig = {
+      form: { endings: [{ ending: "a1", showIf: on("name") }] },
+    };
+    expect(viewConfigColumns(config)).toEqual(["name"]);
+    expect(forgetColumnInConfig(config, "name").form?.endings).toEqual([
+      { ending: "a1", showIf: on(REMOVED_FIELD) },
+    ]);
+  });
+
+  it("keep what someone cannot see of their condition", () => {
+    const stored: ViewConfig = {
+      form: {
+        endings: [
+          { ending: "a1", showIf: on("salary") },
+          { ending: "b2", showIf: on("name") },
+        ],
+      },
+    };
+    const sent: ViewConfig = {
+      form: {
+        endings: [
+          { ending: "b2", showIf: on("name") },
+          { ending: "a1", successMessage: "Noted" },
+        ],
+      },
+    };
+    expect(
+      keepUnseenParts(
+        stored,
+        sent,
+        {
+          hidden: new Set(["salary"]),
+          trashed: new Set(),
+          fields: ["salary", "name"],
+        },
+        ["form"],
+      ).form?.endings,
+    ).toEqual([
+      { ending: "b2", showIf: on("name") },
+      { ending: "a1", successMessage: "Noted", showIf: on("salary") },
     ]);
   });
 });

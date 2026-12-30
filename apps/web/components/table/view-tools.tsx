@@ -1,4 +1,4 @@
-import type { FilterCondition, FilterGroup, RowSort } from "@tableurdb/core";
+import type { FilterGroup, RowSort } from "@tableurdb/core";
 import {
   Button,
   Checkbox,
@@ -20,21 +20,14 @@ import { useLingui } from "@lingui/react/macro";
 import { EyeOff, Filter, Palette, Pencil, Plus, Rows3, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { CatalogColumn, ViewConfig } from "../../lib/types";
-import { useLocale } from "../../lib/i18n";
 import { FieldIcon } from "../fields/field-meta";
-import { rowStateWord, useRowStates } from "../fields/use-row-states";
-import { FilterBuilder, OPERATOR_LABELS, periodLabel } from "./filter-builder";
-import {
-  chipValueText,
-  type ChipWords,
-  filterChips,
-  withoutChip,
-} from "./filter-chips";
+import { useConditionWords } from "./condition-words";
+import { FilterBuilder } from "./filter-builder";
+import { filterChips, withoutChip } from "./filter-chips";
 import {
   appliedFilter,
   countApplied,
   draftAfter,
-  shownFilterValue,
   unreadValue,
 } from "./filter-values";
 import { fieldsFound, FIELDS_READ_AT_ONCE, hiddenAfter } from "./view-fields";
@@ -340,35 +333,10 @@ export function ActiveFilters(props: {
   onOpen: () => void;
   onFilter: (filter: FilterGroup | null) => void;
 }) {
-  const { t, i18n } = useLingui();
-  const { locale } = useLocale();
-  const states = useRowStates();
+  const { t } = useLingui();
+  const words = useConditionWords(props.columns, props.people);
   const { conjunction: joined, chips } = filterChips(props.filter);
   if (chips.length === 0) return null;
-  const chipWords: ChipWords = {
-    me: t`Me`,
-    checked: t`checked`,
-    unchecked: t`unchecked`,
-    period: (mode, op) => t(periodLabel(mode, op)),
-    person: (id) => props.people.get(id)?.displayName,
-    state: (key) => rowStateWord(states, key, i18n),
-  };
-  const columnOf = (name: string) =>
-    props.columns.find((column) => column.name === name);
-  const said = ({ column: name, op, value }: FilterCondition) => {
-    const column = columnOf(name);
-    return [
-      column?.label ?? name,
-      t(OPERATOR_LABELS[op]),
-      chipValueText(
-        { op, value: shownFilterValue(value, column, locale) },
-        column,
-        chipWords,
-      ),
-    ]
-      .filter(Boolean)
-      .join(" ");
-  };
   return (
     <div
       className="flex flex-wrap items-center gap-1.5 px-2 pb-1.5"
@@ -389,11 +357,8 @@ export function ActiveFilters(props: {
               onClick={props.onOpen}
             >
               {chip.kind === "group"
-                ? plural(chip.count, {
-                    one: "# grouped condition",
-                    other: "# grouped conditions",
-                  })
-                : said(chip.condition)}
+                ? words.grouped(chip.count)
+                : words.one(chip.condition)}
             </button>
             <button
               type="button"

@@ -49,7 +49,10 @@ type Form = NonNullable<ViewConfig["form"]>;
  * or value: the browser hides its field, as the server does.
  */
 function publicForm(form: Form, shown: ReadonlySet<string>): Form {
-  if (!form.fields) return form;
+  // The server says the ending the answers meet, once they are given: the
+  // others, and what each depends on, are not told.
+  const { endings: _kept, ...told } = form;
+  if (!form.fields) return told;
   const masks = new Map<string, string>();
   const nameOf = (column: string): string => {
     if (shown.has(column)) return column;
@@ -74,7 +77,7 @@ function publicForm(form: Form, shown: ReadonlySet<string>): Form {
     ),
   });
   return {
-    ...form,
+    ...told,
     fields: form.fields.map((field) =>
       isFormSection(field) || shown.has(field.column)
         ? {

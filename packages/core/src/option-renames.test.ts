@@ -191,7 +191,10 @@ describe("viewOptionsRenamed", () => {
       format: [
         { filter, fields: "row" as const, style: { bold: true as const } },
       ],
-      form: { fields: [{ column: "title", showIf: filter }, { column: "x" }] },
+      form: {
+        fields: [{ column: "title", showIf: filter }, { column: "x" }],
+        endings: [{ ending: "a1", showIf: filter }, { ending: "b2" }],
+      },
       stackColumn: "state",
       collapsedStacks: [stack, ""],
       search: "To do",

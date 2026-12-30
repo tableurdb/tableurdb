@@ -15,12 +15,14 @@ import {
   type EngineColumn,
   fieldsHolding,
   filterFields,
+  formEnding,
   formFields,
   isBlankCell,
   isWritableType,
   MAX_LINKS_WRITTEN,
   ownValue,
   replyKeys,
+  type ReplyTexts,
   rowIdSchema,
   saysSomething,
   visibleFormFields,
@@ -58,6 +60,14 @@ export type FormAnswerSent = {
    * because the first reply was lost, it is not written twice.
    */
   key?: string | undefined;
+};
+
+/** What its page says of an answer once it is written. */
+type FormAnswered = {
+  /** What the instance alone can put in the texts said. */
+  given: Record<string, string>;
+  /** Those the form says instead of its own, by what was answered. */
+  ending: ReplyTexts | null;
 };
 
 /** What an answer writes, once it is checked. */
@@ -167,6 +177,48 @@ function answersNow(
   return now;
 }
 
+/** What a form asks and shows, its answers being what they are. */
+function answersRead(opened: OpenedShare, sent: FormAnswerSent) {
+  const columns = askedColumns(opened);
+  const items = opened.config.form?.fields ?? [];
+  const answers = answersNow(opened, columns, sent.values);
+  const context = {
+    // Those the link gives, as the browser knows them: a condition on any
+    // other is left out there, and the field shown.
+    ...filterFields(
+      describeColumns(opened.engine).filter((column) =>
+        opened.fields.includes(column.name),
+      ),
+    ),
+    timeZone: safeTimeZone(sent.timeZone),
+    weekStart: opened.engine.weekStart,
+  };
+  const shown = new Set(
+    visibleFormFields(
+      items.length ? items : opened.fields.map((column) => ({ column })),
+      answers,
+      context,
+    ),
+  );
+  return { columns, fields: formFields(items), answers, context, shown };
+}
+
+/** What the form says of these answers instead of its own message. */
+function endingOf(
+  opened: OpenedShare,
+  sent: FormAnswerSent,
+): ReplyTexts | undefined {
+  const endings = opened.config.form?.endings;
+  if (!endings?.length) return undefined;
+  const { columns, answers, context, shown } = answersRead(opened, sent);
+  // Its link asks no field the form leaves out.
+  const asked = new Set(columns.map(({ name }) => name));
+  const met = formEnding(endings, { asked, shown, answers }, context);
+  return (
+    met && { successMessage: met.successMessage, redirectUrl: met.redirectUrl }
+  );
+}
+
 /**
  * What an answer writes: each field its form shows, given what it asks. A
  * field the answers do not show is neither required nor written, whoever
@@ -178,29 +230,9 @@ async function readAnswer(
   opened: OpenedShare,
   sent: FormAnswerSent,
 ): Promise<Written> {
-  const columns = askedColumns(opened);
-  const items = opened.config.form?.fields ?? [];
-  const fields = formFields(items);
+  const { columns, fields, answers, shown } = answersRead(opened, sent);
   const required = new Set(
     fields.filter((field) => field.required).map((field) => field.column),
-  );
-  const answers = answersNow(opened, columns, sent.values);
-  const shown = new Set(
-    visibleFormFields(
-      items.length ? items : opened.fields.map((column) => ({ column })),
-      answers,
-      {
-        // Those the link gives, as the browser knows them: a condition on
-        // any other is left out there, and the field shown.
-        ...filterFields(
-          describeColumns(opened.engine).filter((column) =>
-            opened.fields.includes(column.name),
-          ),
-        ),
-        timeZone: safeTimeZone(sent.timeZone),
-        weekStart: opened.engine.weekStart,
-      },
-    ),
   );
   const labelOf = (name: string) =>
     opened.rows.columns.find((item) => item.name === name)?.label;
@@ -369,9 +401,10 @@ function expectedOf(
 async function answerGiven(
   deps: RowServiceDeps,
   opened: OpenedShare,
+  texts: ReplyTexts | undefined,
   rowId: string,
 ): Promise<Record<string, string>> {
-  const named = new Set(replyKeys(opened.config.form));
+  const named = new Set(replyKeys(texts));
   const given: Record<string, string> = named.has(ANSWER_ID_KEY)
     ? { [ANSWER_ID_KEY]: rowId }
     : {};
@@ -461,11 +494,14 @@ export async function writeAnswer(
   deps: RowServiceDeps,
   opened: OpenedShare,
   sent: FormAnswerSent,
-): Promise<Record<string, string>> {
+): Promise<FormAnswered> {
+  const ending = endingOf(opened, sent);
+  const said = async (rowId: string) => ({
+    given: await answerGiven(deps, opened, ending ?? opened.config.form, rowId),
+    ending: ending ?? null,
+  });
   const row = opened.completes;
-  if (!row) {
-    return answerGiven(deps, opened, await writeNew(deps, opened, sent));
-  }
+  if (!row) return said(await writeNew(deps, opened, sent));
   assertTaking(opened.standing);
   const { values, links } = await readAnswer(deps.db, opened, sent);
   const native = opened.table.storage !== "external";
@@ -493,5 +529,5 @@ export async function writeAnswer(
   }
   // A client's table is written in its own database.
   if (!changes || !native) await noteAnswered(deps.db, opened.share.id);
-  return answerGiven(deps, opened, row.id);
+  return said(row.id);
 }
