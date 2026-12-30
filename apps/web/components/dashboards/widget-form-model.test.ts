@@ -257,6 +257,7 @@ describe("the form opened on a widget", () => {
       columnsPeriod: "year",
       extensionId: "",
       options: {},
+      text: "",
     });
   });
 
@@ -330,6 +331,7 @@ describe("the form opened on a widget", () => {
       "pivot",
       "view_embed",
       "extension",
+      "text",
     ]) {
       expect(isWidgetKind(kind)).toBe(true);
     }
@@ -407,6 +409,8 @@ describe("what the form's lists show", () => {
       });
     };
     expect(titled({ kind: "metric" })).toBe("Orders");
+    // Nothing makes up what a text is to say.
+    expect(titled({ kind: "text" })).toBe("");
     expect(titled({ kind: "metric", fn: "sum", column: "amount" })).toBe(
       "Sum · AMOUNT",
     );
@@ -733,6 +737,39 @@ describe("the settings a widget is saved with", () => {
       tableId: "t1",
       viewId: "grid",
     });
+  });
+});
+
+describe("a text", () => {
+  const saved = (change: Partial<WidgetChoice>, columns = COLUMNS) => {
+    const choice = chose({ kind: "text", ...change });
+    const shown = shownChoices(choice, columns, null);
+    return {
+      savable: widgetSavable(choice, shown),
+      config: widgetConfig(choice, shown, columns),
+    };
+  };
+
+  it("is saved with what is typed and names no table, in a base with none too", () => {
+    const typed = { title: "Before tax", text: "  All of **it**.\n" };
+    for (const columns of [COLUMNS, []]) {
+      expect(saved(typed, columns)).toEqual({
+        savable: true,
+        config: { text: "All of **it**." },
+      });
+    }
+    expect(saved({ title: "Before tax", text: " " }).config).toEqual({});
+  });
+
+  it("asks for its title, which nothing makes up", () => {
+    expect(saved({ title: " ", text: "All of it" }).savable).toBe(false);
+  });
+
+  it("is read back as it was typed", () => {
+    const config = { text: "# Before tax" };
+    expect(
+      choiceOf({ title: "Tax", kind: "text", config }, "t1"),
+    ).toMatchObject({ kind: "text", title: "Tax", text: "# Before tax" });
   });
 });
 

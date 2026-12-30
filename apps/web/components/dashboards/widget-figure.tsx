@@ -1,4 +1,4 @@
-import { Button, Loading, Skeleton } from "@tableurdb/ui";
+import { Button, Loading, ScrollArea, Skeleton } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import {
   BarChart3,
@@ -8,6 +8,7 @@ import {
   Grid3x3,
   Hash,
   Table2,
+  Type,
 } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useMemo } from "react";
 import { useErrorText } from "../../lib/errors";
@@ -80,6 +81,7 @@ export function WidgetFigure({
     return (
       <FigureText
         target={hasRows(data.fn, data.value) ? opens?.({}) : undefined}
+        title={title}
         above={compared ? <FigureDays days={compared.days} /> : null}
         under={
           before ? (
@@ -143,11 +145,14 @@ export function WidgetFigure({
  */
 function FigureText({
   children: figure,
+  title,
   target,
   above,
   under,
 }: {
   children: string;
+  /** The widget's, for whoever reaches what scrolls from the keyboard. */
+  title: string;
   target: FigureTarget | undefined;
   /** What a figure of a period says of it: its days, and the one before. */
   above: ReactNode;
@@ -157,8 +162,11 @@ function FigureText({
   // Digits of one width, some three fifths of their height each.
   const fitting = `${String(Math.floor(150 / Math.max(1, figure.length)))}cqi`;
   return (
-    <div className="@container h-full overflow-auto">
-      <div className="flex min-h-full flex-col items-center justify-center text-center">
+    <ScrollArea
+      label={title}
+      className="@container flex h-full flex-col *:my-auto"
+    >
+      <div className="flex flex-col items-center text-center">
         {above}
         <p
           className="max-w-full font-semibold break-words tabular-nums"
@@ -173,7 +181,7 @@ function FigureText({
         </p>
         {under}
       </div>
-    </div>
+    </ScrollArea>
   );
 }
 
@@ -209,7 +217,7 @@ export function FigureUnread(props: {
   );
 }
 
-/** Icon that matches the widget's kind: a figure, a chart, a pivot, a view. */
+/** Icon that matches the widget's kind: a figure, a chart, a view, a text. */
 export function WidgetKindIcon({ kind }: { kind: string }) {
   const className = "h-3.5 w-3.5 shrink-0 text-muted-foreground";
   if (kind === "metric") return <Hash className={className} aria-hidden />;
@@ -217,6 +225,7 @@ export function WidgetKindIcon({ kind }: { kind: string }) {
   if (kind === "view_embed")
     return <Table2 className={className} aria-hidden />;
   if (kind === "extension") return <Blocks className={className} aria-hidden />;
+  if (kind === "text") return <Type className={className} aria-hidden />;
   return <BarChart3 className={className} aria-hidden />;
 }
 

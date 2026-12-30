@@ -321,6 +321,8 @@ export const LIMITS = {
   // The filters a whole dashboard shares (ADR 0253).
   "dashboard.filters": fixed("items", 10, "view"),
   "dashboard.filter_values": fixed("items", 100, "request"),
+  // The text a widget holds (ADR 0297).
+  "widget.text_chars": fixed("characters", 5_000, "view"),
   "summary.figures": fixed("items", 10, "request"),
   "print.rows": fixed("rows", 5000, "view"),
   "display.table_activity": fixed("items", 8, "view", "code", "display"),

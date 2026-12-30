@@ -236,6 +236,7 @@ export const FAMILY_OF = {
   "pivot.columns": "reads",
   "dashboard.filters": "reads",
   "dashboard.filter_values": "reads",
+  "widget.text_chars": "reads",
   "summary.figures": "reads",
   "print.rows": "reads",
   "logo.bytes": "files",

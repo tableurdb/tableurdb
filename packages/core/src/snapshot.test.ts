@@ -271,6 +271,13 @@ describe("baseSnapshotSchema", () => {
       view: 1,
       config: { column: "nom", fn: "count_all" },
     };
+    // One that reads no table names none.
+    const text = {
+      title: "Before tax",
+      kind: "text" as const,
+      ...{ x: 0, y: 3, w: 12, h: 1 },
+      config: { text: "All of it." },
+    };
     const board = (widgets: unknown[], more: object = {}) => ({
       ...viewed,
       dashboards: [{ name: "Overview", widgets, ...more }],
@@ -287,6 +294,7 @@ describe("baseSnapshotSchema", () => {
             config: { groupBy: "email", fn: "count_all", chartType: "bar" },
           },
           { ...widget, title: "Rows", kind: "view_embed", config: {} },
+          text,
         ],
         // Two it could not hold: a client's table, a view of one person.
         { description: "The week", left: 2 },
@@ -296,6 +304,7 @@ describe("baseSnapshotSchema", () => {
       "Contacts",
       "By email",
       "Rows",
+      "Before tax",
     ]);
     expect(parsed.dashboards?.[0]?.left).toBe(2);
     // A base without dashboards says nothing of them.
@@ -308,6 +317,10 @@ describe("baseSnapshotSchema", () => {
     // A table the snapshot does not list, a view past the table's last.
     expect(refused([{ ...widget, table: "orders" }])).toBe(false);
     expect(refused([{ ...widget, view: 2 }])).toBe(false);
+    expect(refused([{ ...widget, table: undefined }])).toBe(false);
+    expect(refused([{ ...widget, h: 1 }])).toBe(false);
+    expect(refused([{ ...text, table: "contacts" }])).toBe(false);
+    expect(refused([{ ...text, view: 0 }])).toBe(false);
     // Settings its kind does not read with: a figure needs its field,
     // rows drawn need their view, and an id of another base is no key.
     expect(refused([{ ...widget, config: { fn: "count_all" } }])).toBe(false);

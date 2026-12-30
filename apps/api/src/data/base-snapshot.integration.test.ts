@@ -1181,6 +1181,13 @@ describe("snapshots with files and people", () => {
       fn: "count_all",
     });
     await widget("Large rows", "view_embed", 6, { viewId: large.id });
+    await upsertWidget(db, owner, source, {
+      dashboardId: overview.id,
+      title: "Before tax",
+      kind: "text",
+      ...{ x: 0, y: 12, w: 12, h: 1 },
+      config: { text: "All of it." },
+    });
     // A widget on a personal view, as versions up to 0.35.2 let one be
     // saved: placed on a view everyone has, then written by hand.
     const own = await widget("My total", "metric", 9, {
@@ -1277,6 +1284,14 @@ describe("snapshots with files and people", () => {
             view: "Large",
             settings: {},
           },
+          {
+            title: "Before tax",
+            kind: "text",
+            place: [0, 12, 12, 1],
+            ownTable: false,
+            view: null,
+            settings: { text: "All of it." },
+          },
         ],
       },
       { name: "Empty", description: null, filters: [], widgets: [] },
@@ -1326,6 +1341,15 @@ describe("snapshots with files and people", () => {
             table: "orders",
             view: 1,
             config: {},
+          },
+          {
+            title: "Before tax",
+            kind: "text",
+            x: 0,
+            y: 12,
+            w: 12,
+            h: 1,
+            config: { text: "All of it." },
           },
         ],
       },

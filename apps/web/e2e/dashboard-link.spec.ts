@@ -13,6 +13,13 @@ async function send<T = { id: string }>(
   return (JSON.parse(body) as { result: { data: T } }).result.data;
 }
 
+async function read<T>(page: Page, path: string, input: unknown): Promise<T> {
+  const asked = encodeURIComponent(JSON.stringify(input));
+  const response = await page.request.get(`/trpc/${path}?input=${asked}`);
+  expect(response.ok()).toBe(true);
+  return ((await response.json()) as { result: { data: T } }).result.data;
+}
+
 const widget = (page: Page, title: string): Locator =>
   page.getByRole("article").filter({
     has: page.getByRole("heading", { name: title, exact: true }),
@@ -312,4 +319,105 @@ test("a dashboard's figures are whole, hold the months without a row, and say si
   await context.setOffline(false);
   await expect(since).toHaveCount(0);
   await context.close();
+});
+
+test("a dashboard holds a text, which its link shows too", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Ines Writer");
+  const [, baseId = ""] = /\/b\/([0-9a-f-]{36})\//.exec(page.url()) ?? [];
+  const board = await send(page, "dashboards.create", {
+    baseId,
+    name: "Month",
+  });
+  await page.goto(`/b/${baseId}/dashboards/${board.id}`);
+  await page.getByRole("button", { name: "Add a widget" }).click();
+  const form = page.getByRole("dialog", { name: "Add a widget" });
+  await form.getByLabel("Type").selectOption("Text");
+  await expect(form.getByLabel("Table", { exact: true })).toHaveCount(0);
+  // Its title is its own to say: none is offered for it.
+  const add = form.getByRole("button", { name: "Add", exact: true });
+  await form
+    .getByLabel("Text (optional)")
+    .fill("Every figure is **before tax**.\n\n- Orders\n- Returns");
+  await expect(add).toBeDisabled();
+  await form.getByLabel("Title").fill("To know");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await add.click();
+  await expect(form).toHaveCount(0);
+
+  const text = widget(page, "To know");
+  await expect(text.getByRole("listitem")).toHaveText(["Orders", "Returns"]);
+  await expect(text.locator("strong")).toHaveText("before tax");
+  // While widgets are arranged it is one of them, down to a single row.
+  await text.getByRole("button", { name: "Actions for To know" }).click();
+  await page.getByRole("menuitem", { name: "Shorter" }).click();
+  await expect(
+    page.getByText("To know: 12 columns of 12 wide, 1 row tall"),
+  ).toBeAttached();
+  await text.getByRole("button", { name: "Actions for To know" }).click();
+  await expect(page.getByRole("menuitem", { name: "Shorter" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Done editing" }).click();
+  // What a row has no room for is reached from the keyboard.
+  await expect(text.getByRole("group", { name: "To know" })).toHaveAttribute(
+    "tabindex",
+    "0",
+  );
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // A title longer than its place scrolls with its text, over nothing else.
+  const long = "What is to be known before these figures are read by anyone";
+  await send(page, "dashboards.upsertWidget", {
+    dashboardId: board.id,
+    title: long,
+    kind: "text",
+    ...{ x: 0, y: 4, w: 2, h: 1 },
+    config: { text: "Orders alone." },
+  });
+  await page.reload();
+  const narrow = widget(page, long);
+  const [place, head] = await Promise.all([
+    narrow.boundingBox(),
+    narrow.getByRole("heading").boundingBox(),
+  ]);
+  expect(head?.y).toBeGreaterThanOrEqual(place?.y ?? Infinity);
+  await narrow.getByRole("group").press("End");
+  await expect(narrow.getByText("Orders alone.")).toBeInViewport({ ratio: 1 });
+
+  const link = await send<{ token: string }>(
+    page,
+    "catalog.createDashboardShare",
+    { dashboardId: board.id },
+  );
+  const visitor = await browser.newContext({
+    ...elsewhere,
+    viewport: { width: 320, height: 640 },
+  });
+  const seen = await visitor.newPage();
+  await seen.clock.install();
+  await seen.goto(`/s/d/${link.token}`);
+  // Where the page is narrow it is read whole, however few rows it was given.
+  const words = widget(seen, "To know");
+  await expect(words.getByRole("listitem")).toHaveCount(2);
+  await expect(words.getByRole("group")).toHaveCount(0);
+  await expect(words.getByText("Returns")).toBeInViewport({ ratio: 1 });
+  expect(await accessibilityViolations(seen)).toEqual([]);
+  // A screen left on it follows what the text becomes.
+  const { widgets } = await read<{ widgets: Array<{ id: string }> }>(
+    page,
+    "dashboards.get",
+    { dashboardId: board.id },
+  );
+  await send(page, "dashboards.upsertWidget", {
+    dashboardId: board.id,
+    widgetId: widgets[0]?.id,
+    title: "To know",
+    kind: "text",
+    config: { text: "Closed on Monday." },
+  });
+  await seen.clock.fastForward("06:00");
+  await expect(words).toContainText("Closed on Monday.");
+  await visitor.close();
 });

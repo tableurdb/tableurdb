@@ -38,9 +38,11 @@ import {
 import {
   packWidgets,
   readingOrder,
+  WIDGET_GRID,
   WIDGET_PLACE,
   widgetCell,
 } from "../dashboards/widget-layout";
+import { TextWidget } from "../dashboards/text-widget";
 import { READ_AGAIN } from "../dashboards/read-again";
 import { configString } from "../dashboards/widget-form-model";
 import { widgetFault } from "../dashboards/widget-view";
@@ -71,6 +73,9 @@ export function PublicDashboard({
   const opened = useQuery({
     ...api.share.openDashboard.queryOptions({ token, access: share.granted }),
     ...ASK_LINK,
+    // Nothing is written on it, as on a form's: a screen left on it follows
+    // what its dashboard becomes, the texts it holds included.
+    refetchInterval: READ_AGAIN.refetchInterval,
   });
   usePageTab(
     opened.data?.locked === false ? opened.data.dashboard.name : undefined,
@@ -152,24 +157,22 @@ function LinkedDashboard({
           onClear={() => onChoose(undefined)}
         />
         <div className="@container">
-          <div
-            className="grid gap-3"
-            style={{
-              gridTemplateColumns: "repeat(12, minmax(0, 1fr))",
-              gridAutoRows: "4.5rem",
-            }}
-          >
-            {widgets.map((widget) => (
-              <LinkedWidget
-                key={widget.id}
-                token={token}
-                access={access}
-                widget={widget}
-                tables={tables}
-                filters={dashboard.filters}
-                choices={choices}
-              />
-            ))}
+          <div className={WIDGET_GRID}>
+            {widgets.map((widget) =>
+              widget.kind === "text" ? (
+                <TextWidget key={widget.id} widget={widget} />
+              ) : (
+                <LinkedWidget
+                  key={widget.id}
+                  token={token}
+                  access={access}
+                  widget={widget}
+                  tables={tables}
+                  filters={dashboard.filters}
+                  choices={choices}
+                />
+              ),
+            )}
           </div>
         </div>
         {widgets.length === 0 ? (

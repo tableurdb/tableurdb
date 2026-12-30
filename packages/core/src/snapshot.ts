@@ -10,6 +10,7 @@ import {
   MAX_DASHBOARD_WIDGETS,
   widgetConfigOn,
   widgetPlace,
+  widgetRowsMin,
 } from "./dashboards";
 import {
   type DashboardFilter,
@@ -359,14 +360,14 @@ const snapshotTableSchema = z
  * A dashboard's widget: its settings as the dashboard keeps them, but for
  * the table and the view it reads. Those are ids of the base it was made
  * in: a snapshot names the table by its key, and the view by its rank
- * among that table's views.
+ * among that table's views. A text reads neither.
  */
 const snapshotWidgetSchema = z
   .object({
     title: labelSchema,
     kind: z.enum(DASHBOARD_WIDGET_KINDS),
     ...widgetPlace,
-    table: z.string().min(1).max(63),
+    table: z.string().min(1).max(63).optional(),
     view: viewPlaceSchema.optional(),
     config: z.record(z.string(), z.unknown()),
   })
@@ -587,17 +588,19 @@ export const baseSnapshotSchema = z
         dashboardFiltersOn(dashboard.filters ?? [], (key) => ranks.get(key)) !==
           undefined &&
         dashboard.widgets.every((widget) => {
-          const listed = views.get(widget.table);
+          const reads = widget.table !== undefined;
+          const listed = reads ? views.get(widget.table ?? "") : 0;
           return (
             listed !== undefined &&
             (widget.view === undefined || widget.view < listed) &&
+            widget.h >= widgetRowsMin(widget.kind) &&
             !("tableId" in widget.config) &&
             !("viewId" in widget.config) &&
             dashboardWidgetConfigSchema.safeParse({
               kind: widget.kind,
               config: widgetConfigOn(
                 widget.config,
-                SOME_ID,
+                reads ? SOME_ID : undefined,
                 widget.view === undefined ? undefined : SOME_ID,
               ),
             }).success

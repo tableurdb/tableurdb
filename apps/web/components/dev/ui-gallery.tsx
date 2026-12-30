@@ -53,6 +53,7 @@ import {
   PopoverContent,
   PopoverTrigger,
   ReadOnly,
+  ScrollArea,
   sectionHeading,
   Select,
   Sheet,
@@ -626,6 +627,18 @@ export function UiGallery() {
             </h3>
             <h3 className={listHeading()}>Recently opened</h3>
           </div>
+        </Section>
+        <Section
+          title="Text longer than its place"
+          note="It scrolls there, and takes Tab only while it does, so that the arrows read it to its end."
+        >
+          <ScrollArea label="Before tax" className="h-16 max-w-sm text-sm">
+            <p>
+              Every amount is before tax. Orders are counted on the day they are
+              made, returns on the day they come back, and what a shop keeps for
+              a customer is counted once it is paid for.
+            </p>
+          </ScrollArea>
         </Section>
         <Section
           title="Notices"

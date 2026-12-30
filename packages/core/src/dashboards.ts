@@ -29,6 +29,7 @@ export const DASHBOARD_WIDGET_KINDS = [
   "pivot",
   "view_embed",
   "extension",
+  "text",
 ] as const;
 /**
  * Columns, bars, a line, an area, each group's share of the total
@@ -94,11 +95,29 @@ export const WIDGET_SIZES: Record<
   pivot: { w: 8, h: 5 },
   view_embed: { w: 6, h: 4 },
   extension: { w: 6, h: 4 },
+  text: { w: 12, h: 1 },
 };
+
+/** The size a widget is made with: a figure set beside another says more. */
+export function widgetSize(widget: {
+  kind: (typeof DASHBOARD_WIDGET_KINDS)[number];
+  config: Record<string, unknown>;
+}): { w: number; h: number } {
+  const { w, h } = WIDGET_SIZES[widget.kind];
+  const compared = widget.kind === "metric" && Boolean(widget.config.period);
+  return { w, h: compared ? h + 1 : h };
+}
 
 /** How wide and how tall a widget may be: columns of the twelve, and rows. */
 export const WIDGET_SIDE = { min: 2, max: 12 } as const;
 const widgetSide = z.int().min(WIDGET_SIDE.min).max(WIDGET_SIDE.max);
+/** A title over the widgets under it takes one row; what draws rows, two. */
+const widgetHeight = z.int().min(1).max(WIDGET_SIDE.max);
+
+/** The fewest rows of the grid a widget of this kind stands on. */
+export function widgetRowsMin(kind: string): number {
+  return kind === "text" ? 1 : WIDGET_SIDE.min;
+}
 
 /** First free place on the 12-column grid for a widget of size `w`×`h`. */
 export function firstFreeSpot(
@@ -128,7 +147,7 @@ export const widgetPlace = {
   x: gridInt(11),
   y: gridInt(WIDGET_ROW_MAX),
   w: widgetSide,
-  h: widgetSide,
+  h: widgetHeight,
 };
 
 /**
@@ -359,6 +378,18 @@ const extensionConfigSchema = z
   })
   .strict();
 
+/** The characters a widget's text holds. */
+export const WIDGET_TEXT_CHARS = ceilingOf("widget.text_chars");
+
+/**
+ * A text among the figures (ADR 0297), under its widget's title, written as a
+ * formatted text is (Markdown). It reads no table. Without one, the title
+ * stands alone, over the widgets under it.
+ */
+const textConfigSchema = z
+  .object({ text: z.string().trim().min(1).max(WIDGET_TEXT_CHARS).optional() })
+  .strict();
+
 export const dashboardWidgetConfigSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("metric"), config: metricConfigSchema }).strict(),
   z.object({ kind: z.literal("chart"), config: chartConfigSchema }).strict(),
@@ -369,6 +400,7 @@ export const dashboardWidgetConfigSchema = z.discriminatedUnion("kind", [
   z
     .object({ kind: z.literal("extension"), config: extensionConfigSchema })
     .strict(),
+  z.object({ kind: z.literal("text"), config: textConfigSchema }).strict(),
 ]);
 
 /**
@@ -383,13 +415,17 @@ export function widgetSettings(
   return settings;
 }
 
-/** Those settings, reading a table and, when the widget reads one, a view. */
+/** Those settings, reading a table and a view, where the widget reads them. */
 export function widgetConfigOn(
   settings: Readonly<Record<string, unknown>>,
-  tableId: string,
+  tableId?: string,
   viewId?: string,
 ): Record<string, unknown> {
-  return { ...settings, tableId, ...(viewId === undefined ? {} : { viewId }) };
+  return {
+    ...settings,
+    ...(tableId === undefined ? {} : { tableId }),
+    ...(viewId === undefined ? {} : { viewId }),
+  };
 }
 
 export const createDashboardInputSchema = z
@@ -442,7 +478,7 @@ export const upsertWidgetInputSchema = z
     x: gridInt(11).optional(),
     y: gridInt(WIDGET_ROW_MAX).optional(),
     w: widgetSide.optional(),
-    h: widgetSide.optional(),
+    h: widgetHeight.optional(),
     config: z.record(z.string(), z.unknown()),
   })
   .strict()
@@ -456,6 +492,13 @@ export const upsertWidgetInputSchema = z
         code: "custom",
         message: "Invalid widget",
         path: ["config"],
+      });
+    }
+    if (input.h !== undefined && input.h < widgetRowsMin(input.kind)) {
+      context.addIssue({
+        code: "custom",
+        message: "This widget is taller",
+        path: ["h"],
       });
     }
   });

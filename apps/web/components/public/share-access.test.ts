@@ -101,6 +101,20 @@ describe("opening a public link", () => {
         data: undefined,
       }),
     ).toEqual({ step: "unknown" });
+    // A page left open keeps what it shows while the server is away, and
+    // stops as soon as it says that the link is gone.
+    const data = { locked: false };
+    expect(
+      openingOf({ isLoading: false, isError: true, error: failed, data }),
+    ).toEqual({ step: "open", data });
+    expect(
+      openingOf({
+        isLoading: false,
+        isError: true,
+        error: { data: { reason: { code: "unknown_share" } } },
+        data,
+      }),
+    ).toEqual({ step: "unknown" });
     // One kept to signed-in people is there, for whoever signs in.
     expect(
       openingOf({

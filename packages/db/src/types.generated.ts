@@ -54,7 +54,7 @@ export type AuthAction =
 export type AutomationRunStatus = "failed" | "skipped" | "success" | "waiting";
 
 export type DashboardWidgetKind =
-  "chart" | "extension" | "metric" | "pivot" | "view_embed";
+  "chart" | "extension" | "metric" | "pivot" | "text" | "view_embed";
 
 export type EmailOtpPurpose = "address" | "enroll" | "login";
 

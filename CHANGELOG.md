@@ -123,6 +123,11 @@ first.
   what it was. Or beside the same month a year before. A period chosen in the dashboard's
   filters takes its place. By the API, a metric takes `datedBy`, `period`, `against` and
   `rise`. ADR 0296.
+- **A dashboard holds a text.** A title over the widgets that follow, and under it what is to
+  be known of them: that amounts are before tax, whom to ask, a link. Bold, lists and links
+  are drawn from Markdown. It may be one row high, is read whole on a phone, and is on the
+  dashboard's public link too. A base's snapshot that holds one is refused by a version
+  before this one. Migration 0044. ADR 0297.
 - **A form takes one answer from each person,** where its settings ask it: a vote, a
   registration. Its links then ask to sign in, those made before too, and someone who
   comes back reads that they have answered already. New refusal: `form_answered`.

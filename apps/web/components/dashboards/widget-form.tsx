@@ -12,6 +12,7 @@ import {
   sameDocument,
   NAME_CHARS,
   type InstalledExtension,
+  WIDGET_TEXT_CHARS,
 } from "@tableurdb/core";
 import {
   Button,
@@ -20,6 +21,7 @@ import {
   Label,
   Select,
   Spinner,
+  Textarea,
 } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
@@ -75,6 +77,9 @@ export function WidgetForm(props: {
     setChoice((current) => ({ ...current, ...change }));
   const [busy, setBusy] = useState(false);
   const { kind, tableId } = choice;
+  const isText = kind === "text";
+  // What is made as a text stays one: nothing chosen for it serves another.
+  const staysText = props.initial?.kind === "text";
   const columns = tables.find((item) => item.id === tableId)?.columns ?? [];
   const viewsQuery = useQuery({
     ...api.catalog.views.queryOptions({ tableId }),
@@ -99,7 +104,7 @@ export function WidgetForm(props: {
   }).slice(0, NAME_CHARS);
 
   function submit() {
-    if (!tableId) return;
+    if (!tableId && !isText) return;
     refusal.clear();
     if ((kind === "view_embed" || kind === "extension") && !shown.embedded) {
       refusal.show(t`Invalid view`);
@@ -130,135 +135,176 @@ export function WidgetForm(props: {
         <Input
           id="widget-title"
           value={choice.title}
-          // Left blank, the title is the one shown here.
+          // Left blank, the title is the one shown here; a text says its own.
           placeholder={suggested}
+          required={isText}
           maxLength={NAME_CHARS}
           onChange={(event) => choose({ title: event.target.value })}
         />
       </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="widget-kind">{t`Type`}</Label>
-        <Select
-          id="widget-kind"
-          value={kind}
-          onChange={(event) => {
-            const value = event.target.value;
-            if (isWidgetKind(value)) choose({ kind: value });
-          }}
-        >
-          <option value="metric">{t`Metric`}</option>
-          <option value="chart">{t`Chart`}</option>
-          <option value="pivot">{t`Pivot table`}</option>
-          <option value="view_embed">{t`Embedded view`}</option>
-          {extensions.length > 0 || opened.kind === "extension" ? (
-            <option value="extension">{t`Extension`}</option>
-          ) : null}
-        </Select>
-      </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="widget-table">{t`Table`}</Label>
-        <Select
-          id="widget-table"
-          value={tableId}
-          onChange={(event) =>
-            choose({ tableId: event.target.value, viewId: "" })
-          }
-        >
-          {tables.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </Select>
-      </div>
-      {tables.length === 0 ? (
-        <p className="text-sm text-muted-foreground sm:col-span-2">
-          {t`This base has no table: a widget reads one.`}
-        </p>
-      ) : null}
-      {viewsQuery.isError && !viewsQuery.data ? (
-        <div className="sm:col-span-2">
-          <LoadFailed error={viewsQuery.error} part />
-        </div>
-      ) : viewsQuery.isLoading ? (
-        <p className="text-sm text-muted-foreground sm:col-span-2">
-          {t`Loading`}
-        </p>
-      ) : null}
-      {kind !== "view_embed" && kind !== "extension" ? (
+      {staysText ? null : (
         <div className="flex flex-col gap-1">
-          <Label htmlFor="widget-view">{t`View (optional filter)`}</Label>
+          <Label htmlFor="widget-kind">{t`Type`}</Label>
           <Select
-            id="widget-view"
-            value={shown.filterView}
-            aria-describedby={shown.viewGone ? "widget-view-gone" : undefined}
-            onChange={(event) => choose({ viewId: event.target.value })}
+            id="widget-kind"
+            value={kind}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (isWidgetKind(value)) choose({ kind: value });
+            }}
           >
-            <option value="">{t`Whole table`}</option>
-            {views.map((view) => (
-              <option key={view.id} value={view.id}>
-                {view.name}
-              </option>
-            ))}
-          </Select>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="widget-view">{t`View`}</Label>
-          <Select
-            id="widget-view"
-            value={shown.embedded}
-            aria-describedby={shown.viewGone ? "widget-view-gone" : undefined}
-            onChange={(event) => choose({ viewId: event.target.value })}
-          >
-            {views.map((view) => (
-              <option key={view.id} value={view.id}>
-                {view.name}
-              </option>
-            ))}
+            <option value="metric">{t`Metric`}</option>
+            <option value="chart">{t`Chart`}</option>
+            <option value="pivot">{t`Pivot table`}</option>
+            <option value="view_embed">{t`Embedded view`}</option>
+            {extensions.length > 0 || opened.kind === "extension" ? (
+              <option value="extension">{t`Extension`}</option>
+            ) : null}
+            {props.initial === null ? (
+              <option value="text">{t`Text`}</option>
+            ) : null}
           </Select>
         </div>
       )}
-      {shown.viewGone ? (
-        <p
-          id="widget-view-gone"
-          role="status"
-          className="text-xs text-warning sm:col-span-2"
-        >
-          {t`The view this widget read is no longer one a widget can read: it was deleted, or is someone's own. Saved, the widget reads what is chosen here.`}
-        </p>
-      ) : null}
-      {kind === "metric" ? (
+      {isText ? (
+        <TextFields text={choice.text} choose={choose} />
+      ) : (
         <>
-          <MeasureFields kind={kind} shown={shown} choose={choose} />
-          <ComparedFields choice={choice} shown={shown} choose={choose} />
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="widget-table">{t`Table`}</Label>
+            <Select
+              id="widget-table"
+              value={tableId}
+              onChange={(event) =>
+                choose({ tableId: event.target.value, viewId: "" })
+              }
+            >
+              {tables.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {tables.length === 0 ? (
+            <p className="text-sm text-muted-foreground sm:col-span-2">
+              {t`This base has no table: a widget reads one.`}
+            </p>
+          ) : null}
+          {viewsQuery.isError && !viewsQuery.data ? (
+            <div className="sm:col-span-2">
+              <LoadFailed error={viewsQuery.error} part />
+            </div>
+          ) : viewsQuery.isLoading ? (
+            <p className="text-sm text-muted-foreground sm:col-span-2">
+              {t`Loading`}
+            </p>
+          ) : null}
+          {kind !== "view_embed" && kind !== "extension" ? (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="widget-view">{t`View (optional filter)`}</Label>
+              <Select
+                id="widget-view"
+                value={shown.filterView}
+                aria-describedby={
+                  shown.viewGone ? "widget-view-gone" : undefined
+                }
+                onChange={(event) => choose({ viewId: event.target.value })}
+              >
+                <option value="">{t`Whole table`}</option>
+                {views.map((view) => (
+                  <option key={view.id} value={view.id}>
+                    {view.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="widget-view">{t`View`}</Label>
+              <Select
+                id="widget-view"
+                value={shown.embedded}
+                aria-describedby={
+                  shown.viewGone ? "widget-view-gone" : undefined
+                }
+                onChange={(event) => choose({ viewId: event.target.value })}
+              >
+                {views.map((view) => (
+                  <option key={view.id} value={view.id}>
+                    {view.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+          {shown.viewGone ? (
+            <p
+              id="widget-view-gone"
+              role="status"
+              className="text-xs text-warning sm:col-span-2"
+            >
+              {t`The view this widget read is no longer one a widget can read: it was deleted, or is someone's own. Saved, the widget reads what is chosen here.`}
+            </p>
+          ) : null}
+          {kind === "metric" ? (
+            <>
+              <MeasureFields kind={kind} shown={shown} choose={choose} />
+              <ComparedFields choice={choice} shown={shown} choose={choose} />
+            </>
+          ) : null}
+          {kind === "chart" ? (
+            <ChartFields choice={choice} shown={shown} choose={choose} />
+          ) : null}
+          {kind === "pivot" ? (
+            <PivotFields choice={choice} shown={shown} choose={choose} />
+          ) : null}
+          {kind === "extension" ? (
+            <ExtensionFields
+              choice={choice}
+              shown={shown}
+              extensions={extensions}
+              choose={choose}
+            />
+          ) : null}
         </>
-      ) : null}
-      {kind === "chart" ? (
-        <ChartFields choice={choice} shown={shown} choose={choose} />
-      ) : null}
-      {kind === "pivot" ? (
-        <PivotFields choice={choice} shown={shown} choose={choose} />
-      ) : null}
-      {kind === "extension" ? (
-        <ExtensionFields
-          choice={choice}
-          shown={shown}
-          extensions={extensions}
-          choose={choose}
-        />
-      ) : null}
+      )}
       <Refusal text={refusal.text} className="sm:col-span-2" />
       <div className="flex justify-end gap-2 sm:col-span-2">
         <Button
           type="submit"
-          disabled={busy || !viewsQuery.data || !widgetSavable(choice, shown)}
+          disabled={
+            busy ||
+            (!isText && !viewsQuery.data) ||
+            !widgetSavable(choice, shown)
+          }
         >
           {busy ? <Spinner /> : null}
           {props.mode === "add" ? t`Add` : t`Save`}
         </Button>
       </div>
     </form>
+  );
+}
+
+/** What a text says under its title; the title alone, when it is left empty. */
+function TextFields(props: { text: string; choose: Choose }) {
+  const { t } = useLingui();
+  return (
+    <div className="flex flex-col gap-1 sm:col-span-2">
+      <Label htmlFor="widget-text">{t`Text (optional)`}</Label>
+      <Textarea
+        id="widget-text"
+        className="field-sizing-content max-h-80 min-h-28"
+        maxLength={WIDGET_TEXT_CHARS}
+        aria-describedby="widget-text-hint"
+        value={props.text}
+        onChange={(event) => props.choose({ text: event.target.value })}
+      />
+      <p id="widget-text-hint" className="text-xs text-muted-foreground">
+        {t`Markdown is drawn: **bold**, a list with -, a link. Without a text, the title stands alone over the widgets under it.`}
+      </p>
+    </div>
   );
 }
 

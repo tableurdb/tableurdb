@@ -1785,8 +1785,8 @@ msgid "{name}, comes after {rows}, starts before {early} ends"
 msgstr "{name}, vient après {rows}, commence avant que se termine {early}"
 
 #: components/dashboards/dashboard-board.tsx
-msgid "{name}: {columns} columns of 12 wide, {rows} rows tall"
-msgstr "{name} : {columns} colonnes de large sur 12, {rows} lignes de haut"
+msgid "{name}: {columns} columns of 12 wide, {rows, plural, one {# row} other {# rows}} tall"
+msgstr "{name} : {columns} colonnes de large sur 12, {rows, plural, one {# ligne} other {# lignes}} de haut"
 
 #: components/shell/notification-items.ts
 msgid "{name}: {message}"
@@ -3829,8 +3829,8 @@ msgid "Add a member to {name}"
 msgstr "Ajouter un membre à {name}"
 
 #: components/dashboards/dashboard-board.tsx
-msgid "Add a metric, a chart, or a view."
-msgstr "Ajoutez une métrique, un graphique ou une vue."
+msgid "Add a metric, a chart, a view or a text."
+msgstr "Ajoutez une métrique, un graphique, une vue ou un texte."
 
 #: components/admin/accounts-tab.tsx
 msgid "Add a person"
@@ -12346,6 +12346,10 @@ msgstr "Cartes"
 msgid "Mark all as read"
 msgstr "Tout marquer comme lu"
 
+#: components/dashboards/widget-form.tsx
+msgid "Markdown is drawn: **bold**, a list with -, a link. Without a text, the title stands alone over the widgets under it."
+msgstr "Le Markdown est mis en forme : **gras**, une liste avec -, un lien. Sans texte, le titre reste seul au-dessus des widgets qui le suivent."
+
 #: components/grid/replace-dialog.tsx
 msgid "Match upper and lower case"
 msgstr "Respecter majuscules et minuscules"
@@ -19634,12 +19638,15 @@ msgstr "Test envoyé. {status} {detail}"
 msgid "Test the connection"
 msgstr "Tester la connexion"
 
+#: components/dashboards/widget-form.tsx
 #: components/fields/field-meta.tsx
 #: components/fields/field-settings.tsx
 #: components/fields/formula-docs.ts
+#: components/history/setting-words.ts
 msgid "Text"
 msgstr "Texte"
 
+#: components/dashboards/widget-form.tsx
 #: components/views/form-section-setting.tsx
 msgid "Text (optional)"
 msgstr "Texte (facultatif)"
@@ -19651,6 +19658,10 @@ msgstr "Texte que calcule une formule"
 #: components/admin/limits-tab.tsx
 msgid "Text a formula repeats"
 msgstr "Texte qu’une formule répète"
+
+#: components/admin/limits-tab.tsx
+msgid "Text a widget holds"
+msgstr "Texte que contient un widget"
 
 #: lib/file-kinds.ts
 msgid "Text documents"
