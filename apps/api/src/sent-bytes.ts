@@ -15,8 +15,11 @@ declare module "fastify" {
 /**
  * Has the routes of `scope` keep the bytes of each body, read otherwise as
  * the application reads any: JSON with the same protections, a form, a text.
+ * A form that may hold files (`multipart/form-data`) is taken as it is
+ * elsewhere, with no field read, so that its size refuses nothing: its bytes
+ * are kept up to `most`, and none past it.
  */
-export function keepSentBytes(scope: FastifyInstance): void {
+export function keepSentBytes(scope: FastifyInstance, most: number): void {
   const json = scope.getDefaultJsonParser("error", "error");
   type Done = (error: Error | null, body?: unknown) => void;
   const reads: Record<
@@ -42,4 +45,21 @@ export function keepSentBytes(scope: FastifyInstance): void {
       },
     );
   }
+  scope.addContentTypeParser(
+    "multipart/form-data",
+    (request, payload, done: Done) => {
+      const parts: Buffer[] = [];
+      let size = 0;
+      payload.on("data", (part: Buffer) => {
+        size += part.length;
+        if (size <= most) parts.push(part);
+        else parts.length = 0;
+      });
+      payload.on("end", () => {
+        request.sentBytes = Buffer.concat(parts);
+        done(null);
+      });
+      payload.on("error", done);
+    },
+  );
 }

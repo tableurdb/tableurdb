@@ -697,17 +697,21 @@ async function applyRevert(
         throw new AppError("revert_unavailable");
       }
       await checks.automation(table, parsed.data);
-      await saveAutomation(db, {
-        id,
-        tableId: table.id,
-        createdBy: actorId,
-        name: parsed.data.name,
-        description: parsed.data.description,
-        enabled: parsed.data.enabled,
-        trigger: parsed.data.trigger,
-        actions: parsed.data.actions,
-        source: SOURCE,
-      });
+      await saveAutomation(
+        db,
+        {
+          id,
+          tableId: table.id,
+          createdBy: actorId,
+          name: parsed.data.name,
+          description: parsed.data.description,
+          enabled: parsed.data.enabled,
+          trigger: parsed.data.trigger,
+          actions: parsed.data.actions,
+          source: SOURCE,
+        },
+        key,
+      );
       return;
     }
     case "webhook": {

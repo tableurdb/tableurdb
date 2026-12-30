@@ -106,6 +106,8 @@ import { GridHub, type HeldMessage, SOCKET_OPTIONS } from "./ws.js";
 
 /** Messages a page may send before its session is looked up. */
 const MAX_EARLY_MESSAGES = ceilingOf("sockets.early_messages");
+/** The most a call to an automation's address may say: 64 KiB. */
+const CALL_BODY_BYTES = 65_536;
 
 /** What administrators are shown of the certificate served. */
 export type TlsInfo = {
@@ -445,12 +447,12 @@ export async function createApp(deps: {
   // `{{body_<field>}}`; any other answer is the same 404, whatever the body.
   // One that answers its caller runs in the request (ADR 0249).
   void app.register((scope, _options, done) => {
-    keepSentBytes(scope);
+    keepSentBytes(scope, CALL_BODY_BYTES);
     scope.post<{ Params: { token: string } }>(
       "/hooks/automations/:token",
       {
         ...declaredRoute({ exception: "inboundHook", ...AUTOMATION_RUN_ASKS }),
-        bodyLimit: 65_536,
+        bodyLimit: CALL_BODY_BYTES,
         errorHandler: (error, _request, reply) => {
           refuseAsUnknownAddress(error, reply);
         },
@@ -475,6 +477,7 @@ export async function createApp(deps: {
             headers: request.headers,
             bytes: request.sentBytes ?? Buffer.alloc(0),
             key,
+            log: (error, message) => logFault(request, error, message),
           },
         );
         return sendCallAnswer(reply, answer);

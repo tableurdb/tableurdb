@@ -186,6 +186,48 @@ describe("a call that proves its sender", () => {
     ).toBe(401);
   });
 
+  it("takes a form that may hold files as it did, with no field read", async () => {
+    const boundary = "x1";
+    const type = {
+      "content-type": `multipart/form-data; boundary=${boundary}`,
+    };
+    const form = (name: string) =>
+      [
+        `--${boundary}`,
+        'content-disposition: form-data; name="name"',
+        "",
+        name,
+        `--${boundary}--`,
+        "",
+      ].join("\r\n");
+    const open = await owner
+      .call()
+      .automations.create({ tableId, ...body({ type: "webhook" }) });
+    const url = new URL(open.webhookUrl ?? "").pathname;
+    expect(await post(url, type, form("Ana"))).toEqual([200, "Hello "]);
+    // Whatever its size, as before a proof could be asked.
+    expect((await post(url, type, form("a".repeat(200_000))))[0]).toBe(200);
+    // Signed, its bytes are read; past what is kept, nothing proves it.
+    const proof: CallProof = {
+      type: "body_signed",
+      header: "X-Signature",
+      secret: NAME,
+    };
+    const key = "shared";
+    const asked = await save(proof, key);
+    const signed = (sent: string) => ({
+      ...type,
+      "x-signature": createHmac("sha256", Buffer.from(key))
+        .update(sent)
+        .digest("hex"),
+    });
+    const small = form("Ana");
+    const large = form("a".repeat(70_000));
+    expect((await post(asked.url, signed(small), small))[0]).toBe(200);
+    expect((await post(asked.url, signed(small), form("Bob")))[0]).toBe(401);
+    expect((await post(asked.url, signed(large), large))[0]).toBe(401);
+  });
+
   it("answers what it did to a body it cannot read, or too long", async () => {
     const { url } = await save(HEADER, SECRET);
     const proof = { authorization: SECRET };
@@ -288,6 +330,69 @@ describe("a call that proves its sender", () => {
       .execute();
     expect(await post(url, { authorization: SECRET })).toEqual([401, ""]);
     expect(await post(url, { authorization: "" })).toEqual([401, ""]);
+  });
+
+  it("tells a caller nothing of a secret that no longer opens", async () => {
+    const { id, url } = await save(HEADER, SECRET);
+    await db
+      .updateTable("automations")
+      .set({ secretsNonce: randomBytes(12) })
+      .where("id", "=", id)
+      .execute();
+    expect(await post(url, { authorization: SECRET })).toEqual([401, ""]);
+    expect((await listed(id))?.callRefusedAt).not.toBeNull();
+    expect(await runs(id)).toBe(0);
+  });
+
+  it("lets go of its secret once the proof is asked no more, whoever says so", async () => {
+    const { id, url } = await save(HEADER, SECRET);
+    const host = { name: "OUT", host: "api.example.com", value: "x" };
+    await owner.call().automations.update({
+      automationId: id,
+      ...body(asks(HEADER), [...kept(), host]),
+    });
+    // A program that saves the automation without a word of its secrets.
+    await owner
+      .call()
+      .automations.update({ automationId: id, ...body({ type: "webhook" }) });
+    expect(await post(url, {})).toEqual([200, "Hello Ana"]);
+    const left = (await listed(id))?.secrets.map(({ name, host: to }) => ({
+      name,
+      host: to,
+    }));
+    expect(left).toEqual([{ name: "OUT", host: "api.example.com" }]);
+    // What it is then listed with can be sent back as it is.
+    expect(
+      await errorCode(
+        owner.call().automations.update({
+          automationId: id,
+          ...body({ type: "webhook" }, left),
+        }),
+      ),
+    ).toBe("ok");
+    // Its proof asked again and its former version put back: the same.
+    await owner.call().automations.update({
+      automationId: id,
+      ...body(asks(HEADER), [...(left ?? []), ...kept(SECRET)]),
+    });
+    const { events } = await owner
+      .call()
+      .catalog.earlier({ kind: "automation", id });
+    const seen = await db
+      .selectFrom("automations")
+      .select(["name", "description", "enabled", "trigger", "actions"])
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+    await owner.call().catalog.revert({
+      kind: "automation",
+      id,
+      eventId: events[0]?.id ?? "",
+      seen,
+    });
+    expect((await listed(id))?.trigger).toEqual({ type: "webhook" });
+    expect((await listed(id))?.secrets.map(({ name }) => name)).toEqual([
+      "OUT",
+    ]);
   });
 
   it("notes a refusal once a minute at most", async () => {

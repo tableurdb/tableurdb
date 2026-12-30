@@ -236,6 +236,27 @@ test("an automation asks whoever calls it for a proof", async ({ page }) => {
   await main.getByRole("button", { name: "Save" }).click();
   await expect(refused).toBeHidden();
   expect(await call(secret)).toEqual([200, "Hi Ana"]);
+
+  // Asked no more and saved, then asked again: it has none to keep.
+  await proof.selectOption({ label: "Nothing: its address is enough" });
+  const save = async () => {
+    const saved = page.waitForResponse(/automations\.update/);
+    await main.getByRole("button", { name: "Save" }).click();
+    expect((await saved).ok()).toBe(true);
+  };
+  await save();
+  await proof.selectOption({
+    label: "A signature, as Standard Webhooks writes it",
+  });
+  await expect(field).toHaveAttribute("placeholder", "Secret");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByText(/or make one\.$/)).toBeVisible();
+  // One of the caller's own, copied without what marks it.
+  const theirs = btoa("a key of twenty-four byte");
+  await field.fill(theirs);
+  await save();
+  await expect(field).toHaveAttribute("placeholder", /^Kept/);
+  expect(await call(`whsec_${theirs}`)).toEqual([200, "Hi Ana"]);
 });
 
 test("an automation waits, says until when, and is stopped", async ({

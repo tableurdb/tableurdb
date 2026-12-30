@@ -12,6 +12,7 @@ import {
   automationActionSchema,
   type AutomationSecretInfo,
   type AutomationSecretInput,
+  type CallProof,
   callProofOf,
   type AutomationStep,
   type AutomationTrigger,
@@ -1013,6 +1014,12 @@ export async function renewAutomationWebhook(
   return token;
 }
 
+/** A call as it was sent, for the proof some ask, and what opens its secret. */
+type ReceivedCall = SentCall & {
+  key: KeyRing | undefined;
+  log: (error: unknown, message: string) => void;
+};
+
 /** What the call to a webhook automation's address is told. */
 export type CallAnswer =
   /** It names no enabled automation: the same whatever the reason. */
@@ -1030,9 +1037,15 @@ export type CallAnswer =
   /** It still runs, longer than a caller waits. */
   | { kind: "late" };
 
-/** Says that a call was refused for want of its proof, once a minute at most. */
-async function noteCallRefused(db: Database, accessId: string): Promise<void> {
-  await db
+/**
+ * Says that a call was refused for want of its proof, once a minute at most:
+ * whether it did, this time.
+ */
+async function noteCallRefused(
+  db: Database,
+  accessId: string,
+): Promise<boolean> {
+  const noted = await db
     .updateTable("delegatedAccesses")
     .set({ refusedAt: new Date() })
     .where("id", "=", accessId)
@@ -1042,7 +1055,34 @@ async function noteCallRefused(db: Database, accessId: string): Promise<void> {
         eb("refusedAt", "<", new Date(Date.now() - 60_000)),
       ]),
     )
-    .execute();
+    .executeTakeFirst();
+  return noted.numUpdatedRows > 0n;
+}
+
+/**
+ * Whether a call gives the proof its automation asks. One whose secret is
+ * gone, or no longer opens, asks it still, and nothing gives it: the
+ * operator is told why, the caller what any other is.
+ */
+async function callProved(
+  db: Database,
+  automation: AutomationRow & { accessId: string },
+  proof: CallProof,
+  sent: ReceivedCall | undefined,
+): Promise<boolean> {
+  let unopened: unknown;
+  try {
+    const kept = sent?.key && openSecrets(automation, sent.key);
+    const secret = kept?.get(proof.secret);
+    if (sent && secret && provesSender(proof, secret.value, sent)) return true;
+  } catch (error) {
+    unopened = error;
+  }
+  const noted = await noteCallRefused(db, automation.accessId);
+  if (noted && unopened !== undefined) {
+    sent?.log(unopened, "an automation's secrets could not be opened");
+  }
+  return false;
 }
 
 /**
@@ -1056,8 +1096,7 @@ export async function callWebhookAutomation(
   body: unknown,
   /** What a run made in the request takes: asked when there is one. */
   runDeps: () => Promise<AutomationDeps>,
-  /** The call as it was sent, for the proof some ask, and what opens its secret. */
-  sent?: SentCall & { key: KeyRing | undefined },
+  sent?: ReceivedCall,
 ): Promise<CallAnswer> {
   if (!HOOK_TOKEN.test(token)) return { kind: "unknown" };
   const automation = await db
@@ -1075,14 +1114,8 @@ export async function callWebhookAutomation(
     return { kind: "unknown" };
   }
   const { proof } = trigger.data;
-  if (proof) {
-    const kept = sent?.key && openSecrets(automation, sent.key);
-    const secret = kept?.get(proof.secret);
-    // Without its secret, whatever took it away, nothing proves anything.
-    if (!sent || !secret || !provesSender(proof, secret.value, sent)) {
-      await noteCallRefused(db, automation.accessId);
-      return { kind: "unproved" };
-    }
+  if (proof && !(await callProved(db, automation, proof, sent))) {
+    return { kind: "unproved" };
   }
   const values = webhookTemplateValues(body);
   if (answersCall(parseStored(automation)?.actions ?? [])) {
@@ -1240,6 +1273,24 @@ function assertHeaderSecrets(
   }
 }
 
+/**
+ * The secrets to keep of an automation saved without a word of them, once
+ * the proof one served is asked no more: that one goes nowhere, and serves
+ * nothing. Undefined when they stay as they are.
+ */
+function withoutIdleProof(
+  kept: unknown,
+  proof: CallProof | undefined,
+): AutomationSecretInput[] | undefined {
+  const secrets = secretInfo(kept);
+  const used = secrets.filter(
+    ({ name, host }) => host !== "" || name === proof?.secret,
+  );
+  return used.length === secrets.length
+    ? undefined
+    : used.map(({ name, host }) => ({ name, host }));
+}
+
 type AutomationInput = {
   id?: string | undefined;
   tableId: string;
@@ -1280,7 +1331,12 @@ async function checkedAutomation(
         .where("id", "=", input.id)
         .executeTakeFirst()
     : undefined;
-  const secrets = sealSecrets(input.secrets, current, key);
+  const proof = callProofOf(input.trigger);
+  const secrets = sealSecrets(
+    input.secrets ?? withoutIdleProof(current?.secrets, proof),
+    current,
+    key,
+  );
   // Names and hosts are on the row; a revert may save without the key.
   const keptHosts = new Map(
     secretInfo(
@@ -1289,7 +1345,6 @@ async function checkedAutomation(
   );
   assertHeaderSecrets(actions, keptHosts);
   // One that is sent somewhere is known there: it proves nothing here.
-  const proof = callProofOf(input.trigger);
   if (proof && keptHosts.get(proof.secret) !== "") {
     throw new AppError("unknown_secret", proof.secret);
   }
@@ -1313,7 +1368,7 @@ async function checkedAutomation(
 export async function saveAutomation(
   db: Database,
   input: AutomationInput,
-  /** Seals the secrets: needed only when `secrets` is given. */
+  /** Seals the secrets again, where the save changes them. */
   key?: KeyRing,
 ): Promise<{ id: string; webhookToken?: string }> {
   const { current, values } = await checkedAutomation(db, input, key);
