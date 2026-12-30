@@ -14,6 +14,7 @@ import { FILE_KIND_NAMES } from "../../lib/file-kinds";
 import { useCatalog } from "../../lib/session";
 import type { CatalogBase } from "../../lib/types";
 import { useLabels } from "../table/automation-labels";
+import { PROOF_NAMES } from "../table/call-proof";
 import { OPERATOR_LABELS } from "../table/filter-builder";
 
 /** What settings name, as the person reading sees it: fields by name, the rest by id. */
@@ -194,6 +195,9 @@ const KEYS: Record<Key, MessageDescriptor> &
   button: msg`Button`,
   action: msg`Action`,
   confirm: msg`Question asked first`,
+  // What a call to an automation's address proves itself with.
+  proof: msg`What a call proves itself with`,
+  secret: msg`Secret`,
 };
 
 /** Keys whose value is one of a few words, and those words. */
@@ -323,6 +327,8 @@ export function settingWords(
     if (isPlace(part)) return part;
     if (BY_FIELD.has(path[at - 1] ?? "")) return names.fields.get(part) ?? part;
     if (part === "then") return say(THEN);
+    // The same key is a column of a file elsewhere.
+    if (part === "header" && path[at - 1] === "proof") return say(KEYS.headers);
     const known = Object.hasOwn(KEYS, part) ? KEYS[part] : undefined;
     return known ? say(known) : part;
   };
@@ -339,6 +345,13 @@ export function settingWords(
         // In a field of another type, the same word is what someone typed.
         const live = ownValue(DEFAULTS, names.fieldType ?? "");
         if (live?.rule === text) return say(live.said);
+      }
+      if (above === "proof") {
+        const proof =
+          key === "type"
+            ? ownValue<MessageDescriptor>(PROOF_NAMES, text)
+            : undefined;
+        return proof ? say(proof) : text;
       }
       if (key === "type") return kind(text);
       const of = BY_FIELD.has(above) ? above : key;

@@ -344,6 +344,11 @@ type FormApp = {
   ) => unknown;
 };
 
+/** The fields of a form's body, by name: the last of those that share one. */
+export function formFields(body: string): Record<string, string> {
+  return Object.fromEntries(new URLSearchParams(body));
+}
+
 /**
  * Takes a form's body (`application/x-www-form-urlencoded`) as an object
  * of its fields: what an identity provider posts back, and what an
@@ -355,7 +360,7 @@ export function acceptFormBodies(app: FormApp): void {
     { parseAs: "string" },
     (_request, body, done) => {
       try {
-        done(null, Object.fromEntries(new URLSearchParams(String(body))));
+        done(null, formFields(String(body)));
       } catch (error) {
         done(error as Error, undefined);
       }

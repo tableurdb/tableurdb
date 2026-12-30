@@ -10,6 +10,7 @@ import {
   WRITABLE_TYPES,
   filterGap,
   answersCall,
+  callProofOf,
   hasScript,
   LINK_KEY,
   makesCalls,
@@ -95,6 +96,8 @@ import {
   useRan,
 } from "./automation-labels";
 import { ChangeEditor, changingFields } from "./automation-change";
+import { callSample, type ProofSecret, proofSecretSent } from "./call-proof";
+import { CallProofEditor } from "./call-proof-editor";
 import {
   DescribeStep,
   DescriptionField,
@@ -1201,18 +1204,16 @@ function SecretsEditor(props: {
  * What an automation's own address answers to whoever calls it: its own
  * answer, when it gives one, or that its run is queued.
  */
-function AddressAnswers({ own }: { own: boolean }) {
+function AddressAnswers({ own, proved }: { own: boolean; proved: boolean }) {
   const { t } = useLingui();
-  if (own) {
-    return (
-      <p>
-        {t`It runs while its caller waits, and answers what its last action says. It answers 500 when a step fails, 504 past 30 seconds, 429 when too many calls come at once, and 404 to anything it cannot read, or while the automation is switched off.`}
-      </p>
-    );
-  }
   return (
     <p>
-      {t`It answers 202 to a JSON body, and the run is then queued. It answers 404 to anything it cannot read, and to everything while the automation is switched off.`}
+      {own
+        ? t`It runs while its caller waits, and answers what its last action says. It answers 500 when a step fails, 504 past 30 seconds, 429 when too many calls come at once, and 404 to anything it cannot read, or while the automation is switched off.`
+        : t`It answers 202 to a JSON body, and the run is then queued. It answers 404 to anything it cannot read, and to everything while the automation is switched off.`}
+      {proved
+        ? ` ${t`It answers 401 to a call that does not give the proof asked, and nothing runs.`}`
+        : null}
     </p>
   );
 }
@@ -1223,6 +1224,11 @@ function TriggerEditor(props: {
   answers: boolean;
   /** How many automations call it. */
   calledBy: number;
+  /** What a call to its address proves itself with. */
+  proof: Pick<
+    Parameters<typeof CallProofEditor>[0],
+    "secret" | "taken" | "refusedAt" | "onSecret"
+  >;
   onChange: (trigger: AutomationTrigger) => void;
 }) {
   const { t, i18n } = useLingui();
@@ -1251,7 +1257,17 @@ function TriggerEditor(props: {
           <p>
             {t`A secret address is created when you save. A JSON POST (64 KiB at most) triggers it; each field of the body becomes a variable, listed below.`}
           </p>
-          <AddressAnswers own={props.answers} />
+          <AddressAnswers
+            own={props.answers}
+            proved={trigger.proof !== undefined}
+          />
+          <CallProofEditor
+            {...props.proof}
+            proof={trigger.proof}
+            onChange={(proof) =>
+              props.onChange({ type: "webhook", ...(proof && { proof }) })
+            }
+          />
         </div>
       );
     case "called":
@@ -1567,14 +1583,23 @@ function AutomationEditor(props: {
   // The secrets it keeps for its scripts: their values are never read
   // back, so a kept one shows empty and stays unless it is typed again. A
   // copy has none of them: each is typed for it.
+  const proving = start && callProofOf(start.trigger)?.secret;
   const [secrets, setSecrets] = useState<SecretDraft[]>(() =>
-    (start?.secrets ?? []).map((secret) => ({
-      name: secret.name,
-      host: secret.host,
-      value: "",
-      kept: props.initial !== null,
-    })),
+    (start?.secrets ?? [])
+      .filter((secret) => secret.name !== proving)
+      .map((secret) => ({
+        name: secret.name,
+        host: secret.host,
+        value: "",
+        kept: props.initial !== null,
+      })),
   );
+  // The one a call proves itself with is given where the proof is chosen.
+  const [proofSecret, setProofSecret] = useState<ProofSecret>(() => ({
+    value: "",
+    kept:
+      props.initial?.secrets.some((secret) => secret.name === proving) ?? false,
+  }));
   const [busy, setBusy] = useState<"save" | "try" | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   /** The last trial, of the draft it took, and how many there were. */
@@ -1596,6 +1621,7 @@ function AutomationEditor(props: {
     trigger,
     actions,
     secrets,
+    proofSecret,
   });
   const [kept, setKept] = useState(draft);
   const leave = useLeaveGuard(draft !== kept);
@@ -1625,7 +1651,7 @@ function AutomationEditor(props: {
   // the trigger just chosen rules out, at once.
   const [refused, setRefused] = useState(false);
   const found = automationProblems(
-    { name, trigger, actions, secrets },
+    { name, trigger, actions, secrets, proofSecret },
     scripts,
   );
   const problems = new Set(
@@ -1641,11 +1667,14 @@ function AutomationEditor(props: {
     enabled: props.initial?.enabled ?? props.copied === undefined,
     trigger,
     actions,
-    secrets: secrets.map((secret) => ({
-      name: secret.name.trim(),
-      host: secret.host.trim(),
-      ...(secret.value ? { value: secret.value } : {}),
-    })),
+    secrets: [
+      ...secrets.map((secret) => ({
+        name: secret.name.trim(),
+        host: secret.host.trim(),
+        ...(secret.value ? { value: secret.value } : {}),
+      })),
+      ...proofSecretSent(trigger, proofSecret),
+    ],
   });
 
   /** Sends what is on screen, once it lacks nothing. */
@@ -1743,13 +1772,22 @@ function AutomationEditor(props: {
             <Copy className="h-4 w-4" aria-hidden />
           </Button>
         </div>
-        <AddressAnswers own={answersCall(actions)} />
-        <CodeSample
-          text={`curl -X POST -H "Content-Type: application/json" \\\n  "${address.url}" \\\n  -d '{"name":"Ana"}'`}
+        <AddressAnswers
+          own={answersCall(actions)}
+          proved={callProofOf(trigger) !== undefined}
         />
-        <p className="text-muted-foreground">
-          {t`This call gives the name Ana to the automation, as ${"{{body_name}}"}.`}
-        </p>
+        {callProofOf(trigger)?.type === "signed" ? (
+          <p className="text-muted-foreground">
+            {t`The program that calls signs with the secret you gave: a library of Standard Webhooks does it, in most languages.`}
+          </p>
+        ) : (
+          <>
+            <CodeSample text={callSample(address.url, callProofOf(trigger))} />
+            <p className="text-muted-foreground">
+              {t`This call gives the name Ana to the automation, as ${"{{body_name}}"}.`}
+            </p>
+          </>
+        )}
         <div className="flex justify-end">
           <Button
             onClick={() => {
@@ -1811,6 +1849,12 @@ function AutomationEditor(props: {
               trigger={trigger}
               answers={answersCall(actions)}
               calledBy={props.initial?.calledBy ?? 0}
+              proof={{
+                secret: proofSecret,
+                taken: secrets.map((secret) => secret.name.trim()),
+                refusedAt: props.initial?.callRefusedAt ?? null,
+                onSecret: setProofSecret,
+              }}
               onChange={setTrigger}
             />
             {trigger.type === "webhook" &&

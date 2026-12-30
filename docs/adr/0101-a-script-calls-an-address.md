@@ -1,6 +1,6 @@
 # 0101 — A script calls an address through the instance, with secrets it never holds
 
-- Status: Accepted; amended by 0223
+- Status: Accepted; amended by 0223, [0288](0288-a-call-proves-its-sender.md)
 - Date: 2026-11-16
 - Amends: 0099
 

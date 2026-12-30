@@ -1,4 +1,4 @@
-import type { AutomationAction } from "@tableurdb/core";
+import type { AutomationAction, CallProof } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
 import {
   automationProblems,
@@ -7,7 +7,9 @@ import {
   isPostAddress,
   partControl,
   problemKey,
+  type SecretDraft,
 } from "./automation-problems";
+import type { ProofSecret } from "./call-proof";
 
 const TABLE = "01a20eab-d2d2-7a3f-8569-9dc74a139929";
 const PERSON = "01a20eab-d23a-7cd5-994b-c3de30a07eb7";
@@ -485,6 +487,55 @@ describe("the secrets of an automation's scripts", () => {
       { at: "s1", part: "secretHost" },
       { at: "s1", part: "secretValue" },
       { at: "s2", part: "secretName" },
+    ]);
+  });
+});
+
+describe("the proof a call gives", () => {
+  const lacks = (
+    proof: CallProof,
+    proofSecret?: ProofSecret,
+    secrets: SecretDraft[] = [],
+  ) =>
+    automationProblems(
+      {
+        name: "Orders",
+        trigger: { type: "webhook", proof },
+        actions: [{ type: "create_record", tableId: TABLE, values: {} }],
+        secrets,
+        ...(proofSecret && { proofSecret }),
+      },
+      true,
+    );
+  const signed: CallProof = { type: "signed", secret: "CALL_PROOF" };
+
+  it("lacks nothing with its secret, typed or kept", () => {
+    expect(lacks(signed, { value: "s3cret", kept: false })).toEqual([]);
+    expect(lacks(signed, { value: "", kept: true })).toEqual([]);
+  });
+
+  it("lacks a secret, or the name of a header", () => {
+    const secret = [{ at: "t", part: "proofSecret" }];
+    expect(lacks(signed)).toEqual(secret);
+    expect(lacks(signed, { value: " ", kept: false })).toEqual(secret);
+    expect(
+      lacks(
+        { type: "header", header: "X Key", secret: "CALL_PROOF" },
+        { value: "", kept: true },
+      ),
+    ).toEqual([{ at: "t", part: "proofHeader" }]);
+  });
+
+  it("leaves its secret's name to it, and asks a host of the others", () => {
+    const secret = { host: "", value: "x", kept: false };
+    expect(
+      lacks(signed, { value: "", kept: true }, [
+        { ...secret, name: "CALL_PROOF", host: "api.example.com" },
+        { ...secret, name: "TOKEN" },
+      ]),
+    ).toEqual([
+      { at: "s0", part: "secretName" },
+      { at: "s1", part: "secretHost" },
     ]);
   });
 });

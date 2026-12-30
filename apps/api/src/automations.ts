@@ -11,6 +11,7 @@ import {
   automationActionSchema,
   type AutomationSecretInfo,
   type AutomationSecretInput,
+  callProofOf,
   type AutomationStep,
   type AutomationTrigger,
   answersCall,
@@ -172,6 +173,7 @@ import {
   automationRunPaced,
   automationScriptCounted,
 } from "./observability.js";
+import { provesSender, type SentCall } from "./call-proof.js";
 import { addJob, addJobs, type calledSchema, TASKS } from "./queue/jobs.js";
 import { PROCESS_STOPPED } from "./queue/release.js";
 import {
@@ -627,8 +629,14 @@ export async function listAutomations(db: Database, tableId: string) {
   const rows = await db
     .selectFrom("automations as a")
     .leftJoin("users as u", "u.id", "a.createdBy")
+    .leftJoin("delegatedAccesses as h", (join) =>
+      join
+        .onRef("h.automationId", "=", "a.id")
+        .on("h.kind", "=", "inbound_hook")
+        .on("h.revokedAt", "is", null),
+    )
     .selectAll("a")
-    .select("u.displayName as createdByName")
+    .select(["u.displayName as createdByName", "h.refusedAt"])
     .where("a.tableId", "=", tableId)
     .orderBy("a.createdAt", "asc")
     .execute();
@@ -666,6 +674,8 @@ export async function listAutomations(db: Database, tableId: string) {
       lastRunAt: automation.lastRunAt?.toISOString() ?? null,
       /** How the run of `lastRunAt` went, the last to end or to begin waiting. */
       lastRunStatus: automation.lastRunStatus,
+      /** When a call was last refused for want of the proof it asks. */
+      callRefusedAt: automation.refusedAt?.toISOString() ?? null,
       fieldsGone: gone.fields,
       scriptFields: gone.script,
       callsStopped: stopped[index] ?? false,
@@ -970,6 +980,8 @@ export async function renewAutomationWebhook(
 export type CallAnswer =
   /** It names no enabled automation: the same whatever the reason. */
   | { kind: "unknown" }
+  /** It does not prove who sends it, as the automation asks. */
+  | { kind: "unproved" }
   /** Its run waits in the queue. */
   | { kind: "queued" }
   /** What its `answer` step gives. */
@@ -980,6 +992,21 @@ export type CallAnswer =
   | { kind: "busy"; retryAfter: number }
   /** It still runs, longer than a caller waits. */
   | { kind: "late" };
+
+/** Says that a call was refused for want of its proof, once a minute at most. */
+async function noteCallRefused(db: Database, accessId: string): Promise<void> {
+  await db
+    .updateTable("delegatedAccesses")
+    .set({ refusedAt: new Date() })
+    .where("id", "=", accessId)
+    .where((eb) =>
+      eb.or([
+        eb("refusedAt", "is", null),
+        eb("refusedAt", "<", new Date(Date.now() - 60_000)),
+      ]),
+    )
+    .execute();
+}
 
 /**
  * A call to a webhook automation's address, with the body's fields as
@@ -992,12 +1019,15 @@ export async function callWebhookAutomation(
   body: unknown,
   /** What a run made in the request takes: asked when there is one. */
   runDeps: () => Promise<AutomationDeps>,
+  /** The call as it was sent, for the proof some ask, and what opens its secret. */
+  sent?: SentCall & { key: KeyRing | undefined },
 ): Promise<CallAnswer> {
   if (!HOOK_TOKEN.test(token)) return { kind: "unknown" };
   const automation = await db
     .selectFrom("delegatedAccesses as a")
     .innerJoin("automations as m", "m.id", "a.automationId")
     .selectAll("m")
+    .select("a.id as accessId")
     .where("a.kind", "=", "inbound_hook")
     .where("a.secretHash", "=", hashSecret(token))
     .where(liveAccess)
@@ -1006,6 +1036,16 @@ export async function callWebhookAutomation(
   const trigger = automationTriggerSchema.safeParse(automation?.trigger);
   if (!automation || !trigger.success || trigger.data.type !== "webhook") {
     return { kind: "unknown" };
+  }
+  const { proof } = trigger.data;
+  if (proof) {
+    const kept = sent?.key && openSecrets(automation, sent.key);
+    const secret = kept?.get(proof.secret);
+    // Without its secret, whatever took it away, nothing proves anything.
+    if (!sent || !secret || !provesSender(proof, secret.value, sent)) {
+      await noteCallRefused(db, automation.accessId);
+      return { kind: "unproved" };
+    }
   }
   const values = webhookTemplateValues(body);
   if (answersCall(parseStored(automation)?.actions ?? [])) {
@@ -1213,6 +1253,11 @@ async function checkedAutomation(
     ).map((item) => [item.name, item.host]),
   );
   assertHeaderSecrets(input.actions, keptHosts);
+  // One that is sent somewhere is known there: it proves nothing here.
+  const proof = callProofOf(input.trigger);
+  if (proof && keptHosts.get(proof.secret) !== "") {
+    throw new AppError("unknown_secret", proof.secret);
+  }
   const values = {
     ...secrets,
     name: input.name,
@@ -1272,6 +1317,13 @@ export async function saveAutomation(
             .execute();
           if (inside) await noteRowsInside(db, tx, { ...input, ...inside, id });
         }
+        // Both sides may agree now: only a call refused from here on is said.
+        await tx
+          .updateTable("delegatedAccesses")
+          .set({ refusedAt: null })
+          .where("automationId", "=", id)
+          .where("refusedAt", "is not", null)
+          .execute();
         return keepInboundHook(tx, id, input.createdBy, hook);
       },
     );

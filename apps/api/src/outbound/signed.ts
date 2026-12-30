@@ -19,7 +19,7 @@ export function newSigningSecret(): string {
  * The key a secret stands for. One that is marked is its bytes; one an
  * administrator typed, or made before 0.29.0, is its own characters.
  */
-function signingKey(secret: string): Buffer {
+export function signingKey(secret: string): Buffer {
   const marked = MARKED.exec(secret)?.[1];
   return marked === undefined
     ? Buffer.from(secret, "utf8")

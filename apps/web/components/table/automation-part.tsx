@@ -68,6 +68,8 @@ export function PartMissing(props: {
     secretName: t`A secret's name starts with a letter, holds only letters, digits and _, and is given once.`,
     secretHost: t`Give the host alone, such as api.example.com.`,
     secretValue: t`Give the secret's value.`,
+    proofHeader: t`Give the header's name: letters, digits and dashes.`,
+    proofSecret: t`Give the secret the call proves itself with, or make one.`,
   };
   return (
     <p id={`${id}-problem`} className="text-xs text-danger">

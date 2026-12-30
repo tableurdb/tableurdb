@@ -154,7 +154,7 @@ export default defineConfig({
             // was a file of its own, or tied a page to one it has no use for.
             {
               name: "dialogs",
-              test: /[\\/](?:shell[\\/]dialogs|table-scroll|table-clearance|role-label|role-end|admin-list|admin-access|instant-range|cell-format|submit-guard|act|give-back|identity|narrow-screen|core[\\/]src[\\/](?:rbac|revert|scim)|icons[\\/](?:arrow-right|chevron-up|copy|trash))\.(?:tsx?|mjs)$/,
+              test: /[\\/](?:shell[\\/]dialogs|table-scroll|table-clearance|role-label|role-end|admin-list|admin-access|instant-range|cell-format|submit-guard|act|give-back|identity|narrow-screen|aggregate-labels|clipboard|back-link|core[\\/]src[\\/](?:rbac|revert|scim)|icons[\\/](?:arrow-left|arrow-right|chevron-up|chevrons-down-up|chevrons-up-down|circle-x|copy|trash))\.(?:tsx?|mjs)$/,
               includeDependenciesRecursively: false,
               priority: 0.4,
             },

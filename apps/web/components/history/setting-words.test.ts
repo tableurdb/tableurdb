@@ -102,6 +102,31 @@ describe("settingWords", () => {
     expect(value(["trigger", "before", "1"], "title")).toBe("title");
   });
 
+  it("says what a call proves itself with, and the header it is read in", () => {
+    const words = settingWords(
+      settingNames([base], TASKS),
+      (word) => word.message ?? "",
+      (type) => `an action: ${type}`,
+    );
+    const at = (key: string) => ["trigger", "proof", key];
+    expect(words.value(at("type"), "body_signed")).toBe(
+      "A signature of its body, in a header",
+    );
+    // The same words elsewhere, and what whoever set it typed.
+    expect(words.value(["trigger", "type"], "signed")).toBe(
+      "an action: signed",
+    );
+    expect(words.value(at("header"), "title")).toBe("title");
+    expect(words.value(at("type"), "later")).toBe("later");
+    expect(words.place(at("header")).split(" › ").slice(1)).toEqual([
+      "What a call proves itself with",
+      "HTTP header",
+    ]);
+    expect(words.place(["actions", "0", "fields", "0", "header"])).toMatch(
+      /Column of the file$/,
+    );
+  });
+
   it("says a default's rule in the words of its field's type", () => {
     const value = (fieldType: string | undefined, text: string) =>
       settingWords(

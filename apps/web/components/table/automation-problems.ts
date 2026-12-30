@@ -2,6 +2,7 @@ import {
   answerRefusal,
   automationSecretInputSchema,
   callHeaderRefusal,
+  callProofOf,
   filterGap,
   isAnswerStatus,
   isEmail,
@@ -14,6 +15,7 @@ import {
   type FilterGroup,
   type ImportFileAction,
 } from "@tableurdb/core";
+import { isProofHeader, type ProofSecret } from "./call-proof";
 
 /** A part of an automation that can still be missing. */
 export type AutomationPart =
@@ -45,6 +47,8 @@ export type AutomationPart =
   | "secretName"
   | "secretHost"
   | "secretValue"
+  | "proofHeader"
+  | "proofSecret"
   | "condition";
 
 /**
@@ -253,16 +257,22 @@ export type SecretDraft = {
 
 const SECRET = automationSecretInputSchema.shape;
 
-function secretProblems(secrets: readonly SecretDraft[]): AutomationProblem[] {
+function secretProblems(
+  secrets: readonly SecretDraft[],
+  /** The name of the one that proves a call, kept beside them. */
+  proving: string | undefined,
+): AutomationProblem[] {
   const names = secrets.map((secret) => secret.name.trim());
   return secrets.flatMap((secret, index) => {
     const at = `s${String(index)}`;
     const name = names[index] ?? "";
     return [
-      ...(SECRET.name.safeParse(name).success && names.indexOf(name) === index
+      ...(SECRET.name.safeParse(name).success &&
+      names.indexOf(name) === index &&
+      name !== proving
         ? []
         : [{ at, part: "secretName" as const }]),
-      ...(SECRET.host.safeParse(secret.host).success
+      ...(secret.host.trim() && SECRET.host.safeParse(secret.host).success
         ? []
         : [{ at, part: "secretHost" as const }]),
       ...(secret.value || secret.kept
@@ -285,6 +295,8 @@ export function automationProblems(
     trigger?: AutomationTrigger;
     actions: readonly AutomationAction[];
     secrets?: readonly SecretDraft[];
+    /** The secret a call proves itself with, when its trigger asks a proof. */
+    proofSecret?: ProofSecret;
   },
   scripts: boolean,
 ): AutomationProblem[] {
@@ -293,6 +305,13 @@ export function automationProblems(
     : [{ at: "", part: "name" }];
   if (draft.trigger?.type === "enters_filter") {
     found.push(...filterProblems(draft.trigger.filter, "t"));
+  }
+  const proof = draft.trigger && callProofOf(draft.trigger);
+  if (proof && proof.type !== "signed" && !isProofHeader(proof.header)) {
+    found.push({ at: "t", part: "proofHeader" });
+  }
+  if (proof && !draft.proofSecret?.value.trim() && !draft.proofSecret?.kept) {
+    found.push({ at: "t", part: "proofSecret" });
   }
   draft.actions.forEach((action, index) => {
     const at = `a${String(index)}`;
@@ -358,5 +377,5 @@ export function automationProblems(
       found.push(...stepProblems(action, at, scripts));
     }
   });
-  return [...found, ...secretProblems(draft.secrets ?? [])];
+  return [...found, ...secretProblems(draft.secrets ?? [], proof?.secret)];
 }

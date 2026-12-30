@@ -304,7 +304,7 @@ record, whose number and file never change.
 | [0008](0008-graphile-worker.md)                              | graphile-worker for events and jobs                         | Accepted; amended by 0115, 0170                           |
 | [0049](0049-realtime-gaps.md)                                | Realtime gap recovery and heartbeat                         | Accepted (completes 0009); amended by 0103, 0193          |
 | [0099](0099-scripts-in-automations.md)                       | Sandboxed scripts in automations                            | Accepted; amended by 0101, 0179                           |
-| [0101](0101-a-script-calls-an-address.md)                    | Outbound calls from scripts, with secrets kept out of reach | Accepted (amends 0099); amended by 0223                   |
+| [0101](0101-a-script-calls-an-address.md)                    | Outbound calls from scripts, with secrets kept out of reach | Accepted (amends 0099); amended by 0223, 0288             |
 | [0223](0223-a-call-carries-a-secret.md)                      | A call of an automation may carry a secret of its own       | Accepted (amends 0101); amended by 0244                   |
 | [0244](0244-the-trail-keeps-an-address-without-its-end.md)   | An address on the change trail, without what follows its ?  | Accepted (amends 0223); amended by 0250                   |
 | [0250](0250-every-address-on-the-trail.md)                   | A file's address and a chat's, on the change trail          | Accepted (amends 0244)                                    |
@@ -318,6 +318,7 @@ record, whose number and file never change.
 | [0285](0285-a-wait-ends-when-its-row-is-ready.md)            | A wait ends when its row meets a condition                  | Accepted (amends 0278)                                    |
 | [0286](0286-a-failed-run-goes-on-from-where-it-stopped.md)   | A run that failed goes on from where it stopped             | Accepted                                                  |
 | [0287](0287-a-former-secret-signs-a-while.md)                | A webhook's former secret signs a while beside the new one  | Accepted (amends 0207)                                    |
+| [0288](0288-a-call-proves-its-sender.md)                     | A call to an automation's address proves who sends it       | Accepted (amends 0101)                                    |
 | [0168](0168-a-jobs-run-holds-what-it-makes.md)               | Fencing of background job runs                              | Accepted (amends 0149); amended by 0242                   |
 | [0242](0242-an-interrupted-job-goes-on.md)                   | An interrupted job goes on by itself                        | Accepted (amends 0168)                                    |
 | [0170](0170-a-stopped-process-lets-go-of-its-jobs.md)        | Job recovery after a process crash                          | Accepted (amends 0008)                                    |

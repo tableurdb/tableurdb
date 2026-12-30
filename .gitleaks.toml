@@ -35,3 +35,12 @@ regexes = [
   '''^0123456789abcdef0123456789abcdef$''',
   '''^MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=$''',
 ]
+
+# The example the text of Standard Webhooks signs with, which a test checks a
+# signature against.
+[[allowlists]]
+description = "The secret of the example in the text of Standard Webhooks"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/api/src/call-proof\.test\.ts$''']
+regexes = ['''^whsec_plJ3nmyCDGBKInavdOK15jsl$''']

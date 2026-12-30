@@ -538,6 +538,16 @@ for a row changed, or for one that meets a filter. The secret address answers
 202 to a JSON body, and 404 to what it cannot read, or to anything while the
 automation is switched off.
 
+Whoever holds that address can start the automation. **What a call proves itself with**
+asks more: a signature as [Standard Webhooks](https://www.standardwebhooks.com) writes
+it, which the webhooks of another instance carry; a signature of the body, its
+HMAC-SHA256 in a header you name; or a value in a header, such as
+`Authorization: Bearer …`. Give the secret the other program gave you, or make one and
+copy it there. A call without its proof is answered 401 and starts nothing, and the
+automation says when one was last refused. Choose the first where you can: a signed call
+more than five minutes old is refused, so that one seen in passing cannot be sent again
+later.
+
 "Today" is a day somewhere: an automation reads it, and tells the hours of its
 texts, in the time zone of its schedule, or in the instance's, which an
 administrator sets under **Administration**, **Settings**; a field that keeps a
@@ -685,7 +695,8 @@ The run stops all the same when a condition or a loop cannot be read, when every
 a loop failed, when the instance itself is at fault, and once its failures have held it
 for more than a minute in all.
 
-A secret belongs to one automation and to one host. Its value is never
+A secret belongs to one automation and to one host, or to none when it is what a call
+to the automation proves itself with. Its value is never
 shown again after it is saved. A header of a call, or a script, writes
 `{{secret.NAME}}`; the instance puts the secret in, and only towards that
 host. The script itself never sees the value.
