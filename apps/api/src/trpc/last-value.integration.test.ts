@@ -130,24 +130,39 @@ describe("the last value on a dashboard", () => {
     });
     expect(await last({}, world.viewer)).toMatchObject({ value: "250.5" });
     expect(await last()).toMatchObject({ value: "199.99" });
-    // A field hidden from her reads as empty: so does the figure, as a
-    // sum of it does.
+    // A figure of a field hidden from her is told to be one, and not empty:
+    // nor is a count of it a zero.
     await narrowOn(world.db, world.ownerId, {
       tableId,
       userId: world.viewerId,
       rowFilter: null,
-      columns: [{ column: "balance", access: "hide" }],
+      columns: [
+        { column: "balance", access: "hide" },
+        { column: "day", access: "read" },
+      ],
     });
-    expect(await last({}, world.viewer)).toMatchObject({ value: null });
+    expect(await last({}, world.viewer)).toEqual({ kind: "withheld" });
+    const filled = { column: "balance", fn: "count_filled" };
+    expect(await figure(filled, world.viewer)).toEqual({ kind: "withheld" });
+    expect(
+      await figure({ column: "day", fn: "count_filled" }, world.viewer),
+    ).toMatchObject({ kind: "metric" });
+    // A count of the rows reads no field, whatever its settings still name.
+    expect(
+      await figure({ column: "balance", fn: "count_all" }, world.viewer),
+    ).toMatchObject({ kind: "metric", column: "" });
     // Nor does a field hidden from her put her rows in order: which row
     // holds its greatest value would say something of it.
     await narrowOn(world.db, world.ownerId, {
       tableId,
       userId: world.viewerId,
       rowFilter: null,
-      columns: [{ column: "day", access: "hide" }],
+      columns: [
+        { column: "day", access: "hide" },
+        { column: "balance", access: "read" },
+      ],
     });
-    expect(await last({}, world.viewer)).toMatchObject({ value: null });
+    expect(await last({}, world.viewer)).toEqual({ kind: "withheld" });
     expect(await last()).toMatchObject({ value: "199.99" });
   });
 

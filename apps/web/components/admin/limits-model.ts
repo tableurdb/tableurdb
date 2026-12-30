@@ -187,6 +187,7 @@ export const FAMILY_OF = {
   "extension.option_chars": "content",
   "chart.series": "reads",
   "chart.categories": "reads",
+  "chart.dates": "reads",
   "formula.lookup_hops": "content",
   "import.errors_listed": "files",
   "import.refused_kept": "files",

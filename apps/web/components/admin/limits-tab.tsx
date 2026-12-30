@@ -209,6 +209,7 @@ function useLimitNames(): Record<LimitId, string> {
     "extension.option_chars": t`Length of a text typed for an extension`,
     "chart.series": t`Series of a chart`,
     "chart.categories": t`Categories of a chart`,
+    "chart.dates": t`Dates of a chart, those without a row included`,
     "formula.lookup_hops": t`Links a lookup follows`,
     "import.errors_listed": t`Errors an import lists`,
     "import.refused_kept": t`Rejected rows an import gives back`,

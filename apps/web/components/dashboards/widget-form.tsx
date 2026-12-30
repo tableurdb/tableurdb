@@ -351,7 +351,7 @@ function ExtensionFields(props: {
 }
 
 /** The measures a list offers, and the one chosen when it is another. */
-function MeasureOptions(props: { chosen: string; funnel?: boolean }) {
+function MeasureOptions(props: { chosen: string; addsUp?: boolean }) {
   const { t } = useLingui();
   const { chosen } = props;
   return (
@@ -359,8 +359,8 @@ function MeasureOptions(props: { chosen: string; funnel?: boolean }) {
       <option value="count_all">{t`Row count`}</option>
       <option value="count_filled">{t`Filled`}</option>
       <option value="sum">{t`Sum`}</option>
-      {/* None of a step and those past it: a funnel counts or adds up. */}
-      {props.funnel ? null : (
+      {/* None of a step and those past it, nor of parts of one whole. */}
+      {props.addsUp ? null : (
         <>
           <option value="avg">{t`Average`}</option>
           <option value="min">{t`Min`}</option>
@@ -434,7 +434,7 @@ function MeasureFields(props: {
           value={measure}
           onChange={(event) => choose({ fn: event.target.value })}
         >
-          <MeasureOptions chosen={measure} funnel={shown.funnel} />
+          <MeasureOptions chosen={measure} addsUp={shown.addsUp} />
           {/* A figure's alone: a chart has no last value. */}
           {props.kind === "metric" ? (
             <option value="last">{t`Last value`}</option>

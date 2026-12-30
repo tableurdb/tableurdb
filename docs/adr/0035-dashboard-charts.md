@@ -1,6 +1,6 @@
 # 0035 — Dashboard charts: aggregates by the source, drawn with ECharts
 
-- Status: Accepted
+- Status: Accepted; amended by 0294
 - Date: 2026-11-08
 
 ## Context

@@ -55,6 +55,9 @@ export function PivotView(props: {
   /** The names of the fields of its lines and its columns. */
   rowsLabel: string;
   columnsLabel: string;
+  /** Those fields, which say how a number or a box names a line. */
+  rowsBy: CatalogColumn | undefined;
+  columnsBy: CatalogColumn | undefined;
   /** The base's people, who name the lines of a field that holds some. */
   people: People;
 }) {
@@ -77,7 +80,7 @@ export function PivotView(props: {
   const lines = sortRows(
     data.rows.map((key, index) => ({
       index,
-      label: keyLabel(key, data.keyTypes.row, data.periods.row),
+      label: keyLabel(key, data.keyTypes.row, data.periods.row, props.rowsBy),
     })),
     sort.sort,
     (line, key) => {
@@ -99,7 +102,7 @@ export function PivotView(props: {
     />
   );
   const columnLabels = data.columns.map((key) =>
-    keyLabel(key, data.keyTypes.column, data.periods.column),
+    keyLabel(key, data.keyTypes.column, data.periods.column, props.columnsBy),
   );
   // No row at all, or lines too many to read whole: the notices say which.
   const nothing = data.rows.length === 0 && data.omitted.rows === 0;

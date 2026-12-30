@@ -91,7 +91,7 @@ describe("a dashboard over fields named as a statement's columns", () => {
     ).toMatchObject({
       series: [
         { name: "x", values: [1, 4] },
-        { name: "y", values: [2, null] },
+        { name: "y", values: [2, 0] },
       ],
     });
     const pivot = await read("pivot", {

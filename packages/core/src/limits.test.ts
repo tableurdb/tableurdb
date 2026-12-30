@@ -165,6 +165,7 @@ describe("the catalogue of limits", () => {
       "extension.option_chars": 200,
       "chart.series": 8,
       "chart.categories": 40,
+      "chart.dates": 366,
       "formula.lookup_hops": 15,
       "import.errors_listed": 200,
       "import.refused_kept": 10_000,

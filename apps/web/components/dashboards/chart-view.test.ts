@@ -5,6 +5,8 @@ import {
   chartOption,
   namesOnAxis,
   type NamedChart,
+  noShares,
+  pointsAlone,
   shares,
 } from "./chart-view";
 
@@ -117,6 +119,60 @@ describe("shares of the total", () => {
   it("name no rest for a figure that does not add up", () => {
     const omitted = { categories: 3, series: 0 };
     expect(read(shares({ ...towns, omitted }, "Others (3)"))).toHaveLength(2);
+  });
+});
+
+describe("what has no shares", () => {
+  const of = (
+    values: Array<number | null>,
+    fn = "sum",
+    total: number | null = null,
+  ) => noShares({ fn, total, series: [{ values }] });
+
+  it("is a measure that does not add up, or a part below zero", () => {
+    expect(of([80, 90, 100], "avg")).toBe("measure");
+    expect(of([80, 90], "max")).toBe("measure");
+    expect(of([300, -200])).toBe("negative");
+    expect(of([300, null, 0])).toBeNull();
+    expect(of([3, 1], "count_filled")).toBeNull();
+  });
+
+  it("is told by the total too, where some are not drawn", () => {
+    const series = [{ values: [0.1, 0.2] }];
+    const told = (total: number) => noShares({ fn: "sum", total, series });
+    expect(told(-5)).toBe("negative");
+    // What adding them up rounds is no part below zero.
+    expect(told(0.3)).toBeNull();
+    expect(told(12)).toBeNull();
+  });
+});
+
+describe("a point no line goes through", () => {
+  const VALUES = Array.from({ length: 30 }, (_, at) =>
+    at < 10 || at === 15 || at === 29 ? at + 1 : null,
+  );
+
+  it("has no value beside it", () => {
+    expect([...pointsAlone(VALUES)]).toEqual([15, 29]);
+    expect([...pointsAlone([1, null, 2, 3])]).toEqual([0]);
+    expect([...pointsAlone([null, null])]).toEqual([]);
+  });
+
+  it("is drawn on a line of many, whose others go without a dot", () => {
+    const line = (values: Array<number | null>) =>
+      drawn(
+        data({
+          chartType: "line",
+          categories: values.map((_, at) => `d${String(at)}`),
+          series: [{ name: "", values }],
+        }),
+      );
+    // A dot is an arc in the drawing: the library writes no circle.
+    const dots = (svg: string) =>
+      (svg.match(/<path[^>]*d="M1 0A1 1/g) ?? []).length;
+    expect(dots(line(VALUES))).toBe(2);
+    expect(dots(line(VALUES.map((_, at) => at)))).toBe(0);
+    expect(dots(line(VALUES.slice(0, 20)))).toBe(11);
   });
 });
 

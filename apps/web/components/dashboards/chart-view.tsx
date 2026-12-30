@@ -39,7 +39,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
-import { intlLocale } from "../../lib/format";
 import { raw } from "../../lib/known-text";
 import { useLocale } from "../../lib/i18n";
 import type { CatalogColumn } from "../../lib/types";
@@ -72,6 +71,8 @@ type ChartData = {
     series: number;
     /** Those categories are the dates before the ones drawn. */
     earlier?: true;
+    /** Dates without a row are missing among the ones drawn. */
+    between?: true;
   };
   /** The figure of every category, drawn or not, when it adds up. */
   total: number | null;
@@ -154,6 +155,32 @@ function escape(text: string): string {
     .replaceAll('"', "&quot;");
 }
 
+/** Why a chart asked for shares draws its figures as they are. */
+type NoShares = "measure" | "negative";
+
+/**
+ * What keeps figures from being parts of one whole, or null for those that
+ * are. Three means of 80, 90 and 100 are not thirds of anything, and a refund
+ * takes from a total rather than being a part of it.
+ */
+export function noShares(
+  data: Pick<ChartData, "fn" | "total"> & {
+    series: ReadonlyArray<{ values: ReadonlyArray<number | null> }>;
+  },
+): NoShares | null {
+  if (!aggregateAddsUp(data.fn)) return "measure";
+  const values = data.series.flatMap((item) => item.values);
+  if (values.some((value) => (value ?? 0) < 0)) return "negative";
+  // Those not drawn are told by what is left of the total.
+  const drawn = values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  return data.total !== null && below(data.total, drawn) ? "negative" : null;
+}
+
+/** Whether a total is less than its parts, past what adding them up rounds. */
+function below(total: number, parts: number): boolean {
+  return parts - total > Math.abs(parts) * 1e-9;
+}
+
 /**
  * Each category's share of the total, largest first: the "pie" chart. The
  * categories past the ones a chart draws are one share, the last, called
@@ -191,6 +218,9 @@ type ChartProps = {
   measured: CatalogColumn | undefined;
   /** The same of the field its second figure measures. */
   second: CatalogColumn | undefined;
+  /** The fields its categories and its series are of: they write them. */
+  grouped: CatalogColumn | undefined;
+  parted: CatalogColumn | undefined;
   /** The base's people, who name the groups of a field that holds some. */
   people: People;
 };
@@ -217,12 +247,12 @@ export function ChartView(props: ChartProps) {
 }
 
 /** A funnel, its steps named as their reader reads them. */
-function DrawnFunnel({ data, title, measured, people }: ChartProps) {
+function DrawnFunnel({ data, title, measured, grouped, people }: ChartProps) {
   const keyLabel = useKeyLabel(people, data.states);
   return (
     <FunnelView
       names={data.categories.map((key) =>
-        keyLabel(key, data.keyTypes.category),
+        keyLabel(key, data.keyTypes.category, null, grouped),
       )}
       figures={data.series[0]?.values ?? []}
       omitted={data.omitted.categories}
@@ -234,7 +264,7 @@ function DrawnFunnel({ data, title, measured, people }: ChartProps) {
 }
 
 function DrawnChart(props: ChartProps) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const { locale } = useLocale();
   const frame = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -251,9 +281,12 @@ function DrawnChart(props: ChartProps) {
   const [height, setHeight] = useState(0);
   // The room the widget has, whichever of the two is drawn in it.
   const [room, setRoom] = useState(Infinity);
-  const pie = props.data.chartType === "pie";
+  const whole =
+    props.data.chartType === "pie" ? noShares(props.data) : undefined;
+  // Undefined for another chart, and told why where they are no shares.
+  const pie = whole === null;
   const keyLabel = useKeyLabel(props.people, props.data.states);
-  const { measured, second } = props;
+  const { measured, second, grouped, parted } = props;
   const data = useMemo(() => {
     const figure = (fn: string, column: CatalogColumn | undefined) =>
       fn === "count_all"
@@ -263,6 +296,7 @@ function DrawnChart(props: ChartProps) {
             .join(" · ");
     const named: NamedChart = {
       ...props.data,
+      ...(whole ? { chartType: "bar_horizontal" as const } : {}),
       // A histogram's bins are named here, by their bounds, in the
       // reader's language: the server gives their places and the bounds.
       categories:
@@ -270,10 +304,16 @@ function DrawnChart(props: ChartProps) {
           ? binLabels(
               props.data.bounds,
               props.data.categories.length,
-              intlLocale(i18n.locale),
+              measured,
+              locale,
             )
           : props.data.categories.map((key) =>
-              keyLabel(key, props.data.keyTypes.category, props.data.period),
+              keyLabel(
+                key,
+                props.data.keyTypes.category,
+                props.data.period,
+                grouped,
+              ),
             ),
       series: props.data.second
         ? [
@@ -290,13 +330,24 @@ function DrawnChart(props: ChartProps) {
             values: item.values,
             name: item.others
               ? t`Others`
-              : keyLabel(item.name, props.data.keyTypes.series),
+              : keyLabel(item.name, props.data.keyTypes.series, null, parted),
           })),
     };
     if (!pie) return named;
     const others = String(props.data.omitted.categories);
     return shares(named, t`Others (${others})`);
-  }, [pie, props.data, measured, second, keyLabel, i18n.locale, t]);
+  }, [
+    pie,
+    whole,
+    props.data,
+    measured,
+    second,
+    grouped,
+    parted,
+    keyLabel,
+    locale,
+    t,
+  ]);
   const { fn } = props.data;
   const secondFn = props.data.second?.fn;
   const figures = useMemo(
@@ -484,7 +535,7 @@ function DrawnChart(props: ChartProps) {
           </table>
         </TableScroll>
       ) : null}
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
         <button
           type="button"
           className="underline-offset-2 hover:text-foreground hover:underline"
@@ -504,6 +555,16 @@ function DrawnChart(props: ChartProps) {
                   one: "# more category is not shown.",
                   other: "# more categories are not shown.",
                 })}
+          </span>
+        ) : null}
+        {props.data.omitted.between ? (
+          <span>{t`The dates without a row are left out.`}</span>
+        ) : null}
+        {whole ? (
+          <span>
+            {whole === "measure"
+              ? t`Drawn as they are: only a count or a sum has shares.`
+              : t`Drawn as they are: with figures below zero, there are no shares.`}
           </span>
         ) : null}
         {props.data.omitted.series > 0 ? (
@@ -575,6 +636,18 @@ function drawnReach(
 /** The room a figure takes at a mark's end, in pixels, in its 11 px type. */
 function textWidth(text: string): number {
   return Math.ceil(text.length * 6.6);
+}
+
+/** The places of the points no line goes through: none beside them has a value. */
+export function pointsAlone(
+  values: ReadonlyArray<number | null>,
+): ReadonlySet<number> {
+  const held = (place: number) => (values[place] ?? null) !== null;
+  return new Set(
+    [...values.keys()].filter(
+      (place) => held(place) && !held(place - 1) && !held(place + 1),
+    ),
+  );
 }
 
 /** The last value a line holds, or none when every point is empty. */
@@ -859,12 +932,22 @@ export function chartOption(
         const labelled = data.series.length <= 4;
         const lastValue = lastHeld(item.values);
         const single = data.series.length === 1 || apart;
+        // Past so many points a line goes without its dots, which leaves
+        // nothing of a point that no line goes through.
+        const dotted = data.categories.length <= 24;
+        const alone = dotted ? new Set<number>() : pointsAlone(item.values);
         return {
           ...band,
           type: "line",
           id: String(item.place),
           name: item.name,
-          data: item.values,
+          data:
+            alone.size === 0
+              ? item.values
+              : item.values.map((value, place) => ({
+                  value,
+                  symbol: alone.has(place) ? "circle" : "none",
+                })),
           connectNulls: false,
           // The end label follows a line as it appears, from its first
           // point: with no value there, it has no place. Such a line is
@@ -876,7 +959,8 @@ export function chartOption(
           lineStyle: { width: 2, cap: "round", join: "round", color },
           symbol: "circle",
           symbolSize: 8,
-          showSymbol: data.categories.length <= 24,
+          showSymbol: dotted || alone.size > 0,
+          ...(alone.size > 0 ? { showAllSymbol: true } : {}),
           itemStyle: { color, borderColor: colors.surface, borderWidth: 2 },
           ...(data.chartType === "area"
             ? { areaStyle: { color, opacity: 0.1, origin: "auto" } }

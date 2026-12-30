@@ -69,6 +69,7 @@ import {
 import { DashboardFilterBar } from "./dashboard-filter-bar";
 import { withChoice } from "./dashboard-filter-model";
 import { DashboardFiltersForm } from "./dashboard-filters-form";
+import { READ_AGAIN } from "./read-again";
 import { ShareDashboard } from "./share-dashboard";
 import { ExtensionWidget } from "./extension-widget";
 import { ViewWidget } from "./view-widget";
@@ -803,6 +804,7 @@ function WidgetCard(props: {
       },
       WHILE_SHOWN,
     ),
+    ...READ_AGAIN,
     // Another choice: what was drawn stays, faded, until the new is there.
     placeholderData: keepPreviousData,
   });

@@ -7321,7 +7321,13 @@ describe("conformance of formulas across engines", () => {
         );
         return chartSeries(
           catalog.table.columns,
-          { groupBy, seriesBy, fn, dated: groups[0] === "sold", ...drawn },
+          {
+            groupBy,
+            seriesBy,
+            fn,
+            dated: groups[0] === "sold" ? "month" : undefined,
+            ...drawn,
+          },
           rows,
         );
       };
@@ -7377,14 +7383,14 @@ describe("conformance of formulas across engines", () => {
       );
       towns.slice(0, 3).forEach((town, at) => {
         for (const item of sellers.series) {
+          const sold = town.rows.filter((row) =>
+            item.others
+              ? !drawnSellers.includes(row.seller)
+              : row.seller === item.name,
+          );
+          // Nothing sold is zero; sold at no known amount, no figure.
           expect(item.values[at], engine).toBe(
-            figure(
-              town.rows.filter((row) =>
-                item.others
-                  ? !drawnSellers.includes(row.seller)
-                  : row.seller === item.name,
-              ),
-            ),
+            sold.length === 0 ? 0 : figure(sold),
           );
         }
       });

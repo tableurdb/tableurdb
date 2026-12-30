@@ -309,6 +309,8 @@ export const LIMITS = {
   "extension.option_chars": fixed("characters", 200, "request"),
   "chart.series": fixed("items", 8, "view", "code", "display"),
   "chart.categories": fixed("items", 40, "view", "code", "display"),
+  // Its dates, those without a row put back among the others: a year of days.
+  "chart.dates": fixed("items", 366, "view", "code", "display"),
   "api.records_per_call": fixed("rows", 100, "request"),
   // What one call changes or deletes by a filter (ADR 0277): a read's most.
   "api.matching_records": fixed("rows", 1_000, "request"),

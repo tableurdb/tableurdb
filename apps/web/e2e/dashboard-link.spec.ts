@@ -174,3 +174,142 @@ test("a dashboard's link shows its figures to anyone, and none of its rows", asy
   ).toBeVisible();
   await context.close();
 });
+
+/** A dashboard of amounts due in June and in August, and its link. */
+async function figuresOf(page: Page) {
+  await signUpWithTable(page, "Fay Figures");
+  const [, baseId = "", tableId = ""] =
+    /\/b\/([0-9a-f-]{36})\/t\/([0-9a-f-]{36})/.exec(page.url()) ?? [];
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "amount",
+    label: "Amount",
+    fieldType: "number",
+    config: { number: { style: "currency", currency: "EUR", precision: 2 } },
+  });
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "due",
+    label: "Due",
+    fieldType: "date",
+  });
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { name: "Hall", status: "To do", amount: 1000000, due: "2026-06-10" },
+      { name: "Shed", status: "Done", amount: 234567.89, due: "2026-08-02" },
+    ],
+  });
+  const board = await send(page, "dashboards.create", {
+    baseId,
+    name: "Works",
+  });
+  const place = (title: string, kind: string, w: number, config: object) =>
+    send(page, "dashboards.upsertWidget", {
+      dashboardId: board.id,
+      title,
+      kind,
+      x: { Billed: 0, "By month": 2 }[title] ?? 7,
+      y: 0,
+      w,
+      h: 4,
+      config: { tableId, column: "amount", ...config },
+    });
+  await place("Billed", "metric", 2, { fn: "sum" });
+  await place("By month", "chart", 5, {
+    fn: "sum",
+    groupBy: "due",
+    period: "month",
+    chartType: "line",
+  });
+  await place("Mean by state", "chart", 5, {
+    fn: "avg",
+    groupBy: "status",
+    chartType: "pie",
+  });
+  const { token } = await send<{ token: string }>(
+    page,
+    "catalog.createDashboardShare",
+    { dashboardId: board.id },
+  );
+  return { address: `/b/${baseId}/dashboards/${board.id}`, token };
+}
+
+test("a dashboard's figures are whole, hold the months without a row, and say since when they stand", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { address, token } = await figuresOf(page);
+  await page.goto(address);
+
+  // The narrowest place there is: the amount is in smaller letters, whole.
+  const billed = widget(page, "Billed").getByRole("paragraph").first();
+  await expect(billed).toHaveText("€1,234,567.89");
+  expect(
+    await billed.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const { left, right, height } = text.getBoundingClientRect();
+      const place = element.closest("article")?.getBoundingClientRect();
+      return (
+        place !== undefined &&
+        left >= place.left &&
+        right <= place.right &&
+        // On one line.
+        height < 40
+      );
+    }),
+  ).toBe(true);
+
+  const months = widget(page, "By month");
+  await months
+    .getByRole("button", { name: "Show the table of values" })
+    .click();
+  await expect(months.getByRole("row").filter({ hasText: "€" })).toHaveText([
+    "Jun 2026€1,000,000.00",
+    "Jul 2026€0.00",
+    "Aug 2026€234,567.89",
+  ]);
+
+  // Two means are not parts of one whole: neither drawn so, nor offered.
+  const means = widget(page, "Mean by state");
+  await expect(means).toContainText("only a count or a sum has shares.");
+  await expect(means.locator("svg text", { hasText: "%" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Actions for Mean by state" }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit the widget" });
+  const measure = form.getByLabel("Measure", { exact: true });
+  await expect(measure.getByRole("option", { name: "Sum" })).toHaveCount(1);
+  await expect(measure.getByRole("option", { name: "Average" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(form).toHaveCount(0);
+
+  // An address that chooses in a filter the dashboard does not have.
+  const gone = encodeURIComponent(JSON.stringify({ gone: { values: ["a"] } }));
+  await page.goto(`${address}?filters=${gone}`);
+  const said = page.getByText("the figures do not follow it.");
+  await expect(said).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Clear the filters" }).click();
+  await expect(said).toHaveCount(0);
+  expect(new URL(page.url()).search).toBe("");
+
+  // A screen on a wall, whose server is out of reach.
+  const context = await browser.newContext(elsewhere);
+  const wall = await context.newPage();
+  await wall.clock.install();
+  await wall.goto(`/s/d/${token}`);
+  const amount = widget(wall, "Billed").getByRole("paragraph").first();
+  await expect(amount).toHaveText("€1,234,567.89");
+  const since = widget(wall, "Billed").getByText(/^Not read again since/);
+  await context.setOffline(true);
+  await wall.clock.runFor(5 * 60_000 + 1_000);
+  await expect(since).toBeVisible();
+  await expect(amount).toHaveText("€1,234,567.89");
+  expect(await accessibilityViolations(wall)).toEqual([]);
+  await context.setOffline(false);
+  await expect(since).toHaveCount(0);
+  await context.close();
+});

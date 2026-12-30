@@ -3,6 +3,7 @@ import { useLingui } from "@lingui/react/macro";
 import {
   BarChart3,
   Blocks,
+  CloudOff,
   FilterX,
   Grid3x3,
   Hash,
@@ -11,7 +12,7 @@ import {
 import { lazy, Suspense, useMemo } from "react";
 import { useErrorText } from "../../lib/errors";
 import { formatAggregate } from "../../lib/format";
-import { useLocale } from "../../lib/i18n";
+import { useLocale, useWhen } from "../../lib/i18n";
 import { peopleOf } from "../../lib/people";
 import type { RouterOutputs } from "../../lib/trpc";
 import type { ReadTable } from "./dashboard-filter-model";
@@ -25,7 +26,7 @@ const ChartView = lazy(() =>
 /** What a widget works out of its rows, and never the rows themselves. */
 export type Figure = Extract<
   RouterOutputs["dashboards"]["widgetData"],
-  { kind: "metric" | "chart" | "pivot" }
+  { kind: "metric" | "chart" | "pivot" | "withheld" }
 >;
 
 /**
@@ -44,19 +45,30 @@ export function WidgetFigure({
   /** Their fields say how a figure is written. */
   tables: readonly ReadTable[] | undefined;
 }) {
+  const { t } = useLingui();
   const { locale } = useLocale();
   // A sum or a mean is written as its field is: euros stay euros.
   const measured = measuredColumn(tables, config);
   // Groups of people come as their accounts, and their names beside them.
   const named = "named" in data ? data.named : null;
   const people = useMemo(() => peopleOf(named ?? []), [named]);
+  if (data.kind === "withheld") {
+    return (
+      <p
+        role="status"
+        className="flex h-full items-center text-sm text-muted-foreground"
+      >
+        {t`Not shown to you: a field it is worked out from is hidden from you.`}
+      </p>
+    );
+  }
   if (data.kind === "metric") {
     return (
-      <p className="flex h-full items-center justify-center text-display font-semibold tabular-nums">
+      <FigureText>
         {data.fn === "last"
           ? lastValueText(data.value, measured, locale)
           : formatAggregate(data.value, data.fn, measured, locale, 2)}
-      </p>
+      </FigureText>
     );
   }
   if (data.kind === "chart") {
@@ -67,6 +79,8 @@ export function WidgetFigure({
           title={title}
           measured={measured}
           second={measuredColumn(tables, config, "secondColumn")}
+          grouped={measuredColumn(tables, config, "groupBy")}
+          parted={measuredColumn(tables, config, "seriesBy")}
           people={people}
         />
       </Suspense>
@@ -79,8 +93,32 @@ export function WidgetFigure({
       measured={measured}
       rowsLabel={settingLabel(tables, config, "rowsBy") ?? "—"}
       columnsLabel={settingLabel(tables, config, "columnsBy") ?? "—"}
+      rowsBy={measuredColumn(tables, config, "rowsBy")}
+      columnsBy={measuredColumn(tables, config, "columnsBy")}
       people={people}
     />
+  );
+}
+
+/**
+ * A figure as large as its widget has room for: cut on both sides, a number
+ * would read as another one. A long text goes on several lines, and scrolls.
+ */
+function FigureText({ children }: { children: string }) {
+  // Digits of one width, some three fifths of their height each.
+  const fitting = `${String(Math.floor(150 / Math.max(1, children.length)))}cqi`;
+  return (
+    <div className="@container h-full overflow-auto">
+      <p
+        className="flex min-h-full items-center justify-center text-center font-semibold break-words tabular-nums"
+        style={{
+          fontSize: `clamp(0.875rem, ${fitting}, var(--text-display))`,
+          lineHeight: 1.3,
+        }}
+      >
+        {children}
+      </p>
+    </div>
   );
 }
 
@@ -125,6 +163,21 @@ export function WidgetKindIcon({ kind }: { kind: string }) {
     return <Table2 className={className} aria-hidden />;
   if (kind === "extension") return <Blocks className={className} aria-hidden />;
   return <BarChart3 className={className} aria-hidden />;
+}
+
+/** What a widget shows was read at that moment, and could not be since. */
+export function NotReadSince({ at }: { at: number }) {
+  const { t } = useLingui();
+  const when = useWhen();
+  return (
+    <p
+      role="status"
+      className="flex items-center gap-1.5 border-t border-border px-3 py-1 text-xs text-warning"
+    >
+      <CloudOff className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      {t`Not read again since ${{ moment: when.instant(at) }}: the server does not answer.`}
+    </p>
+  );
 }
 
 /** The filters chosen that say nothing of a widget's rows (ADR 0253). */

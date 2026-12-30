@@ -172,14 +172,7 @@ describe("a funnel on a dashboard", () => {
       columns: [{ column: "stage", access: "hide" }],
     });
     const withheld = await read(id, world.viewer);
-    expect(withheld).toMatchObject({
-      keyTypes: { category: null, series: null },
-      categories: [],
-      series: [{ name: "", values: [] }],
-    });
-    for (const stage of STAGES) {
-      expect(JSON.stringify(withheld)).not.toContain(stage);
-    }
+    expect(withheld).toEqual({ kind: "withheld" });
     expect(await read(id)).toMatchObject({ categories: STAGES });
   });
 });

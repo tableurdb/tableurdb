@@ -30,6 +30,7 @@ import {
   FigureAwaited,
   FigureUnread,
   NotFilteredBy,
+  NotReadSince,
   WidgetFigure,
   WidgetKindIcon,
 } from "../dashboards/widget-figure";
@@ -39,14 +40,12 @@ import {
   WIDGET_PLACE,
   widgetCell,
 } from "../dashboards/widget-layout";
+import { READ_AGAIN } from "../dashboards/read-again";
 import { configString } from "../dashboards/widget-form-model";
 import { widgetFault } from "../dashboards/widget-view";
 import { AboutButton } from "../shell/about-dialog";
 import { TIME_ZONE } from "./link-rows";
 import { ASK_LINK, ShareOpened, useShareAccess } from "./share-access";
-
-/** How often the figures of a page left open are read again. */
-const FIGURES_AGAIN_MS = 5 * 60_000;
 
 const NO_CHOICES: DashboardChoices = {};
 
@@ -225,7 +224,7 @@ function LinkedWidget({
       },
       WHILE_SHOWN,
     ),
-    refetchInterval: FIGURES_AGAIN_MS,
+    ...READ_AGAIN,
     // Another choice: what was drawn stays, faded, until the new is there.
     placeholderData: keepPreviousData,
   });
@@ -277,6 +276,13 @@ function LinkedWidget({
         )}
       </div>
       <NotFilteredBy filters={apart} />
+      {/* No line above the page says so here, as the app's does: a screen on
+          a wall would show this morning's figures as those of now. */}
+      {shown &&
+      !data.isPlaceholderData &&
+      (data.isError || data.fetchStatus === "paused") ? (
+        <NotReadSince at={data.dataUpdatedAt} />
+      ) : null}
     </article>
   );
 }
