@@ -19,6 +19,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { reasonOf } from "../../lib/errors";
 import { unreadable } from "../../lib/failed-reads";
+import { useFramedPage } from "../../lib/framed-page";
 import { usePageTab } from "../../lib/page-tab";
 import { type RouterOutputs, trpc, useTRPC, WHILE_SHOWN } from "../../lib/trpc";
 import { useWeekStart } from "../../lib/week";
@@ -130,6 +131,7 @@ function LinkedDashboard({
   onChoose: (choices: DashboardChoices | undefined) => void;
 }) {
   const { t } = useLingui();
+  const { framed, page } = useFramedPage();
   const { dashboard, partial } = data;
   // A link's fields say how a value is written, and nothing they are of.
   const tables = data.tables as unknown as readonly ReadTable[];
@@ -141,18 +143,19 @@ function LinkedDashboard({
   const pick = (id: string, choice: DashboardChoice | undefined) =>
     onChoose(withChoice(choices, id, choice));
   return (
-    <main className="flex h-screen flex-col">
+    <main ref={page} className={cn("flex flex-col", !framed && "h-screen")}>
       <header className="flex items-center gap-2 border-b border-border bg-card px-4 py-3">
         <InstanceMark className="h-6 w-6" named />
         <h1 className="min-w-0 truncate font-semibold">{dashboard.name}</h1>
         <AboutButton />
       </header>
       {/* The figures scroll in a region of their own, which takes the
-          keyboard: most hold nothing to focus. */}
+          keyboard: most hold nothing to focus. In a site's frame, that
+          site's page scrolls them. */}
       <div
         role="region"
         aria-label={t`Figures`}
-        tabIndex={0} // NOSONAR: scrollable region takes the keyboard (a figure holds nothing to focus)
+        tabIndex={framed ? undefined : 0} // NOSONAR: scrollable region takes the keyboard (a figure holds nothing to focus)
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:p-6"
       >
         <DashboardFilterBar

@@ -404,6 +404,13 @@ place. If someone changed a field meanwhile, they are told what it holds now
 before they replace it. The link serves again until its end or until you revoke
 it, and the same window says when it was last answered.
 
+A link can be shown in the pages of a site. Name the site when you make the link, in
+**Sites that may embed it**, then press **Copy the embed code** and paste it in the site's
+page. A form or a dashboard takes the height it needs there, and the page goes to what comes
+next in it: a step, a refusal, the thanks. A site that takes no script in its pages, or hides
+its address from its frames, keeps the frame alone, 600 pixels high, which scrolls. No other
+site can show the link.
+
 Whoever made a link changes it without sending another: "Change", beside it in
 the sharing dialog, gives it another password or takes it off, moves its end,
 past or to come, and says whether its data is copied and which sites embed it.

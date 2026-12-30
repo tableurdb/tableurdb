@@ -8,7 +8,7 @@ import {
   SkeletonRows,
 } from "@tableurdb/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
@@ -17,7 +17,7 @@ import { calendarScale } from "../views/calendar-period";
 import { plural } from "@lingui/core/macro";
 import { useSearch } from "../../lib/use-search";
 import { useLingui } from "@lingui/react/macro";
-import { InstanceMark } from "../brand/instance-mark";
+import { InstanceMark, useInstanceIdentity } from "../brand/instance-mark";
 import { AboutButton } from "../shell/about-dialog";
 import { SortHeader } from "../sort-header";
 import { LoadFailed } from "../shell/load-failed";
@@ -43,6 +43,7 @@ import { PublicKanban } from "./public-kanban";
 import { ASK_LINK, ShareOpened, useShareAccess } from "./share-access";
 import { useLocale } from "../../lib/i18n";
 import { LargestFile } from "../../lib/largest-file";
+import { useFramedPage } from "../../lib/framed-page";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { usePageTab } from "../../lib/page-tab";
 import { NO_PEOPLE } from "../../lib/people";
@@ -421,6 +422,65 @@ export function PublicRows({
   );
 }
 
+/** The sheet a form is drawn on. */
+const SHEET =
+  "mx-auto max-w-xl rounded-sm border border-border bg-card p-4 sm:p-6";
+
+/**
+ * A form as its visitors read it: its title, and nothing of the names its
+ * table and its view have for who works in them. In a site's frame it is a
+ * part of that site's page, and says under it whose form it is.
+ */
+function FormPage({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string | undefined;
+  children: ReactNode;
+}) {
+  const { framed, page } = useFramedPage("clear");
+  const { name } = useInstanceIdentity();
+  const said = (
+    <>
+      <h1 className={entityHeading()}>{title}</h1>
+      {description ? (
+        <p className="mt-2 text-sm whitespace-pre-line text-muted-foreground">
+          {description}
+        </p>
+      ) : null}
+      {children}
+    </>
+  );
+  if (framed) {
+    return (
+      <main ref={page} className={SHEET}>
+        {said}
+        <footer className="mt-6 flex items-center gap-2 border-t border-border pt-2">
+          <InstanceMark className="h-4 w-4" />
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
+            {name}
+          </span>
+          <AboutButton />
+        </footer>
+      </main>
+    );
+  }
+  return (
+    <main className="flex h-screen flex-col">
+      <header className="flex items-center gap-2 border-b border-border bg-card px-4 py-3">
+        <InstanceMark className="h-6 w-6" />
+        <span className="min-w-0 truncate font-semibold">{name}</span>
+        <AboutButton />
+      </header>
+      <div className="flex-1 overflow-y-auto bg-muted/40 p-3 sm:p-6">
+        <div className={SHEET}>{said}</div>
+      </div>
+    </main>
+  );
+}
+
 export function PublicView({ token }: { token: string }) {
   const api = useTRPC();
   const share = useShareAccess(token);
@@ -430,10 +490,7 @@ export function PublicView({ token }: { token: string }) {
   });
   // A visitor's tab says which link it holds, as a signed-in page's does.
   const held = opened.data?.locked === false ? opened.data : undefined;
-  usePageTab(
-    held?.view.config.form?.title || held?.view.name,
-    held?.table.name,
-  );
+  usePageTab(held?.view.name, held?.table?.name);
 
   return (
     <ShareOpened
@@ -449,50 +506,44 @@ export function PublicView({ token }: { token: string }) {
         const columns = data.columns as unknown as CatalogColumn[];
         const viewType = data.view.viewType;
         const { config } = data.view;
+        if (viewType === "form") {
+          const form = config.form ?? {};
+          return (
+            <FormPage title={data.view.name} description={form.description}>
+              {data.view.window === "open" ? (
+                <LargestFile value={data.largestFile ?? undefined}>
+                  <PublicForm
+                    token={token}
+                    access={access}
+                    columns={columns}
+                    form={form}
+                    visitor={data.visitor}
+                    row={data.row}
+                  />
+                </LargestFile>
+              ) : (
+                <FormClosed
+                  token={token}
+                  window={data.view.window}
+                  form={form}
+                />
+              )}
+            </FormPage>
+          );
+        }
         return (
           <main className="flex h-screen flex-col">
             <header className="flex items-center gap-2 border-b border-border bg-card px-4 py-3">
               <InstanceMark className="h-6 w-6" named />
               <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">
-                  {data.table.name}
+                  {data.table?.name}
                 </p>
                 <h1 className="truncate font-semibold">{data.view.name}</h1>
               </div>
               <AboutButton />
             </header>
-            {viewType === "form" ? (
-              <div className="flex-1 overflow-y-auto bg-muted/40 p-3 sm:p-6">
-                <div className="mx-auto max-w-xl rounded-sm border border-border bg-card p-4 sm:p-6">
-                  <h2 className={entityHeading()}>
-                    {config.form?.title || data.view.name}
-                  </h2>
-                  {config.form?.description ? (
-                    <p className="mt-2 text-sm whitespace-pre-line text-muted-foreground">
-                      {config.form.description}
-                    </p>
-                  ) : null}
-                  {data.view.window === "open" ? (
-                    <LargestFile value={data.largestFile ?? undefined}>
-                      <PublicForm
-                        token={token}
-                        access={access}
-                        columns={columns}
-                        form={config.form ?? {}}
-                        visitor={data.visitor}
-                        row={data.row}
-                      />
-                    </LargestFile>
-                  ) : (
-                    <FormClosed
-                      token={token}
-                      window={data.view.window}
-                      form={config.form ?? {}}
-                    />
-                  )}
-                </div>
-              </div>
-            ) : data.view.calendar ? (
+            {data.view.calendar ? (
               // A calendar whose link shows its dates is drawn as one.
               <PublicCalendar
                 token={token}

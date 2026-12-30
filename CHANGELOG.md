@@ -99,6 +99,10 @@ first.
   last one at once are not both taken. The link then says that the form has all the
   answers it takes. A row deleted gives its place back, and the settings say how many are
   taken. New refusal: `form_full`. Migration 0042. ADR 0291.
+- **An embedded form or dashboard takes its height.** The code a link gives to paste now
+  tells the site how high its frame should be, and to show what comes next: a step, a
+  refusal, the thanks. Nothing scrolls inside the page any more. A frame pasted before keeps
+  its 600 pixels: paste the code of a new link to change it. ADR 0303.
 - **A form is tried before it is sent.** "Try this form", beside it, opens the page a link
   would show, with the settings of the screen, saved yet or not. What is sent is checked as
   an answer is, down to the values another row holds, and its end is told: the message, or
@@ -192,6 +196,10 @@ first.
 
 ### Fixed
 
+- **A form's link no longer tells the name of its table,** nor its view's once it has a title:
+  they are for whoever works in the base. Its page shows its title and the instance's name. By
+  the API, `share.open` answers `table: null` for a form, and its title as `view.name`.
+- **In a low window, a date's calendar scrolls.** Its last week could be out of reach.
 - **Another form of the same table opens empty.** It kept what was being answered in the
   one before, down to its thanks.
 - **A webhook's call that waits, or is sent again, follows the webhook as it is now:** it

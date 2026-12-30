@@ -56,7 +56,8 @@ export function ShareDialog({
         <NewLinkForm
           opens={form ? "form" : "rows"}
           oncePerPerson={oncePerPerson}
-          title={view.name}
+          // What a site shows is named as its visitors read it.
+          title={(form && view.config.form?.title) || view.name}
           make={async (asked) => {
             const created = await trpc.catalog.createShare.mutate({
               viewId: view.id,
