@@ -579,6 +579,7 @@ export interface Deliveries {
   eventId: string | null;
   finishedAt: Timestamp | null;
   id: Generated<string>;
+  inLine: Generated<boolean>;
   integrationId: string | null;
   nextAttemptAt: Timestamp | null;
   origin: ColumnType<"integration" | "webhook", never, never>;

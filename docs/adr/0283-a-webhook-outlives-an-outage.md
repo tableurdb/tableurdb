@@ -28,9 +28,14 @@ already kept them busy for forty minutes a round.
   speak of the address, not of what it was sent: the others would fail too. The webhook
   is quiet for as long as it has been failing, a minute at least, an hour at most.
   Then **one** delivery is let through to ask; it holds one worker, whatever waits.
-- **What waits spends no attempt.** It is put off until the quiet ends. Once a call
-  goes through, it is brought forward, the oldest first for the first five hundred.
-- **What has failed is brought forward too, after an hour of silence,** and not
+- **What waits spends no attempt, and stands in line** (migration 0038). A webhook has
+  one line. One job at a time takes from it what is left, in the order things happened,
+  ten a second at most, once the quiet is over: an address that has just come back is not
+  put down again, and however many wait, they hold one worker, ten seconds at a time.
+- **One that cannot be prepared holds up no other.** A fault met before the call, a rule
+  of rows that no longer reads for one, is not the address's: that delivery says so and
+  goes to its own tries, and the line goes on with the next.
+- **What has failed joins the line too, after an hour of silence,** and not
   otherwise: its next try may be ten hours away. A delivery refused on its own account
   while the others go through would else be tried again at each of them, and be given
   up in minutes.
@@ -49,6 +54,15 @@ already kept them busy for forty minutes a round.
   by hand** end the quiet: somebody has just said that the address is back. A webhook
   changed or switched on again sends what waits at once.
 
+- **What was given up is sent again in one gesture:** all that a webhook gave up, or
+  what is of the last 2 or 7 days, by whoever may send one again. It joins the line,
+  however much it is, and the webhook starts over: it had perhaps been failing for five
+  days, and the first refusal would have switched it off with the others still to leave. It
+  is refused while the webhook is off, for one delivery too, which was given up again
+  without a word.
+- **What was kept is held to the webhook as it is when it leaves:** no value when it was
+  told since to send none, and nothing while its table or its base is in the trash.
+
 ## Consequences
 
 - Nothing asks by itself: the next delivery that is due does, an hour later at most
@@ -56,7 +70,8 @@ already kept them busy for forty minutes a round.
   test" asks at once.
 - A delivery that comes due while the webhook is off is given up, as before, and may be
   sent again by hand.
-- Events may arrive after later ones, as before. `occurredAt` orders them.
+- Events may arrive after later ones, as before: what happens while a line empties is
+  sent at once, before what is left of it. `occurredAt` orders them.
 - How many deliveries were given up in a row is no longer kept (migration 0035): a
   webhook says since when nothing has gone through.
 - A webhook that writes to an address by mail follows the same rules when the relay is
@@ -64,6 +79,11 @@ already kept them busy for forty minutes a round.
 
 ## Rejected
 
+- **A job for each delivery sent again, ten a second:** once a call takes half a second,
+  ten thousand of them hold every worker for an hour, in no order, and those that come
+  due while the address is away all come back at the same minute.
+- **Holding what happens now behind the line:** in order, and an hour late for a line of
+  old events.
 - **A quiet for every address, shared by the webhooks that call it:** two tables would
   tell each other of a third party's state, and a wrong secret on one would hold the
   other.

@@ -1163,9 +1163,19 @@ export const webhookIdInputSchema = z.object({ webhookId: z.uuid() });
 export const webhookDeliveriesInputSchema = z.object({
   webhookId: z.uuid(),
   limit: z.int().min(1).max(200).default(50),
+  /** Only those given up. */
+  failed: z.boolean().optional(),
 });
 
 export const retryDeliveryInputSchema = z.object({ deliveryId: z.uuid() });
+
+/** How far back the deliveries that failed are sent again together. */
+export const SENT_AGAIN_DAYS = [2, 7, 30] as const;
+
+export const retryDeliveriesInputSchema = z.object({
+  webhookId: z.uuid(),
+  days: z.literal(SENT_AGAIN_DAYS),
+});
 
 export const deleteWebhookInputSchema = z.object({ webhookId: z.uuid() });
 

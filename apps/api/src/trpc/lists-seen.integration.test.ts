@@ -358,6 +358,8 @@ describe("the automations and webhooks someone is shown", () => {
         planner.call().catalog.renewWebhookSecret({ webhookId: id }),
       webhookDeliveries: (id: string) =>
         planner.call().catalog.webhookDeliveries({ webhookId: id }),
+      retryDeliveries: (id: string) =>
+        planner.call().catalog.retryDeliveries({ webhookId: id, days: 7 }),
       retryDelivery: async (id: string) =>
         planner
           .call()
@@ -375,6 +377,7 @@ describe("the automations and webhooks someone is shown", () => {
     ).toBe("no_row");
     expect(await errorCode(asks.webhookDeliveries(shown))).toBe("ok");
     expect(await errorCode(asks.retryDelivery(shown))).toBe("ok");
+    expect(await errorCode(asks.retryDeliveries(shown))).toBe("ok");
     expect(await errorCode(asks.updateWebhook(shown))).toBe("ok");
     expect(await errorCode(asks.renewWebhookSecret(shown))).toBe("ok");
     expect((await hooksListed(owner)).names).toContain("Pay feed");

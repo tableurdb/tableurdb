@@ -57,6 +57,7 @@ import {
 import {
   purgeDeliveries,
   runDelivery,
+  runLine,
   sweepDeliveries,
   type Destinations,
 } from "../outbound/deliveries.js";
@@ -219,7 +220,11 @@ export function consumerTasks(
   return tasks;
 }
 
-const deliveryPayloadSchema = z.object({ deliveryId: z.uuid() });
+const deliveryPayloadSchema = z.object({
+  deliveryId: z.uuid(),
+  attempts: z.int().min(0).optional(),
+});
+const linePayloadSchema = z.object({ webhookId: z.uuid() });
 // A webhook call carries its body's values, and no row event.
 const automationRunPayloadSchema = eventPayloadSchema.partial().extend({
   automationId: z.uuid(),
@@ -362,8 +367,12 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
     };
   }
   const deliveryAttempt: Task = async (payload) => {
-    const { deliveryId } = deliveryPayloadSchema.parse(payload);
-    await runDelivery(deps.db, await destinations(), deliveryId);
+    const { deliveryId, attempts } = deliveryPayloadSchema.parse(payload);
+    await runDelivery(deps.db, await destinations(), deliveryId, attempts);
+  };
+  const webhookLine: Task = async (payload) => {
+    const { webhookId } = linePayloadSchema.parse(payload);
+    await runLine(deps.db, webhookDestination(await hookDeps()), webhookId);
   };
   const automationRun: Task = async (payload) => {
     const input = automationRunPayloadSchema.parse(payload);
@@ -448,6 +457,7 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
       handleWebhookEvent(await hookDeps(), event),
     ),
     [TASKS.deliveryAttempt]: deliveryAttempt,
+    [TASKS.webhookLine]: webhookLine,
     [TASKS.assignmentsEvent]: async (payload) => {
       const { events: together } = eventsPayloadSchema.parse(payload);
       await handleAssignments(await notifyDeps(), together);
@@ -890,6 +900,7 @@ export const TASK_ASKS: Record<TaskName, Declaration> = {
     exception: "instance",
     also: ["rows.read", "data.export"],
   },
+  webhook_line: { asks: ["rows.read", "data.export"] },
   assignments_event: { filters: ["rows.read"] },
   // What one that takes values out waits for is read as its author exports.
   automations_event: {

@@ -1359,6 +1359,7 @@ refusal notify_secret_again 400
 refusal notify_needs_mail 400
 refusal webhook_headers_again 400
 refusal invalid_delivery 400
+refusal webhook_switched_off 400
 refusal syslog_unreachable 400
 refusal invalid_syslog_target 400
 refusal invalid_automation 400

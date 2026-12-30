@@ -13,8 +13,12 @@ import {
   textLink,
   Tooltip,
 } from "@tableurdb/ui";
-import { isEmail, WEBHOOK_EVENTS } from "@tableurdb/core";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isEmail, SENT_AGAIN_DAYS, WEBHOOK_EVENTS } from "@tableurdb/core";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { History, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { sortRows } from "../../lib/sort-rows";
@@ -50,8 +54,98 @@ import {
 } from "./webhook-form-model";
 import type { People } from "../../lib/people";
 
+type SentAgainDays = (typeof SENT_AGAIN_DAYS)[number];
+
+/** How many deliveries of a webhook stand in its line. */
+function InLine(props: { waiting: number }) {
+  const { t } = useLingui();
+  if (props.waiting === 0) return null;
+  return (
+    <p className="text-xs text-muted-foreground">
+      {plural(props.waiting, {
+        one: "# delivery in line",
+        other: "# deliveries in line",
+      })}
+      {" · "}
+      {t`sent one after the other, ten a second at most`}
+    </p>
+  );
+}
+
+/** Sends again together what a webhook gave up, as far back as is chosen. */
+function SendAgainTogether(props: {
+  webhookId: string;
+  active: boolean;
+  givenUp: ReadonlyArray<{ days: SentAgainDays; count: number }>;
+  onSent: () => Promise<unknown>;
+}) {
+  const { t } = useLingui();
+  const [days, setDays] = useState<SentAgainDays>(SENT_AGAIN_DAYS[2]);
+  const { run, busy } = useAct(props.onSent);
+  const countOf = (span: SentAgainDays) =>
+    props.givenUp.find((each) => each.days === span)?.count ?? 0;
+  const count = countOf(days);
+  const spans: Record<SentAgainDays, string> = {
+    2: t`Of the last 2 days (${{ count: countOf(2) }})`,
+    7: t`Of the last 7 days (${{ count: countOf(7) }})`,
+    30: t`All those kept (${{ count: countOf(30) }})`,
+  };
+  if (countOf(30) === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Select
+        aria-label={t`Failed deliveries to send again`}
+        className="w-auto"
+        value={days}
+        onChange={(event) => {
+          const chosen = Number(event.target.value);
+          setDays(SENT_AGAIN_DAYS.find((span) => span === chosen) ?? 30);
+        }}
+      >
+        {SENT_AGAIN_DAYS.map((span) => (
+          <option key={span} value={span}>
+            {spans[span]}
+          </option>
+        ))}
+      </Select>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={!props.active || busy || count === 0}
+        onClick={() =>
+          void run(async () => {
+            const { queued } = await trpc.catalog.retryDeliveries.mutate({
+              webhookId: props.webhookId,
+              days,
+            });
+            toast.success(
+              plural(queued, {
+                one: "# delivery queued again",
+                other: "# deliveries queued again",
+              }),
+            );
+          })
+        }
+      >
+        {plural(count, {
+          one: "Send again the # that failed",
+          other: "Send again the # that failed",
+        })}
+      </Button>
+      {props.active ? null : (
+        <p className="text-xs text-muted-foreground">
+          {t`Turn the webhook on to send them again.`}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function DeliveriesDialog(props: {
   webhookId: string;
+  active: boolean;
+  /** Opened on those that failed. */
+  failed: boolean;
   baseId: string;
   tableId: string;
   onClose: () => void;
@@ -63,13 +157,23 @@ function DeliveriesDialog(props: {
   const api = useTRPC();
   const queryClient = useQueryClient();
   const eventLabel = useEventLabel();
+  const [failed, setFailed] = useState(props.failed);
   const options = api.catalog.webhookDeliveries.queryOptions({
     webhookId: props.webhookId,
     limit: 50,
+    ...(failed ? { failed } : {}),
   });
   // A delivery is written a moment after its row, then tried, and tried
   // again when it fails: the log is read again while it is open.
-  const deliveries = useQuery({ ...options, refetchInterval: 5_000 });
+  const deliveries = useQuery({
+    ...options,
+    refetchInterval: 5_000,
+    placeholderData: keepPreviousData,
+  });
+  const refresh = () =>
+    queryClient.invalidateQueries({
+      queryKey: api.catalog.webhookDeliveries.queryKey(),
+    });
   const columns = useColumnSort<
     "date" | "row" | "event" | "result" | "attempts"
   >();
@@ -114,6 +218,24 @@ function DeliveriesDialog(props: {
           <LoadFailed error={deliveries.error} part />
         ) : null}
         {deliveries.data ? (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <label className="flex min-h-6 items-center gap-1.5 text-sm">
+              <Checkbox
+                checked={failed}
+                onChange={(event) => setFailed(event.target.checked)}
+              />
+              {t`Failed only`}
+            </label>
+            <SendAgainTogether
+              webhookId={props.webhookId}
+              active={props.active}
+              givenUp={deliveries.data.givenUp}
+              onSent={refresh}
+            />
+            <InLine waiting={deliveries.data.waiting} />
+          </div>
+        ) : null}
+        {deliveries.data ? (
           <TableScroll label={t`Delivery log`} both className="max-h-[56vh]">
             <table className="w-full text-xs">
               <thead className="sticky top-0 bg-muted text-left">
@@ -151,6 +273,11 @@ function DeliveriesDialog(props: {
                           {t`Next try: ${{ date: when.instant(delivery.nextAttemptAt) }}`}
                         </span>
                       ) : null}
+                      {delivery.inLine ? (
+                        <span className="block text-muted-foreground">
+                          {t`In line, after those that happened before it`}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="px-2 py-1 tabular-nums">
                       {delivery.attempts}
@@ -167,9 +294,7 @@ function DeliveriesDialog(props: {
                                 deliveryId: delivery.id,
                               });
                               toast.success(t`Delivery queued again`);
-                              await queryClient.invalidateQueries({
-                                queryKey: options.queryKey,
-                              });
+                              await refresh();
                             } catch (cause) {
                               refusal.say(cause);
                             }
@@ -185,7 +310,7 @@ function DeliveriesDialog(props: {
             </table>
             {deliveries.data.deliveries.length === 0 ? (
               <p className="p-3 text-sm text-muted-foreground">
-                {t`No deliveries yet.`}
+                {failed ? t`No failed delivery.` : t`No deliveries yet.`}
               </p>
             ) : null}
           </TableScroll>
@@ -561,7 +686,10 @@ export function WebhooksPanel(props: {
   // where its form was.
   const [made, setMade] = useState<{ secret: string; hook: string | null }>();
   const [renewing, setRenewing] = useState<{ id: string; label: string }>();
-  const [journal, setJournal] = useState<string | null>(null);
+  const [journal, setJournal] = useState<{
+    hook: string;
+    failed: boolean;
+  } | null>(null);
   const [adding, setAdding] = useState(false);
   const [openEarlier, setOpenEarlier] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -687,7 +815,7 @@ export function WebhooksPanel(props: {
                   size="icon"
                   variant="ghost"
                   aria-label={t`Delivery log`}
-                  onClick={() => setJournal(hook.id)}
+                  onClick={() => setJournal({ hook: hook.id, failed: false })}
                 >
                   <History className="h-4 w-4" aria-hidden />
                 </Button>
@@ -741,6 +869,19 @@ export function WebhooksPanel(props: {
               <p className="text-xs text-warning">
                 {t`Nothing has got through since ${{ date: when.instant(hook.failingSince) }}: its calls wait, and are tried again.`}
               </p>
+            ) : null}
+            <InLine waiting={hook.waiting} />
+            {hook.failed > 0 ? (
+              <button
+                type="button"
+                className={textLink("min-h-6 self-start text-xs")}
+                onClick={() => setJournal({ hook: hook.id, failed: true })}
+              >
+                {plural(hook.failed, {
+                  one: "# delivery failed: look, and send it again",
+                  other: "# deliveries failed: look, and send them again",
+                })}
+              </button>
             ) : null}
             {made?.hook === hook.id ? (
               <SigningSecret
@@ -816,10 +957,18 @@ export function WebhooksPanel(props: {
       )}
       {journal ? (
         <DeliveriesDialog
-          webhookId={journal}
+          webhookId={journal.hook}
+          failed={journal.failed}
+          active={
+            hooks.data?.webhooks.find(({ id }) => id === journal.hook)
+              ?.active ?? false
+          }
           baseId={props.baseId}
           tableId={props.tableId}
-          onClose={() => setJournal(null)}
+          onClose={() => {
+            setJournal(null);
+            void refresh();
+          }}
         />
       ) : null}
       {renewing ? (

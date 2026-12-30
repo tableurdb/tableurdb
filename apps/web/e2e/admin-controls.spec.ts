@@ -400,7 +400,7 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
               set_config('tableurdb.source', 'web', true)`,
       [owned[0]?.user, owned[0]?.table],
     );
-    // Switched off: sent again, it is refused at once, and nothing leaves.
+    // Its secret opens with no key: whatever is asked of it, nothing leaves.
     const { rows: hooks } = await control.query<{ id: string }>(
       `insert into webhooks (table_id, name, kind, target, events,
          secret_ciphertext, secret_nonce, active)
@@ -445,19 +445,35 @@ test("an administrator ends a session, reads the sign-ins, and exports access", 
     await expect(hookRow).toBeVisible();
     await expect(channelRow).toHaveCount(0);
     expect(await accessibilityViolations(page)).toEqual([]);
-    // The proof given above still stands.
+    const attempts = async () => {
+      const { rows } = await control.query<{ attempts: number }>(
+        "select attempts from deliveries where id = $1",
+        [gaveUp[0]?.id],
+      );
+      return rows[0]?.attempts;
+    };
+    // The proof given above still stands. A webhook turned off sends nothing
+    // again, and the page says what to do first.
+    await hookRow.getByRole("button", { name: "Try again" }).click();
+    await expect(
+      page.getByText("This webhook is turned off: turn it on"),
+    ).toBeVisible();
+    expect(await attempts()).toBe(4);
+    await control.query("begin");
+    await control.query(
+      `select set_config('tableurdb.user_id', $1, true),
+              set_config('tableurdb.table_id', $2, true),
+              set_config('tableurdb.source', 'web', true)`,
+      [owned[0]?.user, owned[0]?.table],
+    );
+    await control.query("update webhooks set active = true where id = $1", [
+      hooks[0]?.id,
+    ]);
+    await control.query("commit");
     await hookRow.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByText("Delivery queued again")).toBeVisible();
     // From its first attempt: the count starts again.
-    await expect
-      .poll(async () => {
-        const { rows } = await control.query<{ attempts: number }>(
-          "select attempts from deliveries where id = $1",
-          [gaveUp[0]?.id],
-        );
-        return rows[0]?.attempts;
-      })
-      .toBe(0);
+    await expect.poll(attempts).toBeLessThanOrEqual(1);
     await control.query("delete from instance_integrations where id = $1", [
       channels[0]?.id,
     ]);
