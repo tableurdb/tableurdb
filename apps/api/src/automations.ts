@@ -98,7 +98,7 @@ import {
 } from "./attachments.js";
 import type { AutomationRow, Database, DB } from "@tableurdb/db";
 import { sql, type UpdateQueryBuilder, type UpdateResult } from "kysely";
-import { hashSecret, liveAccess } from "./auth/delegated.js";
+import { hashSecret, liveAccess, sqlArray } from "./auth/delegated.js";
 import type { Bus } from "./realtime/bus.js";
 import { z } from "zod";
 import { reachOf } from "./auth/access.js";
@@ -174,6 +174,20 @@ import {
 } from "./observability.js";
 import { addJob, addJobs, type calledSchema, TASKS } from "./queue/jobs.js";
 import { PROCESS_STOPPED } from "./queue/release.js";
+import {
+  type ActionNumber,
+  atLeast,
+  firstLeft,
+  lastDone,
+  LEFT_OUT,
+  placeIn,
+  placeNamed,
+  placesStanding,
+  placeStands,
+  type RunPlace,
+  runPlaceSchema,
+  TAKEN_UP,
+} from "./run-place.js";
 import { RunSeats } from "./run-seats.js";
 import { acquireLock, isLocked, releaseLock } from "./realtime/locks.js";
 import {
@@ -1431,10 +1445,16 @@ function kindOf(type: string): string {
  * kind and whether it held, not what it said or its scripts wrote.
  */
 export function stepsOutline(
-  steps: readonly { type: string; ok: boolean }[] | null,
-): { type: string; ok: boolean }[] | null {
+  steps: readonly Pick<Step, "type" | "ok" | "again">[] | null,
+): Pick<Step, "type" | "ok" | "again">[] | null {
   // What follows its kind tells of the row: the branch taken, whom it names.
-  return steps?.map(({ type, ok }) => ({ type: kindOf(type), ok })) ?? null;
+  return (
+    steps?.map(({ type, ok, again }) => ({
+      type: kindOf(type),
+      ok,
+      ...(again === undefined ? {} : { again }),
+    })) ?? null
+  );
 }
 
 /**
@@ -1469,16 +1489,22 @@ export function withoutScriptWords<
 
 /**
  * The runs of an automation, the last first; or those that wait alone, the
- * first to go on first. `resumesAt` is said of a run that can be stopped.
+ * first to go on first; or those of `among`. `resumesAt` is said of a run that
+ * can be stopped.
  */
 export async function listRuns(
   db: Database,
   automationId: string,
-  { limit, waiting }: { limit: number; waiting: boolean },
+  {
+    limit,
+    waiting,
+    among,
+  }: { limit: number; waiting: boolean; among?: readonly string[] | undefined },
 ) {
   const rows = await db
     .selectFrom("automationRuns as r")
     .leftJoin("users as u", "u.id", "r.triggeredBy")
+    .leftJoin("users as t", "t.id", "r.takenUpBy")
     .leftJoin("automationWaits as w", (join) =>
       join.onRef("w.runId", "=", "r.id").on("w.takenAt", "is", null),
     )
@@ -1493,22 +1519,33 @@ export async function listRuns(
       "r.finishedAt",
       "u.displayName as triggeredBy",
       "r.triggeredBy as starterId",
+      "t.displayName as takenUpBy",
       "w.resumeAt",
+      "w.keptAt",
     ])
     .where("r.automationId", "=", automationId)
     .$if(waiting, (query) =>
       query.where("w.resumeAt", "is not", null).orderBy("w.resumeAt"),
     )
+    .$if(among !== undefined, (query) =>
+      query.where(
+        "r.id",
+        "=",
+        sql<string>`any(${sqlArray(among ?? [], "uuid")})`,
+      ),
+    )
     .orderBy("r.startedAt", "desc")
     .limit(limit)
     .execute();
-  return rows.map(({ resumeAt, ...row }) => {
+  return rows.map(({ resumeAt, keptAt, ...row }) => {
     // As `logRun` keeps them.
     const steps: Step[] | null = row.steps;
     return {
       ...row,
       steps,
       resumesAt: resumeAt?.toISOString() ?? null,
+      // It failed, and waits for its turn to go on, not for a moment.
+      itsTurn: keptAt !== null,
       startedAt: row.startedAt.toISOString(),
       finishedAt: row.finishedAt?.toISOString() ?? null,
     };
@@ -1852,6 +1889,10 @@ export type Step = {
   report?: FollowedReport;
   /** When the run was to go on, for a wait. */
   until?: string;
+  /** When a run that had failed went on from here. */
+  since?: string;
+  /** How many steps that had failed are done again from here. */
+  again?: number;
   /** The loop's row it stopped at, or, in a trial, was about. */
   row?: StepRow;
   would?: Would;
@@ -2063,17 +2104,24 @@ type RunRequest = {
   /** It waited past the limit of a delay: it is logged, and does nothing. */
   dropped?: boolean;
   /**
-   * The run it goes on with, the wait of its automation that is over, and
-   * whom it acted as until then.
+   * The run it goes on with, whom it acted as until then, and where it is:
+   * the wait of its automation that is over, or the action it failed at.
    */
   resumed?: {
     runId: string;
-    stepId: string;
     by: string;
     /** For one started by hand, the actions its starter saw (`actionsSeen`). */
     seen: string | undefined;
+    stepId: string | null;
+    place: RunPlace | null;
+    /** What it knew there, besides `extra`. */
+    kept: Pick<WaitContext, "cut" | "inRows">;
     /** Its row met the condition it waited for, before its time was up. */
     met: boolean;
+    /** When its wait was to end, or when somebody had it go on. */
+    at: Date;
+    /** Of one that had failed, since when it is kept. */
+    keptAt: Date | undefined;
   };
   /**
    * A trial: it reads and evaluates, and neither writes, sends, makes a
@@ -2100,11 +2148,20 @@ type RunEnd = {
     /** It may be over before: a change of its row since is looked for. */
     until: boolean;
   };
+  /** Where one that failed may be taken up again, and with what. */
+  rest?: { place: RunPlace; context: WaitContext; keptAt?: Date | undefined };
 };
 
+/** What the steps of one row of a loop gave those after them. */
+const givenSchema = z.object({
+  given: z.record(z.string(), z.string()),
+  cut: z.boolean().optional(),
+});
+type Given = z.infer<typeof givenSchema>;
+
 /**
- * What a run that waits keeps of what it knew: all that reading its row again
- * does not tell. `given` is what its call's body, and its steps, gave the
+ * What a run that waits, or that failed and may go on, keeps of what it knew:
+ * all that reading its row again does not tell. `given` is what its call's body, and its steps, gave the
  * texts of those after them; `by`, whom it acted as when they did.
  */
 const waitContextSchema = z.object({
@@ -2114,8 +2171,17 @@ const waitContextSchema = z.object({
   given: z.record(z.string(), z.string()),
   /** Of one started by hand, the fingerprint of the actions its starter saw. */
   seen: z.string().optional(),
+  /** Whether the last call was answered more than was read of it. */
+  cut: z.boolean().optional(),
+  /** What a loop's steps had given, by the row left to do. */
+  inRows: z.record(z.string(), givenSchema).optional(),
 });
 type WaitContext = z.infer<typeof waitContextSchema>;
+
+/** Where a run is inside a branch or a loop, and what the rows left had been given. */
+type Inside = Pick<RunPlace, "branch" | "rows" | "noneDone"> &
+  Partial<Pick<RunPlace, "failed">> &
+  Pick<WaitContext, "inRows">;
 
 /** What every action of one run reads and writes with. */
 type Run = {
@@ -2123,8 +2189,12 @@ type Run = {
   automation: RunnableAutomation;
   request: RunRequest;
   actions: readonly AutomationAction[];
-  /** The place of its first action: what is before a wait that is over is done. */
+  /** The place of its first action: what is before it is done. */
   from: number;
+  /** Where it goes on inside that action, when it failed there. */
+  goesOnIn: Inside | null;
+  /** Where it stopped inside its last action, when it did. */
+  inside: Inside | null;
   /** What its steps, and what started it, gave the texts after them. */
   given: Record<string, string>;
   /**
@@ -2177,6 +2247,11 @@ type Run = {
   failedMs: number;
   /** Set by a failure that nobody asked to go on past. */
   ends: boolean;
+  /**
+   * The last action that stopped a list: its place among its siblings, and what
+   * those before it had given, which a call that was refused has written over.
+   */
+  stopped: { step: number; had: Given };
   /** The process its scripts share: started by the first of them. */
   scripts: ScriptRunner;
   steps: Step[];
@@ -2351,7 +2426,13 @@ async function executeRun(
   const finish = async (end: RunEnd, steps: Step[]) => {
     const { status, error } = end;
     if (!request.trial) {
-      await logRun(deps, automation, request, { ...end, startedAt, steps });
+      const wentOn = request.resumed !== undefined && "run" in opened;
+      await logRun(deps, automation, request, {
+        ...end,
+        startedAt,
+        steps,
+        wentOn,
+      });
     }
     return {
       status,
@@ -2361,7 +2442,15 @@ async function executeRun(
     };
   };
   if ("refused" in opened) {
-    return finish({ status: opened.refused, error: opened.error }, []);
+    const { refused: status, error } = opened;
+    return finish(
+      {
+        status,
+        error,
+        ...(status === "failed" ? restNotBegun(automation, request) : {}),
+      },
+      [],
+    );
   }
   const { run } = opened;
   try {
@@ -2370,6 +2459,38 @@ async function executeRun(
     // The scripts' process ends with the run.
     run.scripts.close();
   }
+}
+
+/**
+ * What is kept of a run that could not begin, or go on: its place, and what
+ * started it, which nothing else tells once it was a call.
+ */
+function restNotBegun(
+  automation: RunnableAutomation,
+  request: RunRequest,
+): Pick<RunEnd, "rest"> {
+  const { resumed, extra = {}, deleted, comment } = request;
+  const by = resumed?.by ?? request.as ?? automation.createdBy;
+  const actions = parseStored(automation)?.actions;
+  if (!by || !actions) return {};
+  const at = resumed
+    ? placeAfterWait(actions, resumed.stepId ?? "")
+    : /* its first action */ 0;
+  const place =
+    resumed?.place ??
+    (at === null ? null : placeIn(actions, { at, failed: 0 }));
+  if (!place) return {};
+  const context: WaitContext = {
+    by,
+    // What one that was to go on holds is kept whole: by the actions as they
+    // are now, it would lose what they ask once they are put right.
+    given: resumed ? extra : givenOn({ actions }, extra),
+    ...resumed?.kept,
+    ...(deleted ? { deleted } : {}),
+    ...(comment ? { comment } : {}),
+  };
+  // Nothing of it was done: it is kept no longer than it was to be.
+  return { rest: { place, context, keptAt: resumed?.keptAt } };
 }
 
 /** The event a comment's trigger waits for. */
@@ -2469,6 +2590,10 @@ function withoutNul<Value>(value: Value): Value {
   ) as Value;
 }
 
+/** An action's number as the database compares it. */
+const numbered = ([top, inside]: ActionNumber) =>
+  sql<number[]>`array[${top}, ${inside}]::integer[]`;
+
 /**
  * Writes the run in the automation's history, and when it last ran. A run
  * that waits stays one line of it: what it did after its wait is added there.
@@ -2477,16 +2602,30 @@ async function logRun(
   deps: AutomationDeps,
   automation: RunnableAutomation,
   request: RunRequest,
-  end: RunEnd & { startedAt: Date | undefined; steps: Step[] },
+  end: RunEnd & {
+    startedAt: Date | undefined;
+    steps: Step[];
+    /** Whether a run that waited, or had failed, did go on. */
+    wentOn: boolean;
+  },
 ): Promise<void> {
-  const { status, wait, startedAt } = end;
+  const { status, wait, rest, startedAt } = end;
   const { error, steps } = withoutNul({ error: end.error, steps: end.steps });
+  const reached = lastDone(steps);
   const told = {
     status,
     error: error ?? null,
     finishedAt: wait ? null : new Date(),
+    notedAt: sql<Date>`clock_timestamp()`,
   };
   const kept = await deps.db.transaction().execute(async (tx) => {
+    // First: whoever asks what is left waits for this line, or it is noted
+    // after they asked (`askedNow`).
+    await tx
+      .updateTable("automations")
+      .set({ lastRunAt: new Date(), lastRunStatus: status })
+      .where("id", "=", automation.id)
+      .execute();
     // One dropped before it went on is still held by its wait.
     if (request.resumed) {
       await tx
@@ -2500,6 +2639,9 @@ async function logRun(
           .set({
             ...told,
             steps: sql`coalesce(steps, '[]') || ${JSON.stringify(steps)}::jsonb`,
+            // It went on from there: whatever it did comes after.
+            ...(reached ? { reached: numbered(reached) } : {}),
+            ...(end.wentOn && startedAt ? { wentOnAt: startedAt } : {}),
           })
           .where("id", "=", request.resumed.runId)
           .where("status", "=", "waiting")
@@ -2513,18 +2655,17 @@ async function logRun(
             rowId: request.rowId ?? null,
             trigger: request.trigger,
             steps,
+            reached: reached && numbered(reached),
             depth: request.depth,
             triggeredBy: request.triggeredBy ?? null,
             ...(startedAt ? { startedAt } : {}),
           })
           .returning("id")
           .executeTakeFirst();
-    // With the run: what is left of it may go on, and end, at once.
-    await tx
-      .updateTable("automations")
-      .set({ lastRunAt: new Date(), lastRunStatus: status })
-      .where("id", "=", automation.id)
-      .execute();
+    // Whoever waits for its answer is told that it failed, and calls again.
+    if (logged && rest && !request.answer) {
+      await keepRest(deps, tx, automation.id, logged.id, rest);
+    }
     // Deleted while the rest of it ran: its history went with it.
     if (!wait || !logged) return null;
     await tx
@@ -2637,6 +2778,16 @@ async function zoneOf(
     : (await readGateSettings(db)).defaultTimeZone;
 }
 
+/** What the history says where a run that had failed goes on: from there, and since when. */
+function takenUp(place: RunPlace): Step {
+  return {
+    type: `${placeNamed(place)}.${TAKEN_UP}`,
+    ok: true,
+    since: new Date().toISOString(),
+    again: place.failed,
+  };
+}
+
 /** What the history says of a wait for a condition, once it is over. */
 function overBy(
   action: AutomationAction | undefined,
@@ -2672,15 +2823,24 @@ async function openRun(
     heldBack(deps, automation);
     return { refused: "failed", error: heldError(gone) };
   }
+  const { resumed } = request;
+  // What it had done is no longer what comes before: nothing says what is left.
+  if (resumed?.place && !placeStands(parsed.actions, resumed.place)) {
+    return { refused: "failed", error: "Actions changed" };
+  }
   // Its wait is no longer one of its actions: nothing says what is after it.
-  const from = request.resumed
-    ? placeAfterWait(parsed.actions, request.resumed.stepId)
-    : 0;
+  const from =
+    resumed?.place?.at ??
+    (resumed ? placeAfterWait(parsed.actions, resumed.stepId ?? "") : 0);
   if (from === null) return { refused: "skipped", error: "Wait removed" };
   if (request.depth >= MAX_EVENT_DEPTH) {
     return { refused: "skipped", error: "Loop limit" };
   }
-  if (request.dropped) return { refused: "skipped", error: "Delayed too long" };
+  if (request.dropped) {
+    // One that had failed, and was to go on, may be asked for again.
+    const refused = resumed?.place ? "failed" : "skipped";
+    return { refused, error: "Delayed too long" };
+  }
   // A press of a button is answered now: it does not wait for a place.
   const startedAt =
     request.startedAt ??
@@ -2706,9 +2866,9 @@ async function openRun(
   // What a script read, and the link a step made, were for the one it acted
   // as: whoever saved the automation since is not handed them.
   if (
-    request.resumed &&
-    request.resumed.by !== creatorId &&
-    Object.keys(request.extra ?? {}).some(givenByStep)
+    resumed &&
+    resumed.by !== creatorId &&
+    holdsOwn({ given: request.extra ?? {}, ...resumed.kept })
   ) {
     return { startedAt, refused: "failed", error: "Author changed" };
   }
@@ -2722,13 +2882,27 @@ async function openRun(
   ) {
     return { startedAt, refused: "failed", error: "Automation changed" };
   }
+  if (
+    resumed?.place &&
+    (await doneMeanwhile(deps.db, automation.id, resumed.runId, {
+      place: resumed.place,
+      since: resumed.at,
+    }))
+  ) {
+    return { startedAt, refused: "failed", error: "Done meanwhile" };
+  }
   const own = await creatorEngine(deps.db, creatorId, automation.tableId);
   if (!own) return denied;
   const takenOut = tablesTakenOut(parsed.actions, automation.tableId);
   if (!(await authorExports(deps.db, creatorId, takenOut))) return denied;
   const out = takenOut.length > 0;
   const readEngine = await valuesEngine(deps.db, creatorId, own, out);
-  const noRow = { startedAt, refused: "skipped", error: "No row" } as const;
+  // What is left of one that failed is still to do, once its row is back.
+  const noRow = {
+    startedAt,
+    refused: resumed?.place ? "failed" : "skipped",
+    error: "No row",
+  } as const;
   const timeZone = await zoneOf(deps.db, parsed.trigger);
   let row: RowRecord | null = null;
   let tried: TriedRow | undefined;
@@ -2839,6 +3013,10 @@ async function openRun(
       request,
       actions: parsed.actions,
       from,
+      goesOnIn: resumed?.place
+        ? { ...resumed.place, inRows: resumed.kept.inRows }
+        : null,
+      inside: null,
       given: { ...request.extra },
       creatorId,
       own,
@@ -2870,8 +3048,11 @@ async function openRun(
       trialCalls: MAX_TRIAL_CALLS,
       failedMs: 0,
       ends: false,
+      stopped: { step: 0, had: { given: {} } },
       scripts: new ScriptRunner(),
-      steps: overBy(parsed.actions[from - 1], request.resumed, from),
+      steps: resumed?.place
+        ? [takenUp(resumed.place)]
+        : overBy(parsed.actions[from - 1], resumed, from),
     },
   };
 }
@@ -2923,29 +3104,76 @@ async function runActions(run: Run): Promise<RunEnd> {
     shown: run.shown,
     given: run.given,
     unanswered: new Set(),
+    ...(run.request.resumed?.kept.cut ? { cut: true } : {}),
     named: run.named,
     attached: run.attached,
   };
   for (const [index, action] of run.actions.entries()) {
     if (index < run.from) continue;
     const path = String(index + 1);
+    const from = index === run.from ? run.goesOnIn : null;
+    const before = had(top);
+    run.inside = null;
+    run.stopped = { step: 0, had: before };
     if (action.type === "wait") {
       const end = await beginWait(run, action, top, index);
-      if (end) return end;
-      continue;
+      if (!end) continue;
+      return end.status === "failed"
+        ? { ...end, ...restOf(run, index, before) }
+        : end;
     }
     const failed =
       action.type === "branch"
-        ? await runBranch(run, action, top, path)
+        ? await runBranch(run, action, top, path, from?.branch)
         : action.type === "for_each"
-          ? await runForEach(run, action, top, path)
+          ? await runForEach(run, action, top, path, from)
           : action.type === "import_file"
             ? await runImportFile(run, action, path)
             : await runSteps(run, [action], top, "", index);
     const error = failed && stopsWith(run, action, failed);
-    if (error !== null) return { status: "failed", error };
+    if (error !== null) {
+      // A loop's steps give to its own rows alone; those of a branch, to all.
+      const known = action.type === "for_each" ? before : run.stopped.had;
+      return { status: "failed", error, ...restOf(run, index, known) };
+    }
   }
   return { status: "success" };
+}
+
+/** What a run that stops at an action keeps to go on from there (ADR 0286). */
+function restOf(
+  run: Run,
+  at: number,
+  /** What the run had been given by then. */
+  had: Given,
+): Pick<RunEnd, "rest"> {
+  const { inRows, ...inside } = run.inside ?? {};
+  const place = placeIn(run.actions, { failed: 1, ...inside, at });
+  if (!place) return {};
+  return {
+    rest: {
+      place,
+      context: { ...contextOf(run, had), ...(inRows ? { inRows } : {}) },
+    },
+  };
+}
+
+/** What the steps before had given, as it is now. */
+function had({ given, cut }: Frame): Given {
+  return { given: { ...given }, ...(cut ? { cut } : {}) };
+}
+
+/** What a run knew that reading its row again does not tell. */
+function contextOf(run: Run, { given, cut }: Given): WaitContext {
+  const { creatorId: by, request } = run;
+  return {
+    by,
+    given: givenOn(run, given),
+    ...(cut ? { cut } : {}),
+    ...(request.as ? { seen: actionsSeen(run.actions) } : {}),
+    ...(request.deleted ? { deleted: request.deleted } : {}),
+    ...(request.comment ? { comment: request.comment } : {}),
+  };
 }
 
 /** Whether a key of the texts is one that a step gave, not its call's body. */
@@ -2956,6 +3184,69 @@ function givenByStep(key: string): boolean {
 /** A fingerprint of an automation's actions, as they are stored. */
 function actionsSeen(actions: readonly AutomationAction[]): string {
   return createHash("sha256").update(JSON.stringify(actions)).digest("base64");
+}
+
+/** Whether what a run keeps holds what its own steps gave, a loop's included. */
+function holdsOwn({
+  given,
+  inRows = {},
+}: Pick<WaitContext, "given" | "inRows">): boolean {
+  return [given, ...Object.values(inRows).map((row) => row.given)].some(
+    (keys) => Object.keys(keys).some(givenByStep),
+  );
+}
+
+/** How long a run that failed may be taken up again, and how many of an automation's. */
+const REST_DAYS = ceilingOf("automation.rest_days");
+const MAX_RESTS = ceilingOf("automation.rests");
+/** What one of them keeps at most: past it, it starts again from its first action. */
+const MAX_REST_CHARS = ceilingOf("automation.rest_chars");
+
+/**
+ * Keeps what a run that failed goes on with, and lets the oldest go past the
+ * most kept.
+ */
+async function keepRest(
+  deps: AutomationDeps,
+  tx: AuditTx,
+  automationId: string,
+  runId: string,
+  { place, context, keptAt }: NonNullable<RunEnd["rest"]>,
+): Promise<void> {
+  // Without a ring, nothing is sealed, and nothing is kept.
+  if (!deps.key || JSON.stringify(context).length > MAX_REST_CHARS) return;
+  await tx
+    .insertInto("automationRests")
+    .values({
+      runId,
+      automationId,
+      place: JSON.stringify({
+        ...place,
+        heldFor: holdsOwn(context) ? context.by : undefined,
+      }),
+      ...(keptAt ? { keptAt } : {}),
+      ...sealContext(deps, context),
+    })
+    .execute();
+  await dropOldestRests(tx, automationId);
+}
+
+/** Lets the oldest runs that may go on go, past the most an automation keeps. */
+async function dropOldestRests(
+  tx: AuditTx,
+  automationId: string,
+): Promise<void> {
+  await tx
+    .deleteFrom("automationRests")
+    .where("runId", "in", (eb) =>
+      eb
+        .selectFrom("automationRests")
+        .select("runId")
+        .where("automationId", "=", automationId)
+        .orderBy("keptAt", "desc")
+        .offset(MAX_RESTS),
+    )
+    .execute();
 }
 
 /**
@@ -3031,22 +3322,19 @@ async function beginWait(
       // As its table writes it: whoever started the run may have written it otherwise.
       rowId: run.row?.id ?? null,
       until: action.until !== undefined,
-      context: {
-        by: run.creatorId,
-        given: givenOn(run),
-        ...(request.as ? { seen: actionsSeen(run.actions) } : {}),
-        ...(request.deleted ? { deleted: request.deleted } : {}),
-        ...(request.comment ? { comment: request.comment } : {}),
-      },
+      context: contextOf(run, had(top)),
     },
   };
 }
 
 /**
- * What steps gave that a waiting run keeps: of a call's answer, what the
+ * What was given to a run that is kept of it: of a call's answer, what the
  * automation's texts write, or all of it for a script, which may read any.
  */
-function givenOn({ actions, given }: Run): Record<string, string> {
+function givenOn(
+  { actions }: Pick<Run, "actions">,
+  given: Readonly<Record<string, string>>,
+): Record<string, string> {
   if (hasScript(actions)) return given;
   const named = new Set(responseKeysNamed(actions));
   return Object.fromEntries(
@@ -3075,29 +3363,120 @@ async function rowMeets(run: Run, condition: FilterGroup): Promise<boolean> {
   return page.rows.length > 0;
 }
 
-/** The steps a branch takes, its condition read on the run's row. */
+/** The side a branch takes, its condition read on the run's row; null when it cannot be. */
+async function sideTaken(
+  run: Run,
+  action: Extract<AutomationAction, { type: "branch" }>,
+  path: string,
+): Promise<{ side: "then" | "otherwise" } | { error: string }> {
+  try {
+    const side = (await rowMeets(run, action.when)) ? "then" : "otherwise";
+    run.steps.push({ type: `${path}.branch:${side}`, ok: true });
+    return { side };
+  } catch (cause) {
+    const error = stepError(cause);
+    run.steps.push({ type: `${path}.branch`, ok: false, error });
+    // Its actions may be passed over, not the question of which to do.
+    run.ends = true;
+    return { error };
+  }
+}
+
+/** The steps a branch takes: from its condition, or where it had stopped. */
 async function runBranch(
   run: Run,
   action: Extract<AutomationAction, { type: "branch" }>,
   top: Frame,
   path: string,
+  from?: RunPlace["branch"],
 ): Promise<string | null> {
-  let taken: readonly AutomationStep[];
-  try {
-    const matches = await rowMeets(run, action.when);
-    taken = matches ? action.then : (action.otherwise ?? []);
-    run.steps.push({
-      type: `${path}.branch:${matches ? "then" : "otherwise"}`,
-      ok: true,
-    });
-  } catch (error) {
-    const message = stepError(error);
-    run.steps.push({ type: `${path}.branch`, ok: false, error: message });
-    // Its actions may be passed over, not the question of which to do.
-    run.ends = true;
-    return message;
+  const taken = from ?? (await sideTaken(run, action, path));
+  if ("error" in taken) return taken.error;
+  const { side } = taken;
+  const first = from?.step ?? 0;
+  const failed = await runSteps(
+    run,
+    (action[side] ?? []).slice(first),
+    top,
+    `${path}.`,
+    first,
+  );
+  if (failed !== null) {
+    run.inside = { branch: { side, step: run.stopped.step } };
   }
-  return runSteps(run, taken, top, `${path}.`);
+  return failed;
+}
+
+/** A loop's row still to do: its place among them all, the action it is at, what it was given. */
+type LoopRow = Partial<Given> & {
+  row: RowRecord;
+  nth: number;
+  step: number;
+  /** Its turn has come, whatever it did then. */
+  begun?: true;
+};
+
+/**
+ * The rows a loop takes: those its filter keeps, or those left where it had
+ * stopped. One whose turn had come is taken up as it is; one still to come is
+ * left out when the filter keeps it no more.
+ */
+async function loopRows(
+  run: Run,
+  action: Extract<AutomationAction, { type: "for_each" }>,
+  reading: EngineCatalog,
+  from: Inside | null,
+): Promise<{
+  rows: LoopRow[];
+  /** Those begun that are there no more, or not for its author. */
+  gone: ReadonlyArray<Pick<LoopRow, "nth" | "step">>;
+  /** How many still to come are there no more, or not for its filter. */
+  leftOut: number;
+}> {
+  const read = async (only: Pick<ReadSpec, "rowIds">, filtered: boolean) => {
+    const { rows } = await readPage(
+      run.deps.db,
+      reading,
+      {
+        ...only,
+        ...(filtered && action.filter
+          ? { filter: action.filter, filterCheck: "rule" as const }
+          : {}),
+        limit: Math.min(only.rowIds?.length ?? action.limit, MAX_LOOP_ROWS),
+        timeZone: run.timeZone,
+        me: run.creatorId,
+      },
+      { total: false },
+    );
+    return rows;
+  };
+  if (!from?.rows) {
+    const rows = await read({}, true);
+    return {
+      rows: rows.map((row, index) => ({ row, nth: index + 1, step: 0 })),
+      gone: [],
+      leftOut: 0,
+    };
+  }
+  const { rows: left, inRows = {} } = from;
+  const found = new Map<string, RowRecord>();
+  for (const begun of [true, false]) {
+    const rowIds = left
+      .filter((row) => (row.begun ?? false) === begun)
+      .map(({ id }) => id);
+    if (rowIds.length === 0) continue;
+    for (const row of await read({ rowIds }, !begun)) found.set(row.id, row);
+  }
+  const missing = left.filter(({ id }) => !found.has(id));
+  const gone = missing.filter(({ begun }) => begun);
+  return {
+    rows: left.flatMap(({ id, ...at }) => {
+      const row = found.get(id);
+      return row ? [{ row, ...at, ...ownValue(inRows, id) }] : [];
+    }),
+    gone,
+    leftOut: missing.length - gone.length,
+  };
 }
 
 /** A loop's steps, for each row of a table of the base its filter keeps. */
@@ -3106,11 +3485,12 @@ async function runForEach(
   action: Extract<AutomationAction, { type: "for_each" }>,
   top: Frame,
   path: string,
+  from: Inside | null,
 ): Promise<string | null> {
   const { deps, creatorId } = run;
   let scope: RowScope;
   let reading: EngineCatalog;
-  let rows: RowRecord[];
+  let todo: LoopRow[];
   try {
     const target = await creatorEngine(deps.db, creatorId, action.tableId);
     if (!target || target.table.baseId !== run.own.table.baseId) {
@@ -3118,37 +3498,43 @@ async function runForEach(
     }
     scope = target;
     reading = await valuesEngine(deps.db, creatorId, target, run.out);
-    const page = await readPage(
-      deps.db,
-      reading,
-      {
-        ...(action.filter
-          ? { filter: action.filter, filterCheck: "rule" as const }
-          : {}),
-        limit: Math.min(action.limit, MAX_LOOP_ROWS),
-        timeZone: run.timeZone,
-        me: creatorId,
-      },
-      { total: false },
-    );
-    rows = page.rows;
-    run.steps.push({
-      type: `${path}.for_each:${String(rows.length)}`,
-      ok: true,
-    });
+    const taken = await loopRows(run, action, reading, from);
+    todo = taken.rows;
+    // What was left to do for them is not done, and nobody could do it.
+    for (const { nth, step } of taken.gone) {
+      run.steps.push({
+        type: `${path}[${String(nth)}].${String(step + 1)}.${action.actions[step]?.type ?? ""}`,
+        ok: false,
+        error: "No row",
+      });
+    }
+    if (taken.leftOut > 0) {
+      const type = `${path}.${LEFT_OUT}:${String(taken.leftOut)}`;
+      run.steps.push({ type, ok: true });
+    }
+    // Taken up again, it says already how many it has.
+    if (!from?.rows) {
+      const type = `${path}.for_each:${String(todo.length)}`;
+      run.steps.push({ type, ok: true });
+    }
   } catch (error) {
     const message = stepError(error);
     run.steps.push({ type: `${path}.for_each`, ok: false, error: message });
     // A row may be passed over, not the reading of them all.
     run.ends = true;
+    // Those left are still left.
+    run.inside = from && { ...from, failed: 1 };
     return message;
   }
+  const rows = todo.map(({ row }) => row);
   const held = fieldsHolding(reading, "people");
   const instants = instantFields(reading);
   const files = await fileNames(deps.db, reading, rows);
   await addNamesOf(deps.db, run.people, reading, rows);
-  let left = 0;
-  for (const [place, item] of rows.entries()) {
+  /** The rows left undone, each at the action that failed, and what it had been given. */
+  const left: LoopRow[] = [];
+  let noneDone = !from?.rows || from.noneDone === true;
+  for (const [place, { row: item, nth, step, given, cut }] of todo.entries()) {
     // Each action is about the loop's row; the trigger's own keys stay.
     const stored = templateValues(reading, item, run.people, held, {
       table: scope.table.name,
@@ -3170,6 +3556,7 @@ async function runForEach(
       },
       // What a loop's steps give ends with each of its rows.
       given: {},
+      ...(cut ? { cut } : {}),
       unanswered: new Set(
         [...top.unanswered].filter((key) => !Object.hasOwn(stored, key)),
       ),
@@ -3181,22 +3568,69 @@ async function runForEach(
         title: rowTitle(reading, item),
       },
     };
+    if (given) giveValues(frame, given);
     const failed = await runSteps(
       run,
-      action.actions,
+      action.actions.slice(step),
       frame,
-      `${path}[${String(place + 1)}].`,
+      `${path}[${String(nth)}].`,
+      step,
     );
-    if (failed === null) continue;
+    if (failed === null) {
+      noneDone = false;
+      continue;
+    }
     // The rest of this row is left as it is, and the next one begins.
+    left.push({
+      row: item,
+      nth,
+      begun: true,
+      step: run.stopped.step,
+      ...run.stopped.had,
+      given: givenOn(run, run.stopped.had.given),
+    });
     const error = stopsWith(run, action, failed);
-    if (error !== null) return error;
-    left += 1;
+    if (error === null) continue;
+    // What was passed over before it stays so, once a row was done: until
+    // then, what is wrong may be no row's, and each is still to do.
+    const failing = noneDone ? left : left.slice(-1);
+    run.inside = insideLoop([...failing, ...todo.slice(place + 1)], {
+      failed: failing.length,
+      noneDone,
+    });
+    return error;
   }
   // As a file whose every line is refused: what is wrong is no row's.
-  if (left === 0 || left < rows.length) return null;
+  if (left.length === 0 || !noneDone) return null;
   run.ends = true;
+  run.inside = insideLoop(left, { failed: left.length, noneDone });
   return stepError(new AppError("every_row_failed"));
+}
+
+/** Where a loop is, by its rows left to do. */
+function insideLoop(
+  left: readonly LoopRow[],
+  {
+    failed,
+    noneDone,
+  }: { /** How many of them. */ failed: number; noneDone: boolean },
+): Inside {
+  const held = left.flatMap(({ row, given = {}, cut }) =>
+    cut || Object.keys(given).length > 0
+      ? [[row.id, { given, ...(cut ? { cut } : {}) }] as const]
+      : [],
+  );
+  return {
+    failed,
+    ...(noneDone ? { noneDone } : {}),
+    rows: left.map(({ row, step, nth, begun }) => ({
+      id: row.id,
+      step,
+      nth,
+      ...(begun ? { begun } : {}),
+    })),
+    ...(held.length > 0 ? { inRows: Object.fromEntries(held) } : {}),
+  };
 }
 
 /** The runs a person waits for, made in their request and not by the queue. */
@@ -3267,6 +3701,7 @@ async function runSteps(
       ...(said.would ? { would: said.would } : {}),
     });
     const { at } = frame;
+    const before = had(frame);
     const began = performance.now();
     try {
       await runStep(run, action, frame, said);
@@ -3279,7 +3714,10 @@ async function runSteps(
       };
       run.steps.push(step(false, { error, ...row }));
       const stop = stopsWith(run, action, error);
-      if (stop !== null) return stop;
+      if (stop !== null) {
+        run.stopped = { step: first + index, had: before };
+        return stop;
+      }
     }
   }
   return null;
@@ -4478,7 +4916,8 @@ async function takeRest(
   const left = await deps.db
     .selectFrom("automationWaits as w")
     .innerJoin("automationRuns as r", "r.id", "w.runId")
-    .select(["w.stepId", "w.met", "w.contextCiphertext", "w.contextNonce"])
+    .select(["w.stepId", "w.place", "w.met", "w.resumeAt", "w.keptAt"])
+    .select(["w.contextCiphertext", "w.contextNonce"])
     .select(["r.rowId", "r.depth", "r.trigger", "r.triggeredBy"])
     .where("w.runId", "=", runId)
     .where("w.automationId", "=", automationId)
@@ -4495,7 +4934,11 @@ async function takeRest(
     await putBack(deps.db, runId);
     return null;
   }
-  const { by, seen, given, deleted, comment } = openContext(deps, left);
+  const { by, seen, given, deleted, comment, ...kept } = openContext(
+    deps,
+    left,
+  );
+  const place = left.place === null ? null : runPlaceSchema.parse(left.place);
   const { rowId, depth, trigger, triggeredBy } = left;
   const request: RunRequest = {
     ...(rowId === null ? {} : { rowId }),
@@ -4508,7 +4951,18 @@ async function takeRest(
     ...(deleted ? { deleted } : {}),
     ...(comment ? { comment } : {}),
     extra: given,
-    resumed: { runId, stepId: left.stepId, by, seen, met: left.met },
+    resumed: {
+      runId,
+      by,
+      stepId: left.stepId,
+      place,
+      // Taken up by its starter, what they saw as they asked it.
+      seen: place?.seen ?? seen,
+      kept,
+      met: left.met,
+      at: left.resumeAt,
+      keptAt: left.keptAt ?? undefined,
+    },
   };
   const startedAt = await takePlace(deps, automation, input, request);
   if (!startedAt) return null;
@@ -4522,32 +4976,265 @@ async function takeRest(
   return taken ? { automation, request: { ...request, startedAt } } : null;
 }
 
+/** A run that failed and may go on from there, as far as its automation is asked. */
+export type RunLeft = {
+  runId: string;
+  rowId: string | null;
+  trigger: string;
+  starterId: string | null;
+  /** The action it goes on from, as the screens number them. */
+  goesOnAt: string;
+  /**
+   * The automation has run on its row since, as far as the action this one
+   * goes on from, or may do so itself: it would be done twice.
+   */
+  ranSince: boolean;
+};
+
+/** What starts a run about something of its own, which no other run tells. */
+const TOLD_APART = ["webhook", "commented", "row_deleted"];
+
+/** The row a run is about, with whatever it holds, or null. */
+function aboutRow(run: {
+  rowId: string | null;
+  trigger: string;
+}): string | null {
+  return TOLD_APART.includes(run.trigger) ? null : run.rowId;
+}
+
+/** What another run did on a row, and when it began to: all of its actions, or those up to one. */
+type DoneOn = { at: Date; reached: ActionNumber | null };
+
+/**
+ * What the runs about each of these rows did on it. One that held, or that
+ * waits and does the rest itself, did it all; any other, whatever stopped it,
+ * what comes up to the last action it did.
+ */
+async function doneOnRows(
+  db: Database,
+  automationId: string,
+  rowIds: readonly string[],
+): Promise<ReadonlyMap<string | null, readonly DoneOn[]>> {
+  if (rowIds.length === 0) return new Map();
+  const whole = sql`status in ('success', 'waiting')`;
+  const { rows } = await sql<DoneOn & { rowId: string }>`
+    select row_id as "rowId",
+           case when ${whole} then null else reached end as "reached",
+           max(coalesce(went_on_at, started_at)) as "at"
+      from automation_runs
+     where automation_id = ${automationId}::uuid
+       and row_id = any(${sqlArray(rowIds, "text")})
+       and (${whole} or reached is not null)
+       and trigger <> all(${sqlArray(TOLD_APART, "text")})
+     group by 1, 2
+  `.execute(db);
+  const onRow = new Map<string, DoneOn[]>();
+  for (const { rowId, ...done } of rows) {
+    onRow.set(rowId, [...(onRow.get(rowId) ?? []), done]);
+  }
+  return onRow;
+}
+
+/**
+ * Whether another run did, on the same row, the action a run goes on from,
+ * since somebody had this one go on: it waited for its turn, and the row has
+ * changed again, or its button was pressed.
+ */
+async function doneMeanwhile(
+  db: Database,
+  automationId: string,
+  runId: string,
+  { place, since }: { place: RunPlace; since: Date },
+): Promise<boolean> {
+  const first = numbered(firstLeft(place));
+  const found = await db
+    .selectFrom("automationRuns as r")
+    .innerJoin("automationRuns as other", (join) =>
+      join
+        .onRef("other.automationId", "=", "r.automationId")
+        .onRef("other.rowId", "=", "r.rowId")
+        .onRef("other.id", "!=", "r.id"),
+    )
+    .select("other.id")
+    .where("r.id", "=", runId)
+    .where("r.automationId", "=", automationId)
+    .where("r.trigger", "not in", TOLD_APART)
+    .where("other.trigger", "not in", TOLD_APART)
+    .where("other.notedAt", ">", since)
+    .where((eb) =>
+      eb.or([
+        eb("other.status", "in", ["success", "waiting"]),
+        sql<boolean>`other.reached >= ${first}`,
+      ]),
+    )
+    .limit(1)
+    .executeTakeFirst();
+  return found !== undefined;
+}
+
+/**
+ * The moment somebody asks what an automation's runs have left. A run whose
+ * line is being written then is waited for, and is read; one written after is
+ * noted after (`logRun`), and is found once their turn comes.
+ */
+export async function askedNow(
+  db: Database,
+  automationId: string,
+): Promise<Date> {
+  const { rows } = await sql<{ at: Date }>`
+    with held as materialized (
+      select id from automations
+       where id = ${automationId}::uuid for no key update
+    )
+    select clock_timestamp() as "at" from held
+  `.execute(db);
+  const [asked] = rows;
+  if (!asked) throw new AppError("no_row");
+  return asked.at;
+}
+
+/** The runs of an automation that failed and may go on, as it is now. */
+export async function runsLeft(
+  db: Database,
+  automation: RunnableAutomation & { enabled: boolean },
+): Promise<RunLeft[]> {
+  const parsed = automation.enabled && parseStored(automation);
+  if (!parsed) return [];
+  const { trigger: starts, actions } = parsed;
+  const kept = await db
+    .selectFrom("automationRests as k")
+    .innerJoin("automationRuns as r", "r.id", "k.runId")
+    .select(["k.runId", "k.place", "r.rowId", "r.trigger"])
+    .select("r.triggeredBy as starterId")
+    .select((eb) => eb.fn.coalesce("r.wentOnAt", "r.startedAt").as("beganAt"))
+    .where("k.automationId", "=", automation.id)
+    .where("r.status", "=", "failed")
+    .orderBy("k.keptAt")
+    .execute();
+  const stands = placesStanding(actions);
+  const left = kept.flatMap(({ place: stored, ...run }) => {
+    const place = runPlaceSchema.parse(stored);
+    // What its steps gave was for the author of then: nobody else is handed it.
+    const theirs =
+      !place.heldFor ||
+      run.trigger === "manual" ||
+      place.heldFor === automation.createdBy;
+    // What it was about is read again as its trigger says: another cannot.
+    const told =
+      !TOLD_APART.includes(run.trigger) || run.trigger === starts.type;
+    return theirs && told && stands(place) ? [{ ...run, place }] : [];
+  });
+  const rowIds = left.map(aboutRow).filter((id) => id !== null);
+  const done = await doneOnRows(db, automation.id, [...new Set(rowIds)]);
+  // Of those on one row, the last does what is left.
+  const last = new Map<string | null, Date>();
+  for (const run of left) {
+    const before = last.get(run.rowId);
+    if (aboutRow(run) !== null && (!before || before < run.beganAt)) {
+      last.set(run.rowId, run.beganAt);
+    }
+  }
+  return left.map(({ place, beganAt, ...run }) => {
+    const first = firstLeft(place);
+    const later = [
+      last.get(run.rowId),
+      ...(done.get(run.rowId) ?? [])
+        .filter(({ reached }) => !reached || atLeast(reached, first))
+        .map(({ at }) => at),
+    ];
+    const ranSince =
+      aboutRow(run) !== null && later.some((at) => at && at > beganAt);
+    return { ...run, goesOnAt: placeNamed(place), ranSince };
+  });
+}
+
+/** What is kept of a run, whether it waits or may be taken up again. */
+const KEPT_OF_A_RUN = sql.raw(
+  "run_id, automation_id, place, context_ciphertext, context_nonce, kept_at",
+);
+
+/**
+ * Has runs that failed go on from where they stopped (ADR 0286), in the queue,
+ * at their automation's pace, and as whom they acted: each is again a run that
+ * waits, for its turn alone. Answers how many: one that somebody else has just
+ * taken up is not among them.
+ */
+export async function takeUpRuns(
+  db: Database,
+  automation: RunnableAutomation,
+  runIds: readonly string[],
+  /** Who asks for it, and when they did (`askedNow`). */
+  asked: { by: string; at: Date },
+): Promise<number> {
+  const actions = parseStored(automation)?.actions;
+  if (!actions || runIds.length === 0) return 0;
+  const { id: automationId } = automation;
+  const seen = JSON.stringify({ seen: actionsSeen(actions) });
+  return db.transaction().execute(async (tx) => {
+    // What each keeps is moved where it is: together it may be large.
+    const { rows } = await sql<{ id: string }>`
+      with taken as (
+        delete from automation_rests
+         where automation_id = ${automationId}::uuid
+           and run_id = any(${sqlArray(runIds, "uuid")})
+        returning ${KEPT_OF_A_RUN}
+      ), waits as (
+        insert into automation_waits (${KEPT_OF_A_RUN}, resume_at, queued_at)
+        select run_id, automation_id, place || ${seen}::jsonb,
+               context_ciphertext, context_nonce, kept_at,
+               ${asked.at}::timestamptz, now()
+          from taken
+      )
+      update automation_runs as r
+         set status = 'waiting', error = null, finished_at = null,
+             taken_up_by = ${asked.by}::uuid
+        from taken
+       where r.id = taken.run_id
+      returning r.id
+    `.execute(tx);
+    await addJobs(
+      tx,
+      rows.map(({ id }) => ({
+        task: runTask(actions),
+        payload: { automationId, resumed: id } satisfies QueuedRun,
+      })),
+    );
+    return rows.length;
+  });
+}
+
 /**
  * Ends runs that wait, saying why: one, or all those of an automation. One
- * whose rest has begun is no longer there to end. Answers how many ended.
+ * whose rest has begun is no longer there to end. One that had failed, and
+ * waited for its turn to go on, may be asked for again. Answers how many ended.
  */
 export async function endWaits(
   db: Database,
   { automationId, runId }: { automationId: string; runId?: string | undefined },
   why: "Stopped by hand" | "Switched off",
 ): Promise<number> {
-  const ended = await db
-    .with("gone", (cte) =>
-      cte
-        .deleteFrom("automationWaits")
-        .where("automationId", "=", automationId)
-        .where("takenAt", "is", null)
-        .$if(runId !== undefined, (query) =>
-          query.where("runId", "=", runId ?? ""),
-        )
-        .returning("runId"),
+  const only = runId === undefined ? sql`` : sql`and run_id = ${runId}::uuid`;
+  return db.transaction().execute(async (tx) => {
+    const { rows } = await sql`
+    with gone as (
+      delete from automation_waits
+       where automation_id = ${automationId}::uuid and taken_at is null ${only}
+      returning ${KEPT_OF_A_RUN}
+    ), kept as (
+      insert into automation_rests (${KEPT_OF_A_RUN})
+      select ${KEPT_OF_A_RUN} from gone where place is not null
     )
-    .updateTable("automationRuns")
-    .set({ status: "skipped", error: why, finishedAt: new Date() })
-    .where("id", "in", (eb) => eb.selectFrom("gone").select("runId"))
-    .returning("id")
-    .execute();
-  return ended.length;
+    update automation_runs as r
+       set status = case when gone.place is null then 'skipped' else 'failed' end::automation_run_status,
+           error = ${why}, finished_at = now()
+      from gone
+     where r.id = gone.run_id
+    returning r.id
+  `.execute(tx);
+    // With those that failed since, they may be too many.
+    await dropOldestRests(tx, automationId);
+    return rows.length;
+  });
 }
 
 /** How many runs of an automation wait, counted no further than their ceiling. */
@@ -4573,7 +5260,8 @@ export async function countWaiting(
 /** A run that waits for its row to meet a condition. */
 type Waiting = {
   runId: string;
-  stepId: string;
+  /** Null for one that had failed, and waits for its turn alone. */
+  stepId: string | null;
   rowId: string | null;
   /** Whom the rest of it acts as. */
   by: string | null;
@@ -5347,6 +6035,10 @@ async function takePress(
 /** Deletes the runs that ended too long ago: one that waits has not ended. */
 export async function purgeRuns(db: Database): Promise<void> {
   await endLostRests(db);
+  await db
+    .deleteFrom("automationRests")
+    .where("keptAt", "<", new Date(Date.now() - REST_DAYS * 24 * 60 * 60_000))
+    .execute();
   const before = new Date(Date.now() - RUN_RETENTION_DAYS * 24 * 60 * 60_000);
   await db
     .deleteFrom("automationRuns")

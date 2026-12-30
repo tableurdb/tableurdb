@@ -579,6 +579,11 @@ export const LIMITS = {
   // How long one step waits, and how many of its runs wait at once.
   "automation.wait_days": fixed("days", 365, "automation"),
   "automation.waiting_runs": fixed("items", 10_000, "automation"),
+  // How long a run that failed may go on from there, how many of them are kept,
+  // and what each keeps of what it knew.
+  "automation.rest_days": fixed("days", 14, "automation"),
+  "automation.rests": fixed("items", 1_000, "automation"),
+  "automation.rest_chars": fixed("characters", 1_000_000, "automation"),
   // A call's address once the row's values are in it.
   "automation.address_chars": fixed("characters", 8_000, "automation"),
   // A button pressed on many rows: those one request names, and how long it

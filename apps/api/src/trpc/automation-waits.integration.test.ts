@@ -192,7 +192,10 @@ describe("an automation that waits", () => {
       updates: [{ rowId, values: values as never }],
     });
   const history = (automationId: string, waiting = false) =>
-    owner.call().automations.runs({ automationId, waiting });
+    owner.call().automations.runs({
+      automationId,
+      only: waiting ? "waiting" : undefined,
+    });
   const lastRun = async (automationId: string) =>
     (await history(automationId)).runs[0];
 

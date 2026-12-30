@@ -316,6 +316,7 @@ record, whose number and file never change.
 | [0282](0282-a-calls-answer-goes-to-the-actions-after-it.md)  | What a call is answered goes to the actions after it        | Accepted (amends 0268, 0278)                              |
 | [0284](0284-an-automation-goes-on-after-a-failure.md)        | An automation goes on after an action that failed           | Accepted                                                  |
 | [0285](0285-a-wait-ends-when-its-row-is-ready.md)            | A wait ends when its row meets a condition                  | Accepted (amends 0278)                                    |
+| [0286](0286-a-failed-run-goes-on-from-where-it-stopped.md)   | A run that failed goes on from where it stopped             | Accepted                                                  |
 | [0168](0168-a-jobs-run-holds-what-it-makes.md)               | Fencing of background job runs                              | Accepted (amends 0149); amended by 0242                   |
 | [0242](0242-an-interrupted-job-goes-on.md)                   | An interrupted job goes on by itself                        | Accepted (amends 0168)                                    |
 | [0170](0170-a-stopped-process-lets-go-of-its-jobs.md)        | Job recovery after a process crash                          | Accepted (amends 0008)                                    |

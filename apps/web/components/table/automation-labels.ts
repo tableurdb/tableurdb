@@ -60,6 +60,11 @@ export const ACTIONS: ActionType[] = [
   }),
 ];
 
+/** What a run's history says where one that had failed went on: no action. */
+export const TAKEN_UP = "taken_up";
+/** And of the rows its loop then left out. */
+export const LEFT_OUT = "left_out";
+
 /** An automation's triggers and actions, as its screens name them. */
 export function useLabels() {
   const { t } = useLingui();
@@ -99,6 +104,9 @@ export function useLabels() {
     })[type];
   /** A step's kind as a run kept it: one this version does not know shows as it is. */
   const step = (kind: string) => {
+    if (kind === TAKEN_UP) return t`Taken up again`;
+    if (kind === LEFT_OUT)
+      return t`Left out: gone, or no longer kept by the filter`;
     const known = ACTIONS.find((type) => type === kind);
     return known ? action(known) : kind;
   };

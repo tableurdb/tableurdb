@@ -326,6 +326,15 @@ export interface AutomationMatches {
   rowId: string;
 }
 
+export interface AutomationRests {
+  automationId: string;
+  contextCiphertext: Buffer;
+  contextNonce: Buffer;
+  keptAt: Generated<Timestamp>;
+  place: Json;
+  runId: string;
+}
+
 export interface AutomationRunPace {
   automationId: string;
   droppedToldAt: Timestamp | null;
@@ -341,12 +350,16 @@ export interface AutomationRuns {
   error: string | null;
   finishedAt: Timestamp | null;
   id: Generated<string>;
+  notedAt: Timestamp | null;
+  reached: number[] | null;
   rowId: string | null;
   startedAt: Generated<Timestamp>;
   status: AutomationRunStatus;
   steps: Array<{ type: string; ok: boolean; error?: string }> | null;
+  takenUpBy: string | null;
   trigger: string;
   triggeredBy: string | null;
+  wentOnAt: Timestamp | null;
 }
 
 export interface Automations {
@@ -373,13 +386,15 @@ export interface AutomationWaits {
   automationId: string;
   contextCiphertext: Buffer;
   contextNonce: Buffer;
+  keptAt: Timestamp | null;
   lookedAt: Generated<Timestamp>;
   met: Generated<boolean>;
+  place: Json | null;
   queuedAt: Timestamp | null;
   resumeAt: Timestamp;
   rowId: string | null;
   runId: string;
-  stepId: string;
+  stepId: string | null;
   takenAt: Timestamp | null;
 }
 
@@ -1468,6 +1483,7 @@ export interface DB {
   auditEvents: AuditEvents;
   authEvents: AuthEvents;
   automationMatches: AutomationMatches;
+  automationRests: AutomationRests;
   automationRunPace: AutomationRunPace;
   automationRuns: AutomationRuns;
   automations: Automations;

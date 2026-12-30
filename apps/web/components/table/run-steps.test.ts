@@ -19,6 +19,19 @@ describe("failedSteps", () => {
     ).toBe(2);
     expect(failedSteps(undefined)).toBe(0);
   });
+
+  it("leaves out the one a run was taken up again at", () => {
+    const since = "2026-12-30T10:00:00.000Z";
+    const steps = [
+      { type: "1.call_webhook", ok: false, error: "HTTP 500" },
+      { type: "2.call_webhook", ok: false, error: "HTTP 500" },
+      { type: "2.taken_up", ok: true, since, again: 1 },
+      { type: "2.call_webhook", ok: true },
+    ];
+    // The first was passed over, and nobody did it again.
+    expect(failedSteps(steps)).toBe(1);
+    expect(readRunSteps(steps)[2]).toEqual(steps[2]);
+  });
 });
 
 describe("readRunSteps", () => {

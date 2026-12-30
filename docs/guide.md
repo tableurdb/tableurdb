@@ -638,11 +638,30 @@ when a schedule runs next. Each run is listed under the automation: when, on
 which row, what started it, whether it succeeded, failed, or was skipped, who
 started it, and how each of its steps went; one that stopped in the middle of
 other rows names the row it stopped at. A failed run also tells its author. Runs
-are kept 30 days. Once what stopped it is put right, **Run again**, under a run
-that failed or was skipped, starts another on the same row, from the first step
-and with your own access: it names the steps that will be done twice. A run
-that a call, a comment, or a deleted row started has no such button: what it was
-given is not kept.
+are kept 30 days.
+
+Once what stopped a run is put right, **Go on from action 3**, under a run that failed,
+does that action once more, then those after it. What was done before is not done
+again: no second mail, no second order. In a loop, it takes the row that failed, then
+the rows left that its filter still keeps, and says how many it leaves out. Under several, **Go on with the 12 runs that failed** does it for all of
+them at once, after an outage for instance. If the action may have got through all the
+same, a mail server that stopped answering for one, or in part, a script that had
+begun to write, look there first. It is possible
+for 14 days, for the last 1,000 runs of an automation that failed, and as long as the
+actions already done stay as they were: correct, add or remove what comes from there
+on. Each acts as it did, the history says who had it go on, and a run started by hand is
+taken up by whoever started it. When the automation has run on the same row since, its
+button pressed again or the row changed again, what was left may be done already: such a
+run is left out when they all go on, and goes on by itself once you have looked. Tick
+**Only the runs that failed and may go on** to find them, however old.
+What a call, a script or a link had given is kept for it, sealed, until then; what was
+given to its author goes to nobody else, so that such a run goes on only while the
+automation is theirs, or once they have saved it again. One that answers its caller keeps
+nothing: the caller knows, and calls again.
+
+**Run again**, under a run that failed or was skipped, starts another on the same row,
+from the first step and with your own access: it names the steps that will be done
+twice. A run that a call, a comment, or a deleted row started has no such button.
 
 A call, a message to a channel or a mail that nobody took is sent again by
 itself, twice at most: the other end answers that it takes no more for now (429

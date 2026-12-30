@@ -350,3 +350,79 @@ test("an automation waits until its row matches, and says how the wait ended", a
   await expect(steps.getByRole("listitem")).toHaveCount(3);
   expect(await accessibilityViolations(page)).toEqual([]);
 });
+
+test("a run that failed goes on from the action that failed", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Takes Up");
+  const tableId = tableIdOf(page);
+  const main = page.getByRole("main");
+  await openAutomations(page);
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("Name").fill("Note, then mail");
+  await main.getByLabel("When").selectOption("row_created");
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  await main.getByLabel("Value", { exact: true }).fill("Told {{name}}");
+  await main.getByRole("button", { name: "Add an action" }).click();
+  await main
+    .getByLabel("Action", { exact: true })
+    .last()
+    .selectOption({ label: "Send an email" });
+  await main.getByLabel("Recipients").fill("{{name}}");
+  await main.getByLabel("Subject").fill("Hello");
+  await main.getByLabel("Message").fill("Hello {{name}}");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+
+  // Neither name is an address: each mail fails.
+  for (const name of ["Ada", "Bo"]) {
+    await send(page, "rows.insert", { tableId, values: { name } });
+  }
+  await main.getByRole("link", { name: "Runs" }).click();
+  const all = main.getByRole("button", {
+    name: "Go on with the 2 runs that failed",
+  });
+  await expect(async () => {
+    await page.reload();
+    await expect(all).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Put right from the action that failed on, they may go on.
+  await main.getByRole("link", { name: "Settings" }).click();
+  await main.getByLabel("Recipients").fill("ada@example.com");
+  await main.getByRole("button", { name: "Save" }).click();
+  await main.getByRole("link", { name: "Runs" }).click();
+  await main
+    .getByRole("button", { name: /^Go on from action 2 with what started on/ })
+    .first()
+    .click();
+  const asked = page.getByRole("dialog", { name: "Go on from action 2?" });
+  await expect(asked).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await asked.getByRole("button", { name: "Go on", exact: true }).click();
+  await expect(page.getByText("1 run goes on")).toBeVisible();
+  await expect(async () => {
+    await page.reload();
+    await expect(main.getByText(/^2\. Taken up again · /)).toBeVisible({
+      timeout: 2_000,
+    });
+    await expect(main.getByText("2. Send an email · Succeeded")).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 30_000 });
+  // The note was written once.
+  await expect(main.getByText("1. Update the row · Succeeded")).toHaveCount(2);
+  await expect(all).toHaveCount(0);
+  // The other is found by itself.
+  await main.getByLabel("Only the runs that failed and may go on: 1").check();
+  await expect(main.getByText("1. Update the row · Succeeded")).toHaveCount(1);
+  await expect(
+    main.getByRole("button", {
+      name: /^Go on from action 2 with what started on/,
+    }),
+  ).toHaveCount(1);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+});

@@ -943,10 +943,15 @@ export async function rowTitles(
   engine: EngineCatalog,
   rowIds: readonly string[],
 ): Promise<Map<string, string>> {
-  if (rowIds.length === 0) return new Map();
   const named = engine.table.primaryColumn;
-  const rows = await readByIds(db, engine, rowIds, "UTC", named ? [named] : []);
-  return new Map(rows.map((row) => [row.id, rowTitle(engine, row)]));
+  const titles = new Map<string, string>();
+  // As many as a read gives at once: a history may name more.
+  for (let from = 0; from < rowIds.length; from += MAX_READ_LIMIT) {
+    const some = rowIds.slice(from, from + MAX_READ_LIMIT);
+    const rows = await readByIds(db, engine, some, "UTC", named ? [named] : []);
+    for (const row of rows) titles.set(row.id, rowTitle(engine, row));
+  }
+  return titles;
 }
 
 /**

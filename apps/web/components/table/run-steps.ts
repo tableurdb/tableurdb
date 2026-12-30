@@ -19,6 +19,10 @@ export type RunStepShown = {
   row?: LoopRow;
   /** When the run was to go on, for a wait. */
   until?: string;
+  /** When a run that had failed went on from here. */
+  since?: string;
+  /** How many steps that had failed are done again from there. */
+  again?: number;
 };
 
 /** Steps the runs query returned, ignoring anything that is not a step. */
@@ -26,15 +30,18 @@ export function readRunSteps(steps: unknown): RunStepShown[] {
   if (!Array.isArray(steps)) return [];
   return steps.flatMap((step) => {
     if (!step || typeof step !== "object") return [];
-    const { type, ok, error, tries, report, row, until } = step as {
-      type?: unknown;
-      ok?: unknown;
-      error?: unknown;
-      tries?: unknown;
-      report?: unknown;
-      row?: unknown;
-      until?: unknown;
-    };
+    const { type, ok, error, tries, report, row, until, since, again } =
+      step as {
+        type?: unknown;
+        ok?: unknown;
+        error?: unknown;
+        tries?: unknown;
+        report?: unknown;
+        row?: unknown;
+        until?: unknown;
+        since?: unknown;
+        again?: unknown;
+      };
     if (typeof type !== "string" || typeof ok !== "boolean") return [];
     return [
       {
@@ -47,6 +54,8 @@ export function readRunSteps(steps: unknown): RunStepShown[] {
           : {}),
         ...(row && typeof row === "object" ? { row: row as LoopRow } : {}),
         ...(typeof until === "string" ? { until } : {}),
+        ...(typeof since === "string" ? { since } : {}),
+        ...(typeof again === "number" ? { again } : {}),
       },
     ];
   });
@@ -58,9 +67,16 @@ export function mayGoOnBefore(steps: unknown): boolean {
   return last !== undefined && stepPlaceAndKind(last.type).detail === "most";
 }
 
-/** How many of a run's steps failed: passed over, where the run did not. */
+/**
+ * How many of a run's steps failed: passed over, where the run did not. Those a
+ * run was taken up again at were not passed over: they were done once more.
+ */
 export function failedSteps(steps: unknown): number {
-  return readRunSteps(steps).filter((step) => !step.ok).length;
+  let failed = 0;
+  for (const step of readRunSteps(steps)) {
+    failed += step.ok ? -(step.again ?? 0) : 1;
+  }
+  return failed;
 }
 
 /**
