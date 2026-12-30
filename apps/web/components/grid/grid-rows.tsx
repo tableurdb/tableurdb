@@ -235,6 +235,9 @@ export function GridDataRow(props: {
               "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
           )}
           checked={checked}
+          // A row still being read cannot be ticked yet: a press on it would
+          // be lost without a word.
+          disabled={row === undefined}
           onChange={(event) => {
             const { nativeEvent } = event;
             if (row)
