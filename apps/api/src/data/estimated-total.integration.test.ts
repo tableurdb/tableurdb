@@ -130,6 +130,19 @@ describe("the estimated total of a large table", () => {
     ).toMatchObject({ total: 12_000, totalEstimated: false });
   });
 
+  it("is counted for the rows behind a figure, which are a part of the table", async () => {
+    const { engine } = await loadEngine(db, tableId, () => true);
+    const groups = [{ column: "k", keys: ["k1", "k2", "k3"] }];
+    expect(
+      await readPage(
+        db,
+        engine,
+        { behind: { groups }, limit: 2 },
+        { total: true },
+      ),
+    ).toMatchObject({ total: 3, totalEstimated: false });
+  });
+
   it("is counted for a program that reads by the total, and said when it is not", async () => {
     const deps = {
       db,

@@ -539,6 +539,7 @@ function readsEveryRow(engine: EngineCatalog, spec: ReadSpec): boolean {
     !spec.search &&
     !spec.rowIds &&
     !spec.linkedFrom &&
+    !spec.behind &&
     !spec.excludeRowIds?.length &&
     spec.firstOfGroups === undefined &&
     !engine.access?.rowFilter(engine.table.id)

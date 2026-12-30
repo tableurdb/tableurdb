@@ -1336,6 +1336,10 @@ msgstr "{field} : « {date} » doit avoir une année à quatre chiffres. Rien
 msgid "{field}: {value}"
 msgstr "{field} : {value}"
 
+#: components/dashboards/widget-figure.tsx
+msgid "{figure}: see the rows"
+msgstr "{figure} : voir les lignes"
+
 #. placeholder {0}: preview.total
 #: components/table/import-page.tsx
 msgid "{file}: {0, plural, one {# row found} other {# rows found}}."
@@ -2625,6 +2629,10 @@ msgstr "Un groupe donne à {name} son rôle sur la base, qui lui donne cette tab
 #: components/settings/base-settings.tsx
 msgid "A group's alone ({role})"
 msgstr "Celui d’un groupe seul ({role})"
+
+#: components/admin/limits-tab.tsx
+msgid "A group's name in a link to the rows of a figure"
+msgstr "Un nom de groupe dans un lien vers les lignes d’un chiffre"
 
 #: lib/errors.ts
 msgid "A header of a call cannot carry this value: line breaks and some characters are not allowed there"
@@ -9635,6 +9643,10 @@ msgstr "À prendre chez le fournisseur"
 msgid "From the proxy"
 msgstr "Depuis le proxy"
 
+#: components/table/figure-bar.tsx
+msgid "from the step {step} on"
+msgstr "à partir de l’étape {step}"
+
 #: components/history/setting-words.ts
 msgid "Frozen columns"
 msgstr "Colonnes figées"
@@ -14471,6 +14483,14 @@ msgstr "Seules les 1 000 premières lignes sont affichées."
 msgid "Only the linked rows that match"
 msgstr "Seulement les lignes liées qui correspondent"
 
+#: components/table/figure-bar.tsx
+msgid "Only the rows behind {title}"
+msgstr "Uniquement les lignes derrière {title}"
+
+#: components/table/figure-bar.tsx
+msgid "Only the rows behind {title} ({which})"
+msgstr "Uniquement les lignes derrière {title} ({which})"
+
 #. placeholder {0}: table.name
 #. placeholder {1}: column.label
 #: components/table/linked-bar.tsx
@@ -16944,6 +16964,10 @@ msgstr "Lignes importées en une fois"
 msgid "Rows in “{state}” ({count}) move to"
 msgstr "Les lignes de « {state} » ({count}) vont vers"
 
+#: components/table/figure-bar.tsx
+msgid "Rows of a figure"
+msgstr "Lignes d’un chiffre"
+
 #: components/admin/limits-tab.tsx
 msgid "Rows of a printed view"
 msgstr "Lignes d’une vue imprimée"
@@ -18047,6 +18071,10 @@ msgstr "Afficher {field} sous condition"
 #: components/table/view-tools.tsx
 msgid "Show all"
 msgstr "Tout afficher"
+
+#: components/table/figure-bar.tsx
+msgid "Show all the rows of the view"
+msgstr "Afficher toutes les lignes de la vue"
 
 #: components/shell/notification-bell.tsx
 msgid "Show earlier"
@@ -20081,6 +20109,10 @@ msgstr "Les champs d’un même filtre se choisissent de la même façon : des 
 #: components/admin/refresh-fields.tsx
 msgid "The fields were up to date"
 msgstr "Les champs étaient à jour"
+
+#: components/table/figure-bar.tsx
+msgid "The figure this address names cannot be found: these are the rows of the view."
+msgstr "Le chiffre que cette adresse désigne est introuvable : voici les lignes de la vue."
 
 #: components/views/stack-figures.tsx
 msgid "The figures could not be read."
@@ -24172,6 +24204,10 @@ msgstr "Sans rien de coché, il dit la dernière modification de n’importe que
 #: components/fields/field-settings.tsx
 msgid "With nothing ticked, the field takes every file."
 msgstr "Si rien n’est coché, le champ accepte tous les fichiers."
+
+#: components/table/figure-bar.tsx
+msgid "with the filters of the dashboard"
+msgstr "avec les filtres du tableau de bord"
 
 #: components/admin/invitations-panel.tsx
 msgid "Withdraw"

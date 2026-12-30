@@ -222,6 +222,7 @@ export const FAMILY_OF = {
   "filter.depth": "content",
   "filter.conditions": "content",
   "filter.days": "content",
+  "read.group_key_chars": "content",
   "formula.nodes": "content",
   "formula.depth": "content",
   "formula.source_chars": "content",

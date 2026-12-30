@@ -7,7 +7,11 @@
  * figures of different units are drawn one above the other, each on its own
  * scale: on one drawing, two scales show a likeness that is only theirs.
  */
-import { aggregateAddsUp, type ChartType } from "@tableurdb/core";
+import {
+  aggregateAddsUp,
+  type ChartType,
+  type FigurePlace,
+} from "@tableurdb/core";
 import { TableScroll } from "@tableurdb/ui";
 import { BarChart, LineChart } from "echarts/charts";
 import {
@@ -27,7 +31,11 @@ import { durationAxis } from "./axis-format";
 import { type FigureWords, figureWords, sameScale } from "./chart-figures";
 import type { DateSpan } from "./span-label";
 import { ChartLegend } from "./chart-legend";
+import { listenToPresses } from "./chart-press";
+import type { FigureOpens } from "./figure-address";
+import { hasRows } from "./figure-opens";
 import { FunnelView } from "./funnel-view";
+import { RowsLink, useOpenRows } from "./rows-link";
 import { SERIES_COLOURS } from "./series-colours";
 import { type RowStateName, useKeyLabel } from "./key-label";
 import { binLabels } from "./histogram-bins";
@@ -65,6 +73,8 @@ type ChartData = {
     /** Those past the first ones, added up in one. */
     others?: true;
     values: Array<number | null>;
+    /** The places no row stands at, whatever is drawn there. */
+    bare?: number[];
   }>;
   omitted: {
     categories: number;
@@ -94,6 +104,8 @@ type ChartData = {
  */
 export type NamedChart = Omit<ChartData, "categories" | "series" | "second"> & {
   categories: string[];
+  /** The keys behind those names; none for what is left put together. */
+  keys?: ReadonlyArray<string | null | undefined>;
   series: Array<{ name: string; values: Array<number | null> }>;
 };
 
@@ -194,12 +206,17 @@ export function shares(data: NamedChart, others: string): NamedChart {
   const left = data.total !== null && data.omitted.categories > 0;
   const all = left ? (data.total ?? 0) : drawn;
   const order = data.categories
-    .map((name, index) => ({ name, value: totals[index] ?? 0 }))
+    .map((name, index) => ({
+      name,
+      key: data.keys?.[index],
+      value: totals[index] ?? 0,
+    }))
     .sort((one, next) => next.value - one.value);
-  if (left) order.push({ name: others, value: all - drawn });
+  if (left) order.push({ name: others, key: undefined, value: all - drawn });
   return {
     ...data,
     categories: order.map((item) => item.name),
+    keys: order.map((item) => item.key),
     series: [
       {
         name: "%",
@@ -223,6 +240,8 @@ type ChartProps = {
   parted: CatalogColumn | undefined;
   /** The base's people, who name the groups of a field that holds some. */
   people: People;
+  /** Where the rows behind its marks are. */
+  opens?: FigureOpens | undefined;
 };
 
 /**
@@ -247,7 +266,8 @@ export function ChartView(props: ChartProps) {
 }
 
 /** A funnel, its steps named as their reader reads them. */
-function DrawnFunnel({ data, title, measured, grouped, people }: ChartProps) {
+function DrawnFunnel(props: ChartProps) {
+  const { data, title, measured, grouped, people, opens } = props;
   const keyLabel = useKeyLabel(people, data.states);
   return (
     <FunnelView
@@ -259,6 +279,7 @@ function DrawnFunnel({ data, title, measured, grouped, people }: ChartProps) {
       fn={data.fn}
       title={title}
       measured={measured}
+      opens={(place) => opens?.({ key: data.categories[place] ?? null })}
     />
   );
 }
@@ -297,6 +318,7 @@ function DrawnChart(props: ChartProps) {
     const named: NamedChart = {
       ...props.data,
       ...(whole ? { chartType: "bar_horizontal" as const } : {}),
+      keys: props.data.categories,
       // A histogram's bins are named here, by their bounds, in the
       // reader's language: the server gives their places and the bounds.
       categories:
@@ -460,6 +482,24 @@ function DrawnChart(props: ChartProps) {
     (row) => row.id,
   );
   const single = data.series.length === 1;
+  const targetOf = (at: number, series: number) => {
+    const place = markPlace(props.data, data.keys, at, series, pie);
+    return place && (pie || rowsAt(props.data, at, series))
+      ? props.opens?.(place)
+      : undefined;
+  };
+  const openRows = useOpenRows();
+  const curve = data.chartType === "line" || data.chartType === "area";
+  const leads = props.opens !== undefined;
+  useEffect(() => {
+    const node = ref.current;
+    const chart = node && echarts.getInstanceByDom(node);
+    if (!chart || !leads) return;
+    return listenToPresses(chart, curve, (at, series) => {
+      const target = targetOf(at, series);
+      if (target) openRows(target);
+    });
+  });
   // Among shares of the total, what is not drawn is a share of its own.
   const shared = pie && props.data.total !== null;
   return (
@@ -526,7 +566,12 @@ function DrawnChart(props: ChartProps) {
                   </th>
                   {data.series.map((item, index) => (
                     <td key={index} className="py-1 pr-2 text-right">
-                      {format(index)?.format(item.values[row.index] ?? null)}
+                      <RowsLink
+                        target={targetOf(row.index, index)}
+                        className="-my-1 -mr-2 block py-1 pr-2"
+                      >
+                        {format(index)?.format(item.values[row.index] ?? null)}
+                      </RowsLink>
                     </td>
                   ))}
                 </tr>
@@ -578,6 +623,59 @@ function DrawnChart(props: ChartProps) {
       </div>
     </div>
   );
+}
+
+/**
+ * Whether rows stand where a figure is drawn: none do at a date put between
+ * two others, though a sum is drawn there at zero. A series below zero asks it
+ * of the whole category.
+ */
+export function rowsAt(
+  data: Pick<ChartData, "fn" | "series" | "second">,
+  at: number,
+  series: number,
+): boolean {
+  const stands = (item: ChartData["series"][number] | undefined) =>
+    item !== undefined && item.bare?.includes(at) !== true;
+  if (data.second && series === 1) {
+    return (
+      stands(data.series[0]) && hasRows(data.second.fn, data.second.values[at])
+    );
+  }
+  return (
+    series < 0 ? data.series : data.series.slice(series, series + 1)
+  ).some((item) => stands(item) && hasRows(data.fn, item.values[at]));
+}
+
+/**
+ * What a mark of a chart stands for: its category and its series, its bin,
+ * or the whole of a category where no series is pointed at (`series` below
+ * zero) or where a share holds them all. None for what is put together.
+ */
+export function markPlace(
+  data: Pick<ChartData, "chartType" | "bounds" | "keyTypes"> & {
+    categories: readonly unknown[];
+    series: ReadonlyArray<{ name: string | null; others?: true }>;
+    second?: unknown;
+  },
+  keys: NamedChart["keys"],
+  at: number,
+  series: number,
+  shared: boolean,
+): FigurePlace | undefined {
+  if (data.chartType === "histogram") {
+    return data.bounds
+      ? { bin: { at, of: data.categories.length, ...data.bounds } }
+      : undefined;
+  }
+  const key = keys?.[at];
+  if (key === undefined) return undefined;
+  if (series < 0 || shared) return { key };
+  if (data.second) return series === 1 ? { key, second: true } : { key };
+  // A chart without a field that parts its bars has one series, of no name.
+  if (data.keyTypes.series === null) return { key };
+  const parted = data.series[series];
+  return parted && !parted.others ? { key, series: parted.name } : undefined;
 }
 
 /** A name on an axis is never cut below this, in pixels. */

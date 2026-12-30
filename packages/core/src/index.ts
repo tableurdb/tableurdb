@@ -751,6 +751,7 @@ export {
   revokeApiTokenInputSchema,
   linkedFromSchema,
   type LinkedFrom,
+  type RowsKept,
   rowIdSchema,
   rowsAggregateInputSchema,
   rowsPrintInputSchema,
@@ -1462,6 +1463,14 @@ export {
   MAX_DASHBOARD_FILTERS,
   sharedFamily,
 } from "./dashboard-filters";
+export {
+  type FigurePlace,
+  figurePlaceSchema,
+  figureRows,
+  groupOpens,
+  keyOpens,
+} from "./figure-rows";
+export { type RowsBehind, rowsBehindSchema } from "./rows-behind";
 
 export {
   EXTENSION_FILE,

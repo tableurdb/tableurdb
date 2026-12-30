@@ -1,6 +1,6 @@
 import {
   endField,
-  type LinkedFrom,
+  type RowsKept,
   rowsAcross,
   rowsUndated,
   startField,
@@ -51,14 +51,21 @@ export function useViewRows(input: {
   /** The settings not stored yet (`useViewSettings`). */
   local: ViewPatch;
   search: string;
-  /** The rows a link names on one row, and no other. */
-  linkedFrom: LinkedFrom | undefined;
+  /** The rows the page is kept to beside its view, and no other. */
+  only: RowsKept;
   /** The table's fields, in the view's order. */
   columns: readonly CatalogColumn[];
 }) {
   const { baseId, tableId, view, ready, config, local, search, columns } =
     input;
-  const { linkedFrom } = input;
+  const { linkedFrom, behind } = input.only;
+  const only = useMemo<RowsKept>(
+    () => ({
+      ...(linkedFrom ? { linkedFrom } : {}),
+      ...(behind ? { behind } : {}),
+    }),
+    [linkedFrom, behind],
+  );
   const api = useTRPC();
   const viewType = view?.viewType ?? "grid";
   const grouped = (config.groupBy?.length ?? 0) > 0;
@@ -134,8 +141,15 @@ export function useViewRows(input: {
   );
   const askedQuery = useMemo(
     () =>
-      rowsQuery({ viewId: view?.id, search, config, local, scope, linkedFrom }),
-    [view?.id, search, local, config, scope, linkedFrom],
+      rowsQuery({
+        viewId: view?.id,
+        search,
+        config,
+        local,
+        scope,
+        only,
+      }),
+    [view?.id, search, local, config, scope, only],
   );
   // A setting is read with its value kept locally, then saved: the rows
   // read then stay, and the view keeps its place, as long as what the
@@ -148,6 +162,7 @@ export function useViewRows(input: {
     groupBy: config.groupBy,
     scope,
     linkedFrom,
+    behind,
   });
   const [kept, setKept] = useState({ key: asked, query: askedQuery });
   if (kept.key !== asked) setKept({ key: asked, query: askedQuery });
@@ -275,6 +290,7 @@ export function useViewRows(input: {
                 from: day,
                 to: day,
               }),
+              only,
             }),
             ...(config.sort?.length
               ? {}
@@ -283,7 +299,7 @@ export function useViewRows(input: {
                 }),
           })
         : undefined,
-    [calendarStart, calendarEnd, view?.id, search, config, local],
+    [calendarStart, calendarEnd, view?.id, search, config, local, only],
   );
   // The rows a calendar or a timeline cannot place, whatever it shows: the
   // view lists them beside its days (`useUndatedRows`).
@@ -297,9 +313,10 @@ export function useViewRows(input: {
             config,
             local,
             scope: rowsUndated(placedByName),
+            only,
           })
         : undefined,
-    [placedByName, view?.id, search, config, local],
+    [placedByName, view?.id, search, config, local, only],
   );
   return {
     rows,

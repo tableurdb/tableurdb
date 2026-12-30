@@ -8,8 +8,15 @@ import {
   type HeldKeys,
 } from "../field-types";
 import { FIELD_SQL, formulaExprOf } from "./field-sql";
-import { isFilterGroup, type FilterGroup, type FilterKind } from "../filter";
+import {
+  filterNumber,
+  isFilterGroup,
+  type FilterGroup,
+  type FilterKind,
+} from "../filter";
+import { isIsoDate } from "../iso-date";
 import { columnNameSchema } from "../names";
+import type { BinKept, GroupKept, RowsBehind } from "../rows-behind";
 import {
   findColumn,
   type EngineAccess,
@@ -44,6 +51,7 @@ import {
 import {
   compileFilter,
   compileSearch,
+  dateParam,
   dayShown,
   emptySql,
   keptZone,
@@ -149,6 +157,11 @@ export type ReadSpec = {
    * `from` is that table as the same reader reads it, whose rules hold too.
    */
   linkedFrom?: { from: EngineCatalog; column: string; rowId: string };
+  /**
+   * Only the rows of the groups, or of the bin, a figure is made of, among
+   * those its view's own search finds, in any field.
+   */
+  behind?: Pick<RowsBehind, "groups" | "bin"> & { search?: string };
   /**
    * Ids to skip (ADR 0046 control-plane blank / is_not): rows without a bag
    * still match emptiness; exclusion lists those that fail the condition.
@@ -1083,6 +1096,12 @@ function prepare(
     const ref = named?.by === "key" ? orderRefs[0] : `q."id"`;
     clauses.push(named && ref ? `${ref} in (${named.sql})` : NO_ROW_SQL);
   }
+  const read = { d, columns, filterContext };
+  clauses.push(compileSearch(filterContext, spec.behind?.search));
+  for (const group of spec.behind?.groups ?? []) {
+    clauses.push(groupKeptSql(read, group));
+  }
+  if (spec.behind?.bin) clauses.push(binKeptSql(read, spec.behind.bin));
   if (spec.excludeRowIds && spec.excludeRowIds.length > 0) {
     if (spec.excludeRowIds.length > MAX_READ_LIMIT) {
       throw new AppError("invalid_limit");
@@ -1250,6 +1269,9 @@ function withOwn(
     : items;
 }
 
+/** What a cell of TableurDB's own holds as a list of texts. */
+const HELD_LISTS: ReadonlySet<FilterKind> = new Set(["options", "users"]);
+
 /** What a cell holds as a list, its links or the values they bring. */
 const LISTS: ReadonlySet<FilterKind> = new Set(["links", "array"]);
 
@@ -1263,7 +1285,7 @@ function groupable(ref: ProjectedColumn, d: SqlDialect): boolean {
 }
 
 function lookupRef(
-  prepared: Prepared,
+  prepared: Pick<Prepared, "columns" | "d">,
   name: string,
   purpose: "sort" | "group",
 ): ProjectedColumn {
@@ -1352,7 +1374,7 @@ const EMPTIABLE: ReadonlySet<string> = new Set([
  * of its week, month, quarter, or year. A span means nothing to another field.
  */
 function groupDaySql(
-  prepared: Prepared,
+  prepared: GroupContext,
   ref: ProjectedColumn,
   span?: DateSpan,
 ): string | undefined {
@@ -1365,23 +1387,39 @@ function groupDaySql(
   return span ? d.startOf(day, span, weekShift(filterContext.weekStart)) : day;
 }
 
+/** What reads a group of a row: the engine, its columns, and the reader. */
+type GroupContext = Pick<Prepared, "d" | "columns" | "filterContext">;
+
 /** A group's key: what its rows share, as `groupDaySql` says it for a date. */
 function groupKeySql(
-  prepared: Prepared,
+  prepared: GroupContext,
   ref: ProjectedColumn,
   span?: DateSpan,
 ): string {
+  const { sql, kind } = groupShared(prepared, ref, span);
+  return prepared.d.groupKey(sql, kind);
+}
+
+/** The same before it is written as a key: its value, and what it is. */
+function groupShared(
+  prepared: GroupContext,
+  ref: ProjectedColumn,
+  span?: DateSpan,
+): { sql: string; kind: JsonKind } {
   const x = refSql(ref.name);
   const d = prepared.d;
   const day = groupDaySql(prepared, ref, span);
-  if (day !== undefined) return d.groupKey(day, "date");
+  if (day !== undefined) return { sql: day, kind: "date" };
   // An exact number's key is its canonical text: as a JSON number, two
   // large values would round to one label (ADR 0023). A count or a
   // duration stays a JSON number.
-  if (isExactNumber(ref)) return d.groupKey(d.numberText(x), "text");
+  if (isExactNumber(ref)) return { sql: d.numberText(x), kind: "text" };
   // A box never checked is unchecked, as the filter finds it.
   if (ref.kind === "boolean") {
-    return d.groupKey(`coalesce(${x}, ${d.boolLiteral(false)})`, "boolean");
+    return {
+      sql: `coalesce(${x}, ${d.boolLiteral(false)})`,
+      kind: "boolean",
+    };
   }
   // What holds nothing has one key: an empty text and an empty list group
   // with the cell never filled, as the "is empty" filter finds them.
@@ -1390,12 +1428,130 @@ function groupKeySql(
     EMPTIABLE.has(ref.kind) && !(ref.kind === "text" && ref.options)
       ? `(case when ${emptySql(ref, d)} then null else ${x} end)`
       : x;
-  return d.groupKey(value, ref.kind === "number" ? "number" : jsonKind(ref));
+  return { sql: value, kind: ref.kind === "number" ? "number" : jsonKind(ref) };
 }
 
 /** What two rows of one group share, and no two groups. */
-function groupMark({ d }: Prepared, key: string): string {
+function groupMark({ d }: Pick<Prepared, "d">, key: string): string {
   return d.groupIdentity?.(key) ?? d.groupKeyOrder(key);
+}
+
+/**
+ * The rows of the groups a figure stands for, found by the keys it gave: each
+ * row's own key is compared with them as the engine groups by it, so that as
+ * many rows are read as the figure counted.
+ */
+function groupKeptSql(
+  read: GroupContext,
+  { column, span, keys }: GroupKept,
+): string {
+  const { d, filterContext } = read;
+  const { params } = filterContext;
+  const ref = lookupRef(read, column, "group");
+  const { sql, kind } = groupShared(read, ref, span);
+  const held = keys.filter((key) => key !== null);
+  const refuse = () => new AppError("invalid_arguments", column);
+  const oneOf = (value: string, written: (key: string) => string) =>
+    `${value} in (${held.map(written).join(", ")})`;
+  const found = () => {
+    // The engine of a client's table keeps no list as one value to compare.
+    if (kind === "json" || HELD_LISTS.has(ref.kind)) {
+      if (!d.groupLabel) throw new AppError("invalid_group");
+      return d.inTexts(
+        d.groupLabel(d.groupKey(sql, kind)),
+        d.textList(held, (key) => params.bind(key)),
+      );
+    }
+    switch (kind) {
+      case "boolean":
+        return oneOf(sql, (key) => {
+          if (key !== "true" && key !== "false") throw refuse();
+          return d.boolLiteral(key === "true");
+        });
+      case "date":
+        return oneOf(sql, (key) => {
+          if (!isIsoDate(key)) throw refuse();
+          return dateParam(filterContext, key);
+        });
+      case "number":
+        return oneOf(d.groupNumber?.(sql) ?? sql, (key) => {
+          const number = filterNumber(key);
+          if (number === undefined) throw refuse();
+          return d.numberParam(params.bind(number));
+        });
+      default: {
+        // Compared as the field first, which an index may answer: an engine
+        // that ignores case there may still group apart by the key.
+        const text = ref.kind === "user" ? `(${sql})::text` : sql;
+        const mark = (value: string) =>
+          groupMark(read, d.groupKey(value, "text"));
+        return `${d.inTexts(
+          text,
+          d.textList(held, (key) => params.bind(key)),
+        )} and ${oneOf(mark(text), (key) =>
+          mark(d.textParam(params.bind(key))),
+        )}`;
+      }
+    }
+  };
+  const none = () => {
+    // An empty list of links is a list all the same: its key reads as none.
+    const bare = ref.kind === "links" ? emptySql(ref, d) : `(${sql} is null)`;
+    // So does a list of what has no name: a client not named yet.
+    return (kind === "json" || HELD_LISTS.has(ref.kind)) && d.groupLabel
+      ? `(${bare} or coalesce(${d.groupLabel(d.groupKey(sql, kind))}, '') = '')`
+      : bare;
+  };
+  const parts = [
+    ...(held.length > 0 ? [`(${found()})`] : []),
+    ...(held.length < keys.length ? [none()] : []),
+  ];
+  return `(${parts.join(" or ")})`;
+}
+
+/** The rows a histogram counts in one of its bins. */
+function binKeptSql(
+  { d, columns, filterContext }: GroupContext,
+  { at, ...bins }: BinKept,
+): string {
+  const { place, held } = binSql(d, columns, filterContext.params, bins);
+  return `(${held} and ${place} = ${String(at)})`;
+}
+
+/**
+ * The place, from 0, of a number field's value in equal bins between `lo` and
+ * `hi`, and what says the row holds one: a value no read can hold is in none.
+ */
+function binSql(
+  d: SqlDialect,
+  columns: Prepared["columns"],
+  params: SqlParams,
+  input: { column: string; lo: number; hi: number; bins: number },
+): { place: string; held: string } {
+  const ref = columns.get(input.column);
+  if (!ref) throw new AppError("unknown_column", input.column);
+  if (ref.kind !== "number") throw new AppError("invalid_column");
+  // The least value and a bin's width go as decimals, each engine told
+  // they are numbers: a client engine is given text, and none can tell
+  // the type of two bound values it is asked to subtract.
+  const bound = (value: number): string => {
+    const decimal = numberToDecimal(value);
+    if (decimal === undefined) throw new AppError("invalid_arguments");
+    return d.numberParam(params.bind(decimal));
+  };
+  const x = refSql(ref.name);
+  return {
+    held: `${x} is not null`,
+    place:
+      input.lo === input.hi
+        ? "0"
+        : d.histogramBucket(
+            x,
+            bound(input.lo),
+            bound((input.hi - input.lo) / input.bins),
+            input.bins,
+          ),
+  };
 }
 
 /**
@@ -2472,35 +2628,14 @@ export function buildHistogram(
     throw new AppError("invalid_arguments");
   }
   const prepared = prepare(catalog, { ...spec, limit: 1 });
-  const ref = prepared.columns.get(input.column);
-  if (!ref) throw new AppError("unknown_column", input.column);
-  if (ref.kind !== "number") throw new AppError("invalid_column");
   const d = prepared.d;
-  // The least value and a bin's width go as decimals, each engine told
-  // they are numbers: a client engine is given text, and none can tell
-  // the type of two bound values it is asked to subtract.
-  const bound = (value: number): string => {
-    const decimal = numberToDecimal(value);
-    if (decimal === undefined) throw new AppError("invalid_arguments");
-    return d.numberParam(prepared.params.bind(decimal));
-  };
-  const place =
-    input.lo === input.hi
-      ? "0"
-      : d.histogramBucket(
-          refSql(ref.name),
-          bound(input.lo),
-          bound((input.hi - input.lo) / input.bins),
-          input.bins,
-        );
+  const { place, held } = binSql(d, prepared.columns, prepared.params, input);
   // The key has the shape of any other group's: each engine reads it so.
   const bucket = d.groupKey(place, "number");
-  // Bins share the values read: one no read can hold has no place in them.
-  const read = `${refSql(ref.name)} is not null`;
   const where =
     prepared.where.length > 0
-      ? `${prepared.where} and ${read}`
-      : ` where ${read}`;
+      ? `${prepared.where} and ${held}`
+      : ` where ${held}`;
   return finish(
     prepared,
     `select ${d.row([

@@ -39,6 +39,7 @@ import {
   viewTypeSchema,
 } from "./view-config";
 import { AppError, eachRecord } from "./errors";
+import { type RowsBehind, rowsBehindSchema } from "./rows-behind";
 
 const fieldTypeSchema = z.enum(FIELD_TYPES);
 
@@ -372,6 +373,15 @@ export const linkedFromSchema = z.strictObject({
 });
 export type LinkedFrom = z.infer<typeof linkedFromSchema>;
 
+/**
+ * What a page keeps the rows of its table to, beside its view: those a link
+ * names on one row, or those a figure of a dashboard is worked out from.
+ */
+export type RowsKept = {
+  linkedFrom?: LinkedFrom | undefined;
+  behind?: RowsBehind | undefined;
+};
+
 export const rowsReadInputSchema = z.object({
   tableId: z.uuid(),
   viewId: z.uuid().optional(),
@@ -393,6 +403,7 @@ export const rowsReadInputSchema = z.object({
   /** Ignore the view's own filter and sort, e.g. to show every row of a kanban stack. */
   ignoreViewFilter: z.boolean().optional(),
   linkedFrom: linkedFromSchema.optional(),
+  behind: rowsBehindSchema.optional(),
   /** Count the rows: the first page does, the next ones need not. */
   withTotal: z.boolean().default(true),
   /**
@@ -439,6 +450,7 @@ export const rowsPrintInputSchema = z.object({
   settings: pageSettingsSchema.optional(),
   timeZone: timeZoneInputSchema.optional(),
   linkedFrom: linkedFromSchema.optional(),
+  behind: rowsBehindSchema.optional(),
 });
 
 export const rowsAggregateInputSchema = z.object({
@@ -450,6 +462,7 @@ export const rowsAggregateInputSchema = z.object({
   /** The page's own choice of rows takes the place of the view's. */
   ignoreViewFilter: z.boolean().optional(),
   linkedFrom: linkedFromSchema.optional(),
+  behind: rowsBehindSchema.optional(),
   /**
    * The figures of each group instead, at every level: of a kanban's stacks,
    * by one field, or of a grouped grid, by those the view groups by.

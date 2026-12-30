@@ -1,12 +1,18 @@
 import type { LinkedFrom } from "@tableurdb/core";
 import type { CatalogColumn, CatalogTable } from "../../lib/types";
+import type { FigureSearch } from "../dashboards/figure-address";
 import type { CellValue } from "./table-context";
 
 /**
- * How an address says that a table shows the rows a link names on one row,
- * and no other: the link's field (`by`) and the row that holds it (`of`).
+ * How an address says that a table shows some rows and no other: those a link
+ * names on one row, by the link's field (`by`) and the row that holds it
+ * (`of`), or those behind a dashboard's figure (`behind`).
  */
-export type LinkedAddress = { by?: string; of?: string };
+export type LinkedAddress = {
+  by?: string;
+  of?: string;
+  behind?: FigureSearch;
+};
 
 export function linkedAddress(
   column: Pick<CatalogColumn, "id">,

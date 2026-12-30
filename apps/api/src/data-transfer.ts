@@ -18,6 +18,7 @@ import {
   exportJobInputSchema,
   MAX_SNAPSHOT_ARCHIVE_BYTES,
   linkedFromSchema,
+  rowsBehindSchema,
   pageSettingsSchema,
   describeColumns,
   fieldsHolding,
@@ -67,7 +68,7 @@ import {
 } from "./data/import-staging.js";
 import { addNamesOf } from "./data/people-named.js";
 import { readPage, type RowRecord } from "./data/rows.js";
-import { linkedReading, viewReading } from "./data/view-read.js";
+import { keptReading, viewReading } from "./data/view-read.js";
 import {
   detectImportFormat,
   IMPORT_LIMITS,
@@ -532,8 +533,8 @@ const jobFileResultSchema = z.object({
 /** An import's job tells its rows: its file is always this one. */
 const REFUSED_LINES = { format: "json", filename: "refused-lines.json" };
 /**
- * The direct download's query: the page's own settings come as JSON, and the
- * row its rows are linked from, which a link's address cannot spell flat.
+ * The direct download's query: the page's own settings come as JSON, and what
+ * its rows are kept to, which a link's address cannot spell flat.
  */
 const fromJson = (parameter: string) =>
   z
@@ -552,6 +553,7 @@ export const exportQuery = exportJobInputSchema.omit({ tableId: true }).extend({
   format: z.enum(EXPORT_FORMATS).default("csv"),
   settings: fromJson("settings").pipe(pageSettingsSchema).optional(),
   linkedFrom: fromJson("linkedFrom").pipe(linkedFromSchema).optional(),
+  behind: fromJson("behind").pipe(rowsBehindSchema).optional(),
 });
 
 export const EXPORT_MIME = MIME;
@@ -580,10 +582,7 @@ export async function exportTable(
   const { engine } = await readerEngine(deps.db, table.id, reader);
   const reading = await viewReading(deps.db, engine, actor.userId, query);
   const { columns, groupBy } = reading;
-  const spec = {
-    ...reading.spec,
-    ...(await linkedReading(deps.db, query.linkedFrom, reader)),
-  };
+  const spec = await keptReading(deps.db, engine, reading.spec, query, reader);
   // Counted as it is read: a search looks in the fields the file holds.
   // Exactly, since the statistics of a table grown since its last analysis
   // say fewer rows than it holds; the read refuses past the ceiling still.

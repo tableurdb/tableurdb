@@ -409,6 +409,12 @@ come back to it. A chart by date draws the days, weeks or months without a row
 too, at zero for a count or a sum and empty for a mean. A widget worked out from
 a field hidden from you says so, and shows nothing.
 
+A figure opens the rows it is worked out from: press a number, a bar, a cell of a
+pivot table, a step of a funnel, or the plot of a curve above a date. The table
+opens on those rows alone, says which they are, and takes you back to the
+dashboard or shows all the rows of the view. They are the same in every view of the
+table, and what you print, sum or export there is kept to them. From the keyboard, a chart's values are links in its table of values.
+
 A dashboard is opened by a link too: "Share", at the top of its page. Whoever
 opens it sees the metrics, the charts and the pivot tables as you do, chooses in
 the dashboard's filters, and reads no row. A widget that lists rows, one that

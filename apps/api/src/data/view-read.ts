@@ -14,6 +14,7 @@ import {
   normalizeViewConfig,
   type PageSettings,
   type ReadSpec,
+  type RowsKept,
   type ViewConfig,
   withPageSettings,
 } from "@tableurdb/core";
@@ -21,7 +22,12 @@ import type { Database } from "@tableurdb/db";
 import { type Reader, readerEngine } from "./acl.js";
 import { rulesOwner } from "./acting-context.js";
 import { safeTimeZone } from "./rows.js";
-import { appliedViewFilter, viewScope } from "./stored-filter.js";
+import {
+  appliedStoredFilter,
+  appliedViewFilter,
+  limitedToView,
+  viewScope,
+} from "./stored-filter.js";
 import { readableView, settingsToRead } from "./views.js";
 
 /**
@@ -41,12 +47,72 @@ export function viewColumns(
 }
 
 /**
- * What keeps a read to the rows a link names on one row (`linkedFrom`): the
- * table that holds the link, as the same reader reads it. One they may not
- * read and one that does not exist are refused alike: the answer does not
- * tell which tables there are.
+ * What a page keeps the rows of its table to, beside its view (`RowsKept`),
+ * added to a read of it: the rows a link names on one row, or those a figure
+ * of a dashboard is worked out from.
  */
-export async function linkedReading(
+export async function keptReading<
+  Read extends Pick<ReadSpec, "filter" | "within">,
+>(
+  db: Database,
+  engine: EngineCatalog,
+  spec: Read,
+  { linkedFrom, behind }: RowsKept,
+  reader: Reader,
+): Promise<Read & Pick<ReadSpec, "linkedFrom" | "behind">> {
+  const linked = await linkedReading(db, linkedFrom, reader);
+  if (!behind) return { ...spec, ...linked };
+  const { filter: asked, viewId, ...place } = behind;
+  const view = viewId
+    ? await viewCounted(db, engine, viewId, reader.userId)
+    : undefined;
+  const filter = andFilters(spec.filter, view?.filter, asked);
+  const within = andFilters(spec.within, view?.within);
+  return {
+    ...spec,
+    ...linked,
+    ...(filter ? { filter } : {}),
+    ...(within ? { within } : {}),
+    behind: { ...place, ...(view?.search ? { search: view.search } : {}) },
+  };
+}
+
+/**
+ * The rows a view gives to what counts them from elsewhere: a figure of a
+ * dashboard, and the rows behind it. Its filter is read though its reader set
+ * it aside in the view, and refused unless it reads as written: never more
+ * rows than it keeps.
+ */
+export async function viewCounted(
+  db: Database,
+  engine: EngineCatalog,
+  viewId: string,
+  userId: string,
+): Promise<Pick<ReadSpec, "filter" | "within" | "search">> {
+  const view = await readableView(db, engine.table.id, viewId, userId);
+  const config = settingsToRead(
+    engine,
+    normalizeViewConfig(view.config, view.viewType),
+  );
+  const me = rulesOwner(userId);
+  const { search } = config;
+  // Filters set aside are no rule of the reader's: they are read as the
+  // view's own.
+  if (limitedToView(engine, viewId) && !config.filtersDisabled) {
+    const { within } = viewScope(engine, { id: viewId, config }, me);
+    return { ...(within ? { within } : {}), ...(search ? { search } : {}) };
+  }
+  const filter = appliedStoredFilter(engine, config, me);
+  return { ...(filter ? { filter } : {}), ...(search ? { search } : {}) };
+}
+
+/**
+ * The rows a link names on one row (`linkedFrom`): the table that holds the
+ * link, as the same reader reads it. One they may not read and one that does
+ * not exist are refused alike: the answer does not tell which tables there
+ * are.
+ */
+async function linkedReading(
   db: Database,
   asked: LinkedFrom | undefined,
   reader: Reader,

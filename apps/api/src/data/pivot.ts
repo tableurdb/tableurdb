@@ -69,7 +69,25 @@ export type PivotTable = {
    * counted.
    */
   omitted: { rows: number; columns: number; more: boolean };
+  /**
+   * The names several lines, or several columns, are read under: two clients
+   * called alike. A name does not say which of them it is of.
+   */
+  alike: { rows: Array<string | null>; columns: Array<string | null> };
 };
+
+/** The names more than one of `keys` is read under, `shown` among them. */
+function sharedNames(
+  keys: readonly Key[],
+  shown: readonly Key[],
+): Array<string | null> {
+  const seen = new Set<string | null>();
+  const twice = new Set<string | null>();
+  for (const { label } of keys) (seen.has(label) ? twice : seen).add(label);
+  return [...new Set(shown.map(({ label }) => label))].filter((label) =>
+    twice.has(label),
+  );
+}
 
 /** A date grouped by more than a day is named by the first day it covers. */
 function spanOf(period: ChartPeriod | undefined) {
@@ -251,6 +269,10 @@ export function pivotTable(
       more:
         read.rowTotals.length >= limits.groups ||
         read.columnTotals.length >= limits.groups,
+    },
+    alike: {
+      rows: sharedNames(lines, shown),
+      columns: sharedNames(across, kept),
     },
   };
 }

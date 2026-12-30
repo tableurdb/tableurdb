@@ -66,7 +66,34 @@ describe("a pivot table", () => {
       columnTotals: [3, 4, 1],
       total: 9,
       omitted: { rows: 0, columns: 0, more: false },
+      alike: { rows: [], columns: [] },
     });
+  });
+
+  it("says which names several of its lines or columns share", () => {
+    const of = (label: string, id: string) => [{ id, label }];
+    const shared = read({
+      rowTotals: [
+        { key: of("Ada", "1"), value: 1 },
+        { key: of("Ada", "2"), value: 2 },
+        { key: of("Bob", "3"), value: 3 },
+        // One that has no name, and what holds nothing.
+        { key: of("", "4"), value: 4 },
+        { key: null, value: 5 },
+      ],
+      columnTotals: [{ key: "Won", value: 15 }],
+      cells: [{ row: of("Ada", "1"), column: "Won", value: 1 }],
+      total: 15,
+    });
+    const by = { rowsBy: "client", columnsBy: "stage" };
+    expect(pivotTable(columns, by, shared, LIMITS).alike).toEqual({
+      rows: ["Ada", null],
+      columns: [],
+    });
+    // Said of the lines shown alone, though the other is left out.
+    const cut = pivotTable(columns, by, shared, { ...LIMITS, cells: 1 });
+    expect(cut.rows).toEqual([]);
+    expect(cut.alike.rows).toEqual([]);
   });
 
   it("puts what holds nothing last, wherever the engine puts it", () => {

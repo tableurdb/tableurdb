@@ -17,6 +17,7 @@ import {
   restoreBaseJobInputSchema,
   restorePointJobInputSchema,
 } from "./restore-points";
+import { rowsBehindSchema } from "./rows-behind";
 import { trashPurgeJobInputSchema } from "./trash";
 import { pageSettingsSchema } from "./view-config";
 import { importWorkbookJobInputSchema } from "./workbook";
@@ -99,6 +100,7 @@ export const exportJobInputSchema = z
      */
     settings: pageSettingsSchema.optional(),
     linkedFrom: linkedFromSchema.optional(),
+    behind: rowsBehindSchema.optional(),
   })
   .strict();
 

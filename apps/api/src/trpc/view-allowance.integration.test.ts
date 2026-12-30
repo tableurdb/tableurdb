@@ -221,6 +221,31 @@ describe("a member limited to some views", () => {
     }
   });
 
+  it("gives no more of them behind a figure, whichever view it reads", async () => {
+    const other = await sharedView("South", { filter: ofTeam("South") });
+    const behind = (viewId: string, shown?: string) =>
+      as(ninaToken)
+        .rows.read({ tableId, viewId: shown, limit: 100, behind: { viewId } })
+        .then(({ rows }) => names(rows));
+    for (const shown of [undefined, northId]) {
+      expect(await behind(northId, shown)).toEqual(["Ada"]);
+      // One she is not shown: what it keeps, among her own rows.
+      expect(await behind(other, shown)).toEqual([]);
+    }
+    // Shown both, each figure is of its own view, and in the other one of
+    // what the two keep.
+    await limitNina([northId, other]);
+    expect(await read()).toEqual(["Ada", "Bob"]);
+    expect(await behind(northId)).toEqual(["Ada"]);
+    expect(await behind(other)).toEqual(["Bob"]);
+    expect(await behind(other, other)).toEqual(["Bob"]);
+    expect(await behind(other, northId)).toEqual([]);
+    await limitNina([northId]);
+    await withAudit(db, { userId: owner, tableId, source: "web" }, (tx) =>
+      tx.deleteFrom("views").where("id", "=", other).execute(),
+    );
+  });
+
   it("finds no other row by its id, in the app or by the API", async () => {
     const got = await as(ninaToken).rows.get({
       tableId,

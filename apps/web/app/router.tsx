@@ -19,6 +19,7 @@ import { useCallback } from "react";
 import { z } from "zod";
 import { accountsSearchSchema } from "../components/admin/accounts-search";
 import { dashboardSearchSchema } from "../components/dashboards/dashboard-filter-model";
+import { figureSearchSchema } from "../components/dashboards/figure-address";
 import {
   logsSearchSchema,
   parseLogsSearch,
@@ -932,19 +933,22 @@ const tableRoute = createRoute({
     /** The rows a link names alone: its field, and the row that holds it. */
     by: z.uuid().optional().catch(undefined),
     of: addressText.optional(),
+    /** The rows behind a dashboard's figure, and no other (ADR 0295). */
+    behind: figureSearchSchema,
   }),
   component: drawing([TableWorkspace], function Table() {
     const { baseId, tableId, viewId } = tableRoute.useParams();
-    const { row, on, by, of } = tableRoute.useSearch();
+    const { row, on, by, of, behind } = tableRoute.useSearch();
     return (
       <TableWorkspace
-        key={tableId}
+        // Opened on a figure's rows, it is set for them alone.
+        key={`${tableId} ${behind ? JSON.stringify(behind) : ""}`}
         baseId={baseId}
         tableId={tableId}
         viewId={viewId}
         rowId={row}
         rowTab={on}
-        linked={{ by, of }}
+        linked={{ by, of, behind }}
       />
     );
   }),

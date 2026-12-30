@@ -4,7 +4,7 @@
  * and the totals the server computed over the rows themselves. Its
  * lines are put in order by any of its columns, the totals staying last.
  */
-import { isDecimalString } from "@tableurdb/core";
+import { type FigurePlace, isDecimalString } from "@tableurdb/core";
 import { TableScroll } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -15,7 +15,10 @@ import { useLocale } from "../../lib/i18n";
 import { sortRows, type SortValue } from "../../lib/sort-rows";
 import type { CatalogColumn } from "../../lib/types";
 import { SortHeader, useColumnSort } from "../sort-header";
+import type { FigureOpens } from "./figure-address";
+import { hasRows } from "./figure-opens";
 import { type RowStateName, useKeyLabel } from "./key-label";
+import { RowsLink } from "./rows-link";
 import type { DateSpan } from "./span-label";
 import type { People } from "../../lib/people";
 
@@ -33,6 +36,8 @@ type PivotData = {
   /** Optional as the server's answer types a value it cannot name. */
   total?: unknown;
   omitted: { rows: number; columns: number; more: boolean };
+  /** The names several lines, or several columns, are read under. */
+  alike: { rows: Array<string | null>; columns: Array<string | null> };
 };
 
 /** A figure as a line is put in order by: exact decimals as numbers. */
@@ -60,6 +65,8 @@ export function PivotView(props: {
   columnsBy: CatalogColumn | undefined;
   /** The base's people, who name the lines of a field that holds some. */
   people: People;
+  /** Where the rows behind its cells and its totals are. */
+  opens?: FigureOpens | undefined;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
@@ -67,6 +74,22 @@ export function PivotView(props: {
   const { data } = props;
   const format = (value: unknown) =>
     formatAggregate(value, data.fn, props.measured, locale, 2);
+  // A name two lines share says of neither which rows are its own.
+  const named = ({ key, series }: FigurePlace) =>
+    !(key !== undefined && data.alike.rows.includes(key)) &&
+    !(series !== undefined && data.alike.columns.includes(series));
+  const figure = (value: unknown, place: FigurePlace) => (
+    <RowsLink
+      target={
+        hasRows(data.fn, value) && named(place)
+          ? props.opens?.(place)
+          : undefined
+      }
+      className="-mx-2 -my-1 block px-2 py-1"
+    >
+      {format(value)}
+    </RowsLink>
+  );
   const across = data.columns.length > 0;
   // What the cells hold: the measure, and the field it reads.
   const measure = t(AGGREGATE_LABELS[data.fn] ?? raw(data.fn));
@@ -80,6 +103,7 @@ export function PivotView(props: {
   const lines = sortRows(
     data.rows.map((key, index) => ({
       index,
+      key,
       label: keyLabel(key, data.keyTypes.row, data.periods.row, props.rowsBy),
     })),
     sort.sort,
@@ -144,13 +168,18 @@ export function PivotView(props: {
                   <th scope="row" className={`${PINNED} px-2 py-1 font-normal`}>
                     {line.label}
                   </th>
-                  {data.columns.map((_, column) => (
+                  {data.columns.map((series, column) => (
                     <td key={column} className={FIGURE}>
-                      {format(data.cells[line.index]?.[column] ?? null)}
+                      {figure(data.cells[line.index]?.[column] ?? null, {
+                        key: line.key,
+                        series,
+                      })}
                     </td>
                   ))}
                   <td className={`${FIGURE} font-medium`}>
-                    {format(data.rowTotals[line.index] ?? null)}
+                    {figure(data.rowTotals[line.index] ?? null, {
+                      key: line.key,
+                    })}
                   </td>
                 </tr>
               ))}
@@ -162,10 +191,12 @@ export function PivotView(props: {
                 </th>
                 {data.columnTotals.map((value, column) => (
                   <td key={column} className={FIGURE}>
-                    {format(value ?? null)}
+                    {figure(value ?? null, {
+                      series: data.columns[column] ?? null,
+                    })}
                   </td>
                 ))}
-                <td className={FIGURE}>{format(data.total)}</td>
+                <td className={FIGURE}>{figure(data.total, {})}</td>
               </tr>
             </tfoot>
           </table>

@@ -116,6 +116,7 @@ describe("a pivot table on a dashboard", () => {
       columnTotals: ["12.30", "35.55", "1"],
       total: "48.85",
       omitted: { rows: 0, columns: 0, more: false },
+      alike: { rows: [], columns: [] },
     });
   });
 
@@ -146,6 +147,7 @@ describe("a pivot table on a dashboard", () => {
       columnTotals: ["6.55", "40.30", "2"],
       total: "48.85",
       omitted: { rows: 0, columns: 0, more: false },
+      alike: { rows: [], columns: [] },
     });
   });
 

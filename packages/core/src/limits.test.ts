@@ -201,6 +201,7 @@ describe("the catalogue of limits", () => {
       "find.hits": 20,
       "filter.conditions": 100,
       "filter.days": 36_500,
+      "read.group_key_chars": 1_000,
       "formula.nodes": 500,
       "formula.depth": 40,
       "formula.source_chars": 4000,
