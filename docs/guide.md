@@ -425,6 +425,11 @@ compared with the period before or with the same one a year before, and whether 
 is good news. A period chosen for that date in the dashboard's filters takes the place of
 its own.
 
+A figure or a chart may have a goal: type it in the widget's settings, as the figure is
+written, and name it if it is a budget or a quota. The figure says how much of it is
+reached; a chart of columns, bars, lines or areas draws a broken line at it. The goal of a
+month is shown for a month: not for the year, nor for days chosen by hand.
+
 A figure opens the rows it is worked out from: press a number, a bar, a cell of a
 pivot table, a step of a funnel, or the plot of a curve above a date. The table
 opens on those rows alone, says which they are, and takes you back to the

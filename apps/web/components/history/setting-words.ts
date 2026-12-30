@@ -171,6 +171,8 @@ const KEYS: Record<Key, MessageDescriptor> &
   datedBy: msg`Dated by`,
   against: msg`Compared with`,
   rise: msg`Going up is`,
+  goal: msg`Goal`,
+  goalName: msg`Name of the goal`,
   text: msg`Text`,
   seriesBy: msg`Series by`,
   chartType: msg`Chart`,
@@ -320,6 +322,7 @@ const WRITTEN = new Set([
   "collapsedStacks",
   "expr",
   "options",
+  "goalName",
 ]);
 
 const isPlace = (part: string) => /^\d+$/.test(part);

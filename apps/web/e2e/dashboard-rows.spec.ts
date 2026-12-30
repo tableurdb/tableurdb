@@ -452,3 +452,87 @@ test("a figure of a period is shown beside the one before", async ({
   await sold(2);
   await expect(lines).toHaveText([/2026$/, "123", / · nothing$/]);
 });
+
+// A figure and a chart are set beside what they are to reach.
+test("a figure says how much of its goal is reached", async ({ page }) => {
+  const { baseId, tableId, boardId } = await orders(page, "Goal Reader");
+  const board = `/b/${baseId}/dashboards/${boardId}`;
+  await page.goto(board);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Add a widget" }).first().click();
+  const form = page.getByRole("dialog", { name: "Add a widget" });
+  const add = form.getByRole("button", { name: "Add", exact: true });
+  await form.getByLabel("Title").fill("Spent");
+  await form.getByLabel("Table").selectOption("Orders");
+  await form.getByLabel("Measure", { exact: true }).selectOption("Sum");
+  await form.getByLabel("Measured field").selectOption("Amount");
+  const goal = form.getByLabel("Goal (optional)");
+  await goal.fill("much");
+  await expect(goal).toHaveAccessibleDescription(
+    "Write a number, or leave it empty.",
+  );
+  await expect(add).toBeDisabled();
+  await goal.fill("1,250.5");
+  await expect(goal).toHaveAccessibleDescription("Read as 1,250.5.");
+  await goal.fill("200");
+  await form.getByLabel("Name of the goal").fill("Budget");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await add.click();
+  await expect(form).toHaveCount(0);
+  // The five orders come to 150.
+  const spent = widget(page, "Spent");
+  await expect(spent.getByText("Budget: 75 % of 200")).toBeVisible();
+
+  // Changed, it opens on what was typed, and may be taken off.
+  await spent.getByRole("button", { name: /^Actions/ }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const edited = page.getByRole("dialog", { name: "Edit the widget" });
+  await expect(edited.getByLabel("Goal (optional)")).toHaveValue("200");
+  await expect(edited.getByLabel("Name of the goal")).toHaveValue("Budget");
+  await edited.getByLabel("Goal (optional)").fill("");
+  await expect(edited.getByLabel("Name of the goal")).toHaveCount(0);
+  await edited.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(edited).toHaveCount(0);
+  await expect(spent.getByText(/^Budget/)).toHaveCount(0);
+  await expect(spent.getByText("150")).toBeVisible();
+
+  // One of a period is for that period: the days chosen are not it.
+  await send(page, "dashboards.update", {
+    dashboardId: boardId,
+    filters: [
+      { id: "when", label: "When", fields: [{ tableId, column: "due" }] },
+    ],
+  });
+  await send(page, "dashboards.upsertWidget", {
+    dashboardId: boardId,
+    title: "Monthly",
+    kind: "metric",
+    config: {
+      ...{ tableId, column: "amount", fn: "sum", goal: "60" },
+      ...{ datedBy: "due", period: "month" },
+    },
+  });
+  await send(page, "dashboards.upsertWidget", {
+    dashboardId: boardId,
+    title: "By region",
+    kind: "chart",
+    config: {
+      ...{ tableId, groupBy: "region", column: "amount", fn: "sum" },
+      ...{ chartType: "bar_horizontal", goal: "80", goalName: "Aim" },
+    },
+  });
+  await page.goto(board);
+  const monthly = widget(page, "Monthly");
+  await expect(monthly.getByText("Goal: 60", { exact: true })).toBeVisible();
+  const chart = widget(page, "By region");
+  await expect(chart.getByText("Aim: 80")).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await chart.getByRole("button", { name: "Show the table of values" }).click();
+  await expect(chart.getByText("Aim: 80")).toBeVisible();
+  const chosen = { when: { from: "2026-03-01", until: "2026-03-31" } };
+  await page.goto(
+    `${board}?filters=${encodeURIComponent(JSON.stringify(chosen))}`,
+  );
+  await expect(monthly.getByText("30", { exact: true })).toBeVisible();
+  await expect(monthly.getByText(/^Goal/)).toHaveCount(0);
+});

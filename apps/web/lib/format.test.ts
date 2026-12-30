@@ -89,6 +89,7 @@ describe("sharesOf", () => {
     } as const;
     expect(sharesOf("percent_filled", undefined)).toBe(true);
     expect(sharesOf("avg", field)).toBe(true);
+    expect(sharesOf("last", field)).toBe(true);
     expect(sharesOf("count_filled", field)).toBe(false);
     expect(sharesOf("avg", { kind: "number", config: {} })).toBe(false);
   });

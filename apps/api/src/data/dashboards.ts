@@ -794,6 +794,8 @@ export async function widgetData(
       /** The days it is of, and what it was before them, when it is compared. */
       compared?: {
         days: DaysCovered;
+        /** They are of the widget's own period, or of one as long. */
+        own: boolean;
         before: {
           days: DaysCovered;
           toTheHour: boolean;
@@ -966,6 +968,7 @@ export async function widgetData(
         value,
         compared: {
           days: now.days,
+          own: periods.own,
           before: before && {
             days: before.days,
             toTheHour: before.toTheHour,

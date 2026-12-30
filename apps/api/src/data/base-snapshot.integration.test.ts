@@ -1150,6 +1150,7 @@ describe("snapshots with files and people", () => {
     });
     await createDashboard(db, owner, { baseId: source, name: "Empty" });
     const byName = { id: "name", label: "Name" };
+    const aim = { goal: "500", goalName: "Budget" };
     await updateDashboard(db, owner, {
       dashboardId: overview.id,
       filters: [{ ...byName, fields: [{ tableId, column: "name" }] }],
@@ -1174,6 +1175,7 @@ describe("snapshots with files and people", () => {
       viewId: large.id,
       column: "amount",
       fn: "sum",
+      ...aim,
     });
     await widget("By name", "chart", 3, {
       groupBy: "name",
@@ -1266,7 +1268,7 @@ describe("snapshots with files and people", () => {
             place: [0, 0, 6, 3],
             ownTable: true,
             view: "Large",
-            settings: { column: "amount", fn: "sum" },
+            settings: { column: "amount", fn: "sum", ...aim },
           },
           {
             title: "By name",
@@ -1319,7 +1321,7 @@ describe("snapshots with files and people", () => {
             h: 3,
             table: "orders",
             view: 1,
-            config: { column: "amount", fn: "sum" },
+            config: { column: "amount", fn: "sum", ...aim },
           },
           {
             title: "By name",

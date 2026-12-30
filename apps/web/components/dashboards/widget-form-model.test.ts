@@ -250,6 +250,8 @@ describe("the form opened on a widget", () => {
       datedBy: "",
       against: "",
       rise: "",
+      goal: "",
+      goalName: "",
       byValue: true,
       shown: "8",
       sideBySide: true,
@@ -512,6 +514,81 @@ describe("the settings a widget is saved with", () => {
         of("amount", "number", "number"),
       ]),
     ).toEqual(base);
+  });
+
+  it("saves a goal in the figure's unit, where one can be reached", () => {
+    const sum = { fn: "sum", column: "amount" };
+    const base = { tableId: "t1", column: "amount", fn: "sum" };
+    const goal = { goal: "50,000", goalName: " Budget " };
+    expect(saved({ ...sum, ...goal })).toEqual({
+      ...base,
+      goal: "50000",
+      goalName: "Budget",
+    });
+    expect(saved({ ...sum, goal: "50" })).toEqual({ ...base, goal: "50" });
+    // Its name alone says nothing.
+    expect(saved({ ...sum, goalName: "Budget" })).toEqual(base);
+    expect(saved({ fn: "avg", column: "took", goal: "7:30" })).toMatchObject({
+      goal: "27000",
+    });
+    const chart = { kind: "chart" as const, groupBy: "stage", ...sum, ...goal };
+    expect(saved({ ...chart, chartType: "line" })).toMatchObject({
+      goal: "50000",
+      goalName: "Budget",
+    });
+    for (const chartType of ["pie", "funnel", "histogram"] as const) {
+      expect(saved({ ...chart, chartType }), chartType).not.toHaveProperty(
+        "goal",
+      );
+    }
+    expect(saved({ ...chart, kind: "pivot" as const })).not.toHaveProperty(
+      "goal",
+    );
+    // A last value may be a text or a date.
+    // A date is reached, and is no part of another.
+    expect(saved({ ...sum, fn: "latest", ...goal })).not.toHaveProperty("goal");
+    expect(saved({ fn: "last", column: "stage", ...goal })).not.toHaveProperty(
+      "goal",
+    );
+    expect(saved({ fn: "last", column: "amount", ...goal })).toHaveProperty(
+      "goal",
+    );
+  });
+
+  it("keeps from saving a goal that is no number, while one is asked", () => {
+    const savable = (patch: Partial<WidgetChoice>) => {
+      const choice = {
+        ...choiceOf(null, "t1"),
+        fn: "sum",
+        column: "amount",
+        ...patch,
+      };
+      return widgetSavable(choice, shownChoices(choice, COLUMNS, VIEWS));
+    };
+    expect(savable({ goal: "50" })).toBe(true);
+    expect(savable({ goal: "much" })).toBe(false);
+    expect(
+      savable({
+        goal: "much",
+        kind: "chart",
+        chartType: "pie",
+        groupBy: "stage",
+      }),
+    ).toBe(true);
+  });
+
+  it("opens on a goal as it is typed", () => {
+    const opened = (config: Record<string, unknown>) =>
+      choiceOf(
+        { title: "Sales", kind: "metric", config },
+        "t1",
+        (goal) => `typed ${goal}`,
+      );
+    expect(opened({ goal: "50", goalName: "Budget" })).toMatchObject({
+      goal: "typed 50",
+      goalName: "Budget",
+    });
+    expect(opened({})).toMatchObject({ goal: "", goalName: "" });
   });
 
   it("reads back the period a figure is of, and not a chart's as one", () => {

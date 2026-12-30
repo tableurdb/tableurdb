@@ -16,6 +16,7 @@ import {
 } from "@tableurdb/core";
 import {
   Button,
+  cn,
   DialogDraft,
   Input,
   Label,
@@ -27,13 +28,17 @@ import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { AGGREGATE_LABELS } from "../../lib/aggregate-labels";
+import type { CatalogColumn } from "../../lib/types";
 import { raw } from "../../lib/known-text";
+import { useRefusedText } from "../../lib/cell-reading";
+import { useLocale } from "../../lib/i18n";
 import { useCatalog } from "../../lib/session";
 import { useTRPC } from "../../lib/trpc";
 import { Refusal, useRefusal } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import {
   choiceOf,
+  configString,
   isChartStyle,
   isWidgetKind,
   shownChoices,
@@ -44,7 +49,13 @@ import {
   type WidgetDraft,
   type WidgetShown,
 } from "./widget-form-model";
-import { widgetViews } from "./widget-view";
+import {
+  goalRefusal,
+  goalText,
+  goalWritten,
+  measuresDuration,
+} from "./figure-goal";
+import { measuredColumn, widgetViews } from "./widget-view";
 
 /** The measures the form offers; another, set elsewhere, is listed too. */
 const OFFERED_MEASURES = new Set([
@@ -71,7 +82,20 @@ export function WidgetForm(props: {
   const api = useTRPC();
   const tables =
     catalog.data?.find((item) => item.id === props.baseId)?.tables ?? [];
-  const [opened] = useState(() => choiceOf(props.initial, tables[0]?.id ?? ""));
+  const { locale } = useLocale();
+  const [opened] = useState(() =>
+    choiceOf(props.initial, tables[0]?.id ?? "", (goal) => {
+      const config = props.initial?.config ?? {};
+      return goalText(
+        goal,
+        measuresDuration(
+          configString(config, "fn"),
+          measuredColumn(tables, config),
+        ),
+        locale,
+      );
+    }),
+  );
   const [choice, setChoice] = useState(opened);
   const choose: Choose = (change) =>
     setChoice((current) => ({ ...current, ...change }));
@@ -94,7 +118,7 @@ export function WidgetForm(props: {
     api.dashboards.extensions.queryOptions({ baseId: props.baseId }),
   );
   const extensions = extensionsQuery.data?.extensions ?? [];
-  const shown = shownChoices(choice, columns, read, extensions);
+  const shown = shownChoices(choice, columns, read, extensions, locale);
   const suggested = suggestedTitle(choice, shown, {
     table: tables.find((item) => item.id === tableId)?.name ?? "",
     columns,
@@ -255,6 +279,14 @@ export function WidgetForm(props: {
           ) : null}
           {kind === "chart" ? (
             <ChartFields choice={choice} shown={shown} choose={choose} />
+          ) : null}
+          {shown.takesGoal ? (
+            <GoalFields
+              choice={choice}
+              shown={shown}
+              column={columns.find(({ name }) => name === shown.measured)}
+              choose={choose}
+            />
           ) : null}
           {kind === "pivot" ? (
             <PivotFields choice={choice} shown={shown} choose={choose} />
@@ -612,6 +644,78 @@ function ComparedFields(props: {
           </div>
         </>
       )}
+    </>
+  );
+}
+
+/** What the figures are to reach, and what that is called (ADR 0299). */
+function GoalFields(props: {
+  choice: WidgetChoice;
+  shown: WidgetShown;
+  /** The field measured, which says how a goal is written. */
+  column: CatalogColumn | undefined;
+  choose: Choose;
+}) {
+  const { t } = useLingui();
+  const { locale } = useLocale();
+  const { choice, shown, column, choose } = props;
+  const { goal, measure } = shown;
+  const refusedText = useRefusedText();
+  const refused =
+    goal === undefined
+      ? goalRefusal(choice.goal, shown.inDurations, locale)
+      : undefined;
+  const read =
+    typeof goal === "string"
+      ? goalWritten(goal, measure, column, locale)
+      : null;
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="widget-goal">{t`Goal (optional)`}</Label>
+        <Input
+          id="widget-goal"
+          inputMode={shown.inDurations ? "text" : "decimal"}
+          value={choice.goal}
+          aria-invalid={goal === undefined}
+          aria-describedby="widget-goal-hint"
+          onChange={(event) => choose({ goal: event.target.value })}
+        />
+        <p
+          id="widget-goal-hint"
+          className={cn(
+            "text-xs",
+            goal === undefined ? "text-danger" : "text-muted-foreground",
+          )}
+        >
+          {goal === undefined
+            ? refused?.code === "ambiguous_point" ||
+              refused?.code === "ambiguous_number"
+              ? refusedText(t`Goal`, refused)
+              : shown.inDurations
+                ? t`Write a duration, such as 7:30, or leave it empty.`
+                : t`Write a number, or leave it empty.`
+            : read !== null
+              ? t`Read as ${read}.`
+              : choice.kind === "chart"
+                ? t`A line across the chart, for each of its marks.`
+                : shown.figurePeriod === ""
+                  ? t`The figure says how much of it is reached.`
+                  : t`To reach by the end of the period. The figure says how much of it is reached.`}
+        </p>
+      </div>
+      {typeof goal === "string" ? (
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="widget-goal-name">{t`Name of the goal`}</Label>
+          <Input
+            id="widget-goal-name"
+            value={choice.goalName}
+            placeholder={t`Goal`}
+            maxLength={NAME_CHARS}
+            onChange={(event) => choose({ goalName: event.target.value })}
+          />
+        </div>
+      ) : null}
     </>
   );
 }

@@ -137,14 +137,15 @@ export function aggregateKeepsFormat(fn: string): boolean {
   return VALUE_AGGREGATES.has(fn);
 }
 
-/** Whether an aggregate is a percentage: its own, or its field's. */
+/** Whether a figure is a percentage: its own, or its field's. */
 export function sharesOf(
   fn: string,
   column: MeasuredColumn | undefined,
 ): boolean {
   return (
     fn.startsWith("percent") ||
-    (aggregateKeepsFormat(fn) && numberFormatOf(column)?.style === "percent")
+    ((fn === "last" || aggregateKeepsFormat(fn)) &&
+      numberFormatOf(column)?.style === "percent")
   );
 }
 

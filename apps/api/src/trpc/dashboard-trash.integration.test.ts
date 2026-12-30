@@ -72,7 +72,10 @@ describe("a dashboard's copy, and its way through the trash", () => {
     await owner.call().dashboards.upsertWidget({
       ...place,
       ...{ title: "Total", kind: "metric", y: 1, h: 3 },
-      config: { tableId, column: "amount", fn: "sum" },
+      config: {
+        ...{ tableId, column: "amount", fn: "sum" },
+        ...{ goal: "500", goalName: "Budget" },
+      },
     });
     await owner.call().dashboards.update({
       dashboardId,
