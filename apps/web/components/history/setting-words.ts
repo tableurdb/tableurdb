@@ -158,6 +158,8 @@ const KEYS: Record<Key, MessageDescriptor> &
   keepOnDevice: msg`Keep an answer begun on the visitor's device`,
   openFrom: msg`Its link takes answers from`,
   openUntil: msg`Its link takes answers until`,
+  maxAnswers: msg`Answers its links take at most`,
+  oncePerPerson: msg`One answer from each person`,
   // A dashboard, a widget.
   filters: msg`Filters`,
   fn: msg`Measure`,

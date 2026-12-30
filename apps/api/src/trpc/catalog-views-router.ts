@@ -15,8 +15,10 @@ import {
   updateViewInputSchema,
   viewAllowance,
 } from "@tableurdb/core";
+import { z } from "zod";
 import { granted } from "../access/declaration.js";
 import { loadEngine } from "../data/engine.js";
+import { answersTaken } from "../data/form-places.js";
 import {
   assertMayChangeLimit,
   canEditView,
@@ -154,6 +156,40 @@ export const catalogViewProcedures = {
         );
         await tellViews(ctx, table, !personal);
         return made;
+      }),
+    ),
+  /**
+   * How many answers a form's links have taken and hold their place, for
+   * whoever sets how many it takes.
+   */
+  formAnswers: asking({
+    asks: ["rows.read"],
+    also: ["views.manage", "schema.manage"],
+  })
+    .input(z.object({ viewId: z.uuid() }))
+    .query(({ ctx, input }) =>
+      handle(ctx, async () => {
+        const actor = await authorize(ctx);
+        const view = await loadView(ctx.db, input.viewId);
+        const { user, role, table } = await tableAccess(
+          ctx,
+          actor,
+          view.tableId,
+          "rows.read",
+          "unknown_view",
+        );
+        if (view.viewType !== "form") throw new AppError("unknown_view");
+        if (
+          !canEditView(view, user.id, role, {
+            bindings: actor.bindings,
+            table,
+          })
+        ) {
+          throw new AppError("access_denied");
+        }
+        return {
+          taken: await answersTaken(ctx.db, { viewId: view.id, table }),
+        };
       }),
     ),
   updateView: asking({

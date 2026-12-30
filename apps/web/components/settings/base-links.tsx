@@ -101,7 +101,7 @@ export function BaseLinks({ baseId }: { baseId: string }) {
           <div className="w-full">
             <SignedInOnly
               checked={signedInOnly}
-              required={signInAsked}
+              askedBy={signInAsked ? "instance" : null}
               form={false}
               onChange={setSignedInOnly}
             />

@@ -30,6 +30,7 @@ export function ShareDialog({
   const shares = useQuery(api.catalog.shares.queryOptions({ viewId: view.id }));
   const showing = useSubmitGuard();
   const form = view.viewType === "form";
+  const oncePerPerson = form && view.config.form?.oncePerPerson === true;
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: api.catalog.shares.queryKey({ viewId: view.id }),
@@ -40,7 +41,9 @@ export function ShareDialog({
         title={t`Share “${{ name: view.name }}”`}
         description={
           form
-            ? t`Anyone with the link can submit a response, recorded under your name.`
+            ? oncePerPerson
+              ? t`Anyone with the link and an account can submit one response, recorded under their name.`
+              : t`Anyone with the link can submit a response, recorded under your name.`
             : view.viewType === "grid"
               ? t`Anyone with the link reads this view's rows, with your rights, and changes nothing. Files stay out.`
               : view.viewType === "calendar"
@@ -52,6 +55,7 @@ export function ShareDialog({
       >
         <NewLinkForm
           opens={form ? "form" : "rows"}
+          oncePerPerson={oncePerPerson}
           title={view.name}
           make={async (asked) => {
             const created = await trpc.catalog.createShare.mutate({
@@ -80,6 +84,7 @@ export function ShareDialog({
               form ? link : { ...link, allowCopy },
             )}
             form={form}
+            oncePerPerson={oncePerPerson}
             onChanged={refresh}
           >
             {({ id, createdBy, waiting }, say) =>

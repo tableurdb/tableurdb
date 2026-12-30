@@ -266,6 +266,7 @@ export const FAMILY_OF = {
   "view.frozen_fields": "content",
   "view.format_rules": "content",
   "view.kanban_columns": "content",
+  "view.form_answers": "content",
   "attachment.max_bytes_top": "files",
   "timeout.mcp_call_ms": "outside",
   "timeout.object_store_ms": "outside",

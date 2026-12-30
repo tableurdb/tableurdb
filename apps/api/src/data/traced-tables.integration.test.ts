@@ -103,6 +103,7 @@ const UNTRACED: Record<string, string> = {
   automation_run_pace: COUNTED,
   automation_waits: COUNTED,
   automation_rests: COUNTED,
+  form_answers: COUNTED,
   integration_schedules: COUNTED,
   instance_alerts: COUNTED,
   alert_optouts: OWN,

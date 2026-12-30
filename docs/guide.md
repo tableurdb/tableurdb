@@ -340,6 +340,14 @@ a payment that knows which row it is for. The form's settings list the names. A
 file, a linked row and a collaborator are not among them, and an answer never
 chooses the site: only what follows its name.
 
+A form can stop by itself. **Answers its links take at most**, in its settings,
+closes it once it has them, all its links together: the twenty places of a workshop.
+A row you delete gives its place back, and the settings say how many are taken; in a
+connected database, whose rows are not looked for, a row deleted keeps its place. **One
+answer from each person** has the links ask to sign in, which is how a person is known,
+and take one answer from each account. The rows you and your colleagues add in the app
+are not counted, nor are those a link completes.
+
 An answer begun on a shared form and not sent is kept in the visitor's tab: it
 is there when they read the page again or come back to it within 30 minutes. The
 form's settings can have it kept on their device instead, for seven days: leave

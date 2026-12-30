@@ -134,7 +134,13 @@ export async function listAccesses(
         "a.endsAt",
         "a.lastUsedAt",
         "a.permissions",
-        "a.signedInOnly",
+        // Its own choice, or its form's, which takes one answer from each
+        // person (ADR 0291).
+        sql<boolean>`a.signed_in_only or (a.kind = 'link'
+          and a.record_id is null and v.view_type = 'form'
+          and coalesce(v.config #>> '{form,oncePerPerson}', '') = 'true')`.as(
+          "signedInOnly",
+        ),
         "a.recordId",
         sql<boolean>`a.password_hash is not null`.as("protected"),
         state.as("state"),

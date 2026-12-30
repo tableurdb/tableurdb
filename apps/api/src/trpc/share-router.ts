@@ -15,7 +15,6 @@ import {
   columnNameSchema,
   type EngineCatalog,
   fieldsHolding,
-  formWindow,
   MAX_LINKS_WRITTEN,
   resolveAttachmentMaxBytes,
   ROW_ERRORS,
@@ -41,6 +40,7 @@ import {
 import { openBaseShare, openShare as openLink } from "../data/open-share.js";
 import { readPage, type RowRecord, safeTimeZone } from "../data/rows.js";
 import { offeredRows } from "../data/form-links.js";
+import { assertTaking } from "../data/form-places.js";
 import { rowShown, writeAnswer } from "../services/form-answers.js";
 import { viewScope } from "../data/stored-filter.js";
 import { readGateSettings } from "../settings.js";
@@ -440,7 +440,7 @@ export const shareRouter = t.router({
           };
         }
         // Whether a form takes answers now, by the server's clock.
-        const window = formWindow(opened.config.form);
+        const window = opened.standing;
         return {
           locked: false as const,
           access: opened.access,
@@ -634,9 +634,7 @@ export const shareRouter = t.router({
           throw new AppError("unknown_share");
         }
         // A form that takes no answers offers none of its choices either.
-        if (formWindow(opened.config.form) !== "open") {
-          throw new AppError("form_closed");
-        }
+        assertTaking(opened.standing);
         const column = opened.engine.table.columns.find(
           ({ name }) => name === input.column && opened.fields.includes(name),
         );

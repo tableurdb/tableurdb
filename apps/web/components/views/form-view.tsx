@@ -6,6 +6,7 @@ import {
   formWindowNeverOpens,
   heldConditionFields,
   isReplyAddress,
+  MAX_FORM_ANSWERS,
   misplacedConditionFields,
   visibleFormFields,
   withRequiredFormFields,
@@ -33,6 +34,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode, type SubmitEvent } from "react";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { formRedirectAfterSubmit } from "./form-redirect";
@@ -46,19 +48,22 @@ import {
   startingPoint,
   toDateValue,
 } from "../../lib/dates";
+import { intlLocale } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useSession } from "../../lib/session";
 import { useLeaveGuard } from "../shell/leave-guard";
 import { countConditions, FilterBuilder } from "../table/filter-builder";
 import { toast } from "sonner";
-import { trpc } from "../../lib/trpc";
+import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
 import { useWeekStart } from "../../lib/week";
 import { editingOf, type Editing } from "../fields/field-editing";
 import { isEditableColumn } from "../grid/grid-clipboard";
+import { wholeNumberIn } from "../grid/whole-number";
 import { useTable } from "../table/table-context";
 import { formPrefill } from "./form-prefill";
 import type { ViewProps } from "./view-common";
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { AnswerFields, AnswerSaved } from "./answer-fields";
 import { DRAFT_DAYS, TAB_DRAFT_MINUTES } from "../public/form-draft";
@@ -89,7 +94,7 @@ const isAnswered = (fieldType: string) => ANSWERED.has(editingOf(fieldType).by);
 const isAskableLink = (column: CatalogColumn) =>
   isOwnLink(column) && column.insertable && !column.error;
 
-export function FormView(props: ViewProps) {
+export function FormView(props: ViewProps & { viewId?: string }) {
   const { t } = useLingui();
   const table = useTable();
   const canDesign = props.canDesign === true;
@@ -585,6 +590,13 @@ export function FormView(props: ViewProps) {
               {t`A link can fill fields: add ?prefill_field_name=value to its address, and &hide_field_name=true to hide a filled field.`}
             </p>
             <FormWindowSetting form={form} onPatch={patchForm} />
+            {props.viewId ? (
+              <FormPlacesSetting
+                viewId={props.viewId}
+                form={form}
+                onPatch={patchForm}
+              />
+            ) : null}
           </div>
         </FormFieldsPanel>
       ) : null}
@@ -710,6 +722,80 @@ function FormWindowSetting({
         {inverted
           ? t`The form closes before it opens: its link takes no answer.`
           : t`Empty, the link takes answers at any time. The people of the base add rows whenever they may.`}
+      </p>
+    </>
+  );
+}
+
+/**
+ * How many answers the form's links take, and whether each person gives one
+ * (ADR 0291). What they have taken is said beside it: a row deleted since
+ * gives its place back.
+ */
+function FormPlacesSetting({
+  viewId,
+  form,
+  onPatch,
+}: {
+  viewId: string;
+  form: FormConfig;
+  onPatch: (next: Partial<FormConfig>) => void;
+}) {
+  const { t, i18n } = useLingui();
+  const api = useTRPC();
+  const [bad, setBad] = useState(false);
+  const taken = useQuery(api.catalog.formAnswers.queryOptions({ viewId }));
+  const count = taken.data?.taken;
+  return (
+    <>
+      <Label
+        htmlFor="form-max-answers"
+        className="mt-1"
+      >{t`Answers its links take at most`}</Label>
+      <Input
+        id="form-max-answers"
+        inputMode="numeric"
+        placeholder={t`No limit`}
+        defaultValue={form.maxAnswers ?? ""}
+        aria-invalid={bad}
+        aria-describedby="form-max-answers-said"
+        onBlur={(event) => {
+          const typed = event.target.value.trim();
+          const most = wholeNumberIn(typed, 1, MAX_FORM_ANSWERS);
+          // Kept in its field until it is one, as an address is.
+          setBad(typed !== "" && most === null);
+          if (typed !== "" && most === null) return;
+          const next = most ?? undefined;
+          if (next !== form.maxAnswers) onPatch({ maxAnswers: next });
+        }}
+      />
+      <p
+        id="form-max-answers-said"
+        className={cn("text-xs", bad ? "text-danger" : "text-muted-foreground")}
+      >
+        {bad
+          ? t`Write a whole number, from 1 to ${{ most: MAX_FORM_ANSWERS.toLocaleString(intlLocale(i18n.locale)) }}.`
+          : count === undefined
+            ? t`The link then says that the form has all the answers it takes.`
+            : plural(count, {
+                one: "# answer taken so far. A row deleted gives its place back.",
+                other:
+                  "# answers taken so far. A row deleted gives its place back.",
+              })}
+      </p>
+      <label className="flex items-center gap-2 text-sm">
+        <Checkbox
+          className="shrink-0"
+          checked={form.oncePerPerson === true}
+          aria-describedby="form-once-said"
+          onChange={(event) =>
+            onPatch({ oncePerPerson: event.target.checked || undefined })
+          }
+        />
+        {t`One answer from each person`}
+      </label>
+      <p id="form-once-said" className="text-xs text-muted-foreground">
+        {t`Its links then ask to sign in, which is how a person is known. The people of the base add rows here as they may.`}
       </p>
     </>
   );

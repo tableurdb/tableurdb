@@ -16,11 +16,13 @@ import {
   filterWithin,
   formWindow,
   formWindowNeverOpens,
+  MAX_FORM_ANSWERS,
   keepUnseenParts,
   normalizeViewConfig,
   pageSettingsSchema,
   type ViewConfig,
   viewConfigForReader,
+  viewConfigSchema,
   viewConfigWithin,
   withRequiredFormFields,
   pruneViewConfig,
@@ -1030,6 +1032,25 @@ describe("a view saved while a field is in the trash", () => {
         other,
       ],
     });
+  });
+});
+
+describe("how many answers a form takes", () => {
+  const kept = (form: Record<string, unknown>) =>
+    viewConfigSchema.safeParse({ form }).data?.form;
+
+  it("is a whole number, from one to its ceiling", () => {
+    for (const maxAnswers of [1, 20, MAX_FORM_ANSWERS]) {
+      expect(kept({ maxAnswers })).toEqual({ maxAnswers });
+    }
+    for (const maxAnswers of [0, -1, 1.5, MAX_FORM_ANSWERS + 1, "20", null]) {
+      expect(kept({ maxAnswers })).toBeUndefined();
+    }
+  });
+
+  it("is one from each person, or not", () => {
+    expect(kept({ oncePerPerson: true })).toEqual({ oncePerPerson: true });
+    expect(kept({ oncePerPerson: "yes" })).toBeUndefined();
   });
 });
 

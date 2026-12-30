@@ -131,6 +131,8 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   unknown_share: msg`Share not found`,
   form_asks_all: msg`This form asks every field of its table, those added later too. Choose its fields first: an automation's links ask nothing else.`,
   form_closed: msg`This form takes no answers at this time`,
+  form_full: msg`This form has all the answers it takes`,
+  form_answered: msg`You have already answered this form: it takes one answer from each person`,
   form_field_hidden: msg`This form no longer asks for one of your answers: it would be lost. Look at the form again, then send it.`,
   unknown_template: msg`Unknown template`,
   table_already_exists: msg`A table already has this name`,

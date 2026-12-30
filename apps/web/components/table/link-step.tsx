@@ -110,7 +110,7 @@ export function LinkStepEditor(props: {
       ) : null}
       <SignedInOnly
         checked={action.signedInOnly === true}
-        required={rule === "signed_in"}
+        askedBy={rule === "signed_in" ? "instance" : null}
         form
         onChange={(checked) => {
           const { signedInOnly: _only, ...rest } = action;

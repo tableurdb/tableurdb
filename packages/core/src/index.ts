@@ -877,6 +877,7 @@ export {
 export { listTemplatesInputSchema, localizeTemplate } from "./template-words";
 
 export {
+  MAX_FORM_ANSWERS,
   MAX_KANBAN_COLUMNS,
   applyViewConfigPatch,
   filterNamesGone,

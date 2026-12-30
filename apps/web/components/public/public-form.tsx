@@ -11,7 +11,7 @@ import {
 import { Button } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type SubmitEvent } from "react";
+import { type ReactNode, useEffect, useState, type SubmitEvent } from "react";
 import { reasonOf, refusedAs, useErrorText } from "../../lib/errors";
 import { cellDisplay, intlLocale, type LinkValue } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
@@ -163,9 +163,10 @@ function momentSaid(
 }
 
 /**
- * What a form says in place of its fields outside the time it takes
- * answers: when it opens, or that it has closed, in the reader's own
- * words for a date. One that has closed takes no answer begun either.
+ * What a form says in place of its fields while it takes no answer: when it
+ * opens, that it has closed, in the reader's own words for a date, that it
+ * has all it takes, or theirs already. An answer begun is forgotten where
+ * none will be taken.
  */
 export function FormClosed({
   token,
@@ -173,24 +174,30 @@ export function FormClosed({
   form,
 }: {
   token: string;
-  window: "not_yet" | "ended";
+  window: "not_yet" | "ended" | "full" | "answered";
   form: FormConfig;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
   useEffect(() => {
     dropOldDrafts();
-    if (window === "ended") forgetDraft(token);
+    if (window === "ended" || window === "answered") forgetDraft(token);
   }, [token, window]);
   const said = (instant: string | undefined) => momentSaid(instant, locale);
+  if (window === "full" || window === "answered") {
+    return (
+      <FormNotice>
+        {window === "full"
+          ? t`This form has all the answers it takes.`
+          : t`You have already answered this form. It takes one answer from each person.`}
+      </FormNotice>
+    );
+  }
   const opens = said(form.openFrom);
   // A window that never opens has no day it closed on.
   const closed = formWindowNeverOpens(form) ? undefined : said(form.openUntil);
   return (
-    <p
-      role="status"
-      className="mt-6 rounded-sm border border-border bg-muted/40 p-4 text-sm"
-    >
+    <FormNotice>
       {window === "not_yet"
         ? opens
           ? t`This form takes answers from ${{ when: opens }}.`
@@ -198,6 +205,18 @@ export function FormClosed({
         : closed
           ? t`This form took answers until ${{ when: closed }}. It is closed.`
           : t`This form is closed.`}
+    </FormNotice>
+  );
+}
+
+/** What stands where the fields of a form would be. */
+function FormNotice({ children }: { children: ReactNode }) {
+  return (
+    <p
+      role="status"
+      className="mt-6 rounded-sm border border-border bg-muted/40 p-4 text-sm"
+    >
+      {children}
     </p>
   );
 }
@@ -488,13 +507,21 @@ function FormFilled({
   if (done) {
     return (
       <AnswerSaved
-        form={form}
+        // One from each person: there is no other to offer.
+        form={
+          form.oncePerPerson === true ? { ...form, allowAnother: false } : form
+        }
         message={done.message}
         className="py-10"
         completes={row !== null}
         onAnother={() => {
-          if (row === null) setDone(undefined);
-          else void readAgain(() => ({}));
+          if (row === null) {
+            setDone(undefined);
+            // It may have been the last the form takes.
+            void client.invalidateQueries(
+              api.share.open.queryFilter({ token }),
+            );
+          } else void readAgain(() => ({}));
         }}
       />
     );

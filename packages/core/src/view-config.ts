@@ -41,6 +41,9 @@ export type ViewType = (typeof VIEW_TYPES)[number];
 
 export const viewTypeSchema = z.enum(VIEW_TYPES);
 
+/** The most answers a form may say that it takes. */
+export const MAX_FORM_ANSWERS = ceilingOf("view.form_answers");
+
 const ROW_HEIGHTS = ["short", "medium", "tall", "extra"] as const;
 
 /** Soft product ceilings for view chrome (UI + schema stay in lockstep). */
@@ -86,6 +89,10 @@ const formConfigSchema = z
      */
     openFrom: instantSchema.optional(),
     openUntil: instantSchema.optional(),
+    /** How many answers its links take, all of them together (ADR 0291). */
+    maxAnswers: z.int().min(1).max(MAX_FORM_ANSWERS).optional(),
+    /** Its links ask who answers, and take one answer from each person. */
+    oncePerPerson: z.boolean().optional(),
     fields: z.array(formFieldSchema).max(MAX_TABLE_FIELDS).optional(),
   })
   .strict();

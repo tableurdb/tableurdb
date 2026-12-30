@@ -27,10 +27,13 @@ type NewLink = {
  */
 export function NewLinkForm({
   opens,
+  oncePerPerson,
   title,
   make,
 }: {
   opens: "form" | "row" | "rows" | "figures";
+  /** Its form takes one answer from each person, and so asks who answers. */
+  oncePerPerson?: boolean;
   /** The title of the frame a site shows it in. */
   title: string;
   /** Makes it, and answers its address in the app. */
@@ -116,7 +119,7 @@ export function NewLinkForm({
         </div>
         <SignedInOnly
           checked={signedInOnly}
-          required={signInAsked}
+          askedBy={signInAsked ? "instance" : oncePerPerson ? "form" : null}
           form={opens === "form" || opens === "row"}
           onChange={setSignedInOnly}
         />

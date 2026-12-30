@@ -90,6 +90,14 @@ first.
   dialog of a new row and a proposed change say the same.
 - **A file too large is refused before it is sent,** in a cell, a comment or a form, with
   the size the instance takes.
+- **A form closes when it is full.** "Answers its links take at most", in its settings:
+  the twenty places of a workshop go to the first twenty, and two people who ask for the
+  last one at once are not both taken. The link then says that the form has all the
+  answers it takes. A row deleted gives its place back, and the settings say how many are
+  taken. New refusal: `form_full`. Migration 0042. ADR 0291.
+- **A form takes one answer from each person,** where its settings ask it: a vote, a
+  registration. Its links then ask to sign in, those made before too, and someone who
+  comes back reads that they have answered already. New refusal: `form_answered`.
 
 ### Changed
 

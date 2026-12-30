@@ -1138,6 +1138,10 @@ msgstr "{comments, plural, one {# comment on {field}} other {# comments on {fiel
 msgid "{count, plural, one {# action set aside} other {# actions set aside}}"
 msgstr "{count, plural, one {# action set aside} other {# actions set aside}}"
 
+#: components/views/form-view.tsx
+msgid "{count, plural, one {# answer taken so far. A row deleted gives its place back.} other {# answers taken so far. A row deleted gives its place back.}}"
+msgstr "{count, plural, one {# answer taken so far. A row deleted gives its place back.} other {# answers taken so far. A row deleted gives its place back.}}"
+
 #: components/admin/emergency-section.tsx
 msgid "{count, plural, one {# API token revoked} other {# API tokens revoked}}"
 msgstr "{count, plural, one {# API token revoked} other {# API tokens revoked}}"
@@ -4644,6 +4648,15 @@ msgstr "Answered"
 msgid "Answers"
 msgstr "Answers"
 
+#: components/admin/limits-tab.tsx
+msgid "Answers a form may be told to stop at"
+msgstr "Answers a form may be told to stop at"
+
+#: components/history/setting-words.ts
+#: components/views/form-view.tsx
+msgid "Answers its links take at most"
+msgstr "Answers its links take at most"
+
 #: components/admin/security-tab.tsx
 msgid "Any address"
 msgstr "Any address"
@@ -4675,6 +4688,10 @@ msgstr "Anyone with an account on this instance, with or without a role here."
 #: components/table/signed-in-only.tsx
 msgid "Anyone with an account on this instance, with or without a role here. Each answer is recorded under the name of whoever sends it."
 msgstr "Anyone with an account on this instance, with or without a role here. Each answer is recorded under the name of whoever sends it."
+
+#: components/table/share-dialog.tsx
+msgid "Anyone with the link and an account can submit one response, recorded under their name."
+msgstr "Anyone with the link and an account can submit one response, recorded under their name."
 
 #: components/table/share-dialog.tsx
 msgid "Anyone with the link can submit a response, recorded under your name."
@@ -11170,6 +11187,10 @@ msgstr "Its link takes answers from"
 msgid "Its link takes answers until"
 msgstr "Its link takes answers until"
 
+#: components/views/form-view.tsx
+msgid "Its links then ask to sign in, which is how a person is known. The people of the base add rows here as they may."
+msgstr "Its links then ask to sign in, which is how a person is known. The people of the base add rows here as they may."
+
 #: components/admin/group-page.tsx
 #: components/settings/base-settings.tsx
 #: components/settings/group-roles.tsx
@@ -13280,6 +13301,10 @@ msgstr "No job with this status."
 msgid "No job yet. Imports, exports, and copies of tables and bases show here as people start them."
 msgstr "No job yet. Imports, exports, and copies of tables and bases show here as people start them."
 
+#: components/views/form-view.tsx
+msgid "No limit"
+msgstr "No limit"
+
 #: components/admin/logs-tab.tsx
 msgid "No line in this range."
 msgstr "No line in this range."
@@ -14227,6 +14252,11 @@ msgstr "Once saved, this copy stays off until you switch it on in the list."
 #: components/public/share-access.tsx
 msgid "Once signed in, come back here."
 msgstr "Once signed in, come back here."
+
+#: components/history/setting-words.ts
+#: components/views/form-view.tsx
+msgid "One answer from each person"
+msgstr "One answer from each person"
 
 #: components/settings/restore-points.tsx
 msgid "One is being made now."
@@ -20303,6 +20333,10 @@ msgstr "The link sets a password once, within a day; their second factors stay. 
 msgid "The link stops working. The base's owners can invite this person again."
 msgstr "The link stops working. The base's owners can invite this person again."
 
+#: components/views/form-view.tsx
+msgid "The link then says that the form has all the answers it takes."
+msgstr "The link then says that the form has all the answers it takes."
+
 #: lib/errors.ts
 msgid "The linked table’s own field takes only some rows, and this row is not one of them"
 msgstr "The linked table’s own field takes only some rows, and this row is not one of them"
@@ -21621,6 +21655,14 @@ msgstr "This form asks nothing of a visitor."
 msgid "This form does not take answers yet."
 msgstr "This form does not take answers yet."
 
+#: lib/errors.ts
+msgid "This form has all the answers it takes"
+msgstr "This form has all the answers it takes"
+
+#: components/public/public-form.tsx
+msgid "This form has all the answers it takes."
+msgstr "This form has all the answers it takes."
+
 #: components/public/public-form.tsx
 msgid "This form is closed."
 msgstr "This form is closed."
@@ -21648,6 +21690,10 @@ msgstr "This form takes answers until {when}."
 #: lib/errors.ts
 msgid "This form takes no answers at this time"
 msgstr "This form takes no answers at this time"
+
+#: components/table/signed-in-only.tsx
+msgid "This form takes one answer from each person: its links ask who answers. Each answer is recorded under the name of whoever sends it."
+msgstr "This form takes one answer from each person: its links ask who answers. Each answer is recorded under the name of whoever sends it."
 
 #: components/public/public-form.tsx
 msgid "This form took answers until {when}. It is closed."
@@ -24082,6 +24128,10 @@ msgstr "Write a whole number of hours, from 1 to {max}."
 msgid "Write a whole number of minutes, from 1 to {max}."
 msgstr "Write a whole number of minutes, from 1 to {max}."
 
+#: components/views/form-view.tsx
+msgid "Write a whole number, from 1 to {most}."
+msgstr "Write a whole number, from 1 to {most}."
+
 #: components/fields/field-settings.tsx
 msgid "Write an instant with its zone, as 2026-01-01T00:00:00Z, or leave it empty."
 msgstr "Write an instant with its zone, as 2026-01-01T00:00:00Z, or leave it empty."
@@ -24246,6 +24296,14 @@ msgstr "You can move this base to another workspace you own."
 #: lib/errors.ts
 msgid "You cannot act as this person"
 msgstr "You cannot act as this person"
+
+#: lib/errors.ts
+msgid "You have already answered this form: it takes one answer from each person"
+msgstr "You have already answered this form: it takes one answer from each person"
+
+#: components/public/public-form.tsx
+msgid "You have already answered this form. It takes one answer from each person."
+msgstr "You have already answered this form. It takes one answer from each person."
 
 #: components/views/calendar-feed.tsx
 msgid "You have had an address since {date}."

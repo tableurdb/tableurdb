@@ -354,6 +354,7 @@ export const LIMITS = {
   "view.frozen_fields": fixed("items", 10, "view"),
   "view.format_rules": fixed("items", 20, "view"),
   "view.kanban_columns": fixed("items", 200, "view"),
+  "view.form_answers": fixed("items", 10_000, "view"),
   // Signing in, codes and links; a protocol's durations never change.
   "auth.second_factor_attempts": fixed("attempts", 5, "session"),
   "auth.email_code_attempts": fixed("attempts", 5, "session"),

@@ -27,6 +27,11 @@ import { reachOf } from "../auth/access.js";
 import { readerEngine, type Reader } from "./acl.js";
 import type { CatalogRows } from "./engine.js";
 import { askableLinks } from "./form-links.js";
+import {
+  type FormStanding,
+  formStanding,
+  type FormTaken,
+} from "./form-places.js";
 import { type RowToComplete, rowToComplete } from "./row-completion.js";
 import { liveTable } from "./live.js";
 import { writeColumns } from "./rows.js";
@@ -309,8 +314,26 @@ export async function openShare(
     fields: completes ? completes.fields : fields,
     /** The row this link completes, or null for one that adds rows. */
     completes: completes?.row ?? null,
+    /** Whether its form takes an answer now, by the server's clock. */
+    standing: await standingOf(deps.db, {
+      viewId: resolved.view.id,
+      table: engine.table,
+      form: config.form,
+      personId: resolved.visitor?.id ?? null,
+      adds: form && rowId === null && !resolved.locked,
+    }),
     maker,
   };
+}
+
+/** One that completes a row adds none: its form's places are not asked. */
+function standingOf(
+  db: Database,
+  { adds, ...taken }: FormTaken & { adds: boolean },
+): Promise<FormStanding> {
+  return adds
+    ? formStanding(db, taken)
+    : Promise.resolve(formWindow(taken.form));
 }
 
 export type OpenedShare = Awaited<ReturnType<typeof openShare>>;
@@ -327,7 +350,7 @@ export function acceptsFormFile(opened: OpenedShare, field: string): boolean {
     opened.table.storage === "external" ||
     !opened.fields.includes(field) ||
     // A form that takes no answers now takes no file either.
-    formWindow(opened.config.form) !== "open"
+    opened.standing !== "open"
   ) {
     return false;
   }

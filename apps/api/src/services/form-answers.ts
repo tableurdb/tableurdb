@@ -15,7 +15,6 @@ import {
   type EngineColumn,
   fieldsHolding,
   filterFields,
-  formWindow,
   isBlankCell,
   isWritableType,
   MAX_LINKS_WRITTEN,
@@ -28,6 +27,7 @@ import {
 import { z } from "zod";
 import { loadAttachmentMeta } from "../attachments.js";
 import { assertOffered } from "../data/form-links.js";
+import { assertTaking, noteAnswer } from "../data/form-places.js";
 import type { OpenedShare } from "../data/open-share.js";
 import { readPage, type RowRecord, safeTimeZone } from "../data/rows.js";
 import { noteAnswered } from "../data/sharing.js";
@@ -396,13 +396,6 @@ async function answerGiven(
   }
 }
 
-/** Refuses an answer outside the time its form's maker set. */
-function assertTaking(opened: OpenedShare): void {
-  if (formWindow(opened.config.form) !== "open") {
-    throw new AppError("form_closed");
-  }
-}
-
 /** What the rows an answer writes carry of how it came. */
 function metaOf(opened: OpenedShare, sent: FormAnswerSent) {
   return {
@@ -420,8 +413,14 @@ async function writeNew(
   sent: FormAnswerSent,
 ): Promise<string> {
   const scope = scopeOf(opened);
+  const taken = {
+    viewId: opened.view.id,
+    table: opened.engine.table,
+    form: opened.config.form,
+    personId: opened.visitor?.id ?? null,
+  };
   const write = async (made?: WriteMeta["made"]) => {
-    assertTaking(opened);
+    assertTaking(opened.standing);
     const { values, links } = await readAnswer(deps.db, opened, sent);
     return createRows(
       deps,
@@ -431,7 +430,12 @@ async function writeNew(
       {
         ...metaOf(opened, sent),
         fixedReason: null,
-        ...(made ? { made } : {}),
+        // Its key first: the same answer sent twice at once waits there for
+        // the other's row, and asks for no place of its own.
+        made: async (executor, rows) => {
+          await made?.(executor, rows);
+          await noteAnswer(executor, taken, rows);
+        },
       },
     );
   };
@@ -460,7 +464,7 @@ export async function writeAnswer(
   if (!row) {
     return answerGiven(deps, opened, await writeNew(deps, opened, sent));
   }
-  assertTaking(opened);
+  assertTaking(opened.standing);
   const { values, links } = await readAnswer(deps.db, opened, sent);
   const native = opened.table.storage !== "external";
   const changes = Object.keys(values).length + links.length > 0;
