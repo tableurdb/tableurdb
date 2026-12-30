@@ -13,7 +13,7 @@ import { writesOutcome } from "../sources/writes.js";
  */
 
 /** How long a key is remembered. */
-const KEPT_HOURS = ceilingOf("retention.creation_key_hours");
+const KEPT_DAYS = ceilingOf("retention.creation_key_days");
 
 /** What a header carries without being encoded, spaces around it aside. */
 const KEY = /^[\x21-\x7e](?:[\x20-\x7e]{0,253}[\x21-\x7e])?$/;
@@ -111,14 +111,14 @@ export async function onceByKey(
   }
 }
 
-/** Keys past their day are forgotten; the rows they made stay. */
+/** Keys past their time are forgotten; the rows they made stay. */
 export async function purgeCreationKeys(
   db: Database,
   now = new Date(),
 ): Promise<number> {
   const gone = await db
     .deleteFrom("apiCreations")
-    .where("createdAt", "<", new Date(now.getTime() - KEPT_HOURS * 3_600_000))
+    .where("createdAt", "<", new Date(now.getTime() - KEPT_DAYS * 86_400_000))
     .executeTakeFirst();
   return Number(gone.numDeletedRows);
 }

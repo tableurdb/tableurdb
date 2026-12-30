@@ -1,5 +1,6 @@
 import {
   endingFault,
+  type FilterEvalContext,
   type FormEndingConfig,
   isReplyAddress,
   MAX_FORM_ENDINGS,
@@ -11,6 +12,7 @@ import { Filter, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import type { People } from "../../lib/people";
 import type { CatalogColumn } from "../../lib/types";
+import { editingOf } from "../fields/field-editing";
 import { useConditionWords } from "../table/condition-words";
 import { isOwnLink } from "../table/new-row-fields";
 import { ConditionPanel } from "./display-condition";
@@ -88,6 +90,7 @@ export function ReplySetting({
 export function FormEndingsSetting({
   endings,
   asked,
+  context,
   columns,
   people,
   keysId,
@@ -96,6 +99,8 @@ export function FormEndingsSetting({
   endings: readonly FormEndingConfig[];
   /** The fields the form asks: an ending's condition reads their answers. */
   asked: readonly CatalogColumn[];
+  /** What their conditions are read with. */
+  context: FilterEvalContext;
   /** Every field of the table, for the name of one that is asked no more. */
   columns: readonly CatalogColumn[];
   people: People;
@@ -106,12 +111,26 @@ export function FormEndingsSetting({
   const words = useConditionWords(columns, people);
   const id = useId();
   const names = new Set(asked.map(({ name }) => name));
+  // Nobody's people are shown to a stranger: a link asks for none.
+  const byLinks = new Set(
+    asked.flatMap(({ name, fieldType }) =>
+      editingOf(fieldType).by === "people" ? [] : [name],
+    ),
+  );
   const readable = asked.filter((column) => !isOwnLink(column));
   const set = (next: FormEndingConfig[]) =>
     onEndings(next.length > 0 ? next : undefined);
   const faults = {
     no_condition: t`Without a condition, it is never said.`,
     not_asked: t`Its condition reads a field this form does not ask: it is never said.`,
+    says_nothing: t`A part of its condition has no value, or no longer fits its field: it is never said.`,
+  };
+  const faultOf = (ending: FormEndingConfig): string | undefined => {
+    const fault = endingFault(ending, names, context);
+    if (fault) return faults[fault];
+    return endingFault(ending, byLinks, context)
+      ? t`Its condition reads a person: the form's links ask for none, and never say it.`
+      : undefined;
   };
   return (
     <div className="flex flex-col gap-2">
@@ -120,7 +139,7 @@ export function FormEndingsSetting({
       </p>
       {endings.map((ending, place) => {
         const name = t`Ending ${{ number: place + 1 }}`;
-        const fault = endingFault(ending, names);
+        const fault = faultOf(ending);
         const condition = words.all(ending.showIf);
         return (
           <fieldset
@@ -178,9 +197,7 @@ export function FormEndingsSetting({
                 </span>
               </Button>
             </ConditionPanel>
-            {fault ? (
-              <p className="text-xs text-danger">{faults[fault]}</p>
-            ) : null}
+            {fault ? <p className="text-xs text-danger">{fault}</p> : null}
             <ReplySetting
               texts={ending}
               keysId={keysId}

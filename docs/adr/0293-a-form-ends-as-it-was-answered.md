@@ -19,7 +19,9 @@ Someone whose file is incomplete read the same thanks as someone whose place is 
   public link holds none of the others, which may say who is refused and why.
 - **An ending that cannot be read as it was written is never said:** one without a
   condition, or whose condition names a field the form or its link does not ask, or that
-  was deleted. A condition of a field in that state is left out and the field shown, since
+  was deleted, or holds a part without a value, or that its field's new type does not
+  take. While such a field is in the trash or hidden from a reader, a mark stands in its
+  place, so that what is left is not read as the whole. A condition of a field in that state is left out and the field shown, since
   a question too many costs little; an ending said to the wrong person costs more. The
   settings say it under the ending.
 - **What was asked and then hidden reads as empty,** as for the form's other conditions.

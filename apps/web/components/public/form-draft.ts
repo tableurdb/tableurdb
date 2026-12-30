@@ -205,11 +205,14 @@ export function keepDraft(
   }
 }
 
-/** Notes what an answer begun is sent under, before it leaves. */
+/**
+ * Notes what an answer begun is sent under, before it leaves; with no key,
+ * that it was refused: it is no answer yet.
+ */
 export function keyDraft(
   store: DraftStore | undefined,
   token: string,
-  key: string,
+  key: string | undefined,
 ): void {
   const held = heldFor(store, token);
   if (!held) return;
@@ -218,6 +221,20 @@ export function keyDraft(
   } catch {
     // Not kept: the page holds it as long as it is open.
   }
+}
+
+/**
+ * Whether an answer to this form left from here and nothing came back: nobody
+ * on this side knows whether it was taken.
+ */
+export function draftSent(
+  token: string,
+  onDevice: boolean,
+  stores: DraftStores = draftStore,
+  now = Date.now(),
+): boolean {
+  const held = heldFor(stores(onDevice), token);
+  return held?.key !== undefined && !isPast(held.at, onDevice, now);
 }
 
 function dropDraft(store: DraftStore | undefined, token: string): void {

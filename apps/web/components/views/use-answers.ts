@@ -5,6 +5,7 @@ import type { LinkValue } from "../../lib/format";
 import type { SentFile } from "../../lib/send-file";
 import type { CatalogColumn } from "../../lib/types";
 import {
+  answersToSend,
   fieldsSending,
   type FormAnswer,
   readFormAnswers,
@@ -93,6 +94,12 @@ export function useAnswers(options: {
     linked,
     problems,
     answer,
+    /**
+     * The answers as the form's conditions read them, those of any field:
+     * what would be sent, not what is typed.
+     */
+    toSend: (columns: readonly CatalogColumn[]): Record<string, unknown> =>
+      answersToSend(columns, values, { reading: readingIn(locale), given }),
     /** Something was answered since it opened, or a file is on its way. */
     changed: sending.size > 0 || !sameDocument(values, opened),
     /**

@@ -108,14 +108,20 @@ export async function tryPassword(
   }
 }
 
+const afterRefusal = (query: { state: { status: string } }) =>
+  query.state.status === "error";
+
 /**
- * How a link's page asks for it: once, and again when its window is come back
- * to after a refusal, as someone who signed in beside it does.
+ * How a link's page asks for it: once, and again after a refusal, when its
+ * window is come back to, as by someone who signed in beside it, or once the
+ * network is back. Opened, it is not asked again by itself: a form that filled
+ * up meanwhile would take the place of the answer being written on it, or of
+ * the thanks for the last one it took.
  */
 export const ASK_LINK = {
   retry: false,
-  refetchOnWindowFocus: (query: { state: { status: string } }) =>
-    query.state.status === "error",
+  refetchOnWindowFocus: afterRefusal,
+  refetchOnReconnect: afterRefusal,
 } as const;
 
 export function useShareAccess(token: string) {

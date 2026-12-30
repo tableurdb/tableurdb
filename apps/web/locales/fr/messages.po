@@ -1538,6 +1538,10 @@ msgstr "{more, plural, one {et # autre cellule} other {et # autres cellules}}"
 msgid "{more, plural, one {and # more} other {and # more}}"
 msgstr "{more, plural, one {et # autre} other {et # autres}}"
 
+#: components/views/form-view.tsx
+msgid "{most} answers or more taken so far. A row deleted gives its place back."
+msgstr "{most} réponses ou plus reçues à ce jour. Une ligne supprimée rend sa place."
+
 #: components/views/answer-limit.ts
 msgid "{most} or earlier"
 msgstr "Le {most} ou avant"
@@ -2766,6 +2770,10 @@ msgstr "Un numéro donné à chaque nouvelle ligne"
 #: components/admin/limits-tab.tsx
 msgid "A part of a spreadsheet's archive"
 msgstr "Partie de l’archive d’un classeur"
+
+#: components/views/form-ending-setting.tsx
+msgid "A part of its condition has no value, or no longer fits its field: it is never said."
+msgstr "Une partie de sa condition n’a pas de valeur, ou ne convient plus à son champ : elle n’est jamais dite."
 
 #: components/admin/limits-tab.tsx
 msgid "A passkey's ceremony"
@@ -11225,6 +11233,10 @@ msgstr "Sa condition porte sur un champ supprimé : il reste masqué tant qu’
 msgid "Its condition reads a field this form does not ask: it is never said."
 msgstr "Sa condition lit un champ que ce formulaire ne demande pas : elle n’est jamais dite."
 
+#: components/views/form-ending-setting.tsx
+msgid "Its condition reads a person: the form's links ask for none, and never say it."
+msgstr "Sa condition lit une personne : les liens du formulaire n’en demandent pas, et ne la disent jamais."
+
 #: components/admin/health-tab.tsx
 msgid "its extension.json does not describe an extension"
 msgstr "son fichier extension.json ne décrit pas une extension"
@@ -19679,6 +19691,10 @@ msgstr "Réponse à la recherche d’une nouvelle version"
 #: lib/errors.ts
 msgid "The answer to the call is longer than 256 kB, so none of its fields can be read. Ask the service for less, by the address"
 msgstr "La réponse à l’appel dépasse 256 ko : aucun de ses champs ne peut être lu. Demandez-en moins au service, par l’adresse"
+
+#: components/public/public-form.tsx
+msgid "The answer you sent from here got no reply: it may have been taken. Ask whoever gave you this form."
+msgstr "La réponse envoyée d’ici est restée sans retour : elle a pu être reçue. Demandez à la personne qui vous a donné ce formulaire."
 
 #: components/admin/permission-labels.ts
 msgid "The API, MCP and the applications given access act here with this role. Without it, a token reaches nothing here."

@@ -50,8 +50,9 @@ type Form = NonNullable<ViewConfig["form"]>;
  */
 function publicForm(form: Form, shown: ReadonlySet<string>): Form {
   // The server says the ending the answers meet, once they are given: the
-  // others, and what each depends on, are not told.
-  const { endings: _kept, ...told } = form;
+  // others, and what each depends on, are not told. Nor is how many answers
+  // it takes, whose page says when it has them.
+  const { endings: _endings, maxAnswers: _places, ...told } = form;
   if (!form.fields) return told;
   const masks = new Map<string, string>();
   const nameOf = (column: string): string => {

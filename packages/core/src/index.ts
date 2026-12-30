@@ -85,6 +85,7 @@ export {
   takesFile,
 } from "./attachment-types";
 
+export { canonicalJson, sameDocument } from "./canonical-json";
 export {
   asPayload,
   auditValue,
@@ -99,8 +100,6 @@ export {
   REVERT_KINDS,
   revertCatalogInputSchema,
   revertRowInputSchema,
-  canonicalJson,
-  sameDocument,
   type EarlierChange,
   type EarlierPart,
   type RevertKind,
@@ -923,6 +922,7 @@ export {
   type ViewType,
   VIEW_TYPES,
   withPageSettings,
+  keptFormFields,
   withRequiredFormFields,
 } from "./view-config";
 
@@ -951,6 +951,7 @@ export {
   type FormShown,
   heldConditionFields,
   endingFault,
+  type FormEndingFault,
   formEnding,
   shownOfForm,
   misplacedConditionFields,

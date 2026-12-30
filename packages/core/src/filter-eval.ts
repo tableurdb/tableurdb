@@ -82,6 +82,18 @@ export function evaluateFilter(
     : results.some(Boolean);
 }
 
+/**
+ * Whether a condition says something of its field as it is now: it has a
+ * value, and an operator that the field's kind takes. One that does not is
+ * left out of its filter, which then says less than was written.
+ */
+export function conditionApplies(
+  condition: FilterCondition,
+  context: FilterEvalContext,
+): boolean {
+  return evaluateCondition(condition, {}, context) !== null;
+}
+
 /** One condition: null when it cannot apply, as the compiler leaves it out. */
 function evaluateCondition(
   condition: FilterCondition,

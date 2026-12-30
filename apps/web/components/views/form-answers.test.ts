@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CatalogColumn } from "../../lib/types";
 import {
   answerLeftOut,
+  answersToSend,
   fieldsSending,
   readFormAnswers,
   valuesChanged,
@@ -291,5 +292,77 @@ describe("what a form opened on a row changes of it", () => {
 
   it("is nothing when nothing changed", () => {
     expect(valuesChanged(asked, opened, { ...opened }, {})).toEqual({});
+  });
+});
+
+describe("answersToSend", () => {
+  const columns = [
+    column("summary", "text"),
+    column("count", "number"),
+    column("contact", "email"),
+    column("spent", "duration"),
+    column("seen_on", "date"),
+    column("urgent", "boolean"),
+    column("client", "relation_many_to_many"),
+  ];
+  const sent = (
+    values: Record<string, string | string[] | boolean>,
+    decimalMark: "." | "," = ".",
+  ) => answersToSend(columns, values, { reading: { ...reading, decimalMark } });
+
+  it("is what each field sends, in its reader's own writing", () => {
+    // Twelve thousand in English, and twelve in French.
+    expect(sent({ count: "12,000" })).toEqual({ count: "12000" });
+    expect(sent({ count: "12,000" }, ",")).toEqual({ count: "12" });
+    expect(sent({ count: "1,234" })).toEqual({ count: "1234" });
+    expect(sent({ count: "1,234" }, ",")).toEqual({ count: "1.234" });
+    expect(sent({ spent: "1:30" })).toEqual({ spent: 5400 });
+    expect(sent({ contact: " ada@example.org " })).toEqual({
+      contact: "ada@example.org",
+    });
+    expect(sent({ urgent: true, client: ["a1"] })).toEqual({
+      urgent: true,
+      client: ["a1"],
+    });
+  });
+
+  it("leaves out what is not sent: what cannot be read, or says nothing", () => {
+    expect(
+      sent({
+        count: "twelve",
+        contact: "not an address",
+        summary: "  ",
+        seen_on: "",
+        client: [],
+        elsewhere: "x",
+      }),
+    ).toEqual({});
+  });
+
+  it("agrees with what the form sends", () => {
+    const values = {
+      summary: " A fall ",
+      count: "1,234.5",
+      spent: "90",
+      seen_on: "2026-11-24",
+    };
+    const asked = columns.map((item) => ({
+      column: item,
+      label: item.label,
+      required: false,
+    }));
+    expect(sent(values)).toEqual(
+      readFormAnswers(asked, values, { reading }).values,
+    );
+  });
+
+  it("reads what a link gave as it was written there", () => {
+    expect(
+      answersToSend(
+        columns,
+        { count: "1.5" },
+        { reading: { ...reading, decimalMark: "," }, given: { count: "1.5" } },
+      ),
+    ).toEqual({ count: "1.5" });
   });
 });

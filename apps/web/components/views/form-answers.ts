@@ -29,6 +29,64 @@ export type AnswerProblem = {
   { kind: "required" } | { kind: "refused"; refused: CellRefusal | undefined }
 );
 
+type ReadWith = {
+  /** What the person typed is read with this. */
+  reading: Reading;
+  /** Answers a link or the page gave: not in the reader's language. */
+  given?: Readonly<Record<string, unknown>>;
+};
+
+/** What a field sends of its answer, or why it is refused. */
+function readAnswer(
+  column: CatalogColumn,
+  raw: FormAnswer,
+  options: ReadWith,
+): { value: unknown } | { refused: CellRefusal | undefined } {
+  // The rows chosen, by their ids as they are.
+  if (isLinkField(column.fieldType)) {
+    return { value: Array.isArray(raw) ? raw : [raw] };
+  }
+  if (column.fieldType === "datetime" && typeof raw === "string") {
+    const instant = formInstant(raw, editZone(dateFormatOf(column)));
+    if (instant === undefined) return { refused: undefined };
+    const held = readCellValue(
+      { fieldType: column.fieldType, config: column.config },
+      instant,
+      readingGiven(),
+    );
+    return "refused" in held && held.refused.code === "value_out_of_range"
+      ? { refused: held.refused }
+      : { value: instant };
+  }
+  return readCellValue(
+    { fieldType: column.fieldType, config: column.config },
+    raw,
+    raw === ownValue(options.given, column.name)
+      ? readingGiven()
+      : options.reading,
+  );
+}
+
+/**
+ * The answers as the conditions of a form read them: as their fields would
+ * send them, which is all the server ever reads. "12,000" typed in English is
+ * twelve thousand there; what cannot be read is not sent, and reads as empty.
+ */
+export function answersToSend(
+  columns: readonly CatalogColumn[],
+  values: Readonly<Record<string, FormAnswer | undefined>>,
+  options: ReadWith,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    columns.flatMap((column) => {
+      const raw = ownValue(values, column.name);
+      if (raw === undefined || isBlankCell(raw)) return [];
+      const read = readAnswer(column, raw, options);
+      return "refused" in read ? [] : [[column.name, read.value] as const];
+    }),
+  );
+}
+
 export function readFormAnswers(
   fields: ReadonlyArray<{
     column: CatalogColumn;
@@ -36,12 +94,7 @@ export function readFormAnswers(
     required: boolean;
   }>,
   values: Readonly<Record<string, FormAnswer | undefined>>,
-  options: {
-    /** What the person typed is read with this. */
-    reading: Reading;
-    /** Answers a link or the page gave: not in the reader's language. */
-    given?: Readonly<Record<string, unknown>>;
-  },
+  options: ReadWith,
 ): { values: Record<string, unknown>; problems: AnswerProblem[] } {
   const out: Record<string, unknown> = {};
   const problems: AnswerProblem[] = [];
@@ -53,56 +106,12 @@ export function readFormAnswers(
       continue;
     }
     if (raw === undefined || isBlankCell(raw)) continue;
-    // The rows chosen, by their ids as they are.
-    if (isLinkField(column.fieldType)) {
-      out[column.name] = Array.isArray(raw) ? raw : [raw];
+    const read = readAnswer(column, raw, options);
+    if ("refused" in read) {
+      problems.push({ ...about, kind: "refused", refused: read.refused });
       continue;
     }
-    if (column.fieldType === "datetime" && typeof raw === "string") {
-      const instant = formInstant(raw, editZone(dateFormatOf(column)));
-      const held =
-        instant === undefined
-          ? { value: undefined }
-          : readCellValue(
-              { fieldType: column.fieldType, config: column.config },
-              instant,
-              readingGiven(),
-            );
-      if ("refused" in held && held.refused.code === "value_out_of_range") {
-        problems.push({
-          ...about,
-          kind: "refused",
-          refused: held.refused,
-        });
-        continue;
-      }
-      if (instant === undefined) {
-        problems.push({
-          ...about,
-          kind: "refused",
-          refused: undefined,
-        });
-        continue;
-      }
-      out[column.name] = instant;
-      continue;
-    }
-    const reading = readCellValue(
-      { fieldType: column.fieldType, config: column.config },
-      raw,
-      raw === ownValue(options.given, column.name)
-        ? readingGiven()
-        : options.reading,
-    );
-    if ("refused" in reading) {
-      problems.push({
-        ...about,
-        kind: "refused",
-        refused: reading.refused,
-      });
-      continue;
-    }
-    out[column.name] = reading.value;
+    out[column.name] = read.value;
   }
   return { values: out, problems };
 }

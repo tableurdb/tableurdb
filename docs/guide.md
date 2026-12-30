@@ -350,7 +350,9 @@ sends it all at the end. A section with a text and no field explains, or thanks.
 A form can end in several ways. Under its message, **Add an ending** and choose when it
 is said: _When Budget is over 10,000_, a message of its own, or an address to go to. The
 first ending whose condition the answers meet is said in place of the form's message, so
-put the most precise one first. An ending without a condition is never said.
+put the most precise one first. An ending is never said when a part of its condition can
+no longer be read: it has no value, its field was deleted or is asked no more, or changed
+type. Its settings say so.
 
 A form can stop by itself. **Answers its links take at most**, in its settings,
 closes it once it has them, all its links together: the twenty places of a workshop.
@@ -808,7 +810,7 @@ may send them.
 
 A creation whose answer never came back is sent again without fear when it
 was named: `Idempotency-Key: <a UUID>` on `POST …/records`. The same request
-under the same key, within a day, adds nothing and answers the rows of the
+under the same key, within seven days, adds nothing and answers the rows of the
 first and its `change`, with `Idempotency-Replayed: true`. The other writes need no key: sent
 again, a change writes the same values, records saved by a key field find
 their rows, and a deletion is refused.

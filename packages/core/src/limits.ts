@@ -558,7 +558,8 @@ export const LIMITS = {
   "backup.service_tick_ms": fixed("milliseconds", 15_000, "instance"),
   "backup.service_silence_ms": fixed("milliseconds", 90_000, "instance"),
   "retention.staged_file_hours": fixed("hours", 24, "instance"),
-  "retention.creation_key_hours": fixed("hours", 24, "account"),
+  // A form's answer is sent again under its key as long as its draft is kept.
+  "retention.creation_key_days": fixed("days", 7, "account"),
   "trail.table_open_hours": fixed("hours", 1, "account"),
   "logs.lines_kept": fixed("items", 500, "instance"),
   "logs.bytes_kept": fixed("bytes", 524_288, "instance"),

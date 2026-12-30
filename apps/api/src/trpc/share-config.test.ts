@@ -71,6 +71,12 @@ describe("a view's settings on a public link", () => {
     ]);
   });
 
+  it("keeps to itself how many answers a form takes", () => {
+    expect(
+      publicConfig({ form: { title: "Ask", maxAnswers: 40 } }, ["name"]),
+    ).toEqual({ form: { title: "Ask" } });
+  });
+
   it("keeps a form's endings to itself, whatever the form lists", () => {
     const endings = [{ ending: "a1", successMessage: "You are not eligible" }];
     expect(publicConfig({ form: { title: "Ask", endings } }, ["name"])).toEqual(

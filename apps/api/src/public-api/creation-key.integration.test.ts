@@ -3,7 +3,7 @@
  * TableurDB's own tables and in a client's (ADR 0247).
  */
 import { randomBytes, randomUUID } from "node:crypto";
-import { AppError } from "@tableurdb/core";
+import { AppError, ceilingOf } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
@@ -303,14 +303,18 @@ describe("a creation sent again under its key", () => {
     (await client.query<{ id: number }>("select max(id) as id from orders"))
       .rows[0]?.id;
 
-  it("forgets a key after a day, and keeps the row", async () => {
+  it("remembers a key as long as a form's draft, then keeps the row alone", async () => {
     await create(own, "part-5", { code: "E" });
-    const day = 24 * 3_600_000;
+    // A visitor who comes back to an answer that got no reply sends it again.
+    expect(ceilingOf("retention.creation_key_days")).toBeGreaterThanOrEqual(
+      ceilingOf("retention.form_draft_days"),
+    );
+    const kept = 7 * 86_400_000;
     expect(
-      await purgeCreationKeys(db, new Date(Date.now() + day - 60_000)),
+      await purgeCreationKeys(db, new Date(Date.now() + kept - 60_000)),
     ).toBe(0);
     expect(
-      await purgeCreationKeys(db, new Date(Date.now() + day + 60_000)),
+      await purgeCreationKeys(db, new Date(Date.now() + kept + 60_000)),
     ).toBeGreaterThan(0);
     expect(await ownRows("E")).toBe(1);
     expect(await code(create(own, "part-5", { code: "E" }))).toBe(

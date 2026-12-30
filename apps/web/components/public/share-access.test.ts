@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ASK_LINK,
   keepProof,
   openingOf,
   readProof,
@@ -142,5 +143,19 @@ describe("giving a link's password", () => {
       why: "refused",
       error: locked,
     });
+  });
+});
+
+describe("a link opened", () => {
+  it("is asked again by itself after a refusal alone", () => {
+    const at = (status: string) => ({ state: { status } });
+    for (const again of [
+      ASK_LINK.refetchOnWindowFocus,
+      ASK_LINK.refetchOnReconnect,
+    ]) {
+      expect(again(at("error"))).toBe(true);
+      // An answer is being written on it.
+      expect(again(at("success"))).toBe(false);
+    }
   });
 });

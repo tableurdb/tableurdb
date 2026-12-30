@@ -20,6 +20,10 @@ took the same condition ten times.
 - **A section may begin a step.** The visitor goes on once what the step asks is answered
   as the form wants it, and comes back freely. Everything is sent once, at the end: the
   server is told of no answer begun (0256), and checks them all together.
+- **What the conditions read is what will be sent:** `12,000` typed in English is twelve
+  thousand on the page as on the server, and what cannot be read yet is empty.
+- **A section taken out by someone who does not see all its fields leaves them its
+  condition,** or they would be asked of everybody.
 - **Only what is shown makes a step.** One whose questions are all left out is not
   turned, and the count of steps follows the answers.
 - **An answer refused at the end takes the visitor to its step.**

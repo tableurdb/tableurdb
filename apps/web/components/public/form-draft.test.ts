@@ -3,6 +3,7 @@ import { UNREADABLE_DATE } from "../../lib/typed-date";
 import type { CatalogColumn } from "../../lib/types";
 import {
   draftKey,
+  draftSent,
   DRAFT_DAYS,
   type DraftStore,
   dropOldDrafts,
@@ -322,5 +323,34 @@ describe("openDraft", () => {
     keepDraft(kept.device, form, answers);
     expect(openDraft(form, false, kept.of)).toBeUndefined();
     expect(kept.device.texts.size).toBe(0);
+  });
+});
+
+describe("draftSent", () => {
+  it("knows an answer that left and got no reply, and no other", () => {
+    const { tab, of } = stores();
+    const sent = (
+      now = NOW,
+      stored: (onDevice: boolean) => DraftStore | undefined = of,
+    ) => draftSent(TOKEN, TAB, stored, now);
+    expect(sent()).toBe(false);
+    keepDraft(tab, form, answers, NOW);
+    // Begun, it went nowhere.
+    expect(sent()).toBe(false);
+    keyDraft(tab, TOKEN, "key-1");
+    expect(sent()).toBe(true);
+    // Refused, it is an answer begun as before.
+    keyDraft(tab, TOKEN, undefined);
+    expect(sent()).toBe(false);
+    expect(readDraft(tab, form, TAB, NOW)).toEqual({
+      at: new Date(NOW),
+      answers,
+      files: false,
+    });
+    keyDraft(tab, TOKEN, "key-2");
+    expect(draftSent(TOKEN, DEVICE, of, NOW)).toBe(false);
+    expect(sent(NOW + TAB_DRAFT_MINUTES * MINUTE + 1)).toBe(false);
+    expect(sent(NOW, () => refusing)).toBe(false);
+    expect(sent(NOW, () => undefined)).toBe(false);
   });
 });

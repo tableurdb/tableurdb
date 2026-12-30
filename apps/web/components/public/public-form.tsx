@@ -14,7 +14,12 @@ import {
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState, type SubmitEvent } from "react";
-import { reasonOf, refusedAs, useErrorText } from "../../lib/errors";
+import {
+  reasonOf,
+  refusedAs,
+  useErrorText,
+  worthAsking,
+} from "../../lib/errors";
 import { cellDisplay, intlLocale, type LinkValue } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { NO_PEOPLE } from "../../lib/people";
@@ -46,6 +51,7 @@ import { type AskedField, useAnswers } from "../views/use-answers";
 import { DraftNote } from "./draft-note";
 import {
   draftStore,
+  draftSent,
   dropOldDrafts,
   forgetDraft,
   keepDraft,
@@ -182,17 +188,27 @@ export function FormClosed({
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
+  // One sent from here that got no reply: the last place may be its own.
+  const [unsure] = useState(
+    () =>
+      (window === "full" || window === "ended") &&
+      draftSent(token, form.keepOnDevice === true),
+  );
   useEffect(() => {
     dropOldDrafts();
     if (window === "ended" || window === "answered") forgetDraft(token);
   }, [token, window]);
   const said = (instant: string | undefined) => momentSaid(instant, locale);
+  const mayBeIn = unsure
+    ? ` ${t`The answer you sent from here got no reply: it may have been taken. Ask whoever gave you this form.`}`
+    : "";
   if (window === "full" || window === "answered") {
     return (
       <FormNotice>
         {window === "full"
           ? t`This form has all the answers it takes.`
           : t`You have already answered this form. It takes one answer from each person.`}
+        {mayBeIn}
       </FormNotice>
     );
   }
@@ -208,6 +224,7 @@ export function FormClosed({
         : closed
           ? t`This form took answers until ${{ when: closed }}. It is closed.`
           : t`This form is closed.`}
+      {mayBeIn}
     </FormNotice>
   );
 }
@@ -311,15 +328,35 @@ function FormFilled({
   // What this answer is sent under until the server says that it was taken:
   // sent again because nothing came back, it is not written twice.
   const [key, setKey] = useState(() => draft?.key ?? crypto.randomUUID());
-  const renamed = () => {
-    const next = crypto.randomUUID();
-    setKey(next);
-    keyDraft(draftStore(onDevice), token, next);
-  };
+  /** Whether it was taken is known: it was not. */
+  const settled = () => keyDraft(draftStore(onDevice), token, undefined);
   const forget = () => {
     forgetDraft(token);
     setDraft(undefined);
     setKey(crypto.randomUUID());
+  };
+  /**
+   * What the form's conditions read, as the server will: what would be sent
+   * and, of a row that is there, what it says itself where it is not changed.
+   */
+  const conditionsRead = (): Record<string, unknown> => {
+    const sent = answers.toSend(columns);
+    if (!row) return sent;
+    const kept = columns.filter(({ name }) =>
+      sameDocument(
+        ownValue(answers.values, name),
+        ownValue(answers.opened, name),
+      ),
+    );
+    return {
+      ...sent,
+      ...Object.fromEntries(
+        kept.map(({ name, fieldType }) => {
+          const value = ownValue(row.values, name);
+          return [name, isLinkField(fieldType) ? linkedIds(value) : value];
+        }),
+      ),
+    };
   };
   // Fields hidden by their condition are not shown, required, or sent;
   // the server decides the same way.
@@ -331,7 +368,7 @@ function FormFilled({
           : item,
       ),
       {
-        ...answers.values,
+        ...conditionsRead(),
         // A row's files answer too, beside those just sent.
         ...Object.fromEntries(
           Object.entries(filesThere ?? {}).flatMap(([name, there]) =>
@@ -429,8 +466,9 @@ function FormFilled({
       void client.invalidateQueries(api.share.open.queryFilter({ token }));
     }
     const { code, field } = reasonOf(cause);
+    if (!worthAsking(cause) && code !== "creation_unsettled") settled();
     if (code === "idempotency_key_reused") {
-      renamed();
+      setKey(crypto.randomUUID());
       setError(
         t`Your answer had already arrived, as it was before you changed it. Send it again to add this one beside it.`,
       );
