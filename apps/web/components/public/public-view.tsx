@@ -6,9 +6,15 @@ import {
   Loading,
   Select,
   SkeletonRows,
+  textLink,
 } from "@tableurdb/ui";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { type ReactNode, useEffect, useState } from "react";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
 import { CellValueView } from "../fields/cell-value";
@@ -41,6 +47,7 @@ import { PublicCalendar } from "./public-calendar";
 import { FormClosed, PublicForm } from "./public-form";
 import { PublicKanban } from "./public-kanban";
 import { ASK_LINK, ShareOpened, useShareAccess } from "./share-access";
+import { refusedAs, useErrorText } from "../../lib/errors";
 import { useLocale } from "../../lib/i18n";
 import { LargestFile } from "../../lib/largest-file";
 import { useFramedPage } from "../../lib/framed-page";
@@ -481,16 +488,57 @@ function FormPage({
   );
 }
 
-export function PublicView({ token }: { token: string }) {
+/** Said to whoever comes back to correct an answer that no longer may be. */
+function AnswerSettled({ token, error }: { token: string; error: unknown }) {
+  const { t } = useLingui();
+  const errorText = useErrorText();
+  return (
+    <main className="flex h-screen flex-col items-center justify-center gap-3 p-10 text-center">
+      <p role="status" className="text-muted-foreground">
+        {errorText(error)}
+      </p>
+      <Link
+        className={textLink("text-sm")}
+        to="/s/$token"
+        params={{ token }}
+        // With what the link fills in and hides.
+        search={(asked) => ({ ...asked, correct: undefined })}
+      >
+        {t`Open the form`}
+      </Link>
+    </main>
+  );
+}
+
+export function PublicView({
+  token,
+  answer,
+}: {
+  token: string;
+  /** The answer to a form being corrected, by its key (ADR 0308). */
+  answer: string | undefined;
+}) {
   const api = useTRPC();
   const share = useShareAccess(token);
   const opened = useQuery({
-    ...api.share.open.queryOptions({ token, access: share.granted }),
+    ...api.share.open.queryOptions({ token, access: share.granted, answer }),
     ...ASK_LINK,
   });
+  // The answer it corrects changes as it is sent: whoever leaves its page and
+  // comes back there reads it anew.
+  const client = useQueryClient();
+  useEffect(() => {
+    if (answer === undefined) return;
+    return () =>
+      client.removeQueries(api.share.open.queryFilter({ token, answer }));
+  }, [api, client, token, answer]);
   // A visitor's tab says which link it holds, as a signed-in page's does.
   const held = opened.data?.locked === false ? opened.data : undefined;
   usePageTab(held?.view.name, held?.table?.name);
+  // Read again under an answer being corrected, it leaves the page as it is.
+  if (!opened.data && refusedAs(opened.error, "answer_settled")) {
+    return <AnswerSettled token={token} error={opened.error} />;
+  }
 
   return (
     <ShareOpened
@@ -515,6 +563,7 @@ export function PublicView({ token }: { token: string }) {
                   <PublicForm
                     token={token}
                     access={access}
+                    answer={answer}
                     columns={columns}
                     form={form}
                     visitor={data.visitor}
@@ -523,7 +572,7 @@ export function PublicView({ token }: { token: string }) {
                 </LargestFile>
               ) : (
                 <FormClosed
-                  token={token}
+                  token={answer ?? token}
                   window={data.view.window}
                   form={form}
                 />

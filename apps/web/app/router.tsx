@@ -408,9 +408,20 @@ const confirmSignupRoute = createRoute({
 const shareRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/s/$token",
+  // What fills a form's fields, as it is given, and the answer it corrects.
+  validateSearch: z.looseObject({
+    correct: z.uuid().optional().catch(undefined),
+  }),
   component: drawing([PublicView], function Share() {
     const { token } = shareRoute.useParams();
-    return <PublicView key={token} token={token} />;
+    const { correct } = shareRoute.useSearch();
+    return (
+      <PublicView
+        key={`${token} ${correct ?? ""}`}
+        token={token}
+        answer={correct}
+      />
+    );
   }),
 });
 

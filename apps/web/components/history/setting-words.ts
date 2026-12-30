@@ -160,6 +160,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   redirectUrl: msg`Redirect after submit`,
   endings: msg`Endings`,
   allowAnother: msg`Offer to submit another response`,
+  correctDays: msg`Days an answer may be corrected`,
   keepOnDevice: msg`Keep an answer begun on the visitor's device`,
   openFrom: msg`Its link takes answers from`,
   openUntil: msg`Its link takes answers until`,

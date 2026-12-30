@@ -111,6 +111,19 @@ export async function onceByKey(
   }
 }
 
+/** The rows a key made, and when; none where it is not known, or no longer. */
+export async function madeByKey(
+  db: Database,
+  { userId, key }: { userId: string; key: string },
+): Promise<{ rowIds: string[]; at: Date } | undefined> {
+  return db
+    .selectFrom("apiCreations")
+    .select(["rowIds", "createdAt as at"])
+    .where("userId", "=", userId)
+    .where("keyHash", "=", sha256Hex(key))
+    .executeTakeFirst();
+}
+
 /** Keys past their time are forgotten; the rows they made stay. */
 export async function purgeCreationKeys(
   db: Database,

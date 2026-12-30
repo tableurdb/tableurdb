@@ -18,6 +18,7 @@ import {
   type FormItem,
   formWindow,
   formWindowNeverOpens,
+  MAX_CORRECTION_DAYS,
   MAX_FORM_ANSWERS,
   MAX_FORM_ENDINGS,
   MAX_FORM_SECTIONS,
@@ -1535,6 +1536,12 @@ describe("how many answers a form takes", () => {
   });
 
   it("is one from each person, or not", () => {
+    for (const correctDays of [1, 7, MAX_CORRECTION_DAYS]) {
+      expect(kept({ correctDays })).toEqual({ correctDays });
+    }
+    for (const correctDays of [0, -1, 1.5, MAX_CORRECTION_DAYS + 1, "7"]) {
+      expect(kept({ correctDays })).toBeUndefined();
+    }
     expect(kept({ oncePerPerson: true })).toEqual({ oncePerPerson: true });
     expect(kept({ oncePerPerson: "yes" })).toBeUndefined();
   });

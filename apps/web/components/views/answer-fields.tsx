@@ -171,6 +171,10 @@ export function AnswerSaved(props: {
   /** It was given to try the form: it is always tried again. */
   trial?: boolean;
   onAnother: () => void;
+  /** Opens it again, where its form lets it be corrected (ADR 0308). */
+  onCorrect?: (() => void) | undefined;
+  /** Why it could not be opened again. */
+  error?: string;
 }) {
   const { t } = useLingui();
   return (
@@ -187,6 +191,16 @@ export function AnswerSaved(props: {
       {props.trial ? (
         <p className="text-sm text-muted-foreground">
           {t`This was a trial: nothing was written.`}
+        </p>
+      ) : null}
+      {props.onCorrect ? (
+        <Button variant="outline" onClick={props.onCorrect}>
+          {t`Correct your response`}
+        </Button>
+      ) : null}
+      {props.error ? (
+        <p role="alert" className="text-sm text-danger">
+          {props.error}
         </p>
       ) : null}
       {props.trial || props.form.allowAnother !== false ? (

@@ -534,7 +534,11 @@ export async function updateView(
           (await hasOpenLink(db, view.id)) ||
           (await offersRowsOf(db, view.id)))) ||
       (!author.completes() &&
-        (madeByRow || (await openRowLinks(db, view.id)) > 0))
+        (madeByRow ||
+          (await openRowLinks(db, view.id)) > 0 ||
+          // Whoever sent an answer reads there what its row now holds.
+          (next.form?.correctDays !== undefined &&
+            (await hasOpenLink(db, view.id)))))
     ) {
       throw new AppError("view_linked");
     }

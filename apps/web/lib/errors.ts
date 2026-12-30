@@ -134,6 +134,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   form_closed: msg`This form takes no answers at this time`,
   form_full: msg`This form has all the answers it takes`,
   form_answered: msg`You have already answered this form: it takes one answer from each person`,
+  answer_settled: msg`Your answer was saved, and can no longer be corrected here`,
   form_field_hidden: msg`This form no longer asks for one of your answers: it would be lost. Look at the form again, then send it.`,
   unknown_template: msg`Unknown template`,
   table_already_exists: msg`A table already has this name`,

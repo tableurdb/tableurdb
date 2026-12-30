@@ -12,6 +12,7 @@ import {
   heldConditionFields,
   isFormSection,
   keptFormFields,
+  MAX_CORRECTION_DAYS,
   MAX_FORM_ANSWERS,
   MAX_FORM_SECTIONS,
   misplacedConditionFields,
@@ -63,7 +64,6 @@ import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
 import { useWeekStart } from "../../lib/week";
 import { editingOf, type Editing } from "../fields/field-editing";
 import { isEditableColumn } from "../grid/grid-clipboard";
-import { wholeNumberIn } from "../grid/whole-number";
 import { useTable } from "../table/table-context";
 import { formPrefill } from "./form-prefill";
 import type { ViewProps } from "./view-common";
@@ -80,6 +80,7 @@ import {
   sectionTitleId,
 } from "./form-section-setting";
 import { FormStepButtons, formSteps, useFormPlace } from "./form-steps";
+import { FormNumberSetting } from "./form-number-setting";
 import { FormTrial } from "./form-trial";
 import { DRAFT_DAYS, TAB_DRAFT_MINUTES } from "../public/form-draft";
 import { FORM_TIME_ZONE } from "./form-answers";
@@ -619,6 +620,17 @@ export function FormView(props: ViewProps & { viewId?: string }) {
               />
               {t`Offer to submit another response`}
             </label>
+            {table.table.external ? null : (
+              <FormNumberSetting
+                id="form-correct-days"
+                label={t`Days an answer may be corrected`}
+                none={t`Never`}
+                most={MAX_CORRECTION_DAYS}
+                value={form.correctDays}
+                said={t`Once an answer is sent, its page offers to correct it, on what the row then holds in this form's questions. Whoever made the form's link must be allowed to export rows. A form that leads to an address offers nothing.`}
+                onValue={(correctDays) => patchForm({ correctDays })}
+              />
+            )}
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 className="shrink-0"
@@ -733,39 +745,18 @@ function FormPlacesSetting({
 }) {
   const { t, i18n } = useLingui();
   const api = useTRPC();
-  const [bad, setBad] = useState(false);
   const taken = useQuery(api.catalog.formAnswers.queryOptions({ viewId }));
   const count = taken.data?.taken;
   return (
     <>
-      <Label
-        htmlFor="form-max-answers"
-        className="mt-1"
-      >{t`Answers its links take at most`}</Label>
-      <Input
+      <FormNumberSetting
         id="form-max-answers"
-        inputMode="numeric"
-        placeholder={t`No limit`}
-        defaultValue={form.maxAnswers ?? ""}
-        aria-invalid={bad}
-        aria-describedby="form-max-answers-said"
-        onBlur={(event) => {
-          const typed = event.target.value.trim();
-          const most = wholeNumberIn(typed, 1, MAX_FORM_ANSWERS);
-          // Kept in its field until it is one, as an address is.
-          setBad(typed !== "" && most === null);
-          if (typed !== "" && most === null) return;
-          const next = most ?? undefined;
-          if (next !== form.maxAnswers) onPatch({ maxAnswers: next });
-        }}
-      />
-      <p
-        id="form-max-answers-said"
-        className={cn("text-xs", bad ? "text-danger" : "text-muted-foreground")}
-      >
-        {bad
-          ? t`Write a whole number, from 1 to ${{ most: MAX_FORM_ANSWERS.toLocaleString(intlLocale(i18n.locale)) }}.`
-          : count === undefined
+        label={t`Answers its links take at most`}
+        none={t`No limit`}
+        most={MAX_FORM_ANSWERS}
+        value={form.maxAnswers}
+        said={
+          count === undefined
             ? t`The link then says that the form has all the answers it takes.`
             : count >= MAX_FORM_ANSWERS
               ? t`${{ most: MAX_FORM_ANSWERS.toLocaleString(intlLocale(i18n.locale)) }} answers or more taken so far. A row deleted gives its place back.`
@@ -773,8 +764,10 @@ function FormPlacesSetting({
                   one: "# answer taken so far. A row deleted gives its place back.",
                   other:
                     "# answers taken so far. A row deleted gives its place back.",
-                })}
-      </p>
+                })
+        }
+        onValue={(maxAnswers) => onPatch({ maxAnswers })}
+      />
       <label className="flex items-center gap-2 text-sm">
         <Checkbox
           className="shrink-0"

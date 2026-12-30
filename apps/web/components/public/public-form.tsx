@@ -14,6 +14,7 @@ import {
 } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState, type SubmitEvent } from "react";
 import {
   reasonOf,
@@ -84,36 +85,50 @@ type AnswerOut = {
  * where its answers go, and where its files and its linked rows are.
  */
 export type FormDoor = {
+  /** The answer it corrects, by its key; undefined for one that adds a row. */
+  corrects?: string | undefined;
   /** What its drafts are kept by in the browser; a trial keeps none. */
   drafts: string | null;
   submit: (answer: AnswerOut) => Promise<{
     given: Record<string, string>;
     ending: ReplyTexts | null;
+    /** Whether it may be corrected; a trial leaves nothing to correct. */
+    correctable?: boolean;
   }>;
   send: (column: CatalogColumn, file: File) => Promise<SentFile>;
   links: LinkSource;
   /** Reads the form again: its fields, or the time it takes answers. */
   refresh: () => void;
-  /** The row a link completes, as it is now. */
+  /** The row it completes or corrects, as it is now. */
   row: () => Promise<RowHeld | null>;
+  /** Goes to the answer sent under `key`, to be corrected (ADR 0308). */
+  correct: (key: string) => Promise<void>;
 };
 
-function useLinkDoor(token: string, access: string | undefined): FormDoor {
+function useLinkDoor(
+  token: string,
+  access: string | undefined,
+  answer: string | undefined,
+): FormDoor {
   const api = useTRPC();
   const client = useQueryClient();
+  const navigate = useNavigate();
   return {
-    drafts: token,
+    corrects: answer,
+    // A correction begun is not the answer begun on the blank form.
+    drafts: answer ?? token,
     submit: ({ values, ...of }) =>
       trpc.share.submit.mutate({
         token,
         access,
+        answer,
         values: values as never,
         ...of,
         timeZone: FORM_TIME_ZONE,
       }),
     send: (column, file) =>
       sendFile(
-        formFileUrl(token, column.name),
+        formFileUrl(token, column.name, answer),
         file,
         access ? { "x-share-access": access } : undefined,
       ),
@@ -123,6 +138,7 @@ function useLinkDoor(token: string, access: string | undefined): FormDoor {
         const { rows } = await trpc.share.linkRows.query({
           token,
           access,
+          answer,
           column: column.name,
           ...asked,
         });
@@ -131,7 +147,20 @@ function useLinkDoor(token: string, access: string | undefined): FormDoor {
     },
     refresh: () =>
       void client.invalidateQueries(api.share.open.queryFilter({ token })),
-    row: async () => (await trpc.share.open.query({ token, access })).row,
+    row: async () =>
+      (await trpc.share.open.query({ token, access, answer })).row,
+    correct: async (key) => {
+      // Read first: one that may no longer be is said here, beside the thanks.
+      await client.query(
+        api.share.open.queryOptions({ token, access, answer: key }),
+      );
+      // An address of its own, which may be kept, with what the link hid.
+      await navigate({
+        to: "/s/$token",
+        params: { token },
+        search: (asked) => ({ ...asked, correct: key }),
+      });
+    },
   };
 }
 
@@ -201,12 +230,15 @@ export function heldAsSeen(
 export function PublicForm({
   token,
   access,
+  answer,
   ...form
 }: Omit<VisitorFormProps, "door"> & {
   token: string;
   access: string | undefined;
+  /** The answer being corrected, by its key. */
+  answer: string | undefined;
 }) {
-  return <VisitorForm {...form} door={useLinkDoor(token, access)} />;
+  return <VisitorForm {...form} door={useLinkDoor(token, access, answer)} />;
 }
 
 /**
@@ -351,27 +383,34 @@ function FormFilled({
   const { locale } = useLocale();
   const errorText = useErrorText();
   const trial = door.drafts === null;
+  const corrects = door.corrects !== undefined;
   const token = door.drafts ?? "";
   const stores = trial ? NO_STORE : draftStore;
   // A link may fill fields of the form, and hide the ones it fills; the
   // server checks the answer as if it had been typed. One that completes a
-  // row is filled by that row.
-  const [prefill] = useState(() =>
-    formPrefill(
-      row ? "" : window.location.search,
+  // row is filled by that row, and a correction hides what the answer did.
+  const [prefill] = useState(() => {
+    const asked = formPrefill(
+      row && !corrects ? "" : window.location.search,
       columns.filter(
         (column) =>
           !form.fields?.length ||
           formFields(form.fields).some((field) => field.column === column.name),
       ),
-    ),
-  );
+    );
+    return row ? { ...asked, values: NOTHING } : asked;
+  });
   const [held] = useState(() =>
     row ? answersHolding(columns, row.values, locale) : NOTHING,
   );
   const given = row ? held : prefill.values;
   // What the form says of the answer it just took, until another is begun.
-  const [done, setDone] = useState<ReturnType<typeof replyFor>>();
+  const [done, setDone] = useState<
+    ReturnType<typeof replyFor> & {
+      /** What it was sent under, where it may be corrected. */
+      correct: string | undefined;
+    }
+  >();
   const [error, setError] = useState(reading.said ?? "");
   const sending = useSubmitGuard();
   const weekStart = useWeekStart();
@@ -559,6 +598,21 @@ function FormFilled({
     // Signed out meanwhile: the page asks them to sign in, and what they
     // answered waits for them as any answer begun does.
     if (refusedAs(cause, "share_signed_out")) door.refresh();
+    const lost = refusedAs(cause, "form_field_hidden");
+    // What can still be changed of the row is asked again.
+    if (row && lost) door.refresh();
+    if (row && unanswered && (lost || refusedAs(cause, "answer_settled"))) {
+      setError(
+        t`What you just changed may have been saved, since the first try got no reply. It can no longer be changed here.`,
+      );
+      return;
+    }
+    if (corrects && refusedAs(cause, "answer_settled")) {
+      setError(
+        t`What you just changed was not saved: this answer can no longer be corrected.`,
+      );
+      return;
+    }
     const { code, field } = reasonOf(cause);
     if (worthAsking(cause) || code === "creation_unsettled") {
       setUnanswered(true);
@@ -574,6 +628,10 @@ function FormFilled({
     if (code === "form_field_hidden" && field) {
       setNow(new Date());
       setHidden((current) => [...current, field]);
+      const label = columns.find(({ name }) => name === field)?.label;
+      const detail = fieldOf(field)?.label || label;
+      setError(errorText(detail ? { code, detail } : cause));
+      return;
     } else if (
       field !== undefined &&
       drawn.some(({ column }) => column.name === field)
@@ -644,9 +702,15 @@ function FormFilled({
     );
     // Whoever tries it stays: the address is said to them.
     if (!trial && formRedirectAfterSubmit(reply.address)) return;
-    setDone(reply);
+    setDone({ ...reply, correct: sent.correctable ? key : undefined });
     setHidden([]);
     answers.clear();
+  }
+  async function correct(sentUnder: string) {
+    setError("");
+    await door.correct(sentUnder).then(toFirst, (cause: unknown) => {
+      setError(errorText(cause));
+    });
   }
   const drawn = usable.filter(({ column }) => !prefill.hidden.has(column.name));
   const { steps, at } = formSteps(items, shownAt(now), drawn, places.place);
@@ -666,9 +730,12 @@ function FormFilled({
     const address = trial && done.address ? addressSaid(done.address) : null;
     return (
       <AnswerSaved
-        // One from each person: there is no other to offer.
+        // One from each person: there is no other to offer. One corrected is
+        // corrected again.
         form={
-          form.oncePerPerson === true ? { ...form, allowAnother: false } : form
+          corrects || form.oncePerPerson === true
+            ? { ...form, allowAnother: corrects }
+            : form
         }
         message={
           address === null
@@ -678,25 +745,44 @@ function FormFilled({
         trial={trial}
         className="py-10"
         completes={row !== null}
+        error={error}
+        onCorrect={
+          done.correct === undefined
+            ? undefined
+            : () => void sending.guard(() => correct(done.correct ?? ""))
+        }
         onAnother={() => {
           places.restart();
+          setError("");
           if (row === null) {
             setDone(undefined);
             // It may have been the last the form takes.
             door.refresh();
             toFirst();
-          } else void readAgain(() => ({}));
+          } else {
+            void readAgain(() => ({})).catch((cause: unknown) => {
+              setError(errorText(cause));
+            });
+          }
         }}
       />
     );
   }
-  if (drawn.length === 0 && prefill.hidden.size === 0) {
+  // A new answer may be all in what its link fills and hides; a row's is not.
+  if (drawn.length === 0 && (row !== null || prefill.hidden.size === 0)) {
     return (
-      <p role="status" className="mt-6 text-sm text-muted-foreground">
-        {row
-          ? t`Nothing is left to fill in here: what this form asks can no longer be changed.`
-          : t`This form asks nothing of a visitor.`}
-      </p>
+      <div className="mt-6 flex flex-col gap-2 text-sm">
+        {error ? (
+          <p role="alert" className="text-danger">
+            {error}
+          </p>
+        ) : null}
+        <p role="status" className="text-muted-foreground">
+          {row
+            ? t`Nothing is left to fill in here: what this form asks can no longer be changed.`
+            : t`This form asks nothing of a visitor.`}
+        </p>
+      </div>
     );
   }
   const note = trial ? null : (
@@ -734,7 +820,9 @@ function FormFilled({
       )}
       {row && at === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {t`This form is filled in with what is already known. Change what needs to be, then send it.`}
+          {corrects
+            ? t`This is your answer as it is kept now. Change what needs to be, then send it.`
+            : t`This form is filled in with what is already known. Change what needs to be, then send it.`}
         </p>
       ) : null}
       {visitor === null || at > 0 ? null : (

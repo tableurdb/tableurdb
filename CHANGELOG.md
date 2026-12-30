@@ -116,6 +116,14 @@ first.
   its author may see and export. Someone who could not have sent the whole base no longer changes
   what a dashboard that another person's automation sends shows. New refusal: `dashboard_sent`.
   ADR 0307.
+- **An answer to a form is corrected by whoever sent it.** "Days an answer may be corrected", in
+  the form's settings, puts a button on the page of thanks: it opens the form filled in, and what
+  is sent there changes the row instead of adding another. It asks all that the form's link asks,
+  a password or an account. Off by default, and not in a connected database's tables. New refusal:
+  `answer_settled`. ADR 0308.
+- **What a link to a row can no longer write is refused.** A field locked, or taken off the form,
+  after the page was opened was left out without a word, and its visitor told that all was saved.
+  `share.submit` answers `form_field_hidden`, and the page shows what can still be changed.
 - **A dashboard says when its figures were read,** under its name, in the app and on a
   public link, and which could not be read again. A button beside it reads them again, for a
   client's table changed outside TableurDB, and another gives them the whole screen, without

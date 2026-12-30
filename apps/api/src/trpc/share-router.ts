@@ -52,6 +52,8 @@ import { logFault } from "../http.js";
 
 const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/);
 const accessSchema = z.string().max(200).optional();
+/** What a form's page called an answer it sent, to correct it (ADR 0308). */
+const answerSchema = z.uuid().optional();
 const passwordSchema = z.object({
   token: tokenSchema,
   password: z.string().max(200),
@@ -146,10 +148,30 @@ function doorOf(ctx: Context) {
 
 function openShare(
   ctx: Context,
-  input: { token: string; password?: string; access?: string },
+  input: Parameters<typeof openLink>[1],
   permission: "rows.read" | "rows.write",
 ) {
   return openLink(doorOf(ctx), input, permission);
+}
+
+/**
+ * Whether the page that sent an answer may offer to correct it: whether its
+ * link opens on it. The answer is written: failing to tell is a "no", never
+ * the visitor told to begin again.
+ */
+async function mayCorrect(
+  ctx: Context,
+  input: Parameters<typeof openLink>[1] & { answer: string },
+): Promise<boolean> {
+  try {
+    const { completes, fields } = await openShare(ctx, input, "rows.write");
+    return completes !== null && fields.length > 0;
+  } catch (error) {
+    if (!(error instanceof AppError)) {
+      logFault(ctx.req, error, "whether an answer may be corrected is unknown");
+    }
+    return false;
+  }
 }
 
 /** What a link's page is drawn from, beyond its rows. */
@@ -426,7 +448,13 @@ export const shareRouter = t.router({
     asks: ["rows.read", "publish"],
     also: ["rows.write", "data.export"],
   })
-    .input(z.object({ token: tokenSchema, access: accessSchema }))
+    .input(
+      z.object({
+        token: tokenSchema,
+        access: accessSchema,
+        answer: answerSchema,
+      }),
+    )
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
         const opened = await openShare(ctx, input, "rows.read");
@@ -470,7 +498,7 @@ export const shareRouter = t.router({
           // Who opened a link kept to signed-in people: their answer to its
           // form is recorded under this name.
           visitor: opened.visitor?.displayName ?? null,
-          // What the row this link completes holds, while it may be answered.
+          // What the row it completes or corrects holds, while it may be answered.
           row:
             opened.completes && window === "open"
               ? await rowShown(ctx.db, opened, opened.completes)
@@ -630,6 +658,7 @@ export const shareRouter = t.router({
       z.object({
         token: tokenSchema,
         access: accessSchema,
+        answer: answerSchema,
         ...ROWS_OFFERED,
       }),
     )
@@ -653,8 +682,10 @@ export const shareRouter = t.router({
       z.object({
         token: tokenSchema,
         access: accessSchema,
+        // The one it corrects, by its key.
+        answer: answerSchema,
         values: rowValuesSchema,
-        // Of a row being completed: what the fields sent held on the page.
+        // Of a row that is there: what the fields sent held on the page.
         seen: rowValuesSchema.optional(),
         // Of a new row: what its page calls this answer until it is taken.
         key: z.uuid().optional(),
@@ -679,7 +710,13 @@ export const shareRouter = t.router({
           input,
         );
         // Only what the form's own texts put in, and nothing else of the row.
-        return { ok: true as const, given, ending };
+        const { key, token, access } = input;
+        const correctable =
+          !opened.completes &&
+          key !== undefined &&
+          opened.config.form?.correctDays !== undefined &&
+          (await mayCorrect(ctx, { token, access, answer: key }));
+        return { ok: true as const, given, ending, correctable };
       }),
     ),
 });

@@ -30,6 +30,7 @@ import { reachOf } from "../auth/access.js";
 import { readerEngine, type Reader } from "./acl.js";
 import type { CatalogRows } from "./engine.js";
 import { ERASED_USER_ID } from "./erasure.js";
+import { rowToCorrect } from "./form-corrections.js";
 import { askableLinks } from "./form-links.js";
 import {
   type FormStanding,
@@ -248,9 +249,18 @@ export async function rowByForm(
   });
 }
 
+/**
+ * Opens a link. With `answer`, the key its page sent an answer under, a form's
+ * link opens on the row that answer made, for it to be corrected (ADR 0308).
+ */
 export async function openShare(
   deps: { db: Database } & LinkDoor,
-  input: { token: string; password?: string; access?: string },
+  input: {
+    token: string;
+    password?: string;
+    access?: string;
+    answer?: string;
+  },
   permission: "rows.read" | "rows.write",
 ) {
   const resolved = await resolveShare(deps.db, deps, input);
@@ -266,10 +276,14 @@ export async function openShare(
     resolved.table.baseId,
   );
   const form = resolved.view.viewType === "form";
-  const rowId = resolved.share.recordId;
+  const { recordId } = resolved.share;
   // A row is completed by a form: no other view takes an answer.
-  if (rowId !== null && !form) throw new AppError("unknown_share");
-  const kind = rowId !== null ? "row" : form ? "form" : "view";
+  if (recordId !== null && !form) throw new AppError("unknown_share");
+  // Of a row's own link there is no answer but that row. Nothing is told of
+  // one before the link's password.
+  const answer =
+    form && recordId === null && !resolved.locked ? input.answer : undefined;
+  const kind = recordId !== null ? "row" : form ? "form" : "view";
   if (
     !granted(role, permission) ||
     !LINK_PERMISSIONS[kind].every((asked) => granted(role, asked))
@@ -288,12 +302,31 @@ export async function openShare(
     resolved.view,
     new Set(resolved.share.knownFields),
     bindings,
-    rowId !== null,
+    recordId !== null || answer !== undefined,
   );
   // What fields a link shows, or a form takes, is never guessed: settings
   // that say it and no longer read close the link until they are set again.
   if (unreadable) throw new AppError("invalid_view");
   const maker = { userId: resolved.share.createdBy, bindings };
+  if (
+    answer !== undefined &&
+    !LINK_PERMISSIONS.row.every((asked) => granted(role, asked))
+  ) {
+    throw new AppError("answer_settled");
+  }
+  const rowId =
+    answer === undefined
+      ? recordId
+      : await rowToCorrect(
+          deps.db,
+          {
+            shareId: resolved.share.id,
+            actorId: resolved.visitor?.id ?? maker.userId,
+            config,
+            table: engine.table,
+          },
+          answer,
+        );
   // The row as it is now, once the link's password is given: what it holds
   // leaves the base, so that its maker must be able to take it out.
   const completes =
@@ -308,7 +341,11 @@ export async function openShare(
           rowId,
           fields,
         });
-  if (completes === undefined) throw new AppError("unknown_share");
+  if (completes === undefined) {
+    throw new AppError(
+      answer === undefined ? "unknown_share" : "answer_settled",
+    );
+  }
   return {
     ...resolved,
     engine,
@@ -316,7 +353,7 @@ export async function openShare(
     config,
     // What is asked of a row is what may still be changed there.
     fields: completes ? completes.fields : fields,
-    /** The row this link completes, or null for one that adds rows. */
+    /** The row this link completes or corrects, or null where it adds one. */
     completes: completes?.row ?? null,
     /** Whether its form takes an answer now, by the server's clock. */
     standing: await standingOf(deps.db, {
