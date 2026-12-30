@@ -2629,6 +2629,10 @@ msgstr "Un fichier que porte ce courriel n’est plus conservé : retirez-le de
 msgid "A file to keep elsewhere: schema, views, dashboards, rows, members, and attachments, in a .zip archive. Import it again from “New base”: its rows come back as drafts, dated from the import. Comments, the history of changes, automations, webhooks, and public links stay with this base."
 msgstr "Un fichier à garder ailleurs : schéma, vues, tableaux de bord, lignes, membres et pièces jointes, dans une archive .zip. Importez-le de nouveau depuis « Nouvelle base » : ses lignes reviennent en brouillon, datées de l’import. Les commentaires, l’historique des modifications, les automatisations, les webhooks et les liens publics restent avec cette base."
 
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "A filter chosen here is gone from this dashboard, has lost a field, or reads one that you are not shown: the automation stops there until you clear the filters and choose again."
+msgstr "Un filtre choisi ici n’est plus sur ce tableau de bord, a perdu un champ, ou en lit un qui ne vous est pas montré : l’automatisation s’arrête là tant que vous n’effacez pas les filtres pour choisir à nouveau."
+
 #: components/dashboards/dashboard-filters-form.tsx
 msgid "A filter stands above the widgets. What someone chooses in it applies to every widget whose table it reads, for them alone, and is kept in the page's address."
 msgstr "Un filtre se place au-dessus des widgets. Ce qu’une personne y choisit s’applique à tous les widgets dont il lit la table, pour elle seule, et reste dans l’adresse de la page."
@@ -17988,6 +17992,10 @@ msgstr "M’envoyer un email de test"
 msgid "Send notice"
 msgstr "Envoyer l’avis"
 
+#: components/table/dashboard-step.tsx
+msgid "Send only what these filters keep. The text says what is chosen, and its address opens the dashboard so."
+msgstr "N’envoyez que ce que ces filtres gardent. Le texte dit ce qui est choisi, et son adresse ouvre le tableau de bord ainsi."
+
 #: components/admin/integrations-tab.tsx
 msgid "Send test event"
 msgstr "Envoyer un événement de test"
@@ -24286,6 +24294,10 @@ msgstr "Ce que cette application dit d’elle-même sur {detail} ne suffit pas p
 #: lib/errors.ts
 msgid "What this application says of itself is not enough to let it in. Tell whoever makes it."
 msgstr "Ce que cette application dit d’elle-même ne suffit pas pour l’admettre. Dites-le à qui la fait."
+
+#: lib/errors.ts
+msgid "What this automation chooses in the dashboard's filters is gone, or you are not shown it: choose again in “Read a dashboard”"
+msgstr "Ce que cette automatisation choisit dans les filtres du tableau de bord n’y est plus, ou ne vous est pas montré : choisissez à nouveau dans « Lire un tableau de bord »"
 
 #: components/settings/table-rules-panel.tsx
 msgid "What this member may do with {field}"

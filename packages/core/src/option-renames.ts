@@ -5,6 +5,12 @@
  */
 import type { AutomationAction, AutomationStep } from "./automation";
 import type { AutomationParts } from "./automation-fields";
+import {
+  type DashboardChoice,
+  type DashboardFilter,
+  type KeptChoices,
+  MAX_CHOSEN_VALUES,
+} from "./dashboard-filters";
 import { newOptionNames, type OptionRename } from "./field-config";
 import {
   attributeOf,
@@ -33,6 +39,8 @@ export type RenamedOptions = {
    * left as it was would take that one up.
    */
   taken: ReadonlySet<string>;
+  /** The options its field has now. */
+  offered: ReadonlySet<string>;
   /**
    * Whether who renames may write the field on every row. Merging two
    * options is then no more than they could do row by row; from anyone
@@ -61,7 +69,7 @@ export function renamedOptions(
     if (bearers.get(now) === 1) conditions.set(was, now);
     else if (after.includes(was)) taken.add(was);
   }
-  return { values, conditions, taken, writes };
+  return { values, conditions, taken, offered: new Set(after), writes };
 }
 
 /** The operators that keep out the rows holding what they name. */
@@ -324,16 +332,126 @@ function changeRenamed(
   };
 }
 
+type FilterPlace = DashboardFilter["fields"][number];
+
+/** What the filters of the dashboards an automation reads stand on. */
+export type FiltersRead = {
+  filtersOf: (dashboardId: string) => readonly DashboardFilter[];
+  /** The options of a field; undefined where it has no list of them. */
+  optionsOf: (field: FilterPlace) => readonly string[] | undefined;
+  /** Whether a field holds the options renamed: its own, or by a link. */
+  follows: (field: FilterPlace) => boolean;
+};
+
+/** A choice that keeps no row any more, until someone makes it again. */
+const GONE: DashboardChoice = { values: [REMOVED_FIELD] };
+
+/**
+ * The options chosen by their new names, for a filter that reads the fields
+ * of other tables beside the renamed one: those keep the names they have
+ * (`others`, null where one has no list to tell them by). Null when one list
+ * no longer says the same rows of each.
+ */
+function chosenRenamed(
+  chosen: readonly string[],
+  renamed: RenamedOptions,
+  others: ReadonlySet<string> | null,
+): string[] | null {
+  const next = conditionRenamed(
+    { column: "chosen", op: "is_any_of", value: [...chosen] },
+    renamed,
+  );
+  if (next.column === REMOVED_FIELD) return null;
+  const now = new Set(Array.isArray(next.value) ? next.value : []);
+  const touched = chosen.filter((name) => renamed.values.has(name));
+  if (others === null) return touched.length > 0 ? null : [...chosen];
+  const kept = chosen.filter((name) => !now.has(name) && others.has(name));
+  const mixed =
+    kept.some((name) => renamed.offered.has(name)) ||
+    [...now].some((name) => !chosen.includes(name) && others.has(name)) ||
+    // Merged into one that is not chosen: its rows are another's, here alone.
+    touched.some(
+      (name) => others.has(name) && !now.has(renamed.values.get(name) ?? name),
+    );
+  const names = [...now, ...kept];
+  return mixed || names.length > MAX_CHOSEN_VALUES ? null : names;
+}
+
+/** A choice made in a filter that reads a field whose options are renamed. */
+function choiceRenamed(
+  choice: DashboardChoice,
+  renamed: RenamedOptions,
+  others: ReadonlySet<string> | null,
+): DashboardChoice {
+  if ("values" in choice) {
+    const values = chosenRenamed(choice.values, renamed, others);
+    return values ? { values } : GONE;
+  }
+  if (!("text" in choice)) return choice;
+  if (choice.whole) {
+    const names = chosenRenamed([choice.text], renamed, others);
+    const [text] = names ?? [];
+    return names?.length === 1 && text !== undefined
+      ? { text, whole: true }
+      : GONE;
+  }
+  const { column } = conditionRenamed(
+    { column: "chosen", op: "contains", value: choice.text },
+    renamed,
+  );
+  return column === REMOVED_FIELD ? GONE : choice;
+}
+
+/**
+ * What an automation chooses of a dashboard's filters, as options change. The
+ * fields its filter read then count with those it reads now: one taken off
+ * may be put back. A filter that reads several of the fields renamed is
+ * followed once, as the first of them is.
+ */
+function choicesRenamed(
+  kept: KeptChoices,
+  filters: readonly DashboardFilter[],
+  renamedField: FilterPlace,
+  renamed: RenamedOptions,
+  { optionsOf, follows }: FiltersRead,
+): KeptChoices {
+  return Object.fromEntries(
+    Object.entries(kept).map(([id, made]) => {
+      const read = [
+        ...made.fields,
+        ...(filters.find((filter) => filter.id === id)?.fields ?? []),
+      ];
+      const first = read.find(follows);
+      if (
+        first?.tableId !== renamedField.tableId ||
+        first.column !== renamedField.column
+      ) {
+        return [id, made];
+      }
+      const lists = read.filter((field) => !follows(field)).map(optionsOf);
+      const others = lists.includes(undefined)
+        ? null
+        : new Set(lists.flatMap((list) => list ?? []));
+      return [
+        id,
+        { ...made, choice: choiceRenamed(made.choice, renamed, others) },
+      ];
+    }),
+  );
+}
+
 /**
  * An automation that follows the options of the field `name` of `tableId`,
- * or null when it names none: its filters, and the values it writes. A
- * script's code is a text of its own, left as written.
+ * or null when it names none: its filters, the values it writes, and what it
+ * chooses of the dashboards it reads, each told by its filters. A script's
+ * code is a text of its own, left as written.
  */
 export function automationOptionsRenamed(
   parts: AutomationParts,
   tableId: string,
   name: string,
   renamed: RenamedOptions,
+  boards: FiltersRead,
 ): (Pick<AutomationParts, "trigger"> & { actions: AutomationAction[] }) | null {
   const on = (filter: FilterGroup, rowsOf: string) =>
     rowsOf === tableId ? filterOptionsRenamed(filter, name, renamed) : filter;
@@ -351,6 +469,18 @@ export function automationOptionsRenamed(
       }
       if (step.type === "create_record") {
         return { ...step, values: written(step.values, step.tableId) };
+      }
+      if (step.type === "read_dashboard" && step.filters) {
+        return {
+          ...step,
+          filters: choicesRenamed(
+            step.filters,
+            boards.filtersOf(step.dashboardId),
+            { tableId, column: name },
+            renamed,
+            boards,
+          ),
+        };
       }
       return step;
     });

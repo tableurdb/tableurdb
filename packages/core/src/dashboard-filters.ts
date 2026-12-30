@@ -22,16 +22,23 @@ import { REMOVED_FIELD } from "./view-config";
 /** The filters one dashboard may have. */
 export const MAX_DASHBOARD_FILTERS = ceilingOf("dashboard.filters");
 
+/** A field a filter reads, and its table. */
+const filterPlaceSchema = z
+  .object({ tableId: z.uuid(), column: columnNameSchema })
+  .strict();
+
+const filterPlacesSchema = z
+  .array(filterPlaceSchema)
+  .min(1)
+  .max(ceilingOf("snapshot.widgets"));
+
 const dashboardFilterSchema = z
   .object({
     /** Its name in the page's address: a choice sent to someone reads it. */
     id: z.string().regex(/^[a-z0-9]{4,16}$/),
     label: labelSchema,
     /** One field a table: the rows of a table no field stands for stay whole. */
-    fields: z
-      .array(z.object({ tableId: z.uuid(), column: columnNameSchema }).strict())
-      .min(1)
-      .max(ceilingOf("snapshot.widgets")),
+    fields: filterPlacesSchema,
   })
   .strict()
   .refine(
@@ -114,6 +121,33 @@ export const dashboardChoicesSchema = z
   .refine((choices) => Object.keys(choices).length <= MAX_DASHBOARD_FILTERS);
 export type DashboardChoices = Readonly<Record<string, DashboardChoice>>;
 
+/**
+ * The choices an automation keeps (ADR 0309), each with the fields its filter
+ * read then: once one of them is lost, the rows of its table would be sent
+ * whole, to those who were to read some.
+ */
+export const keptChoicesSchema = z
+  .record(
+    z.string().max(16),
+    z
+      .object({ choice: dashboardChoiceSchema, fields: filterPlacesSchema })
+      .strict(),
+  )
+  .refine((kept) => Object.keys(kept).length <= MAX_DASHBOARD_FILTERS);
+export type KeptChoices = z.infer<typeof keptChoicesSchema>;
+
+/** Whether a filter still reads all the fields a choice was made on. */
+export function filterHolds(
+  filter: Pick<DashboardFilter, "fields"> | undefined,
+  made: DashboardFilter["fields"],
+): boolean {
+  return made.every(({ tableId, column }) =>
+    filter?.fields.some(
+      (field) => field.tableId === tableId && field.column === column,
+    ),
+  );
+}
+
 function isPeriodChoice(choice: DashboardChoice): choice is PeriodChoice {
   return "period" in choice || "from" in choice || "until" in choice;
 }
@@ -172,6 +206,27 @@ function familyOf(field: FilteredField): FilterFamily | null {
       return field.fieldType === "single_select" ? "options" : "text";
     default:
       return null;
+  }
+}
+
+/** Whether a choice is one that a filter of this family makes. */
+export function choiceFits(
+  family: FilterFamily | null,
+  choice: DashboardChoice,
+): boolean {
+  switch (family) {
+    case "period":
+      return isPeriodChoice(choice);
+    case "options":
+    case "people":
+    case "links":
+      return "values" in choice;
+    case "checkbox":
+      return "checked" in choice;
+    case "text":
+      return "text" in choice;
+    case null:
+      return false;
   }
 }
 

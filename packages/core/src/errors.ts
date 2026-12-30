@@ -136,6 +136,11 @@ export const ERRORS = {
   proposal_empty: [BAD, "The proposal changes nothing"],
   unknown_column: [BAD, "Unknown column"],
   unknown_dashboard: [BAD, "Unknown dashboard"],
+  /** An automation reads it by a filter that no longer keeps anything (ADR 0309). */
+  dashboard_filter_gone: [
+    BAD,
+    "The dashboard no longer has a filter this automation chooses in",
+  ],
   unknown_group: [BAD, "Unknown group"],
   unknown_workspace: [BAD, "Unknown workspace"],
   workspace_has_bases: [409, "Workspace has bases"],

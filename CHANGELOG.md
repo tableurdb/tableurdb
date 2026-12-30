@@ -116,6 +116,11 @@ first.
   its author may see and export. Someone who could not have sent the whole base no longer changes
   what a dashboard that another person's automation sends shows. New refusal: `dashboard_sent`.
   ADR 0307.
+- **A dashboard is sent by its filters:** "Read a dashboard" chooses in them, North's figures of
+  the week before to the North team. The text says what is chosen, and its address opens the
+  dashboard so. Once a filter it chooses in is gone, or has lost a field, the automation stops
+  there rather than send the figures of every row. "Between two days…" begins with the days of the
+  period chosen before. New refusal: `dashboard_filter_gone`. ADR 0309.
 - **An answer to a form is corrected by whoever sent it.** "Days an answer may be corrected", in
   the form's settings, puts a button on the page of thanks: it opens the form filled in, and what
   is sent there changes the row instead of adding another. It asks all that the form's link asks,

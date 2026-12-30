@@ -13,6 +13,7 @@ import {
 } from "./http-header";
 import { columnNameSchema } from "./names";
 import { cellText } from "./csv";
+import { type DashboardFilter, keptChoicesSchema } from "./dashboard-filters";
 import { compareDecimals, isDecimalString, numberToDecimal } from "./decimal";
 import { AppError } from "./errors";
 import { ceilingOf } from "./limits";
@@ -473,6 +474,8 @@ const automationStepSchema = z.discriminatedUnion("type", [
       ...passable,
       type: z.literal("read_dashboard"),
       dashboardId: z.uuid(),
+      /** What is chosen of its filters, by their id: none reads it all. */
+      filters: keptChoicesSchema.optional(),
     })
     .strict(),
   /**
@@ -1495,6 +1498,25 @@ export function automationFilters(automation: {
         : [];
     }),
   ];
+}
+
+/**
+ * The fields that decide which rows the dashboards an automation reads count:
+ * those of the filters it chooses in, as each dashboard has them now, and as
+ * it had them: one taken off its filter may be put back.
+ */
+export function filtersChosen(
+  actions: readonly AutomationAction[],
+  filtersOf: (dashboardId: string) => readonly DashboardFilter[],
+): DashboardFilter["fields"] {
+  return stepsOf(actions).flatMap((step) => {
+    if (step.type !== "read_dashboard" || !step.filters) return [];
+    const filters = filtersOf(step.dashboardId);
+    return Object.entries(step.filters).flatMap(([id, { fields }]) => [
+      ...fields,
+      ...(filters.find((filter) => filter.id === id)?.fields ?? []),
+    ]);
+  });
 }
 
 /**

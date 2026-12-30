@@ -1126,6 +1126,37 @@ describe("unknownTextKeys", () => {
     expect(texts(mail("{{dashboard_text}}"))).toEqual(["dashboard_text"]);
   });
 
+  it("names the fields that its choices on a dashboard were made on", () => {
+    const field = (tableId: string, column: string) => ({ tableId, column });
+    const read = (...fields: Array<ReturnType<typeof field>>) =>
+      parts({ type: "row_created" }, [
+        {
+          type: "read_dashboard",
+          dashboardId: OTHER,
+          filters: { stage: { choice: { values: ["title"] }, fields } },
+        },
+      ]);
+    const known = (tableId: string) =>
+      tableId === LOG
+        ? { live: new Set(["stage"]), trashed: new Set<string>() }
+        : own(tableId);
+    const chosen = read(field(OWN, "title"), field(LOG, "stage"));
+    expect(automationTables(chosen)).toEqual([OWN, LOG]);
+    expect(automationFieldsGone(chosen, known).fields).toBe(false);
+    expect(automationFieldsGone(read(field(LOG, "gone")), known).fields).toBe(
+      true,
+    );
+    expect(forgetFieldInAutomation(chosen, LOG, "title")).toBeNull();
+    const next = forgetFieldInAutomation(chosen, OWN, "title");
+    // The choice is no field, though it be named as one.
+    expect(next?.actions).toEqual(
+      read(field(OWN, REMOVED_FIELD), field(LOG, "stage")).actions,
+    );
+    expect(automationFieldsGone({ ...chosen, ...next }, known).fields).toBe(
+      true,
+    );
+  });
+
   it("takes the row made before it, and not what ended with a loop's rows", () => {
     const make: AutomationStep = {
       type: "create_record",

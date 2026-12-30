@@ -5,13 +5,16 @@
  */
 import {
   chartPeriodSchema,
+  choiceFits,
   type DashboardChoice,
   type DashboardChoices,
   dashboardChoiceSchema,
   type DashboardFilter,
   filteredField,
   type FilterFamily,
+  filterHolds,
   followsDates,
+  type KeptChoices,
   MAX_CHOSEN_VALUES,
   MAX_DASHBOARD_FILTERS,
   sharedFamily,
@@ -100,6 +103,32 @@ export function familyOfPlaces(
   places: readonly FilterPlace[],
 ): FilterFamily | null {
   return sharedFamily(places.map(({ column }) => filteredField(column)));
+}
+
+/**
+ * Whether a choice an automation keeps no longer stands, which stops it (ADR
+ * 0309): its filter is gone, or without a field it was made on, it is no
+ * longer chosen in so, or none of the options chosen is left.
+ */
+export function choiceLost(
+  filter: DashboardFilter | undefined,
+  { choice, fields }: KeptChoices[string],
+  tables: readonly ReadTable[],
+): boolean {
+  const places = placesOf(filter ?? { fields: [] }, tables);
+  const family = familyOfPlaces(places);
+  if (
+    !filterHolds(filter, fields) ||
+    placesOf({ fields }, tables).length < fields.length ||
+    !choiceFits(family, choice)
+  ) {
+    return true;
+  }
+  if (family !== "options" || !("values" in choice)) return false;
+  const offered = optionsOffered(places);
+  return !choice.values.some((value) =>
+    offered.some(({ name }) => name === value),
+  );
 }
 
 /** The fields of a table that one choice reads along with these. */

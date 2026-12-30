@@ -3,6 +3,7 @@ import {
   DASHBOARD_TEXT_CHARS,
   dashboardText,
   type WidgetToSay,
+  withShortAddresses,
 } from "./dashboard-text";
 import type { Locale } from "./locales";
 
@@ -36,6 +37,7 @@ const figure = (
   is: "figure",
   title,
   data,
+  apart: [],
   config,
   columns: [AMOUNT, RATE, STAGE],
   people: new Map([["u1", { displayName: "Ada" }]]),
@@ -73,10 +75,12 @@ const pivot = (more: object = {}): Figure["data"] => ({
   ...more,
 });
 
+const HERE = "https://example.org/b/1";
+
 /** The text of these widgets, past the dashboard's own line. */
 const said = (widgets: readonly WidgetToSay[], locale: Locale = "en") =>
   dashboardText(
-    { name: "Sales", address: "https://example.org/b/1", widgets },
+    { name: "Sales", address: HERE, search: "", chosen: [], widgets },
     locale,
   )
     .replaceAll(/[\u00a0\u2009\u202f]/g, " ")
@@ -89,12 +93,101 @@ describe("a dashboard as a text", () => {
     const text = dashboardText(
       {
         name: "Sales\nof May",
-        address: "https://example.org/b/1",
+        address: HERE,
+        search: "",
+        chosen: [],
         widgets: [],
       },
       "en",
     );
     expect(text).toBe("Sales of May: https://example.org/b/1");
+  });
+
+  it("says what is chosen of its filters, and which widget does not follow", () => {
+    const board = {
+      name: "Sales",
+      address: HERE,
+      search: "?filters=1",
+      chosen: [
+        { filter: "Region", chosen: ["North", "South"] },
+        { filter: "Day", chosen: ["Dec 22 – 28, 2026"] },
+      ],
+      widgets: [
+        figure(
+          "Orders",
+          { kind: "metric", fn: "count_all", value: 3 },
+          {},
+          { apart: ["Region", "Day"] },
+        ),
+        figure(
+          "By stage",
+          chart(),
+          { column: "amount" },
+          { apart: ["Region"] },
+        ),
+        figure(
+          "By rate",
+          chart({ categories: [], series: [] }),
+          {},
+          { apart: ["Region"] },
+        ),
+      ],
+    };
+    const text = dashboardText(board, "en");
+    expect(text).toBe(
+      [
+        "Sales: https://example.org/b/1?filters=1",
+        "Region: North, South",
+        "Day: Dec 22 – 28, 2026",
+        "",
+        "Orders: 3 · Not filtered by: Region, Day",
+        "",
+        "By stage (Not filtered by: Region)",
+        "- Won: €1,200.00",
+        "- No value: €300.50",
+        "",
+        "By rate: — · Not filtered by: Region",
+      ].join("\n"),
+    );
+    expect(dashboardText(board, "fr")).toContain(
+      "Orders\u00a0: 3 · Non filtré par\u00a0: Region, Day",
+    );
+  });
+
+  it("says how many more are chosen, past the names it has room for", () => {
+    const names = Array.from({ length: 12 }, (_, at) => `Region number ${at}`);
+    const lines = (chosen: readonly string[], search = "") =>
+      dashboardText(
+        {
+          name: "N".repeat(60),
+          address: HERE,
+          search,
+          chosen: [{ filter: "Region", chosen }],
+          widgets: [],
+        },
+        "en",
+      ).split("\n");
+    expect(lines(names)[1]).toBe(`Region: ${names.slice(0, 11).join(", ")} +1`);
+    expect(lines(names.slice(0, 2))[1]).toBe(
+      "Region: Region number 0, Region number 1",
+    );
+    // An address too long to open is without what is chosen: never cut.
+    const where = `${"N".repeat(60)}: ${HERE}`;
+    const room = 2_000 - HERE.length;
+    expect(lines(names, "?".repeat(room))[0]).toBe(where + "?".repeat(room));
+    expect(lines(names, "?".repeat(room + 1))[0]).toBe(where);
+  });
+
+  it("gives its address without what is chosen where that leaves no room", () => {
+    const board = "/dashboards/00000000-0000-4000-8000-000000000003";
+    const text = (search: string) =>
+      `Sales: https://example.org/b/1${board}${search}\nRegion: North\n\nOrders: 3`;
+    const long = text("?filters=%7B%22region%22%7D");
+    expect(withShortAddresses(long, long.length)).toBe(long);
+    expect(withShortAddresses(long, long.length - 1)).toBe(text(""));
+    // Another's address is its own.
+    const other = "https://example.org/find?filters=1";
+    expect(withShortAddresses(other, 5)).toBe(other);
   });
 
   it("writes a figure as its field is, in the message's language", () => {
@@ -440,7 +533,9 @@ describe("a dashboard as a text", () => {
     const filled = dashboardText(
       {
         name: "Sales",
-        address: "https://example.org/b/1",
+        address: HERE,
+        search: "",
+        chosen: [],
         widgets: Array.from({ length: 2000 }, () => metric),
       },
       "en",
