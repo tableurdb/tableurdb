@@ -231,6 +231,9 @@ first.
 
 ### Fixed
 
+- **A link that has a row completed shows a field its table gained since only once someone who
+  could have made that link says so.** Whoever may share the form, without being allowed to
+  export its rows, could have the field shown there, with what the row holds in it.
 - **A form's link no longer tells the name of its table,** nor its view's once it has a title:
   they are for whoever works in the base. Its page shows its title and the instance's name. By
   the API, `share.open` answers `table: null` for a form, and its title as `view.name`.

@@ -355,7 +355,12 @@ export const catalogSharingProcedures = {
           role,
           false,
         );
-        if (!mayShowFields(author, view)) throw new AppError("view_linked");
+        // On a row's own link (ADR 0266) the field comes with what it holds.
+        if (
+          target.recordId ? !author.completes() : !mayShowFields(author, view)
+        ) {
+          throw new AppError("view_linked");
+        }
         await showFieldsOnShare(ctx.db, user.id, {
           ...input,
           tableId: view.tableId,
