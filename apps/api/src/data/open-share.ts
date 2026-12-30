@@ -10,8 +10,11 @@ import {
   type Binding,
   effectiveTableRole,
   type EngineCatalog,
+  formFields,
+  type FormItem,
   formWindow,
   inViewOrder,
+  isFormSection,
   LINK_PERMISSIONS,
   normalizeViewConfig,
   fieldsHolding,
@@ -47,7 +50,7 @@ function visibleFields(
   if (viewType === "form") {
     const fields = config.form?.fields;
     if (fields && fields.length > 0) {
-      return fields
+      return formFields(fields)
         .filter((field) => !field.hidden && names.includes(field.column))
         .map((field) => field.column);
     }
@@ -61,19 +64,19 @@ function visibleFields(
   ).flatMap(({ name }) => (hidden.has(name) ? [] : [name]));
 }
 
-type FormField = NonNullable<NonNullable<ViewConfig["form"]>["fields"]>[number];
-
 /** A form's own fields, those its table requires marked so and none added. */
 function markedRequired(
-  fields: readonly FormField[] | undefined,
+  fields: readonly FormItem[] | undefined,
   names: readonly string[],
   required: readonly string[],
-): FormField[] {
-  const listed: readonly FormField[] = fields?.length
+): FormItem[] {
+  const listed: readonly FormItem[] = fields?.length
     ? fields
     : names.map((column) => ({ column }));
   return listed.map((field) =>
-    required.includes(field.column) ? { ...field, required: true } : field,
+    !isFormSection(field) && required.includes(field.column)
+      ? { ...field, required: true }
+      : field,
   );
 }
 
@@ -132,7 +135,7 @@ function linkedView(
   // label with nothing under it. A link tells the names of other rows: it is
   // asked where the form says so, never because its table requires it.
   const chosen = new Set(
-    normalized.form?.fields?.flatMap(({ column, hidden }) =>
+    formFields(normalized.form?.fields).flatMap(({ column, hidden }) =>
       hidden ? [] : [column],
     ),
   );

@@ -53,9 +53,12 @@ export function useAnswers(options: {
   locale: Locale;
   /** Told of each change, as what the form says at its foot is then old. */
   onAnswer?: () => void;
+  /** Goes to the first field that is wrong, where not all are drawn. */
+  seek?: (name: string) => void;
 }) {
   const { given, locale, onAnswer } = options;
   const hidden = options.hidden ?? NONE;
+  const seek = options.seek ?? focusFormField;
   const start = { ...given, ...options.opens };
   const [opened, setOpened] = useState(start);
   const [values, setValues] = useState<Record<string, FormAnswer>>({
@@ -143,13 +146,13 @@ export function useAnswers(options: {
         ),
       );
       if (undrawn) unseen(problemText(undrawn));
-      if (drawn[0]) focusFormField(drawn[0].column);
+      if (drawn[0]) seek(drawn[0].column);
       return read.problems.length > 0 ? undefined : read.values;
     },
     /** Says under a field why its answer was refused, and goes to it. */
     refuse: (name: string, text: string) => {
       setProblems((current) => ({ ...current, [name]: text }));
-      focusFormField(name);
+      seek(name);
     },
     /** Back to what it opened with, less what was begun, once it is sent. */
     clear: () => {

@@ -877,7 +877,14 @@ export {
 export { listTemplatesInputSchema, localizeTemplate } from "./template-words";
 
 export {
+  type FormFieldConfig,
+  type FormItem,
+  type FormSectionConfig,
+  formFields,
+  formItemKey,
+  isFormSection,
   MAX_FORM_ANSWERS,
+  MAX_FORM_SECTIONS,
   MAX_KANBAN_COLUMNS,
   applyViewConfigPatch,
   filterNamesGone,
@@ -935,7 +942,12 @@ export {
 
 export {
   answerMissing,
+  formPages,
+  type FormPage,
+  type FormPart,
+  type FormShown,
   heldConditionFields,
+  shownOfForm,
   misplacedConditionFields,
   NEVER_SHOWN,
   saysSomething,

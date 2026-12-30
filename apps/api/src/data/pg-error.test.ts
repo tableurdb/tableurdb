@@ -132,6 +132,7 @@ describe("a text too long for a field of unique values", () => {
     expect(valueTaken(table, long)).toMatchObject({
       code: "unique_value_too_long",
       detail: "Reference",
+      field: "ref",
     });
     expect(databaseFailure(long)).toMatchObject({
       code: "unique_value_too_long",

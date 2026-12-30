@@ -1,14 +1,20 @@
 import {
   ANSWER_ID_KEY,
   cellText,
+  formFields,
+  type FormFieldConfig,
+  type FormItem,
+  type FormSectionConfig,
+  formItemKey,
   mustBeAnswered,
-  type FilterGroup,
   formWindowNeverOpens,
   heldConditionFields,
+  isFormSection,
   isReplyAddress,
   MAX_FORM_ANSWERS,
+  MAX_FORM_SECTIONS,
   misplacedConditionFields,
-  visibleFormFields,
+  shownOfForm,
   withRequiredFormFields,
 } from "@tableurdb/core";
 import {
@@ -22,18 +28,9 @@ import {
   Input,
   Label,
   partHeading,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   Textarea,
 } from "@tableurdb/ui";
-import {
-  ChevronDown,
-  ChevronUp,
-  Filter,
-  SlidersHorizontal,
-  X,
-} from "lucide-react";
+import { SeparatorHorizontal, SlidersHorizontal, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode, type SubmitEvent } from "react";
 import { useNarrowScreen } from "../../lib/narrow-screen";
@@ -52,7 +49,6 @@ import { intlLocale } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import { useSession } from "../../lib/session";
 import { useLeaveGuard } from "../shell/leave-guard";
-import { countConditions, FilterBuilder } from "../table/filter-builder";
 import { toast } from "sonner";
 import { trpc, useTRPC } from "../../lib/trpc";
 import type { CatalogColumn, RowItem, ViewConfig } from "../../lib/types";
@@ -65,18 +61,25 @@ import { formPrefill } from "./form-prefill";
 import type { ViewProps } from "./view-common";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { AnswerFields, AnswerSaved } from "./answer-fields";
+import { AnswerSaved, AnswerSteps } from "./answer-fields";
+import { DisplayCondition } from "./display-condition";
+import {
+  fieldsBefore,
+  FormSectionSetting,
+  MoveItem,
+  newSectionName,
+  sectionTitleId,
+} from "./form-section-setting";
+import { FormStepButtons, formSteps, useFormPlace } from "./form-steps";
 import { DRAFT_DAYS, TAB_DRAFT_MINUTES } from "../public/form-draft";
 import { FORM_TIME_ZONE } from "./form-answers";
 import { fieldsRead } from "../table/filter-values";
 import { isOwnLink } from "../table/new-row-fields";
 import { useTableLinks } from "../table/table-links";
 import { useAnswers } from "./use-answers";
-import type { People } from "../../lib/people";
 
-/** A form as its view keeps it, and one of the fields it asks. */
+/** A form as its view keeps it. */
 export type FormConfig = NonNullable<ViewConfig["form"]>;
-type FormFieldConfig = NonNullable<FormConfig["fields"]>[number];
 
 /** What a form asks: what a person types, picks, ticks, or sends. */
 const ANSWERED: ReadonlySet<Editing["by"]> = new Set([
@@ -108,11 +111,13 @@ export function FormView(props: ViewProps & { viewId?: string }) {
   );
   // A field the table requires is on the form, required, unconditioned,
   // unless it takes a value by itself.
-  const fields: FormFieldConfig[] = withRequiredFormFields(
+  const items: FormItem[] = withRequiredFormFields(
     form.fields,
     candidates.filter((column) => !isOwnLink(column)).map(({ name }) => name),
     candidates.filter(mustBeAnswered).map((column) => column.name),
   );
+  const fields = formFields(items);
+  const places = useFormPlace();
   // A link may fill fields of the form (`?prefill_<field>=`), and hide
   // the ones it fills (`?hide_<field>=true`); they are still sent.
   const [prefill] = useState(() =>
@@ -128,6 +133,7 @@ export function FormView(props: ViewProps & { viewId?: string }) {
     given: prefill.values,
     hidden: prefill.hidden,
     locale: table.locale,
+    seek: places.seek,
   });
   const links = useTableLinks();
   const session = useSession();
@@ -135,16 +141,14 @@ export function FormView(props: ViewProps & { viewId?: string }) {
   const weekStart = useWeekStart();
   const read = useMemo(() => fieldsRead(props.allColumns), [props.allColumns]);
   // Fields hidden by their condition are not shown, required, or sent.
-  const visible = new Set(
-    visibleFormFields(fields, answers.values, {
-      ...read,
-      weekStart,
-      timeZone: FORM_TIME_ZONE,
-      ...(me ? { me } : {}),
-    }),
-  );
+  const visible = shownOfForm(items, answers.values, {
+    ...read,
+    weekStart,
+    timeZone: FORM_TIME_ZONE,
+    ...(me ? { me } : {}),
+  });
   const shown = fields
-    .filter((field) => visible.has(field.column))
+    .filter((field) => visible.fields.has(field.column))
     .flatMap((field) => {
       const column = candidates.find((item) => item.name === field.column);
       return column
@@ -158,8 +162,14 @@ export function FormView(props: ViewProps & { viewId?: string }) {
           ]
         : [];
     });
-  const misplaced = misplacedConditionFields(fields);
-  const held = heldConditionFields(fields);
+  const { steps, at } = formSteps(
+    items,
+    visible,
+    shown.filter(({ column }) => !prefill.hidden.has(column.name)),
+    places.place,
+  );
+  const misplaced = misplacedConditionFields(items);
+  const held = heldConditionFields(items);
   // What the form says of the answer it just took, until another is begun.
   const [done, setDone] = useState<{ message: string | undefined }>();
   const [busy, setBusy] = useState(false);
@@ -169,6 +179,17 @@ export function FormView(props: ViewProps & { viewId?: string }) {
   const [badRedirect, setBadRedirect] = useState<string>();
   const patchForm = (next: Partial<FormConfig>) =>
     props.onPatch({ form: { ...form, ...next } });
+  const full =
+    items.filter((item) => isFormSection(item)).length >= MAX_FORM_SECTIONS;
+  /** Begins a section where it is asked, and has its title typed. */
+  const addSection = (place: number) => {
+    const section = newSectionName();
+    patchForm({ fields: items.toSpliced(place, 0, { section }) });
+    setTimeout(
+      () => document.getElementById(sectionTitleId(section))?.focus(),
+      50,
+    );
+  };
   // On a phone the fields are set over the form, from a button above it.
   const narrow = useNarrowScreen();
   const [fieldsOpen, setFieldsOpen] = useState(false);
@@ -190,6 +211,12 @@ export function FormView(props: ViewProps & { viewId?: string }) {
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
+    const after = steps[at + 1];
+    if (after) {
+      const here = steps[at]?.parts.flatMap(({ asked }) => asked) ?? [];
+      if (answers.read(here)) places.turn(after.id);
+      return;
+    }
     // A field the link fills and hides is not drawn: it is said apart.
     const out = answers.read(shown, (text) => toast.error(text));
     if (!out) return;
@@ -277,7 +304,10 @@ export function FormView(props: ViewProps & { viewId?: string }) {
               form={form}
               message={done.message}
               className="mt-6 py-6"
-              onAnother={() => setDone(undefined)}
+              onAnother={() => {
+                places.restart();
+                setDone(undefined);
+              }}
             />
           ) : (
             <form
@@ -294,10 +324,10 @@ export function FormView(props: ViewProps & { viewId?: string }) {
                 disabled={!props.canEdit}
                 className="flex min-w-0 flex-col gap-4 border-0 p-0"
               >
-                <AnswerFields
-                  asked={shown.filter(
-                    ({ column }) => !prefill.hidden.has(column.name),
-                  )}
+                <AnswerSteps
+                  steps={steps}
+                  at={at}
+                  place={places.place}
                   answers={answers}
                   people={table.people}
                   peopleFailed={table.peopleFailed}
@@ -308,13 +338,13 @@ export function FormView(props: ViewProps & { viewId?: string }) {
                     sendFile(tableFileUrl(table.table.id, field.name), file)
                   }
                 />
-                <Button
-                  type="submit"
+                <FormStepButtons
+                  steps={steps}
+                  at={at}
+                  submit={form.submitLabel || t`Submit`}
                   disabled={busy || answers.sending || !props.canEdit}
-                  className="self-start"
-                >
-                  {form.submitLabel || t`Submit`}
-                </Button>
+                  onBack={places.turn}
+                />
               </fieldset>
             </form>
           )}
@@ -328,52 +358,49 @@ export function FormView(props: ViewProps & { viewId?: string }) {
         >
           <ul className="flex flex-col gap-2">
             {[
-              ...fields.flatMap((item) => {
-                const column = candidates.find(
-                  (candidate) => candidate.name === item.column,
-                );
-                return column ? [column] : [];
-              }),
+              ...items.flatMap((item): (CatalogColumn | FormSectionConfig)[] =>
+                isFormSection(item)
+                  ? [item]
+                  : candidates.filter(({ name }) => name === item.column),
+              ),
               ...candidates.filter(
                 (column) => !fields.some((item) => item.column === column.name),
               ),
             ].map((column) => {
+              if (isFormSection(column)) {
+                return (
+                  <FormSectionSetting
+                    key={formItemKey(column)}
+                    section={column}
+                    items={items}
+                    columns={candidates}
+                    people={table.people}
+                    misplaced={misplaced.has(formItemKey(column))}
+                    held={held.has(formItemKey(column))}
+                    onItems={(next) => patchForm({ fields: next })}
+                  />
+                );
+              }
               const field = fields.find((item) => item.column === column.name);
               const included = Boolean(field) && !field?.hidden;
               // The table requires it: the form cannot leave it out.
               const byTable = mustBeAnswered(column);
-              // A condition reads the fields placed before this one.
-              const place = fields.findIndex(
-                (item) => item.column === column.name,
+              const place = items.findIndex(
+                (item) => formItemKey(item) === column.name,
               );
-              const earlier = fields
-                .slice(0, place < 0 ? fields.length : place)
-                .filter((item) => !item.hidden)
-                .flatMap((item) => {
-                  const found = candidates.find(
-                    (candidate) => candidate.name === item.column,
-                  );
-                  return found && !isOwnLink(found) ? [found] : [];
-                });
+              const earlier = fieldsBefore(items, column.name, candidates);
               const update = (next: Partial<FormFieldConfig>) => {
-                const base = fields.some((item) => item.column === column.name)
-                  ? fields
-                  : [...fields, { column: column.name, hidden: true }];
+                const base =
+                  place >= 0
+                    ? items
+                    : [...items, { column: column.name, hidden: true }];
                 patchForm({
                   fields: base.map((item) =>
-                    item.column === column.name ? { ...item, ...next } : item,
+                    formItemKey(item) === column.name
+                      ? { ...item, ...next }
+                      : item,
                   ),
                 });
-              };
-              const move = (delta: number) => {
-                if (place < 0) return;
-                const target = place + delta;
-                if (target < 0 || target >= fields.length) return;
-                const next = [...fields];
-                const [item] = next.splice(place, 1);
-                if (!item) return;
-                next.splice(target, 0, item);
-                patchForm({ fields: next });
               };
               return (
                 <li
@@ -392,29 +419,28 @@ export function FormView(props: ViewProps & { viewId?: string }) {
                     <span className="min-w-0 flex-1 break-words">
                       {column.label}
                     </span>
+                    {included ? (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-6 w-6"
+                        disabled={full}
+                        aria-label={t`Begin a section at ${{ field: column.label }}`}
+                        onClick={() => addSection(place)}
+                      >
+                        <SeparatorHorizontal
+                          className="h-3.5 w-3.5"
+                          aria-hidden
+                        />
+                      </Button>
+                    ) : null}
                     {place >= 0 ? (
-                      <span className="flex items-center">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-6 w-6"
-                          disabled={place === 0}
-                          aria-label={t`Move ${{ field: column.label }} up`}
-                          onClick={() => move(-1)}
-                        >
-                          <ChevronUp className="h-3.5 w-3.5" aria-hidden />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-6 w-6"
-                          disabled={place >= fields.length - 1}
-                          aria-label={t`Move ${{ field: column.label }} down`}
-                          onClick={() => move(1)}
-                        >
-                          <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-                        </Button>
-                      </span>
+                      <MoveItem
+                        name={column.label}
+                        itemKey={column.name}
+                        items={items}
+                        onItems={(next) => patchForm({ fields: next })}
+                      />
                     ) : null}
                   </div>
                   {included ? (
@@ -486,6 +512,16 @@ export function FormView(props: ViewProps & { viewId?: string }) {
               );
             })}
           </ul>
+          <Button
+            size="sm"
+            variant="outline"
+            className="mt-2 self-start"
+            disabled={full}
+            onClick={() => addSection(items.length)}
+          >
+            <SeparatorHorizontal className="h-4 w-4" aria-hidden />
+            {t`Add a section`}
+          </Button>
           <div className="mt-4 flex flex-col gap-2">
             <Label htmlFor="form-submit-label">{t`Submit button label`}</Label>
             <Input
@@ -601,66 +637,6 @@ export function FormView(props: ViewProps & { viewId?: string }) {
         </FormFieldsPanel>
       ) : null}
     </div>
-  );
-}
-
-/**
- * When a field of the form shows: set in a panel, and kept when it closes,
- * once, rather than at each letter of a value.
- */
-function DisplayCondition(props: {
-  label: string;
-  showIf: FilterGroup | undefined;
-  columns: readonly CatalogColumn[];
-  people: People;
-  onChange: (showIf: FilterGroup | undefined) => void;
-}) {
-  const { t } = useLingui();
-  const [draft, setDraft] = useState<FilterGroup | null>(null);
-  const count = countConditions(props.showIf);
-  return (
-    <Popover
-      open={draft !== null}
-      onOpenChange={(open) => {
-        if (open) {
-          setDraft(props.showIf ?? { conjunction: "and", conditions: [] });
-          return;
-        }
-        setDraft(null);
-        const next = draft && draft.conditions.length > 0 ? draft : undefined;
-        if (JSON.stringify(next) !== JSON.stringify(props.showIf)) {
-          props.onChange(next);
-        }
-      }}
-    >
-      <PopoverTrigger>
-        <Button
-          size="icon"
-          variant={count > 0 ? "outline" : "ghost"}
-          className="h-6 w-6"
-          aria-label={
-            count > 0
-              ? t`Display condition of ${{ field: props.label }}: ${{ count }}`
-              : t`Show ${{ field: props.label }} on a condition`
-          }
-        >
-          <Filter className="h-3.5 w-3.5" aria-hidden />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[36rem] max-w-[95vw]">
-        <p className="mb-2 text-xs text-muted-foreground">
-          {t`Show “${{ field: props.label }}” only when earlier answers match:`}
-        </p>
-        {draft ? (
-          <FilterBuilder
-            group={draft}
-            columns={props.columns}
-            people={props.people}
-            onChange={setDraft}
-          />
-        ) : null}
-      </PopoverContent>
-    </Popover>
   );
 }
 

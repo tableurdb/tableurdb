@@ -95,6 +95,13 @@ first.
   last one at once are not both taken. The link then says that the form has all the
   answers it takes. A row deleted gives its place back, and the settings say how many are
   taken. New refusal: `form_full`. Migration 0042. ADR 0291.
+- **A long form is asked step by step.** Its author parts it in sections, each with a
+  title and a text over the fields it heads: twenty-five questions read as five short
+  pages. A section shows on a condition, with all it asks. One may begin a step: the
+  visitor goes on once the step before is answered, comes back without losing anything,
+  and is taken to the step whose answer is refused. Forms made before are unchanged. By
+  the API, `form.fields` may hold items `{ "section": …, "title": …, "text": …, "page": …,
+"showIf": … }` beside those of a `column`. ADR 0292.
 - **A form takes one answer from each person,** where its settings ask it: a vote, a
   registration. Its links then ask to sign in, those made before too, and someone who
   comes back reads that they have answered already. New refusal: `form_answered`.
@@ -128,6 +135,9 @@ first.
   before the reply: sent again, after the page was reloaded too, it is known for the same
   one. Changed meanwhile, the form says that the first had arrived, and offers to add the
   new one beside it.
+- **A value that another row already has is said under its field,** in a form and in the
+  dialog of a new row: the message came at the foot of the page. By the API, the errors
+  `value_duplicate` and `unique_value_too_long` now carry `field`, the field's name.
 - **A condition on a field left out of the form is ignored everywhere.** The form hid the
   question in the app and showed it on the public link. Its settings now say so.
 - What a public form refuses is said under its field, and an address or a web address

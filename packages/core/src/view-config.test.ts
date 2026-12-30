@@ -14,9 +14,11 @@ import {
   viewConfigToRead,
   viewFilter,
   filterWithin,
+  formFields,
   formWindow,
   formWindowNeverOpens,
   MAX_FORM_ANSWERS,
+  MAX_FORM_SECTIONS,
   keepUnseenParts,
   normalizeViewConfig,
   pageSettingsSchema,
@@ -763,7 +765,9 @@ describe("a view saved while a field is in the trash", () => {
     expect(seen.columnWidths).toEqual(saved.columnWidths);
     expect(seen.sort).toEqual(saved.sort);
     expect(seen.filter).toEqual(saved.filter);
-    expect(seen.form?.fields?.map((field) => field.column)).toEqual(["status"]);
+    expect(formFields(seen.form?.fields).map((field) => field.column)).toEqual([
+      "status",
+    ]);
   });
 
   it("leaves what was not saved, and fields that are not in the trash", () => {
@@ -878,7 +882,7 @@ describe("a view saved while a field is in the trash", () => {
         ],
       },
       form: {
-        fields: (seen.form?.fields ?? []).map((field) =>
+        fields: formFields(seen.form?.fields).map((field) =>
           field.column === "name" ? { ...field, label: "Who" } : field,
         ),
       },
@@ -910,7 +914,7 @@ describe("a view saved while a field is in the trash", () => {
         ),
       },
       form: {
-        fields: (seen.form?.fields ?? []).map((field) =>
+        fields: formFields(seen.form?.fields).map((field) =>
           field.column === "due" ? { column: "due" } : field,
         ),
       },
@@ -921,7 +925,9 @@ describe("a view saved while a field is in the trash", () => {
       "green",
     ]);
     // What the person could not see of the condition stays with its field.
-    expect(kept.form?.fields?.find((f) => f.column === "due")?.showIf).toEqual({
+    expect(
+      formFields(kept.form?.fields).find((f) => f.column === "due")?.showIf,
+    ).toEqual({
       conjunction: "or",
       conditions: [onNotes],
     });
@@ -1032,6 +1038,124 @@ describe("a view saved while a field is in the trash", () => {
         other,
       ],
     });
+  });
+});
+
+describe("the sections of a form", () => {
+  const kept = (fields: unknown[]) =>
+    viewConfigSchema.safeParse({ form: { fields } }).data?.form?.fields;
+  const on = (column: string) => ({
+    conjunction: "and" as const,
+    conditions: [{ column, op: "is" as const, value: "x" }],
+  });
+
+  it("stand among its fields, each under a name of its own", () => {
+    const fields = [
+      { column: "name" },
+      { section: "a1", title: "Who", text: "Two\nlines", page: true },
+      { column: "city" },
+      { section: "b2", showIf: on("name") },
+    ];
+    expect(kept(fields)).toEqual(fields);
+    expect(kept([{ section: "a1" }, { section: "a1" }])).toBeUndefined();
+    expect(kept([{ section: "A 1" }])).toBeUndefined();
+    expect(kept([{ section: "a1", column: "name" }])).toBeUndefined();
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, at) => ({ section: `s${String(at)}` }));
+    expect(kept(many(MAX_FORM_SECTIONS))).toHaveLength(MAX_FORM_SECTIONS);
+    expect(kept(many(MAX_FORM_SECTIONS + 1))).toBeUndefined();
+  });
+
+  it("stay when a field goes, their condition held once it is for good", () => {
+    const config: ViewConfig = {
+      form: {
+        fields: [
+          { column: "name" },
+          { section: "a1", title: "More", showIf: on("name") },
+          { column: "city" },
+        ],
+      },
+    };
+    expect(viewConfigColumns(config)).toEqual(["name", "city"]);
+    expect(forgetColumnInConfig(config, "name").form?.fields).toEqual([
+      { section: "a1", title: "More", showIf: on(REMOVED_FIELD) },
+      { column: "city" },
+    ]);
+    expect(stripColumnFromConfig(config, "city").form?.fields).toEqual([
+      { column: "name" },
+      { section: "a1", title: "More", showIf: on("name") },
+    ]);
+  });
+
+  it("keep what someone cannot see of their condition, and their place", () => {
+    const stored: ViewConfig = {
+      form: {
+        fields: [
+          { column: "salary" },
+          { section: "a1", showIf: on("salary") },
+          { column: "name" },
+        ],
+      },
+    };
+    const sent: ViewConfig = {
+      form: { fields: [{ section: "a1", title: "Pay" }, { column: "name" }] },
+    };
+    expect(
+      keepUnseenParts(
+        stored,
+        sent,
+        {
+          hidden: new Set(["salary"]),
+          trashed: new Set(),
+          fields: ["salary", "name"],
+        },
+        ["form"],
+      ).form?.fields,
+    ).toEqual([
+      { column: "salary" },
+      { section: "a1", title: "Pay", showIf: on("salary") },
+      { column: "name" },
+    ]);
+  });
+
+  it("never hide a field the table requires", () => {
+    const hides = { section: "a1", title: "More", showIf: on("name") };
+    const last = { section: "b2", showIf: on("name") };
+    expect(
+      withRequiredFormFields(
+        [{ column: "name" }, hides, { column: "due" }, last],
+        ["name", "due"],
+        ["due"],
+      ),
+    ).toEqual([
+      { column: "name" },
+      { section: "a1", title: "More" },
+      { column: "due", required: true },
+      last,
+    ]);
+    // The required one is under the next section: this one may hide.
+    const parted = [
+      { column: "name" },
+      hides,
+      { column: "city" },
+      { section: "c3" },
+      { column: "due", required: true },
+    ];
+    expect(withRequiredFormFields(parted, [], ["due"])).toEqual(parted);
+    // One the form does not list is asked before what may be hidden.
+    expect(
+      withRequiredFormFields(
+        [{ column: "name" }, { section: "c3" }, hides, { column: "city" }],
+        [],
+        ["due"],
+      ),
+    ).toEqual([
+      { column: "name" },
+      { section: "c3" },
+      { column: "due", required: true },
+      hides,
+      { column: "city" },
+    ]);
   });
 });
 
@@ -1396,9 +1520,13 @@ describe("a view's settings under a reader's field rules", () => {
     expect(kept.stackColumn).toBe("salary");
     expect(kept.coverColumn).toBe("salary");
     expect(kept.color).toEqual(stored.color);
-    const salaryField = kept.form?.fields?.find((f) => f.column === "salary");
+    const salaryField = formFields(kept.form?.fields).find(
+      (f) => f.column === "salary",
+    );
     expect(salaryField?.label).toBe("Pay");
-    const nameField = kept.form?.fields?.find((f) => f.column === "name");
+    const nameField = formFields(kept.form?.fields).find(
+      (f) => f.column === "name",
+    );
     expect(JSON.stringify(nameField?.showIf)).toContain("salary");
     expect(JSON.stringify(nameField?.showIf)).toContain("team");
   });

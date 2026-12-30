@@ -5,6 +5,7 @@ import {
   buildReadRows,
   effectiveTableRole,
   type EngineCatalog,
+  formFields,
   keepUnreadable,
   keepUnseenParts,
   letsOutOtherwise,
@@ -468,7 +469,7 @@ function linksAsked(engine: EngineCatalog, config: ViewConfig): string[] {
       relation ? [name] : [],
     ),
   );
-  return (config.form?.fields ?? []).flatMap(({ column, hidden }) =>
+  return formFields(config.form?.fields).flatMap(({ column, hidden }) =>
     !hidden && links.has(column) ? [column] : [],
   );
 }

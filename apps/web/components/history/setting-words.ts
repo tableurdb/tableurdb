@@ -151,6 +151,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   required: msg`Required`,
   hidden: msg({ message: "Hidden", context: "a field of a form" }),
   showIf: msg`Shown if`,
+  page: msg`Begins a step`,
   submitLabel: msg`Submit button label`,
   successMessage: msg`Message after submit`,
   redirectUrl: msg`Redirect after submit`,

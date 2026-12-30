@@ -1,14 +1,16 @@
 import {
   answerMissing,
+  formFields,
+  type FormItem,
   formWindowNeverOpens,
+  isFormSection,
   isLinkArray,
   type Locale,
   NEVER_SHOWN,
   ownValue,
   sameDocument,
-  visibleFormFields,
+  shownOfForm,
 } from "@tableurdb/core";
-import { Button } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState, type SubmitEvent } from "react";
@@ -27,7 +29,7 @@ import { fieldsRead } from "../table/filter-values";
 import { answersHolding } from "../table/new-row-fields";
 import { linkedIds, valuesSeen } from "../table/row-writes";
 import type { CellValue } from "../table/table-context";
-import { AnswerFields, AnswerSaved } from "../views/answer-fields";
+import { AnswerSaved, AnswerSteps } from "../views/answer-fields";
 import {
   answerLeftOut,
   FORM_TIME_ZONE,
@@ -39,7 +41,8 @@ import { formPrefill } from "../views/form-prefill";
 import { formRedirectAfterSubmit } from "../views/form-redirect";
 import { replyFor } from "../views/form-reply";
 import type { FormConfig } from "../views/form-view";
-import { useAnswers } from "../views/use-answers";
+import { FormStepButtons, formSteps, useFormPlace } from "../views/form-steps";
+import { type AskedField, useAnswers } from "../views/use-answers";
 import { DraftNote } from "./draft-note";
 import {
   draftStore,
@@ -254,7 +257,7 @@ function FormFilled({
       columns.filter(
         (column) =>
           !form.fields?.length ||
-          form.fields.some((field) => field.column === column.name),
+          formFields(form.fields).some((field) => field.column === column.name),
       ),
     ),
   );
@@ -271,8 +274,13 @@ function FormFilled({
   // fields the server hides by its own clock: both until the next answer.
   const [now, setNow] = useState(() => new Date());
   const [hidden, setHidden] = useState<readonly string[]>([]);
+  const items: readonly FormItem[] = form.fields?.length
+    ? form.fields
+    : columns.map((column) => ({ column: column.name }));
+  const listed = formFields(items);
   const fieldOf = (name: string) =>
-    form.fields?.find((field) => field.column === name);
+    listed.find((field) => field.column === name);
+  const places = useFormPlace();
   const filesThere = row?.files;
   const thereIn = (name: string) => ownValue(filesThere ?? {}, name) ?? [];
   // What a row holds is not left on a device for days.
@@ -288,6 +296,7 @@ function FormFilled({
     linked: { ...rowsLinked(row), ...reading.linked },
     hidden: prefill.hidden,
     locale,
+    seek: places.seek,
     // What the last try said is old.
     onAnswer: () => {
       setError("");
@@ -314,35 +323,33 @@ function FormFilled({
   };
   // Fields hidden by their condition are not shown, required, or sent;
   // the server decides the same way.
-  const usableAt = (moment: Date) => {
-    const visible = new Set(
-      visibleFormFields(
-        form.fields?.length
-          ? form.fields.map((field) =>
-              hidden.includes(field.column)
-                ? { ...field, showIf: NEVER_SHOWN }
-                : field,
-            )
-          : columns.map((column) => ({ column: column.name })),
-        {
-          ...answers.values,
-          // A row's files answer too, beside those just sent.
-          ...Object.fromEntries(
-            Object.entries(filesThere ?? {}).flatMap(([name, there]) =>
-              there.length > 0
-                ? [[name, [...there, ...filesSent(answers.values, name)]]]
-                : [],
-            ),
-          ),
-        },
-        {
-          ...fieldsRead(columns),
-          weekStart,
-          timeZone: FORM_TIME_ZONE,
-          now: moment,
-        },
+  const shownAt = (moment: Date) =>
+    shownOfForm(
+      items.map((item) =>
+        !isFormSection(item) && hidden.includes(item.column)
+          ? { ...item, showIf: NEVER_SHOWN }
+          : item,
       ),
+      {
+        ...answers.values,
+        // A row's files answer too, beside those just sent.
+        ...Object.fromEntries(
+          Object.entries(filesThere ?? {}).flatMap(([name, there]) =>
+            there.length > 0
+              ? [[name, [...there, ...filesSent(answers.values, name)]]]
+              : [],
+          ),
+        ),
+      },
+      {
+        ...fieldsRead(columns),
+        weekStart,
+        timeZone: FORM_TIME_ZONE,
+        now: moment,
+      },
     );
+  const usableAt = (moment: Date) => {
+    const visible = shownAt(moment).fields;
     // Nobody's people are shown to a stranger: a link asks for none.
     return columns
       .filter(
@@ -441,6 +448,30 @@ function FormFilled({
     }
     setError(errorText(cause));
   };
+  /** What was changed of these fields, and what each was changed from. */
+  const changesOf = (
+    asked: readonly AskedField[],
+    read: Record<string, unknown>,
+  ) =>
+    valuesChanged(
+      asked.map(({ column }) => column),
+      answers.opened,
+      answers.values,
+      read,
+    );
+  /**
+   * What is asked whether it fits: of a row, what was changed and what is
+   * missing. What it says already is not asked again.
+   */
+  const toRead = (asked: readonly AskedField[]) => {
+    if (!row) return asked;
+    const touched = changesOf(asked, {});
+    return asked.filter(
+      ({ column }) =>
+        Object.hasOwn(touched, column.name) ||
+        answerMissing(column, ownValue(answers.values, column.name)),
+    );
+  };
   async function send() {
     setError("");
     const sentAt = new Date();
@@ -451,29 +482,10 @@ function FormFilled({
       setError(errorText({ code: "form_field_hidden", detail: left.label }));
       return;
     }
-    // Of a row, what was changed alone, and what it was changed from.
-    const changes = (read: Record<string, unknown>) =>
-      valuesChanged(
-        asked.map(({ column }) => column),
-        answers.opened,
-        answers.values,
-        read,
-      );
-    const touched = changes({});
     // A field the link fills and hides is not drawn: it is said at the foot.
-    const read = answers.read(
-      row
-        ? // What the row says already is not asked again whether it fits.
-          asked.filter(
-            ({ column }) =>
-              Object.hasOwn(touched, column.name) ||
-              answerMissing(column, ownValue(answers.values, column.name)),
-          )
-        : asked,
-      setError,
-    );
+    const read = answers.read(toRead(asked), setError);
     if (!read) return;
-    const out = row ? changes(read) : read;
+    const out = row ? changesOf(asked, read) : read;
     const changed = Object.keys(out);
     if (!row) keyDraft(draftStore(onDevice), token, key);
     const sent = await trpc.share.submit
@@ -504,6 +516,14 @@ function FormFilled({
     answers.clear();
   }
   const drawn = usable.filter(({ column }) => !prefill.hidden.has(column.name));
+  const { steps, at } = formSteps(items, shownAt(now), drawn, places.place);
+  /** On to the next step, once this one is answered as the form asks. */
+  function next() {
+    setError("");
+    const here = steps[at]?.parts.flatMap(({ asked }) => asked) ?? [];
+    const after = steps[at + 1];
+    if (after && answers.read(toRead(here))) places.turn(after.id);
+  }
   if (done) {
     return (
       <AnswerSaved
@@ -515,6 +535,7 @@ function FormFilled({
         className="py-10"
         completes={row !== null}
         onAnother={() => {
+          places.restart();
           if (row === null) {
             setDone(undefined);
             // It may have been the last the form takes.
@@ -543,6 +564,7 @@ function FormFilled({
       onStartOver={() => {
         forget();
         answers.clear();
+        places.restart();
         setError("");
         const first = drawn[0]?.column.name;
         // Once the dialog has given the keyboard back.
@@ -560,27 +582,30 @@ function FormFilled({
       noValidate
       onSubmit={(event: SubmitEvent) => {
         event.preventDefault();
-        void sending.guard(send);
+        if (at < steps.length - 1) next();
+        else void sending.guard(send);
       }}
     >
-      {closes === undefined ? null : (
+      {closes === undefined || at > 0 ? null : (
         <p className="text-sm text-muted-foreground">
           {t`This form takes answers until ${{ when: closes }}.`}
         </p>
       )}
-      {row ? (
+      {row && at === 0 ? (
         <p className="text-sm text-muted-foreground">
           {t`This form is filled in with what is already known. Change what needs to be, then send it.`}
         </p>
       ) : null}
-      {visitor === null ? null : (
+      {visitor === null || at > 0 ? null : (
         <p className="text-sm text-muted-foreground">
           {t`You answer as ${{ name: visitor }}: your answer is recorded under this name.`}
         </p>
       )}
       {noteFirst ? note : null}
-      <AnswerFields
-        asked={drawn}
+      <AnswerSteps
+        steps={steps}
+        at={at}
+        place={places.place}
         answers={answers}
         people={NO_PEOPLE}
         labelClassName="text-sm text-foreground"
@@ -611,13 +636,16 @@ function FormFilled({
           {error}
         </p>
       ) : null}
-      <Button
-        type="submit"
+      <FormStepButtons
+        steps={steps}
+        at={at}
+        submit={form.submitLabel || t`Submit`}
         disabled={sending.busy || answers.sending}
-        className="self-start"
-      >
-        {form.submitLabel || t`Submit`}
-      </Button>
+        onBack={(page) => {
+          setError("");
+          places.turn(page);
+        }}
+      />
     </form>
   );
 }

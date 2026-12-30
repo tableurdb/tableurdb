@@ -77,6 +77,65 @@ describe("an answer to a public form", () => {
     await world.close();
   });
 
+  describe("to a form parted in sections", () => {
+    const form: NonNullable<ViewConfig["form"]> = {
+      fields: [
+        { column: "name", required: true },
+        { column: "comes" },
+        {
+          section: "a1",
+          title: "Your papers",
+          page: true,
+          showIf: {
+            conjunction: "and",
+            conditions: [{ column: "comes", op: "is", value: true }],
+          },
+        },
+        { column: "terms", required: true },
+      ],
+    };
+
+    it("asks what a section holds only where it shows", async () => {
+      const { token } = await linkTo(form);
+      await submit(token, { name: "Sol", comes: false });
+      expect(await named("Sol")).toHaveLength(1);
+      expect(await errorCode(submit(token, { name: "Tim", comes: true }))).toBe(
+        "value_required",
+      );
+      await submit(token, { name: "Tim", comes: true, terms: true });
+      expect(await named("Tim")).toHaveLength(1);
+    });
+
+    it("refuses an answer to what its section hides, which would be lost", async () => {
+      const { token } = await linkTo(form);
+      expect(
+        await errorCode(
+          submit(token, { name: "Una", comes: false, terms: true }),
+        ),
+      ).toBe("form_field_hidden");
+      expect(await named("Una")).toEqual([]);
+    });
+  });
+
+  it("says which field holds a value that another row has", async () => {
+    await catalog().addColumn({
+      tableId,
+      name: "badge",
+      label: "Badge",
+      fieldType: "text",
+      unique: true,
+    });
+    const { token } = await linkTo({
+      fields: [{ column: "name" }, { column: "badge" }],
+    });
+    await submit(token, { name: "Vic", badge: "B-1" });
+    await expect(
+      submit(token, { name: "Wes", badge: "B-1" }),
+    ).rejects.toMatchObject({
+      cause: { code: "value_duplicate", detail: "Badge", field: "badge" },
+    });
+  });
+
   describe("sent again because its reply was lost", () => {
     it("is written once, and told the same", async () => {
       const { token } = await linkTo({});

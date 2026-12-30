@@ -2046,6 +2046,135 @@ test("a public form's answer is written once, though its reply was lost, and say
   }
 });
 
+// A form parted in sections, asked step by step (ADR 0292).
+test("a long form is asked step by step, a section only where it applies", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Stella Steps");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const table = /\/b\/[^/]+\/t\/[^/]+/.exec(page.url())?.[0] ?? "";
+  const made = makingAs(page);
+  for (const field of [
+    { name: "code", label: "Code", fieldType: "text", unique: true },
+    { name: "company", label: "Company", fieldType: "text" },
+    { name: "city", label: "City", fieldType: "text" },
+  ]) {
+    await made("catalog.addColumn", { tableId, ...field });
+  }
+  const view = await made("catalog.createView", {
+    tableId,
+    name: "File",
+    viewType: "form",
+  });
+  await made("catalog.updateView", {
+    viewId: view.id,
+    patch: {
+      form: {
+        fields: [
+          { column: "name", required: true },
+          { column: "code" },
+          { column: "company", required: true },
+          { column: "city" },
+        ],
+      },
+    },
+  });
+  const { token } = await made("catalog.createShare", { viewId: view.id });
+
+  // Its author begins a section at a field, names it, and has it begin a step.
+  await page.goto(`${table}/${view.id}`);
+  const saved = () => answered(page, "catalog.updateView");
+  let kept = saved();
+  await page
+    .getByRole("button", { name: "Begin a section at Company" })
+    .click();
+  await kept;
+  const title = page.getByRole("textbox", { name: "Title of the section" });
+  await expect(title).toBeFocused();
+  await title.fill("Your company");
+  kept = saved();
+  await title.press("Tab");
+  await kept;
+  await page
+    .getByRole("textbox", { name: "Text of the section Your company" })
+    .fill("As it is registered.");
+  kept = saved();
+  await page.getByLabel("Begins a step").check();
+  await kept;
+  await expect(page.getByText("Step 1 of 2")).toBeVisible();
+  // It shows for those whose code says so.
+  await page
+    .getByRole("button", { name: "Show Your company on a condition" })
+    .click();
+  await page.getByRole("button", { name: "Add a condition" }).click();
+  await page.getByLabel("Field", { exact: true }).selectOption("code");
+  await page.getByLabel("Operator").selectOption("contains");
+  await page.getByLabel("Value", { exact: true }).fill("PRO");
+  kept = saved();
+  await page.keyboard.press("Escape");
+  await kept;
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Without it, there is one step, and nothing of the company is asked.
+  const anonymous = await browser.newContext(from("198.51.100.93"));
+  const visitor = await anonymous.newPage();
+  await visitor.goto(`/s/${token}`);
+  const name = visitor.getByLabel("Name");
+  const code = visitor.getByLabel("Code");
+  const next = visitor.getByRole("button", { name: "Next" });
+  const send = visitor.getByRole("button", { name: "Submit" });
+  await expect(send).toBeVisible();
+  await expect(visitor.getByText(/^Step /)).toHaveCount(0);
+  await code.fill("PRO 7");
+  await expect(visitor.getByText("Step 1 of 2")).toBeVisible();
+  await expect(send).toHaveCount(0);
+
+  // On once this step is answered; the keyboard follows.
+  await next.click();
+  await expect(visitor.getByText("“Name” is required")).toBeVisible();
+  await expect(name).toBeFocused();
+  await name.fill("Ada");
+  await name.press("Enter");
+  await expect(visitor.getByText("Step 2 of 2")).toBeFocused();
+  await expect(
+    visitor.getByRole("group", { name: "Your company" }),
+  ).toBeVisible();
+  await expect(visitor.getByText("As it is registered.")).toBeVisible();
+  await expect(name).toHaveCount(0);
+  expect(await accessibilityViolations(visitor)).toEqual([]);
+  const company = visitor.getByRole("textbox", { name: "Company" });
+  await company.fill("Acme");
+  await visitor.getByRole("button", { name: "Back" }).click();
+  await expect(name).toHaveValue("Ada");
+
+  // What the server refuses is said on the step that asked it.
+  await made("rows.insert", {
+    tableId,
+    values: { name: "Before", code: "PRO 7" },
+  });
+  await next.click();
+  await expect(company).toHaveValue("Acme");
+  await send.click();
+  await expect(code).toBeFocused();
+  await expect(visitor.getByText("Step 1 of 2")).toBeVisible();
+  await code.fill("PRO 8");
+  await next.click();
+  await send.click();
+  await expect(
+    visitor.getByText("Thank you, your response was saved."),
+  ).toBeVisible();
+  await visitor
+    .getByRole("button", { name: "Submit another response" })
+    .click();
+  await expect(name).toHaveValue("");
+  await anonymous.close();
+
+  await page.goto(table);
+  const row = page.getByRole("row").filter({ hasText: "Acme" });
+  await expect(row).toContainText("PRO 8");
+});
+
 // A form that takes so many answers, or one from each person (ADR 0291).
 test("a form closes once it is full, opens when a place comes back, and takes one answer from each person", async ({
   page,

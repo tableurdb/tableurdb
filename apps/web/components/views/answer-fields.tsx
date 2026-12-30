@@ -17,6 +17,7 @@ import { FormFiles } from "./form-files";
 import { charactersTyped, useAnswerLimit } from "./answer-limit";
 import type { FormAnswer } from "./form-answers";
 import type { FormConfig } from "./form-view";
+import { type FormPlaces, FormStepParts, type formSteps } from "./form-steps";
 import { LinkAnswer, type LinkSource } from "./link-answer";
 import type { Answers, AskedField } from "./use-answers";
 import type { People } from "../../lib/people";
@@ -25,9 +26,8 @@ import type { People } from "../../lib/people";
 const rowsAnswered = (answer: FormAnswer | undefined): readonly string[] =>
   Array.isArray(answer) ? answer : [];
 
-/** The fields of a form being filled, each with its control and its problem. */
-export function AnswerFields(props: {
-  asked: readonly AskedField[];
+/** What the fields of a form being filled are drawn with. */
+type FieldsDrawn = {
   answers: Answers;
   people: People;
   /** The people could not be read: a field says so, not an empty list. */
@@ -40,7 +40,49 @@ export function AnswerFields(props: {
   filesThere?: Readonly<Record<string, string[]>> | undefined;
   /** Where the rows its links may take are read, when it asks for some. */
   links?: LinkSource;
-}) {
+};
+
+/** The fields of a form being filled, and how many need correcting. */
+export function AnswerFields(
+  props: FieldsDrawn & { asked: readonly AskedField[] },
+) {
+  return (
+    <>
+      <AskedFields {...props} />
+      <FormProblems count={Object.keys(props.answers.problems).length} />
+    </>
+  );
+}
+
+/** The same fields, step by step where the form has some (ADR 0292). */
+export function AnswerSteps(
+  props: FieldsDrawn & {
+    steps: ReturnType<typeof formSteps>["steps"];
+    at: number;
+    place: FormPlaces["place"];
+  },
+) {
+  const { steps, at, place, ...drawn } = props;
+  const marked = Object.keys(drawn.answers.problems).filter((name) =>
+    steps[at]?.parts.some(({ asked }) =>
+      asked.some(({ column }) => column.name === name),
+    ),
+  );
+  return (
+    <>
+      <FormStepParts
+        steps={steps}
+        at={at}
+        place={place}
+        draw={(asked) => <AskedFields {...drawn} asked={asked} />}
+      />
+      <FormProblems count={marked.length} />
+    </>
+  );
+}
+
+/** Each field a form asks, with its control and its problem. */
+function AskedFields(props: FieldsDrawn & { asked: readonly AskedField[] }) {
   const { answers } = props;
   const limitOf = useAnswerLimit();
   return (
@@ -114,7 +156,6 @@ export function AnswerFields(props: {
           </FormField>
         );
       })}
-      <FormProblems count={Object.keys(answers.problems).length} />
     </>
   );
 }
