@@ -598,6 +598,19 @@ starter has changed what the automation does: the rest would be done in the
 starter's name. An
 automation that answers its caller does not wait, nor does a branch or a loop.
 
+**Create a row** and **Update the row** fill fields of links too. Such a field takes a
+row's identifier, or its title: `{{record_id}}` is the row the action is about,
+`{{client}}`, a field of links, the rows it leads to, and `{{body_customer}}` the client
+whose name a call brings. Several are set apart by commas. A title is found among the rows
+the field offers, whatever its capitals; when no row goes by it, or several do, the action
+fails and links nothing. The rows given take the place of those that were linked; left
+empty, the field leads to none.
+
+The row that **Create a row** makes is there for the actions after it:
+`{{created_record_id}}` links another row to it, `{{created_record_url}}` is its address,
+in a mail for instance. "When an order is won, create its project, link the two, and write
+to the team where it is" is three actions. When several make one, the last made is meant.
+
 **Call a URL** asks another service, or tells it, by the method its
 documentation gives: `GET` reads, `POST` makes, `PUT` and `PATCH` change,
 `DELETE` deletes. A body is JSON or text as you write it, or a form

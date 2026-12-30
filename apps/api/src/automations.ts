@@ -52,8 +52,11 @@ import {
   renderFormBody,
   renderTemplate,
   type RowEvent,
+  CREATED_KEYS,
+  isCreatedKey,
   LINK_KEY,
   isResponseKey,
+  keysNamed,
   responseKeysNamed,
   writesAnswerFields,
   responseValues,
@@ -131,6 +134,13 @@ import {
   type RowRecord,
 } from "./data/rows.js";
 import { addNamesOf } from "./data/people-named.js";
+import {
+  linkColumns,
+  type LinkedRows,
+  linkedRows,
+  linksWritten,
+  type WrittenLinks,
+} from "./linked-rows.js";
 import { type FileStore, readFile } from "./files/index.js";
 import { mailNotTaken, sendMail, type SmtpConfig } from "./mail.js";
 import {
@@ -458,9 +468,13 @@ export async function assertAutomation(
     );
     for (const action of list) {
       if (action.type === "update_record") {
+        const links = new Set(linkColumns(writes).map(({ name }) => name));
         for (const name of Object.keys(action.values)) {
           const column = columns.get(name);
-          if (!column || !isWritableType(column.fieldType)) {
+          if (
+            !column ||
+            !(isWritableType(column.fieldType) || links.has(name))
+          ) {
             throw new AppError("invalid_automation");
           }
         }
@@ -492,7 +506,9 @@ export async function assertAutomation(
         const writable = new Set(
           seen(
             other.id,
-            writeColumns(loaded.engine).map((column) => column.name),
+            [...writeColumns(loaded.engine), ...linkColumns(loaded.engine)].map(
+              (column) => column.name,
+            ),
           ),
         );
         if (Object.keys(action.values).some((name) => !writable.has(name))) {
@@ -1834,8 +1850,48 @@ function giveResponse(
     ),
     ...Object.fromEntries(given),
   });
-  frame.unanswered = new Set(made ? [] : given.map(([key]) => key));
+  standIn(frame, isResponseKey, made ? [] : given.map(([key]) => key));
   frame.cut = cut;
+}
+
+/** Of the keys a step gives, those that stand, in a trial, for what it would have given. */
+function standIn(
+  frame: Frame,
+  gives: (key: string) => boolean,
+  keys: readonly string[],
+): void {
+  frame.unanswered = new Set([
+    ...[...frame.unanswered].filter((key) => !gives(key)),
+    ...keys,
+  ]);
+}
+
+/**
+ * Gives the actions after one that makes a row that row, by its identifier and
+ * its address; none, when it was not made. In a trial, which makes none, its
+ * keys stand for them. A field of the run's rows that has such a name keeps it.
+ */
+function giveCreated(
+  run: Run,
+  frame: Frame,
+  made: { table: { id: string; baseId: string }; rowId: string } | null,
+): void {
+  const fields = fieldNames(run, frame);
+  const keys = CREATED_KEYS.filter((key) => !fields.has(key));
+  const values: Record<(typeof CREATED_KEYS)[number], string> = {
+    created_record_id: made?.rowId ?? "",
+    created_record_url: made
+      ? rowAddress(run.deps.webOrigin, made.table, made.rowId)
+      : "",
+  };
+  const tried = run.request.trial === true;
+  giveValues(
+    frame,
+    Object.fromEntries(
+      keys.map((key) => [key, tried ? `{{${key}}}` : values[key]]),
+    ),
+  );
+  standIn(frame, isCreatedKey, tried ? keys : []);
 }
 
 /**
@@ -1851,11 +1907,46 @@ function assertAnswerRead(
   }
 }
 
-/** Whether a text writes what a call that a trial did not make would be answered. */
+/** Whether a text writes what a trial only stands for: an answer or a row that it did not make. */
 function unanswered(frame: Frame, ...texts: string[]): boolean {
   return texts.some((text) =>
     templateKeys(text).some((key) => frame.unanswered.has(key)),
   );
+}
+
+/** What a step writes in a row: its cells, and the rows its fields of links lead to. */
+type WrittenRow = {
+  cells: Record<string, CellValue>;
+  links: WrittenLinks[];
+};
+
+/** Turns the texts of a step into what a row takes; one that does not fit fails the step. */
+async function writtenIn(
+  run: Run,
+  scope: RowScope,
+  templates: Readonly<Record<string, string>>,
+  frame: Frame,
+  /** What the row's own fields of links lead to: nothing, for a new one. */
+  held: LinkedRows,
+): Promise<WrittenRow> {
+  const names = new Set(linkColumns(scope.engine).map(({ name }) => name));
+  const written = Object.entries(templates);
+  const cells = coerceAll(
+    scope.engine,
+    Object.fromEntries(written.filter(([name]) => !names.has(name))),
+    frame,
+    run,
+  );
+  const links: WrittenLinks[] = [];
+  for (const [name, template] of written) {
+    // A trial tells by its text a link to a row it did not make.
+    if (!names.has(name) || unanswered(frame, template)) continue;
+    const { values, linked } = frame;
+    const text = { template, values, linked };
+    const own = held[name] ?? [];
+    links.push(await linksWritten(run.rowDeps, scope, name, text, own));
+  }
+  return { cells, links };
 }
 
 /** Turns templated text into cell values; a value that does not fit fails the step. */
@@ -2269,6 +2360,8 @@ type Run = {
   days: Record<string, string>;
   /** The names of its files, by field (`fileNames`). */
   files: Readonly<Record<string, string>>;
+  /** The rows its row leads to, by field of links. */
+  linked: LinkedRows;
   /** The same, as a message says them (`messageValues`). */
   shown: Record<string, string>;
   /** Whom its row names: a deleted one's fields, as the trail kept them. */
@@ -2317,10 +2410,14 @@ type Frame = {
   /** The same, as a date takes them (`dayValues`). */
   days: Record<string, string>;
   files: Readonly<Record<string, string>>;
+  linked: LinkedRows;
   shown: Record<string, string>;
   /** What steps gave those after them, to be kept while the run waits. */
   given: Record<string, string>;
-  /** In a trial, what a call it did not make would have been answered, by key. */
+  /**
+   * In a trial, by key, what a call it did not make would have been answered,
+   * and the row it did not make.
+   */
   unanswered: ReadonlySet<string>;
   /** Whether the last call was answered more than is read of it. */
   cut?: boolean;
@@ -3082,6 +3179,7 @@ async function openRun(
         ...extra,
       },
       files: files ?? {},
+      linked: linkedRows(readEngine, row),
       shown,
       named: keysHeld(readEngine, row ?? before, "people"),
       attached: filesHeld(readEngine, row ?? before),
@@ -3153,6 +3251,7 @@ async function runActions(run: Run): Promise<RunEnd> {
     values: run.values,
     days: run.days,
     files: run.files,
+    linked: run.linked,
     shown: run.shown,
     given: run.given,
     unanswered: new Set(),
@@ -3230,7 +3329,12 @@ function contextOf(run: Run, { given, cut }: Given): WaitContext {
 
 /** Whether a key of the texts is one that a step gave, not its call's body. */
 function givenByStep(key: string): boolean {
-  return key === LINK_KEY || key.startsWith("script_") || isResponseKey(key);
+  return (
+    key === LINK_KEY ||
+    key.startsWith("script_") ||
+    isCreatedKey(key) ||
+    isResponseKey(key)
+  );
 }
 
 /** A fingerprint of an automation's actions, as they are stored. */
@@ -3380,18 +3484,19 @@ async function beginWait(
 }
 
 /**
- * What was given to a run that is kept of it: of a call's answer, what the
- * automation's texts write, or all of it for a script, which may read any.
+ * What was given to a run that is kept of it: of a call's answer and of a row
+ * made, what the automation's texts write, or all of it for a script, which may
+ * read any.
  */
 function givenOn(
   { actions }: Pick<Run, "actions">,
   given: Readonly<Record<string, string>>,
 ): Record<string, string> {
   if (hasScript(actions)) return given;
-  const named = new Set(responseKeysNamed(actions));
+  const named = keysNamed(actions);
   return Object.fromEntries(
     Object.entries(given).filter(
-      ([key]) => !isResponseKey(key) || named.has(key),
+      ([key]) => !(isResponseKey(key) || isCreatedKey(key)) || named.has(key),
     ),
   );
 }
@@ -3598,6 +3703,15 @@ async function runForEach(
       values: { ...run.values, ...stored },
       days: { ...run.days, ...dayValues(stored, instants, run.timeZone) },
       files: { ...run.files, ...files[place] },
+      linked: {
+        // A field of the loop's row comes first, whatever it holds.
+        ...Object.fromEntries(
+          Object.entries(run.linked).filter(
+            ([key]) => !Object.hasOwn(stored, key),
+          ),
+        ),
+        ...linkedRows(reading, item),
+      },
       shown: {
         ...run.shown,
         // The loop's own table and record, whatever a field of the trigger's
@@ -3885,20 +3999,22 @@ function wouldWrite(
   run: Run,
   engine: EngineCatalog,
   written: Readonly<Record<string, string>>,
-  cells: Readonly<Record<string, CellValue>>,
+  { cells, links }: WrittenRow,
   frame: Frame,
 ): Would["values"] {
   const shown = messageValues(engine, cells, run.people, run.style);
+  const rows = new Map(links.map(({ column, titles }) => [column, titles]));
   const files = fieldsHolding(engine, "files");
   return engine.table.columns
     .filter((column) => Object.hasOwn(written, column.name))
     .map(({ name, label }) => ({
       field: label,
       value: clipped(
-        // A cell of files holds their keys: the row they come from names them.
-        files.has(name) || !Object.hasOwn(cells, name)
-          ? message(written[name] ?? "", frame)
-          : (shown[name] ?? ""),
+        rows.get(name)?.join(", ") ??
+          // A cell of files holds their keys: the row they come from names them.
+          (files.has(name) || !Object.hasOwn(cells, name)
+            ? message(written[name] ?? "", frame)
+            : (shown[name] ?? "")),
       ),
     }));
 }
@@ -4055,11 +4171,17 @@ async function updateRecordStep(
   said: Said,
 ): Promise<void> {
   if (!frame.row) throw new AppError("no_row");
-  const cells = coerceAll(frame.scope.engine, action.values, frame, run);
+  const written = await writtenIn(
+    run,
+    frame.scope,
+    action.values,
+    frame,
+    linkedRows(frame.scope.engine, frame.row),
+  );
   if (run.request.trial) {
     const { engine } = frame.scope;
     said.would = {
-      values: wouldWrite(run, engine, action.values, cells, frame),
+      values: wouldWrite(run, engine, action.values, written, frame),
     };
     return;
   }
@@ -4067,18 +4189,45 @@ async function updateRecordStep(
   await updateRows(
     run.rowDeps,
     frame.scope,
-    [{ rowId: frame.row.id, values: cells }],
+    [{ rowId: frame.row.id, ...rowInput(written) }],
     run.origin,
   );
 }
 
-/** A row in a table of the same base the author may write. */
+/** What a step writes, as the row service takes it. */
+function rowInput({ cells, links }: WrittenRow) {
+  return {
+    values: cells,
+    links: links.map(({ column, targetIds }) => ({ column, targetIds })),
+  };
+}
+
+/**
+ * A row in a table of the same base the author may write. Its texts read the
+ * row made before it, which it then takes the place of.
+ */
 async function createRecordStep(
   run: Run,
   action: StepOf<"create_record">,
   frame: Frame,
   said: Said,
 ): Promise<void> {
+  let made: Parameters<typeof giveCreated>[2] = null;
+  try {
+    made = await makeRow(run, action, frame, said);
+  } finally {
+    // Passed over, it leaves none: never the one another step made.
+    giveCreated(run, frame, made);
+  }
+}
+
+/** The row made; none by a trial, which says what it would hold. */
+async function makeRow(
+  run: Run,
+  action: StepOf<"create_record">,
+  frame: Frame,
+  said: Said,
+): Promise<{ table: TableRow; rowId: string } | null> {
   const target = await creatorEngine(
     run.deps.db,
     run.creatorId,
@@ -4087,15 +4236,18 @@ async function createRecordStep(
   if (!target || target.table.baseId !== run.own.table.baseId) {
     throw new AppError("access_denied");
   }
-  const cells = coerceAll(target.engine, action.values, frame, run);
+  const written = await writtenIn(run, target, action.values, frame, {});
   if (run.request.trial) {
     said.would = {
       table: target.table.name,
-      values: wouldWrite(run, target.engine, action.values, cells, frame),
+      values: wouldWrite(run, target.engine, action.values, written, frame),
     };
-    return;
+    return null;
   }
-  await createRows(run.rowDeps, target, [{ values: cells }], run.origin);
+  const { table } = target;
+  const row = rowInput(written);
+  const [rowId] = await createRows(run.rowDeps, target, [row], run.origin);
+  return rowId === undefined ? null : { table, rowId };
 }
 
 /** The addresses a text gives once filled, however they are set apart. */
@@ -4382,10 +4534,11 @@ function calledBody(
   }
   if (method === "GET" || method === "DELETE") return undefined;
   const { automation } = run;
-  // What one address answered goes to another only where its author wrote it.
+  // What one address answered goes to another only where its author wrote it,
+  // and so does the row made before the call.
   const fields = fieldNames(run, frame);
   const told = Object.entries(frame.values).filter(
-    ([key]) => !isResponseKey(key) || fields.has(key),
+    ([key]) => !(isResponseKey(key) || isCreatedKey(key)) || fields.has(key),
   );
   return JSON.stringify({
     automation: { id: automation.id, name: automation.name },

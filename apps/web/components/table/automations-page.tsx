@@ -7,14 +7,15 @@ import {
   MAX_SCRIPT_LENGTH,
   REMOVED_FIELD,
   TEMPLATE_KEYS,
-  WRITABLE_TYPES,
   filterGap,
   answersCall,
   callProofOf,
   hasScript,
+  CREATED_KEYS,
   LINK_KEY,
   makesCalls,
   makesLinks,
+  makesRows,
   madeNames,
   ROW_ACTIONS,
   triggerKeys,
@@ -105,6 +106,8 @@ import {
   StepDescription,
 } from "./automation-description";
 import { GoOnField } from "./automation-go-on";
+import { filled, writable } from "./automation-values";
+import { ValuesEditor } from "./values-editor";
 import { RunsList } from "./automation-runs";
 import { ScheduleEditor } from "./automation-schedule";
 import { type Trial, TrialResult } from "./automation-trial";
@@ -184,12 +187,6 @@ function useScriptsOn(): boolean {
   const api = useTRPC();
   const instance = useQuery(api.auth.instance.queryOptions());
   return instance.data ? instance.data.automationScripts : true;
-}
-
-function writable(columns: readonly CatalogColumn[]) {
-  return columns.filter((column) =>
-    (WRITABLE_TYPES as readonly string[]).includes(column.fieldType),
-  );
 }
 
 function defaultTrigger(
@@ -288,75 +285,6 @@ function defaultStep(type: StepType, tableId: string): AutomationStep {
     case "answer":
       return { type, status: 200, body: "" };
   }
-}
-
-/** Column → template rows, used by the update and create actions. */
-function ValuesEditor(props: {
-  /** The action's place, when it must fill a field (an update). */
-  at?: string;
-  columns: readonly CatalogColumn[];
-  values: Record<string, string>;
-  onChange: (values: Record<string, string>) => void;
-}) {
-  const { t } = useLingui();
-  const field = usePart(props.at ?? "", "values");
-  const unused = props.columns.filter(
-    (column) => !Object.hasOwn(props.values, column.name),
-  );
-  return (
-    <div className="flex flex-col gap-1">
-      {Object.entries(props.values).map(([name, template]) => {
-        const label =
-          props.columns.find((column) => column.name === name)?.label ??
-          (name === REMOVED_FIELD ? t`Deleted field` : name);
-        return (
-          <div key={name} className="flex items-center gap-1">
-            <span className="w-36 shrink-0 text-xs break-words">{label}</span>
-            <Input
-              aria-label={t`Value`}
-              className="h-8 text-xs"
-              value={template}
-              onChange={(event) =>
-                props.onChange({ ...props.values, [name]: event.target.value })
-              }
-            />
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label={t`Remove ${{ name: label }}`}
-              onClick={() => {
-                const next = { ...props.values };
-                Reflect.deleteProperty(next, name);
-                props.onChange(next);
-              }}
-            >
-              <X className="h-3.5 w-3.5" aria-hidden />
-            </Button>
-          </div>
-        );
-      })}
-      {unused.length > 0 ? (
-        <Select
-          aria-label={t`Field to fill`}
-          {...(props.at ? field.props : {})}
-          className="h-8 w-56 text-xs"
-          value=""
-          onChange={(event) => {
-            if (event.target.value)
-              props.onChange({ ...props.values, [event.target.value]: "" });
-          }}
-        >
-          <option value="">{t`+ Field to fill`}</option>
-          {unused.map((column) => (
-            <option key={column.name} value={column.name}>
-              {column.label}
-            </option>
-          ))}
-        </Select>
-      ) : null}
-      {props.at ? <PartMissing at={props.at} part="values" /> : null}
-    </div>
-  );
 }
 
 /**
@@ -500,6 +428,10 @@ function ActionEditor(props: {
   const table = useTableFrame();
   const { action, at } = props;
   const columns = props.columns ?? table.columns;
+  /** The table of the rows it is about. */
+  const rows = table.tables.find(
+    ({ id }) => id === (props.rowsOf ?? table.table.id),
+  );
   const url = usePart(at, "url");
   const message = usePart(at, "message");
   const users = usePart(at, "users");
@@ -508,7 +440,7 @@ function ActionEditor(props: {
       return (
         <ValuesEditor
           at={at}
-          columns={writable(columns)}
+          columns={filled(columns, Boolean(rows?.external))}
           values={action.values}
           onChange={(values) => props.onChange({ ...action, values })}
         />
@@ -719,7 +651,10 @@ function ActionEditor(props: {
             ))}
           </Select>
           <ValuesEditor
-            columns={writable(target?.columns ?? [])}
+            columns={filled(target?.columns ?? [], Boolean(target?.external))}
+            {...(props.about === undefined || props.about === "row"
+              ? { rowsOf: rows?.id }
+              : {})}
             values={action.values}
             onChange={(values) => props.onChange({ ...action, values })}
           />
@@ -1984,6 +1919,7 @@ function AutomationEditor(props: {
                   ? ["body", `body_<${t`field`}>`]
                   : []),
                 ...(makesLinks(actions) ? [LINK_KEY] : []),
+                ...(makesRows(actions) ? CREATED_KEYS : []),
                 ...(hasScript(actions) ? [`script_<${t`key`}>`] : []),
                 ...(makesCalls(actions)
                   ? ["http_status", "response", `response_<${t`field`}>`]

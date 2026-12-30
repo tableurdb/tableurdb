@@ -506,3 +506,61 @@ test("a run that failed goes on from the action that failed", async ({
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   expect(await accessibilityViolations(page)).toEqual([]);
 });
+
+test("an automation makes a row, links it to its own, and names it after", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Makes And Links");
+  const tableId = tableIdOf(page);
+  const baseId = /\/b\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const { id: tasks } = (await send(page, "catalog.createTable", {
+    baseId,
+    name: "Tasks",
+    columns: [{ name: "title", label: "Title", fieldType: "text" }],
+  })) as { id: string };
+  await send(page, "catalog.addRelation", {
+    tableId: tasks,
+    targetTableId: tableId,
+    kind: "one_to_many",
+    label: "Sample",
+    twoWay: false,
+  });
+  await page.reload();
+  const main = page.getByRole("main");
+  await openAutomations(page);
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("Name").fill("A task for each");
+  await main.getByLabel("When").selectOption("row_created");
+  await main
+    .getByLabel("Action", { exact: true })
+    .selectOption({ label: "Create a row" });
+  await main.getByLabel("Table", { exact: true }).selectOption("Tasks");
+  const fields = main.getByLabel("Field to fill");
+  await fields.selectOption({ label: "Title" });
+  await fields.selectOption({ label: "Sample" });
+  // It begins with the row the action is about.
+  const values = main.getByLabel("Value", { exact: true });
+  await expect(values.last()).toHaveValue("{{record_id}}");
+  await expect(main.getByText(/^A link field takes the title/)).toBeVisible();
+  await values.first().fill("See {{name}}");
+  await main.getByRole("button", { name: "Add an action" }).click();
+  await fields.last().selectOption({ label: "Notes" });
+  await values.last().fill("{{created_record_url}}");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+
+  await send(page, "rows.insert", { tableId, values: { name: "Bravo" } });
+  await page.goto(`/b/${baseId}/t/${tasks}`);
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByRole("gridcell", { name: "See Bravo" })).toBeVisible(
+      { timeout: 2_000 },
+    );
+  }).toPass({ timeout: 30_000 });
+  await expect(
+    page.getByRole("row", { name: /See Bravo/ }).getByText("Bravo", {
+      exact: true,
+    }),
+  ).toBeVisible();
+});

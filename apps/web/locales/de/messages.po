@@ -2017,6 +2017,7 @@ msgid "% unique"
 msgstr "% eindeutig"
 
 #: components/table/automations-page.tsx
+#: components/table/values-editor.tsx
 msgid "+ Field to fill"
 msgstr "+ Auszufüllendes Feld"
 
@@ -2632,6 +2633,10 @@ msgstr "Link"
 #: components/views/form-view.tsx
 msgid "A link can fill fields: add ?prefill_field_name=value to its address, and &hide_field_name=true to hide a filled field."
 msgstr "Ein Link kann Felder ausfüllen: Hängen Sie ?prefill_Feldname=Wert an seine Adresse an und &hide_Feldname=true, um ein ausgefülltes Feld auszublenden."
+
+#: components/table/values-editor.tsx
+msgid "A link field takes the title or the identifier of a row, or several set apart by commas; {key} is the row this action is about."
+msgstr "Ein Verknüpfungsfeld nimmt den Titel oder die ID einer Zeile an, oder mehrere, durch Kommas getrennt; {key} ist die Zeile, um die es in dieser Aktion geht."
 
 #: components/admin/limits-tab.tsx
 msgid "A link locked after too many tries"
@@ -7408,6 +7413,7 @@ msgstr "Gelöschte Basen, Tabellen, Felder und Ansichten warten dort mit ihren D
 #: components/table/automation-row-fields.tsx
 #: components/table/automations-page.tsx
 #: components/table/filter-builder.tsx
+#: components/table/values-editor.tsx
 #: lib/errors.ts
 msgid "Deleted field"
 msgstr "Gelöschtes Feld"
@@ -8800,6 +8806,7 @@ msgid "Field of {table}"
 msgstr "Feld von {table}"
 
 #: components/table/automations-page.tsx
+#: components/table/values-editor.tsx
 msgid "Field to fill"
 msgstr "Auszufüllendes Feld"
 
@@ -13319,6 +13326,10 @@ msgid "No row meets the condition now, so it was tried on this one:"
 msgstr "Derzeit erfüllt keine Zeile die Bedingung, daher wurde es mit dieser versucht:"
 
 #: lib/errors.ts
+msgid "No row of the linked table goes by this identifier or this title"
+msgstr "Keine Zeile der verknüpften Tabelle hat diese ID oder diesen Titel"
+
+#: lib/errors.ts
 msgid "No row of this view holds a file you can read"
 msgstr "Keine Zeile dieser Ansicht enthält eine Datei, die Sie lesen können"
 
@@ -15680,7 +15691,7 @@ msgstr "{base} entfernen"
 #: components/fields/file-to-send.tsx
 #: components/settings/base-settings.tsx
 #: components/shell/workspace-members.tsx
-#: components/table/automations-page.tsx
+#: components/table/values-editor.tsx
 #: components/table/view-tools.tsx
 msgid "Remove {name}"
 msgstr "{name} entfernen"
@@ -17663,6 +17674,10 @@ msgstr "mehrere Zeilen"
 #: lib/errors.ts
 msgid "Several rows hold this value: none was changed"
 msgstr "Mehrere Zeilen enthalten diesen Wert: Keine wurde geändert"
+
+#: lib/errors.ts
+msgid "Several rows of the linked table go by this title: name the one to link by its identifier"
+msgstr "Mehrere Zeilen der verknüpften Tabelle haben diesen Titel: Nennen Sie die zu verknüpfende Zeile mit ihrer ID"
 
 #: components/record/row-history.tsx
 msgid "SHA-256 fingerprint: {short}…"
@@ -22955,6 +22970,7 @@ msgstr "Prüfer"
 #: components/table/automations-page.tsx
 #: components/table/filter-builder.tsx
 #: components/table/import-report.tsx
+#: components/table/values-editor.tsx
 msgid "Value"
 msgstr "Wert"
 

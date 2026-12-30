@@ -435,6 +435,9 @@ export {
   fillSecrets,
   hasScript,
   LINK_KEY,
+  CREATED_KEYS,
+  isCreatedKey,
+  makesRows,
   linksMade,
   isResponseKey,
   goesOn,
@@ -495,6 +498,7 @@ export {
   automationTables,
   type AutomationParts,
   daysNamed,
+  keysNamed,
   responseKeysNamed,
   writesAnswerFields,
   forgetFieldInAutomation,
@@ -505,6 +509,7 @@ export {
   type FieldsGone,
   type TableFields,
 } from "./automation-fields";
+export { linkPieces } from "./link-texts";
 
 export {
   mentionMarkup,

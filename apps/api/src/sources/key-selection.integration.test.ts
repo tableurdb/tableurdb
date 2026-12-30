@@ -6,6 +6,7 @@
 import type { CellValue, FilterGroup } from "@tableurdb/core";
 import type { TableRow } from "@tableurdb/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { assertAutomation } from "../automations.js";
 import { importIntoTable } from "../data/import-commit.js";
 import { rowsSource } from "../data/import-request.js";
 import { linkCandidates } from "../data/link-candidates.js";
@@ -187,6 +188,41 @@ describe("a client's foreign key limited to a selection", () => {
     );
     expect((await invoice("kept")).customer).toBe(1);
     expect(await update(kept.id, { [customer]: null })).toBe("ok");
+  });
+
+  it("is filled by an automation on the side that holds the key, and on no other", async () => {
+    const { db, actor, tableId } = source;
+    const tableOf = (id: string) =>
+      db
+        .selectFrom("dataTables")
+        .selectAll()
+        .where("id", "=", id)
+        .executeTakeFirstOrThrow();
+    const customers = await loadRowScope(
+      db,
+      { userId: actor, bindings: owner() },
+      await tableOf(tableId),
+    );
+    const inverse = customers.engine.table.columns.find(
+      ({ relation }) => relation?.direction === "inverse",
+    );
+    if (!inverse) throw new Error("no other side");
+    const writing = async (id: string, column: string) =>
+      answer(
+        assertAutomation(
+          db,
+          await tableOf(id),
+          {
+            trigger: { type: "row_updated" },
+            actions: [
+              { type: "update_record", values: { [column]: "{{record_id}}" } },
+            ],
+          },
+          actor,
+        ),
+      );
+    expect(await writing(invoices.id, customer)).toBe("ok");
+    expect(await writing(tableId, inverse.name)).toBe("invalid_automation");
   });
 
   it("refuses an imported line whose key is outside it, and writes the rest", async () => {

@@ -36,6 +36,12 @@ first.
   answered 401 and starts nothing, and the automation says when one was last refused. By
   the API, the trigger `webhook` takes `proof`, whose secret is one of `secrets` with an
   empty `host`. Migration 0040. ADR 0288.
+- **An automation links rows.** "Create a row" and "Update the row" fill fields of links:
+  by a row's identifier, such as `{{record_id}}`, by its title, such as the client's name
+  that a call brings, or by another field of links. The row an action makes goes to those
+  after it, `{{created_record_id}}` and `{{created_record_url}}`: create the project of an
+  order, link the two, and mail where it is. New refusals: `link_unknown`,
+  `ambiguous_link`. ADR 0289.
 - **All that a webhook failed to send is sent again in one gesture.** After an outage
   longer than a day, the webhook says how many deliveries it gave up; its log shows them
   alone and sends them again together, one after the other in the order things happened,

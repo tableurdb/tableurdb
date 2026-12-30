@@ -607,6 +607,10 @@ export const ERRORS = {
     "The answer to the call is longer than what is read: none of its fields can be written",
   ],
   every_row_failed: [BAD, "Every row of the loop failed"],
+  /** A text that names no row a field of links may lead to: the detail is the field. */
+  link_unknown: [BAD, "No row of the linked table goes by this"],
+  /** A title several rows of the linked table share: the text says none. */
+  ambiguous_link: [BAD, "Ambiguous link: several rows go by this title"],
   failures_too_long: [
     BAD,
     "What failed took more than a minute in all: the run stopped",
