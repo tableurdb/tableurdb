@@ -460,19 +460,25 @@ const CLIENT = {
 } as const;
 type Naming = typeof OWN | typeof CLIENT;
 
-/** What a write answers: on a table of TableurDB's own, its change too. */
+/**
+ * What a write answers: on a table of TableurDB's own, its change too. One for
+ * every record a filter matches may have written none, and a creation asked
+ * again may find its change gone from the trail.
+ */
 function written(
   prefix: Naming["prefix"],
   properties: Record<string, Schema>,
 ): Schema {
   if (prefix !== "") return answer(properties);
-  return answer({
-    ...properties,
-    change: {
-      ...TEXT,
-      description: "What to give `POST …/changes/{change}/undo` to undo it",
-    },
-  });
+  const change = {
+    ...TEXT,
+    description:
+      "What to give `POST …/changes/{change}/undo` to undo it. Absent when nothing was written, and when a request sent again finds it no longer kept.",
+  };
+  return answer(
+    { ...properties, change },
+    { required: Object.keys(properties) },
+  );
 }
 
 /** A link, and what the writes answer, for records named that way. */

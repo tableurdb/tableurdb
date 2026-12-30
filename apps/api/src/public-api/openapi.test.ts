@@ -189,6 +189,21 @@ describe("buildOpenApi", () => {
     ]);
   });
 
+  it("promises no change to undo where a write may have written nothing", () => {
+    const document = build([{ id: ID, name: "Deals", columns }]);
+    for (const name of ["Written", "Saved", "Deleted"]) {
+      const { required, properties } = schemaOf(document, name);
+      expect(required).toEqual(["records"]);
+      expect(properties.change).toMatchObject({ type: "string" });
+    }
+    // Every other key of an answer is always there.
+    expect(schemaOf(document, "Undone").required).toEqual([
+      "records",
+      "linksNotRestored",
+      "valuesCleared",
+    ]);
+  });
+
   it("holds a read to nothing a later setting may change", () => {
     const document = build([{ id: ID, name: "Deals", columns }]);
     for (const name of ["DealsFields", "DealsRecord", "DealsPage", "ApiError"])

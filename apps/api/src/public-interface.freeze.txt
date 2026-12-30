@@ -108,7 +108,7 @@ rest POST /tables/{table}/records gives: object
 rest POST /tables/{table}/records gives.records: array
 rest POST /tables/{table}/records gives.records[]: object
 rest POST /tables/{table}/records gives.records[].id: string uuid
-rest POST /tables/{table}/records gives.change: string
+rest POST /tables/{table}/records gives.change?: string
 rest POST /tables/{table}/records answers 400
 rest POST /tables/{table}/records answers 401
 rest POST /tables/{table}/records answers 403
@@ -139,7 +139,7 @@ rest PATCH /tables/{table}/records gives: object
 rest PATCH /tables/{table}/records gives.records: array
 rest PATCH /tables/{table}/records gives.records[]: object
 rest PATCH /tables/{table}/records gives.records[].id: string uuid
-rest PATCH /tables/{table}/records gives.change: string
+rest PATCH /tables/{table}/records gives.change?: string
 rest PATCH /tables/{table}/records answers 400
 rest PATCH /tables/{table}/records answers 401
 rest PATCH /tables/{table}/records answers 403
@@ -155,7 +155,7 @@ rest DELETE /tables/{table}/records gives.records: array
 rest DELETE /tables/{table}/records gives.records[]: object
 rest DELETE /tables/{table}/records gives.records[].id: string uuid
 rest DELETE /tables/{table}/records gives.records[].deleted: boolean
-rest DELETE /tables/{table}/records gives.change: string
+rest DELETE /tables/{table}/records gives.change?: string
 rest DELETE /tables/{table}/records answers 400
 rest DELETE /tables/{table}/records answers 401
 rest DELETE /tables/{table}/records answers 403
@@ -183,7 +183,7 @@ rest POST /tables/{table}/records/matching/update gives: object
 rest POST /tables/{table}/records/matching/update gives.records: array
 rest POST /tables/{table}/records/matching/update gives.records[]: object
 rest POST /tables/{table}/records/matching/update gives.records[].id: string uuid
-rest POST /tables/{table}/records/matching/update gives.change: string
+rest POST /tables/{table}/records/matching/update gives.change?: string
 rest POST /tables/{table}/records/matching/update answers 400
 rest POST /tables/{table}/records/matching/update answers 401
 rest POST /tables/{table}/records/matching/update answers 403
@@ -204,7 +204,7 @@ rest POST /tables/{table}/records/matching/delete gives.records: array
 rest POST /tables/{table}/records/matching/delete gives.records[]: object
 rest POST /tables/{table}/records/matching/delete gives.records[].id: string uuid
 rest POST /tables/{table}/records/matching/delete gives.records[].deleted: boolean
-rest POST /tables/{table}/records/matching/delete gives.change: string
+rest POST /tables/{table}/records/matching/delete gives.change?: string
 rest POST /tables/{table}/records/matching/delete answers 400
 rest POST /tables/{table}/records/matching/delete answers 401
 rest POST /tables/{table}/records/matching/delete answers 403
@@ -231,7 +231,7 @@ rest POST /tables/{table}/records/by-key gives.records: array
 rest POST /tables/{table}/records/by-key gives.records[]: object
 rest POST /tables/{table}/records/by-key gives.records[].id: string uuid
 rest POST /tables/{table}/records/by-key gives.records[].created: boolean
-rest POST /tables/{table}/records/by-key gives.change: string
+rest POST /tables/{table}/records/by-key gives.change?: string
 rest POST /tables/{table}/records/by-key answers 400
 rest POST /tables/{table}/records/by-key answers 401
 rest POST /tables/{table}/records/by-key answers 403
