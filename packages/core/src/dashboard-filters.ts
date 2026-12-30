@@ -77,6 +77,17 @@ const day = z.string().refine(isIsoDate);
 /** The most options, people or rows one filter keeps at once. */
 export const MAX_CHOSEN_VALUES = ceilingOf("dashboard.filter_values");
 
+/** What a reader chose of a date: a period by its name, or days. */
+export const periodChoiceSchema = z.union([
+  z.object({ period: z.enum(DASHBOARD_PERIODS as [DashboardPeriod]) }).strict(),
+  /** Days, both within; one of them alone leaves the other end open. */
+  z
+    .object({ from: day.optional(), until: day.optional() })
+    .strict()
+    .refine(({ from, until }) => from !== undefined || until !== undefined),
+]);
+export type PeriodChoice = z.infer<typeof periodChoiceSchema>;
+
 /** What a reader chose of one filter. */
 export const dashboardChoiceSchema = z.union([
   /** Options by name, people and linked rows by id. */
@@ -89,12 +100,7 @@ export const dashboardChoiceSchema = z.union([
   z.object({ checked: z.boolean() }).strict(),
   /** A part of a text. */
   z.object({ text: z.string().trim().min(1).max(200) }).strict(),
-  z.object({ period: z.enum(DASHBOARD_PERIODS as [DashboardPeriod]) }).strict(),
-  /** Days, both within; one of them alone leaves the other end open. */
-  z
-    .object({ from: day.optional(), until: day.optional() })
-    .strict()
-    .refine(({ from, until }) => from !== undefined || until !== undefined),
+  periodChoiceSchema,
 ]);
 export type DashboardChoice = z.infer<typeof dashboardChoiceSchema>;
 /** The choices made on a dashboard, by the id of each filter. */
@@ -102,6 +108,10 @@ export const dashboardChoicesSchema = z
   .record(z.string().max(16), dashboardChoiceSchema)
   .refine((choices) => Object.keys(choices).length <= MAX_DASHBOARD_FILTERS);
 export type DashboardChoices = Readonly<Record<string, DashboardChoice>>;
+
+function isPeriodChoice(choice: DashboardChoice): choice is PeriodChoice {
+  return "period" in choice || "from" in choice || "until" in choice;
+}
 
 /** What a filter needs to know of a field. */
 export type FilteredField = {
@@ -243,23 +253,43 @@ export function chosenCondition(
 export function dashboardFilterOn(
   filters: readonly DashboardFilter[],
   choices: DashboardChoices,
-  table: { id: string; fields: readonly FilteredField[] },
-): { filter: FilterGroup | undefined; apart: DashboardFilter[] } {
+  table: {
+    id: string;
+    fields: readonly FilteredField[];
+    /**
+     * The date a compared figure is of a period by (ADR 0296): what is chosen
+     * of it is that period (`chosen`), and no condition the one before would
+     * be held to as well.
+     */
+    datedBy?: string | undefined;
+  },
+): {
+  filter: FilterGroup | undefined;
+  apart: DashboardFilter[];
+  chosen: PeriodChoice | undefined;
+} {
   const conditions: FilterCondition[] = [];
   const apart: DashboardFilter[] = [];
+  let chosen: PeriodChoice | undefined;
   for (const filter of filters) {
     const choice = ownValue(choices, filter.id);
     if (!choice) continue;
     const named = filter.fields.find(({ tableId }) => tableId === table.id);
     const field = table.fields.find(({ name }) => name === named?.column);
     const condition = field && chosenCondition(field, choice);
-    if (condition) conditions.push(condition);
-    else apart.push(filter);
+    if (!condition) apart.push(filter);
+    else if (field.name !== table.datedBy || !isPeriodChoice(choice)) {
+      conditions.push(condition);
+    }
+    // A figure is of one period: a second filter by its date says nothing of it.
+    else if (chosen) apart.push(filter);
+    else chosen = choice;
   }
   return {
     filter:
       conditions.length > 0 ? { conjunction: "and", conditions } : undefined,
     apart,
+    chosen,
   };
 }
 

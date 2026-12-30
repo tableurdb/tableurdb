@@ -14,6 +14,7 @@ import {
   WIDGET_SIZES,
   reorderDashboardsInputSchema,
   dashboardWidgetConfigSchema,
+  figureDatedBy,
   upsertWidgetInputSchema,
   forgetFieldInWidget,
   widgetConfigForReader,
@@ -420,6 +421,48 @@ describe("what each widget may be set to", () => {
     expect(
       refusedAt("metric", { ...metric, fn: "last", orderBy: "day" }),
     ).toEqual([]);
+  });
+
+  it("compares a figure of a period told by a date, and not its last value", () => {
+    const of = (config: Record<string, unknown>) =>
+      refusedAt("metric", {
+        tableId: id,
+        column: "amount",
+        fn: "sum",
+        ...config,
+      });
+    const month = { datedBy: "day", period: "month" };
+    expect(of(month)).toEqual([]);
+    expect(of({ ...month, against: "year_before", rise: "worse" })).toEqual([]);
+    expect(of({ period: "month" })).toEqual(["config.period"]);
+    expect(of({ datedBy: "day" })).toEqual(["config.period"]);
+    expect(of({ against: "before", rise: "better" })).toEqual([
+      "config.against",
+      "config.rise",
+    ]);
+    // The year before is the one before a year already.
+    expect(of({ ...month, period: "year", against: "year_before" })).toEqual([
+      "config.against",
+    ]);
+    expect(of({ ...month, fn: "last", orderBy: "day" })).toEqual([
+      "config.datedBy",
+    ]);
+    expect(of({ ...month, period: "decade" })).toEqual(["config.period"]);
+    expect(of({ ...month, rise: "good" })).toEqual(["config.rise"]);
+    expect(
+      refusedAt("chart", { tableId: id, groupBy: "stage", ...month }),
+    ).toEqual(["config"]);
+  });
+
+  it("names the date a figure is of a period by, of a figure alone", () => {
+    const config = { datedBy: "day" };
+    expect(figureDatedBy({ kind: "metric", config })).toBe("day");
+    expect(figureDatedBy({ kind: "chart", config })).toBeUndefined();
+    expect(figureDatedBy({ kind: "metric", config: {} })).toBeUndefined();
+    // Read by the widget: hidden from its reader, nothing of it is told.
+    expect(widgetFields({ fn: "count_all", column: "x", ...config })).toEqual([
+      "day",
+    ]);
   });
 
   it("draws bars by default, and never a median", () => {

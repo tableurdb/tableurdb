@@ -293,6 +293,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   invalid_mapping: msg`Invalid column mapping`,
   unknown_import: msg`Import expired: drop the file again`,
   event_without_date: msg`This event has no date`,
+  figure_without_date: msg`The field this figure is dated by no longer holds dates`,
   event_date_wrong: msg`This event has a date or a time that does not exist`,
   event_rule_unread: msg`This event repeats by a rule that an import cannot follow`,
   import_file_gone: msg`The file of this import is no longer kept. Drop it again, without the lines this import had already added, if any`,

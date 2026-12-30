@@ -23,6 +23,11 @@ import {
   MAX_CHART_CATEGORIES,
   MAX_CHART_SERIES,
   andFilters,
+  type DaysCovered,
+  type PeriodChoice,
+  type PeriodCovered,
+  periodsCompared,
+  filterColumnNames,
   type FilterGroup,
   type MetricFn,
   type ReadSpec,
@@ -666,11 +671,27 @@ export async function widgetData(
     timeZone: string | undefined;
     /** What the reader chose for the whole dashboard (ADR 0253). */
     filter?: FilterGroup | undefined;
+    /** The period they chose there for a figure compared by it (ADR 0296). */
+    chosen?: PeriodChoice | undefined;
   },
 ): Promise<
   /** Worked out from a field its reader is not shown: nothing is told of it. */
   | { kind: "withheld" }
-  | { kind: "metric"; value: unknown; fn: MetricFn; column: string }
+  | {
+      kind: "metric";
+      value: unknown;
+      fn: MetricFn;
+      column: string;
+      /** The days it is of, and what it was before them, when it is compared. */
+      compared?: {
+        days: DaysCovered;
+        before: {
+          days: DaysCovered;
+          toTheHour: boolean;
+          value: unknown;
+        } | null;
+      };
+    }
   | ({
       kind: "chart";
       chartType: ChartType;
@@ -773,18 +794,74 @@ export async function widgetData(
     return { kind: "withheld" };
   }
 
+  const { chosen } = input;
+  // Read as if nothing was chosen, it would give a figure of other rows.
+  if (chosen && !("datedBy" in parsed.config && parsed.config.datedBy)) {
+    throw new AppError("invalid_arguments");
+  }
+
   if (parsed.kind === "metric") {
-    const { column, fn, orderBy } = parsed.config;
+    const { column, fn, orderBy, datedBy, period, against } = parsed.config;
     // A count of the rows reads no field: the one it still names may be hidden.
     const shownColumn = access?.hidden(parsed.config.tableId, column)
       ? ""
       : column;
     const spec = await viewFilterSpec(deps.db, engine, scope);
     if (fn !== "last") {
-      const [value] = await aggregateRows(deps.db, engine, spec, [
-        { column, fn },
+      const measured = async (of?: PeriodCovered) => {
+        const filter = andFilters(spec.filter, of?.filter);
+        const [value] = await aggregateRows(
+          deps.db,
+          engine,
+          { ...spec, filter },
+          [{ column, fn }],
+        );
+        return value;
+      };
+      const figure = { kind: "metric", fn, column: shownColumn } as const;
+      if (datedBy === undefined || period === undefined) {
+        return { ...figure, value: await measured() };
+      }
+      // Asked by a page that read the widget before it had a period: the one
+      // before would be held to the days chosen as well.
+      if (input.filter && filterColumnNames(input.filter).includes(datedBy)) {
+        throw new AppError("invalid_arguments");
+      }
+      const dated = describeColumns(engine).find(
+        ({ name }) => name === datedBy,
+      );
+      const periods = periodsCompared(
+        { period, against },
+        dated && { ...dated, zone: dated.ownZone },
+        chosen,
+        {
+          now: new Date(),
+          timeZone: scope.timeZone,
+          weekStart: engine.weekStart,
+        },
+      );
+      if (!periods) {
+        throw dated
+          ? new AppError("figure_without_date", datedBy)
+          : new AppError("unknown_column", datedBy);
+      }
+      const { now, before } = periods;
+      const [value, was] = await Promise.all([
+        measured(now),
+        before && measured(before),
       ]);
-      return { kind: "metric", value, fn, column: shownColumn };
+      return {
+        ...figure,
+        value,
+        compared: {
+          days: now.days,
+          before: before && {
+            days: before.days,
+            toTheHour: before.toTheHour,
+            value: was,
+          },
+        },
+      };
     }
     if (!orderBy) throw new AppError("invalid_arguments");
     const value = await lastValue(deps.db, engine, spec, { column, orderBy });

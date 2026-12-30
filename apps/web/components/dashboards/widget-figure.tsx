@@ -9,14 +9,16 @@ import {
   Hash,
   Table2,
 } from "lucide-react";
-import { lazy, Suspense, useMemo } from "react";
+import { lazy, type ReactNode, Suspense, useMemo } from "react";
 import { useErrorText } from "../../lib/errors";
-import { formatAggregate } from "../../lib/format";
+import { formatAggregate, sharesOf } from "../../lib/format";
 import { useLocale, useWhen } from "../../lib/i18n";
 import { peopleOf } from "../../lib/people";
 import type { RouterOutputs } from "../../lib/trpc";
 import type { ReadTable } from "./dashboard-filter-model";
+import { FigureBefore, FigureDays } from "./compared-figure";
 import type { FigureOpens, FigureTarget } from "./figure-address";
+import { figureChange } from "./figure-change";
 import { hasRows } from "./figure-opens";
 import { PivotView } from "./pivot-view";
 import { RowsLink } from "./rows-link";
@@ -69,15 +71,38 @@ export function WidgetFigure({
     );
   }
   if (data.kind === "metric") {
-    const figure =
+    const written = (value: unknown) =>
       data.fn === "last"
-        ? lastValueText(data.value, measured, locale)
-        : formatAggregate(data.value, data.fn, measured, locale, 2);
+        ? lastValueText(value, measured, locale)
+        : formatAggregate(value, data.fn, measured, locale, 2);
+    const { compared } = data;
+    const before = compared?.before;
     return (
       <FigureText
         target={hasRows(data.fn, data.value) ? opens?.({}) : undefined}
+        above={compared ? <FigureDays days={compared.days} /> : null}
+        under={
+          before ? (
+            <FigureBefore
+              days={before.days}
+              toTheHour={before.toTheHour}
+              figure={before.value === null ? null : written(before.value)}
+              change={figureChange(
+                data.value,
+                before.value,
+                sharesOf(data.fn, measured),
+              )}
+              rise={config.rise}
+              target={
+                hasRows(data.fn, before.value)
+                  ? opens?.({ before: true })
+                  : undefined
+              }
+            />
+          ) : null
+        }
       >
-        {figure}
+        {written(data.value)}
       </FigureText>
     );
   }
@@ -119,26 +144,35 @@ export function WidgetFigure({
 function FigureText({
   children: figure,
   target,
+  above,
+  under,
 }: {
   children: string;
   target: FigureTarget | undefined;
+  /** What a figure of a period says of it: its days, and the one before. */
+  above: ReactNode;
+  under: ReactNode;
 }) {
   const { t } = useLingui();
   // Digits of one width, some three fifths of their height each.
   const fitting = `${String(Math.floor(150 / Math.max(1, figure.length)))}cqi`;
   return (
     <div className="@container h-full overflow-auto">
-      <p
-        className="flex min-h-full items-center justify-center text-center font-semibold break-words tabular-nums"
-        style={{
-          fontSize: `clamp(0.875rem, ${fitting}, var(--text-display))`,
-          lineHeight: 1.3,
-        }}
-      >
-        <RowsLink target={target} label={t`${figure}: see the rows`}>
-          {figure}
-        </RowsLink>
-      </p>
+      <div className="flex min-h-full flex-col items-center justify-center text-center">
+        {above}
+        <p
+          className="max-w-full font-semibold break-words tabular-nums"
+          style={{
+            fontSize: `clamp(0.875rem, ${fitting}, var(--text-display))`,
+            lineHeight: 1.3,
+          }}
+        >
+          <RowsLink target={target} label={t`${figure}: see the rows`}>
+            {figure}
+          </RowsLink>
+        </p>
+        {under}
+      </div>
     </div>
   );
 }

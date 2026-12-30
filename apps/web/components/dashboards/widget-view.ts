@@ -55,13 +55,15 @@ export function filterViewId(
 }
 
 /** What a widget that cannot be drawn lacks, from what its read answered. */
-export type WidgetFault = "view" | "personal" | "table" | "field" | "filter";
+export type WidgetFault =
+  "view" | "personal" | "table" | "field" | "undated" | "filter";
 
 const WIDGET_FAULTS: Readonly<Record<string, WidgetFault>> = {
   unknown_view: "view",
   invalid_view: "personal",
   unknown_table: "table",
   unknown_column: "field",
+  figure_without_date: "undated",
   invalid_filter: "filter",
 };
 

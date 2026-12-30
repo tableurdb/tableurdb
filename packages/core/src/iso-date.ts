@@ -86,6 +86,19 @@ export function plusDays(day: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** Months added as PostgreSQL adds them: a day past the month's end is its last. */
+export function plusMonths(day: string, months: number): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  const target = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1),
+  );
+  const last = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  target.setUTCDate(Math.min(date.getUTCDate(), last));
+  return target.toISOString().slice(0, 10);
+}
+
 /**
  * Calendar days in `YYYY-MM-DD` order. Zero-padded, so the text order is
  * the calendar order.

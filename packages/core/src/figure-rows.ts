@@ -5,11 +5,14 @@
  * the figure offers the place, and the table's page asks for its rows.
  */
 import { z } from "zod";
+import { type DaysCovered, periodsCompared } from "./compared-periods";
+import type { PeriodChoice } from "./dashboard-filters";
 import { dashboardWidgetConfigSchema } from "./dashboards";
 import { andFilters, type FilterGroup, type FilterKind } from "./filter";
 import { ceilingOf } from "./limits";
 import type { AggregateFn } from "./query/read";
 import { type GroupKept, MAX_KEY_CHARS, type RowsBehind } from "./rows-behind";
+import type { WeekStart } from "./week";
 
 const keySchema = z.string().max(MAX_KEY_CHARS).nullable();
 
@@ -24,6 +27,8 @@ export const figurePlaceSchema = z.strictObject({
   series: keySchema.optional(),
   /** The second of the two figures a chart draws. */
   second: z.literal(true).optional(),
+  /** The figure one is compared with, of the period before (ADR 0296). */
+  before: z.literal(true).optional(),
   /** A histogram's bin, from 0, among those its bounds are shared in. */
   bin: z
     .strictObject({
@@ -38,7 +43,12 @@ export const figurePlaceSchema = z.strictObject({
 export type FigurePlace = z.infer<typeof figurePlaceSchema>;
 
 /** What a figure's place needs to know of a field of its table. */
-export type FigureField = { name: string; kind: FilterKind };
+export type FigureField = {
+  name: string;
+  kind: FilterKind;
+  /** The zone it reads its days in, when it keeps one. */
+  zone?: string | undefined;
+};
 
 /**
  * What a measure counts, as a condition: "how many are empty" is asked to see
@@ -91,8 +101,18 @@ export function figureRows(
     stepsOf: (column: string) => readonly string[] | null;
     /** What its dashboard's filters keep of the table (`dashboardFilterOn`). */
     filter: FilterGroup | undefined;
+    /** What they say of the date a compared figure is of a period by. */
+    chosen?: PeriodChoice | undefined;
+    /** Now, where its reader is. */
+    at: { now: Date; timeZone: string; weekStart: WeekStart | undefined };
   },
-): { tableId: string; viewId: string | undefined; behind: RowsBehind } | null {
+): {
+  tableId: string;
+  viewId: string | undefined;
+  behind: RowsBehind;
+  /** The days of a figure compared with others. */
+  days?: DaysCovered;
+} | null {
   const read = dashboardWidgetConfigSchema.safeParse({
     kind: widget.kind,
     config: widget.config,
@@ -132,14 +152,27 @@ export function figureRows(
         ];
 
   if (kind === "metric") {
-    if (config.fn !== "last") {
-      return rows({}, counted(config.fn, fieldOf(config.column)));
+    if (config.fn === "last") {
+      // The last value is looked for among the rows that hold both.
+      const held = [config.column, config.orderBy].flatMap((name) =>
+        name === undefined ? [] : [fieldOf(name)],
+      );
+      return rows({}, ...held.map((field) => counted("count_filled", field)));
     }
-    // The last value is looked for among the rows that hold both.
-    const held = [config.column, config.orderBy].flatMap((name) =>
-      name === undefined ? [] : [fieldOf(name)],
+    const measured = counted(config.fn, fieldOf(config.column));
+    const { datedBy, period, against } = config;
+    if (datedBy === undefined || period === undefined) {
+      // It is no longer compared with any.
+      return place.before ? null : rows({}, measured);
+    }
+    const periods = periodsCompared(
+      { period, against },
+      fieldOf(datedBy),
+      input.chosen,
+      input.at,
     );
-    return rows({}, ...held.map((field) => counted("count_filled", field)));
+    const of = place.before ? periods?.before : periods?.now;
+    return of ? { ...rows({}, of.filter, measured), days: of.days } : null;
   }
   if (kind === "pivot") {
     const { rowsBy, rowsPeriod, columnsBy, columnsPeriod } = config;

@@ -26,6 +26,7 @@ const rowsOf = (
   config: object,
   place: Parameters<typeof figureRows>[1] = {},
   filter?: typeof north,
+  chosen?: Parameters<typeof figureRows>[2]["chosen"],
 ) =>
   figureRows(
     // As the page holds it, its title and its place beside its settings.
@@ -35,6 +36,12 @@ const rowsOf = (
       fields,
       stepsOf: (column) => (column === "region" ? STEPS : null),
       filter,
+      chosen,
+      at: {
+        now: new Date("2027-03-18T09:30:00Z"),
+        timeZone: "Europe/Paris",
+        weekStart: "monday",
+      },
     },
   );
 const only = (column: string, op: string, value?: unknown) => ({
@@ -43,6 +50,46 @@ const only = (column: string, op: string, value?: unknown) => ({
 });
 
 describe("figureRows", () => {
+  it("keeps a compared figure to its period, and the other to its own", () => {
+    const compared = {
+      column: "amount",
+      fn: "count_filled",
+      datedBy: "sold",
+      period: "month",
+    };
+    const days = (from: string, until: string) => ({
+      conjunction: "and",
+      conditions: [
+        only("sold", "is_between", [from, until]),
+        only("amount", "is_not_empty"),
+      ],
+    });
+    expect(rowsOf("metric", compared)?.behind).toEqual({
+      filter: days("2027-03-01", "2027-03-18"),
+    });
+    expect(rowsOf("metric", compared, { before: true })?.behind).toEqual({
+      filter: days("2027-02-01", "2027-02-18"),
+    });
+    // What was chosen in the dashboard's filters takes the period's place.
+    const chosen = { period: "last_month" } as const;
+    expect(
+      rowsOf("metric", compared, { before: true }, undefined, chosen)?.behind,
+    ).toEqual({ filter: days("2027-01-01", "2027-01-31") });
+    // One that is compared with nothing, or by a date that is no more.
+    for (const [config, place] of [
+      [{ column: "amount", fn: "sum" }, { before: true }],
+      [{ ...compared, datedBy: "region" }, {}],
+      [{ ...compared, datedBy: "gone" }, {}],
+    ] as const) {
+      expect(rowsOf("metric", config, place)).toBeNull();
+    }
+    expect(
+      rowsOf("metric", compared, { before: true }, undefined, {
+        until: "2027-03-01",
+      }),
+    ).toBeNull();
+  });
+
   it("gives a figure every row of its view, and those alone that it counts", () => {
     expect(rowsOf("metric", { column: "amount", fn: "sum", viewId })).toEqual({
       tableId,

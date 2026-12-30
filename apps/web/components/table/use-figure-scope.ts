@@ -1,8 +1,11 @@
+import { isTimeZone } from "@tableurdb/core";
 import { useQuery } from "@tanstack/react-query";
 import { useTRPC } from "../../lib/trpc";
 import type { CatalogTable } from "../../lib/types";
 import type { FigureSearch } from "../dashboards/figure-address";
+import { useWeekStart } from "../../lib/week";
 import { useTableCircuit } from "../record/use-table-circuit";
+import { useQuarterHour } from "../views/use-clock";
 import { type FigureScope, figureScope } from "./figure-scope";
 
 /**
@@ -19,6 +22,9 @@ export function useFigureScope(input: {
   const address = input.address === "unreadable" ? undefined : input.address;
   const api = useTRPC();
   const circuit = useTableCircuit(tableId);
+  const weekStart = useWeekStart();
+  const now = useQuarterHour(address !== undefined);
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const board = useQuery({
     ...api.dashboards.get.queryOptions({
       dashboardId: address?.dashboard ?? "",
@@ -37,5 +43,11 @@ export function useFigureScope(input: {
       circuit.data || circuit.isError
         ? states.map(({ key }) => key)
         : undefined,
+    at: {
+      now,
+      // One the browser cannot tell is read in UTC, as the server reads it.
+      timeZone: isTimeZone(zone) ? zone : "UTC",
+      weekStart,
+    },
   });
 }

@@ -7,6 +7,7 @@ import {
   type DashboardChoices,
   type DashboardFilter,
   dashboardFilterOn,
+  figureDatedBy,
   filteredField,
   ownValue,
 } from "@tableurdb/core";
@@ -204,6 +205,7 @@ function LinkedWidget({
   const { apart } = dashboardFilterOn(filters, choices, {
     id: readId,
     fields: columns.map((column) => filteredField(column)),
+    datedBy: figureDatedBy(widget),
   });
   // Only what says something of its rows: another filter chosen reads
   // nothing again.

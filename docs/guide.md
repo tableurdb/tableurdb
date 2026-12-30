@@ -409,6 +409,13 @@ come back to it. A chart by date draws the days, weeks or months without a row
 too, at zero for a count or a sum and empty for a mean. A widget worked out from
 a field hidden from you says so, and shows nothing.
 
+A figure may be of a period, this month or this week, told by a date of its table. It
+then goes as far as today, and says what it was in the period before as far as the same
+day, and how far it is from it: "12 % less". Choose, in its settings, whether it is
+compared with the period before or with the same one a year before, and whether going up
+is good news. A period chosen for that date in the dashboard's filters takes the place of
+its own.
+
 A figure opens the rows it is worked out from: press a number, a bar, a cell of a
 pivot table, a step of a funnel, or the plot of a curve above a date. The table
 opens on those rows alone, says which they are, and takes you back to the

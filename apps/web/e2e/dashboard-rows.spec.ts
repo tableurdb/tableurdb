@@ -326,3 +326,129 @@ test("the rows of a figure are all there, whatever the table's views leave out",
     "The figure this address names cannot be found: these are the rows of the view.",
   );
 });
+
+test("a figure of a period is shown beside the one before", async ({
+  page,
+}) => {
+  const { baseId, tableId, boardId } = await orders(page, "Period Reader");
+  /** So many days from now, where the page is. */
+  const day = (away: number) =>
+    page.evaluate((days) => {
+      const at = new Date();
+      at.setDate(at.getDate() + days);
+      return new Intl.DateTimeFormat("sv-SE").format(at);
+    }, away);
+  await send(page, "rows.insertMany", {
+    tableId,
+    rows: [
+      { title: "T-1", region: "North", due: await day(0), amount: 75 },
+      { title: "T-2", region: "North", due: await day(1), amount: 900 },
+      { title: "Y-1", region: "North", due: await day(-1), amount: 60 },
+      { title: "Y-2", region: "South", due: await day(-1), amount: 40 },
+    ],
+  });
+  await send(page, "dashboards.update", {
+    dashboardId: boardId,
+    filters: [
+      { id: "when", label: "When", fields: [{ tableId, column: "due" }] },
+    ],
+  });
+  await page.goto(`/b/${baseId}/dashboards/${boardId}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Add a widget" }).first().click();
+  const form = page.getByRole("dialog", { name: "Add a widget" });
+  await form.getByLabel("Title").fill("Spent");
+  await form.getByLabel("Table").selectOption("Orders");
+  await form.getByLabel("Measure", { exact: true }).selectOption("Sum");
+  await form.getByLabel("Measured field").selectOption("Amount");
+  await expect(form.getByLabel("Dated by")).toHaveCount(0);
+  await form.getByLabel("Period").selectOption("Today");
+  await form.getByLabel("Dated by").selectOption("Due");
+  await form.getByLabel("Going up is").selectOption("Bad news");
+  await expect(form.getByLabel("Compared with")).toHaveValue("");
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await form.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await page.goto(`/b/${baseId}/dashboards/${boardId}`);
+
+  // What it is, how far from the day before, which way is better, in words.
+  const spent = widget(page, "Spent");
+  const lines = spent.getByRole("paragraph");
+  await expect(lines).toHaveCount(4);
+  await expect(lines.nth(1)).toHaveText("75");
+  await expect(lines.nth(2)).toHaveText("25 % less: better");
+  await expect(lines.nth(3)).toHaveText(/^\d.* · 100$/);
+  // At its own size, nothing of it is left to scroll to.
+  const hidden = () =>
+    lines
+      .first()
+      .evaluate((line) =>
+        [line.parentElement, line.parentElement?.parentElement].some(
+          (box) =>
+            box !== null &&
+            box !== undefined &&
+            (box.scrollHeight > box.clientHeight ||
+              box.scrollWidth > box.clientWidth),
+        ),
+      );
+  expect(await hidden()).toBe(false);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Either opens the rows it is worked out from.
+  await spent.getByRole("link", { name: "100: see the rows" }).click();
+  await expect(titles(page)).toHaveText(["Y-1", "Y-2"]);
+  await expect(kept(page)).toHaveText(/^Only the rows behind Spent \(\d.*\)$/);
+  await page.goBack();
+  await spent.getByRole("link", { name: "75: see the rows" }).click();
+  await expect(titles(page)).toHaveText(["T-1"]);
+
+  // Days chosen for the whole dashboard are its period, and as many before
+  // are the other's.
+  const days = { when: { from: "2026-04-05", until: "2026-04-20" } };
+  await page.goto(
+    `/b/${baseId}/dashboards/${boardId}?filters=${encodeURIComponent(
+      JSON.stringify(days),
+    )}`,
+  );
+  await expect(lines.nth(1)).toHaveText("120");
+  await expect(lines.nth(2)).toHaveText("500 % more: worse");
+  await expect(lines.nth(3)).toHaveText(/ · 20$/);
+  await expect(spent.getByText(/^Not filtered by/)).toHaveCount(0);
+  await spent
+    .getByRole("link", { name: "20: see the rows", exact: true })
+    .click();
+  await expect(titles(page)).toHaveText(["O-2"]);
+
+  // Someone else changes the widget while the page is open: its next figure
+  // is that of the widget as it is, and the days chosen still hold.
+  await page.goBack();
+  await expect(lines.nth(3)).toHaveText(/ · 20$/);
+  const response = await page.request.get(
+    `/trpc/dashboards.get?input=${encodeURIComponent(
+      JSON.stringify({ dashboardId: boardId }),
+    )}`,
+  );
+  const { result } = (await response.json()) as {
+    result: { data: { widgets: { id: string }[] } };
+  };
+  const [{ id: widgetId } = { id: "" }] = result.data.widgets;
+  const changed = (config: object) =>
+    send(page, "dashboards.upsertWidget", {
+      dashboardId: boardId,
+      widgetId,
+      title: "Spent",
+      kind: "metric",
+      config: { tableId, column: "amount", fn: "sum", ...config },
+    });
+  const sold = (amount: number) =>
+    send(page, "rows.insertMany", {
+      tableId,
+      rows: [{ title: "New", due: "2026-04-08", amount }],
+    });
+  await changed({});
+  await sold(1);
+  await expect(lines).toHaveText(["121"]);
+  await changed({ datedBy: "due", period: "month", against: "year_before" });
+  await sold(2);
+  await expect(lines).toHaveText([/2026$/, "123", / · nothing$/]);
+});

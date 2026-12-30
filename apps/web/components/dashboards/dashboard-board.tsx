@@ -2,6 +2,7 @@ import {
   type DashboardChoices,
   type DashboardFilter,
   dashboardFilterOn,
+  figureDatedBy,
   filteredField,
   NAME_CHARS,
   WIDGET_SIZES,
@@ -48,7 +49,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useCatalog } from "../../lib/session";
 import { LoadFailed } from "../shell/load-failed";
 import { BlockedSourcesBanner } from "../table/source-reach";
@@ -159,9 +160,12 @@ function DashboardEditor(props: BoardProps) {
   const catalog = useCatalog();
   const base = catalog.data?.find((item) => item.id === props.baseId);
   const manage = grants(base?.role, "dashboards.manage");
-  const board = useQuery(
-    api.dashboards.get.queryOptions({ dashboardId: props.dashboardId }),
-  );
+  // Read again with its figures: a page left open would ask for those of the
+  // widgets it knew, one of which a colleague may have changed.
+  const board = useQuery({
+    ...api.dashboards.get.queryOptions({ dashboardId: props.dashboardId }),
+    ...READ_AGAIN,
+  });
   const errorText = useErrorText();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<OpenForm | null>(null);
@@ -578,6 +582,7 @@ function DashboardEditor(props: BoardProps) {
               onCopy={() => void run(() => copyWidget(widget))}
               copied={widget.id === copied}
               onReverted={() => void reread(widget.id)}
+              onOutdated={() => void reread()}
               onDelete={() => void run(() => removeWidget(widget))}
               onDropWidget={(draggedId) => {
                 const layout = placeWidget(widgets, draggedId, index);
@@ -769,6 +774,8 @@ function WidgetCard(props: {
   copied: boolean;
   /** An earlier version was put back from the trail (ADR 0089). */
   onReverted: () => void;
+  /** It is no longer as this page asked for it: it is read again. */
+  onOutdated: () => void;
   onDelete: () => void;
   onDropWidget: (draggedId: string) => void;
   widget: WidgetModel;
@@ -786,12 +793,17 @@ function WidgetCard(props: {
   const readId = configString(props.widget.config, "tableId");
   // What the dashboard's filters keep of its table's rows (ADR 0253), and
   // those that say nothing of them.
-  const { filter, apart } = dashboardFilterOn(props.filters, props.choices, {
-    id: readId,
-    fields: (tables?.find((table) => table.id === readId)?.columns ?? []).map(
-      filteredField,
-    ),
-  });
+  const { filter, apart, chosen } = dashboardFilterOn(
+    props.filters,
+    props.choices,
+    {
+      id: readId,
+      fields: (tables?.find((table) => table.id === readId)?.columns ?? []).map(
+        filteredField,
+      ),
+      datedBy: figureDatedBy(props.widget),
+    },
+  );
   // A view's rows and an extension's are read by what draws them.
   const readsItself =
     props.widget.kind === "view_embed" || props.widget.kind === "extension";
@@ -802,6 +814,7 @@ function WidgetCard(props: {
         widgetId: props.widget.id,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         ...(filter && !readsItself ? { filter } : {}),
+        ...(chosen ? { chosen } : {}),
       },
       WHILE_SHOWN,
     ),
@@ -809,7 +822,12 @@ function WidgetCard(props: {
     // Another choice: what was drawn stays, faded, until the new is there.
     placeholderData: keepPreviousData,
   });
-  const fault = data.error ? widgetFault(reasonOf(data.error).code) : null;
+  const code = data.error ? reasonOf(data.error).code : undefined;
+  const fault = widgetFault(code);
+  const outdated = useEffectEvent(props.onOutdated);
+  useEffect(() => {
+    if (code === "invalid_arguments") outdated();
+  }, [code]);
   // A figure and a chart follow their table: once its rows change, they
   // are read again. A view's widget reads its own rows, and follows them.
   useTableChanges(

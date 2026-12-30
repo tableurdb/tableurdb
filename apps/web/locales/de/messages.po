@@ -1109,6 +1109,14 @@ msgstr "{base}, Eigentümer: {owners}"
 msgid "{base}: {role}"
 msgstr "{base}: {role}"
 
+#: components/dashboards/compared-figure.tsx
+msgid "{by, plural, one {# point less} other {# points less}}"
+msgstr "{by, plural, one {# Punkt weniger} other {# Punkte weniger}}"
+
+#: components/dashboards/compared-figure.tsx
+msgid "{by, plural, one {# point more} other {# points more}}"
+msgstr "{by, plural, one {# Punkt mehr} other {# Punkte mehr}}"
+
 #: components/grid/use-range-edits.ts
 msgid "{cells, plural, one {# cell copied} other {# cells copied}}"
 msgstr "{cells, plural, one {# Zelle kopiert} other {# Zellen kopiert}}"
@@ -1336,6 +1344,7 @@ msgstr "{field}: „{date}“ braucht ein Jahr mit vier Ziffern. Nichts wurde ge
 msgid "{field}: {value}"
 msgstr "{field}: {value}"
 
+#: components/dashboards/compared-figure.tsx
 #: components/dashboards/widget-figure.tsx
 msgid "{figure}: see the rows"
 msgstr "{figure}: Zeilen ansehen"
@@ -1819,6 +1828,14 @@ msgstr "{passed, plural, one {Die Automatisierungen der Schaltfläche liefen, ab
 msgid "{pending, plural, one {invitation waiting} other {invitations waiting}}"
 msgstr "{pending, plural, one {offene Einladung} other {offene Einladungen}}"
 
+#: components/dashboards/compared-figure.tsx
+msgid "{percent} less"
+msgstr "{percent} weniger"
+
+#: components/dashboards/compared-figure.tsx
+msgid "{percent} more"
+msgstr "{percent} mehr"
+
 #: components/fields/attachment-preview.tsx
 msgid "{position} of {total}"
 msgstr "{position} von {total}"
@@ -1870,6 +1887,14 @@ msgstr "{role}, durch die Regeln der Rolle eingeschränkt"
 #: components/admin/account-bases.tsx
 msgid "{role}, through the group {group}"
 msgstr "{role}, über die Gruppe {group}"
+
+#: components/dashboards/compared-figure.tsx
+msgid "{said}: better"
+msgstr "{said}: besser"
+
+#: components/dashboards/compared-figure.tsx
+msgid "{said}: worse"
+msgstr "{said}: schlechter"
 
 #: components/views/calendar-parts.tsx
 msgid "{shown}, day {nth} of {count}"
@@ -2023,6 +2048,10 @@ msgstr "{way}, leere zuerst"
 #: components/shell/notification-items.ts
 msgid "{webhooks, plural, one {# webhook} other {# webhooks}}"
 msgstr "{webhooks, plural, one {# Webhook} other {# Webhooks}}"
+
+#: components/dashboards/compared-figure.tsx
+msgid "{when}, by this hour"
+msgstr "{when}, bis zu dieser Uhrzeit"
 
 #: lib/snapshot-report.ts
 msgid "{widgets, plural, one {# widget that reads a source's table or a personal view, left out of its dashboard} other {# widgets that read a source's table or a personal view, left out of their dashboards}}"
@@ -2517,6 +2546,10 @@ msgstr "Name eines von einem Import erstellten Felds"
 #: components/fields/field-editor.tsx
 msgid "A field's name holds no brace: formulas name a field between them."
 msgstr "Der Name eines Felds enthält keine geschweifte Klammer: Formeln nennen ein Feld zwischen solchen Klammern."
+
+#: components/dashboards/widget-form.tsx
+msgid "A figure of a period is compared with the one before."
+msgstr "Die Zahl eines Zeitraums wird mit der des vorherigen verglichen."
 
 #: components/admin/limits-tab.tsx
 msgid "A file"
@@ -3381,6 +3414,10 @@ msgstr "ein Jahr ab heute"
 #: components/record/record-panel.tsx
 msgid "About"
 msgstr "Betrifft"
+
+#: components/dashboards/compared-figure.tsx
+msgid "About as much as before"
+msgstr "Etwa so viel wie zuvor"
 
 #: components/auth/auth-frame.tsx
 #: components/shell/about-dialog.tsx
@@ -4857,6 +4894,10 @@ msgstr "als Akteur"
 msgid "As an administrator"
 msgstr "Als Administrator"
 
+#: components/dashboards/widget-form.tsx
+msgid "As far as today, beside the one before as far as the same day. What is chosen of this date in the dashboard's filters takes its place."
+msgstr "Bis heute, neben dem vorherigen Zeitraum bis zum selben Tag. Was in den Filtern des Dashboards für dieses Datum gewählt ist, tritt an seine Stelle."
+
 #: components/table/change-link.tsx
 msgid "As it is"
 msgstr "Unverändert"
@@ -5196,6 +5237,11 @@ msgstr "Sicherungen"
 #: components/admin/auth-labels.ts
 msgid "Backups kept for"
 msgstr "Aufbewahrung der Sicherungen"
+
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
+msgid "Bad news"
+msgstr "Eine schlechte Nachricht"
 
 #: components/fields/field-settings.tsx
 msgid "Barcode"
@@ -6496,6 +6542,8 @@ msgstr "Commit nicht aufgezeichnet"
 msgid "Companies, contacts, and deals, with a kanban pipeline."
 msgstr "Unternehmen, Kontakte und Abschlüsse, mit einer Kanban-Pipeline."
 
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
 #: components/table/filter-builder.tsx
 msgid "Compared with"
 msgstr "Verglichen mit"
@@ -7171,6 +7219,11 @@ msgstr "Datumsformat"
 #: components/fields/formula-docs.ts
 msgid "date1 minus date2, in days by default; negative when date1 comes first."
 msgstr "Datum1 minus Datum2, standardmäßig in Tagen; negativ, wenn Datum1 früher liegt."
+
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
+msgid "Dated by"
+msgstr "Datiert nach"
 
 #: components/fields/field-meta.tsx
 #: components/fields/formula-docs.ts
@@ -8514,6 +8567,10 @@ msgstr "Alle Basen des Erstellers"
 #: components/views/kanban-view.tsx
 msgid "Every column is empty."
 msgstr "Jede Spalte ist leer."
+
+#: components/dashboards/widget-form.tsx
+msgid "Every date"
+msgstr "Alle Daten"
 
 #: components/history/setting-words.ts
 #: components/shell/schedule-choices.tsx
@@ -10019,6 +10076,16 @@ msgstr "Läuft nach einem Fehler weiter"
 #: components/table/automation-trial.tsx
 msgid "Goes on at the latest"
 msgstr "Geht spätestens weiter"
+
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
+msgid "Going up is"
+msgstr "Ein Anstieg ist"
+
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
+msgid "Good news"
+msgstr "Eine gute Nachricht"
 
 #: components/fields/option-color.tsx
 msgid "Green"
@@ -12818,6 +12885,10 @@ msgstr "Schmaler"
 msgid "Natural logarithm; blank for 0 or less."
 msgstr "Natürlicher Logarithmus; leer bei 0 oder weniger."
 
+#: components/dashboards/widget-form.tsx
+msgid "Neither good nor bad news"
+msgstr "Weder gute noch schlechte Nachricht"
+
 #: components/admin/auth-labels.ts
 msgid "Network address not allowed"
 msgstr "Netzwerkadresse nicht erlaubt"
@@ -13994,6 +14065,10 @@ msgstr "Text auf den Anmeldeseiten"
 msgid "Notes"
 msgstr "Notizen"
 
+#: components/dashboards/compared-figure.tsx
+msgid "nothing"
+msgstr "nichts"
+
 #: components/admin/logs-tab.tsx
 msgid "Nothing at this level since the process started."
 msgstr "Nichts auf dieser Stufe, seit der Prozess gestartet wurde."
@@ -15109,6 +15184,7 @@ msgstr "Zugriff pro Tabelle"
 msgid "Percent"
 msgstr "Prozent"
 
+#: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
 #: components/table/filter-builder.tsx
 msgid "Period"
@@ -20086,6 +20162,14 @@ msgstr "Das Feld kommt mit seinen Werten für {days} Tage in den Papierkorb der 
 msgid "The field holds more than {count} different values, too many for a list. Name the options to keep: the other values will be cleared."
 msgstr "Das Feld enthält mehr als {count} verschiedene Werte, zu viele für eine Liste. Benennen Sie die Optionen, die bleiben sollen: Die anderen Werte werden geleert."
 
+#: components/dashboards/widget-fault-note.tsx
+msgid "The field that dates this figure no longer holds dates. Edit the widget to choose another."
+msgstr "Das Feld, nach dem diese Zahl datiert ist, enthält kein Datum mehr. Bearbeiten Sie das Widget, um ein anderes zu wählen."
+
+#: lib/errors.ts
+msgid "The field this figure is dated by no longer holds dates"
+msgstr "Das Feld, nach dem diese Zahl datiert ist, enthält kein Datum mehr"
+
 #: components/grid/use-held-edit.ts
 msgid "The field you were editing is gone. Nothing was saved."
 msgstr "Das Feld, das Sie bearbeitet haben, gibt es nicht mehr. Nichts wurde gespeichert."
@@ -20640,6 +20724,11 @@ msgstr "Die Zahl ohne ihr Vorzeichen."
 msgid "the oldest still kept is of {time}"
 msgstr "die älteste noch aufbewahrte ist von {time}"
 
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
+msgid "The one before"
+msgstr "Der vorherige Zeitraum"
+
 #: components/admin/relaxations-tab.tsx
 msgid "The operator, in the environment"
 msgstr "Der Betreiber, in der Umgebung"
@@ -20901,6 +20990,11 @@ msgstr "Dieselben Ereignisse, als Syslog über TLS, an einen Kollektor in Ihrem 
 #: components/admin/limits-tab.tsx
 msgid "The same notice not sent again"
 msgstr "Derselbe Hinweis wird nicht erneut gesendet während"
+
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
+msgid "The same one a year before"
+msgstr "Derselbe ein Jahr zuvor"
 
 #: lib/errors.ts
 msgid "The schema kept for TableurDB does not exist in the client's database: its administrator must create it"
@@ -22062,6 +22156,10 @@ msgstr "Diese Liste nimmt keine neuen Optionen auf"
 msgid "this month"
 msgstr "dieser Monat"
 
+#: components/dashboards/widget-form.tsx
+msgid "This month"
+msgstr "Dieser Monat"
+
 #: components/public/unsubscribe-page.tsx
 msgid "This notice cannot be turned off: it warns you about your account or an administrator using emergency powers."
 msgstr "Dieser Hinweis lässt sich nicht abschalten: Er warnt Sie zu Ihrem Konto oder wenn ein Administrator Notfallrechte nutzt."
@@ -22139,6 +22237,10 @@ msgstr "Dieser Änderungsvorschlag wurde bereits beantwortet"
 #: lib/errors.ts
 msgid "This proposes nothing: the row already holds these values"
 msgstr "Damit wird nichts vorgeschlagen: Die Zeile enthält diese Werte bereits"
+
+#: components/dashboards/widget-form.tsx
+msgid "This quarter"
+msgstr "Dieses Quartal"
 
 #: lib/errors.ts
 msgid "This request took too long. Try again in a moment."
@@ -22426,6 +22528,10 @@ msgstr "Dieser Webhook schreibt jetzt an einen anderen Host: Geben Sie seinen HT
 msgid "this week"
 msgstr "diese Woche"
 
+#: components/dashboards/widget-form.tsx
+msgid "This week"
+msgstr "Diese Woche"
+
 #: components/dashboards/widget-fault-note.tsx
 msgid "This widget reads a personal view, which only its owner sees. Edit the widget to read a view everyone has."
 msgstr "Dieses Widget liest eine persönliche Ansicht, die nur die Person sieht, der sie gehört. Bearbeiten Sie das Widget, damit es eine Ansicht liest, die alle haben."
@@ -22449,6 +22555,10 @@ msgstr "Dieser Arbeitsbereich ist nicht verfügbar."
 #: components/table/filter-builder.tsx
 msgid "this year"
 msgstr "dieses Jahr"
+
+#: components/dashboards/widget-form.tsx
+msgid "This year"
+msgstr "Dieses Jahr"
 
 #: components/settings/restore-points.tsx
 msgid "Those made by hand are kept beside them."
@@ -22666,6 +22776,7 @@ msgstr "Um alle Zeilen zu schreiben, auf die ein Filter zutrifft, höchstens {li
 msgid "today"
 msgstr "heute"
 
+#: components/dashboards/widget-form.tsx
 #: components/table/with-values.tsx
 #: components/views/calendar-parts.tsx
 #: components/views/timeline-view.tsx

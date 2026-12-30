@@ -16,6 +16,7 @@ export function WidgetFaultNote({ fault }: { fault: WidgetFault }) {
             personal: t`This widget reads a personal view, which only its owner sees. Edit the widget to read a view everyone has.`,
             table: t`The table this widget reads was deleted. Restore it from the base's trash, or edit the widget.`,
             field: t`A field this widget reads was deleted. Restore it from the table's trash, or edit the widget to read another.`,
+            undated: t`The field that dates this figure no longer holds dates. Edit the widget to choose another.`,
             filter: t`The view this widget reads filters by a field that is gone. Correct the view's filter, or edit the widget.`,
           }[fault]
         }

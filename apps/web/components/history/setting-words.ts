@@ -168,6 +168,9 @@ const KEYS: Record<Key, MessageDescriptor> &
   secondFn: msg`Second measure`,
   secondColumn: msg`Second measured field`,
   orderBy: msg`Rows ordered by`,
+  datedBy: msg`Dated by`,
+  against: msg`Compared with`,
+  rise: msg`Going up is`,
   seriesBy: msg`Series by`,
   chartType: msg`Chart`,
   bins: msg`Bins`,
@@ -263,6 +266,11 @@ const CHOICES: Record<string, Record<string, MessageDescriptor>> = {
     histogram: msg`Histogram`,
     funnel: msg`Funnel`,
   },
+  against: {
+    before: msg`The one before`,
+    year_before: msg`The same one a year before`,
+  },
+  rise: { better: msg`Good news`, worse: msg`Bad news` },
   order: {
     field: msg`As the field orders them`,
     value: msg`Largest value first`,

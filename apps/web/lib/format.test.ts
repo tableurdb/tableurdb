@@ -9,6 +9,8 @@ import {
   toWriteValue,
   formatElapsed,
   formatSpan,
+  formatDays,
+  sharesOf,
 } from "./format";
 
 const NOW = Date.parse("2026-03-17T12:00:00Z");
@@ -53,6 +55,42 @@ describe("an instant, written for a person", () => {
     expect(intlLocale("xx")).toBe("en-GB");
     expect(formatDay(new Date(2026, 3, 3), "en-US")).toBe("03/04/2026");
     expect(formatDay(new Date(2026, 3, 3), "xx")).toBe("03/04/2026");
+  });
+});
+
+describe("formatDays", () => {
+  // The thin spaces some engines write around the dash.
+  const of = (from?: string, until?: string, language = "en") =>
+    formatDays({ from, until }, language).replace(/\s/g, " ");
+
+  it("writes what two days share once, and one day alone", () => {
+    expect(of("2026-11-01", "2026-11-30")).toMatch(/^1 ?– ?30 Nov 2026$/);
+    expect(of("2026-11-01", "2026-11-30", "fr")).toMatch(
+      /^1 ?– ?30 nov\. 2026$/,
+    );
+    expect(of("2026-12-28", "2027-01-03")).toMatch(
+      /^28 Dec 2026 – 3 Jan 2027$/,
+    );
+    expect(of("2026-11-01", "2026-11-01")).toBe("1 Nov 2026");
+  });
+
+  it("leaves open the end that is not said", () => {
+    expect(of(undefined, "2026-11-30")).toBe("… – 30 Nov 2026");
+    expect(of("2026-11-01")).toBe("1 Nov 2026 – …");
+    expect(of()).toBe("");
+  });
+});
+
+describe("sharesOf", () => {
+  it("knows a percentage by its measure, or by its field where it is kept", () => {
+    const field = {
+      kind: "number",
+      config: { number: { style: "percent" } },
+    } as const;
+    expect(sharesOf("percent_filled", undefined)).toBe(true);
+    expect(sharesOf("avg", field)).toBe(true);
+    expect(sharesOf("count_filled", field)).toBe(false);
+    expect(sharesOf("avg", { kind: "number", config: {} })).toBe(false);
   });
 });
 

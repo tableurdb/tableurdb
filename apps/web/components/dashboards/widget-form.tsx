@@ -229,7 +229,10 @@ export function WidgetForm(props: {
         </p>
       ) : null}
       {kind === "metric" ? (
-        <MeasureFields kind={kind} shown={shown} choose={choose} />
+        <>
+          <MeasureFields kind={kind} shown={shown} choose={choose} />
+          <ComparedFields choice={choice} shown={shown} choose={choose} />
+        </>
       ) : null}
       {kind === "chart" ? (
         <ChartFields choice={choice} shown={shown} choose={choose} />
@@ -490,6 +493,79 @@ function MeasureFields(props: {
           </p>
         </div>
       ) : null}
+    </>
+  );
+}
+
+/** The period a figure is of, and what it is compared with (ADR 0296). */
+function ComparedFields(props: {
+  choice: WidgetChoice;
+  shown: WidgetShown;
+  choose: Choose;
+}) {
+  const { t } = useLingui();
+  const { choice, shown, choose } = props;
+  const { figurePeriod } = shown;
+  if (shown.dating.length === 0) return null;
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="figure-period">{t`Period`}</Label>
+        <Select
+          id="figure-period"
+          value={figurePeriod}
+          aria-describedby="figure-period-hint"
+          onChange={(event) => choose({ figurePeriod: event.target.value })}
+        >
+          <option value="">{t`Every date`}</option>
+          <option value="day">{t`Today`}</option>
+          <option value="week">{t`This week`}</option>
+          <option value="month">{t`This month`}</option>
+          <option value="quarter">{t`This quarter`}</option>
+          <option value="year">{t`This year`}</option>
+        </Select>
+        <p id="figure-period-hint" className="text-xs text-muted-foreground">
+          {figurePeriod === ""
+            ? t`A figure of a period is compared with the one before.`
+            : t`As far as today, beside the one before as far as the same day. What is chosen of this date in the dashboard's filters takes its place.`}
+        </p>
+      </div>
+      {figurePeriod === "" ? null : (
+        <>
+          <FieldSelect
+            id="figure-dated"
+            label={t`Dated by`}
+            value={shown.datedBy}
+            fields={shown.dating}
+            onChange={(datedBy) => choose({ datedBy })}
+          />
+          {figurePeriod === "year" ? null : (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="figure-against">{t`Compared with`}</Label>
+              <Select
+                id="figure-against"
+                value={shown.against}
+                onChange={(event) => choose({ against: event.target.value })}
+              >
+                <option value="">{t`The one before`}</option>
+                <option value="year_before">{t`The same one a year before`}</option>
+              </Select>
+            </div>
+          )}
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="figure-rise">{t`Going up is`}</Label>
+            <Select
+              id="figure-rise"
+              value={choice.rise}
+              onChange={(event) => choose({ rise: event.target.value })}
+            >
+              <option value="">{t`Neither good nor bad news`}</option>
+              <option value="better">{t`Good news`}</option>
+              <option value="worse">{t`Bad news`}</option>
+            </Select>
+          </div>
+        </>
+      )}
     </>
   );
 }
