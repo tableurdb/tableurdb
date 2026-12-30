@@ -613,3 +613,104 @@ test("a dashboard's reader chooses what its dates are grouped by", async ({
   await expect(dates).toHaveValue("quarter");
   await expect(lines).toHaveText(["Q1 2026", "Q2 2026"]);
 });
+
+// The bar already says what its reader would go and choose in the filters.
+test("a mark filters its dashboard, or opens its rows", async ({ page }) => {
+  const { baseId, tableId, boardId, place } = await orders(page, "Mark Reader");
+  await place("All", "metric", { column: "amount", fn: "sum" }, 0);
+  await place(
+    "Regions",
+    "chart",
+    { chartType: "bar", fn: "count_all", groupBy: "region" },
+    3,
+  );
+  await place(
+    "Months",
+    "pivot",
+    {
+      fn: "count_all",
+      rowsBy: "due",
+      rowsPeriod: "month",
+      columnsBy: "region",
+    },
+    6,
+  );
+  await place("Kinds", "chart", { fn: "count_all", groupBy: "kind" }, 9);
+  await send(page, "dashboards.update", {
+    dashboardId: boardId,
+    filters: ["region", "due"].map((column) => ({
+      id: `by${column}`,
+      label: column === "due" ? "Due" : "Region",
+      fields: [{ tableId, column }],
+    })),
+  });
+  await page.goto(`/b/${baseId}/dashboards/${boardId}`);
+  const total = widget(page, "All").getByRole("link");
+  await expect(total).toHaveText("150");
+
+  const drawing = page.getByRole("img", { name: "Regions" }).locator("svg");
+  await expect(drawing.getByText("North")).toBeVisible();
+  const menu = page.getByRole("menu", { name: "North" });
+  /** Presses the first bar, the tallest: North's, alone or beside South's. */
+  const pressNorth = async () => {
+    const box = await drawing.boundingBox();
+    if (!box) throw new Error("no drawing");
+    // The chart may still be growing its bars, or be read again.
+    await expect(async () => {
+      const alone = (await drawing.getByText("No value").count()) === 0;
+      await page.mouse.click(
+        box.x + box.width * (alone ? 0.55 : 0.25),
+        box.y + box.height / 2,
+      );
+      await expect(menu).toBeVisible({ timeout: 1000 });
+    }).toPass();
+  };
+  await pressNorth();
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "See the rows",
+    "Filter by “Region”: North",
+  ]);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await menu.getByRole("menuitem", { name: /^Filter by/ }).click();
+  await expect(total).toHaveText("60");
+  const region = page.getByLabel("Region", { exact: true });
+  await expect(region).toHaveValue("North");
+  await expect(region).toHaveAccessibleDescription("Whole text");
+  await expect(drawing.getByText("No value")).toHaveCount(0);
+
+  // The same mark again takes it off; or its rows are seen.
+  await pressNorth();
+  await menu
+    .getByRole("menuitem", { name: "Stop filtering by “Region”" })
+    .click();
+  await expect(total).toHaveText("150");
+  await expect(region).toHaveValue("");
+  await pressNorth();
+  await menu.getByRole("menuitem", { name: "See the rows" }).press("Enter");
+  await expect(kept(page)).toHaveText("Only the rows behind Regions (North)");
+  await expect(titles(page)).toHaveText(["O-1", "O-2", "O-3"]);
+  await page.goBack();
+
+  // From the keyboard, the name of a line: the days of its month.
+  const march = widget(page, "Months").getByRole("button", {
+    name: "Mar 2026: filter by “Due”",
+  });
+  await march.press("Enter");
+  await expect(total).toHaveText("30");
+  await expect(page.getByLabel("Due: from")).toHaveValue("2026-03-01");
+  await expect(page.getByLabel("Due: until")).toHaveValue("2026-03-31");
+  await expect(march).toBeFocused();
+  await expect(march).toHaveAttribute("aria-pressed", "true");
+  await march.press("Enter");
+  await expect(total).toHaveText("150");
+  // A text typed is a part of one, as it was.
+  await region.fill("ort");
+  await expect(total).toHaveText("60");
+  await expect(region).toHaveAccessibleDescription("");
+
+  // No filter reads the kinds: their names are names, their bars open rows.
+  const kinds = widget(page, "Kinds");
+  await kinds.getByRole("button", { name: "Show the table of values" }).click();
+  await expect(kinds.getByRole("rowheader")).toHaveText(["Shop", "Web"]);
+  await expect(kinds.getByRole("rowheader").getByRole("button")).toHaveCount(0);
+});

@@ -436,6 +436,11 @@ written, and name it if it is a budget or a quota. The figure says how much of i
 reached; a chart of columns, bars, lines or areas draws a broken line at it. The goal of a
 month is shown for a month: not for the year, nor for days chosen by hand.
 
+Where one of the dashboard's filters reads what a figure is grouped by, the figure
+chooses in it. Press a bar, then "Filter by “Region”: North", and the whole dashboard
+follows; the same bar takes it off. In a pivot table or a chart's table of values, press
+the name of the line.
+
 A figure opens the rows it is worked out from: press a number, a bar, a cell of a
 pivot table, a step of a funnel, or the plot of a curve above a date. The table
 opens on those rows alone, says which they are, and takes you back to the

@@ -20,6 +20,9 @@ export type DayKept = {
   zone?: string | undefined;
 };
 
+/** The day it is for whoever reads, whatever a field keeps for itself. */
+export const READER_DAY: DayKept = { withTime: true };
+
 /** A date field a view places rows by. */
 export type DayField = DayKept & { name: string };
 

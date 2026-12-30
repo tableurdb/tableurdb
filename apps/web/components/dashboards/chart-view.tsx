@@ -36,7 +36,10 @@ import { listenToPresses } from "./chart-press";
 import type { FigureOpens } from "./figure-address";
 import { type Goal, goalWritten } from "./figure-goal";
 import { hasRows } from "./figure-opens";
+import { type FigurePicks, lineKeys } from "./figure-picks";
 import { FunnelView } from "./funnel-view";
+import { GroupName } from "./group-name";
+import { MarkMenu, type NamedPick } from "./mark-menu";
 import { RowsLink, useOpenRows } from "./rows-link";
 import { SERIES_COLOURS } from "./series-colours";
 import { type RowStateName, useKeyLabel } from "./key-label";
@@ -247,6 +250,10 @@ type ChartProps = {
   goal: Goal | null;
   /** Where the rows behind its marks are. */
   opens?: FigureOpens | undefined;
+  /** What its groups choose in the dashboard's filters. */
+  picks?: FigurePicks | undefined;
+  /** Another choice was made since: its figures are being read again. */
+  awaited: boolean;
 };
 
 /**
@@ -496,22 +503,69 @@ function DrawnChart(props: ChartProps) {
     (row) => row.id,
   );
   const single = data.series.length === 1;
-  const targetOf = (at: number, series: number) => {
+  const lines = lineKeys(data.keys ?? []);
+  const placeOf = (at: number, series: number) => {
     const place = markPlace(props.data, data.keys, at, series, pie);
-    return place && (pie || rowsAt(props.data, at, series))
-      ? props.opens?.(place)
-      : undefined;
+    return pie || rowsAt(props.data, at, series) ? place : undefined;
   };
+  const targetOf = (at: number, series: number) => {
+    const place = placeOf(at, series);
+    return place && props.opens?.(place);
+  };
+  /** What a mark's category, and its series, choose in the filters. */
+  const picksAt = (place: FigurePlace): NamedPick[] => {
+    const { category, series } = props.data.keyTypes;
+    const span = props.data.period;
+    const group = props.picks?.(grouped?.name, place.key, span);
+    const part = props.picks?.(parted?.name, place.series);
+    return [
+      ...(group
+        ? [
+            {
+              name: keyLabel(place.key ?? null, category, span, grouped),
+              pick: group,
+            },
+          ]
+        : []),
+      // A field that parts the bars it names is chosen in once.
+      ...(part && parted?.name !== grouped?.name
+        ? [
+            {
+              name: keyLabel(place.series ?? null, series, null, parted),
+              pick: part,
+            },
+          ]
+        : []),
+    ];
+  };
+  const [pressed, setPressed] = useState<{
+    place: FigurePlace;
+    point: { x: number; y: number };
+  } | null>(null);
+  const offered = pressed ? picksAt(pressed.place) : [];
   const openRows = useOpenRows();
   const curve = data.chartType === "line" || data.chartType === "area";
-  const leads = props.opens !== undefined;
+  const leads = props.opens !== undefined || props.picks !== undefined;
   useEffect(() => {
     const node = ref.current;
     const chart = node && echarts.getInstanceByDom(node);
-    if (!chart || !leads) return;
-    return listenToPresses(chart, curve, (at, series) => {
-      const target = targetOf(at, series);
-      if (target) openRows(target);
+    // What is drawn after another choice still counts the rows of before.
+    if (!chart || !leads || props.awaited) return;
+    return listenToPresses(chart, curve, (at, series, { x, y }) => {
+      const place = placeOf(at, series);
+      if (!place) return;
+      const target = props.opens?.(place);
+      const [first, ...others] = picksAt(place);
+      if (!first) {
+        if (target) openRows(target);
+        return;
+      }
+      if (!target && others.length === 0) {
+        first.pick.toggle();
+        return;
+      }
+      const { left, top } = node.getBoundingClientRect();
+      setPressed({ place, point: { x: left + x, y: top + y } });
     });
   });
   // Among shares of the total, what is not drawn is a share of its own.
@@ -574,9 +628,19 @@ function DrawnChart(props: ChartProps) {
             </thead>
             <tbody>
               {tableRows.map((row) => (
-                <tr key={row.id} className="border-t border-border">
+                <tr
+                  key={lines[row.index] ?? row.id}
+                  className="border-t border-border"
+                >
                   <th scope="row" className="py-1 pr-2 font-normal">
-                    {row.category}
+                    <GroupName
+                      name={row.category}
+                      pick={props.picks?.(
+                        grouped?.name,
+                        data.keys?.[row.index],
+                        props.data.period,
+                      )}
+                    />
                   </th>
                   {data.series.map((item, index) => (
                     <td key={index} className="py-1 pr-2 text-right">
@@ -594,6 +658,13 @@ function DrawnChart(props: ChartProps) {
           </table>
         </TableScroll>
       ) : null}
+      <MarkMenu
+        point={pressed && offered.length > 0 ? pressed.point : null}
+        name={offered.map(({ name }) => name).join(", ")}
+        target={pressed ? props.opens?.(pressed.place) : undefined}
+        picks={offered}
+        onClose={() => setPressed(null)}
+      />
       <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
         <button
           type="button"

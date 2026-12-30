@@ -1,5 +1,6 @@
 import {
   type ChartPeriod,
+  type DashboardChoice,
   type DashboardChoices,
   type DashboardFilter,
   dashboardFilterOn,
@@ -57,6 +58,7 @@ import { useCatalog } from "../../lib/session";
 import { LoadFailed } from "../shell/load-failed";
 import { BlockedSourcesBanner } from "../table/source-reach";
 import { trpc, useTRPC, WHILE_SHOWN } from "../../lib/trpc";
+import { useWeekStart } from "../../lib/week";
 import { grants } from "../../lib/types";
 import { PromptDialog } from "../shell/dialogs";
 import { Earlier } from "../history/earlier";
@@ -81,11 +83,14 @@ import {
 } from "./dashboard-filter-model";
 import { DashboardFiltersForm } from "./dashboard-filters-form";
 import { figureOpens } from "./figure-opens";
+import { figurePicks } from "./figure-picks";
 import { READ_AGAIN } from "./read-again";
 import { ShareDashboard } from "./share-dashboard";
 import { TextBody, TextWidget } from "./text-widget";
 import { ExtensionWidget } from "./extension-widget";
 import { ViewWidget } from "./view-widget";
+import { useToday } from "../views/use-clock";
+import { READER_DAY } from "../views/view-days";
 import { WidgetFaultNote } from "./widget-fault-note";
 import { WidgetForm } from "./widget-form";
 import {
@@ -194,6 +199,8 @@ function DashboardEditor(props: BoardProps) {
       search: { filters: props.choices, dates: props.dates, ...next },
       replace: true,
     });
+  const pick = (id: string, choice: DashboardChoice | undefined) =>
+    choose({ filters: withChoice(choices, id, choice) });
   // After a version was put back from the trail: the dashboard, the list
   // of dashboards (its name), and the widget's own figures.
   async function reread(widgetId?: string) {
@@ -577,9 +584,7 @@ function DashboardEditor(props: BoardProps) {
             ? { value: props.dates, onChange: (dates) => choose({ dates }) }
             : undefined
         }
-        onChoose={(id, choice) =>
-          choose({ filters: withChoice(choices, id, choice) })
-        }
+        onChoose={pick}
         onClear={() => choose({ filters: undefined })}
       />
       <div className="@container">
@@ -592,6 +597,7 @@ function DashboardEditor(props: BoardProps) {
               widget={widget}
               filters={dashboard.filters}
               choices={choices}
+              onChoose={pick}
               dates={props.dates}
               editing={modifying}
               first={index === 0}
@@ -805,6 +811,8 @@ function WidgetCard(props: {
   widget: WidgetModel;
   filters: readonly DashboardFilter[];
   choices: DashboardChoices;
+  /** A group of one of its figures is chosen in a filter. */
+  onChoose: (id: string, choice: DashboardChoice | undefined) => void;
   dates: ChartPeriod | undefined;
 }) {
   const { t } = useLingui();
@@ -882,6 +890,15 @@ function WidgetCard(props: {
     table: tables?.find((table) => table.id === readId),
     choices: props.choices,
     dates: props.dates,
+  });
+  const picks = figurePicks({
+    widget: props.widget,
+    tables,
+    filters: props.filters,
+    choices: props.choices,
+    today: useToday(READER_DAY),
+    weekStart: useWeekStart(),
+    onChoose: props.onChoose,
   });
   const { dragProps, dragButtonProps, isDragging } = useWidgetDrag(
     props.widget.id,
@@ -1029,6 +1046,8 @@ function WidgetCard(props: {
                 opens={
                   props.editing || data.isPlaceholderData ? undefined : opens
                 }
+                picks={props.editing ? undefined : picks}
+                awaited={data.isPlaceholderData}
               />
             ) : fault ? (
               // What it reads is gone: trying again would answer the same.

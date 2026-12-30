@@ -160,6 +160,31 @@ test("a dashboard's link shows its figures to anyone, and none of its rows", asy
   await visitor.getByRole("button", { name: "Clear the filters" }).click();
   await expect(total).toHaveText("3,210");
 
+  // A bar pressed filters at once, having no rows to show; so does the name
+  // of a line, which takes its choice back as well.
+  const bars = widget(visitor, "By state").getByRole("img").locator("svg");
+  // Read again without the filter: both bars stand where they were.
+  await expect(bars.getByText("To do")).toBeVisible();
+  const drawing = await bars.boundingBox();
+  const done = await bars.getByText("Done").boundingBox();
+  if (!drawing || !done) throw new Error("no drawing");
+  await expect(async () => {
+    // Over its name, once it has grown there: two of the three are done.
+    await visitor.mouse.click(
+      done.x + done.width / 2,
+      drawing.y + drawing.height * 0.6,
+    );
+    await expect(visitor).toHaveURL(/filters=/, { timeout: 1000 });
+  }).toPass();
+  await expect(total).toHaveText("3,200");
+  await expect(visitor.getByRole("menu")).toHaveCount(0);
+  const line = widget(visitor, "Sales by state").getByRole("button", {
+    name: "Done: filter by “State”",
+  });
+  await expect(line).toHaveAttribute("aria-pressed", "true");
+  await line.click();
+  await expect(total).toHaveText("3,210");
+
   await visitor.setViewportSize({ width: 320, height: 640 });
   await expect(widget(visitor, "By state")).toBeVisible();
   expect(

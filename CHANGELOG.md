@@ -138,6 +138,11 @@ first.
   areas draws a broken line at it. It is typed in the figure's unit, `7:30` for a duration.
   Set for a month, it is not shown for the year or the days a reader chooses. A base's
   snapshot that holds one is refused by a version before this one. ADR 0299.
+- **A bar filters the whole dashboard.** Press North, choose "Filter by “Region”: North",
+  and every widget follows, where one of the dashboard's filters reads the regions. The
+  name of a line does it at once in a pivot table or the values of a chart; so does a bar
+  on a public link, which has no rows to show. The same mark takes it off.
+  In the address, the choice of a text may now say `"whole": true`. ADR 0301.
 - **Days, weeks or months, at the reader's choice.** Beside a dashboard's filters, "Dates
   grouped by" brings every chart and pivot table of dates to the day, the week, the month,
   the quarter or the year, for whoever chose it alone. Nothing is to be arranged. A pivot

@@ -17,6 +17,8 @@ import type { CatalogColumn } from "../../lib/types";
 import { SortHeader, useColumnSort } from "../sort-header";
 import type { FigureOpens } from "./figure-address";
 import { hasRows } from "./figure-opens";
+import { type FigurePicks, lineKeys } from "./figure-picks";
+import { GroupName } from "./group-name";
 import { type RowStateName, useKeyLabel } from "./key-label";
 import { RowsLink } from "./rows-link";
 import type { DateSpan } from "./span-label";
@@ -67,6 +69,8 @@ export function PivotView(props: {
   people: People;
   /** Where the rows behind its cells and its totals are. */
   opens?: FigureOpens | undefined;
+  /** What its lines choose in the dashboard's filters. */
+  picks?: FigurePicks | undefined;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
@@ -100,6 +104,7 @@ export function PivotView(props: {
   // A column is sorted by its key, not its place: read again with a
   // month more before it, the lines stay in the order of the same one.
   const columnKeys = data.columns.map((key) => `column:${JSON.stringify(key)}`);
+  const drawn = lineKeys(data.rows);
   const lines = sortRows(
     data.rows.map((key, index) => ({
       index,
@@ -164,9 +169,16 @@ export function PivotView(props: {
             </thead>
             <tbody>
               {lines.map((line) => (
-                <tr key={line.index} className="border-t border-border">
+                <tr key={drawn[line.index]} className="border-t border-border">
                   <th scope="row" className={`${PINNED} px-2 py-1 font-normal`}>
-                    {line.label}
+                    <GroupName
+                      name={line.label}
+                      pick={props.picks?.(
+                        props.rowsBy?.name,
+                        line.key,
+                        data.periods.row,
+                      )}
+                    />
                   </th>
                   {data.columns.map((series, column) => (
                     <td key={column} className={FIGURE}>

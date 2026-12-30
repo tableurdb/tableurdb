@@ -4,6 +4,7 @@
  * screen on a wall keeps up by itself, with nobody signed in.
  */
 import {
+  type DashboardChoice,
   type DashboardChoices,
   type DashboardFilter,
   dashboardFilterOn,
@@ -20,6 +21,7 @@ import { reasonOf } from "../../lib/errors";
 import { unreadable } from "../../lib/failed-reads";
 import { usePageTab } from "../../lib/page-tab";
 import { type RouterOutputs, trpc, useTRPC, WHILE_SHOWN } from "../../lib/trpc";
+import { useWeekStart } from "../../lib/week";
 import type { CatalogColumn } from "../../lib/types";
 import { InstanceMark } from "../brand/instance-mark";
 import { DashboardFilterBar } from "../dashboards/dashboard-filter-bar";
@@ -42,11 +44,14 @@ import {
   WIDGET_PLACE,
   widgetCell,
 } from "../dashboards/widget-layout";
+import { figurePicks } from "../dashboards/figure-picks";
 import { TextWidget } from "../dashboards/text-widget";
 import { READ_AGAIN } from "../dashboards/read-again";
 import { configString } from "../dashboards/widget-form-model";
 import { widgetFault } from "../dashboards/widget-view";
 import { AboutButton } from "../shell/about-dialog";
+import { useToday } from "../views/use-clock";
+import { READER_DAY } from "../views/view-days";
 import { TIME_ZONE } from "./link-rows";
 import { ASK_LINK, ShareOpened, useShareAccess } from "./share-access";
 
@@ -133,6 +138,8 @@ function LinkedDashboard({
     const read = readingOrder(data.widgets);
     return partial ? packWidgets(read) : read;
   }, [data.widgets, partial]);
+  const pick = (id: string, choice: DashboardChoice | undefined) =>
+    onChoose(withChoice(choices, id, choice));
   return (
     <main className="flex h-screen flex-col">
       <header className="flex items-center gap-2 border-b border-border bg-card px-4 py-3">
@@ -153,7 +160,7 @@ function LinkedDashboard({
           filters={dashboard.filters}
           choices={choices}
           tables={tables}
-          onChoose={(id, choice) => onChoose(withChoice(choices, id, choice))}
+          onChoose={pick}
           onClear={() => onChoose(undefined)}
         />
         <div className="@container">
@@ -170,6 +177,7 @@ function LinkedDashboard({
                   tables={tables}
                   filters={dashboard.filters}
                   choices={choices}
+                  onChoose={pick}
                 />
               ),
             )}
@@ -192,6 +200,7 @@ function LinkedWidget({
   tables,
   filters,
   choices,
+  onChoose,
 }: {
   token: string;
   access: string | undefined;
@@ -199,6 +208,8 @@ function LinkedWidget({
   tables: readonly ReadTable[];
   filters: readonly DashboardFilter[];
   choices: DashboardChoices;
+  /** A group of one of its figures is chosen in a filter. */
+  onChoose: (id: string, choice: DashboardChoice | undefined) => void;
 }) {
   const { t } = useLingui();
   const api = useTRPC();
@@ -233,6 +244,15 @@ function LinkedWidget({
     // Another choice: what was drawn stays, faded, until the new is there.
     placeholderData: keepPreviousData,
   });
+  const picks = figurePicks({
+    widget,
+    tables,
+    filters,
+    choices,
+    today: useToday(READER_DAY),
+    weekStart: useWeekStart(),
+    onChoose,
+  });
   const shown = unreadable(data) ? undefined : data.data;
   const gone = data.error
     ? widgetFault(reasonOf(data.error).code) !== null
@@ -266,6 +286,8 @@ function LinkedWidget({
             title={widget.title}
             config={widget.config}
             tables={tables}
+            picks={picks}
+            awaited={data.isPlaceholderData}
           />
         ) : gone ? (
           // Its visitor restores nothing: they are not told what to.
