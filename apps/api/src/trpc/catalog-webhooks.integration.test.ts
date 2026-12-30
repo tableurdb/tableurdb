@@ -95,7 +95,7 @@ describe("a table's webhooks", () => {
       const { id, target } = await hook();
       mailOn();
       expect(await owner.call().catalog.testWebhook({ webhookId: id })).toEqual(
-        { ok: true, status: 250, error: null },
+        { ok: true, status: 250, error: null, withRow: false },
       );
       const mail = await smtp.next(target);
       expect(mail.data).toContain('"event": "test"');
@@ -117,7 +117,12 @@ describe("a table's webhooks", () => {
       const { id } = await hook();
       mailOff();
       expect(await owner.call().catalog.testWebhook({ webhookId: id })).toEqual(
-        { ok: false, status: null, error: "Mail is not configured" },
+        {
+          ok: false,
+          status: null,
+          error: "Mail is not configured",
+          withRow: false,
+        },
       );
       expect(await deliveriesOf(id)).toEqual([
         expect.objectContaining({

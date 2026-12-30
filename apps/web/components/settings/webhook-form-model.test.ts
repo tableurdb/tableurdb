@@ -6,6 +6,7 @@ import {
   type Hook,
   webhookChanges,
   webhookDraft,
+  type WebhookDraft,
   webhookTyped,
 } from "./webhook-form-model";
 
@@ -111,15 +112,18 @@ describe("webhookChanges", () => {
     });
   });
 
-  it("sends a header typed again, and none for a mail", () => {
-    const typed = {
+  it("sends the headers typed again, and none for a mail", () => {
+    const typed: WebhookDraft = {
       ...draft,
       keepHeaders: false,
-      headerName: " X-Team ",
-      headerValue: "ops",
+      headers: [
+        [" X-Team ", "ops"],
+        ["", ""],
+        ["Authorization", "Bearer made-up"],
+      ],
     };
     expect(webhookChanges(saved, typed)).toEqual({
-      headers: { "X-Team": "ops" },
+      headers: { "X-Team": "ops", Authorization: "Bearer made-up" },
     });
     expect(draftHeaders({ ...typed, kind: "smtp" })).toBeUndefined();
   });
@@ -152,6 +156,12 @@ describe("webhookTyped", () => {
     expect(
       webhookTyped(null, blank, { ...blank, target: "https://a.example" }),
     ).toBe(true);
+    expect(webhookTyped(null, blank, { ...blank, headers: [["", ""]] })).toBe(
+      false,
+    );
+    expect(webhookTyped(null, blank, { ...blank, headers: [["", "x"]] })).toBe(
+      true,
+    );
     expect(webhookTyped(saved, opened, { ...opened, keepHeaders: false })).toBe(
       true,
     );
@@ -159,24 +169,47 @@ describe("webhookTyped", () => {
 });
 
 describe("draftHeaderRefusal", () => {
-  const refused = (headerName: string, headerValue: string, kept = false) =>
+  const refused = (headers: WebhookDraft["headers"], kept = false) =>
     draftHeaderRefusal({
       ...webhookDraft(null, fields),
       kind: "http",
       keepHeaders: kept,
-      headerName,
-      headerValue,
+      headers,
     });
 
-  it("takes a header of its own, none, and one already kept", () => {
-    expect(refused("X-Team", "blue")).toBeNull();
-    expect(refused("", "")).toBeNull();
-    expect(refused("Host", "", true)).toBeNull();
+  it("takes headers of its own, none, an empty line, and those already kept", () => {
+    expect(
+      refused([
+        ["X-Team", "blue"],
+        ["", ""],
+        ["Authorization", "Bearer made-up"],
+      ]),
+    ).toBeNull();
+    expect(refused([])).toBeNull();
+    expect(refused([["Host", ""]], true)).toBeNull();
   });
 
   it("refuses a value without a name, a name that is not one, and one the instance sets", () => {
-    expect(refused("", "blue")).toBe("name");
-    expect(refused("X Team", "blue")).toBe("name");
-    expect(refused("Content-Type", "text/csv")).toBe("reserved");
+    const why = (name: string, value: string) => refused([[name, value]])?.why;
+    expect(why("", "blue")).toBe("name");
+    expect(why("X Team", "blue")).toBe("name");
+    expect(why("Content-Type", "text/csv")).toBe("reserved");
+  });
+
+  it("says which line is refused, one given twice being the second", () => {
+    expect(
+      refused([
+        ["", ""],
+        ["X-Team", "blue"],
+        ["Host", "example.org"],
+      ]),
+    ).toEqual({ line: 2, why: "reserved" });
+    expect(
+      refused([
+        ["X-Team", "blue"],
+        ["", ""],
+        ["x-team", "red"],
+      ]),
+    ).toEqual({ line: 2, why: "twice" });
   });
 });

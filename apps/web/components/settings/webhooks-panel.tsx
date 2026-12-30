@@ -58,6 +58,7 @@ import {
   type WebhookDraft,
   webhookTyped,
 } from "./webhook-form-model";
+import { WebhookHeaders } from "./webhook-headers";
 import type { People } from "../../lib/people";
 
 type SentAgainDays = (typeof SENT_AGAIN_DAYS)[number];
@@ -488,6 +489,7 @@ function WebhookForm(props: {
   const headerWords = useHeaderWords();
   const refusedHeader = draftHeaderRefusal(draft);
   const id = (part: string) => `hook-${part}-${hook?.id ?? props.tableId}`;
+  const headerId = (line: number) => id(`header-${String(line)}`);
 
   async function save() {
     refusal.clear();
@@ -517,8 +519,8 @@ function WebhookForm(props: {
       },
       {
         missing: refusedHeader !== null,
-        say: refusedHeader ? headerWords[refusedHeader] : "",
-        field: id("header"),
+        say: refusedHeader ? headerWords[refusedHeader.why] : "",
+        field: headerId(refusedHeader?.line ?? 0),
       },
     ]);
     if (!ready) return;
@@ -679,31 +681,16 @@ function WebhookForm(props: {
             checked={draft.keepHeaders}
             onChange={(event) => change({ keepHeaders: event.target.checked })}
           />
-          {t`Keep the HTTP header it has`}
+          {t`Keep the HTTP headers it has`}
         </label>
       ) : null}
       {draft.kind === "http" && !draft.keepHeaders ? (
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor={id("header")}>{t`HTTP header`}</Label>
-            <Input
-              id={id("header")}
-              aria-invalid={needs.invalid(id("header"))}
-              className="w-44"
-              placeholder="Authorization"
-              value={draft.headerName}
-              onChange={(event) => change({ headerName: event.target.value })}
-            />
-          </div>
-          <Input
-            aria-label={t`Header value`}
-            className="min-w-48 flex-1"
-            type="password"
-            autoComplete="off"
-            value={draft.headerValue}
-            onChange={(event) => change({ headerValue: event.target.value })}
-          />
-        </div>
+        <WebhookHeaders
+          lines={draft.headers}
+          fieldId={headerId}
+          invalid={needs.invalid}
+          onChange={(headers) => change({ headers })}
+        />
       ) : null}
       {props.onRenew ? (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -771,6 +758,13 @@ export function WebhooksPanel(props: {
       queryKey: api.catalog.webhooks.queryKey({ tableId: props.tableId }),
     });
   const { run: act } = useAct(refresh);
+  /** What a test that arrived says: a webhook that finds no row tells of none. */
+  const testSent = (result: { status: number | null; withRow: boolean }) => {
+    const status = result.status ?? "—";
+    return result.withRow
+      ? t`Test sent (${status}), about the first row this webhook tells of`
+      : t`Test sent (${status}), about no row: this webhook finds none to tell of`;
+  };
   return (
     <div className="flex flex-col gap-2">
       {hooks.isError && !hooks.data ? (
@@ -845,10 +839,7 @@ export function WebhooksPanel(props: {
                       const result = await trpc.catalog.testWebhook.mutate({
                         webhookId: hook.id,
                       });
-                      if (result.ok)
-                        toast.success(
-                          t`Test sent (${{ status: result.status ?? "—" }})`,
-                        );
+                      if (result.ok) toast.success(testSent(result));
                       else
                         toast.error(
                           t`Test failed: ${{ error: result.error ? errorText(result.error) : "—" }}`,

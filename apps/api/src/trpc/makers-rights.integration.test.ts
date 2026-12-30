@@ -15,7 +15,11 @@ import { addLocalGroupMember, createLocalGroup } from "../scim/groups.js";
 import { withAudit } from "../data/audit-context.js";
 import { fakeSmtp } from "../mail.test-helpers.js";
 import { addDeliveries, runDelivery } from "../outbound/deliveries.js";
-import { handleWebhookEvent, webhookDestination } from "../webhooks.js";
+import {
+  handleWebhookEvent,
+  testWebhook,
+  webhookDestination,
+} from "../webhooks.js";
 import { adminBench } from "./admin-bench.test-helpers.js";
 import {
   enrollTotp,
@@ -607,6 +611,46 @@ describe("a view changed by a member who could not make its link", () => {
       const { webhookId, deliveryId, target } = await kept(event());
       await editor.call().catalog.updateWebhook({ webhookId, target });
       expect(await attempt(deliveryId, target)).toEqual(refused);
+    });
+
+    it("sends another maker the row of a test as they read it, and none kept from them", async () => {
+      /** A test of its owner that failed, then given to the editor and sent again. */
+      const again = async (team: string) => {
+        hooks += 1;
+        const target = `hook-${String(hooks)}@example.org`;
+        const { id: webhookId } = await owner.call().catalog.createWebhook({
+          tableId: people,
+          kind: "smtp",
+          target,
+          events: ["update"],
+          filter: {
+            conjunction: "and",
+            conditions: [
+              ...where("team", team).conditions,
+              ...where("title", "Cy").conditions,
+            ],
+          },
+          includeValues: true,
+        });
+        await testWebhook(
+          { db, key: new Map() as never, smtp: {}, log: () => undefined },
+          webhookId,
+        );
+        const { id: deliveryId, payload } = await db
+          .selectFrom("deliveries")
+          .select(["id", "payload"])
+          .where("webhookId", "=", webhookId)
+          .executeTakeFirstOrThrow();
+        expect(payload).toMatchObject({ row: { fields: { salary: "91234" } } });
+        await editor.call().catalog.updateWebhook({ webhookId, target });
+        await editor.call().catalog.retryDelivery({ deliveryId });
+        return attempt(deliveryId, target);
+      };
+      const sent = await again("North");
+      expect(sent).toMatchObject({ event: "test", rowId: rows.north });
+      expect(sent).toHaveProperty("row.fields.title", "Cy");
+      expect(sent).not.toHaveProperty("row.fields.salary");
+      expect(await again("South")).toEqual(refused);
     });
 
     it("sends another maker a deletion where no rule keeps rows from them", async () => {

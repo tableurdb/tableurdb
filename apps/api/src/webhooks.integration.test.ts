@@ -16,6 +16,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { loadBindings } from "./auth/access.js";
 import { encryptSecret } from "./auth/crypto.js";
 import { keyRing } from "./auth/key-ring.js";
 import {
@@ -32,7 +33,10 @@ import {
 } from "./outbound/deliveries.js";
 import { newSigningSecret } from "./outbound/signed.js";
 import { expectSigned } from "./outbound/signed.test-helpers.js";
+import { withAudit } from "./data/audit-context.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
+import type { Bus } from "./realtime/bus.js";
+import { createRows, findLiveTable, loadRowScope } from "./services/rows.js";
 import { createTestDatabase } from "./test-database.js";
 import {
   purgeFormerSecrets,
@@ -45,6 +49,7 @@ import {
   testWebhook,
   updateWebhook,
   webhookDestination,
+  type WebhookPayload,
 } from "./webhooks.js";
 
 const dial = vi.hoisted((): { agent: Agent | undefined } => ({
@@ -142,6 +147,7 @@ describe("a table's webhook, as its receiver gets it", () => {
       ok: true,
       status: 204,
       error: null,
+      withRow: false,
     });
     const [call] = received.splice(0);
     if (!call) throw new Error("nothing was received");
@@ -159,6 +165,165 @@ describe("a table's webhook, as its receiver gets it", () => {
     });
     expect(call.headers["content-type"]).toBe("application/json");
     expect(call.headers["x-team"]).toBe("ops");
+  });
+
+  describe("tried", () => {
+    let orders = "";
+    const rowIds: string[] = [];
+    /** A webhook of the orders, tried once: what it says, and what was received. */
+    const tried = async (
+      asked: Partial<Parameters<typeof createWebhook>[2]>,
+      before: (webhookId: string) => Promise<unknown> = () => Promise.resolve(),
+    ) => {
+      const { id } = await createWebhook(db, key, {
+        tableId: orders,
+        createdBy: ownerId,
+        kind: "http",
+        target: `https://${HOST}/tried`,
+        events: ["insert", "update"],
+        includeValues: true,
+        ...asked,
+      });
+      await before(id);
+      const { withRow } = await testWebhook(deps(), id);
+      const [call] = received.splice(0);
+      if (!call) throw new Error("nothing was received");
+      const { rowId, changed, row, event } = JSON.parse(
+        call.body,
+      ) as WebhookPayload;
+      expect(event).toBe("test");
+      expect(
+        await db
+          .selectFrom("deliveries")
+          .select(["event", "rowId", "payload"])
+          .where("webhookId", "=", id)
+          .executeTakeFirstOrThrow(),
+      ).toEqual({ event: "test", rowId, payload: null });
+      return { withRow, rowId, changed, row };
+    };
+    const paid = {
+      conjunction: "and" as const,
+      conditions: [{ column: "state", op: "is" as const, value: "paid" }],
+    };
+
+    beforeAll(async () => {
+      const { baseId } = await db
+        .selectFrom("dataTables")
+        .select("baseId")
+        .where("id", "=", tableId)
+        .executeTakeFirstOrThrow();
+      ({ id: orders } = await insertTable(db, ownerId, {
+        baseId,
+        name: "Tried orders",
+        columns: [
+          { name: "ref", label: "Ref", fieldType: "text" },
+          { name: "state", label: "State", fieldType: "text" },
+        ],
+      }));
+      const table = await findLiveTable(db, orders);
+      if (!table) throw new Error("no table");
+      const scope = await loadRowScope(
+        db,
+        { userId: ownerId, bindings: await loadBindings(db, ownerId) },
+        table,
+      );
+      const bus = { publish: () => Promise.resolve() } as unknown as Bus;
+      rowIds.push(
+        ...(await createRows(
+          { db, bus, log: () => undefined },
+          scope,
+          [
+            { values: { ref: "ORD-1", state: "new" } },
+            { values: { ref: "ORD-2", state: "paid" } },
+          ],
+          { source: "web" },
+        )),
+      );
+    });
+
+    it("tells of the first row as a change of it would be", async () => {
+      expect(await tried({})).toEqual({
+        withRow: true,
+        rowId: rowIds[0],
+        changed: ["ref"],
+        row: {
+          id: rowIds[0],
+          status: "draft",
+          fields: expect.objectContaining({
+            ref: "ORD-1",
+            state: "new",
+          }) as unknown,
+        },
+      });
+    });
+
+    it("tells of the first its conditions keep, and names the fields it watches", async () => {
+      expect(
+        await tried({ filter: paid, watchColumns: ["state"] }),
+      ).toMatchObject({
+        rowId: rowIds[1],
+        changed: ["state"],
+        row: { fields: { ref: "ORD-2" } },
+      });
+    });
+
+    it("names no field where it is told of no change, and no value where it sends none", async () => {
+      expect(await tried({ events: ["insert"], includeValues: false })).toEqual(
+        { withRow: true, rowId: rowIds[0], changed: null, row: null },
+      );
+    });
+
+    it.each<[string, Parameters<typeof tried>]>([
+      [
+        "its conditions keep none",
+        [
+          {
+            filter: {
+              conjunction: "and",
+              conditions: [{ column: "state", op: "is", value: "lost" }],
+            },
+          },
+        ],
+      ],
+      [
+        "its conditions no longer read as written",
+        [
+          {},
+          (id) =>
+            withAudit(db, { userId: ownerId, source: "web" }, (tx) =>
+              tx
+                .updateTable("webhooks")
+                .set({ filter: JSON.stringify({ conjunction: "nor" }) })
+                .where("id", "=", id)
+                .execute(),
+            ),
+        ],
+      ],
+      [
+        "nobody reads the table for it any more",
+        [
+          {},
+          (id) =>
+            withAudit(db, { userId: ownerId, source: "web" }, (tx) =>
+              tx
+                .updateTable("webhooks")
+                .set({ createdBy: null })
+                .where("id", "=", id)
+                .execute(),
+            ),
+        ],
+      ],
+    ])(
+      "still reaches its address when %s, with no row",
+      async (_what, asked) => {
+        expect(await tried(...asked)).toEqual({
+          withRow: false,
+          rowId: null,
+          changed: null,
+          row: null,
+        });
+      },
+    );
   });
 
   it("moves to another address, and asks for its headers again on another host", async () => {

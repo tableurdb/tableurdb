@@ -19,7 +19,7 @@ import {
 } from "../notifications.js";
 import { writeSettings } from "../settings.js";
 import { createTestDatabase } from "../test-database.js";
-import { createWebhook, handleWebhookEvent } from "../webhooks.js";
+import { createWebhook, handleWebhookEvent, testWebhook } from "../webhooks.js";
 import { plainBrowsers } from "./caller.test-helpers.js";
 
 const suffix = randomBytes(6).toString("hex");
@@ -35,6 +35,7 @@ describe("someone whose rule keeps rows and fields from them", () => {
   let tableId = "";
   let north = "";
   let south = "";
+  let webhookId = "";
 
   const owner = () => page.call({ authorization: `Bearer ${ownerToken}` });
   const notifyDeps = (): NotifyDeps => ({
@@ -168,14 +169,14 @@ describe("someone whose rule keeps rows and fields from them", () => {
     const { rows } = await owner().rows.read({ tableId, limit: 10 });
     north = rows.find((row) => row.name === "Alba")?.id ?? "";
     south = rows.find((row) => row.name === "Boris")?.id ?? "";
-    await createWebhook(db, key, {
+    ({ id: webhookId } = await createWebhook(db, key, {
       tableId,
       createdBy: ids.nina,
       kind: "smtp",
       target: "desk@example.org",
       events: ["insert", "update", "delete"],
       includeValues: true,
-    });
+    }));
   }, 120_000);
 
   beforeEach(async () => {
@@ -212,6 +213,53 @@ describe("someone whose rule keeps rows and fields from them", () => {
     await rule({ note: "north" });
     expect(Object.keys((await fields(north)) ?? {})).toContain("note");
     expect(Object.keys((await fields(south)) ?? {})).not.toContain("note");
+  });
+
+  it("is sent, by a test, a row and the fields they see alone", async () => {
+    /** What her webhook, watching the note, sends when it is tried. */
+    const tried = async () => {
+      await db.deleteFrom("deliveries").execute();
+      await testWebhook({ db, key, smtp: {}, log: () => undefined }, webhookId);
+      const { payload } = await db
+        .selectFrom("deliveries")
+        .select("payload")
+        .executeTakeFirstOrThrow();
+      return payload as Awaited<ReturnType<typeof sent>>[number];
+    };
+    const watching = (names: string[] | null) =>
+      withAudit(db, { userId: ids.owner, source: "web" }, (tx) =>
+        tx
+          .updateTable("webhooks")
+          .set({ watchColumns: names })
+          .where("id", "=", webhookId)
+          .execute(),
+      );
+    await rule({ note: "north" });
+    await watching(["note"]);
+    expect(await tried()).toMatchObject({ rowId: north, changed: ["note"] });
+    // The first row is now one whose note is kept from her.
+    await owner().rows.updateMany({
+      tableId,
+      updates: [{ rowId: north, values: { ward: "south" } }],
+    });
+    const first = await tried();
+    expect(first.changed).toEqual(["name"]);
+    expect(Object.keys(first.row?.fields ?? {})).not.toContain("note");
+    // Then one her rule keeps from her whole, and the other hers.
+    await owner().rows.updateMany({
+      tableId,
+      updates: [{ rowId: south, values: { ward: "north" } }],
+    });
+    await rule({ northOnly: true });
+    expect((await tried()).rowId).toBe(south);
+    await watching(null);
+    await owner().rows.updateMany({
+      tableId,
+      updates: [
+        { rowId: north, values: { ward: "north" } },
+        { rowId: south, values: { ward: "south" } },
+      ],
+    });
   });
 
   it("is sent no row deleted while their rule keeps some from them", async () => {

@@ -49,6 +49,12 @@ first.
   each text lists the row's fields, what the actions before it give and what the last
   trial was answered, with its value: the one chosen goes where the caret is, and
   `{{response_items_0_price}}` is no longer copied by hand.
+- **A webhook's test looks like the calls that follow it.** It tells of the first row its
+  conditions keep, with the values it sends, where it was an empty event: the address
+  can be set up against the real thing, and conditions that keep nothing are seen at
+  once. A receiver that acted on every row it is told of now passes over `test`.
+- **A webhook carries ten HTTP headers,** a token and a tenant for one, where its form
+  took one.
 - **The run that failed is found among thousands.** An automation's history shows alone
   those that failed, those that went on after an action that failed or those that wait,
   says how long each took, and is read to its end, where it stopped at the last 50. By

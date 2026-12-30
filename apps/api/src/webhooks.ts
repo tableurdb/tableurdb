@@ -574,12 +574,14 @@ async function creatorEngine(
   return (await readerEngine(db, tableId, out)).engine;
 }
 
+/** What is told of a row, and read again as its webhook's maker: a test too. */
 const ROW_EVENTS = new Set([
   "insert",
   "update",
   "status",
   "comment",
   "comment_resolved",
+  "test",
 ]);
 
 /**
@@ -948,11 +950,67 @@ export async function handleWebhookEvent(
   await deps.db.transaction().execute((tx) => addDeliveries(tx, deliveries));
 }
 
-/** Sends a sample event now and records it like any delivery. */
+/**
+ * What a test tells of the table: the first row the webhook's conditions
+ * keep, as a change of it would be told to this address. No row where an
+ * event would send none: nobody reads the table for this webhook any more,
+ * its conditions no longer read as written, or they keep nothing.
+ */
+async function sampleFor(
+  deps: Pick<HookDeps, "db" | "log">,
+  hook: WebhookRow,
+): Promise<Pick<WebhookPayload, "rowId" | "changed" | "row">> {
+  const none = { rowId: null, changed: null, row: null };
+  if (!hook.createdBy) return none;
+  try {
+    const engine = await creatorEngine(deps.db, hook.createdBy, hook.tableId);
+    if (!engine) return none;
+    const { rows } = await readPage(
+      deps.db,
+      engine,
+      {
+        filter: hookFilter(engine, hook),
+        limit: 1,
+        timeZone: "UTC",
+        me: hook.createdBy,
+      },
+      { total: false },
+    );
+    const [found] = rows;
+    if (!found) return none;
+    const row = payloadRow(
+      found,
+      await hiddenInPast(deps.db, engine, found.id),
+    );
+    const fields = Object.keys(row?.fields ?? {});
+    const watched = fields.filter((name) => hook.watchColumns?.includes(name));
+    const changed = watched.length > 0 ? watched : fields.slice(0, 1);
+    return {
+      rowId: found.id,
+      changed: hook.events.includes("update") ? changed : null,
+      row: hook.includeValues ? row : null,
+    };
+  } catch (error) {
+    // The address is still tried: what refused the row is the log's.
+    if (!(error instanceof AppError)) throw error;
+    deps.log(error, "webhook test sent without a row");
+    return none;
+  }
+}
+
+/**
+ * Sends a sample event now, and records it like any delivery. `withRow` says
+ * whether it told of a row, as the webhook's calls do.
+ */
 export async function testWebhook(
   deps: HookDeps,
   webhookId: string,
-): Promise<{ ok: boolean; status: number | null; error: string | null }> {
+): Promise<{
+  ok: boolean;
+  status: number | null;
+  error: string | null;
+  withRow: boolean;
+}> {
   const hook = await deps.db
     .selectFrom("webhooks")
     .selectAll()
@@ -967,15 +1025,16 @@ export async function testWebhook(
     .where("id", "=", hook.tableId)
     .executeTakeFirst();
   const id = randomUUID();
+  const { rowId, changed, row } = await sampleFor(deps, hook);
   const payload: WebhookPayload = {
     id,
     event: "test",
     occurredAt: new Date().toISOString(),
     table: { id: hook.tableId, name: table?.name ?? "" },
-    rowId: null,
-    changed: null,
+    rowId,
+    changed,
     source: "test",
-    row: null,
+    row,
   };
   // A test is a single attempt: it is never retried and never counts as a
   // failure. One that goes through says that the address is back.
@@ -985,10 +1044,11 @@ export async function testWebhook(
     id,
     webhookId: hook.id,
     event: "test",
+    rowId,
     status: error ? "failed" : "success",
     responseStatus: status,
     error,
     payload: error ? payload : null,
   });
-  return { ok: error === null, status, error };
+  return { ok: error === null, status, error, withRow: rowId !== null };
 }

@@ -700,7 +700,11 @@ export const catalogSharingProcedures = {
         return { ok: true as const };
       }),
     ),
-  testWebhook: asking({ asks: ["data.export", "webhooks.manage"] })
+  testWebhook: asking({
+    asks: ["data.export", "webhooks.manage"],
+    // The row it tells of is one the webhook's maker reads, or none.
+    filters: ["rows.read"],
+  })
     .input(webhookIdInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
