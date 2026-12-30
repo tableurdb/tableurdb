@@ -34,6 +34,7 @@ const WIDGET_KINDS = [
   "pivot",
   "view_embed",
   "extension",
+  "text",
 ] as const;
 export type WidgetKind = (typeof WIDGET_KINDS)[number];
 
@@ -114,6 +115,8 @@ export type WidgetChoice = {
   extensionId: string;
   /** What was typed for each of an extension's options, by its name. */
   options: Record<string, string>;
+  /** The text that stands under its title. */
+  text: string;
 };
 
 /** A widget's options as kept: the texts, by their names. */
@@ -172,6 +175,7 @@ export function choiceOf(
     columnsPeriod: configString(config, "columnsPeriod") || "day",
     extensionId: configString(config, "extensionId"),
     options: optionsOf(config),
+    text: configString(config, "text"),
   };
 }
 
@@ -351,6 +355,7 @@ export function suggestedTitle(
     names.columns.find((column) => column.name === name)?.label ?? "";
   const beside = (first: string, second: string) =>
     [first, second].filter(Boolean).join(" · ");
+  if (choice.kind === "text") return "";
   if (choice.kind === "view_embed") {
     const view = names.views.find((item) => item.id === shown.embedded);
     return beside(names.table, view?.name ?? "");
@@ -378,6 +383,8 @@ export function widgetSavable(
   shown: WidgetShown,
 ): boolean {
   if (choice.kind === "view_embed") return true;
+  // Its title is what it says first: none is made up for it.
+  if (choice.kind === "text") return choice.title.trim() !== "";
   if (choice.kind === "extension") {
     return shown.extension !== undefined || shown.extensionGone !== null;
   }
@@ -462,6 +469,10 @@ export function widgetConfig(
       };
     case "view_embed":
       return { tableId, viewId: shown.embedded };
+    case "text": {
+      const text = choice.text.trim();
+      return text === "" ? {} : { text };
+    }
     case "extension":
       // One that is gone is kept as it was, its texts too: which of them
       // it asks for is not known here.

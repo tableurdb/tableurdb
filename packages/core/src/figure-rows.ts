@@ -117,7 +117,8 @@ export function figureRows(
     kind: widget.kind,
     config: widget.config,
   });
-  if (!read.success) return null;
+  // A text is worked out from no row.
+  if (!read.success || read.data.kind === "text") return null;
   const { kind, config } = read.data;
   const fieldOf = (name: string | undefined) =>
     input.fields.find((field) => field.name === name);

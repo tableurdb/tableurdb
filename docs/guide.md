@@ -409,6 +409,11 @@ come back to it. A chart by date draws the days, weeks or months without a row
 too, at zero for a count or a sum and empty for a mean. A widget worked out from
 a field hidden from you says so, and shows nothing.
 
+A dashboard holds texts among its figures: add a widget of type "Text". Its title alone
+is a heading over the widgets that follow; under it you may say what is to be known of
+them, in Markdown: bold, a list, a link. The dashboard's filters leave it alone, and its
+public link shows it.
+
 A figure may be of a period, this month or this week, told by a date of its table. It
 then goes as far as today, and says what it was in the period before as far as the same
 day, and how far it is from it: "12 % less". Choose, in its settings, whether it is

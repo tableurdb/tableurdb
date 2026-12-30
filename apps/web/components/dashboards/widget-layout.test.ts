@@ -5,24 +5,25 @@ import {
   packWidgets,
   placeWidget,
   resizeWidget,
+  textRows,
   widgetCell,
 } from "./widget-layout";
 
-const chart = { id: "chart", x: 0, y: 0, w: 6, h: 4 };
-const metric = { id: "metric", x: 6, y: 0, w: 3, h: 2 };
-const view = { id: "view", x: 0, y: 4, w: 12, h: 4 };
+const chart = { id: "chart", kind: "chart", x: 0, y: 0, w: 6, h: 4 };
+const metric = { id: "metric", kind: "metric", x: 6, y: 0, w: 3, h: 2 };
+const view = { id: "view", kind: "view_embed", x: 0, y: 4, w: 12, h: 4 };
 
 describe("moving a dashboard's widgets", () => {
   it("moves a widget a place earlier, the others packed after it", () => {
     expect(moveWidget([chart, metric, view], "metric", -1)).toEqual([
-      { id: "metric", x: 0, y: 0, w: 3, h: 2 },
-      { id: "chart", x: 3, y: 0, w: 6, h: 4 },
-      { id: "view", x: 0, y: 4, w: 12, h: 4 },
+      { id: "metric", kind: "metric", x: 0, y: 0, w: 3, h: 2 },
+      { id: "chart", kind: "chart", x: 3, y: 0, w: 6, h: 4 },
+      { id: "view", kind: "view_embed", x: 0, y: 4, w: 12, h: 4 },
     ]);
     expect(moveWidget([chart, metric, view], "metric", 1)).toEqual([
-      { id: "chart", x: 0, y: 0, w: 6, h: 4 },
-      { id: "view", x: 0, y: 4, w: 12, h: 4 },
-      { id: "metric", x: 0, y: 8, w: 3, h: 2 },
+      { id: "chart", kind: "chart", x: 0, y: 0, w: 6, h: 4 },
+      { id: "view", kind: "view_embed", x: 0, y: 4, w: 12, h: 4 },
+      { id: "metric", kind: "metric", x: 0, y: 8, w: 3, h: 2 },
     ]);
   });
 
@@ -34,9 +35,9 @@ describe("moving a dashboard's widgets", () => {
 
   it("puts a widget in another's place and packs the rest", () => {
     expect(placeWidget([chart, metric, view], "view", 0)).toEqual([
-      { id: "view", x: 0, y: 0, w: 12, h: 4 },
-      { id: "chart", x: 0, y: 4, w: 6, h: 4 },
-      { id: "metric", x: 6, y: 4, w: 3, h: 2 },
+      { id: "view", kind: "view_embed", x: 0, y: 0, w: 12, h: 4 },
+      { id: "chart", kind: "chart", x: 0, y: 4, w: 6, h: 4 },
+      { id: "metric", kind: "metric", x: 6, y: 4, w: 3, h: 2 },
     ]);
     expect(placeWidget([chart, metric, view], "metric", 0)).toEqual(
       moveWidget([chart, metric, view], "metric", -1),
@@ -69,16 +70,16 @@ describe("a widget's size", () => {
     expect(
       resizeWidget([view, metric, chart], "chart", { side: "w", by: 1 }),
     ).toEqual([
-      { id: "chart", x: 0, y: 0, w: 7, h: 4 },
-      { id: "metric", x: 7, y: 0, w: 3, h: 2 },
-      { id: "view", x: 0, y: 4, w: 12, h: 4 },
+      { id: "chart", kind: "chart", x: 0, y: 0, w: 7, h: 4 },
+      { id: "metric", kind: "metric", x: 7, y: 0, w: 3, h: 2 },
+      { id: "view", kind: "view_embed", x: 0, y: 4, w: 12, h: 4 },
     ]);
     expect(
       resizeWidget([chart, metric, view], "chart", { side: "h", by: -1 }),
     ).toEqual([
-      { id: "chart", x: 0, y: 0, w: 6, h: 3 },
-      { id: "metric", x: 6, y: 0, w: 3, h: 2 },
-      { id: "view", x: 0, y: 3, w: 12, h: 4 },
+      { id: "chart", kind: "chart", x: 0, y: 0, w: 6, h: 3 },
+      { id: "metric", kind: "metric", x: 6, y: 0, w: 3, h: 2 },
+      { id: "view", kind: "view_embed", x: 0, y: 3, w: 12, h: 4 },
     ]);
   });
 
@@ -87,8 +88,8 @@ describe("a widget's size", () => {
     expect(
       resizeWidget([wide, { ...metric, x: 9 }], "chart", { side: "w", by: 1 }),
     ).toEqual([
-      { id: "chart", x: 0, y: 0, w: 10, h: 4 },
-      { id: "metric", x: 0, y: 4, w: 3, h: 2 },
+      { id: "chart", kind: "chart", x: 0, y: 0, w: 10, h: 4 },
+      { id: "metric", kind: "metric", x: 0, y: 4, w: 3, h: 2 },
     ]);
   });
 
@@ -107,6 +108,23 @@ describe("a widget's size", () => {
   });
 });
 
+describe("a text's size", () => {
+  it("goes down to one row, and to no fewer columns than another", () => {
+    const title = { ...view, id: "title", kind: "text", h: 2 };
+    expect(canResize(title, { side: "h", by: -1 })).toBe(true);
+    expect(canResize({ ...title, h: 1 }, { side: "h", by: -1 })).toBe(false);
+    expect(canResize({ ...title, w: 2 }, { side: "w", by: -1 })).toBe(false);
+  });
+
+  it("begins with the rows that what it says takes", () => {
+    expect(textRows("")).toBe(1);
+    expect(textRows("Before tax.")).toBe(1);
+    expect(textRows("Before tax.\n\n- Orders\n- Returns")).toBe(2);
+    expect(textRows("a".repeat(400))).toBe(2);
+    expect(textRows("a\n".repeat(400))).toBe(12);
+  });
+});
+
 describe("widgetCell", () => {
   const widget = { id: "a", x: 3, y: 2, w: 6, h: 4 };
 
@@ -114,7 +132,8 @@ describe("widgetCell", () => {
     expect(widgetCell(widget)).toEqual({
       "--widget-column": "4 / span 6",
       "--widget-row": "3 / span 4",
-      "--widget-rows": "span 4",
+      // Four rows of 4.5rem, and the three gaps of 0.75 between them.
+      "--widget-height": "20.25rem",
     });
   });
 });

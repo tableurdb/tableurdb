@@ -32,12 +32,13 @@ import {
   type MetricFn,
   type ReadSpec,
   type UpsertWidgetInput,
-  WIDGET_SIZES,
+  widgetSize,
   firstFreeSpot,
   isComputedType,
   isFieldType,
   widgetConfigForReader,
   widgetFields,
+  widgetRowsMin,
   ownValue,
 } from "@tableurdb/core";
 import type { Database, DashboardRow, WidgetRow } from "@tableurdb/db";
@@ -94,11 +95,18 @@ export async function dashboardsReadable(
   if (dashboardIds.length === 0) return new Set();
   const widgets = await db
     .selectFrom("dashboardWidgets")
-    .select(["dashboardId", "config"])
+    .select(["dashboardId", "kind", "config"])
     .where("dashboardId", "in", dashboardIds)
     .execute();
   const shown = new Set(dashboardIds);
-  for (const widget of widgets) {
+  // A text reads no table: it is for whoever is shown what it stands by.
+  const texts = widgets.filter(({ kind }) => kind === "text");
+  const drawn = widgets.filter(({ kind }) => kind !== "text");
+  const withFigures = new Set(drawn.map(({ dashboardId }) => dashboardId));
+  for (const { dashboardId } of texts) {
+    if (!withFigures.has(dashboardId)) shown.delete(dashboardId);
+  }
+  for (const widget of drawn) {
     const tableId = widget.config.tableId;
     if (
       typeof tableId !== "string" ||
@@ -398,6 +406,11 @@ async function assertViewInTable(
   if (shared && view.ownerId) throw new AppError("invalid_view");
 }
 
+/** A text alone stands on a single row: what draws rows would be cut there. */
+function assertTallEnough({ kind, h }: Pick<WidgetRow, "kind" | "h">): void {
+  if (h < widgetRowsMin(kind)) throw new AppError("invalid_arguments");
+}
+
 export async function upsertWidget(
   db: Database,
   userId: string,
@@ -409,13 +422,11 @@ export async function upsertWidget(
     kind: input.kind,
     config: input.config,
   });
-  await assertTableInBase(db, baseId, parsed.config.tableId);
-  await assertViewInTable(
-    db,
-    parsed.config.tableId,
-    "viewId" in parsed.config ? parsed.config.viewId : undefined,
-    true,
-  );
+  if (parsed.kind !== "text") {
+    const { tableId, viewId } = parsed.config;
+    await assertTableInBase(db, baseId, tableId);
+    await assertViewInTable(db, tableId, viewId, true);
+  }
   const fields = {
     kind: input.kind,
     title: input.title,
@@ -432,14 +443,24 @@ export async function upsertWidget(
   if (input.widgetId) {
     const widgetId = input.widgetId;
     const updated = await withAudit(db, { userId, source }, async (tx) => {
+      const before = await tx
+        .selectFrom("dashboardWidgets")
+        .select("kind")
+        .where("id", "=", widgetId)
+        .where("dashboardId", "=", input.dashboardId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!before) throw new AppError("unknown_widget");
+      // Nothing chosen for a text serves a figure, nor the other way round.
+      if ((before.kind === "text") !== (input.kind === "text")) {
+        throw new AppError("invalid_arguments");
+      }
       const row = await tx
         .updateTable("dashboardWidgets")
         .set({ ...fields, ...given })
         .where("id", "=", widgetId)
-        .where("dashboardId", "=", input.dashboardId)
         .returningAll()
-        .executeTakeFirst();
-      if (!row) throw new AppError("unknown_widget");
+        .executeTakeFirstOrThrow();
       await tx
         .updateTable("dashboards")
         .set({ updatedAt: new Date() })
@@ -453,7 +474,7 @@ export async function upsertWidget(
   const created = await withAudit(db, { userId, source }, async (tx) => {
     // A widget made with no place takes the first free spot on the
     // twelve-column grid (beside a figure, not always under it).
-    const shipped = WIDGET_SIZES[input.kind];
+    const shipped = widgetSize(input);
     const size = { w: input.w ?? shipped.w, h: input.h ?? shipped.h };
     const spot =
       input.x === undefined || input.y === undefined
@@ -557,9 +578,10 @@ export async function layoutWidgets(
         .set({ x: widget.x, y: widget.y, w: widget.w, h: widget.h })
         .where("id", "=", widget.id)
         .where("dashboardId", "=", dashboardId)
-        .returning("id")
+        .returning(["kind", "h"])
         .executeTakeFirst();
       if (!moved) throw new AppError("unknown_widget");
+      assertTallEnough(moved);
     }
     await tx
       .updateTable("dashboards")
@@ -740,6 +762,8 @@ export async function widgetData(
     kind: input.widget.kind,
     config: input.widget.config,
   });
+  // A text is in the widget's settings: there is nothing to read for it.
+  if (parsed.kind === "text") throw new AppError("invalid_arguments");
   if (!input.canReadTable(parsed.config.tableId)) {
     throw new AppError("access_denied");
   }

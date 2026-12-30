@@ -97,6 +97,7 @@ function whyLeftOut(
   widget: WidgetRow,
   tables: ReadonlyMap<string, LinkedTable>,
 ): WidgetLeftOut | null {
+  if (widget.kind === "text") return null;
   if (widget.kind === "view_embed") return "rows";
   if (widget.kind === "extension") return "extension";
   const table = tables.get(tableOf(widget));

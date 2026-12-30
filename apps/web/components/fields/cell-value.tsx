@@ -11,7 +11,7 @@ import {
 import { Avatar, cn, OptionBadge } from "@tableurdb/ui";
 import { useLingui } from "@lingui/react/macro";
 import { Check, MapPin } from "lucide-react";
-import { lazy, type ReactElement, type ReactNode, Suspense } from "react";
+import type { ReactElement, ReactNode } from "react";
 import {
   attachmentList,
   cellDisplay,
@@ -32,18 +32,10 @@ import {
 } from "./field-appearance";
 import { drawingOf } from "./field-drawing";
 import { FileChips } from "./file-chips";
+import { MarkedText } from "./marked-text";
 import { RatingControl } from "./rating-control";
 import { RowStateBadge } from "./row-state-badge";
 import type { People } from "../../lib/people";
-
-/** Loaded with the first text it draws. Without it, the text is as typed. */
-const FormattedText = lazy(() =>
-  import("./formatted-text").catch(() => ({ default: AsTyped })),
-);
-
-function AsTyped({ text }: { text: string }) {
-  return <span className="break-words whitespace-pre-wrap">{text}</span>;
-}
 
 type Option = { name: string; color: string };
 
@@ -334,12 +326,7 @@ export function CellValueView({
     );
   }
   if (formatted && isFormatted(column)) {
-    const typed = cellDisplay(value, column, locale, people);
-    return (
-      <Suspense fallback={<AsTyped text={typed} />}>
-        <FormattedText text={typed} />
-      </Suspense>
-    );
+    return <MarkedText text={cellDisplay(value, column, locale, people)} />;
   }
   const text = shownText(value, column, locale, people);
   // The code holds the value itself, not the way a number is written here.

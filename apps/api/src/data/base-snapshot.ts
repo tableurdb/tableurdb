@@ -823,10 +823,15 @@ async function describeDashboards(
         config: widget.config,
       });
       const config = read.success ? read.data.config : undefined;
-      const table = config ? tables.get(config.tableId) : undefined;
+      const tableId = config && "tableId" in config ? config.tableId : null;
+      const table = tableId === null ? undefined : tables.get(tableId);
       const viewId = config && "viewId" in config ? config.viewId : undefined;
       const view = viewId === undefined ? undefined : table?.views.get(viewId);
-      if (!config || !table || (viewId !== undefined && view === undefined)) {
+      if (
+        !config ||
+        (tableId !== null && !table) ||
+        (viewId !== undefined && view === undefined)
+      ) {
         left += 1;
         continue;
       }
@@ -837,7 +842,7 @@ async function describeDashboards(
         y: widget.y,
         w: widget.w,
         h: widget.h,
-        table: table.key,
+        ...(table ? { table: table.key } : {}),
         ...(view === undefined ? {} : { view }),
         config: widgetSettings(config),
       });
@@ -3026,12 +3031,16 @@ async function importDashboards(
       "snapshot",
     );
     for (const widget of dashboard.widgets) {
-      const tableId = run.ids.get(widget.table);
+      const { table, view } = widget;
+      const tableId = table === undefined ? undefined : run.ids.get(table);
       const viewId =
-        widget.view === undefined
+        table === undefined || view === undefined
           ? undefined
-          : viewIds.get(widget.table)?.[widget.view];
-      if (!tableId || (widget.view !== undefined && !viewId)) {
+          : viewIds.get(table)?.[view];
+      if (
+        (table !== undefined && !tableId) ||
+        (view !== undefined && !viewId)
+      ) {
         throw new AppError("invalid_snapshot");
       }
       await upsertWidget(

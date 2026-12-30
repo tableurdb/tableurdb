@@ -64,7 +64,8 @@ export type ShareOpening<T> =
   | { step: "open"; data: T };
 
 /**
- * A link that could not be read is not a link that does not exist: only
+ * A link that could not be read is not a link that does not exist, and one
+ * open stays so while the server does not answer: only
  * the server says that one, or that the address holds no link at all (one
  * cut short when it was copied), which trying again would not change.
  */
@@ -75,13 +76,11 @@ export function openingOf<T extends { locked: boolean }>(
   if (opened.isError && refusedAs(opened.error, "share_signed_out")) {
     return { step: "signed_out" };
   }
-  if (
+  const unread =
     opened.isError &&
-    !refusedAs(opened.error, "unknown_share", "invalid_input")
-  ) {
-    return { step: "failed", error: opened.error };
-  }
-  if (opened.isError || !opened.data) return { step: "unknown" };
+    !refusedAs(opened.error, "unknown_share", "invalid_input");
+  if (unread && !opened.data) return { step: "failed", error: opened.error };
+  if ((opened.isError && !unread) || !opened.data) return { step: "unknown" };
   if (opened.data.locked) return { step: "locked", data: opened.data };
   return { step: "open", data: opened.data };
 }

@@ -216,6 +216,7 @@ describe("the catalogue of limits", () => {
       "pivot.columns": 50,
       "dashboard.filters": 10,
       "dashboard.filter_values": 100,
+      "widget.text_chars": 5000,
       "summary.figures": 10,
       "print.rows": 5000,
       "logo.bytes": 262_144,

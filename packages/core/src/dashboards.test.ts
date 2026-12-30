@@ -10,6 +10,7 @@ import {
   updateDashboardInputSchema,
   widgetDataInputSchema,
   WIDGET_ROW_MAX,
+  WIDGET_TEXT_CHARS,
   firstFreeSpot,
   WIDGET_SIZES,
   reorderDashboardsInputSchema,
@@ -21,6 +22,7 @@ import {
   widgetConfigOn,
   widgetFields,
   widgetSettings,
+  widgetSize,
 } from "./dashboards";
 import { REMOVED_FIELD } from "./view-config";
 
@@ -347,6 +349,59 @@ describe("dashboard schemas", () => {
   });
 });
 
+describe("a text among a dashboard's figures", () => {
+  const text = (config: object, more: object = {}) =>
+    upsertWidgetInputSchema.safeParse({
+      dashboardId: id,
+      title: "Before tax",
+      kind: "text",
+      config,
+      ...more,
+    }).success;
+
+  it("holds a title, and what it says under it", () => {
+    expect(text({})).toBe(true);
+    expect(text({ text: "All of it **before** tax." })).toBe(true);
+    expect(text({ text: "a".repeat(WIDGET_TEXT_CHARS) })).toBe(true);
+    expect(text({ text: "a".repeat(WIDGET_TEXT_CHARS + 1) })).toBe(false);
+    expect(text({ text: " \n " })).toBe(false);
+    expect(text({}, { title: " " })).toBe(false);
+  });
+
+  it("reads no table, no view and no field", () => {
+    expect(text({ tableId: id })).toBe(false);
+    expect(text({ text: "Orders", viewId: id })).toBe(false);
+    expect(widgetFields({ text: "amount" })).toEqual([]);
+    expect(forgetFieldInWidget({ text: "amount" }, id, "amount")).toBeNull();
+    expect(widgetConfigOn({ text: "Orders" })).toEqual({ text: "Orders" });
+  });
+
+  it("stands on one row, where what draws rows takes two", () => {
+    expect(text({}, { h: 1 })).toBe(true);
+    expect(text({}, { h: 0 })).toBe(false);
+    const figure = (h: number) =>
+      upsertWidgetInputSchema.safeParse({
+        dashboardId: id,
+        title: "Total",
+        kind: "metric",
+        h,
+        config: { tableId: id, column: "amount", fn: "sum" },
+      }).success;
+    expect([1, 2].map(figure)).toEqual([false, true]);
+  });
+});
+
+describe("the size a widget is made with", () => {
+  it("is its kind's, and a row more for a figure beside another", () => {
+    const figure = { kind: "metric" as const, config: {} };
+    expect(widgetSize(figure)).toEqual({ w: 3, h: 2 });
+    const compared = { ...figure, config: { period: "month" } };
+    expect(widgetSize(compared)).toEqual({ w: 3, h: 3 });
+    // Of another kind, it says nothing.
+    expect(widgetSize({ ...compared, kind: "chart" })).toEqual({ w: 6, h: 4 });
+  });
+});
+
 describe("where a new widget stands", () => {
   const spot = (
     occupied: { x: number; y: number; w: number; h: number }[],
@@ -361,6 +416,7 @@ describe("where a new widget stands", () => {
       pivot: { w: 8, h: 5 },
       view_embed: { w: 6, h: 4 },
       extension: { w: 6, h: 4 },
+      text: { w: 12, h: 1 },
     });
   });
 

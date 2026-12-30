@@ -1785,8 +1785,8 @@ msgid "{name}, comes after {rows}, starts before {early} ends"
 msgstr "{name}, comes after {rows}, starts before {early} ends"
 
 #: components/dashboards/dashboard-board.tsx
-msgid "{name}: {columns} columns of 12 wide, {rows} rows tall"
-msgstr "{name}: {columns} columns of 12 wide, {rows} rows tall"
+msgid "{name}: {columns} columns of 12 wide, {rows, plural, one {# row} other {# rows}} tall"
+msgstr "{name}: {columns} columns of 12 wide, {rows, plural, one {# row} other {# rows}} tall"
 
 #: components/shell/notification-items.ts
 msgid "{name}: {message}"
@@ -3829,8 +3829,8 @@ msgid "Add a member to {name}"
 msgstr "Add a member to {name}"
 
 #: components/dashboards/dashboard-board.tsx
-msgid "Add a metric, a chart, or a view."
-msgstr "Add a metric, a chart, or a view."
+msgid "Add a metric, a chart, a view or a text."
+msgstr "Add a metric, a chart, a view or a text."
 
 #: components/admin/accounts-tab.tsx
 msgid "Add a person"
@@ -12346,6 +12346,10 @@ msgstr "Maps"
 msgid "Mark all as read"
 msgstr "Mark all as read"
 
+#: components/dashboards/widget-form.tsx
+msgid "Markdown is drawn: **bold**, a list with -, a link. Without a text, the title stands alone over the widgets under it."
+msgstr "Markdown is drawn: **bold**, a list with -, a link. Without a text, the title stands alone over the widgets under it."
+
 #: components/grid/replace-dialog.tsx
 msgid "Match upper and lower case"
 msgstr "Match upper and lower case"
@@ -19634,12 +19638,15 @@ msgstr "Test sent. {status} {detail}"
 msgid "Test the connection"
 msgstr "Test the connection"
 
+#: components/dashboards/widget-form.tsx
 #: components/fields/field-meta.tsx
 #: components/fields/field-settings.tsx
 #: components/fields/formula-docs.ts
+#: components/history/setting-words.ts
 msgid "Text"
 msgstr "Text"
 
+#: components/dashboards/widget-form.tsx
 #: components/views/form-section-setting.tsx
 msgid "Text (optional)"
 msgstr "Text (optional)"
@@ -19651,6 +19658,10 @@ msgstr "Text a formula computes"
 #: components/admin/limits-tab.tsx
 msgid "Text a formula repeats"
 msgstr "Text a formula repeats"
+
+#: components/admin/limits-tab.tsx
+msgid "Text a widget holds"
+msgstr "Text a widget holds"
 
 #: lib/file-kinds.ts
 msgid "Text documents"

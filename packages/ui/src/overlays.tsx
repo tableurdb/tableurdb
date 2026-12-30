@@ -6,7 +6,7 @@
  */
 import { keepKeyboard } from "./kept-keyboard";
 import { asksForMenu } from "./menu-key";
-import { needsTabStop } from "./scroll-stop";
+import { useTabStop } from "./scroll-area";
 import { useUiText } from "./text";
 import { DialogWork, isTypedField } from "./typed";
 import { Button } from "./button";
@@ -139,18 +139,7 @@ function DialogBody(props: {
 }) {
   const body = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const [tabStop, setTabStop] = useState(false);
-  useEffect(() => {
-    const scroller = body.current;
-    const held = content.current;
-    if (!scroller || !held) return;
-    const observer = new ResizeObserver(() => {
-      setTabStop(needsTabStop(scroller));
-    });
-    observer.observe(scroller);
-    observer.observe(held);
-    return () => observer.disconnect();
-  }, []);
+  const tabStop = useTabStop(body, content);
   return (
     <div
       ref={body}

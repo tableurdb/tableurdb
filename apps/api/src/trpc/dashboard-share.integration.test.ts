@@ -39,7 +39,7 @@ describe("a dashboard's public link", () => {
   const visit = () => nobody.call();
   const widget = async (
     title: string,
-    kind: "metric" | "chart" | "pivot" | "view_embed",
+    kind: "metric" | "chart" | "pivot" | "view_embed" | "text",
     config: object,
     dashboardId = ids.board,
   ) =>
@@ -48,7 +48,10 @@ describe("a dashboard's public link", () => {
         dashboardId,
         title,
         kind,
-        config: { tableId: ids.orders, ...config },
+        config: {
+          ...(kind === "text" ? {} : { tableId: ids.orders }),
+          ...config,
+        },
       })
     ).id;
   const link = (more: object = {}, dashboardId = ids.board) =>
@@ -202,6 +205,21 @@ describe("a dashboard's public link", () => {
     expect(JSON.stringify(await figure(token, ids.count))).not.toContain(
       "asker",
     );
+  });
+
+  it("shows its texts as they are written, with nothing more to ask", async () => {
+    const { id: dashboardId } = await call().dashboards.create({
+      baseId: world.baseId,
+      name: "In words",
+    });
+    const text = "All of it **before** tax.";
+    const id = await widget("To know", "text", { text }, dashboardId);
+    const { token } = await link({}, dashboardId);
+    expect(await leftOut(dashboardId)).toEqual([]);
+    const { widgets, partial } = await visit().share.openDashboard({ token });
+    expect(partial).toBe(false);
+    expect(widgets).toMatchObject([{ title: "To know", config: { text } }]);
+    expect(await errorCode(figure(token, id))).toBe("unknown_widget");
   });
 
   it("tells its maker what is left out and why, and gives none of it", async () => {

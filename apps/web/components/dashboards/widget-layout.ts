@@ -1,4 +1,4 @@
-import { WIDGET_SIDE } from "@tableurdb/core";
+import { WIDGET_SIDE, widgetRowsMin } from "@tableurdb/core";
 import type { CSSProperties } from "react";
 
 /** A widget's place on a dashboard's grid of 12 columns. */
@@ -9,6 +9,9 @@ export type PlacedWidget = {
   w: number;
   h: number;
 };
+
+/** One that may be made larger or smaller, as far as its kind goes. */
+type SizedWidget = PlacedWidget & { kind: string };
 
 const COLUMNS = 12;
 
@@ -51,17 +54,23 @@ export function packWidgets<T extends PlacedWidget>(order: readonly T[]): T[] {
  * own width decides, not the window's: beside the navigation, a window of
  * 768 pixels leaves it 480, and a widget three columns wide had 110.
  */
-export const WIDGET_PLACE =
-  "col-span-full row-(--widget-rows) @2xl:col-(--widget-column) @2xl:row-(--widget-row)";
+const PLACE =
+  "col-span-full @2xl:col-(--widget-column) @2xl:row-(--widget-row)";
+export const WIDGET_PLACE = `${PLACE} h-(--widget-height) @2xl:h-auto`;
+/** The same for a text, which is read whole where the page is narrow. */
+export const TEXT_PLACE = PLACE;
+/** The grid itself, whose rows are of one height once it has its columns. */
+export const WIDGET_GRID = "grid grid-cols-12 gap-3 @2xl:auto-rows-[4.5rem]";
 
 /** What `WIDGET_PLACE` reads: this widget's place, and how tall it is. */
 export function widgetCell(
   widget: PlacedWidget,
-): CSSProperties & Record<`--widget-${"column" | "row" | "rows"}`, string> {
+): CSSProperties & Record<`--widget-${"column" | "row" | "height"}`, string> {
   return {
     "--widget-column": `${String(widget.x + 1)} / span ${String(widget.w)}`,
     "--widget-row": `${String(widget.y + 1)} / span ${String(widget.h)}`,
-    "--widget-rows": `span ${String(widget.h)}`,
+    // As tall as so many rows of the grid and the gaps between them.
+    "--widget-height": `${String(widget.h * 4.5 + (widget.h - 1) * 0.75)}rem`,
   };
 }
 
@@ -119,11 +128,32 @@ export type WidgetStep = { side: "w" | "h"; by: -1 | 1 };
 
 /** Whether a widget may take that step: the server keeps the same bounds. */
 export function canResize(
-  widget: PlacedWidget,
+  widget: SizedWidget,
   { side, by }: WidgetStep,
 ): boolean {
   const next = widget[side] + by;
-  return next >= WIDGET_SIDE.min && next <= WIDGET_SIDE.max;
+  const least = side === "h" ? widgetRowsMin(widget.kind) : WIDGET_SIDE.min;
+  return next >= least && next <= WIDGET_SIDE.max;
+}
+
+/** The characters of a line across the whole page, or about. */
+const LINE_CHARS = 140;
+
+/** The rows a new text takes on the grid, its title included. */
+export function textRows(text: string): number {
+  const lines =
+    text === ""
+      ? 0
+      : text
+          .split("\n")
+          .reduce(
+            (sum, line) =>
+              sum + Math.max(1, Math.ceil(line.length / LINE_CHARS)),
+            0,
+          );
+  // In rem: its title, lines of 1.25, and the grid's rows with their gap.
+  const rows = Math.ceil((1.5 + lines * 1.25 + 0.75) / 5.25);
+  return Math.min(rows, WIDGET_SIDE.max);
 }
 
 /**
@@ -131,7 +161,7 @@ export function canResize(
  * around it in the order they are read; null when it is unknown or already
  * as large, or as small, as a widget may be.
  */
-export function resizeWidget<T extends PlacedWidget>(
+export function resizeWidget<T extends SizedWidget>(
   widgets: readonly T[],
   id: string,
   step: WidgetStep,

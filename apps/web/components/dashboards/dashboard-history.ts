@@ -1,10 +1,11 @@
 import type { DashboardFilter } from "@tableurdb/core";
 import type { UndoEntry } from "../../lib/undo-stack";
+import type { WidgetKind } from "./widget-form-model";
 
 /** What a widget shows and where it sits, without the id the server gives it. */
 export type WidgetBody = {
   title: string;
-  kind: "metric" | "chart" | "pivot" | "view_embed" | "extension";
+  kind: WidgetKind;
   x: number;
   y: number;
   w: number;

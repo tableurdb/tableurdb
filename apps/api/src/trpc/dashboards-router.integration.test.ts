@@ -258,4 +258,92 @@ describe("dashboards and widgets taken away", () => {
       (await clerk.call().dashboards.get({ dashboardId: mixed.id })).widgets,
     ).toHaveLength(2);
   });
+
+  it("holds a text that reads no table, on as little as one row", async () => {
+    const board = await dashboard("With words");
+    const say = (more: object) =>
+      owner.call().dashboards.upsertWidget({
+        dashboardId: board.id,
+        title: "Before tax",
+        kind: "text",
+        config: { text: "All of it **before** tax." },
+        ...more,
+      });
+    const text = await say({});
+    expect(text).toMatchObject({ x: 0, y: 0, w: 12, h: 1 });
+    const figure = await board.widget("Sold");
+    const layout = (id: string, h: number) =>
+      errorCode(
+        owner.call().dashboards.layout({
+          dashboardId: board.id,
+          widgets: [{ id, x: 0, y: 4, w: 6, h }],
+        }),
+      );
+    expect(await layout(text.id, 1)).toBe("ok");
+    expect(await layout(figure.id, 1)).toBe("invalid_arguments");
+    expect(await layout(figure.id, 2)).toBe("ok");
+    // A text stays one, and a figure too: what the one says serves no other.
+    const metric = {
+      kind: "metric",
+      config: { tableId, column: "amount", fn: "sum" },
+      h: 2,
+    };
+    expect(await errorCode(say({ ...metric, widgetId: text.id }))).toBe(
+      "invalid_arguments",
+    );
+    expect(await errorCode(say({ widgetId: figure.id }))).toBe(
+      "invalid_arguments",
+    );
+    expect(await errorCode(say({ widgetId: text.id, title: "To know" }))).toBe(
+      "ok",
+    );
+    // There is nothing to read for it: its settings say it.
+    expect(
+      await errorCode(
+        owner.call().dashboards.widgetData({
+          dashboardId: board.id,
+          widgetId: text.id,
+        }),
+      ),
+    ).toBe("invalid_arguments");
+  });
+
+  it("shows a text to one who reads the tables of the figures beside it", async () => {
+    const clerk = plainBrowsers(() => db)();
+    const clerkId = await signUpProved(clerk, db, {
+      email: `clerk-${randomBytes(6).toString("hex")}@example.org`,
+      displayName: "Tess Clerk",
+      password: "correct horse battery staple",
+    });
+    await withAudit(db, { userId: world.ownerId, source: "web" }, (tx) =>
+      tx
+        .insertInto("attributions")
+        .values({
+          userId: clerkId,
+          role: "viewer",
+          scope: "table",
+          scopeId: tableId,
+        })
+        .execute(),
+    );
+    const titled = async (name: string) => {
+      const board = await dashboard(name);
+      await owner.call().dashboards.upsertWidget({
+        dashboardId: board.id,
+        title: "To know",
+        kind: "text",
+        config: {},
+      });
+      return board;
+    };
+    const beside = await titled("Orders, in words");
+    await beside.widget("Sold");
+    const alone = await titled("Words alone");
+    const reads = (browser: TestBrowser, dashboardId: string) =>
+      errorCode(browser.call().dashboards.get({ dashboardId }));
+    expect(await reads(clerk, beside.id)).toBe("ok");
+    // Nothing says it is for them: whoever reads the base is shown it.
+    expect(await reads(clerk, alone.id)).toBe("access_denied");
+    expect(await reads(viewer, alone.id)).toBe("ok");
+  });
 });

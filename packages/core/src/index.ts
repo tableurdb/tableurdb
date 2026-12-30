@@ -1442,6 +1442,9 @@ export {
   WIDGET_ROW_MAX,
   WIDGET_SIDE,
   WIDGET_SIZES,
+  widgetSize,
+  WIDGET_TEXT_CHARS,
+  widgetRowsMin,
   figureDatedBy,
 } from "./dashboards";
 export {

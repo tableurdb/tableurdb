@@ -5,7 +5,7 @@ import {
   figureDatedBy,
   filteredField,
   NAME_CHARS,
-  WIDGET_SIZES,
+  widgetSize,
   firstFreeSpot,
   isLocale,
   LINK_PERMISSIONS,
@@ -63,6 +63,8 @@ import {
   placeWidget,
   readingOrder,
   resizeWidget,
+  textRows,
+  WIDGET_GRID,
   WIDGET_PLACE,
   type WidgetStep,
   widgetCell,
@@ -73,6 +75,7 @@ import { DashboardFiltersForm } from "./dashboard-filters-form";
 import { figureOpens } from "./figure-opens";
 import { READ_AGAIN } from "./read-again";
 import { ShareDashboard } from "./share-dashboard";
+import { TextBody, TextWidget } from "./text-widget";
 import { ExtensionWidget } from "./extension-widget";
 import { ViewWidget } from "./view-widget";
 import { WidgetFaultNote } from "./widget-fault-note";
@@ -94,6 +97,7 @@ import { DashboardHistory, type WidgetBody } from "./dashboard-history";
 import { useWidgetDrag, useWidgetDrop } from "./widget-drag";
 import { useUndo } from "../grid/use-undo";
 import { tableTakesUndo, undoShortcut } from "../../lib/keyboard-undo";
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { reasonOf, useErrorText } from "../../lib/errors";
 import { unreadable } from "../../lib/failed-reads";
@@ -390,8 +394,10 @@ function DashboardEditor(props: BoardProps) {
     await commitLayout(layout, t`Resize`);
     const name = widget.title;
     const columns = String(sized.w);
-    const rows = String(sized.h);
-    setResized(t`${name}: ${columns} columns of 12 wide, ${rows} rows tall`);
+    const rows = sized.h;
+    setResized(
+      t`${name}: ${columns} columns of 12 wide, ${plural(rows, { one: "# row", other: "# rows" })} tall`,
+    );
   }
 
   async function saveWidget(draft: WidgetDraft) {
@@ -407,7 +413,13 @@ function DashboardEditor(props: BoardProps) {
       await history.edit(form.widget.id, before, after, t`Edit`);
       return;
     }
-    const size = WIDGET_SIZES[draft.kind];
+    const size =
+      draft.kind === "text"
+        ? {
+            ...widgetSize(draft),
+            h: textRows(configString(draft.config, "text")),
+          }
+        : widgetSize(draft);
     const spot = firstFreeSpot(widgets, size);
     await history.add(
       {
@@ -554,13 +566,7 @@ function DashboardEditor(props: BoardProps) {
         onClear={() => choose(undefined)}
       />
       <div className="@container">
-        <div
-          className="grid gap-3"
-          style={{
-            gridTemplateColumns: "repeat(12, minmax(0, 1fr))",
-            gridAutoRows: "4.5rem",
-          }}
-        >
+        <div className={WIDGET_GRID}>
           {ordered.map((widget, index) => (
             <WidgetCard
               key={widget.id}
@@ -597,7 +603,7 @@ function DashboardEditor(props: BoardProps) {
         <div className="flex flex-col items-center gap-3 rounded-sm border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
           <p>
             {manage
-              ? t`Add a metric, a chart, or a view.`
+              ? t`Add a metric, a chart, a view or a text.`
               : t`This dashboard has no widgets.`}
           </p>
           {manage && !modifying ? (
@@ -804,6 +810,8 @@ function WidgetCard(props: {
       datedBy: figureDatedBy(props.widget),
     },
   );
+  // A text is in the widget's own settings, and reads nothing.
+  const isText = props.widget.kind === "text";
   // A view's rows and an extension's are read by what draws them.
   const readsItself =
     props.widget.kind === "view_embed" || props.widget.kind === "extension";
@@ -819,6 +827,7 @@ function WidgetCard(props: {
       WHILE_SHOWN,
     ),
     ...READ_AGAIN,
+    enabled: !isText,
     // Another choice: what was drawn stays, faded, until the new is there.
     placeholderData: keepPreviousData,
   });
@@ -867,6 +876,7 @@ function WidgetCard(props: {
     props.editing,
   );
 
+  if (isText && !props.editing) return <TextWidget widget={props.widget} />;
   return (
     <>
       <article
@@ -951,56 +961,60 @@ function WidgetCard(props: {
             </DropdownMenu>
           ) : null}
         </header>
-        <div
-          className={cn(
-            "min-h-0 flex-1 p-3",
-            data.isPlaceholderData && "opacity-60",
-          )}
-          aria-busy={data.isPlaceholderData || undefined}
-        >
-          {data.isLoading ? (
-            <FigureAwaited />
-          ) : shown?.kind === "view_embed" ? (
-            <ViewWidget
-              baseId={props.baseId}
-              tableId={shown.tableId}
-              viewId={shown.viewId}
-              title={name}
-              filter={filter}
-            />
-          ) : shown?.kind === "extension" ? (
-            <ExtensionWidget
-              baseId={props.baseId}
-              tableId={shown.tableId}
-              viewId={shown.viewId}
-              title={name}
-              extension={shown.extension}
-              extensionId={shown.extensionId}
-              filter={filter}
-              options={shown.options}
-              arranging={props.editing}
-            />
-          ) : shown ? (
-            <WidgetFigure
-              data={shown}
-              title={name}
-              config={props.widget.config}
-              tables={tables}
-              // While widgets are arranged, a press moves them.
-              opens={props.editing ? undefined : opens}
-            />
-          ) : fault ? (
-            // What it reads is gone: trying again would answer the same.
-            <WidgetFaultNote fault={fault} />
-          ) : (
-            <FigureUnread
-              error={data.error}
-              trying={data.isFetching}
-              onRetry={() => void data.refetch()}
-            />
-          )}
-        </div>
-        <NotFilteredBy filters={apart} />
+        {isText ? (
+          <TextBody widget={props.widget} />
+        ) : (
+          <div
+            className={cn(
+              "min-h-0 flex-1 p-3",
+              data.isPlaceholderData && "opacity-60",
+            )}
+            aria-busy={data.isPlaceholderData || undefined}
+          >
+            {data.isLoading ? (
+              <FigureAwaited />
+            ) : shown?.kind === "view_embed" ? (
+              <ViewWidget
+                baseId={props.baseId}
+                tableId={shown.tableId}
+                viewId={shown.viewId}
+                title={name}
+                filter={filter}
+              />
+            ) : shown?.kind === "extension" ? (
+              <ExtensionWidget
+                baseId={props.baseId}
+                tableId={shown.tableId}
+                viewId={shown.viewId}
+                title={name}
+                extension={shown.extension}
+                extensionId={shown.extensionId}
+                filter={filter}
+                options={shown.options}
+                arranging={props.editing}
+              />
+            ) : shown ? (
+              <WidgetFigure
+                data={shown}
+                title={name}
+                config={props.widget.config}
+                tables={tables}
+                // While widgets are arranged, a press moves them.
+                opens={props.editing ? undefined : opens}
+              />
+            ) : fault ? (
+              // What it reads is gone: trying again would answer the same.
+              <WidgetFaultNote fault={fault} />
+            ) : (
+              <FigureUnread
+                error={data.error}
+                trying={data.isFetching}
+                onRetry={() => void data.refetch()}
+              />
+            )}
+          </div>
+        )}
+        <NotFilteredBy filters={isText ? [] : apart} />
       </article>
       {earlier ? (
         <Dialog open onOpenChange={setEarlier}>
