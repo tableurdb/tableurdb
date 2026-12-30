@@ -178,7 +178,7 @@ export type WriteMeta = {
    * the rows back.
    */
   made?: (
-    executor: Pick<Database, "insertInto">,
+    executor: Database | AuditTx,
     rows: { rowIds: readonly string[]; writeIds?: readonly string[] },
   ) => Promise<void>;
 };

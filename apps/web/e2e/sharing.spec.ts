@@ -2046,6 +2046,128 @@ test("a public form's answer is written once, though its reply was lost, and say
   }
 });
 
+// A form that takes so many answers, or one from each person (ADR 0291).
+test("a form closes once it is full, opens when a place comes back, and takes one answer from each person", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Paula Places");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const table = /\/b\/[^/]+\/t\/[^/]+/.exec(page.url())?.[0] ?? "";
+  const made = makingAs(page);
+  const view = await made("catalog.createView", {
+    tableId,
+    name: "Workshop",
+    viewType: "form",
+  });
+  await made("catalog.updateView", {
+    viewId: view.id,
+    patch: { form: { fields: [{ column: "name", required: true }] } },
+  });
+  const { token } = await made("catalog.createShare", { viewId: view.id });
+
+  // Its maker says how many it takes, by a whole number.
+  await page.goto(`${table}/${view.id}`);
+  const most = page.getByLabel("Answers its links take at most");
+  await most.fill("1.5");
+  await most.blur();
+  await expect(
+    page.getByText("Write a whole number, from 1 to 10,000."),
+  ).toBeVisible();
+  await expect(most).toHaveAttribute("aria-invalid", "true");
+  await most.fill("1");
+  const saved = answered(page, "catalog.updateView");
+  await most.blur();
+  await saved;
+  await expect(page.getByText(/^0 answers taken so far\./)).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Two begin; the first to send has the place. The other keeps what they
+  // typed, for the day a place comes back.
+  const [one, other] = await Promise.all(
+    ["198.51.100.91", "198.51.100.92"].map(async (address) =>
+      (await browser.newContext(from(address))).newPage(),
+    ),
+  );
+  if (!one || !other) throw new Error("two visitors");
+  for (const [visitor, name] of [
+    [one, "Ada"],
+    [other, "Bea"],
+  ] as const) {
+    await visitor.goto(`/s/${token}`);
+    await visitor.getByLabel("Name").fill(name);
+  }
+  const thanks = "Thank you, your response was saved.";
+  await one.getByRole("button", { name: "Submit" }).click();
+  await expect(one.getByText(thanks)).toBeVisible();
+  await other.getByRole("button", { name: "Submit" }).click();
+  await expect(other.getByRole("alert")).toContainText(
+    "This form has all the answers it takes",
+  );
+  await expect(other.getByLabel("Name")).toHaveValue("Bea");
+  const full = "This form has all the answers it takes.";
+  await one.getByRole("button", { name: "Submit another response" }).click();
+  await expect(one.getByRole("status").getByText(full)).toBeVisible();
+  await expect(one.getByLabel("Name")).toHaveCount(0);
+  expect(await accessibilityViolations(one)).toEqual([]);
+  await other.reload();
+  await expect(other.getByText(full)).toBeVisible();
+
+  // Its row deleted, its place is free, and what was typed is still there.
+  await page.reload();
+  await expect(page.getByText(/^1 answer taken so far\./)).toBeVisible();
+  await page.goto(table);
+  const ada = page.getByRole("grid").getByText("Ada", { exact: true });
+  await ada.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete row" }).click();
+  await expect(page.getByText("1 row deleted", { exact: true })).toBeVisible();
+  await expect(ada).toHaveCount(0);
+  await other.reload();
+  await expect(other.getByLabel("Name")).toHaveValue("Bea");
+  await other.getByRole("button", { name: "Submit" }).click();
+  await expect(other.getByText(thanks)).toBeVisible();
+
+  // One from each person: its link asks who answers, and says so to whoever
+  // shares it.
+  await page.goto(`${table}/${view.id}`);
+  await most.fill("");
+  await most.blur();
+  const asked = answered(page, "catalog.updateView");
+  await page.getByLabel("One answer from each person").check();
+  await asked;
+  await page.getByRole("button", { name: "View actions" }).click();
+  await page.getByRole("menuitem", { name: "Share view" }).click();
+  const sharing = page.getByRole("dialog", { name: "Share “Workshop”" });
+  const signedIn = sharing.getByLabel("Only for signed-in people");
+  await expect(signedIn).toBeChecked();
+  await expect(signedIn).toBeDisabled();
+  await expect(sharing.getByRole("listitem")).toContainText(
+    "Signed-in people only",
+  );
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await one.reload();
+  await expect(
+    one.getByText("This link is for people signed in to this instance."),
+  ).toBeVisible();
+
+  await page.goto(`/s/${token}`);
+  await expect(page.getByText(/^You answer as Paula Places/)).toBeVisible();
+  await page.getByLabel("Name").fill("Paula");
+  await page.getByRole("button", { name: "Submit" }).click();
+  await expect(page.getByText(thanks)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Submit another response" }),
+  ).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByText(
+      "You have already answered this form. It takes one answer from each person.",
+    ),
+  ).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await Promise.all([one, other].map((visitor) => visitor.context().close()));
+});
+
 test("a public form says what its answers must keep to, and sends no file too large", async ({
   page,
   browser,

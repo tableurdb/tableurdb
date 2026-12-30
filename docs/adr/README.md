@@ -321,6 +321,7 @@ record, whose number and file never change.
 | [0288](0288-a-call-proves-its-sender.md)                     | A call to an automation's address proves who sends it       | Accepted (amends 0101)                                    |
 | [0289](0289-an-automation-links-rows.md)                     | An automation links rows, and names the one it makes        | Accepted (extends 0282)                                   |
 | [0290](0290-an-absent-author-is-told.md)                     | An absent author is told to whoever may take over           | Accepted (extends 0075)                                   |
+| [0291](0291-the-places-of-a-form.md)                         | A form takes so many answers, or one from each person       | Accepted (extends 0261)                                   |
 | [0168](0168-a-jobs-run-holds-what-it-makes.md)               | Fencing of background job runs                              | Accepted (amends 0149); amended by 0242                   |
 | [0242](0242-an-interrupted-job-goes-on.md)                   | An interrupted job goes on by itself                        | Accepted (amends 0168)                                    |
 | [0170](0170-a-stopped-process-lets-go-of-its-jobs.md)        | Job recovery after a process crash                          | Accepted (amends 0008)                                    |

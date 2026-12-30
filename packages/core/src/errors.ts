@@ -142,6 +142,9 @@ export const ERRORS = {
   /** A form's public link, before or after the time it takes answers. */
   form_asks_all: [BAD, "The form asks every field: choose its fields first"],
   form_closed: [403, "The form takes no answers at this time"],
+  /** A form that takes so many answers, or one from each person (ADR 0291). */
+  form_full: [403, "The form has all the answers it takes"],
+  form_answered: [403, "The form takes one answer from each person"],
   /** An answer to a field its condition hides, by the server's clock: it would be lost. */
   form_field_hidden: [BAD, "The form does not ask for this answer"],
   share_locked: [429, "Share locked"],

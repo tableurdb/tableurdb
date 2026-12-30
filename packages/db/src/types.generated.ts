@@ -731,6 +731,15 @@ export interface ExternalWriteSteps {
   xactId: Generated<string | null>;
 }
 
+export interface FormAnswers {
+  answeredAt: Generated<Timestamp>;
+  id: Generated<string>;
+  rowId: string;
+  userId: string | null;
+  viewId: string;
+  writeId: string | null;
+}
+
 export interface FormerFields {
   comesBack: Generated<boolean>;
   name: string;
@@ -1523,6 +1532,7 @@ export interface DB {
   externalWatches: ExternalWatches;
   externalWrites: ExternalWrites;
   externalWriteSteps: ExternalWriteSteps;
+  formAnswers: FormAnswers;
   formerFields: FormerFields;
   groupMembers: GroupMembers;
   groups: Groups;

@@ -26,12 +26,15 @@ export type ListedLink = LinkShown & {
 export function LinkList<Link extends ListedLink>({
   links,
   form,
+  oncePerPerson,
   onChanged,
   children,
 }: {
   links: readonly Link[];
   /** They open a form. */
   form?: boolean;
+  /** That form takes one answer from each person, and so asks who answers. */
+  oncePerPerson?: boolean;
   /** Once one is changed or revoked: the list is read again. */
   onChanged: () => Promise<unknown>;
   /** What else is said of one, which may answer in the line above the list. */
@@ -62,7 +65,9 @@ export function LinkList<Link extends ListedLink>({
                   ? t`Expired on ${{ date: when.day(link.expiresAt) }}`
                   : t`Expires on ${{ date: when.day(link.expiresAt) }}`
                 : null,
-              link.signedInOnly ? t`Signed-in people only` : null,
+              link.signedInOnly || oncePerPerson
+                ? t`Signed-in people only`
+                : null,
               link.allowCopy ? t`Copying allowed` : null,
             ].filter(Boolean);
             const sites = link.embedOrigins ?? [];
@@ -130,6 +135,7 @@ export function LinkList<Link extends ListedLink>({
         <ChangeLink
           link={changing}
           form={form === true}
+          oncePerPerson={oncePerPerson === true}
           onClose={() => setChanging(null)}
           onChanged={async () => {
             await onChanged();

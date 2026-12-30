@@ -25,12 +25,15 @@ import { SignedInOnly } from "./signed-in-only";
 export function ChangeLink({
   link,
   form,
+  oncePerPerson,
   onClose,
   onChanged,
 }: {
   link: LinkShown;
   /** It opens a form. */
   form: boolean;
+  /** That form takes one answer from each person, and so asks who answers. */
+  oncePerPerson: boolean;
   onClose: () => void;
   /** Once it is changed: the list is read again. */
   onChanged: () => Promise<unknown>;
@@ -142,7 +145,7 @@ export function ChangeLink({
           </div>
           <SignedInOnly
             checked={signedInOnly}
-            required={signInAsked}
+            askedBy={signInAsked ? "instance" : oncePerPerson ? "form" : null}
             form={form}
             onChange={setSignedInOnly}
           />

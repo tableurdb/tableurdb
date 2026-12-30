@@ -9,6 +9,7 @@ import {
   type Given,
   type Grant,
   normalizeEmbedOrigins,
+  normalizeViewConfig,
   type Role,
   roleFor,
   storedEmbedOrigins,
@@ -1612,7 +1613,9 @@ export async function resolveShare(
   if (!row || row.view.ownerId || !opensNow(settings, row.share)) {
     throw new AppError("unknown_share");
   }
-  const visitor = await visitorOf(door, row.share);
+  const visitor = await visitorOf(door, {
+    signedInOnly: row.share.signedInOnly || asksWho(row),
+  });
   return {
     ...row,
     ...(await unlockShare(db, door.encryptionKey, row.share, input)),
@@ -1620,10 +1623,25 @@ export async function resolveShare(
   };
 }
 
+/**
+ * Whether a link asks who opens it whatever its maker chose: its form takes
+ * one answer from each person (ADR 0291).
+ */
+function asksWho({
+  share,
+  view,
+}: Pick<ResolvedShare, "share" | "view">): boolean {
+  return (
+    share.recordId === null &&
+    view.viewType === "form" &&
+    normalizeViewConfig(view.config, "form").form?.oncePerPerson === true
+  );
+}
+
 /** Who opens a link kept to signed-in people: nobody signed in opens none. */
 async function visitorOf(
   door: LinkDoor,
-  share: ShareRow,
+  share: Pick<ShareRow, "signedInOnly">,
 ): Promise<Visitor | null> {
   if (!share.signedInOnly) return null;
   const visitor = await door.visitor();

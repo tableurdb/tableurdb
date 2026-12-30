@@ -96,6 +96,7 @@ export function RowViews(props: {
           {...view}
           canEdit={props.canAdd}
           canDesign={props.canDesign}
+          {...(props.viewId ? { viewId: props.viewId } : {})}
         />
       );
       break;

@@ -239,6 +239,9 @@ export const ACCOUNT_COLUMNS: Readonly<
   "external_syncs.updated_by": { out: ON_WRITES },
   "external_watches.updated_by": { out: ON_WRITES },
   "external_writes.user_id": { in: "clientWrites" },
+  "form_answers.user_id": {
+    out: "who answered a form that asks it: the answer is among the writes",
+  },
   "group_members.user_id": { in: "memberships" },
   "instance_github.updated_by": { out: ON_SIGN_INS },
   "instance_integrations.updated_by": { out: ON_SIGN_INS },
