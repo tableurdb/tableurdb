@@ -3717,6 +3717,7 @@ msgstr "Ajouter une règle de format"
 msgid "Add a group"
 msgstr "Ajouter un groupe"
 
+#: components/settings/webhook-headers.tsx
 #: components/table/call-step.tsx
 msgid "Add a header"
 msgstr "Ajouter un en-tête"
@@ -10018,7 +10019,7 @@ msgstr "Faire compléter cette ligne"
 msgid "Header that holds it"
 msgstr "En-tête qui la porte"
 
-#: components/settings/webhooks-panel.tsx
+#: components/settings/webhook-headers.tsx
 #: components/table/call-step.tsx
 msgid "Header value"
 msgstr "Valeur de l’en-tête"
@@ -10241,10 +10242,14 @@ msgid "How to check a call"
 msgstr "Comment vérifier un appel"
 
 #: components/history/setting-words.ts
-#: components/settings/webhooks-panel.tsx
+#: components/settings/webhook-headers.tsx
 #: components/table/call-step.tsx
 msgid "HTTP header"
 msgstr "En-tête HTTP"
+
+#: components/settings/webhook-headers.tsx
+msgid "HTTP headers"
+msgstr "En-têtes HTTP"
 
 #: components/table/automation-trial.tsx
 msgid "HTTP headers (their names)"
@@ -11290,8 +11295,8 @@ msgid "Keep the claim"
 msgstr "Garder la revendication"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Keep the HTTP header it has"
-msgstr "Garder son en-tête HTTP actuel"
+msgid "Keep the HTTP headers it has"
+msgstr "Garder ses en-têtes HTTP actuels"
 
 #: components/settings/restore-points.tsx
 msgid "Keep the last"
@@ -15745,6 +15750,7 @@ msgstr "Recharger la page"
 #: components/settings/base-settings.tsx
 #: components/settings/group-roles.tsx
 #: components/settings/notification-preferences.tsx
+#: components/settings/webhook-headers.tsx
 #: components/shell/workspace-members.tsx
 #: components/table/call-step.tsx
 msgid "Remove"
@@ -19308,8 +19314,12 @@ msgid "Test issuer"
 msgstr "Tester l’émetteur"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Test sent ({status})"
-msgstr "Test envoyé ({status})"
+msgid "Test sent ({status}), about no row: this webhook finds none to tell of"
+msgstr "Test envoyé ({status}), sans ligne : ce webhook n’en trouve aucune dont parler"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Test sent ({status}), about the first row this webhook tells of"
+msgstr "Test envoyé ({status}), sur la première ligne dont ce webhook parle"
 
 #: components/admin/notify-common.tsx
 msgid "Test sent. {status} {detail}"

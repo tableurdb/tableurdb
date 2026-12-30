@@ -2081,9 +2081,9 @@ test("a table's webhook is tested, delivers a new row, and is deleted once confi
   await page.setViewportSize({ width: 1280, height: 720 });
   expect(await accessibilityViolations(page)).toEqual([]);
 
-  // Its test arrives.
+  // Its test arrives, and says that the table has no row to tell of yet.
   await hook.getByRole("button", { name: "Send a test" }).click();
-  await expect(page.getByText(/^Test sent/)).toBeVisible();
+  await expect(page.getByText(/^Test sent .* about no row/)).toBeVisible();
   const sent = await mailedMessage(address, "test");
   expect(sent.subject).toContain("Orders to the desk");
   // A row made in the table is delivered, and the log, left open, says
@@ -2167,7 +2167,11 @@ test("a table's webhook is tested, delivers a new row, and is deleted once confi
   await form.getByRole("button", { name: "Save" }).click();
   await expect(form).toBeHidden();
   await expect(hook.getByText(desk)).toBeVisible();
+  // The table has a row now: its test tells of it.
   await hook.getByRole("button", { name: "Send a test" }).click();
+  await expect(
+    page.getByText(/^Test sent .* about the first row this webhook tells of/),
+  ).toBeVisible();
   expect((await mailedMessage(desk, "test")).subject).toContain(
     "Orders to the desk",
   );
@@ -2224,7 +2228,30 @@ test("a table leads to its webhooks, whose signing secret is copied, then made a
   await expect(own.getByRole("button", { name: "New webhook" })).toBeFocused();
   await page.keyboard.press("Enter");
   await page.getByLabel("Target").fill("https://1.1.1.1/orders");
-  await page.getByRole("button", { name: "Add webhook" }).click();
+  // Its calls carry as many headers as it is given; one the instance sets
+  // itself is refused on its own line.
+  const form = page.getByRole("form", { name: "New webhook" });
+  const named = form.getByRole("textbox", { name: "HTTP header" });
+  const valued = form.getByLabel("Header value");
+  for (const [at, [name, value]] of [
+    ["Authorization", "Bearer made-up"],
+    ["Host", "orders.example.org"],
+  ].entries()) {
+    await form.getByRole("button", { name: "Add a header" }).click();
+    await named.nth(at).fill(name ?? "");
+    await valued.nth(at).fill(value ?? "");
+  }
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await form.getByRole("button", { name: "Add webhook" }).click();
+  await expect(form.getByRole("alert")).toContainText(
+    "The instance sets this header itself",
+  );
+  await expect(named.nth(1)).toBeFocused();
+  await named.nth(1).fill("X-Tenant");
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await form.getByRole("button", { name: "Add webhook" }).click();
 
   const shown = page.getByRole("region", { name: "Signing secret" });
   const field = shown.getByLabel("Signing secret");
@@ -2239,6 +2266,10 @@ test("a table leads to its webhooks, whose signing secret is copied, then made a
     hasText: "https://1.1.1.1/orders",
   });
   await hook.getByRole("button", { name: "Change", exact: true }).click();
+  // Never read back: kept as they are, or typed again.
+  const kept = hook.getByLabel("Keep the HTTP headers it has");
+  await expect(kept).toBeChecked();
+  await expect(hook.getByRole("button", { name: "Add a header" })).toBeHidden();
   await hook.getByRole("button", { name: "New secret" }).click();
   const asking = page.getByRole("dialog", {
     name: "Make a new secret for “https://1.1.1.1/orders”?",

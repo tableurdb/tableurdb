@@ -58,7 +58,7 @@ A POST, its body in JSON:
 | `table`      | The table's id and name                                                                                         |
 | `rowId`      | The record's id, or a client table's key; null for an import                                                    |
 | `changed`    | The fields that changed, by name; `tableurdb_status` for a step; null when not told                             |
-| `source`     | What made the change: `web`, `api`, `import`, `automation:<id>`…                                                |
+| `source`     | What made the change: `web`, `api`, `import`, `automation:<id>`…; `test` for a test                             |
 | `row`        | The record as it is when the event is prepared, if the webhook sends values; null otherwise, and for a delete   |
 | `count`      | For an import: how many records it brought                                                                      |
 | `step`       | For a step: the states it went `from` and `to`, and its `transition`, null when no step leads there             |
@@ -76,6 +76,12 @@ row or a field its maker may not read is never told, nor one changed afterwards.
 (`/api/v1/bases/<base>/openapi.json` describes each). An empty field is `null`;
 one its maker may not see is not there. A later version may add keys: pass over
 those you do not know.
+
+**A test** (`event` is `test`) looks like the calls that follow: it tells of the first
+row the webhook's conditions keep, with its values if the webhook sends them, and names
+in `changed` the fields it watches, or the first one. Treat it as one, or pass over it:
+nothing changed. `rowId` and `row` are null when the webhook finds no row to tell of, as
+when none meets its conditions.
 
 ## Check who calls
 

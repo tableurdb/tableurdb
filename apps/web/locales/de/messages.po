@@ -3717,6 +3717,7 @@ msgstr "Formatregel hinzufügen"
 msgid "Add a group"
 msgstr "Gruppe hinzufügen"
 
+#: components/settings/webhook-headers.tsx
 #: components/table/call-step.tsx
 msgid "Add a header"
 msgstr "Header hinzufügen"
@@ -10018,7 +10019,7 @@ msgstr "Diese Zeile ergänzen lassen"
 msgid "Header that holds it"
 msgstr "Header, der ihn enthält"
 
-#: components/settings/webhooks-panel.tsx
+#: components/settings/webhook-headers.tsx
 #: components/table/call-step.tsx
 msgid "Header value"
 msgstr "Wert des Headers"
@@ -10241,9 +10242,13 @@ msgid "How to check a call"
 msgstr "So prüfen Sie einen Aufruf"
 
 #: components/history/setting-words.ts
-#: components/settings/webhooks-panel.tsx
+#: components/settings/webhook-headers.tsx
 #: components/table/call-step.tsx
 msgid "HTTP header"
+msgstr "HTTP-Header"
+
+#: components/settings/webhook-headers.tsx
+msgid "HTTP headers"
 msgstr "HTTP-Header"
 
 #: components/table/automation-trial.tsx
@@ -11290,8 +11295,8 @@ msgid "Keep the claim"
 msgstr "Claim übernehmen"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Keep the HTTP header it has"
-msgstr "Den vorhandenen HTTP-Header behalten"
+msgid "Keep the HTTP headers it has"
+msgstr "Die vorhandenen HTTP-Header behalten"
 
 #: components/settings/restore-points.tsx
 msgid "Keep the last"
@@ -15745,6 +15750,7 @@ msgstr "Seite neu laden"
 #: components/settings/base-settings.tsx
 #: components/settings/group-roles.tsx
 #: components/settings/notification-preferences.tsx
+#: components/settings/webhook-headers.tsx
 #: components/shell/workspace-members.tsx
 #: components/table/call-step.tsx
 msgid "Remove"
@@ -19308,8 +19314,12 @@ msgid "Test issuer"
 msgstr "Aussteller testen"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Test sent ({status})"
-msgstr "Test gesendet ({status})"
+msgid "Test sent ({status}), about no row: this webhook finds none to tell of"
+msgstr "Test gesendet ({status}), ohne Zeile: Dieser Webhook findet keine, die er melden kann"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Test sent ({status}), about the first row this webhook tells of"
+msgstr "Test gesendet ({status}), über die erste Zeile, die dieser Webhook meldet"
 
 #: components/admin/notify-common.tsx
 msgid "Test sent. {status} {detail}"

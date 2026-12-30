@@ -1,16 +1,19 @@
 import {
-  callHeaderRefusal,
   filterInputSchema,
   type FilterCondition,
   type FilterGroup,
   WEBHOOK_EVENTS,
 } from "@tableurdb/core";
 import type { RouterOutputs } from "../../lib/trpc";
+import { headerRefusal, headersOfLines } from "../table/automation-problems";
 import { countConditions } from "../table/filter-builder";
 
 type HookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 export type Hook = RouterOutputs["catalog"]["webhooks"]["webhooks"][number];
+
+/** A header as it is typed. */
+export type HeaderLine = [name: string, value: string];
 
 /** A webhook as its form holds it. */
 export type WebhookDraft = {
@@ -23,8 +26,7 @@ export type WebhookDraft = {
   includeValues: boolean;
   /** Whether the headers it was saved with stay: they are never read back. */
   keepHeaders: boolean;
-  headerName: string;
-  headerValue: string;
+  headers: HeaderLine[];
 };
 
 const NO_CONDITION: FilterGroup = {
@@ -67,8 +69,7 @@ export function webhookDraft(
     filter: filter.success ? onLiveFields(filter.data, fields) : NO_CONDITION,
     includeValues: hook?.includeValues ?? false,
     keepHeaders: hook?.hasHeaders ?? false,
-    headerName: "",
-    headerValue: "",
+    headers: [],
   };
 }
 
@@ -76,20 +77,27 @@ export function webhookDraft(
 export function draftHeaders(
   draft: WebhookDraft,
 ): Record<string, string> | undefined {
-  const name = draft.headerName.trim();
-  return draft.kind === "http" && name
-    ? { [name]: draft.headerValue }
-    : undefined;
+  if (draft.kind !== "http") return undefined;
+  const { headers } = headersOfLines(draft.headers);
+  return Object.keys(headers).length > 0 ? headers : undefined;
 }
 
-/** Why the header a draft gives is refused, if it is: its value alone names none. */
+/**
+ * The first of a draft's headers that is refused, by its line, and why: a
+ * value alone names none. An empty line is no header.
+ */
 export function draftHeaderRefusal(
   draft: WebhookDraft,
-): "name" | "reserved" | null {
-  const { headerName, headerValue, kind, keepHeaders } = draft;
-  return kind === "http" && !keepHeaders && (headerName || headerValue)
-    ? callHeaderRefusal(headerName.trim())
-    : null;
+): { line: number; why: "name" | "reserved" | "twice" } | null {
+  if (draft.kind !== "http" || draft.keepHeaders) return null;
+  const { headers, keys } = headersOfLines(draft.headers);
+  const names = Object.keys(headers);
+  for (const [line, key] of keys.entries()) {
+    const why =
+      key === undefined ? null : headerRefusal(names, names.indexOf(key));
+    if (why) return { line, why };
+  }
+  return null;
 }
 
 /** Whether two lists hold the same names, in whatever order. */
@@ -145,7 +153,7 @@ export function webhookTyped(
 ): boolean {
   if (!hook) {
     return (
-      [draft.name, draft.target, draft.headerName, draft.headerValue].some(
+      [draft.name, draft.target, ...draft.headers.flat()].some(
         (text) => text.trim() !== "",
       ) || countConditions(draft.filter) > 0
     );

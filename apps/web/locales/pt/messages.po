@@ -3717,6 +3717,7 @@ msgstr "Adicionar uma regra de formato"
 msgid "Add a group"
 msgstr "Adicionar um grupo"
 
+#: components/settings/webhook-headers.tsx
 #: components/table/call-step.tsx
 msgid "Add a header"
 msgstr "Adicionar um cabeçalho"
@@ -10018,7 +10019,7 @@ msgstr "Fazer completar esta linha"
 msgid "Header that holds it"
 msgstr "Cabeçalho que a contém"
 
-#: components/settings/webhooks-panel.tsx
+#: components/settings/webhook-headers.tsx
 #: components/table/call-step.tsx
 msgid "Header value"
 msgstr "Valor do cabeçalho"
@@ -10241,10 +10242,14 @@ msgid "How to check a call"
 msgstr "Como verificar uma chamada"
 
 #: components/history/setting-words.ts
-#: components/settings/webhooks-panel.tsx
+#: components/settings/webhook-headers.tsx
 #: components/table/call-step.tsx
 msgid "HTTP header"
 msgstr "Cabeçalho HTTP"
+
+#: components/settings/webhook-headers.tsx
+msgid "HTTP headers"
+msgstr "Cabeçalhos HTTP"
 
 #: components/table/automation-trial.tsx
 msgid "HTTP headers (their names)"
@@ -11290,8 +11295,8 @@ msgid "Keep the claim"
 msgstr "Guardar a claim"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Keep the HTTP header it has"
-msgstr "Manter o cabeçalho HTTP que tem"
+msgid "Keep the HTTP headers it has"
+msgstr "Manter os cabeçalhos HTTP que tem"
 
 #: components/settings/restore-points.tsx
 msgid "Keep the last"
@@ -15745,6 +15750,7 @@ msgstr "Recarregar a página"
 #: components/settings/base-settings.tsx
 #: components/settings/group-roles.tsx
 #: components/settings/notification-preferences.tsx
+#: components/settings/webhook-headers.tsx
 #: components/shell/workspace-members.tsx
 #: components/table/call-step.tsx
 msgid "Remove"
@@ -19308,8 +19314,12 @@ msgid "Test issuer"
 msgstr "Testar o emissor"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Test sent ({status})"
-msgstr "Teste enviado ({status})"
+msgid "Test sent ({status}), about no row: this webhook finds none to tell of"
+msgstr "Teste enviado ({status}), sem linha: este webhook não encontra nenhuma de que dar conta"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Test sent ({status}), about the first row this webhook tells of"
+msgstr "Teste enviado ({status}), sobre a primeira linha de que este webhook dá conta"
 
 #: components/admin/notify-common.tsx
 msgid "Test sent. {status} {detail}"
