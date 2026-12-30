@@ -49,7 +49,9 @@ A short tour is in [`docs/guide.md`](docs/guide.md).
 - **Keep every change.** A row's history says who changed what, when, through what, and why. An earlier value is put back as a new change.
 - **Review, lock, and sign.** Each table has a circuit of states. TableurDB refuses a change to a sealed row.
 - **Show each person their rows and fields.** The same rules hold on the grid, on an export, and on the API.
-- **Run an automation** when a row changes, a form is submitted, or a schedule is due ([`docs/guide.md`](docs/guide.md#run-an-automation)).
+- **Ask with a form**, sent by a link: each answer is a row ([`docs/guide.md`](docs/guide.md#make-a-form)).
+- **Follow figures on a dashboard**, and open the rows behind each ([`docs/guide.md`](docs/guide.md#follow-figures-on-a-dashboard)).
+- **Run an automation** when a row changes, a form is submitted, a figure passes a value, or a schedule is due ([`docs/guide.md`](docs/guide.md#run-an-automation)).
 - **Leave the data where it is.** TableurDB reads a database you already run, and does not change the definition of a table it finds there ([`docs/sources.md`](docs/sources.md)).
 - **Call the same rows** from a REST API, or from an assistant you run ([`docs/mcp.md`](docs/mcp.md)).
 
