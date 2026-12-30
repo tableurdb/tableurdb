@@ -3,20 +3,13 @@
  * written once however often its page sends it, and asked for what the form
  * requires by the same rule on the page and here.
  */
-import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import cookie from "@fastify/cookie";
+import { randomUUID } from "node:crypto";
 import type { CellValue, ViewConfig } from "@tableurdb/core";
-import Fastify, { type FastifyInstance } from "fastify";
+import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { registerAttachmentRoutes } from "../attachments.js";
-import { keyRing } from "../auth/key-ring.js";
-import { DiskStore } from "../files/index.js";
+import { attachmentsApp } from "../attachments-app.test-helpers.js";
 import { type BaseWorld, baseWorld } from "../trpc/base-world.test-helpers.js";
 import { errorCode, plainBrowsers } from "../trpc/caller.test-helpers.js";
-import { uploadSlots } from "../upload-slots.js";
 
 type Answer = Record<string, CellValue>;
 type Sent = { given: Record<string, string> };
@@ -77,14 +70,7 @@ describe("an answer to a public form", () => {
         ],
       })
     ).id;
-    app = Fastify();
-    await app.register(cookie);
-    await registerAttachmentRoutes(app, {
-      db: world.db,
-      files: new DiskStore(await mkdtemp(join(tmpdir(), "tableurdb-once-"))),
-      encryptionKey: keyRing(randomBytes(32)),
-      uploads: uploadSlots(4),
-    });
+    app = await attachmentsApp(world.db);
   }, 120_000);
   afterAll(async () => {
     await app.close();

@@ -5,15 +5,16 @@ import {
   answered,
   clusterUrl,
   enableTotp,
-  mailedMessage,
-  openAccountSettings,
+  formAsking,
   loseReplies,
+  mailedMessage,
+  makingAs,
+  openAccountSettings,
   openBaseSettings,
   refuseUntilPressed,
   savedHere,
   signUp,
   signUpWithTable,
-  makingAs,
   uniqueStamp,
   watchPolicy,
 } from "./setup";
@@ -1884,19 +1885,10 @@ test("a public form says when it stops asking for a field already answered", asy
   browser,
 }) => {
   await signUpWithTable(page, "Minnie Minutes");
-  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
-  const made = makingAs(page);
-  for (const [name, label, fieldType] of [
+  const { made, view } = await formAsking(page, "Report", [
     ["seen", "Seen", "datetime"],
     ["detail", "Detail", "text"],
-  ]) {
-    await made("catalog.addColumn", { tableId, name, label, fieldType });
-  }
-  const view = await made("catalog.createView", {
-    tableId,
-    name: "Report",
-    viewType: "form",
-  });
+  ]);
   const lately = {
     conjunction: "and",
     conditions: [
@@ -1961,19 +1953,10 @@ test("a public form's answer is written once, though its reply was lost, and say
   browser,
 }) => {
   await signUpWithTable(page, "Olga Once");
-  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
-  const made = makingAs(page);
-  for (const [name, label, fieldType] of [
+  const { made, view } = await formAsking(page, "Join", [
     ["mail", "Mail", "email"],
     ["terms", "Terms", "boolean"],
-  ]) {
-    await made("catalog.addColumn", { tableId, name, label, fieldType });
-  }
-  const view = await made("catalog.createView", {
-    tableId,
-    name: "Join",
-    viewType: "form",
-  });
+  ]);
   await made("catalog.updateView", {
     viewId: view.id,
     patch: {

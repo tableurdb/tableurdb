@@ -694,3 +694,22 @@ export const makingAs =
       }
     ).result.data;
   };
+
+/** A signed-in person's table with these fields, and a form that asks them. */
+export async function formAsking(
+  page: Page,
+  form: string,
+  fields: ReadonlyArray<readonly [string, string, string]>,
+) {
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  for (const [name, label, fieldType] of fields) {
+    await made("catalog.addColumn", { tableId, name, label, fieldType });
+  }
+  const view = await made("catalog.createView", {
+    tableId,
+    name: form,
+    viewType: "form",
+  });
+  return { made, view };
+}
