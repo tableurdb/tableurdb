@@ -24,6 +24,12 @@ first.
   ninety after it. What a call was refused with can be written by the next action. The
   history says how many actions failed, and why. New refusals: `failures_too_long`,
   `every_row_failed`. ADR 0284.
+- **A run that failed goes on from the action that failed.** What was done before is not
+  done again: no second mail, no second order. Put right what stopped it, then "Go on",
+  under one run or for all those that failed: after a night's outage, one gesture. One
+  whose row the automation has run on since is left out of them, and asked for alone. It
+  works for a run started by a call, a comment or a deletion too, whose data is now kept
+  for it, sealed, 14 days. Migration 0037. ADR 0286.
 - **A wait ends as soon as its row is ready:** ask a client, thank them once they have
   answered, remind them after three days otherwise, in one automation. The action "Wait"
   takes a condition on the row, and its time is then the longest it waits. The condition

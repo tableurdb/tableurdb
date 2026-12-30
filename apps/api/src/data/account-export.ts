@@ -214,6 +214,7 @@ export const ACCOUNT_COLUMNS: Readonly<
   "audit_events.user_id": { in: "writes" },
   "auth_events.actor_id": { in: "signIns" },
   "auth_events.user_id": { in: "signIns" },
+  "automation_runs.taken_up_by": { in: "automationRuns" },
   "automation_runs.triggered_by": { in: "automationRuns" },
   "automations.created_by": { out: ON_WRITES },
   "backup_codes.user_id": { out: SECRET },
@@ -601,7 +602,7 @@ function listReaders(
     ),
     automationRuns: linesOf(
       userId,
-      { table: "r", instant: "startedAt", by: ["triggeredBy"] },
+      { table: "r", instant: "startedAt", by: ["triggeredBy", "takenUpBy"] },
       (paged) =>
         db
           .selectFrom("automationRuns as r")

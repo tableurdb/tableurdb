@@ -26,7 +26,10 @@ describe("the rows of a client's table that a log names", () => {
   let ruled = "";
   let owner = "";
 
-  const named = async (userId: string) => [
+  const named = async (
+    userId: string,
+    ids: readonly (string | null)[] = ["1", "2", null, "1", "9"],
+  ) => [
     ...(
       await rowsTheyRead(
         { db: source.db } as Context,
@@ -36,7 +39,7 @@ describe("the rows of a client's table that a log names", () => {
           role: "viewer",
           bindings: await loadBindings(source.db, userId),
         } as unknown as TableAccess,
-        ["1", "2", null, "1", "9"],
+        ids,
       )
     ).values(),
   ];
@@ -100,6 +103,15 @@ describe("the rows of a client's table that a log names", () => {
 
   afterAll(async () => {
     await source.close();
+  });
+
+  it("are named however many there are", async () => {
+    const many = Array.from({ length: 1_001 }, (_, index) =>
+      String(index + 100),
+    );
+    const read = await named(source.actor, [...many, "2"]);
+    expect(read).toHaveLength(1_002);
+    expect(read.at(-1)).toEqual({ id: "2", title: "South well" });
   });
 
   it("are named by their titles, a deleted one said so, unless a rule may keep it", async () => {

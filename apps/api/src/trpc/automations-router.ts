@@ -14,8 +14,10 @@ import {
   tablesTakenOut,
   timeZoneInputSchema,
 } from "@tableurdb/core";
+import type { AutomationRow } from "@tableurdb/db";
 import { z } from "zod";
 import {
+  askedNow,
   assertAutomation,
   assertCalled,
   automationSeenBy,
@@ -28,6 +30,9 @@ import {
   listRuns,
   pressButton,
   runAutomation,
+  type RunLeft,
+  runsLeft,
+  takeUpRuns,
   tryAutomation,
   unsavedAutomation,
   renewAutomationWebhook,
@@ -274,6 +279,39 @@ async function loopRowsTheyRead(
   return (row) => (row ? read.get(row.tableId)?.get(row.id) : undefined);
 }
 
+/**
+ * The runs that failed and that a person may have go on, by their id: on a row
+ * they read, still there unless its deletion is what started the run, and not
+ * started now by somebody else, as whom it would act.
+ */
+async function runsTheyTakeUp(
+  ctx: Context,
+  access: TableAccess,
+  automationId: string,
+): Promise<{ automation: AutomationRow; runs: ReadonlyMap<string, RunLeft> }> {
+  const automation = await ctx.db
+    .selectFrom("automations")
+    .selectAll()
+    .where("id", "=", automationId)
+    .executeTakeFirst();
+  if (!automation) throw new AppError("no_row");
+  const left = (await runsLeft(ctx.db, automation)).filter(
+    ({ trigger, starterId }) =>
+      trigger !== "manual" || starterId === access.user.id,
+  );
+  const read = await rowsTheyRead(
+    ctx,
+    access,
+    left.map(({ rowId }) => rowId),
+  );
+  const theirs = left.filter(({ rowId, trigger }) => {
+    if (rowId === null) return true;
+    const row = read.get(rowId);
+    return row && (row.title !== null || trigger === "row_deleted");
+  });
+  return { automation, runs: new Map(theirs.map((run) => [run.runId, run])) };
+}
+
 export const automationsRouter = t.router({
   list: asking({ asks: ["automations.manage"] })
     .input(z.object({ tableId: z.uuid() }))
@@ -408,14 +446,20 @@ export const automationsRouter = t.router({
       z.object({
         automationId: z.uuid(),
         limit: z.int().min(1).max(200).default(50),
-        // Those that wait alone, the first to go on first.
-        waiting: z.boolean().default(false),
+        // Those that wait alone, the first to go on first; or those that
+        // failed and may go on, left out of them all or not.
+        only: z.enum(["waiting", "left"]).optional(),
       }),
     )
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
         const access = await automationAccess(ctx, input.automationId);
-        const runs = await listRuns(ctx.db, input.automationId, input);
+        const left = await runsTheyTakeUp(ctx, access, input.automationId);
+        const runs = await listRuns(ctx.db, input.automationId, {
+          limit: input.limit,
+          waiting: input.only === "waiting",
+          among: input.only === "left" ? [...left.runs.keys()] : undefined,
+        });
         const whole = await readsWholeBase(
           ctx.db,
           { userId: access.user.id, bindings: access.bindings },
@@ -427,7 +471,12 @@ export const automationsRouter = t.router({
           runs.map((run) => run.rowId),
         );
         const readInLoop = await loopRowsTheyRead(ctx, access, runs);
+        const apart = [...left.runs.values()].filter((run) => run.ranSince);
         return {
+          // Of those that failed, how many they may have go on together, and
+          // how many are left out of them: asked for one at a time.
+          left: left.runs.size - apart.length,
+          leftOut: apart.length,
           // How many wait, whether or not they are among those listed.
           waiting: await countWaiting(ctx.db, input.automationId),
           // A run on a row their rule keeps from them: when, how it was
@@ -440,6 +489,8 @@ export const automationsRouter = t.router({
               return {
                 ...run,
                 row,
+                goesOnAt: null,
+                ranSince: false,
                 steps: stepsOutline(run.steps),
                 error: null,
               };
@@ -450,6 +501,8 @@ export const automationsRouter = t.router({
             return {
               ...told,
               row,
+              goesOnAt: left.runs.get(run.id)?.goesOnAt ?? null,
+              ranSince: left.runs.get(run.id)?.ranSince ?? false,
               steps:
                 told.steps?.map(({ row: at, ...step }) => {
                   const found = readInLoop(at);
@@ -473,6 +526,32 @@ export const automationsRouter = t.router({
       handle(ctx, async () => {
         await automationAccess(ctx, input.automationId);
         return { stopped: await endWaits(ctx.db, input, "Stopped by hand") };
+      }),
+    ),
+  /**
+   * Has runs that failed go on from the action that failed: one, or all those
+   * the person may, but where the automation has run on the row since: what is
+   * left may be done already, which somebody looks at first. Each acts as it did, its automation's author or whoever
+   * started it now, with their rights as they are then. Answers how many.
+   */
+  takeUp: asking({ asks: ["automations.manage"], filters: ["rows.read"] })
+    .input(z.object({ automationId: z.uuid(), runId: z.uuid().optional() }))
+    .mutation(({ ctx, input: { automationId, runId } }) =>
+      handle(ctx, async () => {
+        const access = await automationAccess(ctx, automationId);
+        const at = await askedNow(ctx.db, automationId);
+        const { automation, runs } = await runsTheyTakeUp(
+          ctx,
+          access,
+          automationId,
+        );
+        const ids = [...runs.values()]
+          .filter((run) =>
+            runId === undefined ? !run.ranSince : run.runId === runId,
+          )
+          .map((run) => run.runId);
+        const asked = { by: access.user.id, at };
+        return { takenUp: await takeUpRuns(ctx.db, automation, ids, asked) };
       }),
     ),
   /**

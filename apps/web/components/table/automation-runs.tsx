@@ -22,7 +22,7 @@ import { type RouterOutputs, trpc, useTRPC } from "../../lib/trpc";
 import { ConfirmDialog, Refusal, useRefusal } from "../shell/dialogs";
 import { LoadFailed } from "../shell/load-failed";
 import { useColumnSort } from "../sort-header";
-import { useLabels, useRan } from "./automation-labels";
+import { LEFT_OUT, TAKEN_UP, useLabels, useRan } from "./automation-labels";
 import {
   ImportRefusals,
   importNotes,
@@ -61,16 +61,21 @@ export function RunsList(props: {
   const [again, setAgain] = useState<LoggedRun | null>(null);
   // What is about to be stopped: a run that waits, or all of them.
   const [stopping, setStopping] = useState<LoggedRun | "all" | null>(null);
-  const [onlyWaiting, setOnlyWaiting] = useState(false);
+  // What is about to go on from where it failed: a run, or all that may.
+  const [goingOn, setGoingOn] = useState<LoggedRun | "all" | null>(null);
+  // The runs shown alone: those that wait, or that failed and may go on.
+  const [only, setOnly] = useState<"waiting" | "left" | undefined>();
   const runs = useQuery({
     ...api.automations.runs.queryOptions({
       automationId,
       limit: 50,
-      waiting: onlyWaiting,
+      only,
     }),
     placeholderData: keepPreviousData,
   });
   const waiting = runs.data?.waiting ?? 0;
+  const left = runs.data?.left ?? 0;
+  const leftOut = runs.data?.leftOut ?? 0;
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: api.automations.runs.queryKey({ automationId }),
@@ -84,6 +89,22 @@ export function RunsList(props: {
     else {
       toast.success(
         plural(stopped, { one: "# run stopped", other: "# runs stopped" }),
+      );
+    }
+    await refresh();
+  }
+  async function goOn(which: LoggedRun | "all") {
+    const { takenUp } = await trpc.automations.takeUp.mutate({
+      automationId,
+      ...(which === "all" ? {} : { runId: which.id }),
+    });
+    if (takenUp === 0) {
+      toast.info(
+        t`Nothing goes on: it did already, or the automation has changed`,
+      );
+    } else {
+      toast.success(
+        plural(takenUp, { one: "# run goes on", other: "# runs go on" }),
       );
     }
     await refresh();
@@ -130,6 +151,12 @@ export function RunsList(props: {
           one: "# action failed, and it went on",
           other: "# actions failed, and it went on",
         })}`;
+  const leftOutText = (count: number) =>
+    plural(count, {
+      one: "# run is left out when they all go on: the automation has run on its row since, and may have done what it had left. Look, then have it go on by itself.",
+      other:
+        "# runs are left out when they all go on: the automation has run on their row since, and may have done what they had left. Look, then have each go on by itself.",
+    });
   const status = (value: string) =>
     value === "success"
       ? t`Succeeded`
@@ -141,12 +168,14 @@ export function RunsList(props: {
   return (
     <>
       <Refusal text={refusal.text} />
-      {waiting > 0 || onlyWaiting ? (
+      {waiting > 0 || only === "waiting" ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <label className="flex items-center gap-2">
             <Checkbox
-              checked={onlyWaiting}
-              onChange={(event) => setOnlyWaiting(event.target.checked)}
+              checked={only === "waiting"}
+              onChange={(event) =>
+                setOnly(event.target.checked ? "waiting" : undefined)
+              }
             />
             {t`Only the runs that wait: ${{ count: waiting }}`}
           </label>
@@ -158,6 +187,36 @@ export function RunsList(props: {
             >
               {t`Stop them all`}
             </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {left + leftOut > 0 || only === "left" ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <label className="flex items-center gap-2">
+            <Checkbox
+              checked={only === "left"}
+              onChange={(event) =>
+                setOnly(event.target.checked ? "left" : undefined)
+              }
+            />
+            {t`Only the runs that failed and may go on: ${{ count: left + leftOut }}`}
+          </label>
+          {left > 1 ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setGoingOn("all")}
+            >
+              {plural(left, {
+                one: "Go on with the # run that failed",
+                other: "Go on with the # runs that failed",
+              })}
+            </Button>
+          ) : null}
+          {leftOut > 0 ? (
+            <p className="basis-full text-muted-foreground">
+              {leftOutText(leftOut)}
+            </p>
           ) : null}
         </div>
       ) : null}
@@ -201,12 +260,14 @@ export function RunsList(props: {
                   <td className="px-2 py-1">{labels.started(run.trigger)}</td>
                   <td className="px-2 py-1">
                     {status(run.status)}
-                    {run.status === "failed"
+                    {run.status === "failed" || run.itsTurn
                       ? ""
                       : passedText(failedSteps(run.steps))}
-                    {run.resumesAt
-                      ? ` · ${waitText(run.resumesAt, mayGoOnBefore(run.steps))}`
-                      : ""}
+                    {run.itsTurn
+                      ? ` · ${t`it goes on from where it failed, in its turn`}`
+                      : run.resumesAt
+                        ? ` · ${waitText(run.resumesAt, mayGoOnBefore(run.steps))}`
+                        : ""}
                     {run.error ? ` · ${errorText(run.error)}` : ""}
                     <RunSteps steps={run.steps} />
                     <ScriptLog steps={run.steps ?? []} />
@@ -221,6 +282,17 @@ export function RunsList(props: {
                         {t`Stop`}
                       </Button>
                     ) : null}
+                    {run.goesOnAt ? (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="mt-1 block whitespace-nowrap"
+                        aria-label={t`Go on from action ${{ place: run.goesOnAt }} with what started on ${{ date: when.instant(run.startedAt) }}`}
+                        onClick={() => setGoingOn(run)}
+                      >
+                        {t`Go on from action ${{ place: run.goesOnAt }}`}
+                      </Button>
+                    ) : null}
                     {canRunAgain(run, trigger) ? (
                       <Button
                         size="xs"
@@ -233,7 +305,14 @@ export function RunsList(props: {
                       </Button>
                     ) : null}
                   </td>
-                  <td className="px-2 py-1">{run.triggeredBy ?? "—"}</td>
+                  <td className="px-2 py-1">
+                    {run.triggeredBy ?? "—"}
+                    {run.takenUpBy && (run.itsTurn || goneOn(run.steps)) ? (
+                      <span className="block text-muted-foreground">
+                        {t`Taken up again by ${{ name: run.takenUpBy }}`}
+                      </span>
+                    ) : null}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -241,7 +320,11 @@ export function RunsList(props: {
         ) : null}
         {runs.data?.runs.length === 0 ? (
           <p className="p-3 text-sm text-muted-foreground">
-            {onlyWaiting ? t`No run is waiting.` : t`No runs yet.`}
+            {only === "waiting"
+              ? t`No run is waiting.`
+              : only === "left"
+                ? t`No run that failed may go on.`
+                : t`No runs yet.`}
           </p>
         ) : null}
       </TableScroll>
@@ -257,6 +340,33 @@ export function RunsList(props: {
           <DoneAlready steps={again.steps} />
         </ConfirmDialog>
       ) : null}
+      {goingOn ? (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && setGoingOn(null)}
+          title={
+            goingOn === "all"
+              ? plural(left, {
+                  one: "Go on with the # run that failed?",
+                  other: "Go on with the # runs that failed?",
+                })
+              : t`Go on from action ${{ place: goingOn.goesOnAt }}?`
+          }
+          description={t`What was done before the action that failed is not done again. That action is done once more, whole, as the automation is now: if it may have got through all the same, in part or not, look there first.`}
+          confirmLabel={t`Go on`}
+          onConfirm={() => goOn(goingOn)}
+        >
+          {goingOn === "all" ? (
+            leftOut > 0 ? (
+              <p className="mb-3 text-sm">{leftOutText(leftOut)}</p>
+            ) : null
+          ) : goingOn.ranSince ? (
+            <p className="mb-3 text-sm">
+              {t`The automation has run on this row since, and may have done what this run had left: it would be done twice. Look there first.`}
+            </p>
+          ) : null}
+        </ConfirmDialog>
+      ) : null}
       {stopping ? (
         <ConfirmDialog
           open
@@ -270,12 +380,25 @@ export function RunsList(props: {
                 })
               : t`Stop this run?`
           }
-          description={t`What comes after its wait will not be done. What was done before it stays.`}
+          description={
+            stopping === "all"
+              ? t`What comes after their waits will not be done, and what was done before stays. A run that was to go on from where it failed may still be asked to.`
+              : stopping.itsTurn
+                ? t`It stays as it was when it failed, and may still be asked to go on.`
+                : t`What comes after its wait will not be done. What was done before it stays.`
+          }
           confirmLabel={t`Stop`}
           onConfirm={() => stop(stopping)}
         />
       ) : null}
     </>
+  );
+}
+
+/** Whether a run that had failed did go on, once at least. */
+function goneOn(steps: unknown): boolean {
+  return readRunSteps(steps).some(
+    ({ type }) => stepPlaceAndKind(type).kind === TAKEN_UP,
   );
 }
 
@@ -285,7 +408,10 @@ function DoneAlready({ steps }: { steps: unknown }) {
   const stepName = useStepName();
   const shown = readRunSteps(steps);
   const sizes = loopSizes(shown);
-  const done = shown.filter((step) => step.ok);
+  const done = shown.filter(
+    ({ ok, type }) =>
+      ok && ![TAKEN_UP, LEFT_OUT].includes(stepPlaceAndKind(type).kind),
+  );
   if (done.length === 0) return null;
   return (
     <div className="mb-3 text-sm">
@@ -316,7 +442,7 @@ export function useStepName(): (
   const detailOf = (kind: string, detail: string | undefined) => {
     if (detail === undefined) return undefined;
     if (kind === "branch") return detail === "then" ? t`then` : t`otherwise`;
-    if (kind === "for_each") {
+    if (kind === "for_each" || kind === LEFT_OUT) {
       return plural(Number(detail), { one: "# row", other: "# rows" });
     }
     if (kind === "wait") {
@@ -366,6 +492,7 @@ function useWaitText(): (instant: string, atMost: boolean) => string {
 /** Each action of a run: its name, whether it held, and why it failed. */
 function RunSteps({ steps }: { steps: unknown }) {
   const { t } = useLingui();
+  const when = useWhen();
   const errorText = useErrorText();
   const stepName = useStepName();
   const waitText = useWaitText();
@@ -382,11 +509,13 @@ function RunSteps({ steps }: { steps: unknown }) {
         <li key={`${step.type}:${String(index)}`}>
           {stepName(step.type, sizes)}
           {" · "}
-          {step.ok
-            ? step.until
-              ? waitText(step.until, mayGoOnBefore([step]))
-              : t`Succeeded`
-            : t`Failed`}
+          {step.since
+            ? when.instant(step.since)
+            : step.ok
+              ? step.until
+                ? waitText(step.until, mayGoOnBefore([step]))
+                : t`Succeeded`
+              : t`Failed`}
           {step.error ? ` · ${errorText(step.error)}` : ""}
           {step.tries ? ` · ${t`tried ${{ count: step.tries }} times`}` : ""}
           {step.row ? (

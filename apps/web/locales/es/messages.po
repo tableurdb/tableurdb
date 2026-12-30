@@ -1141,6 +1141,10 @@ msgstr "{count, plural, one {# rol} other {# roles}}"
 msgid "{count, plural, one {# row} other {# rows}}"
 msgstr "{count, plural, one {# fila} other {# filas}}"
 
+#: components/table/automation-runs.tsx
+msgid "{count, plural, one {# run is left out when they all go on: the automation has run on its row since, and may have done what it had left. Look, then have it go on by itself.} other {# runs are left out when they all go on: the automation has run on their row since, and may have done what they had left. Look, then have each go on by itself.}}"
+msgstr "{count, plural, one {# ejecución queda aparte cuando se continúan todas: la automatización se ha ejecutado desde entonces en su fila y quizá ya hizo lo que le quedaba. Compruébelo y continúela por separado.} other {# ejecuciones quedan aparte cuando se continúan todas: la automatización se ha ejecutado desde entonces en su fila y quizá ya hizo lo que les quedaba. Compruébelo y continúe cada una por separado.}}"
+
 #: components/admin/sources-tab.tsx
 msgid "{count, plural, one {# table added to {base}} other {# tables added to {base}}}"
 msgstr "{count, plural, one {# tabla añadida a {base}} other {# tablas añadidas a {base}}}"
@@ -1403,6 +1407,14 @@ msgstr "{left, plural, one {# archivo no se ha añadido: un comentario lleva {MA
 #: components/reviews/managed-review-page.tsx
 msgid "{left, plural, one {# role left to answer} other {# roles left to answer}}"
 msgstr "{left, plural, one {# rol pendiente de respuesta} other {# roles pendientes de respuesta}}"
+
+#: components/table/automation-runs.tsx
+msgid "{left, plural, one {Go on with the # run that failed?} other {Go on with the # runs that failed?}}"
+msgstr "{left, plural, one {¿Continuar la ejecución con error?} other {¿Continuar las # ejecuciones con error?}}"
+
+#: components/table/automation-runs.tsx
+msgid "{left, plural, one {Go on with the # run that failed} other {Go on with the # runs that failed}}"
+msgstr "{left, plural, one {Continuar la ejecución con error} other {Continuar las # ejecuciones con error}}"
 
 #: components/admin/reviews-tab.tsx
 msgid "{lines, plural, one {of # role} other {of # roles}}"
@@ -1836,6 +1848,10 @@ msgstr "{table} y lo que tiene vinculado"
 #: components/dashboards/widget-form.tsx
 msgid "{table} by {field}"
 msgstr "{table} por {field}"
+
+#: components/table/automation-runs.tsx
+msgid "{takenUp, plural, one {# run goes on} other {# runs go on}}"
+msgstr "{takenUp, plural, one {# ejecución continúa} other {# ejecuciones continúan}}"
 
 #: components/admin/reviews-tab.tsx
 msgid "{toAnswer, plural, one {# role not reviewed} other {# roles not reviewed}}"
@@ -7048,6 +7064,10 @@ msgid "Days a link opens"
 msgstr "Días que se abre un enlace"
 
 #: components/admin/limits-tab.tsx
+msgid "Days a run that failed may go on from there"
+msgstr "Días en los que una ejecución con error puede continuar"
+
+#: components/admin/limits-tab.tsx
 msgid "Days an account counts as active"
 msgstr "Días durante los que una cuenta cuenta como activa"
 
@@ -9711,10 +9731,26 @@ msgstr "Volver a {host}"
 msgid "Go back to the saved view"
 msgstr "Volver a la vista guardada"
 
+#: components/table/automation-runs.tsx
+msgid "Go on"
+msgstr "Continuar"
+
 #: components/history/setting-words.ts
 #: components/table/wait-step.tsx
 msgid "Go on as soon as the row matches"
 msgstr "Continuar en cuanto la fila cumpla"
+
+#: components/table/automation-runs.tsx
+msgid "Go on from action {place}"
+msgstr "Continuar desde la acción {place}"
+
+#: components/table/automation-runs.tsx
+msgid "Go on from action {place} with what started on {date}"
+msgstr "Continuar desde la acción {place} lo que empezó el {date}"
+
+#: components/table/automation-runs.tsx
+msgid "Go on from action {place}?"
+msgstr "¿Continuar desde la acción {place}?"
 
 #: components/admin/open-base.tsx
 msgid "Go to the base"
@@ -10745,6 +10781,10 @@ msgstr "Deja de dar acceso a partir del día siguiente al último, y desaparece 
 msgid "It goes for good, with its teams. Nobody loses a base: it holds none."
 msgstr "Se elimina para siempre, con sus equipos. Nadie pierde ninguna base: no contiene ninguna."
 
+#: components/table/automation-runs.tsx
+msgid "it goes on from where it failed, in its turn"
+msgstr "continúa donde falló, cuando le toque"
+
 #: components/admin/base-admin-page.tsx
 msgid "It goes to the trash for {days} days with its data, where its owners and administrators can restore it, then it is deleted permanently."
 msgstr "Va a la papelera durante {days} días con sus datos, donde sus propietarios y los administradores pueden restaurarla; después se elimina definitivamente."
@@ -10817,6 +10857,10 @@ msgstr "muestra archivos, que ningún enlace entrega"
 #: components/table/automation-runs.tsx
 msgid "It starts at its first step, as the automation is now, with your own access."
 msgstr "Empieza por su primer paso, con la automatización tal como está ahora y con su propio acceso."
+
+#: components/table/automation-runs.tsx
+msgid "It stays as it was when it failed, and may still be asked to go on."
+msgstr "Se queda como cuando falló, y todavía se puede continuar."
 
 #: lib/trash.tsx
 msgid "It stays in the trash for {days} days."
@@ -11352,6 +11396,10 @@ msgstr "Si se deja vacío, el enlace conserva la suya. Otra se pide a todas las 
 #: components/dashboards/share-dashboard.tsx
 msgid "Left out of the link:"
 msgstr "Quedan fuera del enlace:"
+
+#: components/table/automation-labels.ts
+msgid "Left out: gone, or no longer kept by the filter"
+msgstr "Dejadas aparte: ya no están o el filtro ya no las conserva"
 
 #: components/admin/limits-tab.tsx
 msgid "Length of a text typed for an extension"
@@ -13215,6 +13263,10 @@ msgstr "Ninguna regla lo nombra."
 msgid "No run is waiting."
 msgstr "Ninguna ejecución está en espera."
 
+#: components/table/automation-runs.tsx
+msgid "No run that failed may go on."
+msgstr "Ninguna ejecución con error puede continuar."
+
 #: components/shell/jobs-menu.tsx
 msgid "No running tasks"
 msgstr "Ninguna tarea en curso"
@@ -13430,6 +13482,14 @@ msgid "Not configured"
 msgstr "Sin configurar"
 
 #: lib/known-text.ts
+msgid "Not continued: an action already done has changed since, so nothing says what is left"
+msgstr "No continuada: una acción ya hecha ha cambiado desde entonces, así que nada dice lo que queda"
+
+#: lib/known-text.ts
+msgid "Not continued: before its turn came, the automation ran on this row again, and may have done what was left"
+msgstr "No continuada: antes de que le tocara, la automatización volvió a ejecutarse en esta fila y quizá ya hizo lo que quedaba"
+
+#: lib/known-text.ts
 msgid "Not continued: someone else has changed the automation since, and the rest would have been done in the name of whoever started it"
 msgstr "No continuada: otra persona ha modificado la automatización desde entonces, y el resto se habría hecho en nombre de quien la inició"
 
@@ -13576,6 +13636,10 @@ msgstr "Todavía no hay nada anterior."
 #: components/table/delete-field-dialog.tsx
 msgid "Nothing else in the base uses it."
 msgstr "Nada más en la base lo usa."
+
+#: components/table/automation-runs.tsx
+msgid "Nothing goes on: it did already, or the automation has changed"
+msgstr "Nada continúa: ya lo hizo, o la automatización ha cambiado"
 
 #: components/settings/restore-points.tsx
 msgid "Nothing had changed on {date}."
@@ -14042,6 +14106,10 @@ msgstr "Solo las filas vinculadas a una fila que no se encuentra ({table}, {fiel
 #: components/settings/table-rules-panel.tsx
 msgid "Only the rows that match"
 msgstr "Solo las filas que coinciden"
+
+#: components/table/automation-runs.tsx
+msgid "Only the runs that failed and may go on: {count}"
+msgstr "Solo las ejecuciones con error que pueden continuar: {count}"
 
 #: components/table/automation-runs.tsx
 msgid "Only the runs that wait: {count}"
@@ -16639,6 +16707,10 @@ msgid "runs a minute"
 msgstr "ejecuciones por minuto"
 
 #: components/admin/limits-tab.tsx
+msgid "Runs of one automation that failed and may go on"
+msgstr "Ejecuciones con error de una automatización que pueden continuar"
+
+#: components/admin/limits-tab.tsx
 msgid "Runs of one automation that wait at once"
 msgstr "Ejecuciones de una automatización en espera a la vez"
 
@@ -18884,6 +18956,14 @@ msgstr "Quitado desde el inicio de la revisión"
 msgid "Taken back · {when}"
 msgstr "Retirado · {when}"
 
+#: components/table/automation-labels.ts
+msgid "Taken up again"
+msgstr "Continuada aquí"
+
+#: components/table/automation-runs.tsx
+msgid "Taken up again by {name}"
+msgstr "Continuada por {name}"
+
 #: components/history/setting-words.ts
 #: components/table/view-tools.tsx
 msgid "Tall"
@@ -19155,6 +19235,10 @@ msgstr "La automatización actúa con el acceso de usted; cada escritura queda e
 #: components/table/automation-trial.tsx
 msgid "The automation has changed since this trial."
 msgstr "La automatización ha cambiado desde esta prueba."
+
+#: components/table/automation-runs.tsx
+msgid "The automation has run on this row since, and may have done what this run had left: it would be done twice. Look there first."
+msgstr "La automatización se ha ejecutado desde entonces en esta fila y quizá ya hizo lo que le quedaba a esta ejecución: se haría dos veces. Compruébelo antes."
 
 #: lib/errors.ts
 msgid "The automation it calls is switched off"
@@ -22995,6 +23079,10 @@ msgid "What a row rule may name as this person's own. Without a value, such a ru
 msgstr "Lo que una regla de filas puede nombrar como propio de esta persona. Sin un valor, una regla así no le da ninguna fila."
 
 #: components/admin/limits-tab.tsx
+msgid "What a run that failed keeps to go on"
+msgstr "Lo que guarda una ejecución con error para continuar"
+
+#: components/admin/limits-tab.tsx
 msgid "What a script hands to the actions after it"
 msgstr "Lo que un script pasa a las acciones siguientes"
 
@@ -23025,6 +23113,10 @@ msgstr "Lo que sigue a la espera no se hará. Lo hecho antes se queda."
 #: components/fields/formula-docs.ts
 msgid "What comes after the first delimiter; blank when it is not there."
 msgstr "Lo que va después del primer delimitador; vacío cuando no aparece."
+
+#: components/table/automation-runs.tsx
+msgid "What comes after their waits will not be done, and what was done before stays. A run that was to go on from where it failed may still be asked to."
+msgstr "Lo que sigue a su espera no se hará, y lo hecho antes se queda. Una ejecución que iba a continuar donde falló todavía se puede continuar."
 
 #: components/fields/formula-docs.ts
 msgid "What comes before the first delimiter; blank when it is not there."
@@ -23182,6 +23274,10 @@ msgstr "No se pudo leer qué usa este campo."
 #: components/admin/limits-tab.tsx
 msgid "What waits for a slow connection"
 msgstr "Lo que espera a una conexión lenta"
+
+#: components/table/automation-runs.tsx
+msgid "What was done before the action that failed is not done again. That action is done once more, whole, as the automation is now: if it may have got through all the same, in part or not, look there first."
+msgstr "Lo hecho antes de la acción con error no se repite. Esa acción se hace otra vez, entera, con la automatización tal como está ahora: si pudo llegar a su destino de todos modos, aunque sea en parte, compruébelo antes."
 
 #: components/shell/base-activity.tsx
 msgid "What was done in {base}, newest first: in the tables and fields you see, without their values. A row's values are in its history."

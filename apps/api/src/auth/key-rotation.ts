@@ -88,6 +88,13 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
     nonce: "secrets_nonce",
   },
   {
+    table: "automation_rests",
+    id: "run_id",
+    use: "automation",
+    ciphertext: "context_ciphertext",
+    nonce: "context_nonce",
+  },
+  {
     table: "automation_waits",
     id: "run_id",
     use: "automation",
