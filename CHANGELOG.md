@@ -8,6 +8,19 @@ first.
 
 ## Unreleased
 
+## 0.43.0 - 2026-12-31
+
+**Nothing to do to upgrade from 0.42.0.** Migrations 0035 to 0047, quick: 0042 reads the change
+trail once, for the answers forms have already had. What answers otherwise, and what to do
+where it matters to you: someone a rule keeps from part of a table no longer changes its
+fields, though a role you made gives **Tables and fields**; a receiver of webhooks may be given
+an event a day after it happened, or a `test` that tells of a real row; a program that sends
+one `Idempotency-Key` for two requests within a week, no longer a day, is refused the second;
+an automation that reads the body of a call takes, of two values that come out under one name,
+the one nearer the top; a page of your own that opens a form's link by the API no longer reads
+the name of its table; a calendar feed whose view names no day keeps the date field it began
+with, and tells nothing once that field is gone. Each is told below.
+
 ### Added
 
 - **What a call is answered goes to the actions after it.** An automation asks
@@ -167,7 +180,7 @@ first.
   this week, and it says "12 % less" than the month before as far as the same day, and
   what it was. Or beside the same month a year before. A period chosen in the dashboard's
   filters takes its place. By the API, a metric takes `datedBy`, `period`, `against` and
-  `rise`. ADR 0296.
+  `rise`. New refusal: `figure_without_date`. ADR 0296.
 - **A dashboard holds a text.** A title over the widgets that follow, and under it what is to
   be known of them: that amounts are before tax, whom to ask, a link. Bold, lists and links
   are drawn from Markdown. It may be one row high, is read whole on a phone, and is on the
