@@ -708,7 +708,8 @@ actions already done stay as they were: correct, add or remove what comes from t
 on. Each acts as it did, the history says who had it go on, and a run started by hand is
 taken up by whoever started it. When the automation has run on the same row since, its
 button pressed again or the row changed again, what was left may be done already: such a
-run is left out when they all go on, and goes on by itself once you have looked. Under
+run is left out when they all go on, and goes on by itself once you have looked. One that
+finds another under way on its row waits for it to end. Under
 **Show**, **Those that failed and may go on** finds them, however old.
 What a call, a script or a link had given is kept for it, sealed, until then; what was
 given to its author goes to nobody else, so that such a run goes on only while the
