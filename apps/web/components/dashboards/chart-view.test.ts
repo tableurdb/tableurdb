@@ -385,6 +385,93 @@ describe("chartOption", () => {
     expect(written(null)).toBe("");
   });
 
+  describe("with a goal", () => {
+    const goal = { value: 40, said: "Budget: {c} 40" };
+    type Axis = { dataMin?: number; dataMax?: number };
+    type Marked = { markLine?: { data: unknown[] } };
+    const optionOf = (
+      patch: Partial<NamedChart>,
+      more: Partial<Parameters<typeof chartOption>[1]> = {},
+    ) => chartOption(data(patch), { ...context, goal, ...more });
+    const marks = (option: ReturnType<typeof chartOption>) =>
+      (option.series as Marked[]).map((item) => item.markLine?.data);
+
+    it("draws it across the values, one time, and goes as far as it", () => {
+      for (const chartType of ["bar", "line", "area"] as const) {
+        const option = optionOf({ chartType, series: several });
+        expect(marks(option)).toEqual([[{ yAxis: 40 }], undefined, undefined]);
+        expect(option.yAxis as Axis).toMatchObject({ dataMin: 0, dataMax: 40 });
+      }
+      const lying = optionOf({ chartType: "bar_horizontal" });
+      expect(marks(lying)).toEqual([[{ xAxis: 40 }]]);
+      expect(lying.xAxis as Axis).toMatchObject({ dataMax: 40 });
+      // Under the values, or below zero, it takes nothing from them.
+      const under = optionOf({}, { goal: { ...goal, value: -3 } });
+      expect(under.yAxis as Axis).toMatchObject({ dataMin: -3, dataMax: 6 });
+      expect(optionOf({}, { goal: null }).yAxis).not.toHaveProperty("dataMax");
+    });
+
+    it("is of the first of two figures, and goes with it", () => {
+      const two = {
+        series: [
+          { name: "Sum", values: [4, 6] },
+          { name: "Mean", values: [1, 2] },
+        ],
+      };
+      const second = context.figure;
+      expect(marks(optionOf(two, { second }))).toEqual([
+        [{ yAxis: 40 }],
+        undefined,
+      ]);
+      expect(marks(optionOf(two, { second, hidden: new Set([0]) }))).toEqual([
+        undefined,
+      ]);
+      const apart = optionOf(two, { second, apart: true });
+      expect(marks(apart)).toEqual([[{ yAxis: 40 }], undefined]);
+      const [first, next] = apart.yAxis as Axis[];
+      expect(first).toMatchObject({ dataMax: 40 });
+      expect(next).not.toHaveProperty("dataMax");
+    });
+
+    it("stays on what is left when a series is taken off, and goes with the last", () => {
+      const hiding = (hidden: number[]) =>
+        marks(optionOf({ series: several }, { hidden: new Set(hidden) }));
+      expect(hiding([0])).toEqual([[{ yAxis: 40 }], undefined]);
+      expect(hiding([0, 1, 2])).toEqual([]);
+    });
+
+    it("goes by hours to a goal of hours", () => {
+      const option = optionOf(
+        { series: [{ name: "", values: [3_600, 7_200] }] },
+        {
+          goal: { value: 9 * 3_600, said: "Goal: 9:00" },
+          figure: { ...context.figure, durations: true },
+        },
+      );
+      expect(option.yAxis).toMatchObject({ interval: 7_200, max: 36_000 });
+    });
+
+    it("draws a broken line, and says it to who cannot see it", () => {
+      for (const chartType of ["bar", "bar_horizontal", "line"] as const) {
+        const instance = echarts.init(null, null, {
+          renderer: "svg",
+          ssr: true,
+          width: 350,
+          height: 160,
+        });
+        instance.setOption({ ...optionOf({ chartType }), animation: false });
+        const svg = instance.renderToSVGString();
+        instance.dispose();
+        expect(svg, chartType).not.toContain("NaN");
+        expect(svg, chartType).toContain("stroke-dasharray");
+      }
+      expect(optionOf({}).aria).toEqual({
+        enabled: true,
+        label: { description: "Rows by week. Budget: {c} 40" },
+      });
+    });
+  });
+
   it("draws at once a labelled line that starts with no value", () => {
     const animated = (values: Array<number | null>, others = 0) => {
       const series = [

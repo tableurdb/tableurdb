@@ -8,6 +8,7 @@ import {
 import { extensionIdSchema, extensionOptionsSchema } from "./extensions";
 import { filterInputSchema } from "./filter";
 import { REMOVED_FIELD } from "./view-config";
+import { isDecimalString } from "./decimal";
 import { columnNameSchema, labelSchema } from "./names";
 import {
   aggregateAddsUp,
@@ -159,6 +160,25 @@ export function chartTakesSecond(chartType: ChartType): boolean {
   return chartType === "bar" || chartType === "line" || chartType === "area";
 }
 
+/**
+ * What a figure is to reach, in its own unit (a duration's is the second),
+ * and what that is called: a goal, unless said (ADR 0299).
+ */
+const goalSettings = {
+  goal: z.string().refine(isDecimalString).optional(),
+  goalName: labelSchema.optional(),
+};
+
+/** Whether a measure gives a number, which a goal may stand beside. */
+export function measuresNumber(fn: string): boolean {
+  return fn !== "earliest" && fn !== "latest";
+}
+
+/** Whether a chart has a scale to draw a goal across. */
+export function chartTakesGoal(chartType: ChartType): boolean {
+  return chartTakesSecond(chartType) || chartType === "bar_horizontal";
+}
+
 const metricConfigSchema = z
   .object({
     tableId: z.uuid(),
@@ -181,6 +201,7 @@ const metricConfigSchema = z
     against: z.enum(COMPARED_WITH).optional(),
     /** Whether a figure that goes up is good news; not said, neither. */
     rise: z.enum(FIGURE_RISES).optional(),
+    ...goalSettings,
   })
   .strict()
   .superRefine((config, context) => {
@@ -200,6 +221,10 @@ const metricConfigSchema = z
     if (config.period === "year" && config.against === "year_before") {
       refuse("against", "The year before is the one before");
     }
+    if (config.goalName !== undefined && config.goal === undefined)
+      refuse("goalName", "There is no goal to name");
+    if (config.goal !== undefined && !measuresNumber(config.fn))
+      refuse("goal", "A date has no goal in numbers");
   })
   // The last value is the last by a field; an aggregate has no order.
   .superRefine((config, context) => {
@@ -255,6 +280,8 @@ const chartConfigSchema = z
       .optional(),
     /** The field the second figure reads; counting rows reads none. */
     secondColumn: columnNameSchema.optional(),
+    // Of the first figure, where there are two.
+    ...goalSettings,
   })
   .strict()
   // A histogram bins one number field and counts rows: it has no groups,
@@ -280,6 +307,13 @@ const chartConfigSchema = z
       if (config.sideBySide !== undefined)
         refuse("sideBySide", "This chart has no series to set apart");
     }
+    if (config.goalName !== undefined && config.goal === undefined)
+      refuse("goalName", "There is no goal to name");
+    if (
+      config.goal !== undefined &&
+      !(chartTakesGoal(config.chartType) && measuresNumber(config.fn))
+    )
+      refuse("goal", "This chart has no scale to draw a goal across");
     if (config.secondFn === undefined) {
       if (config.secondColumn !== undefined)
         refuse("secondColumn", "There is no second figure to read it");
@@ -553,6 +587,11 @@ export function widgetConfigForReader(
   hidden: (name: string) => boolean,
 ): Record<string, unknown> {
   const next = { ...config };
+  // What a figure is to reach says something of it: it goes with it.
+  if (widgetFields(config).some(hidden)) {
+    Reflect.deleteProperty(next, "goal");
+    Reflect.deleteProperty(next, "goalName");
+  }
   for (const key of WIDGET_FIELD_KEYS) {
     const name = next[key];
     if (typeof name === "string" && hidden(name)) {

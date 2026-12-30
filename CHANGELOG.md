@@ -133,6 +133,11 @@ first.
   deleted goes to the base's trash as a table does, for as many days, and its links answer
   no more until it is restored. By the API, `dashboards.duplicate`, and the kind
   `dashboard` in `catalog.trash`, `catalog.restore` and `catalog.purgeTrash`. Migration 0045. ADR 0298.
+- **A goal, on a figure and across a chart.** 50,000 euros a month, by its name if it has
+  one: the figure says "Budget: 82 % of €50,000", and a chart of columns, bars, lines or
+  areas draws a broken line at it. It is typed in the figure's unit, `7:30` for a duration.
+  Set for a month, it is not shown for the year or the days a reader chooses. A base's
+  snapshot that holds one is refused by a version before this one. ADR 0299.
 - **A form takes one answer from each person,** where its settings ask it: a vote, a
   registration. Its links then ask to sign in, those made before too, and someone who
   comes back reads that they have answered already. New refusal: `form_answered`.

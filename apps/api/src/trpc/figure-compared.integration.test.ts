@@ -154,6 +154,7 @@ describe("a figure beside the one before", () => {
       was: 4,
       compared: {
         days: { from: today, until: today },
+        own: true,
         before: {
           days: { from: yesterday, until: yesterday },
           toTheHour: false,
@@ -189,6 +190,8 @@ describe("a figure beside the one before", () => {
       was: 64,
       compared: {
         days: march,
+        // What is set for a day says nothing of these thirty-one.
+        own: false,
         before: { days: { from: "2025-01-29", until: "2025-02-28" } },
       },
       rows: ["march"],

@@ -98,6 +98,7 @@ describe("settingWords", () => {
       "title",
     );
     expect(value(["name"], "title")).toBe("title");
+    expect(value(["config", "goalName"], "title")).toBe("title");
     // An option a change is waited for from, though a field bears its name.
     expect(value(["trigger", "before", "1"], "title")).toBe("title");
   });

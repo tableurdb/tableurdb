@@ -93,6 +93,22 @@ describe("a figure's period, and the one before", () => {
     );
   });
 
+  it("is its own, or one its reader chose, as long or not", () => {
+    const own = (chosen?: PeriodChoice) =>
+      compared(MIDWEEK, "month", chosen ? { chosen } : {})?.own;
+    expect(own()).toBe(true);
+    expect(own({ period: "last_month" })).toBe(true);
+    expect(own({ period: "next_month" })).toBe(true);
+    for (const other of [
+      { period: "this_year" },
+      { period: "today" },
+      { from: "2026-11-01", until: "2026-11-30" },
+      { until: "2026-11-30" },
+    ] as PeriodChoice[]) {
+      expect(own(other), JSON.stringify(other)).toBe(false);
+    }
+  });
+
   it("is the one its reader chose, in the filters of the dashboard", () => {
     const of = (chosen: PeriodChoice, against?: ComparedWith) =>
       days(MIDWEEK, "year", { chosen, ...(against ? { against } : {}) });

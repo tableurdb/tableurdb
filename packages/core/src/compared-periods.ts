@@ -151,8 +151,9 @@ function covered(
 /**
  * The period a figure is of, by the date in `field`, and the one it is
  * compared with. What the reader chose of that date in the dashboard's filters
- * takes the place of the widget's own period. Undefined where the field holds
- * no date.
+ * takes the place of the widget's own period: `own` says whether it is one of
+ * the same length, a month for a month. Undefined where the field holds no
+ * date.
  */
 export function periodsCompared(
   settings: { period: ChartPeriod; against?: ComparedWith | undefined },
@@ -160,7 +161,9 @@ export function periodsCompared(
     { name: string; kind: FilterKind; zone?: string | undefined } | undefined,
   chosen: PeriodChoice | undefined,
   at: { now: Date; timeZone: string; weekStart: WeekStart | undefined },
-): { now: PeriodCovered; before: PeriodCovered | null } | undefined {
+):
+  | { now: PeriodCovered; before: PeriodCovered | null; own: boolean }
+  | undefined {
   if (field?.kind !== "date" && field?.kind !== "datetime") return undefined;
   // Its days are those its cells show: its own zone's, else the reader's. One
   // of days has none, though its settings may keep that of when it had hours.
@@ -170,8 +173,9 @@ export function periodsCompared(
     (chosen && spanChosen(field, chosen, today, at.weekStart)) ??
     spanAround(today, settings.period, at.weekStart);
   if (span.unit === null) {
-    return { now: covered(field, span.days), before: null };
+    return { now: covered(field, span.days), before: null, own: false };
   }
+  const own = span.unit === settings.period;
   const back = wayBack(span, settings.against ?? "before");
   const earlier = (day: string) =>
     "days" in back ? plusDays(day, -back.days) : plusMonths(day, -back.months);
@@ -189,6 +193,7 @@ export function periodsCompared(
         from,
         onItsDay(back, next, then) ? plusDays(then, -1) : then,
       ),
+      own,
     };
   }
   const until = earlier(today);
@@ -214,5 +219,6 @@ export function periodsCompared(
         ? { mode: "hours_ago", hours }
         : undefined,
     ),
+    own,
   };
 }

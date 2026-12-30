@@ -17,6 +17,7 @@ import { BarChart, LineChart } from "echarts/charts";
 import {
   AriaComponent,
   GridComponent,
+  MarkLineComponent,
   TooltipComponent,
 } from "echarts/components";
 import * as echarts from "echarts/core";
@@ -33,6 +34,7 @@ import type { DateSpan } from "./span-label";
 import { ChartLegend } from "./chart-legend";
 import { listenToPresses } from "./chart-press";
 import type { FigureOpens } from "./figure-address";
+import { type Goal, goalWritten } from "./figure-goal";
 import { hasRows } from "./figure-opens";
 import { FunnelView } from "./funnel-view";
 import { RowsLink, useOpenRows } from "./rows-link";
@@ -57,6 +59,7 @@ echarts.use([
   LineChart,
   GridComponent,
   TooltipComponent,
+  MarkLineComponent,
   AriaComponent,
   SVGRenderer,
 ]);
@@ -240,6 +243,8 @@ type ChartProps = {
   parted: CatalogColumn | undefined;
   /** The base's people, who name the groups of a field that holds some. */
   people: People;
+  /** What its figures are to reach: a line across them (ADR 0299). */
+  goal: Goal | null;
   /** Where the rows behind its marks are. */
   opens?: FigureOpens | undefined;
 };
@@ -385,6 +390,13 @@ function DrawnChart(props: ChartProps) {
   /** Two figures no scale is common to: a band of the chart for each. */
   const apart =
     figure !== undefined && beside !== undefined && !sameScale(figure, beside);
+  const goal = useMemo(() => {
+    if (!props.goal) return null;
+    const { value, name } = props.goal;
+    const called = name ?? t`Goal`;
+    const figure = goalWritten(value, fn, measured, locale);
+    return { value: Number(value), said: t`${called}: ${figure}` };
+  }, [props.goal, fn, measured, locale, t]);
   // Two bands squeezed in a low widget say nothing: its values are read.
   const asTable = chosen ?? (apart && room < BANDS_LEAST);
 
@@ -446,6 +458,7 @@ function DrawnChart(props: ChartProps) {
         stacked:
           aggregateAddsUp(data.fn) && !pie && !data.sideBySide && !beside,
         title: props.title,
+        goal,
         width,
         height,
         hidden,
@@ -461,6 +474,7 @@ function DrawnChart(props: ChartProps) {
     apart,
     pie,
     props.title,
+    goal,
     theme,
     width,
     height,
@@ -589,6 +603,18 @@ function DrawnChart(props: ChartProps) {
         >
           {asTable ? t`Show the chart` : t`Show the table of values`}
         </button>
+        {goal ? (
+          // Beside the drawing and not on it: whole, however narrow it is.
+          <span className="min-w-0 break-words">
+            {asTable ? null : (
+              <span
+                aria-hidden
+                className="mr-1 inline-block w-5 border-t-2 border-dashed border-foreground align-middle"
+              />
+            )}
+            {goal.said}
+          </span>
+        ) : null}
         {props.data.omitted.categories > 0 && !shared ? (
           <span>
             {props.data.omitted.earlier
@@ -845,6 +871,29 @@ function bandsOf<Category extends { axisLabel: object }>(
   };
 }
 
+/** How far a drawing goes for its values and a goal that lies past them. */
+function reaching(
+  { least, greatest }: { least: number; greatest: number },
+  goal: number,
+): { least: number; greatest: number } {
+  return { least: Math.min(least, goal), greatest: Math.max(greatest, goal) };
+}
+
+/**
+ * A goal, as a line across what is drawn: broken, which no value's line is,
+ * so that a colour is not all that tells it. It is named under the drawing.
+ */
+function goalLine(value: number, horizontal: boolean, color: string) {
+  return {
+    silent: true,
+    animation: false,
+    symbol: "none",
+    data: [horizontal ? { xAxis: value } : { yAxis: value }],
+    lineStyle: { color, width: 1.5, type: "dashed" as const },
+    label: { show: false },
+  };
+}
+
 /** What the charting library is asked to draw for these values. */
 export function chartOption(
   data: NamedChart,
@@ -857,6 +906,8 @@ export function chartOption(
     apart?: boolean;
     stacked: boolean;
     title: string;
+    /** What the first figure is to reach, and how it is said. */
+    goal?: { value: number; said: string } | null;
     dark: boolean;
     /** The chart's width, in pixels: what its names have room for. */
     width: number;
@@ -914,26 +965,37 @@ export function chartOption(
   const drawn = data.series.flatMap((item, place) =>
     hidden.has(place) ? [] : [{ ...item, place }],
   );
+  // A goal is of the first figure, and goes with it when it is taken off.
+  const goal =
+    context.goal && drawn.length > 0 && (!second || drawn[0]?.place === 0)
+      ? context.goal
+      : null;
   const reach = drawnReach(drawn, stacked);
   const signed = reach.least < 0;
   const valueAxisOf = (
-    { least, greatest }: typeof reach,
+    drawnTo: typeof reach,
     { compact, durations }: FigureWords,
     most = horizontal ? figures : 5,
-  ) => ({
-    type: "value" as const,
-    // Beside names that take two fifths of the width, a figure for each 50
-    // pixels left to the bars. Shares go to 100 by even steps.
-    ...(horizontal ? { splitNumber: figures } : {}),
-    ...(data.chartType === "pie"
-      ? { max: 100, interval: figures >= 4 ? 25 : 50 }
-      : {}),
-    ...(durations ? durationAxis(greatest, most, least) : {}),
-    splitLine: {
-      lineStyle: { color: colors.grid, width: 1, type: "solid" as const },
-    },
-    axisLabel: { ...text, formatter: compact },
-  });
+    aim = goal,
+  ) => {
+    const { least, greatest } = aim ? reaching(drawnTo, aim.value) : drawnTo;
+    return {
+      type: "value" as const,
+      // As far as the goal, by the even steps of the values.
+      ...(aim ? { dataMin: least, dataMax: greatest } : {}),
+      // Beside names that take two fifths of the width, a figure for each 50
+      // pixels left to the bars. Shares go to 100 by even steps.
+      ...(horizontal ? { splitNumber: figures } : {}),
+      ...(data.chartType === "pie"
+        ? { max: 100, interval: figures >= 4 ? 25 : 50 }
+        : {}),
+      ...(durations ? durationAxis(greatest, most, least) : {}),
+      splitLine: {
+        lineStyle: { color: colors.grid, width: 1, type: "solid" as const },
+      },
+      axisLabel: { ...text, formatter: compact },
+    };
+  };
   const valueAxis = valueAxisOf(reach, figure);
   const last = drawn.length - 1;
   // Each bar writes its value at its end while no two of them touch. Beside
@@ -959,12 +1021,16 @@ export function chartOption(
   const beyond = many ? written + 8 : Math.ceil(written / 2);
   const bands = apart
     ? bandsOf(
-        drawn.map((item) => ({
-          name: item.name,
-          axis: valueAxisOf(drawnReach([item], false), wordsOf(item.place), 3),
-          reach: drawnReach([item], false),
-          compact: wordsOf(item.place).compact,
-        })),
+        drawn.map((item, index) => {
+          const aim = index === 0 ? goal : null;
+          const to = drawnReach([item], false);
+          return {
+            name: item.name,
+            axis: valueAxisOf(to, wordsOf(item.place), 3, aim),
+            reach: aim ? reaching(to, aim.value) : to,
+            compact: wordsOf(item.place).compact,
+          };
+        }),
         {
           categoryAxis,
           text,
@@ -979,7 +1045,12 @@ export function chartOption(
     darkMode: context.dark,
     backgroundColor: "transparent",
     textStyle: { fontFamily: colors.font, color: colors.text },
-    aria: { enabled: true, label: { description: context.title } },
+    aria: {
+      enabled: true,
+      label: {
+        description: goal ? `${context.title}. ${goal.said}` : context.title,
+      },
+    },
     animationDuration: 300,
     // A category is pointed at in every band at once.
     ...(bands ? { axisPointer: { link: [{ xAxisIndex: "all" }] } } : {}),
@@ -1025,7 +1096,12 @@ export function chartOption(
       // Its own colour, whichever others are drawn.
       const color = colors.series[item.place % colors.series.length];
       const words = wordsOf(item.place);
-      const band = bands ? { xAxisIndex: index, yAxisIndex: index } : {};
+      const band = {
+        ...(bands ? { xAxisIndex: index, yAxisIndex: index } : {}),
+        ...(goal && index === 0
+          ? { markLine: goalLine(goal.value, horizontal, colors.text) }
+          : {}),
+      };
       if (line) {
         const labelled = data.series.length <= 4;
         const lastValue = lastHeld(item.values);

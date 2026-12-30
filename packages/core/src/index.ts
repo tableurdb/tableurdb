@@ -1428,6 +1428,8 @@ export {
   widgetFields,
   widgetDataInputSchema,
   widgetSettings,
+  chartTakesGoal,
+  measuresNumber,
   chartTakesSecond,
   firstFreeSpot,
   DEFAULT_HISTOGRAM_BINS,

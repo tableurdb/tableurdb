@@ -19,6 +19,8 @@ import type { RouterOutputs } from "../../lib/trpc";
 import type { ReadTable } from "./dashboard-filter-model";
 import { FigureBefore, FigureDays } from "./compared-figure";
 import type { FigureOpens, FigureTarget } from "./figure-address";
+import { goalOf, goalReach, goalWritten } from "./figure-goal";
+import { GoalLine } from "./goal-line";
 import { figureChange } from "./figure-change";
 import { hasRows } from "./figure-opens";
 import { PivotView } from "./pivot-view";
@@ -78,22 +80,30 @@ export function WidgetFigure({
         : formatAggregate(value, data.fn, measured, locale, 2);
     const { compared } = data;
     const before = compared?.before;
+    // One set for a month says nothing of the year its reader chose.
+    const goal = compared && !compared.own ? null : goalOf(config);
+    const shares = sharesOf(data.fn, measured);
     return (
       <FigureText
         target={hasRows(data.fn, data.value) ? opens?.({}) : undefined}
         title={title}
         above={compared ? <FigureDays days={compared.days} /> : null}
+        aim={
+          goal && (
+            <GoalLine
+              name={goal.name}
+              figure={goalWritten(goal.value, data.fn, measured, locale)}
+              reach={goalReach(data.value, goal.value, shares)}
+            />
+          )
+        }
         under={
           before ? (
             <FigureBefore
               days={before.days}
               toTheHour={before.toTheHour}
               figure={before.value === null ? null : written(before.value)}
-              change={figureChange(
-                data.value,
-                before.value,
-                sharesOf(data.fn, measured),
-              )}
+              change={figureChange(data.value, before.value, shares)}
               rise={config.rise}
               target={
                 hasRows(data.fn, before.value)
@@ -119,6 +129,7 @@ export function WidgetFigure({
           grouped={measuredColumn(tables, config, "groupBy")}
           parted={measuredColumn(tables, config, "seriesBy")}
           people={people}
+          goal={goalOf(config)}
           opens={opens}
         />
       </Suspense>
@@ -148,6 +159,7 @@ function FigureText({
   title,
   target,
   above,
+  aim,
   under,
 }: {
   children: string;
@@ -157,6 +169,8 @@ function FigureText({
   /** What a figure of a period says of it: its days, and the one before. */
   above: ReactNode;
   under: ReactNode;
+  /** What it is to reach, right under it. */
+  aim: ReactNode;
 }) {
   const { t } = useLingui();
   // Digits of one width, some three fifths of their height each.
@@ -179,6 +193,7 @@ function FigureText({
             {figure}
           </RowsLink>
         </p>
+        {aim}
         {under}
       </div>
     </ScrollArea>

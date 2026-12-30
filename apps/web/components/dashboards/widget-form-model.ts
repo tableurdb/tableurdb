@@ -9,13 +9,17 @@ import {
   aggregateAddsUp,
   canGroupBy,
   canStackBy,
+  chartTakesGoal,
   chartTakesSecond,
   DEFAULT_HISTOGRAM_BINS,
   type InstalledExtension,
+  type Locale,
   MAX_CHART_CATEGORIES,
+  measuresNumber,
   ownValue,
 } from "@tableurdb/core";
 import type { CatalogColumn } from "../../lib/types";
+import { measuresDuration, typedGoal } from "./figure-goal";
 import {
   categoriesAsked,
   embeddedViewId,
@@ -105,6 +109,9 @@ export type WidgetChoice = {
   against: string;
   /** Whether going up is good news; not said when empty. */
   rise: string;
+  /** What the figure is to reach, as typed, and what that is called. */
+  goal: string;
+  goalName: string;
   byValue: boolean;
   /** How many categories a chart draws, as typed. */
   shown: string;
@@ -138,6 +145,8 @@ function optionsOf(config: Record<string, unknown>): Record<string, string> {
 export function choiceOf(
   initial: WidgetDraft | null,
   firstTableId: string,
+  /** A goal as it is typed: in the figure's unit and the reader's language. */
+  written: (goal: string) => string = (goal) => goal,
 ): WidgetChoice {
   const config = initial?.config ?? {};
   const style = configString(config, "chartType");
@@ -165,6 +174,9 @@ export function choiceOf(
     datedBy: configString(config, "datedBy"),
     against: configString(config, "against"),
     rise: configString(config, "rise"),
+    goal:
+      config.goal === undefined ? "" : written(configString(config, "goal")),
+    goalName: configString(config, "goalName"),
     byValue: config.order === "value",
     shown: typeof config.limit === "number" ? String(config.limit) : "",
     sideBySide: config.sideBySide === true,
@@ -194,6 +206,7 @@ export function shownChoices(
   /** The views a widget may read (`widgetViews`); null until they are read. */
   views: ReadonlyArray<{ id: string }> | null,
   extensions: readonly InstalledExtension[] = [],
+  locale: Locale = "en",
 ) {
   // The list of extensions has no empty choice. It shows the one chosen;
   // one the widget draws and this instance no longer holds stays in the
@@ -264,6 +277,12 @@ export function shownChoices(
     ? []
     : columns.filter(({ kind }) => kind === "date" || kind === "datetime");
   const figurePeriod = dating.length > 0 ? choice.figurePeriod : "";
+  const measuredField = columns.find(({ name }) => name === measured);
+  const takesGoal =
+    choice.kind === "metric"
+      ? measuresNumber(measure) && (!byLast || measuredField?.kind === "number")
+      : choice.kind === "chart" && chartTakesGoal(choice.chartType);
+  const inDurations = measuresDuration(measure, measuredField);
   return {
     funnel,
     /** Whether only a measure that adds up is offered. */
@@ -290,6 +309,11 @@ export function shownChoices(
     datedBy: figurePeriod === "" ? "" : fieldShown(dating, choice.datedBy),
     /** The year before a year is the one before it. */
     against: figurePeriod === "year" ? "" : choice.against,
+    /** What the figures may be set to reach: a number, or a duration. */
+    takesGoal,
+    inDurations,
+    /** The goal as read: null for none, undefined for what is no number. */
+    goal: takesGoal ? typedGoal(choice.goal, inDurations, locale) : null,
     ordering,
     orderedBy: fieldShown(ordering, choice.orderBy),
     binnable,
@@ -392,6 +416,7 @@ export function widgetSavable(
     return shown.binnable.length > 0;
   }
   if (shown.nothingToMeasure || shown.noSecondToMeasure) return false;
+  if (shown.goal === undefined) return false;
   if (shown.byLast && shown.ordering.length === 0) return false;
   return choice.kind === "metric" || shown.chartGroups;
 }
@@ -407,6 +432,10 @@ export function widgetConfig(
   // Counting rows needs no field; any other measure reads one.
   const measured =
     shown.measure === "count_all" ? {} : { column: shown.measured };
+  const goalName = choice.goalName.trim();
+  const aim = shown.goal
+    ? { goal: shown.goal, ...(goalName === "" ? {} : { goalName }) }
+    : {};
   switch (choice.kind) {
     case "metric":
       return {
@@ -425,6 +454,7 @@ export function widgetConfig(
                 : {}),
               ...(choice.rise === "" ? {} : { rise: choice.rise }),
             }),
+        ...aim,
         ...view,
       };
     case "chart": {
@@ -451,6 +481,7 @@ export function widgetConfig(
         ...(shown.ordered && choice.byValue ? { order: "value" } : {}),
         ...(shown.counted && limit !== null ? { limit } : {}),
         ...(shown.stackable && choice.sideBySide ? { sideBySide: true } : {}),
+        ...aim,
         ...view,
       };
     }

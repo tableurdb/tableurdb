@@ -1117,6 +1117,15 @@ msgstr "{by, plural, one {# ponto a menos} other {# pontos a menos}}"
 msgid "{by, plural, one {# point more} other {# points more}}"
 msgstr "{by, plural, one {# ponto a mais} other {# pontos a mais}}"
 
+#: components/dashboards/chart-view.tsx
+#: components/dashboards/goal-line.tsx
+msgid "{called}: {figure}"
+msgstr "{called}: {figure}"
+
+#: components/dashboards/goal-line.tsx
+msgid "{called}: {percent} of {figure}"
+msgstr "{called}: {percent} de {figure}"
+
 #: components/grid/use-range-edits.ts
 msgid "{cells, plural, one {# cell copied} other {# cells copied}}"
 msgstr "{cells, plural, one {# célula copiada} other {# células copiadas}}"
@@ -2702,6 +2711,10 @@ msgstr "Uma latitude e uma longitude"
 #: components/admin/limits-tab.tsx
 msgid "A line a script logs"
 msgstr "Uma linha que um script escreve no log"
+
+#: components/dashboards/widget-form.tsx
+msgid "A line across the chart, for each of its marks."
+msgstr "Uma linha que atravessa o gráfico, para cada um dos seus valores."
 
 #: components/admin/limits-tab.tsx
 msgid "A line of a snapshot"
@@ -10075,6 +10088,17 @@ msgstr "Vão para o lixo"
 msgid "Go to…"
 msgstr "Ir para…"
 
+#: components/dashboards/chart-view.tsx
+#: components/dashboards/goal-line.tsx
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
+msgid "Goal"
+msgstr "Objetivo"
+
+#: components/dashboards/widget-form.tsx
+msgid "Goal (optional)"
+msgstr "Objetivo (opcional)"
+
 #: components/table/automation-trial.tsx
 msgid "Goes on"
 msgstr "Continua"
@@ -12841,6 +12865,11 @@ msgstr "Nome do estado {n}"
 #: components/table/circuit-editor.tsx
 msgid "Name of step {n}"
 msgstr "Nome do passo {n}"
+
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
+msgid "Name of the goal"
+msgstr "Nome do objetivo"
 
 #: components/admin/auth-labels.ts
 msgid "Name of the instance"
@@ -15733,6 +15762,10 @@ msgstr "Lido de novo em cada execução. Uma linha encontrada pela sua chave é 
 #: components/settings/table-rules-panel.tsx
 msgid "Read and write"
 msgstr "Leitura e escrita"
+
+#: components/dashboards/widget-form.tsx
+msgid "Read as {read}."
+msgstr "Lido como {read}."
 
 #: components/admin/accesses-tab.tsx
 #: components/admin/account-tokens.tsx
@@ -20219,6 +20252,10 @@ msgstr "Os campos de um mesmo filtro escolhem-se da mesma forma: datas com datas
 msgid "The fields were up to date"
 msgstr "Os campos já estavam atualizados"
 
+#: components/dashboards/widget-form.tsx
+msgid "The figure says how much of it is reached."
+msgstr "O valor diz que parte foi atingida."
+
 #: components/table/figure-bar.tsx
 msgid "The figure this address names cannot be found: these are the rows of the view."
 msgstr "O valor que este endereço indica não foi encontrado: estas são as linhas da vista."
@@ -22789,6 +22826,10 @@ msgstr "Para manter uma tabela em dia com outro sistema, envie um POST para reco
 msgid "To nest rows under one another, add a link to a row of this table."
 msgstr "Para encaixar linhas umas sob as outras, adicione uma ligação a uma linha desta tabela."
 
+#: components/dashboards/widget-form.tsx
+msgid "To reach by the end of the period. The figure says how much of it is reached."
+msgstr "A atingir no fim do período. O valor diz que parte foi atingida."
+
 #: components/admin/auth-labels.ts
 msgid "To sign"
 msgstr "Para assinar"
@@ -24422,10 +24463,15 @@ msgstr "Escreva um comentário… (@ para mencionar)"
 msgid "Write a day as YYYY-MM-DD, or leave it empty."
 msgstr "Escreva um dia no formato AAAA-MM-DD ou deixe vazio."
 
+#: components/dashboards/widget-form.tsx
+msgid "Write a duration, such as 7:30, or leave it empty."
+msgstr "Escreva uma duração, como 7:30, ou deixe vazio."
+
 #: components/fields/field-settings.tsx
 msgid "Write a number the field takes, or leave it empty."
 msgstr "Escreva um número que o campo aceite, ou deixe vazio."
 
+#: components/dashboards/widget-form.tsx
 #: components/fields/field-settings.tsx
 msgid "Write a number, or leave it empty."
 msgstr "Escreva um número ou deixe vazio."

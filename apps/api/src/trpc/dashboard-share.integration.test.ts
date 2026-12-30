@@ -110,6 +110,8 @@ describe("a dashboard's public link", () => {
     ids.total = await widget("Total", "metric", {
       column: "amount",
       fn: "sum",
+      goal: "50",
+      goalName: "Budget",
     });
     ids.byTeam = await widget("By team", "chart", {
       chartType: "bar",
@@ -169,6 +171,10 @@ describe("a dashboard's public link", () => {
       "Orders",
       "Across",
     ]);
+    expect(opened.widgets[0]?.config).toMatchObject({
+      goal: "50",
+      goalName: "Budget",
+    });
     expect(opened.dashboard?.filters.map(({ id }) => id)).toEqual(["team"]);
     // The fields its figures and its filters are of, and the others unsaid.
     expect(

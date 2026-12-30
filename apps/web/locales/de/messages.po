@@ -1117,6 +1117,15 @@ msgstr "{by, plural, one {# Punkt weniger} other {# Punkte weniger}}"
 msgid "{by, plural, one {# point more} other {# points more}}"
 msgstr "{by, plural, one {# Punkt mehr} other {# Punkte mehr}}"
 
+#: components/dashboards/chart-view.tsx
+#: components/dashboards/goal-line.tsx
+msgid "{called}: {figure}"
+msgstr "{called}: {figure}"
+
+#: components/dashboards/goal-line.tsx
+msgid "{called}: {percent} of {figure}"
+msgstr "{called}: {percent} von {figure}"
+
 #: components/grid/use-range-edits.ts
 msgid "{cells, plural, one {# cell copied} other {# cells copied}}"
 msgstr "{cells, plural, one {# Zelle kopiert} other {# Zellen kopiert}}"
@@ -2702,6 +2711,10 @@ msgstr "Ein Breiten- und ein Längengrad"
 #: components/admin/limits-tab.tsx
 msgid "A line a script logs"
 msgstr "Logzeile eines Skripts"
+
+#: components/dashboards/widget-form.tsx
+msgid "A line across the chart, for each of its marks."
+msgstr "Eine Linie quer durch das Diagramm, für jeden seiner Werte."
 
 #: components/admin/limits-tab.tsx
 msgid "A line of a snapshot"
@@ -10075,6 +10088,17 @@ msgstr "Kommen in den Papierkorb"
 msgid "Go to…"
 msgstr "Gehe zu…"
 
+#: components/dashboards/chart-view.tsx
+#: components/dashboards/goal-line.tsx
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
+msgid "Goal"
+msgstr "Ziel"
+
+#: components/dashboards/widget-form.tsx
+msgid "Goal (optional)"
+msgstr "Ziel (optional)"
+
 #: components/table/automation-trial.tsx
 msgid "Goes on"
 msgstr "Geht weiter"
@@ -12841,6 +12865,11 @@ msgstr "Name des Status {n}"
 #: components/table/circuit-editor.tsx
 msgid "Name of step {n}"
 msgstr "Name des Schritts {n}"
+
+#: components/dashboards/widget-form.tsx
+#: components/history/setting-words.ts
+msgid "Name of the goal"
+msgstr "Name des Ziels"
 
 #: components/admin/auth-labels.ts
 msgid "Name of the instance"
@@ -15733,6 +15762,10 @@ msgstr "Wird bei jeder Ausführung neu gelesen. Eine über ihren Schlüssel gefu
 #: components/settings/table-rules-panel.tsx
 msgid "Read and write"
 msgstr "Lesen und schreiben"
+
+#: components/dashboards/widget-form.tsx
+msgid "Read as {read}."
+msgstr "Gelesen als {read}."
 
 #: components/admin/accesses-tab.tsx
 #: components/admin/account-tokens.tsx
@@ -20219,6 +20252,10 @@ msgstr "Die Felder eines Filters werden gleich ausgewählt: Daten mit Daten, Per
 msgid "The fields were up to date"
 msgstr "Die Felder waren auf dem neuesten Stand"
 
+#: components/dashboards/widget-form.tsx
+msgid "The figure says how much of it is reached."
+msgstr "Die Kennzahl sagt, wie viel davon erreicht ist."
+
 #: components/table/figure-bar.tsx
 msgid "The figure this address names cannot be found: these are the rows of the view."
 msgstr "Die Zahl, die diese Adresse nennt, wurde nicht gefunden: Dies sind die Zeilen der Ansicht."
@@ -22789,6 +22826,10 @@ msgstr "Um eine Tabelle mit einem anderen System abzugleichen, senden Sie ein PO
 msgid "To nest rows under one another, add a link to a row of this table."
 msgstr "Um Zeilen untereinander zu verschachteln, fügen Sie eine Verknüpfung mit einer Zeile dieser Tabelle hinzu."
 
+#: components/dashboards/widget-form.tsx
+msgid "To reach by the end of the period. The figure says how much of it is reached."
+msgstr "Bis zum Ende des Zeitraums zu erreichen. Die Kennzahl sagt, wie viel davon erreicht ist."
+
 #: components/admin/auth-labels.ts
 msgid "To sign"
 msgstr "Um zu signieren"
@@ -24422,10 +24463,15 @@ msgstr "Kommentar schreiben… (@ zum Erwähnen)"
 msgid "Write a day as YYYY-MM-DD, or leave it empty."
 msgstr "Schreiben Sie einen Tag als JJJJ-MM-TT, oder lassen Sie das Feld leer."
 
+#: components/dashboards/widget-form.tsx
+msgid "Write a duration, such as 7:30, or leave it empty."
+msgstr "Schreiben Sie eine Dauer, etwa 7:30, oder lassen Sie das Feld leer."
+
 #: components/fields/field-settings.tsx
 msgid "Write a number the field takes, or leave it empty."
 msgstr "Schreiben Sie eine Zahl, die das Feld annimmt, oder lassen Sie es leer."
 
+#: components/dashboards/widget-form.tsx
 #: components/fields/field-settings.tsx
 msgid "Write a number, or leave it empty."
 msgstr "Schreiben Sie eine Zahl, oder lassen Sie das Feld leer."

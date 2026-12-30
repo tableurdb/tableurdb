@@ -249,6 +249,19 @@ describe("dashboard schemas", () => {
       fn: "sum",
     });
     expect(widgetConfigForReader(config, () => false)).toEqual(config);
+    // Nor what the figure they are told nothing of is to reach.
+    const aimed = {
+      ...{ tableId: id, column: "salary", fn: "sum" },
+      ...{ goal: "250000", goalName: "Payroll" },
+    };
+    expect(widgetConfigForReader(aimed, (name) => name === "salary")).toEqual({
+      tableId: id,
+      fn: "sum",
+    });
+    const counted = { ...aimed, fn: "count_all" };
+    expect(
+      widgetConfigForReader(counted, (name) => name === "salary"),
+    ).toMatchObject({ goal: "250000", goalName: "Payroll" });
     const two = { ...config, secondFn: "avg", secondColumn: "salary" };
     expect(
       widgetConfigForReader(two, (name) => name === "salary"),
@@ -508,6 +521,59 @@ describe("what each widget may be set to", () => {
     expect(
       refusedAt("chart", { tableId: id, groupBy: "stage", ...month }),
     ).toEqual(["config"]);
+  });
+
+  it("sets a goal in numbers, on a figure or on a chart that has a scale", () => {
+    const figure = { tableId: id, column: "amount", fn: "sum" };
+    const chart = { tableId: id, groupBy: "stage" };
+    const goal = { goal: "50000.5" };
+    expect(refusedAt("metric", { ...figure, ...goal })).toEqual([]);
+    expect(
+      refusedAt("metric", { ...figure, ...goal, goalName: "Budget" }),
+    ).toEqual([]);
+    for (const chartType of ["bar", "bar_horizontal", "line", "area"]) {
+      expect(
+        refusedAt("chart", { ...chart, ...goal, chartType }),
+        chartType,
+      ).toEqual([]);
+    }
+    // Shares, bins and steps have no scale it could be drawn on.
+    for (const chartType of ["pie", "funnel"]) {
+      expect(
+        refusedAt("chart", { ...chart, ...goal, chartType }),
+        chartType,
+      ).toEqual(["config.goal"]);
+    }
+    expect(
+      refusedAt("chart", {
+        tableId: id,
+        column: "amount",
+        chartType: "histogram",
+        ...goal,
+      }),
+    ).toEqual(["config.goal"]);
+    for (const no of ["", "1e3", "50 000", "much", 50000]) {
+      expect(refusedAt("metric", { ...figure, goal: no }), String(no)).toEqual([
+        "config.goal",
+      ]);
+    }
+    expect(refusedAt("metric", { ...figure, fn: "latest", ...goal })).toEqual([
+      "config.goal",
+    ]);
+    expect(refusedAt("chart", { ...chart, fn: "earliest", ...goal })).toEqual(
+      expect.arrayContaining(["config.goal"]),
+    );
+    for (const [kind, config] of [
+      ["metric", figure],
+      ["chart", chart],
+    ] as const) {
+      expect(refusedAt(kind, { ...config, goalName: "Budget" })).toEqual([
+        "config.goalName",
+      ]);
+      expect(refusedAt(kind, { ...config, ...goal, goalName: " " })).toContain(
+        "config.goalName",
+      );
+    }
   });
 
   it("names the date a figure is of a period by, of a figure alone", () => {
