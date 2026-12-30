@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
   cutTo,
@@ -1908,7 +1908,13 @@ type RunRequest = {
    * The run it goes on with, the wait of its automation that is over, and
    * whom it acted as until then.
    */
-  resumed?: { runId: string; stepId: string; by: string };
+  resumed?: {
+    runId: string;
+    stepId: string;
+    by: string;
+    /** For one started by hand, the actions its starter saw (`actionsSeen`). */
+    seen: string | undefined;
+  };
   /**
    * A trial: it reads and evaluates, and neither writes, sends, calls,
    * nor keeps a run in the history. It finds its row itself.
@@ -1938,6 +1944,8 @@ const waitContextSchema = z.object({
   deleted: z.object({ auditId: z.uuid().optional() }).optional(),
   comment: rowEventSchema.shape.comment,
   given: z.record(z.string(), z.string()),
+  /** Of one started by hand, the fingerprint of the actions its starter saw. */
+  seen: z.string().optional(),
 });
 type WaitContext = z.infer<typeof waitContextSchema>;
 
@@ -2486,6 +2494,16 @@ async function openRun(
   ) {
     return { startedAt, refused: "failed", error: "Author changed" };
   }
+  // Started by hand, the rest is done in its starter's name: what somebody
+  // else has made of the automation since is not theirs to do.
+  if (
+    request.resumed &&
+    request.as &&
+    request.as !== automation.createdBy &&
+    request.resumed.seen !== actionsSeen(parsed.actions)
+  ) {
+    return { startedAt, refused: "failed", error: "Automation changed" };
+  }
   const own = await creatorEngine(deps.db, creatorId, automation.tableId);
   if (!own) return denied;
   const takenOut = tablesTakenOut(parsed.actions, automation.tableId);
@@ -2680,6 +2698,11 @@ function givenByStep(key: string): boolean {
   return key === LINK_KEY || key.startsWith("script_");
 }
 
+/** A fingerprint of an automation's actions, as they are stored. */
+function actionsSeen(actions: readonly AutomationAction[]): string {
+  return createHash("sha256").update(JSON.stringify(actions)).digest("base64");
+}
+
 /**
  * What a run keeps while it waits, sealed: a call's body, what a script read,
  * the address of a link, which nothing else keeps.
@@ -2738,6 +2761,7 @@ async function beginWait(
       context: {
         by: run.creatorId,
         given: run.given,
+        ...(request.as ? { seen: actionsSeen(run.actions) } : {}),
         ...(request.deleted ? { deleted: request.deleted } : {}),
         ...(request.comment ? { comment: request.comment } : {}),
       },
@@ -4003,7 +4027,7 @@ async function takeRest(
     await putBack(deps.db, runId);
     return null;
   }
-  const { by, given, deleted, comment } = openContext(deps, left);
+  const { by, seen, given, deleted, comment } = openContext(deps, left);
   const { rowId, depth, trigger, triggeredBy } = left;
   const request: RunRequest = {
     ...(rowId === null ? {} : { rowId }),
@@ -4016,7 +4040,7 @@ async function takeRest(
     ...(deleted ? { deleted } : {}),
     ...(comment ? { comment } : {}),
     extra: given,
-    resumed: { runId, stepId: left.stepId, by },
+    resumed: { runId, stepId: left.stepId, by, seen },
   };
   const startedAt = await takePlace(deps, automation, input, request);
   if (!startedAt) return null;

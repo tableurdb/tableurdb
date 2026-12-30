@@ -576,7 +576,9 @@ when the automation is switched off as the wait ends: the run says which. Up to
 10,000 runs of an automation wait at once. Those of a table in the trash go on
 once it is back. What a call, a script or a link gave is kept, sealed, until the
 run goes on, and no longer; when someone else saves the automation meanwhile, a
-run that holds what a script or a link gave ends there, and says so. An
+run that holds what a script or a link gave ends there, and says so. So does one
+started by hand, once someone other than its starter has changed what the
+automation does: the rest would be done in the starter's name. An
 automation that answers its caller does not wait, nor does a branch or a loop.
 
 A mail is sent to ten people at most, those it is copied to included: they see

@@ -55,6 +55,8 @@ does ask: the author, who writes what comes after the wait knowing it does.
   run says so. Switched off and on again before, it loses nothing.
 - **A run started by hand goes on as whoever started it.** Once they are gone,
   or may no longer write, it is refused: never done as the author instead.
+  It is done with the actions they saw: changed since by somebody else, it ends
+  there, for the change would be done in their name.
 - **The list of automations tells of the run that ended last.** Runs no longer end
   in the order they start, so how the last one went is kept beside its date.
 - **A day is the same hour the next day**, in the automation's time zone.
