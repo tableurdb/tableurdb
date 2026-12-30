@@ -540,6 +540,26 @@ describe("a trial of an automation", () => {
       ]);
     });
 
+    it("is read by its answer once it is made, after one that was not", async () => {
+      const tableId = await orders([{ title: "Lamp" }]);
+      calls.mockResolvedValueOnce(json({ note: "read" }));
+      const trial = await trying(tableId, [
+        { type: "call_webhook", url: `${api}/orders`, body: "{}" },
+        write({ title: "{{response_note}}" }),
+        { type: "call_webhook", method: "GET", url: `${api}/find` },
+        write({ title: "{{response_note}}" }),
+        // Refused as a run would refuse it, now that its text is known.
+        write({ due: "{{response_note}}" }),
+      ]);
+      expect(trial.steps[1]?.would?.values).toEqual([
+        { field: "What", value: "{{response_note}}" },
+      ]);
+      expect(trial.steps[3]?.would?.values).toEqual([
+        { field: "What", value: "read" },
+      ]);
+      expect(trial.steps[4]).toMatchObject({ ok: false });
+    });
+
     it("is made five times at most, and not again when it is refused", async () => {
       const tableId = await orders(
         Array.from({ length: 7 }, (_, index) => ({ title: String(index) })),

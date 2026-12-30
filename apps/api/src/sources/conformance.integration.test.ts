@@ -83,6 +83,7 @@ import {
   restoreRows,
   updateRows,
 } from "../services/rows.js";
+import { linksWritten } from "../linked-rows.js";
 import { revertRow } from "../services/revert-row.js";
 import { exposeTables, refreshExposedTable, setTableWrites } from "./expose.js";
 import { indexAdvice } from "./index-advice.js";
@@ -2507,6 +2508,30 @@ describe("conformance of formulas across engines", () => {
         meta,
       );
       trace.push(added, await read([added]));
+
+      // A text names a team by its key, or by its name; any other names none.
+      const named = (template: string) =>
+        linksWritten(
+          services,
+          scope,
+          field("team"),
+          { template, values: {}, linked: {} },
+          [],
+        ).then(
+          ({ targetIds }) => targetIds,
+          (error: unknown) => (error as AppError).code,
+        );
+      expect(
+        [
+          await named("2"),
+          await named("Beta"),
+          await named("BETA"),
+          await named("nobody's"),
+          await named("2, 3"),
+          await named(""),
+        ],
+        engine,
+      ).toEqual([["2"], ["2"], ["2"], "link_unknown", "invalid_relation", []]);
 
       // Changed as seen; refused once it moved, the row left as it was.
       await updateRows(

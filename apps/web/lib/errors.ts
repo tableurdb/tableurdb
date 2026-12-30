@@ -383,6 +383,8 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   too_many_waiting: msg`Too many runs of this automation are waiting already`,
   answer_too_long: msg`The answer to the call is longer than 256 kB, so none of its fields can be read. Ask the service for less, by the address`,
   every_row_failed: msg`Every row of the loop failed`,
+  link_unknown: msg`No row of the linked table goes by this identifier or this title`,
+  ambiguous_link: msg`Several rows of the linked table go by this title: name the one to link by its identifier`,
   failures_too_long: msg`What failed took more than a minute in all, so the run stopped`,
   answer_too_late: msg`The caller had stopped waiting for the answer`,
   call_address_refused: msg`An automation calls public HTTPS addresses only: this one is on a private network, or its name leads nowhere.`,

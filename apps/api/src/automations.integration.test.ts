@@ -1642,6 +1642,7 @@ describe("automations run by the queue", () => {
 
       it("goes to another address only where its author wrote it", async () => {
         const saved = await automation("Two addresses", byHand, [
+          { type: "create_record", tableId: tasksId, values: { name: "Made" } },
           { type: "call_webhook", method: "GET", url: `${api}/private` },
           { type: "call_webhook", url: `${api}/other` },
         ]);
@@ -1655,6 +1656,7 @@ describe("automations run by the queue", () => {
         });
         expect(body).not.toContain("4-1-7");
         expect(body).not.toContain("http_status");
+        expect(body).not.toContain("created_record");
       });
 
       it("leaves a field of that name what the row holds", async () => {

@@ -319,6 +319,7 @@ record, whose number and file never change.
 | [0286](0286-a-failed-run-goes-on-from-where-it-stopped.md)   | A run that failed goes on from where it stopped             | Accepted                                                  |
 | [0287](0287-a-former-secret-signs-a-while.md)                | A webhook's former secret signs a while beside the new one  | Accepted (amends 0207)                                    |
 | [0288](0288-a-call-proves-its-sender.md)                     | A call to an automation's address proves who sends it       | Accepted (amends 0101)                                    |
+| [0289](0289-an-automation-links-rows.md)                     | An automation links rows, and names the one it makes        | Accepted (extends 0282)                                   |
 | [0168](0168-a-jobs-run-holds-what-it-makes.md)               | Fencing of background job runs                              | Accepted (amends 0149); amended by 0242                   |
 | [0242](0242-an-interrupted-job-goes-on.md)                   | An interrupted job goes on by itself                        | Accepted (amends 0168)                                    |
 | [0170](0170-a-stopped-process-lets-go-of-its-jobs.md)        | Job recovery after a process crash                          | Accepted (amends 0008)                                    |

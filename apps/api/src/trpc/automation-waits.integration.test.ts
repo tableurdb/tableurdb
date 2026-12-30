@@ -639,6 +639,12 @@ describe("an automation that waits", () => {
       url: "https://api.example.org/orders",
     };
     const answered = [read, pause, writes({ state: "{{response_id}}" })];
+    const make: AutomationAction = {
+      type: "create_record",
+      tableId: await newTable(),
+      values: { title: "Made" },
+    };
+    const made = [make, pause, writes({ state: "{{created_record_id}}" })];
     const colleague = browser();
     const colleagueId = await signUpProved(colleague, db, account("colleague"));
     await enrollTotp(colleague);
@@ -661,8 +667,10 @@ describe("an automation that waits", () => {
       [colleague, plain, { status: "success" }],
       [colleague, answered, { status: "failed", error: "Author changed" }],
       [owner, answered, { status: "success" }],
+      [colleague, made, { status: "failed", error: "Author changed" }],
+      [owner, made, { status: "success" }],
       // What nothing after it writes is not held.
-      [colleague, [read, ...plain], { status: "success" }],
+      [colleague, [read, make, ...plain], { status: "success" }],
     ] as const) {
       const { id } = await save(tableId, [...actions]);
       const rowId = await add(tableId, "Whose");
@@ -672,7 +680,10 @@ describe("an automation that waits", () => {
       expect(await lastRun(id)).toMatchObject(end);
       const row = await rowOf(tableId, rowId);
       if (end.status === "failed") expect(row?.state).toBeNull();
-      else expect(row?.state).toMatch(/^(?:read as its author|late|A-7)$/);
+      else
+        expect(row?.state).toMatch(
+          /^(?:read as its author|late|A-7|[\da-f-]{36})$/,
+        );
       await owner.call().automations.delete({ automationId: id });
     }
   });

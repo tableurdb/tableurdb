@@ -13,9 +13,11 @@
 import {
   daysFromToday,
   isResponseKey,
+  isCreatedKey,
   LINK_KEY,
   makesCalls,
   makesLinks,
+  makesRows,
   stepsOf,
   tablesNamed,
   TEMPLATE_KEYS,
@@ -403,8 +405,8 @@ const PUT_IN = /\{\{([^{}]{1,200})\}\}/g;
 /**
  * What the automation's texts put in that nothing gives: no field of the
  * row they are about, no key of the run, no field of a webhook's body or of
- * what a call was answered, no value of a script, no link made before. The run would leave a hole there,
- * or the braces.
+ * what a call was answered, no value of a script, no link and no row made
+ * before. The run would leave a hole there, or the braces.
  */
 export function unknownTextKeys(
   parts: AutomationParts,
@@ -418,6 +420,7 @@ export function unknownTextKeys(
   const scripted = all.some((step) => step.type === "run_script");
   const linked = makesLinks(parts.actions);
   const called = makesCalls(parts.actions);
+  const made = makesRows(parts.actions);
   const unknown = new Set<string>();
   const read = (
     list: readonly AutomationStep[],
@@ -444,6 +447,7 @@ export function unknownTextKeys(
             (type === "webhook" && /^body(_\w+)?$/.test(key)) ||
             (scripted && /^script_\w+$/.test(key)) ||
             (linked && key === LINK_KEY) ||
+            (made && isCreatedKey(key)) ||
             (called && isResponseKey(key));
           if (!gives) unknown.add(key);
         }
@@ -478,12 +482,18 @@ export function daysNamed(
   return named;
 }
 
-/** What its texts write of a call's answer: `http_status`, `response_id`. */
+/** Every key its texts write. */
+export function keysNamed(
+  actions: readonly AutomationAction[],
+): ReadonlySet<string> {
+  return new Set(stepsOf(actions).flatMap(stepTexts).flatMap(textKeys));
+}
+
+/** What they write of a call's answer: `http_status`, `response_id`. */
 export function responseKeysNamed(
   actions: readonly AutomationAction[],
 ): string[] {
-  const named = stepsOf(actions).flatMap(stepTexts).flatMap(textKeys);
-  return [...new Set(named.filter((key) => isResponseKey(key)))];
+  return [...keysNamed(actions)].filter((key) => isResponseKey(key));
 }
 
 /** Whether they write a field of what a call was answered, and not its text alone. */

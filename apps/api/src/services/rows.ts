@@ -441,7 +441,7 @@ export function writesOtherKey(column: EngineColumn): boolean {
  * must be writable, and a link of many to many is the field that made it.
  * Which rows are written is asked apart (`assertKeysWritable`).
  */
-async function assertLinkAllowed(
+export async function assertLinkAllowed(
   deps: RowServiceDeps,
   scope: RowScope,
   link: LinkWrite,
@@ -602,7 +602,7 @@ async function writeLinksOf(
 }
 
 /** Whose eyes a link's selection is read with: a form offers its maker's. */
-const choosing = ({ form, actorId }: RowScope): string =>
+export const choosing = ({ form, actorId }: RowScope): string =>
   rulesOwner(form?.maker.userId ?? actorId);
 
 /** The links the rows of a batch are given may lead to: read when some are. */

@@ -1063,6 +1063,22 @@ describe("unknownTextKeys", () => {
     expect(texts(mail("{{form_link}}"))).toEqual(["form_link"]);
   });
 
+  it("takes the row an action makes where one makes a row", () => {
+    const make: AutomationStep = {
+      type: "create_record",
+      tableId: LOG,
+      values: {},
+    };
+    const about = mail("{{created_record_id}} {{created_record_url}}");
+    const texts = (...actions: AutomationAction[]) =>
+      unknownTextKeys(parts({ type: "row_created" }, actions), own);
+    expect(texts(make, about)).toEqual([]);
+    expect(texts(about)).toEqual(["created_record_id", "created_record_url"]);
+    expect(texts(make, mail("{{created_record_title}}"))).toEqual([
+      "created_record_title",
+    ]);
+  });
+
   it("reads a call's address, where no braces of another system may stay", () => {
     const call = (url: string, body?: string): AutomationStep => ({
       type: "call_webhook",

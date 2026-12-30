@@ -1211,6 +1211,22 @@ export function tablesNamed(actions: readonly AutomationAction[]): string[] {
 /** What a link made by an automation is called in the texts after it. */
 export const LINK_KEY = "form_link";
 
+/** And the row it made last: its identifier, and where the app opens it. */
+export const CREATED_KEYS = [
+  "created_record_id",
+  "created_record_url",
+] as const;
+
+/** Whether a key of the texts is one the row an automation made gives. */
+export function isCreatedKey(key: string): boolean {
+  return (CREATED_KEYS as readonly string[]).includes(key);
+}
+
+/** Whether an automation makes a row, which its texts may name. */
+export function makesRows(actions: readonly AutomationAction[]): boolean {
+  return stepsOf(actions).some((step) => step.type === "create_record");
+}
+
 /** Whether an automation makes links by which its rows are completed. */
 export function makesLinks(actions: readonly AutomationAction[]): boolean {
   return stepsOf(actions).some((step) => step.type === "make_link");

@@ -2017,6 +2017,7 @@ msgid "% unique"
 msgstr "% únicos"
 
 #: components/table/automations-page.tsx
+#: components/table/values-editor.tsx
 msgid "+ Field to fill"
 msgstr "+ Campo a preencher"
 
@@ -2632,6 +2633,10 @@ msgstr "Um link"
 #: components/views/form-view.tsx
 msgid "A link can fill fields: add ?prefill_field_name=value to its address, and &hide_field_name=true to hide a filled field."
 msgstr "Um link pode preencher campos: adicione ?prefill_nome_do_campo=valor ao seu endereço e &hide_nome_do_campo=true para ocultar um campo preenchido."
+
+#: components/table/values-editor.tsx
+msgid "A link field takes the title or the identifier of a row, or several set apart by commas; {key} is the row this action is about."
+msgstr "Um campo de ligação aceita o título ou o identificador de uma linha, ou vários separados por vírgulas; {key} é a linha de que trata esta ação."
 
 #: components/admin/limits-tab.tsx
 msgid "A link locked after too many tries"
@@ -7408,6 +7413,7 @@ msgstr "As bases, as tabelas, os campos e as vistas eliminados esperam aí com o
 #: components/table/automation-row-fields.tsx
 #: components/table/automations-page.tsx
 #: components/table/filter-builder.tsx
+#: components/table/values-editor.tsx
 #: lib/errors.ts
 msgid "Deleted field"
 msgstr "Campo eliminado"
@@ -8800,6 +8806,7 @@ msgid "Field of {table}"
 msgstr "Campo de {table}"
 
 #: components/table/automations-page.tsx
+#: components/table/values-editor.tsx
 msgid "Field to fill"
 msgstr "Campo a preencher"
 
@@ -13319,6 +13326,10 @@ msgid "No row meets the condition now, so it was tried on this one:"
 msgstr "Nenhuma linha cumpre a condição neste momento, por isso o ensaio usou esta:"
 
 #: lib/errors.ts
+msgid "No row of the linked table goes by this identifier or this title"
+msgstr "Nenhuma linha da tabela ligada tem este identificador nem este título"
+
+#: lib/errors.ts
 msgid "No row of this view holds a file you can read"
 msgstr "Nenhuma linha desta vista contém um ficheiro que possa ler"
 
@@ -15680,7 +15691,7 @@ msgstr "Remover {base}"
 #: components/fields/file-to-send.tsx
 #: components/settings/base-settings.tsx
 #: components/shell/workspace-members.tsx
-#: components/table/automations-page.tsx
+#: components/table/values-editor.tsx
 #: components/table/view-tools.tsx
 msgid "Remove {name}"
 msgstr "Remover {name}"
@@ -17663,6 +17674,10 @@ msgstr "várias linhas"
 #: lib/errors.ts
 msgid "Several rows hold this value: none was changed"
 msgstr "Várias linhas têm este valor: nenhuma foi alterada"
+
+#: lib/errors.ts
+msgid "Several rows of the linked table go by this title: name the one to link by its identifier"
+msgstr "Várias linhas da tabela ligada têm este título: indique a que deve ser ligada pelo seu identificador"
 
 #: components/record/row-history.tsx
 msgid "SHA-256 fingerprint: {short}…"
@@ -22955,6 +22970,7 @@ msgstr "Validadores"
 #: components/table/automations-page.tsx
 #: components/table/filter-builder.tsx
 #: components/table/import-report.tsx
+#: components/table/values-editor.tsx
 msgid "Value"
 msgstr "Valor"
 
