@@ -126,7 +126,7 @@ export function WidgetForm(props: {
     views,
     measure: t(AGGREGATE_LABELS[shown.measure] ?? raw(shown.measure)),
     by: (table, field) => t`${table} by ${field}`,
-  }).slice(0, NAME_CHARS);
+  });
 
   function submit() {
     if (!tableId && !isText) return;

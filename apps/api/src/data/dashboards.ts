@@ -32,6 +32,7 @@ import {
   type MetricFn,
   type ReadSpec,
   type UpsertWidgetInput,
+  type WidgetMade,
   widgetSize,
   firstFreeSpot,
   isComputedType,
@@ -220,12 +221,18 @@ export async function named<T>(write: Promise<T>): Promise<T> {
   }
 }
 
+/** Makes a dashboard, with the widgets it starts from or not at all. */
 export async function createDashboard(
   db: Database,
   userId: string,
   input: CreateDashboardInput,
   source = "web",
 ) {
+  const { widgets = [] } = input;
+  const fields: WidgetFields[] = [];
+  for (const widget of widgets) {
+    fields.push(await widgetFieldsOf(db, input.baseId, widget));
+  }
   const existing = await db
     .selectFrom("dashboards")
     .select("position")
@@ -236,8 +243,8 @@ export async function createDashboard(
       ? 0
       : Math.max(...existing.map((row) => row.position)) + 1;
   const created = await named(
-    withAudit(db, { userId, source }, (tx) =>
-      tx
+    withAudit(db, { userId, source }, async (tx) => {
+      const board = await tx
         .insertInto("dashboards")
         .values({
           baseId: input.baseId,
@@ -246,10 +253,14 @@ export async function createDashboard(
           position,
         })
         .returningAll()
-        .executeTakeFirst(),
-    ),
+        .executeTakeFirstOrThrow();
+      for (const [index, widget] of widgets.entries()) {
+        const kept = fields[index];
+        if (kept) await addWidget(tx, board.id, kept, widget);
+      }
+      return board;
+    }),
   );
-  if (!created) throw new Error("Internal error");
   return created;
 }
 
@@ -499,6 +510,60 @@ function assertTallEnough({ kind, h }: Pick<WidgetRow, "kind" | "h">): void {
   if (h < widgetRowsMin(kind)) throw new AppError("invalid_arguments");
 }
 
+type WidgetFields = Pick<WidgetMade, "kind" | "title" | "config">;
+
+/** What is kept of a widget, once its table and its view are of the base. */
+async function widgetFieldsOf(
+  db: Database,
+  baseId: string,
+  { kind, title, config }: WidgetFields,
+): Promise<WidgetFields> {
+  const parsed = dashboardWidgetConfigSchema.parse({ kind, config });
+  if (parsed.kind !== "text") {
+    const { tableId, viewId } = parsed.config;
+    await assertTableInBase(db, baseId, tableId);
+    await assertViewInTable(db, tableId, viewId, true);
+  }
+  return { kind, title, config: parsed.config };
+}
+
+/**
+ * Adds a widget to a dashboard. One made with no place takes the first free
+ * spot on the twelve-column grid (beside a figure, not always under it).
+ */
+async function addWidget(
+  tx: AuditTx,
+  dashboardId: string,
+  fields: WidgetFields,
+  place: Pick<WidgetMade, "x" | "y" | "w" | "h">,
+): Promise<WidgetRow> {
+  const shipped = widgetSize(fields);
+  const size = { w: place.w ?? shipped.w, h: place.h ?? shipped.h };
+  const { x, y } = place;
+  const spot =
+    x === undefined || y === undefined
+      ? firstFreeSpot(
+          await tx
+            .selectFrom("dashboardWidgets")
+            .select(["x", "y", "w", "h"])
+            .where("dashboardId", "=", dashboardId)
+            .execute(),
+          size,
+        )
+      : { x, y };
+  return tx
+    .insertInto("dashboardWidgets")
+    .values({
+      dashboardId,
+      ...fields,
+      ...size,
+      x: x ?? spot.x,
+      y: y ?? spot.y,
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+}
+
 export async function upsertWidget(
   db: Database,
   userId: string,
@@ -506,27 +571,7 @@ export async function upsertWidget(
   input: UpsertWidgetInput,
   source = "web",
 ) {
-  const parsed = dashboardWidgetConfigSchema.parse({
-    kind: input.kind,
-    config: input.config,
-  });
-  if (parsed.kind !== "text") {
-    const { tableId, viewId } = parsed.config;
-    await assertTableInBase(db, baseId, tableId);
-    await assertViewInTable(db, tableId, viewId, true);
-  }
-  const fields = {
-    kind: input.kind,
-    title: input.title,
-    config: parsed.config as Record<string, unknown>,
-  };
-  // What the caller said of the place and the size, and nothing else.
-  const given = {
-    ...(input.x === undefined ? {} : { x: input.x }),
-    ...(input.y === undefined ? {} : { y: input.y }),
-    ...(input.w === undefined ? {} : { w: input.w }),
-    ...(input.h === undefined ? {} : { h: input.h }),
-  };
+  const fields = await widgetFieldsOf(db, baseId, input);
 
   if (input.widgetId) {
     const widgetId = input.widgetId;
@@ -545,7 +590,14 @@ export async function upsertWidget(
       }
       const row = await tx
         .updateTable("dashboardWidgets")
-        .set({ ...fields, ...given })
+        .set({
+          ...fields,
+          // What the caller said of the place and the size, and nothing else.
+          ...(input.x === undefined ? {} : { x: input.x }),
+          ...(input.y === undefined ? {} : { y: input.y }),
+          ...(input.w === undefined ? {} : { w: input.w }),
+          ...(input.h === undefined ? {} : { h: input.h }),
+        })
         .where("id", "=", widgetId)
         .returningAll()
         .executeTakeFirstOrThrow();
@@ -560,34 +612,7 @@ export async function upsertWidget(
   }
 
   const created = await withAudit(db, { userId, source }, async (tx) => {
-    // A widget made with no place takes the first free spot on the
-    // twelve-column grid (beside a figure, not always under it).
-    const shipped = widgetSize(input);
-    const size = { w: input.w ?? shipped.w, h: input.h ?? shipped.h };
-    const spot =
-      input.x === undefined || input.y === undefined
-        ? firstFreeSpot(
-            await tx
-              .selectFrom("dashboardWidgets")
-              .select(["x", "y", "w", "h"])
-              .where("dashboardId", "=", input.dashboardId)
-              .execute(),
-            size,
-          )
-        : undefined;
-    const row = await tx
-      .insertInto("dashboardWidgets")
-      .values({
-        dashboardId: input.dashboardId,
-        ...fields,
-        ...size,
-        x: spot?.x ?? 0,
-        y: spot?.y ?? 0,
-        ...given,
-      })
-      .returningAll()
-      .executeTakeFirst();
-    if (!row) throw new Error("Internal error");
+    const row = await addWidget(tx, input.dashboardId, fields, input);
     await tx
       .updateTable("dashboards")
       .set({ updatedAt: new Date() })

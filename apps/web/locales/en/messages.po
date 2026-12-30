@@ -1945,6 +1945,7 @@ msgstr "{stopped, plural, one {# run stopped} other {# runs stopped}}"
 msgid "{table} and what it is linked to"
 msgstr "{table} and what it is linked to"
 
+#: components/dashboards/dashboard-list.tsx
 #: components/dashboards/widget-form.tsx
 msgid "{table} by {field}"
 msgstr "{table} by {field}"
@@ -4590,6 +4591,10 @@ msgstr "An automation's wait"
 #: components/fields/field-meta.tsx
 msgid "An email address, as a link"
 msgstr "An email address, as a link"
+
+#: components/dashboards/dashboard-list.tsx
+msgid "An empty page"
+msgstr "An empty page"
 
 #: components/reviews/review-lines.tsx
 msgid "an erased account"
@@ -9750,6 +9755,10 @@ msgstr "from a backup file"
 msgid "from a spreadsheet (.xlsx)"
 msgstr "from a spreadsheet (.xlsx)"
 
+#: components/dashboards/dashboard-list.tsx
+msgid "From a table, it starts with the figures its fields give: how many rows, its sums, its rows by month and by each list. Each can then be changed or removed."
+msgstr "From a table, it starts with the figures its fields give: how many rows, its sums, its rows by month and by each list. Each can then be changed or removed."
+
 #: components/admin/integrations-tab.tsx
 msgid "From address"
 msgstr "From address"
@@ -12363,6 +12372,11 @@ msgstr "maintenance, sign-up, announcement, language, files, extensions, maps"
 #: components/admin/account-actions.tsx
 msgid "Make {name} an administrator?"
 msgstr "Make {name} an administrator?"
+
+#: components/table/view-actions.tsx
+#: components/table/view-toolbar.tsx
+msgid "Make a dashboard"
+msgstr "Make a dashboard"
 
 #: components/table/automation-labels.ts
 msgid "Make a link to complete the row"
@@ -19095,6 +19109,7 @@ msgstr "Started acting as this person"
 msgid "Starter fields"
 msgstr "Starter fields"
 
+#: components/dashboards/dashboard-list.tsx
 #: components/shell/new-base-page.tsx
 msgid "Starting point"
 msgstr "Starting point"

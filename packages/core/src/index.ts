@@ -634,7 +634,9 @@ export {
   labelSchema,
   NAME_CHARS,
   NOT_IN_A_NAME,
+  onOneLine,
   PASSWORD_CHARS,
+  tidyLabel,
   FIELD_LABEL_CHARS,
 } from "./names";
 
@@ -1464,6 +1466,7 @@ export {
   type ReorderDashboardsInput,
   type MetricFn,
   type UpsertWidgetInput,
+  type WidgetMade,
   WIDGET_ROW_MAX,
   WIDGET_SIDE,
   WIDGET_SIZES,

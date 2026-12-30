@@ -418,6 +418,12 @@ Its address stays. Another password is asked of everyone, those who gave the
 last one included. A link shows what the person who made it reads, so nobody
 else changes it; whoever may publish the view still revokes it.
 
+A new dashboard starts empty, or from a table: choose it as its "Starting point", or open the
+table and take "Make a dashboard" in its "Data" menu. It then holds how many rows there are,
+what the numbers come to, the rows by month, by each list, rating, tick box and person, and how the
+numbers spread, as many as fit a page. They are figures like any others: change, move or
+remove them. For a form, start from its table: each answer is a row there.
+
 A dashboard left open reads its figures again every five minutes, and when you
 come back to it. The time under its name is when the oldest of them was read, or since when
 the server has not answered; when some figures alone are late, each says it under itself.

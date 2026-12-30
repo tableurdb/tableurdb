@@ -64,6 +64,32 @@ describe("dashboard schemas", () => {
     ).toBe("Pilotage");
   });
 
+  it("takes a dashboard with the widgets it starts from, each as one made alone", () => {
+    const widget = {
+      title: "Total",
+      kind: "metric",
+      config: { tableId: id, column: "amount", fn: "sum" },
+    };
+    const paths = (...widgets: unknown[]) =>
+      createDashboardInputSchema
+        .safeParse({ baseId: id, name: "Pilotage", widgets })
+        .error?.issues.map((issue) => issue.path);
+    expect(paths()).toBeUndefined();
+    expect(paths(widget, { ...widget, x: 3, y: 0, w: 3, h: 2 })).toBe(
+      undefined,
+    );
+    expect(paths(widget, { ...widget, config: { tableId: id } })).toEqual([
+      ["widgets", 1, "config"],
+    ]);
+    expect(paths({ ...widget, h: 1 })).toEqual([["widgets", 0, "h"]]);
+    // It is made with them: it names no dashboard, nor one of its widgets.
+    expect(paths({ ...widget, dashboardId: id })).toEqual([["widgets", 0]]);
+    expect(paths({ ...widget, widgetId: id })).toEqual([["widgets", 0]]);
+    const many = Array.from({ length: MAX_DASHBOARD_WIDGETS }, () => widget);
+    expect(paths(...many)).toBeUndefined();
+    expect(paths(...many, widget)).toEqual([["widgets"]]);
+  });
+
   it("checks widget configs by kind", () => {
     expect(
       dashboardWidgetConfigSchema.safeParse({

@@ -11,12 +11,16 @@ import {
   canStackBy,
   chartTakesGoal,
   chartTakesSecond,
+  cutTo,
   DEFAULT_HISTOGRAM_BINS,
   type InstalledExtension,
   type Locale,
   MAX_CHART_CATEGORIES,
   measuresNumber,
+  NAME_CHARS,
+  onOneLine,
   ownValue,
+  tidyLabel,
 } from "@tableurdb/core";
 import type { CatalogColumn } from "../../lib/types";
 import { measuresDuration, typedGoal } from "./figure-goal";
@@ -358,6 +362,9 @@ export function shownChoices(
 
 export type WidgetShown = ReturnType<typeof shownChoices>;
 
+/** What is kept of a table's name in a title, however long the rest is. */
+const TABLE_CHARS = 20;
+
 /**
  * The title a widget takes when none is given: what it shows, in the words
  * of its table, its fields and its view.
@@ -379,26 +386,36 @@ export function suggestedTitle(
     names.columns.find((column) => column.name === name)?.label ?? "";
   const beside = (first: string, second: string) =>
     [first, second].filter(Boolean).join(" · ");
+  // What tells it from the others of its table is said whole: a long name of
+  // the table gives way to it.
+  const ofTable = (worded: (table: string) => string) => {
+    // A letter in its place: the spaces around it count.
+    const room = NAME_CHARS + 1 - onOneLine(worded("a")).length;
+    return tidyLabel(
+      worded(cutTo(names.table, Math.max(TABLE_CHARS, room)).trimEnd()),
+    );
+  };
   if (choice.kind === "text") return "";
   if (choice.kind === "view_embed") {
     const view = names.views.find((item) => item.id === shown.embedded);
-    return beside(names.table, view?.name ?? "");
+    return ofTable((table) => beside(table, view?.name ?? ""));
   }
   if (choice.kind === "extension") {
-    return beside(
-      shown.extension?.name ?? shown.extensionGone ?? "",
-      names.table,
+    return tidyLabel(
+      beside(shown.extension?.name ?? shown.extensionGone ?? "", names.table),
     );
   }
   if (choice.kind === "chart" && choice.chartType === "histogram") {
-    return beside(names.table, labelOf(shown.binField));
+    return ofTable((table) => beside(table, labelOf(shown.binField)));
   }
   if (choice.kind === "metric") {
-    return shown.measure === "count_all"
-      ? names.table
-      : beside(names.measure, labelOf(shown.measured));
+    return tidyLabel(
+      shown.measure === "count_all"
+        ? names.table
+        : beside(names.measure, labelOf(shown.measured)),
+    );
   }
-  return names.by(names.table, labelOf(shown.grouped));
+  return ofTable((table) => names.by(table, labelOf(shown.grouped)));
 }
 
 /** Whether the widget can be saved as its lists show it. */

@@ -708,6 +708,16 @@ function OpenTable({
               : undefined
           }
           onImport={rights.import ? () => openPage("import") : undefined}
+          onDashboard={
+            grants(base.role, "dashboards.manage")
+              ? () =>
+                  void navigate({
+                    to: "/b/$baseId/dashboards",
+                    params: { baseId },
+                    search: { table: tableId },
+                  })
+              : undefined
+          }
           onTrash={rights.trash ? () => openDialog("trash") : undefined}
           onProposals={
             rights.proposals ? () => openDialog("proposals") : undefined

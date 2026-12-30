@@ -84,6 +84,10 @@ function installedExtension(ctx: Context, id: string) {
   return ctx.extensions?.installed.find((item) => item.id === id) ?? null;
 }
 
+function assertInstalled(ctx: Context, id: string): void {
+  if (!installedExtension(ctx, id)) throw new AppError("unknown_extension");
+}
+
 export const dashboardsRouter = t.router({
   /**
    * The extensions the operator installed (ADR 0240), for whoever may
@@ -163,6 +167,11 @@ export const dashboardsRouter = t.router({
           input.baseId,
           "dashboards.manage",
         );
+        for (const { kind, config } of input.widgets ?? []) {
+          if (kind === "extension") {
+            assertInstalled(ctx, String(config.extensionId));
+          }
+        }
         return createDashboard(ctx.db, user.id, input);
       }),
     ),
@@ -285,9 +294,7 @@ export const dashboardsRouter = t.router({
               input.dashboardId,
               input.widgetId,
             )) === named;
-          if (!installedExtension(ctx, named) && !kept) {
-            throw new AppError("unknown_extension");
-          }
+          if (!kept) assertInstalled(ctx, named);
         }
         return upsertWidget(ctx.db, user.id, dashboard.baseId, input);
       }),
