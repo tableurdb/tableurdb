@@ -3,10 +3,12 @@ import type { FilterKind } from "./filter";
 import { evaluateFilter } from "./filter-eval";
 import {
   answerMissing,
+  formPages,
   heldConditionFields,
   misplacedConditionFields,
   NEVER_SHOWN,
   saysSomething,
+  shownOfForm,
   visibleFormFields,
   type FormFieldRule,
 } from "./form-visibility";
@@ -236,6 +238,158 @@ describe("visibleFormFields", () => {
     // Said as held, not as placed after.
     expect(misplacedConditionFields(held)).toEqual(new Map());
     expect(heldConditionFields(fields)).toEqual(new Set());
+  });
+});
+
+describe("a form parted in sections", () => {
+  const onKind = (value: string) => ({
+    conjunction: "and" as const,
+    conditions: [{ column: "kind", op: "is" as const, value }],
+  });
+  const items = [
+    { column: "kind" },
+    {
+      section: "fault",
+      title: "The fault",
+      page: true,
+      showIf: onKind("Panne"),
+    },
+    { column: "reason" },
+    {
+      column: "detail",
+      showIf: {
+        conjunction: "and" as const,
+        conditions: [{ column: "reason", op: "is_not_empty" as const }],
+      },
+    },
+    { section: "when", title: "When" },
+    { column: "due" },
+    { section: "end", title: "Last word", text: "Read this.", page: true },
+  ];
+  const shownFor = (answers: Record<string, unknown>) =>
+    shownOfForm(items, answers, context);
+  const pagesFor = (answers: Record<string, unknown>) =>
+    formPages<(typeof items)[1] & { section: string }>(
+      items,
+      shownFor(answers),
+    ).map(({ id, parts }) => [
+      id,
+      parts.map(({ section, fields }) => [section?.section ?? null, fields]),
+    ]);
+
+  it("asks the fields of a section with it, and none without", () => {
+    expect(
+      visibleFormFields(items, { kind: "Panne", reason: "x" }, context),
+    ).toEqual(["kind", "reason", "detail", "due"]);
+    // What a section hides reads as empty for what depends on it.
+    expect(
+      visibleFormFields(items, { kind: "Question", reason: "x" }, context),
+    ).toEqual(["kind", "due"]);
+    expect([...shownFor({ kind: "Question" }).sections]).toEqual([
+      "when",
+      "end",
+    ]);
+  });
+
+  it("reads as empty, further on, what a section hides", () => {
+    const later = [
+      ...items,
+      {
+        column: "cost",
+        showIf: {
+          conjunction: "and" as const,
+          conditions: [{ column: "reason", op: "is_not_empty" as const }],
+        },
+      },
+    ];
+    const asks = (kind: string) =>
+      visibleFormFields(later, { kind, reason: "x" }, context).includes("cost");
+    expect(asks("Panne")).toBe(true);
+    expect(asks("Question")).toBe(false);
+    expect(misplacedConditionFields(later)).toEqual(new Map());
+  });
+
+  it("ends a section where the next begins, whatever hid the first", () => {
+    const [kind, fault, reason, , when, due] = items;
+    const parted = [kind, fault, reason, when, due] as FormFieldRule[];
+    expect(visibleFormFields(parted, { kind: "Question" }, context)).toEqual([
+      "kind",
+      "due",
+    ]);
+  });
+
+  it("turns its pages where a section shown begins one", () => {
+    expect(pagesFor({ kind: "Panne", reason: "x" })).toEqual([
+      [null, [[null, ["kind"]]]],
+      [
+        "fault",
+        [
+          ["fault", ["reason", "detail"]],
+          ["when", ["due"]],
+        ],
+      ],
+      ["end", [["end", []]]],
+    ]);
+    // Its page goes with it: what follows stays on the one before.
+    expect(pagesFor({ kind: "Question" })).toEqual([
+      [
+        null,
+        [
+          [null, ["kind"]],
+          ["when", ["due"]],
+        ],
+      ],
+      ["end", [["end", []]]],
+    ]);
+  });
+
+  it("draws no part with nothing to answer nor to read, nor an empty page", () => {
+    const shown = {
+      fields: new Set(["kind"]),
+      sections: new Set(["fault", "when", "end"]),
+    };
+    expect(
+      formPages(
+        items.map((item) =>
+          "section" in item ? { ...item, text: "" } : item,
+        ) as never,
+        shown,
+      ).map(({ id, parts }) => [id, parts.length]),
+    ).toEqual([[null, 1]]);
+    // A form that begins with a section has no page before it.
+    const [first] = formPages([{ section: "one" }, { column: "kind" }], {
+      fields: new Set(["kind"]),
+      sections: new Set(["one"]),
+    });
+    expect(first).toEqual({
+      id: null,
+      parts: [{ section: { section: "one" }, fields: ["kind"] }],
+    });
+  });
+
+  it("tells the sections whose condition is ignored, or held", () => {
+    expect(
+      misplacedConditionFields([
+        { section: "late", showIf: onKind("Panne") },
+        { column: "kind" },
+      ]),
+    ).toEqual(new Map([["section:late", ["kind"]]]));
+    const gone = {
+      conjunction: "or" as const,
+      conditions: [
+        ...onKind("Panne").conditions,
+        { column: REMOVED_FIELD, op: "is" as const, value: "x" },
+      ],
+    };
+    const held = [
+      { column: "kind" },
+      { section: "held", showIf: gone },
+      { column: "reason" },
+    ];
+    expect(heldConditionFields(held)).toEqual(new Set(["section:held"]));
+    expect(visibleFormFields(held, { kind: "Panne" }, context)).toEqual([
+      "kind",
+    ]);
   });
 });
 

@@ -8,6 +8,7 @@ import {
   BASE_TEMPLATES,
   type ColumnDefinition,
   findTemplate,
+  formFields,
   LOCALES,
   localizeTemplate,
   madeNames,
@@ -690,7 +691,7 @@ describe("jobs, trash, and authors", () => {
               rules: [...(seen?.config.color?.rules ?? []), painted],
             },
             form: {
-              fields: (seen?.config.form?.fields ?? []).map((field) =>
+              fields: formFields(seen?.config.form?.fields).map((field) =>
                 field.column === "title" ? { ...field, label: "Name" } : field,
               ),
             },

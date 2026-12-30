@@ -39,6 +39,38 @@ describe("a view's settings on a public link", () => {
     expect(publicConfig(config, ["name"])).toEqual(config);
   });
 
+  it("gives a form's sections, and nothing of what the link does not show", () => {
+    const onSalary = {
+      conjunction: "and" as const,
+      conditions: [{ column: "salary", op: "gt" as const, value: 4200 }],
+    };
+    const given = publicConfig(
+      {
+        form: {
+          fields: [
+            { column: "salary" },
+            { section: "a1", title: "More", page: true, showIf: onSalary },
+            { column: "name" },
+          ],
+        },
+      },
+      ["name"],
+    );
+    expect(given.form?.fields).toEqual([
+      { column: "hidden_1", hidden: true },
+      {
+        section: "a1",
+        title: "More",
+        page: true,
+        showIf: {
+          conjunction: "and",
+          conditions: [{ column: "hidden_1", op: "is_not_empty" }],
+        },
+      },
+      { column: "name" },
+    ]);
+  });
+
   it("does not give a link the format rules", () => {
     const given = publicConfig(
       {

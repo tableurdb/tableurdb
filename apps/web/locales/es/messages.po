@@ -3818,6 +3818,10 @@ msgstr "Añadir una fila a «{group}»"
 msgid "Add a secret"
 msgstr "Añadir un secreto"
 
+#: components/views/form-view.tsx
+msgid "Add a section"
+msgstr "Añadir una sección"
+
 #: components/views/kanban-view.tsx
 msgid "Add a single select field to arrange cards in columns."
 msgstr "Añada un campo de selección única para distribuir las tarjetas en columnas."
@@ -5080,6 +5084,7 @@ msgstr "ms de media"
 #: components/dashboards/dashboard-board.tsx
 #: components/shell/new-base-page.tsx
 #: components/shell/product-tour.tsx
+#: components/views/form-steps.tsx
 msgid "Back"
 msgstr "Atrás"
 
@@ -5341,6 +5346,18 @@ msgstr "Antes de instalarla, compruebe que su huella SHA-256 es esta:"
 #: components/settings/restore-points.tsx
 msgid "Before the yearly import"
 msgstr "Antes de la importación anual"
+
+#: components/views/form-view.tsx
+msgid "Begin a section at {field}"
+msgstr "Empezar una sección en {field}"
+
+#: components/history/setting-words.ts
+msgid "Begins a step"
+msgstr "Empieza un paso"
+
+#: components/views/form-section-setting.tsx
+msgid "Begins a step: the one before is answered first"
+msgstr "Empieza un paso: antes se responde el anterior"
 
 #: components/views/answer-limit.ts
 msgid "Between {least} and {most}"
@@ -7704,7 +7721,7 @@ msgstr "Descartar el anuncio"
 msgid "Display"
 msgstr "Presentación"
 
-#: components/views/form-view.tsx
+#: components/views/display-condition.tsx
 msgid "Display condition of {field}: {count}"
 msgstr "Condición para mostrar {field}: {count}"
 
@@ -10947,6 +10964,10 @@ msgstr "URL del emisor: una dirección completa, como https://id.example.org"
 msgid "It also changes fields you do not see: someone who sees them all answers it."
 msgstr "También cambia campos que usted no ve: lo responde alguien que los vea todos."
 
+#: components/views/form-section-setting.tsx
+msgid "It always shows: its table requires a field under it."
+msgstr "Se muestra siempre: su tabla exige un campo que contiene."
+
 #: components/table/automations-page.tsx
 msgid "It answers 202 to a JSON body, and the run is then queued. It answers 404 to anything it cannot read, and to everything while the automation is switched off."
 msgstr "Responde 202 a un cuerpo JSON, y la ejecución queda entonces en cola. Responde 404 a lo que no puede leer, y a todo mientras la automatización está desactivada."
@@ -11157,10 +11178,12 @@ msgstr "Sus llamadas llevan también la firma de su secreto anterior, hasta el {
 msgid "Its condition names a field that was deleted or changed: it sends nothing until it is set again."
 msgstr "Su condición nombra un campo que se eliminó o se cambió: no envía nada hasta que se defina de nuevo."
 
+#: components/views/form-section-setting.tsx
 #: components/views/form-view.tsx
 msgid "Its condition reads a field placed after it, or left out of the form: that part is ignored."
 msgstr "Su condición lee un campo situado después, o quitado del formulario: esa parte se ignora."
 
+#: components/views/form-section-setting.tsx
 #: components/views/form-view.tsx
 msgid "Its condition reads a field that was deleted: it is hidden until its condition is set again."
 msgstr "Su condición lee un campo que se ha eliminado: queda oculto hasta que se defina de nuevo su condición."
@@ -12446,11 +12469,11 @@ msgstr "¿Mover «{name}» a la papelera?"
 msgid "Move {base} to {name}?"
 msgstr "¿Mover {base} a {name}?"
 
-#: components/views/form-view.tsx
+#: components/views/form-section-setting.tsx
 msgid "Move {field} down"
 msgstr "Bajar {field}"
 
-#: components/views/form-view.tsx
+#: components/views/form-section-setting.tsx
 msgid "Move {field} up"
 msgstr "Subir {field}"
 
@@ -12917,6 +12940,7 @@ msgstr "Versión más reciente"
 #: components/reviews/review-lines.tsx
 #: components/shell/new-base-page.tsx
 #: components/shell/product-tour.tsx
+#: components/views/form-steps.tsx
 msgid "Next"
 msgstr "Siguiente"
 
@@ -15999,6 +16023,10 @@ msgstr "Quitar el recolector guardado"
 msgid "Remove the saved collector?"
 msgstr "¿Quitar el recolector guardado?"
 
+#: components/views/form-section-setting.tsx
+msgid "Remove the section {section}"
+msgstr "Quitar la sección {section}"
+
 #: components/admin/account-actions.tsx
 msgid "Remove the source manager role"
 msgstr "Quitar el rol de gestor de fuentes"
@@ -17402,6 +17430,14 @@ msgstr "Secretos"
 msgid "Secrets of an automation"
 msgstr "Secretos de una automatización"
 
+#: components/views/form-section-setting.tsx
+msgid "Section"
+msgstr "Sección"
+
+#: components/admin/limits-tab.tsx
+msgid "Sections of a form"
+msgstr "Secciones de un formulario"
+
 #: components/admin/admin-sections.ts
 #: components/admin/limits-tab.tsx
 msgid "Security"
@@ -17925,7 +17961,7 @@ msgstr "Más bajo"
 msgid "Show"
 msgstr "Mostrar"
 
-#: components/views/form-view.tsx
+#: components/views/display-condition.tsx
 msgid "Show “{field}” only when earlier answers match:"
 msgstr "Mostrar «{field}» solo cuando las respuestas anteriores cumplan:"
 
@@ -17934,7 +17970,7 @@ msgstr "Mostrar «{field}» solo cuando las respuestas anteriores cumplan:"
 msgid "Show {0, plural, one {# hidden field} other {# hidden fields}}"
 msgstr "Mostrar {0, plural, one {# campo oculto} other {# campos ocultos}}"
 
-#: components/views/form-view.tsx
+#: components/views/display-condition.tsx
 msgid "Show {field} on a condition"
 msgstr "Mostrar {field} con una condición"
 
@@ -18770,6 +18806,10 @@ msgstr "Se quedan en la tabla"
 msgid "Step"
 msgstr "Paso"
 
+#: components/views/form-steps.tsx
+msgid "Step {step} of {steps}"
+msgstr "Paso {step} de {steps}"
+
 #: components/admin/change-labels.ts
 msgid "Step taken"
 msgstr "Paso dado"
@@ -19426,6 +19466,10 @@ msgstr "Probar la conexión"
 msgid "Text"
 msgstr "Texto"
 
+#: components/views/form-section-setting.tsx
+msgid "Text (optional)"
+msgstr "Texto (opcional)"
+
 #: components/admin/limits-tab.tsx
 msgid "Text a formula computes"
 msgstr "Texto que calcula una fórmula"
@@ -19441,6 +19485,10 @@ msgstr "Documentos de texto"
 #: components/history/setting-words.ts
 msgid "Text guards removed"
 msgstr "Protecciones de texto quitadas"
+
+#: components/views/form-section-setting.tsx
+msgid "Text of the section {section}"
+msgstr "Texto de la sección {section}"
 
 #: lib/errors.ts
 msgid "Text too long for the client's database column"
@@ -22413,6 +22461,10 @@ msgstr "Título"
 #: components/table/automations-page.tsx
 msgid "Title (optional)"
 msgstr "Título (opcional)"
+
+#: components/views/form-section-setting.tsx
+msgid "Title of the section"
+msgstr "Título de la sección"
 
 #: lib/known-text.ts
 msgid "TLS error"

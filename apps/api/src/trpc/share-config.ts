@@ -3,6 +3,7 @@ import {
   endField,
   groupsRows,
   isFilterGroup,
+  isFormSection,
   isLinkArray,
   linksOneRow,
   REMOVED_FIELD,
@@ -75,7 +76,7 @@ function publicForm(form: Form, shown: ReadonlySet<string>): Form {
   return {
     ...form,
     fields: form.fields.map((field) =>
-      shown.has(field.column)
+      isFormSection(field) || shown.has(field.column)
         ? {
             ...field,
             ...(field.showIf ? { showIf: masked(field.showIf) } : {}),

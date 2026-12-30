@@ -43,6 +43,8 @@ export const viewTypeSchema = z.enum(VIEW_TYPES);
 
 /** The most answers a form may say that it takes. */
 export const MAX_FORM_ANSWERS = ceilingOf("view.form_answers");
+/** The most sections a form is parted in. */
+export const MAX_FORM_SECTIONS = ceilingOf("view.form_sections");
 
 const ROW_HEIGHTS = ["short", "medium", "tall", "extra"] as const;
 
@@ -63,6 +65,64 @@ const formFieldSchema = z
     showIf: filterGroupSchema.optional(),
   })
   .strict();
+
+/**
+ * What begins a part of a form (ADR 0292): a title, a text, both or neither,
+ * over the fields that follow it until the next one. Its condition is theirs:
+ * a part that is not shown asks none of them.
+ */
+const formSectionSchema = z
+  .object({
+    /** What names it among the form's own, and is shown nowhere. */
+    section: z.string().regex(/^[a-z0-9]{1,20}$/),
+    title: z.string().trim().max(200).optional(),
+    text: z.string().trim().max(4_000).optional(),
+    /** It begins a page: the one before is answered first. */
+    page: z.boolean().optional(),
+    showIf: filterGroupSchema.optional(),
+  })
+  .strict();
+
+const formItemsSchema = z
+  .array(z.union([formFieldSchema, formSectionSchema]))
+  .max(MAX_TABLE_FIELDS + MAX_FORM_SECTIONS)
+  .refine((items) => {
+    const names = items.flatMap((item) =>
+      isFormSection(item) ? [item.section] : [],
+    );
+    return (
+      names.length <= MAX_FORM_SECTIONS && new Set(names).size === names.length
+    );
+  });
+
+/** A field a form asks, as the form sets it. */
+export type FormFieldConfig = z.infer<typeof formFieldSchema>;
+/** What begins a part of a form. */
+export type FormSectionConfig = z.infer<typeof formSectionSchema>;
+/** What a form lists, in its order: its fields, and what parts them. */
+export type FormItem = FormFieldConfig | FormSectionConfig;
+
+export function isFormSection<Item extends object>(
+  item: Item,
+): item is Extract<Item, { section: string }> {
+  return "section" in item;
+}
+
+/** The fields among what a form lists. */
+export function formFields<Item extends object>(
+  items: readonly Item[] | undefined,
+): Exclude<Item, { section: string }>[] {
+  return (items ?? []).filter(
+    (item): item is Exclude<Item, { section: string }> => !isFormSection(item),
+  );
+}
+
+/** What tells one item of a form from another: no field is called so. */
+export function formItemKey(
+  item: { column: string } | { section: string },
+): string {
+  return "section" in item ? `section:${item.section}` : item.column;
+}
 
 /** An instant, as an ISO date and time with its offset. */
 const instantSchema = z.string().max(40).refine(isIsoDateTime);
@@ -93,7 +153,8 @@ const formConfigSchema = z
     maxAnswers: z.int().min(1).max(MAX_FORM_ANSWERS).optional(),
     /** Its links ask who answers, and take one answer from each person. */
     oncePerPerson: z.boolean().optional(),
-    fields: z.array(formFieldSchema).max(MAX_TABLE_FIELDS).optional(),
+    /** What it asks, in its order, and what parts it. None: every field. */
+    fields: formItemsSchema.optional(),
   })
   .strict();
 
@@ -138,38 +199,56 @@ export function formWindow(
   return "open";
 }
 
-type FormFieldConfig = NonNullable<FormConfig["fields"]>[number];
-
 /**
  * A form's fields once the table's own rules apply: a field the table
  * requires, and gives no default, is always on the form, always required,
- * and never behind a condition, wherever the form placed it. A form that
- * lists no fields shows every one it may (`names`).
+ * and never behind a condition, its section's included, wherever the form
+ * placed it. One the form does not list is asked before the first part a
+ * condition may hide. A form that lists no fields shows every one it may
+ * (`names`).
  */
 export function withRequiredFormFields(
-  fields: readonly FormFieldConfig[] | undefined,
+  fields: readonly FormItem[] | undefined,
   names: readonly string[],
   required: readonly string[],
-): FormFieldConfig[] {
-  const listed: FormFieldConfig[] =
+): FormItem[] {
+  const listed: FormItem[] =
     fields && fields.length > 0
       ? [...fields]
       : names.map((column) => ({ column }));
   if (required.length === 0) return listed;
   const needed = new Set(required);
-  const out = listed.map((field) => {
+  const out: FormItem[] = listed.map((field, place) => {
+    if (isFormSection(field)) {
+      if (!field.showIf || !asksOf(listed, place, needed)) return field;
+      const { showIf: _dropped, ...always } = field;
+      return always;
+    }
     if (!needed.has(field.column)) return field;
     const next: FormFieldConfig = { ...field, required: true };
     delete next.showIf;
     delete next.hidden;
     return next;
   });
-  for (const column of required) {
-    if (!out.some((field) => field.column === column)) {
-      out.push({ column, required: true });
-    }
-  }
+  const added = required
+    .filter((name) => !formFields(out).some(({ column }) => column === name))
+    .map((column) => ({ column, required: true }));
+  const hides = out.findIndex((item) => isFormSection(item) && item.showIf);
+  out.splice(hides < 0 ? out.length : hides, 0, ...added);
   return out;
+}
+
+/** Whether the part that begins at `place` has one of these fields. */
+function asksOf(
+  items: readonly FormItem[],
+  place: number,
+  names: ReadonlySet<string>,
+): boolean {
+  for (const item of items.slice(place + 1)) {
+    if (isFormSection(item)) return false;
+    if (names.has(item.column)) return true;
+  }
+  return false;
 }
 
 const colorRuleSchema = z
@@ -707,13 +786,13 @@ const FIELD_NAMING: {
   form: {
     names: (form) =>
       (form.fields ?? []).flatMap((field) => [
-        field.column,
+        ...(isFormSection(field) ? [] : [field.column]),
         ...(field.showIf ? filterColumnNames(field.showIf) : []),
       ]),
     without: (form, gone) => ({
       ...form,
       fields: form.fields
-        ?.filter((field) => !gone.has(field.column))
+        ?.filter((field) => isFormSection(field) || !gone.has(field.column))
         .map((field) => ({
           ...field,
           // A condition on a field deleted for good stays: it hides its
@@ -1335,16 +1414,18 @@ function keepPartsOn(
       else delete kept.format;
     } else if (key === "form" && kept.form) {
       const before = new Map(
-        (stored.form?.fields ?? []).map((field) => [field.column, field]),
+        (stored.form?.fields ?? []).map((field) => [formItemKey(field), field]),
       );
+      const isUnseen = (item: FormItem) =>
+        !isFormSection(item) && unseen.has(item.column);
       const fields = reinsert(
         stored.form?.fields ?? [],
         kept.form.fields ?? [],
-        (field) => unseen.has(field.column),
-        (left, right) => left.column === right.column,
+        isUnseen,
+        (left, right) => formItemKey(left) === formItemKey(right),
       ).map((field) => {
-        const showIf = before.get(field.column)?.showIf;
-        if (unseen.has(field.column) || !showIf) return field;
+        const showIf = before.get(formItemKey(field))?.showIf;
+        if (isUnseen(field) || !showIf) return field;
         const merged = keptUnseenFilter(showIf, field.showIf, unseen);
         return merged ? { ...field, showIf: merged } : field;
       });

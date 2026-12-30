@@ -84,14 +84,14 @@ export function refusedUnique(
  */
 export function valueTaken(table: EngineTable, error: unknown): unknown {
   const column = refusedUnique(table, error);
-  if (tooLongForUnique(error)) {
-    return new AppError("unique_value_too_long", column?.label, {
-      cause: error,
-    });
-  }
-  return column
-    ? new AppError("value_duplicate", column.label, { cause: error })
-    : error;
+  const code = tooLongForUnique(error)
+    ? "unique_value_too_long"
+    : column && "value_duplicate";
+  if (!code) return error;
+  const refusal = new AppError(code, column?.label, { cause: error });
+  // A form says it under the field, on the step that asks it.
+  refusal.field = column?.name;
+  return refusal;
 }
 
 /**

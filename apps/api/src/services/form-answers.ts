@@ -15,6 +15,7 @@ import {
   type EngineColumn,
   fieldsHolding,
   filterFields,
+  formFields,
   isBlankCell,
   isWritableType,
   MAX_LINKS_WRITTEN,
@@ -178,14 +179,15 @@ async function readAnswer(
   sent: FormAnswerSent,
 ): Promise<Written> {
   const columns = askedColumns(opened);
-  const fields = opened.config.form?.fields ?? [];
+  const items = opened.config.form?.fields ?? [];
+  const fields = formFields(items);
   const required = new Set(
     fields.filter((field) => field.required).map((field) => field.column),
   );
   const answers = answersNow(opened, columns, sent.values);
   const shown = new Set(
     visibleFormFields(
-      fields.length ? fields : opened.fields.map((column) => ({ column })),
+      items.length ? items : opened.fields.map((column) => ({ column })),
       answers,
       {
         // Those the link gives, as the browser knows them: a condition on
