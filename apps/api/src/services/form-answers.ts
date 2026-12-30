@@ -6,6 +6,7 @@
 import {
   aboutField,
   ANSWER_ID_KEY,
+  answerMissing,
   AppError,
   cellText,
   type CellValue,
@@ -14,6 +15,7 @@ import {
   type EngineColumn,
   fieldsHolding,
   filterFields,
+  formWindow,
   isBlankCell,
   isWritableType,
   MAX_LINKS_WRITTEN,
@@ -29,6 +31,7 @@ import { assertOffered } from "../data/form-links.js";
 import type { OpenedShare } from "../data/open-share.js";
 import { readPage, type RowRecord, safeTimeZone } from "../data/rows.js";
 import { noteAnswered } from "../data/sharing.js";
+import { onceByKey } from "../public-api/creation-key.js";
 import {
   createRows,
   holdsOneKey,
@@ -37,6 +40,7 @@ import {
   type RowServiceDeps,
   type RowUpdate,
   updateRows,
+  type WriteMeta,
 } from "./rows.js";
 
 type Values = Readonly<Record<string, unknown>>;
@@ -48,6 +52,11 @@ export type FormAnswerSent = {
   /** What those fields held on their page (ADR 0103). */
   seen?: Readonly<Record<string, CellValue>> | undefined;
   timeZone?: string | undefined;
+  /**
+   * What its page names it by, until it hears that it was taken: sent again
+   * because the first reply was lost, it is not written twice.
+   */
+  key?: string | undefined;
 };
 
 /** What an answer writes, once it is checked. */
@@ -191,29 +200,29 @@ async function readAnswer(
       },
     ),
   );
+  const labelOf = (name: string) =>
+    opened.rows.columns.find((item) => item.name === name)?.label;
   const written: Written = { values: {}, links: [] };
   for (const column of columns) {
     const { name } = column;
     const given = Object.hasOwn(sent.values, name);
+    const rule = fields.find((field) => field.column === name);
     if (!shown.has(name)) {
       // Its condition may have hidden it since the page read it, as the
       // clock went on: the visitor is told, or the answer would be lost.
       // One to a field taken off the form was never asked for.
-      const rule = fields.find((field) => field.column === name);
       if (rule && !rule.hidden && saysSomething(ownValue(sent.values, name))) {
         aboutField(name, () => {
-          throw new AppError(
-            "form_field_hidden",
-            rule.label ||
-              opened.rows.columns.find((item) => item.name === name)?.label,
-          );
+          throw new AppError("form_field_hidden", rule.label || labelOf(name));
         });
       }
       continue;
     }
     const raw = ownValue(answers, name);
-    if (isBlankCell(raw) && required.has(name)) {
-      throw new AppError("invalid_cell");
+    if (required.has(name) && answerMissing(column, raw)) {
+      aboutField(name, () => {
+        throw new AppError("value_required", rule?.label || labelOf(name));
+      });
     }
     if (opened.completes) {
       if (given)
@@ -387,6 +396,56 @@ async function answerGiven(
   }
 }
 
+/** Refuses an answer outside the time its form's maker set. */
+function assertTaking(opened: OpenedShare): void {
+  if (formWindow(opened.config.form) !== "open") {
+    throw new AppError("form_closed");
+  }
+}
+
+/** What the rows an answer writes carry of how it came. */
+function metaOf(opened: OpenedShare, sent: FormAnswerSent) {
+  return {
+    source: `form:${opened.share.id}`,
+    // Its files are the ones this link sent, claimed with the row (ADR 0062).
+    stagedShareId: opened.share.id,
+    timeZone: sent.timeZone,
+  };
+}
+
+/** Writes an answer as a new row, once however often its page sends it. */
+async function writeNew(
+  deps: RowServiceDeps,
+  opened: OpenedShare,
+  sent: FormAnswerSent,
+): Promise<string> {
+  const scope = scopeOf(opened);
+  const write = async (made?: WriteMeta["made"]) => {
+    assertTaking(opened);
+    const { values, links } = await readAnswer(deps.db, opened, sent);
+    return createRows(
+      deps,
+      scope,
+      [{ values, ...(links.length > 0 ? { links } : {}) }],
+      // A public form cannot ask for a reason.
+      {
+        ...metaOf(opened, sent),
+        fixedReason: null,
+        ...(made ? { made } : {}),
+      },
+    );
+  };
+  if (sent.key === undefined) return (await write())[0] ?? "";
+  // A program's own key holds no line break: none is ever an answer's.
+  const key = ["form", opened.share.id, sent.key].join("\n");
+  const { rowIds } = await onceByKey(
+    deps.db,
+    { userId: scope.actorId, key, request: sent.values },
+    write,
+  );
+  return rowIds[0] ?? "";
+}
+
 /**
  * Writes an answer: a new row or, by a link that completes one, the fields
  * its visitor changed on that row, refused where the row changed since they
@@ -397,24 +456,12 @@ export async function writeAnswer(
   opened: OpenedShare,
   sent: FormAnswerSent,
 ): Promise<Record<string, string>> {
-  const { values, links } = await readAnswer(deps.db, opened, sent);
   const row = opened.completes;
-  const meta = {
-    source: `form:${opened.share.id}`,
-    // Its files are the ones this link sent, claimed with the row (ADR 0062).
-    stagedShareId: opened.share.id,
-    timeZone: sent.timeZone,
-  };
   if (!row) {
-    const [made = ""] = await createRows(
-      deps,
-      scopeOf(opened),
-      [{ values, ...(links.length > 0 ? { links } : {}) }],
-      // A public form cannot ask for a reason.
-      { ...meta, fixedReason: null },
-    );
-    return answerGiven(deps, opened, made);
+    return answerGiven(deps, opened, await writeNew(deps, opened, sent));
   }
+  assertTaking(opened);
+  const { values, links } = await readAnswer(deps.db, opened, sent);
   const native = opened.table.storage !== "external";
   const changes = Object.keys(values).length + links.length > 0;
   if (changes) {
@@ -430,7 +477,7 @@ export async function writeAnswer(
         },
       ],
       {
-        ...meta,
+        ...metaOf(opened, sent),
         // A field that wants a reason for each change is given the form's
         // name, as an automation gives its own.
         fixedReason: opened.view.name,

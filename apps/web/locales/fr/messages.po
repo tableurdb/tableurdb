@@ -11104,8 +11104,8 @@ msgid "Its condition names a field that was deleted or changed: it sends nothing
 msgstr "Sa condition porte sur un champ supprimé ou modifié : il n’envoie rien tant qu’elle n’est pas définie à nouveau."
 
 #: components/views/form-view.tsx
-msgid "Its condition reads a field placed after it: it is ignored."
-msgstr "Sa condition porte sur un champ placé après lui : elle est ignorée."
+msgid "Its condition reads a field placed after it, or left out of the form: that part is ignored."
+msgstr "Sa condition lit un champ placé après lui, ou retiré du formulaire : cette partie est ignorée."
 
 #: components/views/form-view.tsx
 msgid "Its condition reads a field that was deleted: it is hidden until its condition is set again."
@@ -24257,6 +24257,10 @@ msgstr "Votre compte sera bientôt désactivé"
 #: components/oauth/consent-page.tsx
 msgid "Your answer goes to a program on this computer. Allow it only if you have just asked that program to connect."
 msgstr "Votre réponse va à un programme de cet ordinateur. N’autorisez que si vous venez de demander à ce programme de se connecter."
+
+#: components/public/public-form.tsx
+msgid "Your answer had already arrived, as it was before you changed it. Send it again to add this one beside it."
+msgstr "Votre réponse était déjà arrivée, telle qu’elle était avant vos changements. Envoyez-la de nouveau pour ajouter celle-ci à côté."
 
 #: components/shell/product-tour.tsx
 msgid "Your bases"

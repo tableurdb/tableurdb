@@ -469,7 +469,7 @@ export function FormView(props: ViewProps) {
                   ) : null}
                   {misplaced.has(column.name) ? (
                     <p className="w-full text-xs text-danger">
-                      {t`Its condition reads a field placed after it: it is ignored.`}
+                      {t`Its condition reads a field placed after it, or left out of the form: that part is ignored.`}
                     </p>
                   ) : null}
                   {held.has(column.name) ? (

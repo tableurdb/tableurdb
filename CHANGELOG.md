@@ -100,12 +100,24 @@ first.
   created whose address does not answer", in each person's notification settings. A
   receiver may be given an event a day after it happened: `occurredAt` says when.
   Migration 0035. ADR 0283.
+- **A required box of a form must be ticked.** "I accept the terms", required, went
+  through once it had been ticked and unticked, and on a link that completes a row whose
+  box was not ticked. A field that shows Yes and No asks for one of them, and takes No.
 
 ### Fixed
 
 - **A webhook's call that waits, or is sent again, follows the webhook as it is now:** it
   carries no value once the webhook is told to send none, and does not leave while its
   table or its base is in the trash.
+- **An answer to a public form is written once,** though the visitor's connection dropped
+  before the reply: sent again, after the page was reloaded too, it is known for the same
+  one. Changed meanwhile, the form says that the first had arrived, and offers to add the
+  new one beside it.
+- **A condition on a field left out of the form is ignored everywhere.** The form hid the
+  question in the app and showed it on the public link. Its settings now say so.
+- What a public form refuses is said under its field, and an address or a web address
+  written wrongly is told how it is written. Line breaks of a form's descriptions show on
+  its public link.
 
 ## 0.42.0 - 2026-12-30
 

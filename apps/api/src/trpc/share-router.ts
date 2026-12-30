@@ -648,6 +648,8 @@ export const shareRouter = t.router({
         values: rowValuesSchema,
         // Of a row being completed: what the fields sent held on the page.
         seen: rowValuesSchema.optional(),
+        // Of a new row: what its page calls this answer until it is taken.
+        key: z.uuid().optional(),
         // The person's zone, for conditions on relative dates.
         timeZone: z.string().max(64).optional(),
       }),
@@ -657,11 +659,6 @@ export const shareRouter = t.router({
         const opened = await openShare(ctx, input, "rows.write");
         if (opened.locked || opened.view.viewType !== "form") {
           throw new AppError("unknown_share");
-        }
-        // Outside the time its maker set, the form takes nothing, whoever
-        // calls and whatever page they kept open.
-        if (formWindow(opened.config.form) !== "open") {
-          throw new AppError("form_closed");
         }
         const given = await writeAnswer(
           {

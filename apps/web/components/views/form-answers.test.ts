@@ -162,6 +162,37 @@ describe("readFormAnswers", () => {
     ).toEqual([]);
   });
 
+  it("asks that a required box be ticked, and takes the No of a Yes or No", () => {
+    const read = (config: Record<string, unknown>, terms?: boolean) =>
+      readFormAnswers(
+        [
+          {
+            column: column("terms", "boolean", config),
+            label: "Terms",
+            required: true,
+          },
+        ],
+        terms === undefined ? {} : { terms },
+        { reading },
+      );
+    const missing = [
+      {
+        column: "terms",
+        fieldType: "boolean",
+        label: "Terms",
+        kind: "required",
+      },
+    ];
+    expect(read({}).problems).toEqual(missing);
+    expect(read({}, false).problems).toEqual(missing);
+    expect(read({}, true)).toEqual({ values: { terms: true }, problems: [] });
+    expect(read({ appearance: "yes_no" }).problems).toEqual(missing);
+    expect(read({ appearance: "yes_no" }, false)).toEqual({
+      values: { terms: false },
+      problems: [],
+    });
+  });
+
   it("sends the rows a link was given by their ids, and asks for one", () => {
     const link = column("patient", "relation_one_to_many");
     const asked = [{ column: link, label: "Patient", required: true }];

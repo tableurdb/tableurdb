@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { FilterKind } from "./filter";
 import { evaluateFilter } from "./filter-eval";
 import {
+  answerMissing,
   heldConditionFields,
   misplacedConditionFields,
+  NEVER_SHOWN,
   saysSomething,
   visibleFormFields,
   type FormFieldRule,
@@ -100,6 +102,40 @@ describe("evaluateFilter", () => {
   });
 });
 
+describe("answerMissing", () => {
+  const box = { fieldType: "boolean" as const, config: {} };
+  const missing = (answer: unknown) => answerMissing(box, answer);
+
+  it("asks that a box be ticked, and not only touched", () => {
+    expect([undefined, null, "", false, "false"].map(missing)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(missing(true)).toBe(false);
+    expect(
+      answerMissing({ ...box, config: { appearance: "switch" } }, false),
+    ).toBe(true);
+  });
+
+  it("takes No where a field shows Yes and No, and still asks for one", () => {
+    const choice = { ...box, config: { appearance: "yes_no" as const } };
+    expect(answerMissing(choice, false)).toBe(false);
+    expect(answerMissing(choice, "")).toBe(true);
+  });
+
+  it("asks of any other field that it says something", () => {
+    const text = { fieldType: "text" as const, config: {} };
+    expect(answerMissing(text, "  ")).toBe(true);
+    expect(answerMissing(text, "false")).toBe(false);
+    expect(answerMissing({ fieldType: "multi_select", config: {} }, [])).toBe(
+      true,
+    );
+  });
+});
+
 describe("visibleFormFields", () => {
   const fields: FormFieldRule[] = [
     { column: "kind" },
@@ -128,6 +164,38 @@ describe("visibleFormFields", () => {
     },
     { column: "due" },
   ];
+
+  it("leaves out a condition on a field the form does not ask, and says it", () => {
+    const asked: FormFieldRule[] = [
+      { column: "kind", hidden: true },
+      {
+        column: "reason",
+        showIf: {
+          conjunction: "and",
+          conditions: [{ column: "kind", op: "is", value: "Panne" }],
+        },
+      },
+    ];
+    expect(visibleFormFields(asked, {}, context)).toEqual(["reason"]);
+    expect(misplacedConditionFields(asked)).toEqual(
+      new Map([["reason", ["kind"]]]),
+    );
+    // One left out of the form is not shown: nothing is wrong with it.
+    expect(
+      misplacedConditionFields(
+        asked.map((field) => ({ ...field, hidden: true })),
+      ),
+    ).toEqual(new Map());
+  });
+
+  it("reads as empty a field that is asked no more", () => {
+    const closed = fields.map((field) =>
+      field.column === "reason" ? { ...field, showIf: NEVER_SHOWN } : field,
+    );
+    expect(
+      visibleFormFields(closed, { kind: "Panne", reason: "x" }, context),
+    ).toEqual(["kind", "urgent", "due"]);
+  });
 
   it("shows a field when earlier answers match, and hides in cascade", () => {
     expect(

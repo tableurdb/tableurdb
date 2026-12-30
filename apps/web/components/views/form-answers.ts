@@ -5,6 +5,7 @@
  * new row read theirs here.
  */
 import {
+  answerMissing,
   isBlankCell,
   readCellValue,
   saysSomething,
@@ -22,6 +23,7 @@ export type FormAnswer = string | string[] | boolean;
 /** What is wrong with one answer, by its field. */
 export type AnswerProblem = {
   column: string;
+  fieldType: string;
   label: string;
 } & (
   { kind: "required" } | { kind: "refused"; refused: CellRefusal | undefined }
@@ -45,11 +47,12 @@ export function readFormAnswers(
   const problems: AnswerProblem[] = [];
   for (const { column, label, required } of fields) {
     const raw = ownValue(values, column.name);
-    if (raw === undefined || isBlankCell(raw)) {
-      if (required)
-        problems.push({ column: column.name, label, kind: "required" });
+    const about = { column: column.name, fieldType: column.fieldType, label };
+    if (required && answerMissing(column, raw)) {
+      problems.push({ ...about, kind: "required" });
       continue;
     }
+    if (raw === undefined || isBlankCell(raw)) continue;
     // The rows chosen, by their ids as they are.
     if (isLinkField(column.fieldType)) {
       out[column.name] = Array.isArray(raw) ? raw : [raw];
@@ -67,8 +70,7 @@ export function readFormAnswers(
             );
       if ("refused" in held && held.refused.code === "value_out_of_range") {
         problems.push({
-          column: column.name,
-          label,
+          ...about,
           kind: "refused",
           refused: held.refused,
         });
@@ -76,8 +78,7 @@ export function readFormAnswers(
       }
       if (instant === undefined) {
         problems.push({
-          column: column.name,
-          label,
+          ...about,
           kind: "refused",
           refused: undefined,
         });
@@ -95,8 +96,7 @@ export function readFormAnswers(
     );
     if ("refused" in reading) {
       problems.push({
-        column: column.name,
-        label,
+        ...about,
         kind: "refused",
         refused: reading.refused,
       });

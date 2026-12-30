@@ -5,7 +5,8 @@
  * an answer to one its condition hides is refused rather than lost, whoever
  * calls. The two may differ: a condition may count minutes from now.
  *
- * - A field left out of the form is never shown.
+ * - A field left out of the form is never shown, and nobody answers it: a
+ *   condition on it is left out, as on a field placed after.
  * - A field without a condition is shown.
  * - A condition counts only on fields placed before the field; the others
  *   are left out (the form's editor says so). A condition that applies to
@@ -24,6 +25,7 @@ import {
   type FilterGroup,
 } from "./filter";
 import { evaluateFilter, type FilterEvalContext } from "./filter-eval";
+import { type CellColumn, coerceCellValue } from "./cell-values";
 import { isBlankCell } from "./schemas";
 import { REMOVED_FIELD } from "./view-config";
 
@@ -31,6 +33,15 @@ export type FormFieldRule = {
   column: string;
   hidden?: boolean;
   showIf?: FilterGroup;
+};
+
+/**
+ * The condition of a field that is asked no more, whatever is answered: it is
+ * not shown, and reads as empty where another's condition names it.
+ */
+export const NEVER_SHOWN: FilterGroup = {
+  conjunction: "and",
+  conditions: [{ column: REMOVED_FIELD, op: "is_not_empty" }],
 };
 
 /** The fields shown, in the form's order, given the answers so far. */
@@ -43,9 +54,9 @@ export function visibleFormFields(
   const before = new Set<string>();
   const read: Record<string, unknown> = {};
   for (const field of fields) {
+    if (field.hidden) continue;
     const placed = new Set(before);
     before.add(field.column);
-    if (field.hidden) continue;
     if (field.showIf && conditionFields(field.showIf).includes(REMOVED_FIELD)) {
       continue;
     }
@@ -68,8 +79,26 @@ export function saysSomething(answer: unknown): boolean {
 }
 
 /**
- * The fields a field's condition names that are not placed before it: a
- * condition on them is left out.
+ * Whether an answer a form requires is missing: nothing was said or, of a box
+ * to tick, it is not ticked. "I accept the terms", required, is not answered
+ * by a box ticked and unticked. A field that shows Yes and No asks for one of
+ * them, and No is an answer.
+ */
+export function answerMissing(
+  column: Pick<CellColumn, "fieldType" | "config">,
+  answer: unknown,
+): boolean {
+  if (isBlankCell(answer)) return true;
+  if (column.fieldType !== "boolean") return false;
+  return (
+    column.config.appearance !== "yes_no" &&
+    coerceCellValue(column, answer) !== true
+  );
+}
+
+/**
+ * The fields a field's condition names that are not placed before it, or
+ * that the form does not ask: a condition on them is left out.
  */
 export function misplacedConditionFields(
   fields: readonly FormFieldRule[],
@@ -77,6 +106,7 @@ export function misplacedConditionFields(
   const misplaced = new Map<string, string[]>();
   const before = new Set<string>();
   for (const field of fields) {
+    if (field.hidden) continue;
     if (field.showIf) {
       const named = conditionFields(field.showIf).filter(
         (name) => !before.has(name) && name !== REMOVED_FIELD,

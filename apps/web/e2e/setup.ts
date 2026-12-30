@@ -149,6 +149,30 @@ export async function loseWrites(
 }
 
 /**
+ * Lets the changes whose procedure `cut` matches reach the server, and cuts
+ * the connection under their replies: what was asked is done, and the page
+ * hears nothing of it. Returns what lets the replies through again.
+ */
+export async function loseReplies(
+  page: Page,
+  cut: RegExp,
+): Promise<() => Promise<void>> {
+  const handle = async (route: Route) => {
+    const request = route.request();
+    const calls = proceduresOf(new URL(request.url()));
+    if (request.method() === "POST" && calls.some((call) => cut.test(call))) {
+      const response = await route.fetch();
+      expect(response.ok(), await response.text()).toBe(true);
+      await route.abort("connectionreset");
+      return;
+    }
+    await route.continue();
+  };
+  await page.route("**/trpc/**", handle);
+  return () => page.unroute("**/trpc/**", handle);
+}
+
+/**
  * Collects what the page fails on with nobody to catch it: an exception
  * thrown, a promise refused. A refusal the page tells the person is no
  * such failure: a journey that meets some ends with this list empty.

@@ -8,6 +8,7 @@ import {
   dropOldDrafts,
   forgetDraft,
   keepDraft,
+  keyDraft,
   openDraft,
   type OpenedForm,
   readDraft,
@@ -188,6 +189,27 @@ describe("an answer begun and not sent", () => {
     expect(readDraft(store, form, TAB, NOW + life + 1)).toBeUndefined();
     keepDraft(store, form, { ...answers, name: "Bo" }, NOW + life);
     expect(readDraft(store, form, TAB, NOW + 2 * life)).toBeDefined();
+  });
+
+  it("keeps what it was sent under, however it is changed since", () => {
+    const store = memory();
+    keepDraft(store, form, answers, NOW);
+    keyDraft(store, TOKEN, "sent-1");
+    expect(readDraft(store, form, DEVICE, NOW)?.key).toBe("sent-1");
+    keepDraft(store, form, { ...answers, name: "Bo" }, NOW);
+    expect(readDraft(store, form, DEVICE, NOW)?.key).toBe("sent-1");
+    // Begun from another link to the form, it is another answer.
+    const other = { ...form, given: { name: "Customer B" } };
+    keepDraft(store, other, { name: "Cy" }, NOW);
+    expect(readDraft(store, other, DEVICE, NOW)?.key).toBeUndefined();
+  });
+
+  it("notes no key where nothing is kept, or can be", () => {
+    const store = memory();
+    keyDraft(store, TOKEN, "sent-1");
+    expect(store.texts.size).toBe(0);
+    expect(() => keyDraft(refusing, TOKEN, "sent-1")).not.toThrow();
+    expect(() => keyDraft(undefined, TOKEN, "sent-1")).not.toThrow();
   });
 
   it("asks for its files again until they are chosen", () => {

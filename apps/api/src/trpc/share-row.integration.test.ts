@@ -242,7 +242,7 @@ describe("a link that completes a row", () => {
     const send = (values: Record<string, string | null>) =>
       errorCode(visitor().submit({ token, values }));
     expect(await send({ phone: "2" })).toBe("ok");
-    expect(await send({ code: null })).toBe("invalid_cell");
+    expect(await send({ code: null })).toBe("value_required");
     // Nor what it comes to require later, in a form that asks every field.
     const { id: every } = await catalog().createView({
       tableId: codesId,
@@ -395,7 +395,7 @@ describe("a link that completes a row", () => {
     const { token } = await makeLink();
     const send = (values: Record<string, string | boolean | null>) =>
       visitor().submit({ token, values });
-    expect(await errorCode(send({ company: "" }))).toBe("invalid_cell");
+    expect(await errorCode(send({ company: "" }))).toBe("value_required");
     // What the row says already need not be said again.
     expect(await errorCode(send({ phone: "1" }))).toBe("ok");
     // A field its answers hide takes nothing, and keeps what it held.

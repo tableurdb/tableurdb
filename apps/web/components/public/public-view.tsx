@@ -467,7 +467,7 @@ export function PublicView({ token }: { token: string }) {
                     {config.form?.title || data.view.name}
                   </h2>
                   {config.form?.description ? (
-                    <p className="mt-2 text-sm text-muted-foreground">
+                    <p className="mt-2 text-sm whitespace-pre-line text-muted-foreground">
                       {config.form.description}
                     </p>
                   ) : null}

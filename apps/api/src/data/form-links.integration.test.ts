@@ -270,10 +270,10 @@ describe("the rows a form asks for", () => {
       { column: "client", required: true },
     ]);
     expect(await errorCode(send(token, { title: "None" }))).toBe(
-      "invalid_cell",
+      "value_required",
     );
     expect(await errorCode(send(token, { title: "None", client: [] }))).toBe(
-      "invalid_cell",
+      "value_required",
     );
     expect(await linked("None")).toBeUndefined();
   });
