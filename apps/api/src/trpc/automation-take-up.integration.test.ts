@@ -2,10 +2,7 @@
  * A run that failed goes on from the action that failed (ADR 0286): what was
  * done before it is not done again, and what it had been given is still there.
  */
-import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import {
   type AutomationAction,
   type AutomationStep,
@@ -13,7 +10,6 @@ import {
   ceilingOf,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import type { TaskList } from "graphile-worker";
 import type pg from "pg";
 import {
   afterAll,
@@ -29,12 +25,7 @@ import {
   callWebhookAutomation,
   purgeRuns,
 } from "../automations.js";
-import { readEnv } from "../env.js";
-import { DiskStore } from "../files/index.js";
-import { runJobs } from "../queue/run-once.test-helpers.js";
-import { taskGroups } from "../queue/tasks.js";
-import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
-import { applicationPool } from "../test-database.js";
+import { queueBench } from "../queue/queue-bench.test-helpers.js";
 import { adminBench } from "./admin-bench.test-helpers.js";
 import {
   enrollTotp,
@@ -72,7 +63,7 @@ describe("a run that failed", () => {
   let db: Database;
   let close: (() => Promise<void>) | undefined;
   let pool: pg.Pool;
-  let tasks: TaskList;
+  let work: () => Promise<void>;
   let owner: TestBrowser;
   let baseId = "";
   let serial = 0;
@@ -80,26 +71,11 @@ describe("a run that failed", () => {
   beforeAll(async () => {
     const bench = await start();
     ({ db, close, admin: owner } = bench);
-    const url = bench.url;
-    pool = applicationPool(url, 4);
-    const groups = taskGroups({
+    ({ pool, work } = await queueBench({
       db,
-      bus: recordingBus().bus,
-      env: {
-        ...readEnv({
-          DATABASE_URL: url,
-          AUTH_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
-          PUBLIC_URL: "https://grid.example.org",
-        }),
-        AUTH_ENCRYPTION_KEY: env.AUTH_ENCRYPTION_KEY,
-      },
-      files: new DiskStore(await mkdtemp(join(tmpdir(), "tableurdb-files-"))),
-      log: () => undefined,
-    });
-    tasks = Object.assign(
-      {},
-      ...groups.map((group) => group.tasks),
-    ) as TaskList;
+      url: bench.url,
+      key: env.AUTH_ENCRYPTION_KEY,
+    }));
     baseId = (await owner.call().catalog.createBase({ name: "Desk" })).id;
   }, 180_000);
 
@@ -108,7 +84,6 @@ describe("a run that failed", () => {
     await close?.();
   });
 
-  const work = () => runJobs(pool, tasks);
   /** The scheduler's minute, and the jobs it queues. */
   const tick = async () => {
     await pool.query(

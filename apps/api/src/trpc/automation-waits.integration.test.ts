@@ -3,7 +3,7 @@
  * history, what comes after the wait reads the automation, its author's
  * rights and the row as they are then, and it is done once or not at all.
  */
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,15 +27,13 @@ import {
   purgeRuns,
   queueOverWaits,
 } from "../automations.js";
-import { readEnv } from "../env.js";
 import { withAudit } from "../data/audit-context.js";
 import { listInstanceHooks } from "../data/outbound.js";
 import { DiskStore } from "../files/index.js";
+import { queueBench } from "../queue/queue-bench.test-helpers.js";
 import { runJobs } from "../queue/run-once.test-helpers.js";
-import { taskGroups } from "../queue/tasks.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { writeSettings } from "../settings.js";
-import { applicationPool } from "../test-database.js";
 import { adminBench } from "./admin-bench.test-helpers.js";
 import {
   enrollTotp,
@@ -87,6 +85,7 @@ describe("an automation that waits", () => {
   /** As the tables' owner, for what the application itself may not do. */
   let ownerDb: Database;
   let tasks: TaskList;
+  let work: () => Promise<void>;
   let owner: TestBrowser;
   let ownerId = "";
   let baseId = "";
@@ -95,26 +94,11 @@ describe("an automation that waits", () => {
   beforeAll(async () => {
     const bench = await start();
     ({ db, ownerDb, close, admin: owner, adminId: ownerId } = bench);
-    const url = bench.url;
-    pool = applicationPool(url, 4);
-    const groups = taskGroups({
+    ({ pool, tasks, work } = await queueBench({
       db,
-      bus: recordingBus().bus,
-      env: {
-        ...readEnv({
-          DATABASE_URL: url,
-          AUTH_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
-          PUBLIC_URL: "https://grid.example.org",
-        }),
-        AUTH_ENCRYPTION_KEY: env.AUTH_ENCRYPTION_KEY,
-      },
-      files: new DiskStore(await mkdtemp(join(tmpdir(), "tableurdb-files-"))),
-      log: () => undefined,
-    });
-    tasks = Object.assign(
-      {},
-      ...groups.map((group) => group.tasks),
-    ) as TaskList;
+      url: bench.url,
+      key: env.AUTH_ENCRYPTION_KEY,
+    }));
     baseId = (await owner.call().catalog.createBase({ name: "Desk" })).id;
   }, 180_000);
 
@@ -123,7 +107,6 @@ describe("an automation that waits", () => {
     await close?.();
   });
 
-  const work = () => runJobs(pool, tasks);
   /** The scheduler's minute, and the jobs it queues. */
   const tick = async () => {
     await pool.query(

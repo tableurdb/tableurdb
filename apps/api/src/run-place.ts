@@ -62,18 +62,15 @@ export type RunPlace = z.infer<typeof runPlaceSchema>;
  * nor of those within it.
  */
 function bare(action: AutomationAction): unknown {
-  const does = { ...action, description: undefined, goOn: undefined };
+  const unsaid = { description: undefined, goOn: undefined };
   if (action.type === "branch") {
-    const { then, otherwise } = action;
-    return {
-      ...does,
-      then: then.map(bare),
-      otherwise: otherwise?.map(bare),
-    };
+    const { then: taken, otherwise, ...does } = action;
+    const sides = [taken, otherwise ?? null];
+    return { ...does, ...unsaid, sides: sides.map((side) => side?.map(bare)) };
   }
   return action.type === "for_each"
-    ? { ...does, actions: action.actions.map(bare) }
-    : does;
+    ? { ...action, ...unsaid, actions: action.actions.map(bare) }
+    : { ...action, ...unsaid };
 }
 
 /** A value written one way, whatever the order its keys were kept in. */
