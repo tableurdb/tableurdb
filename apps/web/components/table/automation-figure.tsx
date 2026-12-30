@@ -7,6 +7,8 @@ import {
   FIGURE_COMPARISONS,
   FIGURE_MEASURES,
   type FigureTrigger,
+  goalWritten,
+  measuresDuration,
   REMOVED_FIELD,
 } from "@tableurdb/core";
 import { cn, Input, Select } from "@tableurdb/ui";
@@ -19,13 +21,7 @@ import { useRefusedText } from "../../lib/cell-reading";
 import { useLocale, useWhen } from "../../lib/i18n";
 import { raw } from "../../lib/known-text";
 import type { CatalogColumn } from "../../lib/types";
-import {
-  goalRefusal,
-  goalText,
-  goalWritten,
-  measuresDuration,
-  typedGoal,
-} from "../dashboards/figure-goal";
+import { goalRefusal, goalText, typedGoal } from "../dashboards/figure-goal";
 import { fieldShown, measurableFields } from "../dashboards/widget-view";
 import { PartMissing, usePart } from "./automation-part";
 

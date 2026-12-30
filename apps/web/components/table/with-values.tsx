@@ -8,6 +8,7 @@ import {
   PopoverTrigger,
   typeIn,
 } from "@tableurdb/ui";
+import { DASHBOARD_KEY, FIGURE_KEY, LINK_KEY } from "@tableurdb/core";
 import { useLingui } from "@lingui/react/macro";
 import { Braces } from "lucide-react";
 import { toast } from "sonner";
@@ -37,9 +38,10 @@ function useKeyWords(): Record<string, string | undefined> {
     comment_text: t`What the comment says`,
     comment_by: t`Who commented`,
     comment_field: t`Field commented on`,
-    figure: t`Figure, as it was read`,
+    [FIGURE_KEY]: t`Figure, as it was read`,
     body: t`What the call sent, whole`,
-    form_link: t`Link made to the form`,
+    [DASHBOARD_KEY]: t`Figures of the dashboard read`,
+    [LINK_KEY]: t`Link made to the form`,
     created_record_id: t`Identifier of the row created`,
     created_record_url: t`Address of the row created`,
     http_status: t`Status the call was answered`,

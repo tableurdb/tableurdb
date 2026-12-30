@@ -31,7 +31,12 @@ import {
 import { granted } from "../access/declaration.js";
 import type { Database, ViewRow } from "@tableurdb/db";
 import { sql as sqlTag } from "kysely";
-import { hiddenColumnNames, type Reader, readerAccess } from "./acl.js";
+import {
+  hiddenColumnNames,
+  type Reader,
+  readerAccess,
+  readsWholeTable,
+} from "./acl.js";
 import { sqlArray } from "../auth/delegated.js";
 import { withAudit } from "./audit-context.js";
 import { mayOffer } from "./form-links.js";
@@ -43,6 +48,7 @@ import {
 } from "./live.js";
 import {
   countedByOpenLink,
+  countedForAnother,
   hasOpenLink,
   makesRowLinksBy,
   offersRowsOf,
@@ -303,6 +309,11 @@ export type ViewAuthor = {
    */
   publishes: boolean;
   /**
+   * Whether they could take every row of the table out themselves, as an
+   * automation does whose messages say figures of the view (ADR 0307).
+   */
+  takesOut: () => boolean;
+  /**
    * Whether they could make a link to a row by the form themselves, which
    * gives what the row holds in the fields the form asks (ADR 0266).
    */
@@ -360,6 +371,7 @@ export async function viewAuthor(
       view.viewType === "form"
         ? makes("form", reader.bindings)
         : makes("view", letOut),
+    takesOut: () => readsWholeTable(letOut, table),
     completes: () => makes("row", letOut),
     mayOffer: (links) => mayOffer(db, reader, table.id, links),
     managesMembers,
@@ -528,12 +540,17 @@ export async function updateView(
     }
     await assertMayChangeLimit(db, view.id, author.managesMembers);
   }
-  // A view's link applies no search of its own: a dashboard's figures do.
+  // A view's link applies no search of its own: a dashboard's figures do,
+  // on its link and in an automation's messages.
+  const searched = current.search !== next.search;
   if (
-    current.search !== next.search &&
-    !author.publishes &&
-    (await countedByOpenLink(db, view.id))
+    (searched || letsOutOtherwise(current, next)) &&
+    !author.takesOut() &&
+    (await countedForAnother(db, view.id, userId))
   ) {
+    throw new AppError("dashboard_sent");
+  }
+  if (searched && !author.publishes && (await countedByOpenLink(db, view.id))) {
     throw new AppError("view_linked");
   }
   // A condition on a field deleted for good stays until its filter is

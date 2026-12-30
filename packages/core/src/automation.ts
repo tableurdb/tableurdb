@@ -464,6 +464,18 @@ const automationStepSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   /**
+   * Reads a dashboard of the base as its author is shown it (ADR 0307):
+   * `{{dashboard_text}}`, its figures as a text, for the actions after it.
+   */
+  z
+    .object({
+      ...ofAnyAction,
+      ...passable,
+      type: z.literal("read_dashboard"),
+      dashboardId: z.uuid(),
+    })
+    .strict(),
+  /**
    * Runs its author's JavaScript apart from the instance (ADR 0099). The
    * script reads `input`, reads and writes records with its author's
    * rights, and what it returns is `{{script_<key>}}` for the actions
@@ -1344,6 +1356,9 @@ export function tablesNamed(actions: readonly AutomationAction[]): string[] {
 /** What a link made by an automation is called in the texts after it. */
 export const LINK_KEY = "form_link";
 
+/** And the dashboard it read last, as a text (ADR 0307). */
+export const DASHBOARD_KEY = "dashboard_text";
+
 /** And the row it made last: its identifier, and where the app opens it. */
 export const CREATED_KEYS = [
   "created_record_id",
@@ -1363,6 +1378,11 @@ export function makesRows(actions: readonly AutomationAction[]): boolean {
 /** Whether an automation makes links by which its rows are completed. */
 export function makesLinks(actions: readonly AutomationAction[]): boolean {
   return stepsOf(actions).some((step) => step.type === "make_link");
+}
+
+/** Whether an automation reads a dashboard, which its texts may give. */
+export function readsDashboards(actions: readonly AutomationAction[]): boolean {
+  return stepsOf(actions).some((step) => step.type === "read_dashboard");
 }
 
 /**
@@ -1410,6 +1430,8 @@ const SENDS_OUT: Record<AutomationStep["type"], boolean> = {
   notify: false,
   // It opens to whoever has it what its form asks of the row.
   make_link: true,
+  // What it reads leaves by the steps after it.
+  read_dashboard: false,
   run_script: true,
   // The one called sends what its own author may.
   call_automation: false,

@@ -2902,12 +2902,12 @@ msgid "A public HTTPS address that downloads the file. A share link from Google 
 msgstr "A public HTTPS address that downloads the file. A share link from Google Sheets (the sheet it shows), Google Drive, Dropbox, SharePoint, GitHub, or GitLab works too, once the file is shared with anyone who has the link. It is read now; once its rows are in, the table can follow it."
 
 #: lib/errors.ts
-msgid "A public link, a calendar feed, a webhook, a button or an automation that sends values out filters on this field: someone who may change that filter changes how the field is worked out"
-msgstr "A public link, a calendar feed, a webhook, a button or an automation that sends values out filters on this field: someone who may change that filter changes how the field is worked out"
+msgid "A public link or an automation shows this view, or a dashboard of its rows: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
+msgstr "A public link or an automation shows this view, or a dashboard of its rows: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
 
 #: lib/errors.ts
-msgid "A public link, or one an automation makes, shows this view or a dashboard of its rows: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
-msgstr "A public link, or one an automation makes, shows this view or a dashboard of its rows: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
+msgid "A public link, a calendar feed, a webhook, a button or an automation that sends values out filters on this field: someone who may change that filter changes how the field is worked out"
+msgstr "A public link, a calendar feed, a webhook, a button or an automation that sends values out filters on this field: someone who may change that filter changes how the field is worked out"
 
 #: lib/errors.ts
 msgid "A quotation mark is opened in this file and never closed"
@@ -6059,6 +6059,10 @@ msgstr "Choose a base"
 msgid "Choose a column"
 msgstr "Choose a column"
 
+#: components/table/dashboard-step.tsx
+msgid "Choose a dashboard"
+msgstr "Choose a dashboard"
+
 #: lib/errors.ts
 msgid "Choose a day to come"
 msgstr "Choose a day to come"
@@ -6148,6 +6152,10 @@ msgstr "Choose the automation to call."
 #: components/admin/reviews-tab.tsx
 msgid "Choose the bases it covers, or every base."
 msgstr "Choose the bases it covers, or every base."
+
+#: components/table/automation-part.tsx
+msgid "Choose the dashboard to read."
+msgstr "Choose the dashboard to read."
 
 #: components/fields/field-link-settings.tsx
 msgid "Choose the field it reads."
@@ -7181,7 +7189,9 @@ msgid "Dark theme"
 msgstr "Dark theme"
 
 #: components/admin/trails.tsx
+#: components/history/setting-words.ts
 #: components/shell/trash-dialog.tsx
+#: components/table/dashboard-step.tsx
 msgid "Dashboard"
 msgstr "Dashboard"
 
@@ -9177,6 +9187,10 @@ msgstr "Figures follow the copy of {date}"
 #: components/admin/limits-tab.tsx
 msgid "Figures of each group a program asks for"
 msgstr "Figures of each group a program asks for"
+
+#: components/table/with-values.tsx
+msgid "Figures of the dashboard read"
+msgstr "Figures of the dashboard read"
 
 #: components/dashboards/figures-read.tsx
 msgid "Figures read at {time}"
@@ -11435,6 +11449,10 @@ msgstr "its extension.json does not describe an extension"
 msgid "Its figure cannot be read since {date}"
 msgstr "Its figure cannot be read since {date}"
 
+#: components/table/dashboard-step.tsx
+msgid "Its figures are read as the automation runs, with what you may see and export. {key} puts them in the texts of the actions after this one, with the dashboard's address."
+msgstr "Its figures are read as the automation runs, with what you may see and export. {key} puts them in the texts of the actions after this one, with the dashboard's address."
+
 #: components/admin/health-tab.tsx
 msgid "its folder’s name must be lowercase letters, digits and hyphens"
 msgstr "its folder’s name must be lowercase letters, digits and hyphens"
@@ -13276,7 +13294,6 @@ msgstr "Nightly import"
 #: components/admin/accounts-tab.tsx
 #: components/admin/integrations-tab.tsx
 #: components/admin/security-tab.tsx
-#: components/dashboards/key-label.ts
 #: components/fields/cell-value.tsx
 #: components/grid/group-words.ts
 #: components/history/setting-words.ts
@@ -13623,6 +13640,7 @@ msgid "No longer an administrator"
 msgstr "No longer an administrator"
 
 #: components/table/automation-calls.tsx
+#: components/table/dashboard-step.tsx
 #: components/table/link-step.tsx
 msgid "No longer there"
 msgstr "No longer there"
@@ -15864,6 +15882,10 @@ msgstr "Reaching the object store"
 #: components/admin/sources-tab.tsx
 msgid "read"
 msgstr "read"
+
+#: components/table/automation-labels.ts
+msgid "Read a dashboard"
+msgstr "Read a dashboard"
 
 #: components/settings/api-console.tsx
 msgid "Read a row (GET)"
@@ -18899,6 +18921,10 @@ msgid "Someone changed this value while you were changing it: the current value 
 msgstr "Someone changed this value while you were changing it: the current value now shows, make your change again if needed"
 
 #: lib/errors.ts
+msgid "Someone else's automation sends these figures: only someone who sees all the rows and fields they are of, and may export them, can change what they count"
+msgstr "Someone else's automation sends these figures: only someone who sees all the rows and fields they are of, and may export them, can change what they count"
+
+#: lib/errors.ts
 msgid "Someone holds this role, or an invitation waits with it: give them another role first"
 msgstr "Someone holds this role, or an invitation waits with it: give them another role first"
 
@@ -21868,6 +21894,10 @@ msgstr "This base does not exist or is not shared with you."
 msgid "This base has more rows than this instance puts in one base file"
 msgstr "This base has more rows than this instance puts in one base file"
 
+#: components/table/dashboard-step.tsx
+msgid "This base has no dashboard yet: make one first."
+msgstr "This base has no dashboard yet: make one first."
+
 #: components/public/public-base.tsx
 msgid "This base has no table to show."
 msgstr "This base has no table to show."
@@ -24776,7 +24806,6 @@ msgstr "Yellow"
 
 #: components/admin/accounts-tab.tsx
 #: components/admin/integrations-tab.tsx
-#: components/dashboards/key-label.ts
 #: components/fields/cell-value.tsx
 #: components/grid/group-words.ts
 #: components/history/setting-words.ts

@@ -1003,7 +1003,7 @@ describe("automations run by the queue", () => {
   it("cuts what it keeps between two characters, never inside one", async () => {
     // A character past the first 65,536 takes two places in a text: cut
     // between them, the half left is refused by a JSON column.
-    const long = "x".repeat(299) + "\u{1F600}".repeat(3);
+    const long = "x".repeat(297) + "\u{1F600}".repeat(3);
     const saved = await saveAutomation(db, {
       tableId: tasksId,
       createdBy: owner,
@@ -1027,7 +1027,7 @@ describe("automations run by the queue", () => {
       .orderBy("createdAt", "desc")
       .limit(1)
       .executeTakeFirstOrThrow();
-    expect(told.data).toMatchObject({ message: "x".repeat(299) });
+    expect(told.data).toMatchObject({ message: `${"x".repeat(297)}…` });
     await setAutomationEnabled(db, owner, saved.id, false);
   });
 

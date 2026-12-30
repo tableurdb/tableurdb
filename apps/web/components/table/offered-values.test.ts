@@ -48,11 +48,13 @@ describe("the values a text is offered", () => {
           { type: "run_script", code: "" },
           { type: "create_record", tableId: "t", values: {} },
           { type: "make_link", viewId: "v", days: 1 },
+          { type: "read_dashboard", dashboardId: "d" },
         ]),
       ).slice(2, -2),
     ).toEqual([
       "created_record_id",
       "created_record_url",
+      "dashboard_text",
       "form_link",
       "script_total",
     ]);

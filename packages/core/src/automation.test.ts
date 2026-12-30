@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  readsDashboards,
   leavesToDo,
   actionsDone,
   type AutomationAction,
@@ -695,6 +696,57 @@ describe("a notification to the people a row names", () => {
         },
       ]),
     ).toBe(true);
+  });
+});
+
+describe("an automation that reads a dashboard", () => {
+  const read = {
+    type: "read_dashboard" as const,
+    dashboardId: "33333333-3333-4333-8333-333333333333",
+  };
+  const saved = (trigger: object, ...actions: object[]) =>
+    createAutomationInputSchema.safeParse({
+      tableId: TABLE,
+      name: "Told",
+      trigger,
+      actions,
+    }).success;
+
+  it("needs no row: any trigger may start it, and any step hold it", () => {
+    for (const type of ["row_created", "webhook", "row_deleted"]) {
+      expect(saved({ type }, read), type).toBe(true);
+    }
+    expect(
+      saved(
+        { type: "row_created" },
+        {
+          type: "branch",
+          when: { conjunction: "and", conditions: [] },
+          then: [read],
+        },
+      ),
+    ).toBe(true);
+    expect(saved({ type: "webhook" }, { ...read, dashboardId: "" })).toBe(
+      false,
+    );
+    expect(saved({ type: "webhook" }, { ...read, tableId: TABLE })).toBe(false);
+  });
+
+  it("takes nothing out by itself: the step after it does", () => {
+    const tell = {
+      type: "notify" as const,
+      users: [TABLE],
+      message: "{{dashboard_text}}",
+    };
+    const post: AutomationAction = {
+      type: "send_slack",
+      url: "https://hooks.slack.com/services/x",
+      message: "{{dashboard_text}}",
+    };
+    expect(readsDashboards([read])).toBe(true);
+    expect(readsDashboards([tell])).toBe(false);
+    expect(tablesTakenOut([read, tell], TABLE)).toEqual([]);
+    expect(tablesTakenOut([read, post], TABLE)).toEqual([TABLE]);
   });
 });
 

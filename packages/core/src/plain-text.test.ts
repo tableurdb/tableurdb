@@ -3,6 +3,7 @@ import { mysqlEnumValues } from "./source-types";
 import {
   cutAt,
   cutAtSpace,
+  cutBetween,
   cutTo,
   holdsUnwritableText,
   trimEndRun,
@@ -142,6 +143,32 @@ describe("holdsUnwritableText", () => {
   it("does not read into a buffer or a stream", () => {
     expect(holdsUnwritableText(Buffer.from([0, 0, 0]))).toBe(false);
     expect(holdsUnwritableText(new Date())).toBe(false);
+  });
+});
+
+describe("a text cut between two words", () => {
+  it("is whole where it has room", () => {
+    expect(cutBetween("Margin: €1,234.50", 17)).toBe("Margin: €1,234.50");
+  });
+
+  it("ends after a line, or after a word where no line is near", () => {
+    expect(cutBetween("Orders: 14\nMargin: €1,234.50", 26)).toBe(
+      "Orders: 14\nMargin: …",
+    );
+    expect(cutBetween("Orders: 14\nMargin: €1,234.50", 20)).toBe(
+      "Orders: 14\n…",
+    );
+    expect(cutBetween("One two three four five", 16)).toBe("One two three …");
+    for (const length of [16, 20, 26]) {
+      expect(
+        cutBetween("Orders: 14\nMargin: €1,234.50", length).length,
+      ).toBeLessThanOrEqual(length);
+    }
+  });
+
+  it("is cut anywhere where neither is, but never inside a character", () => {
+    expect(cutBetween("a".repeat(30), 10)).toBe(`${"a".repeat(8)}…`);
+    expect(cutBetween("🧾".repeat(30), 11)).toBe(`${"🧾".repeat(4)}…`);
   });
 });
 

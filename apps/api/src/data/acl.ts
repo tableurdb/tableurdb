@@ -768,6 +768,21 @@ export async function seesEveryField(
   return !columns.some((column) => hidden(column.tableId, column.name));
 }
 
+/** Whether someone reads every row and every field of a table. */
+export function readsWholeTable(
+  bindings: readonly Binding[],
+  table: { id: string; baseId: string },
+): boolean {
+  const { id, baseId } = table;
+  const rules = tableRules(bindings, id, baseId);
+  return (
+    roleGrants(effectiveTableRole(bindings, id, baseId), "rows.read") &&
+    rules?.narrows !== true &&
+    !rules?.rows("rows.read") &&
+    viewAllowance(bindings, id, baseId) === null
+  );
+}
+
 /**
  * Whether someone reads every row and every field of a base's tables: what
  * a script of another author wrote may quote any of them.
@@ -777,18 +792,9 @@ export async function readsWholeBase(
   reader: Reader,
   baseId: string,
 ): Promise<boolean> {
-  return (await tablesOfBase(db, baseId)).every((tableId) => {
-    const rules = tableRules(reader.bindings, tableId, baseId);
-    return (
-      roleGrants(
-        effectiveTableRole(reader.bindings, tableId, baseId),
-        "rows.read",
-      ) &&
-      rules?.narrows !== true &&
-      !rules?.rows("rows.read") &&
-      viewAllowance(reader.bindings, tableId, baseId) === null
-    );
-  });
+  return (await tablesOfBase(db, baseId)).every((id) =>
+    readsWholeTable(reader.bindings, { id, baseId }),
+  );
 }
 
 /** A reader's rules as their engine holds them, the day read at the instance. */

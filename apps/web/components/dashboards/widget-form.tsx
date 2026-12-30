@@ -49,12 +49,8 @@ import {
   type WidgetDraft,
   type WidgetShown,
 } from "./widget-form-model";
-import {
-  goalRefusal,
-  goalText,
-  goalWritten,
-  measuresDuration,
-} from "./figure-goal";
+import { goalWritten, measuresDuration } from "@tableurdb/core";
+import { goalRefusal, goalText } from "./figure-goal";
 import { PeriodOptions } from "./period-options";
 import { measuredColumn, widgetViews } from "./widget-view";
 

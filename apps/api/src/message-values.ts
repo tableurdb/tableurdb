@@ -61,7 +61,8 @@ function absolute(format: ShownColumn["config"]["date"]) {
   return format?.format === "relative" ? { format: "long" as const } : {};
 }
 
-function said(
+/** A field's value as a message says it. */
+export function valueSaid(
   value: unknown,
   column: ShownColumn,
   people: ReadonlyMap<string, { displayName: string }>,
@@ -89,6 +90,30 @@ function said(
   return cellDisplay(value, shown, locale, people);
 }
 
+/** A table's fields as a message writes them, each by its name. */
+export function fieldsWritten(
+  engine: EngineCatalog,
+): Array<ShownColumn & { name: string }> {
+  const described = new Map(
+    describeColumns(engine).map((column) => [column.name, column]),
+  );
+  return engine.table.columns.map((column) => {
+    const reads = described.get(column.name);
+    const holds: HeldKeys | null = heldIn(engine, column)?.keys ?? null;
+    return {
+      name: column.name,
+      fieldType: column.fieldType,
+      kind: reads?.kind ?? "text",
+      config: column.config,
+      holds,
+      duration: reads?.duration ?? null,
+      numberFormat: reads?.numberFormat ?? null,
+      dateFormat: reads?.dateFormat ?? null,
+      elem: reads?.elem ?? null,
+    };
+  });
+}
+
 /** Each field `row` holds, as a message says it, and when it was sent. */
 export function messageValues(
   engine: EngineCatalog,
@@ -106,25 +131,11 @@ export function messageValues(
   const named = new Map(
     [...people].map(([id, displayName]) => [id, { displayName }]),
   );
-  const described = new Map(
-    describeColumns(engine).map((column) => [column.name, column]),
-  );
-  for (const column of engine.table.columns) {
+  for (const column of fieldsWritten(engine)) {
     if (!Object.hasOwn(row, column.name)) continue;
-    const reads = described.get(column.name);
-    const holds: HeldKeys | null = heldIn(engine, column)?.keys ?? null;
-    values[column.name] = said(
+    values[column.name] = valueSaid(
       ownValue(row, column.name),
-      {
-        fieldType: column.fieldType,
-        kind: reads?.kind ?? "text",
-        config: column.config,
-        holds,
-        duration: reads?.duration ?? null,
-        numberFormat: reads?.numberFormat ?? null,
-        dateFormat: reads?.dateFormat ?? null,
-        elem: reads?.elem ?? null,
-      },
+      column,
       named,
       style,
     );

@@ -1058,6 +1058,58 @@ export async function openRowLinks(
   return Number(counted?.n ?? 0);
 }
 
+/** Whether the automation `m` reads a dashboard (ADR 0307). */
+const readsBoard = (dashboard: RawBuilder<unknown>) =>
+  sql<boolean>`jsonb_path_exists(m.actions,
+    '$.** ? (@.type == "read_dashboard" && @.dashboardId == $dashboard)',
+    jsonb_build_object('dashboard', ${dashboard}::text))`;
+
+/**
+ * Whether an automation of someone else than `userId` reads a dashboard: what
+ * is put on it leaves by their messages, with what they are shown. One that is
+ * off counts, as in `makesRowLinksBy`.
+ */
+export async function sentByAnother(
+  db: Database,
+  dashboardId: string,
+  userId: string,
+): Promise<boolean> {
+  const sender = await db
+    .selectFrom("automations as m")
+    .select("m.id")
+    .where("m.createdBy", "<>", userId)
+    .where(readsBoard(sql`${dashboardId}`))
+    .limit(1)
+    .executeTakeFirst();
+  return sender !== undefined;
+}
+
+/** Whether an automation reads a dashboard that counts the rows `view` keeps. */
+export const countedForSomeone = (view: RawBuilder<unknown>) =>
+  sql<boolean>`exists (
+    select from automations m, dashboard_widgets w
+     where w.config ->> 'viewId' = ${view}::text
+       and ${readsBoard(sql.ref("w.dashboard_id"))})`;
+
+/** Whether it is a dashboard whose figures are of the rows a view keeps. */
+export async function countedForAnother(
+  db: Database,
+  viewId: string,
+  userId: string,
+): Promise<boolean> {
+  const sender = await db
+    .selectFrom("automations as m")
+    .innerJoin("dashboardWidgets as w", (join) =>
+      join.on(readsBoard(sql.ref("w.dashboard_id"))),
+    )
+    .select("m.id")
+    .where("m.createdBy", "<>", userId)
+    .where(sql<boolean>`w.config ->> 'viewId' = ${viewId}`)
+    .limit(1)
+    .executeTakeFirst();
+  return sender !== undefined;
+}
+
 /** Whether the automation `m` makes links to rows through a form. */
 const makesLinksOf = (form: RawBuilder<unknown>) =>
   sql<boolean>`jsonb_path_exists(m.actions,

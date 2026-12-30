@@ -541,6 +541,7 @@ describe("a text of a step", () => {
     send_teams: { url: HOOK, title: named, message: named },
     notify: { users: [OWN], message: named },
     make_link: { viewId: OWN, days: 1 },
+    read_dashboard: { dashboardId: OWN },
     run_script: { code: "return {};" },
     call_automation: { automationId: OWN },
     answer: { status: 200, body: named },
@@ -1112,6 +1113,17 @@ describe("unknownTextKeys", () => {
       }),
     ).toEqual([]);
     expect(texts(mail("{{form_link}}"))).toEqual(["form_link"]);
+  });
+
+  it("takes the dashboard a step reads", () => {
+    const read: AutomationStep = {
+      type: "read_dashboard",
+      dashboardId: OTHER,
+    };
+    const texts = (...actions: AutomationAction[]) =>
+      unknownTextKeys(parts({ type: "row_created" }, actions), own);
+    expect(texts(read, mail("{{dashboard_text}}"))).toEqual([]);
+    expect(texts(mail("{{dashboard_text}}"))).toEqual(["dashboard_text"]);
   });
 
   it("takes the row made before it, and not what ended with a loop's rows", () => {

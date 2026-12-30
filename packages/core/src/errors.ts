@@ -36,6 +36,10 @@ export const ERRORS = {
     403,
     "A public link shows this view, or a dashboard of its rows: only someone who sees the whole table and may make public links can change what it shows",
   ],
+  dashboard_sent: [
+    403,
+    "Someone else's automation sends figures of this: only someone who sees everything they count and may export it can change them",
+  ],
   dashboard_linked: [
     403,
     "This dashboard has a public link: only someone who sees the whole base and may make public links can change what it shows",

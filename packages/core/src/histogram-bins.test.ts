@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CatalogColumn } from "../../lib/types";
+import type { MeasuredColumn } from "./aggregate-display";
 import { binLabels } from "./histogram-bins";
 
 describe("the names of a histogram's bins", () => {
@@ -48,8 +48,8 @@ describe("the names of a histogram's bins", () => {
     expect(binLabels({ lo: 7.5, hi: 9 }, 1, undefined, "en")).toEqual(["7.5"]);
   });
 
-  const field = (column: Partial<CatalogColumn>) =>
-    ({ config: {}, ...column }) as CatalogColumn;
+  const field = (column: Partial<MeasuredColumn>) =>
+    ({ config: {}, ...column }) as MeasuredColumn;
 
   it("are written as the field writes its values", () => {
     const euros = field({

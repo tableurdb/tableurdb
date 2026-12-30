@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
-import type { GoalReach } from "./figure-goal";
+import type { GoalReach } from "@tableurdb/core";
 
 /** What a figure is to reach, and how far it is along the way (ADR 0299). */
 export function GoalLine({

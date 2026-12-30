@@ -10,6 +10,7 @@ export {
   durationFormatOf,
   formatAggregate,
   formatDate,
+  formatDays,
   formatDuration,
   formatNumber,
   isLinkArray,
@@ -48,31 +49,6 @@ export function formatInstant(value: Instant, language: string): string {
 /** The day of an instant, where the reader is. */
 export function formatDay(value: Instant, language: string): string {
   return new Date(value).toLocaleDateString(intlLocale(language));
-}
-
-/**
- * Days, the first and the last both within: written once where they share a
- * month or a year. One that is absent leaves its end open.
- */
-export function formatDays(
-  { from, until }: { from?: string | undefined; until?: string | undefined },
-  language: string,
-): string {
-  const format = new Intl.DateTimeFormat(intlLocale(language), {
-    dateStyle: "medium",
-    timeZone: "UTC",
-  });
-  const at = (day: string) => new Date(`${day}T12:00:00Z`);
-  if (from === undefined || until === undefined) {
-    const only = from ?? until;
-    if (only === undefined) return "";
-    return from === undefined
-      ? `… – ${format.format(at(only))}`
-      : `${format.format(at(only))} – …`;
-  }
-  return from === until
-    ? format.format(at(from))
-    : format.formatRange(at(from), at(until));
 }
 
 /** The time of an instant where the reader is, to the minute. */

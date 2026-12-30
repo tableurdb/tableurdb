@@ -15,6 +15,8 @@ import {
   hasScript,
   CREATED_KEYS,
   LINK_KEY,
+  DASHBOARD_KEY,
+  readsDashboards,
   makesCalls,
   makesLinks,
   makesRows,
@@ -85,6 +87,7 @@ import { copyName } from "../../lib/copy-name";
 import { MailStepEditor } from "./automation-mail";
 import { PartMissing, Problems, usePart } from "./automation-part";
 import { RowFields } from "./automation-row-fields";
+import { DashboardStepEditor } from "./dashboard-step";
 import { LinkStepEditor } from "./link-step";
 import { WaitStepEditor } from "./wait-step";
 import { circuitWord } from "../record/circuit-labels";
@@ -297,6 +300,8 @@ function defaultStep(type: StepType, tableId: string): AutomationStep {
       return { type, automationId: "" };
     case "make_link":
       return { type, viewId: "", days: 30 };
+    case "read_dashboard":
+      return { type, dashboardId: "" };
     case "answer":
       return { type, status: 200, body: "" };
   }
@@ -506,6 +511,15 @@ function ActionEditor(props: {
           at={at}
           action={action}
           tableId={props.rowsOf ?? table.table.id}
+          onChange={props.onChange}
+        />
+      );
+    case "read_dashboard":
+      return (
+        <DashboardStepEditor
+          at={at}
+          action={action}
+          baseId={table.baseId}
           onChange={props.onChange}
         />
       );
@@ -2041,6 +2055,7 @@ function AutomationEditor(props: {
                 ...(trigger.type === "webhook"
                   ? ["body", `body_<${t`field`}>`]
                   : []),
+                ...(readsDashboards(done) ? [DASHBOARD_KEY] : []),
                 ...(makesLinks(done) ? [LINK_KEY] : []),
                 ...(makesRows(done) ? CREATED_KEYS : []),
                 ...(hasScript(done) ? [`script_<${t`key`}>`] : []),

@@ -21,7 +21,7 @@ import { type FigurePicks, lineKeys } from "./figure-picks";
 import { GroupName } from "./group-name";
 import { type RowStateName, useKeyLabel } from "./key-label";
 import { RowsLink } from "./rows-link";
-import type { DateSpan } from "./span-label";
+import type { DateSpan } from "@tableurdb/core";
 import type { People } from "../../lib/people";
 
 type PivotData = {

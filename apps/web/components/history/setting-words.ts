@@ -45,6 +45,7 @@ const KEYS: Record<Key, MessageDescriptor> &
   columns: msg`Columns`,
   column: msg`Field`,
   viewId: msg`View`,
+  dashboardId: msg`Dashboard`,
   completes: msg`An answer that completes a row`,
   days: msg`Days a link opens`,
   signedInOnly: msg`Only for signed-in people`,

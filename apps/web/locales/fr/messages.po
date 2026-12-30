@@ -2902,12 +2902,12 @@ msgid "A public HTTPS address that downloads the file. A share link from Google 
 msgstr "Une adresse HTTPS publique qui télécharge le fichier. Un lien de partage de Google Sheets (la feuille qu’il montre), Google Drive, Dropbox, SharePoint, GitHub ou GitLab convient aussi, une fois le fichier partagé avec toute personne qui a le lien. Il est lu maintenant ; une fois ses lignes importées, la table peut le suivre."
 
 #: lib/errors.ts
-msgid "A public link, a calendar feed, a webhook, a button or an automation that sends values out filters on this field: someone who may change that filter changes how the field is worked out"
-msgstr "Un lien public, un flux de calendrier, un webhook, un bouton ou une automatisation qui envoie des valeurs au-dehors filtre sur ce champ : seul quelqu’un qui peut changer ce filtre change la façon de calculer le champ"
+msgid "A public link or an automation shows this view, or a dashboard of its rows: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
+msgstr "Un lien public ou une automatisation montre cette vue, ou un tableau de bord de ses lignes : seule une personne qui voit toute la table, et celles dont son formulaire propose des lignes, et peut créer des liens publics peut changer son filtre, ses champs masqués ou son formulaire"
 
 #: lib/errors.ts
-msgid "A public link, or one an automation makes, shows this view or a dashboard of its rows: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
-msgstr "Un lien public, ou un lien qu’une automatisation crée, montre cette vue ou un tableau de bord de ses lignes : seule une personne qui voit toute la table, et celles dont son formulaire propose des lignes, et peut créer des liens publics peut changer son filtre, ses champs masqués ou son formulaire"
+msgid "A public link, a calendar feed, a webhook, a button or an automation that sends values out filters on this field: someone who may change that filter changes how the field is worked out"
+msgstr "Un lien public, un flux de calendrier, un webhook, un bouton ou une automatisation qui envoie des valeurs au-dehors filtre sur ce champ : seul quelqu’un qui peut changer ce filtre change la façon de calculer le champ"
 
 #: lib/errors.ts
 msgid "A quotation mark is opened in this file and never closed"
@@ -6059,6 +6059,10 @@ msgstr "Choisissez une base"
 msgid "Choose a column"
 msgstr "Choisir une colonne"
 
+#: components/table/dashboard-step.tsx
+msgid "Choose a dashboard"
+msgstr "Choisir un tableau de bord"
+
 #: lib/errors.ts
 msgid "Choose a day to come"
 msgstr "Choisissez un jour à venir"
@@ -6148,6 +6152,10 @@ msgstr "Choisissez l’automatisation à appeler."
 #: components/admin/reviews-tab.tsx
 msgid "Choose the bases it covers, or every base."
 msgstr "Choisissez les bases qu’elle couvre, ou toutes les bases."
+
+#: components/table/automation-part.tsx
+msgid "Choose the dashboard to read."
+msgstr "Choisissez le tableau de bord à lire."
 
 #: components/fields/field-link-settings.tsx
 msgid "Choose the field it reads."
@@ -7181,7 +7189,9 @@ msgid "Dark theme"
 msgstr "Thème sombre"
 
 #: components/admin/trails.tsx
+#: components/history/setting-words.ts
 #: components/shell/trash-dialog.tsx
+#: components/table/dashboard-step.tsx
 msgid "Dashboard"
 msgstr "Tableau de bord"
 
@@ -9177,6 +9187,10 @@ msgstr "Les chiffres suivent la copie du {date}"
 #: components/admin/limits-tab.tsx
 msgid "Figures of each group a program asks for"
 msgstr "Chiffres de chaque groupe qu’un programme demande"
+
+#: components/table/with-values.tsx
+msgid "Figures of the dashboard read"
+msgstr "Chiffres du tableau de bord lu"
 
 #: components/dashboards/figures-read.tsx
 msgid "Figures read at {time}"
@@ -11435,6 +11449,10 @@ msgstr "son fichier extension.json ne décrit pas une extension"
 msgid "Its figure cannot be read since {date}"
 msgstr "Son chiffre ne peut plus être lu depuis le {date}"
 
+#: components/table/dashboard-step.tsx
+msgid "Its figures are read as the automation runs, with what you may see and export. {key} puts them in the texts of the actions after this one, with the dashboard's address."
+msgstr "Ses chiffres sont lus quand l’automatisation s’exécute, avec ce que vous pouvez voir et exporter. {key} les place dans les textes des actions qui suivent celle-ci, avec l’adresse du tableau de bord."
+
 #: components/admin/health-tab.tsx
 msgid "its folder’s name must be lowercase letters, digits and hyphens"
 msgstr "le nom du dossier doit être fait de lettres minuscules, de chiffres et de traits d’union"
@@ -13276,7 +13294,6 @@ msgstr "Import de nuit"
 #: components/admin/accounts-tab.tsx
 #: components/admin/integrations-tab.tsx
 #: components/admin/security-tab.tsx
-#: components/dashboards/key-label.ts
 #: components/fields/cell-value.tsx
 #: components/grid/group-words.ts
 #: components/history/setting-words.ts
@@ -13623,6 +13640,7 @@ msgid "No longer an administrator"
 msgstr "N’est plus administrateur"
 
 #: components/table/automation-calls.tsx
+#: components/table/dashboard-step.tsx
 #: components/table/link-step.tsx
 msgid "No longer there"
 msgstr "N’existe plus"
@@ -15864,6 +15882,10 @@ msgstr "Connexion au stockage d’objets"
 #: components/admin/sources-tab.tsx
 msgid "read"
 msgstr "lecture"
+
+#: components/table/automation-labels.ts
+msgid "Read a dashboard"
+msgstr "Lire un tableau de bord"
 
 #: components/settings/api-console.tsx
 msgid "Read a row (GET)"
@@ -18899,6 +18921,10 @@ msgid "Someone changed this value while you were changing it: the current value 
 msgstr "Quelqu’un a modifié cette valeur pendant que vous la changiez : la valeur actuelle s’affiche, refaites la modification si besoin"
 
 #: lib/errors.ts
+msgid "Someone else's automation sends these figures: only someone who sees all the rows and fields they are of, and may export them, can change what they count"
+msgstr "L’automatisation de quelqu’un d’autre envoie ces chiffres : seule une personne qui voit toutes les lignes et tous les champs dont ils sont tirés, et peut les exporter, peut changer ce qu’ils comptent"
+
+#: lib/errors.ts
 msgid "Someone holds this role, or an invitation waits with it: give them another role first"
 msgstr "Quelqu’un détient ce rôle, ou une invitation l’attend : donnez-lui d’abord un autre rôle"
 
@@ -21868,6 +21894,10 @@ msgstr "Cette base n’existe pas ou ne vous est pas partagée."
 msgid "This base has more rows than this instance puts in one base file"
 msgstr "Cette base a plus de lignes que l’instance n’en met dans un fichier de base"
 
+#: components/table/dashboard-step.tsx
+msgid "This base has no dashboard yet: make one first."
+msgstr "Cette base n’a pas encore de tableau de bord : créez-en un d’abord."
+
 #: components/public/public-base.tsx
 msgid "This base has no table to show."
 msgstr "Cette base n’a aucune table à montrer."
@@ -24776,7 +24806,6 @@ msgstr "Jaune"
 
 #: components/admin/accounts-tab.tsx
 #: components/admin/integrations-tab.tsx
-#: components/dashboards/key-label.ts
 #: components/fields/cell-value.tsx
 #: components/grid/group-words.ts
 #: components/history/setting-words.ts

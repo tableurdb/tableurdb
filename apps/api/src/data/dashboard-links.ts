@@ -32,6 +32,7 @@ import { givenFields } from "./open-share.js";
 import {
   type LinkDoor,
   linkedByAnother,
+  sentByAnother,
   resolveDashboardShare,
 } from "./sharing.js";
 
@@ -254,7 +255,8 @@ export async function linkedWidgetData(
 /**
  * Refuses to change what a dashboard's link shows to someone who could not
  * make that link: opened with its maker's rights, it would show them, and
- * everyone, what they are not shown (the rule of a view's link, ADR 0198).
+ * everyone, what they are not shown (the rule of a view's link, ADR 0198). So
+ * would the messages of an automation that reads it as its author (ADR 0307).
  */
 export async function assertMayChangeLinked(
   db: Database,
@@ -262,13 +264,19 @@ export async function assertMayChangeLinked(
   role: Grant | null,
   dashboard: { id: string; baseId: string },
 ): Promise<void> {
-  if (!(await linkedByAnother(db, dashboard.id, reader.userId))) return;
-  const publishes =
-    LINK_PERMISSIONS.dashboard.every((asked) => granted(role, asked)) &&
-    (await readsWholeBase(
-      db,
-      { ...reader, bindings: takingOut(reader.bindings) },
-      dashboard.baseId,
-    ));
-  if (!publishes) throw new AppError("dashboard_linked");
+  const linked = await linkedByAnother(db, dashboard.id, reader.userId);
+  const sent = await sentByAnother(db, dashboard.id, reader.userId);
+  if (!linked && !sent) return;
+  const takesOut = await readsWholeBase(
+    db,
+    { ...reader, bindings: takingOut(reader.bindings) },
+    dashboard.baseId,
+  );
+  const publishes = LINK_PERMISSIONS.dashboard.every((asked) =>
+    granted(role, asked),
+  );
+  if (linked && !(takesOut && publishes)) {
+    throw new AppError("dashboard_linked");
+  }
+  if (sent && !takesOut) throw new AppError("dashboard_sent");
 }
