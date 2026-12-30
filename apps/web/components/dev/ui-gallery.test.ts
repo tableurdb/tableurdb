@@ -29,6 +29,7 @@ const NOT_DRAWN = new Set([
   "toCalendarDate",
   "toZoned",
   "textLink",
+  "typeIn",
   "useCommandSearch",
   "useDrag",
   "useDrop",

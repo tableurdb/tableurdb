@@ -19,6 +19,7 @@ import {
   type Selection,
 } from "react-aria-components";
 import { cn } from "./cn";
+import { typeIn } from "./type-in";
 
 export type PickerOption = {
   id: string;
@@ -55,20 +56,6 @@ type ListPickerProps = {
   /** The region's, where the search and the list scroll: its height. */
   className?: string;
 };
-
-/**
- * Writes a text in a field as a key pressed there would. What listens to the
- * field hears it typed: the list marks its first match for Enter.
- */
-function typeIn(field: HTMLInputElement, text: string) {
-  const key = { inputType: "insertText", data: text, bubbles: true };
-  field.focus({ preventScroll: true });
-  field.dispatchEvent(
-    new InputEvent("beforeinput", { ...key, cancelable: true }),
-  );
-  field.setRangeText(text, 0, field.value.length, "end");
-  field.dispatchEvent(new InputEvent("input", key));
-}
 
 export function ListPicker(props: ListPickerProps) {
   const { contains } = useFilter({ sensitivity: "base" });

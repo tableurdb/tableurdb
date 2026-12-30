@@ -2185,10 +2185,12 @@ test("an automation keeps a call's headers and a secret's name", async ({
   await main
     .getByLabel("Action", { exact: true })
     .selectOption({ label: "Call a URL" });
-  await main.getByLabel("URL").fill("https://example.org/hook");
+  await main
+    .getByLabel("URL", { exact: true })
+    .fill("https://example.org/hook");
   // A call that only reads sends nothing; another may send a form.
   const method = main.getByLabel("HTTP method");
-  const body = main.getByLabel("Request body");
+  const body = main.getByLabel("Request body", { exact: true });
   await expect(method).toHaveValue("POST");
   await method.selectOption("GET");
   await expect(body).toHaveCount(0);
@@ -2197,7 +2199,9 @@ test("an automation keeps a call's headers and a secret's name", async ({
   await main.getByRole("checkbox", { name: /Send as a form/ }).check();
   await main.getByRole("button", { name: "Add a header" }).click();
   await main.getByLabel("HTTP header").fill("Authorization");
-  await main.getByLabel("Header value").fill("Bearer {{secret.TOKEN}}");
+  await main
+    .getByLabel("Header value", { exact: true })
+    .fill("Bearer {{secret.TOKEN}}");
   await main.getByRole("button", { name: "Add a secret" }).click();
   await main.getByLabel("Secret name").fill("TOKEN");
   await main.getByLabel("Host the secret is sent to").fill("example.org");
@@ -2210,7 +2214,7 @@ test("an automation keeps a call's headers and a secret's name", async ({
     main.getByRole("checkbox", { name: /Send as a form/ }),
   ).toBeChecked();
   await expect(main.getByLabel("HTTP header")).toHaveValue("Authorization");
-  await expect(main.getByLabel("Header value")).toHaveValue(
+  await expect(main.getByLabel("Header value", { exact: true })).toHaveValue(
     "Bearer {{secret.TOKEN}}",
   );
   await expect(main.getByLabel("Secret name")).toHaveValue("TOKEN");
@@ -2228,7 +2232,7 @@ test("an automation keeps a call's headers and a secret's name", async ({
   await expect(
     main.getByRole("textbox", { name: "Name", exact: true }),
   ).toHaveValue("Call the desk (copy)");
-  await expect(main.getByLabel("Header value")).toHaveValue(
+  await expect(main.getByLabel("Header value", { exact: true })).toHaveValue(
     "Bearer {{secret.TOKEN}}",
   );
   expect(await accessibilityViolations(page)).toEqual([]);

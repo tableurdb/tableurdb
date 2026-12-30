@@ -7,6 +7,7 @@ import { useId } from "react";
 import type { CatalogColumn } from "../../lib/types";
 import { PartMissing, usePart } from "./automation-part";
 import { begunWith } from "./automation-values";
+import { WithValues } from "./with-values";
 
 /** Column → template rows, used by the update and create actions. */
 export function ValuesEditor(props: {
@@ -39,15 +40,20 @@ export function ValuesEditor(props: {
         return (
           <div key={name} className="flex items-center gap-1">
             <span className="w-36 shrink-0 text-xs break-words">{label}</span>
-            <Input
-              aria-label={t`Value`}
-              {...(isLink(name) ? { "aria-describedby": hint } : {})}
-              className="h-8 text-xs"
-              value={template}
-              onChange={(event) =>
-                props.onChange({ ...props.values, [name]: event.target.value })
-              }
-            />
+            <WithValues name={label}>
+              <Input
+                aria-label={t`Value`}
+                {...(isLink(name) ? { "aria-describedby": hint } : {})}
+                className="h-8 text-xs"
+                value={template}
+                onChange={(event) =>
+                  props.onChange({
+                    ...props.values,
+                    [name]: event.target.value,
+                  })
+                }
+              />
+            </WithValues>
             <Button
               size="icon"
               variant="ghost"

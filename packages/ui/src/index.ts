@@ -15,6 +15,7 @@ export { ReadOnly, useReadOnly } from "./read-only";
 export { Steps } from "./steps";
 export { TableScroll } from "./table-scroll";
 export { textLink } from "./text-link";
+export { typeIn } from "./type-in";
 export {
   Loading,
   Skeleton,

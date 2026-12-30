@@ -324,9 +324,9 @@ test("an automation goes on after an action that failed, where its author asks",
   await main.getByLabel("When").selectOption("row_created");
   const action = main.getByLabel("Action", { exact: true });
   await action.selectOption({ label: "Send an email" });
-  await main.getByLabel("Recipients").fill("{{name}}");
-  await main.getByLabel("Subject").fill("Hello");
-  await main.getByLabel("Message").fill("Hello {{name}}");
+  await main.getByLabel("Recipients", { exact: true }).fill("{{name}}");
+  await main.getByLabel("Subject", { exact: true }).fill("Hello");
+  await main.getByLabel("Message", { exact: true }).fill("Hello {{name}}");
   // Nothing follows it yet: there is nothing to go on with.
   const goesOn = main.getByLabel("If it fails, go on with what follows");
   await expect(goesOn).toHaveCount(0);
@@ -448,9 +448,9 @@ test("a run that failed goes on from the action that failed", async ({
     .getByLabel("Action", { exact: true })
     .last()
     .selectOption({ label: "Send an email" });
-  await main.getByLabel("Recipients").fill("{{name}}");
-  await main.getByLabel("Subject").fill("Hello");
-  await main.getByLabel("Message").fill("Hello {{name}}");
+  await main.getByLabel("Recipients", { exact: true }).fill("{{name}}");
+  await main.getByLabel("Subject", { exact: true }).fill("Hello");
+  await main.getByLabel("Message", { exact: true }).fill("Hello {{name}}");
   await main.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
 
@@ -470,7 +470,7 @@ test("a run that failed goes on from the action that failed", async ({
 
   // Put right from the action that failed on, they may go on.
   await main.getByRole("link", { name: "Settings" }).click();
-  await main.getByLabel("Recipients").fill("ada@example.com");
+  await main.getByLabel("Recipients", { exact: true }).fill("ada@example.com");
   await main.getByRole("button", { name: "Save" }).click();
   await main.getByRole("link", { name: "Runs" }).click();
   await main
@@ -520,9 +520,9 @@ test("an action is set aside, passed over by the runs, and put back", async ({
   await main
     .getByLabel("Action", { exact: true })
     .selectOption({ label: "Send an email" });
-  await main.getByLabel("Recipients").fill("{{name}}");
-  await main.getByLabel("Subject").fill("Hello");
-  await main.getByLabel("Message").fill("Hello {{name}}");
+  await main.getByLabel("Recipients", { exact: true }).fill("{{name}}");
+  await main.getByLabel("Subject", { exact: true }).fill("Hello");
+  await main.getByLabel("Message", { exact: true }).fill("Hello {{name}}");
   const setAside = main.getByRole("button", { name: "Set the action aside" });
   const putBack = main.getByRole("button", { name: "Put the action back" });
   await setAside.click();
@@ -561,7 +561,9 @@ test("an action is set aside, passed over by the runs, and put back", async ({
   await expect(putBack).toHaveCount(0);
   await main.getByRole("button", { name: "Save" }).click();
   await expect(main.getByText("1 action set aside")).toHaveCount(0);
-  await expect(main.getByLabel("Recipients")).toHaveValue("{{name}}");
+  await expect(main.getByLabel("Recipients", { exact: true })).toHaveValue(
+    "{{name}}",
+  );
 });
 
 test("an automation makes a row, links it to its own, and names it after", async ({
@@ -620,4 +622,71 @@ test("an automation makes a row, links it to its own, and names it after", async
       exact: true,
     }),
   ).toBeVisible();
+});
+
+test("a value is chosen by its name, and put in a text where its caret is", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Puts In");
+  const main = page.getByRole("main");
+  await openAutomations(page);
+  await main.getByRole("button", { name: "New automation" }).click();
+  await main.getByLabel("When").selectOption("row_created");
+  const action = main.getByLabel("Action", { exact: true });
+  await action.selectOption({ label: "Create a row" });
+  await main.getByRole("button", { name: "Add an action" }).click();
+  await action.last().selectOption({ label: "Send an email" });
+  const subject = main.getByLabel("Subject", { exact: true });
+  await subject.fill("About , today");
+  // The caret stays where it was while the value is chosen.
+  await subject.evaluate((field: HTMLInputElement) =>
+    field.setSelectionRange(6, 6),
+  );
+  const insert = main.getByRole("button", { name: "Insert a value: Subject" });
+  await insert.click();
+  const values = page.getByRole("dialog", { name: "Values" });
+  await expect(values.getByRole("option").first()).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.keyboard.type("notes");
+  await expect(values.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(values).toHaveCount(0);
+  await expect(subject).toHaveValue("About {{notes}}, today");
+  await expect(subject).toBeFocused();
+  await page.keyboard.type("!");
+  await expect(subject).toHaveValue("About {{notes}}!, today");
+
+  // What the action before gives is offered, and only after it.
+  await main.getByRole("button", { name: "Insert a value: Message" }).click();
+  await values
+    .getByRole("option", { name: /Address of the row created/ })
+    .click();
+  const message = main.getByLabel("Message", { exact: true });
+  await expect(message).toHaveValue("{{created_record_url}}");
+  await expect(message).toBeFocused();
+  await main
+    .getByLabel("Field to fill")
+    .first()
+    .selectOption({ label: "Name" });
+  await main.getByRole("button", { name: "Insert a value: Name" }).click();
+  await expect(values.getByRole("option", { name: /Notes/ })).toBeVisible();
+  await expect(
+    values.getByRole("option", { name: /Address of the row created/ }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(values).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // A text opened again, which nobody has been in: the value goes to its end.
+  await main.getByLabel("Recipients", { exact: true }).fill("ada@example.org");
+  await main.getByLabel("Name", { exact: true }).first().fill("Tell Ada");
+  await main.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await page.reload();
+  await insert.click();
+  await values.getByRole("option", { name: /^Today/ }).click();
+  await expect(subject).toHaveValue("About {{notes}}!, today{{today}}");
 });

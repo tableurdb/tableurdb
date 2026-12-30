@@ -18,6 +18,7 @@ import { PartMissing, usePart } from "./automation-part";
 import { headerRefusal, headersOfLines } from "./automation-problems";
 import { asForm, type CallStep, withBody, withMethod } from "./call-step-model";
 import { useHeaderWords } from "./header-words";
+import { WithValues } from "./with-values";
 
 /** A call to an address: how, where, what it sends, and what its answer is for (ADR 0282). */
 export function CallStepEditor(props: {
@@ -47,13 +48,17 @@ export function CallStepEditor(props: {
             </option>
           ))}
         </Select>
-        <Input
-          aria-label={t`URL`}
-          {...url.props}
-          className="h-8 min-w-0 flex-1 text-xs"
-          value={action.url}
-          onChange={(event) => onChange({ ...action, url: event.target.value })}
-        />
+        <WithValues name={t`URL`}>
+          <Input
+            aria-label={t`URL`}
+            {...url.props}
+            className="h-8 min-w-0 flex-1 text-xs"
+            value={action.url}
+            onChange={(event) =>
+              onChange({ ...action, url: event.target.value })
+            }
+          />
+        </WithValues>
       </div>
       <PartMissing at={at} part="url" />
       <p className="text-xs text-muted-foreground">
@@ -68,17 +73,21 @@ export function CallStepEditor(props: {
         </p>
       ) : (
         <>
-          <Textarea
-            aria-label={t`Request body`}
-            placeholder={
-              method === "DELETE"
-                ? t`Empty: nothing is sent`
-                : t`Empty: the row as JSON`
-            }
-            className="min-h-16 font-mono text-xs"
-            value={action.body ?? ""}
-            onChange={(event) => onChange(withBody(action, event.target.value))}
-          />
+          <WithValues name={t`Request body`}>
+            <Textarea
+              aria-label={t`Request body`}
+              placeholder={
+                method === "DELETE"
+                  ? t`Empty: nothing is sent`
+                  : t`Empty: the row as JSON`
+              }
+              className="min-h-16 font-mono text-xs"
+              value={action.body ?? ""}
+              onChange={(event) =>
+                onChange(withBody(action, event.target.value))
+              }
+            />
+          </WithValues>
           {action.body === undefined ? null : (
             <div className="flex items-center gap-2">
               <Checkbox
@@ -186,12 +195,14 @@ function HeaderLine(props: {
           value={name}
           onChange={(event) => props.onChange([event.target.value, value])}
         />
-        <Input
-          aria-label={t`Header value`}
-          className="h-8 min-w-0 flex-1 text-xs"
-          value={value}
-          onChange={(event) => props.onChange([name, event.target.value])}
-        />
+        <WithValues name={t`Header value`}>
+          <Input
+            aria-label={t`Header value`}
+            className="h-8 min-w-0 flex-1 text-xs"
+            value={value}
+            onChange={(event) => props.onChange([name, event.target.value])}
+          />
+        </WithValues>
         <Button
           size="icon"
           variant="ghost"
