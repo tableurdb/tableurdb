@@ -332,6 +332,7 @@ record, whose number and file never change.
 | [0288](0288-a-call-proves-its-sender.md)                     | A call to an automation's address proves who sends it       | Accepted (amends 0101)                                    |
 | [0289](0289-an-automation-links-rows.md)                     | An automation links rows, and names the one it makes        | Accepted (extends 0282)                                   |
 | [0290](0290-an-absent-author-is-told.md)                     | An absent author is told to whoever may take over           | Accepted (extends 0075)                                   |
+| [0305](0305-an-automation-watches-a-figure.md)               | An automation starts as a figure passes a value             | Accepted (extends 0278)                                   |
 | [0291](0291-the-places-of-a-form.md)                         | A form takes so many answers, or one from each person       | Accepted (extends 0261)                                   |
 | [0292](0292-a-form-in-steps.md)                              | A form is parted in sections, and asked by steps            | Accepted                                                  |
 | [0293](0293-a-form-ends-as-it-was-answered.md)               | A form ends as it was answered                              | Accepted                                                  |

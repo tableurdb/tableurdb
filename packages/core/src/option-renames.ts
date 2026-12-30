@@ -357,6 +357,8 @@ export function automationOptionsRenamed(
   let { trigger } = parts;
   if (trigger.type === "enters_filter") {
     trigger = { ...trigger, filter: on(trigger.filter, parts.tableId) };
+  } else if (trigger.type === "figure_passes" && trigger.filter) {
+    trigger = { ...trigger, filter: on(trigger.filter, parts.tableId) };
   } else if (
     trigger.type === "value_changed" &&
     parts.tableId === tableId &&

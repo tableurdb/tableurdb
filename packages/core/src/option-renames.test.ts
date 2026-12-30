@@ -290,6 +290,28 @@ describe("automationOptionsRenamed", () => {
     );
   });
 
+  it("follows the rows of a figure it watches", () => {
+    const watch = (option: string) => ({
+      trigger: {
+        type: "figure_passes" as const,
+        fn: "count_all" as const,
+        filter: when("is", option),
+        is: "gte" as const,
+        value: "10",
+      },
+      actions: [],
+    });
+    const renamedIn = (tableId: string) =>
+      automationOptionsRenamed(
+        { tableId, ...watch("To do") },
+        OWN,
+        "state",
+        plain,
+      );
+    expect(renamedIn(OWN)).toEqual(watch("Open"));
+    expect(renamedIn(LOG)).toBeNull();
+  });
+
   it("is nothing when it names no option renamed", () => {
     expect(
       automationOptionsRenamed(

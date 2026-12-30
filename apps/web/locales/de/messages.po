@@ -2504,6 +2504,10 @@ msgstr "Zustellung eines Webhooks oder Kanals"
 msgid "A display name takes at most 80 characters, with a letter or a digit among them."
 msgstr "Ein Anzeigename hat höchstens 80 Zeichen, darunter einen Buchstaben oder eine Ziffer."
 
+#: components/table/automation-figure.tsx
+msgid "A duration is written 7:30."
+msgstr "Eine Dauer wird 7:30 geschrieben."
+
 #: components/table/import-page.tsx
 msgid "A field already has this name"
 msgstr "Ein Feld hat bereits diesen Namen"
@@ -2563,6 +2567,10 @@ msgstr "Der Name eines Felds enthält keine geschweifte Klammer: Formeln nennen 
 #: components/dashboards/widget-form.tsx
 msgid "A figure of a period is compared with the one before."
 msgstr "Die Zahl eines Zeitraums wird mit der des vorherigen verglichen."
+
+#: components/table/automation-labels.ts
+msgid "A figure passes a value"
+msgstr "Eine Zahl überschreitet oder unterschreitet einen Wert"
 
 #: components/admin/limits-tab.tsx
 msgid "A file"
@@ -7614,6 +7622,7 @@ msgstr "Gelöschte Basen, Tabellen, Felder, Ansichten und Dashboards warten dort
 #: components/history/setting-words.ts
 #: components/settings/webhooks-panel.tsx
 #: components/table/automation-change.tsx
+#: components/table/automation-figure.tsx
 #: components/table/automation-row-fields.tsx
 #: components/table/automations-page.tsx
 #: components/table/condition-words.ts
@@ -8998,6 +9007,14 @@ msgstr "Von Seiten gemeldete Fehler"
 msgid "Failures piling up"
 msgstr "Fehler häufen sich"
 
+#: components/table/automation-figure.tsx
+msgid "falls below"
+msgstr "fällt unter"
+
+#: components/table/automation-figure.tsx
+msgid "falls to or below"
+msgstr "fällt auf oder unter"
+
 #: components/admin/logs-tab.tsx
 msgid "Fatal"
 msgstr "Fatal"
@@ -9012,6 +9029,7 @@ msgstr "Feld"
 #: components/grid/change-field-dialog.tsx
 #: components/history/setting-words.ts
 #: components/table/automation-change.tsx
+#: components/table/automation-figure.tsx
 #: components/table/filter-builder.tsx
 #: components/table/view-tools.tsx
 msgid "Field"
@@ -9129,6 +9147,18 @@ msgstr "Felder, die verknüpfte Zeilen danach auswählen: {names}"
 #: lib/snapshot-report.ts
 msgid "Fields the copy does not have: {fields}"
 msgstr "Felder, die der Kopie fehlen: {fields}"
+
+#: components/table/automation-figure.tsx
+msgid "Figure"
+msgstr "Zahl"
+
+#: components/table/automation-figure.tsx
+msgid "Figure read {date}"
+msgstr "Zahl gelesen: {date}"
+
+#: components/table/with-values.tsx
+msgid "Figure, as it was read"
+msgstr "Zahl, wie sie gelesen wurde"
 
 #: components/public/public-dashboard.tsx
 #: components/views/stack-figures.tsx
@@ -10026,6 +10056,10 @@ msgstr "Geben Sie der Vorlage einen Namen."
 msgid "Give the token a name."
 msgstr "Geben Sie dem Token einen Namen."
 
+#: components/table/automation-part.tsx
+msgid "Give the value the figure is to pass."
+msgstr "Geben Sie den Wert an, den die Zahl erreichen soll."
+
 #: components/admin/accounts-tab.tsx
 msgid "Give their display name."
 msgstr "Geben Sie den Anzeigenamen an."
@@ -10465,6 +10499,11 @@ msgstr "Zeigen Sie auf eine Funktion, um zu sehen, was sie tut."
 #: components/admin/sign-in-trail.tsx
 msgid "How"
 msgstr "Wie"
+
+#: components/history/setting-words.ts
+#: components/table/automation-figure.tsx
+msgid "How it passes the value"
+msgstr "Wie sie den Wert erreicht"
 
 #: components/table/take-settings.tsx
 msgid "How its rows are drawn"
@@ -11382,6 +11421,10 @@ msgstr "Seine Bedingung liest eine Person: Die Links des Formulars fragen keine 
 #: components/admin/health-tab.tsx
 msgid "its extension.json does not describe an extension"
 msgstr "seine extension.json beschreibt keine Erweiterung"
+
+#: components/table/automation-figure.tsx
+msgid "Its figure cannot be read since {date}"
+msgstr "Ihre Zahl kann seit {date} nicht gelesen werden"
 
 #: components/admin/health-tab.tsx
 msgid "its folder’s name must be lowercase letters, digits and hyphens"
@@ -14093,6 +14136,10 @@ msgstr "Nicht ausgeführt: Ein darin genanntes Feld wurde gelöscht oder liegt i
 msgid "Not run: its script may read a field that was deleted, until it is saved again"
 msgstr "Nicht ausgeführt: Ihr Skript liest möglicherweise ein gelöschtes Feld, bis es erneut gespeichert wird"
 
+#: lib/known-text.ts
+msgid "Not run: the figure it watches could not be read for an hour. It is still tried every 15 minutes"
+msgstr "Nicht ausgeführt: Die beobachtete Zahl konnte eine Stunde lang nicht gelesen werden. Es wird weiter alle 15 Minuten versucht"
+
 #: components/table/import-page.tsx
 msgid "Not said: refuse 1,234, and read 1.234 with a decimal point"
 msgstr "Nicht angegeben: 1,234 ablehnen und 1.234 mit Dezimalpunkt lesen"
@@ -14381,6 +14428,10 @@ msgstr "Der letzten 2 Tage ({count})"
 #: components/settings/webhooks-panel.tsx
 msgid "Of the last 7 days ({count})"
 msgstr "Der letzten 7 Tage ({count})"
+
+#: components/table/automations-page.tsx
+msgid "Of the rows that meet (no condition: all of them)"
+msgstr "Der Zeilen, die Folgendes erfüllen (keine Bedingung: alle)"
 
 #: components/admin/security-tab.tsx
 msgid "Off"
@@ -15813,6 +15864,7 @@ msgid "Read and write"
 msgstr "Lesen und schreiben"
 
 #: components/dashboards/widget-form.tsx
+#: components/table/automation-figure.tsx
 msgid "Read as {read}."
 msgstr "Gelesen als {read}."
 
@@ -16786,6 +16838,14 @@ msgstr "Widerrufen"
 msgid "Rights at the end of this day"
 msgstr "Rechte am Ende dieses Tages"
 
+#: components/table/automation-figure.tsx
+msgid "rises above"
+msgstr "steigt über"
+
+#: components/table/automation-figure.tsx
+msgid "rises to or above"
+msgstr "erreicht oder übersteigt"
+
 #: components/admin/base-admin-members.tsx
 #: components/admin/invitations-panel.tsx
 #: components/admin/trails.tsx
@@ -16957,6 +17017,7 @@ msgstr "Zeilenbedingung (Erstellung, Änderung, Status, Kommentar)"
 
 #: components/dashboards/chart-view.tsx
 #: components/dashboards/widget-form.tsx
+#: components/table/automation-figure.tsx
 msgid "Row count"
 msgstr "Zeilenanzahl"
 
@@ -20333,6 +20394,18 @@ msgstr "Die Felder eines Filters werden gleich ausgewählt: Daten mit Daten, Per
 msgid "The fields were up to date"
 msgstr "Die Felder waren auf dem neuesten Stand"
 
+#: components/table/automation-trial.tsx
+msgid "The figure is {figure} now, not past the value: it was tried as if it were."
+msgstr "Die Zahl ist jetzt {figure} und hat den Wert nicht erreicht: Es wurde getestet, als hätte sie es."
+
+#: components/table/automation-trial.tsx
+msgid "The figure is {figure} now, past the value."
+msgstr "Die Zahl ist jetzt {figure}: Sie hat den Wert erreicht."
+
+#: components/table/automation-figure.tsx
+msgid "The figure is worked out from the rows you may read, within a minute of a change in the table and every 15 minutes otherwise. The automation starts once, as the figure passes the value, and again only after it has come back."
+msgstr "Die Zahl wird aus den Zeilen berechnet, die Sie lesen dürfen: innerhalb einer Minute nach einer Änderung der Tabelle, sonst alle 15 Minuten. Die Automatisierung startet einmal, wenn die Zahl den Wert erreicht, und erst dann wieder, wenn sie zwischendurch zurückgegangen ist."
+
 #: components/dashboards/widget-form.tsx
 msgid "The figure says how much of it is reached."
 msgstr "Die Kennzahl sagt, wie viel davon erreicht ist."
@@ -21118,6 +21191,10 @@ msgstr "Wie viele Zeilen eine Datei einbringt und ein Export ausgibt, wird hier 
 msgid "The rows that match a filter"
 msgstr "Die Zeilen, die einem Filter entsprechen"
 
+#: components/table/automations-page.tsx
+msgid "The rows the figure is of"
+msgstr "Die Zeilen, aus denen die Zahl kommt"
+
 #: components/table/row-trash-dialog.tsx
 msgid "The rows you deleted come back as drafts, with their original number. Rows others deleted are not listed here."
 msgstr "Die von Ihnen gelöschten Zeilen kommen als Entwürfe zurück, mit ihrer ursprünglichen Nummer. Von anderen gelöschte Zeilen sind hier nicht aufgeführt."
@@ -21385,6 +21462,10 @@ msgstr "Die beiden neuen Passwörter stimmen nicht überein."
 msgid "The two passwords differ."
 msgstr "Die beiden Passwörter stimmen nicht überein."
 
+#: components/table/automation-figure.tsx
+msgid "The value is written as the figure is."
+msgstr "Der Wert wird wie die Zahl geschrieben."
+
 #: lib/errors.ts
 msgid "The value of {detail} cannot go in the address of a call: it is empty, or it would call another address."
 msgstr "Der Wert von {detail} kann nicht in die Adresse eines Aufrufs eingesetzt werden: Er ist leer oder würde eine andere Adresse aufrufen."
@@ -21528,6 +21609,10 @@ msgstr "Dann:"
 #: lib/errors.ts
 msgid "There is no field you can read here, so there is nothing to export"
 msgstr "Hier gibt es kein Feld, das Sie lesen dürfen, also nichts zu exportieren"
+
+#: components/table/automation-trial.tsx
+msgid "There is no figure now, as no row gives one: it was tried as if it had passed the value."
+msgstr "Es gibt jetzt keine Zahl, da keine Zeile eine ergibt: Es wurde getestet, als hätte sie den Wert erreicht."
 
 #: components/admin/logs-tab.tsx
 msgid "These are the recent lines of this process, newest first. They are kept in memory and disappear when the process stops. The database and the file store keep their own logs where they run."
@@ -23638,6 +23723,7 @@ msgstr "Prüfer"
 
 #: components/admin/limits-tab.tsx
 #: components/history/setting-words.ts
+#: components/table/automation-figure.tsx
 #: components/table/automations-page.tsx
 #: components/table/filter-builder.tsx
 #: components/table/import-report.tsx
@@ -24569,6 +24655,10 @@ msgstr "Schreiben Sie einen Tag als JJJJ-MM-TT, oder lassen Sie das Feld leer."
 msgid "Write a duration, such as 7:30, or leave it empty."
 msgstr "Schreiben Sie eine Dauer, etwa 7:30, oder lassen Sie das Feld leer."
 
+#: components/table/automation-figure.tsx
+msgid "Write a duration, such as 7:30."
+msgstr "Schreiben Sie eine Dauer, etwa 7:30."
+
 #: components/fields/field-settings.tsx
 msgid "Write a number the field takes, or leave it empty."
 msgstr "Schreiben Sie eine Zahl, die das Feld annimmt, oder lassen Sie es leer."
@@ -24577,6 +24667,10 @@ msgstr "Schreiben Sie eine Zahl, die das Feld annimmt, oder lassen Sie es leer."
 #: components/fields/field-settings.tsx
 msgid "Write a number, or leave it empty."
 msgstr "Schreiben Sie eine Zahl, oder lassen Sie das Feld leer."
+
+#: components/table/automation-figure.tsx
+msgid "Write a number."
+msgstr "Schreiben Sie eine Zahl."
 
 #: components/table/filter-builder.tsx
 msgid "Write a whole number of days, {max} at most."

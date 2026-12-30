@@ -640,6 +640,57 @@ describe("automationFieldsGone", () => {
   });
 });
 
+describe("the fields of a figure an automation watches", () => {
+  const watch = (column: string, state: string, text = "{{figure}}") =>
+    parts(
+      {
+        type: "figure_passes",
+        fn: "sum",
+        column,
+        filter: is(state, "a"),
+        is: "lt",
+        value: "10",
+      },
+      [{ type: "notify", users: [OWN], message: text }],
+    );
+
+  it("marks the one deleted, its own or its filter's, in its own table alone", () => {
+    const flow = watch("stock", "state");
+    const trigger = (column: string, state: string) =>
+      watch(column, state).trigger;
+    expect(forgetFieldInAutomation(flow, OWN, "stock")?.trigger).toEqual(
+      trigger("tableurdb_removed", "state"),
+    );
+    expect(forgetFieldInAutomation(flow, OWN, "state")?.trigger).toEqual(
+      trigger("stock", "tableurdb_removed"),
+    );
+    expect(forgetFieldInAutomation(flow, OWN, "title")).toBeNull();
+    expect(forgetFieldInAutomation(flow, LOG, "stock")).toBeNull();
+  });
+
+  it("holds it while one is in the trash or deleted", () => {
+    const flow = watch("stock", "state");
+    const gone = (live: string[], trashed: string[] = []) =>
+      automationFieldsGone(flow, tables({ live, trashed })).fields;
+    expect(gone(["stock", "state"])).toBe(false);
+    expect(gone(["state"], ["stock"])).toBe(true);
+    expect(gone(["stock"], ["state"])).toBe(true);
+  });
+
+  it("gives the figure to its texts, and to no other's", () => {
+    const own = tables({ live: ["stock", "state"] });
+    expect(unknownTextKeys(watch("stock", "state"), own)).toEqual([]);
+    const { actions } = watch("stock", "state");
+    expect(
+      unknownTextKeys(parts({ type: "row_created" }, actions), own),
+    ).toEqual(["figure"]);
+    // No row passes a value: a field has nothing to say there.
+    expect(unknownTextKeys(watch("stock", "state", "{{stock}}"), own)).toEqual([
+      "stock",
+    ]);
+  });
+});
+
 describe("automationFieldsGone, step by step", () => {
   const trashedPrice = tables({ live: [], trashed: ["price"] });
 

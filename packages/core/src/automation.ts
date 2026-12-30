@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { type FilterGroup, filterGroupSchema } from "./filter";
+import {
+  filterColumnNames,
+  type FilterGroup,
+  filterGroupSchema,
+} from "./filter";
 import { isTimeZone, OPTION_NAME_CHARS } from "./field-config";
 import {
   callHeaderRefusal,
@@ -9,11 +13,13 @@ import {
 } from "./http-header";
 import { columnNameSchema } from "./names";
 import { cellText } from "./csv";
+import { compareDecimals, isDecimalString, numberToDecimal } from "./decimal";
 import { AppError } from "./errors";
 import { ceilingOf } from "./limits";
 import { LOCALES } from "./locales";
 import { ownValue } from "./own-value";
 import { cutTo } from "./plain-text";
+import { AGGREGATE_FNS, type AggregateFn } from "./query/read";
 import { descriptionSchema } from "./schemas";
 
 export { MAX_CALL_HEADERS };
@@ -115,6 +121,15 @@ const callProofSchema = z.discriminatedUnion("type", [
 
 export type CallProof = z.infer<typeof callProofSchema>;
 
+/** The figures that give a number, which may pass another. */
+export const FIGURE_MEASURES = AGGREGATE_FNS.filter(
+  (fn): fn is Exclude<AggregateFn, "earliest" | "latest"> =>
+    fn !== "earliest" && fn !== "latest",
+);
+
+/** How a figure is held to a value, in the words of a filter. */
+export const FIGURE_COMPARISONS = ["lt", "lte", "gte", "gt"] as const;
+
 export const automationTriggerSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("row_created") }).strict(),
   z
@@ -137,6 +152,25 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({ type: z.literal("enters_filter"), filter: filterGroupSchema })
+    .strict(),
+  /**
+   * A figure of the table's rows passes a value (ADR 0305): once as it does,
+   * and again only after it has come back.
+   */
+  z
+    .object({
+      type: z.literal("figure_passes"),
+      fn: z.enum(FIGURE_MEASURES),
+      /** The field it is worked out of; none for a count of the rows. */
+      column: columnNameSchema.optional(),
+      /** The rows it is of; all of them when absent. */
+      filter: filterGroupSchema.optional(),
+      is: z.enum(FIGURE_COMPARISONS),
+      /** In the figure's own unit: a duration's is the second. */
+      value: z.string().max(100).refine(isDecimalString, {
+        error: "Invalid automation",
+      }),
+    })
     .strict(),
   z
     .object({
@@ -626,6 +660,7 @@ const TRIGGER_ROWS = {
   commented: "row",
   called: "row",
   row_deleted: "gone",
+  figure_passes: "none",
   schedule: "none",
   webhook: "none",
 } as const satisfies Record<AutomationTrigger["type"], "row" | "gone" | "none">;
@@ -662,6 +697,48 @@ export function isAwaitedChange(
   return (
     left !== taken && among(trigger.before, left) && among(trigger.after, taken)
   );
+}
+
+export type FigureTrigger = Extract<
+  AutomationTrigger,
+  { type: "figure_passes" }
+>;
+
+/** The fields a figure is worked out of: its own, and those of its filter. */
+export function figureFields({ column, filter }: FigureTrigger): string[] {
+  return [
+    ...new Set([
+      ...(column === undefined ? [] : [column]),
+      ...(filter ? filterColumnNames(filter) : []),
+    ]),
+  ];
+}
+
+/**
+ * Whether a figure, as it is read, is past the value its trigger names. A
+ * sum of no row is nothing in stock, and is held to it as zero; no other
+ * figure of nothing is past anything.
+ */
+export function figurePasses(
+  { fn, is, value }: Pick<FigureTrigger, "fn" | "is" | "value">,
+  figure: unknown,
+): boolean {
+  const held =
+    typeof figure === "number"
+      ? numberToDecimal(figure)
+      : (figure ?? (fn === "sum" ? "0" : null));
+  if (!isDecimalString(held)) return false;
+  const order = compareDecimals(held, value);
+  switch (is) {
+    case "lt":
+      return order < 0;
+    case "lte":
+      return order <= 0;
+    case "gte":
+      return order >= 0;
+    case "gt":
+      return order > 0;
+  }
 }
 
 /** What a call must give to start an automation, where one is asked. */
@@ -837,6 +914,13 @@ function checkShape(
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
   if (input.trigger.type === "schedule" && !sayWhen(input.trigger)) {
+    context.addIssue({ code: "custom", message: "Invalid automation" });
+  }
+  // Only the rows are counted without a field.
+  if (
+    input.trigger.type === "figure_passes" &&
+    (input.trigger.column === undefined) !== (input.trigger.fn === "count_all")
+  ) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
 }
@@ -1374,7 +1458,9 @@ export function automationFilters(automation: {
 }): Array<{ tableId: string; filter: FilterGroup }> {
   const { tableId, trigger, actions } = automation;
   return [
-    ...(trigger.type === "enters_filter"
+    ...((trigger.type === "enters_filter" ||
+      trigger.type === "figure_passes") &&
+    trigger.filter
       ? [{ tableId, filter: trigger.filter }]
       : []),
     ...actions.flatMap((action) => {
@@ -1552,6 +1638,9 @@ export const COMMENT_KEYS = [
   "comment_field",
 ] as const;
 
+/** What a figure that passed a value gives the texts: the figure, as it was read. */
+export const FIGURE_KEY = "figure";
+
 /**
  * Those a trigger gives: a row that is gone has no address any more, and one
  * without a row gives neither.
@@ -1563,7 +1652,8 @@ export function triggerKeys(type: AutomationTrigger["type"]): string[] {
       row === "row" ||
       (key !== "record_url" && (key !== "record_id" || row === "gone")),
   );
-  return type === "commented" ? [...own, ...COMMENT_KEYS] : own;
+  if (type === "commented") return [...own, ...COMMENT_KEYS];
+  return type === "figure_passes" ? [...own, FIGURE_KEY] : own;
 }
 
 /** Minutes east of UTC for `timeZone` at `date`. */

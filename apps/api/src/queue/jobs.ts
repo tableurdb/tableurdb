@@ -38,6 +38,8 @@ export const TASKS = {
   automationSchedules: "automation_schedules",
   /** The conditions that runs wait for, read again (ADR 0285). */
   automationWaits: "automation_waits",
+  /** The figures automations watch, read again (ADR 0305). */
+  automationFigures: "automation_figures",
   /** Whose author is gone, told to whoever may take it over (ADR 0290). */
   authorsGone: "authors_gone",
   /** The restore points bases make by themselves (ADR 0263). */

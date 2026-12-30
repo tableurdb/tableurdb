@@ -419,7 +419,11 @@ export const automationsRouter = t.router({
         };
       }),
     ),
-  setEnabled: asking({ asks: ["automations.manage"] })
+  // What its author may do is asked as its condition or its figure is read.
+  setEnabled: asking({
+    asks: ["automations.manage"],
+    also: ["rows.write", "data.export"],
+  })
     .input(z.object({ automationId: z.uuid(), enabled: z.boolean() }))
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {

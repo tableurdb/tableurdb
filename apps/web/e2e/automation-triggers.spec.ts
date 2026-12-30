@@ -201,6 +201,99 @@ test("an automation runs at the pace chosen", async ({ page }) => {
   ).toHaveCount(1, { timeout: 30_000 });
 });
 
+test("an automation starts as a figure passes a value, and says when it was read", async ({
+  page,
+}) => {
+  // The figures of the tables that changed are read once a minute.
+  test.setTimeout(180_000);
+  await signUpWithTable(page, "Stock Keeper");
+  const tableId = tableIdOf(page);
+  await send(page, "catalog.addColumn", {
+    tableId,
+    name: "stock",
+    label: "Stock",
+    fieldType: "number",
+    config: {
+      number: { style: "currency", currency: "EUR", precision: 2 },
+    },
+  });
+  const made = async (name: string, stock: string) => {
+    const answer = await send(page, "rows.insert", {
+      tableId,
+      values: { name, stock, status: "To do" },
+    });
+    const id = /[0-9a-f-]{36}/.exec(JSON.stringify(answer.result.data))?.[0];
+    if (!id) throw new Error("no row");
+    return id;
+  };
+  const bolts = await made("Bolts", "900");
+  await made("Nuts", "600.5");
+  await page.reload();
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Automations" }).click();
+  const main = await newAutomation(page, "Order again");
+  await main
+    .getByLabel("When")
+    .selectOption({ label: "A figure passes a value" });
+  const figure = main.getByLabel("Figure", { exact: true });
+  const value = main.getByLabel("Value", { exact: true }).first();
+  await expect(figure).toHaveValue("count_all");
+  await expect(main.getByLabel("Field", { exact: true })).toHaveCount(0);
+  await figure.selectOption({ label: "Sum" });
+  await expect(main.getByLabel("Field", { exact: true })).toHaveValue("stock");
+  await main
+    .getByLabel("How it passes the value")
+    .selectOption({ label: "falls below" });
+  // No row passes a value: an action on one is not for it.
+  await main
+    .getByLabel("Action", { exact: true })
+    .selectOption({ label: "Create a row" });
+  await main.getByLabel("Field to fill").selectOption({ label: "Notes" });
+  const noted = main.getByLabel("Value", { exact: true }).last();
+  await noted.fill("Only {{figure}} left");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(
+    main.getByText("Give the value the figure is to pass."),
+  ).toBeVisible();
+  await expect(value).toBeFocused();
+  await value.fill("a thousand");
+  await expect(main.getByText("Write a number.")).toBeVisible();
+  await value.fill("1,000");
+  await expect(main.getByText("Read as €1,000.00.")).toBeVisible();
+  await fitsAPhone(page);
+
+  // Tried, it says the figure as it is, and does as if it had passed.
+  await main.getByRole("button", { name: "Try", exact: true }).click();
+  const trial = main.getByRole("region", { name: "Trial" });
+  await expect(
+    trial.getByText(
+      "The figure is €1,500.50 now, not past the value: it was tried as if it were.",
+    ),
+  ).toBeVisible();
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await page.reload();
+  await expect(value).toHaveValue("1000");
+  await expect(figure).toHaveValue("sum");
+  await main.getByRole("button", { name: "Cancel" }).click();
+  await expect(main.getByText(/^Figure read /)).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  await send(page, "rows.updateMany", {
+    tableId,
+    updates: [{ rowId: bolts, values: { stock: "100" } }],
+  });
+  await page
+    .getByRole("navigation", { name: "Bases" })
+    .getByRole("link", { name: "Samples" })
+    .click();
+  // Kept as it was read: a field that is a number takes it as one.
+  const notes = page.locator('[role="gridcell"][data-column="notes"]');
+  await expect(notes.filter({ hasText: "Only 700.5" })).toHaveCount(1, {
+    timeout: 90_000,
+  });
+});
+
 test("an automation starts on a comment, and on a thread resolved", async ({
   page,
 }) => {

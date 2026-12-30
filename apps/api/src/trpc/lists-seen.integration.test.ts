@@ -149,6 +149,19 @@ describe("the automations and webhooks someone is shown", () => {
         actions: [{ type: "update_record", values: { team: "seen" } }],
       },
       {
+        name: "Count pay",
+        trigger: {
+          type: "figure_passes",
+          fn: "count_filled",
+          column: "salary",
+          is: "gte",
+          value: "5",
+        },
+        actions: [
+          { type: "create_record", tableId: people, values: { team: "seen" } },
+        ],
+      },
+      {
         name: "Book",
         trigger: { type: "row_created" },
         actions: [
@@ -259,6 +272,7 @@ describe("the automations and webhooks someone is shown", () => {
       "Watch pay",
       "Mail pay",
       "Filter pay",
+      "Count pay",
       "Book",
       "Book amount",
     ];
@@ -267,11 +281,11 @@ describe("the automations and webhooks someone is shown", () => {
     // The salary and the amount, wherever an automation names them.
     expect(await listed(planner)).toEqual({
       names: ["Tidy", "Book"],
-      withheld: 4,
+      withheld: 5,
     });
     // The payroll's fields, as they do not read its rows.
     expect(await listed(keeper)).toEqual({
-      names: ["Tidy", "Watch pay", "Mail pay", "Filter pay"],
+      names: ["Tidy", "Watch pay", "Mail pay", "Filter pay", "Count pay"],
       withheld: 2,
     });
 

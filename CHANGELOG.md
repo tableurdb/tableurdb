@@ -99,6 +99,12 @@ first.
   last one at once are not both taken. The link then says that the form has all the
   answers it takes. A row deleted gives its place back, and the settings say how many are
   taken. New refusal: `form_full`. Migration 0042. ADR 0291.
+- **An automation starts when a figure passes a value:** the stock falls below a thousand,
+  ten requests are open, the month's hours pass 150. "A figure passes a value" takes any
+  figure of the table, of all its rows or those of a filter, and a value written as the
+  figure is. It starts once, as the figure passes, and again only after it has come back;
+  the figure is read within a minute of a change, and every quarter of an hour otherwise.
+  Texts take it as `{{figure}}`. Migration 0046. ADR 0305.
 - **A dashboard says when its figures were read,** under its name, in the app and on a
   public link, and which could not be read again. A button beside it reads them again, for a
   client's table changed outside TableurDB, and another gives them the whole screen, without

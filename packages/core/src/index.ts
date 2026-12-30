@@ -157,6 +157,15 @@ export {
   type ShownColumn,
   type NamesOfPeople,
 } from "./cell-display";
+
+export {
+  aggregateKeepsFormat,
+  durationFormatOf,
+  formatAggregate,
+  formatAggregateBeside,
+  numberFormatOf,
+  sharesOf,
+} from "./aggregate-display";
 export { jsonCellText, prettyJson } from "./json-text";
 export { sameAsSeen, sameFieldValue } from "./seen-cell";
 
@@ -421,6 +430,12 @@ export {
   MAX_NESTED_ACTIONS,
   MAX_SCRIPT_LENGTH,
   COMMENT_KEYS,
+  FIGURE_COMPARISONS,
+  FIGURE_KEY,
+  FIGURE_MEASURES,
+  type FigureTrigger,
+  figureFields,
+  figurePasses,
   daysFromToday,
   TEMPLATE_KEYS,
   AUTOMATION_NAME_CHARS,
@@ -1045,7 +1060,11 @@ export {
   type StoredCell,
 } from "./cell-conversion";
 
-export { definitionSeenWhole, fieldsSeenWhole } from "./query/seen-whole";
+export {
+  definitionSeenWhole,
+  fieldsSeenWhole,
+  fieldsShown,
+} from "./query/seen-whole";
 
 export {
   type EngineAccess,

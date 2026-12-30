@@ -13,22 +13,34 @@ import { findColumn } from "./engine";
 /** What a field is worked out from: its settings and the rows it links to. */
 type Definition = Pick<EngineColumn, "config" | "relation">;
 
+/**
+ * How much of a field its reader must read: its value on every row, or on
+ * those they read, however few.
+ */
+type Reading = "whole" | "shown";
+
 /** Whether nothing at all is kept from the reader, in any table reached. */
 function readsAll(engine: EngineCatalog): boolean {
   return !engine.access && [...engine.tables.keys()].every(engine.readable);
 }
 
-/** Every row of a table, when the reader reads each of them. */
-function rowsSeen(engine: EngineCatalog, tableId: string) {
-  return engine.readable(tableId) && !engine.access?.rowFilter(tableId)
+/** A table whose rows the reader reads: each of them, or some. */
+function rowsSeen(engine: EngineCatalog, tableId: string, reading: Reading) {
+  return engine.readable(tableId) &&
+    (reading === "shown" || !engine.access?.rowFilter(tableId))
     ? engine.tables.get(tableId)
     : undefined;
 }
 
-function isShown(engine: EngineCatalog, tableId: string, name: string) {
+function isShown(
+  engine: EngineCatalog,
+  tableId: string,
+  name: string,
+  reading: Reading,
+) {
   return !(
     engine.access?.hidden(tableId, name) ||
-    engine.access?.shownOn?.(tableId, name)
+    (reading === "whole" && engine.access?.shownOn?.(tableId, name))
   );
 }
 
@@ -37,6 +49,7 @@ function inputsOf(
   engine: EngineCatalog,
   table: EngineTable,
   { config, relation }: Definition,
+  reading: Reading,
 ): Array<{ table: EngineTable; names: readonly string[] }> | undefined {
   const inputs = [];
   if (config.expr) {
@@ -49,13 +62,14 @@ function inputsOf(
       : findColumn(table, config.relation);
   if (config.relation !== undefined) {
     // The link is read for the rows it reaches, not for the names it shows.
-    if (!link?.relation || !isShown(engine, table.id, link.name)) return;
-    const linked = rowsSeen(engine, link.relation.targetTableId);
+    if (!link?.relation || !isShown(engine, table.id, link.name, reading))
+      return;
+    const linked = rowsSeen(engine, link.relation.targetTableId, reading);
     if (!linked) return;
     inputs.push({ table: linked, names: throughLink(config) });
   }
   if (relation) {
-    const linked = rowsSeen(engine, relation.targetTableId);
+    const linked = rowsSeen(engine, relation.targetTableId, reading);
     if (!linked) return;
     inputs.push({
       table: linked,
@@ -77,13 +91,20 @@ export function definitionSeenWhole(
   engine: EngineCatalog,
   definition: Definition,
 ): boolean {
-  if (readsAll(engine)) return true;
+  return readsAll(engine) || definitionRead(engine, definition, "whole");
+}
+
+function definitionRead(
+  engine: EngineCatalog,
+  definition: Definition,
+  reading: Reading,
+): boolean {
   const waiting = [{ table: engine.table, definition }];
   const visited = new Set<string>();
   // A list rather than a call in a call: a chain of formulas may be as long
   // as a table is wide.
   for (const next of waiting) {
-    const inputs = inputsOf(engine, next.table, next.definition);
+    const inputs = inputsOf(engine, next.table, next.definition, reading);
     if (!inputs) return false;
     for (const { table, names } of inputs) {
       for (const name of names) {
@@ -92,7 +113,7 @@ export function definitionSeenWhole(
         visited.add(key);
         const column = findColumn(table, name);
         // One that is gone may have been hidden: nothing says it was not.
-        if (!column || !isShown(engine, table.id, name)) return false;
+        if (!column || !isShown(engine, table.id, name, reading)) return false;
         waiting.push({ table, definition: column });
       }
     }
@@ -108,15 +129,32 @@ export function fieldsSeenWhole(
   engine: EngineCatalog,
   names: readonly string[],
 ): boolean {
-  return (
-    readsAll(engine) ||
-    names.every((name) => {
-      const column = findColumn(engine.table, name);
-      return (
-        column !== undefined &&
-        isShown(engine, engine.table.id, name) &&
-        definitionSeenWhole(engine, column)
-      );
-    })
-  );
+  return readsAll(engine) || fieldsRead(engine, names, "whole");
+}
+
+/**
+ * Whether none of these fields, nor anything they are worked out from, is kept
+ * from the reader altogether, or gone: what they read of them is then of their
+ * own rows and values, never of an empty field that stands for one unseen.
+ */
+export function fieldsShown(
+  engine: EngineCatalog,
+  names: readonly string[],
+): boolean {
+  return fieldsRead(engine, names, "shown");
+}
+
+function fieldsRead(
+  engine: EngineCatalog,
+  names: readonly string[],
+  reading: Reading,
+): boolean {
+  return names.every((name) => {
+    const column = findColumn(engine.table, name);
+    return (
+      column !== undefined &&
+      isShown(engine, engine.table.id, name, reading) &&
+      definitionRead(engine, column, reading)
+    );
+  });
 }

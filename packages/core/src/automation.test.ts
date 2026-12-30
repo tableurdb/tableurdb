@@ -8,6 +8,9 @@ import {
   answersCall,
   automationsCalled,
   createAutomationInputSchema,
+  figureFields,
+  figurePasses,
+  type FigureTrigger,
   fillSecrets,
   goesOn,
   hasScript,
@@ -959,6 +962,95 @@ describe("an automation that waits", () => {
   });
 });
 
+describe("a figure that passes a value", () => {
+  const when = (rest: object) => ({
+    type: "figure_passes",
+    fn: "sum",
+    column: "stock",
+    is: "lt",
+    value: "10",
+    ...rest,
+  });
+  const taken = (rest: object) =>
+    createAutomationInputSchema.safeParse({
+      tableId: TABLE,
+      name: "Stock",
+      trigger: when(rest),
+      actions: [
+        { type: "send_email", to: "a@example.org", subject: "s", body: "b" },
+      ],
+    }).success;
+  const open = (column: string) => ({
+    conjunction: "and" as const,
+    conditions: [{ column, op: "is" as const, value: "Open" }],
+  });
+
+  it("is a figure that gives a number, held to an exact one", () => {
+    expect(taken({})).toBe(true);
+    expect(taken({ value: "-0.50", is: "gte" })).toBe(true);
+    expect(taken({ filter: open("state") })).toBe(true);
+    // A date passes nothing, and neither does what is no number.
+    expect(taken({ fn: "earliest" })).toBe(false);
+    expect(taken({ value: "" })).toBe(false);
+    expect(taken({ value: "ten" })).toBe(false);
+    expect(taken({ value: 10 })).toBe(false);
+    expect(taken({ is: "is" })).toBe(false);
+  });
+
+  it("is of a field, but for a count of the rows", () => {
+    expect(taken({ column: undefined })).toBe(false);
+    expect(taken({ fn: "count_all" })).toBe(false);
+    expect(taken({ fn: "count_all", column: undefined })).toBe(true);
+  });
+
+  it("names its own field and those of its filter, each once", () => {
+    const fields = (rest: object) =>
+      figureFields(when(rest) as unknown as FigureTrigger);
+    expect(fields({})).toEqual(["stock"]);
+    expect(fields({ filter: open("state") })).toEqual(["stock", "state"]);
+    expect(fields({ filter: open("stock") })).toEqual(["stock"]);
+    expect(fields({ fn: "count_all", column: undefined })).toEqual([]);
+  });
+
+  it("counts its filter among the automation's own", () => {
+    const filters = (rest: object) =>
+      automationFilters({
+        tableId: TABLE,
+        trigger: when(rest) as unknown as AutomationTrigger,
+        actions: [],
+      });
+    expect(filters({ filter: open("state") })).toEqual([
+      { tableId: TABLE, filter: open("state") },
+    ]);
+    expect(filters({})).toEqual([]);
+  });
+
+  it("is past it by the comparison asked, the value itself on one side", () => {
+    const past = (is: FigureTrigger["is"], figure: unknown) =>
+      figurePasses({ fn: "sum", is, value: "10" }, figure);
+    const at = (figure: unknown) =>
+      (["lt", "lte", "gte", "gt"] as const).filter((is) => past(is, figure));
+    expect(at("9.99")).toEqual(["lt", "lte"]);
+    expect(at("10.00")).toEqual(["lte", "gte"]);
+    expect(at("10.01")).toEqual(["gte", "gt"]);
+    // By their value, not letter by letter; a count comes as a number.
+    expect(at("9")).toEqual(["lt", "lte"]);
+    expect(at("100")).toEqual(["gte", "gt"]);
+    expect(at(1e21)).toEqual(["gte", "gt"]);
+  });
+
+  it("holds the sum of no row as zero, and any other figure of nothing to nothing", () => {
+    const under = (fn: FigureTrigger["fn"]) =>
+      figurePasses({ fn, is: "lt", value: "10" }, null);
+    expect(under("sum")).toBe(true);
+    expect(under("avg")).toBe(false);
+    expect(under("min")).toBe(false);
+    expect(figurePasses({ fn: "sum", is: "lt", value: "10" }, "NaN")).toBe(
+      false,
+    );
+  });
+});
+
 describe("what each trigger gives its actions of a row", () => {
   // One of each: a trigger added to the schema has its line here, or the
   // record does not compile.
@@ -975,6 +1067,7 @@ describe("what each trigger gives its actions of a row", () => {
     commented: { on: "added" },
     webhook: {},
     called: {},
+    figure_passes: { fn: "count_all", is: "gte", value: "10" },
   };
   const saved = (trigger: object, action: object) =>
     createAutomationInputSchema.safeParse({

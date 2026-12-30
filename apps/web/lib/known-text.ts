@@ -64,6 +64,7 @@ const KNOWN: Record<string, MessageDescriptor> = {
   "Script stopped": msg`The script was stopped`,
   "Not configured": msg`Not configured`,
   "Field gone": msg`Not run: a field it names was deleted or is in the trash`,
+  "Figure not read": msg`Not run: the figure it watches could not be read for an hour. It is still tried every 15 minutes`,
   "A trial does not write": msg`A trial does not write`,
   "A trial does not call an address": msg`A trial does not call an address`,
   "Script field gone": msg`Not run: its script may read a field that was deleted, until it is saved again`,

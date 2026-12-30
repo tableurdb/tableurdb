@@ -202,6 +202,11 @@ describe("the names someone saves", () => {
     await close?.();
   });
 
+  /** What an automation about no row may do. */
+  const noted = (): AutomationAction[] => [
+    { type: "create_record", tableId: people, values: { team: "b" } },
+  ];
+
   it.each<{ place: string; make: Make }>([
     {
       place: "a watched field",
@@ -213,6 +218,32 @@ describe("the names someone saves", () => {
       place: "a condition the row enters",
       make: (name: string) => ({
         trigger: { type: "enters_filter" as const, filter: where(name, "a") },
+      }),
+    },
+    {
+      place: "the field of a figure",
+      make: (name: string) => ({
+        actions: noted(),
+        trigger: {
+          type: "figure_passes" as const,
+          fn: "count_filled" as const,
+          column: name,
+          is: "gte" as const,
+          value: "5",
+        },
+      }),
+    },
+    {
+      place: "a condition of a figure's rows",
+      make: (name: string) => ({
+        actions: noted(),
+        trigger: {
+          type: "figure_passes" as const,
+          fn: "count_all" as const,
+          filter: where(name, "a"),
+          is: "gte" as const,
+          value: "5",
+        },
       }),
     },
     {
