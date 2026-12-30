@@ -167,7 +167,7 @@ export function useDescribeNotification() {
         const base = item.data?.base ?? "—";
         const name = item.data?.name;
         return name
-          ? t`No longer acting in ${base} (${where}): ${what}, made by ${name}, who no longer has access. Whoever saves one again takes it over`
+          ? t`No longer acting in ${base} (${where}): ${what}, made by ${name}, who no longer has the rights this needs. Whoever saves one again takes it over`
           : t`No longer acting in ${base} (${where}): ${what}, whose author's account is gone. Whoever saves one again takes it over`;
       }
       case "restore_point_failed": {

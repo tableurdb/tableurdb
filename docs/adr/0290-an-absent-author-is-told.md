@@ -21,8 +21,12 @@ over, once somebody had thought of it.
   webhook. An account switched off or erased has none.
 - **Whoever may take them over is told,** in the app and by mail as they chose: one notice
   for each absent author of a base, with how many, in which tables, and only of those the
-  reader may take over. Once, until somebody has or the author is back. What nobody may
-  take over is looked at again an hour later.
+  reader may take over: a person, no program, who reads all that one names and holds what
+  saving it asks. Once, until somebody has or the author is back. What nobody may take over
+  is looked at again an hour later.
+- **That it was told is written with the notice,** or neither is: one that could not be
+  written is told the next hour, and two sweeps at once tell it once. Whoever takes one
+  over is watched in their turn, from that minute.
 - **The lists say it at once,** on each line, without waiting for the hour.
 - **Saving one again takes it over,** as it always did: it acts with the rights of whoever
   saved it last. A webhook saved without a change does so too.

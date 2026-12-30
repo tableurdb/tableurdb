@@ -4,30 +4,43 @@
  * them over and of those alone, and over as soon as somebody has.
  */
 import { randomBytes } from "node:crypto";
-import type { Permission } from "@tableurdb/core";
+import type { AutomationAction, Permission } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { keyRing } from "./auth/key-ring.js";
-import { tellAuthorsGone } from "./authors-gone.js";
-import { listAutomations, saveAutomation } from "./automations.js";
+import { tellAuthorsGone } from "./authors-gone-told.js";
+import {
+  automationSeenBy,
+  listAutomations,
+  saveAutomation,
+} from "./automations.js";
+import { setTableAcl } from "./data/acl.js";
 import { withAudit } from "./data/audit-context.js";
 import { eraseAccount } from "./data/erasure.js";
+import { handOver } from "./data/handoff.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import type { DeliverDeps } from "./notify/deliver-person.js";
 import { recordingBus } from "./realtime/recording-bus.test-helpers.js";
 import { createTestDatabase } from "./test-database.js";
-import { createWebhook, listWebhooks, updateWebhook } from "./webhooks.js";
+import {
+  createWebhook,
+  listWebhooks,
+  updateWebhook,
+  webhookSeenBy,
+} from "./webhooks.js";
 
 const key = keyRing(randomBytes(32));
 
 describe("what somebody made, once they are gone", () => {
   let db: Database;
+  /** For what a test does in a migration's place. */
+  let migrator: Database;
   let close: (() => Promise<void>) | undefined;
   let owner = "";
   let serial = 0;
-  const { bus } = recordingBus();
-  const sweep = () => {
+  const { bus, published } = recordingBus();
+  const sweep = (more: Partial<DeliverDeps> = {}) => {
     const deps: DeliverDeps = {
       db,
       bus,
@@ -36,17 +49,21 @@ describe("what somebody made, once they are gone", () => {
       log: (error) => {
         throw error;
       },
+      ...more,
     };
     return tellAuthorsGone(deps);
   };
 
-  async function person(displayName: string): Promise<string> {
+  async function person(displayName: string, program = false): Promise<string> {
     serial += 1;
     const { id } = await db
       .insertInto("users")
       .values({
-        email: `person-${String(serial)}@example.org`,
+        email: program
+          ? `program-${String(serial)}@programs.invalid`
+          : `person-${String(serial)}@example.org`,
         displayName,
+        program,
       })
       .returning("id")
       .executeTakeFirstOrThrow();
@@ -102,10 +119,21 @@ describe("what somebody made, once they are gone", () => {
       await insertTable(db, owner, {
         baseId,
         name,
-        columns: [{ name: "ref", label: "Ref", fieldType: "text" }],
+        columns: [
+          { name: "ref", label: "Ref", fieldType: "text" },
+          { name: "salary", label: "Salary", fieldType: "text" },
+        ],
       })
     ).id;
-  const automation = async (tableId: string, by: string, id?: string) =>
+  const fills: AutomationAction[] = [
+    { type: "update_record", values: { ref: "new" } },
+  ];
+  const automation = async (
+    tableId: string,
+    by: string,
+    id?: string,
+    actions = fills,
+  ) =>
     (
       await saveAutomation(db, {
         id,
@@ -114,7 +142,7 @@ describe("what somebody made, once they are gone", () => {
         name: "Fill in",
         enabled: true,
         trigger: { type: "row_created" },
-        actions: [{ type: "update_record", values: { ref: "new" } }],
+        actions,
       })
     ).id;
   const webhook = async (tableId: string, by: string) =>
@@ -159,10 +187,12 @@ describe("what somebody made, once they are gone", () => {
         data: data as Record<string, string>,
       }))
       .filter(({ data }) => data.baseId === baseId)
-      .map(({ userId, data }) => ({ userId, ...data }));
+      .map(({ userId: reader, data }) => ({ reader, ...data }));
 
   beforeAll(async () => {
-    ({ db, close } = await createTestDatabase("authors_gone"));
+    const made = await createTestDatabase("authors_gone");
+    ({ db, close } = made);
+    migrator = made.owner.db;
     owner = await person("Olive Owner");
   }, 120_000);
   afterAll(async () => {
@@ -203,7 +233,7 @@ describe("what somebody made, once they are gone", () => {
     expect(await sweep()).toBe(1);
     expect(await told(baseId)).toEqual([
       {
-        userId: owner,
+        reader: owner,
         baseId,
         base: name,
         at: other,
@@ -213,6 +243,7 @@ describe("what somebody made, once they are gone", () => {
         tables: "Clients, Orders",
         more: "0",
         name: "Ada Author",
+        userId: author,
       },
     ]);
     // Nothing of what they are changed: the change trail holds no line of it.
@@ -274,10 +305,10 @@ describe("what somebody made, once they are gone", () => {
     await account(author, new Date());
     expect(await sweep()).toBe(2);
     const people = await told(baseId);
-    expect(people.map(({ userId }) => userId).sort()).toEqual(
+    expect(people.map(({ reader }) => reader).sort()).toEqual(
       [owner, helper].sort(),
     );
-    expect(people.find(({ userId }) => userId === helper)).toMatchObject({
+    expect(people.find(({ reader }) => reader === helper)).toMatchObject({
       automations: "1",
       webhooks: "0",
       tables: "Orders",
@@ -361,7 +392,7 @@ describe("what somebody made, once they are gone", () => {
     const heir = await person("Hal Heir");
     await give(heir, "owner", { baseId });
     expect(await sweep()).toBe(1);
-    expect((await told(baseId)).map(({ userId }) => userId)).toEqual([heir]);
+    expect((await told(baseId)).map(({ reader }) => reader)).toEqual([heir]);
   });
 
   it("forgets the name of an account erased, and says no more of it", async () => {
@@ -411,5 +442,248 @@ describe("what somebody made, once they are gone", () => {
       automations: "1",
       webhooks: "1",
     });
+  });
+
+  const KEEPS: readonly Permission[] = [
+    "rows.read",
+    "rows.write",
+    "data.export",
+    "automations.manage",
+    "webhooks.manage",
+  ];
+  /** Told of nobody at first, then of an owner given the base since. */
+  const heirAlone = async (baseId: string) => {
+    expect(await sweep()).toBe(0);
+    const heir = await person("Hal Heir");
+    await give(heir, "owner", { baseId });
+    expect(await sweep()).toBe(1);
+    expect((await told(baseId)).map(({ reader }) => reader)).toEqual([heir]);
+  };
+  /** A base whose only owner made what is in it, and is about to go. */
+  async function alone() {
+    const boss = await person("Bea Boss");
+    const { id: baseId } = await insertBase(db, boss, { name: "Alone" });
+    return { boss, baseId, tableId: await tableOf(baseId, "Orders") };
+  }
+
+  it("tells nobody of what names a field hidden from them", async () => {
+    const { boss, baseId, tableId } = await alone();
+    const helper = await person("Hugo Helper");
+    await give(helper, KEEPS, { tableId });
+    await setTableAcl(db, boss, {
+      tableId,
+      userId: helper,
+      rowFilter: null,
+      columns: [
+        { column: "ref", access: "write" },
+        { column: "salary", access: "hide" },
+      ],
+    });
+    const made = await automation(tableId, boss, undefined, [
+      { type: "update_record", values: { ref: "{{salary}}" } },
+    ]);
+    const { id: hook } = await createWebhook(db, key, {
+      tableId,
+      createdBy: boss,
+      kind: "smtp",
+      target: "orders@example.org",
+      events: ["update"],
+      watchColumns: ["salary"],
+    });
+    await expect(automationSeenBy(db, helper, made)).rejects.toThrow();
+    await expect(webhookSeenBy(db, helper, hook)).rejects.toThrow();
+    await account(boss, new Date());
+    await heirAlone(baseId);
+  });
+
+  it("tells them of the others all the same", async () => {
+    const { boss, baseId, tableId } = await alone();
+    const helper = await person("Hugo Helper");
+    await give(helper, KEEPS, { tableId });
+    await setTableAcl(db, boss, {
+      tableId,
+      userId: helper,
+      rowFilter: null,
+      columns: [
+        { column: "ref", access: "write" },
+        { column: "salary", access: "hide" },
+      ],
+    });
+    await automation(tableId, boss);
+    await automation(tableId, boss, undefined, [
+      { type: "update_record", values: { salary: "x" } },
+    ]);
+    await account(boss, new Date());
+    expect(await sweep()).toBe(1);
+    expect(await told(baseId)).toEqual([
+      expect.objectContaining({ reader: helper, automations: "1" }),
+    ]);
+  });
+
+  it("tells nobody of what they would be refused to save", async () => {
+    const { boss, baseId, tableId } = await alone();
+    const helper = await person("Hugo Helper");
+    await give(helper, ["rows.read", "rows.write", "automations.manage"], {
+      baseId,
+    });
+    await automation(tableId, boss, undefined, [
+      {
+        type: "send_email",
+        to: "orders@example.org",
+        subject: "New",
+        body: "{{ref}}",
+      },
+    ]);
+    await account(boss, new Date());
+    await heirAlone(baseId);
+  });
+
+  it("tells no program, which takes nothing over", async () => {
+    const { boss, baseId, tableId } = await alone();
+    await give(await person("Robot", true), KEEPS, { baseId });
+    await automation(tableId, boss);
+    await account(boss, new Date());
+    await heirAlone(baseId);
+  });
+
+  it("takes a former name out of what was told, whatever they were called since", async () => {
+    const { baseId, author, tableId } = await world();
+    await automation(tableId, author);
+    await account(author, new Date());
+    await sweep();
+    await db
+      .updateTable("users")
+      .set({ displayName: "Ada Married" })
+      .where("id", "=", author)
+      .execute();
+    await eraseAccount(db, author);
+    expect(JSON.stringify(await told(baseId))).not.toContain("Ada");
+  });
+
+  it("tells of whoever took it over and left within the hour", async () => {
+    const { baseId, author, tableId } = await world();
+    const made = await automation(tableId, author);
+    const hook = await webhook(tableId, author);
+    await account(author, new Date());
+    expect(await sweep()).toBe(1);
+    const nora = await person("Nora Next");
+    await give(nora, "owner", { baseId });
+    await automation(tableId, nora, made);
+    await updateWebhook(db, key, nora, hook, { includeValues: false });
+    await account(nora, new Date());
+    expect(await sweep()).toBe(1);
+    expect((await told(baseId)).at(-1)).toMatchObject({
+      name: "Nora Next",
+      automations: "1",
+      webhooks: "1",
+    });
+  });
+
+  it("tells of whoever was handed it and left within the hour", async () => {
+    const { baseId, author, tableId } = await world();
+    await automation(tableId, author);
+    await webhook(tableId, author);
+    await account(author, new Date());
+    expect(await sweep()).toBe(1);
+    const nora = await person("Nora Next");
+    await give(nora, "owner", { baseId });
+    await handOver(db, owner, {
+      fromUserId: author,
+      toUserId: nora,
+      revokeTokens: false,
+    });
+    await account(nora, new Date());
+    expect(await sweep()).toBe(1);
+    expect((await told(baseId)).at(-1)).toMatchObject({
+      name: "Nora Next",
+      automations: "1",
+      webhooks: "1",
+    });
+  });
+
+  it("tells it the next hour when it could not be written", async () => {
+    const { baseId, author, tableId } = await world();
+    await automation(tableId, author);
+    await account(author, new Date());
+    const said = published.length;
+    await sql`alter table notifications add constraint refuses check (kind <> 'author_gone') not valid`.execute(
+      migrator,
+    );
+    try {
+      await expect(sweep()).rejects.toThrow("refuses");
+    } finally {
+      await sql`alter table notifications drop constraint refuses`.execute(
+        migrator,
+      );
+    }
+    expect(published).toHaveLength(said);
+    expect(await sweep()).toBe(1);
+    expect(await told(baseId)).toHaveLength(1);
+    // Read once it is there, by the screen of whoever is told.
+    expect(published.length).toBeGreaterThan(said);
+  });
+
+  it("has a screen read it once it is there, and goes on where none can be told", async () => {
+    const { baseId, author, tableId } = await world();
+    await automation(tableId, author);
+    await account(author, new Date());
+    const there: number[] = [];
+    const logged: unknown[] = [];
+    const publish = async () => {
+      there.push((await told(baseId)).length);
+      throw new Error("no bus");
+    };
+    expect(
+      await sweep({
+        bus: { ...bus, publish },
+        log: (error) => logged.push(error),
+      }),
+    ).toBe(1);
+    expect(there).toEqual([1]);
+    expect(logged).toEqual([new Error("no bus")]);
+  });
+
+  it("says nothing of what somebody takes over while it looks", async () => {
+    const { baseId, author, tableId } = await world();
+    const made = await automation(tableId, author);
+    await account(author, new Date());
+    const nora = await person("Nora Next");
+    await give(nora, "owner", { baseId });
+    const looking = await withAudit(
+      db,
+      { userId: nora, source: "test" },
+      async (tx) => {
+        await tx
+          .updateTable("automations")
+          .set({ createdBy: nora })
+          .where("id", "=", made)
+          .execute();
+        const swept = sweep();
+        await vi.waitFor(
+          async () => {
+            const { rows } = await sql`
+              select from pg_stat_activity
+               where datname = current_database() and wait_event_type = 'Lock'`.execute(
+              db,
+            );
+            expect(rows).toHaveLength(1);
+          },
+          { timeout: 5_000 },
+        );
+        // Not awaited here: it waits for this transaction to end.
+        return { swept };
+      },
+    );
+    expect(await looking.swept).toBe(0);
+    expect(await told(baseId)).toEqual([]);
+  });
+
+  it("tells it once, by two sweeps at once", async () => {
+    const { baseId, author, tableId } = await world();
+    await automation(tableId, author);
+    await account(author, new Date());
+    const both = await Promise.all([sweep(), sweep()]);
+    expect(both.sort()).toEqual([0, 1]);
+    expect(await told(baseId)).toHaveLength(1);
   });
 });

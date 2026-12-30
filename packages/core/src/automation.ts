@@ -592,6 +592,18 @@ export function actionsDone(
     });
 }
 
+/**
+ * Whether these actions leave a run anything to do: not where all are set
+ * aside, nor where the conditions and loops left hold nothing that is not.
+ */
+export function leavesToDo(actions: readonly AutomationAction[]): boolean {
+  return actionsDone(actions).some((action) => {
+    if (action.type === "wait") return false;
+    const holds = action.type === "branch" || action.type === "for_each";
+    return !holds || stepsOf([action]).length > 0;
+  });
+}
+
 /** Actions about the trigger's row, which some triggers have not. */
 export const ROW_ACTIONS: ReadonlySet<AutomationAction["type"]> = new Set<
   AutomationAction["type"]
@@ -821,7 +833,7 @@ function checkShape(
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
   // One that does nothing is switched off, and says so in the list.
-  if (input.actions.every(isAside)) {
+  if (!leavesToDo(input.actions)) {
     context.addIssue({ code: "custom", message: "Invalid automation" });
   }
   if (input.trigger.type === "schedule" && !sayWhen(input.trigger)) {

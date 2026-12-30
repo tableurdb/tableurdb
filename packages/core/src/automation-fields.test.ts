@@ -1063,6 +1063,42 @@ describe("unknownTextKeys", () => {
     expect(texts(mail("{{form_link}}"))).toEqual(["form_link"]);
   });
 
+  it("takes the row made before it, and not what ended with a loop's rows", () => {
+    const make: AutomationStep = {
+      type: "create_record",
+      tableId: LOG,
+      values: {},
+    };
+    const about = mail("{{created_record_id}}");
+    const loop = (...actions: AutomationStep[]): AutomationAction => ({
+      type: "for_each",
+      tableId: LOG,
+      limit: 5,
+      actions,
+    });
+    const branch = (
+      then: AutomationStep[],
+      otherwise?: AutomationStep[],
+    ): AutomationAction => ({
+      type: "branch",
+      when: is("title", "x"),
+      then, // NOSONAR: a stored JSON key holding steps, never a function
+      ...(otherwise ? { otherwise } : {}),
+    });
+    const texts = (...actions: AutomationAction[]) =>
+      unknownTextKeys(parts({ type: "row_created" }, actions), own);
+    const none = ["created_record_id"];
+    expect(texts(make, about)).toEqual([]);
+    expect(texts(about, make)).toEqual(none);
+    expect(texts(loop(make, about))).toEqual([]);
+    expect(texts(loop(make), about)).toEqual(none);
+    expect(texts(make, loop(about), about)).toEqual([]);
+    // Either side of a condition may have made it.
+    expect(texts(branch([make]), about)).toEqual([]);
+    expect(texts(branch([about], [make]), about)).toEqual(none);
+    expect(texts(branch([make], [about]))).toEqual(none);
+  });
+
   it("reads no text set aside, and takes nothing it would give", () => {
     const make: AutomationStep = {
       type: "create_record",
@@ -1076,6 +1112,17 @@ describe("unknownTextKeys", () => {
       "created_record_id",
     ]);
     expect(texts({ ...make, aside: true }, { ...about, aside: true })).toEqual(
+      [],
+    );
+    // Read apart from the others, it takes what any of them gives.
+    const among = [{ ...make, aside: true as const }, about];
+    const alone = parts({ type: "row_created" }, [about]);
+    expect(unknownTextKeys(alone, own)).toEqual(["created_record_id"]);
+    expect(unknownTextKeys(alone, own, among)).toEqual([]);
+    const script = { type: "run_script", code: "return 1;" } as const;
+    const total = parts({ type: "row_created" }, [tell("{{script_total}}")]);
+    expect(unknownTextKeys(total, own)).toEqual(["script_total"]);
+    expect(unknownTextKeys(total, own, [{ ...script, aside: true }])).toEqual(
       [],
     );
   });

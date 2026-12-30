@@ -452,6 +452,37 @@ describe("an action set aside", () => {
     ).toEqual([{ at: "a0", part: "aside" }]);
   });
 
+  it("needs another that does something, and says so on the first aside", () => {
+    const always = {
+      conjunction: "and" as const,
+      conditions: [{ column: "note", op: "is" as const, value: "x" }],
+    };
+    const wait = {
+      type: "wait",
+      id: "00000000-0000-4000-8000-000000000002",
+      amount: 1,
+      unit: "days",
+    } as const;
+    const inside = {
+      type: "branch",
+      when: always,
+      then: [{ ...note, aside: true }],
+    } as const satisfies AutomationAction;
+    expect(problems(inside)).toEqual([{ at: "a0.then0", part: "aside" }]);
+    expect(problems(wait, inside)).toEqual([{ at: "a1.then0", part: "aside" }]);
+    expect(
+      problems({
+        type: "for_each",
+        tableId: "00000000-0000-4000-8000-000000000001",
+        limit: 5,
+        actions: [{ ...note, aside: true }],
+      }),
+    ).toEqual([{ at: "a0.each0", part: "aside" }]);
+    expect(problems({ ...inside, otherwise: [note] })).toEqual([]);
+    // A wait that nothing follows says it itself, where none is aside.
+    expect(problems(wait)).toEqual([{ at: "a0", part: "after" }]);
+  });
+
   it("holds a script the instance does not run, but nothing half written", () => {
     const loop = {
       type: "for_each",
@@ -465,6 +496,7 @@ describe("an action set aside", () => {
     ]);
     expect(
       problems(
+        note,
         { ...loop, actions: [{ ...script, aside: true }] },
         { ...loop, actions: [script], aside: true },
       ),

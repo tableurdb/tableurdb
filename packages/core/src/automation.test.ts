@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  leavesToDo,
   actionsDone,
   type AutomationAction,
   type AutomationStep,
@@ -1683,6 +1684,15 @@ describe("the actions a run does", () => {
     expect(refusal(aside(answer), note)).toBe("last");
   });
 
+  it("leave a run something to do, or nothing", () => {
+    const wait = { type: "wait", id: TABLE, amount: 1, unit: "days" } as const;
+    expect(leavesToDo([wait, note])).toBe(true);
+    expect(leavesToDo([wait, aside(note)])).toBe(false);
+    expect(leavesToDo([branch([aside(note)]), loop(aside(mail))])).toBe(false);
+    expect(leavesToDo([branch([aside(note)]), loop(mail)])).toBe(true);
+    expect(leavesToDo([])).toBe(false);
+  });
+
   it("are at least one, once saved", () => {
     const saved = (...actions: AutomationAction[]) =>
       createAutomationInputSchema.safeParse({
@@ -1693,6 +1703,10 @@ describe("the actions a run does", () => {
       }).success;
     expect(saved(aside(note), mail)).toBe(true);
     expect(saved(aside(note))).toBe(false);
+    // A condition or a loop around nothing else does nothing either.
+    expect(saved(branch([aside(note)]))).toBe(false);
+    expect(saved(loop(aside(note)), aside(mail))).toBe(false);
+    expect(saved(branch([aside(note)], [note]))).toBe(true);
   });
 });
 

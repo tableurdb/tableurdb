@@ -5,6 +5,7 @@ import {
   callProofOf,
   filterGap,
   isAside,
+  leavesToDo,
   isAnswerStatus,
   isEmail,
   ROW_ACTIONS,
@@ -61,6 +62,24 @@ export type AutomationPart =
  * name has none.
  */
 export type AutomationProblem = { at: string; part: AutomationPart };
+
+/** Where the first action or step set aside is, if one is. */
+function firstAside(actions: readonly AutomationAction[]): string | undefined {
+  const among = (list: readonly AutomationStep[], where: string) =>
+    list.flatMap((step, place) =>
+      isAside(step) ? [`${where}${String(place)}`] : [],
+    );
+  return actions.flatMap((action, index) => {
+    const at = `a${String(index)}`;
+    if (isAside(action)) return [at];
+    if (action.type === "for_each") return among(action.actions, `${at}.each`);
+    if (action.type !== "branch") return [];
+    return [
+      ...among(action.then, `${at}.then`), // NOSONAR: a stored JSON key holding steps, never a function
+      ...among(action.otherwise ?? [], `${at}.otherwise`),
+    ];
+  })[0];
+}
 
 /** The key of a problem, as the editor looks it up. */
 export function problemKey(at: string, part: AutomationPart): string {
@@ -315,10 +334,11 @@ export function automationProblems(
   if (proof && !draft.proofSecret?.value.trim() && !draft.proofSecret?.kept) {
     found.push({ at: "t", part: "proofSecret" });
   }
-  // It would run and do nothing: the first says so, for them all.
-  if (draft.actions.every((action) => isAside(action))) {
-    found.push({ at: "a0", part: "aside" });
-  }
+  // It would run and do nothing: the first set aside says so, for them all.
+  const aside = leavesToDo(draft.actions)
+    ? undefined
+    : firstAside(draft.actions);
+  if (aside) found.push({ at: aside, part: "aside" });
   draft.actions.forEach((action, index) => {
     const at = `a${String(index)}`;
     // A script set aside waits for the instance to run scripts again.

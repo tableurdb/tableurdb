@@ -422,6 +422,7 @@ describe("handing a leaving person's work over", () => {
             baseId: ola.baseId,
             base: ola.base,
             name: "Sam Staying",
+            userId: samId,
           },
         },
       ]);

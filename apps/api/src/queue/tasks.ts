@@ -3,7 +3,7 @@
  * out into one job per consumer, so each consumer retries on its own and
  * a slow webhook never delays an automation.
  */
-import { tellAuthorsGone } from "../authors-gone.js";
+import { tellAuthorsGone } from "../authors-gone-told.js";
 import { purgeAuditEvents } from "../data/audit-purge.js";
 import { shipTrail } from "../integrations/trail-shipping.js";
 import { checkAlerts, tellBackup } from "../alerts.js";
@@ -712,7 +712,7 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
     {
       task: TASKS.authorsGone,
       match: "41 * * * *",
-      options: often,
+      options: { ...often, queueName: TASKS.authorsGone },
       identifier: "authors_gone",
     },
     {

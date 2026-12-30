@@ -65,7 +65,10 @@ export function offerInLoop(
  * fields, what the actions before gave, then what the run knows.
  */
 export function valuesOffered(offer: Offer): OfferedValue[] {
-  const before = actionsDone(offer.before);
+  // What a loop's actions give ends with each of its rows.
+  const before = actionsDone(offer.before).filter(
+    ({ type }) => type !== "for_each",
+  );
   const called = makesCalls(before);
   const scripted = hasScript(before);
   const given = offer.tried.filter(

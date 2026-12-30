@@ -7,12 +7,9 @@ import {
   effectiveTableRole,
   tryAutomationInputSchema,
   updateAutomationInputSchema,
-  importsFile,
   linksMade,
   MAX_PRESSED_ROWS,
   rowIdSchema,
-  trashesGoneRows,
-  tablesTakenOut,
   timeZoneInputSchema,
 } from "@tableurdb/core";
 import type { AutomationRow } from "@tableurdb/db";
@@ -39,7 +36,8 @@ import {
   unsavedAutomation,
   renewAutomationWebhook,
   saveAutomation,
-  writtenTables,
+  savingAsks,
+  storedParts,
   setAutomationEnabled,
   stepsOutline,
   withoutScriptWords,
@@ -155,20 +153,19 @@ async function assertFormView(ctx: Context, tableId: string, viewId?: string) {
  * What saving an automation asks of whoever saves it, who becomes its
  * author, beyond managing automations: its names read as they see the
  * table, its form a form of the table, the automations it calls managed
- * too, a write of each table it writes, an
- * import into its own when it brings a file in, a deletion there when it
- * takes out what left the file, and an export of each table its values
- * leave (into another table, or out of the instance). Nothing for an action
- * set aside: the save that puts it back is asked. Wherever it is saved from:
- * an earlier version put back is the same change (ADR 0198).
+ * too, and what its actions ask (`savingAsks`). Of an action set aside, its
+ * names alone, unless the automation `had` it just so: the save that puts it
+ * back is asked the rest. Wherever it is saved from: an earlier version put
+ * back is the same change (ADR 0198).
  */
 export async function assertSaving(
   ctx: Context,
   table: TableRow,
   input: { trigger: AutomationTrigger; actions: AutomationAction[] },
   authorId: string,
+  had: readonly AutomationAction[] = [],
 ): Promise<void> {
-  await assertAutomation(ctx.db, table, input, authorId);
+  await assertAutomation(ctx.db, table, input, authorId, had);
   const actions = actionsDone(input.actions);
   if (input.trigger.type === "form_submitted") {
     await assertFormView(ctx, table.id, input.trigger.viewId);
@@ -176,30 +173,25 @@ export async function assertSaving(
   await assertCalled(ctx.db, authorId, table.id, actions, (tableId) =>
     guardTable(ctx, tableId, "automations.manage"),
   );
-  for (const tableId of writtenTables(actions)) {
-    await guardTable(ctx, tableId, "rows.write");
-  }
-  if (importsFile(actions)) {
-    await guardTable(ctx, table.id, "data.import");
-  }
-  if (trashesGoneRows(actions)) {
-    await guardTable(ctx, table.id, "rows.delete");
-  }
-  for (const tableId of tablesTakenOut(actions, table.id)) {
-    await guardTable(ctx, tableId, "data.export");
+  for (const { tableId, permission } of savingAsks(actions, table.id)) {
+    await guardTable(ctx, tableId, permission);
   }
   const links = linksMade(actions, table.id);
   if (links.length > 0) {
     const policy = await readGateSettings(ctx.db);
-    for (const { tableId, step } of links) {
-      await guardTable(ctx, tableId, "publish");
-      await guardTable(ctx, tableId, "rows.write");
+    for (const { step } of links) {
       // A run has no password to give: it is told now, not at each run.
       // Where the instance asks people to be signed in, the run asks it.
       assertLinkAllowed(policy, { protected: false, signedInOnly: true });
       accessEnd(step.days, policy);
     }
   }
+}
+
+/** The actions an automation holds before a save of it. */
+async function actionsHad(ctx: Context, automationId: string) {
+  const parts = await storedParts(ctx.db, [automationId]);
+  return parts.get(automationId)?.actions ?? [];
 }
 
 /** A saved automation, with its webhook address when one was just made. */
@@ -391,7 +383,8 @@ export const automationsRouter = t.router({
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
         const { user, table } = await automationAccess(ctx, input.automationId);
-        await assertSaving(ctx, table, input, user.id);
+        const had = await actionsHad(ctx, input.automationId);
+        await assertSaving(ctx, table, input, user.id, had);
         return withAddress(
           ctx,
           await saveAutomation(
@@ -600,8 +593,9 @@ export const automationsRouter = t.router({
           ? await automationAccess(ctx, input.automationId)
           : await guardTable(ctx, input.tableId, "automations.manage");
         if (table.id !== input.tableId) throw new AppError("no_row");
-        await assertSaving(ctx, table, input, user.id);
         const { automationId: id, ...shown } = input;
+        const had = id ? await actionsHad(ctx, id) : [];
+        await assertSaving(ctx, table, input, user.id, had);
         return tryAutomation(
           await automationDeps(ctx),
           await unsavedAutomation(

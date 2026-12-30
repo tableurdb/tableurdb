@@ -68,6 +68,10 @@ import {
   teamsEscaped,
   tablesNamed,
   tablesTakenOut,
+  trashesGoneRows,
+  linksMade,
+  leavesToDo,
+  type Permission,
   templateKeys,
   touchesWatched,
   webhookTemplateValues,
@@ -109,6 +113,7 @@ import { hashSecret, liveAccess, sqlArray } from "./auth/delegated.js";
 import type { Bus } from "./realtime/bus.js";
 import { z } from "zod";
 import { reachOf } from "./auth/access.js";
+import { newlyAside } from "./aside-actions.js";
 import { AUTHOR_NEEDS, authorsGoneOn } from "./authors-gone.js";
 import { decryptSecret, encryptSecret } from "./auth/crypto.js";
 import type { KeyRing } from "./auth/key-ring.js";
@@ -378,16 +383,46 @@ const NO_FIELD = "";
  * button column, and what a text puts in. A field hidden from the author
  * is refused where a name the table does not have is, by the same error.
  * A text that puts in a field deleted, or in the trash, is refused too:
- * the automation would not run. An action set aside is asked for nothing
- * until a save puts it back.
+ * the automation would not run. An action set aside is held to its names
+ * alone, and to nothing where the automation `had` it just so.
  */
 export async function assertAutomation(
   db: Database,
   table: TableRow,
   input: { trigger: AutomationTrigger; actions: AutomationAction[] },
   authorId: string,
+  had: readonly AutomationAction[] = [],
 ): Promise<void> {
-  const actions = actionsDone(input.actions);
+  const { trigger } = input;
+  await assertNames(
+    db,
+    table,
+    { trigger, actions: actionsDone(input.actions) },
+    authorId,
+  );
+  const aside = newlyAside(input.actions, had, table.id);
+  if (aside.length === 0) return;
+  await assertNames(
+    db,
+    table,
+    { trigger, actions: aside, among: input.actions },
+    authorId,
+  );
+}
+
+/** Refuses a name that these actions, none of them aside, may not hold. */
+async function assertNames(
+  db: Database,
+  table: TableRow,
+  input: {
+    trigger: AutomationTrigger;
+    actions: AutomationAction[];
+    /** All of the automation's, when these are some of them. */
+    among?: readonly AutomationAction[];
+  },
+  authorId: string,
+): Promise<void> {
+  const { actions } = input;
   // Whoever saves a script has read it: what it may name is theirs.
   const saved = {
     tableId: table.id,
@@ -567,7 +602,7 @@ export async function assertAutomation(
     throw new AppError("invalid_automation");
   }
   // A name nothing gives would leave a hole in each message sent.
-  const [unknown] = unknownTextKeys(saved, fields);
+  const [unknown] = unknownTextKeys(saved, fields, input.among);
   if (unknown !== undefined) {
     throw new AppError("unknown_text_key", `{{${unknown}}}`);
   }
@@ -957,6 +992,54 @@ export async function assertCalled(
  */
 export function writtenTables(actions: readonly AutomationAction[]): string[] {
   return tablesNamed(actions);
+}
+
+/** A permission, and the table it is asked on. */
+type Asked = { tableId: string; permission: Permission };
+
+/**
+ * What saving these actions asks of whoever saves them, who becomes their
+ * author, beyond managing the automations of the table and of those they
+ * call: a write of each table they write, an import into their own when they
+ * bring a file in, a deletion there when they take out what left the file, an
+ * export of each table their values leave (into another table, or out of the
+ * instance), a link's publishing. Nothing for an action set aside.
+ */
+export function savingAsks(
+  kept: readonly AutomationAction[],
+  tableId: string,
+): Asked[] {
+  const actions = actionsDone(kept);
+  const on = (permission: Permission, tables: readonly string[]) =>
+    tables.map((table): Asked => ({ tableId: table, permission }));
+  const linked = linksMade(actions, tableId).map((link) => link.tableId);
+  return [
+    ...on("rows.write", writtenTables(actions)),
+    ...on("data.import", importsFile(actions) ? [tableId] : []),
+    ...on("rows.delete", trashesGoneRows(actions) ? [tableId] : []),
+    ...on("data.export", tablesTakenOut(actions, tableId)),
+    ...on("publish", linked),
+    ...on("rows.write", linked),
+  ];
+}
+
+/** What these automations hold now, by their id, without those that no longer read. */
+export async function storedParts(
+  db: Database,
+  automationIds: readonly string[],
+): Promise<Map<string, AutomationParts>> {
+  if (automationIds.length === 0) return new Map();
+  const rows = await db
+    .selectFrom("automations")
+    .select(["id", "tableId", "trigger", "actions"])
+    .where("id", "in", automationIds)
+    .execute();
+  return new Map(
+    rows.flatMap((row) => {
+      const parts = parseStored(row);
+      return parts ? [[row.id, { tableId: row.tableId, ...parts }]] : [];
+    }),
+  );
 }
 
 /**
@@ -1395,7 +1478,12 @@ export async function saveAutomation(
       async (tx) => {
         const updated = await tx
           .updateTable("automations")
-          .set({ ...values, createdBy: input.createdBy })
+          // An absence told was the former author's.
+          .set({
+            ...values,
+            createdBy: input.createdBy,
+            authorGoneToldAt: null,
+          })
           .where("id", "=", id)
           .returning("id")
           .execute();
@@ -2031,19 +2119,29 @@ async function writtenIn(
   /** What the row's own fields of links lead to: nothing, for a new one. */
   held: LinkedRows,
 ): Promise<WrittenRow> {
-  const names = new Set(linkColumns(scope.engine).map(({ name }) => name));
+  const labels = new Map(
+    linkColumns(scope.engine).map(({ name, label }) => [name, label]),
+  );
   const written = Object.entries(templates);
   const cells = coerceAll(
     scope.engine,
-    Object.fromEntries(written.filter(([name]) => !names.has(name))),
+    Object.fromEntries(written.filter(([name]) => !labels.has(name))),
     frame,
     run,
   );
   const links: WrittenLinks[] = [];
+  const fields = fieldNames(run, frame);
   for (const [name, template] of written) {
+    const label = labels.get(name);
     // A trial tells by its text a link to a row it did not make.
-    if (!names.has(name) || unanswered(frame, template)) continue;
+    if (label === undefined || unanswered(frame, template)) continue;
     const { values, linked } = frame;
+    // The row it was to lead to was not made: written without it, the field
+    // would lose the rows it has.
+    const unmade = templateKeys(template).some(
+      (key) => isCreatedKey(key) && !fields.has(key) && !ownValue(values, key),
+    );
+    if (unmade) throw new AppError("link_unknown", label);
     const text = { template, values, linked };
     const own = held[name] ?? [];
     links.push(await linksWritten(run.rowDeps, scope, name, text, own));
@@ -3387,9 +3485,10 @@ async function runActions(run: Run): Promise<RunEnd> {
     run.inside = null;
     run.stopped = { step: 0, had: before };
     if (action.type === "wait") {
-      const left = actionsDone(run.actions.slice(index + 1));
+      const after = run.actions.slice(index + 1);
       // What it waited for was set aside: nothing is left for later.
-      if (left.length === 0) continue;
+      if (!leavesToDo(after)) continue;
+      const left = actionsDone(after);
       const end = await beginWait(run, action, top, index, left);
       if (!end) continue;
       return end.status === "failed"

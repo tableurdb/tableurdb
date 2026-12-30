@@ -40,22 +40,25 @@ first.
   by a row's identifier, such as `{{record_id}}`, by its title, such as the client's name
   that a call brings, or by another field of links. The row an action makes goes to those
   after it, `{{created_record_id}}` and `{{created_record_url}}`: create the project of an
-  order, link the two, and mail where it is. New refusals: `link_unknown`,
-  `ambiguous_link`. ADR 0289.
+  order, link the two, and mail where it is. Where that row was not made, the field keeps
+  the rows it has and the action fails. New refusals: `link_unknown`, `ambiguous_link`.
+  ADR 0289.
 - **An action of an automation is set aside,** and put back later as it was: the runs
   pass over it, and what it names, a field since deleted for one, no longer keeps the
-  others from running. A run that failed there goes on with the next action.
+  others from running. A run that failed there goes on with the next action. Written or
+  changed while aside, it may name only the tables and fields its author sees.
 - **A value is put in an automation's text by choosing it by its name.** A button beside
   each text lists the row's fields, what the actions before it give and what the last
   trial was answered, with its value: the one chosen goes where the caret is, and
   `{{response_items_0_price}}` is no longer copied by hand.
 - **What someone who left had made no longer stops in silence.** An automation or a
   webhook acts with the access of whoever made it: once their account is switched off, or
-  their role ends, its line says that it no longer acts, and whoever may take it over is
-  told within the hour. Saving it again is enough. A new event in each person's
+  they lose the rights it needs, its line says that it no longer acts, and whoever may
+  take it over, who reads all it names and may save it, is told within the hour. Saving it
+  again is enough. A new event in each person's
   notification settings. Migration 0041. ADR 0290.
 - **A webhook's test looks like the calls that follow it.** It tells of the first row its
-  conditions keep, with the values it sends, where it was an empty event: the address
+  conditions keep, with the values its calls carry, where it was an empty event: the address
   can be set up against the real thing, and conditions that keep nothing are seen at
   once. A receiver that acted on every row it is told of now passes over `test`.
 - **A webhook carries ten HTTP headers,** a token and a tenant for one, where its form

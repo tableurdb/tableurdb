@@ -11091,8 +11091,8 @@ msgid "It lists the roles held now in what it covers. Whoever has roles to answe
 msgstr "Sie listet die Rollen auf, die in ihrem Umfang derzeit vergeben sind. Wer Rollen zu prüfen hat, wird jetzt benachrichtigt und noch einmal drei Tage vor dem letzten Tag."
 
 #: components/table/automations-page.tsx
-msgid "It ran with the access of {name}, who no longer has any here: it does not run. Read what it does, then save it: it runs with yours."
-msgstr "Sie lief mit dem Zugriff von {name}, der hier nicht mehr besteht: Sie läuft nicht. Lesen Sie, was sie tut, und speichern Sie sie: Sie läuft dann mit Ihrem Zugriff."
+msgid "It ran with the access of {name}, who no longer has the rights it needs: it does not run. Read what it does, then save it: it runs with yours."
+msgstr "Sie lief mit dem Zugriff von {name}, dem inzwischen nötige Rechte fehlen: Sie läuft nicht. Lesen Sie, was sie tut, und speichern Sie sie: Sie läuft dann mit Ihrem Zugriff."
 
 #: components/dashboards/share-dashboard.tsx
 msgid "it reads people, or a field you do not see or that is gone"
@@ -13379,8 +13379,8 @@ msgid "No link yet."
 msgstr "Noch kein Link."
 
 #: components/shell/notification-items.ts
-msgid "No longer acting in {base} ({where}): {what}, made by {name}, who no longer has access. Whoever saves one again takes it over"
-msgstr "Stillstand in {base} ({where}): {what}, erstellt von {name}, ohne Zugriff seither. Wer davon etwas erneut speichert, übernimmt es"
+msgid "No longer acting in {base} ({where}): {what}, made by {name}, who no longer has the rights this needs. Whoever saves one again takes it over"
+msgstr "Stillstand in {base} ({where}): {what}, erstellt von {name}, seither ohne die nötigen Rechte. Wer davon etwas erneut speichert, übernimmt es"
 
 #: components/shell/notification-items.ts
 msgid "No longer acting in {base} ({where}): {what}, whose author's account is gone. Whoever saves one again takes it over"
@@ -24055,8 +24055,8 @@ msgid "Whoever has this address is an administrator: add this person on their ow
 msgstr "Wer diese Adresse hat, ist Administrator: Fügen Sie diese Person einzeln hinzu"
 
 #: components/settings/webhooks-panel.tsx
-msgid "Whoever made it no longer has access here: it sends no row. Change it, or save it as it is: it sends what you read."
-msgstr "Wer ihn erstellt hat, hat hier keinen Zugriff mehr: Er sendet keine Zeile. Ändern Sie ihn oder speichern Sie ihn unverändert: Er sendet dann, was Sie lesen."
+msgid "Whoever made it no longer has the rights it needs: it sends no row. Change it, or save it as it is: it sends what you read."
+msgstr "Wer ihn erstellt hat, hat die nötigen Rechte nicht mehr: Er sendet keine Zeile. Ändern Sie ihn oder speichern Sie ihn unverändert: Er sendet dann, was Sie lesen."
 
 #: lib/errors.ts
 msgid "Whoever manages this table sets its rules: no rule narrows them"

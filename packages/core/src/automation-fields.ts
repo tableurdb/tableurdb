@@ -410,21 +410,26 @@ const PUT_IN = /\{\{([^{}]{1,200})\}\}/g;
  * row they are about, no key of the run, no field of a webhook's body or of
  * what a call was answered, no value of a script, no link and no row made
  * before. The run would leave a hole there, or the braces. What an action set
- * aside would give, nothing gives, and its own texts are not read.
+ * aside would give, nothing gives, and its own texts are not read. Where
+ * `parts` holds some of an automation's actions, `among` are all of them, set
+ * aside or not: what any of them gives is given.
  */
 export function unknownTextKeys(
   parts: AutomationParts,
   fields: (tableId: string) => TableFields | undefined,
+  among?: readonly AutomationAction[],
 ): string[] {
   const { type } = parts.trigger;
   // Without a row, the table's fields have no value to give.
   const own = triggerRow(type) === "none" ? [] : [parts.tableId];
   // A file's import gives none: its address is read as it is written.
   const actions = actionsDone(parts.actions);
-  const scripted = hasScript(actions);
-  const linked = makesLinks(actions);
-  const called = makesCalls(actions);
-  const made = makesRows(actions);
+  const givers = among ?? actions;
+  const scripted = hasScript(givers);
+  const linked = makesLinks(givers);
+  const called = makesCalls(givers);
+  // Whether a row was made by then, among the actions a text comes after.
+  let made = among !== undefined && makesRows(among);
   const unknown = new Set<string>();
   const read = (
     list: readonly AutomationStep[],
@@ -456,15 +461,29 @@ export function unknownTextKeys(
           if (!gives) unknown.add(key);
         }
       }
+      if (step.type === "create_record") made = true;
     }
+  };
+  /** Reads a list whose rows made are not those of the actions after it. */
+  const readApart = (...of: Parameters<typeof read>) => {
+    const before = made;
+    read(...of);
+    const within = made;
+    made = before;
+    return within;
   };
   const keys = triggerKeys(type);
   for (const action of actions) {
     if (action.type === "branch") {
-      read([...action.then, ...(action.otherwise ?? [])], own, keys);
+      // One side is taken, and what it made is there for what comes after.
+      const sides = [action.then, action.otherwise ?? []].map((side) =>
+        readApart(side, own, keys),
+      );
+      made = sides.includes(true);
     } else if (action.type === "for_each") {
-      // The loop's row is there whatever started the run.
-      read(
+      // The loop's row is there whatever started the run; what is made for
+      // it ends with it.
+      readApart(
         action.actions,
         [action.tableId, ...own],
         [...TEMPLATE_KEYS, ...keys],

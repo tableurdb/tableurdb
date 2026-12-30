@@ -164,7 +164,7 @@ describe("the schedules", () => {
     }
   });
 
-  it("run one at a time the collectors' feed, in the queue an event asks it in, and the look at what runs wait for", () => {
+  it("run one at a time the collectors' feed, in the queue an event asks it in, the look at what runs wait for, and who is told of an absent author", () => {
     const apart = groupsOf()
       .flatMap((group) => group.cron ?? [])
       .flatMap(({ task, options }) =>
@@ -173,6 +173,7 @@ describe("the schedules", () => {
     // Each in its own: another task there would be held back with it.
     expect(apart).toEqual([
       [TASKS.automationWaits, TASKS.automationWaits],
+      [TASKS.authorsGone, TASKS.authorsGone],
       [TASKS.signInFeed, SIGN_IN_FEED_QUEUE],
     ]);
   });

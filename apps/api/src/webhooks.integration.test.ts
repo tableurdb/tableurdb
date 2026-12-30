@@ -36,6 +36,7 @@ import { expectSigned } from "./outbound/signed.test-helpers.js";
 import { withAudit } from "./data/audit-context.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import type { Bus } from "./realtime/bus.js";
+import { narrowOn } from "./data/rules.test-helpers.js";
 import { createRows, findLiveTable, loadRowScope } from "./services/rows.js";
 import { createTestDatabase } from "./test-database.js";
 import {
@@ -273,7 +274,59 @@ describe("a table's webhook, as its receiver gets it", () => {
       );
     });
 
+    it("names a row deleted, and none of its values", async () => {
+      const deleted = { events: ["delete" as const], watchColumns: ["ref"] };
+      expect(await tried(deleted)).toEqual({
+        withRow: true,
+        rowId: rowIds[0],
+        changed: null,
+        row: null,
+      });
+      // One that is told of more than deletions carries what those do.
+      expect(await tried({ events: ["delete", "insert"] })).toMatchObject({
+        row: { fields: { ref: "ORD-1" } },
+      });
+    });
+
+    it("names no row deleted to a maker whom a rule keeps some from", async () => {
+      const { id: kept } = await db
+        .insertInto("users")
+        .values({ email: "kept@example.org", displayName: "Kept From" })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      const { baseId } = await db
+        .selectFrom("dataTables")
+        .select("baseId")
+        .where("id", "=", orders)
+        .executeTakeFirstOrThrow();
+      await withAudit(db, { userId: ownerId, source: "test" }, (tx) =>
+        tx
+          .insertInto("attributions")
+          .values({
+            userId: kept,
+            role: "editor",
+            scope: "base",
+            scopeId: baseId,
+          })
+          .execute(),
+      );
+      await narrowOn(db, ownerId, {
+        tableId: orders,
+        userId: kept,
+        rowFilter: paid,
+        columns: [],
+      });
+      const by = (events: Array<"delete" | "insert">) =>
+        tried({ createdBy: kept, events });
+      expect(await by(["insert"])).toMatchObject({ rowId: rowIds[1] });
+      expect(await by(["delete"])).toMatchObject({
+        withRow: false,
+        rowId: null,
+      });
+    });
+
     it.each<[string, Parameters<typeof tried>]>([
+      ["it is told of imports alone", [{ events: ["import"] }]],
       [
         "its conditions keep none",
         [

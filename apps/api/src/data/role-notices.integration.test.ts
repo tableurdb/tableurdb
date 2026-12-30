@@ -120,7 +120,13 @@ describe("what a base's owners are told of the roles an administrator gives", ()
       {
         kind: "role_given",
         actorId: adminId,
-        data: { baseId, base: "Ventes", name: "Gil", role: "viewer" },
+        data: {
+          baseId,
+          base: "Ventes",
+          name: "Gil",
+          userId: guest,
+          role: "viewer",
+        },
       },
     ]);
     // A role changed is a role given.
@@ -149,24 +155,25 @@ describe("what a base's owners are told of the roles an administrator gives", ()
       {
         kind: "owner_named",
         actorId: adminId,
-        data: { baseId, base: "Ventes", name: "Hana" },
+        data: { baseId, base: "Ventes", name: "Hana", userId: heir },
       },
     ]);
     // The new owner is told of theirs, then, an owner now, of the next.
+    const ines = await person("Ines");
     await admin.call().admin.setBaseRole({
-      userId: await person("Ines"),
+      userId: ines,
       baseId,
       role: "commenter",
     });
     expect((await told(heir)).map((notice) => notice.data)).toEqual([
       { mine: "true", baseId, base: "Ventes", role: "owner" },
-      { baseId, base: "Ventes", name: "Ines", role: "commenter" },
+      { baseId, base: "Ventes", name: "Ines", userId: ines, role: "commenter" },
     ]);
     await told();
   });
 
   it("tells them of an account created with a role on their base", async () => {
-    await admin.call().admin.createAccount({
+    const { userId } = await admin.call().admin.createAccount({
       email: at("new"),
       displayName: "Noor New",
       admin: false,
@@ -176,7 +183,13 @@ describe("what a base's owners are told of the roles an administrator gives", ()
       {
         kind: "role_given",
         actorId: adminId,
-        data: { baseId, base: "Ventes", name: "Noor New", role: "editor" },
+        data: {
+          baseId,
+          base: "Ventes",
+          name: "Noor New",
+          userId,
+          role: "editor",
+        },
       },
     ]);
   });
@@ -241,6 +254,7 @@ describe("what a base's owners are told of the roles an administrator gives", ()
           baseId,
           base: "Ventes",
           name: "Kim",
+          userId: second,
           group: `Compta ${suffix}`,
           role: "editor",
         },
@@ -272,9 +286,8 @@ describe("what a base's owners are told of the roles an administrator gives", ()
       "viewer",
     );
     expect(await told()).toEqual([]);
-    await admin
-      .call()
-      .admin.groups.addMember({ groupId, userId: await person("Lea") });
+    const userId = await person("Lea");
+    await admin.call().admin.groups.addMember({ groupId, userId });
     expect(await told()).toEqual([
       {
         kind: "role_given",
@@ -283,6 +296,7 @@ describe("what a base's owners are told of the roles an administrator gives", ()
           baseId,
           base: "Ventes",
           name: "Lea",
+          userId,
           group: `Paie ${suffix}`,
           scope: "tables",
         },

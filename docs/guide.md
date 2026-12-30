@@ -692,12 +692,15 @@ other rows names the row it stopped at. A failed run also tells its author. Runs
 are kept 30 days.
 
 An automation runs with the access of whoever saved it last. When that person's account
-is switched off, or their role on the table ends, it stops: the list says so on its line,
-and whoever manages the automations of the base is told within the hour. Read what it
-does, then save it: it runs with your access from then on. It is the same for a webhook.
+is switched off, or they lose the right to write the table's rows, it stops: the list says
+so on its line, and whoever may take it over, reading all it names and allowed to save it,
+is told within the hour. Read what it does, then save it: it runs with your access from
+then on. It is the same for a webhook, whose maker must read the rows and be allowed to
+export them.
 
 **Runs** lists what an automation has done, the last first, with how long each run took,
-its waits included. **Show** keeps those that failed, those that went on after an action
+from its start to its end: its waits are in it, and the time it stood failed before it
+went on. **Show** keeps those that failed, those that went on after an action
 that failed, or those that wait; **Show more**, at the end of the list, reads further
 back.
 
@@ -741,7 +744,8 @@ a call that failed was answered can be used by the next action, `404` in
 `{{http_status}}` for one: a message says it, or **Update the row** writes it in a
 field that a condition after it reads. A link that could not be made is empty. The run
 then succeeds, and is marked in the history with how many actions failed, each with its
-reason. **Its author is not told**: leave the box empty where somebody must know.
+reason. A field of links that was to lead to a row that was not made is the exception: the
+action fails, and the field keeps the rows it has. **Its author is not told**: leave the box empty where somebody must know.
 
 The run stops all the same when a condition or a loop cannot be read, when every row of
 a loop failed, when the instance itself is at fault, and once its failures have held it
@@ -749,9 +753,10 @@ for more than a minute in all.
 
 An action can be **set aside** without being lost: a mail held back while its text is
 written again, a call to a service that is closed. The runs pass over it, inside a
-condition or a loop too, and the list says how many are aside. Nothing is asked for it
-meanwhile: a field it names may have gone, or scripts be turned off, and the rest runs.
-Saving it back asks for all of it again. What it gave to the texts after it is missing
+condition or a loop too, and the list says how many are aside. Nothing it lacks holds the
+others back meanwhile: a field it names may have gone, or scripts be turned off, and the
+rest runs. Written or changed while it is aside, it is held to its names alone, a table or
+a field that you see; put back, to all the rest. What it gave to the texts after it is missing
 while it is aside, and saving says so. When a run failed there, set the action aside,
 then have the run go on: it takes up with the next one.
 

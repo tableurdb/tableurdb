@@ -598,6 +598,7 @@ describe("acting as someone tells the bases' owners (ADR 0189)", () => {
       expect(forShared).toHaveLength(1);
       expect(forOwner[0]?.data).toMatchObject({
         person: "Sam Member",
+        userId: memberId,
         reason: "See their home",
       });
       expect(forOwner[0]?.data?.bases).toContain(`Alone ${suffix}`);

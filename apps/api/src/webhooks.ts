@@ -259,6 +259,8 @@ export async function updateWebhook(
     ].some((part) => part !== undefined)
   ) {
     patch.createdBy = actorId;
+    // An absence told was the former author's.
+    patch.authorGoneToldAt = null;
   }
   const hook = await db
     .selectFrom("webhooks")
@@ -962,19 +964,25 @@ export async function handleWebhookEvent(
 
 /**
  * What a test tells of the table: the first row the webhook's conditions
- * keep, as a change of it would be told to this address. No row where an
- * event would send none: nobody reads the table for this webhook any more,
- * its conditions no longer read as written, or they keep nothing.
+ * keep, as an event it follows would tell of it to this address, with its
+ * values only where one of them carries some. No row where they would send
+ * none: an import names none, nobody reads the table for this webhook any
+ * more, its conditions no longer read as written, or they keep nothing.
  */
 async function sampleFor(
   deps: Pick<HookDeps, "db" | "log">,
   hook: WebhookRow,
 ): Promise<Pick<WebhookPayload, "rowId" | "changed" | "row">> {
   const none = { rowId: null, changed: null, row: null };
-  if (!hook.createdBy) return none;
+  const valued = hook.events.some((event) => ROW_EVENTS.has(event));
+  if (!hook.createdBy || !(valued || hook.events.includes("delete"))) {
+    return none;
+  }
   try {
     const engine = await creatorEngine(deps.db, hook.createdBy, hook.tableId);
     if (!engine) return none;
+    // A row deleted is told to nobody whose rule keeps some from them.
+    if (!valued && engine.access?.rowFilter(hook.tableId)) return none;
     const { rows } = await readPage(
       deps.db,
       engine,
@@ -998,7 +1006,7 @@ async function sampleFor(
     return {
       rowId: found.id,
       changed: hook.events.includes("update") ? changed : null,
-      row: hook.includeValues ? row : null,
+      row: hook.includeValues && valued ? row : null,
     };
   } catch (error) {
     // The address is still tried: what refused the row is the log's.
