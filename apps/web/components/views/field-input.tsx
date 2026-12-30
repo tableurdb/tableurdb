@@ -125,6 +125,7 @@ export function FieldInput(props: {
           id={id}
           aria-describedby={aria["aria-describedby"]}
           aria-invalid={aria["aria-invalid"]}
+          aria-required={required || undefined}
           checked={value === true}
           disabled={disabled}
           onChange={(event) => onChange(event.target.checked)}

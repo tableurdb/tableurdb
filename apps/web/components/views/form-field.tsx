@@ -59,7 +59,7 @@ export function useAnswerProblemText(): (problem: AnswerProblem) => string {
   return (problem) =>
     problem.kind === "required"
       ? t`“${{ field: problem.label }}” is required`
-      : refusedText(problem.label, problem.refused);
+      : refusedText(problem.label, problem.refused, problem.fieldType);
 }
 
 /**
@@ -95,7 +95,10 @@ export function FormField(props: {
         ) : null}
       </Label>
       {props.description ? (
-        <p id={ids.description} className="text-xs text-muted-foreground">
+        <p
+          id={ids.description}
+          className="text-xs whitespace-pre-line text-muted-foreground"
+        >
           {props.description}
         </p>
       ) : null}

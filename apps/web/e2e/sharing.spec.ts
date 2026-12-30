@@ -5,14 +5,16 @@ import {
   answered,
   clusterUrl,
   enableTotp,
+  formAsking,
+  loseReplies,
   mailedMessage,
+  makingAs,
   openAccountSettings,
   openBaseSettings,
   refuseUntilPressed,
   savedHere,
   signUp,
   signUpWithTable,
-  makingAs,
   uniqueStamp,
   watchPolicy,
 } from "./setup";
@@ -1883,19 +1885,10 @@ test("a public form says when it stops asking for a field already answered", asy
   browser,
 }) => {
   await signUpWithTable(page, "Minnie Minutes");
-  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
-  const made = makingAs(page);
-  for (const [name, label, fieldType] of [
+  const { made, view } = await formAsking(page, "Report", [
     ["seen", "Seen", "datetime"],
     ["detail", "Detail", "text"],
-  ]) {
-    await made("catalog.addColumn", { tableId, name, label, fieldType });
-  }
-  const view = await made("catalog.createView", {
-    tableId,
-    name: "Report",
-    viewType: "form",
-  });
+  ]);
   const lately = {
     conjunction: "and",
     conditions: [
@@ -1953,6 +1946,104 @@ test("a public form says when it stops asking for a field already answered", asy
     visitor.getByText("Thank you, your response was saved."),
   ).toBeVisible();
   await anonymous.close();
+});
+
+test("a public form's answer is written once, though its reply was lost, and says what it still asks", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Olga Once");
+  const { made, view } = await formAsking(page, "Join", [
+    ["mail", "Mail", "email"],
+    ["terms", "Terms", "boolean"],
+  ]);
+  await made("catalog.updateView", {
+    viewId: view.id,
+    patch: {
+      form: {
+        description: "Two lines:\nthis is the second.",
+        fields: [
+          { column: "name", required: true },
+          { column: "mail" },
+          { column: "terms", required: true, label: "I accept the terms" },
+        ],
+      },
+    },
+  });
+  const { token } = await made("catalog.createShare", { viewId: view.id });
+
+  const anonymous = await browser.newContext(from("198.51.100.79"));
+  const visitor = await anonymous.newPage();
+  await visitor.goto(`/s/${token}`);
+  await expect(visitor.getByText(/this is the second/)).toHaveCSS(
+    "white-space-collapse",
+    "preserve-breaks",
+  );
+  const name = visitor.getByLabel("Name");
+  const mail = visitor.getByLabel("Mail");
+  const terms = visitor.getByLabel("I accept the terms");
+  const send = visitor.getByRole("button", { name: "Submit" });
+  await expect(terms).toHaveAttribute("aria-required", "true");
+
+  // A box ticked then unticked is not an acceptance; an address says how it
+  // is written.
+  await name.fill("Ada");
+  await mail.fill("ada at example");
+  await terms.check();
+  await terms.uncheck();
+  await send.click();
+  await expect(
+    visitor.getByText("“I accept the terms” is required"),
+  ).toBeVisible();
+  await expect(
+    visitor.getByText(
+      "“Mail” takes an email address, such as name@example.com",
+    ),
+  ).toBeVisible();
+  expect(await accessibilityViolations(visitor)).toEqual([]);
+  await mail.fill("ada@example.org");
+  await terms.check();
+
+  // Written, and the page never heard: it says so, and is opened again.
+  const repliesBack = await loseReplies(visitor, /^share\.submit$/);
+  await send.click();
+  await expect(visitor.getByRole("alert")).toContainText(
+    "The server could not be reached",
+  );
+  await visitor.reload();
+  await expect(name).toHaveValue("Ada");
+  await repliesBack();
+  await send.click();
+  const thanks = visitor.getByText("Thank you, your response was saved.");
+  await expect(thanks).toBeVisible();
+
+  // Another is another answer. Changed after it arrived unheard, it says it.
+  await visitor
+    .getByRole("button", { name: "Submit another response" })
+    .click();
+  await name.fill("Bea");
+  await terms.check();
+  const repliesBackAgain = await loseReplies(visitor, /^share\.submit$/);
+  await send.click();
+  await expect(visitor.getByRole("alert")).toContainText(
+    "The server could not be reached",
+  );
+  await repliesBackAgain();
+  await name.fill("Bea B.");
+  await send.click();
+  await expect(visitor.getByRole("alert")).toContainText(
+    "Your answer had already arrived, as it was before you changed it.",
+  );
+  await send.click();
+  await expect(thanks).toBeVisible();
+  await anonymous.close();
+
+  await page.reload();
+  const grid = page.getByRole("grid");
+  await expect(grid.getByText("Bea B.", { exact: true })).toBeVisible();
+  for (const written of ["Ada", "Bea", "Bea B."]) {
+    await expect(grid.getByText(written, { exact: true })).toHaveCount(1);
+  }
 });
 
 // A link that names a site may be shown there in a frame (ADR 0067), and

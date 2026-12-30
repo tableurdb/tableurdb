@@ -933,8 +933,10 @@ export {
 } from "./view-format";
 
 export {
+  answerMissing,
   heldConditionFields,
   misplacedConditionFields,
+  NEVER_SHOWN,
   saysSomething,
   visibleFormFields,
 } from "./form-visibility";

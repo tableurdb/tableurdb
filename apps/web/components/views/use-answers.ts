@@ -146,6 +146,11 @@ export function useAnswers(options: {
       if (drawn[0]) focusFormField(drawn[0].column);
       return read.problems.length > 0 ? undefined : read.values;
     },
+    /** Says under a field why its answer was refused, and goes to it. */
+    refuse: (name: string, text: string) => {
+      setProblems((current) => ({ ...current, [name]: text }));
+      focusFormField(name);
+    },
     /** Back to what it opened with, less what was begun, once it is sent. */
     clear: () => {
       setOpened(start);

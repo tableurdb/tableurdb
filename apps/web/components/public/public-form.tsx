@@ -1,7 +1,8 @@
 import {
+  answerMissing,
   formWindowNeverOpens,
-  isBlankCell,
   isLinkArray,
+  NEVER_SHOWN,
   ownValue,
   sameDocument,
   visibleFormFields,
@@ -44,6 +45,7 @@ import {
   dropOldDrafts,
   forgetDraft,
   keepDraft,
+  keyDraft,
   openDraft,
 } from "./form-draft";
 
@@ -270,9 +272,18 @@ function FormFilled({
   useEffect(() => {
     keepDraft(draftStore(onDevice), { token, locale, given, columns }, values);
   }, [values, onDevice, token, locale, given, columns]);
+  // What this answer is sent under until the server says that it was taken:
+  // sent again because nothing came back, it is not written twice.
+  const [key, setKey] = useState(() => draft?.key ?? crypto.randomUUID());
+  const renamed = () => {
+    const next = crypto.randomUUID();
+    setKey(next);
+    keyDraft(draftStore(onDevice), token, next);
+  };
   const forget = () => {
     forgetDraft(token);
     setDraft(undefined);
+    setKey(crypto.randomUUID());
   };
   // Fields hidden by their condition are not shown, required, or sent;
   // the server decides the same way.
@@ -282,7 +293,7 @@ function FormFilled({
         form.fields?.length
           ? form.fields.map((field) =>
               hidden.includes(field.column)
-                ? { ...field, hidden: true }
+                ? { ...field, showIf: NEVER_SHOWN }
                 : field,
             )
           : columns.map((column) => ({ column: column.name })),
@@ -384,9 +395,22 @@ function FormFilled({
       void client.invalidateQueries(api.share.open.queryFilter({ token }));
     }
     const { code, field } = reasonOf(cause);
+    if (code === "idempotency_key_reused") {
+      renamed();
+      setError(
+        t`Your answer had already arrived, as it was before you changed it. Send it again to add this one beside it.`,
+      );
+      return;
+    }
     if (code === "form_field_hidden" && field) {
       setNow(new Date());
       setHidden((current) => [...current, field]);
+    } else if (
+      field !== undefined &&
+      drawn.some(({ column }) => column.name === field)
+    ) {
+      answers.refuse(field, errorText(cause));
+      return;
     }
     setError(errorText(cause));
   };
@@ -414,9 +438,9 @@ function FormFilled({
       row
         ? // What the row says already is not asked again whether it fits.
           asked.filter(
-            ({ column: { name } }) =>
-              Object.hasOwn(touched, name) ||
-              isBlankCell(ownValue(answers.values, name)),
+            ({ column }) =>
+              Object.hasOwn(touched, column.name) ||
+              answerMissing(column, ownValue(answers.values, column.name)),
           )
         : asked,
       setError,
@@ -424,12 +448,13 @@ function FormFilled({
     if (!read) return;
     const out = row ? changes(read) : read;
     const changed = Object.keys(out);
+    if (!row) keyDraft(draftStore(onDevice), token, key);
     const sent = await trpc.share.submit
       .mutate({
         token,
         access,
         values: out as never,
-        ...(row ? { seen: heldAsSeen(row, changed, columns) } : {}),
+        ...(row ? { seen: heldAsSeen(row, changed, columns) } : { key }),
         timeZone: FORM_TIME_ZONE,
       })
       .catch((cause: unknown) => ({ cause }));

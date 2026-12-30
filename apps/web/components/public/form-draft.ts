@@ -33,6 +33,11 @@ const draftSchema = z.object({
   ),
   /** Files were chosen: they are not kept, and are to be chosen again. */
   files: z.boolean(),
+  /**
+   * What the answer was sent under, while nobody knows whether it was taken:
+   * sent again, after the page was closed too, it is the same answer.
+   */
+  key: z.string().optional(),
 });
 
 /** What a browser keeps texts in, for a tab or for the device. */
@@ -46,6 +51,8 @@ export type FormDraft = {
   at: Date;
   answers: Record<string, FormAnswer>;
   files: boolean;
+  /** What it was sent under, when it was and nothing came back. */
+  key?: string;
 };
 
 /** A form as its visitor opens it. */
@@ -140,7 +147,12 @@ export function readDraft(
     if (value !== undefined) answers[column.name] = value;
   }
   return Object.keys(answers).length > 0 || held.files
-    ? { at: new Date(held.at), answers, files: held.files }
+    ? {
+        at: new Date(held.at),
+        answers,
+        files: held.files,
+        ...(held.key === undefined ? {} : { key: held.key }),
+      }
     : undefined;
 }
 
@@ -184,11 +196,27 @@ export function keepDraft(
     given: form.given,
     answers,
     files,
+    ...(ours && held.key !== undefined ? { key: held.key } : {}),
   };
   try {
     store?.setItem(draftKey(form.token), JSON.stringify(draft));
   } catch {
     // A store that is full or refused keeps nothing: the page still does.
+  }
+}
+
+/** Notes what an answer begun is sent under, before it leaves. */
+export function keyDraft(
+  store: DraftStore | undefined,
+  token: string,
+  key: string,
+): void {
+  const held = heldFor(store, token);
+  if (!held) return;
+  try {
+    store?.setItem(draftKey(token), JSON.stringify({ ...held, key }));
+  } catch {
+    // Not kept: the page holds it as long as it is open.
   }
 }
 

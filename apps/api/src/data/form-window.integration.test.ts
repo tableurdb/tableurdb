@@ -187,7 +187,9 @@ describe("the time a form's public link takes answers", () => {
     const submit = (values: Record<string, string | string[]>) =>
       anyone().call().share.submit({ token: share.token, values });
     // What the table requires of what a stranger can give is still asked.
-    expect(await errorCode(submit({ lead: [owner.id] }))).toBe("invalid_cell");
+    expect(await errorCode(submit({ lead: [owner.id] }))).toBe(
+      "value_required",
+    );
     await submit({ title: "Ready to help", lead: [owner.id] });
     const physical = await db
       .selectFrom("dataTables")
@@ -254,7 +256,7 @@ describe("the time a form's public link takes answers", () => {
           .share.submit({ token: links.asked ?? "", values: { title } }),
       );
     for (const blank of ["", "   ", "\u00A0\n"]) {
-      expect(await submit(blank), JSON.stringify(blank)).toBe("invalid_cell");
+      expect(await submit(blank), JSON.stringify(blank)).toBe("value_required");
     }
     expect(await sent()).toBe(before);
     expect(await submit(" Ada ")).toBe("ok");

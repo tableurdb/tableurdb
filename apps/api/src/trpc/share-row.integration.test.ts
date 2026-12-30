@@ -4,23 +4,17 @@
  * answer writes there and in whose eyes, and when it stops.
  */
 import { randomBytes } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import cookie from "@fastify/cookie";
-import Fastify, { type FastifyInstance } from "fastify";
+import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
-import { registerAttachmentRoutes } from "../attachments.js";
+import { attachmentsApp } from "../attachments-app.test-helpers.js";
 import { definitionOf } from "@tableurdb/core";
 import { withAudit } from "../data/audit-context.js";
 import { openShare } from "../data/open-share.js";
 import { createMadeRole } from "../data/made-roles.js";
 import { narrowOn } from "../data/rules.test-helpers.js";
-import { DiskStore } from "../files/index.js";
 import { recordingBus } from "../realtime/recording-bus.test-helpers.js";
 import { writeAnswer } from "../services/form-answers.js";
-import { uploadSlots } from "../upload-slots.js";
 import { type BaseWorld, baseWorld } from "./base-world.test-helpers.js";
 import {
   errorCode,
@@ -149,14 +143,7 @@ describe("a link that completes a row", () => {
         },
       })
     ).id;
-    app = Fastify();
-    await app.register(cookie);
-    await registerAttachmentRoutes(app, {
-      db: world.db,
-      files: new DiskStore(await mkdtemp(join(tmpdir(), "tableurdb-one-row-"))),
-      encryptionKey: keyRing(randomBytes(32)),
-      uploads: uploadSlots(4),
-    });
+    app = await attachmentsApp(world.db);
   }, 120_000);
 
   afterAll(async () => {
@@ -242,7 +229,7 @@ describe("a link that completes a row", () => {
     const send = (values: Record<string, string | null>) =>
       errorCode(visitor().submit({ token, values }));
     expect(await send({ phone: "2" })).toBe("ok");
-    expect(await send({ code: null })).toBe("invalid_cell");
+    expect(await send({ code: null })).toBe("value_required");
     // Nor what it comes to require later, in a form that asks every field.
     const { id: every } = await catalog().createView({
       tableId: codesId,
@@ -395,7 +382,7 @@ describe("a link that completes a row", () => {
     const { token } = await makeLink();
     const send = (values: Record<string, string | boolean | null>) =>
       visitor().submit({ token, values });
-    expect(await errorCode(send({ company: "" }))).toBe("invalid_cell");
+    expect(await errorCode(send({ company: "" }))).toBe("value_required");
     // What the row says already need not be said again.
     expect(await errorCode(send({ phone: "1" }))).toBe("ok");
     // A field its answers hide takes nothing, and keeps what it held.
