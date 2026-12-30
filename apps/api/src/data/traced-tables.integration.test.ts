@@ -99,6 +99,7 @@ const UNTRACED: Record<string, string> = {
   source_load_minute: COUNTED,
   usage_daily: COUNTED,
   release_status: COUNTED,
+  automation_figures: COUNTED,
   automation_matches: COUNTED,
   automation_run_pace: COUNTED,
   automation_waits: COUNTED,
