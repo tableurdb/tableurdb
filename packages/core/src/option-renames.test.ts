@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_CHOSEN_VALUES } from "./dashboard-filters";
 import type { FilterGroup, FilterOperator, FilterValue } from "./filter";
 import { formatFormula, parseFormula } from "./formula";
 import {
@@ -208,6 +209,11 @@ describe("viewOptionsRenamed", () => {
 });
 
 describe("automationOptionsRenamed", () => {
+  const noBoard = {
+    filtersOf: () => [],
+    optionsOf: () => undefined,
+    follows: () => false,
+  };
   const automation = (option: string, list: string) => ({
     trigger: {
       type: "enters_filter" as const,
@@ -251,6 +257,7 @@ describe("automationOptionsRenamed", () => {
         OWN,
         "state",
         plain,
+        noBoard,
       ),
     ).toEqual(automation("Open", "Done, Open"));
   });
@@ -274,6 +281,7 @@ describe("automationOptionsRenamed", () => {
         OWN,
         "state",
         renamed,
+        noBoard,
       );
     expect(renamedIn(waits("state", ["Done", ""], ["To do"]))).toEqual(
       waits("state", ["Done", ""], ["Open"]),
@@ -307,9 +315,223 @@ describe("automationOptionsRenamed", () => {
         OWN,
         "state",
         plain,
+        noBoard,
       );
     expect(renamedIn(OWN)).toEqual(watch("Open"));
     expect(renamedIn(LOG)).toBeNull();
+  });
+
+  describe("what is chosen of a dashboard's filters", () => {
+    const board = "00000000-0000-4000-8000-000000000003";
+    const state = { tableId: OWN, column: "state" };
+    const theirs = { tableId: LOG, column: "state" };
+    const shown = { tableId: OWN, column: "shown" };
+    const filters = [
+      { id: "alone", label: "State", fields: [state] },
+      { id: "both", label: "Both", fields: [state, theirs] },
+      { id: "along", label: "Along", fields: [state, shown] },
+      { id: "else", label: "Else", fields: [{ ...state, column: "kind" }] },
+    ];
+    const reads = (choices: Record<string, unknown>) => ({
+      trigger: { type: "row_created" as const },
+      actions: [
+        {
+          type: "read_dashboard",
+          dashboardId: board,
+          filters: Object.fromEntries(
+            Object.entries(choices).map(([id, choice]) => [
+              id,
+              // One gone from the dashboard, or that reads another now.
+              {
+                choice,
+                fields: ["else", "gone"].includes(id)
+                  ? [{ ...state, column: "kind" }]
+                  : [state],
+              },
+            ]),
+          ),
+        },
+      ] as never,
+    });
+    const now = (
+      choices: Record<string, unknown>,
+      renamed = plain,
+      others: readonly string[] | undefined = ["To do", "Done"],
+    ) =>
+      automationOptionsRenamed(
+        { tableId: LOG, ...reads(choices) },
+        OWN,
+        "state",
+        renamed,
+        {
+          filtersOf: (id) => (id === board ? filters : []),
+          optionsOf: ({ tableId }) => (tableId === LOG ? others : ["Wrong"]),
+          follows: ({ tableId, column }) =>
+            tableId === OWN && ["state", "shown"].includes(column),
+        },
+      );
+    const gone = { values: [REMOVED_FIELD] };
+
+    it("follows an option, by the name each of its tables has", () => {
+      const values = ["To do", "Done"];
+      const whole = { text: "To do", whole: true };
+      expect(
+        now({
+          alone: { values },
+          both: { values },
+          else: { values },
+          gone: { values },
+        }),
+      ).toEqual(
+        reads({
+          alone: { values: ["Open", "Done"] },
+          // The rows of the other table still hold the name they had.
+          both: { values: ["Open", "Done", "To do"] },
+          else: { values },
+          gone: { values },
+        }),
+      );
+      // Unless it has no such option.
+      expect(now({ both: { values } }, plain, ["Done"])).toEqual(
+        reads({ both: { values: ["Open", "Done"] } }),
+      );
+      expect(now({ alone: whole })).toEqual(
+        reads({ alone: { text: "Open", whole: true } }),
+      );
+      // One text is not two names.
+      expect(now({ both: whole })).toEqual(reads({ both: gone }));
+      expect(now({ alone: { text: "To do" } })).toBeNull();
+      expect(now({ alone: { checked: true } })).toBeNull();
+    });
+
+    it("keeps as many as a filter takes, and no row past them", () => {
+      const many = Array.from({ length: MAX_CHOSEN_VALUES }, (_, at) =>
+        at === 0 ? "To do" : `Other ${at}`,
+      );
+      expect(now({ both: { values: many } }, plain, [])).toEqual(
+        reads({ both: { values: ["Open", ...many.slice(1)] } }),
+      );
+      // The other table's rows would no longer be counted, without a word.
+      expect(now({ both: { values: many } })).toEqual(reads({ both: gone }));
+    });
+
+    it("follows the fields its filter read, one of them taken off it since", () => {
+      const values = ["To do"];
+      expect(now({ off: { values } })).toEqual(
+        reads({ off: { values: ["Open"] } }),
+      );
+    });
+
+    it("follows once a filter that reads the field and another that shows it", () => {
+      const swapped = changed(
+        ["Open", "Won"],
+        ["Won", "Open"],
+        ["Open", "Won"],
+        ["Won", "Open"],
+      );
+      const open = { along: { text: "Open", whole: true } };
+      const next = now(open, swapped);
+      expect(next).toEqual(reads({ along: { text: "Won", whole: true } }));
+      const boards = {
+        filtersOf: () => filters,
+        optionsOf: () => undefined,
+        follows: () => true,
+      };
+      expect(
+        automationOptionsRenamed(
+          { tableId: LOG, ...reads(open) },
+          OWN,
+          "shown",
+          swapped,
+          boards,
+        ),
+      ).toBeNull();
+    });
+
+    it("keeps no row beside a field that has no list of its names", () => {
+      const beside = (choice: unknown) =>
+        automationOptionsRenamed(
+          { tableId: LOG, ...reads({ both: choice }) },
+          OWN,
+          "state",
+          plain,
+          {
+            filtersOf: () => filters,
+            optionsOf: () => undefined,
+            follows: ({ tableId }) => tableId === OWN,
+          },
+        );
+      expect(beside({ text: "To do", whole: true })).toEqual(
+        reads({ both: gone }),
+      );
+      expect(beside({ text: "Done", whole: true })).toBeNull();
+    });
+
+    it("keeps no row where one list no longer says the same of each table", () => {
+      const swapped = changed(
+        ["Open", "Won"],
+        ["Won", "Open"],
+        ["Open", "Won"],
+        ["Won", "Open"],
+      );
+      const chosen = (value: string) => ({ values: [value] });
+      expect(now({ alone: chosen("Open") }, swapped)).toEqual(
+        reads({ alone: chosen("Won") }),
+      );
+      for (const others of [["Open", "Won"], ["Open"], ["Won"]]) {
+        expect(now({ both: chosen("Open") }, swapped, others)).toEqual(
+          reads({ both: gone }),
+        );
+      }
+      // Both chosen, they are the same two.
+      expect(
+        now({ both: { values: ["Open", "Won"] } }, swapped, ["Open", "Won"]),
+      ).toEqual(reads({ both: { values: ["Won", "Open"] } }));
+      // A name passed on: the other table's rows of it are not these.
+      const passed = changed(
+        ["Open", "Won"],
+        ["Won", "Closed"],
+        ["Open", "Won"],
+        ["Won", "Closed"],
+      );
+      expect(now({ both: chosen("Won") }, passed, ["Won"])).toEqual(
+        reads({ both: gone }),
+      );
+    });
+
+    it("keeps no more rows, as options are merged by who may not write them", () => {
+      const merged = (writes: boolean) => {
+        const renamed = renamedOptions(
+          ["Open", "Won"],
+          ["Open"],
+          [{ from: "Won", to: "Open" }],
+          writes,
+        );
+        if (!renamed) throw new Error("nothing renamed");
+        return renamed;
+      };
+      // Merged away here alone, the other table still has it.
+      for (const writes of [true, false]) {
+        expect(
+          now({ both: { values: ["Won"] } }, merged(writes), ["Won"]),
+        ).toEqual(reads({ both: gone }));
+      }
+      const open = { alone: { values: ["Open"] } };
+      expect(now(open, merged(false))).toEqual(reads({ alone: gone }));
+      expect(now(open, merged(true))).toBeNull();
+      // A part of a text, that a new name now holds.
+      const part = { alone: { text: "Ope" } };
+      expect(now(part, merged(false))).toEqual(reads({ alone: gone }));
+      // Its name went to another option: it names nothing any more.
+      const given = changed(
+        ["Open", "Kept"],
+        ["Open", "Kept"],
+        ["Kept", "Open"],
+      );
+      expect(now({ alone: { values: ["Kept"] } }, given)).toEqual(
+        reads({ alone: gone }),
+      );
+    });
   });
 
   it("is nothing when it names no option renamed", () => {
@@ -323,6 +545,7 @@ describe("automationOptionsRenamed", () => {
         OWN,
         "state",
         plain,
+        noBoard,
       ),
     ).toBeNull();
   });

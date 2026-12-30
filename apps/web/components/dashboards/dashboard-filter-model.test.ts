@@ -2,6 +2,7 @@ import { MAX_CHOSEN_VALUES, MAX_DASHBOARD_FILTERS } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
 import type { CatalogColumn, CatalogTable } from "../../lib/types";
 import {
+  choiceLost,
   columnsAlong,
   dashboardSearchSchema,
   draftOf,
@@ -45,6 +46,55 @@ const orders = table("orders", [
   column("client", "links", { relation: { targetTableId: "clients" } }),
 ]);
 const visits = table("visits", [column("due", "text")]);
+
+describe("a choice an automation keeps", () => {
+  const on = (tableId: string, name = "status") => ({ tableId, column: name });
+  const both = [on("tasks"), on("orders")];
+  const filter = { id: "state", label: "State", fields: both };
+  const lost = (
+    choice: Parameters<typeof choiceLost>[1]["choice"],
+    { now = [filter], tables = [tasks, orders] } = {},
+  ) => choiceLost(now[0], { choice, fields: both }, tables);
+
+  it("stands while its filter reads its fields and one option is left", () => {
+    expect(lost({ values: ["Sent", "Never"] })).toBe(false);
+    // A field added to it is followed, as on the screen.
+    const calls = table("calls", [select("status", ["Open"])]);
+    const more = { ...filter, fields: [...both, on("calls")] };
+    expect(
+      lost(
+        { values: ["Sent"] },
+        { now: [more], tables: [tasks, orders, calls] },
+      ),
+    ).toBe(false);
+    const person = table("tasks", [column("who", "user")]);
+    const people = [on("tasks", "who")];
+    expect(
+      choiceLost(
+        { ...filter, fields: people },
+        { choice: { values: ["gone"] }, fields: people },
+        [person],
+      ),
+    ).toBe(false);
+  });
+
+  it("is lost with its filter, a field, its options, or how it was chosen", () => {
+    const values = { values: ["Done"] };
+    expect(lost(values, { now: [] })).toBe(true);
+    expect(lost(values, { now: [{ ...filter, fields: [on("tasks")] }] })).toBe(
+      true,
+    );
+    // Hidden from its author, or deleted.
+    expect(lost(values, { tables: [tasks] })).toBe(true);
+    expect(lost({ values: ["Never"] })).toBe(true);
+    // One of its fields converted: to a text, then to a number.
+    for (const kind of ["text", "number"]) {
+      const converted = table("orders", [column("status", kind)]);
+      expect(lost(values, { tables: [tasks, converted] }), kind).toBe(true);
+    }
+    expect(lost({ text: "Done" })).toBe(true);
+  });
+});
 
 describe("the choices in an address", () => {
   const read = (filters: unknown) =>

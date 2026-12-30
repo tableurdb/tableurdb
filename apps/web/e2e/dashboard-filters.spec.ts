@@ -194,10 +194,15 @@ test("one choice filters every widget whose table it reads", async ({
   await expect(bar.getByLabel("Due")).toHaveValue("today");
   await expect(bar.getByRole("button", { name: "State: Done" })).toBeVisible();
 
-  // Two days, both within; one alone leaves the other end open.
+  // Two days, both within, from those of the period chosen; one alone leaves
+  // the other end open.
   await bar
     .getByLabel("Due", { exact: true })
     .selectOption("Between two days…");
+  await expect(bar.getByLabel("Due: until")).toHaveValue(day(0));
+  await expect(bar.getByLabel("Due: from")).toHaveValue(day(0));
+  await expect(figures.tasks).toHaveText("1");
+  await bar.getByLabel("Due: from").fill("");
   await bar.getByLabel("Due: until").fill(day(-1));
   await expect(figures.sales).toHaveText("3,200");
   await bar.getByLabel("Due: from").fill(day(-1));

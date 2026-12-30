@@ -1097,6 +1097,7 @@ refusal proposal_field 400
 refusal proposal_empty 400
 refusal unknown_column 400
 refusal unknown_dashboard 400
+refusal dashboard_filter_gone 400
 refusal unknown_group 400
 refusal unknown_workspace 400
 refusal workspace_has_bases 409

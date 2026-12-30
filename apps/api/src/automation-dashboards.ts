@@ -5,9 +5,16 @@
  */
 import {
   AppError,
+  type DashboardFilter,
+  dashboardFilterOn,
+  dashboardFiltersFor,
   dashboardText,
   dashboardWidgetConfigSchema,
   effectiveTableRole,
+  type EngineCatalog,
+  figureDatedBy,
+  type FilteredField,
+  type KeptChoices,
   keysIn,
   roleGrants,
   takingOut,
@@ -15,15 +22,23 @@ import {
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { reachOf } from "./auth/access.js";
+import {
+  choicesRead,
+  type ChoicesRead,
+  fieldsChosenIn,
+} from "./dashboard-choices.js";
 import { type Reader, readerEngines } from "./data/acl.js";
 import {
   dashboardShownTo,
+  filterTables,
   getDashboard,
+  storedFilters,
   widgetData,
 } from "./data/dashboards.js";
 import { addNames } from "./data/people-named.js";
 import {
   fieldsWritten,
+  messageStyle,
   type MessageStyle,
   valueSaid,
 } from "./message-values.js";
@@ -34,7 +49,12 @@ import {
  */
 const READING_MS = 60_000;
 
-type Asked = { baseId: string; dashboardId: string };
+type Asked = {
+  baseId: string;
+  dashboardId: string;
+  /** What is chosen of its filters (ADR 0309). */
+  filters?: KeptChoices | undefined;
+};
 type Board = Awaited<ReturnType<typeof getDashboard>>;
 type Widget = Board["widgets"][number];
 
@@ -60,13 +80,76 @@ async function dashboardOf(
   return board;
 }
 
+/** What a dashboard's figures and its filters are read from. */
+type Ground = {
+  tables: ReadonlyMap<
+    string,
+    { engine: EngineCatalog; fields: readonly FilteredField[] }
+  >;
+  canReadTable: (tableId: string) => boolean;
+  /** Its filters, on the fields its reader is shown. */
+  filters: DashboardFilter[];
+  /** What is chosen of them. */
+  chosen: ChoicesRead;
+};
+
+async function groundOf(
+  db: Database,
+  reader: Reader,
+  { dashboard, widgets }: Board,
+  kept: KeptChoices,
+  { style, timeZone }: { style: MessageStyle; timeZone: string },
+): Promise<Ground> {
+  const stored = storedFilters(dashboard);
+  const { engineOf, rows } = await readerEngines(
+    db,
+    [
+      ...new Set([
+        ...widgets.flatMap((widget) => tableOf(widget) ?? []),
+        ...filterTables(stored),
+      ]),
+    ],
+    reader,
+  );
+  const tables = new Map(
+    rows.tables.map(({ id }) => {
+      const engine = engineOf(id);
+      return [id, { engine, fields: fieldsChosenIn(engine) }] as const;
+    }),
+  );
+  const canReadTable = (tableId: string) =>
+    roleGrants(
+      effectiveTableRole(reader.bindings, tableId, dashboard.baseId),
+      "rows.read",
+    );
+  const filters = dashboardFiltersFor(
+    stored,
+    (tableId, column) =>
+      canReadTable(tableId) &&
+      tables.get(tableId)?.engine.access?.hidden(tableId, column) !== true,
+  );
+  const asking = { db, reader, style, timeZone };
+  return {
+    tables,
+    canReadTable,
+    filters,
+    chosen: await choicesRead(asking, filters, kept, tables),
+  };
+}
+
 /** Refuses a dashboard its author could not have an automation read. */
 export async function assertDashboardRead(
   db: Database,
   authorId: string,
   asked: Asked,
 ): Promise<void> {
-  await dashboardOf(db, await authorTakingOut(db, authorId), asked);
+  const reader = await authorTakingOut(db, authorId);
+  const board = await dashboardOf(db, reader, asked);
+  if (!asked.filters) return;
+  await groundOf(db, reader, board, asked.filters, {
+    style: messageStyle("en", "UTC"),
+    timeZone: "UTC",
+  });
 }
 
 /** What a widget that draws no figure says; undefined for one that does. */
@@ -112,21 +195,25 @@ export async function dashboardInWords(
 ): Promise<string> {
   const { db } = deps;
   const reader = await authorTakingOut(db, authorId);
-  const { dashboard, widgets } = await dashboardOf(db, reader, asked);
-  const { engineOf } = await readerEngines(
+  const board = await dashboardOf(db, reader, asked);
+  const { dashboard, widgets } = board;
+  const { tables, canReadTable, filters, chosen } = await groundOf(
     db,
-    [...new Set(widgets.flatMap((widget) => tableOf(widget) ?? []))],
     reader,
+    board,
+    asked.filters ?? {},
+    { style, timeZone },
   );
-  const canReadTable = (tableId: string) =>
-    roleGrants(
-      effectiveTableRole(reader.bindings, tableId, asked.baseId),
-      "rows.read",
-    );
   const figure = async (widget: Widget): Promise<WidgetToSay> => {
     const { title, config } = widget;
-    const tableId = tableOf(widget);
-    if (tableId === undefined) throw new AppError("invalid_arguments");
+    const table = tables.get(tableOf(widget) ?? "");
+    if (!table) throw new AppError("invalid_arguments");
+    const { engine, fields } = table;
+    const kept = dashboardFilterOn(filters, chosen.choices, {
+      id: engine.table.id,
+      fields,
+      datedBy: figureDatedBy(widget),
+    });
     const data = await widgetData(
       { db },
       {
@@ -134,6 +221,8 @@ export async function dashboardInWords(
         userId: reader.userId,
         bindings: reader.bindings,
         timeZone,
+        filter: kept.filter,
+        chosen: kept.chosen,
         canReadTable,
       },
     );
@@ -141,7 +230,7 @@ export async function dashboardInWords(
     if (data.kind === "view_embed" || data.kind === "extension") {
       return { is: "elsewhere", title };
     }
-    const columns = fieldsWritten(engineOf(tableId));
+    const columns = fieldsWritten(engine);
     const measured = columns.find(({ name }) => name === config.column);
     const names = new Map<string, string>();
     if (data.kind === "metric") {
@@ -159,6 +248,7 @@ export async function dashboardInWords(
       is: "figure",
       title,
       data,
+      apart: kept.apart.map(({ label }) => label),
       config,
       columns,
       people,
@@ -202,6 +292,11 @@ export async function dashboardInWords(
     {
       name: dashboard.name,
       address: `${deps.webOrigin}/b/${dashboard.baseId}/dashboards/${dashboard.id}`,
+      search:
+        chosen.said.length > 0
+          ? `?filters=${encodeURIComponent(JSON.stringify(chosen.address))}`
+          : "",
+      chosen: chosen.said,
       widgets: said,
     },
     style.locale,

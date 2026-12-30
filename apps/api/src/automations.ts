@@ -105,6 +105,7 @@ import {
   type WaitAction,
   waitOver,
   waitsIn,
+  withShortAddresses,
 } from "@tableurdb/core";
 import { granted } from "./access/declaration.js";
 import {
@@ -582,6 +583,7 @@ async function assertNames(
         await assertDashboardRead(db, authorId, {
           baseId: table.baseId,
           dashboardId: action.dashboardId,
+          filters: action.filters,
         });
       }
       if (action.type === "create_record") {
@@ -2650,7 +2652,7 @@ type Run = {
   named: KeysHeld;
   /** The files its row holds, likewise. */
   attached: KeysHeld;
-  /** The dashboards it has read, by their identifiers: each once. */
+  /** The dashboards it has read, by what was chosen of each: each once. */
   boards: Map<string, Promise<string>>;
   /** How its messages are written. */
   style: MessageStyle;
@@ -4493,7 +4495,7 @@ async function makeLinkStep(
  */
 async function readDashboardStep(
   run: Run,
-  { dashboardId }: StepOf<"read_dashboard">,
+  { dashboardId, filters }: StepOf<"read_dashboard">,
   frame: Frame,
   said: Said,
 ): Promise<void> {
@@ -4506,15 +4508,16 @@ async function readDashboardStep(
   give("");
   const readerId = run.automation.createdBy;
   if (!readerId) throw new AppError("access_denied");
-  let reading = run.boards.get(dashboardId);
+  const asked = JSON.stringify([dashboardId, filters]);
+  let reading = run.boards.get(asked);
   if (!reading) {
     reading = dashboardInWords(
       run.deps,
       readerId,
-      { baseId: run.own.table.baseId, dashboardId },
+      { baseId: run.own.table.baseId, dashboardId, filters },
       { style: run.style, timeZone: run.timeZone },
     );
-    run.boards.set(dashboardId, reading);
+    run.boards.set(asked, reading);
   }
   const text = await reading;
   give(text);
@@ -5020,7 +5023,8 @@ async function notifyStep(
   if (told.length > MAX_NOTIFIED_PEOPLE) {
     throw new AppError("too_many_notified");
   }
-  const text = cutBetween(message(action.message, frame), 300);
+  const whole = message(action.message, frame);
+  const text = cutBetween(withShortAddresses(whole, 300), 300);
   if (run.request.trial) {
     said.would = { to: await namesTold(deps.db, frame, told), text };
   }

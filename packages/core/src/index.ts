@@ -493,6 +493,7 @@ export {
   secretNames,
   stepsOf,
   automationFilters,
+  filtersChosen,
   tablesNamed,
   tablesTakenOut,
   templateKeys,
@@ -852,6 +853,7 @@ export {
 
 export {
   automationOptionsRenamed,
+  type FiltersRead,
   filterOptionsRenamed,
   formulaOptionsRenamed,
   renamedOptions,
@@ -1491,6 +1493,9 @@ export {
   DASHBOARD_PERIODS,
   type DashboardChoice,
   type DashboardChoices,
+  type KeptChoices,
+  choiceFits,
+  filterHolds,
   dashboardChoiceSchema,
   type DashboardFilter,
   dashboardChoicesSchema,
@@ -1519,6 +1524,7 @@ export {
   type ComparedWith,
   type DaysCovered,
   type PeriodCovered,
+  periodDays,
   periodsCompared,
 } from "./compared-periods";
 export { type RowsBehind, rowsBehindSchema } from "./rows-behind";
@@ -1695,6 +1701,8 @@ export {
 export { groupLabel, type GroupVoice } from "./group-label";
 export {
   DASHBOARD_TEXT_CHARS,
+  type ChoiceSaid,
   dashboardText,
+  withShortAddresses,
   type WidgetToSay,
 } from "./dashboard-text";

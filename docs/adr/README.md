@@ -336,6 +336,7 @@ record, whose number and file never change.
 | [0305](0305-an-automation-watches-a-figure.md)               | An automation starts as a figure passes a value             | Accepted (extends 0278)                                   |
 | [0307](0307-an-automation-sends-a-dashboard.md)              | An automation sends a dashboard's figures                   | Accepted (extends 0267)                                   |
 | [0308](0308-an-answer-is-corrected-by-whoever-sent-it.md)    | An answer is corrected by whoever sent it                   | Accepted (extends 0247)                                   |
+| [0309](0309-a-dashboard-is-sent-by-its-filters.md)           | A dashboard is sent by its filters                          | Accepted (extends 0307)                                   |
 | [0291](0291-the-places-of-a-form.md)                         | A form takes so many answers, or one from each person       | Accepted (extends 0261)                                   |
 | [0292](0292-a-form-in-steps.md)                              | A form is parted in sections, and asked by steps            | Accepted                                                  |
 | [0293](0293-a-form-ends-as-it-was-answered.md)               | A form ends as it was answered                              | Accepted                                                  |

@@ -1,7 +1,7 @@
 /**
  * The fields an automation names, by the table each belongs to: those its
  * trigger watches or filters on, those its conditions and loops read, those
- * its updates, its new rows and its imports write, those whose people it
+ * the dashboards it reads are filtered by, those its updates, its new rows and its imports write, those whose people it
  * notifies, those whose files it mails, and those its texts put in
  * (`{{name}}`).
  * Once one is deleted for good, every such place names `REMOVED_FIELD`, so
@@ -33,6 +33,7 @@ import {
   type AutomationTrigger,
   type ImportFileAction,
 } from "./automation";
+import type { DashboardFilter, KeptChoices } from "./dashboard-filters";
 import { filterColumnNames, filterRenaming, type FilterGroup } from "./filter";
 import { REMOVED_FIELD } from "./view-config";
 
@@ -54,7 +55,43 @@ const TEMPLATE_KEY = /\{\{\s*([A-Za-z0-9_]{1,63})\s*\}\}/g;
 
 /** The tables whose fields an automation names: its own first. */
 export function automationTables(parts: AutomationParts): string[] {
-  return [...new Set([parts.tableId, ...tablesNamed(parts.actions)])];
+  return [
+    ...new Set([
+      parts.tableId,
+      ...tablesNamed(parts.actions),
+      ...stepsOf(parts.actions).flatMap((step) =>
+        chosenOn(step).map(({ tableId }) => tableId),
+      ),
+    ]),
+  ];
+}
+
+/** The fields that what a step chooses of a dashboard's filters reads. */
+function chosenOn(step: AutomationStep): DashboardFilter["fields"] {
+  return step.type === "read_dashboard"
+    ? Object.values(step.filters ?? {}).flatMap(({ fields }) => fields)
+    : [];
+}
+
+/** The choices of a dashboard's filters once `name`, of `tableId`, is gone. */
+function forgetInChoices(
+  kept: KeptChoices,
+  tableId: string,
+  name: string,
+): KeptChoices {
+  return Object.fromEntries(
+    Object.entries(kept).map(([id, { choice, fields }]) => [
+      id,
+      {
+        choice,
+        fields: fields.map((field) =>
+          field.tableId === tableId && field.column === name
+            ? { tableId, column: REMOVED_FIELD }
+            : field,
+        ),
+      },
+    ]),
+  );
 }
 
 /** The texts a step fills with a row's values. */
@@ -278,9 +315,12 @@ export function forgetFieldInAutomation(
           : item;
       case "answer":
         return { ...item, body: text(item.body) };
+      case "read_dashboard":
+        return item.filters
+          ? { ...item, filters: forgetInChoices(item.filters, tableId, name) }
+          : item;
       case "delete_record":
       case "make_link":
-      case "read_dashboard":
       case "call_automation":
         return item;
     }
@@ -372,6 +412,9 @@ export function automationFieldsGone(
         lacks(rowsOf, Object.keys(step.values));
       if (step.type === "create_record") {
         lacks(step.tableId, Object.keys(step.values));
+      }
+      for (const { tableId, column } of chosenOn(step)) {
+        lacks(tableId, [column]);
       }
       if (step.type === "notify") lacks(rowsOf, step.columns ?? []);
       if (step.type === "send_email") lacks(rowsOf, step.attachments ?? []);

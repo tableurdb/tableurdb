@@ -49,7 +49,9 @@ import {
   filterGroupSchema,
   automationOptionsRenamed,
   type AutomationParts,
+  type DashboardFilter,
   dashboardFiltersSchema,
+  type FiltersRead,
   forgetFieldInAutomation,
   forgetInNames,
   forgetInText,
@@ -1365,14 +1367,79 @@ async function followRenamedOptions(
       );
       if (!seen) fields.push(shown);
     }
+  }
+  const boards = await filtersReadBeside(tx, tableId, fields);
+  for (const field of fields) {
     await renameFormulaOptions(tx, field, renamed);
     await rewriteSettings(tx, field.tableId, field.name, {
       view: (config) => viewOptionsRenamed(config, field.name, renamed),
       filter: (filter) => filterOptionsRenamed(filter, field.name, renamed),
       automation: (parts) =>
-        automationOptionsRenamed(parts, field.tableId, field.name, renamed),
+        automationOptionsRenamed(
+          parts,
+          field.tableId,
+          field.name,
+          renamed,
+          boards,
+        ),
     });
   }
+}
+
+/** The filters of a base's dashboards, by dashboard. */
+export async function dashboardFiltersOf(
+  db: Database | AuditTx,
+  baseId: string,
+): Promise<ReadonlyMap<string, DashboardFilter[]>> {
+  const boards = await db
+    .selectFrom("dashboards")
+    .select(["id", "filters"])
+    .where("baseId", "=", baseId)
+    .execute();
+  return new Map(
+    boards.map(({ id, filters }) => [
+      id,
+      dashboardFiltersSchema.safeParse(filters).data ?? [],
+    ]),
+  );
+}
+
+/**
+ * What the filters of the dashboards of a table's base stand on, as the
+ * options of these fields are renamed.
+ */
+async function filtersReadBeside(
+  tx: AuditTx,
+  tableId: string,
+  renamed: ReadonlyArray<{ tableId: string; name: string }>,
+): Promise<FiltersRead> {
+  const { baseId } = await tx
+    .selectFrom("dataTables")
+    .select("baseId")
+    .where("id", "=", tableId)
+    .executeTakeFirstOrThrow();
+  const boards = await dashboardFiltersOf(tx, baseId);
+  const columns =
+    boards.size > 0
+      ? await tx
+          .selectFrom("dataColumns as c")
+          .innerJoin("dataTables as t", "t.id", "c.tableId")
+          .select(["c.tableId", "c.name", "c.fieldType", "c.config"])
+          .where("t.baseId", "=", baseId)
+          .where("c.fieldType", "in", ["single_select", "multi_select"])
+          .execute()
+      : [];
+  return {
+    filtersOf: (dashboardId) => boards.get(dashboardId) ?? [],
+    optionsOf: ({ tableId: of, column }) => {
+      const list = columns.find(
+        (item) => item.tableId === of && item.name === column,
+      );
+      return list && selectOptionNames(columnConfig(list));
+    },
+    follows: ({ tableId: of, column }) =>
+      renamed.some((field) => field.tableId === of && field.name === column),
+  };
 }
 
 /** The formulas of the table that compare the field to one of its options. */

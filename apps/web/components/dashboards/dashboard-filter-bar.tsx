@@ -1,7 +1,8 @@
 /**
  * A dashboard's filters (ADR 0253), above its widgets: each is chosen in
  * once, and every widget whose table it reads follows. What is chosen is the
- * reader's, and stands in the page's address.
+ * reader's, and stands in the page's address; or an automation's, which keeps
+ * it (ADR 0309).
  */
 import {
   type ChartPeriod,
@@ -11,7 +12,10 @@ import {
   type DashboardFilter,
   DASHBOARD_PERIODS,
   type DashboardPeriod,
+  dayInZone,
+  filteredField,
   ownValue,
+  periodDays,
 } from "@tableurdb/core";
 import {
   Avatar,
@@ -38,6 +42,7 @@ import { useLocale } from "../../lib/i18n";
 import { useCatalog } from "../../lib/session";
 import { useTRPC } from "../../lib/trpc";
 import type { RowItem } from "../../lib/types";
+import { useWeekStart } from "../../lib/week";
 import { periodLabel } from "../table/filter-builder";
 import {
   familyOfPlaces,
@@ -48,6 +53,7 @@ import {
   toggled,
 } from "./dashboard-filter-model";
 import { NO_PEOPLE } from "../../lib/people";
+import { TIME_ZONE } from "../public/link-rows";
 import { PeriodOptions } from "./period-options";
 
 type Choose = (choice: DashboardChoice | undefined) => void;
@@ -60,6 +66,8 @@ type ChoiceProps = {
   baseId: string | null;
   places: readonly FilterPlace[];
   choice: DashboardChoice | undefined;
+  /** Chosen by an automation, for others: it has no "Me". */
+  kept: boolean;
   onChoose: Choose;
 };
 
@@ -68,6 +76,11 @@ export function DashboardFilterBar(props: {
   baseId: string | null;
   filters: readonly DashboardFilter[];
   choices: DashboardChoices;
+  /**
+   * An automation keeps them (ADR 0309), and stops once one of them is `lost`:
+   * its filter reads its fields no more, or is not on the dashboard.
+   */
+  kept?: { lost: boolean };
   tables: readonly ReadTable[];
   /**
    * What its dates are grouped by: none where it groups no date, nor on a
@@ -78,6 +91,7 @@ export function DashboardFilterBar(props: {
   onClear: () => void;
 }) {
   const { t } = useLingui();
+  const { kept } = props;
   // A control holds what is typed in it: cleared, each is drawn anew.
   const [cleared, setCleared] = useState(0);
   const drawn = props.filters.flatMap((filter) => {
@@ -87,9 +101,11 @@ export function DashboardFilterBar(props: {
     return family ? [{ filter, places, family }] : [];
   });
   // An address made before a filter was taken off, or by somebody shown more.
-  const unused = Object.keys(props.choices).some(
-    (id) => !props.filters.some((filter) => filter.id === id),
-  );
+  const unused =
+    kept?.lost ??
+    Object.keys(props.choices).some(
+      (id) => !props.filters.some((filter) => filter.id === id),
+    );
   if (drawn.length === 0 && !unused && !props.dates) return null;
   const chosen =
     unused || drawn.some(({ filter }) => ownValue(props.choices, filter.id));
@@ -110,6 +126,7 @@ export function DashboardFilterBar(props: {
                 baseId={props.baseId}
                 places={places}
                 choice={ownValue(props.choices, filter.id)}
+                kept={kept !== undefined}
                 onChoose={(choice) => props.onChoose(filter.id, choice)}
               />
             )}
@@ -136,7 +153,9 @@ export function DashboardFilterBar(props: {
           className="flex w-full items-center gap-1.5 text-sm text-warning"
         >
           <FilterX className="h-4 w-4 shrink-0" aria-hidden />
-          {t`This address chooses in a filter that this dashboard does not have, or that you are not shown: the figures do not follow it.`}
+          {kept
+            ? t`A filter chosen here is gone from this dashboard, has lost a field, or reads one that you are not shown: the automation stops there until you clear the filters and choose again.`
+            : t`This address chooses in a filter that this dashboard does not have, or that you are not shown: the figures do not follow it.`}
         </p>
       ) : null}
     </div>
@@ -190,14 +209,15 @@ function Labelled(props: {
 }
 
 /**
- * What is typed, sent once its writer has stopped. A value that comes from
- * elsewhere (the address, back in the history) takes the field's place; the
- * one just sent coming back does not, or it would undo the keys typed since.
+ * What is typed, sent once its writer has stopped, or left the field. A value
+ * that comes from elsewhere (the address, back in the history) takes the
+ * field's place; the one just sent coming back does not, or it would undo the
+ * keys typed since.
  */
 function useSettled(
   value: string,
   send: (text: string) => void,
-): [string, (text: string) => void] {
+): [string, (text: string) => void, () => void] {
   const [typed, setTyped] = useState(value);
   const [seen, setSeen] = useState(value);
   const [sent, setSent] = useState(value);
@@ -217,12 +237,19 @@ function useSettled(
     }, 400);
     return () => clearTimeout(timer);
   }, [typed, sent, send]);
-  return [typed, setTyped];
+  const settle = () => {
+    const text = typed.trim();
+    if (text === sent) return;
+    setSent(text);
+    send(text);
+  };
+  return [typed, setTyped, settle];
 }
 
-function PeriodChoice({ id, label, choice, onChoose }: ChoiceProps) {
+function PeriodChoice({ id, label, places, choice, onChoose }: ChoiceProps) {
   const { t } = useLingui();
   const { locale } = useLocale();
+  const weekStart = useWeekStart();
   // Two days were asked for, and neither is given yet.
   const [between, setBetween] = useState(false);
   const period = choice && "period" in choice ? choice.period : undefined;
@@ -233,6 +260,20 @@ function PeriodChoice({ id, label, choice, onChoose }: ChoiceProps) {
     !period && (between || from !== undefined || until !== undefined);
   const give = (next: { from?: string; until?: string }) =>
     onChoose(next.from || next.until ? next : undefined);
+  const daysOf = (named: DashboardPeriod) => {
+    const [place] = places;
+    const today = dayInZone(new Date(), TIME_ZONE);
+    return (
+      (place &&
+        periodDays(
+          filteredField(place.column),
+          { period: named },
+          today,
+          weekStart,
+        )) ??
+      {}
+    );
+  };
   return (
     <div className="flex flex-wrap items-center gap-1">
       <Select
@@ -242,11 +283,11 @@ function PeriodChoice({ id, label, choice, onChoose }: ChoiceProps) {
         onChange={(event) => {
           const { value } = event.target;
           setBetween(value === "between");
-          onChoose(
-            DASHBOARD_PERIODS.includes(value as DashboardPeriod)
-              ? { period: value as DashboardPeriod }
-              : undefined,
-          );
+          const named = DASHBOARD_PERIODS.find((item) => item === value);
+          if (named) onChoose({ period: named });
+          // From the period there was: its days are changed, not all lost.
+          else if (value === "between" && period) give(daysOf(period));
+          else onChoose(undefined);
         }}
       >
         <option value="">{t`All dates`}</option>
@@ -303,7 +344,7 @@ function DayInput(props: {
   max?: string | undefined;
   onDay: (day: string) => void;
 }) {
-  const [typed, setTyped] = useSettled(props.value, props.onDay);
+  const [typed, setTyped, settle] = useSettled(props.value, props.onDay);
   return (
     <Input
       type="date"
@@ -313,6 +354,7 @@ function DayInput(props: {
       min={props.min}
       max={props.max}
       onChange={(event) => setTyped(event.target.value)}
+      onBlur={settle}
     />
   );
 }
@@ -320,7 +362,7 @@ function DayInput(props: {
 function TextChoice({ id, choice, onChoose }: ChoiceProps) {
   const { t } = useLingui();
   const value = choice && "text" in choice ? choice.text : "";
-  const [typed, setTyped] = useSettled(value, (text) =>
+  const [typed, setTyped, settle] = useSettled(value, (text) =>
     onChoose(text ? { text } : undefined),
   );
   // A group pressed is chosen whole (ADR 0301): typed over, it is a part again.
@@ -336,6 +378,7 @@ function TextChoice({ id, choice, onChoose }: ChoiceProps) {
         value={typed}
         aria-describedby={whole ? said : undefined}
         onChange={(event) => setTyped(event.target.value)}
+        onBlur={settle}
       />
       {whole ? (
         <span id={said} className="text-xs text-muted-foreground">
@@ -477,7 +520,8 @@ function PeopleChoice(props: ChoiceProps) {
       nameOf={(value) => (value === ME ? t`Me` : names.get(value))}
       searchLabel={t`Search a person`}
       options={[
-        { id: ME, textValue: t`Me`, children: t`Me` },
+        // An automation tells others: who "Me" is would not be said there.
+        ...(props.kept ? [] : [{ id: ME, textValue: t`Me`, children: t`Me` }]),
         ...people.map((person) => ({
           id: person.id,
           textValue: person.displayName,

@@ -2629,6 +2629,10 @@ msgstr "A file this mail carries is no longer kept: take it out of its cell, or 
 msgid "A file to keep elsewhere: schema, views, dashboards, rows, members, and attachments, in a .zip archive. Import it again from “New base”: its rows come back as drafts, dated from the import. Comments, the history of changes, automations, webhooks, and public links stay with this base."
 msgstr "A file to keep elsewhere: schema, views, dashboards, rows, members, and attachments, in a .zip archive. Import it again from “New base”: its rows come back as drafts, dated from the import. Comments, the history of changes, automations, webhooks, and public links stay with this base."
 
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "A filter chosen here is gone from this dashboard, has lost a field, or reads one that you are not shown: the automation stops there until you clear the filters and choose again."
+msgstr "A filter chosen here is gone from this dashboard, has lost a field, or reads one that you are not shown: the automation stops there until you clear the filters and choose again."
+
 #: components/dashboards/dashboard-filters-form.tsx
 msgid "A filter stands above the widgets. What someone chooses in it applies to every widget whose table it reads, for them alone, and is kept in the page's address."
 msgstr "A filter stands above the widgets. What someone chooses in it applies to every widget whose table it reads, for them alone, and is kept in the page's address."
@@ -17988,6 +17992,10 @@ msgstr "Send me a test email"
 msgid "Send notice"
 msgstr "Send notice"
 
+#: components/table/dashboard-step.tsx
+msgid "Send only what these filters keep. The text says what is chosen, and its address opens the dashboard so."
+msgstr "Send only what these filters keep. The text says what is chosen, and its address opens the dashboard so."
+
 #: components/admin/integrations-tab.tsx
 msgid "Send test event"
 msgstr "Send test event"
@@ -24286,6 +24294,10 @@ msgstr "What this application says of itself at {detail} is not enough to let it
 #: lib/errors.ts
 msgid "What this application says of itself is not enough to let it in. Tell whoever makes it."
 msgstr "What this application says of itself is not enough to let it in. Tell whoever makes it."
+
+#: lib/errors.ts
+msgid "What this automation chooses in the dashboard's filters is gone, or you are not shown it: choose again in “Read a dashboard”"
+msgstr "What this automation chooses in the dashboard's filters is gone, or you are not shown it: choose again in “Read a dashboard”"
 
 #: components/settings/table-rules-panel.tsx
 msgid "What this member may do with {field}"

@@ -66,7 +66,7 @@ function spanAround(
 }
 
 /** The first day a period chosen by its name covers, and the last. */
-export function daysNamed(
+export function periodDays(
   field: { name: string; kind: FilterKind },
   choice: PeriodChoice,
   today: string,
@@ -92,7 +92,7 @@ function spanChosen(
       ? { unit: null, days: choice }
       : { from, until, unit: "days" };
   }
-  const days = daysNamed(field, choice, today, weekStart);
+  const days = periodDays(field, choice, today, weekStart);
   if (!days) return undefined;
   const [unit] = calendarPeriod(choice.period) ?? [
     choice.period.startsWith("past_") ? ("days" as const) : ("day" as const),

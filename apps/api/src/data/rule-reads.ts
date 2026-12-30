@@ -3,6 +3,7 @@ import {
   automationActionSchema,
   automationFilters,
   automationTriggerSchema,
+  filtersChosen,
   type Binding,
   can,
   type ColumnConfig,
@@ -28,6 +29,7 @@ import { hiddenColumnNames, type Reader, readerEngine } from "./acl.js";
 import { type CatalogRows, columnConfig, type ColumnRow } from "./engine.js";
 import { mayOffer } from "./form-links.js";
 import {
+  dashboardFiltersOf,
   dependents,
   formulaRefs,
   loadBaseRows,
@@ -385,6 +387,7 @@ async function assertSharedHold(
     }
   }
   // An automation is its own table's, whichever table a loop of it reads.
+  const boards = await dashboardFiltersOf(db, baseId);
   const automations = await db
     .selectFrom("automations as a")
     .innerJoin("dataTables as t", "t.id", "a.tableId")
@@ -403,7 +406,13 @@ async function assertSharedHold(
       trigger: trigger.data,
       actions: actions.data,
     });
-    if (filters.some((item) => reads(item.tableId, item.filter))) {
+    const chosen = filtersChosen(actions.data, (id) => boards.get(id) ?? []);
+    if (
+      filters.some((item) => reads(item.tableId, item.filter)) ||
+      chosen.some(({ tableId: of, column }) =>
+        fields.some((field) => field.tableId === of && field.name === column),
+      )
+    ) {
       throw new AppError("field_in_shared_filter");
     }
   }

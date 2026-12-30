@@ -73,6 +73,9 @@ type FigureRead =
       omitted: { rows: number; columns: number; more: boolean };
     };
 
+/** A choice made in one of its filters, in words: `Region`: `North`, `South`. */
+export type ChoiceSaid = { filter: string; chosen: readonly string[] };
+
 /** A widget as it is written: a figure, a text, or why it is neither. */
 export type WidgetToSay = { title: string } & (
   | { is: "text"; text: string }
@@ -83,6 +86,8 @@ export type WidgetToSay = { title: string } & (
   | {
       is: "figure";
       data: FigureRead;
+      /** The filters chosen that say nothing of its table, by their names. */
+      apart: readonly string[];
       config: Readonly<Record<string, unknown>>;
       /** Its table's fields, as its reader is shown them. */
       columns: readonly MeasuredField[];
@@ -118,6 +123,8 @@ type Words = {
   between: string;
   /** What is past the longest text. */
   rest: string;
+  /** Before the filters a widget does not follow. */
+  apart: string;
 };
 
 const WORDS: Record<Locale, Words> = {
@@ -138,6 +145,7 @@ const WORDS: Record<Locale, Words> = {
     series: "Series not shown",
     between: "The dates without a row are left out.",
     rest: "… The rest is on the dashboard.",
+    apart: "Not filtered by",
   },
   fr: {
     colon: "\u00a0: ",
@@ -156,6 +164,7 @@ const WORDS: Record<Locale, Words> = {
     series: "Séries non montrées",
     between: "Les dates sans ligne ne sont pas montrées.",
     rest: "… La suite est sur le tableau de bord.",
+    apart: "Non filtré par",
   },
   de: {
     colon: ": ",
@@ -174,6 +183,7 @@ const WORDS: Record<Locale, Words> = {
     series: "Nicht gezeigte Reihen",
     between: "Die Daten ohne Zeile werden nicht gezeigt.",
     rest: "… Der Rest steht auf dem Dashboard.",
+    apart: "Nicht gefiltert nach",
   },
   es: {
     colon: ": ",
@@ -192,6 +202,7 @@ const WORDS: Record<Locale, Words> = {
     series: "Series no mostradas",
     between: "Las fechas sin fila no se muestran.",
     rest: "… El resto está en el panel.",
+    apart: "Sin filtrar por",
   },
   pt: {
     colon: ": ",
@@ -210,10 +221,40 @@ const WORDS: Record<Locale, Words> = {
     series: "Séries não mostradas",
     between: "As datas sem linha não são mostradas.",
     rest: "… O resto está no painel.",
+    apart: "Não filtrado por",
   },
 };
 
 const short = (text: string) => cutTo(onOneLine(text), LABEL_CHARS);
+
+/** The most of the names chosen in one filter, and how many more there are. */
+const CHOSEN_CHARS = 200;
+
+function chosenSaid(names: readonly string[]): string {
+  let said = short(names[0] ?? "");
+  for (const [at, name] of names.entries()) {
+    if (at === 0) continue;
+    const longer = `${said}, ${short(name)}`;
+    if (longer.length > CHOSEN_CHARS) return `${said} +${names.length - at}`;
+    said = longer;
+  }
+  return said;
+}
+
+/** The longest address that carries what is chosen: not all open a longer. */
+const ADDRESS_CHARS = 2_000;
+
+/** What follows a dashboard's address to open it by what is chosen. */
+const CHOSEN_IN_ADDRESS = /(\/dashboards\/[0-9a-f-]{36})\?filters=[^\s]+/g;
+
+/**
+ * A text for a place of `length` characters: one it does not fit in gives its
+ * dashboards' addresses without what is chosen, which the text says besides.
+ * They would leave no room for a figure, and one cut in two opens nothing.
+ */
+export function withShortAddresses(text: string, length: number): string {
+  return text.length > length ? text.replace(CHOSEN_IN_ADDRESS, "$1") : text;
+}
 
 /** The parts of a line that have something to say, one after another. */
 const beside = (parts: ReadonlyArray<string | null>) =>
@@ -468,7 +509,13 @@ function widgetSaid(widget: WidgetToSay, locale: Locale): string {
   }
   if (widget.is !== "figure") return line(words[widget.is]);
   const { data, people, state } = widget;
-  if (data.kind === "metric") return line(metricSaid(widget, data, locale));
+  const apart =
+    widget.apart.length > 0
+      ? `${words.apart}${words.colon}${widget.apart.map(short).join(", ")}`
+      : null;
+  if (data.kind === "metric") {
+    return line(beside([metricSaid(widget, data, locale), apart]));
+  }
   const voice = {
     locale,
     people,
@@ -481,25 +528,40 @@ function widgetSaid(widget: WidgetToSay, locale: Locale): string {
       ? chartSaid(widget, data, voice)
       : pivotSaid(widget, data, voice);
   // Nothing drawn, where no row stands.
-  if (lines.length === 0) return line("—");
-  return [title, ...lines.map((said) => `- ${said}`)].join("\n");
+  if (lines.length === 0) return line(beside(["—", apart]));
+  return [
+    apart ? `${title} (${apart})` : title,
+    ...lines.map((said) => `- ${said}`),
+  ].join("\n");
 }
 
 /**
- * The dashboard's name and address, then its widgets in the order they are
- * read, apart from one another. Past a length no reader goes to, one that
- * has no room is left out whole, and it says where the rest is.
+ * The dashboard's name and address, what is chosen of its filters, then its
+ * widgets in the order they are read, apart from one another. Past a length no
+ * reader goes to, one that has no room is left out whole, and it says where
+ * the rest is.
  */
 export function dashboardText(
   board: {
     name: string;
     address: string;
+    /** What its address adds to open it by what is chosen. */
+    search: string;
+    chosen: readonly ChoiceSaid[];
     widgets: readonly WidgetToSay[];
   },
   locale: Locale,
 ): string {
   const words = WORDS[locale];
-  let text = `${short(board.name)}${words.colon}${board.address}`;
+  const { address, search } = board;
+  const fits = address.length + search.length <= ADDRESS_CHARS;
+  let text = [
+    `${short(board.name)}${words.colon}${address}${fits ? search : ""}`,
+    ...board.chosen.map(
+      ({ filter, chosen }) =>
+        `${short(filter)}${words.colon}${chosenSaid(chosen)}`,
+    ),
+  ].join("\n");
   let left = false;
   const room = DASHBOARD_TEXT_CHARS - words.rest.length - 2;
   for (const widget of board.widgets) {

@@ -4,7 +4,7 @@
  * chosen by hand.
  */
 import { sameDocument } from "./canonical-json";
-import { type DaysCovered, daysNamed } from "./compared-periods";
+import { type DaysCovered, periodDays } from "./compared-periods";
 import {
   type DashboardChoice,
   dashboardChoiceSchema,
@@ -109,7 +109,7 @@ export function choicePressed(
   const days = !isPeriod(present)
     ? undefined
     : "period" in present
-      ? daysNamed(field, present, at.today, at.weekStart)
+      ? periodDays(field, present, at.today, at.weekStart)
       : present;
   if (!days || !("from" in group) || !group.from || !group.until) {
     return { choice: group, chosen: sameDocument(present, group) };
