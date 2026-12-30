@@ -8,6 +8,16 @@ first.
 
 ## Unreleased
 
+## 0.42.0 - 2026-12-30
+
+**Nothing to do to upgrade from 0.41.0.** Migrations 0031 to 0034, quick: the last one
+reads the change trail once, some seconds for each few million changes. What answers
+otherwise, and what to do where it matters to you: a script whose token may not delete
+rows, and which deletes a field, a table or a base; a program that makes fields, which
+reads in the answer the name each was given; an application given access before this
+version, which may delete rows unless it is read only: look at it in Account settings.
+Each is told below.
+
 ### Added
 
 - **When, and by whom, chosen fields of a row last changed.** A field "Last
