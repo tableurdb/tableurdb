@@ -143,6 +143,7 @@ export type NotificationKind =
   | "acting_as_bases"
   | "admin_access"
   | "assigned"
+  | "author_gone"
   | "automation"
   | "automation_failed"
   | "mention"
@@ -364,6 +365,7 @@ export interface AutomationRuns {
 
 export interface Automations {
   actions: unknown;
+  authorGoneToldAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
   createdBy: string | null;
   description: string | null;
@@ -1446,6 +1448,7 @@ export interface WebhookFormerSecrets {
 
 export interface Webhooks {
   active: Generated<boolean>;
+  authorGoneToldAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
   createdBy: string | null;
   disabledReason: string | null;

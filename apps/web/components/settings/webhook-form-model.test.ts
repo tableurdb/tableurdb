@@ -33,6 +33,7 @@ const saved: Hook = {
   failed: 0,
   waiting: 0,
   formerSignsUntil: null,
+  authorGone: false,
 };
 
 describe("webhookDraft", () => {
@@ -78,6 +79,13 @@ describe("webhookChanges", () => {
 
   it("sends nothing of a form saved as it was opened", () => {
     expect(webhookChanges(saved, draft)).toEqual({});
+  });
+
+  it("takes over one whose maker is gone, saved as it was opened", () => {
+    const gone = { ...saved, authorGone: true };
+    expect(webhookChanges(gone, draft)).toEqual({ includeValues: true });
+    // Closed as it was opened, it holds nothing typed.
+    expect(webhookTyped(gone, draft, draft)).toBe(false);
   });
 
   it("sends nothing of events ticked in another order", () => {

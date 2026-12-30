@@ -29,6 +29,7 @@ export const PERSON_EVENTS = [
   "automation_failed",
   "webhook_disabled",
   "webhook_failing",
+  "author_gone",
   "restore_point_failed",
   "row_changed",
   "proposal",
@@ -114,6 +115,9 @@ export const PERSON_EVENT_CATALOG: ReadonlyArray<PersonEventDefinition> = [
   aboutWork("webhook_disabled"),
   // Its address has been out of order for two hours (ADR 0283).
   aboutWork("webhook_failing"),
+  // Automations and webhooks that stopped, whoever made them being gone
+  // (ADR 0290): to whoever may take them over.
+  aboutWork("author_gone"),
   // A restore point a base could not make by itself (ADR 0263): to whoever
   // asked for them, or to those who manage it once they no longer do.
   aboutWork("restore_point_failed"),

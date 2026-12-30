@@ -14,6 +14,7 @@ import {
   UserRound,
   LockKeyhole,
   UserPlus,
+  UserRoundX,
   Users,
   Webhook,
   Zap,
@@ -41,6 +42,7 @@ export const NOTIFICATION_ICONS = {
   automation_failed: AlertTriangle,
   webhook_disabled: Webhook,
   webhook_failing: Webhook,
+  author_gone: UserRoundX,
   restore_point_failed: ArchiveX,
   row_changed: AlertTriangle,
   proposal: GitPullRequestArrow,
@@ -53,6 +55,28 @@ export const NOTIFICATION_ICONS = {
   role_ending: CalendarClock,
   access_review: ClipboardCheck,
 } as const;
+
+/** How many automations and webhooks stopped, and in which tables. */
+export function stoppedWork(
+  data: Readonly<Record<string, string | undefined>>,
+  locale: string,
+): { what: string; where: string } {
+  const automations = Number(data.automations ?? "0");
+  const webhooks = Number(data.webhooks ?? "0");
+  const tables = data.tables ?? "—";
+  const others = data.more ?? "0";
+  return {
+    what: new Intl.ListFormat(intlLocale(locale)).format([
+      ...(automations > 0
+        ? [plural(automations, { one: "# automation", other: "# automations" })]
+        : []),
+      ...(webhooks > 0
+        ? [plural(webhooks, { one: "# webhook", other: "# webhooks" })]
+        : []),
+    ]),
+    where: others === "0" ? tables : `${tables}, +${others}`,
+  };
+}
 
 /** What a notification says, in one sentence. */
 export function useDescribeNotification() {
@@ -136,6 +160,16 @@ export function useDescribeNotification() {
           : t`Webhook ${{ name: item.data?.name ?? "" }} on ${table} was turned off after repeated failures`;
       case "webhook_failing":
         return t`Webhook ${{ name: item.data?.name ?? "" }} on ${table} has not got through for two hours: its calls wait, and are tried again`;
+      case "author_gone": {
+        // What someone made acts with their access: it stopped with it, and
+        // whoever saves one again takes it over (ADR 0290).
+        const { what, where } = stoppedWork(item.data ?? {}, locale);
+        const base = item.data?.base ?? "—";
+        const name = item.data?.name;
+        return name
+          ? t`No longer acting in ${base} (${where}): ${what}, made by ${name}, who no longer has access. Whoever saves one again takes it over`
+          : t`No longer acting in ${base} (${where}): ${what}, whose author's account is gone. Whoever saves one again takes it over`;
+      }
       case "restore_point_failed": {
         const base = item.data?.base ?? "—";
         return item.data?.error
@@ -389,6 +423,26 @@ export function useOpenNotification() {
     }
     if (item.data?.trashedUntil) {
       void navigate({ to: "/" });
+      return;
+    }
+    if (item.kind === "author_gone" && item.data?.baseId && item.data.at) {
+      // To the first of them, which says so on its line.
+      const { baseId, at: tableId } = item.data;
+      if (item.data.of === "webhooks") {
+        void navigate({
+          to: "/b/$baseId/settings",
+          params: { baseId },
+          hash: `webhooks-${tableId}`,
+        });
+        return;
+      }
+      void queryClient.invalidateQueries({
+        queryKey: api.automations.list.queryKey({ tableId }),
+      });
+      void navigate({
+        to: "/b/$baseId/t/$tableId/automations/{-$automationId}",
+        params: { baseId, tableId, automationId: undefined },
+      });
       return;
     }
     if (

@@ -19,6 +19,7 @@ export function usePersonEventLabels(): {
       automation_failed: t`Automation you authored failed`,
       webhook_disabled: t`Webhook you created was disabled`,
       webhook_failing: t`Webhook you created whose address does not answer`,
+      author_gone: t`Automations or webhooks you may take over, stopped for want of their author`,
       restore_point_failed: t`Base that could not make its restore point by itself`,
       row_changed: t`Sealed row changed outside`,
       proposal: t`Change proposed to a row, or your proposal answered`,

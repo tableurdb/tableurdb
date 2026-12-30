@@ -76,6 +76,7 @@ describe("each person event, whole", () => {
       automation_failed: work,
       webhook_disabled: work,
       webhook_failing: work,
+      author_gone: work,
       row_changed: work,
       proposal: work,
       restore_point_failed: work,

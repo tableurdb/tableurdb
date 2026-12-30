@@ -907,6 +907,11 @@ export function WebhooksPanel(props: {
                 ? ` · ${t`created by ${{ name: hook.createdBy }}`}`
                 : ""}
             </p>
+            {hook.authorGone ? (
+              <p className="text-xs text-danger">
+                {t`Whoever made it no longer has access here: it sends no row. Change it, or save it as it is: it sends what you read.`}
+              </p>
+            ) : null}
             {hook.filterBroken ? (
               <p className="text-xs text-danger">
                 {t`Its condition names a field that was deleted or changed: it sends nothing until it is set again.`}

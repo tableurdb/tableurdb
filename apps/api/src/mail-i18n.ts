@@ -128,6 +128,8 @@ const NOTIFICATION_SUBJECTS: Record<
       `Webhook disabled on ${tableQuoted("en", table)}`,
     webhook_failing: (table) =>
       `Webhook in ${tableQuoted("en", table)} is not getting through`,
+    author_gone: (base) =>
+      `Automations or webhooks of ${tableQuoted("en", base)} have stopped: their author no longer has access`,
     restore_point_failed: (base) =>
       `${tableQuoted("en", base)} could not make its restore point`,
     row_changed: (table, { instance }) =>
@@ -153,6 +155,8 @@ const NOTIFICATION_SUBJECTS: Record<
       `Webhook in ${tableQuoted("de", table)} deaktiviert`,
     webhook_failing: (table) =>
       `Webhook in ${tableQuoted("de", table)} kommt nicht durch`,
+    author_gone: (base) =>
+      `Automatisierungen oder Webhooks in ${tableQuoted("de", base)} laufen nicht mehr: Wer sie erstellt hat, hat keinen Zugriff mehr`,
     restore_point_failed: (base) =>
       `${tableQuoted("de", base)} konnte ihren Wiederherstellungspunkt nicht erstellen`,
     row_changed: (table, { instance }) =>
@@ -181,6 +185,8 @@ const NOTIFICATION_SUBJECTS: Record<
       `Webhook desactivado en ${tableQuoted("es", table)}`,
     webhook_failing: (table) =>
       `El webhook de ${tableQuoted("es", table)} no llega a su destino`,
+    author_gone: (base) =>
+      `Hay automatizaciones o webhooks detenidos en ${tableQuoted("es", base)}: quien los creó ya no tiene acceso`,
     restore_point_failed: (base) =>
       `No se ha podido crear el punto de restauración de ${tableQuoted("es", base)}`,
     row_changed: (table, { instance }) =>
@@ -206,6 +212,8 @@ const NOTIFICATION_SUBJECTS: Record<
       `Webhook desativado em ${tableQuoted("pt", table)}`,
     webhook_failing: (table) =>
       `O webhook de ${tableQuoted("pt", table)} não chega ao destino`,
+    author_gone: (base) =>
+      `Há automatizações ou webhooks parados em ${tableQuoted("pt", base)}: quem os criou já não tem acesso`,
     restore_point_failed: (base) =>
       `Não foi possível criar o ponto de restauro de ${tableQuoted("pt", base)}`,
     row_changed: (table, { instance }) =>
@@ -233,6 +241,8 @@ const NOTIFICATION_SUBJECTS: Record<
       `Webhook désactivé sur ${tableQuoted("fr", table)}`,
     webhook_failing: (table) =>
       `Le webhook de ${tableQuoted("fr", table)} n’aboutit pas`,
+    author_gone: (base) =>
+      `Des automatisations ou des webhooks de ${tableQuoted("fr", base)} se sont arrêtés\u00a0: leur auteur n’y a plus accès`,
     restore_point_failed: (base) =>
       `${tableQuoted("fr", base)} n’a pas pu créer son point de restauration`,
     row_changed: (table, { instance }) =>

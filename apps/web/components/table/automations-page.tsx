@@ -1506,6 +1506,20 @@ function CallsStoppedNotice(props: { automation: Automation }) {
   );
 }
 
+/** That whoever made it no longer has access, and how it is taken over (ADR 0290). */
+function AuthorGoneNotice(props: { automation: Automation }) {
+  const { t } = useLingui();
+  const { authorGone, createdBy } = props.automation;
+  if (!authorGone) return null;
+  return (
+    <p className="text-xs text-danger">
+      {createdBy
+        ? t`It ran with the access of ${{ name: createdBy }}, who no longer has any here: it does not run. Read what it does, then save it: it runs with yours.`
+        : t`The account it ran with is gone: it does not run. Read what it does, then save it: it runs with your access.`}
+    </p>
+  );
+}
+
 /** Why an automation does not run while a field it names is gone. */
 function FieldsGoneNotice(props: { automation: Automation }) {
   const { t } = useLingui();
@@ -1803,6 +1817,9 @@ function AutomationEditor(props: {
             description={description}
             onChange={setDescription}
           />
+          {props.initial ? (
+            <AuthorGoneNotice automation={props.initial} />
+          ) : null}
           {start ? <FieldsGoneNotice automation={start} /> : null}
           {props.initial ? (
             <CallsStoppedNotice automation={props.initial} />
@@ -2311,6 +2328,7 @@ export function AutomationsPage(props: {
                     {labels.trigger(automation.trigger.type)}
                   </p>
                   <AsideCount count={countAside(automation.actions)} />
+                  <AuthorGoneNotice automation={automation} />
                   <FieldsGoneNotice automation={automation} />
                   <CallsStoppedNotice automation={automation} />
                 </div>

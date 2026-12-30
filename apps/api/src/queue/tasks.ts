@@ -3,6 +3,7 @@
  * out into one job per consumer, so each consumer retries on its own and
  * a slow webhook never delays an automation.
  */
+import { tellAuthorsGone } from "../authors-gone.js";
 import { purgeAuditEvents } from "../data/audit-purge.js";
 import { shipTrail } from "../integrations/trail-shipping.js";
 import { checkAlerts, tellBackup } from "../alerts.js";
@@ -311,6 +312,7 @@ export const INSTANCE_TASKS: ReadonlySet<string> = new Set<string>([
   TASKS.trailShip,
   TASKS.signInFeed,
   TASKS.jobsRecover,
+  TASKS.authorsGone,
   TASKS.restoreSchedules,
   TASKS.queueRelease,
   TASKS.deliverySweep,
@@ -474,6 +476,9 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
     },
     [TASKS.automationWaits]: async () => {
       await lookAtWaits(await automationDeps());
+    },
+    [TASKS.authorsGone]: async () => {
+      await tellAuthorsGone(await notifyDeps());
     },
     [TASKS.restoreSchedules]: async () => {
       await settleRestorePoints(await notifyDeps());
@@ -705,6 +710,12 @@ export function taskGroups(deps: TaskDeps): WorkerGroup[] {
       identifier: "automation_waits",
     },
     {
+      task: TASKS.authorsGone,
+      match: "41 * * * *",
+      options: often,
+      identifier: "authors_gone",
+    },
+    {
       task: TASKS.restoreSchedules,
       match: "* * * * *",
       options: often,
@@ -919,6 +930,7 @@ export const TASK_ASKS: Record<TaskName, Declaration> = {
     exception: "instance",
     also: ["rows.write", "data.export"],
   },
+  authors_gone: { exception: "instance" },
   restore_schedules: { exception: "instance" },
   jobs_recover: { exception: "instance" },
   queue_release: { exception: "instance" },

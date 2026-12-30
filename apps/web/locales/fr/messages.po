@@ -1078,6 +1078,10 @@ msgid "{alone} for an administrator only"
 msgstr "{alone} pour un administrateur seulement"
 
 #: components/shell/notification-items.ts
+msgid "{automations, plural, one {# automation} other {# automations}}"
+msgstr "{automations, plural, one {# automatisation} other {# automatisations}}"
+
+#: components/shell/notification-items.ts
 msgid "{base} could not make its restore point"
 msgstr "{base} n’a pas pu créer son point de restauration"
 
@@ -1979,6 +1983,10 @@ msgstr "{waiting, plural, one {Arrêter la # exécution en attente} other {Arrê
 #: components/table/view-print.tsx
 msgid "{way}, empty first"
 msgstr "{way}, vides d’abord"
+
+#: components/shell/notification-items.ts
+msgid "{webhooks, plural, one {# webhook} other {# webhooks}}"
+msgstr "{webhooks, plural, one {# webhook} other {# webhooks}}"
 
 #: lib/snapshot-report.ts
 msgid "{widgets, plural, one {# widget that reads a source's table or a personal view, left out of its dashboard} other {# widgets that read a source's table or a personal view, left out of their dashboards}}"
@@ -5003,6 +5011,10 @@ msgstr "Automatisations de {table}"
 #: components/admin/limits-tab.tsx
 msgid "Automations one change sets off in turn"
 msgstr "Automatisations qu’un changement déclenche en chaîne"
+
+#: components/settings/person-event-labels.ts
+msgid "Automations or webhooks you may take over, stopped for want of their author"
+msgstr "Automatisations ou webhooks que vous pouvez reprendre, arrêtés faute d’auteur"
 
 #: components/table/delete-field-dialog.tsx
 msgid "Automations that will not run without it: {names}"
@@ -10970,6 +10982,10 @@ msgstr "il liste des lignes"
 msgid "It lists the roles held now in what it covers. Whoever has roles to answer is told now, and again three days before its last day."
 msgstr "Elle liste les rôles détenus maintenant dans ce qu’elle couvre. Qui a des rôles à revoir est prévenu maintenant, puis de nouveau trois jours avant son dernier jour."
 
+#: components/table/automations-page.tsx
+msgid "It ran with the access of {name}, who no longer has any here: it does not run. Read what it does, then save it: it runs with yours."
+msgstr "Elle s’exécutait avec les droits de {name}, qui n’en a plus ici : elle ne s’exécute plus. Lisez ce qu’elle fait, puis enregistrez-la : elle s’exécutera avec les vôtres."
+
 #: components/dashboards/share-dashboard.tsx
 msgid "it reads people, or a field you do not see or that is gone"
 msgstr "il lit des personnes, ou un champ que vous ne voyez pas ou qui n’existe plus"
@@ -13238,6 +13254,14 @@ msgstr "Aucune ligne ne correspond à cette recherche."
 #: components/table/link-list.tsx
 msgid "No link yet."
 msgstr "Aucun lien pour l’instant."
+
+#: components/shell/notification-items.ts
+msgid "No longer acting in {base} ({where}): {what}, made by {name}, who no longer has access. Whoever saves one again takes it over"
+msgstr "À l’arrêt dans {base} ({where}) : {what}, créés par {name}, qui n’y a plus accès. Les enregistrer de nouveau suffit à les reprendre"
+
+#: components/shell/notification-items.ts
+msgid "No longer acting in {base} ({where}): {what}, whose author's account is gone. Whoever saves one again takes it over"
+msgstr "À l’arrêt dans {base} ({where}) : {what}, dont le compte de l’auteur n’existe plus. Les enregistrer de nouveau suffit à les reprendre"
 
 #: components/admin/auth-labels.ts
 msgid "No longer an administrator"
@@ -19407,6 +19431,10 @@ msgstr "La revue des accès {review} se termine le {day} : {roles} encore à re
 msgid "The account forgets which identity of the provider it belongs to. The next sign-on with its address binds it again. For an account made again at the provider; otherwise someone else with that address there could take it."
 msgstr "Le compte oublie à quelle identité du fournisseur il appartient. La prochaine connexion avec son adresse le lie de nouveau. Pour un compte recréé chez le fournisseur ; sinon, quelqu’un d’autre ayant cette adresse chez lui pourrait le prendre."
 
+#: components/table/automations-page.tsx
+msgid "The account it ran with is gone: it does not run. Read what it does, then save it: it runs with your access."
+msgstr "Le compte avec lequel elle s’exécutait n’existe plus : elle ne s’exécute plus. Lisez ce qu’elle fait, puis enregistrez-la : elle s’exécutera avec vos droits."
+
 #: components/admin/sources-tab.tsx
 msgid "The account lacks {rights} on this table."
 msgstr "Le compte n’a pas le droit {rights} sur cette table."
@@ -23816,6 +23844,10 @@ msgstr "Toute personne qui a le lien ouvre ce formulaire rempli avec ce que la l
 #: components/admin/people-file-dialog.tsx
 msgid "Whoever has this address is an administrator: add this person on their own"
 msgstr "La personne qui a cette adresse est administrateur : ajoutez-la séparément"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Whoever made it no longer has access here: it sends no row. Change it, or save it as it is: it sends what you read."
+msgstr "La personne qui l’a créé n’a plus accès ici : il n’envoie aucune ligne. Modifiez-le, ou enregistrez-le tel quel : il enverra ce que vous lisez."
 
 #: lib/errors.ts
 msgid "Whoever manages this table sets its rules: no rule narrows them"

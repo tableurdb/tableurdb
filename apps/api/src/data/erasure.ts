@@ -64,6 +64,7 @@ async function successorOf(
  */
 const NAMING_KINDS = [
   "account_locked",
+  "author_gone",
   "role_given",
   "owner_named",
   "role_ending",
