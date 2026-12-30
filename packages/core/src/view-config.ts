@@ -441,6 +441,23 @@ export function letsOutOtherwise(
   return said(before) !== said(after);
 }
 
+/**
+ * Whether a calendar's feed tells something else once its view's settings
+ * change from one to the other: its rows, their days or their names.
+ */
+export function feedsOtherwise(before: ViewConfig, after: ViewConfig): boolean {
+  const said = (config: ViewConfig) =>
+    JSON.stringify([
+      config.filtersDisabled === true,
+      config.filter,
+      config.unreadable?.filter,
+      config.startColumn,
+      config.endColumn,
+      config.titleColumn,
+    ]);
+  return said(before) !== said(after);
+}
+
 export type ViewConfig = { [K in keyof Shape]?: z.infer<Shape[K]> } & {
   /** Narrowing settings stored in a form no longer read, as stored. */
   unreadable?: Partial<Record<NarrowingKey, unknown>>;
@@ -883,15 +900,11 @@ const FIELD_NAMING: {
     // A condition on a field deleted for good stays: it hides its field
     // until it is set again (`visibleFormFields`). An ending's leaves its
     // mark, whatever the field became: read without that part, it would be
-    // said to someone it is not for (`endingFault`).
+    // said to someone it is not for (`endingFault`). So does the last field
+    // it lists: a form that lists none asks them all.
     without: ({ endings, ...form }, gone) => ({
       ...withFormConditions(
-        {
-          ...form,
-          fields: form.fields?.filter(
-            (field) => isFormSection(field) || !gone.has(field.column),
-          ),
-        },
+        { ...form, fields: form.fields && listedWithout(form.fields, gone) },
         (showIf) =>
           filterKeeping(
             showIf,
@@ -910,6 +923,19 @@ const FIELD_NAMING: {
     }),
   },
 };
+
+/** What a form lists without some fields: never nothing, where it listed some. */
+function listedWithout(
+  items: readonly FormItem[],
+  gone: ReadonlySet<string>,
+): FormItem[] {
+  const left = items.filter(
+    (item) => isFormSection(item) || !gone.has(item.column),
+  );
+  return left.length === 0 && items.length > 0
+    ? [{ column: REMOVED_FIELD }]
+    : left;
+}
 
 /**
  * What stands for a condition on a field its reader is not told of: neither
@@ -1055,9 +1081,10 @@ export function stripColumnFromConfig(
  * it goes, but a condition of its filter, or of a form field's showing,
  * names `REMOVED_FIELD` in its place. Dropped, it would keep fewer rows
  * out (an "and" without it lets through what it held back), or show a
- * form field its author meant only for some answers. A format rule whose
- * condition names the field goes whole: nothing can tell any more which
- * rows it meant.
+ * form field its author meant only for some answers. So for what says which
+ * field dates or names a calendar's rows: without it, a feed would tell
+ * another. A format rule whose condition names the field goes whole: nothing
+ * can tell any more which rows it meant.
  */
 export function forgetColumnInConfig(
   config: ViewConfig,
@@ -1083,7 +1110,15 @@ function forgetFields(
     },
     gone,
   );
-  return filter ? { ...next, filter: marked(filter) } : next;
+  const { startColumn, titleColumn } = rest;
+  const lost = (name: string | undefined) =>
+    name !== undefined && gone.has(name);
+  return {
+    ...next,
+    ...(lost(startColumn) && { startColumn: REMOVED_FIELD }),
+    ...(lost(titleColumn) && { titleColumn: REMOVED_FIELD }),
+    ...(filter && { filter: marked(filter) }),
+  };
 }
 
 /**
@@ -1438,6 +1473,19 @@ function keptUnseenFormat(
   return parsed.data.length > 0 ? parsed.data : undefined;
 }
 
+/** Whether an item of a form stands for the last field it listed, now gone. */
+const marksLost = (item: FormItem) =>
+  !isFormSection(item) && item.column === REMOVED_FIELD;
+
+/** A form that lists something else needs no such mark. */
+function withoutSpareMark(config: ViewConfig): ViewConfig {
+  const { form } = config;
+  const fields = form?.fields?.filter((item) => !marksLost(item));
+  return fields?.length && fields.length !== form?.fields?.length
+    ? { ...config, form: { ...form, fields } }
+    : config;
+}
+
 /**
  * What to store when someone saves `sent`, having seen the view without
  * the fields in `unseen`. A setting they left as they saw it stays as
@@ -1472,7 +1520,7 @@ export function keepUnseenParts(
   keys: Iterable<string> | "all",
 ): ViewConfig {
   const { hidden, trashed } = unseen;
-  if (hidden.size === 0 && trashed.size === 0) return sent;
+  if (hidden.size === 0 && trashed.size === 0) return withoutSpareMark(sent);
   const clean = viewConfigForReader(sent, hidden);
   const saw = viewConfigForReader(stored, hidden);
   const saved = new Set(keys === "all" ? Object.keys(shape) : keys);
@@ -1507,7 +1555,10 @@ export function keepUnseenParts(
       stored.form?.fields?.length &&
       !clean.form?.fields?.length
     ) {
-      const seen = saw.form?.fields?.length
+      // One of which they saw nothing keeps what it lists, and no more.
+      const seen = stored.form.fields.some(
+        (item) => isFormSection(item) || !hidden.has(item.column),
+      )
         ? unseen.fields.filter((name) => !hidden.has(name))
         : [];
       kept.form = { ...clean.form, fields: seen.map((column) => ({ column })) };
@@ -1530,7 +1581,7 @@ export function keepUnseenParts(
     if (filter) out.filter = filter;
     else delete out.filter;
   }
-  return out;
+  return withoutSpareMark(out);
 }
 
 /**

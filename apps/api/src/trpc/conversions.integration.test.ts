@@ -19,7 +19,6 @@ import { runStatement, type Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
-import { setTableAcl } from "../data/acl.js";
 import { withAudit } from "../data/audit-context.js";
 import { loadEngine } from "../data/engine.js";
 import { insertRows, updateRows } from "../data/rows.js";
@@ -1567,21 +1566,19 @@ describe("a field converted", () => {
     });
   });
 
-  describe("by someone who changes the fields and does not read it all", () => {
+  describe("by a token that changes the fields and may not take out the values", () => {
     const keeper = browser();
     let keeperId = "";
     let role = "";
-    const NORTH = {
-      conjunction: "and" as const,
-      conditions: [{ column: "region", op: "is" as const, value: "North" }],
-    };
+    let token = "";
+    const byToken = () => keeper.call({ authorization: `Bearer ${token}` });
 
     beforeAll(async () => {
       await owner.call().admin.stepUp({ password: PASSWORD });
       role = (
         await owner.call().admin.roles.create({
           name: "Field keeper",
-          permissions: ["rows.read", "schema.manage"],
+          permissions: ["rows.read", "schema.manage", "api.access"],
         })
       ).id;
       keeperId = await signUpProved(keeper, db, {
@@ -1589,74 +1586,54 @@ describe("a field converted", () => {
         displayName: "Kay Keeper",
         password: PASSWORD,
       });
+      ({ token } = await keeper.call().auth.createToken({ name: "Fields" }));
     });
 
-    /** Two rows, one the rule keeps, and the keeper's role on their table. */
-    const ruled = async (
-      rule?: Pick<Parameters<typeof setTableAcl>[2], "rowFilter" | "columns">,
-    ) => {
+    /** Two rows, and the keeper's role on their table. */
+    const made = async () => {
       const { id } = await tableWith(
-        [field("region", "text"), field("v", "text")],
-        [
-          { region: "North", v: "seen" },
-          { region: "South", v: "unseen" },
-        ],
+        [field("v", "text")],
+        [{ v: "one" }, { v: "two" }],
       );
       await giveOnTableOnly(db, ownerId, id, keeperId, "viewer");
       await owner
         .call()
         .catalog.setTableRole({ tableId: id, userId: keeperId, role });
-      if (rule) {
-        await setTableAcl(db, ownerId, {
-          tableId: id,
-          userId: keeperId,
-          ...rule,
-        });
-      }
       return id;
     };
-    const preview = (tableId: string) =>
-      keeper
-        .call()
-        .catalog.previewConversion({ tableId, name: "v", fieldType: "number" });
 
     it("counts what would be lost and shows none of it", async () => {
-      const rows = await ruled({ rowFilter: NORTH, columns: [] });
-      expect(await preview(rows)).toMatchObject({ lost: 2, samples: [] });
-      const fields = await ruled({
-        rowFilter: null,
-        columns: [
-          { column: "title", access: "read" },
-          { column: "v", access: "read", rows: NORTH },
-        ],
-      });
-      expect(await preview(fields)).toMatchObject({ lost: 2, samples: [] });
-      // Whoever reads every row sees them.
-      const whole = await ruled();
-      expect((await preview(whole)).samples).toHaveLength(2);
+      const asked = {
+        tableId: await made(),
+        name: "v",
+        fieldType: "number" as const,
+      };
+      const told = (who: ReturnType<typeof byToken>) =>
+        who.catalog.previewConversion(asked);
+      expect(await told(byToken())).toMatchObject({ lost: 2, samples: [] });
+      // Its owner reads them in the application.
+      expect((await told(keeper.call())).samples).toHaveLength(2);
     });
 
     it("names the options of a list, which the values would tell", async () => {
-      const id = await ruled({ rowFilter: NORTH, columns: [] });
+      const list = {
+        tableId: await made(),
+        name: "v",
+        fieldType: "single_select" as const,
+      };
+      const proposed = async (who: ReturnType<typeof byToken>) =>
+        (await who.catalog.conversionOptions(list)).names;
+      expect(await proposed(byToken())).toEqual([]);
+      expect(await proposed(keeper.call())).toEqual(["one", "two"]);
       const toList = (config?: Record<string, unknown>) =>
         errorCode(
-          keeper.call().catalog.updateColumn({
-            tableId: id,
-            name: "v",
-            fieldType: "single_select",
+          byToken().catalog.updateColumn({
+            ...list,
             ...(config ? { config } : {}),
           }),
         );
-      const proposed = (tableId: string) =>
-        keeper.call().catalog.conversionOptions({
-          tableId,
-          name: "v",
-          fieldType: "single_select",
-        });
-      expect(await proposed(id)).toEqual({ names: [], tooMany: false });
-      expect((await proposed(await ruled())).names).toEqual(["seen", "unseen"]);
       expect(await toList()).toBe("access_denied");
-      expect(await toList({ options: options("seen") })).toBe("ok");
+      expect(await toList({ options: options("one") })).toBe("ok");
     });
   });
 });

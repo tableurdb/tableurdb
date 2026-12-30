@@ -1413,6 +1413,26 @@ export function linksMade(
   );
 }
 
+/** The fields an automation writes, each with the table of the rows it does. */
+export function fieldsWritten(
+  kept: readonly AutomationAction[],
+  tableId: string,
+): Array<{ tableId: string; column: string }> {
+  return actionsDone(kept).flatMap((action) => {
+    const rowsOf = action.type === "for_each" ? action.tableId : tableId;
+    return stepsOf([action]).flatMap((step) => {
+      if (step.type !== "update_record" && step.type !== "create_record") {
+        return [];
+      }
+      const into = step.type === "create_record" ? step.tableId : rowsOf;
+      return Object.keys(step.values).map((column) => ({
+        tableId: into,
+        column,
+      }));
+    });
+  });
+}
+
 /** Whether an automation runs a script, at the top or inside a branch or a loop. */
 export function hasScript(actions: readonly AutomationAction[]): boolean {
   return stepsOf(actions).some((step) => step.type === "run_script");
@@ -1469,6 +1489,38 @@ export function tablesTakenOut(
         (step.type === "create_record" && step.tableId !== tableId),
     );
   return out ? [tableId, ...loops] : [];
+}
+
+/** Whether a step is given every value of its row, whichever it names. */
+function takesWholeRow(step: AutomationStep): boolean {
+  if (step.type === "run_script") return true;
+  return (
+    step.type === "call_webhook" &&
+    step.body === undefined &&
+    step.method !== "GET" &&
+    step.method !== "DELETE"
+  );
+}
+
+/**
+ * The tables whose rows an automation gives whole to a step that sends them
+ * out: to a script, or to a call that says no body. Any field of these leaves
+ * by it, named or not.
+ */
+export function tablesToldWhole(
+  kept: readonly AutomationAction[],
+  tableId: string,
+): string[] {
+  const told = actionsDone(kept).filter((action) =>
+    stepsOf([action]).some(takesWholeRow),
+  );
+  return [
+    ...new Set(
+      told.flatMap((action) =>
+        action.type === "for_each" ? [tableId, action.tableId] : [tableId],
+      ),
+    ),
+  ];
 }
 
 /**

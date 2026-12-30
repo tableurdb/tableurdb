@@ -167,7 +167,7 @@ function assertUniqueLabel(
 }
 
 /** Resolves a column definition into a validated catalog row, without touching the database. */
-function planColumn(
+export function planColumn(
   definition: ColumnDefinition,
   existing: readonly { name: string; label: string }[],
   /** Names no new field takes, those in the trash included. */
@@ -1011,6 +1011,37 @@ export async function loadBaseRows(
   return loadCatalogRows(db, ids);
 }
 
+/** The same with what is in the trash, which comes back as it was. */
+export async function loadBaseRowsKept(
+  db: Database,
+  baseId: string,
+): Promise<CatalogRows> {
+  const tables = await db
+    .selectFrom("dataTables")
+    .selectAll()
+    .where("baseId", "=", baseId)
+    .execute();
+  const within = tables.map((table) => table.id);
+  if (within.length === 0) {
+    return { tables, columns: [], relations: [], sources: new Map() };
+  }
+  const [columns, relations] = await Promise.all([
+    db
+      .selectFrom("dataColumns")
+      .selectAll()
+      .where("tableId", "in", within)
+      .orderBy("position", "asc")
+      .execute(),
+    db
+      .selectFrom("relations as r")
+      .innerJoin("dataColumns as c", "c.id", "r.fromColumnId")
+      .selectAll("r")
+      .where("c.tableId", "in", within)
+      .execute(),
+  ]);
+  return { tables, columns, relations, sources: new Map() };
+}
+
 /**
  * What is kept beside a table for a field of options follows a renamed
  * option, as the rows do: a template of new rows, and a change proposed to
@@ -1837,8 +1868,6 @@ export type ColumnUpdate = {
   writesWhole?: boolean;
   /** They were not told of a button's condition (`conditionUntold`). */
   conditionUntold?: boolean;
-  /** The table's fields hidden from them, which a field may follow. */
-  hidden?: readonly string[];
 };
 
 /** Past this many rows a conversion runs in the background, by batches. */
@@ -2030,18 +2059,87 @@ function keepingCondition(
 }
 
 /**
- * The settings with the fields it followed that whoever sends them was not
- * told of: left out of what they send, they would no longer be followed.
+ * The settings a change asks of a field: those it gives, else those the field
+ * has, and what one that is worked out keeps where nothing is said of it.
  */
-function keepingFollowed(
-  config: ColumnConfig,
-  current: ColumnConfig,
-  hidden: readonly string[] = [],
-): ColumnConfig {
-  const untold = (current.watch ?? []).filter((name) => hidden.includes(name));
-  return untold.length === 0
-    ? config
-    : { ...config, watch: [...new Set([...(config.watch ?? []), ...untold])] };
+function settingsAsked(
+  own: readonly ColumnRow[],
+  column: ColumnRow,
+  input: Pick<ColumnUpdate, "fieldType" | "config" | "formulaSource">,
+): Record<string, unknown> {
+  const fieldType = input.fieldType ?? column.fieldType;
+  const current = columnConfig(column);
+  const raw: Record<string, unknown> =
+    input.config !== undefined
+      ? { ...input.config }
+      : fieldType === column.fieldType
+        ? { ...current }
+        : {};
+  if (fieldType === "formula") {
+    // Drop keys a round-trip of the catalog may put in config: only the
+    // AST is stored, and top-level formulaSource is the authority when set.
+    delete raw.formulaSource;
+    delete raw.formula;
+    if (input.formulaSource) {
+      raw.expr = parseFormula(input.formulaSource, formulaRefs(own, column));
+    } else if (raw.expr === undefined) {
+      raw.expr = current.expr;
+    }
+  }
+  if (fieldType === "lookup" || fieldType === "rollup") {
+    raw.relation ??= current.relation;
+    raw.target ??= current.target;
+    if (fieldType === "rollup") raw.fn ??= current.fn;
+  }
+  if (isRelationType(fieldType) && current.inverseOf) {
+    raw.inverseOf = current.inverseOf;
+  }
+  // One that becomes a list takes its options from the values its rows hold.
+  if (
+    isListType(fieldType) &&
+    fieldType === column.fieldType &&
+    raw.options === undefined
+  ) {
+    raw.options =
+      (current.options ?? []).length > 0 ? current.options : FIRST_OPTIONS;
+  }
+  return raw;
+}
+
+/** The options of a list that is given none. */
+const FIRST_OPTIONS = [{ name: "Option 1", color: OPTION_COLORS[0] }];
+
+/**
+ * A field as a change would leave it, before any row is read: a list whose
+ * options are to come from the rows has no default among them yet.
+ */
+export function columnAsAsked(
+  own: readonly ColumnRow[],
+  column: ColumnRow,
+  input: ColumnUpdate,
+): ColumnRow {
+  const fieldType = input.fieldType ?? column.fieldType;
+  const { defaultValue, ...raw } = settingsAsked(own, column, input);
+  const settled = parseColumnConfig(fieldType, {
+    ...raw,
+    ...(isListType(fieldType) && raw.options === undefined
+      ? { options: FIRST_OPTIONS }
+      : defaultValue !== undefined && { defaultValue }),
+  });
+  return {
+    ...column,
+    fieldType,
+    required: input.required ?? column.required,
+    isUnique: input.unique ?? column.isUnique,
+    config:
+      fieldType === "single_select"
+        ? withOptionDefault(
+            settled,
+            columnConfig(column).defaultValue,
+            input.optionRenames,
+          )
+        : settled,
+  };
 }
 
 /** What a change of a field was checked to be, ready to apply. */
@@ -2103,31 +2201,7 @@ export async function planColumnUpdate(
     if (!PRIMARY_TYPES.has(fieldType)) assertRowsNamed(own, column);
   }
   const current = columnConfig(column);
-  const raw: Record<string, unknown> =
-    input.config !== undefined
-      ? { ...input.config }
-      : converting
-        ? {}
-        : { ...current };
-  if (fieldType === "formula") {
-    // Drop keys a round-trip of the catalog may put in config: only the
-    // AST is stored, and top-level formulaSource is the authority when set.
-    delete raw.formulaSource;
-    delete raw.formula;
-    if (input.formulaSource) {
-      raw.expr = parseFormula(input.formulaSource, formulaRefs(own, column));
-    } else if (raw.expr === undefined) {
-      raw.expr = current.expr;
-    }
-  }
-  if (fieldType === "lookup" || fieldType === "rollup") {
-    raw.relation ??= current.relation;
-    raw.target ??= current.target;
-    if (fieldType === "rollup") raw.fn ??= current.fn;
-  }
-  if (isRelationType(fieldType) && current.inverseOf) {
-    raw.inverseOf = current.inverseOf;
-  }
+  const raw = settingsAsked(own, column, input);
   const renames = input.optionRenames ?? [];
   // Its rows are in the client's database, and keep the name they hold.
   if (table.storage === "external" && renames.length > 0) {
@@ -2135,27 +2209,13 @@ export async function planColumnUpdate(
   }
   const settled = converting
     ? await convertedConfig(db, table, column, fieldType, raw, input.readsWhole)
-    : parseColumnConfig(fieldType, {
-        ...raw,
-        ...(isListType(fieldType) && raw.options === undefined
-          ? {
-              options:
-                (current.options ?? []).length > 0
-                  ? current.options
-                  : [{ name: "Option 1", color: OPTION_COLORS[0] }],
-            }
-          : {}),
-      });
-  const config = keepingFollowed(
-    keepingCondition(
-      fieldType === "single_select"
-        ? withOptionDefault(settled, current.defaultValue, renames)
-        : settled,
-      current,
-      input.conditionUntold,
-    ),
+    : parseColumnConfig(fieldType, raw);
+  const config = keepingCondition(
+    fieldType === "single_select"
+      ? withOptionDefault(settled, current.defaultValue, renames)
+      : settled,
     current,
-    input.hidden,
+    input.conditionUntold,
   );
   // One kept as it is may name a field since deleted: its label still changes.
   assertFollowable(own, config.watch, current.watch);

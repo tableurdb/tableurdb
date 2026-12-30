@@ -21,7 +21,7 @@ import {
   updateColumnInputSchema,
 } from "@tableurdb/core";
 import { z } from "zod";
-import { loadBindings, readingBindings } from "../auth/access.js";
+import { readingBindings } from "../auth/access.js";
 import { insertComputed } from "../data/computed.js";
 import { duplicateColumn } from "../data/data-ops.js";
 import { addOptions } from "../data/field-options.js";
@@ -35,8 +35,11 @@ import {
   updateColumn,
 } from "../data/schema-ops.js";
 import {
+  assertBroughtHeld,
+  assertRuleHeld,
   assertConditionSeen,
-  assertFollowedSeen,
+  assertNamesHold,
+  assertNamesLeft,
   conditionUntold,
   assertRulesHold,
 } from "../data/rule-reads.js";
@@ -45,15 +48,11 @@ import { trashColumn } from "../data/trash.js";
 import { enqueueJob } from "../jobs.js";
 import { publishCatalog, publishViews } from "../realtime/channels.js";
 import type { Context } from "./context.js";
-import {
-  fieldsNamedTo,
-  hiddenColumnNames,
-  readableTables,
-} from "../data/acl.js";
+import { fieldsNamedTo, readableTables } from "../data/acl.js";
 import { guardTable, handle } from "./guard.js";
 import { queueDeps } from "./jobs-router.js";
 import { asking, requestNames } from "./init.js";
-import { logPublish } from "./catalog-shared.js";
+import { logPublish, standing } from "./catalog-shared.js";
 
 /** The base of each table in one base: what a link inside it may reach. */
 async function tablesOfBase(
@@ -100,17 +99,15 @@ export const catalogFieldProcedures = {
           input.tableId,
           "schema.manage",
         );
-        const reader = {
-          userId: user.id,
-          bindings: await loadBindings(ctx.db, user.id),
-        };
+        const reader = await standing(ctx, user);
         await assertConditionSeen(ctx.db, reader, table, input.config);
-        await assertFollowedSeen(ctx.db, reader, table, input.config);
+        const definition = columnFromAddInput(input);
+        await assertRuleHeld(ctx.db, reader, table, definition);
         const created = await addColumn(
           ctx.db,
           user.id,
           table.id,
-          columnFromAddInput(input),
+          definition,
           input.position,
         );
         await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
@@ -126,27 +123,11 @@ export const catalogFieldProcedures = {
           input.tableId,
           "schema.manage",
         );
-        await assertRulesHold(
-          ctx.db,
-          {
-            userId: user.id,
-            bindings: await loadBindings(ctx.db, user.id),
-          },
-          table,
-          input,
-        );
+        await assertRulesHold(ctx.db, await standing(ctx, user), table, input);
         const change = {
           ...input,
           readsWhole: readsField(ctx, bindings, table, input.name),
           writesWhole: writesWhole(bindings, table, input.name),
-          hidden: [
-            ...(await hiddenColumnNames(
-              ctx.db,
-              { userId: user.id, bindings },
-              table,
-              true,
-            )),
-          ],
           conditionUntold:
             input.config?.button !== undefined &&
             (await conditionUntold(
@@ -182,21 +163,11 @@ export const catalogFieldProcedures = {
     .input(addOptionsInputSchema)
     .mutation(({ ctx, input }) =>
       handle(ctx, async () => {
-        const { user, bindings, table } = await guardTable(
+        const { user, table } = await guardTable(
           ctx,
           input.tableId,
           "schema.manage",
         );
-        // The answer names every option: a field hidden from them is one
-        // the table does not have.
-        const hidden = await hiddenColumnNames(
-          ctx.db,
-          { userId: user.id, bindings },
-          table,
-        );
-        if (hidden.has(input.name)) {
-          throw new AppError("unknown_column", input.name);
-        }
         const options = await addOptions(ctx.db, user.id, table, input);
         await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
         return { options };
@@ -283,6 +254,7 @@ export const catalogFieldProcedures = {
           input.tableId,
           "schema.manage",
         );
+        await assertNamesLeft(ctx.db, await standing(ctx, user), table, input);
         await trashColumn(
           ctx.db,
           user.id,
@@ -308,6 +280,8 @@ export const catalogFieldProcedures = {
           input.tableId,
           "schema.manage",
         );
+        const reader = await standing(ctx, user);
+        await assertNamesHold(ctx.db, reader, table, input.name);
         await setPrimaryColumn(ctx.db, user.id, table.id, input.name);
         await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
         return { ok: true as const };
@@ -344,6 +318,12 @@ export const catalogFieldProcedures = {
           input.tableId,
           "schema.manage",
         );
+        await assertBroughtHeld(
+          ctx.db,
+          await standing(ctx, user),
+          table,
+          input,
+        );
         const baseOf = await tablesOfBase(ctx, table.baseId);
         const created = await insertComputed(
           ctx.db,
@@ -363,6 +343,12 @@ export const catalogFieldProcedures = {
           ctx,
           input.tableId,
           "schema.manage",
+        );
+        await assertBroughtHeld(
+          ctx.db,
+          await standing(ctx, user),
+          table,
+          input,
         );
         const baseOf = await tablesOfBase(ctx, table.baseId);
         const created = await insertComputed(

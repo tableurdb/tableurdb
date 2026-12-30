@@ -24,7 +24,14 @@ import {
   type CatalogRows,
 } from "../data/engine.js";
 import type { Context } from "./context.js";
+import { loadBindings } from "../auth/access.js";
 import { logFault } from "../http.js";
+
+/** Someone with the roles they hold, which no key of theirs narrows. */
+export const standing = async (ctx: Context, user: { id: string }) => ({
+  userId: user.id,
+  bindings: await loadBindings(ctx.db, user.id),
+});
 
 /** Public shape of a table's columns, with the kind each one reads as. */
 export function publicColumns(

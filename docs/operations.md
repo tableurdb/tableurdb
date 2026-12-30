@@ -1086,9 +1086,27 @@ A link that has a row completed (ADR 0266) counts among those of its form,
 which then asks `rows.write` too of whoever changes it. So does an automation
 that makes such links (ADR 0267), switched off or not. So does a form whose
 answers may be corrected (ADR 0308), once a link opens it.
-An automation runs as whoever last saved it, and a webhook sends as
-whoever last said what it sends (its events, filter, fields and values):
-each then takes out what that person may, and pauses when they may not.
+What a field shown there is worked out from says as much as the settings that
+show it. Where someone else's link, feed, dashboard, webhook or automation
+shows, counts or filters on a formula, a lookup or a rollup, only someone who
+reads all it would then hold, and may let it out the same way, changes how it
+is worked out (`field_in_shared_filter`), or brings it back from the trash; and
+so for the primary field of a table, by which its rows are named wherever they
+are linked (`primary_field_held`), for a field a public form would come to
+require or whose values it would hold once each, for a rule that would refuse
+its answers, for another type or zone given to one that a figure counts or
+groups by, and for a circuit redrawn so that rows change state or that a link
+to a row shows one field more. A view or a dashboard whose links would open
+again comes back from the trash at the word of someone who could make them.
+Whoever a rule keeps from part of a table changes none of its fields (ADR
+0310). A calendar feed whose view names no day keeps the date field it began
+with, and tells nothing once that field is gone: name the day in the view, or
+renew the feed's address. While somebody else subscribes to a calendar, only
+someone who sees the whole table and may export it changes its filter, its
+dates and its title, or brings it back from the trash (`view_fed`). An
+automation runs as whoever last saved it, and a webhook sends as whoever last
+said what it sends (its events, filter, fields and values): each then takes out
+what that person may, and pauses when they may not.
 
 Each reads through the roles that give the export, and no other: what
 someone reads through another role stays in the application (ADR 0179).

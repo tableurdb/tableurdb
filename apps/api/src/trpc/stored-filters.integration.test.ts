@@ -375,7 +375,7 @@ describe("a stored filter whose field changed or went", () => {
           keeper.call().catalog.updateColumn({
             tableId: id,
             name: "secret",
-            fieldType: "text",
+            fieldType: "number",
           }),
         ),
       ).toBe("field_in_shared_filter");
@@ -594,12 +594,21 @@ describe("a stored filter whose field changed or went", () => {
         expect(await define(keeper, id, "other")).toBe("ok");
         await call.automations.delete({ automationId: made.id });
       }
-      // One whose values stay in the table holds nobody back.
-      await call.automations.create({
+      // One that marks its rows chooses what a link of theirs may filter on;
+      // one that tells people of the base holds nobody back.
+      const mark = await call.automations.create({
         tableId: id,
         name: "Mark",
         trigger: { type: "enters_filter", filter: open },
         actions: [keep],
+      });
+      expect(await define(keeper, id, "open")).toBe("field_in_shared_filter");
+      await call.automations.delete({ automationId: mark.id });
+      await call.automations.create({
+        tableId: id,
+        name: "Say",
+        trigger: { type: "enters_filter", filter: open },
+        actions: [{ type: "notify", users: [ownerId], message: "A case" }],
       });
       expect(await define(keeper, id, "open")).toBe("ok");
     });

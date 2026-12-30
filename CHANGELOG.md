@@ -199,6 +199,12 @@ first.
 
 ### Changed
 
+- **A rule that keeps part of a table from someone keeps its fields from them too.** A made role
+  with **Tables and fields** changes the fields of a table only where no rule keeps a row, a
+  field or a view of it from its holder (`access_denied`): how a field is worked out decides what
+  everyone reads. The roles that come with the product are as before. To have someone build a
+  table without one of its fields, put that field in a table of its own, linked to it, and hide
+  it there. ADR 0310.
 - An automation started by a webhook reads its body four levels down and the first ten
   of a list, `{{body_order_lines_0_price}}`, where it read two and no list. When two
   fields come out under one name, such as `user_id` and the `id` inside `user`, the one
@@ -234,6 +240,26 @@ first.
 - **A link that has a row completed shows a field its table gained since only once someone who
   could have made that link says so.** Whoever may share the form, without being allowed to
   export its rows, could have the field shown there, with what the row holds in it.
+- **What someone else shares shows a field as they chose it.** A formula, a lookup or a rollup that
+  a public link, a calendar feed, a dashboard they send, a webhook or an automation of theirs
+  shows, counts or filters on is worked out otherwise only by someone who reads all it would then
+  hold, and may share it the same way (`field_in_shared_filter`). So it is for bringing one back
+  from the trash, and for the primary field, which names a table's rows wherever they are linked:
+  choosing another, or deleting or converting the one that is (`primary_field_held`). The same is
+  asked of whoever has a table require a field that a public form would then ask, hold each of its
+  values once, or refuse the rows by a rule, where a public form writes there; gives another type
+  or zone to one that a figure of theirs counts or groups by; redraws a circuit so that rows change
+  state or that a link to a row shows one field more; or brings back a view (`view_linked`) or a
+  dashboard (`dashboard_linked`) whose links would open again. A lookup or a rollup no longer takes
+  a field hidden from whoever makes it. This concerns made roles alone.
+- **A calendar feed whose view names no day keeps the one it began with,** until the view's day is
+  chosen or cleared. It told the first date of the table, and another as soon as one was put
+  before it. Where that field is gone it tells nothing: choose the day in the view, or renew the
+  feed's address. Where the field chosen to name its rows is gone, they go by their number.
+- **A calendar someone else subscribes to is filtered, dated and titled by whoever sees the whole
+  table and may export it** (`view_fed`), and so is bringing it back from the trash.
+- **A form left without any of its fields asks nothing.** Once the last field it named was deleted
+  for good, it asked all those of its table.
 - **A form's link no longer tells the name of its table,** nor its view's once it has a title:
   they are for whoever works in the base. Its page shows its title and the instance's name. By
   the API, `share.open` answers `table: null` for a form, and its title as `view.name`.

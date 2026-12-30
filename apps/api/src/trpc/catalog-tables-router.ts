@@ -43,6 +43,7 @@ import {
   assertTakesCopies,
   nameForCopy,
 } from "../data/data-ops.js";
+import { assertStatesHold } from "../data/rule-reads.js";
 import { trashTable } from "../data/trash.js";
 import { publishCatalog } from "../realtime/channels.js";
 import {
@@ -54,7 +55,7 @@ import {
 } from "./guard.js";
 import { asking, requestNames } from "./init.js";
 import { queueDeps } from "./jobs-router.js";
-import { logPublish } from "./catalog-shared.js";
+import { logPublish, standing } from "./catalog-shared.js";
 import type { Context } from "./context.js";
 
 /**
@@ -331,13 +332,20 @@ export const catalogTableProcedures = {
             .execute();
           if (found.length !== made.length) throw new AppError("unknown_role");
         }
+        const storage = table.storage === "external" ? "external" : "native";
+        await assertStatesHold(
+          ctx.db,
+          await standing(ctx, user),
+          { ...table, storage },
+          input.circuit,
+        );
         const circuit = await saveTableCircuit(ctx.db, {
           userId: user.id,
           tableId: table.id,
           circuit: input.circuit,
           remap: input.remap,
           physicalName: table.physicalName,
-          storage: table.storage === "external" ? "external" : "native",
+          storage,
           keyed: (table.externalKey ?? []).length > 0,
         });
         await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));

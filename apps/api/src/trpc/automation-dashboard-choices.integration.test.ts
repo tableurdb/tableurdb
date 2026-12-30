@@ -583,6 +583,7 @@ describe("an automation that chooses in a dashboard's filters", () => {
     expect((await mailed(worked))[0]).toContain("Orders: 2");
     // The formula reads the options too: only the filter by them is left.
     await call().automations.delete({ automationId: worked });
+    await filterBy(filters.slice(0, 1));
     await options(["Open", "Lost"], [["Won", "Open"]], orders, world.viewer);
     expect(await mailed(merged)).toEqual([]);
   });

@@ -12,6 +12,7 @@ import {
   figureFields,
   figurePasses,
   type FigureTrigger,
+  fieldsWritten,
   fillSecrets,
   goesOn,
   hasScript,
@@ -34,6 +35,7 @@ import {
   automationTriggerSchema,
   tablesNamed,
   tablesTakenOut,
+  tablesToldWhole,
   templateKeys,
   isResponseKey,
   makesCalls,
@@ -750,6 +752,40 @@ describe("an automation that reads a dashboard", () => {
   });
 });
 
+describe("the rows a step is given whole", () => {
+  const OTHER = "22222222-2222-4222-8222-222222222222";
+  const url = "https://hooks.example.org/in";
+  const script = { type: "run_script" as const, code: "return 1;" };
+  const call = { type: "call_webhook" as const, url };
+  const told = (...actions: AutomationAction[]) =>
+    tablesToldWhole(actions, TABLE);
+
+  it("are its table's, for a script or a call that says no body", () => {
+    expect(told(script)).toEqual([TABLE]);
+    expect(told(call)).toEqual([TABLE]);
+    expect(told({ ...call, method: "PATCH" })).toEqual([TABLE]);
+  });
+
+  it("are a loop's too, for a step of it", () => {
+    const each = (actions: AutomationStep[]): AutomationAction => ({
+      type: "for_each",
+      tableId: OTHER,
+      limit: 5,
+      actions,
+    });
+    expect(told(each([call]))).toEqual([TABLE, OTHER]);
+    expect(told(each([{ ...call, body: "{{name}}" }]))).toEqual([]);
+  });
+
+  it("are none's where each step names what it sends, sends nothing, or is aside", () => {
+    expect(told({ ...call, body: "{}" })).toEqual([]);
+    expect(told({ ...call, method: "GET" })).toEqual([]);
+    expect(told({ ...call, method: "DELETE" })).toEqual([]);
+    expect(told({ ...script, aside: true })).toEqual([]);
+    expect(told({ type: "delete_record" })).toEqual([]);
+  });
+});
+
 describe("an automation that has rows completed by a link", () => {
   const OTHER = "22222222-2222-4222-8222-222222222222";
   const FORM = "33333333-3333-4333-8333-333333333333";
@@ -869,6 +905,33 @@ describe("an automation that calls another, or answers its caller", () => {
       { automationId: OTHER, tableId: TABLE },
       { automationId: OTHER, tableId: OTHER },
     ]);
+  });
+
+  it("says which fields are written, each with the table of its row", () => {
+    const mark = { type: "update_record", values: { state: "done", by: "x" } };
+    const copy = {
+      type: "create_record",
+      tableId: OTHER,
+      values: { title: "{{title}}" },
+    };
+    const actions = [
+      mark,
+      copy,
+      loop(mark),
+      { ...copy, aside: true },
+      { type: "delete_record" },
+      call,
+    ] as AutomationAction[];
+    expect(fieldsWritten(actions, TABLE)).toEqual([
+      { tableId: TABLE, column: "state" },
+      { tableId: TABLE, column: "by" },
+      { tableId: OTHER, column: "title" },
+      { tableId: OTHER, column: "state" },
+      { tableId: OTHER, column: "by" },
+    ]);
+    expect(fieldsWritten([call, answer] as AutomationAction[], TABLE)).toEqual(
+      [],
+    );
   });
 
   it("answers a call alone, once, at the end, and never after a file", () => {

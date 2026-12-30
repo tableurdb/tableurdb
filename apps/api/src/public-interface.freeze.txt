@@ -1026,6 +1026,7 @@ refusal sso_account_linked 403
 refusal github_not_member 403
 refusal github_address_unverified 403
 refusal access_denied 403
+refusal view_fed 403
 refusal view_linked 403
 refusal dashboard_linked 403
 refusal dashboard_sent 403
@@ -1210,6 +1211,7 @@ refusal state_holds_rows 409
 refusal row_outside_rule 403
 refusal field_in_rule 403
 refusal field_in_shared_filter 403
+refusal primary_field_held 403
 refusal four_eyes 409
 refusal circuit_changed 409
 refusal four_eyes_copied 409

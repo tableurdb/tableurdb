@@ -6,7 +6,7 @@ import { MAX_FIELD_OPTIONS, type SelectOption } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { setTableAcl } from "../data/acl.js";
+import { clearTableAcl, setTableAcl } from "../data/acl.js";
 import { withAudit } from "../data/audit-context.js";
 import { createMadeRole } from "../data/made-roles.js";
 import { giveOnTableOnly } from "../data/sharing.test-helpers.js";
@@ -109,7 +109,7 @@ describe("options added to a list", () => {
     expect(await namesOf("stage")).not.toContain("Mine");
   });
 
-  it("tells nothing of a list hidden from who changes the fields", async () => {
+  it("is refused to whoever a rule keeps part of the table from", async () => {
     // A base they hold no role on: a rule comes with a role on the table.
     const base = await owner.call().catalog.createBase({ name: "Ruled" });
     const { id } = await owner.call().catalog.createTable({
@@ -144,16 +144,9 @@ describe("options added to a list", () => {
         .call()
         .catalog.addOptions({ tableId: id, name, options: ["New"] });
 
-    // Answered as a field the table does not have, and left as it was.
-    expect(await errorCode(asked("absent"))).toBe("unknown_column");
-    expect(await errorCode(asked("secret"))).toBe("unknown_column");
-    const { config } = await db
-      .selectFrom("dataColumns")
-      .select("config")
-      .where("tableId", "=", id)
-      .where("name", "=", "secret")
-      .executeTakeFirstOrThrow();
-    expect((config as { options: SelectOption[] }).options).toHaveLength(1);
+    // The answer names every option (ADR 0310).
+    expect(await errorCode(asked("shown"))).toBe("access_denied");
+    await clearTableAcl(db, world.ownerId, id, { userId: world.viewerId });
     const { options } = await asked("shown");
     expect(options.map((option) => option.name)).toEqual(["Draft", "New"]);
   });

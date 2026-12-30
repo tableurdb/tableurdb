@@ -27,7 +27,15 @@ import {
   restoreView,
   trashedColumnTable,
 } from "../data/trash.js";
-import { assertMayChangeLimit, canEditView } from "../data/views.js";
+import { assertMayChangeLinked } from "../data/dashboard-links.js";
+import { loadEngine } from "../data/engine.js";
+import { assertBackHeld } from "../data/rule-reads.js";
+import {
+  assertMayChangeLimit,
+  assertViewBackHeld,
+  canEditView,
+  viewAuthor,
+} from "../data/views.js";
 import { publishCatalog } from "../realtime/channels.js";
 import {
   authorize,
@@ -39,7 +47,7 @@ import {
 } from "./guard.js";
 import { asking } from "./init.js";
 import { queueDeps } from "./jobs-router.js";
-import { logPublish } from "./catalog-shared.js";
+import { logPublish, standing } from "./catalog-shared.js";
 
 export const catalogTrashProcedures = {
   /** What a base's trash holds that the caller may restore. */
@@ -102,6 +110,9 @@ export const catalogTrashProcedures = {
       "views.manage",
       "members.manage",
       "dashboards.manage",
+      "publish",
+      "data.export",
+      "rows.write",
     ],
   })
     .input(restoreInputSchema)
@@ -128,6 +139,14 @@ export const catalogTrashProcedures = {
               "base",
               "no_row",
             );
+            await assertBackHeld(
+              ctx.db,
+              await standing(ctx, user),
+              table.baseId,
+              {
+                tableId: table.id,
+              },
+            );
             await restoreTable(ctx.db, user.id, table.id);
             await publishCatalog(ctx.bus, table.baseId, logPublish(ctx));
             return { baseId: table.baseId, tableId: table.id };
@@ -140,6 +159,14 @@ export const catalogTrashProcedures = {
               owner.tableId,
               "schema.manage",
               "no_row",
+            );
+            await assertBackHeld(
+              ctx.db,
+              await standing(ctx, user),
+              owner.baseId,
+              {
+                columnId: input.id,
+              },
             );
             await restoreColumn(ctx.db, user.id, input.id);
             await publishCatalog(ctx.bus, owner.baseId, logPublish(ctx));
@@ -157,17 +184,28 @@ export const catalogTrashProcedures = {
             if (!canEditView(view, user.id, role, { bindings, table })) {
               throw new AppError("access_denied");
             }
-            await assertMayChangeLimit(
+            const managesMembers = grantedToPerson(ctx, role, "members.manage");
+            await assertMayChangeLimit(ctx.db, view.id, managesMembers);
+            const { engine } = await loadEngine(ctx.db, table.id, () => true);
+            await assertViewBackHeld(
               ctx.db,
-              view.id,
-              grantedToPerson(ctx, role, "members.manage"),
+              engine,
+              await viewAuthor(
+                ctx.db,
+                { userId: user.id, bindings },
+                table,
+                view,
+                role,
+                managesMembers,
+              ),
+              view,
             );
             await restoreView(ctx.db, user.id, view);
             return { baseId: table.baseId, tableId: table.id };
           }
           case "dashboard": {
             const dashboard = await loadTrashedDashboard(ctx.db, input.id);
-            const { user } = await baseAccess(
+            const { user, role } = await baseAccess(
               ctx,
               actor,
               dashboard.baseId,
@@ -175,6 +213,10 @@ export const catalogTrashProcedures = {
               "base",
               "no_row",
             );
+            if (dashboard.deletedBy !== user.id) {
+              const reader = await standing(ctx, user);
+              await assertMayChangeLinked(ctx.db, reader, role, dashboard);
+            }
             await restoreDashboard(ctx.db, user.id, dashboard);
             return { baseId: dashboard.baseId, tableId: null };
           }

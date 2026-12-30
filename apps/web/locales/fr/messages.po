@@ -1821,6 +1821,10 @@ msgstr "{name} : des exécutions ont été abandonnées après plus de {longest
 msgid "{name}'s account locked after failed sign-ins"
 msgstr "Compte de {name} verrouillé après des connexions manquées"
 
+#: components/settings/table-rules-panel.tsx
+msgid "{name}'s role lets them change the fields of this table: not while a rule keeps rows, fields or views of it from them."
+msgstr "Le rôle de {name} permet de modifier les champs de cette table : pas tant qu’une règle lui cache des lignes, des champs ou des vues de celle-ci."
+
 #: components/grid/grid-clipboard.ts
 msgid "{others, plural, one {Row {row}, “{value}”, and # more: {reason}} other {Row {row}, “{value}”, and # more: {reason}}}"
 msgstr "{others, plural, one {Ligne {row}, « {value} », et # autre : {reason}} other {Ligne {row}, « {value} », et # autres : {reason}}}"
@@ -2908,10 +2912,6 @@ msgstr "Une adresse HTTPS publique qui télécharge le fichier. Un lien de parta
 #: lib/errors.ts
 msgid "A public link or an automation shows this view, or a dashboard of its rows: only someone who sees the whole table, and those its form offers rows of, and may make public links can change its filter, its hidden fields or its form"
 msgstr "Un lien public ou une automatisation montre cette vue, ou un tableau de bord de ses lignes : seule une personne qui voit toute la table, et celles dont son formulaire propose des lignes, et peut créer des liens publics peut changer son filtre, ses champs masqués ou son formulaire"
-
-#: lib/errors.ts
-msgid "A public link, a calendar feed, a webhook, a button or an automation that sends values out filters on this field: someone who may change that filter changes how the field is worked out"
-msgstr "Un lien public, un flux de calendrier, un webhook, un bouton ou une automatisation qui envoie des valeurs au-dehors filtre sur ce champ : seul quelqu’un qui peut changer ce filtre change la façon de calculer le champ"
 
 #: lib/errors.ts
 msgid "A quotation mark is opened in this file and never closed"
@@ -18955,6 +18955,14 @@ msgid "Someone else's automation sends these figures: only someone who sees all 
 msgstr "L’automatisation de quelqu’un d’autre envoie ces chiffres : seule une personne qui voit toutes les lignes et tous les champs dont ils sont tirés, et peut les exporter, peut changer ce qu’ils comptent"
 
 #: lib/errors.ts
+msgid "Someone else's calendar feed reads this view: only someone who sees the whole table and may export it can change its filter, its dates or its titles"
+msgstr "Le flux de calendrier de quelqu’un d’autre lit cette vue : seule une personne qui voit toute la table et peut l’exporter peut changer son filtre, ses dates ou ses titres"
+
+#: lib/errors.ts
+msgid "Someone else's public link, calendar feed, dashboard, webhook, button or automation shows this field or filters on it: only someone who reads all it would hold, and may share it, can change how it is worked out or bring it back"
+msgstr "Un lien public, un flux de calendrier, un tableau de bord, un webhook, un bouton ou une automatisation de quelqu’un d’autre montre ce champ ou filtre dessus : seule une personne qui lit tout ce qu’il contiendrait, et peut le partager, peut changer la façon de le calculer ou le restaurer"
+
+#: lib/errors.ts
 msgid "Someone holds this role, or an invitation waits with it: give them another role first"
 msgstr "Quelqu’un détient ce rôle, ou une invitation l’attend : donnez-lui d’abord un autre rôle"
 
@@ -19670,8 +19678,8 @@ msgid "Tables you create, and the columns you add to them, are written in a sche
 msgstr "Les tables que vous créez, et les colonnes que vous y ajoutez, sont écrites dans un schéma de cette source. Les membres, les vues, les tableaux de bord, les fichiers et l’historique restent dans TableurDB."
 
 #: components/admin/permission-labels.ts
-msgid "Tables, folders, fields, status circuits and locked views."
-msgstr "Les tables, dossiers, champs, circuits d’état et vues verrouillées."
+msgid "Tables, folders, fields, status circuits and locked views, wherever no rule keeps part of the table from them."
+msgstr "Les tables, dossiers, champs, circuits d’état et vues verrouillées, là où aucune règle ne cache une partie de la table à qui a ce rôle."
 
 #: components/admin/limits-tab.tsx
 #: components/shell/new-base-page.tsx
@@ -21078,6 +21086,10 @@ msgstr "La personne pourra de nouveau se connecter."
 msgid "The person, with a link sent by email"
 msgstr "La personne, avec un lien envoyé par email"
 
+#: lib/errors.ts
+msgid "The primary field names this table's rows wherever they are linked: only someone who reads all of the field that would take its place, and may share it where someone else shares those names, can change it"
+msgstr "Le champ principal nomme les lignes de cette table partout où elles sont liées : seule une personne qui lit tout le champ qui prendrait sa place, et peut le partager là où quelqu’un d’autre partage ces noms, peut le changer"
+
 #: components/table/automations-page.tsx
 msgid "The program that calls signs with the secret you gave: a library of Standard Webhooks does it, in most languages."
 msgstr "Le programme qui appelle signe avec le secret que vous avez donné : une bibliothèque de Standard Webhooks le fait, dans la plupart des langages."
@@ -22265,6 +22277,10 @@ msgstr "Ce formulaire a pris des réponses jusqu’au {when}. Il est fermé."
 #: lib/errors.ts
 msgid "This group is kept by the identity provider"
 msgstr "Ce groupe est tenu par le fournisseur d’identité"
+
+#: components/settings/table-rules-panel.tsx
+msgid "This group's role lets its members change the fields of this table: not while a rule keeps rows, fields or views of it from them."
+msgstr "Le rôle de ce groupe permet à ses membres de modifier les champs de cette table : pas tant qu’une règle leur cache des lignes, des champs ou des vues de celle-ci."
 
 #: components/table/header-words.ts
 msgid "This header is already given above: keep one of the two."
