@@ -6943,6 +6943,10 @@ msgstr "Copyright © Issa Sanogo y los colaboradores de TableurDB, y los autores
 msgid "Correct the filter"
 msgstr "Corregir el filtro"
 
+#: components/views/answer-fields.tsx
+msgid "Correct your response"
+msgstr "Corregir su respuesta"
+
 #: components/admin/attributes.ts
 msgid "Cost center"
 msgstr "Centro de coste"
@@ -7345,6 +7349,15 @@ msgstr "Días en los que una ejecución con error puede continuar"
 #: components/admin/limits-tab.tsx
 msgid "Days an account counts as active"
 msgstr "Días durante los que una cuenta cuenta como activa"
+
+#: components/history/setting-words.ts
+#: components/views/form-view.tsx
+msgid "Days an answer may be corrected"
+msgstr "Días durante los que se puede corregir una respuesta"
+
+#: components/admin/limits-tab.tsx
+msgid "Days an answer to a form may be corrected"
+msgstr "Días durante los que se puede corregir una respuesta a un formulario"
 
 #: components/fields/field-editor.tsx
 msgid "Days are read in this time zone: {zone}."
@@ -13060,6 +13073,7 @@ msgstr "Fallo de red"
 #: components/admin/notify-channels.tsx
 #: components/admin/security-tab.tsx
 #: components/admin/webhooks-tab.tsx
+#: components/views/form-view.tsx
 msgid "Never"
 msgstr "Nunca"
 
@@ -14588,6 +14602,10 @@ msgstr "En esta pantalla"
 msgid "Once a day"
 msgstr "Una vez al día"
 
+#: components/views/form-view.tsx
+msgid "Once an answer is sent, its page offers to correct it, on what the row then holds in this form's questions. Whoever made the form's link must be allowed to export rows. A form that leads to an address offers nothing."
+msgstr "Una vez enviada la respuesta, su página ofrece corregirla a partir de lo que la fila contiene entonces en las preguntas de este formulario. Quien creó el enlace del formulario debe poder exportar filas. Un formulario que lleva a una dirección no ofrece nada."
+
 #: components/shell/workspace-page.tsx
 msgid "Once it holds no base. A base in the trash still counts until it is deleted permanently."
 msgstr "Cuando ya no contenga ninguna base. Una base en la papelera sigue contando hasta que se elimina definitivamente."
@@ -14846,6 +14864,10 @@ msgstr "Abrir Fuentes en Administración"
 #: components/shell/not-shared.tsx
 msgid "Open the base"
 msgstr "Abrir la base"
+
+#: components/public/public-view.tsx
+msgid "Open the form"
+msgstr "Abrir el formulario"
 
 #: components/shell/app-shell.tsx
 msgid "Open the navigation"
@@ -22349,6 +22371,10 @@ msgstr "Es su contraseña actual. Elija otra."
 msgid "This is who is signed in on the instance. Who has a table open is shown as “People here” on that table, not here."
 msgstr "Esto muestra quién tiene una sesión iniciada en la instancia. Quién tiene abierta una tabla se muestra como «Personas presentes» en esa tabla, no aquí."
 
+#: components/public/public-form.tsx
+msgid "This is your answer as it is kept now. Change what needs to be, then send it."
+msgstr "Esta es su respuesta tal como está guardada ahora. Cambie lo que haga falta y envíela."
+
 #: lib/errors.ts
 msgid "This job cannot be retried"
 msgstr "Esta tarea no se puede reintentar"
@@ -24317,6 +24343,14 @@ msgstr "Sus respuestas del {when} están de nuevo aquí."
 msgid "What you changed on this page is not saved, and is lost if you leave it."
 msgstr "Lo que ha cambiado en esta página no está guardado, y se pierde si sale de ella."
 
+#: components/public/public-form.tsx
+msgid "What you just changed may have been saved, since the first try got no reply. It can no longer be changed here."
+msgstr "Lo que acaba de cambiar puede haberse guardado, ya que el primer intento quedó sin respuesta. Ya no se puede cambiar aquí."
+
+#: components/public/public-form.tsx
+msgid "What you just changed was not saved: this answer can no longer be corrected."
+msgstr "Sus últimos cambios no se han guardado: esta respuesta ya no se puede corregir."
+
 #: components/shell/page-crashed.tsx
 msgid "What you saved is kept. Reload the page to carry on."
 msgstr "Lo que guardó se conserva. Recargue la página para continuar."
@@ -24729,7 +24763,7 @@ msgstr "Escriba un número entero de horas, de 1 a {max}."
 msgid "Write a whole number of minutes, from 1 to {max}."
 msgstr "Escriba un número entero de minutos, de 1 a {max}."
 
-#: components/views/form-view.tsx
+#: components/views/form-number-setting.tsx
 msgid "Write a whole number, from 1 to {most}."
 msgstr "Escriba un número entero, de 1 a {most}."
 
@@ -24964,6 +24998,10 @@ msgstr "Su respuesta va a un programa de este ordenador. Autorícelo solo si aca
 #: components/public/public-form.tsx
 msgid "Your answer had already arrived, as it was before you changed it. Send it again to add this one beside it."
 msgstr "Su respuesta ya había llegado, tal como era antes de cambiarla. Envíela de nuevo para añadir esta junto a la otra."
+
+#: lib/errors.ts
+msgid "Your answer was saved, and can no longer be corrected here"
+msgstr "Su respuesta se guardó y ya no se puede corregir aquí"
 
 #: components/shell/product-tour.tsx
 msgid "Your bases"

@@ -14,6 +14,7 @@ import {
   type LinkKind,
   listWebhooksInputSchema,
   MAX_TABLE_FIELDS,
+  normalizeViewConfig,
   retryDeliveriesInputSchema,
   retryDeliveryInputSchema,
   rowIdSchema,
@@ -23,6 +24,7 @@ import {
   webhookDeliveriesInputSchema,
   webhookIdInputSchema,
 } from "@tableurdb/core";
+import type { ViewRow } from "@tableurdb/db";
 import { z } from "zod";
 import {
   changeShare,
@@ -47,7 +49,7 @@ import { resolveSmtp } from "../integrations/smtp.js";
 import { hiddenFrom, readerEngine, seesEveryField } from "../data/acl.js";
 import { readByIds } from "../data/rows.js";
 import { loadEngine } from "../data/engine.js";
-import { loadView, viewAuthor } from "../data/views.js";
+import { loadView, type ViewAuthor, viewAuthor } from "../data/views.js";
 import {
   createWebhook,
   deleteWebhook,
@@ -193,8 +195,20 @@ async function dashboardLinker(ctx: Context, dashboardId: string) {
 const linkPassword = z.string().min(8).max(128);
 const linkDays = z.int().min(1).max(365);
 
+/**
+ * Whether they may have the links of a view show more fields: they could make
+ * those links and, where a form's answers are corrected (ADR 0308), give out
+ * the rows it then shows.
+ */
+function mayShowFields(author: ViewAuthor, view: ViewRow): boolean {
+  const { form } = normalizeViewConfig(view.config, view.viewType);
+  return (
+    author.publishes && (form?.correctDays === undefined || author.completes())
+  );
+}
+
 export const catalogSharingProcedures = {
-  shares: asking({ asks: ["publish"], also: ["data.export"] })
+  shares: asking({ asks: ["publish"], also: ["rows.write", "data.export"] })
     .input(z.object({ viewId: z.uuid() }))
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
@@ -213,7 +227,7 @@ export const catalogSharingProcedures = {
         const waiting = live
           ? await fieldsWaiting(ctx.db, reader, view)
           : () => [];
-        const { publishes } = await viewAuthor(
+        const author = await viewAuthor(
           ctx.db,
           reader,
           table,
@@ -228,7 +242,7 @@ export const catalogSharingProcedures = {
             waiting: share.revoked ? [] : waiting(knownFields),
           })),
           /** Whether they may have a link show them (`showFieldsOnShare`). */
-          mayShowFields: publishes,
+          mayShowFields: mayShowFields(author, view),
           /** Links by which this form completes a row, listed on that row. */
           rowLinks: await openRowLinks(ctx.db, view.id),
         };
@@ -310,7 +324,10 @@ export const catalogSharingProcedures = {
    * who could have made that link as it will be: the rule that holds for the
    * fields its view hides (ADR 0198, ADR 0245).
    */
-  showFieldsOnShare: asking({ asks: ["publish"], also: ["data.export"] })
+  showFieldsOnShare: asking({
+    asks: ["publish"],
+    also: ["rows.write", "data.export"],
+  })
     .input(
       z.object({
         shareId: z.uuid(),
@@ -330,7 +347,7 @@ export const catalogSharingProcedures = {
           "publish",
           "no_row",
         );
-        const { publishes } = await viewAuthor(
+        const author = await viewAuthor(
           ctx.db,
           { userId: user.id, bindings: actor.bindings },
           table,
@@ -338,7 +355,7 @@ export const catalogSharingProcedures = {
           role,
           false,
         );
-        if (!publishes) throw new AppError("view_linked");
+        if (!mayShowFields(author, view)) throw new AppError("view_linked");
         await showFieldsOnShare(ctx.db, user.id, {
           ...input,
           tableId: view.tableId,

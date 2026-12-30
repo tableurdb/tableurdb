@@ -149,6 +149,8 @@ export const ERRORS = {
   /** A form that takes so many answers, or one from each person (ADR 0291). */
   form_full: [403, "The form has all the answers it takes"],
   form_answered: [403, "The form takes one answer from each person"],
+  /** Its form no longer lets it be corrected, or its row is out of reach (ADR 0308). */
+  answer_settled: [403, "This answer can no longer be corrected"],
   /** An answer to a field its condition hides, by the server's clock: it would be lost. */
   form_field_hidden: [BAD, "The form does not ask for this answer"],
   share_locked: [429, "Share locked"],

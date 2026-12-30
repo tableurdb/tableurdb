@@ -404,6 +404,16 @@ place. If someone changed a field meanwhile, they are told what it holds now
 before they replace it. The link serves again until its end or until you revoke
 it, and the same window says when it was last answered.
 
+Whoever sends an answer can also correct it themselves: give, in the form's settings, the **Days
+an answer may be corrected**, seven at most. Once it is sent, the page offers **Correct your
+response**, which opens the form filled in with what the row holds, and what they send there
+changes that row. The offer is on that page alone; the address it opens can be kept, and serves
+until those days are over. It asks what the form's link asks, a password or their account, and
+closes with it. It is made only where whoever made that link may export the table's rows, and
+not where the form leads to another address, nor in a table of a connected database. Only the
+questions the form names are shown. A form that is full still takes a correction; one that has
+closed no longer does. An automation that starts on an answer does not start again.
+
 A link can be shown in the pages of a site. Name the site when you make the link, in
 **Sites that may embed it**, then press **Copy the embed code** and paste it in the site's
 page. A form or a dashboard takes the height it needs there, and the page goes to what comes

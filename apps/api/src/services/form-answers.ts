@@ -24,11 +24,13 @@ import {
   replyKeys,
   type ReplyTexts,
   rowIdSchema,
+  sameAsSeen,
   saysSomething,
   visibleFormFields,
 } from "@tableurdb/core";
 import { z } from "zod";
 import { loadAttachmentMeta } from "../attachments.js";
+import { answerKey } from "../data/form-corrections.js";
 import { assertOffered } from "../data/form-links.js";
 import { assertTaking, noteAnswer } from "../data/form-places.js";
 import type { AnsweredForm, OpenedShare } from "../data/open-share.js";
@@ -220,10 +222,25 @@ function endingOf(
 }
 
 /**
+ * Refuses what is sent of a row for a field that is not asked of it: locked
+ * or taken off the form since its page was read, it would be lost, and told
+ * as saved. Whichever it is, no more is said than its own name.
+ */
+function assertAsked(columns: readonly EngineColumn[], sent: Values): void {
+  const asked = new Set(columns.map(({ name }) => name));
+  const lost = Object.keys(sent).find((name) => !asked.has(name));
+  if (lost === undefined) return;
+  aboutField(lost, () => {
+    throw new AppError("form_field_hidden");
+  });
+}
+
+/**
  * What an answer writes: each field its form shows, given what it asks. A
  * field the answers do not show is neither required nor written, whoever
  * calls: the browser decides with the same rules. On a row being completed,
- * only what was sent is written, and what its conditions hide stays.
+ * only what was sent is written, and what its conditions hide stays; what was
+ * sent for a field that is not asked there, or no longer, is refused.
  */
 async function readAnswer(
   db: RowServiceDeps["db"],
@@ -237,6 +254,7 @@ async function readAnswer(
   const labelOf = (name: string) =>
     opened.rows.columns.find((item) => item.name === name)?.label;
   const written: Written = { values: {}, links: [] };
+  if (opened.completes) assertAsked(columns, sent.values);
   for (const column of columns) {
     const { name } = column;
     const given = Object.hasOwn(sent.values, name);
@@ -286,7 +304,10 @@ function valueOf(column: EngineColumn, raw: unknown): CellValue {
   return value;
 }
 
-/** What one field sent for a row that is there writes in it. */
+/**
+ * What one field sent for a row that is there writes in it: nothing where the
+ * row holds it already, as when an answer whose reply was lost is sent again.
+ */
 async function writeOn(
   db: RowServiceDeps["db"],
   opened: AnsweredForm,
@@ -300,14 +321,19 @@ async function writeOn(
   if (column.fieldType === "attachment") {
     // Its visitor does not take away a file they cannot open.
     if (isBlankCell(raw)) return;
-    written.values[name] = valueOf(column, [
-      ...filesIn(row, name),
-      ...(Array.isArray(raw) ? (raw as unknown[]) : [raw]),
-    ]);
+    const there = filesIn(row, name);
+    const added = (Array.isArray(raw) ? (raw as unknown[]) : [raw]).filter(
+      (key) => typeof key !== "string" || !there.includes(key),
+    );
+    if (added.length === 0) return;
+    written.values[name] = valueOf(column, [...there, ...added]);
     return;
   }
   if (!column.relation) {
-    written.values[name] = isBlankCell(raw) ? null : valueOf(column, raw);
+    const value = isBlankCell(raw) ? null : valueOf(column, raw);
+    if (!sameAsSeen(column.fieldType, ownValue(row, name), value)) {
+      written.values[name] = value;
+    }
     return;
   }
   const targetIds = isBlankCell(raw)
@@ -331,6 +357,7 @@ async function writeOn(
     added.filter((id) => !held.includes(id)),
   );
   if (holdsOneKey(column)) {
+    if (held.join() === targetIds.join()) return;
     // One row at most: another put there meanwhile would be taken off.
     if (held.join() !== seen.join()) {
       throw new AppError("row_conflict", column.label);
@@ -481,19 +508,23 @@ async function writeNew(
     );
   };
   if (sent.key === undefined) return (await write())[0] ?? "";
-  // A program's own key holds no line break: none is ever an answer's.
-  const key = ["form", opened.share.id, sent.key].join("\n");
   const { rowIds } = await onceByKey(
     deps.db,
-    { userId: scope.actorId, key, request: sent.values },
+    {
+      ...answerKey(
+        { shareId: opened.share.id, actorId: scope.actorId },
+        sent.key,
+      ),
+      request: sent.values,
+    },
     write,
   );
   return rowIds[0] ?? "";
 }
 
 /**
- * Writes an answer: a new row or, by a link that completes one, the fields
- * its visitor changed on that row, refused where the row changed since they
+ * Writes an answer: a new row or, where one is completed or corrected, the
+ * fields its visitor changed on that row, refused where the row changed since they
  * read it. Sent with nothing changed, it says that the row is right.
  */
 export async function writeAnswer(
@@ -512,6 +543,8 @@ export async function writeAnswer(
   const { values, links } = await readAnswer(deps.db, opened, sent);
   const native = opened.table.storage !== "external";
   const changes = Object.keys(values).length + links.length > 0;
+  // Said on the row, beside its own link; a form's is no row's.
+  const ofRow = opened.share.recordId !== null;
   if (changes) {
     await updateRows(
       deps,
@@ -529,12 +562,14 @@ export async function writeAnswer(
         // A field that wants a reason for each change is given the form's
         // name, as an automation gives its own.
         fixedReason: opened.view.name,
-        also: (tx) => noteAnswered(tx, opened.share.id),
+        ...(ofRow ? { also: (tx) => noteAnswered(tx, opened.share.id) } : {}),
       },
     );
   }
   // A client's table is written in its own database.
-  if (!changes || !native) await noteAnswered(deps.db, opened.share.id);
+  if (ofRow && (!changes || !native)) {
+    await noteAnswered(deps.db, opened.share.id);
+  }
   return said(row.id);
 }
 

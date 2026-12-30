@@ -294,6 +294,7 @@ function useLimitNames(): Record<LimitId, string> {
     "view.form_answers": t`Answers a form may be told to stop at`,
     "view.form_sections": t`Sections of a form`,
     "view.form_endings": t`Endings of a form`,
+    "view.form_correction_days": t`Days an answer to a form may be corrected`,
     "attachment.max_bytes_top": t`The most a file in a cell may be set to`,
     "timeout.mcp_call_ms": t`A call of MCP`,
     "timeout.object_store_ms": t`A call to the object store`,

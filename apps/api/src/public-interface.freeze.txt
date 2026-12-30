@@ -1109,6 +1109,7 @@ refusal form_asks_all 400
 refusal form_closed 403
 refusal form_field_hidden 400
 refusal form_full 403
+refusal answer_settled 403
 refusal share_locked 429
 refusal public_links_disabled 403
 refusal share_password_required 400

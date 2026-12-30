@@ -272,6 +272,7 @@ export const FAMILY_OF = {
   "view.form_answers": "content",
   "view.form_sections": "content",
   "view.form_endings": "content",
+  "view.form_correction_days": "content",
   "attachment.max_bytes_top": "files",
   "timeout.mcp_call_ms": "outside",
   "timeout.object_store_ms": "outside",

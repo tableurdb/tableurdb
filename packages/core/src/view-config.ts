@@ -49,6 +49,8 @@ export const MAX_FORM_ANSWERS = ceilingOf("view.form_answers");
 export const MAX_FORM_SECTIONS = ceilingOf("view.form_sections");
 /** The most endings a form chooses from. */
 export const MAX_FORM_ENDINGS = ceilingOf("view.form_endings");
+/** The most days an answer given by a form's link may be corrected. */
+export const MAX_CORRECTION_DAYS = ceilingOf("view.form_correction_days");
 
 const ROW_HEIGHTS = ["short", "medium", "tall", "extra"] as const;
 
@@ -172,6 +174,11 @@ export const formConfigSchema = z
       )
       .optional(),
     allowAnother: z.boolean().optional(),
+    /**
+     * For how many days whoever answers may correct what they sent, by the
+     * same link opened on their row (ADR 0308). Without it, they may not.
+     */
+    correctDays: z.int().min(1).max(MAX_CORRECTION_DAYS).optional(),
     /**
      * An answer begun is kept on the visitor's device for a few days, not in
      * their tab alone (ADR 0256): the next person to use it could read it.

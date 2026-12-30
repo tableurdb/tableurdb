@@ -39,8 +39,14 @@ export function refusalOf(status: number, code?: string): FileRefusal {
 }
 
 /** Where a public form's link sends a file for one of its fields (ADR 0062). */
-export function formFileUrl(token: string, field: string): string {
-  return `/api/shares/${encodeURIComponent(token)}/attachments?field=${encodeURIComponent(field)}`;
+export function formFileUrl(
+  token: string,
+  field: string,
+  /** The answer it corrects, by its key (ADR 0308). */
+  answer?: string,
+): string {
+  const corrected = answer ? `&answer=${encodeURIComponent(answer)}` : "";
+  return `/api/shares/${encodeURIComponent(token)}/attachments?field=${encodeURIComponent(field)}${corrected}`;
 }
 
 /** Where a member sends a file for a field of a table. */

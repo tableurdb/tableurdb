@@ -680,7 +680,11 @@ const uploadQuery = z
 const shareParams = z.object({
   token: z.string().regex(/^[A-Za-z0-9_-]{32,64}$/),
 });
-const shareQuery = z.object({ field: columnNameSchema });
+const shareQuery = z.object({
+  field: columnNameSchema,
+  /** The answer it corrects, by its key: a form that is full takes its file. */
+  answer: z.uuid().optional(),
+});
 const shareAccess = z.string().max(200).optional();
 
 /**
@@ -852,7 +856,11 @@ export async function registerAttachmentRoutes(
               return actor && !actor.scope ? actor.user : null;
             },
           },
-          { token: params.data.token, access: access.data },
+          {
+            token: params.data.token,
+            access: access.data,
+            answer: query.data.answer,
+          },
           "rows.write",
         );
       } catch (error) {

@@ -177,11 +177,13 @@ describe("an answer to a public form", () => {
         ok: true,
         given: {},
         ending: {},
+        correctable: false,
       });
       expect(await submit(token, { name: "Xan", comes: true })).toEqual({
         ok: true,
         given: {},
         ending: null,
+        correctable: false,
       });
     });
 

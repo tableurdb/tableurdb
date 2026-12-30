@@ -363,6 +363,7 @@ export const LIMITS = {
   "view.form_answers": fixed("items", 10_000, "view"),
   "view.form_sections": fixed("items", 50, "view"),
   "view.form_endings": fixed("items", 20, "view"),
+  "view.form_correction_days": fixed("days", 7, "view"),
   // Signing in, codes and links; a protocol's durations never change.
   "auth.second_factor_attempts": fixed("attempts", 5, "session"),
   "auth.email_code_attempts": fixed("attempts", 5, "session"),

@@ -53,6 +53,8 @@ export function FormTrial({
     },
     refresh: () => void opened.refetch(),
     row: () => Promise.resolve(null),
+    // A trial writes nothing: there is no answer to correct.
+    correct: () => Promise.resolve(),
   };
   // What was read last stays while the form is read again, or cannot be:
   // what was typed in it is not lost for a setting that is refused.

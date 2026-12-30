@@ -395,15 +395,23 @@ describe("a link that completes a row", () => {
 
   it("takes no field its form does not ask", async () => {
     const { token } = await makeLink();
-    await visitor().submit({
-      token,
-      values: { secret: "guessed", buyer: [editorId], phone: "2" },
-    });
+    // One the table does not have is refused in the same words.
+    for (const name of ["secret", "buyer", "nowhere"]) {
+      expect(
+        await errorCode(
+          visitor().submit({
+            token,
+            values: { [name]: "guessed", phone: "2" },
+          }),
+        ),
+        name,
+      ).toBe("form_field_hidden");
+    }
     expect(await stored()).toMatchObject({
       secret: "margin 40%",
       buyer: [world.ownerId],
-      phone: "2",
     });
+    expect((await stored()).phone).not.toBe("2");
   });
 
   it("moves the links its visitor changed, and leaves the others", async () => {
@@ -618,11 +626,18 @@ describe("a link that completes a row", () => {
       return [opened.columns.map((column) => column.name), opened.row?.values];
     };
     expect(await asked()).toEqual([["phone"], { phone: null }]);
-    await visitor().submit({ token, values: { phone: "3", company: "No" } });
+    // Told as saved, what it no longer asks would be lost without a word.
+    const refused = async (values: Record<string, string>) =>
+      errorCode(visitor().submit({ token, values }));
+    expect(await refused({ phone: "3", company: "No" })).toBe(
+      "form_field_hidden",
+    );
+    expect((await stored()).phone).toBeNull();
+    await visitor().submit({ token, values: { phone: "3" } });
     expect(await stored()).toMatchObject({ phone: "3", company: "Acme" });
     await heldTo([]);
     expect(await asked()).toEqual([[], {}]);
-    await visitor().submit({ token, values: { phone: "late" } });
+    expect(await refused({ phone: "late" })).toBe("form_field_hidden");
     expect((await stored()).phone).toBe("3");
     expect(await errorCode(makeLink())).toBe("row_locked");
   });
@@ -651,7 +666,11 @@ describe("a link that completes a row", () => {
     const narrowed = await opened();
     expect(Object.keys(narrowed ?? {})).not.toContain("due");
     expect(Object.keys(narrowed ?? {})).not.toContain("company");
-    await visitor().submit({ token, values: { company: "Taken" } });
+    expect(
+      await errorCode(
+        visitor().submit({ token, values: { company: "Taken" } }),
+      ),
+    ).toBe("form_field_hidden");
     expect((await stored()).company).toBe("Acme");
     await narrow({
       rowFilter: {

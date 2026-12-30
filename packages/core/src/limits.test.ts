@@ -254,6 +254,7 @@ describe("the catalogue of limits", () => {
       "view.form_answers": 10_000,
       "view.form_sections": 50,
       "view.form_endings": 20,
+      "view.form_correction_days": 7,
       "attachment.max_bytes_top": 524_288_000,
       "timeout.mcp_call_ms": 60_000,
       "timeout.object_store_ms": 60_000,

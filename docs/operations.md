@@ -1060,6 +1060,7 @@ away a role, an invitation, and the members' list ask a person.
 | A view's file, a calendar feed, a base's snapshot                     | `data.export` (snapshot: and `base.manage`)                             |
 | A view printed (never by a token)                                     | `data.export`                                                           |
 | A view's public link (a form's asks `publish` alone)                  | `publish`, `data.export`                                                |
+| An answer to a form corrected by whoever sent it, by the form's link  | `rows.write`, `publish`, `data.export`                                  |
 | The rows of another table a form offers, by their names               | `rows.read`, `publish`, `data.export` on that table                     |
 | A link that has a row completed, by a form                            | `rows.write`, `publish`, `data.export`                                  |
 | A base's public link                                                  | `base.manage`, `publish`, `data.export`                                 |
@@ -1083,7 +1084,8 @@ rows), and no field or row rule on the table (ADR 0198). Anyone who may
 change the view changes the rest of it, and all of it once it has no link.
 A link that has a row completed (ADR 0266) counts among those of its form,
 which then asks `rows.write` too of whoever changes it. So does an automation
-that makes such links (ADR 0267), switched off or not.
+that makes such links (ADR 0267), switched off or not. So does a form whose
+answers may be corrected (ADR 0308), once a link opens it.
 An automation runs as whoever last saved it, and a webhook sends as
 whoever last said what it sends (its events, filter, fields and values):
 each then takes out what that person may, and pauses when they may not.
