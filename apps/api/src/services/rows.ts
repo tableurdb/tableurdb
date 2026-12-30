@@ -181,6 +181,12 @@ export type WriteMeta = {
     executor: Database | AuditTx,
     rows: { rowIds: readonly string[]; writeIds?: readonly string[] },
   ) => Promise<void>;
+  /**
+   * New rows are checked and written as any other, then taken back: nothing
+   * of them stays. A client's database is not asked: its numbers and its
+   * triggers are its own.
+   */
+  trial?: boolean;
 };
 
 /** A link cell's whole list, or what changes in it. */
@@ -399,7 +405,13 @@ async function assertAttachments(
   if (stagedShareId === undefined) {
     assertNone(
       "invalid_attachment",
-      await refusedFileCells(db, scope.engine, scope.actorId, cells),
+      await refusedFileCells(
+        db,
+        scope.engine,
+        // A form being tried holds the files of whoever sets it.
+        scope.form?.maker.userId ?? scope.actorId,
+        cells,
+      ),
     );
   } else {
     await assertAttachmentKeys(
@@ -1189,9 +1201,11 @@ export async function createRows(
         ...externalContext(scope, reason, meta),
         committing: async (writeIds, rowIds) =>
           meta.made?.(deps.db, { rowIds, writeIds }),
+        ...(meta.trial ? { trial: true } : {}),
       },
       rows.map((row) => withLinks(scope, row)),
     );
+    if (meta.trial) return ids;
     await announceRows(
       deps,
       scope.table.id,
@@ -1208,6 +1222,7 @@ export async function createRows(
     scope.engine,
     {
       ...writeContext(scope, reason, meta),
+      ...(meta.trial ? { trial: true } : {}),
       born,
       linked: rows.flatMap((row) =>
         (row.links ?? []).map(({ column }) => column),
@@ -1244,6 +1259,7 @@ export async function createRows(
   ).catch(async (error: unknown) => {
     throw await takenValue(deps, scope, error, bornWith(born, rows));
   });
+  if (meta.trial) return ids;
   await announceRows(deps, scope.table.id, "insert", ids, extra);
   return ids;
 }

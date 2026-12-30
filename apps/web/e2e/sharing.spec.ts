@@ -3455,3 +3455,85 @@ test("a form's message and its redirect say which answer it was", async ({
   ).toBeVisible();
   await anonymous.close();
 });
+
+// Whoever sets a form tries it as its visitors see it: refused where they
+// would be, told what they are told, and no row is added (ADR 0302).
+test("a form is tried before it is sent, and nothing of it is kept", async ({
+  page,
+}) => {
+  await signUpWithTable(page, "Tia Trial");
+  const [table, tableId] = /^.*\/t\/([0-9a-f-]{36})/.exec(page.url()) ?? [];
+  const made = makingAs(page);
+  await made("catalog.addColumn", {
+    tableId,
+    name: "host",
+    label: "Host",
+    fieldType: "user",
+  });
+  const { id: viewId } = await made("catalog.createView", {
+    tableId,
+    name: "Workshop",
+    viewType: "form",
+    config: {
+      form: {
+        title: "Workshop",
+        fields: [{ column: "name", required: true }, { column: "host" }],
+        redirectUrl: "https://example.org/pay?ref={{record_id}}&for={{name}}",
+        allowAnother: false,
+      },
+    },
+  });
+  await made("catalog.createView", {
+    tableId,
+    name: "Other",
+    viewType: "form",
+    config: { form: { title: "Other form" } },
+  });
+  await page.goto(`${table}/${viewId}`);
+  await expect(page.getByLabel("Form title")).toHaveValue("Workshop");
+  await page.getByRole("button", { name: "Try this form" }).click();
+  await expect(
+    page.getByText(/no row is added and no automation runs/),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workshop" })).toBeVisible();
+  // Nobody of the base is shown to a visitor.
+  await expect(page.getByRole("group", { name: "Host" })).toHaveCount(0);
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  const submit = page.getByRole("button", { name: "Submit" });
+  await submit.click();
+  await expect(page.getByText("“Name” is required")).toBeVisible();
+  await name.fill("Ada");
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Set meanwhile, the form tried follows, and what was typed stays.
+  const label = page.getByLabel("Submit button label");
+  await label.fill("Join us");
+  await label.blur();
+  await page.getByRole("button", { name: "Join us" }).click();
+  await expect(
+    page.getByText(
+      "Your visitor is now led to: https://example.org/pay?ref={{record_id}}&for=Ada",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText("This was a trial: nothing was written."),
+  ).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(name).toHaveValue("");
+  await expect(name).toBeFocused();
+  // Another form of the table is not tried for that, nor given this answer.
+  await name.fill("Bea");
+  await page.getByRole("link", { name: "Other", exact: true }).click();
+  await expect(page.getByLabel("Form title")).toHaveValue("Other form");
+  await expect(name).toHaveValue("");
+  await page.getByRole("link", { name: "Workshop", exact: true }).click();
+  await page.getByRole("button", { name: "Try this form" }).click();
+  await expect(name).toHaveValue("");
+  await page.getByRole("button", { name: "Stop trying" }).click();
+  await expect(page.getByLabel("Form title")).toHaveValue("Workshop");
+  const read = await page.request.get(
+    `/trpc/rows.read?input=${encodeURIComponent(JSON.stringify({ tableId, limit: 100 }))}`,
+  );
+  expect(await read.text()).not.toContain("Ada");
+});

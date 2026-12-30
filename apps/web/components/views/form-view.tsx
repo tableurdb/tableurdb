@@ -32,7 +32,13 @@ import {
   partHeading,
   Textarea,
 } from "@tableurdb/ui";
-import { SeparatorHorizontal, SlidersHorizontal, X } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  SeparatorHorizontal,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode, type SubmitEvent } from "react";
 import { useNarrowScreen } from "../../lib/narrow-screen";
@@ -74,6 +80,7 @@ import {
   sectionTitleId,
 } from "./form-section-setting";
 import { FormStepButtons, formSteps, useFormPlace } from "./form-steps";
+import { FormTrial } from "./form-trial";
 import { DRAFT_DAYS, TAB_DRAFT_MINUTES } from "../public/form-draft";
 import { FORM_TIME_ZONE } from "./form-answers";
 import { fieldsRead } from "../table/filter-values";
@@ -99,6 +106,10 @@ const isAnswered = (fieldType: string) => ANSWERED.has(editingOf(fieldType).by);
 
 const isAskableLink = (column: CatalogColumn) =>
   isOwnLink(column) && column.insertable && !column.error;
+
+/** The sheet a form is drawn on. */
+const CARD =
+  "mx-auto max-w-xl rounded-sm border border-border bg-card p-6 max-md:p-4";
 
 export function FormView(props: ViewProps & { viewId?: string }) {
   const { t } = useLingui();
@@ -201,6 +212,10 @@ export function FormView(props: ViewProps & { viewId?: string }) {
   // On a phone the fields are set over the form, from a button above it.
   const narrow = useNarrowScreen();
   const [fieldsOpen, setFieldsOpen] = useState(false);
+  // Whoever sets the form may try it, as its visitors see it.
+  const triable = canDesign && props.canEdit ? props.viewId : undefined;
+  const [trying, setTrying] = useState(false);
+  const tried = trying ? triable : undefined;
 
   /** What the table gave the row, where the form's texts put it in. */
   async function givenOf(
@@ -274,102 +289,124 @@ export function FormView(props: ViewProps & { viewId?: string }) {
           ? {}
           : { role: "region", "aria-label": t`Form`, tabIndex: 0 })}
       >
-        {canDesign && narrow ? (
-          <div className="mx-auto mb-3 flex max-w-xl justify-end">
-            <Button
-              size="sm"
-              variant="outline"
-              aria-haspopup="dialog"
-              onClick={() => setFieldsOpen(true)}
-            >
-              <SlidersHorizontal className="h-4 w-4" aria-hidden />
-              {t`Form fields`}
-            </Button>
+        {triable || (canDesign && narrow) ? (
+          <div className="mx-auto mb-3 flex max-w-xl flex-wrap justify-end gap-2">
+            {triable ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setTrying(!trying)}
+              >
+                {trying ? (
+                  <EyeOff className="h-4 w-4" aria-hidden />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden />
+                )}
+                {trying ? t`Stop trying` : t`Try this form`}
+              </Button>
+            ) : null}
+            {canDesign && narrow ? (
+              <Button
+                size="sm"
+                variant="outline"
+                aria-haspopup="dialog"
+                onClick={() => setFieldsOpen(true)}
+              >
+                <SlidersHorizontal className="h-4 w-4" aria-hidden />
+                {t`Form fields`}
+              </Button>
+            ) : null}
           </div>
         ) : null}
-        <div className="mx-auto max-w-xl rounded-sm border border-border bg-card p-6 max-md:p-4">
-          {canDesign ? (
-            <input
-              aria-label={t`Form title`}
-              className="w-full rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-transparent text-title font-semibold"
-              maxLength={200}
-              defaultValue={form.title ?? ""}
-              placeholder={t`Form title`}
-              onBlur={(event) =>
-                event.target.value !== (form.title ?? "") &&
-                patchForm({ title: event.target.value || undefined })
-              }
-            />
-          ) : (
-            <h2 className={entityHeading()}>{form.title}</h2>
-          )}
-          {canDesign ? (
-            <textarea
-              aria-label={t`Form description`}
-              className="mt-2 w-full resize-none rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-transparent text-sm text-muted-foreground"
-              maxLength={4_000}
-              defaultValue={form.description ?? ""}
-              placeholder={t`Description (optional)`}
-              onBlur={(event) =>
-                event.target.value !== (form.description ?? "") &&
-                patchForm({ description: event.target.value || undefined })
-              }
-            />
-          ) : form.description ? (
-            <p className="mt-2 text-sm text-muted-foreground">
-              {form.description}
-            </p>
-          ) : null}
-          {done ? (
-            <AnswerSaved
-              form={form}
-              message={done.message}
-              className="mt-6 py-6"
-              onAnother={() => {
-                places.restart();
-                setDone(undefined);
-              }}
-            />
-          ) : (
-            <form
-              className="mt-6 flex flex-col gap-4"
-              noValidate
-              onSubmit={submit}
-            >
-              {!props.canEdit ? (
-                <p className="text-sm text-muted-foreground" role="status">
-                  {t`Your role does not let you add a row from this form.`}
-                </p>
-              ) : null}
-              <fieldset
-                disabled={!props.canEdit}
-                className="flex min-w-0 flex-col gap-4 border-0 p-0"
+        {tried ? (
+          <div className={CARD}>
+            <FormTrial viewId={tried} form={form} />
+          </div>
+        ) : (
+          <div className={CARD}>
+            {canDesign ? (
+              <input
+                aria-label={t`Form title`}
+                className="w-full rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-transparent text-title font-semibold"
+                maxLength={200}
+                defaultValue={form.title ?? ""}
+                placeholder={t`Form title`}
+                onBlur={(event) =>
+                  event.target.value !== (form.title ?? "") &&
+                  patchForm({ title: event.target.value || undefined })
+                }
+              />
+            ) : (
+              <h2 className={entityHeading()}>{form.title}</h2>
+            )}
+            {canDesign ? (
+              <textarea
+                aria-label={t`Form description`}
+                className="mt-2 w-full resize-none rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-transparent text-sm text-muted-foreground"
+                maxLength={4_000}
+                defaultValue={form.description ?? ""}
+                placeholder={t`Description (optional)`}
+                onBlur={(event) =>
+                  event.target.value !== (form.description ?? "") &&
+                  patchForm({ description: event.target.value || undefined })
+                }
+              />
+            ) : form.description ? (
+              <p className="mt-2 text-sm text-muted-foreground">
+                {form.description}
+              </p>
+            ) : null}
+            {done ? (
+              <AnswerSaved
+                form={form}
+                message={done.message}
+                className="mt-6 py-6"
+                onAnother={() => {
+                  places.restart();
+                  setDone(undefined);
+                }}
+              />
+            ) : (
+              <form
+                className="mt-6 flex flex-col gap-4"
+                noValidate
+                onSubmit={submit}
               >
-                <AnswerSteps
-                  steps={steps}
-                  at={at}
-                  place={places.place}
-                  answers={answers}
-                  people={table.people}
-                  peopleFailed={table.peopleFailed}
+                {!props.canEdit ? (
+                  <p className="text-sm text-muted-foreground" role="status">
+                    {t`Your role does not let you add a row from this form.`}
+                  </p>
+                ) : null}
+                <fieldset
                   disabled={!props.canEdit}
-                  labelClassName="text-sm text-foreground"
-                  links={links}
-                  send={(field, file) =>
-                    sendFile(tableFileUrl(table.table.id, field.name), file)
-                  }
-                />
-                <FormStepButtons
-                  steps={steps}
-                  at={at}
-                  submit={form.submitLabel || t`Submit`}
-                  disabled={busy || answers.sending || !props.canEdit}
-                  onBack={places.turn}
-                />
-              </fieldset>
-            </form>
-          )}
-        </div>
+                  className="flex min-w-0 flex-col gap-4 border-0 p-0"
+                >
+                  <AnswerSteps
+                    steps={steps}
+                    at={at}
+                    place={places.place}
+                    answers={answers}
+                    people={table.people}
+                    peopleFailed={table.peopleFailed}
+                    disabled={!props.canEdit}
+                    labelClassName="text-sm text-foreground"
+                    links={links}
+                    send={(field, file) =>
+                      sendFile(tableFileUrl(table.table.id, field.name), file)
+                    }
+                  />
+                  <FormStepButtons
+                    steps={steps}
+                    at={at}
+                    submit={form.submitLabel || t`Submit`}
+                    disabled={busy || answers.sending || !props.canEdit}
+                    onBack={places.turn}
+                  />
+                </fieldset>
+              </form>
+            )}
+          </div>
+        )}
       </div>
       {canDesign ? (
         <FormFieldsPanel

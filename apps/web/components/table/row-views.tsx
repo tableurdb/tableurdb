@@ -93,6 +93,8 @@ export function RowViews(props: {
     case "form":
       body = (
         <FormView
+          // Another form of the table begins anew: its own answers, its own trial.
+          key={props.viewId}
           {...view}
           canEdit={props.canAdd}
           canDesign={props.canDesign}

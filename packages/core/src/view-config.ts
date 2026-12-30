@@ -156,7 +156,7 @@ export function formItemKey(
 /** An instant, as an ISO date and time with its offset. */
 const instantSchema = z.string().max(40).refine(isIsoDateTime);
 
-const formConfigSchema = z
+export const formConfigSchema = z
   .object({
     title: z.string().trim().max(200).optional(),
     description: z.string().trim().max(4_000).optional(),

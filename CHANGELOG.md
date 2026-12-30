@@ -99,6 +99,12 @@ first.
   last one at once are not both taken. The link then says that the form has all the
   answers it takes. A row deleted gives its place back, and the settings say how many are
   taken. New refusal: `form_full`. Migration 0042. ADR 0291.
+- **A form is tried before it is sent.** "Try this form", beside it, opens the page a link
+  would show, with the settings of the screen, saved yet or not. What is sent is checked as
+  an answer is, down to the values another row holds, and its end is told: the message, or
+  the address a visitor would be led to. No row is added, no number is taken, no automation
+  runs. In a connected database, the trial stops before its rules. By the API,
+  `catalog.formToTry`, `catalog.tryAnswer` and `catalog.tryLinkRows`. ADR 0302.
 - **A form ends as it was answered.** Its author adds endings, each with a condition on
   the answers, a message and an address of its own: "your file is incomplete" to some,
   a page to pay on for others. The first whose condition is met is said; the form's own
@@ -186,6 +192,8 @@ first.
 
 ### Fixed
 
+- **Another form of the same table opens empty.** It kept what was being answered in the
+  one before, down to its thanks.
 - **A webhook's call that waits, or is sent again, follows the webhook as it is now:** it
   carries no value once the webhook is told to send none, and does not leave while its
   table or its base is in the trash.

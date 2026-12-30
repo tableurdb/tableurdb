@@ -168,6 +168,8 @@ export function AnswerSaved(props: {
   className: string;
   /** The answer was a row's own: it is changed again, not given another. */
   completes?: boolean;
+  /** It was given to try the form: it is always tried again. */
+  trial?: boolean;
   onAnother: () => void;
 }) {
   const { t } = useLingui();
@@ -182,11 +184,18 @@ export function AnswerSaved(props: {
       <p className="max-w-full break-words whitespace-pre-line">
         {props.message || t`Thank you, your response was saved.`}
       </p>
-      {props.form.allowAnother !== false ? (
+      {props.trial ? (
+        <p className="text-sm text-muted-foreground">
+          {t`This was a trial: nothing was written.`}
+        </p>
+      ) : null}
+      {props.trial || props.form.allowAnother !== false ? (
         <Button variant="outline" onClick={props.onAnother}>
-          {props.completes === true
-            ? t`Change your response`
-            : t`Submit another response`}
+          {props.trial
+            ? t`Try again`
+            : props.completes === true
+              ? t`Change your response`
+              : t`Submit another response`}
         </Button>
       ) : null}
     </div>

@@ -11389,6 +11389,10 @@ msgstr "Link nimmt Antworten an ab"
 msgid "Its link takes answers until"
 msgstr "Link nimmt Antworten an bis"
 
+#: components/views/form-trial.tsx
+msgid "Its link takes no answer now: visitors are told so in place of the form."
+msgstr "Sein Link nimmt derzeit keine Antworten an: Besucher erfahren das anstelle des Formulars."
+
 #: components/views/form-view.tsx
 msgid "Its links then ask to sign in, which is how a person is known. The people of the base add rows here as they may."
 msgstr "Seine Links verlangen dann eine Anmeldung, denn nur so ist eine Person bekannt. Die Mitglieder der Base fügen hier Zeilen hinzu, wie ihre Rolle es erlaubt."
@@ -19149,6 +19153,10 @@ msgstr "Beenden Sie diese Hinweise per E-Mail. Alle anderen Einstellungen bleibe
 msgid "Stop this run?"
 msgstr "Diese Ausführung beenden?"
 
+#: components/views/form-view.tsx
+msgid "Stop trying"
+msgstr "Test beenden"
+
 #: components/admin/auth-labels.ts
 msgid "Stopped acting as this person"
 msgstr "Handeln als diese Person beendet"
@@ -20097,6 +20105,10 @@ msgstr "Die Kundendatenbank kann diese Zeichen in diesem Feld nicht speichern, d
 #: lib/errors.ts
 msgid "The client's database does not give the new row's key: fill it in"
 msgstr "Die Kundendatenbank gibt den Schlüssel der neuen Zeile nicht zurück: Geben Sie ihn ein"
+
+#: components/views/form-trial.tsx
+msgid "The client's database is not asked: its own rules, and those that say which rows you may write, may still refuse an answer."
+msgstr "Die Datenbank des Kunden wird nicht befragt: Ihre eigenen Regeln und jene, die festlegen, welche Zeilen Sie schreiben dürfen, können eine Antwort noch ablehnen."
 
 #: lib/errors.ts
 msgid "The client's database kept this row as it was: a rule or a trigger there set the change aside, so nothing was changed"
@@ -22143,6 +22155,10 @@ msgstr "Das ist nicht das bei der Registrierung gewählte Passwort."
 msgid "This is not your current password."
 msgstr "Das ist nicht Ihr aktuelles Passwort."
 
+#: components/views/form-trial.tsx
+msgid "This is the form a link you make now would show. What you send is checked like any answer, but no row is added and no automation runs."
+msgstr "So würde ein jetzt erstellter Link das Formular zeigen. Was Sie senden, wird wie jede Antwort geprüft, aber es wird keine Zeile hinzugefügt und keine Automatisierung ausgeführt."
+
 #: lib/errors.ts
 msgid "This is the password you have now. Choose another."
 msgstr "Das ist Ihr aktuelles Passwort. Wählen Sie ein anderes."
@@ -22598,6 +22614,10 @@ msgstr "Sie können diese Ansicht nicht ändern: Sortierung, Filter und Felder, 
 #: components/table/table-workspace.tsx
 msgid "This view's filter can no longer be read: it shows no rows until a filter is saved again."
 msgstr "Der Filter dieser Ansicht lässt sich nicht mehr lesen: Sie zeigt keine Zeilen, bis erneut ein Filter gespeichert wird."
+
+#: components/views/answer-fields.tsx
+msgid "This was a trial: nothing was written."
+msgstr "Das war ein Test: Es wurde nichts gespeichert."
 
 #: lib/errors.ts
 msgid "This webhook is turned off: turn it on, then send again"
@@ -23141,6 +23161,7 @@ msgstr "Versuchen"
 #: components/shell/load-failed.tsx
 #: components/shell/route-failed.tsx
 #: components/table/use-row-writes.ts
+#: components/views/answer-fields.tsx
 msgid "Try again"
 msgstr "Erneut versuchen"
 
@@ -23152,6 +23173,10 @@ msgstr "Versuchen Sie einen anderen Namen oder ein Wort aus einer Zeile, die Sie
 #: components/settings/api-docs.tsx
 msgid "Try it"
 msgstr "Ausprobieren"
+
+#: components/views/form-view.tsx
+msgid "Try this form"
+msgstr "Dieses Formular testen"
 
 #: components/history/setting-words.ts
 #: components/table/automation-schedule.tsx
@@ -24905,6 +24930,10 @@ msgstr "Ihre Signatur ist verbindlich: Ihre Anmeldung dient als Nachweis, wenn s
 #: components/auth/auth-frame.tsx
 msgid "Your SQL tables, read and written like a page of a notebook."
 msgstr "Ihre SQL-Tabellen, gelesen und beschrieben wie eine Seite in einem Notizbuch."
+
+#: components/public/public-form.tsx
+msgid "Your visitor is now led to: {address}"
+msgstr "Ihr Besucher wird nun hierhin weitergeleitet: {address}"
 
 #: components/history/setting-words.ts
 #: components/public/public-view.tsx

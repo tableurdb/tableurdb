@@ -362,6 +362,13 @@ answer from each person** has the links ask to sign in, which is how a person is
 and take one answer from each account. The rows you and your colleagues add in the app
 are not counted, nor are those a link completes.
 
+Before you send its link, press **Try this form**: you see it as a link you make now would
+show it, with the settings on your screen. An answer is checked as a real one is, down to
+the values another row already holds, and you read what the visitor would be told or the
+address they would be led to. No row is added, no number is taken, no automation runs. In a
+connected database the trial stops before it: its own rules, and those that say which rows
+you may write, may still refuse an answer.
+
 An answer begun on a shared form and not sent is kept in the visitor's tab: it
 is there when they read the page again or come back to it within 30 minutes. The
 form's settings can have it kept on their device instead, for seven days: leave

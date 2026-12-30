@@ -31,7 +31,7 @@ import { z } from "zod";
 import { loadAttachmentMeta } from "../attachments.js";
 import { assertOffered } from "../data/form-links.js";
 import { assertTaking, noteAnswer } from "../data/form-places.js";
-import type { OpenedShare } from "../data/open-share.js";
+import type { AnsweredForm, OpenedShare } from "../data/open-share.js";
 import { readPage, type RowRecord, safeTimeZone } from "../data/rows.js";
 import { noteAnswered } from "../data/sharing.js";
 import { onceByKey } from "../public-api/creation-key.js";
@@ -99,7 +99,7 @@ function filesIn(row: RowRecord, name: string): string[] {
 }
 
 /** The fields an opened form asks, which its answer may write. */
-function askedColumns(opened: OpenedShare): EngineColumn[] {
+function askedColumns(opened: AnsweredForm): EngineColumn[] {
   return opened.engine.table.columns.filter(
     (column) =>
       opened.fields.includes(column.name) &&
@@ -162,7 +162,7 @@ function answersHeld(
  * ever added.
  */
 function answersNow(
-  opened: OpenedShare,
+  opened: AnsweredForm,
   columns: readonly EngineColumn[],
   sent: Values,
 ): Values {
@@ -178,7 +178,7 @@ function answersNow(
 }
 
 /** What a form asks and shows, its answers being what they are. */
-function answersRead(opened: OpenedShare, sent: FormAnswerSent) {
+function answersRead(opened: AnsweredForm, sent: FormAnswerSent) {
   const columns = askedColumns(opened);
   const items = opened.config.form?.fields ?? [];
   const answers = answersNow(opened, columns, sent.values);
@@ -205,7 +205,7 @@ function answersRead(opened: OpenedShare, sent: FormAnswerSent) {
 
 /** What the form says of these answers instead of its own message. */
 function endingOf(
-  opened: OpenedShare,
+  opened: AnsweredForm,
   sent: FormAnswerSent,
 ): ReplyTexts | undefined {
   const endings = opened.config.form?.endings;
@@ -227,7 +227,7 @@ function endingOf(
  */
 async function readAnswer(
   db: RowServiceDeps["db"],
-  opened: OpenedShare,
+  opened: AnsweredForm,
   sent: FormAnswerSent,
 ): Promise<Written> {
   const { columns, fields, answers, shown } = answersRead(opened, sent);
@@ -289,7 +289,7 @@ function valueOf(column: EngineColumn, raw: unknown): CellValue {
 /** What one field sent for a row that is there writes in it. */
 async function writeOn(
   db: RowServiceDeps["db"],
-  opened: OpenedShare,
+  opened: AnsweredForm,
   row: RowRecord,
   column: EngineColumn,
   sent: FormAnswerSent,
@@ -348,9 +348,9 @@ async function writeOn(
 }
 
 /** Who answers a form, and the table as whoever made its link sees it. */
-function scopeOf(opened: OpenedShare): RowScope {
+function scopeOf(opened: AnsweredForm): RowScope {
   return {
-    actorId: opened.visitor?.id ?? opened.share.createdBy,
+    actorId: opened.visitor?.id ?? opened.maker.userId,
     bindings: [],
     form: {
       by: opened.visitor ? "signed_in" : "anyone",
@@ -392,6 +392,17 @@ function expectedOf(
   return expected;
 }
 
+/** What a form's texts name that only a row has: its identifier, its numbers. */
+function keptByRow(opened: AnsweredForm, texts: ReplyTexts | undefined) {
+  const named = new Set(replyKeys(texts));
+  return {
+    id: named.has(ANSWER_ID_KEY),
+    numbers: opened.engine.table.columns.flatMap(({ name, fieldType }) =>
+      fieldType === "autonumber" && named.has(name) ? [name] : [],
+    ),
+  };
+}
+
 /**
  * What the instance alone can say of an answer, where the form's texts name
  * it: its row's identifier, and the numbers the table gave it, as whoever
@@ -404,13 +415,8 @@ async function answerGiven(
   texts: ReplyTexts | undefined,
   rowId: string,
 ): Promise<Record<string, string>> {
-  const named = new Set(replyKeys(texts));
-  const given: Record<string, string> = named.has(ANSWER_ID_KEY)
-    ? { [ANSWER_ID_KEY]: rowId }
-    : {};
-  const numbers = opened.engine.table.columns.flatMap(({ name, fieldType }) =>
-    fieldType === "autonumber" && named.has(name) ? [name] : [],
-  );
+  const { id, numbers } = keptByRow(opened, texts);
+  const given: Record<string, string> = id ? { [ANSWER_ID_KEY]: rowId } : {};
   if (numbers.length === 0) return given;
   try {
     const { rows } = await readPage(
@@ -530,4 +536,40 @@ export async function writeAnswer(
   // A client's table is written in its own database.
   if (!changes || !native) await noteAnswered(deps.db, opened.share.id);
   return said(row.id);
+}
+
+/**
+ * What would become of an answer, for whoever sets the form: it is checked
+ * and written as any other, then taken back. Nothing of it stays, no
+ * automation hears of it, and it counts for none of the form's places. What
+ * only a row has is said by its key.
+ */
+export async function tryAnswer(
+  deps: RowServiceDeps,
+  form: AnsweredForm,
+  sent: Pick<FormAnswerSent, "values" | "timeZone">,
+): Promise<FormAnswered> {
+  const ending = endingOf(form, sent);
+  const { values, links } = await readAnswer(deps.db, form, sent);
+  await createRows(
+    deps,
+    scopeOf(form),
+    [{ values, ...(links.length > 0 ? { links } : {}) }],
+    {
+      source: "web",
+      fixedReason: null,
+      timeZone: sent.timeZone,
+      trial: true,
+    },
+  );
+  const { id, numbers } = keptByRow(form, ending ?? form.config.form);
+  return {
+    given: Object.fromEntries(
+      [...(id ? [ANSWER_ID_KEY] : []), ...numbers].map((key) => [
+        key,
+        `{{${key}}}`,
+      ]),
+    ),
+    ending: ending ?? null,
+  };
 }

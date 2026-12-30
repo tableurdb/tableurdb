@@ -6,13 +6,13 @@ import { randomBytes } from "node:crypto";
 import { compareCodeUnits } from "@tableurdb/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keyRing } from "../auth/key-ring.js";
-import { writeAnswer } from "../services/form-answers.js";
+import { tryAnswer, writeAnswer } from "../services/form-answers.js";
 import {
   type ClientSource,
   clientSource,
 } from "../sources/client-source.test-helpers.js";
 import { errorCode } from "../trpc/caller.test-helpers.js";
-import { openShare } from "./open-share.js";
+import { formToTry, openShare } from "./open-share.js";
 import { createShare } from "./sharing.js";
 import { createView } from "./views.js";
 
@@ -96,5 +96,31 @@ describe("the answers a form of a client's table takes", () => {
       "ok",
     ]);
     expect(await labels()).toHaveLength(4);
+  });
+
+  it("is tried up to the client's database, which is not asked", async () => {
+    const { view, table, maker } = await open();
+    const writes = async () =>
+      (await source.db.selectFrom("externalWrites").select("id").execute())
+        .length;
+    const before = { labels: await labels(), writes: await writes() };
+    const field = source.field("label");
+    const tried = async (values: Record<string, string>) =>
+      tryAnswer(
+        source.services(),
+        await formToTry(
+          source.db,
+          maker,
+          { view, table },
+          { fields: [{ column: field, required: true }] },
+        ),
+        { values },
+      );
+    expect(await tried({ [field]: "Ada" })).toEqual({
+      given: {},
+      ending: null,
+    });
+    expect(await errorCode(tried({}))).toBe("value_required");
+    expect({ labels: await labels(), writes: await writes() }).toEqual(before);
   });
 });

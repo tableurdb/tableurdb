@@ -8,6 +8,7 @@ import {
   isBlankCell,
   transitionKeyForStatus,
   buildAggregates,
+  buildNextRowNumber,
   aggregateOfNothing,
   buildSummary,
   buildCountRows,
@@ -114,6 +115,7 @@ import {
   reattachLinks,
   recordKeyReturns,
 } from "./row-links.js";
+import { postgresCode } from "./pg-error.js";
 import { keepingStamps, stampsOf } from "./field-stamps.js";
 import { liveColumn } from "./live.js";
 import { exactInstant, HISTORY_PAGE } from "../trail-cursor.js";
@@ -155,6 +157,11 @@ export type WriteContext = {
   source: string;
   /** How many automations led to this write. */
   depth?: number;
+  /**
+   * New rows are written as any other, checked by the database and by their
+   * rules, then taken back: nothing of them stays, and none is returned.
+   */
+  trial?: boolean;
   /**
    * One event for the whole operation, such as an import, instead of one
    * event per row; false for none at all.
@@ -2091,6 +2098,41 @@ async function insertIn(
   return ids;
 }
 
+/** Thrown once new rows have passed all that is asked, to take them back. */
+class TriedOut extends Error {}
+
+/** How many times a trial asks for the next number, when one is taken. */
+const NUMBERS_ASKED = 5;
+
+/**
+ * The numbers the table's next rows would take: read, for a trial. One drawn
+ * is never given back, and would leave a hole.
+ */
+async function nextNumbers(
+  tx: AuditTx,
+  table: string,
+  count: number,
+): Promise<string[]> {
+  const [row] = await runRows(tx, buildNextRowNumber(table));
+  const first = Number(row?.n);
+  return Array.from({ length: count }, (_, index) => String(first + index));
+}
+
+/** Writes that end by being taken back: whatever they are refused for shows. */
+async function tryOut(write: () => Promise<unknown>): Promise<void> {
+  for (let asked = 1; ; asked += 1) {
+    try {
+      await write();
+    } catch (error) {
+      if (error instanceof TriedOut) return;
+      // Perhaps a row that stays, which took the number meanwhile.
+      if (asked === NUMBERS_ASKED || postgresCode(error) !== "23505") {
+        throw error;
+      }
+    }
+  }
+}
+
 export async function insertRows(
   db: Database,
   engine: EngineCatalog,
@@ -2106,7 +2148,7 @@ export async function insertRows(
     ...auditContext(context),
     ...(kept?.stamps ? { keepRowState: true } : {}),
   };
-  return withAudit(db, audit, async (tx) => {
+  const write = async (tx: AuditTx): Promise<string[]> => {
     await holdFieldTypes(
       tx,
       engine,
@@ -2130,7 +2172,9 @@ export async function insertRows(
       columns,
       rows: made,
       positions,
-      seqs: kept?.seqs,
+      seqs: context.trial
+        ? await nextNumbers(tx, context.physicalName, rows.length)
+        : kept?.seqs,
       stamps: kept?.stamps,
       followed: kept?.followed,
     });
@@ -2140,8 +2184,12 @@ export async function insertRows(
       ...rows.flatMap((row) => Object.keys(row)),
       ...(context.linked ?? []),
     ]);
+    if (context.trial) throw new TriedOut();
     return ids;
-  });
+  };
+  if (!context.trial) return withAudit(db, audit, write);
+  await tryOut(() => withAudit(db, audit, write));
+  return [];
 }
 
 /**

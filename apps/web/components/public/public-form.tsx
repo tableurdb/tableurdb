@@ -8,6 +8,7 @@ import {
   type Locale,
   NEVER_SHOWN,
   ownValue,
+  type ReplyTexts,
   sameDocument,
   shownOfForm,
 } from "@tableurdb/core";
@@ -47,6 +48,7 @@ import { formRedirectAfterSubmit } from "../views/form-redirect";
 import { replyFor } from "../views/form-reply";
 import type { FormConfig } from "../views/form-view";
 import { FormStepButtons, formSteps, useFormPlace } from "../views/form-steps";
+import type { LinkSource } from "../views/link-answer";
 import { type AskedField, useAnswers } from "../views/use-answers";
 import { DraftNote } from "./draft-note";
 import {
@@ -68,6 +70,74 @@ export type RowHeld = {
 
 type Answered = Readonly<Record<string, FormAnswer>>;
 
+/** What an answer sends of itself. */
+type AnswerOut = {
+  values: Record<string, unknown>;
+  /** What the row being completed held on the page, in those fields. */
+  seen?: Record<string, CellValue>;
+  /** What a new one is called until it is taken. */
+  key?: string;
+};
+
+/**
+ * What a form is opened by: a link, or whoever sets it, who tries it. It says
+ * where its answers go, and where its files and its linked rows are.
+ */
+export type FormDoor = {
+  /** What its drafts are kept by in the browser; a trial keeps none. */
+  drafts: string | null;
+  submit: (answer: AnswerOut) => Promise<{
+    given: Record<string, string>;
+    ending: ReplyTexts | null;
+  }>;
+  send: (column: CatalogColumn, file: File) => Promise<SentFile>;
+  links: LinkSource;
+  /** Reads the form again: its fields, or the time it takes answers. */
+  refresh: () => void;
+  /** The row a link completes, as it is now. */
+  row: () => Promise<RowHeld | null>;
+};
+
+function useLinkDoor(token: string, access: string | undefined): FormDoor {
+  const api = useTRPC();
+  const client = useQueryClient();
+  return {
+    drafts: token,
+    submit: ({ values, ...of }) =>
+      trpc.share.submit.mutate({
+        token,
+        access,
+        values: values as never,
+        ...of,
+        timeZone: FORM_TIME_ZONE,
+      }),
+    send: (column, file) =>
+      sendFile(
+        formFileUrl(token, column.name),
+        file,
+        access ? { "x-share-access": access } : undefined,
+      ),
+    links: {
+      key: ["form-links", token],
+      read: async (column, asked) => {
+        const { rows } = await trpc.share.linkRows.query({
+          token,
+          access,
+          column: column.name,
+          ...asked,
+        });
+        return rows;
+      },
+    },
+    refresh: () =>
+      void client.invalidateQueries(api.share.open.queryFilter({ token })),
+    row: async () => (await trpc.share.open.query({ token, access })).row,
+  };
+}
+
+/** Where a trial keeps what is begun: nowhere. */
+const NO_STORE = () => undefined;
+
 /** A row read again under an answer already begun. */
 type Reading = {
   /** How many times it was read: the form then opens anew. */
@@ -81,9 +151,8 @@ type Reading = {
   said?: string;
 };
 
-type PublicFormProps = {
-  token: string;
-  access: string | undefined;
+type VisitorFormProps = {
+  door: FormDoor;
   columns: CatalogColumn[];
   form: FormConfig;
   /** Who is signed in, for a link kept to those who are. */
@@ -128,21 +197,31 @@ export function heldAsSeen(
   };
 }
 
+/** A form as its link opens it. */
+export function PublicForm({
+  token,
+  access,
+  ...form
+}: Omit<VisitorFormProps, "door"> & {
+  token: string;
+  access: string | undefined;
+}) {
+  return <VisitorForm {...form} door={useLinkDoor(token, access)} />;
+}
+
 /**
- * A public form: one that adds a row at each answer or, by a link to a row,
- * one opened on what that row holds, whose answer changes it (ADR 0266). A
- * row changed by someone else meanwhile is read again, and what was answered
- * is put back over it.
+ * A form as its visitors fill it: one that adds a row at each answer or, by a
+ * link to a row, one opened on what that row holds, whose answer changes it
+ * (ADR 0266). A row changed by someone else meanwhile is read again, and what
+ * was answered is put back over it.
  */
-export function PublicForm(props: PublicFormProps) {
-  const { token, access } = props;
-  const api = useTRPC();
-  const client = useQueryClient();
+export function VisitorForm(props: VisitorFormProps) {
+  const { door } = props;
   const [reading, setReading] = useState<Reading>({ time: 0, row: props.row });
   const readAgain = async (next: (row: RowHeld) => Partial<Reading>) => {
-    const { row } = await trpc.share.open.query({ token, access });
+    const row = await door.row();
     // Its fields, or the time it takes answers, may have changed with it.
-    void client.invalidateQueries(api.share.open.queryFilter({ token }));
+    door.refresh();
     if (row) {
       setReading(({ time }) => ({ ...next(row), time: time + 1, row }));
     }
@@ -241,6 +320,15 @@ function FormNotice({ children }: { children: ReactNode }) {
   );
 }
 
+/** An address as a person reads it. */
+function addressSaid(address: string): string {
+  try {
+    return decodeURI(address);
+  } catch {
+    return address;
+  }
+}
+
 /** The files just sent in a field, by what names them. */
 const filesSent = (values: Answered, name: string): readonly string[] => {
   const sent = ownValue(values, name);
@@ -248,23 +336,23 @@ const filesSent = (values: Answered, name: string): readonly string[] => {
 };
 
 function FormFilled({
-  token,
-  access,
+  door,
   columns,
   form,
   visitor,
   row,
   reading,
   readAgain,
-}: PublicFormProps & {
+}: VisitorFormProps & {
   reading: Reading;
   readAgain: (next: (row: RowHeld) => Partial<Reading>) => Promise<void>;
 }) {
   const { t } = useLingui();
-  const api = useTRPC();
-  const client = useQueryClient();
   const { locale } = useLocale();
   const errorText = useErrorText();
+  const trial = door.drafts === null;
+  const token = door.drafts ?? "";
+  const stores = trial ? NO_STORE : draftStore;
   // A link may fill fields of the form, and hide the ones it fills; the
   // server checks the answer as if it had been typed. One that completes a
   // row is filled by that row.
@@ -283,7 +371,7 @@ function FormFilled({
   );
   const given = row ? held : prefill.values;
   // What the form says of the answer it just took, until another is begun.
-  const [done, setDone] = useState<{ message: string | undefined }>();
+  const [done, setDone] = useState<ReturnType<typeof replyFor>>();
   const [error, setError] = useState(reading.said ?? "");
   const sending = useSubmitGuard();
   const weekStart = useWeekStart();
@@ -303,7 +391,7 @@ function FormFilled({
   // What a row holds is not left on a device for days.
   const onDevice = form.keepOnDevice === true && row === null;
   const [draft, setDraft] = useState(() =>
-    openDraft({ token, locale, given, columns }, onDevice),
+    openDraft({ token, locale, given, columns }, onDevice, stores),
   );
   const answers = useAnswers({
     given: prefill.values,
@@ -323,8 +411,8 @@ function FormFilled({
   });
   const { values } = answers;
   useEffect(() => {
-    keepDraft(draftStore(onDevice), { token, locale, given, columns }, values);
-  }, [values, onDevice, token, locale, given, columns]);
+    keepDraft(stores(onDevice), { token, locale, given, columns }, values);
+  }, [values, onDevice, token, locale, given, columns, stores]);
   // What this answer is sent under until the server says that it was taken:
   // sent again because nothing came back, it is not written twice.
   const [key, setKey] = useState(() => draft?.key ?? crypto.randomUUID());
@@ -337,9 +425,9 @@ function FormFilled({
     setUnanswered(false);
   };
   /** Whether it was taken is known: it was not. */
-  const settled = () => keyDraft(draftStore(onDevice), token, undefined);
+  const settled = () => keyDraft(stores(onDevice), token, undefined);
   const forget = () => {
-    forgetDraft(token);
+    forgetDraft(token, stores);
     setDraft(undefined);
     another();
   };
@@ -470,9 +558,7 @@ function FormFilled({
     }
     // Signed out meanwhile: the page asks them to sign in, and what they
     // answered waits for them as any answer begun does.
-    if (refusedAs(cause, "share_signed_out")) {
-      void client.invalidateQueries(api.share.open.queryFilter({ token }));
-    }
+    if (refusedAs(cause, "share_signed_out")) door.refresh();
     const { code, field } = reasonOf(cause);
     if (worthAsking(cause) || code === "creation_unsettled") {
       setUnanswered(true);
@@ -536,14 +622,11 @@ function FormFilled({
     if (!read) return;
     const out = row ? changesOf(asked, read) : read;
     const changed = Object.keys(out);
-    if (!row) keyDraft(draftStore(onDevice), token, key);
-    const sent = await trpc.share.submit
-      .mutate({
-        token,
-        access,
-        values: out as never,
+    if (!row) keyDraft(stores(onDevice), token, key);
+    const sent = await door
+      .submit({
+        values: out,
         ...(row ? { seen: heldAsSeen(row, changed, columns) } : { key }),
-        timeZone: FORM_TIME_ZONE,
       })
       .catch((cause: unknown) => ({ cause }));
     if ("cause" in sent) {
@@ -559,13 +642,19 @@ function FormFilled({
       sent.given,
       locale,
     );
-    if (formRedirectAfterSubmit(reply.address)) return;
-    setDone({ message: reply.message });
+    // Whoever tries it stays: the address is said to them.
+    if (!trial && formRedirectAfterSubmit(reply.address)) return;
+    setDone(reply);
     setHidden([]);
     answers.clear();
   }
   const drawn = usable.filter(({ column }) => !prefill.hidden.has(column.name));
   const { steps, at } = formSteps(items, shownAt(now), drawn, places.place);
+  /** The keyboard on the first field, once what held it is gone. */
+  function toFirst() {
+    const first = drawn[0]?.column.name;
+    if (first) setTimeout(() => focusFormField(first), 50);
+  }
   /** On to the next step, once this one is answered as the form asks. */
   function next() {
     setError("");
@@ -574,13 +663,19 @@ function FormFilled({
     if (after && answers.read(toRead(here))) places.turn(after.id);
   }
   if (done) {
+    const address = trial && done.address ? addressSaid(done.address) : null;
     return (
       <AnswerSaved
         // One from each person: there is no other to offer.
         form={
           form.oncePerPerson === true ? { ...form, allowAnother: false } : form
         }
-        message={done.message}
+        message={
+          address === null
+            ? done.message
+            : t`Your visitor is now led to: ${address}`
+        }
+        trial={trial}
         className="py-10"
         completes={row !== null}
         onAnother={() => {
@@ -588,9 +683,8 @@ function FormFilled({
           if (row === null) {
             setDone(undefined);
             // It may have been the last the form takes.
-            void client.invalidateQueries(
-              api.share.open.queryFilter({ token }),
-            );
+            door.refresh();
+            toFirst();
           } else void readAgain(() => ({}));
         }}
       />
@@ -605,7 +699,7 @@ function FormFilled({
       </p>
     );
   }
-  const note = (
+  const note = trial ? null : (
     <DraftNote
       draft={draft}
       onDevice={onDevice}
@@ -615,9 +709,7 @@ function FormFilled({
         answers.clear();
         places.restart();
         setError("");
-        const first = drawn[0]?.column.name;
-        // Once the dialog has given the keyboard back.
-        if (first) setTimeout(() => focusFormField(first), 50);
+        toFirst();
       }}
     />
   );
@@ -659,25 +751,8 @@ function FormFilled({
         people={NO_PEOPLE}
         labelClassName="text-sm text-foreground"
         filesThere={filesThere}
-        links={{
-          key: ["form-links", token],
-          read: async (column, asked) => {
-            const { rows } = await trpc.share.linkRows.query({
-              token,
-              access,
-              column: column.name,
-              ...asked,
-            });
-            return rows;
-          },
-        }}
-        send={(column, file) =>
-          sendFile(
-            formFileUrl(token, column.name),
-            file,
-            access ? { "x-share-access": access } : undefined,
-          )
-        }
+        links={door.links}
+        send={door.send}
       />
       {noteFirst ? null : note}
       {error ? (
