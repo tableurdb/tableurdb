@@ -674,7 +674,7 @@ export const shareRouter = t.router({
         if (opened.locked || opened.view.viewType !== "form") {
           throw new AppError("unknown_share");
         }
-        const given = await writeAnswer(
+        const { given, ending } = await writeAnswer(
           {
             db: ctx.db,
             bus: ctx.bus,
@@ -685,7 +685,7 @@ export const shareRouter = t.router({
           input,
         );
         // Only what the form's own texts put in, and nothing else of the row.
-        return { ok: true as const, given };
+        return { ok: true as const, given, ending };
       }),
     ),
 });

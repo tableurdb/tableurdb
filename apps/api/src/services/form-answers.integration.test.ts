@@ -136,6 +136,87 @@ describe("an answer to a public form", () => {
     });
   });
 
+  describe("that ends by what was answered", () => {
+    const when = (column: string, value: boolean) => ({
+      conjunction: "and" as const,
+      conditions: [{ column, op: "is" as const, value }],
+    });
+    const form: NonNullable<ViewConfig["form"]> = {
+      successMessage: "Thank you",
+      fields: [
+        { column: "name" },
+        { column: "comes" },
+        { column: "terms", showIf: when("comes", true) },
+      ],
+      endings: [
+        {
+          ending: "a1",
+          showIf: when("terms", true),
+          successMessage: "See you there: {{record_id}}",
+          redirectUrl: "https://example.org/map",
+        },
+        { ending: "b2", showIf: when("comes", false) },
+      ],
+    };
+
+    it("says the ending its answers meet, and what that one puts in", async () => {
+      const { token } = await linkTo(form);
+      const met = await submit(token, {
+        name: "Xan",
+        comes: true,
+        terms: true,
+      });
+      expect(met).toMatchObject({
+        ending: {
+          successMessage: "See you there: {{record_id}}",
+          redirectUrl: "https://example.org/map",
+        },
+      });
+      expect(met.given.record_id).toBeTruthy();
+      expect(await submit(token, { name: "Xan", comes: false })).toEqual({
+        ok: true,
+        given: {},
+        ending: {},
+      });
+      expect(await submit(token, { name: "Xan", comes: true })).toEqual({
+        ok: true,
+        given: {},
+        ending: null,
+      });
+    });
+
+    it("says it again to an answer sent again", async () => {
+      const { token } = await linkTo(form);
+      const key = randomUUID();
+      const answer = { name: "Yan", comes: true, terms: true };
+      const first = await submit(token, answer, key);
+      expect(await submit(token, answer, key)).toEqual(first);
+      expect(await named("Yan")).toHaveLength(1);
+    });
+
+    it("never says one that reads a field its link does not ask", async () => {
+      const { token } = await linkTo({
+        fields: [{ column: "comes" }, { column: "name", hidden: true }],
+        endings: [
+          {
+            ending: "a1",
+            // Read without its second half, it would be met.
+            showIf: {
+              conjunction: "and",
+              conditions: [
+                { column: "comes", op: "is", value: true },
+                { column: "name", op: "is", value: "Zoe" },
+              ],
+            },
+          },
+        ],
+      });
+      expect(await submit(token, { comes: true })).toMatchObject({
+        ending: null,
+      });
+    });
+  });
+
   describe("sent again because its reply was lost", () => {
     it("is written once, and told the same", async () => {
       const { token } = await linkTo({});

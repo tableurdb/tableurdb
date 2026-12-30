@@ -356,6 +356,7 @@ export const LIMITS = {
   "view.kanban_columns": fixed("items", 200, "view"),
   "view.form_answers": fixed("items", 10_000, "view"),
   "view.form_sections": fixed("items", 50, "view"),
+  "view.form_endings": fixed("items", 20, "view"),
   // Signing in, codes and links; a protocol's durations never change.
   "auth.second_factor_attempts": fixed("attempts", 5, "session"),
   "auth.email_code_attempts": fixed("attempts", 5, "session"),

@@ -268,6 +268,7 @@ export const FAMILY_OF = {
   "view.kanban_columns": "content",
   "view.form_answers": "content",
   "view.form_sections": "content",
+  "view.form_endings": "content",
   "attachment.max_bytes_top": "files",
   "timeout.mcp_call_ms": "outside",
   "timeout.object_store_ms": "outside",

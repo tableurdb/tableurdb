@@ -151,6 +151,48 @@ export function formPages<
   });
 }
 
+/** What an ending of a form (ADR 0293) is chosen by. */
+type FormEndingRule = { showIf?: FilterGroup | undefined };
+
+/**
+ * Why an ending is never said: it has no condition, or its condition reads a
+ * field nobody is asked, left out of the form or deleted for good. Read
+ * without that part, it would be said to someone it is not for.
+ */
+export function endingFault(
+  { showIf }: FormEndingRule,
+  asked: ReadonlySet<string>,
+): "no_condition" | "not_asked" | undefined {
+  const named = showIf ? conditionFields(showIf) : [];
+  if (named.length === 0) return "no_condition";
+  return named.every((name) => asked.has(name)) ? undefined : "not_asked";
+}
+
+/**
+ * The ending a form says once it is answered: the first whose condition the
+ * answers meet, or none, and the form's own message is said. What was asked
+ * and not shown reads as empty, as it does for the form's conditions.
+ */
+export function formEnding<Ending extends FormEndingRule>(
+  endings: readonly Ending[] | undefined,
+  answered: {
+    asked: ReadonlySet<string>;
+    shown: ReadonlySet<string>;
+    answers: Readonly<Record<string, unknown>>;
+  },
+  context: FilterEvalContext,
+): Ending | undefined {
+  const read = Object.fromEntries(
+    [...answered.shown].map((name) => [name, ownValue(answered.answers, name)]),
+  );
+  return endings?.find(
+    (ending) =>
+      ending.showIf &&
+      endingFault(ending, answered.asked) === undefined &&
+      evaluateFilter(ending.showIf, read, context) === true,
+  );
+}
+
 /**
  * Whether an answer says something, which is lost once its field is not
  * shown: a box left unticked does not.

@@ -3,6 +3,8 @@ import type { FilterKind } from "./filter";
 import { evaluateFilter } from "./filter-eval";
 import {
   answerMissing,
+  endingFault,
+  formEnding,
   formPages,
   heldConditionFields,
   misplacedConditionFields,
@@ -389,6 +391,70 @@ describe("a form parted in sections", () => {
     expect(heldConditionFields(held)).toEqual(new Set(["section:held"]));
     expect(visibleFormFields(held, { kind: "Panne" }, context)).toEqual([
       "kind",
+    ]);
+  });
+});
+
+describe("the ending a form says", () => {
+  const when = (
+    column: string,
+    value: string,
+    more: { column: string; op: "is" | "is_empty"; value?: string }[] = [],
+  ) => ({
+    conjunction: "and" as const,
+    conditions: [{ column, op: "is" as const, value }, ...more],
+  });
+  const endings = [
+    { ending: "bare" },
+    {
+      ending: "empty",
+      showIf: { conjunction: "and" as const, conditions: [] },
+    },
+    {
+      ending: "off",
+      showIf: when("kind", "Panne", [{ column: "due", op: "is_empty" }]),
+    },
+    { ending: "gone", showIf: when(REMOVED_FIELD, "Panne") },
+    { ending: "half", showIf: when("kind", "") },
+    {
+      ending: "both",
+      showIf: when("kind", "Panne", [
+        { column: "reason", op: "is", value: "x" },
+      ]),
+    },
+    { ending: "one", showIf: when("kind", "Panne") },
+  ];
+  const asked = new Set(["kind", "reason"]);
+  const said = (
+    answers: Record<string, unknown>,
+    shown = asked,
+  ): string | undefined =>
+    formEnding(endings, { asked, shown, answers }, context)?.ending;
+
+  it("is the first whose condition the answers meet", () => {
+    expect(said({ kind: "Panne", reason: "x" })).toBe("both");
+    expect(said({ kind: "Panne", reason: "y" })).toBe("one");
+    expect(said({ kind: "Question" })).toBeUndefined();
+    expect(
+      formEnding(undefined, { asked, shown: asked, answers: {} }, context),
+    ).toBeUndefined();
+  });
+
+  it("reads as empty what was not shown, whatever it held", () => {
+    expect(said({ kind: "Panne", reason: "x" }, new Set(["kind"]))).toBe("one");
+  });
+
+  it("is never one that has no condition, or reads what nobody is asked", () => {
+    expect(
+      endings.map((ending) => endingFault(ending, asked) ?? "said"),
+    ).toEqual([
+      "no_condition",
+      "no_condition",
+      "not_asked",
+      "not_asked",
+      "said",
+      "said",
+      "said",
     ]);
   });
 });

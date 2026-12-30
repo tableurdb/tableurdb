@@ -71,6 +71,18 @@ describe("a view's settings on a public link", () => {
     ]);
   });
 
+  it("keeps a form's endings to itself, whatever the form lists", () => {
+    const endings = [{ ending: "a1", successMessage: "You are not eligible" }];
+    expect(publicConfig({ form: { title: "Ask", endings } }, ["name"])).toEqual(
+      { form: { title: "Ask" } },
+    );
+    expect(
+      publicConfig({ form: { endings, fields: [{ column: "name" }] } }, [
+        "name",
+      ]),
+    ).toEqual({ form: { fields: [{ column: "name" }] } });
+  });
+
   it("does not give a link the format rules", () => {
     const given = publicConfig(
       {

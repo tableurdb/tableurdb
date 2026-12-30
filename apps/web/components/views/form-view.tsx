@@ -1,6 +1,7 @@
 import {
   ANSWER_ID_KEY,
   cellText,
+  formEnding,
   formFields,
   type FormFieldConfig,
   type FormItem,
@@ -10,10 +11,10 @@ import {
   formWindowNeverOpens,
   heldConditionFields,
   isFormSection,
-  isReplyAddress,
   MAX_FORM_ANSWERS,
   MAX_FORM_SECTIONS,
   misplacedConditionFields,
+  type ReplyTexts,
   shownOfForm,
   withRequiredFormFields,
 } from "@tableurdb/core";
@@ -63,11 +64,12 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { AnswerSaved, AnswerSteps } from "./answer-fields";
 import { DisplayCondition } from "./display-condition";
+import { FormEndingsSetting, ReplySetting } from "./form-ending-setting";
 import {
   fieldsBefore,
   FormSectionSetting,
   MoveItem,
-  newSectionName,
+  newPartName,
   sectionTitleId,
 } from "./form-section-setting";
 import { FormStepButtons, formSteps, useFormPlace } from "./form-steps";
@@ -141,12 +143,16 @@ export function FormView(props: ViewProps & { viewId?: string }) {
   const weekStart = useWeekStart();
   const read = useMemo(() => fieldsRead(props.allColumns), [props.allColumns]);
   // Fields hidden by their condition are not shown, required, or sent.
-  const visible = shownOfForm(items, answers.values, {
+  const context = {
     ...read,
     weekStart,
     timeZone: FORM_TIME_ZONE,
     ...(me ? { me } : {}),
-  });
+  };
+  const visible = shownOfForm(items, answers.values, context);
+  const asked = fields.flatMap(({ column, hidden }) =>
+    hidden === true ? [] : candidates.filter(({ name }) => name === column),
+  );
   const shown = fields
     .filter((field) => visible.fields.has(field.column))
     .flatMap((field) => {
@@ -175,15 +181,13 @@ export function FormView(props: ViewProps & { viewId?: string }) {
   const [busy, setBusy] = useState(false);
   // An answer begun and not sent: leaving the form asks first.
   const leave = useLeaveGuard(!done && answers.changed);
-  // What is wrong with the address typed, said under it.
-  const [badRedirect, setBadRedirect] = useState<string>();
   const patchForm = (next: Partial<FormConfig>) =>
     props.onPatch({ form: { ...form, ...next } });
   const full =
     items.filter((item) => isFormSection(item)).length >= MAX_FORM_SECTIONS;
   /** Begins a section where it is asked, and has its title typed. */
   const addSection = (place: number) => {
-    const section = newSectionName();
+    const section = newPartName();
     patchForm({ fields: items.toSpliced(place, 0, { section }) });
     setTimeout(
       () => document.getElementById(sectionTitleId(section))?.focus(),
@@ -195,9 +199,12 @@ export function FormView(props: ViewProps & { viewId?: string }) {
   const [fieldsOpen, setFieldsOpen] = useState(false);
 
   /** What the table gave the row, where the form's texts put it in. */
-  async function givenOf(id: string): Promise<Record<string, string>> {
+  async function givenOf(
+    id: string,
+    texts: ReplyTexts,
+  ): Promise<Record<string, string>> {
     const given: Record<string, string> = { [ANSWER_ID_KEY]: id };
-    const numbers = numbersNamed(form, props.allColumns);
+    const numbers = numbersNamed(texts, props.allColumns);
     if (numbers.length === 0) return given;
     // The row is written: a number that cannot be read is left out.
     const read = await trpc.rows.get
@@ -224,11 +231,21 @@ export function FormView(props: ViewProps & { viewId?: string }) {
     try {
       const id = await props.onCreate(out);
       if (id) {
+        const texts =
+          formEnding(
+            form.endings,
+            {
+              asked: new Set(asked.map(({ name }) => name)),
+              shown: visible.fields,
+              answers: answers.values,
+            },
+            context,
+          ) ?? form;
         const reply = replyFor(
-          form,
+          texts,
           shown.map(({ column }) => column),
           out,
-          await givenOf(id),
+          await givenOf(id, texts),
           table.locale,
         );
         leave.release();
@@ -437,7 +454,7 @@ export function FormView(props: ViewProps & { viewId?: string }) {
                     {place >= 0 ? (
                       <MoveItem
                         name={column.label}
-                        itemKey={column.name}
+                        place={place}
                         items={items}
                         onItems={(next) => patchForm({ fields: next })}
                       />
@@ -534,68 +551,23 @@ export function FormView(props: ViewProps & { viewId?: string }) {
                 patchForm({ submitLabel: event.target.value || undefined })
               }
             />
-            <Label htmlFor="form-success">{t`Message after submit`}</Label>
-            <Textarea
-              id="form-success"
-              className="min-h-14"
-              maxLength={1_000}
-              aria-describedby="form-reply-keys"
-              defaultValue={form.successMessage ?? ""}
-              onBlur={(event) =>
-                event.target.value !== (form.successMessage ?? "") &&
-                patchForm({ successMessage: event.target.value || undefined })
-              }
+            <ReplySetting
+              texts={form}
+              keysId="form-reply-keys"
+              onPatch={patchForm}
             />
-            <Label htmlFor="form-redirect">{t`Redirect after submit`}</Label>
-            <Input
-              id="form-redirect"
-              type="url"
-              inputMode="url"
-              placeholder="https://"
-              maxLength={2_000}
-              aria-invalid={badRedirect !== undefined}
-              aria-describedby={
-                badRedirect
-                  ? "form-redirect-bad form-reply-keys"
-                  : "form-reply-keys"
-              }
-              defaultValue={form.redirectUrl ?? ""}
-              onBlur={(event) => {
-                // Kept in its field until it is one: sent as it is, the
-                // server refuses it, and with it all that is set after.
-                const address = event.target.value.trim();
-                const bad = address !== "" && !isReplyAddress(address);
-                setBadRedirect(
-                  !bad
-                    ? undefined
-                    : /^https:\/\/[^/?#]*\{\{/i.test(address)
-                      ? t`Write the site's name itself: an answer fills only what follows it.`
-                      : t`Give an address that starts with https://.`,
-                );
-                if (!bad && address !== (form.redirectUrl ?? "")) {
-                  patchForm({ redirectUrl: address || undefined });
-                }
-              }}
-            />
-            {badRedirect ? (
-              <p id="form-redirect-bad" className="text-xs text-danger">
-                {badRedirect}
-              </p>
-            ) : null}
             <p id="form-reply-keys" className="text-xs text-muted-foreground">
               {t`The message and the address may hold what the answer brings:`}{" "}
-              <TemplateKeys
-                names={keysOffered(
-                  props.allColumns,
-                  fields.flatMap(
-                    ({ column, hidden }) =>
-                      (hidden !== true &&
-                        candidates.find(({ name }) => name === column)) ||
-                      [],
-                  ),
-                )}
-              />
+              <TemplateKeys names={keysOffered(props.allColumns, asked)} />
             </p>
+            <FormEndingsSetting
+              endings={form.endings ?? []}
+              asked={asked}
+              columns={props.allColumns}
+              people={table.people}
+              keysId="form-reply-keys"
+              onEndings={(endings) => patchForm({ endings })}
+            />
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={form.allowAnother !== false}

@@ -879,11 +879,13 @@ export { listTemplatesInputSchema, localizeTemplate } from "./template-words";
 export {
   type FormFieldConfig,
   type FormItem,
+  type FormEndingConfig,
   type FormSectionConfig,
   formFields,
   formItemKey,
   isFormSection,
   MAX_FORM_ANSWERS,
+  MAX_FORM_ENDINGS,
   MAX_FORM_SECTIONS,
   MAX_KANBAN_COLUMNS,
   applyViewConfigPatch,
@@ -947,6 +949,8 @@ export {
   type FormPart,
   type FormShown,
   heldConditionFields,
+  endingFault,
+  formEnding,
   shownOfForm,
   misplacedConditionFields,
   NEVER_SHOWN,
@@ -958,6 +962,7 @@ export {
   filledReply,
   isReplyAddress,
   replyKeys,
+  type ReplyTexts,
 } from "./form-reply";
 
 export {

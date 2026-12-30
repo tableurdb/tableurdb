@@ -45,6 +45,8 @@ export const viewTypeSchema = z.enum(VIEW_TYPES);
 export const MAX_FORM_ANSWERS = ceilingOf("view.form_answers");
 /** The most sections a form is parted in. */
 export const MAX_FORM_SECTIONS = ceilingOf("view.form_sections");
+/** The most endings a form chooses from. */
+export const MAX_FORM_ENDINGS = ceilingOf("view.form_endings");
 
 const ROW_HEIGHTS = ["short", "medium", "tall", "extra"] as const;
 
@@ -95,6 +97,31 @@ const formItemsSchema = z
     );
   });
 
+/** What a form says once it is answered, and where it leads. */
+const replyTexts = {
+  successMessage: z.string().trim().max(1_000).optional(),
+  redirectUrl: z
+    .url({ protocol: /^https$/ })
+    .max(2_000)
+    .optional(),
+};
+
+/**
+ * What a form says instead, where the answers match (ADR 0293): the first
+ * whose condition holds. One without a condition is never said.
+ */
+const formEndingSchema = z
+  .object({
+    /** What names it among the form's own, and is shown nowhere. */
+    ending: z.string().regex(/^[a-z0-9]{1,20}$/),
+    showIf: filterGroupSchema.optional(),
+    ...replyTexts,
+  })
+  .strict();
+
+/** What a form says instead of its own message, on a condition. */
+export type FormEndingConfig = z.infer<typeof formEndingSchema>;
+
 /** A field a form asks, as the form sets it. */
 export type FormFieldConfig = z.infer<typeof formFieldSchema>;
 /** What begins a part of a form. */
@@ -132,10 +159,15 @@ const formConfigSchema = z
     title: z.string().trim().max(200).optional(),
     description: z.string().trim().max(4_000).optional(),
     submitLabel: z.string().trim().max(60).optional(),
-    successMessage: z.string().trim().max(1_000).optional(),
-    redirectUrl: z
-      .url({ protocol: /^https$/ })
-      .max(2_000)
+    ...replyTexts,
+    /** What it says instead of these two, by what was answered. */
+    endings: z
+      .array(formEndingSchema)
+      .max(MAX_FORM_ENDINGS)
+      .refine(
+        (endings) =>
+          new Set(endings.map(({ ending }) => ending)).size === endings.length,
+      )
       .optional(),
     allowAnother: z.boolean().optional(),
     /**
@@ -159,6 +191,24 @@ const formConfigSchema = z
   .strict();
 
 type FormConfig = z.infer<typeof formConfigSchema>;
+
+/**
+ * `form` with each condition it holds changed by `change`: of its fields, its
+ * sections and its endings. One changed to none is taken away.
+ */
+export function withFormConditions(
+  form: FormConfig,
+  change: (showIf: FilterGroup) => FilterGroup | undefined,
+): FormConfig {
+  const changed = <Item extends { showIf?: FilterGroup | undefined }>(
+    item: Item,
+  ): Item => (item.showIf ? { ...item, showIf: change(item.showIf) } : item);
+  return {
+    ...form,
+    ...(form.fields ? { fields: form.fields.map(changed) } : {}),
+    ...(form.endings ? { endings: form.endings.map(changed) } : {}),
+  };
+}
 
 /** Where a form's public link stands in its window. */
 export type FormWindow = "open" | "not_yet" | "ended";
@@ -785,26 +835,26 @@ const FIELD_NAMING: {
   dependencyColumn: oneField,
   form: {
     names: (form) =>
-      (form.fields ?? []).flatMap((field) => [
-        ...(isFormSection(field) ? [] : [field.column]),
-        ...(field.showIf ? filterColumnNames(field.showIf) : []),
+      [...(form.fields ?? []), ...(form.endings ?? [])].flatMap((item) => [
+        ...("column" in item ? [item.column] : []),
+        ...(item.showIf ? filterColumnNames(item.showIf) : []),
       ]),
-    without: (form, gone) => ({
-      ...form,
-      fields: form.fields
-        ?.filter((field) => isFormSection(field) || !gone.has(field.column))
-        .map((field) => ({
-          ...field,
-          // A condition on a field deleted for good stays: it hides its
-          // field until it is set again (`visibleFormFields`).
-          showIf:
-            field.showIf &&
-            filterKeeping(
-              field.showIf,
-              (name) => name === REMOVED_FIELD || !gone.has(name),
-            ),
-        })),
-    }),
+    // A condition on a field deleted for good stays: it hides its field
+    // until it is set again (`visibleFormFields`).
+    without: (form, gone) =>
+      withFormConditions(
+        {
+          ...form,
+          fields: form.fields?.filter(
+            (field) => isFormSection(field) || !gone.has(field.column),
+          ),
+        },
+        (showIf) =>
+          filterKeeping(
+            showIf,
+            (name) => name === REMOVED_FIELD || !gone.has(name),
+          ),
+      ),
   },
 };
 
@@ -887,18 +937,7 @@ function forgetFields(
   const next = withoutFields(
     {
       ...rest,
-      ...(rest.form?.fields
-        ? {
-            form: {
-              ...rest.form,
-              fields: rest.form.fields.map((field) =>
-                field.showIf
-                  ? { ...field, showIf: marked(field.showIf) }
-                  : field,
-              ),
-            },
-          }
-        : {}),
+      ...(rest.form ? { form: withFormConditions(rest.form, marked) } : {}),
     },
     gone,
   );
@@ -1416,6 +1455,14 @@ function keepPartsOn(
       const before = new Map(
         (stored.form?.fields ?? []).map((field) => [formItemKey(field), field]),
       );
+      const endings = kept.form.endings?.map((ending) => {
+        const showIf = stored.form?.endings?.find(
+          (other) => other.ending === ending.ending,
+        )?.showIf;
+        const merged =
+          showIf && keptUnseenFilter(showIf, ending.showIf, unseen);
+        return merged ? { ...ending, showIf: merged } : ending;
+      });
       const isUnseen = (item: FormItem) =>
         !isFormSection(item) && unseen.has(item.column);
       const fields = reinsert(
@@ -1429,7 +1476,12 @@ function keepPartsOn(
         const merged = keptUnseenFilter(showIf, field.showIf, unseen);
         return merged ? { ...field, showIf: merged } : field;
       });
-      setChecked(kept, "form", { ...kept.form, fields }, formConfigSchema);
+      setChecked(
+        kept,
+        "form",
+        { ...kept.form, fields, ...(endings ? { endings } : {}) },
+        formConfigSchema,
+      );
     }
   }
   return kept;

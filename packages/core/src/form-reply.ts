@@ -9,8 +9,8 @@ import { renderAddress, renderTemplate, templateKeys } from "./automation";
 /** The key of an answer's row: the identifier the API names it by. */
 export const ANSWER_ID_KEY = "record_id";
 
-/** A form's two texts, as its view keeps them. */
-type ReplyTexts = {
+/** A form's two texts, as its view keeps them: its own, or an ending's. */
+export type ReplyTexts = {
   readonly successMessage?: string | undefined;
   readonly redirectUrl?: string | undefined;
 };

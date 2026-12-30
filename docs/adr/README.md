@@ -323,6 +323,7 @@ record, whose number and file never change.
 | [0290](0290-an-absent-author-is-told.md)                     | An absent author is told to whoever may take over           | Accepted (extends 0075)                                   |
 | [0291](0291-the-places-of-a-form.md)                         | A form takes so many answers, or one from each person       | Accepted (extends 0261)                                   |
 | [0292](0292-a-form-in-steps.md)                              | A form is parted in sections, and asked by steps            | Accepted                                                  |
+| [0293](0293-a-form-ends-as-it-was-answered.md)               | A form ends as it was answered                              | Accepted                                                  |
 | [0168](0168-a-jobs-run-holds-what-it-makes.md)               | Fencing of background job runs                              | Accepted (amends 0149); amended by 0242                   |
 | [0242](0242-an-interrupted-job-goes-on.md)                   | An interrupted job goes on by itself                        | Accepted (amends 0168)                                    |
 | [0170](0170-a-stopped-process-lets-go-of-its-jobs.md)        | Job recovery after a process crash                          | Accepted (amends 0008)                                    |

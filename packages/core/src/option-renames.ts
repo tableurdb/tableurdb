@@ -14,7 +14,11 @@ import {
   isFilterGroup,
 } from "./filter";
 import type { FormulaExpr } from "./formula";
-import { REMOVED_FIELD, type ViewConfig } from "./view-config";
+import {
+  REMOVED_FIELD,
+  type ViewConfig,
+  withFormConditions,
+} from "./view-config";
 
 export type RenamedOptions = {
   /** What a value becomes, by the option it named: two merged are one. */
@@ -208,16 +212,7 @@ export function viewOptionsRenamed(
           format: format.map((rule) => ({ ...rule, filter: on(rule.filter) })),
         }
       : {}),
-    ...(form?.fields
-      ? {
-          form: {
-            ...form,
-            fields: form.fields.map((field) =>
-              field.showIf ? { ...field, showIf: on(field.showIf) } : field,
-            ),
-          },
-        }
-      : {}),
+    ...(form ? { form: withFormConditions(form, on) } : {}),
     ...(collapsedStacks && config.stackColumn === column
       ? {
           collapsedStacks: [

@@ -347,6 +347,11 @@ of them. Tick **Begins a step** and the form is asked page by page: the visitor 
 once the step is answered, comes back to an earlier one without losing anything, and
 sends it all at the end. A section with a text and no field explains, or thanks.
 
+A form can end in several ways. Under its message, **Add an ending** and choose when it
+is said: _When Budget is over 10,000_, a message of its own, or an address to go to. The
+first ending whose condition the answers meet is said in place of the form's message, so
+put the most precise one first. An ending without a condition is never said.
+
 A form can stop by itself. **Answers its links take at most**, in its settings,
 closes it once it has them, all its links together: the twenty places of a workshop.
 A row you delete gives its place back, and the settings say how many are taken; in a

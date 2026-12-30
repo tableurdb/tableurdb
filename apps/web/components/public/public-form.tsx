@@ -503,7 +503,7 @@ function FormFilled({
     }
     forget();
     const reply = replyFor(
-      form,
+      sent.ending ?? form,
       asked.map(({ column }) => column),
       // A field emptied is told empty, not with what the row held before.
       { ...row?.values, ...out },
