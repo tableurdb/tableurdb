@@ -12,6 +12,7 @@ import {
   revokeApiTokenInputSchema,
   instanceCallers,
   type Locale,
+  resolveAttachmentMaxBytes,
   type SignInDetail,
   type SignInMethod,
 } from "@tableurdb/core";
@@ -1618,6 +1619,11 @@ export const sessionRouter = t.router({
         withActingRights(user).isAdmin || policy.baseCreation === "everyone",
       canCreateTokens:
         withActingRights(user).isAdmin || policy.apiTokens === "everyone",
+      /** The most bytes a file it sends may weigh. */
+      largestFile: resolveAttachmentMaxBytes(
+        policy,
+        ctx.env.ATTACHMENT_MAX_BYTES,
+      ),
     };
   }),
 });

@@ -324,6 +324,8 @@ describe("operator OIDC and SAML", () => {
       .call()
       .admin.updateSettings({ attachmentMaxBytes: 1_048_576, trashDays: 30 });
     expect(saved.attachmentMaxBytes).toBe(1_048_576);
+    // Whoever is signed in is told it, before a file is sent.
+    expect((await admin.call().session.current())?.largestFile).toBe(1_048_576);
     await admin.call().admin.updateSettings({ attachmentMaxBytes: null });
   });
 });

@@ -42,6 +42,7 @@ import { FormClosed, PublicForm } from "./public-form";
 import { PublicKanban } from "./public-kanban";
 import { ASK_LINK, ShareOpened, useShareAccess } from "./share-access";
 import { useLocale } from "../../lib/i18n";
+import { LargestFile } from "../../lib/largest-file";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { usePageTab } from "../../lib/page-tab";
 import { NO_PEOPLE } from "../../lib/people";
@@ -472,14 +473,16 @@ export function PublicView({ token }: { token: string }) {
                     </p>
                   ) : null}
                   {data.view.window === "open" ? (
-                    <PublicForm
-                      token={token}
-                      access={access}
-                      columns={columns}
-                      form={config.form ?? {}}
-                      visitor={data.visitor}
-                      row={data.row}
-                    />
+                    <LargestFile value={data.largestFile ?? undefined}>
+                      <PublicForm
+                        token={token}
+                        access={access}
+                        columns={columns}
+                        form={config.form ?? {}}
+                        visitor={data.visitor}
+                        row={data.row}
+                      />
+                    </LargestFile>
                   ) : (
                     <FormClosed
                       token={token}

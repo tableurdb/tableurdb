@@ -127,6 +127,30 @@ describe("files sent one after the other", () => {
     );
     expect(told).toEqual(["a.png", "b.exe: refused", "c.png"]);
   });
+
+  it("sends none heavier than the instance takes, and one that weighs as much", async () => {
+    const left: string[] = [];
+    const told: unknown[] = [];
+    await sendEach(
+      [new File(["12345"], "five"), new File(["123456"], "six")],
+      (file) => {
+        left.push(file.name);
+        return Promise.resolve({
+          key: file.name,
+          filename: file.name,
+          size: 5,
+        });
+      },
+      {
+        sent: (file) => told.push(file.key),
+        refused: (cause) => told.push(cause),
+      },
+      5,
+    );
+    expect(left).toEqual(["five"]);
+    expect(told).toEqual(["five", new FileRefused("too_large", undefined, 5)]);
+    expect(told[1]).toMatchObject({ reason: "too_large", most: 5 });
+  });
 });
 
 describe("filesThatFit", () => {

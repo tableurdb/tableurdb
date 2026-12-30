@@ -22,6 +22,7 @@ import { browserFactory, errorCode } from "../trpc/caller.test-helpers.js";
 import { uploadSlots } from "../upload-slots.js";
 import { loadEngine } from "./engine.js";
 import { addColumn, insertBase, insertTable } from "./schema-ops.js";
+import { writeSettings } from "../settings.js";
 import { createShare } from "./sharing.js";
 import { createView } from "./views.js";
 
@@ -210,6 +211,20 @@ describe("the time a form's public link takes answers", () => {
       "title",
       "files",
     ]);
+  });
+
+  it("says how much a file may weigh, where the form asks for one", async () => {
+    expect((await open("always")).largestFile).toBe(20 * 1024 * 1024);
+    // This one asks for its title alone.
+    expect((await open("asked")).largestFile).toBeNull();
+    const { id: owner } = await db
+      .selectFrom("users")
+      .select("id")
+      .where("email", "=", `owner-${suffix}@example.org`)
+      .executeTakeFirstOrThrow();
+    await writeSettings(db, owner, { attachmentMaxBytes: 5 * 1024 * 1024 });
+    expect((await open("always")).largestFile).toBe(5 * 1024 * 1024);
+    await writeSettings(db, owner, { attachmentMaxBytes: null });
   });
 
   it("says where each link stands, by the server's clock", async () => {

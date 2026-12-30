@@ -1,4 +1,4 @@
-import { Label } from "@tableurdb/ui";
+import { cn, Label } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { ReactNode } from "react";
@@ -12,19 +12,25 @@ export function formFieldIds(name: string) {
     id,
     label: `${id}-label`,
     description: `${id}-description`,
+    limit: `${id}-limit`,
     error: `${id}-error`,
   };
 }
 
-/** What describes a field's control: its description, then what is wrong. */
+/**
+ * What describes a field's control: its description, what an answer must
+ * keep to, then what is wrong with the one it holds.
+ */
 export function describedBy(
   name: string,
   described: boolean,
   invalid: boolean,
+  limited = false,
 ): string | undefined {
   const ids = formFieldIds(name);
   const parts = [
     ...(described ? [ids.description] : []),
+    ...(limited ? [ids.limit] : []),
     ...(invalid ? [ids.error] : []),
   ];
   return parts.length > 0 ? parts.join(" ") : undefined;
@@ -74,6 +80,10 @@ export function FormField(props: {
   description?: string | null | undefined;
   required: boolean;
   labelClassName?: string;
+  /** What an answer must keep to, said before one is given. */
+  limit?: string | undefined;
+  /** How much of a limited text is typed, seen as it is. */
+  count?: { typed: number; most: number } | undefined;
   /** What is wrong with the answer, said under the control. */
   error?: string | undefined;
   children: ReactNode;
@@ -103,6 +113,23 @@ export function FormField(props: {
         </p>
       ) : null}
       {props.children}
+      {props.limit ? (
+        <p className="flex justify-between gap-3 text-xs text-muted-foreground">
+          <span id={ids.limit}>{props.limit}</span>
+          {props.count ? (
+            // Heard, it would be said again at every key: the limit is, once.
+            <span
+              aria-hidden
+              className={cn(
+                "shrink-0 tabular-nums",
+                props.count.typed > props.count.most && "text-danger",
+              )}
+            >
+              {`${props.count.typed}/${props.count.most}`}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
       {props.error ? (
         <p id={ids.error} className="text-xs text-danger">
           {props.error}

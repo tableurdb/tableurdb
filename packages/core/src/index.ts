@@ -1,7 +1,7 @@
 // Explicit re-exports: bundlers resolve these reliably across the workspace.
 
 export { compareCodeUnits } from "./text-order";
-export { isMask, MAX_MASK_LENGTH, maskPattern } from "./text-mask";
+export { isMask, maskExample, MAX_MASK_LENGTH, maskPattern } from "./text-mask";
 
 export {
   AppError,

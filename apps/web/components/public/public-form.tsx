@@ -2,6 +2,7 @@ import {
   answerMissing,
   formWindowNeverOpens,
   isLinkArray,
+  type Locale,
   NEVER_SHOWN,
   ownValue,
   sameDocument,
@@ -148,6 +149,19 @@ export function PublicForm(props: PublicFormProps) {
   );
 }
 
+/** When a form opens or closes, in its reader's own words for a date. */
+function momentSaid(
+  instant: string | undefined,
+  locale: Locale,
+): string | undefined {
+  return instant === undefined
+    ? undefined
+    : new Date(instant).toLocaleString(intlLocale(locale), {
+        dateStyle: "long",
+        timeStyle: "short",
+      });
+}
+
 /**
  * What a form says in place of its fields outside the time it takes
  * answers: when it opens, or that it has closed, in the reader's own
@@ -168,13 +182,7 @@ export function FormClosed({
     dropOldDrafts();
     if (window === "ended") forgetDraft(token);
   }, [token, window]);
-  const said = (instant: string | undefined) =>
-    instant === undefined
-      ? undefined
-      : new Date(instant).toLocaleString(intlLocale(locale), {
-          dateStyle: "long",
-          timeStyle: "short",
-        });
+  const said = (instant: string | undefined) => momentSaid(instant, locale);
   const opens = said(form.openFrom);
   // A window that never opens has no day it closed on.
   const closed = formWindowNeverOpens(form) ? undefined : said(form.openUntil);
@@ -518,6 +526,7 @@ function FormFilled({
   // One that comes with the first answer goes under the fields: above, it
   // would push them away from whoever is filling them.
   const noteFirst = draft !== undefined || onDevice;
+  const closes = momentSaid(form.openUntil, locale);
   return (
     <form
       className="mt-6 flex flex-col gap-4"
@@ -527,6 +536,11 @@ function FormFilled({
         void sending.guard(send);
       }}
     >
+      {closes === undefined ? null : (
+        <p className="text-sm text-muted-foreground">
+          {t`This form takes answers until ${{ when: closes }}.`}
+        </p>
+      )}
       {row ? (
         <p className="text-sm text-muted-foreground">
           {t`This form is filled in with what is already known. Change what needs to be, then send it.`}

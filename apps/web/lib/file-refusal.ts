@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useCallback } from "react";
 import { isErrorCode } from "@tableurdb/core";
 import { useErrorText } from "./errors";
+import { useFormatBytes } from "./format-bytes";
 import { FileRefused } from "./send-file";
 
 /**
@@ -13,6 +14,7 @@ import { FileRefused } from "./send-file";
 export function useFileRefusal(place: "cell" | "form") {
   const { t } = useLingui();
   const errorText = useErrorText();
+  const formatBytes = useFormatBytes();
   return useCallback(
     (cause: unknown, name: string): string => {
       const refused = cause instanceof FileRefused ? cause : undefined;
@@ -25,7 +27,9 @@ export function useFileRefusal(place: "cell" | "form") {
       }
       switch (refused?.reason) {
         case "too_large":
-          return t`“${{ name }}” is too large`;
+          return refused.most === undefined
+            ? t`“${{ name }}” is too large`
+            : t`“${{ name }}” is too large: a file weighs ${{ size: formatBytes(refused.most) }} at most`;
         case "full":
           return t`“${{ name }}” could not be kept: the storage an administrator allows is full`;
         case "unavailable":
@@ -38,6 +42,6 @@ export function useFileRefusal(place: "cell" | "form") {
           return t`“${{ name }}” could not be sent`;
       }
     },
-    [t, errorText, place],
+    [t, errorText, formatBytes, place],
   );
 }

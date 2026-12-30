@@ -119,7 +119,9 @@ test("a row is completed by someone without an account, through a form that hold
   // The field says what it takes, and why another file was not kept.
   await expect(
     visitor.getByRole("group", { name: "Papers" }),
-  ).toHaveAccessibleDescription("Files taken: PDF and Text documents");
+  ).toHaveAccessibleDescription(
+    "Files taken: PDF and Text documents Each file weighs 20.0 MiB at most",
+  );
   await visitor.locator('input[type="file"]').setInputFiles({
     name: "contract.zip",
     mimeType: "application/zip",

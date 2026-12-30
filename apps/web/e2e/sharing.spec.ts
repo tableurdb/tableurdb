@@ -2046,6 +2046,93 @@ test("a public form's answer is written once, though its reply was lost, and say
   }
 });
 
+test("a public form says what its answers must keep to, and sends no file too large", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Lena Limits");
+  const tableId = /\/t\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+  const made = makingAs(page);
+  const fields = [
+    { name: "plate", fieldType: "text", config: { mask: "AA-###-AA" } },
+    { name: "nick", fieldType: "text", config: { maxLength: 5 } },
+    { name: "guests", fieldType: "number", config: { min: "1", max: "8" } },
+    { name: "day", fieldType: "date", config: { min: "2027-01-02" } },
+    { name: "papers", fieldType: "attachment", config: {} },
+  ];
+  for (const field of fields) {
+    await made("catalog.addColumn", {
+      tableId,
+      label: field.name.replace(/^./, (letter) => letter.toUpperCase()),
+      ...field,
+    });
+  }
+  const view = await made("catalog.createView", {
+    tableId,
+    name: "Booking",
+    viewType: "form",
+  });
+  await made("catalog.updateView", {
+    viewId: view.id,
+    patch: {
+      form: {
+        fields: fields.map(({ name }) => ({ column: name })),
+        openUntil: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+    },
+  });
+  const { token } = await made("catalog.createShare", { viewId: view.id });
+
+  const anonymous = await browser.newContext(from("198.51.100.80"));
+  const visitor = await anonymous.newPage();
+  await visitor.goto(`/s/${token}`);
+  await expect(
+    visitor.getByText(/^This form takes answers until .+\.$/),
+  ).toBeVisible();
+  const nick = visitor.getByLabel("Nick");
+  await expect(visitor.getByLabel("Plate")).toHaveAccessibleDescription(
+    "Written like AB-123-CD",
+  );
+  await expect(nick).toHaveAccessibleDescription("5 characters at most");
+  await expect(visitor.getByLabel("Guests")).toHaveAccessibleDescription(
+    "From 1 to 8",
+  );
+  await expect(visitor.getByText("2 January 2027 or later")).toBeVisible();
+  await nick.fill("Robin");
+  await expect(visitor.getByText("5/5")).toBeVisible();
+  await nick.fill("Robine");
+  await expect(visitor.getByText("6/5")).toBeVisible();
+  expect(await accessibilityViolations(visitor)).toEqual([]);
+
+  // Refused here, before a byte of it leaves.
+  const papers = visitor.getByRole("group", { name: "Papers" });
+  await expect(papers).toHaveAccessibleDescription(
+    "Each file weighs 20.0 MiB at most",
+  );
+  const sent: string[] = [];
+  visitor.on("request", (request) => {
+    if (request.url().includes("/attachments")) sent.push(request.url());
+  });
+  const chosen = papers.locator('input[type="file"]');
+  await chosen.setInputFiles({
+    name: "film.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.alloc(20 * 1024 * 1024 + 1),
+  });
+  await expect(papers.getByRole("alert")).toHaveText(
+    "“film.bin” is too large: a file weighs 20.0 MiB at most",
+  );
+  expect(sent).toEqual([]);
+  await chosen.setInputFiles({
+    name: "note.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("A note"),
+  });
+  await expect(papers.getByText("note.txt")).toBeVisible();
+  expect(sent).toHaveLength(1);
+  await anonymous.close();
+});
+
 // A link that names a site may be shown there in a frame (ADR 0067), and
 // nowhere else: the browser itself refuses any other site.
 test("a public form is embedded in the site its link names, and in no other", async ({

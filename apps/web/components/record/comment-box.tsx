@@ -10,6 +10,7 @@ import {
   useRef,
 } from "react";
 import { useFileRefusal } from "../../lib/file-refusal";
+import { useLargestFile } from "../../lib/largest-file";
 import type { People } from "../../lib/people";
 import {
   commentFileUrl,
@@ -66,6 +67,7 @@ export function CommentBox({
   const input = useRef<HTMLInputElement>(null);
   const place = useRef<HTMLDivElement>(null);
   const refusal = useFileRefusal("cell");
+  const largest = useLargestFile();
   const { count, problem } = coming;
   const busy = count > 0;
 
@@ -84,16 +86,21 @@ export function CommentBox({
           })
         : "";
     onComing((now) => ({ count: now.count + fit.length, problem: over }));
-    await sendEach(fit, (file) => sendFile(commentFileUrl(tableId), file), {
-      sent: (file) => {
-        onFiles((now) => [...now, file]);
-        onComing((now) => ({ ...now, count: now.count - 1 }));
+    await sendEach(
+      fit,
+      (file) => sendFile(commentFileUrl(tableId), file),
+      {
+        sent: (file) => {
+          onFiles((now) => [...now, file]);
+          onComing((now) => ({ ...now, count: now.count - 1 }));
+        },
+        refused: (cause, name) => {
+          const why = refusal(cause, name);
+          onComing((now) => ({ count: now.count - 1, problem: why }));
+        },
       },
-      refused: (cause, name) => {
-        const why = refusal(cause, name);
-        onComing((now) => ({ count: now.count - 1, problem: why }));
-      },
-    });
+      largest,
+    );
   }
 
   const take = (event: SyntheticEvent, chosen: readonly File[]) => {

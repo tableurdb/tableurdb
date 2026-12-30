@@ -20,6 +20,8 @@ export class FileRefused extends NoFault {
     readonly reason: FileRefusal,
     /** The server's code, which `useErrorText` says in words. */
     readonly code?: string,
+    /** The most bytes a file may weigh, for one that weighs more. */
+    readonly most?: number,
   ) {
     super(reason);
     this.name = "FileRefused";
@@ -68,6 +70,13 @@ export function filesThatFit<T>(
   };
 }
 
+/** Refuses a file heavier than the instance takes, before it is sent. */
+export function assertWeighs(file: File, most: number | undefined): void {
+  if (most !== undefined && file.size > most) {
+    throw new FileRefused("too_large", undefined, most);
+  }
+}
+
 /** Sends one file, and returns what the server kept of it. */
 export async function sendFile(
   url: string,
@@ -103,9 +112,12 @@ export async function sendEach(
     sent: (file: SentFile) => void;
     refused: (cause: unknown, name: string) => void;
   },
+  /** The most bytes each may weigh, when it is known (`useLargestFile`). */
+  most?: number,
 ): Promise<void> {
   for (const file of files) {
     try {
+      assertWeighs(file, most);
       tell.sent(await send(file));
     } catch (cause) {
       tell.refused(cause, file.name);
