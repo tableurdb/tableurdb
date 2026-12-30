@@ -435,6 +435,16 @@ msgstr "{0, plural, one {# data pode ler-se de duas formas, como 03/04/2026. Um 
 msgid "{0, plural, one {# declared source sits on a host outside the allow list: its connections are refused until the operator adds that host.} other {# declared sources sit on hosts outside the allow list: their connections are refused until the operator adds those hosts.}}"
 msgstr "{0, plural, one {# fonte declarada está num anfitrião fora da lista de permitidos: as suas ligações são recusadas até o operador adicionar esse anfitrião.} other {# fontes declaradas estão em anfitriões fora da lista de permitidos: as suas ligações são recusadas até o operador adicionar esses anfitriões.}}"
 
+#. placeholder {0}: hook.failed
+#: components/settings/webhooks-panel.tsx
+msgid "{0, plural, one {# delivery failed: look, and send it again} other {# deliveries failed: look, and send them again}}"
+msgstr "{0, plural, one {# entrega falhada: vê-la e enviá-la de novo} other {# entregas falhadas: vê-las e enviá-las de novo}}"
+
+#. placeholder {0}: props.waiting
+#: components/settings/webhooks-panel.tsx
+msgid "{0, plural, one {# delivery in line} other {# deliveries in line}}"
+msgstr "{0, plural, one {# entrega na fila} other {# entregas na fila}}"
+
 #. placeholder {0}: props.data.omitted.categories
 #: components/dashboards/chart-view.tsx
 msgid "{0, plural, one {# earlier date is not shown.} other {# earlier dates are not shown.}}"
@@ -1185,6 +1195,10 @@ msgstr "{count, plural, one {Premir um botão em # linha} other {Premir um botã
 msgid "{count, plural, one {Replace in # cell} other {Replace in # cells}}"
 msgstr "{count, plural, one {Substituir em # célula} other {Substituir em # células}}"
 
+#: components/settings/webhooks-panel.tsx
+msgid "{count, plural, one {Send again the # that failed} other {Send again the # that failed}}"
+msgstr "{count, plural, one {Enviar de novo a falhada} other {Enviar de novo as # falhadas}}"
+
 #: components/shell/new-base-page.tsx
 msgid "{dashboards, plural, one {# dashboard} other {# dashboards}}"
 msgstr "{dashboards, plural, one {# painel} other {# painéis}}"
@@ -1768,6 +1782,10 @@ msgstr "{position} de {total}"
 #: components/admin/settings-tab.tsx
 msgid "{proxy}, except to {hosts}"
 msgstr "{proxy}, exceto para {hosts}"
+
+#: components/settings/webhooks-panel.tsx
+msgid "{queued, plural, one {# delivery queued again} other {# deliveries queued again}}"
+msgstr "{queued, plural, one {# entrega de novo em fila} other {# entregas de novo em fila}}"
 
 #: components/grid/selection-summary.tsx
 msgid "{read} rows read of {rows}"
@@ -4104,6 +4122,10 @@ msgstr "Todos os atalhos"
 #: components/admin/auth-labels.ts
 msgid "All their sessions"
 msgstr "Todas as sessões da pessoa"
+
+#: components/settings/webhooks-panel.tsx
+msgid "All those kept ({count})"
+msgstr "Todas as conservadas ({count})"
 
 #: components/fields/field-link-settings.tsx
 msgid "All true"
@@ -8667,9 +8689,17 @@ msgstr "Entregas falhadas (24 h)"
 msgid "Failed deliveries before a channel pauses"
 msgstr "Entregas falhadas antes de um canal ficar em pausa"
 
+#: components/settings/webhooks-panel.tsx
+msgid "Failed deliveries to send again"
+msgstr "Entregas falhadas a enviar de novo"
+
 #: components/admin/health-tab.tsx
 msgid "Failed jobs (24 h)"
 msgstr "Tarefas falhadas (24 h)"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Failed only"
+msgstr "Só as falhadas"
 
 #: components/admin/admin-settings.ts
 #: components/admin/security-tab.tsx
@@ -10332,6 +10362,10 @@ msgstr "Num padrão, # é um algarismo, A uma letra de A a Z, * um ou outra, \\ 
 #: components/admin/emergency-section.tsx
 msgid "In an emergency"
 msgstr "Em caso de emergência"
+
+#: components/settings/webhooks-panel.tsx
+msgid "In line, after those that happened before it"
+msgstr "Na fila, depois das dos acontecimentos anteriores"
 
 #: components/admin/admin-settings.ts
 #: components/admin/identity-tab.tsx
@@ -12989,6 +13023,10 @@ msgstr "Nenhum evento corresponde. Os inícios de sessão, as falhas e o que os 
 msgid "No extension is installed on this instance."
 msgstr "Não há nenhuma extensão instalada nesta instância."
 
+#: components/settings/webhooks-panel.tsx
+msgid "No failed delivery."
+msgstr "Nenhuma entrega falhada."
+
 #: components/table/view-tools.tsx
 msgid "No field has that in its name."
 msgstr "Nenhum campo tem isso no nome."
@@ -13586,6 +13624,10 @@ msgid "Not sent (set here)"
 msgstr "Não enviado (definido aqui)"
 
 #: lib/known-text.ts
+msgid "Not sent: the instance could not prepare it. Its log says why"
+msgstr "Não enviado: a instância não conseguiu prepará-lo. O seu registo indica o motivo"
+
+#: lib/known-text.ts
 msgid "Not sent: the person this webhook sends as may no longer read or export this"
 msgstr "Não enviado: a pessoa em nome de quem este webhook envia já não pode ler nem exportar isto"
 
@@ -13825,6 +13867,14 @@ msgstr "Do primeiro"
 #: components/dashboards/funnel-view.tsx
 msgid "Of previous"
 msgstr "Do anterior"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Of the last 2 days ({count})"
+msgstr "Dos últimos 2 dias ({count})"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Of the last 7 days ({count})"
+msgstr "Dos últimos 7 dias ({count})"
 
 #: components/admin/security-tab.tsx
 msgid "Off"
@@ -17343,6 +17393,10 @@ msgstr "Enviado pelo seu fornecedor de identidade em cada início de sessão, co
 #: components/admin/account-attributes.tsx
 msgid "Sent by your identity provider, as {field}"
 msgstr "Enviado pelo seu fornecedor de identidade, como {field}"
+
+#: components/settings/webhooks-panel.tsx
+msgid "sent one after the other, ten a second at most"
+msgstr "enviadas uma a seguir à outra, dez por segundo no máximo"
 
 #: components/admin/support-tab.tsx
 msgid "Sent to"
@@ -21859,6 +21913,10 @@ msgid "This view's filter can no longer be read: it shows no rows until a filter
 msgstr "Já não é possível ler o filtro desta vista: não mostra nenhuma linha até voltar a ser guardado um filtro."
 
 #: lib/errors.ts
+msgid "This webhook is turned off: turn it on, then send again"
+msgstr "Este webhook está desativado: ative-o e envie de novo"
+
+#: lib/errors.ts
 msgid "This webhook now writes to another host: enter its HTTP header again, or take it off, so that it is not sent there unasked"
 msgstr "Este webhook escreve agora para outro anfitrião: introduza de novo o cabeçalho HTTP, ou retire-o, para que não seja enviado para lá sem o seu acordo"
 
@@ -22419,6 +22477,10 @@ msgstr "Desativar os links públicos"
 #: components/admin/emergency-section.tsx
 msgid "Turn public links off?"
 msgstr "Desativar os links públicos?"
+
+#: components/settings/webhooks-panel.tsx
+msgid "Turn the webhook on to send them again."
+msgstr "Ative o webhook para as enviar de novo."
 
 #: components/settings/webhooks-panel.tsx
 msgid "Turned off after repeated failures."

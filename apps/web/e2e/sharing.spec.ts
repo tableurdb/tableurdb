@@ -25,6 +25,16 @@ const from = (address: string) => ({
   ignoreHTTPSErrors: true,
   extraHTTPHeaders: { "x-forwarded-for": address },
 });
+/** Writes what no gesture of the screen makes. */
+async function inCluster(text: string, values: unknown[]): Promise<void> {
+  const control = new pg.Client({ connectionString: clusterUrl() });
+  await control.connect();
+  try {
+    await control.query(text, values);
+  } finally {
+    await control.end();
+  }
+}
 /**
  * What a site's page says of a frame it was refused, and what its frames
  * ask the server from now on. A shared form is drawn from what it asks
@@ -2091,18 +2101,12 @@ test("a table's webhook is tested, delivers a new row, and is deleted once confi
   // first attempt says so: it read "Retry scheduled (—)", as one that
   // failed and waits for the next does. Written here as the server
   // writes one, with no attempt queued, so that it stays.
-  const control = new pg.Client({ connectionString: clusterUrl() });
-  await control.connect();
-  try {
-    await control.query(
-      `insert into deliveries (webhook_id, event, status, attempts, next_attempt_at)
-       select id, 'insert', 'pending', 0, now() + interval '1 day'
-         from webhooks where table_id = $1`,
-      [tableId],
-    );
-  } finally {
-    await control.end();
-  }
+  await inCluster(
+    `insert into deliveries (webhook_id, event, status, attempts, next_attempt_at)
+     select id, 'insert', 'pending', 0, now() + interval '1 day'
+       from webhooks where table_id = $1`,
+    [tableId],
+  );
   await expect(
     log.getByRole("cell", { name: "Waiting to be sent" }),
   ).toBeVisible({ timeout: 15_000 });
@@ -2111,6 +2115,44 @@ test("a table's webhook is tested, delivers a new row, and is deleted once confi
   await expect(log.getByText(/^Next try: /)).toHaveCount(1);
   expect(await accessibilityViolations(page)).toEqual([]);
   await log.getByRole("button", { name: "Close" }).first().click();
+
+  // What an outage had it give up is said on its line, seen apart in its log,
+  // and sent again together.
+  await inCluster(
+    `insert into deliveries (webhook_id, event, status, attempts, error, payload, finished_at, created_at)
+     select w.id, 'insert', 'failed', 8, 'HTTP 503',
+            jsonb_build_object('id', gen_random_uuid(), 'event', 'insert', 'row', null),
+            now(), now() - make_interval(days => days)
+       from webhooks as w, unnest(array[1, 3]) as days where w.table_id = $1`,
+    [tableId],
+  );
+  await page.reload();
+  await hook
+    .getByRole("button", {
+      name: "2 deliveries failed: look, and send them again",
+    })
+    .click();
+  await expect(log.getByLabel("Failed only")).toBeChecked();
+  await expect(log.getByRole("cell", { name: /^Failed/ })).toHaveCount(2);
+  await expect(log.getByRole("cell", { name: "Test" })).toHaveCount(0);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await log
+    .getByLabel("Failed deliveries to send again")
+    .selectOption({ label: "Of the last 2 days (1)" });
+  await log
+    .getByRole("button", { name: "Send again the 1 that failed" })
+    .click();
+  await expect(page.getByText("1 delivery queued again")).toBeVisible();
+  await expect(log.getByRole("cell", { name: /^Failed/ })).toHaveCount(1);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await log.getByRole("button", { name: "Close" }).first().click();
+  await expect(
+    hook.getByRole("button", {
+      name: "1 delivery failed: look, and send it again",
+    }),
+  ).toBeVisible();
 
   // Changed in its place: its log, and what signs its calls, stay.
   await hook.getByRole("button", { name: "Change", exact: true }).click();

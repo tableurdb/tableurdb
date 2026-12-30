@@ -16,7 +16,7 @@ import {
   takingOut,
 } from "@tableurdb/core";
 import { granted } from "./access/declaration.js";
-import type { Database, NewRow, WebhookRow } from "@tableurdb/db";
+import type { Database, DeliveryRow, NewRow, WebhookRow } from "@tableurdb/db";
 import { sql as sqlTag } from "kysely";
 import { reachOf } from "./auth/access.js";
 import { hiddenFrom, readerEngine } from "./data/acl.js";
@@ -40,11 +40,15 @@ import {
 } from "./outbound/index.js";
 import {
   addDeliveries,
+  deliveriesLeft,
+  givenUp,
   noteDelivery,
   wakeDeliveries,
+  type AttemptOutcome,
   type Destination,
 } from "./outbound/deliveries.js";
 import { commentTold } from "./services/row-comments.js";
+import { findLiveTable } from "./services/rows.js";
 import {
   goneForGood,
   noteAnswered,
@@ -373,10 +377,18 @@ export async function listWebhooks(db: Database, tableId: string) {
       throw error;
     }
   };
+  const left = await deliveriesLeft(
+    db,
+    rows.map(({ id }) => id),
+  );
   return rows.map((row) => ({
     ...row,
     createdAt: row.createdAt.toISOString(),
     filterBroken: !reads(row.filter),
+    /** How many deliveries it gave up and may send again. */
+    failed: left.get(row.id)?.failed ?? 0,
+    /** How many stand in its line. */
+    waiting: left.get(row.id)?.waiting ?? 0,
   }));
 }
 
@@ -482,7 +494,7 @@ export async function deleteWebhook(
 export async function listDeliveries(
   db: Database,
   webhookId: string,
-  limit: number,
+  { limit, failed = false }: { limit: number; failed?: boolean | undefined },
 ) {
   const rows = await db
     .selectFrom("deliveries")
@@ -495,11 +507,14 @@ export async function listDeliveries(
       "responseStatus",
       "error",
       sqlTag<boolean>`payload is not null`.as("retryable"),
+      "inLine",
       "nextAttemptAt",
       "createdAt",
       "finishedAt",
     ])
     .where("webhookId", "=", webhookId)
+    // Those it counts, and sends again.
+    .$if(failed, (query) => query.where(givenUp))
     .orderBy("createdAt", "desc")
     .limit(limit)
     .execute();
@@ -573,9 +588,9 @@ export function payloadRow(
 
 /**
  * The webhook creator's view of the table, or null when they can no longer
- * read it and export it, or their account is disabled: a webhook never
- * sends what its creator could not take out themselves. It stays, and
- * sends again once they may.
+ * read it and export it, when their account is disabled, or when the table or
+ * its base is in the trash: a webhook never sends what its creator could not
+ * take out themselves. It stays, and sends again once they may.
  */
 async function creatorEngine(
   db: Database,
@@ -583,8 +598,7 @@ async function creatorEngine(
   tableId: string,
 ): Promise<EngineCatalog | null> {
   const { bindings } = await reachOf(db, { author: userId });
-  const loaded = await loadEngine(db, tableId, () => true);
-  const table = loaded.rows.tables.find((item) => item.id === tableId);
+  const table = await findLiveTable(db, tableId);
   if (
     !table ||
     !(["rows.read", "data.export"] as const).every((asked) =>
@@ -745,17 +759,29 @@ async function payloadFor(
   };
 }
 
+/** What a webhook that sends no values leaves out: the row, and what was said. */
+function withoutValues({ comment, ...kept }: WebhookPayload): WebhookPayload {
+  if (!comment) return { ...kept, row: null };
+  const { id, replyTo, field } = comment;
+  return { ...kept, comment: { id, replyTo, field }, row: null };
+}
+
 /**
  * What a delivery kept, as its webhook may send it now, or null when it may
  * not. It was built for whoever had made the webhook then: their rights may
- * have changed since, and whoever gave it another address is its maker now.
+ * have changed since, whoever gave it another address is its maker now, and
+ * it may have been told since to send no values.
  */
 async function stillTold(
   db: Database,
   hook: WebhookRow,
-  kept: WebhookPayload,
+  built: WebhookPayload,
 ): Promise<WebhookPayload | null> {
-  if (!hook.createdBy) return kept.comment ? null : { ...kept, row: null };
+  const kept = hook.includeValues ? built : withoutValues(built);
+  if (!hook.createdBy) {
+    if (kept.comment || !(await findLiveTable(db, hook.tableId))) return null;
+    return { ...kept, row: null };
+  }
   const engine = await creatorEngine(db, hook.createdBy, hook.tableId);
   if (!engine) return null;
   const ruled = Boolean(engine.access?.rowFilter(hook.tableId));
@@ -859,6 +885,36 @@ function askedMs(cause: unknown): number {
   return Math.min(asked ?? 0, ceilingOf("webhook.asked_wait_ms"));
 }
 
+async function attemptOf(
+  deps: HookDeps,
+  delivery: DeliveryRow,
+): Promise<AttemptOutcome> {
+  const hook =
+    delivery.webhookId === null
+      ? undefined
+      : await deps.db
+          .selectFrom("webhooks")
+          .selectAll()
+          .where("id", "=", delivery.webhookId)
+          .executeTakeFirst();
+  if (!hook?.active) return { refused: "Webhook disabled" };
+  // First, before it takes the turn of one that may be sent.
+  const payload = await stillTold(
+    deps.db,
+    hook,
+    delivery.payload as WebhookPayload,
+  );
+  if (!payload) return { refused: OUTBOUND_FAILURES.notTold };
+  const later = await quietUntil(deps.db, hook);
+  if (later) return { later };
+  const sent = await sendOnce(deps, hook, payload);
+  if (sent.error === null) return { sent: true, status: sent.status };
+  const { status, error, cause } = sent;
+  const waitMs = askedMs(cause);
+  await noteFailed(deps, hook, delivery, cause, waitMs);
+  return { sent: false, status, error, waitMs, final: goneForGood(cause) };
+}
+
 /**
  * How the journal sends a webhook's deliveries: to its target while it is
  * on, one at a time while the target is out of order (`webhook-outage.ts`).
@@ -866,30 +922,18 @@ function askedMs(cause: unknown): number {
 export function webhookDestination(deps: HookDeps): Destination {
   return {
     attempt: async (delivery) => {
-      const hook =
-        delivery.webhookId === null
-          ? undefined
-          : await deps.db
-              .selectFrom("webhooks")
-              .selectAll()
-              .where("id", "=", delivery.webhookId)
-              .executeTakeFirst();
-      if (!hook?.active) return { refused: "Webhook disabled" };
-      // First, before it takes the turn of one that may be sent.
-      const payload = await stillTold(
-        deps.db,
-        hook,
-        delivery.payload as WebhookPayload,
-      );
-      if (!payload) return { refused: OUTBOUND_FAILURES.notTold };
-      const later = await quietUntil(deps.db, hook);
-      if (later) return { later };
-      const sent = await sendOnce(deps, hook, payload);
-      if (sent.error === null) return { sent: true, status: sent.status };
-      const { status, error, cause } = sent;
-      const waitMs = askedMs(cause);
-      await noteFailed(deps, hook, delivery, cause, waitMs);
-      return { sent: false, status, error, waitMs, final: goneForGood(cause) };
+      try {
+        return await attemptOf(deps, delivery);
+      } catch (error) {
+        // A fault of this one's, not of its address: it has its own tries, and
+        // those after it in line do not wait for it.
+        deps.log(error, "webhook delivery not prepared: tried again later");
+        return {
+          sent: false,
+          status: null,
+          error: OUTBOUND_FAILURES.unprepared,
+        };
+      }
     },
     delivered: async (delivery) => {
       if (delivery.webhookId !== null) {
@@ -917,11 +961,7 @@ export async function handleWebhookEvent(
         touchesWatched(hook.watchColumns, event.columns)),
   );
   if (wanted.length === 0) return;
-  const table = await deps.db
-    .selectFrom("dataTables")
-    .select("name")
-    .where("id", "=", event.tableId)
-    .executeTakeFirst();
+  const table = await findLiveTable(deps.db, event.tableId);
   if (!table) return;
   const deliveries: Array<NewRow<"deliveries">> = [];
   for (const hook of wanted) {

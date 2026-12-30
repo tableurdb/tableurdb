@@ -22,6 +22,8 @@ export const TASKS = {
   webhooksEvent: "webhooks_event",
   /** One attempt of one delivery of the journal (ADR 0125). */
   deliveryAttempt: "delivery_attempt",
+  /** What stands in the line of one webhook, one after the other (ADR 0283). */
+  webhookLine: "webhook_line",
   /** One row event for people newly put in a user field. */
   assignmentsEvent: "assignments_event",
   /** One row event for the automations of its table. */
@@ -110,6 +112,7 @@ export const TASK_ATTEMPTS = {
   [TASKS.externalSettle]: 1,
   // A few times: a mail, a call, or work done again whole.
   [TASKS.deliveryAttempt]: 3,
+  [TASKS.webhookLine]: 3,
   [TASKS.operatorMail]: 3,
   [TASKS.accountWelcome]: 3,
   [TASKS.backupEnded]: 3,
@@ -189,7 +192,13 @@ export async function addJob(
  */
 export async function addJobs(
   executor: SqlExecutor,
-  jobs: ReadonlyArray<{ task: QueuedTask; payload: unknown; runAt?: Date }>,
+  jobs: ReadonlyArray<{
+    task: QueuedTask;
+    payload: unknown;
+    runAt?: Date;
+    /** Takes the place of the one that has this key, if it has not begun. */
+    jobKey?: string;
+  }>,
 ): Promise<void> {
   if (jobs.length === 0) return;
   const specs = JSON.stringify(
@@ -198,6 +207,7 @@ export async function addJobs(
       payload: job.payload,
       max_attempts: TASK_ATTEMPTS[job.task],
       ...(job.runAt ? { run_at: job.runAt.toISOString() } : {}),
+      ...(job.jobKey ? { job_key: job.jobKey } : {}),
       ...(AFTER_ITS_LANE.has(job.task) ? { priority: 1 } : {}),
     })),
   );

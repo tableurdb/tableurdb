@@ -17,4 +17,5 @@ export const OUTBOUND_FAILURES = {
   noMail: "Mail is not configured",
   sealed: "Sealed with a lost key",
   notTold: "Not told any more",
+  unprepared: "Could not be prepared",
 } as const;

@@ -643,6 +643,68 @@ describe("a view changed by a member who could not make its link", () => {
       expect(await said("salary")).toEqual(refused);
     });
 
+    it("sends no value it was told since to leave out, a comment's words included", async () => {
+      const about = { rowId: rows.north };
+      const { id } = await owner
+        .call()
+        .rows.addComment({ tableId: people, ...about, body: "Look" });
+      const inserted = await kept({ ...about, event: "insert" });
+      const said = await kept({ ...about, event: "comment", comment: { id } });
+      for (const { webhookId } of [inserted, said]) {
+        await owner
+          .call()
+          .catalog.updateWebhook({ webhookId, includeValues: false });
+      }
+      expect(await attempt(inserted.deliveryId, inserted.target)).toMatchObject(
+        { event: "insert", rowId: rows.north, row: null },
+      );
+      const comment = await attempt(said.deliveryId, said.target);
+      expect(comment.row).toBeNull();
+      expect(comment.comment).toEqual({ id, replyTo: null, field: null });
+    });
+
+    it("sends nothing while its table or its base is in the trash, whoever made it", async () => {
+      const mine = await kept({ rowId: rows.north, event: "insert" });
+      const nobodys = await kept({ rowId: rows.north, event: "insert" });
+      await withAudit(db, { userId: ownerId, source: "web" }, (tx) =>
+        tx
+          .updateTable("webhooks")
+          .set({ createdBy: null })
+          .where("id", "=", nobodys.webhookId)
+          .execute(),
+      );
+      const trashed = (table: "bases" | "dataTables", deletedAt: Date | null) =>
+        withAudit(db, { userId: ownerId, source: "web" }, (tx) =>
+          tx
+            .updateTable(table)
+            .set({ deletedAt })
+            .where(
+              "id",
+              "=",
+              table === "bases"
+                ? tx
+                    .selectFrom("dataTables")
+                    .select("baseId")
+                    .where("id", "=", people)
+                : people,
+            )
+            .execute(),
+        );
+      for (const table of ["bases", "dataTables"] as const) {
+        await trashed(table, new Date());
+        for (const { deliveryId, target } of [mine, nobodys]) {
+          expect(await attempt(deliveryId, target)).toEqual(refused);
+        }
+        await trashed(table, null);
+        for (const { deliveryId } of [mine, nobodys]) {
+          await owner.call().catalog.retryDelivery({ deliveryId });
+        }
+      }
+      expect(await attempt(mine.deliveryId, mine.target)).toMatchObject({
+        row: { id: rows.north },
+      });
+    });
+
     it("stops with its maker's right to take the rows out", async () => {
       const { webhookId, deliveryId, target } = await kept({
         rowId: rows.north,

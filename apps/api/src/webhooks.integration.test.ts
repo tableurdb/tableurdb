@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import type { Agent } from "node:https";
 import type { IncomingMessage } from "node:http";
 import type { Database } from "@tableurdb/db";
+import { sql } from "kysely";
 import {
   afterAll,
   beforeAll,
@@ -26,6 +27,7 @@ import {
   addDeliveries,
   retryDelivery,
   runDelivery,
+  runLine,
 } from "./outbound/deliveries.js";
 import { expectSigned } from "./outbound/signed.test-helpers.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
@@ -350,6 +352,15 @@ describe("a table's webhook, as its receiver gets it", () => {
       return id;
     }
 
+    /** When the webhook's line moves on. */
+    const lineDue = async (): Promise<number> => {
+      const { rows } = await sql<{ due: Date }>`
+        select run_at as due from graphile_worker.jobs
+         where key = ${`webhook_line:${hook.id}`}
+      `.execute(db);
+      return Number(new Date(rows[0]?.due ?? Number.NaN));
+    };
+
     beforeEach(async () => {
       answer = 503;
       asked = undefined;
@@ -371,22 +382,22 @@ describe("a table's webhook, as its receiver gets it", () => {
       expect(quiet).toBeLessThanOrEqual(MINUTE);
       await run(second);
       expect(received).toHaveLength(1);
-      const waiting = await delivery(second);
-      expect(waiting).toMatchObject({ status: "pending", attempts: 0 });
-      expect(Number(waiting.nextAttemptAt)).toBeGreaterThanOrEqual(
-        Number(quietUntil),
-      );
+      expect(await delivery(second)).toMatchObject({
+        status: "pending",
+        attempts: 0,
+        inLine: true,
+      });
+      expect(await lineDue()).toBeGreaterThan(Number(quietUntil));
     });
 
-    it("puts off to the end of the quiet, however long", async () => {
+    it("has them stand in line to the end of the quiet, however long", async () => {
       const quietUntil = new Date(Date.now() + HOUR);
       await failing({ failingSince: ago(HOUR), quietUntil });
       const id = await added();
       await run(id);
       expect(received).toEqual([]);
-      expect(Number((await delivery(id)).nextAttemptAt)).toBeGreaterThanOrEqual(
-        Number(quietUntil),
-      );
+      expect((await delivery(id)).inLine).toBe(true);
+      expect(await lineDue()).toBeGreaterThan(Number(quietUntil));
     });
 
     it("holds nothing against another address, nor after a call that went through meanwhile", async () => {
@@ -442,14 +453,57 @@ describe("a table's webhook, as its receiver gets it", () => {
         failingToldAt: null,
         quietUntil: null,
       });
-      const woken = await delivery(spent);
-      expect(woken).toMatchObject({ status: "pending", attempts: 6 });
-      expect(Number(woken.nextAttemptAt)).toBeLessThan(Date.now() + MINUTE);
+      expect(await delivery(spent)).toMatchObject({
+        status: "pending",
+        attempts: 6,
+        inLine: true,
+      });
+      expect(await lineDue()).toBeLessThan(Date.now() + 1_000);
+      // Its turn comes, with nobody else asking.
+      received.length = 0;
+      await runLine(db, destination().webhook, hook.id);
+      expect(received).toHaveLength(1);
+      expect(await delivery(spent)).toMatchObject({
+        status: "success",
+        attempts: 7,
+      });
+    });
+
+    it("holds up no other in line when one cannot be prepared, nor its address for it", async () => {
+      const [broken, next] = [await added(ago(2 * HOUR)), await added(ago(1))];
+      await db
+        .updateTable("deliveries")
+        .set({ payload: sql`'null'::jsonb` })
+        .where("id", "=", broken)
+        .execute();
+      await failing({ failingSince: null, quietUntil: null });
+      await db
+        .updateTable("deliveries")
+        .set({ inLine: true, nextAttemptAt: null })
+        .execute();
+      answer = 204;
+      const logged: string[] = [];
+      const line = webhookDestination({
+        ...deps(),
+        log: (_, message) => logged.push(message),
+      });
+      await runLine(db, line, hook.id);
+      expect(received).toHaveLength(1);
+      expect((await delivery(next)).status).toBe("success");
+      // It goes to its own tries, until it is given up like any other.
+      expect(await delivery(broken)).toMatchObject({
+        status: "pending",
+        inLine: false,
+        attempts: 1,
+        error: "Could not be prepared",
+        nextAttemptAt: expect.any(Date) as Date,
+      });
+      expect(logged).toHaveLength(1);
+      expect((await state()).failingSince).toBeNull();
     });
 
     it("leaves its own time to one refused for what it says, whatever goes through beside it", async () => {
       const refused = await added();
-      const put = await added();
       for (const [out, status] of [
         // Refused alone, however long ago.
         [{ failingSince: ago(9 * HOUR), quietUntil: null }, 500],
@@ -459,12 +513,7 @@ describe("a table's webhook, as its receiver gets it", () => {
         const wait = new Date(Date.now() + 5 * HOUR);
         await db
           .updateTable("deliveries")
-          .set({ nextAttemptAt: wait, responseStatus: status })
-          .where("id", "in", [refused, put])
-          .execute();
-        await db
-          .updateTable("deliveries")
-          .set({ attempts: 4 })
+          .set({ nextAttemptAt: wait, responseStatus: status, attempts: 4 })
           .where("id", "=", refused)
           .execute();
         await failing(out);
@@ -472,10 +521,8 @@ describe("a table's webhook, as its receiver gets it", () => {
         await run(await added());
         expect((await state()).failingSince).toBeNull();
         expect((await delivery(refused)).nextAttemptAt).toEqual(wait);
-        // One put off has nothing to lose.
-        expect(Number((await delivery(put)).nextAttemptAt)).toBeLessThan(
-          Date.now() + MINUTE,
-        );
+        // What stands in line has nothing to lose.
+        expect(await lineDue()).toBeLessThan(Date.now() + 1_000);
       }
     });
 
@@ -487,11 +534,11 @@ describe("a table's webhook, as its receiver gets it", () => {
       ): Promise<boolean> => {
         await db
           .updateTable("deliveries")
-          .set({ attempts: 4, nextAttemptAt: wait })
+          .set({ attempts: 4, nextAttemptAt: wait, inLine: false })
           .where("id", "=", id)
           .execute();
         await updateWebhook(db, key, ownerId, hook.id, input);
-        return Number((await delivery(id)).nextAttemptAt) < Number(wait);
+        return (await delivery(id)).inLine;
       };
       expect(await changed({ name: "Same" })).toBe(false);
       expect(await changed({ target: `https://${HOST}/orders` })).toBe(true);
@@ -640,9 +687,11 @@ describe("a table's webhook, as its receiver gets it", () => {
         .execute();
       await failing(out);
       await retryDelivery(db, id, { webhookId: hook.id });
-      const asks = await state();
-      expect(asks.failingSince).toBeInstanceOf(Date);
-      expect(Number(asks.quietUntil)).toBeLessThanOrEqual(Date.now());
+      expect(await state()).toMatchObject({
+        failingSince: null,
+        quietUntil: null,
+      });
+      expect(await lineDue()).toBeLessThan(Date.now() + 1_000);
     });
   });
 });

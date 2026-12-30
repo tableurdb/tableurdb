@@ -373,6 +373,7 @@ const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   notify_secret_again: msg`This channel's address changed: enter its secret again, so that it is not sent to the new host unasked`,
   notify_needs_mail: msg`Configure the mail relay under Connections before this channel can send.`,
   invalid_delivery: msg`This delivery cannot be sent again`,
+  webhook_switched_off: msg`This webhook is turned off: turn it on, then send again`,
   syslog_unreachable: msg`The syslog collector did not take the event: check its address, its port, and the certificate it presents`,
   invalid_syslog_target: msg`This address is not allowed for a collector. One of a private network stays blocked unless private networks are allowed, under Notifications.`,
   invalid_automation: msg`Invalid automation`,

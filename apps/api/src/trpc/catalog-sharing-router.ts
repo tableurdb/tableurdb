@@ -14,8 +14,10 @@ import {
   type LinkKind,
   listWebhooksInputSchema,
   MAX_TABLE_FIELDS,
+  retryDeliveriesInputSchema,
   retryDeliveryInputSchema,
   rowIdSchema,
+  SENT_AGAIN_DAYS,
   updateWebhookInputSchema,
   webhookDeliveriesInputSchema,
   webhookIdInputSchema,
@@ -58,7 +60,12 @@ import {
   webhooksSeenBy,
   webhookTableId,
 } from "../webhooks.js";
-import { retryDelivery } from "../outbound/deliveries.js";
+import {
+  countGivenUp,
+  deliveriesLeft,
+  retryDelivery,
+  retryGivenUp,
+} from "../outbound/deliveries.js";
 import type { Context } from "./context.js";
 import {
   assertGrants,
@@ -714,11 +721,7 @@ export const catalogSharingProcedures = {
           "no_row",
         );
         await webhookSeenBy(ctx.db, access.user.id, input.webhookId);
-        const deliveries = await listDeliveries(
-          ctx.db,
-          input.webhookId,
-          input.limit,
-        );
+        const deliveries = await listDeliveries(ctx.db, input.webhookId, input);
         const read = await rowsTheyRead(
           ctx,
           access,
@@ -731,7 +734,30 @@ export const catalogSharingProcedures = {
             ...delivery,
             row: rowId === null ? null : (read.get(rowId) ?? null),
           })),
+          // How many it gave up may be sent again together, by how far back.
+          givenUp: await countGivenUp(ctx.db, input.webhookId, SENT_AGAIN_DAYS),
+          // How many stand in its line, one leaving after the other.
+          waiting:
+            (await deliveriesLeft(ctx.db, [input.webhookId])).get(
+              input.webhookId,
+            )?.waiting ?? 0,
         };
+      }),
+    ),
+  /** Sends again together what a webhook gave up these last days. */
+  retryDeliveries: asking({ asks: ["webhooks.manage"] })
+    .input(retryDeliveriesInputSchema)
+    .mutation(({ ctx, input: { webhookId, days } }) =>
+      handle(ctx, async () => {
+        const { user } = await tableAccess(
+          ctx,
+          await authorize(ctx),
+          await webhookTableId(ctx.db, webhookId),
+          "webhooks.manage",
+          "no_row",
+        );
+        await webhookSeenBy(ctx.db, user.id, webhookId);
+        return { queued: await retryGivenUp(ctx.db, webhookId, days) };
       }),
     ),
   retryDelivery: asking({ asks: ["webhooks.manage"] })

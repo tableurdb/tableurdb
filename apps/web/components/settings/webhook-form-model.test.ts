@@ -29,6 +29,8 @@ const saved: Hook = {
   createdBy: "Ada",
   createdAt: "2026-01-02T03:04:05.000Z",
   filterBroken: false,
+  failed: 0,
+  waiting: 0,
 };
 
 describe("webhookDraft", () => {

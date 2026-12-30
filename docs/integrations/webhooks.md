@@ -130,9 +130,10 @@ same event may come twice, or after a later one: `webhook-id` says which it is,
 **While the address is out of order** (no answer, a 429, a 502, a 503 or a 504)
 it is left alone, a minute at first, then as long as it has been failing, an hour
 at most. The next call that is due then asks, alone, whether it is back. The others
-wait meanwhile without using up their tries. Once a call goes through, what waited
-leaves, the oldest first as far as can be; after an outage of an hour or more, so do
-the calls that had failed and would have been tried hours later. A call that the
+stand in line meanwhile, without using up their tries. Once a call goes through, the
+line leaves in the order things happened, one call after the other and ten a second at
+most; after an outage of an hour or more, the calls that had failed and would have been
+tried hours later join it. A call that the
 address refuses for what it says (a 400, a 500) keeps its own times.
 
 A `Retry-After`, in seconds or as a date, is followed, up to a day. A **410**
@@ -143,3 +144,12 @@ the webhook switches itself off and tells them. A call that comes due while it i
 is given up, and stays in the list to be sent again. Turning it on again, or giving it
 another address or other headers, starts over: what still waits leaves at once. A test
 that goes through does the same.
+
+**After an outage that was longer,** the webhook says how many calls it gave up. Its list
+of deliveries shows those alone with **Failed only**, and sends them all again, or those
+of the last 2 or 7 days: they join the line. What was answered with a 2xx is never among
+them; a call that got no answer in time may have arrived, and its `webhook-id` says so.
+What happens meanwhile is sent at once, before the end of the line: go by `occurredAt`
+to keep the latest. Each says what its maker may read as it leaves, and what the webhook
+is told to send then, as any call sent again. Nothing leaves while the table or its base
+is in the trash.

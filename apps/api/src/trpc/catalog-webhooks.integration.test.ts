@@ -277,6 +277,103 @@ describe("a table's webhooks", () => {
     });
   });
 
+  describe("all that failed sent again together", () => {
+    const failures = async (webhookId: string, count: number) => {
+      const added = await world.db
+        .insertInto("deliveries")
+        .values(
+          Array.from({ length: count }, () => ({
+            webhookId,
+            event: "insert",
+            status: "failed" as const,
+            attempts: 8,
+            error: "HTTP 503",
+            payload: { id: "event", event: "insert" },
+          })),
+        )
+        .returning("id")
+        .execute();
+      return added.map(({ id }) => id);
+    };
+    const listed = async (webhookId: string) =>
+      (await owner.call().catalog.webhooks({ tableId })).webhooks.find(
+        ({ id }) => id === webhookId,
+      );
+    const failedOf = async (webhookId: string) =>
+      (await listed(webhookId))?.failed;
+
+    it("is counted on the webhook and in its log, then waits to be sent", async () => {
+      const { id } = await hook();
+      expect(await failedOf(id)).toBe(0);
+      await failures(id, 3);
+      expect(await failedOf(id)).toBe(3);
+      mailOff();
+      // A test that failed is not one of them, in the list as in the count.
+      await owner.call().catalog.testWebhook({ webhookId: id });
+      mailOn();
+      const log = await owner
+        .call()
+        .catalog.webhookDeliveries({ webhookId: id, failed: true });
+      expect(log.deliveries.map(({ status }) => status)).toEqual([
+        "failed",
+        "failed",
+        "failed",
+      ]);
+      expect(log.givenUp).toEqual([
+        { days: 2, count: 3 },
+        { days: 7, count: 3 },
+        { days: 30, count: 3 },
+      ]);
+      expect(
+        await owner.call().catalog.retryDeliveries({ webhookId: id, days: 2 }),
+      ).toEqual({ queued: 3 });
+      expect(await listed(id)).toMatchObject({ failed: 0, waiting: 3 });
+      const { deliveries } = await owner
+        .call()
+        .catalog.webhookDeliveries({ webhookId: id });
+      expect(deliveries.map(({ inLine }) => inLine)).toEqual([
+        false,
+        true,
+        true,
+        true,
+      ]);
+    });
+
+    it("is refused while the webhook is off, one or all, and nothing is given up again", async () => {
+      const { id } = await hook();
+      const [first = ""] = await failures(id, 2);
+      await owner
+        .call()
+        .catalog.updateWebhook({ webhookId: id, active: false });
+      const { catalog } = owner.call();
+      expect([
+        await errorCode(catalog.retryDeliveries({ webhookId: id, days: 30 })),
+        await errorCode(catalog.retryDelivery({ deliveryId: first })),
+      ]).toEqual(["webhook_switched_off", "webhook_switched_off"]);
+      expect(await failedOf(id)).toBe(2);
+    });
+
+    it("is refused to who may not manage the table's webhooks, and a stranger is told no such webhook exists", async () => {
+      const { id } = await hook();
+      await failures(id, 1);
+      expect(
+        await errorCode(
+          world.viewer
+            .call()
+            .catalog.retryDeliveries({ webhookId: id, days: 30 }),
+        ),
+      ).toBe("access_denied");
+      for (const webhookId of [id, NOWHERE]) {
+        expect(
+          await errorCode(
+            stranger.call().catalog.retryDeliveries({ webhookId, days: 30 }),
+          ),
+        ).toBe("no_row");
+      }
+      expect(await failedOf(id)).toBe(1);
+    });
+  });
+
   describe("a webhook deleted", () => {
     it("leaves the table's list, with its deliveries", async () => {
       const { id } = await hook();

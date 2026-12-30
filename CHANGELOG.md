@@ -24,6 +24,12 @@ first.
   ninety after it. What a call was refused with can be written by the next action. The
   history says how many actions failed, and why. New refusals: `failures_too_long`,
   `every_row_failed`. ADR 0284.
+- **All that a webhook failed to send is sent again in one gesture.** After an outage
+  longer than a day, the webhook says how many deliveries it gave up; its log shows them
+  alone and sends them again together, one after the other in the order things happened,
+  without holding up automations and notifications. New refusal:
+  `webhook_switched_off`, for a delivery sent again while its webhook is off, which was
+  given up again without a word. Migration 0038. ADR 0283.
 - **A run that failed goes on from the action that failed.** What was done before is not
   done again: no second mail, no second order. Put right what stopped it, then "Go on",
   under one run or for all those that failed: after a night's outage, one gesture. One
@@ -47,12 +53,18 @@ first.
   little more than a day, eight times, where it was given up after 36 minutes. While the
   address does not answer, one call at a time asks whether it is back and the others
   wait, so that a dead address no longer holds up automations and notifications; they
-  leave once it answers. `Retry-After` is followed. The webhook switches itself off
+  leave once it answers, one after the other, in the order things happened. `Retry-After` is followed. The webhook switches itself off
   after five days without a call that goes through, no longer after ten given up in a
   row, or at once on a 410. Its maker is told after two hours: a new event, "Webhook you
   created whose address does not answer", in each person's notification settings. A
   receiver may be given an event a day after it happened: `occurredAt` says when.
   Migration 0035. ADR 0283.
+
+### Fixed
+
+- **A webhook's call that waits, or is sent again, follows the webhook as it is now:** it
+  carries no value once the webhook is told to send none, and does not leave while its
+  table or its base is in the trash.
 
 ## 0.42.0 - 2026-12-30
 

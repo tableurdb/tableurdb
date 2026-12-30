@@ -181,49 +181,57 @@ describe("row events in graphile-worker", () => {
       expect(delivery.event).toBe("insert");
     }
     // One failed against a private address, to be tried again. The other
-    // either left beside it, or found the address left alone.
+    // either left beside it, or found the address left alone. Nothing else is
+    // left to run: the event and its consumers are done.
     expect(deliveries.map((delivery) => delivery.attempts)).toContain(1);
-    const next = await queued(TASKS.deliveryAttempt);
-    expect(next.map((job) => job.key).sort()).toEqual(
+    expect((await queued()).map((job) => job.key).sort()).toEqual(
       deliveries
-        .map((delivery) => `delivery:${delivery.id}:${delivery.attempts}`)
+        .map((delivery) =>
+          delivery.inLine
+            ? `webhook_line:${String(delivery.webhookId)}`
+            : `delivery:${delivery.id}:${delivery.attempts}`,
+        )
         .sort(),
     );
-    // Nothing else is left to run: the event and its consumers are done.
-    expect(
-      (await queued()).filter(
-        (job) => job.task_identifier !== TASKS.deliveryAttempt,
-      ),
-    ).toEqual([]);
   });
 
-  it("puts off a delivery to an address left alone, by a job of its own", async () => {
+  it("has the deliveries to an address left alone stand in line, moved by one job", async () => {
     await pool.query("delete from graphile_worker._private_jobs");
     await database.deleteFrom("deliveries").execute();
     const quietUntil = new Date(Date.now() + 30 * 60_000);
-    await database
-      .updateTable("webhooks")
-      .set({ failingSince: new Date(), quietUntil })
-      .execute();
+    const alone = (until: Date | null) =>
+      database
+        .updateTable("webhooks")
+        .set({ failingSince: until && new Date(), quietUntil: until })
+        .execute();
+    await alone(quietUntil);
     const deps = { db: database, bus, log: () => undefined };
-    await createRows(deps, await scope(), [{ values: { title: "Later" } }], {
-      source: "web",
-    });
+    await createRows(
+      deps,
+      await scope(),
+      ["Later", "Later still"].map((title) => ({ values: { title } })),
+      { source: "web" },
+    );
     await work();
-    const delivery = await database
-      .selectFrom("deliveries")
-      .selectAll()
-      .executeTakeFirstOrThrow();
-    expect(delivery).toMatchObject({ status: "pending", attempts: 0 });
-    // The job that found it left alone held the same key while it ran.
-    const [job, ...others] = await queued(TASKS.deliveryAttempt);
+    const states = () =>
+      database
+        .selectFrom("deliveries")
+        .select(["status", "attempts", "inLine"])
+        .execute();
+    const waits = { status: "pending", attempts: 0, inLine: true };
+    expect(await states()).toEqual([waits, waits]);
+    expect(await queued(TASKS.deliveryAttempt)).toEqual([]);
+    const [job, ...others] = await queued(TASKS.webhookLine);
     expect(others).toEqual([]);
-    expect(job?.key).toBe(`delivery:${delivery.id}:0`);
-    expect(Number(job?.run_at)).toBeGreaterThanOrEqual(Number(quietUntil));
-    await database
-      .updateTable("webhooks")
-      .set({ failingSince: null, quietUntil: null })
-      .execute();
+    expect(Number(job?.run_at)).toBeGreaterThan(Number(quietUntil));
+    // Its turn comes: the first is tried, and the address left alone again.
+    await alone(null);
+    await pool.query("update graphile_worker._private_jobs set run_at = now()");
+    await work();
+    expect(
+      (await states()).sort((one, other) => other.attempts - one.attempts),
+    ).toEqual([{ status: "pending", attempts: 1, inLine: false }, waits]);
+    expect(await queued(TASKS.webhookLine)).toHaveLength(1);
   });
 
   it("tells of an update by the fields it changed, and nothing of one that changed none", async () => {
