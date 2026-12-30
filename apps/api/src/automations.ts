@@ -169,6 +169,12 @@ import type { RowsFixed } from "./row-ceilings.js";
 import { shareFileAddress } from "./share-address.js";
 import { assertPublicHttps, failureText } from "./webhooks.js";
 import { type Actor, presentRecord } from "./public-api/index.js";
+import {
+  exactInstant,
+  lastCursor,
+  pastCursor,
+  type TrailCursor,
+} from "./trail-cursor.js";
 import { madeNamesFor, readGateSettings, readMailVoice } from "./settings.js";
 import { liveBase, liveTable } from "./data/live.js";
 import {
@@ -1559,21 +1565,43 @@ export function withoutScriptWords<
   };
 }
 
+/** The runs an automation's history may show alone. */
+export const RUNS_ALONE = ["waiting", "left", "failed", "in_part"] as const;
+
 /**
- * The runs of an automation, the last first; or those that wait alone, the
- * first to go on first; or those of `among`. `resumesAt` is said of a run that
- * can be stopped.
+ * How many actions of a run read as `r` failed and were passed over, as the
+ * history counts them (`failedSteps`): less those done again since.
+ */
+const failedActions = sql<number>`(
+  select coalesce(sum(case when (step->>'ok')::boolean
+    then -coalesce((step->>'again')::int, 0) else 1 end), 0)
+  from jsonb_array_elements(coalesce(r.steps, '[]')) step
+)`;
+
+/**
+ * An automation's runs, the last one first, a page at a time; those that wait,
+ * alone, the first to go on first. `among` names those that failed and that
+ * the reader may have go on; `resumesAt` is said of a run that can be stopped.
  */
 export async function listRuns(
   db: Database,
   automationId: string,
   {
     limit,
-    waiting,
+    only,
     among,
-  }: { limit: number; waiting: boolean; among?: readonly string[] | undefined },
+    cursor,
+  }: {
+    limit: number;
+    only?: (typeof RUNS_ALONE)[number] | undefined;
+    among: readonly string[];
+    cursor?: TrailCursor | undefined;
+  },
 ) {
-  const rows = await db
+  const waiting = only === "waiting";
+  const at = waiting ? "w.resumeAt" : "r.startedAt";
+  const order = waiting ? "asc" : "desc";
+  const found = await db
     .selectFrom("automationRuns as r")
     .leftJoin("users as u", "u.id", "r.triggeredBy")
     .leftJoin("users as t", "t.id", "r.takenUpBy")
@@ -1594,22 +1622,25 @@ export async function listRuns(
       "t.displayName as takenUpBy",
       "w.resumeAt",
       "w.keptAt",
+      exactInstant(at).as("occurredExact"),
     ])
     .where("r.automationId", "=", automationId)
-    .$if(waiting, (query) =>
-      query.where("w.resumeAt", "is not", null).orderBy("w.resumeAt"),
+    .$if(waiting, (query) => query.where("w.resumeAt", "is not", null))
+    .$if(only === "left", (query) =>
+      query.where("r.id", "=", sql<string>`any(${sqlArray(among, "uuid")})`),
     )
-    .$if(among !== undefined, (query) =>
-      query.where(
-        "r.id",
-        "=",
-        sql<string>`any(${sqlArray(among ?? [], "uuid")})`,
-      ),
+    .$if(only === "failed", (query) => query.where("r.status", "=", "failed"))
+    .$if(only === "in_part", (query) =>
+      query.where("r.status", "=", "success").where(failedActions, ">", 0),
     )
-    .orderBy("r.startedAt", "desc")
-    .limit(limit)
+    .where(pastCursor(cursor, waiting, { at, id: "r.id" }))
+    .orderBy(at, order)
+    .orderBy("r.id", order)
+    // One more than asked, to know whether the list goes on.
+    .limit(limit + 1)
     .execute();
-  return rows.map(({ resumeAt, keptAt, ...row }) => {
+  const page = found.slice(0, limit);
+  const runs = page.map(({ resumeAt, keptAt, occurredExact: _, ...row }) => {
     // As `logRun` keeps them.
     const steps: Step[] | null = row.steps;
     return {
@@ -1622,6 +1653,7 @@ export async function listRuns(
       finishedAt: row.finishedAt?.toISOString() ?? null,
     };
   });
+  return { runs, next: found.length > limit ? lastCursor(page) : null };
 }
 
 /* ------------------------------------------------------------------ */

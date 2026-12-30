@@ -1,8 +1,9 @@
 import { type AutomationTrigger, triggerRow } from "@tableurdb/core";
 import {
   Button,
-  Checkbox,
+  Label,
   Loading,
+  Select,
   SkeletonRows,
   TableScroll,
 } from "@tableurdb/ui";
@@ -10,13 +11,14 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import {
   keepPreviousData,
-  useQuery,
+  useInfiniteQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useErrorText } from "../../lib/errors";
-import { useWhen } from "../../lib/i18n";
+import { formatElapsed } from "../../lib/format";
+import { useLocale, useWhen } from "../../lib/i18n";
 import { sortRows } from "../../lib/sort-rows";
 import { type RouterOutputs, trpc, useTRPC } from "../../lib/trpc";
 import { ConfirmDialog, Refusal, useRefusal } from "../shell/dialogs";
@@ -42,6 +44,16 @@ import { useTableFrame } from "./table-page";
 
 type LoggedRun = RouterOutputs["automations"]["runs"]["runs"][number];
 
+/** The runs a history may show alone, `all` standing for every one. */
+type Shown = "all" | "failed" | "in_part" | "waiting" | "left";
+
+/** How long a run took, from its start to its end, its waits included. */
+function tookMs(run: LoggedRun): number | null {
+  return run.finishedAt === null || run.status === "skipped"
+    ? null
+    : Date.parse(run.finishedAt) - Date.parse(run.startedAt);
+}
+
 export function RunsList(props: {
   automationId: string;
   /** What starts it now. */
@@ -49,7 +61,9 @@ export function RunsList(props: {
 }) {
   const { automationId, trigger } = props;
   const { t } = useLingui();
+  const { locale } = useLocale();
   const when = useWhen();
+  const chooser = useId();
   const labels = useLabels();
   const errorText = useErrorText();
   const table = useTableFrame();
@@ -63,22 +77,25 @@ export function RunsList(props: {
   const [stopping, setStopping] = useState<LoggedRun | "all" | null>(null);
   // What is about to go on from where it failed: a run, or all that may.
   const [goingOn, setGoingOn] = useState<LoggedRun | "all" | null>(null);
-  // The runs shown alone: those that wait, or that failed and may go on.
-  const [only, setOnly] = useState<"waiting" | "left" | undefined>();
-  const runs = useQuery({
-    ...api.automations.runs.queryOptions({
-      automationId,
-      limit: 50,
-      only,
-    }),
-    placeholderData: keepPreviousData,
-  });
-  const waiting = runs.data?.waiting ?? 0;
-  const left = runs.data?.left ?? 0;
-  const leftOut = runs.data?.leftOut ?? 0;
+  const [shown, setShown] = useState<Shown>("all");
+  const runs = useInfiniteQuery(
+    api.automations.runs.infiniteQueryOptions(
+      { automationId, ...(shown === "all" ? {} : { only: shown }) },
+      {
+        getNextPageParam: (page) => page.next ?? undefined,
+        placeholderData: keepPreviousData,
+      },
+    ),
+  );
+  const { waiting, left, leftOut } = runs.data?.pages[0] ?? {
+    waiting: 0,
+    left: 0,
+    leftOut: 0,
+  };
+  const listed = runs.data?.pages.flatMap((page) => page.runs) ?? [];
   const refresh = () =>
     queryClient.invalidateQueries({
-      queryKey: api.automations.runs.queryKey({ automationId }),
+      queryKey: api.automations.runs.infiniteQueryKey({ automationId }),
     });
   async function stop(which: LoggedRun | "all") {
     const { stopped } = await trpc.automations.stopWaiting.mutate({
@@ -130,18 +147,49 @@ export function RunsList(props: {
       }),
     ]);
   }
-  const columns = useColumnSort<"date" | "row" | "trigger" | "result" | "by">();
+  const columns = useColumnSort<
+    "date" | "took" | "row" | "trigger" | "result" | "by"
+  >();
   const rows = sortRows(
-    runs.data?.runs ?? [],
+    listed,
     columns.sort,
     (run, key) => {
       if (key === "date") return run.startedAt;
+      if (key === "took") return tookMs(run);
       if (key === "row") return run.row?.title;
       if (key === "trigger") return labels.started(run.trigger);
       if (key === "result") return run.status;
       return run.triggeredBy;
     },
     (run) => run.id,
+  );
+  const took = (run: LoggedRun) => {
+    const ms = tookMs(run);
+    return ms === null ? "—" : formatElapsed(ms, locale);
+  };
+  const none: Record<Shown, string> = {
+    all: t`No runs yet.`,
+    failed: t`No run failed.`,
+    in_part: t`No run went on after an action that failed.`,
+    waiting: t`No run is waiting.`,
+    left: t`No run that failed may go on.`,
+  };
+  const choices: Record<Shown, string> = {
+    all: t`All the runs`,
+    failed: t`Those that failed`,
+    in_part: t`Those that went on after an action that failed`,
+    waiting: t`Those that wait: ${{ count: waiting }}`,
+    left: t`Those that failed and may go on: ${{ count: left + leftOut }}`,
+  };
+  /** A choice that would show nothing is not offered, once it is known. */
+  const offered = (Object.keys(choices) as Shown[]).filter(
+    (choice) =>
+      choice === shown ||
+      (choice === "waiting"
+        ? waiting > 0
+        : choice === "left"
+          ? left + leftOut > 0
+          : true),
   );
   const waitText = useWaitText();
   const passedText = (failed: number) =>
@@ -168,58 +216,46 @@ export function RunsList(props: {
   return (
     <>
       <Refusal text={refusal.text} />
-      {waiting > 0 || only === "waiting" ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-          <label className="flex items-center gap-2">
-            <Checkbox
-              checked={only === "waiting"}
-              onChange={(event) =>
-                setOnly(event.target.checked ? "waiting" : undefined)
-              }
-            />
-            {t`Only the runs that wait: ${{ count: waiting }}`}
-          </label>
-          {waiting > 1 ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setStopping("all")}
-            >
-              {t`Stop them all`}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {left + leftOut > 0 || only === "left" ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-          <label className="flex items-center gap-2">
-            <Checkbox
-              checked={only === "left"}
-              onChange={(event) =>
-                setOnly(event.target.checked ? "left" : undefined)
-              }
-            />
-            {t`Only the runs that failed and may go on: ${{ count: left + leftOut }}`}
-          </label>
-          {left > 1 ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setGoingOn("all")}
-            >
-              {plural(left, {
-                one: "Go on with the # run that failed",
-                other: "Go on with the # runs that failed",
-              })}
-            </Button>
-          ) : null}
-          {leftOut > 0 ? (
-            <p className="basis-full text-muted-foreground">
-              {leftOutText(leftOut)}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <Label htmlFor={chooser}>{t`Show`}</Label>
+        <Select
+          id={chooser}
+          className="h-8 w-auto max-w-full"
+          value={shown}
+          onChange={(event) => setShown(event.target.value as Shown)}
+        >
+          {offered.map((choice) => (
+            <option key={choice} value={choice}>
+              {choices[choice]}
+            </option>
+          ))}
+        </Select>
+        {waiting > 1 ? (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setStopping("all")}
+          >
+            {plural(waiting, {
+              one: "Stop the # run that waits",
+              other: "Stop the # runs that wait",
+            })}
+          </Button>
+        ) : null}
+        {left > 1 ? (
+          <Button size="sm" variant="outline" onClick={() => setGoingOn("all")}>
+            {plural(left, {
+              one: "Go on with the # run that failed",
+              other: "Go on with the # runs that failed",
+            })}
+          </Button>
+        ) : null}
+        {leftOut > 0 ? (
+          <p className="basis-full text-muted-foreground">
+            {leftOutText(leftOut)}
+          </p>
+        ) : null}
+      </div>
       <TableScroll label={t`Runs`} both>
         {runs.isLoading ? (
           <Loading>
@@ -229,11 +265,12 @@ export function RunsList(props: {
         {runs.isError && !runs.data ? (
           <LoadFailed error={runs.error} part />
         ) : null}
-        {runs.data && runs.data.runs.length > 0 ? (
+        {listed.length > 0 ? (
           <table className="w-full text-xs">
             <thead className="sticky top-0 bg-muted text-left">
               <tr>
                 {columns.header("date", t`Date`, "px-2 py-1")}
+                {columns.header("took", t`Duration`, "px-2 py-1")}
                 {columns.header("row", t`Row`, "px-2 py-1")}
                 {columns.header("trigger", t`Trigger`, "px-2 py-1")}
                 {columns.header("result", t`Result`, "px-2 py-1")}
@@ -245,6 +282,9 @@ export function RunsList(props: {
                 <tr key={run.id} className="border-t border-border align-top">
                   <td className="px-2 py-1 whitespace-nowrap">
                     {when.instant(run.startedAt)}
+                  </td>
+                  <td className="px-2 py-1 whitespace-nowrap tabular-nums">
+                    {took(run)}
                   </td>
                   <td className="max-w-48 px-2 py-1">
                     {run.row ? (
@@ -318,14 +358,19 @@ export function RunsList(props: {
             </tbody>
           </table>
         ) : null}
-        {runs.data?.runs.length === 0 ? (
-          <p className="p-3 text-sm text-muted-foreground">
-            {only === "waiting"
-              ? t`No run is waiting.`
-              : only === "left"
-                ? t`No run that failed may go on.`
-                : t`No runs yet.`}
-          </p>
+        {runs.data && listed.length === 0 ? (
+          <p className="p-3 text-sm text-muted-foreground">{none[shown]}</p>
+        ) : null}
+        {runs.hasNextPage ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="m-1"
+            disabled={runs.isFetchingNextPage}
+            onClick={() => void runs.fetchNextPage()}
+          >
+            {runs.isFetchingNextPage ? t`Loading` : t`Show more`}
+          </Button>
         ) : null}
       </TableScroll>
       {again ? (

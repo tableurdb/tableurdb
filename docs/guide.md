@@ -589,7 +589,7 @@ besides. What comes after the wait reads the row as it is then, and the
 automation as it is then too: a text corrected meanwhile is the one that is
 sent. A day counts from one hour to the same hour, to the minute. The run stays
 one line under **Runs**, "Waiting", with the moment it goes on; **Stop** ends it
-there, and **Stop them all** every one that waits. Nothing more is done when the
+there, and **Stop the 12 runs that wait** every one that waits. Nothing more is done when the
 row has been deleted, when the wait has been taken out of the automation, or
 when the automation is switched off as the wait ends: the run says which. Up to
 10,000 runs of an automation wait at once. Those of a table in the trash go on
@@ -666,6 +666,11 @@ started it, and how each of its steps went; one that stopped in the middle of
 other rows names the row it stopped at. A failed run also tells its author. Runs
 are kept 30 days.
 
+**Runs** lists what an automation has done, the last first, with how long each run took,
+its waits included. **Show** keeps those that failed, those that went on after an action
+that failed, or those that wait; **Show more**, at the end of the list, reads further
+back.
+
 Once what stopped a run is put right, **Go on from action 3**, under a run that failed,
 does that action once more, then those after it. What was done before is not done
 again: no second mail, no second order. In a loop, it takes the row that failed, then
@@ -678,8 +683,8 @@ actions already done stay as they were: correct, add or remove what comes from t
 on. Each acts as it did, the history says who had it go on, and a run started by hand is
 taken up by whoever started it. When the automation has run on the same row since, its
 button pressed again or the row changed again, what was left may be done already: such a
-run is left out when they all go on, and goes on by itself once you have looked. Tick
-**Only the runs that failed and may go on** to find them, however old.
+run is left out when they all go on, and goes on by itself once you have looked. Under
+**Show**, **Those that failed and may go on** finds them, however old.
 What a call, a script or a link had given is kept for it, sealed, until then; what was
 given to its author goes to nobody else, so that such a run goes on only while the
 automation is theirs, or once they have saved it again. One that answers its caller keeps

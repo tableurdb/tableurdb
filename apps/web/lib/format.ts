@@ -196,6 +196,25 @@ export function formatSpan(milliseconds: number, language: string): string {
   }).format(milliseconds / length);
 }
 
+/**
+ * How long something took, about: in the longest unit it fills, with one
+ * decimal under ten of them ("1.5 min", "38 sec").
+ */
+export function formatElapsed(milliseconds: number, language: string): string {
+  const whole = Math.max(0, Math.round(milliseconds));
+  const [unit, length] = SPANS.find(([, size]) => whole >= size) ?? [
+    "millisecond" as const,
+    1,
+  ];
+  const count = whole / length;
+  return new Intl.NumberFormat(intlLocale(language), {
+    style: "unit",
+    unit,
+    unitDisplay: "short",
+    maximumFractionDigits: count < 10 && unit !== "millisecond" ? 1 : 0,
+  }).format(count);
+}
+
 /** Shape a value for writing: attachment objects become keys, links stay with setLinks. */
 export function toWriteValue(
   fieldType: string,

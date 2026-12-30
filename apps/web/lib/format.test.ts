@@ -7,6 +7,7 @@ import {
   formatInstant,
   intlLocale,
   toWriteValue,
+  formatElapsed,
   formatSpan,
 } from "./format";
 
@@ -180,5 +181,27 @@ describe("a length of time said whole", () => {
     expect(formatSpan(0, "en")).toBe("0 milliseconds");
     expect(formatSpan(600_000, "fr").replace(/\s/gu, " ")).toBe("10 minutes");
     expect(formatSpan(259_200_000, "de").replace(/\s/gu, " ")).toBe("3 Tage");
+  });
+});
+
+describe("how long something took", () => {
+  const written = (ms: number, language = "en") =>
+    formatElapsed(ms, language).replace(/\s/gu, " ");
+
+  it("is said about, in the longest unit it fills", () => {
+    expect(written(340)).toBe("340 ms");
+    expect(written(1000)).toBe("1 sec");
+    expect(written(3_449)).toBe("3.4 secs");
+    expect(written(38_600)).toBe("39 secs");
+    expect(written(90_000)).toBe("1.5 mins");
+    expect(written(5 * 3_600_000 + 60_000)).toBe("5 hrs");
+    expect(written(3 * 86_400_000)).toBe("3 days");
+    expect(written(3_449, "fr")).toBe("3,4 s");
+  });
+
+  it("is never less than nothing", () => {
+    expect(written(0)).toBe("0 ms");
+    expect(written(-12)).toBe("0 ms");
+    expect(written(0.4)).toBe("0 ms");
   });
 });

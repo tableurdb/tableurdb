@@ -48,11 +48,17 @@ export function lastCursor(
  * The events of a trail read as `e` past the cursor, every one without:
  * later ones walking toward the present, earlier ones walking back. The
  * instant comes first, on its own, so that the index on it finds where to
- * start.
+ * start. Another list in the order of an instant names its own columns.
  */
-export function pastCursor(cursor: TrailCursor | undefined, asc: boolean) {
+export function pastCursor(
+  cursor: TrailCursor | undefined,
+  asc: boolean,
+  columns = { at: "e.occurredAt", id: "e.id" },
+) {
   if (!cursor) return sql<boolean>`true`;
+  const at = sql.ref(columns.at);
+  const id = sql.ref(columns.id);
   return asc
-    ? sql<boolean>`(e.occurred_at >= ${cursor.at}::timestamptz and (e.occurred_at > ${cursor.at}::timestamptz or e.id > ${cursor.id}::uuid))`
-    : sql<boolean>`(e.occurred_at <= ${cursor.at}::timestamptz and (e.occurred_at < ${cursor.at}::timestamptz or e.id < ${cursor.id}::uuid))`;
+    ? sql<boolean>`(${at} >= ${cursor.at}::timestamptz and (${at} > ${cursor.at}::timestamptz or ${id} > ${cursor.id}::uuid))`
+    : sql<boolean>`(${at} <= ${cursor.at}::timestamptz and (${at} < ${cursor.at}::timestamptz or ${id} < ${cursor.id}::uuid))`;
 }

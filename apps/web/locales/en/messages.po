@@ -1972,6 +1972,10 @@ msgstr "{waiting, plural, one {More than # change not sent yet.} other {More tha
 msgid "{waiting, plural, one {Stop the # run that waits?} other {Stop the # runs that wait?}}"
 msgstr "{waiting, plural, one {Stop the # run that waits?} other {Stop the # runs that wait?}}"
 
+#: components/table/automation-runs.tsx
+msgid "{waiting, plural, one {Stop the # run that waits} other {Stop the # runs that wait}}"
+msgstr "{waiting, plural, one {Stop the # run that waits} other {Stop the # runs that wait}}"
+
 #: components/table/view-print.tsx
 msgid "{way}, empty first"
 msgstr "{way}, empty first"
@@ -4151,6 +4155,10 @@ msgstr "All kept lines"
 #: components/grid/grid-tips.tsx
 msgid "All shortcuts"
 msgstr "All shortcuts"
+
+#: components/table/automation-runs.tsx
+msgid "All the runs"
+msgstr "All the runs"
 
 #: components/admin/auth-labels.ts
 msgid "All their sessions"
@@ -7792,6 +7800,7 @@ msgid "Duplicating {name}…"
 msgstr "Duplicating {name}…"
 
 #: components/fields/field-meta.tsx
+#: components/table/automation-runs.tsx
 msgid "Duration"
 msgstr "Duration"
 
@@ -11793,6 +11802,7 @@ msgstr "Load by source"
 #: components/dashboards/widget-form.tsx
 #: components/shell/notification-bell.tsx
 #: components/shell/palette-rows.tsx
+#: components/table/automation-runs.tsx
 #: components/views/calendar-feed.tsx
 msgid "Loading"
 msgstr "Loading"
@@ -13419,12 +13429,20 @@ msgid "No rule names it."
 msgstr "No rule names it."
 
 #: components/table/automation-runs.tsx
+msgid "No run failed."
+msgstr "No run failed."
+
+#: components/table/automation-runs.tsx
 msgid "No run is waiting."
 msgstr "No run is waiting."
 
 #: components/table/automation-runs.tsx
 msgid "No run that failed may go on."
 msgstr "No run that failed may go on."
+
+#: components/table/automation-runs.tsx
+msgid "No run went on after an action that failed."
+msgstr "No run went on after an action that failed."
 
 #: components/shell/jobs-menu.tsx
 msgid "No running tasks"
@@ -14289,14 +14307,6 @@ msgstr "Only the rows linked to a row that cannot be found ({table}, {field})"
 #: components/settings/table-rules-panel.tsx
 msgid "Only the rows that match"
 msgstr "Only the rows that match"
-
-#: components/table/automation-runs.tsx
-msgid "Only the runs that failed and may go on: {count}"
-msgstr "Only the runs that failed and may go on: {count}"
-
-#: components/table/automation-runs.tsx
-msgid "Only the runs that wait: {count}"
-msgstr "Only the runs that wait: {count}"
 
 #: components/oauth/consent-page.tsx
 msgid "Only these tables: {tables}"
@@ -17814,6 +17824,7 @@ msgstr "Shorter"
 
 #: components/admin/logs-tab.tsx
 #: components/shell/base-diagram.tsx
+#: components/table/automation-runs.tsx
 msgid "Show"
 msgstr "Show"
 
@@ -17856,6 +17867,7 @@ msgstr "Show every row"
 
 #: components/public/public-kanban.tsx
 #: components/public/public-view.tsx
+#: components/table/automation-runs.tsx
 #: components/table/row-trash-dialog.tsx
 msgid "Show more"
 msgstr "Show more"
@@ -18741,10 +18753,6 @@ msgstr "Stop the former secret of “{name}”?"
 #: components/table/automation-runs.tsx
 msgid "Stop the run started on {date}"
 msgstr "Stop the run started on {date}"
-
-#: components/table/automation-runs.tsx
-msgid "Stop them all"
-msgstr "Stop them all"
 
 #: components/public/unsubscribe-page.tsx
 msgid "Stop these emails"
@@ -22158,6 +22166,22 @@ msgstr "this year"
 #: components/settings/restore-points.tsx
 msgid "Those made by hand are kept beside them."
 msgstr "Those made by hand are kept beside them."
+
+#: components/table/automation-runs.tsx
+msgid "Those that failed"
+msgstr "Those that failed"
+
+#: components/table/automation-runs.tsx
+msgid "Those that failed and may go on: {count}"
+msgstr "Those that failed and may go on: {count}"
+
+#: components/table/automation-runs.tsx
+msgid "Those that wait: {count}"
+msgstr "Those that wait: {count}"
+
+#: components/table/automation-runs.tsx
+msgid "Those that went on after an action that failed"
+msgstr "Those that went on after an action that failed"
 
 #: components/history/setting-words.ts
 #: components/settings/webhook-event-label.ts

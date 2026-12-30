@@ -1972,6 +1972,10 @@ msgstr "{waiting, plural, one {Mais de # alteração ainda não enviada.} other 
 msgid "{waiting, plural, one {Stop the # run that waits?} other {Stop the # runs that wait?}}"
 msgstr "{waiting, plural, one {Parar a # execução em espera?} other {Parar as # execuções em espera?}}"
 
+#: components/table/automation-runs.tsx
+msgid "{waiting, plural, one {Stop the # run that waits} other {Stop the # runs that wait}}"
+msgstr "{waiting, plural, one {Parar a # execução em espera} other {Parar as # execuções em espera}}"
+
 #: components/table/view-print.tsx
 msgid "{way}, empty first"
 msgstr "{way}, vazias primeiro"
@@ -4151,6 +4155,10 @@ msgstr "Todas as linhas guardadas"
 #: components/grid/grid-tips.tsx
 msgid "All shortcuts"
 msgstr "Todos os atalhos"
+
+#: components/table/automation-runs.tsx
+msgid "All the runs"
+msgstr "Todas as execuções"
 
 #: components/admin/auth-labels.ts
 msgid "All their sessions"
@@ -7792,6 +7800,7 @@ msgid "Duplicating {name}…"
 msgstr "A duplicar {name}…"
 
 #: components/fields/field-meta.tsx
+#: components/table/automation-runs.tsx
 msgid "Duration"
 msgstr "Duração"
 
@@ -11793,6 +11802,7 @@ msgstr "Carga por fonte"
 #: components/dashboards/widget-form.tsx
 #: components/shell/notification-bell.tsx
 #: components/shell/palette-rows.tsx
+#: components/table/automation-runs.tsx
 #: components/views/calendar-feed.tsx
 msgid "Loading"
 msgstr "A carregar"
@@ -13419,12 +13429,20 @@ msgid "No rule names it."
 msgstr "Nenhuma regra o refere."
 
 #: components/table/automation-runs.tsx
+msgid "No run failed."
+msgstr "Nenhuma execução falhou."
+
+#: components/table/automation-runs.tsx
 msgid "No run is waiting."
 msgstr "Nenhuma execução está em espera."
 
 #: components/table/automation-runs.tsx
 msgid "No run that failed may go on."
 msgstr "Nenhuma execução que falhou pode continuar."
+
+#: components/table/automation-runs.tsx
+msgid "No run went on after an action that failed."
+msgstr "Nenhuma execução continuou após uma ação falhada."
 
 #: components/shell/jobs-menu.tsx
 msgid "No running tasks"
@@ -14289,14 +14307,6 @@ msgstr "Apenas as linhas ligadas a uma linha que não foi encontrada ({table}, {
 #: components/settings/table-rules-panel.tsx
 msgid "Only the rows that match"
 msgstr "Só as linhas que correspondem"
-
-#: components/table/automation-runs.tsx
-msgid "Only the runs that failed and may go on: {count}"
-msgstr "Só as execuções que falharam e podem continuar: {count}"
-
-#: components/table/automation-runs.tsx
-msgid "Only the runs that wait: {count}"
-msgstr "Só as execuções em espera: {count}"
 
 #: components/oauth/consent-page.tsx
 msgid "Only these tables: {tables}"
@@ -17814,6 +17824,7 @@ msgstr "Mais baixo"
 
 #: components/admin/logs-tab.tsx
 #: components/shell/base-diagram.tsx
+#: components/table/automation-runs.tsx
 msgid "Show"
 msgstr "Mostrar"
 
@@ -17856,6 +17867,7 @@ msgstr "Mostrar todas as linhas"
 
 #: components/public/public-kanban.tsx
 #: components/public/public-view.tsx
+#: components/table/automation-runs.tsx
 #: components/table/row-trash-dialog.tsx
 msgid "Show more"
 msgstr "Mostrar mais"
@@ -18741,10 +18753,6 @@ msgstr "Parar o segredo anterior de «{name}»?"
 #: components/table/automation-runs.tsx
 msgid "Stop the run started on {date}"
 msgstr "Parar a execução iniciada em {date}"
-
-#: components/table/automation-runs.tsx
-msgid "Stop them all"
-msgstr "Parar todas"
 
 #: components/public/unsubscribe-page.tsx
 msgid "Stop these emails"
@@ -22158,6 +22166,22 @@ msgstr "este ano"
 #: components/settings/restore-points.tsx
 msgid "Those made by hand are kept beside them."
 msgstr "Os criados à mão são mantidos à parte."
+
+#: components/table/automation-runs.tsx
+msgid "Those that failed"
+msgstr "As que falharam"
+
+#: components/table/automation-runs.tsx
+msgid "Those that failed and may go on: {count}"
+msgstr "As que falharam e podem continuar: {count}"
+
+#: components/table/automation-runs.tsx
+msgid "Those that wait: {count}"
+msgstr "As que estão em espera: {count}"
+
+#: components/table/automation-runs.tsx
+msgid "Those that went on after an action that failed"
+msgstr "As que continuaram após uma ação falhada"
 
 #: components/history/setting-words.ts
 #: components/settings/webhook-event-label.ts

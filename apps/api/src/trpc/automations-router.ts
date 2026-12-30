@@ -29,6 +29,7 @@ import {
   readsWhole,
   endWaits,
   listRuns,
+  RUNS_ALONE,
   pressButton,
   runAutomation,
   type RunLeft,
@@ -45,6 +46,7 @@ import {
   type AutomationDeps,
   type Step,
 } from "../automations.js";
+import { trailCursorSchema } from "../trail-cursor.js";
 import { pressButtonOnRows } from "../button-rows.js";
 import type { Context } from "./context.js";
 import {
@@ -449,19 +451,22 @@ export const automationsRouter = t.router({
       z.object({
         automationId: z.uuid(),
         limit: z.int().min(1).max(200).default(50),
-        // Those that wait alone, the first to go on first; or those that
-        // failed and may go on, left out of them all or not.
-        only: z.enum(["waiting", "left"]).optional(),
+        // Those that wait alone, the first to go on first; those that failed
+        // and may go on, left out of them all or not; those that failed; or
+        // those that went on after an action that failed.
+        only: z.enum(RUNS_ALONE).optional(),
+        cursor: trailCursorSchema.optional(),
       }),
     )
     .query(({ ctx, input }) =>
       handle(ctx, async () => {
         const access = await automationAccess(ctx, input.automationId);
         const left = await runsTheyTakeUp(ctx, access, input.automationId);
-        const runs = await listRuns(ctx.db, input.automationId, {
+        const { runs, next } = await listRuns(ctx.db, input.automationId, {
           limit: input.limit,
-          waiting: input.only === "waiting",
-          among: input.only === "left" ? [...left.runs.keys()] : undefined,
+          only: input.only,
+          among: [...left.runs.keys()],
+          cursor: input.cursor,
         });
         const whole = await readsWholeBase(
           ctx.db,
@@ -476,6 +481,7 @@ export const automationsRouter = t.router({
         const readInLoop = await loopRowsTheyRead(ctx, access, runs);
         const apart = [...left.runs.values()].filter((run) => run.ranSince);
         return {
+          next,
           // Of those that failed, how many they may have go on together, and
           // how many are left out of them: asked for one at a time.
           left: left.runs.size - apart.length,
