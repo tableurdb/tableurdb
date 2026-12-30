@@ -41,6 +41,7 @@ describe("a public link's password", () => {
   const owner = browser();
   const visitor = browser();
   let viewId = "";
+  let tableId = "";
 
   const link = async (password?: string) =>
     owner.call().catalog.createShare({
@@ -63,7 +64,7 @@ describe("a public link's password", () => {
     await enrollTotp(owner);
     const baseId = (await owner.call().catalog.createBase({ name: "Events" }))
       .id;
-    const tableId = (
+    tableId = (
       await owner.call().catalog.createTable({
         baseId,
         name: "Talks",
@@ -97,6 +98,28 @@ describe("a public link's password", () => {
     expect(await errorCode(visitor.call().share.rows({ token }))).toBe(
       "unknown_share",
     );
+  });
+
+  it("tells a form's visitor its title, and no name its base has", async () => {
+    const form = await owner
+      .call()
+      .catalog.createView({ tableId, name: "Draft 3", viewType: "form" });
+    const { token } = await owner
+      .call()
+      .catalog.createShare({ viewId: form.id });
+    const opened = () => visitor.call().share.open({ token });
+    // Until it has a title of its own, it goes by its view's name.
+    expect((await opened()).view?.name).toBe("Draft 3");
+    await owner.call().catalog.updateView({
+      viewId: form.id,
+      patch: {
+        form: { title: "Propose a talk", fields: [{ column: "title" }] },
+      },
+    });
+    const told = await opened();
+    expect(told.view?.name).toBe("Propose a talk");
+    expect(told.table).toBeNull();
+    expect(JSON.stringify(told)).not.toMatch(/Draft 3|Talks/);
   });
 
   it("opens a link with no password at once, and buys no proof", async () => {

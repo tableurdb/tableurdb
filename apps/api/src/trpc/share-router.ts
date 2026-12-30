@@ -440,11 +440,15 @@ export const shareRouter = t.router({
         }
         // Whether a form takes answers now, by the server's clock.
         const window = opened.standing;
+        const form =
+          opened.view.viewType === "form" ? (opened.config.form ?? {}) : null;
         return {
           locked: false as const,
           access: opened.access,
           view: {
-            name: opened.view.name,
+            // A form's visitor is told its title, and none of the names its
+            // view and its table have for who works in them.
+            name: form?.title || opened.view.name,
             viewType: opened.view.viewType,
             config: publicConfig(opened.config, opened.fields),
             window,
@@ -455,7 +459,7 @@ export const shareRouter = t.router({
             // shows it: its page is then a board.
             kanban: kanbanOf(opened),
           },
-          table: { name: opened.table.name },
+          table: form ? null : { name: opened.table.name },
           columns: linkColumns(opened.engine, opened.rows, opened.fields),
           allowCopy: opened.share.allowCopy,
           // Who opened a link kept to signed-in people: their answer to its

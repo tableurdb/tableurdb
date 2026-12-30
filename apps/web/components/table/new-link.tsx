@@ -171,6 +171,7 @@ export function NewLinkForm({
           <MadeLink
             link={made.link}
             embeddedAs={made.framed ? title : undefined}
+            sized={opens !== "rows"}
           />
         </div>
       ) : null}

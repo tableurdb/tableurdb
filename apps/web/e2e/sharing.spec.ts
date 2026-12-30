@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "./journey";
+import { expect, test, type Browser, type Locator, type Page } from "./journey";
 import pg from "pg";
 import {
   accessibilityViolations,
@@ -2646,6 +2646,266 @@ test("a public form is embedded in the site its link names, and in no other", as
   await named.waitForLoadState("networkidle");
   expect(revoked.asked).toEqual([]);
   await anonymous.close();
+});
+
+// The site pastes the code the dialog gives: the frame takes the form's
+// height, and the site's page goes to what comes next in it (ADR 0303).
+/** A form's or a dashboard's link in the page of a site, as it is pasted there. */
+async function embedded(browser: Browser, address: string, code: string) {
+  const anonymous = await browser.newContext({
+    ...from(address),
+    viewport: { width: 900, height: 700 },
+  });
+  const beside = '<div style="height: 1500px">The site</div>';
+  const other =
+    '<iframe id="other" title="Other" srcdoc="" style="border: 0; height: 150px"></iframe>';
+  await anonymous.route("https://portal.example.org/*", (route) => {
+    // The site's page scrolls, or a part of it does.
+    const held = route.request().url().endsWith("/held");
+    const style = held ? ' style="height: 100vh; overflow: auto"' : "";
+    return route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Site</title><style>body { margin: 0 }</style><div${style}>${beside}${code}${beside}${other}</div>`,
+    });
+  });
+  const visitor = await anonymous.newPage();
+  const frame = visitor.locator("iframe").first();
+  return {
+    anonymous,
+    visitor,
+    frame,
+    shown: frame.contentFrame(),
+    height: async () => (await frame.boundingBox())?.height ?? 0,
+  };
+}
+
+/** The code that a view's sharing dialog gives to paste in a site's page. */
+async function codeToPaste(page: Page): Promise<string> {
+  await page.getByRole("button", { name: "View actions" }).click();
+  await page.getByRole("menuitem", { name: "Share view" }).click();
+  const sharing = page.getByRole("dialog");
+  await sharing
+    .getByLabel("Sites that may embed it (optional)")
+    .fill("https://portal.example.org");
+  await sharing.getByRole("button", { name: "Create a link" }).click();
+  await expect(
+    sharing.getByRole("button", { name: "Copy the embed code" }),
+  ).toBeVisible();
+  return (await sharing.locator("code").nth(1).textContent()) ?? "";
+}
+
+test("an embedded form takes its height, and what comes next in it is shown", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Hugo Height");
+  const [table, tableId] = /^.*\/t\/([0-9a-f-]{36})/.exec(page.url()) ?? [];
+  const { id: viewId } = await makingAs(page)("catalog.createView", {
+    tableId,
+    name: "Draft 3",
+    viewType: "form",
+    config: {
+      form: {
+        title: "Join the workshop",
+        fields: [
+          {
+            section: "terms",
+            title: "The terms",
+            text: Array.from({ length: 60 }, (_, n) => `Line ${n + 1}`).join(
+              "\n",
+            ),
+          },
+          { column: "name", required: true },
+          { section: "more", title: "A last question", page: true },
+          { column: "notes" },
+        ],
+      },
+    },
+  });
+  await page.goto(`${table}/${viewId}`);
+  const code = await codeToPaste(page);
+  expect(code).toContain('title="Join the workshop"');
+
+  const { anonymous, visitor, frame, shown, height } = await embedded(
+    browser,
+    "198.51.100.80",
+    code,
+  );
+  for (const place of ["", "held"]) {
+    await visitor.goto(`https://portal.example.org/${place}`);
+    await frame.scrollIntoViewIfNeeded();
+    await expect.poll(height).toBeGreaterThan(1300);
+    const long = await height();
+    // All of it is there: nothing scrolls inside the frame.
+    expect(
+      await shown
+        .locator("html")
+        .evaluate((html) => html.scrollHeight - html.clientHeight),
+    ).toBe(0);
+    await expect(
+      shown.getByRole("heading", { name: "Join the workshop", level: 1 }),
+    ).toBeVisible();
+    // Another page that says a height is not heard, nor is another frame moved.
+    await visitor.evaluate(async () => {
+      window.postMessage({ height: 9000 }, "*");
+      await new Promise((heard) => setTimeout(heard, 0));
+    });
+    expect(await height()).toBe(long);
+    expect((await visitor.locator("#other").boundingBox())?.height).toBe(150);
+    // Neither what its maker calls the view, nor the table.
+    await expect(shown.getByText(/Draft 3|Samples/)).toHaveCount(0);
+
+    const name = shown.getByLabel("Name");
+    await name.fill("Ada");
+    // The window is left, and comes back in front: the keyboard is where it
+    // was, and the page where its reader had gone on to.
+    const top = (by: number) =>
+      visitor.evaluate((to) => {
+        const page = document.querySelector("body > div");
+        const moves =
+          page && page.scrollHeight > page.clientHeight
+            ? page
+            : document.documentElement;
+        moves.scrollTop += to;
+        return moves.scrollTop;
+      }, by);
+    // (A browser that scrolls to it by itself takes a moment.)
+    await visitor.waitForTimeout(300);
+    const gone = await top(-600);
+    await name.evaluate((field) => {
+      window.dispatchEvent(new Event("blur"));
+      field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+    await visitor.evaluate(() => new Promise((heard) => setTimeout(heard, 50)));
+    expect(await top(0)).toBe(gone);
+    // A finger is lifted before what it touched takes the keyboard.
+    await shown.locator("form").evaluate((touched) => {
+      touched.tabIndex = -1;
+      for (const type of ["pointerdown", "pointerup"]) {
+        touched.lastElementChild?.dispatchEvent(
+          new PointerEvent(type, { bubbles: true }),
+        );
+      }
+      touched.focus({ preventScroll: true });
+    });
+    await visitor.evaluate(() => new Promise((heard) => setTimeout(heard, 50)));
+    expect(await top(0)).toBe(gone);
+
+    // Pressed at the very edge of the window, a button stays under the pointer.
+    const next = shown.getByRole("button", { name: "Next" });
+    await top(((await next.boundingBox())?.y ?? 0) - 680);
+    const { x = 0, y = 0 } = (await next.boundingBox()) ?? {};
+    expect(Math.round(y)).toBe(680);
+    await visitor.mouse.move(x + 10, y + 10);
+    await visitor.mouse.down();
+    await visitor.evaluate(
+      () => new Promise((drawn) => requestAnimationFrame(drawn)),
+    );
+    await visitor.mouse.up();
+    // Much shorter, it would have ended far above what the visitor was reading.
+    await expect(
+      shown.getByRole("heading", { name: "A last question" }),
+    ).toBeInViewport();
+    await shown.getByRole("button", { name: "Submit" }).click();
+    await expect(
+      shown.getByText("Thank you, your response was saved."),
+    ).toBeInViewport();
+    await expect.poll(height).toBeLessThan(long / 2);
+  }
+  await anonymous.close();
+});
+
+test("in a site's page, a calendar opens whole, and what replaces a form is in sight", async ({
+  page,
+  browser,
+}) => {
+  await signUpWithTable(page, "Hal Height");
+  const [table, tableId] = /^.*\/t\/([0-9a-f-]{36})/.exec(page.url()) ?? [];
+  const make = makingAs(page);
+  await make("catalog.addColumn", {
+    tableId,
+    name: "day",
+    label: "Day",
+    fieldType: "date",
+  });
+  const { id: viewId } = await make("catalog.createView", {
+    tableId,
+    name: "Visits",
+    viewType: "form",
+    config: { form: { fields: [{ column: "name" }, { column: "day" }] } },
+  });
+  await page.goto(`${table}/${viewId}`);
+  const code = await codeToPaste(page);
+  const { anonymous, visitor, frame, shown } = await embedded(
+    browser,
+    "198.51.100.81",
+    code,
+  );
+  // A month of six weeks, on its last day: the keyboard is on the last line.
+  await anonymous.clock.install({ time: new Date("2026-08-31T10:00:00Z") });
+  await visitor.goto("https://portal.example.org/");
+  await frame.scrollIntoViewIfNeeded();
+  // Its button is at the foot of the window, and the month below it.
+  const open = shown.getByRole("button", { name: /calendar/i });
+  await expect(open).toBeVisible();
+  const { y = 0 } = (await open.boundingBox()) ?? {};
+  await visitor.evaluate((by) => window.scrollBy(0, by), y - 640);
+  await open.click();
+  const month = shown.getByRole("dialog");
+  for (const part of [
+    month.getByRole("button", { name: "Next" }).first(),
+    month.getByText("1", { exact: true }).first(),
+    month.getByText("31", { exact: true }).last(),
+  ]) {
+    await expect(part).toBeInViewport({ ratio: 1 });
+  }
+  await visitor.keyboard.press("Escape");
+  await expect(month).toHaveCount(0);
+
+  // A dashboard's link takes its height too; revoked while it is shown, it
+  // says so in sight, far down as its reader was.
+  const board = await make("dashboards.create", {
+    baseId: /\/b\/([0-9a-f-]{36})/.exec(page.url())?.[1],
+    name: "Shop",
+  });
+  for (const y of [0, 12]) {
+    await make("dashboards.upsertWidget", {
+      dashboardId: board.id,
+      title: `Rows from ${y}`,
+      kind: "metric",
+      config: { tableId, column: "name", fn: "count_all" },
+      x: 0,
+      y,
+      w: 4,
+      h: 12,
+    });
+  }
+  const { id: linkId, token } = await make("catalog.createDashboardShare", {
+    dashboardId: board.id,
+    embedOrigins: ["https://portal.example.org"],
+  });
+  await anonymous.close();
+  const wall = await embedded(
+    browser,
+    "198.51.100.82",
+    code.replace(/\/s\/[A-Za-z0-9_-]{32,64}/, `/s/d/${token}`),
+  );
+  await wall.anonymous.clock.install();
+  await wall.visitor.goto("https://portal.example.org/");
+  await wall.frame.scrollIntoViewIfNeeded();
+  await expect.poll(wall.height).toBeGreaterThan(1400);
+  await wall.shown
+    .getByRole("heading", { name: "Rows from 12" })
+    .scrollIntoViewIfNeeded();
+  await make("catalog.revokeShare", { shareId: linkId });
+  await wall.anonymous.clock.runFor(5 * 60_000 + 1_000);
+  await expect(
+    wall.shown.getByText(
+      "This link does not exist, has expired, or was revoked.",
+    ),
+  ).toBeInViewport();
+  expect(await wall.height()).toBe(600);
+  await wall.anonymous.close();
 });
 
 // What a table sends out when its rows change: a webhook, here by email,

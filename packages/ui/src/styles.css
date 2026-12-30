@@ -501,6 +501,18 @@
   }
 }
 
+/*
+ * A page in another site's frame is as long as what it holds: the site's own
+ * page scrolls it, or the frame when it was not given that height.
+ */
+:root[data-framed] body {
+  height: auto;
+  overflow: visible;
+}
+:root[data-framed="clear"] body {
+  background: transparent;
+}
+
 /* A notice that gives reasons writes them one a line. */
 [data-sonner-toast] [data-description] {
   white-space: pre-line;
