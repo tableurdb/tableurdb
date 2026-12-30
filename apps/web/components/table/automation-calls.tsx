@@ -10,6 +10,7 @@ import { Link } from "@tanstack/react-router";
 import { createContext, use, useId } from "react";
 import { useErrorText } from "../../lib/errors";
 import { useTRPC } from "../../lib/trpc";
+import { WithValues } from "./with-values";
 import { PartMissing, usePart } from "./automation-part";
 import { useTableFrame } from "./table-page";
 
@@ -123,15 +124,17 @@ export function AnswerEditor(props: {
         />
       </div>
       <PartMissing at={at} part="status" />
-      <Textarea
-        aria-label={t`Answer`}
-        aria-describedby={help}
-        className="min-h-16 font-mono text-xs"
-        value={action.body}
-        onChange={(event) =>
-          props.onChange({ ...action, body: event.target.value })
-        }
-      />
+      <WithValues name={t`Answer`}>
+        <Textarea
+          aria-label={t`Answer`}
+          aria-describedby={help}
+          className="min-h-16 font-mono text-xs"
+          value={action.body}
+          onChange={(event) =>
+            props.onChange({ ...action, body: event.target.value })
+          }
+        />
+      </WithValues>
       <p id={help} className="text-muted-foreground">
         {t`The caller waits 30 seconds at most.`}{" "}
         {t`Sent as JSON when it is some, as plain text otherwise:`}{" "}

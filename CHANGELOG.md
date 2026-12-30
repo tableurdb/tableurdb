@@ -45,6 +45,10 @@ first.
 - **An action of an automation is set aside,** and put back later as it was: the runs
   pass over it, and what it names, a field since deleted for one, no longer keeps the
   others from running. A run that failed there goes on with the next action.
+- **A value is put in an automation's text by choosing it by its name.** A button beside
+  each text lists the row's fields, what the actions before it give and what the last
+  trial was answered, with its value: the one chosen goes where the caret is, and
+  `{{response_items_0_price}}` is no longer copied by hand.
 - **All that a webhook failed to send is sent again in one gesture.** After an outage
   longer than a day, the webhook says how many deliveries it gave up; its log shows them
   alone and sends them again together, one after the other in the order things happened,

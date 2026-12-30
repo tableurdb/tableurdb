@@ -3956,6 +3956,14 @@ msgstr "Adresse du fichier"
 msgid "Address of the page a sign-on comes back to"
 msgstr "Adresse de la page où ramène une connexion"
 
+#: components/table/with-values.tsx
+msgid "Address of the row"
+msgstr "Adresse de la ligne"
+
+#: components/table/with-values.tsx
+msgid "Address of the row created"
+msgstr "Adresse de la ligne créée"
+
 #: components/admin/auth-labels.ts
 msgid "Address outside the sign-up domains"
 msgstr "Adresse hors des domaines autorisés"
@@ -8786,6 +8794,10 @@ msgstr "Champ"
 msgid "Field {position}"
 msgstr "Champ {position}"
 
+#: components/table/with-values.tsx
+msgid "Field commented on"
+msgstr "Champ commenté"
+
 #: components/admin/support-tab.tsx
 msgid "Field conversion"
 msgstr "Conversion de champ"
@@ -10258,6 +10270,14 @@ msgstr "Idempotency-Key déjà utilisée pour une autre requête"
 msgid "Idempotency-Key takes 1 to 255 visible ASCII characters"
 msgstr "Idempotency-Key prend de 1 à 255 caractères ASCII visibles"
 
+#: components/table/with-values.tsx
+msgid "Identifier of the row"
+msgstr "Identifiant de la ligne"
+
+#: components/table/with-values.tsx
+msgid "Identifier of the row created"
+msgstr "Identifiant de la ligne créée"
+
 #: components/admin/groups-tab.tsx
 msgid "Identity provider"
 msgstr "Fournisseur d’identité"
@@ -10402,6 +10422,10 @@ msgstr "Import en cours… Vous pouvez quitter cette page : l’import continue
 msgid "Imports, exports, copies and files"
 msgstr "Imports, exports, copies et fichiers"
 
+#: components/table/with-values.tsx
+msgid "In 14 days: write any other number"
+msgstr "Dans 14 jours : écrivez tout autre nombre"
+
 #: components/admin/base-admin-page.tsx
 msgid "In a client's database"
 msgstr "Dans la base de données d’un client"
@@ -10516,6 +10540,10 @@ msgstr "Insérer une ligne en dessous"
 #: components/fields/field-settings.tsx
 msgid "Insert a value with {field} or {id}. Only http and https links open."
 msgstr "Insérez une valeur avec {field} ou {id}. Seuls les liens http et https s’ouvrent."
+
+#: components/table/with-values.tsx
+msgid "Insert a value: {name}"
+msgstr "Insérer une valeur : {name}"
 
 #: components/grid/grid-header.tsx
 msgid "Insert left"
@@ -11647,6 +11675,10 @@ msgstr "Lien pour {name}"
 msgid "Link from an administrator"
 msgstr "Lien d’un administrateur"
 
+#: components/table/with-values.tsx
+msgid "Link made to the form"
+msgstr "Lien créé vers le formulaire"
+
 #: components/admin/account-actions.tsx
 msgid "Link sent to {to}"
 msgstr "Lien envoyé à {to}"
@@ -12556,6 +12588,10 @@ msgstr "Nom de l’étape {n}"
 msgid "Name of the instance"
 msgstr "Nom de l’instance"
 
+#: components/table/with-values.tsx
+msgid "Name of the table"
+msgstr "Nom de la table"
+
 #: components/shell/workspace-teams.tsx
 msgid "Name of the team"
 msgstr "Nom de l’équipe"
@@ -13306,6 +13342,10 @@ msgstr "Aucun rôle créé ici pour l’instant."
 msgid "No role on the trail for this person at that date."
 msgstr "Aucun rôle sur la piste pour cette personne à cette date."
 
+#: components/table/with-values.tsx
+msgid "No room left: {max} characters at most"
+msgstr "Plus de place : {max} caractères au plus"
+
 #: lib/errors.ts
 msgid "No row"
 msgstr "Ligne introuvable"
@@ -13492,6 +13532,10 @@ msgstr "Aucune notification non lue"
 #: components/views/kanban-parts.tsx
 msgid "No value"
 msgstr "Sans valeur"
+
+#: components/table/with-values.tsx
+msgid "No value matches"
+msgstr "Aucune valeur ne correspond"
 
 #: components/settings/webhooks-panel.tsx
 msgid "No webhook yet."
@@ -13902,6 +13946,10 @@ msgstr "Les notifier"
 #: components/table/filter-builder.tsx
 msgid "now"
 msgstr "maintenant"
+
+#: components/table/with-values.tsx
+msgid "Now"
+msgstr "Maintenant"
 
 #: components/admin/limits-tab.tsx
 msgid "Now: at most {most} for one account; {past} at the limit."
@@ -17114,6 +17162,10 @@ msgstr "Rechercher une personne"
 msgid "Search a type"
 msgstr "Chercher un type"
 
+#: components/table/with-values.tsx
+msgid "Search a value"
+msgstr "Chercher une valeur"
+
 #: components/admin/accounts-tab.tsx
 #: components/admin/support-tab.tsx
 msgid "Search accounts"
@@ -18594,6 +18646,10 @@ msgstr "Changement de statut refusé"
 #: components/table/view-toolbar.tsx
 msgid "Status circuit"
 msgstr "Circuit d’état"
+
+#: components/table/with-values.tsx
+msgid "Status the call was answered"
+msgstr "Statut reçu en réponse à l’appel"
 
 #: components/table/follow-address.tsx
 msgid "Stay in the table"
@@ -22295,6 +22351,7 @@ msgstr "Pour écrire toutes les lignes qu’un filtre retient, {limit} au plus, 
 msgid "today"
 msgstr "aujourd’hui"
 
+#: components/table/with-values.tsx
 #: components/views/calendar-parts.tsx
 #: components/views/timeline-view.tsx
 msgid "Today"
@@ -23012,6 +23069,7 @@ msgstr "Valeur obligatoire"
 
 #: components/dashboards/chart-view.tsx
 #: components/history/setting-words.ts
+#: components/table/with-values.tsx
 msgid "Values"
 msgstr "Valeurs"
 
@@ -23422,6 +23480,18 @@ msgstr "Ce qui la déclenche"
 msgid "What the browser keeps of a change once the page is left"
 msgstr "Ce que le navigateur garde d’un changement une fois la page quittée"
 
+#: components/table/with-values.tsx
+msgid "What the call sent, whole"
+msgstr "Ce que l’appel a envoyé, en entier"
+
+#: components/table/with-values.tsx
+msgid "What the call was answered, whole"
+msgstr "Réponse à l’appel, en entier"
+
+#: components/table/with-values.tsx
+msgid "What the comment says"
+msgstr "Ce que dit le commentaire"
+
 #: components/admin/limits-tab.tsx
 msgid "What the fields of that answer give the actions after it"
 msgstr "Ce que les champs de cette réponse donnent aux actions suivantes"
@@ -23643,6 +23713,10 @@ msgstr "Qui peut créer des bases"
 #: components/admin/security-tab.tsx
 msgid "Who can start a password reset"
 msgstr "Qui peut lancer une réinitialisation du mot de passe"
+
+#: components/table/with-values.tsx
+msgid "Who commented"
+msgstr "Qui a commenté"
 
 #: components/fields/field-meta.tsx
 msgid "Who created the row"

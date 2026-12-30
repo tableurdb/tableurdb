@@ -53,7 +53,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { lazy, Suspense, useId, useState, type ReactNode } from "react";
+import { lazy, Suspense, use, useId, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { trpc, useTRPC, type RouterOutputs } from "../../lib/trpc";
 import type { CatalogColumn } from "../../lib/types";
@@ -115,7 +115,14 @@ import {
 } from "./automation-aside";
 import { GoOnField } from "./automation-go-on";
 import { filled, writable } from "./automation-values";
+import {
+  DAY_AHEAD,
+  type Offer,
+  offerAfter,
+  offerInLoop,
+} from "./offered-values";
 import { ValuesEditor } from "./values-editor";
+import { Offered, WithValues } from "./with-values";
 import { RunsList } from "./automation-runs";
 import { ScheduleEditor } from "./automation-schedule";
 import { type Trial, TrialResult } from "./automation-trial";
@@ -143,9 +150,6 @@ const FIRST_SCRIPT = `const row = input.record;
 console.log("Run for", row ? row.id : "no row");
 return { id: row ? row.id : "" };
 `;
-/** Shows what `daysFromToday` reads: any number of days, before or after. */
-const DAY_AHEAD = "today_plus_14";
-
 const EMPTY_FILTER: FilterGroup = { conjunction: "and", conditions: [] };
 
 /**
@@ -347,6 +351,7 @@ function StepsEditor(props: {
   onChange: (steps: AutomationStep[]) => void;
 }) {
   const { t } = useLingui();
+  const offer = use(Offered);
   return (
     <div className="flex flex-col gap-2 border-l-2 border-border pl-3">
       {props.steps.map((step, index) => {
@@ -391,13 +396,17 @@ function StepsEditor(props: {
               onChange={(change) => put({ ...step, ...change })}
             />
             <PartMissing at={at} part="code" />
-            <ActionEditor
-              at={at}
-              action={step}
-              columns={props.columns}
-              rowsOf={props.tableId}
-              onChange={(next) => put(next as AutomationStep)}
-            />
+            <Offered
+              value={offer && offerAfter(offer, props.steps.slice(0, index))}
+            >
+              <ActionEditor
+                at={at}
+                action={step}
+                columns={props.columns}
+                rowsOf={props.tableId}
+                onChange={(next) => put(next as AutomationStep)}
+              />
+            </Offered>
             <GoOnField action={step} onChange={put} />
           </div>
         );
@@ -438,6 +447,7 @@ function ActionEditor(props: {
   const table = useTableFrame();
   const { action, at } = props;
   const columns = props.columns ?? table.columns;
+  const offer = use(Offered);
   /** The table of the rows it is about. */
   const rows = table.tables.find(
     ({ id }) => id === (props.rowsOf ?? table.table.id),
@@ -628,13 +638,23 @@ function ActionEditor(props: {
               ]}
             />
           </p>
-          <StepsEditor
-            at={`${at}.each`}
-            steps={action.actions}
-            columns={target?.columns ?? []}
-            tableId={action.tableId}
-            onChange={(actions) => props.onChange({ ...action, actions })}
-          />
+          <Offered
+            value={
+              offer &&
+              offerInLoop(offer, target?.columns ?? [], [
+                ...TEMPLATE_KEYS,
+                DAY_AHEAD,
+              ])
+            }
+          >
+            <StepsEditor
+              at={`${at}.each`}
+              steps={action.actions}
+              columns={target?.columns ?? []}
+              tableId={action.tableId}
+              onChange={(actions) => props.onChange({ ...action, actions })}
+            />
+          </Offered>
         </div>
       );
     }
@@ -705,28 +725,32 @@ function ActionEditor(props: {
           />
           <PartMissing at={at} part="url" />
           {action.type === "send_teams" ? (
-            <Input
-              aria-label={t`Title`}
-              className="h-8 text-xs"
-              placeholder={t`Title (optional)`}
-              value={action.title ?? ""}
+            <WithValues name={t`Title`}>
+              <Input
+                aria-label={t`Title`}
+                className="h-8 text-xs"
+                placeholder={t`Title (optional)`}
+                value={action.title ?? ""}
+                onChange={(event) =>
+                  props.onChange({
+                    ...action,
+                    title: event.target.value || undefined,
+                  })
+                }
+              />
+            </WithValues>
+          ) : null}
+          <WithValues name={t`Message`}>
+            <Textarea
+              aria-label={t`Message`}
+              {...message.props}
+              className="min-h-16 text-xs"
+              value={action.message}
               onChange={(event) =>
-                props.onChange({
-                  ...action,
-                  title: event.target.value || undefined,
-                })
+                props.onChange({ ...action, message: event.target.value })
               }
             />
-          ) : null}
-          <Textarea
-            aria-label={t`Message`}
-            {...message.props}
-            className="min-h-16 text-xs"
-            value={action.message}
-            onChange={(event) =>
-              props.onChange({ ...action, message: event.target.value })
-            }
-          />
+          </WithValues>
           <PartMissing at={at} part="message" />
           <p className="text-xs text-muted-foreground">
             {action.type === "send_slack"
@@ -779,17 +803,19 @@ function ActionEditor(props: {
               );
             }}
           />
-          <Input
-            aria-label={t`Message`}
-            {...message.props}
-            placeholder={t`Message`}
-            className="h-8 text-xs"
-            maxLength={300}
-            value={action.message}
-            onChange={(event) =>
-              props.onChange({ ...action, message: event.target.value })
-            }
-          />
+          <WithValues name={t`Message`}>
+            <Input
+              aria-label={t`Message`}
+              {...message.props}
+              placeholder={t`Message`}
+              className="h-8 text-xs"
+              maxLength={300}
+              value={action.message}
+              onChange={(event) =>
+                props.onChange({ ...action, message: event.target.value })
+              }
+            />
+          </WithValues>
           <PartMissing at={at} part="message" />
         </div>
       );
@@ -1592,6 +1618,16 @@ function AutomationEditor(props: {
     );
   const rowless = triggerRow(trigger.type) !== "row";
   const done = actionsDone(actions);
+  const offer: Offer = {
+    columns: triggerRow(trigger.type) === "none" ? [] : table.columns,
+    keys: [
+      ...triggerKeys(trigger.type),
+      DAY_AHEAD,
+      ...(trigger.type === "webhook" ? ["body"] : []),
+    ],
+    before: [],
+    tried: trial?.result.steps.flatMap(({ would }) => would?.gives ?? []) ?? [],
+  };
   const scripts = useScriptsOn();
   // Once a save or a trial was refused here, each part still missing says so; what
   // the trigger just chosen rules out, at once.
@@ -1886,12 +1922,14 @@ function AutomationEditor(props: {
               <PartMissing at={`a${String(index)}`} part="slow" />
               <PartMissing at={`a${String(index)}`} part="waits" />
               <PartMissing at={`a${String(index)}`} part="after" />
-              <ActionEditor
-                at={`a${String(index)}`}
-                action={action}
-                about={triggerRow(trigger.type)}
-                onChange={(next) => put(index, next)}
-              />
+              <Offered value={offerAfter(offer, actions.slice(0, index))}>
+                <ActionEditor
+                  at={`a${String(index)}`}
+                  action={action}
+                  about={triggerRow(trigger.type)}
+                  onChange={(next) => put(index, next)}
+                />
+              </Offered>
               <GoOnField
                 action={action}
                 last={index === actions.length - 1}

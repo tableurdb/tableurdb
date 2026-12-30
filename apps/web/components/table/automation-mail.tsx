@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import type { CatalogColumn } from "../../lib/types";
 import { PartMissing, usePart } from "./automation-part";
 import { RowFields } from "./automation-row-fields";
+import { WithValues } from "./with-values";
 
 type MailStep = Extract<AutomationAction, { type: "send_email" }>;
 
@@ -47,13 +48,17 @@ export function MailStepEditor({
   return (
     <div className="flex flex-col gap-2">
       <Line id={to.id} label={t`Recipients`}>
-        <Input
-          {...to.props}
-          placeholder={t`Separated by commas`}
-          className="h-8 text-xs"
-          value={action.to}
-          onChange={(event) => onChange({ ...action, to: event.target.value })}
-        />
+        <WithValues name={t`Recipients`}>
+          <Input
+            {...to.props}
+            placeholder={t`Separated by commas`}
+            className="h-8 text-xs"
+            value={action.to}
+            onChange={(event) =>
+              onChange({ ...action, to: event.target.value })
+            }
+          />
+        </WithValues>
         <PartMissing
           at={at}
           part="to"
@@ -65,49 +70,57 @@ export function MailStepEditor({
         />
       </Line>
       <Line id={cc.id} label={t`Copy to`}>
-        <Input
-          {...cc.props}
-          placeholder={t`Optional, separated by commas`}
-          className="h-8 text-xs"
-          value={action.cc ?? ""}
-          onChange={(event) =>
-            onChange({ ...action, cc: event.target.value || undefined })
-          }
-        />
+        <WithValues name={t`Copy to`}>
+          <Input
+            {...cc.props}
+            placeholder={t`Optional, separated by commas`}
+            className="h-8 text-xs"
+            value={action.cc ?? ""}
+            onChange={(event) =>
+              onChange({ ...action, cc: event.target.value || undefined })
+            }
+          />
+        </WithValues>
         <PartMissing at={at} part="cc" />
       </Line>
       <Line id={replyTo.id} label={t`Replies go to`}>
-        <Input
-          {...replyTo.props}
-          placeholder={t`Optional: the instance's own address when empty`}
-          className="h-8 text-xs"
-          value={action.replyTo ?? ""}
-          onChange={(event) =>
-            onChange({ ...action, replyTo: event.target.value || undefined })
-          }
-        />
+        <WithValues name={t`Replies go to`}>
+          <Input
+            {...replyTo.props}
+            placeholder={t`Optional: the instance's own address when empty`}
+            className="h-8 text-xs"
+            value={action.replyTo ?? ""}
+            onChange={(event) =>
+              onChange({ ...action, replyTo: event.target.value || undefined })
+            }
+          />
+        </WithValues>
         <PartMissing at={at} part="replyTo" />
       </Line>
       <Line id={subject.id} label={t`Subject`}>
-        <Input
-          {...subject.props}
-          className="h-8 text-xs"
-          value={action.subject}
-          onChange={(event) =>
-            onChange({ ...action, subject: event.target.value })
-          }
-        />
+        <WithValues name={t`Subject`}>
+          <Input
+            {...subject.props}
+            className="h-8 text-xs"
+            value={action.subject}
+            onChange={(event) =>
+              onChange({ ...action, subject: event.target.value })
+            }
+          />
+        </WithValues>
         <PartMissing at={at} part="subject" />
       </Line>
       <Line id={body.id} label={t`Message`}>
-        <Textarea
-          {...body.props}
-          className="min-h-20 text-xs"
-          value={action.body}
-          onChange={(event) =>
-            onChange({ ...action, body: event.target.value })
-          }
-        />
+        <WithValues name={t`Message`}>
+          <Textarea
+            {...body.props}
+            className="min-h-20 text-xs"
+            value={action.body}
+            onChange={(event) =>
+              onChange({ ...action, body: event.target.value })
+            }
+          />
+        </WithValues>
       </Line>
       <RowFields
         holding="files"

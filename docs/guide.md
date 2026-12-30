@@ -488,7 +488,10 @@ that called it.
 
 Open the table, then **Rules**, then **Automations**. Name it, choose
 when it starts, and what it does. A text can take a field of the row as
-`{{amount}}`, and so can the address of a call, after its host. Save it switched off to keep it without running it; switch
+`{{amount}}`, and so can the address of a call, after its host. The button beside a
+text, **Insert a value**, lists what it can take there by name: the row's fields, what
+the actions before it give, and what the last **Try** was answered. The one you
+choose goes where the caret is. Save it switched off to keep it without running it; switch
 it on when it is ready. **Try**, beside **Save**, takes the automation as it
 is on screen, saved or not, and a row of the table. It says, step by step, what
 it would write, whom it would tell, where it would send or call, and what would

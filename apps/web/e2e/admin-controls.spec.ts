@@ -2191,8 +2191,8 @@ test("an administrator allows scripts, and an automation runs one", async ({
     expect(await accessibilityViolations(page)).toEqual([]);
     await dialog.getByLabel("Name").fill("Tell the hub");
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog.getByLabel("URL")).toBeFocused();
-    await expect(dialog.getByLabel("URL")).toHaveAttribute(
+    await expect(dialog.getByLabel("URL", { exact: true })).toBeFocused();
+    await expect(dialog.getByLabel("URL", { exact: true })).toHaveAttribute(
       "aria-invalid",
       "true",
     );
@@ -2201,7 +2201,9 @@ test("an administrator allows scripts, and an automation runs one", async ({
     );
     // What only the server can tell, an address on a private network, is
     // said in the editor above its buttons, not in a toast over Save.
-    await dialog.getByLabel("URL").fill("https://127.0.0.1/hook");
+    await dialog
+      .getByLabel("URL", { exact: true })
+      .fill("https://127.0.0.1/hook");
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog.getByRole("alert")).toContainText(
       "An automation calls public HTTPS addresses only",
