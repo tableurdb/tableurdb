@@ -27,6 +27,7 @@ import {
   filterRenaming,
   type FieldsGone,
   type TableFields,
+  withoutScriptCode,
   withoutScriptMarks,
   type CallMethod,
   cellText,
@@ -741,6 +742,8 @@ export async function listAutomations(db: Database, tableId: string) {
       // Their names and hosts, for whoever edits it: no value leaves.
       secrets: secretInfo(automation.secrets),
       createdBy,
+      /** Whose account saved it last: the list keeps it to itself. */
+      savedBy: automation.createdBy,
       nextRunAt: automation.nextRunAt?.toISOString() ?? null,
       lastRunAt: automation.lastRunAt?.toISOString() ?? null,
       /** How the run of `lastRunAt` went, the last to end or to begin waiting. */
@@ -809,18 +812,25 @@ async function callersOf(
   return new Map(rows.map((row) => [row.called, Number(row.callers)]));
 }
 
+/** What an automation holds, and whose account saved it last. */
+export type SavedParts = AutomationParts & { savedBy?: string | null };
+
 /**
  * Whether someone reads an automation whole: one that names, in any place
  * (a watched field, a condition, a field written, a text, a script), a
  * field hidden from them (`hiddenFrom`) is kept from them altogether, as a
  * list that showed it would name the field. Asked of the automations given
  * at once.
+ *
+ * The words of a script they saved themselves are theirs, and are not looked
+ * at: no save checks them, so that hiding it would tell which of the words
+ * they wrote is a field's name.
  */
 export async function readsWhole(
   db: Database,
   userId: string,
-  automations: readonly AutomationParts[],
-): Promise<(parts: AutomationParts) => boolean> {
+  automations: readonly SavedParts[],
+): Promise<(parts: SavedParts) => boolean> {
   const tables = [
     ...new Set(automations.flatMap((parts) => automationTables(parts))),
   ];
@@ -834,11 +844,16 @@ export async function readsWhole(
           .map((name) => ({ tableId, name }))
       : [];
   });
-  return (parts) =>
-    !unseen.some(
+  return ({ savedBy, ...parts }) => {
+    const read =
+      savedBy === userId
+        ? { ...parts, actions: withoutScriptCode(parts.actions) }
+        : parts;
+    return !unseen.some(
       ({ tableId, name }) =>
-        forgetFieldInAutomation(parts, tableId, name) !== null,
+        forgetFieldInAutomation(read, tableId, name) !== null,
     );
+  };
 }
 
 /** Refuses an automation its reader does not read whole, as one not there. */
@@ -854,10 +869,9 @@ export async function automationSeenBy(
     .executeTakeFirst();
   const parts = row ? parseStored(row) : null;
   if (!row || !parts) return;
-  const whole = await readsWhole(db, userId, [
-    { tableId: row.tableId, ...parts },
-  ]);
-  if (!whole({ tableId: row.tableId, ...parts })) {
+  const saved = { tableId: row.tableId, savedBy: row.createdBy, ...parts };
+  const whole = await readsWhole(db, userId, [saved]);
+  if (!whole(saved)) {
     throw new AppError("no_row");
   }
 }
@@ -1027,17 +1041,18 @@ export function savingAsks(
 export async function storedParts(
   db: Database,
   automationIds: readonly string[],
-): Promise<Map<string, AutomationParts>> {
+): Promise<Map<string, SavedParts>> {
   if (automationIds.length === 0) return new Map();
   const rows = await db
     .selectFrom("automations")
-    .select(["id", "tableId", "trigger", "actions"])
+    .select(["id", "tableId", "trigger", "actions", "createdBy"])
     .where("id", "in", automationIds)
     .execute();
   return new Map(
     rows.flatMap((row) => {
       const parts = parseStored(row);
-      return parts ? [[row.id, { tableId: row.tableId, ...parts }]] : [];
+      const { tableId, createdBy: savedBy } = row;
+      return parts ? [[row.id, { tableId, savedBy, ...parts }]] : [];
     }),
   );
 }

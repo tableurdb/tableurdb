@@ -322,11 +322,14 @@ export const automationsRouter = t.router({
         const listed = await listAutomations(ctx.db, input.tableId);
         const parts = (automation: (typeof listed)[number]) => ({
           tableId: input.tableId,
+          savedBy: automation.savedBy,
           trigger: automation.trigger,
           actions: automation.actions,
         });
         const whole = await readsWhole(ctx.db, user.id, listed.map(parts));
-        const automations = listed.filter((item) => whole(parts(item)));
+        const automations = listed
+          .filter((item) => whole(parts(item)))
+          .map(({ savedBy: _account, ...shown }) => shown);
         return {
           automations,
           // Those that name a field hidden from them: how many, and no more.

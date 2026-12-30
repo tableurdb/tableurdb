@@ -1,5 +1,4 @@
 import {
-  type AutomationParts,
   dashboardFiltersSchema,
   effectiveTableRole,
   forgetFieldInAutomation,
@@ -11,7 +10,7 @@ import {
   viewConfigColumns,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
-import { readsWhole } from "../automations.js";
+import { readsWhole, type SavedParts } from "../automations.js";
 import { fieldsNamedTo, type Reader } from "./acl.js";
 import type { AuditTx } from "./audit-context.js";
 import { dashboardsReadable } from "./dashboards.js";
@@ -69,7 +68,7 @@ export async function fieldUses(
     return view.own || allowed === null || allowed.includes(view.id);
   };
   const views = new Map<string, Named & { told: boolean }>();
-  const automations = new Map<string, Named & { parts: AutomationParts }>();
+  const automations = new Map<string, Named & { parts: SavedParts }>();
   const dashboards = new Map<string, Named>();
   const kept = {
     webhook: new Set<string>(),
@@ -100,7 +99,9 @@ export async function fieldUses(
           },
           automation: (parts, automation) => {
             if (forgetFieldInAutomation(parts, gone.tableId, gone.name)) {
-              automations.set(automation.id, { ...automation, parts });
+              const { id, name: called, createdBy: savedBy } = automation;
+              const saved = { ...parts, savedBy };
+              automations.set(id, { id, name: called, parts: saved });
             }
             return null;
           },

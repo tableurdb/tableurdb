@@ -328,12 +328,20 @@ function FormFilled({
   // What this answer is sent under until the server says that it was taken:
   // sent again because nothing came back, it is not written twice.
   const [key, setKey] = useState(() => draft?.key ?? crypto.randomUUID());
+  // Whether it left before, and nothing came back: only its own reply says
+  // what became of that one, and not the refusal of another try, which may
+  // come before the server looks for it.
+  const [unanswered, setUnanswered] = useState(draft?.key !== undefined);
+  const another = () => {
+    setKey(crypto.randomUUID());
+    setUnanswered(false);
+  };
   /** Whether it was taken is known: it was not. */
   const settled = () => keyDraft(draftStore(onDevice), token, undefined);
   const forget = () => {
     forgetDraft(token);
     setDraft(undefined);
-    setKey(crypto.randomUUID());
+    another();
   };
   /**
    * What the form's conditions read, as the server will: what would be sent
@@ -466,9 +474,12 @@ function FormFilled({
       void client.invalidateQueries(api.share.open.queryFilter({ token }));
     }
     const { code, field } = reasonOf(cause);
-    if (!worthAsking(cause) && code !== "creation_unsettled") settled();
+    if (worthAsking(cause) || code === "creation_unsettled") {
+      setUnanswered(true);
+    } else if (!unanswered) settled();
     if (code === "idempotency_key_reused") {
-      setKey(crypto.randomUUID());
+      settled();
+      another();
       setError(
         t`Your answer had already arrived, as it was before you changed it. Send it again to add this one beside it.`,
       );

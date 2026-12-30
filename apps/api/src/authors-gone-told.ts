@@ -152,6 +152,17 @@ async function takersOf(
   const holds = await reachOfEach(db, managers);
   const ids = new Map(idsOf(items));
   const parts = await storedParts(db, ids.get("automations") ?? []);
+  const calledBy = new Map(
+    items.map(({ id, tableId }) => [
+      id,
+      automationsCalled(actionsDone(parts.get(id)?.actions ?? []), tableId),
+    ]),
+  );
+  // Saving one that calls another asks to read that one whole as well.
+  const called = await storedParts(
+    db,
+    [...calledBy.values()].flat().map(({ automationId }) => automationId),
+  );
   const hookIds = ids.get("webhooks") ?? [];
   const hooks = new Map(
     hookIds.length === 0
@@ -175,8 +186,8 @@ async function takersOf(
           ...[`${made}.manage` as const, ...AUTHOR_NEEDS[made]].map(
             (permission) => ({ tableId, permission }),
           ),
-          ...automationsCalled(actionsDone(actions), tableId).map((called) => ({
-            tableId: called.tableId,
+          ...(calledBy.get(id) ?? []).map((call) => ({
+            tableId: call.tableId,
             permission: "automations.manage" as const,
           })),
           ...savingAsks(actions, tableId),
@@ -194,20 +205,26 @@ async function takersOf(
         ),
     );
     if (held.length === 0) continue;
-    const whole = await readsWhole(db, userId, [...parts.values()]);
+    const whole = await readsWhole(db, userId, [
+      ...parts.values(),
+      ...called.values(),
+    ]);
+    const readsAll = (id: string) =>
+      [
+        parts.get(id),
+        ...(calledBy.get(id) ?? []).map((call) =>
+          called.get(call.automationId),
+        ),
+      ].every((automation) => !automation || whole(automation));
     const seen = new Map<string, Awaited<ReturnType<typeof webhooksSeenBy>>>();
     for (const { made, tableId } of held) {
       if (made === "automations" || seen.has(tableId)) continue;
       seen.set(tableId, await webhooksSeenBy(db, userId, tableId));
     }
     const theirs = held.filter(({ id, tableId }) => {
-      const automation = parts.get(id);
       const hook = hooks.get(id);
       // One that no longer reads names nothing: it is shown to be set again.
-      return (
-        (!automation || whole(automation)) &&
-        (!hook || seen.get(tableId)?.(hook) === true)
-      );
+      return readsAll(id) && (!hook || seen.get(tableId)?.(hook) === true);
     });
     if (theirs.length > 0) takers.set(userId, theirs);
   }

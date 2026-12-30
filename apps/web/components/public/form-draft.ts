@@ -190,13 +190,16 @@ export function keepDraft(
   }
   // Read again and not changed, it is no younger.
   if (ours && files === held.files && same(answers, held.answers)) return;
+  const sent = ours ? held.key : undefined;
   const draft: Held = {
-    at: now,
+    // Sent, and nobody knows whether it was taken: it waits no longer than
+    // the server knows its key, or it would be written a second time.
+    at: ours && sent !== undefined ? held.at : now,
     locale: form.locale,
     given: form.given,
     answers,
     files,
-    ...(ours && held.key !== undefined ? { key: held.key } : {}),
+    ...(sent === undefined ? {} : { key: sent }),
   };
   try {
     store?.setItem(draftKey(form.token), JSON.stringify(draft));
