@@ -55,6 +55,7 @@ import {
   goalWritten,
   measuresDuration,
 } from "./figure-goal";
+import { PeriodOptions } from "./period-options";
 import { measuredColumn, widgetViews } from "./widget-view";
 
 /** The measures the form offers; another, set elsewhere, is listed too. */
@@ -979,7 +980,6 @@ function PeriodSelect(props: {
   value: string;
   onChange: (value: string) => void;
 }) {
-  const { t } = useLingui();
   return (
     <div className="flex flex-col gap-1">
       <Label htmlFor={props.id}>{props.label}</Label>
@@ -988,11 +988,7 @@ function PeriodSelect(props: {
         value={props.value}
         onChange={(event) => props.onChange(event.target.value)}
       >
-        <option value="day">{t`Day`}</option>
-        <option value="week">{t`Week`}</option>
-        <option value="month">{t`Month`}</option>
-        <option value="quarter">{t`Quarter`}</option>
-        <option value="year">{t`Year`}</option>
+        <PeriodOptions />
       </Select>
     </div>
   );

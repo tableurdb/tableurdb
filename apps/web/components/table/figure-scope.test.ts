@@ -57,6 +57,24 @@ describe("the rows of a figure a table is opened on", () => {
     });
   });
 
+  it("are those of the week its reader saw, in a chart by month", () => {
+    const [region] = table.columns;
+    const due = { ...region, name: "due", kind: "date" } as CatalogColumn;
+    const monthly = widget({ groupBy: "due", period: "month" });
+    const found = (dates?: "week") =>
+      scope({
+        address: { ...address, key: "2026-06-29", ...(dates && { dates }) },
+        dashboard: { widgets: [monthly], filters: [] },
+        table: { ...table, columns: [due] },
+      });
+    const groups = (span: string) => ({
+      behind: { groups: [{ column: "due", span, keys: ["2026-06-29"] }] },
+      widget: { config: { period: span } },
+    });
+    expect(found("week")).toMatchObject(groups("week"));
+    expect(found()).toMatchObject(groups("month"));
+  });
+
   it("are not known until the dashboard and the table are", () => {
     expect(scope({ address: undefined })).toEqual({ state: "none" });
     expect(scope({ dashboard: undefined })).toEqual({ state: "waiting" });

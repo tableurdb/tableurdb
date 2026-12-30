@@ -138,6 +138,11 @@ first.
   areas draws a broken line at it. It is typed in the figure's unit, `7:30` for a duration.
   Set for a month, it is not shown for the year or the days a reader chooses. A base's
   snapshot that holds one is refused by a version before this one. ADR 0299.
+- **Days, weeks or months, at the reader's choice.** Beside a dashboard's filters, "Dates
+  grouped by" brings every chart and pivot table of dates to the day, the week, the month,
+  the quarter or the year, for whoever chose it alone. Nothing is to be arranged. A pivot
+  table with dates both ways stays as it is, and a public link gives no more detail than its
+  dashboard is set to. ADR 0300.
 - **A form takes one answer from each person,** where its settings ask it: a vote, a
   registration. Its links then ask to sign in, those made before too, and someone who
   comes back reads that they have answered already. New refusal: `form_answered`.

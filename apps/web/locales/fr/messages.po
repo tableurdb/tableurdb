@@ -4931,6 +4931,10 @@ msgstr "Autant de personnes que possible suivent déjà cette ligne"
 msgid "As on the base"
 msgstr "Comme sur la base"
 
+#: components/dashboards/dashboard-filter-bar.tsx
+msgid "As set in each chart"
+msgstr "Selon chaque graphique"
+
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
 msgid "As the field orders them"
@@ -7248,6 +7252,7 @@ msgstr "Daté par"
 msgid "Dates"
 msgstr "Dates"
 
+#: components/dashboards/dashboard-filter-bar.tsx
 #: components/dashboards/widget-form.tsx
 msgid "Dates grouped by"
 msgstr "Dates regroupées par"
@@ -7270,7 +7275,7 @@ msgstr "Dates des colonnes regroupées par"
 msgid "Dates of the lines grouped by"
 msgstr "Dates des lignes regroupées par"
 
-#: components/dashboards/widget-form.tsx
+#: components/dashboards/period-options.tsx
 #: components/history/setting-words.ts
 #: components/shell/schedule-choices.tsx
 #: components/table/automation-schedule.tsx
@@ -12598,7 +12603,7 @@ msgstr "Lundi"
 msgid "Monday to Friday"
 msgstr "Du lundi au vendredi"
 
-#: components/dashboards/widget-form.tsx
+#: components/dashboards/period-options.tsx
 #: components/history/setting-words.ts
 #: components/views/calendar-parts.tsx
 #: components/views/timeline-view.tsx
@@ -15691,7 +15696,7 @@ msgstr "QR code de {value}"
 msgid "Quantity"
 msgstr "Quantité"
 
-#: components/dashboards/widget-form.tsx
+#: components/dashboards/period-options.tsx
 #: components/history/setting-words.ts
 #: components/views/timeline-view.tsx
 msgid "Quarter"
@@ -23804,7 +23809,7 @@ msgstr "Webhooks et automatisations"
 msgid "Wednesday"
 msgstr "Mercredi"
 
-#: components/dashboards/widget-form.tsx
+#: components/dashboards/period-options.tsx
 #: components/history/setting-words.ts
 #: components/views/calendar-parts.tsx
 msgid "Week"
@@ -24553,7 +24558,7 @@ msgstr "Les mauvais mots de passe et les mauvais codes de second facteur compten
 msgid "Wrong second factor"
 msgstr "Second facteur incorrect"
 
-#: components/dashboards/widget-form.tsx
+#: components/dashboards/period-options.tsx
 #: components/history/setting-words.ts
 #: components/views/timeline-view.tsx
 msgid "Year"

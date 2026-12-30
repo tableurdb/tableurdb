@@ -1,8 +1,10 @@
 import {
+  type ChartPeriod,
   type DashboardChoices,
   type DashboardFilter,
   dashboardFilterOn,
   figureDatedBy,
+  followsDates,
   filteredField,
   NAME_CHARS,
   widgetSize,
@@ -10,6 +12,7 @@ import {
   isLocale,
   LINK_PERMISSIONS,
   madeNames,
+  widgetByDates,
 } from "@tableurdb/core";
 import {
   Button,
@@ -70,7 +73,12 @@ import {
   widgetCell,
 } from "./widget-layout";
 import { DashboardFilterBar } from "./dashboard-filter-bar";
-import { withChoice } from "./dashboard-filter-model";
+import {
+  type DashboardSearch,
+  detailOffered,
+  widgetColumns,
+  withChoice,
+} from "./dashboard-filter-model";
 import { DashboardFiltersForm } from "./dashboard-filters-form";
 import { figureOpens } from "./figure-opens";
 import { READ_AGAIN } from "./read-again";
@@ -151,6 +159,8 @@ type BoardProps = {
   dashboardId: string;
   /** What its reader chose in its filters, as the address keeps it. */
   choices: DashboardChoices | undefined;
+  /** What they ask its dates to be grouped by, the same way (ADR 0300). */
+  dates: ChartPeriod | undefined;
 };
 
 export function DashboardBoard(props: BoardProps) {
@@ -177,11 +187,11 @@ function DashboardEditor(props: BoardProps) {
   const navigate = useNavigate();
   const choices = props.choices ?? NO_CHOICES;
   /** In the address, in place of what it held: going back leaves the page. */
-  const choose = (filters: DashboardChoices | undefined) =>
+  const choose = (next: DashboardSearch) =>
     void navigate({
       to: "/b/$baseId/dashboards/$dashboardId",
       params: { baseId: props.baseId, dashboardId: props.dashboardId },
-      search: { filters },
+      search: { filters: props.choices, dates: props.dates, ...next },
       replace: true,
     });
   // After a version was put back from the trail: the dashboard, the list
@@ -562,8 +572,15 @@ function DashboardEditor(props: BoardProps) {
         filters={dashboard.filters}
         choices={choices}
         tables={base.tables}
-        onChoose={(id, choice) => choose(withChoice(choices, id, choice))}
-        onClear={() => choose(undefined)}
+        dates={
+          detailOffered(widgets, base.tables)
+            ? { value: props.dates, onChange: (dates) => choose({ dates }) }
+            : undefined
+        }
+        onChoose={(id, choice) =>
+          choose({ filters: withChoice(choices, id, choice) })
+        }
+        onClear={() => choose({ filters: undefined })}
       />
       <div className="@container">
         <div className={WIDGET_GRID}>
@@ -575,6 +592,7 @@ function DashboardEditor(props: BoardProps) {
               widget={widget}
               filters={dashboard.filters}
               choices={choices}
+              dates={props.dates}
               editing={modifying}
               first={index === 0}
               last={index === ordered.length - 1}
@@ -787,6 +805,7 @@ function WidgetCard(props: {
   widget: WidgetModel;
   filters: readonly DashboardFilter[];
   choices: DashboardChoices;
+  dates: ChartPeriod | undefined;
 }) {
   const { t } = useLingui();
   const api = useTRPC();
@@ -797,6 +816,9 @@ function WidgetCard(props: {
   const catalog = useCatalog();
   const tables = catalog.data?.find((item) => item.id === props.baseId)?.tables;
   const readId = configString(props.widget.config, "tableId");
+  const columns = widgetColumns(props.widget, tables);
+  // Its dates by what its reader asks (ADR 0300), where it groups some.
+  const drawn = widgetByDates(props.widget, props.dates, columns);
   // What the dashboard's filters keep of its table's rows (ADR 0253), and
   // those that say nothing of them.
   const { filter, apart, chosen } = dashboardFilterOn(
@@ -804,9 +826,7 @@ function WidgetCard(props: {
     props.choices,
     {
       id: readId,
-      fields: (tables?.find((table) => table.id === readId)?.columns ?? []).map(
-        filteredField,
-      ),
+      fields: columns.map((column) => filteredField(column)),
       datedBy: figureDatedBy(props.widget),
     },
   );
@@ -823,6 +843,10 @@ function WidgetCard(props: {
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         ...(filter && !readsItself ? { filter } : {}),
         ...(chosen ? { chosen } : {}),
+        // Even as this page knows it to be set: it may just have been changed.
+        ...(props.dates && followsDates(props.widget, columns)
+          ? { dates: props.dates }
+          : {}),
       },
       WHILE_SHOWN,
     ),
@@ -857,6 +881,7 @@ function WidgetCard(props: {
     widget: props.widget,
     table: tables?.find((table) => table.id === readId),
     choices: props.choices,
+    dates: props.dates,
   });
   const { dragProps, dragButtonProps, isDragging } = useWidgetDrag(
     props.widget.id,
@@ -997,10 +1022,13 @@ function WidgetCard(props: {
               <WidgetFigure
                 data={shown}
                 title={name}
-                config={props.widget.config}
+                config={drawn.config}
                 tables={tables}
-                // While widgets are arranged, a press moves them.
-                opens={props.editing ? undefined : opens}
+                // While widgets are arranged, a press moves them; and what
+                // is still drawn after another choice has other rows.
+                opens={
+                  props.editing || data.isPlaceholderData ? undefined : opens
+                }
               />
             ) : fault ? (
               // What it reads is gone: trying again would answer the same.

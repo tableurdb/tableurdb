@@ -4,12 +4,14 @@
  * the choices.
  */
 import {
+  chartPeriodSchema,
   type DashboardChoice,
   type DashboardChoices,
   dashboardChoiceSchema,
   type DashboardFilter,
   filteredField,
   type FilterFamily,
+  followsDates,
   MAX_CHOSEN_VALUES,
   MAX_DASHBOARD_FILTERS,
   sharedFamily,
@@ -35,7 +37,11 @@ export const dashboardSearchSchema = z.object({
     })
     .optional()
     .catch(undefined),
+  /** What its reader asks the dates of its groups to be (ADR 0300). */
+  dates: chartPeriodSchema.optional().catch(undefined),
 });
+/** What a dashboard's reader chose, as the page's address keeps it. */
+export type DashboardSearch = z.infer<typeof dashboardSearchSchema>;
 
 /** The choices once one is made, or taken back; none leaves the address bare. */
 export function withChoice(
@@ -55,6 +61,24 @@ export function withChoice(
  * link tells it.
  */
 export type ReadTable = { id: string; columns: readonly CatalogColumn[] };
+
+/** The fields of the table a widget reads, as far as its reader is shown. */
+export function widgetColumns(
+  widget: { config: Readonly<Record<string, unknown>> },
+  tables: readonly ReadTable[] | undefined,
+): readonly CatalogColumn[] {
+  return tables?.find(({ id }) => id === widget.config.tableId)?.columns ?? [];
+}
+
+/** Whether what a dashboard draws groups dates: their detail may be chosen. */
+export function detailOffered(
+  widgets: ReadonlyArray<{ kind: string; config: Record<string, unknown> }>,
+  tables: readonly ReadTable[] | undefined,
+): boolean {
+  return widgets.some((widget) =>
+    followsDates(widget, widgetColumns(widget, tables)),
+  );
+}
 
 /** A field of a table a filter reads. */
 export type FilterPlace = { table: ReadTable; column: CatalogColumn };

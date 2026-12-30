@@ -1,4 +1,9 @@
-import { type DashboardChoices, groupOpens, keyOpens } from "@tableurdb/core";
+import {
+  type ChartPeriod,
+  type DashboardChoices,
+  groupOpens,
+  keyOpens,
+} from "@tableurdb/core";
 import type { CatalogTable } from "../../lib/types";
 import type { FigureOpens } from "./figure-address";
 import { configString } from "./widget-form-model";
@@ -16,8 +21,9 @@ export function figureOpens(input: {
   widget: { id: string; config: Record<string, unknown> };
   table: Pick<CatalogTable, "id" | "columns" | "external"> | undefined;
   choices: DashboardChoices;
+  dates?: ChartPeriod | undefined;
 }): FigureOpens | undefined {
-  const { baseId, dashboardId, widget, table, choices } = input;
+  const { baseId, dashboardId, widget, table, choices, dates } = input;
   if (!table) return undefined;
   const grouping = GROUPING.flatMap(
     (key) => configString(widget.config, key) || [],
@@ -39,6 +45,7 @@ export function figureOpens(input: {
             dashboard: dashboardId,
             widget: widget.id,
             ...(Object.keys(choices).length > 0 ? { filters: choices } : {}),
+            ...(dates ? { dates } : {}),
           },
         }
       : undefined;

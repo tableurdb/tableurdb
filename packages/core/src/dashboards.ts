@@ -65,6 +65,7 @@ export type ChartOrder = (typeof CHART_ORDERS)[number];
  */
 const CHART_PERIODS = ["day", "week", "month", "quarter", "year"] as const;
 export type ChartPeriod = (typeof CHART_PERIODS)[number];
+export const chartPeriodSchema = z.enum(CHART_PERIODS);
 /** The columns a pivot table shows, at most: the rest are counted. */
 export const MAX_PIVOT_COLUMNS = ceilingOf("pivot.columns");
 
@@ -196,7 +197,7 @@ const metricConfigSchema = z
      * period: this month as far as today, beside the one before (ADR 0296).
      */
     datedBy: columnNameSchema.optional(),
-    period: z.enum(CHART_PERIODS).optional(),
+    period: chartPeriodSchema.optional(),
     /** What it is compared with: the period before, unless said. */
     against: z.enum(COMPARED_WITH).optional(),
     /** Whether a figure that goes up is good news; not said, neither. */
@@ -261,7 +262,7 @@ const chartConfigSchema = z
     /** How many equal bins a histogram has. */
     bins: z.int().min(2).max(MAX_HISTOGRAM_BINS).optional(),
     /** What a category covers when the groups are dates: a day unless said. */
-    period: z.enum(CHART_PERIODS).optional(),
+    period: chartPeriodSchema.optional(),
     /** The order of the categories: the field's own unless said. */
     order: z.enum(CHART_ORDERS).optional(),
     /** How many categories are drawn, the first of that order. */
@@ -362,11 +363,11 @@ const pivotConfigSchema = z
     /** The field whose values name the table's lines. */
     rowsBy: columnNameSchema,
     /** What a line covers when its values are dates: a day unless said. */
-    rowsPeriod: z.enum(CHART_PERIODS).optional(),
+    rowsPeriod: chartPeriodSchema.optional(),
     /** A second field, whose values name the columns. */
     columnsBy: columnNameSchema.optional(),
     /** What a column covers when its values are dates. */
-    columnsPeriod: z.enum(CHART_PERIODS).optional(),
+    columnsPeriod: chartPeriodSchema.optional(),
     /** The field a measure reads; without one, rows are counted. */
     column: columnNameSchema.optional(),
     // The median needs each group's rows again: not per group.
@@ -648,6 +649,8 @@ export const widgetDataInputSchema = z
     filter: filterInputSchema.optional(),
     /** What they chose there of the date a compared figure is of a period by. */
     chosen: periodChoiceSchema.optional(),
+    /** What they ask the dates of the dashboard's groups to be brought to. */
+    dates: chartPeriodSchema.optional(),
   })
   .strict();
 

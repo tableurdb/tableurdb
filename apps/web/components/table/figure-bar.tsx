@@ -130,7 +130,7 @@ function FoundFigure(props: {
     <Link
       to="/b/$baseId/dashboards/$dashboardId"
       params={{ baseId, dashboardId: address.dashboard }}
-      search={{ filters: address.filters }}
+      search={{ filters: address.filters, dates: address.dates }}
       className={textLink()}
     >
       {widget.title}

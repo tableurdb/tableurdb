@@ -19,7 +19,7 @@ import type { RouterOutputs } from "../../lib/trpc";
 import type { ReadTable } from "./dashboard-filter-model";
 import { FigureBefore, FigureDays } from "./compared-figure";
 import type { FigureOpens, FigureTarget } from "./figure-address";
-import { goalOf, goalReach, goalWritten } from "./figure-goal";
+import { goalDrawn, goalOf, goalReach, goalWritten } from "./figure-goal";
 import { GoalLine } from "./goal-line";
 import { figureChange } from "./figure-change";
 import { hasRows } from "./figure-opens";
@@ -129,7 +129,7 @@ export function WidgetFigure({
           grouped={measuredColumn(tables, config, "groupBy")}
           parted={measuredColumn(tables, config, "seriesBy")}
           people={people}
-          goal={goalOf(config)}
+          goal={goalDrawn(config, data.period)}
           opens={opens}
         />
       </Suspense>

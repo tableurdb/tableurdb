@@ -10,7 +10,12 @@ const column = (name: string, kind: string) =>
 const columns = [column("region", "text"), column("tags", "array")];
 const opens = (
   config: Record<string, unknown>,
-  more: { external?: unknown; choices?: object; table?: null } = {},
+  more: {
+    external?: unknown;
+    choices?: object;
+    dates?: "week";
+    table?: null;
+  } = {},
 ) =>
   figureOpens({
     baseId: "base",
@@ -21,6 +26,7 @@ const opens = (
         ? undefined
         : ({ id: "t", columns, external: more.external ?? null } as never),
     choices: (more.choices ?? {}) as never,
+    dates: more.dates,
   });
 
 describe("what a widget's figures lead to", () => {
@@ -42,6 +48,8 @@ describe("what a widget's figures lead to", () => {
     const choices = { a: { kind: "is", value: "x" } };
     expect(opens({}, { choices })?.({})?.behind.filters).toEqual(choices);
     expect(opens({})?.({})?.behind).not.toHaveProperty("filters");
+    expect(opens({}, { dates: "week" })?.({})?.behind.dates).toBe("week");
+    expect(opens({})?.({})?.behind).not.toHaveProperty("dates");
   });
 
   it("is nothing without the table, nor for a group its engine cannot find", () => {

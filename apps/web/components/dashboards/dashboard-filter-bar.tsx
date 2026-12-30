@@ -4,6 +4,8 @@
  * reader's, and stands in the page's address.
  */
 import {
+  type ChartPeriod,
+  chartPeriodSchema,
   type DashboardChoice,
   type DashboardChoices,
   type DashboardFilter,
@@ -46,6 +48,7 @@ import {
   toggled,
 } from "./dashboard-filter-model";
 import { NO_PEOPLE } from "../../lib/people";
+import { PeriodOptions } from "./period-options";
 
 type Choose = (choice: DashboardChoice | undefined) => void;
 
@@ -66,6 +69,11 @@ export function DashboardFilterBar(props: {
   filters: readonly DashboardFilter[];
   choices: DashboardChoices;
   tables: readonly ReadTable[];
+  /**
+   * What its dates are grouped by: none where it groups no date, nor on a
+   * public link, which shows no more detail than its dashboard is set to.
+   */
+  dates?: DatesProps | undefined;
   onChoose: (id: string, choice: DashboardChoice | undefined) => void;
   onClear: () => void;
 }) {
@@ -82,7 +90,7 @@ export function DashboardFilterBar(props: {
   const unused = Object.keys(props.choices).some(
     (id) => !props.filters.some((filter) => filter.id === id),
   );
-  if (drawn.length === 0 && !unused) return null;
+  if (drawn.length === 0 && !unused && !props.dates) return null;
   const chosen =
     unused || drawn.some(({ filter }) => ownValue(props.choices, filter.id));
   return (
@@ -108,6 +116,7 @@ export function DashboardFilterBar(props: {
           </Labelled>
         );
       })}
+      {props.dates ? <DatesChoice {...props.dates} /> : null}
       {chosen ? (
         <Button
           size="sm"
@@ -131,6 +140,34 @@ export function DashboardFilterBar(props: {
         </p>
       ) : null}
     </div>
+  );
+}
+
+type DatesProps = {
+  value: ChartPeriod | undefined;
+  onChange: (dates: ChartPeriod | undefined) => void;
+};
+
+/** The detail of the dates, for every chart that groups some (ADR 0300). */
+function DatesChoice({ value, onChange }: DatesProps) {
+  const { t } = useLingui();
+  return (
+    <Labelled label={t`Dates grouped by`}>
+      {(id) => (
+        <Select
+          id={id}
+          className="h-8 w-auto max-w-56"
+          value={value ?? ""}
+          onChange={(event) => {
+            const chosen = chartPeriodSchema.safeParse(event.target.value);
+            onChange(chosen.data);
+          }}
+        >
+          <option value="">{t`As set in each chart`}</option>
+          <PeriodOptions />
+        </Select>
+      )}
+    </Labelled>
   );
 }
 

@@ -94,6 +94,7 @@ record, whose number and file never change.
 | [0297](0297-a-dashboard-holds-a-text.md)                | A dashboard holds a text among its figures                              | Accepted (extends 0035, 0253)                       |
 | [0298](0298-a-dashboard-goes-to-the-trash.md)           | A dashboard goes to the trash, and is copied                            | Accepted (extends 0035, 0265)                       |
 | [0299](0299-a-figure-has-a-goal.md)                     | A figure has a goal                                                     | Accepted (extends 0035, 0296)                       |
+| [0300](0300-a-reader-chooses-what-dates-cover.md)       | A reader chooses what a dashboard's dates cover                         | Accepted (extends 0035, 0253, 0299)                 |
 | [0195](0195-a-views-sort-is-read-by-an-index.md)        | Index-backed view sorting                                               | Accepted; amended by 0224                           |
 | [0224](0224-a-text-sorts-by-its-start.md)               | A text sorts by its first 500 characters                                | Accepted (amends 0195)                              |
 | [0258](0258-a-sort-a-clients-index-serves.md)           | A sort the client's own index serves                                    | Accepted (extends 0195)                             |
