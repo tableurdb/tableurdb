@@ -507,6 +507,7 @@ export {
   forgetInNames,
   forgetInText,
   unknownTextKeys,
+  withoutScriptCode,
   withoutScriptMarks,
   type FieldsGone,
   type TableFields,

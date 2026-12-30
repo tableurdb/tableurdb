@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { keyRing } from "./auth/key-ring.js";
 import { tellAuthorsGone } from "./authors-gone-told.js";
 import {
+  assertCalled,
   automationSeenBy,
   listAutomations,
   saveAutomation,
@@ -518,6 +519,43 @@ describe("what somebody made, once they are gone", () => {
     expect(await told(baseId)).toEqual([
       expect.objectContaining({ reader: helper, automations: "1" }),
     ]);
+  });
+
+  it("tells nobody of one that calls another they do not read whole", async () => {
+    const { boss, baseId, tableId } = await alone();
+    const helper = await person("Hugo Helper");
+    await give(helper, KEEPS, { tableId });
+    await setTableAcl(db, boss, {
+      tableId,
+      userId: helper,
+      rowFilter: null,
+      columns: [
+        { column: "ref", access: "write" },
+        { column: "salary", access: "hide" },
+      ],
+    });
+    const calls = (automationId: string): AutomationAction[] => [
+      { type: "call_automation", automationId },
+    ];
+    // The one called is another's, who is still there: it is not told of.
+    const mate = await person("Mia Mate");
+    await give(mate, KEEPS, { baseId });
+    const { id: hidden } = await saveAutomation(db, {
+      tableId,
+      createdBy: mate,
+      name: "Called",
+      enabled: true,
+      trigger: { type: "called" },
+      actions: [{ type: "update_record", values: { salary: "x" } }],
+    });
+    await automation(tableId, boss, undefined, calls(hidden));
+    const may = () => Promise.resolve();
+    await expect(
+      assertCalled(db, helper, tableId, calls(hidden), may),
+    ).rejects.toMatchObject({ code: "automation_not_callable" });
+    await account(boss, new Date());
+    expect(await sweep()).toBe(1);
+    expect((await told(baseId)).map(({ reader }) => reader)).toEqual([mate]);
   });
 
   it("tells nobody of what they would be refused to save", async () => {

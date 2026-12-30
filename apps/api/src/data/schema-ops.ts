@@ -1427,7 +1427,7 @@ export type SettingsRewrite = {
   filter: (filter: FilterGroup, keeper: FilterKeeper) => FilterGroup;
   automation: (
     parts: AutomationParts,
-    automation: { id: string; name: string },
+    automation: { id: string; name: string; createdBy: string | null },
   ) => Pick<AutomationParts, "trigger" | "actions"> | null;
 };
 
@@ -1554,6 +1554,7 @@ export async function rewriteSettings(
     .innerJoin("dataTables as t", "t.id", "a.tableId")
     .innerJoin("dataTables as purged", "purged.baseId", "t.baseId")
     .select(["a.id", "a.name", "a.tableId", "a.trigger", "a.actions"])
+    .select("a.createdBy")
     .where("purged.id", "=", tableId)
     .execute();
   for (const automation of automations) {

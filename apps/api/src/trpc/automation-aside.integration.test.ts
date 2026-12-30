@@ -282,6 +282,43 @@ describe("an action set aside", () => {
       automations: [{ id: automationId }],
       withheld: 0,
     });
+    // The words of a script are checked by no save, and tell nothing either.
+    const script = (word: string): AutomationAction => ({
+      type: "run_script",
+      code: `return ${word}`,
+    });
+    const theirs: string[] = [automationId];
+    for (const word of ["salary", "wages"]) {
+      theirs.push((await mine().create(made(script(word)))).id);
+    }
+    const listed = await mine().list({ tableId: payroll });
+    expect(listed.withheld).toBe(0);
+    expect(listed.automations.map(({ id }) => id)).toEqual(theirs);
+    for (const automation of listed.automations) {
+      expect(automation).not.toHaveProperty("savedBy");
+    }
+    const [, named = ""] = theirs;
+    expect(await errorCode(mine().runs({ automationId: named }))).toBe("ok");
+    // Another's script is kept from them as long as it names it.
+    const { id: owners } = await automations().create({
+      ...input([kept, aside(script("salary"))]),
+      tableId: payroll,
+    });
+    const after = await mine().list({ tableId: payroll });
+    expect(after.withheld).toBe(1);
+    expect(after.automations.map(({ id }) => id)).toEqual(theirs);
+    expect(await errorCode(mine().runs({ automationId: owners }))).toBe(
+      "no_row",
+    );
+    // And one of theirs that names it elsewhere than in a script is, too.
+    await withAudit(db, { userId: world.ownerId, source: "test" }, (tx) =>
+      tx
+        .updateTable("automations")
+        .set({ actions: [writes({ salary: "x" }), script("wages")] })
+        .where("id", "=", named)
+        .execute(),
+    );
+    expect((await mine().list({ tableId: payroll })).withheld).toBe(2);
   });
 
   it("gives nothing to the texts after it", async () => {

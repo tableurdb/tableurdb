@@ -205,6 +205,20 @@ describe("an answer begun and not sent", () => {
     expect(readDraft(store, other, DEVICE, NOW)?.key).toBeUndefined();
   });
 
+  it("waits no longer than its key once sent, however it is changed since", () => {
+    const store = memory();
+    const at = (now: number) => readDraft(store, form, DEVICE, now)?.at;
+    keepDraft(store, form, answers, NOW);
+    keyDraft(store, TOKEN, "key-1");
+    keepDraft(store, form, { ...answers, name: "Bo" }, NOW + 5 * DAY);
+    expect(at(NOW + 5 * DAY)).toEqual(new Date(NOW));
+    expect(at(NOW + DRAFT_DAYS * DAY + 1)).toBeUndefined();
+    // Refused, it is an answer begun as any other.
+    keyDraft(store, TOKEN, undefined);
+    keepDraft(store, form, { ...answers, name: "Cy" }, NOW + 6 * DAY);
+    expect(at(NOW + 6 * DAY)).toEqual(new Date(NOW + 6 * DAY));
+  });
+
   it("notes no key where nothing is kept, or can be", () => {
     const store = memory();
     keyDraft(store, TOKEN, "sent-1");

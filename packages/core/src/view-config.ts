@@ -945,22 +945,44 @@ function withConditions(
   };
 }
 
+/** How many conditions of `group` are marks. */
+function marksIn(group: FilterGroup | undefined): number {
+  let marks = 0;
+  if (group) {
+    withConditions(group, (condition) => {
+      if (isUnseenMark(condition)) marks += 1;
+      return condition;
+    });
+  }
+  return marks;
+}
+
 /**
  * An ending's condition to store when someone changed the one they saw, which
  * bore marks for those on fields they did not see: these come back in place
  * of the marks. A mark that was stored so stays one.
+ *
+ * Marks taken out repair an ending that could not be said any more: what is
+ * on a field in the trash goes then. What is on a field hidden from them does
+ * not, and as many marks stay as they left beside those.
  */
 function keptEndingCondition(
   stored: FilterGroup,
   next: FilterGroup | undefined,
   unseen: ReadonlySet<string>,
+  trashed: ReadonlySet<string>,
 ): FilterGroup | undefined {
   if (!filterColumnNames(stored).some((name) => unseen.has(name))) return next;
-  let marked = 0;
-  withConditions(stored, (condition) => {
-    if (isUnseenMark(condition)) marked += 1;
-    return condition;
-  });
+  const shown = marksOn(stored, unseen);
+  if (next && sameDocument(next, shown)) return stored;
+  const left = marksIn(next);
+  let back = stored;
+  let marked = marksIn(stored);
+  if (left < marksIn(shown)) {
+    back = filterKeeping(stored, (name) => !trashed.has(name));
+    const theirs = marksIn(marksOn(back, unseen)) - marksIn(back);
+    marked = Math.max(0, left - theirs);
+  }
   const seen =
     next &&
     withConditions(next, (condition) => {
@@ -968,7 +990,7 @@ function keptEndingCondition(
       marked -= 1;
       return marked >= 0 ? condition : undefined;
     });
-  return keptUnseenFilter(stored, seen, unseen);
+  return keptUnseenFilter(back, seen, unseen);
 }
 
 /** Each setting a view holds that names fields, with how it names them. */
@@ -1488,6 +1510,7 @@ export function keepUnseenParts(
     stored,
     kept,
     new Set([...hidden, ...trashed]),
+    trashed,
     changed.filter((key) => key !== "filter"),
   );
   if (changed.includes("filter")) {
@@ -1515,6 +1538,8 @@ function keepPartsOn(
   stored: ViewConfig,
   next: ViewConfig,
   unseen: ReadonlySet<string>,
+  /** Those of them that nobody sees, being in the trash. */
+  trashed: ReadonlySet<string>,
   keys: readonly string[],
 ): ViewConfig {
   const kept: ViewConfig = { ...next };
@@ -1573,39 +1598,18 @@ function keepPartsOn(
           (other) => other.ending === ending.ending,
         )?.showIf;
         const merged =
-          showIf && keptEndingCondition(showIf, ending.showIf, unseen);
+          showIf && keptEndingCondition(showIf, ending.showIf, unseen, trashed);
         return merged ? { ...ending, showIf: merged } : ending;
       });
       const isUnseen = (item: FormItem) =>
         !isFormSection(item) && unseen.has(item.column);
-      const listed = stored.form?.fields ?? [];
-      const here = new Set((kept.form.fields ?? []).map(formItemKey));
-      // The condition of a section taken out by someone who did not see all
-      // it headed goes to the fields they did not: they would else be asked
-      // of everybody.
-      const orphaned = (item: FormItem): FilterGroup | undefined => {
-        const section = listed
-          .slice(0, listed.indexOf(item))
-          .reverse()
-          .find((before) => isFormSection(before));
-        return section && !here.has(formItemKey(section))
-          ? section.showIf
-          : undefined;
-      };
-      const fields = reinsert(
-        listed,
+      const fields = withUnseenFields(
+        stored.form?.fields ?? [],
         kept.form.fields ?? [],
         isUnseen,
-        (left, right) => formItemKey(left) === formItemKey(right),
       ).map((field) => {
         const showIf = before.get(formItemKey(field))?.showIf;
-        if (isUnseen(field)) {
-          const both = here.has(formItemKey(field))
-            ? undefined
-            : andFilters(orphaned(field), showIf);
-          return both ? { ...field, showIf: both } : field;
-        }
-        if (!showIf) return field;
+        if (isUnseen(field) || !showIf) return field;
         const merged = keptUnseenFilter(showIf, field.showIf, unseen);
         return merged ? { ...field, showIf: merged } : field;
       });
@@ -1618,6 +1622,71 @@ function keepPartsOn(
     }
   }
   return kept;
+}
+
+/** The section that heads the item at `at`, or none before the first. */
+function headOf(
+  items: readonly FormItem[],
+  at: number,
+): Extract<FormItem, { section: string }> | undefined {
+  return items
+    .slice(0, at)
+    .reverse()
+    .find((before) => isFormSection(before));
+}
+
+/**
+ * A form's fields as someone set them, with those they do not see where each
+ * was: in the section that headed it, wherever that one is now, after the
+ * nearest item it followed there. A section they took out leaves its condition
+ * to the fields it headed, which go where no other one is asked: they would
+ * else be asked of everybody, or of nobody.
+ */
+function withUnseenFields(
+  stored: readonly FormItem[],
+  next: readonly FormItem[],
+  isUnseen: (item: FormItem) => boolean,
+): FormItem[] {
+  const result = [...next];
+  const placeOf = (item: FormItem) =>
+    result.findIndex((other) => formItemKey(other) === formItemKey(item));
+  stored.forEach((item, index) => {
+    if (!isUnseen(item) || placeOf(item) >= 0) return;
+    const head = headOf(stored, index);
+    const stays = !head || placeOf(head) >= 0;
+    const headed = head && formItemKey(head);
+    /** Whether a field put there is asked as this one was. */
+    const fits = (at: number) => {
+      const over = headOf(result, at);
+      return stays
+        ? (over && formItemKey(over)) === headed
+        : over?.showIf === undefined;
+    };
+    const after = stored
+      .slice(0, index)
+      .reverse()
+      .flatMap((before) => {
+        const at = placeOf(before) + 1;
+        return at > 0 && fits(at) ? [at] : [];
+      });
+    result.splice(
+      after[0] ?? 0,
+      0,
+      !isFormSection(item) && head && !stays
+        ? withCondition(item, head.showIf)
+        : item,
+    );
+  });
+  return result;
+}
+
+/** A field with one more condition, both to be met. */
+function withCondition(
+  field: Exclude<FormItem, { section: string }>,
+  condition: FilterGroup | undefined,
+): FormItem {
+  const showIf = andFilters(condition, field.showIf);
+  return showIf ? { ...field, showIf } : field;
 }
 
 /**

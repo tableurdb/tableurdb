@@ -540,15 +540,15 @@ function branchSteps(
   };
 }
 
-/** An automation's actions as saved: whoever saves a script has read it. */
-export function withoutScriptMarks(
+type ScriptStep = Extract<AutomationStep, { type: "run_script" }>;
+
+/** An automation's actions with each of its scripts changed. */
+function withScripts(
   actions: readonly AutomationAction[],
+  change: (script: ScriptStep) => ScriptStep,
 ): AutomationAction[] {
-  const clean = (step: AutomationStep): AutomationStep => {
-    if (step.type !== "run_script" || step.removed === undefined) return step;
-    const { removed: _read, ...rest } = step;
-    return rest;
-  };
+  const clean = (step: AutomationStep): AutomationStep =>
+    step.type === "run_script" ? change(step) : step;
   return actions.map((action): AutomationAction => {
     if (action.type === "branch") {
       return branchSteps(action, (list) => list.map(clean));
@@ -560,3 +560,15 @@ export function withoutScriptMarks(
     return clean(action);
   });
 }
+
+/** An automation's actions as saved: whoever saves a script has read it. */
+export const withoutScriptMarks = (
+  actions: readonly AutomationAction[],
+): AutomationAction[] =>
+  withScripts(actions, ({ removed: _read, ...script }) => script);
+
+/** An automation's actions with nothing in their scripts. */
+export const withoutScriptCode = (
+  actions: readonly AutomationAction[],
+): AutomationAction[] =>
+  withScripts(actions, (script) => ({ ...script, code: "" }));

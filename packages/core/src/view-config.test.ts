@@ -1232,7 +1232,8 @@ describe("the endings of a form", () => {
       saved({ ...both, conditions: [...on("city").conditions, mark] })
         ?.conditions,
     ).toEqual(expect.arrayContaining([...on("city").conditions, salary]));
-    expect(saved(undefined)?.conditions).toEqual([salary]);
+    // Taken out whole, it is gone: nobody sees a field in the trash.
+    expect(saved(undefined)).toBeUndefined();
     // One deleted for good keeps what was asked of it.
     const deleted: ViewConfig = {
       form: { endings: [{ ending: "a1", showIf: on(REMOVED_FIELD) }] },
@@ -1292,6 +1293,77 @@ describe("the endings of a form", () => {
   });
 });
 
+describe("an ending repaired by someone who does not see all of its condition", () => {
+  const on = (column: string) => ({
+    column,
+    op: "is_not_empty" as const,
+  });
+  const all = (...conditions: FilterGroup["conditions"]): FilterGroup => ({
+    conjunction: "and",
+    conditions,
+  });
+  const any = (...conditions: FilterGroup["conditions"]): FilterGroup => ({
+    conjunction: "or",
+    conditions,
+  });
+  const mark = on(REMOVED_FIELD);
+  const saved = (
+    before: FilterGroup,
+    after: FilterGroup | undefined,
+    hidden: string[] = [],
+  ) =>
+    keepUnseenParts(
+      { form: { endings: [{ ending: "a1", showIf: before }] } },
+      {
+        form: {
+          title: "Again",
+          endings: [{ ending: "a1", ...(after ? { showIf: after } : {}) }],
+        },
+      },
+      {
+        hidden: new Set(hidden),
+        trashed: new Set(["old", "older"]),
+        fields: ["kind", "city", "salary", "old", "older"],
+      },
+      ["form"],
+    ).form?.endings?.[0]?.showIf;
+
+  it("loses what is on a field in the trash, once its mark is taken out", () => {
+    const broken = all(on("kind"), on("old"));
+    expect(saved(broken, all(on("kind"), mark))).toEqual(broken);
+    expect(saved(broken, all(on("kind")))).toEqual(all(on("kind")));
+    expect(saved(broken, undefined)).toBeUndefined();
+  });
+
+  it("keeps what is on a field hidden from them, and says as much as they left", () => {
+    const both = all(on("kind"), on("old"), on("salary"));
+    expect(saved(both, all(on("kind"), mark), ["salary"])).toEqual(
+      all(on("kind"), on("salary")),
+    );
+    expect(saved(both, all(on("kind")), ["salary"])).toEqual(
+      all(on("kind"), on("salary")),
+    );
+    // One of two taken out: which, nothing tells. The ending says so still.
+    expect(
+      saved(all(on("kind"), on("old"), on("older")), all(on("kind"), mark)),
+    ).toEqual(all(on("kind"), mark));
+    // A mark that was stored is one of those that stay.
+    expect(
+      saved(
+        all(on("kind"), on("old"), mark, on("salary")),
+        all(on("kind"), mark, mark),
+        ["salary"],
+      ),
+    ).toEqual(all(on("kind"), mark, on("salary")));
+  });
+
+  it("is as it was when it is sent back as it was shown, marks in two groups", () => {
+    const before = any(all(on("kind"), on("salary")), all(on("city"), mark));
+    const shown = any(all(on("kind"), mark), all(on("city"), mark));
+    expect(saved(before, shown, ["salary"])).toEqual(before);
+  });
+});
+
 describe("a section taken out by someone who does not see all it heads", () => {
   const when = (column: string, value: string) => ({
     conjunction: "and" as const,
@@ -1346,6 +1418,63 @@ describe("a section taken out by someone who does not see all it heads", () => {
           : item,
       );
     expect(saved(renamed(seen))).toEqual(renamed(stored.form?.fields ?? []));
+  });
+
+  it("keeps them where they are asked as they were, whatever moves beside them", () => {
+    const [kind, money, city, salary, bonus, other, ssn] =
+      stored.form?.fields ?? [];
+    const as = (...items: Array<FormItem | undefined>) =>
+      items.flatMap((item) => (item ? [item] : []));
+    // City goes up, out of the section; then the section goes to the end.
+    expect(saved(as(kind, city, money, other))).toEqual(
+      as(kind, city, money, salary, bonus, other, ssn),
+    );
+    expect(saved(as(kind, city, other, money))).toEqual(
+      as(kind, city, other, ssn, money, salary, bonus),
+    );
+    // One in the trash is there once, though every field is listed again.
+    const listed = keepUnseenParts(
+      stored,
+      { form: { title: "Again" } },
+      { ...unseen, trashed: new Set(["ssn"]), hidden: new Set(["salary"]) },
+      ["form"],
+    ).form?.fields;
+    expect(
+      listed?.filter((item) => "column" in item && item.column === "ssn"),
+    ).toHaveLength(1);
+    // One that no section headed is not taken into the first.
+    const first: ViewConfig = {
+      form: { fields: as(kind, ssn, money, city) },
+    };
+    expect(
+      keepUnseenParts(first, { form: { fields: as(money, kind) } }, unseen, [
+        "form",
+      ]).form?.fields,
+    ).toEqual(as(ssn, money, kind));
+  });
+
+  it("asks them under no other section's condition", () => {
+    const person = { section: "c3", showIf: when("kind", "Person") };
+    const two: ViewConfig = {
+      form: {
+        fields: [
+          { column: "kind" },
+          { section: "a1", showIf: when("kind", "Raise") },
+          { column: "city" },
+          person,
+          { column: "salary" },
+        ],
+      },
+    };
+    const left = (two.form?.fields ?? []).slice(0, 3);
+    expect(
+      keepUnseenParts(two, { form: { fields: left } }, unseen, ["form"]).form
+        ?.fields,
+    ).toEqual([
+      { column: "kind" },
+      { column: "salary", showIf: person.showIf },
+      ...left.slice(1),
+    ]);
   });
 });
 

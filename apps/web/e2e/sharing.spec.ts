@@ -938,21 +938,38 @@ test("a form for signed-in people asks to sign in, and records who answers", asy
   // keeps what they typed.
   await guest.getByLabel("Name").fill("Printer on the second floor");
   await own.clearCookies();
-  await guest.getByRole("button", { name: "Submit" }).click();
-  await expect(
-    guest.getByText("This link is for people signed in to this instance."),
-  ).toBeVisible();
-  await guest.getByRole("link", { name: "Sign in" }).click();
-  await guest.getByLabel("Email").fill(email);
-  await guest.getByLabel("Password", { exact: true }).fill(password);
-  await guest.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(guest.getByLabel("Name")).toHaveValue(
-    "Printer on the second floor",
+  const send = guest.getByRole("button", { name: "Submit" });
+  const thanks = guest.getByText("Thank you, your response was saved.");
+  /** Sends it signed out, then signs in and finds it as it was. */
+  const signedOutMeanwhile = async (kept: string) => {
+    await send.click();
+    await expect(
+      guest.getByText("This link is for people signed in to this instance."),
+    ).toBeVisible();
+    await guest.getByRole("link", { name: "Sign in" }).click();
+    await guest.getByLabel("Email").fill(email);
+    await guest.getByLabel("Password", { exact: true }).fill(password);
+    await guest.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(guest.getByLabel("Name")).toHaveValue(kept);
+  };
+  await signedOutMeanwhile("Printer on the second floor");
+  await send.click();
+  await expect(thanks).toBeVisible();
+
+  // It ends after one was written whose reply never came: refused then, the
+  // answer is still that one, and is not written twice.
+  await guest.getByRole("button", { name: "Submit another response" }).click();
+  await guest.getByLabel("Name").fill("Scanner in the hall");
+  const repliesBack = await loseReplies(guest, /^share\.submit$/);
+  await send.click();
+  await expect(guest.getByRole("alert")).toContainText(
+    "The server could not be reached",
   );
-  await guest.getByRole("button", { name: "Submit" }).click();
-  await expect(
-    guest.getByText("Thank you, your response was saved."),
-  ).toBeVisible();
+  await repliesBack();
+  await own.clearCookies();
+  await signedOutMeanwhile("Scanner in the hall");
+  await send.click();
+  await expect(thanks).toBeVisible();
 
   // The base's owner reads who asked.
   await page.goto(table);
@@ -960,6 +977,9 @@ test("a form for signed-in people asks to sign in, and records who answers", asy
     .getByRole("row")
     .filter({ hasText: "Printer on the second floor" });
   await expect(row).toContainText("Gus Asker");
+  await expect(
+    page.getByRole("row").filter({ hasText: "Scanner in the hall" }),
+  ).toHaveCount(1);
   await own.close();
 });
 
