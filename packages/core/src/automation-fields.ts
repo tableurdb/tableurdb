@@ -18,6 +18,8 @@ import {
   isResponseKey,
   isCreatedKey,
   LINK_KEY,
+  DASHBOARD_KEY,
+  readsDashboards,
   makesCalls,
   makesLinks,
   makesRows,
@@ -85,6 +87,7 @@ function stepTexts(step: AutomationStep): string[] {
       return [step.body];
     case "delete_record":
     case "make_link":
+    case "read_dashboard":
     case "run_script":
     case "call_automation":
       return [];
@@ -277,6 +280,7 @@ export function forgetFieldInAutomation(
         return { ...item, body: text(item.body) };
       case "delete_record":
       case "make_link":
+      case "read_dashboard":
       case "call_automation":
         return item;
     }
@@ -435,6 +439,7 @@ export function unknownTextKeys(
   const givers = among ?? actions;
   const scripted = hasScript(givers);
   const linked = makesLinks(givers);
+  const boards = readsDashboards(givers);
   const called = makesCalls(givers);
   // Whether a row was made by then, among the actions a text comes after.
   let made = among !== undefined && makesRows(among);
@@ -464,6 +469,7 @@ export function unknownTextKeys(
             (type === "webhook" && /^body(_\w+)?$/.test(key)) ||
             (scripted && /^script_\w+$/.test(key)) ||
             (linked && key === LINK_KEY) ||
+            (boards && key === DASHBOARD_KEY) ||
             (made && isCreatedKey(key)) ||
             (called && isResponseKey(key));
           if (!gives) unknown.add(key);

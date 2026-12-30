@@ -109,6 +109,13 @@ first.
   a dashboard" in a table's "Data" menu: how many rows it has, what its numbers come to, its
   rows by month, by each list and by person, ready to be changed or removed. The answers to a
   form are read that way too. By the API, `dashboards.create` takes `widgets`. ADR 0306.
+- **An automation sends a dashboard's figures,** each Monday or as a row is created. "Read a
+  dashboard" gives the actions after it `{{dashboard_text}}`, its address and its figures as a text,
+  for a mail, Slack, Teams or a notification: each figure with the one before and its goal, and
+  the first lines of each chart and pivot table. They are read as the automation runs, with what
+  its author may see and export. Someone who could not have sent the whole base no longer changes
+  what a dashboard that another person's automation sends shows. New refusal: `dashboard_sent`.
+  ADR 0307.
 - **A dashboard says when its figures were read,** under its name, in the app and on a
   public link, and which could not be read again. A button beside it reads them again, for a
   client's table changed outside TableurDB, and another gives them the whole screen, without

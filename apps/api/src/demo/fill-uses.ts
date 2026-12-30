@@ -294,6 +294,7 @@ async function drawViews(filling: Filling, uses: BaseUses): Promise<void> {
         hidden: new Set(),
         publishes: true,
         completes: () => true,
+        takesOut: () => true,
         mayOffer: () => Promise.resolve(true),
         managesMembers: true,
       },

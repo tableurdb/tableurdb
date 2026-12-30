@@ -30,11 +30,11 @@ import { sortRows } from "../../lib/sort-rows";
 import { SortHeader, useColumnSort } from "../sort-header";
 import { durationAxis } from "./axis-format";
 import { type FigureWords, figureWords, sameScale } from "./chart-figures";
-import type { DateSpan } from "./span-label";
+import type { DateSpan } from "@tableurdb/core";
 import { ChartLegend } from "./chart-legend";
 import { listenToPresses } from "./chart-press";
 import type { FigureOpens } from "./figure-address";
-import { type Goal, goalWritten } from "./figure-goal";
+import { type Goal, goalWritten } from "@tableurdb/core";
 import { hasRows } from "./figure-opens";
 import { type FigurePicks, lineKeys } from "./figure-picks";
 import { FunnelView } from "./funnel-view";
@@ -43,7 +43,7 @@ import { MarkMenu, type NamedPick } from "./mark-menu";
 import { RowsLink, useOpenRows } from "./rows-link";
 import { SERIES_COLOURS } from "./series-colours";
 import { type RowStateName, useKeyLabel } from "./key-label";
-import { binLabels } from "./histogram-bins";
+import { binLabels } from "@tableurdb/core";
 import {
   useEffect,
   useMemo,

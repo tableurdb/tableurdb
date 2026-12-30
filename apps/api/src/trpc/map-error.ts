@@ -28,6 +28,7 @@ const REFUSALS = new Set<ErrorCode>([
   "access_denied",
   "view_linked",
   "dashboard_linked",
+  "dashboard_sent",
   "view_limits",
   "account_disabled",
   "signup_closed",

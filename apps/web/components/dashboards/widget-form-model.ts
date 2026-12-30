@@ -16,6 +16,7 @@ import {
   type InstalledExtension,
   type Locale,
   MAX_CHART_CATEGORIES,
+  measuresDuration,
   measuresNumber,
   NAME_CHARS,
   onOneLine,
@@ -23,7 +24,7 @@ import {
   tidyLabel,
 } from "@tableurdb/core";
 import type { CatalogColumn } from "../../lib/types";
-import { measuresDuration, typedGoal } from "./figure-goal";
+import { typedGoal } from "./figure-goal";
 import {
   categoriesAsked,
   embeddedViewId,

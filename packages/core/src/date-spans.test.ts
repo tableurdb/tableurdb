@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupsDates, quarterOf, spanLabel } from "./span-label";
+import { formatDays, groupsDates, quarterOf, spanLabel } from "./date-spans";
 
 const quarter = (place: number, year: string) => `Q${String(place)} ${year}`;
 
@@ -50,5 +50,28 @@ describe("groupsDates", () => {
     expect(groupsDates("single_select")).toBe(false);
     expect(groupsDates(null)).toBe(false);
     expect(groupsDates(undefined)).toBe(false);
+  });
+});
+
+describe("formatDays", () => {
+  // The thin spaces some engines write around the dash.
+  const of = (from?: string, until?: string, language = "en") =>
+    formatDays({ from, until }, language).replace(/\s/g, " ");
+
+  it("writes what two days share once, and one day alone", () => {
+    expect(of("2026-11-01", "2026-11-30")).toMatch(/^1 ?– ?30 Nov 2026$/);
+    expect(of("2026-11-01", "2026-11-30", "fr")).toMatch(
+      /^1 ?– ?30 nov\. 2026$/,
+    );
+    expect(of("2026-12-28", "2027-01-03")).toMatch(
+      /^28 Dec 2026 – 3 Jan 2027$/,
+    );
+    expect(of("2026-11-01", "2026-11-01")).toBe("1 Nov 2026");
+  });
+
+  it("leaves open the end that is not said", () => {
+    expect(of(undefined, "2026-11-30")).toBe("… – 30 Nov 2026");
+    expect(of("2026-11-01")).toBe("1 Nov 2026 – …");
+    expect(of()).toBe("");
   });
 });

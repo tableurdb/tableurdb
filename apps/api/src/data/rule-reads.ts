@@ -33,7 +33,7 @@ import {
   loadBaseRows,
   ownColumns,
 } from "./schema-ops.js";
-import { filtersOffering, offersRowsBy } from "./sharing.js";
+import { countedForSomeone, filtersOffering, offersRowsBy } from "./sharing.js";
 
 /** What, in a change of a field, changes how its values are worked out. */
 const DEFINING = [
@@ -332,32 +332,36 @@ async function assertSharedHold(
       .where("v.tableId", "in", viewed)
       .where("v.deletedAt", "is", null)
       .where((eb) =>
-        eb.exists(
-          eb
-            .selectFrom("delegatedAccesses as a")
-            .select("a.id")
-            .where("a.kind", "in", ["link", "feed"])
-            .where("a.revokedAt", "is", null)
-            .where((on) =>
-              on.or([on("a.endsAt", "is", null), on("a.endsAt", ">", now())]),
-            )
-            .where((on) =>
-              on.or([
-                on("a.viewId", "=", on.ref("v.id")),
-                on("a.baseId", "=", baseId),
-                // A dashboard's link, whose figures are of the view's rows.
-                on.exists(
-                  on
-                    .selectFrom("dashboardWidgets as w")
-                    .select("w.id")
-                    .whereRef("w.dashboardId", "=", "a.dashboardId")
-                    .where(
-                      sql<boolean>`w.config ->> 'viewId' = ${on.ref("v.id")}::text`,
-                    ),
-                ),
-              ]),
-            ),
-        ),
+        eb.or([
+          // An automation's messages say its figures (ADR 0307).
+          countedForSomeone(sql.ref("v.id")),
+          eb.exists(
+            eb
+              .selectFrom("delegatedAccesses as a")
+              .select("a.id")
+              .where("a.kind", "in", ["link", "feed"])
+              .where("a.revokedAt", "is", null)
+              .where((on) =>
+                on.or([on("a.endsAt", "is", null), on("a.endsAt", ">", now())]),
+              )
+              .where((on) =>
+                on.or([
+                  on("a.viewId", "=", on.ref("v.id")),
+                  on("a.baseId", "=", baseId),
+                  // A dashboard's link, whose figures are of the view's rows.
+                  on.exists(
+                    on
+                      .selectFrom("dashboardWidgets as w")
+                      .select("w.id")
+                      .whereRef("w.dashboardId", "=", "a.dashboardId")
+                      .where(
+                        sql<boolean>`w.config ->> 'viewId' = ${on.ref("v.id")}::text`,
+                      ),
+                  ),
+                ]),
+              ),
+          ),
+        ]),
       )
       .execute();
     if (views.some((view) => reads(view.tableId, view.config?.filter))) {

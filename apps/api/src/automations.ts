@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
   actionsDone,
+  cutBetween,
   cutTo,
   dayInZone,
   daysNamed,
@@ -60,6 +61,7 @@ import {
   CREATED_KEYS,
   isCreatedKey,
   LINK_KEY,
+  DASHBOARD_KEY,
   isResponseKey,
   keysNamed,
   responseKeysNamed,
@@ -116,6 +118,10 @@ import { hashSecret, liveAccess, sqlArray } from "./auth/delegated.js";
 import type { Bus } from "./realtime/bus.js";
 import { z } from "zod";
 import { reachOf } from "./auth/access.js";
+import {
+  assertDashboardRead,
+  dashboardInWords,
+} from "./automation-dashboards.js";
 import { newlyAside } from "./aside-actions.js";
 import { AUTHOR_NEEDS, authorsGoneOn } from "./authors-gone.js";
 import { decryptSecret, encryptSecret } from "./auth/crypto.js";
@@ -570,6 +576,12 @@ async function assertNames(
         await chosenFormOf(db, {
           tableId: writes.table.id,
           viewId: action.viewId,
+        });
+      }
+      if (action.type === "read_dashboard") {
+        await assertDashboardRead(db, authorId, {
+          baseId: table.baseId,
+          dashboardId: action.dashboardId,
         });
       }
       if (action.type === "create_record") {
@@ -2638,6 +2650,8 @@ type Run = {
   named: KeysHeld;
   /** The files its row holds, likewise. */
   attached: KeysHeld;
+  /** The dashboards it has read, by their identifiers: each once. */
+  boards: Map<string, Promise<string>>;
   /** How its messages are written. */
   style: MessageStyle;
   /** Where it reads the day (`zoneOf`). */
@@ -3520,6 +3534,7 @@ async function openRun(
       },
       rowDeps: { db: deps.db, bus: deps.bus, log: deps.log },
       patience: new Patience(automation.id, deps.pause),
+      boards: new Map(),
       trialCalls: MAX_TRIAL_CALLS,
       failedMs: 0,
       ends: false,
@@ -3663,6 +3678,7 @@ function contextOf(run: Run, { given, cut }: Given): WaitContext {
 function givenByStep(key: string): boolean {
   return (
     key === LINK_KEY ||
+    key === DASHBOARD_KEY ||
     key === FIGURE_KEY ||
     key.startsWith("script_") ||
     isCreatedKey(key) ||
@@ -4237,6 +4253,8 @@ async function runStep(
   switch (action.type) {
     case "make_link":
       return makeLinkStep(run, action, frame, said);
+    case "read_dashboard":
+      return readDashboardStep(run, action, frame, said);
     case "run_script":
       return runScriptStep(run, action, frame, said);
     case "update_record":
@@ -4465,6 +4483,42 @@ async function makeLinkStep(
     source: run.origin.source,
   });
   give(token);
+}
+
+/**
+ * Reads a dashboard for the messages after it (ADR 0307): once a run, whatever
+ * rows a loop goes through. Its figures go to those its author wrote to, as
+ * its author is shown them, whoever starts the run. The author of what is
+ * tried is whoever tries it.
+ */
+async function readDashboardStep(
+  run: Run,
+  { dashboardId }: StepOf<"read_dashboard">,
+  frame: Frame,
+  said: Said,
+): Promise<void> {
+  // A field of the run's rows that has such a name keeps it.
+  const taken = fieldNames(run, frame).has(DASHBOARD_KEY);
+  const give = (text: string) => {
+    if (!taken) giveValues(frame, { [DASHBOARD_KEY]: text });
+  };
+  // Passed over, it leaves no text: never that of the one read before.
+  give("");
+  const readerId = run.automation.createdBy;
+  if (!readerId) throw new AppError("access_denied");
+  let reading = run.boards.get(dashboardId);
+  if (!reading) {
+    reading = dashboardInWords(
+      run.deps,
+      readerId,
+      { baseId: run.own.table.baseId, dashboardId },
+      { style: run.style, timeZone: run.timeZone },
+    );
+    run.boards.set(dashboardId, reading);
+  }
+  const text = await reading;
+  give(text);
+  if (run.request.trial) said.would = toldGiven({ [DASHBOARD_KEY]: text });
 }
 
 /** A script, counted by how it ended; one that was cut short is logged. */
@@ -4966,7 +5020,7 @@ async function notifyStep(
   if (told.length > MAX_NOTIFIED_PEOPLE) {
     throw new AppError("too_many_notified");
   }
-  const text = cutTo(message(action.message, frame), 300);
+  const text = cutBetween(message(action.message, frame), 300);
   if (run.request.trial) {
     said.would = { to: await namesTold(deps.db, frame, told), text };
   }

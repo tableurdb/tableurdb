@@ -59,6 +59,7 @@ export function PartMissing(props: {
     until: t`This trigger gives no row to match: untick the box above, or choose another trigger.`,
     called: t`Choose the automation to call.`,
     form: t`Choose the form the link opens.`,
+    dashboard: t`Choose the dashboard to read.`,
     status: t`Give a status from 200 to 299 or from 400 to 599, other than 204 and 205.`,
     caller: t`Only a call to the automation's address is answered: choose that trigger, or another action.`,
     last: t`The answer ends the automation: remove what follows it, or this action.`,

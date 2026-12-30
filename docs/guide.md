@@ -679,6 +679,16 @@ people. To go on from there, make another that starts when
 a form is submitted, and choose **An answer that completes a row**. An open row
 lists its links, and revokes them; they leave the list 90 days after they end.
 
+To send a dashboard's figures each Monday, start on a schedule with the action **Read a
+dashboard**, and follow it with a mail, a message to Slack or Teams, or a notification
+that writes `{{dashboard_text}}`: the dashboard's address, then its figures as a text, each with
+the one before and its goal when it has them, and the first lines of its charts and pivot
+tables. They are read as the automation runs, with what its author may see and export: a
+figure they may not read is said not shown, and one that fails, not read. That holds when
+someone else presses **Run now** too. From then on, only the automation's author, or someone
+who sees the whole base and may export its rows, adds a widget to that dashboard, changes
+what one shows, or changes the filters.
+
 **Wait** leaves the actions after it for later: some minutes, hours or days, a
 year at most. "Ask, and three days on, remind whoever has not answered" is a
 mail, a wait of three days, then **If… then… otherwise…** on the field the
@@ -695,9 +705,9 @@ there, and **Stop the 12 runs that wait** every one that waits. Nothing more is 
 row has been deleted, when the wait has been taken out of the automation, or
 when the automation is switched off as the wait ends: the run says which. Up to
 10,000 runs of an automation wait at once. Those of a table in the trash go on
-once it is back. What a call, a script or a link gave is kept, sealed, until the
+once it is back. What a call, a script, a link or a dashboard gave is kept, sealed, until the
 run goes on, and no longer; when someone else saves the automation meanwhile, a
-run that holds what a call was answered, or what a script or a link gave, ends
+run that holds what a call was answered, or what a script, a link or a dashboard gave, ends
 there, and says so. So does one started by hand, once someone other than its
 starter has changed what the automation does: the rest would be done in the
 starter's name. An

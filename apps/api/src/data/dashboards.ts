@@ -4,6 +4,7 @@ import {
   AppError,
   type Binding,
   effectiveTableRole,
+  roleFor,
   roleGrants,
   buildAggregates,
   aggregateAddsUp,
@@ -119,6 +120,21 @@ export async function dashboardsReadable(
     }
   }
   return shown;
+}
+
+/**
+ * Whether a dashboard is shown to whoever holds these roles: to a role on its
+ * base, or by its tables when they read them all (ADR 0131).
+ */
+export async function dashboardShownTo(
+  db: Database,
+  bindings: readonly Binding[],
+  dashboard: Pick<DashboardRow, "id" | "baseId">,
+): Promise<boolean> {
+  const { id, baseId } = dashboard;
+  const role = roleFor(bindings, "base", baseId);
+  if (role) return roleGrants(role, "rows.read");
+  return (await dashboardsReadable(db, bindings, baseId, [id])).has(id);
 }
 
 export async function getDashboard(db: Database, dashboardId: string) {

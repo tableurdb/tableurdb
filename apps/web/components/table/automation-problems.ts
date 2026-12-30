@@ -41,6 +41,7 @@ export type AutomationPart =
   | "key"
   | "called"
   | "form"
+  | "dashboard"
   | "status"
   | "caller"
   | "last"
@@ -250,6 +251,8 @@ function stepProblems(
       return missing("called", step.automationId === "");
     case "make_link":
       return missing("form", step.viewId === "");
+    case "read_dashboard":
+      return missing("dashboard", step.dashboardId === "");
     case "answer":
       return missing("status", !isAnswerStatus(step.status));
     case "delete_record":

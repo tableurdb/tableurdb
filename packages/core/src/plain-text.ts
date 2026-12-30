@@ -30,6 +30,20 @@ export function cutTo(text: string, length: number): string {
   return text.slice(0, last >= 0xd800 && last <= 0xdbff ? length - 1 : length);
 }
 
+/**
+ * `text` in `length` code units, an ellipsis last where it is cut: after a
+ * line, or after a word where that line would leave out most of it. A number
+ * cut in its middle would be read as another.
+ */
+export function cutBetween(text: string, length: number): string {
+  if (text.length <= length) return text;
+  const room = cutTo(text, length - 2);
+  const line = room.lastIndexOf("\n");
+  if (line >= length / 2) return `${room.slice(0, line).trimEnd()}\n…`;
+  const word = Math.max(line, room.lastIndexOf(" "));
+  return word >= length / 2 ? `${room.slice(0, word).trimEnd()} …` : `${room}…`;
+}
+
 /** `text` up to the first `char`, or whole: `decimal(10,2)` → `decimal`. */
 export function cutAt(text: string, char: string): string {
   const at = text.indexOf(char);

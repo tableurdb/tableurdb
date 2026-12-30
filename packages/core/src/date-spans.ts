@@ -1,7 +1,5 @@
-import { intlLocale } from "../../lib/format";
-
-/** What a category of dates covers, past a day. */
-export type DateSpan = "week" | "month" | "quarter" | "year";
+import { intlTag } from "./locales";
+import type { DateSpan } from "./query/dialect";
 
 /** The fields whose groups are dates: a date, an instant, a row's own. */
 const DATED = new Set([
@@ -36,9 +34,34 @@ export function spanLabel(
   if (span === "year") return year;
   if (span === "quarter") return quarter(quarterOf(key), year);
   return new Intl.DateTimeFormat(
-    intlLocale(language),
+    intlTag(language),
     span === "month"
       ? { month: "short", year: "numeric", timeZone: "UTC" }
       : { dateStyle: "medium", timeZone: "UTC" },
   ).format(new Date(`${key.slice(0, 10)}T12:00:00Z`));
+}
+
+/**
+ * Days, the first and the last both within: written once where they share a
+ * month or a year. One that is absent leaves its end open.
+ */
+export function formatDays(
+  { from, until }: { from?: string | undefined; until?: string | undefined },
+  language: string,
+): string {
+  const format = new Intl.DateTimeFormat(intlTag(language), {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  });
+  const at = (day: string) => new Date(`${day}T12:00:00Z`);
+  if (from === undefined || until === undefined) {
+    const only = from ?? until;
+    if (only === undefined) return "";
+    return from === undefined
+      ? `… – ${format.format(at(only))}`
+      : `${format.format(at(only))} – …`;
+  }
+  return from === until
+    ? format.format(at(from))
+    : format.formatRange(at(from), at(until));
 }

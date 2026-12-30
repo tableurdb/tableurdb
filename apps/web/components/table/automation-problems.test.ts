@@ -74,6 +74,20 @@ describe("automationProblems", () => {
     expect(lacks("webhook", PERSON)).toEqual(["a0:row"]);
   });
 
+  it("names the dashboard it lacks, and needs no row to read one", () => {
+    const lacks = (dashboardId: string) =>
+      automationProblems(
+        {
+          name: "Tell",
+          trigger: { type: "webhook" },
+          actions: [{ type: "read_dashboard", dashboardId }],
+        },
+        true,
+      ).map(({ at, part }) => `${at}:${part}`);
+    expect(lacks(PERSON)).toEqual([]);
+    expect(lacks("")).toEqual(["a0:dashboard"]);
+  });
+
   it("names what a call or an answer lacks, or what keeps an answer from its caller", () => {
     const answer = (status = 200): AutomationAction => ({
       type: "answer",

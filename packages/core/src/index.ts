@@ -21,7 +21,13 @@ export {
   type SignOnRefusal,
 } from "./errors";
 
-export { cutAt, cutTo, holdsUnwritableText, trimEndRun } from "./plain-text";
+export {
+  cutAt,
+  cutBetween,
+  cutTo,
+  holdsUnwritableText,
+  trimEndRun,
+} from "./plain-text";
 export { accentPattern, folded, literalPattern } from "./accents";
 export { searchTerms } from "./search-terms";
 
@@ -449,6 +455,8 @@ export {
   fillSecrets,
   hasScript,
   LINK_KEY,
+  DASHBOARD_KEY,
+  readsDashboards,
   CREATED_KEYS,
   isCreatedKey,
   leavesToDo,
@@ -1671,3 +1679,21 @@ export {
 } from "./limits";
 export { UNATTENDED_HEADER } from "./unattended";
 export { currentZone, formerZones } from "./time-zones";
+
+export { formatDays, groupsDates, quarterOf, spanLabel } from "./date-spans";
+export { binLabels } from "./histogram-bins";
+export { changeIs, type FigureChange, figureChange } from "./figure-change";
+export {
+  type Goal,
+  goalOf,
+  type GoalReach,
+  goalReach,
+  goalWritten,
+  measuresDuration,
+} from "./figure-goal";
+export { groupLabel, type GroupVoice } from "./group-label";
+export {
+  DASHBOARD_TEXT_CHARS,
+  dashboardText,
+  type WidgetToSay,
+} from "./dashboard-text";

@@ -5,7 +5,7 @@ import type { DaysCovered } from "@tableurdb/core";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { formatDays, formatNumber } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
-import { changeIs, type FigureChange } from "./figure-change";
+import { changeIs, type FigureChange } from "@tableurdb/core";
 import type { FigureTarget } from "./figure-address";
 import { RowsLink } from "./rows-link";
 

@@ -225,6 +225,7 @@ describe("a trial of an automation", () => {
       run_script: "the scripts' tests below",
       import_file: "automation-import.integration.test.ts",
       make_link: "automation-links.integration.test.ts",
+      read_dashboard: "automation-dashboards.integration.test.ts",
       call_automation: "automation-calls.integration.test.ts",
       answer: "automation-calls.integration.test.ts",
       wait: "automation-waits.integration.test.ts",

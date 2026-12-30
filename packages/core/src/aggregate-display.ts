@@ -24,7 +24,7 @@ const VALUE_AGGREGATES = new Set([
 ]);
 
 /** What writing an aggregate asks of the field it was taken over. */
-type MeasuredColumn = Pick<ShownColumn, "kind" | "config"> &
+export type MeasuredColumn = Pick<ShownColumn, "kind" | "config"> &
   Partial<Pick<ShownColumn, "fieldType" | "duration" | "numberFormat">>;
 
 /**

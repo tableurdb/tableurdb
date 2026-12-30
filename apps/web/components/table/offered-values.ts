@@ -6,6 +6,8 @@ import {
   hasScript,
   isResponseKey,
   LINK_KEY,
+  DASHBOARD_KEY,
+  readsDashboards,
   makesCalls,
   makesLinks,
   makesRows,
@@ -78,6 +80,7 @@ export function valuesOffered(offer: Offer): OfferedValue[] {
   const tried = new Map(given.map(({ key, value }) => [key, value]));
   const keys = [
     ...(makesRows(before) ? CREATED_KEYS : []),
+    ...(readsDashboards(before) ? [DASHBOARD_KEY] : []),
     ...(makesLinks(before) ? [LINK_KEY] : []),
     ...(called ? ["http_status", "response"] : []),
     ...tried.keys(),

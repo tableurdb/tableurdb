@@ -6,17 +6,16 @@
  */
 import {
   durationFormatOf,
-  formatDuration,
-  formatNumber,
+  type MeasuredColumn,
   numberFormatOf,
-} from "../../lib/format";
-import type { Locale } from "../../lib/i18n";
-import type { CatalogColumn } from "../../lib/types";
+} from "./aggregate-display";
+import { formatDuration, formatNumber } from "./cell-display";
+import type { Locale } from "./locales";
 
 export function binLabels(
   bounds: { lo: number; hi: number },
   bins: number,
-  column: CatalogColumn | undefined,
+  column: MeasuredColumn | undefined,
   locale: Locale,
 ): string[] {
   const { lo, hi } = bounds;
@@ -37,7 +36,7 @@ export function binLabels(
 
 /** How a bound is written, between two others `width` away when it has some. */
 function boundWriter(
-  column: CatalogColumn | undefined,
+  column: MeasuredColumn | undefined,
   locale: Locale,
   width: number | undefined,
 ): (value: number) => string {

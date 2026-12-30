@@ -6,9 +6,9 @@ import { formatDays } from "../../lib/format";
 import { useLocale } from "../../lib/i18n";
 import type { People } from "../../lib/people";
 import type { CatalogColumn, CatalogTable } from "../../lib/types";
-import { binLabels } from "../dashboards/histogram-bins";
+import { binLabels } from "@tableurdb/core";
 import { type RowStateName, useKeyLabel } from "../dashboards/key-label";
-import type { DateSpan } from "../dashboards/span-label";
+import type { DateSpan } from "@tableurdb/core";
 import { configString } from "../dashboards/widget-form-model";
 import type { FigureScope } from "./figure-scope";
 
