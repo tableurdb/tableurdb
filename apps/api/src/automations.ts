@@ -2346,6 +2346,8 @@ type RunRequest = {
   answer?: (reply: { status: number; body: string; json: boolean }) => void;
   /** When it took its place in the automation's limit, if it already did. */
   startedAt?: Date;
+  /** What says that it is under way on its row, once it is (`noteBegun`). */
+  begun?: string | undefined;
   /** It waited past the limit of a delay: it is logged, and does nothing. */
   dropped?: boolean;
   /**
@@ -2661,8 +2663,12 @@ async function executeRun(
   row?: TriedRow;
 }> {
   let opened: Awaited<ReturnType<typeof openRun>>;
+  let { begun } = request;
   try {
     opened = await openRun(deps, automation, request);
+    if ("run" in opened && !request.trial && !request.resumed) {
+      begun = await noteBegun(deps.db, automation.id, request);
+    }
   } catch (error) {
     // Whoever tries it, or has just started it, is told on the spot.
     if (request.trial || (request.as && !request.resumed)) throw error;
@@ -2683,6 +2689,7 @@ async function executeRun(
         startedAt,
         steps,
         wentOn,
+        begun,
       });
     }
     return {
@@ -2858,6 +2865,8 @@ async function logRun(
     steps: Step[];
     /** Whether a run that waited, or had failed, did go on. */
     wentOn: boolean;
+    /** What said that it was under way. */
+    begun: string | undefined;
   },
 ): Promise<void> {
   const { status, wait, rest, startedAt } = end;
@@ -2867,7 +2876,10 @@ async function logRun(
     status,
     error: error ?? null,
     finishedAt: wait ? null : new Date(),
-    notedAt: sql<Date>`clock_timestamp()`,
+    // One that went on and did nothing more is as it was noted before.
+    ...(request.resumed && status === "failed" && !reached
+      ? {}
+      : { notedAt: sql<Date>`clock_timestamp()` }),
   };
   const kept = await deps.db.transaction().execute(async (tx) => {
     // First: whoever asks what is left waits for this line, or it is noted
@@ -2882,6 +2894,12 @@ async function logRun(
       await tx
         .deleteFrom("automationWaits")
         .where("runId", "=", request.resumed.runId)
+        .execute();
+    }
+    if (end.begun) {
+      await tx
+        .deleteFrom("automationRunsBegun")
+        .where("id", "=", end.begun)
         .execute();
     }
     const logged = request.resumed
@@ -5253,7 +5271,7 @@ async function takeRest(
   );
   const place = left.place === null ? null : runPlaceSchema.parse(left.place);
   const { rowId, depth, trigger, triggeredBy } = left;
-  const request: RunRequest = {
+  const request = {
     ...(rowId === null ? {} : { rowId }),
     depth,
     trigger,
@@ -5276,17 +5294,82 @@ async function takeRest(
       at: left.resumeAt,
       keptAt: left.keptAt ?? undefined,
     },
-  };
+  } satisfies RunRequest;
   const startedAt = await takePlace(deps, automation, input, request);
   if (!startedAt) return null;
-  const taken = await deps.db
-    .updateTable("automationWaits")
-    .set({ takenAt: new Date() })
-    .where("runId", "=", runId)
-    .where("takenAt", "is", null)
-    .returning("runId")
-    .executeTakeFirst();
-  return taken ? { automation, request: { ...request, startedAt } } : null;
+  const taken = await takeTurn(deps.db, automationId, request);
+  if (taken === "later") {
+    await putBack(deps.db, runId);
+    return null;
+  }
+  return taken && { automation, request: { ...request, ...taken, startedAt } };
+}
+
+/**
+ * How long a run is believed to be under way: one that has said nothing for
+ * longer has lost its process, or could not say how it ended.
+ */
+const UNDER_WAY_MS = 60 * 60_000;
+
+/**
+ * Says that a run about a row has begun, until its line is written: one that
+ * had failed on that row does not go on beside it. Answers what to take away.
+ */
+async function noteBegun(
+  db: Database,
+  automationId: string,
+  request: Pick<RunRequest, "rowId" | "trigger">,
+): Promise<string | undefined> {
+  const { rowId = null, trigger } = request;
+  const about = aboutRow({ rowId, trigger });
+  if (about === null) return undefined;
+  const begun = await db
+    .insertInto("automationRunsBegun")
+    .values({ automationId, rowId: about })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  return begun.id;
+}
+
+/**
+ * Takes the wait of a run whose turn has come, or answers null when somebody
+ * has. One that had failed goes on "later" while another is under way on its
+ * row: that one may be doing the very action it goes on from.
+ */
+async function takeTurn(
+  db: Database,
+  automationId: string,
+  request: RunRequest & { resumed: NonNullable<RunRequest["resumed"]> },
+): Promise<Pick<RunRequest, "begun"> | "later" | null> {
+  const { runId, place } = request.resumed;
+  const about = aboutRow({
+    rowId: request.rowId ?? null,
+    trigger: request.trigger,
+  });
+  return db.transaction().execute(async (tx) => {
+    if (place && about !== null) {
+      // Two of them whose turns come together: the second finds the first.
+      const row = `automation_row:${automationId}:${about}`;
+      await sql`select pg_advisory_xact_lock(hashtext(${row}))`.execute(tx);
+      const other = await tx
+        .selectFrom("automationRunsBegun")
+        .select("id")
+        .where("automationId", "=", automationId)
+        .where("rowId", "=", about)
+        .where("begunAt", ">", new Date(Date.now() - UNDER_WAY_MS))
+        .limit(1)
+        .executeTakeFirst();
+      if (other) return "later";
+    }
+    const taken = await tx
+      .updateTable("automationWaits")
+      .set({ takenAt: new Date() })
+      .where("runId", "=", runId)
+      .where("takenAt", "is", null)
+      .returning("runId")
+      .executeTakeFirst();
+    return taken ? { begun: await noteBegun(tx, automationId, request) } : null;
+  });
 }
 
 /** A run that failed and may go on from there, as far as its automation is asked. */
@@ -5319,9 +5402,18 @@ function aboutRow(run: {
 type DoneOn = { at: Date; reached: ActionNumber | null };
 
 /**
- * What the runs about each of these rows did on it. One that held, or that
- * waits and does the rest itself, did it all; any other, whatever stopped it,
- * what comes up to the last action it did.
+ * The runs that count as having done all of their actions on a row: one that
+ * held, that waits and does the rest itself, or whose process stopped, which
+ * nobody can say did not.
+ */
+const maybeWhole = (run: string) =>
+  sql<boolean>`(${sql.ref(`${run}.status`)} in ('success', 'waiting')
+    or ${sql.ref(`${run}.error`)} is not distinct from ${PROCESS_STOPPED})`;
+
+/**
+ * What the runs about each of these rows did on it, all of it or what comes up
+ * to the last action it did, and when it began to: one that somebody has go on
+ * and waits for its turn, as they asked.
  */
 async function doneOnRows(
   db: Database,
@@ -5329,16 +5421,17 @@ async function doneOnRows(
   rowIds: readonly string[],
 ): Promise<ReadonlyMap<string | null, readonly DoneOn[]>> {
   if (rowIds.length === 0) return new Map();
-  const whole = sql`status in ('success', 'waiting')`;
+  const whole = maybeWhole("r");
   const { rows } = await sql<DoneOn & { rowId: string }>`
-    select row_id as "rowId",
-           case when ${whole} then null else reached end as "reached",
-           max(coalesce(went_on_at, started_at)) as "at"
-      from automation_runs
-     where automation_id = ${automationId}::uuid
-       and row_id = any(${sqlArray(rowIds, "text")})
-       and (${whole} or reached is not null)
-       and trigger <> all(${sqlArray(TOLD_APART, "text")})
+    select r.row_id as "rowId",
+           case when ${whole} then null else r.reached end as "reached",
+           max(coalesce(w.resume_at, r.went_on_at, r.started_at)) as "at"
+      from automation_runs r
+      left join automation_waits w on w.run_id = r.id and w.place is not null
+     where r.automation_id = ${automationId}::uuid
+       and r.row_id = any(${sqlArray(rowIds, "text")})
+       and (${whole} or r.reached is not null)
+       and r.trigger <> all(${sqlArray(TOLD_APART, "text")})
      group by 1, 2
   `.execute(db);
   const onRow = new Map<string, DoneOn[]>();
@@ -5375,10 +5468,7 @@ async function doneMeanwhile(
     .where("other.trigger", "not in", TOLD_APART)
     .where("other.notedAt", ">", since)
     .where((eb) =>
-      eb.or([
-        eb("other.status", "in", ["success", "waiting"]),
-        sql<boolean>`other.reached >= ${first}`,
-      ]),
+      eb.or([maybeWhole("other"), sql<boolean>`other.reached >= ${first}`]),
     )
     .limit(1)
     .executeTakeFirst();
@@ -6361,6 +6451,11 @@ export async function purgeRuns(db: Database): Promise<void> {
       eb.or([eb("finishedAt", "is", null), eb("finishedAt", "<", before)]),
     )
     .execute();
+  // Their process stopped, or the database left as they were about to end.
+  await db
+    .deleteFrom("automationRunsBegun")
+    .where("begunAt", "<", new Date(Date.now() - REST_LOST_MS))
+    .execute();
 }
 
 /** How long the rest of a run may take before it is said to have stopped. */
@@ -6376,11 +6471,18 @@ async function endLostRests(db: Database): Promise<void> {
       cte
         .deleteFrom("automationWaits")
         .where("takenAt", "<", new Date(Date.now() - REST_LOST_MS))
-        .returning("runId"),
+        .returning(["runId", "takenAt"]),
     )
-    .updateTable("automationRuns")
-    .set({ status: "failed", error: PROCESS_STOPPED, finishedAt: new Date() })
-    .where("id", "in", (eb) => eb.selectFrom("lost").select("runId"))
-    .where("status", "=", "waiting")
+    .updateTable("automationRuns as r")
+    .from("lost")
+    .set({
+      status: "failed",
+      error: PROCESS_STOPPED,
+      finishedAt: new Date(),
+      notedAt: sql<Date>`clock_timestamp()`,
+      wentOnAt: sql<Date>`lost.taken_at`,
+    })
+    .whereRef("r.id", "=", "lost.runId")
+    .where("r.status", "=", "waiting")
     .execute();
 }

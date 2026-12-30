@@ -57,6 +57,11 @@ was looked for and started by hand.
 - **It is held back at its turn, too:** a run on the same row whose line was written
   since somebody asked, and that held, waits or did that action, ends it before any of
   its own, an outage's thousand still leaving one by one. It may be asked for again.
+- **One at a time on a row:** a run notes its row before its first action, until its line
+  is written. One that had failed there waits while another is under way, gives its turn
+  back and is looked at again within a minute: what the other did is then known. Two
+  whose turns come together are told apart so. A note older than an hour is no longer
+  believed: its process stopped.
 - **What could not begin is kept as it was.** Its row in the trash, its automation
   changed: the run says why, and what it holds is kept no longer than it was to be. A
   new failure, once it did go on, keeps it 14 days more.
@@ -72,6 +77,11 @@ was looked for and started by hand.
   answering once it had the message, may be done twice; so may the part of a script that
   came before its fault. The confirmation says so.
 - A run whose process stopped keeps nothing: nobody knows which of its actions were done.
+  It counts for the others of its row as one that did them all, and they are left out:
+  whoever has looked has them go on alone. One whose process stopped before its turn was
+  taken had done nothing: it waits still, and has another.
+- A run started anew never waits: the row changed, or somebody pressed, and it does what
+  it has to beside one that goes on.
 - What more than a million characters would hold is not kept, and the run may only be
   started again.
 - An action that names the answer of a call it follows is known by that answer alone: a

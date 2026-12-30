@@ -363,6 +363,13 @@ export interface AutomationRuns {
   wentOnAt: Timestamp | null;
 }
 
+export interface AutomationRunsBegun {
+  automationId: string;
+  begunAt: Generated<Timestamp>;
+  id: Generated<string>;
+  rowId: string;
+}
+
 export interface Automations {
   actions: unknown;
   authorGoneToldAt: Timestamp | null;
@@ -1508,6 +1515,7 @@ export interface DB {
   automationRests: AutomationRests;
   automationRunPace: AutomationRunPace;
   automationRuns: AutomationRuns;
+  automationRunsBegun: AutomationRunsBegun;
   automations: Automations;
   automationWaits: AutomationWaits;
   backupCodes: BackupCodes;

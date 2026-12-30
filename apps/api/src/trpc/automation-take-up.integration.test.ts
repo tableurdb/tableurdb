@@ -10,9 +10,11 @@ import {
   ceilingOf,
 } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
+import { runOnce, type TaskList } from "graphile-worker";
 import type pg from "pg";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -26,6 +28,7 @@ import {
   purgeRuns,
 } from "../automations.js";
 import { queueBench } from "../queue/queue-bench.test-helpers.js";
+import { releaseStoppedWorkers } from "../queue/release.js";
 import { adminBench } from "./admin-bench.test-helpers.js";
 import {
   enrollTotp,
@@ -37,19 +40,25 @@ import {
 /** The calls made, and the addresses that refuse them. */
 const calls = vi.hoisted((): string[] => []);
 const refusing = vi.hoisted(() => new Set<string>());
+/** What the calls wait for before they are answered, when a test holds them. */
+const held = vi.hoisted((): { until: Promise<void>; letGo: () => void } => ({
+  until: Promise.resolve(),
+  letGo: () => undefined,
+}));
 
 /** Each address answers its own number; one that refuses says it is wrong. */
 vi.mock("../outbound/index.js", async (original) => ({
   ...(await original<typeof import("../outbound/index.js")>()),
   assertOutboundTarget: (address: string) => Promise.resolve(new URL(address)),
-  requestOutbound: ({ url }: { url: string }) => {
+  requestOutbound: async ({ url }: { url: string }) => {
     calls.push(url);
     const id = new URL(url).pathname.slice(1);
-    return Promise.resolve({
+    await held.until;
+    return {
       status: refusing.has(id) ? 422 : 200,
       headers: {},
       body: JSON.stringify({ id: `N-${id}` }),
-    });
+    };
   },
 }));
 
@@ -63,6 +72,7 @@ describe("a run that failed", () => {
   let db: Database;
   let close: (() => Promise<void>) | undefined;
   let pool: pg.Pool;
+  let tasks: TaskList;
   let work: () => Promise<void>;
   let owner: TestBrowser;
   let baseId = "";
@@ -71,7 +81,7 @@ describe("a run that failed", () => {
   beforeAll(async () => {
     const bench = await start();
     ({ db, close, admin: owner } = bench);
-    ({ pool, work } = await queueBench({
+    ({ pool, tasks, work } = await queueBench({
       db,
       url: bench.url,
       key: env.AUTH_ENCRYPTION_KEY,
@@ -141,6 +151,11 @@ describe("a run that failed", () => {
   beforeEach(() => {
     calls.length = 0;
     refusing.clear();
+  });
+  // A test that fails while it holds the calls leaves none waiting.
+  afterEach(() => {
+    held.until = Promise.resolve();
+    held.letGo();
   });
   const call = (
     path: string,
@@ -1398,6 +1413,300 @@ describe("a run that failed", () => {
       triggeredBy: account("admin").displayName,
       takenUpBy: account("presser").displayName,
     });
+  });
+
+  /** Holds every call until what it answers is called. */
+  const holdCalls = () => {
+    held.until = new Promise<void>((resolve) => {
+      held.letGo = resolve;
+    });
+    return () => {
+      held.until = Promise.resolve();
+      held.letGo();
+    };
+  };
+  /** The process that ran an automation's jobs stops, and says nothing. */
+  const processStops = async (automationId: string) => {
+    const { rowCount } = await pool.query(
+      `update graphile_worker._private_jobs
+          set locked_by = 'gone', locked_at = now() - interval '5 minutes', attempts = max_attempts
+        where payload::jsonb ->> 'automationId' = $1`,
+      [automationId],
+    );
+    expect(rowCount).toBe(1);
+    expect(await releaseStoppedWorkers(db)).toEqual({ retried: 0, failed: 1 });
+  };
+  const begun = async (automationId: string) =>
+    (
+      await pool.query(
+        "select 1 from automation_runs_begun where automation_id = $1",
+        [automationId],
+      )
+    ).rowCount;
+  /** An automation of two calls whose second failed on a row, once for each note. */
+  const failedTwice = async (notes: string[]) => {
+    const tableId = await newTable();
+    const { id } = await save(tableId, [call("a"), call("b")], {
+      type: "row_updated",
+    });
+    const rowId = await add(tableId, "A");
+    refusing.add("b");
+    for (const note of notes) {
+      await edit(tableId, rowId, { note });
+      await work();
+    }
+    refusing.clear();
+    calls.length = 0;
+    const { runs } = await history(id);
+    return { tableId, id, rowId, runs: runs.map((run) => run.id) };
+  };
+  const errorOf = async (automationId: string, runId: string | undefined) =>
+    (await history(automationId)).runs.find((run) => run.id === runId)?.error;
+
+  it("goes on alone on its row: two whose turns come together do its action once", async () => {
+    const { id, runs } = await failedTwice(["one", "two"]);
+    // The older first: the newer is not offered with all, which it would do too.
+    expect(await takeUp(id, runs[1])).toBe(1);
+    expect(await history(id)).toMatchObject({ left: 0, leftOut: 1 });
+    expect(await takeUp(id)).toBe(0);
+    // Asked for by itself all the same, before the other had its turn.
+    expect(await takeUp(id, runs[0])).toBe(1);
+    const letGo = holdCalls();
+    const working = runOnce({ pgPool: pool, taskList: tasks, concurrency: 3 });
+    try {
+      await vi.waitFor(
+        async () => {
+          const { rows } = await pool.query(
+            `select taken_at is null as waits, queued_at is null as back
+               from automation_waits where automation_id = $1 order by 1`,
+            [id],
+          );
+          expect(rows).toEqual([
+            { waits: false, back: false },
+            { waits: true, back: true },
+          ]);
+        },
+        { timeout: 10_000, interval: 25 },
+      );
+      // Its turn is taken a moment before it calls.
+      await vi.waitFor(() => {
+        expect(made()).toEqual(["b"]);
+      });
+      expect(await begun(id)).toBe(1);
+    } finally {
+      letGo();
+      await working;
+    }
+    // Its turn comes again within a minute: the other has done it.
+    await tick();
+    expect(made()).toEqual(["b"]);
+    expect(await history(id)).toMatchObject({ left: 0 });
+    const said = [await errorOf(id, runs[0]), await errorOf(id, runs[1])];
+    expect(said.sort()).toEqual([null, "Done meanwhile"].sort());
+    expect(await begun(id)).toBe(0);
+  });
+
+  it("waits for a run that is under way on its row, for an hour at most", async () => {
+    const { id, rowId, runs } = await failedTwice(["one"]);
+    const letGo = holdCalls();
+    const byHand = owner.call().automations.runNow({ automationId: id, rowId });
+    try {
+      await vi.waitFor(() => {
+        expect(made()).toEqual(["a"]);
+      });
+      expect(await takeUp(id)).toBe(1);
+      // Its turn comes, and is given back: nothing of it is called.
+      const turn = tick();
+      await vi.waitFor(async () => {
+        const { rows } = await pool.query(
+          "select 1 from graphile_worker.jobs where task_identifier = 'automation_run'",
+        );
+        expect(rows).toEqual([]);
+      });
+      expect((await history(id)).runs[0]).toMatchObject({ status: "waiting" });
+      expect(made()).toEqual(["a"]);
+      await turn;
+    } finally {
+      letGo();
+      await byHand;
+    }
+    await tick();
+    expect(made()).toEqual(["a", "b"]);
+    expect(await errorOf(id, runs[0])).toBe("Done meanwhile");
+
+    // One that never said how it ended holds the others back no longer.
+    await pool.query(
+      "insert into automation_runs_begun (automation_id, row_id) values ($1, $2)",
+      [id, rowId],
+    );
+    expect(await takeUp(id, runs[0])).toBe(1);
+    await work();
+    expect(made()).toEqual(["a", "b"]);
+    await pool.query(
+      "update automation_runs_begun set begun_at = now() - interval '61 minutes' where automation_id = $1",
+      [id],
+    );
+    await tick();
+    expect(made()).toEqual(["a", "b", "b"]);
+    expect(await begun(id)).toBe(1);
+    await purgeRuns(db);
+    expect(await begun(id)).toBe(1);
+    await pool.query(
+      "update automation_runs_begun set begun_at = now() - interval '25 hours' where automation_id = $1",
+      [id],
+    );
+    await purgeRuns(db);
+    expect(await begun(id)).toBe(0);
+  });
+
+  it("does not wait for a run under way on another row, nor about something else", async () => {
+    const { tableId, id, rowId } = await failedTwice(["one"]);
+    const other = await add(tableId, "B");
+    const letGo = holdCalls();
+    const elsewhere = owner
+      .call()
+      .automations.runNow({ automationId: id, rowId: other });
+    try {
+      await vi.waitFor(() => {
+        expect(made()).toEqual(["a"]);
+      });
+      expect(await takeUp(id)).toBe(1);
+      const working = work();
+      await vi.waitFor(() => {
+        expect(made()).toEqual(["a", "b"]);
+      });
+      letGo();
+      await working;
+    } finally {
+      letGo();
+      await elsewhere;
+    }
+    // A run that a comment started says nothing of the row's own.
+    refusing.add("b");
+    await edit(tableId, rowId, { note: "again" });
+    await work();
+    refusing.clear();
+    calls.length = 0;
+    await pool.query(
+      "update automation_runs set trigger = 'commented' where id = $1",
+      [(await lastRun(id))?.id],
+    );
+    await pool.query(
+      "insert into automation_runs_begun (automation_id, row_id) values ($1, $2)",
+      [id, rowId],
+    );
+    await owner.call().automations.update({
+      automationId: id,
+      name: "Order it",
+      enabled: true,
+      trigger: { type: "commented", on: "added" },
+      actions: [call("a"), call("b")],
+    });
+    expect(await takeUp(id)).toBe(1);
+    await work();
+    expect((await lastRun(id))?.status).not.toBe("waiting");
+  });
+
+  it("counts a run whose process stopped as one that may have done it all", async () => {
+    const { tableId, id, rowId, runs } = await failedTwice(["one"]);
+    expect(await history(id)).toMatchObject({ left: 1, leftOut: 0 });
+    // Another run on the row, which had begun: all but its own job is done.
+    await edit(tableId, rowId, { note: "two" });
+    const { automation_run: _its, ...others } = tasks;
+    await runOnce({ pgPool: pool, taskList: others });
+    await pool.query(
+      "insert into automation_runs_begun (automation_id, row_id) values ($1, $2)",
+      [id, rowId],
+    );
+    await processStops(id);
+    expect(await lastRun(id)).toMatchObject({ error: "Process stopped" });
+    expect(await history(id)).toMatchObject({ left: 0, leftOut: 1 });
+    expect(await takeUp(id)).toBe(0);
+    // Nothing is under way there any more: whoever looked has it go on at once.
+    expect(await begun(id)).toBe(0);
+    expect(await takeUp(id, runs[0])).toBe(1);
+    await work();
+    expect(made()).toEqual(["b"]);
+  });
+
+  it("counts as whole one that had gone on, and held another back at its turn", async () => {
+    const { id, runs } = await failedTwice(["one", "two"]);
+    await takeUp(id, runs[1]);
+    await takeUp(id, runs[0]);
+    // The older had its turn, and its process stopped as it went on.
+    await pool.query(
+      "update automation_waits set taken_at = now() where run_id = $1",
+      [runs[1]],
+    );
+    await pool.query(
+      `insert into automation_runs_begun (automation_id, row_id)
+       select automation_id, row_id from automation_runs where id = $1`,
+      [runs[1]],
+    );
+    await pool.query(
+      `update graphile_worker._private_jobs
+          set locked_by = 'gone', locked_at = now() - interval '5 minutes', attempts = max_attempts
+        where payload::jsonb ->> 'resumed' = $1`,
+      [runs[1]],
+    );
+    await releaseStoppedWorkers(db);
+    expect(await begun(id)).toBe(0);
+    await work();
+    expect(made()).toEqual([]);
+    expect(await errorOf(id, runs[1])).toBe("Process stopped");
+    expect(await errorOf(id, runs[0])).toBe("Done meanwhile");
+    expect(await history(id)).toMatchObject({ left: 0, leftOut: 1 });
+  });
+
+  it("has its turn again when the process stopped before it was taken", async () => {
+    const { id, runs } = await failedTwice(["one"]);
+    expect(await takeUp(id)).toBe(1);
+    await processStops(id);
+    // Nothing of it was done: it waits still, and loses nothing.
+    expect(await lastRun(id)).toMatchObject({ id: runs[0], status: "waiting" });
+    await tick();
+    expect(made()).toEqual(["b"]);
+    expect(await lastRun(id)).toMatchObject({ id: runs[0], status: "success" });
+  });
+
+  it("is not held back by one that went on, and could do nothing more", async () => {
+    const tableId = await newTable();
+    const { id } = await save(tableId, [call("a"), call("b"), call("c")], {
+      type: "row_updated",
+    });
+    const rowId = await add(tableId, "A");
+    // The first got to the last action, the second no further than the first.
+    for (const [note, address] of [
+      ["one", "c"],
+      ["two", "a"],
+    ] as const) {
+      refusing.clear();
+      refusing.add(address);
+      await edit(tableId, rowId, { note });
+      await work();
+    }
+    const [second, first] = (await history(id)).runs.map((run) => run.id);
+    refusing.clear();
+    refusing.add("c");
+    calls.length = 0;
+    await takeUp(id, second);
+    // Its turn is put off, for the other to have its own before.
+    const turnIn = async (minutes: number) => {
+      const { rowCount } = await pool.query(
+        `update graphile_worker._private_jobs set run_at = now() + make_interval(mins => $2)
+          where payload::jsonb ->> 'resumed' = $1`,
+        [second, minutes],
+      );
+      expect(rowCount).toBe(1);
+    };
+    await turnIn(60);
+    await takeUp(id, first);
+    await work();
+    expect(made()).toEqual(["c"]);
+    expect(await errorOf(id, first)).not.toBeNull();
+    await turnIn(0);
+    await work();
+    expect(made()).toEqual(["c", "a", "b", "c"]);
   });
 
   it("is kept a while, and the oldest go first", async () => {

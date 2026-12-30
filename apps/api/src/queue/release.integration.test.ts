@@ -172,10 +172,13 @@ describe("the jobs of a stopped process", () => {
     const runs = await db
       .selectFrom("automationRuns")
       .select(["status", "error", "trigger", "triggeredBy", "rowId"])
+      .select("notedAt")
       .where("automationId", "=", automationId)
       .execute();
     expect(runs).toEqual([
       {
+        // When it was said, which a run taken up on the same row looks for.
+        notedAt: expect.any(Date) as Date,
         status: "failed",
         error: PROCESS_STOPPED,
         trigger: "row_created",
@@ -204,8 +207,8 @@ describe("the jobs of a stopped process", () => {
     // Its process stopped before it had taken its wait, or after.
     await pool.query(
       `insert into automation_waits
-         (run_id, automation_id, step_id, resume_at, context_ciphertext, context_nonce, queued_at)
-       values ($1, $2, gen_random_uuid(), now(), '\\x00', '\\x00', now())`,
+         (run_id, automation_id, step_id, resume_at, context_ciphertext, context_nonce, queued_at, taken_at)
+       values ($1, $2, gen_random_uuid(), now(), '\\x00', '\\x00', now(), '2026-01-02')`,
       [resumed, automationId],
     );
     const count = async () =>
@@ -231,9 +234,12 @@ describe("the jobs of a stopped process", () => {
       .selectFrom("automationRuns as r")
       .leftJoin("automationWaits as w", "w.runId", "r.id")
       .select(["r.status", "r.error", "r.steps", "w.runId as left"])
+      .select(["r.wentOnAt", "r.notedAt"])
       .where("r.id", "=", resumed)
       .executeTakeFirst();
     expect(line).toEqual({
+      wentOnAt: new Date("2026-01-02"),
+      notedAt: expect.any(Date) as Date,
       status: "failed",
       error: PROCESS_STOPPED,
       steps: [{ type: "1.wait", ok: true }],

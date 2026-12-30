@@ -561,10 +561,26 @@ describe("an automation that waits", () => {
     expect(
       await owner.call().automations.stopWaiting({ automationId: id }),
     ).toEqual({ stopped: 0 });
+    await pool.query(
+      "update automation_runs set noted_at = '2026-01-02' where automation_id = $1",
+      [id],
+    );
+    const asked = Date.now();
     expect(await takenFor(25)).toMatchObject({
       status: "failed",
       error: "Process stopped",
     });
+    // When its rest began, and when this was said: a run taken up on the same
+    // row looks at both.
+    const { wentOnAt, notedAt } = await db
+      .selectFrom("automationRuns")
+      .select(["wentOnAt", "notedAt"])
+      .where("automationId", "=", id)
+      .executeTakeFirstOrThrow();
+    expect(notedAt?.getTime()).toBeGreaterThan(asked - 60_000);
+    expect(Math.round((asked - (wentOnAt?.getTime() ?? 0)) / 3_600_000)).toBe(
+      25,
+    );
   });
 
   it("waits for its table to come back from the trash, and its base", async () => {

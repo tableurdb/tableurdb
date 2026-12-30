@@ -90,6 +90,7 @@ export async function releaseStoppedWorkers(
       const run = leftRun.safeParse(job.payload);
       if (!run.success) continue;
       const { automationId, event, called, resumed } = run.data;
+      if (resumed && (await neverTaken(tx, resumed))) continue;
       await sql`
         update automations
         set last_run_at = now(), last_run_status = 'failed'
@@ -100,25 +101,51 @@ export async function releaseStoppedWorkers(
         await sql`
           with gone as (
             delete from automation_waits where run_id = ${resumed}
+            returning run_id, taken_at
+          ), ended as (
+            delete from automation_runs_begun as b
+            using automation_runs as r
+            where r.id = ${resumed}
+              and b.automation_id = r.automation_id and b.row_id = r.row_id
           )
-          update automation_runs
-          set status = 'failed', error = ${PROCESS_STOPPED}, finished_at = now()
-          where id = ${resumed} and status = 'waiting'
+          update automation_runs as r
+          set status = 'failed', error = ${PROCESS_STOPPED}, finished_at = now(),
+              noted_at = clock_timestamp(), went_on_at = gone.taken_at
+          from gone
+          where r.id = gone.run_id and r.status = 'waiting'
         `.execute(tx);
         continue;
       }
       const by = called?.triggeredBy ?? event?.actorId ?? null;
+      const rowId = called?.rowId ?? event?.rowId ?? null;
       await sql`
+        with ended as (
+          delete from automation_runs_begun
+          where automation_id = ${automationId} and row_id = ${rowId}
+        )
         insert into automation_runs
           (automation_id, row_id, trigger, status, steps, error, depth,
-           triggered_by, finished_at)
-        select id, ${called?.rowId ?? event?.rowId ?? null}, coalesce(trigger ->> 'type', 'row'),
+           triggered_by, finished_at, noted_at)
+        select id, ${rowId}, coalesce(trigger ->> 'type', 'row'),
           'failed', '[]'::jsonb, ${PROCESS_STOPPED}, ${called?.depth ?? event?.depth ?? 0},
           (select u.id from users as u where u.id = ${by}),
-          now()
+          now(), clock_timestamp()
         from automations where id = ${automationId}
       `.execute(tx);
     }
     return { retried: jobs.length - spent.length, failed: spent.length };
   });
+}
+
+/**
+ * Whether a run that waited had not begun again as its process stopped: nothing
+ * of the rest was done, and the scheduler gives it another turn.
+ */
+async function neverTaken(tx: Database, runId: string): Promise<boolean> {
+  const { rows } = await sql`
+    update automation_waits set queued_at = null
+    where run_id = ${runId} and taken_at is null
+    returning run_id
+  `.execute(tx);
+  return rows.length > 0;
 }
