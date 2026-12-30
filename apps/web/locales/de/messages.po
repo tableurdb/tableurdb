@@ -13349,6 +13349,10 @@ msgid "Not configured"
 msgstr "Nicht konfiguriert"
 
 #: lib/known-text.ts
+msgid "Not continued: someone else has changed the automation since, and the rest would have been done in the name of whoever started it"
+msgstr "Nicht fortgesetzt: Jemand anderes hat die Automatisierung seitdem geändert, und der Rest wäre im Namen der Person erfolgt, die sie gestartet hatte"
+
+#: lib/known-text.ts
 msgid "Not continued: someone else has saved the automation since, and may not be handed what it had read or the link it had made"
 msgstr "Nicht fortgesetzt: Jemand anderes hat die Automatisierung seitdem gespeichert, und was sie gelesen oder als Link erstellt hatte, ist nicht für diese Person bestimmt"
 

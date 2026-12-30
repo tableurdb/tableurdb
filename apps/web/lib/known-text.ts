@@ -51,6 +51,7 @@ const KNOWN: Record<string, MessageDescriptor> = {
   "Stopped by hand": msg`Stopped by hand while it waited`,
   "Switched off": msg`Not continued: the automation was switched off when its wait ended`,
   "Wait removed": msg`Not continued: this wait is no longer in the automation`,
+  "Automation changed": msg`Not continued: someone else has changed the automation since, and the rest would have been done in the name of whoever started it`,
   "Author changed": msg`Not continued: someone else has saved the automation since, and may not be handed what it had read or the link it had made`,
   "Process stopped": msg`Stopped: the instance stopped while it ran, and it was not run again`,
   "Invalid email settings": msg`Invalid email settings`,
