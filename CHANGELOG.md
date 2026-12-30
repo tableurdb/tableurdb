@@ -42,7 +42,9 @@ Each is told below.
   REST (`POST …/records/matching/update`, `…/matching/delete`) and by MCP
   (`update_matching_records`, `delete_matching_records`). It says how many it
   counted: when another number matches, nothing is written. A thousand at most, all
-  or none, and one call takes them back. New refusal: `matches_differ`. ADR 0277.
+  or none, and one call takes them back. When none matches, the answer has no `change`:
+  a base's OpenAPI document no longer promises it after a write, and a program generated
+  from it has to allow for that. New refusal: `matches_differ`. ADR 0277.
 - **An automation waits.** The action "Wait" leaves those after it for some minutes,
   hours or days later, a year at most: three days after a request, remind whoever has
   not answered. They act on the row as it is then. The run is listed as waiting, with
