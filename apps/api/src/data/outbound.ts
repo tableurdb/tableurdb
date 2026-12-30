@@ -9,7 +9,7 @@ import type { AdminListSort } from "@tableurdb/core";
 import type { Database } from "@tableurdb/db";
 import { type RawBuilder, sql } from "kysely";
 import { hostSql, listOrder, sortText } from "./list-order.js";
-import { liveBase, liveTable, liveView } from "./live.js";
+import { liveBase, liveDashboard, liveTable, liveView } from "./live.js";
 import { lastActivity } from "./table-activity.js";
 
 type InstanceHook = {
@@ -230,7 +230,7 @@ const LIVE_OWNER = sql<boolean>`exists (select 1 from attributions r left join g
 const WAYS_OUT = sql<{ baseId: string }>`(
   select coalesce(s.base_id, d.base_id, t.base_id) as base_id
     from delegated_accesses s
-    left join dashboards d on d.id = s.dashboard_id
+    left join dashboards d on d.id = s.dashboard_id and ${liveDashboard("d")}
     left join views v on v.id = s.view_id and ${liveView("v")}
     left join data_tables t on t.id = v.table_id and ${liveTable("t")}
    where s.kind in ('link', 'feed') and s.revoked_at is null

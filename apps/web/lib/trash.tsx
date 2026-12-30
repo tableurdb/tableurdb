@@ -6,7 +6,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useErrorText } from "../lib/errors";
 import { sayAndReport } from "./act";
 
-type TrashKind = "base" | "table" | "column" | "view";
+type TrashKind = "base" | "table" | "column" | "view" | "dashboard";
 
 /**
  * Days an item waits in the trash before the API purges it: the
@@ -43,6 +43,9 @@ export function useTrashActions() {
         }),
         queryClient.invalidateQueries({
           queryKey: api.catalog.views.queryKey(),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: api.dashboards.list.queryKey(),
         }),
       ]),
     [api, queryClient],

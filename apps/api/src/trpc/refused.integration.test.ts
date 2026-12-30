@@ -522,13 +522,17 @@ describe("every way in refuses whom its declared permission is missing", () => {
       viewType: "grid",
       config: {},
     });
+    const board = await owner
+      .call()
+      .dashboards.create({ baseId, name: "Kept board" });
     await catalog.deleteColumn({ tableId: kept.id, name: "note" });
     await catalog.deleteView({ viewId: view.id });
+    await owner.call().dashboards.delete({ dashboardId: board.id });
     await catalog.deleteTable({ tableId: gone.id });
     const { items } = await catalog.trash({ baseId });
     const stranger = without.get("rows.read");
     if (!stranger) throw new Error("no stranger");
-    for (const kind of ["column", "view", "table"] as const) {
+    for (const kind of ["column", "view", "table", "dashboard"] as const) {
       const id = items.find((item) => item.kind === kind)?.id ?? "";
       expect(id).not.toBe("");
       const answers = async (page: TestBrowser) =>
@@ -548,6 +552,7 @@ describe("every way in refuses whom its declared permission is missing", () => {
     for (const { id } of [kept, gone]) {
       await catalog.deleteTable({ tableId: id });
     }
+    await owner.call().dashboards.delete({ dashboardId: board.id });
   });
 
   it("answers its owner, of a base in the trash, as for ids that name nothing", async () => {

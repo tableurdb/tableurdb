@@ -575,7 +575,7 @@ function SecurityTab() {
       <RuledSection
         status={<SavedHere saving={saving} at="section-11" />}
         title={t`Trash`}
-        description={t`Deleted bases, tables, fields, and views wait there with their data, and so do rows deleted from a source's tables, until they are purged for good.`}
+        description={t`Deleted bases, tables, fields, views, and dashboards wait there with their data, and so do rows deleted from a source's tables, until they are purged for good.`}
       >
         <Choice
           id="policy-trash-days"

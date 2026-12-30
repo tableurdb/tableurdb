@@ -1,5 +1,5 @@
 /**
- * The trash of bases, tables, fields, and views.
+ * The trash of bases, tables, fields, views, and dashboards.
  */
 import {
   AppError,
@@ -17,10 +17,12 @@ import {
   itemBaseId,
   listTrash,
   listTrashedBases,
+  loadTrashedDashboard,
   loadTrashedTable,
   loadTrashedView,
   restoreBase,
   restoreColumn,
+  restoreDashboard,
   restoreTable,
   restoreView,
   trashedColumnTable,
@@ -43,7 +45,12 @@ export const catalogTrashProcedures = {
   /** What a base's trash holds that the caller may restore. */
   trash: asking({
     asks: ["rows.read"],
-    filters: ["schema.manage", "views.manage", "base.manage"],
+    filters: [
+      "schema.manage",
+      "views.manage",
+      "dashboards.manage",
+      "base.manage",
+    ],
   })
     .input(trashListInputSchema)
     .query(({ ctx, input }) =>
@@ -62,6 +69,9 @@ export const catalogTrashProcedures = {
         return {
           items: items.filter((item) => {
             if (item.kind === "table") return shapeBase;
+            if (item.kind === "dashboard") {
+              return roleGrants(role, "dashboards.manage");
+            }
             if (item.kind === "column") {
               return roleGrants(tableRole(item.tableId), "schema.manage");
             }
@@ -86,7 +96,13 @@ export const catalogTrashProcedures = {
   ),
   restore: asking({
     asks: ["base.manage"],
-    also: ["schema.manage", "rows.read", "views.manage", "members.manage"],
+    also: [
+      "schema.manage",
+      "rows.read",
+      "views.manage",
+      "members.manage",
+      "dashboards.manage",
+    ],
   })
     .input(restoreInputSchema)
     .mutation(({ ctx, input }) =>
@@ -148,6 +164,19 @@ export const catalogTrashProcedures = {
             );
             await restoreView(ctx.db, user.id, view);
             return { baseId: table.baseId, tableId: table.id };
+          }
+          case "dashboard": {
+            const dashboard = await loadTrashedDashboard(ctx.db, input.id);
+            const { user } = await baseAccess(
+              ctx,
+              actor,
+              dashboard.baseId,
+              "dashboards.manage",
+              "base",
+              "no_row",
+            );
+            await restoreDashboard(ctx.db, user.id, dashboard);
+            return { baseId: dashboard.baseId, tableId: null };
           }
         }
       }),

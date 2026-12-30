@@ -50,7 +50,7 @@ export const POLICY_BOUNDS = {
   authRetentionDays: boundsOf("retention.sign_in_days"),
   /** 0 never disables an inactive account. */
   inactiveDays: { min: 30, max: 730 },
-  /** How long deleted bases, tables, fields, and views can come back. */
+  /** How long deleted bases, tables, fields, views, and dashboards can come back. */
   trashDays: boundsOf("retention.trash_days"),
   /** How long a base's restore point is kept (ADR 0077). */
   restorePointDays: boundsOf("retention.restore_point_days"),

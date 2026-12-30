@@ -7147,8 +7147,13 @@ msgid "Dark theme"
 msgstr "Dunkles Design"
 
 #: components/admin/trails.tsx
+#: components/shell/trash-dialog.tsx
 msgid "Dashboard"
 msgstr "Dashboard"
+
+#: components/dashboards/dashboard-list.tsx
+msgid "Dashboard moved to the trash"
+msgstr "Dashboard in den Papierkorb verschoben"
 
 #: lib/errors.ts
 msgid "Dashboard not found"
@@ -7579,8 +7584,8 @@ msgid "Deleted bases"
 msgstr "Gelöschte Basen"
 
 #: components/admin/security-tab.tsx
-msgid "Deleted bases, tables, fields, and views wait there with their data, and so do rows deleted from a source's tables, until they are purged for good."
-msgstr "Gelöschte Basen, Tabellen, Felder und Ansichten warten dort mit ihren Daten, ebenso aus den Tabellen einer Quelle gelöschte Zeilen, bis sie endgültig entfernt werden."
+msgid "Deleted bases, tables, fields, views, and dashboards wait there with their data, and so do rows deleted from a source's tables, until they are purged for good."
+msgstr "Gelöschte Basen, Tabellen, Felder, Ansichten und Dashboards warten dort mit ihren Daten, ebenso aus den Tabellen einer Quelle gelöschte Zeilen, bis sie endgültig entfernt werden."
 
 #: components/dashboards/dashboard-filters-form.tsx
 #: components/fields/field-settings.tsx
@@ -7922,6 +7927,7 @@ msgid "Dual approval"
 msgstr "Doppelte Genehmigung"
 
 #: components/dashboards/dashboard-board.tsx
+#: components/dashboards/dashboard-list.tsx
 #: components/grid/grid-checked-bar.tsx
 #: components/table/automations-page.tsx
 #: components/table/view-tabs.tsx
@@ -7944,6 +7950,10 @@ msgstr "Zeile duplizieren"
 #: components/shell/sidebar.tsx
 msgid "Duplicate structure"
 msgstr "Struktur duplizieren"
+
+#: components/dashboards/dashboard-list.tsx
+msgid "Duplicate the dashboard {name}"
+msgstr "Dashboard {name} duplizieren"
 
 #: components/admin/roles-tab.tsx
 msgid "Duplicate the role {name}"
@@ -11128,6 +11138,10 @@ msgstr "Er wird endgültig gelöscht, mit seinen Teams. Niemand verliert eine Ba
 msgid "it goes on from where it failed, in its turn"
 msgstr "sie wird fortgesetzt, wo sie fehlschlug, sobald sie an der Reihe ist"
 
+#: components/dashboards/dashboard-list.tsx
+msgid "It goes to the base’s trash for {days} days with its widgets, and its public links answer no more. The tables it reads keep their rows."
+msgstr "Es kommt mit seinen Widgets für {days} Tage in den Papierkorb der Basis, und seine öffentlichen Links antworten nicht mehr. Die Tabellen, die es liest, behalten ihre Zeilen."
+
 #: components/admin/base-admin-page.tsx
 msgid "It goes to the trash for {days} days with its data, where its owners and administrators can restore it, then it is deleted permanently."
 msgstr "Sie kommt mit ihren Daten für {days} Tage in den Papierkorb, wo ihre Eigentümer und Administratoren sie wiederherstellen können. Danach wird sie endgültig gelöscht."
@@ -11394,9 +11408,9 @@ msgstr "Ihr Skript liest möglicherweise ein gelöschtes Feld ({fields}): Sie l�
 msgid "Its tables stay in the base, back at the root. The folder itself is removed."
 msgstr "Seine Tabellen bleiben in der Basis, wieder auf der obersten Ebene. Der Ordner selbst wird entfernt."
 
-#: components/dashboards/dashboard-list.tsx
-msgid "Its widgets go with it. A deleted dashboard cannot be brought back: the tables it reads keep their rows."
-msgstr "Seine Widgets werden mit gelöscht. Ein gelöschtes Dashboard lässt sich nicht zurückholen: Die Tabellen, die es liest, behalten ihre Zeilen."
+#: components/shell/trash-dialog.tsx
+msgid "Its widgets and its public links go with it. The rows they read stay in their tables, and the audit history is kept."
+msgstr "Seine Widgets und seine öffentlichen Links verschwinden mit ihm. Die Zeilen, die sie lesen, bleiben in ihren Tabellen, und der Änderungsverlauf bleibt erhalten."
 
 #: components/table/automations-page.tsx
 msgid "JavaScript, run apart from the instance, with your access to this base and nothing else: it opens no file and no connection of its own."

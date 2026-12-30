@@ -8,7 +8,7 @@ import {
   Spinner,
 } from "@tableurdb/ui";
 import { useQuery } from "@tanstack/react-query";
-import { RotateCcw, Table2, Trash2 } from "lucide-react";
+import { LayoutDashboard, RotateCcw, Table2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTrackJob } from "../../lib/jobs";
 import { useTrashActions, useTrashDays } from "../../lib/trash";
@@ -26,6 +26,11 @@ function EntryIcon({ entry }: { entry: Entry }) {
   if (entry.kind === "table") {
     return <Table2 className="h-4 w-4 shrink-0 opacity-70" aria-hidden />;
   }
+  if (entry.kind === "dashboard") {
+    return (
+      <LayoutDashboard className="h-4 w-4 shrink-0 opacity-70" aria-hidden />
+    );
+  }
   if (entry.kind === "column") {
     return (
       <FieldIcon
@@ -39,8 +44,9 @@ function EntryIcon({ entry }: { entry: Entry }) {
 }
 
 /**
- * A base's trash: deleted tables, fields, and views, each restorable for
- * days the instance keeps them, and purged for good by an owner.
+ * A base's trash: deleted tables, fields, views, and dashboards, each
+ * restorable for days the instance keeps them, and purged for good by an
+ * owner.
  */
 export function TrashDialog(props: {
   baseId: string;
@@ -70,6 +76,8 @@ export function TrashDialog(props: {
         return t`Field of ${{ table: entry.tableName ?? "—" }}`;
       case "view":
         return t`View of ${{ table: entry.tableName ?? "—" }}`;
+      case "dashboard":
+        return t`Dashboard`;
       case "base":
         return "";
     }
@@ -178,7 +186,12 @@ export function TrashDialog(props: {
                 ? t`Empty the trash?`
                 : t`Delete “${{ name: purging.name }}” permanently?`
             }
-            description={t`The data and attached files will be erased. The audit history is kept.`}
+            description={
+              // What it draws is its tables', which stay.
+              purging !== "all" && purging.kind === "dashboard"
+                ? t`Its widgets and its public links go with it. The rows they read stay in their tables, and the audit history is kept.`
+                : t`The data and attached files will be erased. The audit history is kept.`
+            }
             confirmLabel={t`Delete permanently`}
             onConfirm={() => purge(purging)}
           />

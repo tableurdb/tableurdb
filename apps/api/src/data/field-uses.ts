@@ -15,6 +15,7 @@ import { fieldsNamedTo, type Reader } from "./acl.js";
 import type { AuditTx } from "./audit-context.js";
 import { dashboardsReadable } from "./dashboards.js";
 import type { ColumnRow, TableRow } from "./engine.js";
+import { liveDashboard } from "./live.js";
 import { loadBaseRows, rewriteSettings } from "./schema-ops.js";
 import { goingWith } from "./trash.js";
 
@@ -196,6 +197,7 @@ async function drawing(
     .selectFrom("dashboards")
     .select(["id", "name", "filters"])
     .where("baseId", "=", baseId)
+    .where(liveDashboard())
     .orderBy("position", "asc")
     .orderBy("id", "asc")
     .execute();

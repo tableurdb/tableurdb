@@ -46,7 +46,7 @@ import { readerAccess, readerEngine } from "./acl.js";
 import { type AuditTx, withAudit } from "./audit-context.js";
 import { everyDate } from "./chart-dates.js";
 import type { RowState } from "./engine.js";
-import { liveColumn, liveTable, liveView } from "./live.js";
+import { liveColumn, liveDashboard, liveTable, liveView } from "./live.js";
 import {
   aggregateRows,
   guardingLongJoins,
@@ -76,6 +76,7 @@ export async function listDashboards(db: Database, baseId: string) {
     .selectFrom("dashboards")
     .select(["id", "name", "description", "position", "updatedAt"])
     .where("baseId", "=", baseId)
+    .where(liveDashboard())
     .orderBy("position", "asc")
     .orderBy("createdAt", "asc")
     .execute();
@@ -201,13 +202,14 @@ export async function loadDashboard(
     .selectFrom("dashboards")
     .selectAll()
     .where("id", "=", dashboardId)
+    .where(liveDashboard())
     .executeTakeFirst();
   if (!row) throw new AppError("unknown_dashboard");
   return row;
 }
 
 /** A write of a dashboard's name, which another of its base may have. */
-async function named<T>(write: Promise<T>): Promise<T> {
+export async function named<T>(write: Promise<T>): Promise<T> {
   try {
     return await write;
   } catch (error) {
@@ -276,6 +278,7 @@ export async function updateDashboard(
           updatedAt: new Date(),
         })
         .where("id", "=", input.dashboardId)
+        .where(liveDashboard())
         .returning("id")
         .executeTakeFirst();
     }),
@@ -304,6 +307,7 @@ async function assertFieldsFiltered(
     .selectFrom("dashboards")
     .select(["baseId", "filters"])
     .where("id", "=", dashboardId)
+    .where(liveDashboard())
     .forUpdate()
     .executeTakeFirst();
   if (!board) throw new AppError("unknown_dashboard");
@@ -329,6 +333,73 @@ async function assertFieldsFiltered(
   }
 }
 
+/**
+ * A dashboard made again beside itself, in the same base: its description,
+ * its filters and its widgets where they stand. Not its public links: what is
+ * opened to everyone is chosen each time.
+ */
+export async function duplicateDashboard(
+  db: Database,
+  userId: string,
+  dashboardId: string,
+  nameOf: (dashboard: DashboardRow, taken: ReadonlySet<string>) => string,
+): Promise<DashboardRow> {
+  return named(
+    withAudit(db, { userId, source: "web" }, async (tx) => {
+      // One at a time in a base, as a field deleted for good is taken out of
+      // its dashboards: a copy made meanwhile would keep its name.
+      const base = await tx
+        .selectFrom("bases")
+        .select("id")
+        .where("id", "=", (eb) =>
+          eb
+            .selectFrom("dashboards")
+            .select("baseId")
+            .where("id", "=", dashboardId),
+        )
+        .forNoKeyUpdate()
+        .executeTakeFirst();
+      if (base) await heldInBase(tx, base.id);
+      const source = await tx
+        .selectFrom("dashboards")
+        .selectAll()
+        .where("id", "=", dashboardId)
+        .where(liveDashboard())
+        .executeTakeFirst();
+      if (!source) throw new AppError("unknown_dashboard");
+      const { baseId, description, filters } = source;
+      const listed = await listDashboards(tx, baseId);
+      const name = nameOf(source, new Set(listed.map((other) => other.name)));
+      // Right after it in the list, whose next ones give way. Two may hold
+      // one place, one of them back from the trash: the list says who is next.
+      const order = listed.map(({ id }) => id);
+      const position = order.indexOf(source.id) + 1;
+      const copy = await tx
+        .insertInto("dashboards")
+        .values({ baseId, name, description, filters, position })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      order.splice(position, 0, copy.id);
+      await placeDashboards(tx, [...listed, copy], order);
+      const widgets = await tx
+        .selectFrom("dashboardWidgets")
+        .select(["kind", "title", "x", "y", "w", "h", "config"])
+        .where("dashboardId", "=", dashboardId)
+        .execute();
+      if (widgets.length > 0) {
+        await tx
+          .insertInto("dashboardWidgets")
+          .values(
+            widgets.map((widget) => ({ ...widget, dashboardId: copy.id })),
+          )
+          .execute();
+      }
+      return copy;
+    }),
+  );
+}
+
+/** To its base's trash, with its widgets and its links, which answer no more. */
 export async function deleteDashboard(
   db: Database,
   userId: string,
@@ -336,12 +407,14 @@ export async function deleteDashboard(
 ) {
   const deleted = await withAudit(db, { userId, source: "web" }, (tx) =>
     tx
-      .deleteFrom("dashboards")
+      .updateTable("dashboards")
+      .set({ deletedAt: new Date(), deletedBy: userId })
       .where("id", "=", dashboardId)
+      .where(liveDashboard())
       .returning("id")
-      .execute(),
+      .executeTakeFirst(),
   );
-  if (deleted.length === 0) throw new AppError("unknown_dashboard");
+  if (!deleted) throw new AppError("unknown_dashboard");
 }
 
 export async function reorderDashboards(
@@ -352,21 +425,35 @@ export async function reorderDashboards(
 ): Promise<void> {
   await withAudit(db, { userId, source: "web" }, async (tx) => {
     // Held until the end: two people who move at once do it one after the other.
-    const items = await tx
-      .selectFrom("dashboards")
-      .select(["id", "position"])
-      .where("baseId", "=", baseId)
-      .orderBy("id")
-      .forUpdate()
-      .execute();
-    for (const { id, position } of placesMoved(items, order)) {
-      await tx
-        .updateTable("dashboards")
-        .set({ position, updatedAt: new Date() })
-        .where("id", "=", id)
-        .execute();
-    }
+    await placeDashboards(tx, await heldInBase(tx, baseId), order);
   });
+}
+
+/** The dashboards of a base, held in one order whoever asks. */
+async function heldInBase(tx: AuditTx, baseId: string) {
+  return tx
+    .selectFrom("dashboards")
+    .select(["id", "position"])
+    .where("baseId", "=", baseId)
+    .where(liveDashboard())
+    .orderBy("id")
+    .forUpdate()
+    .execute();
+}
+
+/** Each where `order` says: those already there are not written. */
+async function placeDashboards(
+  tx: AuditTx,
+  items: ReadonlyArray<{ id: string; position: number }>,
+  order: readonly string[],
+): Promise<void> {
+  for (const { id, position } of placesMoved(items, order)) {
+    await tx
+      .updateTable("dashboards")
+      .set({ position, updatedAt: new Date() })
+      .where("id", "=", id)
+      .execute();
+  }
 }
 
 async function assertTableInBase(

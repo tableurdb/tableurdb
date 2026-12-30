@@ -129,6 +129,15 @@ export async function assertWebhookColumns(
   }
 }
 
+/** What a link opens: in the trash, the link is told as one never made. */
+async function opened<T>(found: Promise<T>): Promise<T> {
+  try {
+    return await found;
+  } catch (error) {
+    throw error instanceof AppError ? new AppError("no_row") : error;
+  }
+}
+
 /**
  * Who manages what a link opens: a view's rows by those who publish in its
  * table, a whole base by those who manage it, a dashboard by those who manage
@@ -140,7 +149,7 @@ async function linkManager(
   target: LinkTarget,
 ): Promise<{ role: Grant; kind: LinkKind }> {
   if ("viewId" in target) {
-    const view = await loadView(ctx.db, target.viewId);
+    const view = await opened(loadView(ctx.db, target.viewId));
     const { role } = await tableAccess(
       ctx,
       actor,
@@ -157,7 +166,7 @@ async function linkManager(
     actor,
     "baseId" in target
       ? target.baseId
-      : (await loadDashboard(ctx.db, target.dashboardId)).baseId,
+      : (await opened(loadDashboard(ctx.db, target.dashboardId))).baseId,
     kind === "base" ? "base.manage" : "dashboards.manage",
     "base",
     "no_row",

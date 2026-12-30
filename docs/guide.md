@@ -409,6 +409,10 @@ come back to it. A chart by date draws the days, weeks or months without a row
 too, at zero for a count or a sum and empty for a mean. A widget worked out from
 a field hidden from you says so, and shows nothing.
 
+In the list of a base's dashboards, "Duplicate" makes one again beside itself, with its
+filters and its widgets, and without its public links. A dashboard deleted goes to the
+base's trash with its widgets; its public links answer again once it is restored.
+
 A dashboard holds texts among its figures: add a widget of type "Text". Its title alone
 is a heading over the widgets that follow; under it you may say what is to be known of
 them, in Markdown: bold, a list, a link. The dashboard's filters leave it alone, and its

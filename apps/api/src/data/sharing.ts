@@ -28,7 +28,7 @@ import { accessEnd, liveAccess, sqlArray } from "../auth/delegated.js";
 import { endOfChanged, liveAttribution } from "./attributions.js";
 import { withAudit } from "./audit-context.js";
 import { ERASED_USER_ID } from "./erasure.js";
-import { liveBase, liveTable, liveView } from "./live.js";
+import { liveBase, liveDashboard, liveTable, liveView } from "./live.js";
 import {
   bindingsFrom,
   givenColumns,
@@ -1746,6 +1746,7 @@ export async function resolveDashboardShare(
         .innerJoin("bases as b", "b.id", "d.baseId")
         .selectAll("d")
         .where("d.id", "=", share.dashboardId)
+        .where(liveDashboard("d"))
         .where(liveBase("b"))
         .executeTakeFirst()
     : undefined;

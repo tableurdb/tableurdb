@@ -449,6 +449,11 @@ export const deleteDashboardInputSchema = z
   .object({ dashboardId: z.uuid() })
   .strict();
 
+/** A copy in the same base, named after it when nobody says otherwise. */
+export const duplicateDashboardInputSchema = z
+  .object({ dashboardId: z.uuid(), name: labelSchema.optional() })
+  .strict();
+
 export const listDashboardsInputSchema = z
   .object({ baseId: z.uuid() })
   .strict();

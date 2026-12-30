@@ -128,6 +128,11 @@ first.
   are drawn from Markdown. It may be one row high, is read whole on a phone, and is on the
   dashboard's public link too. A base's snapshot that holds one is refused by a version
   before this one. Migration 0044. ADR 0297.
+- **A dashboard is duplicated, and one deleted comes back.** The same for another shop:
+  "Duplicate", in the list, copies its filters and its widgets, not its public links. One
+  deleted goes to the base's trash as a table does, for as many days, and its links answer
+  no more until it is restored. By the API, `dashboards.duplicate`, and the kind
+  `dashboard` in `catalog.trash`, `catalog.restore` and `catalog.purgeTrash`. Migration 0045. ADR 0298.
 - **A form takes one answer from each person,** where its settings ask it: a vote, a
   registration. Its links then ask to sign in, those made before too, and someone who
   comes back reads that they have answered already. New refusal: `form_answered`.
