@@ -3,7 +3,6 @@ import { useLingui } from "@lingui/react/macro";
 import {
   BarChart3,
   Blocks,
-  CloudOff,
   FilterX,
   Grid3x3,
   Hash,
@@ -13,7 +12,7 @@ import {
 import { lazy, type ReactNode, Suspense, useMemo } from "react";
 import { useErrorText } from "../../lib/errors";
 import { formatAggregate, sharesOf } from "../../lib/format";
-import { useLocale, useWhen } from "../../lib/i18n";
+import { useLocale } from "../../lib/i18n";
 import { peopleOf } from "../../lib/people";
 import type { RouterOutputs } from "../../lib/trpc";
 import type { ReadTable } from "./dashboard-filter-model";
@@ -252,21 +251,6 @@ export function WidgetKindIcon({ kind }: { kind: string }) {
   if (kind === "extension") return <Blocks className={className} aria-hidden />;
   if (kind === "text") return <Type className={className} aria-hidden />;
   return <BarChart3 className={className} aria-hidden />;
-}
-
-/** What a widget shows was read at that moment, and could not be since. */
-export function NotReadSince({ at }: { at: number }) {
-  const { t } = useLingui();
-  const when = useWhen();
-  return (
-    <p
-      role="status"
-      className="flex items-center gap-1.5 border-t border-border px-3 py-1 text-xs text-warning"
-    >
-      <CloudOff className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      {t`Not read again since ${{ moment: when.instant(at) }}: the server does not answer.`}
-    </p>
-  );
 }
 
 /** The filters chosen that say nothing of a widget's rows (ADR 0253). */

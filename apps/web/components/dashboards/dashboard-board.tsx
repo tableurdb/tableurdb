@@ -84,7 +84,13 @@ import {
 import { DashboardFiltersForm } from "./dashboard-filters-form";
 import { figureOpens } from "./figure-opens";
 import { figurePicks } from "./figure-picks";
-import { READ_AGAIN } from "./read-again";
+import {
+  CopyFollowed,
+  FiguresButtons,
+  FiguresReadAt,
+  NotReadSince,
+} from "./figures-read";
+import { READ_AGAIN, READ_FIGURE } from "./read-again";
 import { ShareDashboard } from "./share-dashboard";
 import { TextBody, TextWidget } from "./text-widget";
 import { ExtensionWidget } from "./extension-widget";
@@ -113,8 +119,8 @@ import { tableTakesUndo, undoShortcut } from "../../lib/keyboard-undo";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { reasonOf, useErrorText } from "../../lib/errors";
-import { unreadable } from "../../lib/failed-reads";
-import { formatInstant } from "../../lib/format";
+import { answersLater, unreadable } from "../../lib/failed-reads";
+import { useFullScreen } from "../../lib/full-screen";
 import { useNarrowScreen } from "../../lib/narrow-screen";
 import { useCatalogChanges, useTableChanges } from "../../lib/realtime";
 import { usePageTab } from "../../lib/page-tab";
@@ -227,6 +233,7 @@ function DashboardEditor(props: BoardProps) {
   }
   const [renaming, setRenaming] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const alone = useFullScreen();
   /** The last size given to a widget, for a screen reader. */
   const [resized, setResized] = useState("");
   /** The widget just made from another, which takes the keyboard. */
@@ -366,7 +373,8 @@ function DashboardEditor(props: BoardProps) {
       </p>
     );
   }
-  if (unreadable(board)) {
+  // A database that went away for a minute leaves a screen what it showed.
+  if (unreadable(board, answersLater)) {
     return <LoadFailed error={board.error} />;
   }
 
@@ -385,6 +393,8 @@ function DashboardEditor(props: BoardProps) {
   }
   const ordered = readingOrder(widgets);
   const modifying = manage && editing;
+  // Alone on the screen, it is there to be read.
+  const arranges = !modifying && !alone;
   const boardLocale = isLocale(i18n.locale) ? i18n.locale : "en";
 
   function fail(cause: unknown) {
@@ -475,15 +485,17 @@ function DashboardEditor(props: BoardProps) {
         surface="dashboard"
       />
       <div className="flex flex-wrap items-center gap-3">
-        <Button asChild size="icon" variant="ghost">
-          <Link
-            to="/b/$baseId/dashboards"
-            params={{ baseId: props.baseId }}
-            aria-label={t`Back`}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-        </Button>
+        {alone ? null : (
+          <Button asChild size="icon" variant="ghost">
+            <Link
+              to="/b/$baseId/dashboards"
+              params={{ baseId: props.baseId }}
+              aria-label={t`Back`}
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+          </Button>
+        )}
         <LayoutDashboard className="h-4 w-4 text-primary" aria-hidden />
         {/* Wide enough to be read: on a narrow screen what follows goes
             to the next line, where the name was cut to two letters. */}
@@ -491,23 +503,22 @@ function DashboardEditor(props: BoardProps) {
           <h1 className="truncate text-title font-semibold">
             {dashboard.name}
           </h1>
-          {oldestCopy !== null ? (
-            <p role="note" className="text-xs text-muted-foreground">
-              {t`Figures follow the copy of ${{
-                date: formatInstant(oldestCopy, i18n.locale),
-              }}`}
-            </p>
-          ) : null}
+          <FiguresReadAt />
+          <CopyFollowed at={oldestCopy} />
         </div>
+        <FiguresButtons
+          onRead={() => void board.refetch()}
+          arranging={modifying}
+        />
         {LINK_PERMISSIONS.dashboard.every((asked) =>
           grants(base.role, asked),
-        ) && !modifying ? (
+        ) && arranges ? (
           <Button size="sm" variant="outline" onClick={() => setSharing(true)}>
             <Share2 className="h-4 w-4" aria-hidden />
             {t`Share`}
           </Button>
         ) : null}
-        {manage && !modifying ? (
+        {manage && arranges ? (
           <>
             {undo.canUndo || undo.canRedo ? (
               <UndoRedo
@@ -858,7 +869,8 @@ function WidgetCard(props: {
       },
       WHILE_SHOWN,
     ),
-    ...READ_AGAIN,
+    // Of those that read rows themselves, this says which they are, no more.
+    ...(readsItself ? READ_AGAIN : READ_FIGURE),
     enabled: !isText,
     // Another choice: what was drawn stays, faded, until the new is there.
     placeholderData: keepPreviousData,
@@ -881,7 +893,7 @@ function WidgetCard(props: {
   // What a read that failed had read before is no longer what the widget
   // holds: the figure of a field since removed must not stay as one. One
   // the server was not there to answer says nothing of it.
-  const shown = unreadable(data) ? undefined : data.data;
+  const shown = unreadable(data, answersLater) ? undefined : data.data;
   const name = props.widget.title;
   const opens = figureOpens({
     baseId: props.baseId,
@@ -1061,6 +1073,7 @@ function WidgetCard(props: {
             )}
           </div>
         )}
+        {readsItself ? null : <NotReadSince read={data} />}
         <NotFilteredBy filters={isText ? [] : apart} />
       </article>
       {earlier ? (

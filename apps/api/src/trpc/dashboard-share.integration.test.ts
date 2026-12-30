@@ -228,6 +228,33 @@ describe("a dashboard's public link", () => {
     expect(await errorCode(figure(token, id))).toBe("unknown_widget");
   });
 
+  it("says of when its rows are, where they are read from a copy", async () => {
+    const { token } = await link();
+    const copiedAt = async () => {
+      const opened = await visit().share.openDashboard({ token });
+      return opened.copiedAt;
+    };
+    expect(await copiedAt()).toBeNull();
+    const syncedAt = new Date("2026-03-02T06:00:00Z");
+    const maker = { userId: world.ownerId, source: "test" };
+    await withAudit(world.db, maker, (tx) =>
+      tx
+        .insertInto("externalSyncs")
+        .values({ tableId: ids.orders, syncedAt })
+        .execute(),
+    );
+    try {
+      expect(await copiedAt()).toBe(syncedAt.toISOString());
+    } finally {
+      await withAudit(world.db, maker, (tx) =>
+        tx
+          .deleteFrom("externalSyncs")
+          .where("tableId", "=", ids.orders)
+          .execute(),
+      );
+    }
+  });
+
   it("tells its maker what is left out and why, and gives none of it", async () => {
     expect(await leftOut()).toEqual([
       { title: "Open orders", why: "rows" },
@@ -344,6 +371,7 @@ describe("a dashboard's public link", () => {
       dashboard: null,
       widgets: [],
       tables: [],
+      copiedAt: null,
       partial: false,
     });
     expect(await errorCode(figure(token, ids.total))).toBe("unknown_share");

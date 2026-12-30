@@ -34,6 +34,7 @@ import type { CatalogRows } from "../data/engine.js";
 import {
   dashboardOnLink,
   linkedWidgetData,
+  oldestCopyRead,
   openDashboardShare,
 } from "../data/dashboard-links.js";
 import { openBaseShare, openShare as openLink } from "../data/open-share.js";
@@ -323,6 +324,7 @@ export const shareRouter = t.router({
             dashboard: null,
             widgets: [],
             tables: [],
+            copiedAt: null,
             partial: false,
           };
         }
@@ -372,6 +374,9 @@ export const shareRouter = t.router({
             };
           }),
           tables: shown,
+          /** Of when its rows are, where some come from a copy of a client's table. */
+          copiedAt:
+            (await oldestCopyRead(ctx.db, widgets))?.toISOString() ?? null,
           /** Some of its widgets are left out: the others close the gaps. */
           partial: leftOut.length > 0,
         };

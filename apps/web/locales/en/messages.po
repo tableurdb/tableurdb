@@ -9135,13 +9135,21 @@ msgstr "Fields the copy does not have: {fields}"
 msgid "Figures"
 msgstr "Figures"
 
-#: components/dashboards/dashboard-board.tsx
+#: components/dashboards/figures-read.tsx
 msgid "Figures follow the copy of {date}"
 msgstr "Figures follow the copy of {date}"
 
 #: components/admin/limits-tab.tsx
 msgid "Figures of each group a program asks for"
 msgstr "Figures of each group a program asks for"
+
+#: components/dashboards/figures-read.tsx
+msgid "Figures read at {time}"
+msgstr "Figures read at {time}"
+
+#: components/dashboards/figures-read.tsx
+msgid "Figures read on {moment}"
+msgstr "Figures read on {moment}"
 
 #: components/table/import-page.tsx
 msgid "File"
@@ -9755,6 +9763,10 @@ msgstr "full reconcile every"
 #: components/admin/sources-tab.tsx
 msgid "Full reconcile every N refreshes"
 msgstr "Full reconcile every N refreshes"
+
+#: components/dashboards/figures-read.tsx
+msgid "Full screen"
+msgstr "Full screen"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
@@ -11805,6 +11817,10 @@ msgstr "Leave blank to keep the current secret"
 #: components/admin/notify-common.tsx
 msgid "Leave blank to keep the current value"
 msgstr "Leave blank to keep the current value"
+
+#: components/dashboards/figures-read.tsx
+msgid "Leave full screen"
+msgstr "Leave full screen"
 
 #: components/shell/leave-guard.tsx
 msgid "Leave without saving?"
@@ -14045,9 +14061,25 @@ msgstr "Not offered, since “{name}” names a field there that you do not see 
 msgid "Not reached yet: {missed}."
 msgstr "Not reached yet: {missed}."
 
-#: components/dashboards/widget-figure.tsx
+#: components/dashboards/figures-read.tsx
 msgid "Not read again since {moment}: the server does not answer."
 msgstr "Not read again since {moment}: the server does not answer."
+
+#: components/dashboards/figures-read.tsx
+msgid "Not read again since {moment}."
+msgstr "Not read again since {moment}."
+
+#: components/dashboards/figures-read.tsx
+msgid "Not read again since {time}: the server does not answer."
+msgstr "Not read again since {time}: the server does not answer."
+
+#: components/dashboards/figures-read.tsx
+msgid "Not read again since {time}."
+msgstr "Not read again since {time}."
+
+#: components/dashboards/figures-read.tsx
+msgid "Not read yet: the server does not answer."
+msgstr "Not read yet: the server does not answer."
 
 #: components/reviews/review-lines.tsx
 msgid "Not reviewed"
@@ -15803,6 +15835,10 @@ msgstr "Read replica (optional)"
 #: components/settings/api-docs.tsx
 msgid "Read rows"
 msgstr "Read rows"
+
+#: components/dashboards/figures-read.tsx
+msgid "Read the figures again"
+msgstr "Read the figures again"
 
 #: components/shell/new-base-page.tsx
 #: components/table/import-page.tsx
@@ -18733,6 +18769,18 @@ msgstr "Smallest value"
 msgid "Some fields only"
 msgstr "Some fields only"
 
+#: components/dashboards/figures-read.tsx
+msgid "Some figures could not be read again."
+msgstr "Some figures could not be read again."
+
+#: components/dashboards/figures-read.tsx
+msgid "Some figures have not been read again since {moment}."
+msgstr "Some figures have not been read again since {moment}."
+
+#: components/dashboards/figures-read.tsx
+msgid "Some figures have not been read again since {time}."
+msgstr "Some figures have not been read again since {time}."
+
 #: components/grid/use-range-edits.ts
 msgid "Some links were left as they were"
 msgstr "Some links were left as they were"
@@ -20300,6 +20348,10 @@ msgstr "The figures could not be read."
 #: components/settings/api-docs.tsx
 msgid "The figures of every row that matches, computed by the database: no need to read them all. groupBy takes one or two fields, a date's with day, week, month, quarter or year after a colon; measures, up to ten figures: count_all, or sum, avg, min, max… of a field; sort, one of either. view, filter and search choose the rows, as they do to read them."
 msgstr "The figures of every row that matches, computed by the database: no need to read them all. groupBy takes one or two fields, a date's with day, week, month, quarter or year after a colon; measures, up to ten figures: count_all, or sum, avg, min, max… of a field; sort, one of either. view, filter and search choose the rows, as they do to read them."
+
+#: components/dashboards/figures-read.tsx
+msgid "The figures were read again."
+msgstr "The figures were read again."
 
 #: lib/errors.ts
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."

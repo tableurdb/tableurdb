@@ -25,14 +25,29 @@ export function retryFailedReads(
  * answered, or it failed for a reason of its own, and what it had may be
  * there no longer, or no longer this reader's. Read again in vain while
  * the server is away or in maintenance, it keeps what it had: the line
- * above the page says so already.
+ * above the page says so already. `kept` says which failures leave it,
+ * where the page tells of others by itself.
  */
 export function unreadable<Read extends UseQueryResult<unknown, unknown>>(
   read: Read,
+  kept: (error: unknown) => boolean = serverAway,
 ): read is Extract<Read, { isLoadingError: true }> {
   if (!read.isError) return false;
+  return read.data === undefined || !kept(read.error);
+}
+
+/** Whether a read failed for want of a server, not for a reason of its own. */
+export function serverAway(error: unknown): boolean {
+  return unreached(error) || refusedAs(error, "instance_maintenance");
+}
+
+/**
+ * Whether it failed for a reason that says nothing of what was asked, and
+ * passes: no server, no database behind it, or too many reads this minute.
+ */
+export function answersLater(error: unknown): boolean {
   return (
-    read.data === undefined ||
-    !(unreached(read.error) || refusedAs(read.error, "instance_maintenance"))
+    serverAway(error) ||
+    refusedAs(error, "database_unreachable", "rate_limited")
   );
 }

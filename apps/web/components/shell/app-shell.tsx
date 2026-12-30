@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useFullScreen } from "../../lib/full-screen";
 import { useGiveBack } from "../../lib/give-back";
 import { JobsProvider } from "../../lib/jobs";
 import { LargestFile } from "../../lib/largest-file";
@@ -34,10 +35,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   // Short of a wide screen the navigation folds away and opens over the page.
-  const folded = useFoldedNavigation();
+  const narrow = useFoldedNavigation();
+  // Nor does it stand beside a page that was given the whole screen.
+  const alone = useFullScreen();
+  const folded = narrow || alone;
   const page = useLocation({ select: (location) => location.pathname });
   const [openedOn, setOpenedOn] = useState<string | null>(null);
-  const navigation = navigationMode(folded, openedOn, page);
+  const navigation = navigationMode(folded, alone ? null : openedOn, page);
   const menuButton = useRef<HTMLButtonElement>(null);
   const pageMain = useRef<HTMLElement>(null);
   const wasOpen = useRef(false);
@@ -123,7 +127,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="flex min-w-0 flex-1 flex-col overflow-hidden"
                 inert={navigation === "open"}
               >
-                {folded ? (
+                {folded && !alone ? (
                   <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-2">
                     <button
                       ref={menuButton}

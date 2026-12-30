@@ -9135,13 +9135,21 @@ msgstr "Felder, die der Kopie fehlen: {fields}"
 msgid "Figures"
 msgstr "Kennzahlen"
 
-#: components/dashboards/dashboard-board.tsx
+#: components/dashboards/figures-read.tsx
 msgid "Figures follow the copy of {date}"
 msgstr "Die Zahlen folgen der Kopie vom {date}"
 
 #: components/admin/limits-tab.tsx
 msgid "Figures of each group a program asks for"
 msgstr "Kennzahlen je Gruppe, die ein Programm abfragt"
+
+#: components/dashboards/figures-read.tsx
+msgid "Figures read at {time}"
+msgstr "Zahlen um {time} gelesen"
+
+#: components/dashboards/figures-read.tsx
+msgid "Figures read on {moment}"
+msgstr "Zahlen gelesen: {moment}"
 
 #: components/table/import-page.tsx
 msgid "File"
@@ -9755,6 +9763,10 @@ msgstr "vollständiger Abgleich alle"
 #: components/admin/sources-tab.tsx
 msgid "Full reconcile every N refreshes"
 msgstr "Vollständiger Abgleich alle N Aktualisierungen"
+
+#: components/dashboards/figures-read.tsx
+msgid "Full screen"
+msgstr "Vollbild"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
@@ -11805,6 +11817,10 @@ msgstr "Leer lassen, um das aktuelle Geheimnis zu behalten"
 #: components/admin/notify-common.tsx
 msgid "Leave blank to keep the current value"
 msgstr "Leer lassen, um den aktuellen Wert zu behalten"
+
+#: components/dashboards/figures-read.tsx
+msgid "Leave full screen"
+msgstr "Vollbild verlassen"
 
 #: components/shell/leave-guard.tsx
 msgid "Leave without saving?"
@@ -14045,9 +14061,25 @@ msgstr "Nicht angeboten, da „{name}“ dort ein Feld nennt, das Sie nicht sehe
 msgid "Not reached yet: {missed}."
 msgstr "Noch nicht erreicht: {missed}."
 
-#: components/dashboards/widget-figure.tsx
+#: components/dashboards/figures-read.tsx
 msgid "Not read again since {moment}: the server does not answer."
 msgstr "Seit {moment} nicht neu gelesen: Der Server antwortet nicht."
+
+#: components/dashboards/figures-read.tsx
+msgid "Not read again since {moment}."
+msgstr "Seit {moment} nicht neu gelesen."
+
+#: components/dashboards/figures-read.tsx
+msgid "Not read again since {time}: the server does not answer."
+msgstr "Seit {time} nicht neu gelesen: Der Server antwortet nicht."
+
+#: components/dashboards/figures-read.tsx
+msgid "Not read again since {time}."
+msgstr "Seit {time} nicht neu gelesen."
+
+#: components/dashboards/figures-read.tsx
+msgid "Not read yet: the server does not answer."
+msgstr "Noch nicht gelesen: Der Server antwortet nicht."
 
 #: components/reviews/review-lines.tsx
 msgid "Not reviewed"
@@ -15803,6 +15835,10 @@ msgstr "Lesereplikat (optional)"
 #: components/settings/api-docs.tsx
 msgid "Read rows"
 msgstr "Zeilen lesen"
+
+#: components/dashboards/figures-read.tsx
+msgid "Read the figures again"
+msgstr "Zahlen neu lesen"
 
 #: components/shell/new-base-page.tsx
 #: components/table/import-page.tsx
@@ -18733,6 +18769,18 @@ msgstr "Kleinster Wert"
 msgid "Some fields only"
 msgstr "Nur einige Felder"
 
+#: components/dashboards/figures-read.tsx
+msgid "Some figures could not be read again."
+msgstr "Einige Zahlen konnten nicht neu gelesen werden."
+
+#: components/dashboards/figures-read.tsx
+msgid "Some figures have not been read again since {moment}."
+msgstr "Einige Zahlen wurden seit {moment} nicht neu gelesen."
+
+#: components/dashboards/figures-read.tsx
+msgid "Some figures have not been read again since {time}."
+msgstr "Einige Zahlen wurden seit {time} nicht neu gelesen."
+
 #: components/grid/use-range-edits.ts
 msgid "Some links were left as they were"
 msgstr "Einige Verknüpfungen blieben unverändert"
@@ -20300,6 +20348,10 @@ msgstr "Die Kennzahlen konnten nicht gelesen werden."
 #: components/settings/api-docs.tsx
 msgid "The figures of every row that matches, computed by the database: no need to read them all. groupBy takes one or two fields, a date's with day, week, month, quarter or year after a colon; measures, up to ten figures: count_all, or sum, avg, min, max… of a field; sort, one of either. view, filter and search choose the rows, as they do to read them."
 msgstr "Die Kennzahlen aller passenden Zeilen, von der Datenbank berechnet: Sie müssen nicht alle gelesen werden. groupBy nimmt ein oder zwei Felder, ein Datum mit day, week, month, quarter oder year nach einem Doppelpunkt; measures bis zu zehn Kennzahlen: count_all oder sum, avg, min, max… eines Felds; sort eines von beiden. view, filter und search wählen die Zeilen aus, wie beim Lesen."
+
+#: components/dashboards/figures-read.tsx
+msgid "The figures were read again."
+msgstr "Die Zahlen wurden neu gelesen."
 
 #: lib/errors.ts
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."

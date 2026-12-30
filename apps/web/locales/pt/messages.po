@@ -9135,13 +9135,21 @@ msgstr "Campos que a cópia não tem: {fields}"
 msgid "Figures"
 msgstr "Valores"
 
-#: components/dashboards/dashboard-board.tsx
+#: components/dashboards/figures-read.tsx
 msgid "Figures follow the copy of {date}"
 msgstr "Os números seguem a cópia de {date}"
 
 #: components/admin/limits-tab.tsx
 msgid "Figures of each group a program asks for"
 msgstr "Valores de cada grupo que um programa pede"
+
+#: components/dashboards/figures-read.tsx
+msgid "Figures read at {time}"
+msgstr "Números lidos às {time}"
+
+#: components/dashboards/figures-read.tsx
+msgid "Figures read on {moment}"
+msgstr "Números lidos: {moment}"
 
 #: components/table/import-page.tsx
 msgid "File"
@@ -9755,6 +9763,10 @@ msgstr "reconciliação completa a cada"
 #: components/admin/sources-tab.tsx
 msgid "Full reconcile every N refreshes"
 msgstr "Reconciliação completa a cada N atualizações"
+
+#: components/dashboards/figures-read.tsx
+msgid "Full screen"
+msgstr "Ecrã inteiro"
 
 #: components/dashboards/widget-form.tsx
 #: components/history/setting-words.ts
@@ -11805,6 +11817,10 @@ msgstr "Deixe em branco para manter o segredo atual"
 #: components/admin/notify-common.tsx
 msgid "Leave blank to keep the current value"
 msgstr "Deixe em branco para manter o valor atual"
+
+#: components/dashboards/figures-read.tsx
+msgid "Leave full screen"
+msgstr "Sair do ecrã inteiro"
 
 #: components/shell/leave-guard.tsx
 msgid "Leave without saving?"
@@ -14045,9 +14061,25 @@ msgstr "Não proposto, porque «{name}» indica aí um campo que não vê ou que
 msgid "Not reached yet: {missed}."
 msgstr "Ainda não alcançados: {missed}."
 
-#: components/dashboards/widget-figure.tsx
+#: components/dashboards/figures-read.tsx
 msgid "Not read again since {moment}: the server does not answer."
 msgstr "Não relido desde {moment}: o servidor não responde."
+
+#: components/dashboards/figures-read.tsx
+msgid "Not read again since {moment}."
+msgstr "Não relido desde {moment}."
+
+#: components/dashboards/figures-read.tsx
+msgid "Not read again since {time}: the server does not answer."
+msgstr "Não relido desde as {time}: o servidor não responde."
+
+#: components/dashboards/figures-read.tsx
+msgid "Not read again since {time}."
+msgstr "Não relido desde as {time}."
+
+#: components/dashboards/figures-read.tsx
+msgid "Not read yet: the server does not answer."
+msgstr "Ainda por ler: o servidor não responde."
 
 #: components/reviews/review-lines.tsx
 msgid "Not reviewed"
@@ -15803,6 +15835,10 @@ msgstr "Réplica de leitura (opcional)"
 #: components/settings/api-docs.tsx
 msgid "Read rows"
 msgstr "Ler linhas"
+
+#: components/dashboards/figures-read.tsx
+msgid "Read the figures again"
+msgstr "Ler os números de novo"
 
 #: components/shell/new-base-page.tsx
 #: components/table/import-page.tsx
@@ -18733,6 +18769,18 @@ msgstr "Menor valor"
 msgid "Some fields only"
 msgstr "Só alguns campos"
 
+#: components/dashboards/figures-read.tsx
+msgid "Some figures could not be read again."
+msgstr "Não foi possível ler alguns números de novo."
+
+#: components/dashboards/figures-read.tsx
+msgid "Some figures have not been read again since {moment}."
+msgstr "Alguns números não voltaram a ser lidos desde {moment}."
+
+#: components/dashboards/figures-read.tsx
+msgid "Some figures have not been read again since {time}."
+msgstr "Alguns números não voltaram a ser lidos desde as {time}."
+
 #: components/grid/use-range-edits.ts
 msgid "Some links were left as they were"
 msgstr "Algumas ligações ficaram como estavam"
@@ -20300,6 +20348,10 @@ msgstr "Não foi possível ler os valores."
 #: components/settings/api-docs.tsx
 msgid "The figures of every row that matches, computed by the database: no need to read them all. groupBy takes one or two fields, a date's with day, week, month, quarter or year after a colon; measures, up to ten figures: count_all, or sum, avg, min, max… of a field; sort, one of either. view, filter and search choose the rows, as they do to read them."
 msgstr "Os valores de todas as linhas que correspondem, calculados pela base de dados: não é preciso lê-las todas. groupBy aceita um ou dois campos, uma data com day, week, month, quarter ou year depois de dois pontos; measures, até dez valores: count_all, ou sum, avg, min, max… de um campo; sort, qualquer um deles. view, filter e search escolhem as linhas, tal como na leitura."
+
+#: components/dashboards/figures-read.tsx
+msgid "The figures were read again."
+msgstr "Os números foram lidos de novo."
 
 #: lib/errors.ts
 msgid "The file at this address is too large to import (256 MB, 64 MB for Excel, 20 MB for JSON)."

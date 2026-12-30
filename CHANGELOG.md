@@ -99,6 +99,11 @@ first.
   last one at once are not both taken. The link then says that the form has all the
   answers it takes. A row deleted gives its place back, and the settings say how many are
   taken. New refusal: `form_full`. Migration 0042. ADR 0291.
+- **A dashboard says when its figures were read,** under its name, in the app and on a
+  public link, and which could not be read again. A button beside it reads them again, for a
+  client's table changed outside TableurDB, and another gives them the whole screen, without
+  the navigation. A link whose tables are read from a copy now says of when that copy is.
+  ADR 0304.
 - **An embedded form or dashboard takes its height.** The code a link gives to paste now
   tells the site how high its frame should be, and to show what comes next: a step, a
   refusal, the thanks. Nothing scrolls inside the page any more. A frame pasted before keeps

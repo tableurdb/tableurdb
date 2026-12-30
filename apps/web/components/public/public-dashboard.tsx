@@ -18,7 +18,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { reasonOf } from "../../lib/errors";
-import { unreadable } from "../../lib/failed-reads";
+import { answersLater, unreadable } from "../../lib/failed-reads";
 import { useFramedPage } from "../../lib/framed-page";
 import { usePageTab } from "../../lib/page-tab";
 import { type RouterOutputs, trpc, useTRPC, WHILE_SHOWN } from "../../lib/trpc";
@@ -34,7 +34,6 @@ import {
   FigureAwaited,
   FigureUnread,
   NotFilteredBy,
-  NotReadSince,
   WidgetFigure,
   WidgetKindIcon,
 } from "../dashboards/widget-figure";
@@ -47,7 +46,13 @@ import {
 } from "../dashboards/widget-layout";
 import { figurePicks } from "../dashboards/figure-picks";
 import { TextWidget } from "../dashboards/text-widget";
-import { READ_AGAIN } from "../dashboards/read-again";
+import {
+  CopyFollowed,
+  FiguresButtons,
+  FiguresReadAt,
+  NotReadSince,
+} from "../dashboards/figures-read";
+import { READ_AGAIN, READ_FIGURE } from "../dashboards/read-again";
 import { configString } from "../dashboards/widget-form-model";
 import { widgetFault } from "../dashboards/widget-view";
 import { AboutButton } from "../shell/about-dialog";
@@ -111,6 +116,7 @@ export function PublicDashboard({
           data={data}
           choices={choices}
           onChoose={choose}
+          onRead={() => void opened.refetch()}
         />
       )}
     </ShareOpened>
@@ -123,12 +129,15 @@ function LinkedDashboard({
   data,
   choices,
   onChoose,
+  onRead,
 }: {
   token: string;
   access: string | undefined;
   data: OpenedDashboard;
   choices: DashboardChoices;
   onChoose: (choices: DashboardChoices | undefined) => void;
+  /** Its figures are read again: so is what holds them. */
+  onRead: () => void;
 }) {
   const { t } = useLingui();
   const { framed, page } = useFramedPage();
@@ -146,7 +155,12 @@ function LinkedDashboard({
     <main ref={page} className={cn("flex flex-col", !framed && "h-screen")}>
       <header className="flex items-center gap-2 border-b border-border bg-card px-4 py-3">
         <InstanceMark className="h-6 w-6" named />
-        <h1 className="min-w-0 truncate font-semibold">{dashboard.name}</h1>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-semibold">{dashboard.name}</h1>
+          <FiguresReadAt />
+          <CopyFollowed at={data.copiedAt} />
+        </div>
+        <FiguresButtons onRead={onRead} />
         <AboutButton />
       </header>
       {/* The figures scroll in a region of their own, which takes the
@@ -243,7 +257,7 @@ function LinkedWidget({
       },
       WHILE_SHOWN,
     ),
-    ...READ_AGAIN,
+    ...READ_FIGURE,
     // Another choice: what was drawn stays, faded, until the new is there.
     placeholderData: keepPreviousData,
   });
@@ -256,7 +270,7 @@ function LinkedWidget({
     weekStart: useWeekStart(),
     onChoose,
   });
-  const shown = unreadable(data) ? undefined : data.data;
+  const shown = unreadable(data, answersLater) ? undefined : data.data;
   const gone = data.error
     ? widgetFault(reasonOf(data.error).code) !== null
     : false;
@@ -305,14 +319,8 @@ function LinkedWidget({
           />
         )}
       </div>
+      <NotReadSince read={data} />
       <NotFilteredBy filters={apart} />
-      {/* No line above the page says so here, as the app's does: a screen on
-          a wall would show this morning's figures as those of now. */}
-      {shown &&
-      !data.isPlaceholderData &&
-      (data.isError || data.fetchStatus === "paused") ? (
-        <NotReadSince at={data.dataUpdatedAt} />
-      ) : null}
     </article>
   );
 }
