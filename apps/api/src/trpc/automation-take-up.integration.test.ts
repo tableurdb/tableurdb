@@ -1488,7 +1488,10 @@ describe("a run that failed", () => {
         },
         { timeout: 10_000, interval: 25 },
       );
-      expect(made()).toEqual(["b"]);
+      // Its turn is taken a moment before it calls.
+      await vi.waitFor(() => {
+        expect(made()).toEqual(["b"]);
+      });
       expect(await begun(id)).toBe(1);
     } finally {
       letGo();
