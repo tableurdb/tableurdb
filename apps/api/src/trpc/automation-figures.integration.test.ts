@@ -95,7 +95,7 @@ describe("an automation that watches a figure", () => {
   /** A quarter of an hour goes by. */
   const letBe = async (automationId: string) => {
     await pool.query(
-      "update automation_figures set look_at = now() where automation_id = $1",
+      "update automation_figures set look_at = now() - interval '1 second' where automation_id = $1",
       [automationId],
     );
     await tick();
@@ -362,7 +362,7 @@ describe("an automation that watches a figure", () => {
     const second = await watch(tableId, UNDER_TEN);
     await pool.query(
       `update automation_figures set look_at = case
-         when automation_id = any($1::uuid[]) then now()
+         when automation_id = any($1::uuid[]) then now() - interval '1 second'
          else now() + interval '1 hour' end`,
       [[first.id, second.id]],
     );
