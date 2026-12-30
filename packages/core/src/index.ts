@@ -441,6 +441,8 @@ export {
   linksMade,
   isResponseKey,
   goesOn,
+  isAside,
+  actionsDone,
   makesCalls,
   mayGoOn,
   makesLinks,

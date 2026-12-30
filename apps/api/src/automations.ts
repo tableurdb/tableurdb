@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
+  actionsDone,
   cutTo,
   dayInZone,
   daysNamed,
@@ -74,6 +75,7 @@ import {
   jsonCellText,
   ceilingOf,
   goesOn,
+  isAside,
   takingOut,
   ownValue,
   fieldsHolding,
@@ -368,7 +370,8 @@ const NO_FIELD = "";
  * button column, and what a text puts in. A field hidden from the author
  * is refused where a name the table does not have is, by the same error.
  * A text that puts in a field deleted, or in the trash, is refused too:
- * the automation would not run.
+ * the automation would not run. An action set aside is asked for nothing
+ * until a save puts it back.
  */
 export async function assertAutomation(
   db: Database,
@@ -376,11 +379,12 @@ export async function assertAutomation(
   input: { trigger: AutomationTrigger; actions: AutomationAction[] },
   authorId: string,
 ): Promise<void> {
+  const actions = actionsDone(input.actions);
   // Whoever saves a script has read it: what it may name is theirs.
   const saved = {
     tableId: table.id,
     trigger: input.trigger,
-    actions: withoutScriptMarks(input.actions),
+    actions: withoutScriptMarks(actions),
   };
   const hidden = await hiddenFrom(db, authorId, automationTables(saved));
   const seen = (tableId: string, names: Iterable<string>) =>
@@ -517,7 +521,7 @@ export async function assertAutomation(
       }
     }
   };
-  for (const action of input.actions) {
+  for (const action of actions) {
     if (action.type === "wait") {
       if (action.until) assertFilter(engine, action.until);
     } else if (action.type === "branch") {
@@ -665,7 +669,9 @@ export async function listAutomations(db: Database, tableId: string) {
   );
   const stopped = await callsStopped(
     db,
-    parsed.map((parts) => automationsCalled(parts?.actions ?? [], tableId)),
+    parsed.map((parts) =>
+      automationsCalled(actionsDone(parts?.actions ?? []), tableId),
+    ),
   );
   const callers = await callersOf(
     db,
@@ -1244,14 +1250,12 @@ async function checkedAutomation(
   input: AutomationInput,
   key: KeyRing | undefined,
 ) {
+  const actions = actionsDone(input.actions);
   // Same public-HTTPS check as table webhooks: refuse private targets at
   // save time, not only when the action runs.
-  await assertPublicWebhookActions(input.actions);
+  await assertPublicWebhookActions(actions);
   // A script runs only where an administrator allowed scripts (ADR 0099).
-  if (
-    hasScript(input.actions) &&
-    !(await readGateSettings(db)).automationScripts
-  ) {
+  if (hasScript(actions) && !(await readGateSettings(db)).automationScripts) {
     throw new AppError("scripts_disabled");
   }
   const current = input.id
@@ -1268,7 +1272,7 @@ async function checkedAutomation(
       secrets.secrets !== undefined ? secrets.secrets : current?.secrets,
     ).map((item) => [item.name, item.host]),
   );
-  assertHeaderSecrets(input.actions, keptHosts);
+  assertHeaderSecrets(actions, keptHosts);
   // One that is sent somewhere is known there: it proves nothing here.
   const proof = callProofOf(input.trigger);
   if (proof && keptHosts.get(proof.secret) !== "") {
@@ -3260,14 +3264,17 @@ async function runActions(run: Run): Promise<RunEnd> {
     attached: run.attached,
   };
   for (const [index, action] of run.actions.entries()) {
-    if (index < run.from) continue;
+    if (index < run.from || isAside(action)) continue;
     const path = String(index + 1);
     const from = index === run.from ? run.goesOnIn : null;
     const before = had(top);
     run.inside = null;
     run.stopped = { step: 0, had: before };
     if (action.type === "wait") {
-      const end = await beginWait(run, action, top, index);
+      const left = actionsDone(run.actions.slice(index + 1));
+      // What it waited for was set aside: nothing is left for later.
+      if (left.length === 0) continue;
+      const end = await beginWait(run, action, top, index, left);
       if (!end) continue;
       return end.status === "failed"
         ? { ...end, ...restOf(run, index, before) }
@@ -3442,6 +3449,8 @@ async function beginWait(
   action: WaitAction,
   top: Frame,
   index: number,
+  /** What comes after it. */
+  left: readonly AutomationAction[],
 ): Promise<RunEnd | null> {
   const type = `${String(index + 1)}.wait`;
   const { automation, deps, request } = run;
@@ -3460,7 +3469,7 @@ async function beginWait(
       return null;
     }
     // Known now, and not once it goes on: what was cut is not kept.
-    assertAnswerRead(top, run.actions.slice(index + 1));
+    assertAnswerRead(top, left);
     if ((await countWaiting(deps.db, automation.id)) >= MAX_WAITING_RUNS) {
       throw new AppError("too_many_waiting");
     }
@@ -3856,6 +3865,7 @@ async function runSteps(
   first = 0,
 ): Promise<string | null> {
   for (const [index, action] of list.entries()) {
+    if (isAside(action)) continue;
     const kind = `${path}${String(first + index + 1)}.${action.type}`;
     const said: Said = { place: kind.replace(/\[\d+\]/, "") };
     const step = (ok: boolean, rest: Partial<Step>): Step => ({

@@ -221,6 +221,39 @@ describe("a run that failed", () => {
     expect((await rowOf(tableId, rowId))?.note).toBe("N-ship-N-order");
   });
 
+  it("goes on past the action that failed, once that one is set aside", async () => {
+    const tableId = await newTable();
+    refusing.add("closed");
+    const actions = [call("first"), call("closed"), writes({ note: "told" })];
+    const { id } = await save(tableId, actions);
+    const rowId = await add(tableId, "Order");
+    await work();
+    const keep = (kept: AutomationAction[]) =>
+      owner.call().automations.update({
+        automationId: id,
+        name: "Order it",
+        enabled: true,
+        trigger: CREATED,
+        actions: kept,
+      });
+    const [first, closed, told] = actions;
+    if (!first || !closed || !told) throw new Error("no action");
+    // What it had done is not to be set aside after the fact.
+    await keep([{ ...first, aside: true }, closed, told]);
+    expect(await takeUp(id)).toBe(0);
+    await keep([first, { ...closed, aside: true }, told]);
+    expect(await takeUp(id)).toBe(1);
+    await work();
+    expect(made()).toEqual(["first", "closed"]);
+    expect((await rowOf(tableId, rowId))?.note).toBe("told");
+    expect(await stepsOf(id)).toEqual([
+      "1.call_webhook",
+      "2.call_webhook failed",
+      "2.taken_up",
+      "3.update_record",
+    ]);
+  });
+
   it("may fail again, and go on again", async () => {
     const tableId = await newTable();
     refusing.add("down");

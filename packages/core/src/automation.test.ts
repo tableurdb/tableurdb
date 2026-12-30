@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  actionsDone,
   type AutomationAction,
+  type AutomationStep,
   answerRefusal,
   answersCall,
   automationsCalled,
@@ -1604,6 +1606,93 @@ describe("the tables an automation takes values out of", () => {
         TABLE,
       ),
     ).toEqual([TABLE, OTHER, THIRD]);
+  });
+});
+
+describe("the actions a run does", () => {
+  const TABLE = "00000000-0000-4000-8000-000000000001";
+  const OTHER = "00000000-0000-4000-8000-000000000002";
+  const mail = {
+    type: "send_email",
+    to: "ada@example.org",
+    subject: "Hello",
+    body: "",
+  } satisfies AutomationStep;
+  const note = {
+    type: "update_record",
+    values: { note: "x" },
+  } satisfies AutomationStep;
+  const aside = <Action extends AutomationAction>(action: Action): Action => ({
+    ...action,
+    aside: true,
+  });
+  const loop = (...actions: AutomationStep[]) =>
+    ({
+      type: "for_each",
+      tableId: OTHER,
+      limit: 5,
+      actions,
+    }) satisfies AutomationAction;
+  const branch = (then: AutomationStep[], otherwise?: AutomationStep[]) =>
+    ({
+      type: "branch",
+      when: { conjunction: "and", conditions: [] },
+      then,
+      ...(otherwise ? { otherwise } : {}),
+    }) satisfies AutomationAction;
+
+  it("are all but those set aside, inside the others too", () => {
+    expect(
+      actionsDone([
+        aside(note),
+        mail,
+        branch([aside(mail), note], [note, aside(note)]),
+        branch([aside(note)]),
+        aside(loop(mail)),
+        loop(aside(mail), note),
+      ]),
+    ).toEqual([mail, branch([note], [note]), branch([]), loop(note)]);
+    expect(actionsDone([aside(note)])).toEqual([]);
+  });
+
+  it("alone take values out of a table", () => {
+    expect(tablesTakenOut([note, mail], TABLE)).toEqual([TABLE]);
+    expect(tablesTakenOut([note, aside(mail)], TABLE)).toEqual([]);
+    expect(tablesTakenOut([note, aside(loop(note))], TABLE)).toEqual([]);
+    expect(tablesTakenOut([loop(aside(mail), note)], TABLE)).toEqual([
+      TABLE,
+      OTHER,
+    ]);
+  });
+
+  it("alone keep a caller waiting for its answer", () => {
+    const answer = { type: "answer", status: 200, body: "" } as const;
+    const wait = {
+      type: "wait",
+      id: TABLE,
+      amount: 1,
+      unit: "days",
+    } as const;
+    const refusal = (...actions: AutomationAction[]) =>
+      answerRefusal({ trigger: { type: "webhook" }, actions });
+    expect(refusal(wait, note, answer)).toBe("wait");
+    expect(refusal(aside(wait), note, answer)).toBeNull();
+    expect(refusal(wait, note, aside(answer))).toBeNull();
+    expect(answersCall([note, aside(answer)])).toBe(false);
+    // Put back, it would not be the last: its place is asked all the same.
+    expect(refusal(aside(answer), note)).toBe("last");
+  });
+
+  it("are at least one, once saved", () => {
+    const saved = (...actions: AutomationAction[]) =>
+      createAutomationInputSchema.safeParse({
+        tableId: TABLE,
+        name: "Aside",
+        trigger: { type: "row_created" },
+        actions,
+      }).success;
+    expect(saved(aside(note), mail)).toBe(true);
+    expect(saved(aside(note))).toBe(false);
   });
 });
 

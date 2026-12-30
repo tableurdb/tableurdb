@@ -1,5 +1,6 @@
 import type { AutomationAction } from "@tableurdb/core";
 import { describe, expect, it } from "vitest";
+import { countAside, withAside } from "./automation-aside";
 import { inPlaceOf } from "./automation-description";
 import { withGoOn } from "./automation-go-on";
 
@@ -35,5 +36,26 @@ describe("an action whose failure is passed over", () => {
       ...wait,
       description: "Tells the desk",
     });
+  });
+});
+
+describe("an action set aside", () => {
+  it("says so, says nothing once it is put back, and hands it to its successor", () => {
+    const aside = withAside(chat, true);
+    expect(aside).toEqual({ ...chat, aside: true });
+    expect(JSON.parse(JSON.stringify(withAside(aside, false)))).toEqual(chat);
+    expect(inPlaceOf(wait, aside)).toEqual({ ...wait, aside: true });
+  });
+
+  it("is counted wherever it stands", () => {
+    const aside = withAside(chat, true);
+    const loop = {
+      type: "for_each",
+      tableId: "00000000-0000-4000-8000-000000000002",
+      limit: 5,
+      actions: [aside, chat],
+    } satisfies AutomationAction;
+    expect(countAside([chat, wait])).toBe(0);
+    expect(countAside([aside, loop, withAside(loop, true)])).toBe(4);
   });
 });

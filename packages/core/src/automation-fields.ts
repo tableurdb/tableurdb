@@ -11,7 +11,9 @@
  * automation does not run.
  */
 import {
+  actionsDone,
   daysFromToday,
+  hasScript,
   isResponseKey,
   isCreatedKey,
   LINK_KEY,
@@ -321,7 +323,8 @@ export type FieldsGone = {
  * Whether an automation names a field its table no longer has, read
  * against `fields` (a table it does not know is left to the run, which
  * refuses it). A text's key is only a field when one of its tables has or
- * had it: `{{record_id}}` and a webhook's `{{body_…}}` are not.
+ * had it: `{{record_id}}` and a webhook's `{{body_…}}` are not. An action
+ * set aside holds nothing back.
  */
 export function automationFieldsGone(
   parts: AutomationParts,
@@ -380,7 +383,7 @@ export function automationFieldsGone(
   if (trigger.type === "button" || trigger.type === "value_changed") {
     lacks(own, [trigger.column]);
   }
-  for (const action of parts.actions) {
+  for (const action of actionsDone(parts.actions)) {
     if (action.type === "branch") {
       filter(own, action.when);
       steps([...action.then, ...(action.otherwise ?? [])], own, [own]);
@@ -406,21 +409,22 @@ const PUT_IN = /\{\{([^{}]{1,200})\}\}/g;
  * What the automation's texts put in that nothing gives: no field of the
  * row they are about, no key of the run, no field of a webhook's body or of
  * what a call was answered, no value of a script, no link and no row made
- * before. The run would leave a hole there, or the braces.
+ * before. The run would leave a hole there, or the braces. What an action set
+ * aside would give, nothing gives, and its own texts are not read.
  */
 export function unknownTextKeys(
   parts: AutomationParts,
   fields: (tableId: string) => TableFields | undefined,
 ): string[] {
-  // A file's import gives none: its address is read as it is written.
-  const all = stepsOf(parts.actions);
   const { type } = parts.trigger;
   // Without a row, the table's fields have no value to give.
   const own = triggerRow(type) === "none" ? [] : [parts.tableId];
-  const scripted = all.some((step) => step.type === "run_script");
-  const linked = makesLinks(parts.actions);
-  const called = makesCalls(parts.actions);
-  const made = makesRows(parts.actions);
+  // A file's import gives none: its address is read as it is written.
+  const actions = actionsDone(parts.actions);
+  const scripted = hasScript(actions);
+  const linked = makesLinks(actions);
+  const called = makesCalls(actions);
+  const made = makesRows(actions);
   const unknown = new Set<string>();
   const read = (
     list: readonly AutomationStep[],
@@ -455,7 +459,7 @@ export function unknownTextKeys(
     }
   };
   const keys = triggerKeys(type);
-  for (const action of parts.actions) {
+  for (const action of actions) {
     if (action.type === "branch") {
       read([...action.then, ...(action.otherwise ?? [])], own, keys);
     } else if (action.type === "for_each") {

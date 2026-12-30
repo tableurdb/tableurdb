@@ -1121,6 +1121,10 @@ msgstr "{chosenCount, plural, one {Desactivar # cuenta} other {Desactivar # cuen
 msgid "{comments, plural, one {# comment on {field}} other {# comments on {field}}}"
 msgstr "{comments, plural, one {# comentario sobre {field}} other {# comentarios sobre {field}}}"
 
+#: components/table/automation-aside.tsx
+msgid "{count, plural, one {# action set aside} other {# actions set aside}}"
+msgstr "{count, plural, one {# acción apartada} other {# acciones apartadas}}"
+
 #: components/admin/emergency-section.tsx
 msgid "{count, plural, one {# API token revoked} other {# API tokens revoked}}"
 msgstr "{count, plural, one {# token de API revocado} other {# tokens de API revocados}}"
@@ -8337,6 +8341,10 @@ msgstr "Todas las cuentas, sus roles en las bases y en Administración, cuándo 
 msgid "Every account's values go with it."
 msgstr "Se pierden con él los valores de todas las cuentas."
 
+#: components/table/automation-part.tsx
+msgid "Every action is set aside: put one back, or switch the automation off."
+msgstr "Todas las acciones están apartadas: vuelva a poner una o desactive la automatización."
+
 #: components/admin/auth-labels.ts
 msgid "Every active account"
 msgstr "Todas las cuentas activas"
@@ -15267,6 +15275,10 @@ msgstr "restaurado"
 msgid "Put it back"
 msgstr "Volver a ponerlo"
 
+#: components/table/automation-aside.tsx
+msgid "Put the action back"
+msgstr "Volver a poner la acción"
+
 #: components/record/row-history.tsx
 msgid "Put the row back"
 msgstr "Restaurar la fila"
@@ -17562,6 +17574,14 @@ msgstr "Sesiones en un calendario, sus lugares y un formulario para que se inscr
 msgid "Set as primary field"
 msgstr "Definir como campo principal"
 
+#: components/history/setting-words.ts
+msgid "Set aside"
+msgstr "Apartada"
+
+#: components/table/automation-aside.tsx
+msgid "Set aside: the runs pass over this action until it is put back."
+msgstr "Apartada: las ejecuciones omiten esta acción hasta que se vuelva a poner."
+
 #: components/admin/limits-tab.tsx
 msgid "Set by"
 msgstr "Definido por"
@@ -17601,6 +17621,10 @@ msgstr "Definido en el entorno de la instancia: su operador lo cambia donde est�
 #: components/table/view-audience.tsx
 msgid "Set it for me alone"
 msgstr "Ajustarla solo para mí"
+
+#: components/table/automation-aside.tsx
+msgid "Set the action aside"
+msgstr "Apartar la acción"
 
 #: components/auth/reset-page.tsx
 msgid "Set the password"

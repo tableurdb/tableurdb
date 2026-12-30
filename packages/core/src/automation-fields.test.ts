@@ -1063,6 +1063,23 @@ describe("unknownTextKeys", () => {
     expect(texts(mail("{{form_link}}"))).toEqual(["form_link"]);
   });
 
+  it("reads no text set aside, and takes nothing it would give", () => {
+    const make: AutomationStep = {
+      type: "create_record",
+      tableId: LOG,
+      values: {},
+    };
+    const about = mail("{{created_record_id}}");
+    const texts = (...actions: AutomationAction[]) =>
+      unknownTextKeys(parts({ type: "row_created" }, actions), own);
+    expect(texts({ ...make, aside: true }, about)).toEqual([
+      "created_record_id",
+    ]);
+    expect(texts({ ...make, aside: true }, { ...about, aside: true })).toEqual(
+      [],
+    );
+  });
+
   it("takes the row an action makes where one makes a row", () => {
     const make: AutomationStep = {
       type: "create_record",
