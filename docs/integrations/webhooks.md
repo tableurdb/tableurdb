@@ -10,9 +10,13 @@ whatever it says, since the row is no longer there to be held to it, and so is
 an import. A write that leaves every field as it was sends nothing.
 
 It is changed where it is listed, and keeps its secret and its log. **New
-secret**, in its form, makes another, shown once as well: the last one signs
-nothing more, at once, so give the new one to whoever checks the calls. A call
-that waits to be tried again leaves signed with the new one. A header the webhook
+secret**, in its form, makes another, shown once as well. The one before signs
+beside it for 24 hours or 7 days, which leaves the time to give the new one to
+whoever checks the calls: `webhook-signature` then holds two signatures apart by a
+space, and either secret checks the call. **Stop it now** ends it sooner. For a
+secret that somebody else has read, choose that it signs nothing more, at once. A
+call that waits to be tried again leaves signed as the webhook signs then. A header
+the webhook
 was given is never shown again, and stays until it is replaced or taken off; a
 webhook moved to another host asks for it again, rather than send it there.
 

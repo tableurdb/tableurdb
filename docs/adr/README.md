@@ -268,7 +268,7 @@ record, whose number and file never change.
 | [0283](0283-a-webhook-outlives-an-outage.md)                | A webhook outlives an outage of its address            | Accepted (amends 0125)                                                      |
 | [0135](0135-the-last-calls-through-the-outbound-service.md) | Remaining outbound calls moved to the outbound service | Accepted (amends 0125); amended by 0260                                     |
 | [0260](0260-calls-leave-by-the-operators-proxy.md)          | Outbound calls through a corporate proxy               | Accepted (amends 0125, 0135)                                                |
-| [0207](0207-one-signature-for-what-leaves.md)               | Outbound calls signed as Standard Webhooks             | Accepted (amends 0056); amended by 0222                                     |
+| [0207](0207-one-signature-for-what-leaves.md)               | Outbound calls signed as Standard Webhooks             | Accepted (amends 0056); amended by 0222, 0287                               |
 | [0139](0139-plaintext-source-opt-in.md)                     | Opt-in plaintext connections per source                | Accepted (amends 0026, 0030); amended by 0140                               |
 | [0196](0196-the-instances-port-speaks-http2.md)             | HTTP/2 support                                         | Accepted (amends 0029)                                                      |
 | [0199](0199-a-declared-proxy-may-forward-in-clear.md)       | Opt-in plain HTTP from a trusted reverse proxy         | Accepted (amends 0029)                                                      |
@@ -317,6 +317,7 @@ record, whose number and file never change.
 | [0284](0284-an-automation-goes-on-after-a-failure.md)        | An automation goes on after an action that failed           | Accepted                                                  |
 | [0285](0285-a-wait-ends-when-its-row-is-ready.md)            | A wait ends when its row meets a condition                  | Accepted (amends 0278)                                    |
 | [0286](0286-a-failed-run-goes-on-from-where-it-stopped.md)   | A run that failed goes on from where it stopped             | Accepted                                                  |
+| [0287](0287-a-former-secret-signs-a-while.md)                | A webhook's former secret signs a while beside the new one  | Accepted (amends 0207)                                    |
 | [0168](0168-a-jobs-run-holds-what-it-makes.md)               | Fencing of background job runs                              | Accepted (amends 0149); amended by 0242                   |
 | [0242](0242-an-interrupted-job-goes-on.md)                   | An interrupted job goes on by itself                        | Accepted (amends 0168)                                    |
 | [0170](0170-a-stopped-process-lets-go-of-its-jobs.md)        | Job recovery after a process crash                          | Accepted (amends 0008)                                    |

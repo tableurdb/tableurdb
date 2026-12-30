@@ -1435,6 +1435,14 @@ export interface WebauthnCredentials {
   userId: string;
 }
 
+export interface WebhookFormerSecrets {
+  id: Generated<string>;
+  secretCiphertext: Buffer;
+  secretNonce: Buffer;
+  signsUntil: Timestamp;
+  webhookId: string;
+}
+
 export interface Webhooks {
   active: Generated<boolean>;
   createdAt: Generated<Timestamp>;
@@ -1576,6 +1584,7 @@ export interface DB {
   views: Views;
   webauthnChallenges: WebauthnChallenges;
   webauthnCredentials: WebauthnCredentials;
+  webhookFormerSecrets: WebhookFormerSecrets;
   webhooks: Webhooks;
   workspaceMembers: WorkspaceMembers;
   workspaces: Workspaces;

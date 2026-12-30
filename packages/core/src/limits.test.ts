@@ -65,6 +65,7 @@ describe("the catalogue of limits", () => {
       "webhook.failing_days_before_off": 5,
       "webhook.quiet_ms": 3_600_000,
       "webhook.asked_wait_ms": 86_400_000,
+      "webhook.former_secrets": 5,
       "channel.failures_before_pause": 5,
       "channel.deliveries_per_window": 20,
       "channel.rate_window_ms": 3_600_000,

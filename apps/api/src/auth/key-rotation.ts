@@ -81,6 +81,13 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
     nonce: "headers_nonce",
   },
   {
+    table: "webhook_former_secrets",
+    id: "id",
+    use: "webhook",
+    ciphertext: "secret_ciphertext",
+    nonce: "secret_nonce",
+  },
+  {
     table: "automations",
     id: "id",
     use: "automation",

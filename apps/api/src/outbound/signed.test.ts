@@ -21,6 +21,21 @@ describe("a signed call", () => {
     });
   });
 
+  it("is signed by each former secret too, after the one it has", () => {
+    const former = [marked("the one before"), marked("the one before it")];
+    const alone = (secret: string) =>
+      signedHeaders({ secret, ...CALL })["webhook-signature"];
+    // As the convention writes several: apart by a space.
+    expect(
+      signedHeaders({ secret: SECRET, former, ...CALL })["webhook-signature"],
+    ).toBe([SECRET, ...former].map(alone).join(" "));
+    expect(
+      signedHeaders({ secret: SECRET, former: [], ...CALL })[
+        "webhook-signature"
+      ],
+    ).toBe(alone(SECRET));
+  });
+
   it("signs the id and the time with the body", () => {
     const signature = signedHeaders({ secret: SECRET, ...CALL })[
       "webhook-signature"

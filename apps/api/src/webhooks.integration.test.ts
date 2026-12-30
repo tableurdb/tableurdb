@@ -16,6 +16,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { encryptSecret } from "./auth/crypto.js";
 import { keyRing } from "./auth/key-ring.js";
 import {
   closeLocalHttps,
@@ -29,12 +30,18 @@ import {
   runDelivery,
   runLine,
 } from "./outbound/deliveries.js";
+import { newSigningSecret } from "./outbound/signed.js";
 import { expectSigned } from "./outbound/signed.test-helpers.js";
 import { insertBase, insertTable } from "./data/schema-ops.js";
 import { createTestDatabase } from "./test-database.js";
 import {
-  createWebhook,
+  purgeFormerSecrets,
   renewWebhookSecret,
+  stopFormerSecrets,
+} from "./webhook-secrets.js";
+import {
+  createWebhook,
+  listWebhooks,
   testWebhook,
   updateWebhook,
   webhookDestination,
@@ -263,6 +270,227 @@ describe("a table's webhook, as its receiver gets it", () => {
     expect(JSON.stringify(told)).not.toMatch(/whsec_|secret_/);
   });
 
+  describe("given a new secret, the one before kept a while", () => {
+    let own: { id: string; secret: string };
+
+    /** What its receiver is sent now. */
+    async function call() {
+      received.length = 0;
+      await testWebhook(deps(), own.id);
+      const [sent] = received.splice(0);
+      if (!sent) throw new Error("nothing was received");
+      return sent;
+    }
+    const renew = (hours: 0 | 24 | 168 = 24) =>
+      renewWebhookSecret(db, key, ownerId, own.id, hours);
+    const kept = () =>
+      db
+        .selectFrom("webhookFormerSecrets")
+        .selectAll()
+        .where("webhookId", "=", own.id)
+        .orderBy("id")
+        .execute();
+    const until = async () => {
+      const found = await listWebhooks(db, tableId);
+      return found.find(({ id }) => id === own.id)?.formerSignsUntil ?? null;
+    };
+    const elapse = (id: string) =>
+      db
+        .updateTable("webhookFormerSecrets")
+        .set({ signsUntil: new Date(Date.now() - 1_000) })
+        .where("id", "=", id)
+        .execute();
+
+    beforeEach(async () => {
+      answer = 204;
+      own = await createWebhook(db, key, {
+        tableId,
+        createdBy: ownerId,
+        kind: "http",
+        target: `https://${HOST}/kept`,
+        events: ["insert"],
+      });
+    });
+
+    it("is signed with both until its time is up, and either checks it", async () => {
+      expect(await until()).toBeNull();
+      const second = await renew();
+      const sent = await call();
+      expectSigned(sent, second, own.secret);
+      // Whoever knows one of them alone finds its own among them.
+      const signatures = String(sent.headers["webhook-signature"]).split(" ");
+      for (const [place, secret] of [second, own.secret].entries()) {
+        expectSigned(
+          {
+            ...sent,
+            headers: {
+              ...sent.headers,
+              "webhook-signature": signatures[place],
+            },
+          },
+          secret,
+        );
+      }
+      const day = Date.now() + 24 * 3_600_000;
+      expect(
+        Math.abs(Number(new Date((await until()) ?? 0)) - day),
+      ).toBeLessThan(60_000);
+      const [first] = await kept();
+      // Sealed, as the one it has.
+      expect(first?.secretCiphertext.toString("latin1")).not.toContain("whsec");
+      await elapse(first?.id ?? "");
+      expectSigned(await call(), second);
+      expect(await until()).toBeNull();
+      await purgeFormerSecrets(db);
+      expect(await kept()).toEqual([]);
+    });
+
+    it("keeps each for its own time, the last five at most", async () => {
+      await renew(168);
+      await renew(24);
+      const [week, day] = await kept();
+      expect(Number(week?.signsUntil)).toBeGreaterThan(
+        Number(day?.signsUntil) + 5 * 24 * 3_600_000,
+      );
+      // The last to stop is the one told of.
+      expect(Number(new Date((await until()) ?? 0))).toBe(
+        Number(week?.signsUntil),
+      );
+      await elapse(day?.id ?? "");
+      await purgeFormerSecrets(db);
+      expect((await kept()).map(({ id }) => id)).toEqual([week?.id]);
+      const made: string[] = [];
+      for (let more = 0; more < 6; more += 1) made.unshift(await renew());
+      const [now = "", ...before] = made;
+      expect(await kept()).toHaveLength(5);
+      expectSigned(await call(), now, ...before.slice(0, 5));
+    });
+
+    it("signs with the new one alone when it is told to, then or later", async () => {
+      await renew();
+      const third = await renew(0);
+      expect(await kept()).toEqual([]);
+      expectSigned(await call(), third);
+      const fourth = await renew(168);
+      expectSigned(await call(), fourth, third);
+      await stopFormerSecrets(db, ownerId, own.id);
+      expectSigned(await call(), fourth);
+      expect(await until()).toBeNull();
+      const told = await db
+        .selectFrom("auditEvents")
+        .select("reason")
+        .where("catalogTable", "=", "webhooks")
+        .where("reason", "is not", null)
+        .orderBy("id")
+        .execute();
+      expect(told.slice(-4).map(({ reason }) => reason)).toEqual([
+        "New signing secret, the one before kept a while",
+        "New signing secret",
+        "New signing secret, the one before kept a while",
+        "Former signing secrets stopped",
+      ]);
+    });
+
+    it("leaves another webhook its own", async () => {
+      const other = await createWebhook(db, key, {
+        tableId,
+        createdBy: ownerId,
+        kind: "http",
+        target: `https://${HOST}/other`,
+        events: ["insert"],
+      });
+      const second = await renewWebhookSecret(db, key, ownerId, other.id, 24);
+      const asIts = async () => {
+        received.length = 0;
+        await testWebhook(deps(), other.id);
+        const [sent] = received.splice(0);
+        if (!sent) throw new Error("nothing was received");
+        expectSigned(sent, second, other.secret);
+      };
+      // As many as may sign, and one more, then none.
+      for (let more = 0; more < 6; more += 1) await renew();
+      await asIts();
+      await renew(0);
+      await asIts();
+      await renew();
+      await stopFormerSecrets(db, ownerId, own.id);
+      await asIts();
+    });
+
+    it("signs with those it has as the call leaves, renewed since it was prepared or not", async () => {
+      const [id] = await addDeliveries(db, [
+        {
+          webhookId: own.id,
+          event: "insert",
+          payload: { id: "event", event: "insert" },
+        },
+      ]);
+      // Its address was away: whoever asks first whether it is back holds it.
+      await db
+        .updateTable("webhooks")
+        .set({ quietUntil: new Date(Date.now() - 1_000) })
+        .where("id", "=", own.id)
+        .execute();
+      const second = newSigningSecret();
+      const sealed = encryptSecret(second, key, "webhook");
+      received.length = 0;
+      const renewing = await db.startTransaction().execute();
+      let sending: Promise<void>;
+      try {
+        await sql`insert into webhook_former_secrets
+                    (webhook_id, secret_ciphertext, secret_nonce, signs_until)
+                  select id, secret_ciphertext, secret_nonce, now() + interval '1 day'
+                    from webhooks where id = ${own.id}`.execute(renewing);
+        await renewing
+          .updateTable("webhooks")
+          .set({
+            secretCiphertext: sealed.ciphertext,
+            secretNonce: sealed.nonce,
+          })
+          .where("id", "=", own.id)
+          .execute();
+        sending = runDelivery(
+          db,
+          { webhook: webhookDestination(deps()) },
+          id ?? "",
+        );
+        await vi.waitFor(async () => {
+          const { rows } = await sql`
+            select 1 from pg_stat_activity
+             where datname = current_database() and wait_event_type = 'Lock'
+          `.execute(db);
+          expect(rows).toHaveLength(1);
+        });
+      } finally {
+        await renewing.commit().execute();
+      }
+      await sending;
+      const [sent] = received.splice(0);
+      if (!sent) throw new Error("nothing was received");
+      expectSigned(sent, second, own.secret);
+    });
+
+    it("tells two who ask at once of two secrets that both sign", async () => {
+      const [one, other] = await Promise.all([renew(), renew()]);
+      const sent = await call();
+      const signatures = String(sent.headers["webhook-signature"]).split(" ");
+      expect(signatures).toHaveLength(3);
+      // The last to be made signs first: which of the two it is, nobody chose.
+      const last = [
+        [one, other],
+        [other, one],
+      ].filter(([now = "", before = ""]) => {
+        try {
+          expectSigned(sent, now, before, own.secret);
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      expect(last).toHaveLength(1);
+    });
+  });
+
   it("has no secret to renew when it mails", async () => {
     const mail = await createWebhook(db, key, {
       tableId,
@@ -274,6 +502,9 @@ describe("a table's webhook, as its receiver gets it", () => {
     await expect(
       renewWebhookSecret(db, key, ownerId, mail.id),
     ).rejects.toMatchObject({ code: "invalid_webhook" });
+    await expect(stopFormerSecrets(db, ownerId, mail.id)).rejects.toMatchObject(
+      { code: "invalid_webhook" },
+    );
   });
 
   it("keeps its id from one attempt to the next", async () => {

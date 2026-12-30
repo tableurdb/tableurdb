@@ -149,7 +149,7 @@ describe("a table's webhooks", () => {
     });
   });
 
-  it("gives another secret to nobody who may not manage the table's webhooks, and a stranger is told no such webhook exists", async () => {
+  it("gives another secret to nobody who may not manage the table's webhooks, nor stops one, and a stranger is told no such webhook exists", async () => {
     const { id: webhookId } = await owner.call().catalog.createWebhook({
       tableId,
       kind: "http",
@@ -158,13 +158,29 @@ describe("a table's webhooks", () => {
     });
     const renew = (who: TestBrowser, id: string) =>
       who.call().catalog.renewWebhookSecret({ webhookId: id });
-    expect(await errorCode(renew(world.viewer, webhookId))).toBe(
-      "access_denied",
-    );
-    for (const id of [webhookId, NOWHERE]) {
-      expect(await errorCode(renew(stranger, id))).toBe("no_row");
+    const stop = (who: TestBrowser, id: string) =>
+      who.call().catalog.stopFormerSecrets({ webhookId: id });
+    for (const ask of [renew, stop]) {
+      expect(await errorCode(ask(world.viewer, webhookId))).toBe(
+        "access_denied",
+      );
+      for (const id of [webhookId, NOWHERE]) {
+        expect(await errorCode(ask(stranger, id))).toBe("no_row");
+      }
     }
     expect((await renew(owner, webhookId)).secret).toMatch(/^whsec_/);
+    const until = async () => {
+      const { webhooks } = await owner.call().catalog.webhooks({ tableId });
+      return webhooks.find(({ id }) => id === webhookId)?.formerSignsUntil;
+    };
+    // Unless it is asked for, the one before signs nothing more.
+    expect(await until()).toBeNull();
+    await owner
+      .call()
+      .catalog.renewWebhookSecret({ webhookId, keptHours: 168 });
+    expect(await until()).toBeInstanceOf(Date);
+    expect(await errorCode(stop(owner, webhookId))).toBe("ok");
+    expect(await until()).toBeNull();
   });
 
   describe("its deliveries", () => {
