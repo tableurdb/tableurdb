@@ -44,7 +44,12 @@ background or over the tiles of a server your administrator chooses.
 
 Turn a table into a form, choose the questions, and share it by a link, with a
 password and an end date if you want them. Each answer is a new row. A
-question can appear only after a given answer.
+question can appear only after a given answer, a long form is asked step by
+step, and its last page can depend on what was answered.
+
+A form can close at a number of answers, take one from each person, and let
+whoever sent an answer correct it for some days. Try it before you send its
+link: nothing is written.
 
 ![A form to record a sample, beside the list of the fields it asks for.](shot:form)
 
@@ -53,6 +58,10 @@ question can appear only after a given answer.
 Figures, charts, pivot tables and the first rows of a view, on one page. The
 database computes them over the whole table, and each reader sees only what
 their rights allow.
+
+Start from a table, and its first figures are there. Compare a month with the
+one before, give it a goal, then press a bar to open the rows behind it, or to
+filter the whole page.
 
 ![A laboratory's dashboard: figures at the top, charts of the samples by verdict and of the mean nitrates by week.](shot:dashboard)
 

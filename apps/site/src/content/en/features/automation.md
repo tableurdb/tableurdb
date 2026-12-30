@@ -13,15 +13,17 @@ next:
 ## Automations
 
 Start when a row is added, changed, deleted or meets a condition, when a form
-is sent, a button pressed, a webhook received, or at a set time. Then write
-rows, send an email, notify people, post to Slack or Teams, or call an HTTPS
-address, with a key kept sealed. Wait three days, then remind whoever has not
-answered. Add conditions and loops, or a script if your administrator allows
-them.
+is sent, a button pressed, a webhook received, a figure passes a value, or at a
+set time. Then write rows, send an email or a dashboard's figures, notify
+people, post to Slack or Teams, or call an HTTPS address, with a key kept
+sealed, and use what it answers. Wait until a client has answered, three days at
+most, then remind them. Add conditions and loops, or a script if your
+administrator allows them.
 
 Try an automation before you switch it on: it says, step by step, what would
-hold and what would fail, and writes and sends nothing. Each run is kept 30 days
-with how each of its steps went.
+hold and what would fail. It writes nothing, sends nothing, and makes only the
+calls that read. Each run is kept 30 days with how each of its steps went. One
+that failed goes on from the step that stopped it.
 
 [How to run an automation](/docs/guide/#run-an-automation)
 
@@ -39,7 +41,8 @@ bases you name, for reading or for writing.
 
 Tell another program when rows change, with only the rows and fields that
 matter. Each call is signed, following the Standard Webhooks convention.
-Failed calls are tried again, and can be sent again by hand.
+Failed calls are tried again for a day, and can be sent again by hand, all at
+once after an outage.
 
 ## n8n
 

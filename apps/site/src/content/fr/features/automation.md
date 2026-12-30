@@ -16,16 +16,18 @@ next:
 ## Automatisations
 
 Elles démarrent quand une ligne est ajoutée, modifiée, supprimée ou remplit une
-condition, quand un formulaire est envoyé, un bouton pressé, un webhook reçu, ou
-à heure fixe. Elles écrivent des lignes, envoient un email, préviennent
-quelqu’un, publient dans Slack ou Teams, ou appellent une adresse HTTPS, avec
-une clé gardée scellée. Elles attendent trois jours, puis relancent qui n’a pas
-répondu. Ajoutez des conditions et des boucles, ou un script si votre
-administrateur les autorise.
+condition, quand un formulaire est envoyé, un bouton pressé, un webhook reçu,
+quand un chiffre passe une valeur, ou à heure fixe. Elles écrivent des lignes,
+envoient un email ou les chiffres d’un tableau de bord, préviennent quelqu’un,
+publient dans Slack ou Teams, ou appellent une adresse HTTPS, avec une clé gardée
+scellée, et se servent de sa réponse. Elles attendent qu’un client ait répondu,
+trois jours au plus, puis le relancent. Ajoutez des conditions et des boucles, ou
+un script si votre administrateur les autorise.
 
 Essayez une automatisation avant de l’activer : elle dit, étape par étape, ce
-qui réussirait et ce qui échouerait, sans rien écrire ni envoyer. Chaque
-exécution est gardée 30 jours, avec le résultat de chaque étape.
+qui réussirait et ce qui échouerait. Elle n’écrit rien, n’envoie rien, et ne fait
+que les appels qui lisent. Chaque exécution est gardée 30 jours, avec le résultat
+de chaque étape. Une exécution qui a échoué reprend à l’étape qui l’a arrêtée.
 
 [Comment lancer une automatisation (en anglais)](/docs/guide/#run-an-automation)
 
@@ -43,7 +45,8 @@ vous nommez, en lecture ou en écriture.
 
 Prévenez un autre programme quand des lignes changent, avec seulement les lignes
 et les champs utiles. Chaque appel est signé, selon la convention Standard
-Webhooks. Un appel qui échoue est retenté, et peut être renvoyé à la main.
+Webhooks. Un appel qui échoue est retenté pendant un jour, et peut être renvoyé à
+la main, avec tous les autres après une panne.
 
 ## n8n
 
