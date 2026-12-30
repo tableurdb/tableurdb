@@ -11,6 +11,10 @@ import { signingKey } from "./outbound/signed.js";
 /** How far from now a signed call may say it left, either way: past it, it is an old one sent again. */
 const TOLERANCE_S = 5 * 60;
 
+/** A key of the convention without its mark: 16 to 64 bytes, in base64. */
+const BASE64_KEY =
+  /^(?:[A-Za-z0-9+/]{4}){5,21}(?:[A-Za-z0-9+/]{2}(?:==)?|[A-Za-z0-9+/]{3}=?)?$/;
+
 /** A call as it was sent. */
 export type SentCall = { headers: IncomingHttpHeaders; bytes: Buffer };
 
@@ -32,6 +36,19 @@ function digestGiven(value: string): Buffer {
     : Buffer.from(digest, "base64");
 }
 
+/**
+ * The keys a secret typed for a signature may stand for. The convention writes
+ * one in base64, marked or not: without its mark, the same characters are a
+ * key too, as the instance signs its own calls. Some copy it with the version
+ * of the signature before it.
+ */
+function keysOf(secret: string): Buffer[] {
+  const typed = secret.replace(/^v1,(?=whsec_)/, "");
+  const key = signingKey(typed);
+  const bytes = BASE64_KEY.test(typed) ? Buffer.from(typed, "base64") : null;
+  return bytes ? [key, bytes] : [key];
+}
+
 function signedNow(call: SentCall, secret: string, now: Date): boolean {
   // Many services still name the same three as they did before the standard.
   const said = (name: string) =>
@@ -43,15 +60,20 @@ function signedNow(call: SentCall, secret: string, now: Date): boolean {
   ];
   if (!id || !at || !signatures || !/^\d{1,12}$/.test(at)) return false;
   if (Math.abs(now.getTime() / 1000 - Number(at)) > TOLERANCE_S) return false;
-  const expected = createHmac("sha256", signingKey(secret))
-    .update(`${id}.${at}.`)
-    .update(call.bytes)
-    .digest();
+  const expected = keysOf(secret).map((key) =>
+    createHmac("sha256", key)
+      .update(`${id}.${at}.`)
+      .update(call.bytes)
+      .digest(),
+  );
   // Several while a secret is replaced: one of them is enough.
   return signatures
     .split(" ")
     .filter((one) => one.startsWith("v1,"))
-    .some((one) => sameBytes(Buffer.from(one.slice(3), "base64"), expected));
+    .some((one) => {
+      const given = Buffer.from(one.slice(3), "base64");
+      return expected.some((digest) => sameBytes(given, digest));
+    });
 }
 
 /** Whether a call gives the proof that is asked, with the secret both sides hold. */

@@ -36,6 +36,19 @@ describe("a call signed as Standard Webhooks writes it", () => {
     expect(proves(former)).toBe(true);
   });
 
+  it("is taken with its secret written without its mark, or after a version", () => {
+    const bare = secret.slice("whsec_".length);
+    expect(proves(headers, { held: bare })).toBe(true);
+    expect(proves(headers, { held: `v1,${secret}` })).toBe(true);
+    // The instance signs with the characters of one that has no mark.
+    for (const typed of [bare, "a passphrase of ours"]) {
+      const ours = signedHeaders({ secret: typed, id: "msg_1", body, at });
+      expect(proves(ours, { held: typed })).toBe(true);
+    }
+    expect(proves(headers, { held: `${bare}BBBB` })).toBe(false);
+    expect(proves(headers, { held: "" })).toBe(false);
+  });
+
   it("is refused with another secret, body, id or time", () => {
     expect(proves(headers, { held: "whsec_AAAAnmyCDGBKInavdOK15jsl" })).toBe(
       false,

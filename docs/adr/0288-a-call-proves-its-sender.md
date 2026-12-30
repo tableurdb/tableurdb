@@ -33,7 +33,11 @@ asks its receivers to check them.
   history: a stranger who insists would fill it. The automation says when one was last
   refused, noted once a minute at most, until it is saved again.
 - **Without its secret, a proof is never given.** An automation cannot be saved with one
-  and not the other, and one that lost its secret refuses every call.
+  and not the other, and one that lost its secret refuses every call. So does one whose
+  secret no longer opens: the operator's log says it, the caller is told nothing more.
+- **A secret is taken however it was copied:** with the mark of the convention or without,
+  after the version of the signature or not. Once the proof is asked no more, its secret
+  goes, whoever saves the automation.
 - **Nothing changes for an automation that asks none.** Its address is enough, as before.
 
 ## Consequences

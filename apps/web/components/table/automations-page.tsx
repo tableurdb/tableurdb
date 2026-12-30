@@ -1580,11 +1580,18 @@ function AutomationEditor(props: {
       })),
   );
   // The one a call proves itself with is given where the proof is chosen.
-  const [proofSecret, setProofSecret] = useState<ProofSecret>(() => ({
-    value: "",
-    kept:
-      props.initial?.secrets.some((secret) => secret.name === proving) ?? false,
-  }));
+  const [proofValue, setProofValue] = useState("");
+  /** The name of the one the last save kept. */
+  const [proofKept, setProofKept] = useState(() =>
+    props.initial?.secrets.some((secret) => secret.name === proving)
+      ? proving
+      : undefined,
+  );
+  const proofNamed = callProofOf(trigger)?.secret;
+  const proofSecret: ProofSecret = {
+    value: proofValue,
+    kept: proofNamed !== undefined && proofNamed === proofKept,
+  };
   const [busy, setBusy] = useState<"save" | "try" | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   /** The last trial, of the draft it took, and how many there were. */
@@ -1606,7 +1613,7 @@ function AutomationEditor(props: {
     trigger,
     actions,
     secrets,
-    proofSecret,
+    proofValue,
   });
   const [kept, setKept] = useState(draft);
   const leave = useLeaveGuard(draft !== kept);
@@ -1722,6 +1729,7 @@ function AutomationEditor(props: {
             ...body,
           });
       setKept(draft);
+      setProofKept(callProofOf(body.trigger)?.secret);
       setSavedAt(new Date());
       if (saved.webhookUrl) {
         setAddress({ url: saved.webhookUrl, automationId: saved.id });
@@ -1852,7 +1860,7 @@ function AutomationEditor(props: {
                 secret: proofSecret,
                 taken: secrets.map((secret) => secret.name.trim()),
                 refusedAt: props.initial?.callRefusedAt ?? null,
-                onSecret: setProofSecret,
+                onSecret: ({ value }) => setProofValue(value),
               }}
               onChange={setTrigger}
             />
