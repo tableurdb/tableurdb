@@ -174,11 +174,13 @@ export function lineSide(
 /**
  * The places one step from where a row is: above the row before it, below the
  * one after it, under the one before it, or out of the one it is under, just
- * after that one.
+ * after that one. `placed` says whether rows keep an order by hand here: where
+ * they do not, none is above or below another.
  */
 export function waysOf(
   tree: ListTree,
   rowId: string,
+  placed: boolean,
 ): Partial<Record<ListWay, ListPlace>> {
   const under = tree.above(rowId);
   const rows = tree.under(under?.id);
@@ -186,8 +188,12 @@ export function waysOf(
   if (at < 0) return {};
   const [before, after] = [rows[at - 1], rows[at + 1]];
   return {
-    ...(before ? { up: { under, beside: { before: before.id } } } : {}),
-    ...(after ? { down: { under, beside: { after: after.id } } } : {}),
+    ...(placed && before
+      ? { up: { under, beside: { before: before.id } } }
+      : {}),
+    ...(placed && after
+      ? { down: { under, beside: { after: after.id } } }
+      : {}),
     ...(before && !tree.within(before.id, rowId)
       ? { in: lastUnder(tree, before, rowId) }
       : {}),

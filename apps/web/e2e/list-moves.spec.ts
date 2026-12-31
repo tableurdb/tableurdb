@@ -25,6 +25,17 @@ async function hold(
   await page.mouse.move(end.x + 120, y, { steps: 2 });
 }
 
+/** Keeps the moves of rows from being saved, until what it gives is called. */
+async function holdMoves(page: Page) {
+  let letGo = () => {};
+  const held = new Promise<void>((done) => (letGo = done));
+  await page.route(/\/trpc\/[^?]*rows\.move/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return letGo;
+}
+
 /** Whether the page may be left: it asks while something is being saved. */
 const allSent = (page: Page) =>
   page.evaluate(() =>
@@ -194,17 +205,6 @@ test("a list goes on while a row is being moved", async ({ page }) => {
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   const start = ["House", "-Roof", "--Tiles", "Garden", "Fence"];
   const up = ["House", "-Roof", "--Tiles", "Fence", "Garden"];
-  /** Keeps the moves from being saved, until it is called. */
-  const holdMoves = async () => {
-    let letGo = () => {};
-    const held = new Promise<void>((done) => (letGo = done));
-    await page.route(/\/trpc\/[^?]*rows\.move/, async (route) => {
-      await held;
-      await route.continue();
-    });
-    return letGo;
-  };
-
   // Last already: nothing is written, and there is nothing to undo.
   const last = page.getByRole("button", { name: "Add a row", exact: true });
   await hold(page, line("Fence"), last.last(), "under");
@@ -212,7 +212,7 @@ test("a list goes on while a row is being moved", async ({ page }) => {
   await expect.poll(plan).toEqual(start);
 
   // The keyboard gone to another line stays there once the move is saved.
-  let letGo = await holdMoves();
+  let letGo = await holdMoves(page);
   await line("Fence").focus();
   await page.keyboard.press("Alt+Shift+ArrowUp");
   await expect.poll(plan).toEqual(up);
@@ -231,7 +231,7 @@ test("a list goes on while a row is being moved", async ({ page }) => {
 
   // So does the title of a row being added.
   await page.unrouteAll();
-  letGo = await holdMoves();
+  letGo = await holdMoves(page);
   await line("Fence").focus();
   await page.keyboard.press("Alt+Shift+ArrowUp");
   await expect.poll(plan).toEqual(up);
@@ -271,4 +271,44 @@ test("a list goes on while a row is being moved", async ({ page }) => {
   await page.mouse.up();
   await expect.poll(plan).toEqual(["House", "Fence", "Garden", "-Tiles"]);
   await expect(tree.getByRole("treeitem")).toHaveCount(4);
+});
+
+// Its rows are read again once the move is saved: a list longer than the
+// screen stays where the person has gone meanwhile.
+test("a list is left where it was scrolled to while a row is moved", async ({
+  page,
+}) => {
+  const { line, tree, under, tableId } = await openPlan(page, "Plan Roamer");
+  const names = Array.from({ length: 60 }, (_, at) => ({
+    name: `Plank ${String(at + 1).padStart(2, "0")}`,
+  }));
+  await send(page, "rows.insertMany", { tableId, rows: names });
+  await page.reload();
+  const told = page.getByRole("status").filter({ hasText: /^Fence/ });
+
+  // Gone to a button of the line itself, the keyboard stays on it.
+  let letGo = await holdMoves(page);
+  await line("Fence").focus();
+  await page.keyboard.press("Alt+Shift+ArrowUp");
+  await expect(line("Fence")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(under("Fence")).toBeFocused();
+  letGo();
+  await expect(told).toHaveText("Fence: 2 of 63");
+  await expect.poll(() => allSent(page)).toBe(true);
+  await expect(under("Fence")).toBeFocused();
+
+  // The end of the list looked at meanwhile stays on the screen.
+  await page.unrouteAll();
+  letGo = await holdMoves(page);
+  await line("Fence").focus();
+  await page.keyboard.press("Alt+Shift+ArrowUp");
+  await expect(line("Fence")).toBeFocused();
+  await tree.hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(line("Plank 60")).toBeInViewport();
+  letGo();
+  await expect(told).toHaveText("Fence: 1 of 63");
+  await expect.poll(() => allSent(page)).toBe(true);
+  await expect(line("Plank 60")).toBeInViewport();
 });

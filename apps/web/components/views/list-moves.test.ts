@@ -84,11 +84,16 @@ describe("listTree", () => {
     expect(tree.named("gone")).toBeUndefined();
     // Not under one another: beside, which takes them out of the loop.
     expect(
-      Object.entries(waysOf(loop, "b")).map(([way, to]) => [way, said(to)]),
+      Object.entries(waysOf(loop, "b", true)).map(([way, to]) => [
+        way,
+        said(to),
+      ]),
     ).toEqual([
       ["up", "none before a"],
       ["down", "none after own"],
     ]);
+    // Sorted, it goes neither up nor down: no step empties its link.
+    expect(waysOf(loop, "b", false)).toEqual({});
     const onA = { row: row("a", "b"), open: false };
     expect(placeOnLine(loop, "b", onA, "under", true)).toBeNull();
     expect(said(placeOnLine(loop, "b", onA, "after", true))).toBe(
@@ -207,9 +212,9 @@ describe("lineSide", () => {
 });
 
 describe("waysOf", () => {
-  const ways = (id: string) =>
+  const ways = (id: string, placed = true) =>
     Object.fromEntries(
-      Object.entries(waysOf(tree, id)).map(([way, place]) => [
+      Object.entries(waysOf(tree, id, placed)).map(([way, place]) => [
         way,
         said(place),
       ]),
@@ -229,6 +234,13 @@ describe("waysOf", () => {
       up: "none before site",
       down: "none after gone",
       in: "site after build",
+    });
+  });
+
+  it("is in and out alone where rows keep no order", () => {
+    expect(ways("build", false)).toEqual({
+      in: "plan after sign",
+      out: "none after site",
     });
   });
 

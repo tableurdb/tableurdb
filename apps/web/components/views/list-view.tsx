@@ -202,8 +202,10 @@ export function ListView(props: ViewProps) {
   const heldAt = lines.findIndex(({ row }) => row.id === active.rowId);
   const at =
     heldAt >= 0 ? heldAt : Math.min(active.at, Math.max(0, lines.length - 1));
-  // The row moved from the keyboard, until its move is saved and drawn.
+  // The row moved from the keyboard, until its move is saved and drawn, and
+  // the line it was last followed to.
   const moving = useRef<string>(undefined);
+  const followed = useRef<number>(undefined);
   const hold = (index: number) => {
     const rowId = lines[index]?.row.id;
     // Gone to another line meanwhile, the keyboard stays there.
@@ -240,16 +242,23 @@ export function ListView(props: ViewProps) {
     const own = scrollRef.current?.querySelector(
       `[data-line="${String(line)}"]`,
     );
-    if (on && on !== document.body && !own?.contains(on)) return;
-    focusNext.current = true;
-    virtualizer.scrollToIndex(placeOf(line), { align: "auto" });
+    const dropped = !on || on === document.body;
+    if (!dropped && !own?.contains(on)) return;
+    // The rows are read again, page by page: still where it was followed to,
+    // it is left out of sight when the person has scrolled away from it.
+    const further = followed.current !== line;
+    if (!further && !(dropped && own)) return;
+    followed.current = line;
+    // On one of its buttons, the keyboard stays there.
+    focusNext.current = dropped || on === own;
+    if (further) virtualizer.scrollToIndex(placeOf(line), { align: "auto" });
     setActive({ rowId: lines[line]?.row.id ?? "", at: line });
   }, [lines, placeOf, virtualizer]);
 
   /** The steps a row may take, each to where it leads. */
   const stepsOf = (row: RowItem) =>
-    Object.entries(waysOf(moves.tree, row.id)).filter(([, place]) =>
-      moves.goes(row, place),
+    Object.entries(waysOf(moves.tree, row.id, moves.sides.places)).filter(
+      ([, place]) => moves.goes(row, place),
     ) as Array<[ListWay, ListPlace]>;
   const wayLabel = (way: ListWay, row: RowItem, { under }: ListPlace) => {
     if (way === "up") return t`Move up`;
@@ -275,6 +284,7 @@ export function ListView(props: ViewProps) {
           ? t`${{ name: name }}: under “${{ holder: title(under) }}”`
           : t`${{ name: name }}: under no other row`;
     moving.current = row.id;
+    followed.current = undefined;
     void moves.send(row.id, place).then((went) => {
       if (went) setTold(said);
       // Once what was read is drawn; another move may hold it since.
