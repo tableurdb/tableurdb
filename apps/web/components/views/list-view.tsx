@@ -1,11 +1,12 @@
-import { cn } from "@tableurdb/ui";
+import { cn, Tooltip } from "@tableurdb/ui";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -18,6 +19,8 @@ import { useKeptPlace } from "../../lib/kept-places";
 import type { RowItem } from "../../lib/types";
 import { drawnFields } from "./card-fields";
 import { CellValueView } from "../fields/cell-value";
+import { groupLevels } from "../grid/group-layout";
+import { valuesForGroup } from "../grid/group-values";
 import { formatClass } from "../table/cell-format";
 import { useTellOrder } from "../table/drawn-order";
 import { useTable } from "../table/table-context";
@@ -27,12 +30,17 @@ import {
   listLines,
   parentColumn,
   parentColumns,
+  placeInList,
+  withAdded,
 } from "./list-lines";
+import { namedRow } from "./named-row";
+import { type ComingRow, TitleForm, useComingRows } from "./title-form";
 import {
   cardColumns,
   CardFieldsPicker,
   ColumnPicker,
   TitlePicker,
+  titleField,
   useRowTitle,
   useTitleFormat,
   VIEW_BODY,
@@ -43,6 +51,9 @@ import {
 const LINE_ESTIMATE = 44;
 /** How far each level sits from the one above it. */
 const INDENT = 20;
+const startOf = (level: number) => 12 + (level - 1) * INDENT;
+/** Where the next title is asked for, among the rows being added. */
+const ASKED: ComingRow = { key: 0, title: "" };
 
 /**
  * The rows one under another (ROADMAP #96): each under the row that a
@@ -77,23 +88,67 @@ export function ListView(props: ViewProps) {
     [props.rows, parent, folded],
   );
 
+  // Rows are added by their titles, one after the other, under a row or
+  // under none: where they go, the ones being saved and the next one's title.
+  const { coming, addTitle } = useComingRows(props.readsEnd);
+  const [adding, setAdding] = useState<Adding>({ open: false });
+  const { drawn, placeOf } = useMemo(() => {
+    const read = new Set(lines.map(({ row }) => row.id));
+    const added = coming.filter(
+      ({ rowId }) => rowId === undefined || !read.has(rowId),
+    );
+    return withAdded(
+      lines,
+      adding.open ? [...added, { ...ASKED, under: adding.under }] : added,
+    );
+  }, [lines, coming, adding]);
+  const askedAt = drawn.findIndex(
+    (item) => "added" in item && item.added.key === ASKED.key,
+  );
+  const asked = askedAt < 0 ? null : askedAt;
+  // Its row folded away or gone, the title is asked for no more: it would
+  // take the keyboard as that row comes back.
+  if (adding.open && asked === null) setAdding({ open: false });
+
+  const listId = useId();
   const scrollRef = useRef<HTMLDivElement>(null);
   // A line keeps its height with its row: by its place, the lines under one
   // folded took the heights of those gone, and lay over one another.
   const lineKey = useCallback(
-    (index: number) => lines[index]?.row.id ?? index,
-    [lines],
+    (at: number) => {
+      const item = drawn[at];
+      if (!item) return at;
+      if ("added" in item) return `added ${String(item.added.key)}`;
+      return lines[item.line]?.row.id ?? at;
+    },
+    [lines, drawn],
   );
   // TanStack Virtual hands back a mutable instance, so the React Compiler
   // leaves this component as written; its manual memoization stays.
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
-    count: lines.length,
+    count: drawn.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => LINE_ESTIMATE,
     getItemKey: lineKey,
     overscan: 12,
+    // What is being typed stays there, however far the list is scrolled.
+    rangeExtractor: (range) => {
+      const inView = defaultRangeExtractor(range);
+      return asked === null || inView.includes(asked)
+        ? inView
+        : [...inView, asked].sort((a, b) => a - b);
+    },
   });
+  // The title asked for is seen, under the rows added before it.
+  useEffect(() => {
+    if (asked !== null) virtualizer.scrollToIndex(asked, { align: "auto" });
+  }, [asked, virtualizer]);
+  // Asked for under another row, what is typed already goes there with it.
+  const titleAsked = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (adding.open) titleAsked.current?.querySelector("input")?.focus();
+  }, [adding]);
 
   useKeptPlace({
     at: props.placeOf,
@@ -117,7 +172,7 @@ export function ListView(props: ViewProps) {
   useTellOrder(props.onOrder, order);
   useOpenRowInView(props.indexOfRow, (_place, rowId) => {
     const line = lines.findIndex(({ row }) => row.id === rowId);
-    if (line >= 0) virtualizer.scrollToIndex(line, { align: "auto" });
+    if (line >= 0) virtualizer.scrollToIndex(placeOf(line), { align: "auto" });
   });
 
   // One line takes the Tab key; the arrows move from it, as in a tree.
@@ -137,9 +192,43 @@ export function ListView(props: ViewProps) {
   const go = (index: number) => {
     const next = Math.max(0, Math.min(lines.length - 1, index));
     focusNext.current = true;
-    virtualizer.scrollToIndex(next);
+    virtualizer.scrollToIndex(placeOf(next));
     setActive(next);
   };
+
+  // A row under another holds it in the link the list nests by.
+  const levels = groupLevels(
+    parent ? [{ column: parent }] : [],
+    props.allColumns,
+  );
+  const valuesUnder = (row: RowItem) =>
+    valuesForGroup(
+      [[{ id: row.id, label: title(row) }]],
+      levels,
+      props.allColumns,
+    );
+  const takesUnder =
+    props.canAdd &&
+    parent !== undefined &&
+    valuesForGroup([[]], levels, props.allColumns) !== null;
+  const titleOf = titleField(table.table.columns, titleName);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const known = (row: RowItem | undefined) => (row && valuesUnder(row)) ?? {};
+  function addEmpty(row: RowItem | undefined) {
+    void props.onCreate(known(row)).then((id) => id && table.openRecord(id));
+  }
+  /** Asks for the title of a row under another, or under none. */
+  function addUnder(row: RowItem | undefined) {
+    // What is added there is seen.
+    if (row && folded.has(row.id)) folded.toggle(row.id);
+    if (namedRow(props, titleOf, known(row))) {
+      setAdding({ open: true, under: row?.id });
+    } else {
+      addEmpty(row);
+    }
+  }
+  const above = lines.findIndex(({ row }) => row.id === adding.under);
+  const named = namedRow(props, titleOf, known(lines[above]?.row));
 
   function onKeyDown(event: KeyboardEvent, index: number) {
     const line = lines[index];
@@ -234,11 +323,14 @@ export function ListView(props: ViewProps) {
           style={{ height: virtualizer.getTotalSize() }}
         >
           {virtualizer.getVirtualItems().map((virtual) => {
-            const line = lines[virtual.index];
+            const item = drawn[virtual.index];
+            if (!item) return null;
+            const index = "line" in item ? item.line : undefined;
+            const line = index === undefined ? undefined : lines[index];
             const tint = line ? props.tintOf?.(line.row) : undefined;
             return (
               <div
-                key={line ? line.row.id : virtual.index}
+                key={virtual.key}
                 // Where the row sits: the tree holds its rows through it.
                 role="none"
                 data-index={virtual.index}
@@ -246,29 +338,68 @@ export function ListView(props: ViewProps) {
                 className="absolute top-0 left-0 w-full border-b border-border"
                 style={{ transform: `translateY(${String(virtual.start)}px)` }}
               >
-                {line ? (
+                {"added" in item ? (
+                  virtual.index === asked && named ? (
+                    <div
+                      ref={titleAsked}
+                      role="treeitem"
+                      aria-level={item.level}
+                      aria-selected={false}
+                      className="py-2 pr-4"
+                      style={{ paddingLeft: startOf(item.level) + 24 }}
+                    >
+                      <span className="sr-only">{t`New row`}</span>
+                      <TitleForm
+                        className="max-w-2xl max-md:flex-col md:items-center"
+                        label={named.label}
+                        under={adding.under}
+                        add={(text) => addTitle(text, named, adding.under)}
+                        onOpen={table.openRecord}
+                        onOpenEmpty={() => addEmpty(lines[above]?.row)}
+                        findPlace={async (rowId) =>
+                          placeInList(await props.findPlace?.(rowId))
+                        }
+                        onClose={(back) => {
+                          setAdding((now) => ({ ...now, open: false }));
+                          if (!back) return;
+                          if (above >= 0) go(above);
+                          // Drawn again once this is closed.
+                          else
+                            requestAnimationFrame(() =>
+                              addButton.current?.focus(),
+                            );
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <ComingLine title={item.added.title} level={item.level} />
+                  )
+                ) : null}
+                {line && index !== undefined ? (
                   <div
                     role="treeitem"
                     aria-level={line.level}
+                    // By what it says, and not by what its button does.
+                    aria-labelledby={`${listId}${line.row.id}`}
                     aria-expanded={line.children > 0 ? !line.folded : undefined}
                     aria-selected={false}
-                    data-line={virtual.index}
-                    tabIndex={virtual.index === at ? 0 : -1}
+                    data-line={index}
+                    tabIndex={index === at ? 0 : -1}
                     className={cn(
-                      "relative flex cursor-pointer items-start gap-1 py-2 pr-4 hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                      "group/line relative flex cursor-pointer items-start gap-1 py-2 pr-4 hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                       tint && `row-tint-${tint}`,
                       table.openRowId === line.row.id && OPEN_LINE,
                     )}
                     aria-current={
                       table.openRowId === line.row.id ? "true" : undefined
                     }
-                    style={{ paddingLeft: 12 + (line.level - 1) * INDENT }}
+                    style={{ paddingLeft: startOf(line.level) }}
                     onClick={() => {
-                      setActive(virtual.index);
+                      setActive(index);
                       table.openRecord(line.row.id);
                     }}
-                    onFocus={() => setActive(virtual.index)}
-                    onKeyDown={(event) => onKeyDown(event, virtual.index)}
+                    onFocus={() => setActive(index)}
+                    onKeyDown={(event) => onKeyDown(event, index)}
                   >
                     {/* The arrow is the pointer's way; the keyboard has
                         the arrow keys, and the row says whether it is
@@ -294,7 +425,10 @@ export function ListView(props: ViewProps) {
                         <ChevronDown className="h-4 w-4" />
                       )}
                     </span>
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span
+                      id={`${listId}${line.row.id}`}
+                      className="flex min-w-0 flex-1 flex-col gap-0.5"
+                    >
                       <span className="flex min-w-0 items-baseline gap-2">
                         <span
                           className={cn(
@@ -315,6 +449,23 @@ export function ListView(props: ViewProps) {
                       </span>
                       <LineFields row={line.row} columns={fields} />
                     </span>
+                    {takesUnder ? (
+                      <Tooltip content={t`Add a row under this one`}>
+                        <button
+                          type="button"
+                          aria-label={t`Add a row under ${{ name: title(line.row) }}`}
+                          // One stop a line: Tab goes on from the line to it.
+                          tabIndex={index === at ? 0 : -1}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            addUnder(line.row);
+                          }}
+                          className="-my-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/line:opacity-100 group-hover/line:opacity-100 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:opacity-100"
+                        >
+                          <Plus className="h-4 w-4" aria-hidden />
+                        </button>
+                      </Tooltip>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -323,12 +474,11 @@ export function ListView(props: ViewProps) {
         </div>
         {/* After the tree, not in it: a tree holds its rows and nothing
             else. */}
-        {props.canAdd ? (
+        {props.canAdd && !(adding.open && adding.under === undefined) ? (
           <button
+            ref={addButton}
             type="button"
-            onClick={() =>
-              void props.onCreate({}).then((id) => id && table.openRecord(id))
-            }
+            onClick={() => addUnder(undefined)}
             className="flex h-11 w-full items-center gap-2 border-b border-border px-4 text-sm text-muted-foreground hover:bg-muted"
           >
             <Plus className="h-4 w-4" aria-hidden />
@@ -336,6 +486,24 @@ export function ListView(props: ViewProps) {
           </button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** Where rows are being added: under a row, or under none. */
+type Adding = { open: boolean; under?: string | undefined };
+
+/** A row whose title is typed, until it is read in its place. */
+function ComingLine({ title, level }: { title: string; level: number }) {
+  return (
+    <div
+      role="treeitem"
+      aria-level={level}
+      aria-selected={false}
+      className="truncate py-2 pr-4 text-sm font-medium text-muted-foreground"
+      style={{ paddingLeft: startOf(level) + 24 }}
+    >
+      {title}
     </div>
   );
 }

@@ -3920,6 +3920,14 @@ msgstr "Add a row from a template"
 msgid "Add a row to {group}"
 msgstr "Add a row to {group}"
 
+#: components/views/list-view.tsx
+msgid "Add a row under {name}"
+msgstr "Add a row under {name}"
+
+#: components/views/list-view.tsx
+msgid "Add a row under this one"
+msgstr "Add a row under this one"
+
 #: components/table/automations-page.tsx
 msgid "Add a secret"
 msgstr "Add a secret"
@@ -13250,6 +13258,7 @@ msgid "New role"
 msgstr "New role"
 
 #: components/table/new-row-dialog.tsx
+#: components/views/list-view.tsx
 msgid "New row"
 msgstr "New row"
 

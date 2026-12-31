@@ -251,6 +251,11 @@ to the top or the bottom of its own. "Add a card" asks for a title: press
 Enter to add it and type the next one, or "Add and open" to fill in the rest.
 "Cover" shows a picture of the row's files on each card.
 
+A list puts each row under another by a link to a row of the same table, the
+one chosen under "Rows under". "+" on a line asks for the title of a row under
+it: press Enter to add it and type the next one, Escape to stop. "Add a row",
+at the end of the list, does the same under no row.
+
 The row open in the panel is marked in its view, and the arrows at the top of
 the panel go to the row before and after it as the view draws them.
 

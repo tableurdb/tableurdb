@@ -112,3 +112,68 @@ export function listLines(
   }
   return lines;
 }
+
+/**
+ * Where a row added under another is drawn: after all that is under that
+ * one, a level below it. Under none, last. Nowhere once that row has gone.
+ */
+export function placeUnder(
+  lines: readonly ListLine[],
+  under: string | undefined,
+): { at: number; level: number } | undefined {
+  if (under === undefined) return { at: lines.length, level: 1 };
+  const above = lines.findIndex(({ row }) => row.id === under);
+  const level = lines[above]?.level;
+  if (level === undefined) return undefined;
+  let at = above + 1;
+  while ((lines[at]?.level ?? 0) > level) at += 1;
+  return { at, level: level + 1 };
+}
+
+/** One place of a list as it is drawn: a line of its rows, or one being added. */
+export type DrawnLine<Added> =
+  { line: number } | { added: Added; level: number };
+
+/**
+ * What a list draws, from top to bottom: the lines of its rows and, after all
+ * that is under the row each goes under, those being added. One whose row
+ * above is folded away, or gone, is not drawn.
+ */
+export function withAdded<Added extends { under?: string | undefined }>(
+  lines: readonly ListLine[],
+  adding: readonly Added[],
+): {
+  drawn: ReadonlyArray<DrawnLine<Added>>;
+  /** The place a line is drawn at. */
+  placeOf: (line: number) => number;
+} {
+  const before = new Map<number, Array<{ added: Added; level: number }>>();
+  for (const added of adding) {
+    const place = placeUnder(lines, added.under);
+    if (!place) continue;
+    const there = before.get(place.at) ?? [];
+    there.push({ added, level: place.level });
+    before.set(place.at, there);
+  }
+  // Under several rows that end together, the deepest one's come first.
+  for (const there of before.values()) there.sort((a, b) => b.level - a.level);
+  const drawn: Array<DrawnLine<Added>> = [];
+  const places: number[] = [];
+  for (let line = 0; line <= lines.length; line += 1) {
+    drawn.push(...(before.get(line) ?? []));
+    if (line === lines.length) break;
+    places.push(drawn.length);
+    drawn.push({ line });
+  }
+  return { drawn, placeOf: (line) => places[line] ?? line };
+}
+
+/**
+ * Where a list draws a row, of the place its reads have it at: nowhere past
+ * those it reads.
+ */
+export function placeInList(
+  place: number | null | undefined,
+): number | null | undefined {
+  return place != null && place >= LIST_CEILING ? null : place;
+}

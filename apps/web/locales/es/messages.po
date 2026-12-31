@@ -3920,6 +3920,14 @@ msgstr "Añadir una fila a partir de una plantilla"
 msgid "Add a row to {group}"
 msgstr "Añadir una fila a «{group}»"
 
+#: components/views/list-view.tsx
+msgid "Add a row under {name}"
+msgstr "Añadir una fila debajo de «{name}»"
+
+#: components/views/list-view.tsx
+msgid "Add a row under this one"
+msgstr "Añadir una fila debajo de esta"
+
 #: components/table/automations-page.tsx
 msgid "Add a secret"
 msgstr "Añadir un secreto"
@@ -13250,6 +13258,7 @@ msgid "New role"
 msgstr "Nuevo rol"
 
 #: components/table/new-row-dialog.tsx
+#: components/views/list-view.tsx
 msgid "New row"
 msgstr "Nueva fila"
 
