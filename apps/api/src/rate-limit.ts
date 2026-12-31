@@ -16,6 +16,7 @@ export type RateBucket =
   | "oauth"
   | "signOn"
   | "share"
+  | "formAnswer"
   | "api"
   | "upload"
   | "formUpload"
@@ -28,6 +29,7 @@ export const BUCKET_LIMITS = {
   oauth: "rate.oauth",
   signOn: "rate.sign_on",
   share: "rate.share",
+  formAnswer: "rate.form_answer",
   api: "rate.api",
   upload: "rate.upload",
   formUpload: "rate.form_upload",
@@ -47,6 +49,10 @@ export const RATE_LIMITS: Record<RateBucket, number> = {
   // the people of an office, behind one address, arrive together.
   signOn: ceilingOf("rate.sign_on"),
   share: ceilingOf("rate.share"),
+  // Answers to public forms: each writes a row, and sets off what follows one.
+  // Counted with what a link shows, a program sent as many as a page reads.
+  // Room is left for a class that answers together from one address.
+  formAnswer: ceilingOf("rate.form_answer"),
   api: ceilingOf("rate.api"),
   upload: ceilingOf("rate.upload"),
   // Files sent to public forms, by people who have no account: an answer
@@ -88,6 +94,9 @@ function trpcCalls(url: string): string[] {
   return decodeURIComponent(path.slice("/trpc/".length)).split(",");
 }
 
+/** What a public form's page sends an answer by. */
+const ANSWER_CALL = "share.submit";
+
 /** More than a public page ever asks for at once. */
 const MAX_SHARE_CALLS = ceilingOf("request.link_calls");
 
@@ -104,7 +113,7 @@ export function tooManyShareCalls(url: string): boolean {
  * once against the limit, and write a row for each.
  */
 export function tooManyAnswers(url: string): boolean {
-  return trpcCalls(url).filter((call) => call === "share.submit").length > 1;
+  return trpcCalls(url).filter((call) => call === ANSWER_CALL).length > 1;
 }
 
 /** How many of a request's calls check a credential. */
@@ -117,6 +126,7 @@ export function rateBucket(method: string, url: string): RateBucket {
   if (path.startsWith("/trpc/")) {
     const calls = trpcCalls(url);
     if (calls.some((call) => SIGN_IN_CALL.test(call))) return "auth";
+    if (calls.includes(ANSWER_CALL)) return "formAnswer";
     // A sign-up's link is a token a page opens, as a public share is.
     if (
       calls.some(

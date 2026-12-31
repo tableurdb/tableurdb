@@ -65,6 +65,16 @@ describe("rateBucket", () => {
     expect(rateBucket("GET", "/oauth/authorize?client_id=x")).toBe("app");
 
     expect(rateBucket("GET", "/trpc/share.rows?input=x")).toBe("share");
+    // An answer to a public form writes a row: fewer than a page's reads,
+    // whatever is asked beside it.
+    expect(rateBucket("POST", "/trpc/share.submit")).toBe("formAnswer");
+    expect(rateBucket("POST", "/trpc/share.rows,share.submit?batch=1")).toBe(
+      "formAnswer",
+    );
+    expect(rateBucket("GET", "/trpc/share.open,share.linkRows?batch=1")).toBe(
+      "share",
+    );
+    expect(RATE_LIMITS.formAnswer).toBeLessThan(RATE_LIMITS.share);
     // A sign-up's link only names its address: opened as a share is.
     expect(
       rateBucket("GET", "/trpc/auth.instance,auth.signupLink?batch=1"),

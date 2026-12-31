@@ -1562,7 +1562,9 @@ that still protects the instance and a top that still protects the
 database; a limit left at its shipped value follows a later version's.
 Every process reads a change within five seconds. Raise one when many
 people share an address (an office behind one proxy, with
-`TABLEURDB_TRUSTED_PROXIES` set). The sign-in trail says who changed the
+`TABLEURDB_TRUSTED_PROXIES` set). Answers to public forms have their own, 60 as
+shipped: each writes a row. Lower it when a program fills a form, raise it before
+a hall answers together. The sign-in trail says who changed the
 limits; the log line `limits changed` holds the values before and after.
 
 A request past its address's rate is answered 429 with the code
